@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { json, mockProxy, mockShowcase, now, user } from "./proxy-fixtures"
 import { accessDir, accessLists, clientAddress } from "./fixtures/proxy/sites-tools"
+import { risen } from "./risen"
 
 /**
  * The Sites page's access lists: named allow and deny lists and a password
@@ -311,6 +312,8 @@ test("each list is one line, and its sheet says what it allows, who includes it 
   await expect(section(page)).toContainText("3 lists")
   // No sentence under the title, and every list the same height whatever it holds.
   await expect(section(page).getByText(/included by/)).toHaveCount(0)
+  // A box read while the list rises in is a hair off its neighbour.
+  await risen(page)
   const heights = await section(page)
     .getByRole("listitem")
     .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height))
@@ -625,6 +628,7 @@ test("backups are one line each, and a press on one is its restore", async ({ pa
   await expect(panel).toContainText("3 copies")
   const rows = panel.getByRole("listitem")
   await expect(rows).toHaveCount(3)
+  await risen(page)
   const heights = await rows.evaluateAll((items) =>
     items.map((item) => item.getBoundingClientRect().height),
   )
@@ -681,6 +685,7 @@ test("a password file is one line, and its logins are in the sheet it opens", as
   // No sentence under the title, and both files one height.
   await expect(panel.getByText(/HTTP basic authentication/)).toHaveCount(0)
   const rows = panel.getByRole("listitem")
+  await risen(page)
   const heights = await rows.evaluateAll((items) =>
     items.map((item) => item.getBoundingClientRect().height),
   )
