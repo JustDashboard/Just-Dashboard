@@ -62,7 +62,13 @@ import { RequestChart, type ChartMarker } from "@/components/deploy/request-char
 import { RequestConsole } from "@/components/deploy/request-console"
 import { RequestInspector } from "@/components/deploy/request-inspector"
 import { WindowHeadline } from "@/components/deploy/window-headline"
-import { floorWords } from "@/components/deploy/window-headline-model"
+import {
+  coverageNote,
+  floorWords,
+  historyOf,
+  keptWords,
+} from "@/components/deploy/window-headline-model"
+import { ROWS_HELD, useOlderRequests } from "@/components/deploy/use-older-requests"
 import { Address, LiveDot, socketReading } from "@/components/deploy/request-marks"
 import { TrafficFacets } from "@/components/deploy/traffic-facets"
 import {
@@ -88,9 +94,12 @@ type Answer = { window: DeploymentRequests; asked: ReturnType<typeof requestPara
 /**
  * The traffic a deployment served, as one pane with two readings of it.
  *
- * Requests is the rows; Insights is what they add up to — the same window,
- * the same filter, the same chart, and under it the response times, pages,
- * clients, agents, sources and slowest routes. A window and a live tail rather
+ * Requests is the rows; Insights is what they add up to — the same window
+ * and filter, the window in a sentence, the charts, and under them the
+ * response times, pages, clients, agents, sources and slowest routes. On the
+ * deployment's page (`inspect`) Requests is the rows alone, the whole height
+ * of the pane, and reads on past the window's newest 500 as it is scrolled;
+ * a host's and a site's panes keep their chart over the rows. A window and a live tail rather
  * than two tabs: the window is what every reading is computed over; "Live" is
  * a toggle that prepends what arrives on top of it, because a request log is
  * read newest first and switching views to watch a deploy take its first
@@ -178,11 +187,11 @@ export function RequestsWorkspace({
 }) {
   const { can } = useAuth()
   const [selected, setSelected] = useState<RequestEntry | null>(null)
-  // The window's sentence opens Insights everywhere, where it took the place
-  // of five audience tiles. Over the rows it is the deployment workbench's:
-  // the host Logs page and a site's pane hold their rows in a pane a third of
-  // the height, and a sentence over them left the rows a strip.
-  const sentence = view === "insights" || Boolean(inspect)
+  // The window's sentence opens Insights, where it took the place of five
+  // audience tiles. The deployment's Requests is its rows and nothing over
+  // them; a host's and a site's pane keep their chart, with its own count.
+  const sentence = view === "insights"
+  const charted = view === "insights" || !inspect
   // Below `lg` the inspector is the pane: the rows step aside for it.
   const narrow = useBelow("lg")
   const [live, setLive] = useState(false)
@@ -220,6 +229,19 @@ export function RequestsWorkspace({
   // than a timestamp, because two requests can share a second and the window
   // may hold one of them; a socket that started "after the newest time" would
   // send the other again, or never.
+  // Only the deployment's rows read on past the window's newest: its record
+  // has the route that answers for them.
+  const backlog = useOlderRequests({
+    base,
+    scope,
+    // Turning Live off or on starts again too: the rows that arrived live are
+    // not in the window an older page was joined to.
+    question: JSON.stringify([base, scope, query, live]),
+    asked: inspect ? poll.data?.asked : undefined,
+    windowRows: inspect ? poll.data?.window.entries : undefined,
+    total: poll.data?.window.summary.total ?? 0,
+  })
+
   const tail = useLiveRequests(
     base,
     live ? { ...narrowing, ...scope } : null,
@@ -245,6 +267,14 @@ export function RequestsWorkspace({
           .map(([k, v]) => [k, String(v)]),
       ).toString()}`
     : undefined
+
+  // One array while nothing in it changed: the list follows its newest row by
+  // watching it, and a fresh one each render would pull it back to the top.
+  const rows = useMemo(() => {
+    const latest = backlog.windowRows ?? data?.entries ?? []
+    const merged = live && data ? mergeLive(tail.entries, latest, data.coverage.cursor) : latest
+    return backlog.rows?.length ? [...merged, ...backlog.rows] : merged
+  }, [backlog.windowRows, backlog.rows, data, live, tail.entries])
 
   if (poll.error && !poll.data) {
     return (
@@ -296,27 +326,26 @@ export function RequestsWorkspace({
     return (
       <>
         {bar}
-        {/* Drawn as it will be read — the phone's one line on Requests, the
-            alerts at the second line's end — so the rows do not move when
-            the window lands. */}
+        {/* Drawn as it will be read — the alerts at the second line's end —
+            so what follows does not move when the window lands. */}
         {sentence && (
           <WindowHeadline
             range={query.range}
             since={query.since}
             until={query.until}
             aside={headlineAside}
-            dense={view === "requests"}
           />
         )}
-        <div className="shrink-0 border-b border-hairline px-3 py-3">
-          <Skeleton className="h-36 w-full" />
-        </div>
+        {charted && (
+          <div className="shrink-0 border-b border-hairline px-3 py-3">
+            <Skeleton className="h-36 w-full" />
+          </div>
+        )}
         <LoadingRows rows={8} className="min-h-0 flex-1 overflow-hidden px-3 py-3" />
       </>
     )
   }
 
-  const rows = live ? mergeLive(tail.entries, data.entries, data.coverage.cursor) : data.entries
   const counts = data.summary.classes
   const threshold = alertLine(alerts)
   const narrowed = isNarrowed(query)
@@ -329,14 +358,13 @@ export function RequestsWorkspace({
       until={query.until}
       asked={askedFrom}
       aside={headlineAside}
-      dense={view === "requests"}
     />
   )
 
   // On Insights the readings and the charts scroll with the lists under them:
   // pinned above the lists they left a fixed-height pane a strip of the lists
-  // to scroll. On Requests the chart stays over the rows, which own their scroll.
-  const chart = data.summary.buckets.length > 0 && (
+  // to scroll. Where a pane has a chart over its rows, the rows own their scroll.
+  const chart = charted && data.summary.buckets.length > 0 && (
     <RequestChart
       buckets={data.summary.buckets}
       bucketSeconds={data.summary.bucketSeconds}
@@ -419,6 +447,9 @@ export function RequestsWorkspace({
         entry={shown}
         summary={data.summary}
         latencyKnown={data.latency}
+        base={base}
+        scope={scope}
+        driver={data.driver}
         phone={narrow}
         onClose={() => setSelected(null)}
         onNewer={newer ? () => setSelected(newer) : undefined}
@@ -439,7 +470,6 @@ export function RequestsWorkspace({
   return (
     <>
       {bar}
-      {headline}
       {chart}
       <div className="flex min-h-0 flex-1">
         <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", narrow && shown && "hidden")}>
@@ -488,6 +518,25 @@ export function RequestsWorkspace({
               ) : undefined
             }
             footer={<WindowNotes data={data} percentiles />}
+            paging={
+              inspect
+                ? {
+                    total: data.summary.total,
+                    more: backlog.more,
+                    loading: backlog.loading,
+                    error: backlog.error,
+                    // Only once there is something older on screen to come back from.
+                    held: !live && Boolean(backlog.rows?.length),
+                    onLoad: backlog.load,
+                    onNewest: backlog.reset,
+                    end: backlog.capped ? (
+                      `${ROWS_HELD.toLocaleString()} requests are on screen. Export takes the whole window.`
+                    ) : (
+                      <WindowEnd data={data} since={askedFrom} />
+                    ),
+                  }
+                : undefined
+            }
             empty={
               <EmptyState
                 title="No requests in this window"
@@ -1131,6 +1180,22 @@ function TookFilter({
         </form>
       </PopoverContent>
     </Popover>
+  )
+}
+
+/**
+ * The last line under the oldest row: whether that was the whole window, and
+ * where the record behind it starts when the window reaches further back — so
+ * "7 days" and "30 days" that hold the same rows say why.
+ */
+function WindowEnd({ data, since }: { data: DeploymentRequests; since?: number }) {
+  const note = coverageNote(data, since, timestamp)
+  const kept = note ? keptWords(historyOf(data)) : undefined
+  return (
+    <FactLine className="justify-center">
+      <Fact>{note ?? "That is every request in this window"}</Fact>
+      {kept && <Fact>{kept}</Fact>}
+    </FactLine>
   )
 }
 

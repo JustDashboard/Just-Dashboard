@@ -118,6 +118,7 @@ export function RequestConsole({
   renderInline,
   selected,
   onSelect,
+  paging,
 }: {
   entries: RequestEntry[]
   summary: RequestSummary
@@ -166,6 +167,8 @@ export function RequestConsole({
    */
   selected?: RequestEntry | null
   onSelect?: (entry: RequestEntry) => void
+  /** Reading on past the window's newest rows, where the record can. */
+  paging?: RequestPaging
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const [following, setFollowing] = useState(true)
@@ -294,7 +297,10 @@ export function RequestConsole({
               const key = keys[i]
               const klass = statusClass(entry.status)
               const face = cn(
-                "flex cursor-default transition-colors hover:bg-row-hover",
+                // The margins keep the inspected row, walked to with ↑ and ↓,
+                // clear of the sticky head and of the way back that appears
+                // under the list once it has scrolled.
+                "flex cursor-default transition-colors hover:bg-row-hover aria-pressed:scroll-my-10",
                 // A failed request is washed the way the log console washes an
                 // error line. A 4xx keeps its coloured code only: it is usually the
                 // caller's, and a scanner's forty refusals washed amber would
@@ -431,14 +437,16 @@ export function RequestConsole({
                 </div>
               )
             })}
+            {paging && <ListEnd paging={paging} root={scrollRef} />}
           </div>
         )}
       </div>
 
-      {!following && entries.length > 0 && (
+      {(!following || paging?.held) && entries.length > 0 && (
         <button
           className="flex items-center justify-center gap-1.5 border-t border-hairline py-1.5 text-xs text-muted-foreground focus-ring-inset transition-colors hover:bg-row-hover hover:text-foreground"
           onClick={() => {
+            paging?.onNewest()
             setFollowing(true)
             toTop()
           }}
@@ -452,10 +460,80 @@ export function RequestConsole({
       <PaneFooter className="gap-x-4 gap-y-1 px-3 text-hint text-muted-foreground">
         <FactLine>
           {status && <Fact>{status}</Fact>}
-          <Fact className="numeric whitespace-nowrap">{entries.length.toLocaleString()} shown</Fact>
+          <Fact className="numeric whitespace-nowrap">
+            {paging && paging.total > entries.length
+              ? `${entries.length.toLocaleString()} of ${paging.total.toLocaleString()} shown`
+              : `${entries.length.toLocaleString()} shown`}
+          </Fact>
         </FactLine>
         {footer}
       </PaneFooter>
+    </div>
+  )
+}
+
+export type RequestPaging = {
+  /** How many requests the window holds. */
+  total: number
+  more: boolean
+  loading: boolean
+  error?: Error
+  /** The rows are held where they were while older ones are read. */
+  held: boolean
+  onLoad: () => void
+  onNewest: () => void
+  /** What the list says once there is nothing older to read. */
+  end: React.ReactNode
+}
+
+/**
+ * The foot of the list: the next page, asked for as it comes into sight and
+ * by a press, or — under the oldest request — where the record ends.
+ */
+function ListEnd({
+  paging,
+  root,
+}: {
+  paging: RequestPaging
+  root: React.RefObject<HTMLDivElement | null>
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const { more, loading, error, onLoad } = paging
+  const load = useRef(onLoad)
+  useEffect(() => {
+    load.current = onLoad
+  })
+  // Watched again after each page, so a reader still at the foot is given the
+  // next one; not after a failure, which a press retries.
+  useEffect(() => {
+    const el = ref.current
+    if (!el || !more || loading || error) return
+    const observer = new IntersectionObserver(
+      (seen) => {
+        if (seen.some((one) => one.isIntersecting)) load.current()
+      },
+      { root: root.current, rootMargin: "0px 0px 200px 0px" },
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [more, loading, error, root])
+
+  return (
+    <div
+      ref={ref}
+      data-slot="request-list-end"
+      className="flex min-h-10 flex-col items-center justify-center gap-1 px-3 py-2 font-sans text-hint text-muted-foreground"
+    >
+      {more ? (
+        <>
+          {error && <span>The older requests could not be read.</span>}
+          <Button size="xs" variant="outline" disabled={loading} onClick={onLoad}>
+            {loading ? "Reading older requests…" : error ? "Try again" : "Load older requests"}
+          </Button>
+        </>
+      ) : (
+        <span className="text-center">{paging.end}</span>
+      )}
     </div>
   )
 }

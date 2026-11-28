@@ -287,6 +287,7 @@ test.describe("a deployment's traffic", () => {
     // One sentence about the window on screen, where four tiles about the
     // last hour stood: the count, the pages, the failures with their share,
     // the slow tail in words and what was sent.
+    await page.getByRole("tab", { name: "Insights", exact: true }).click()
     const words = page.locator("[data-slot=window-headline]")
     await expect(words).toContainText("1,284 requests")
     await expect(words).toContainText("402 page views")
@@ -653,7 +654,7 @@ test.describe("a deployment's traffic", () => {
         ],
       }),
     )
-    await page.goto("/deploy/7/logs")
+    await page.goto("/deploy/7/logs?view=insights")
     // A rule is firing: the line says so with its reading, the window that
     // reading is over (not the tiles' hour), and how long.
     await expect(page.getByText("1 firing")).toBeVisible()
@@ -672,11 +673,12 @@ test.describe("a deployment's traffic", () => {
     // release's activation drawn as a mark inside the window.
     await expect(page.getByText("Requests", { exact: true }).first()).toBeVisible()
     await expect(page.getByText("5xx server error").first()).toBeVisible()
-    // The p95 chart lives on Insights, where the readings are, not over the rows.
-    await expect(page.getByText("Response time", { exact: true })).toHaveCount(0)
-    await page.getByRole("tab", { name: "Insights", exact: true }).click()
+    // Both charts are Insights'; Requests is the rows alone.
     await expect(page.getByText("Response time", { exact: true })).toHaveCount(1)
     await expect.poll(() => page.locator(".recharts-reference-line").count()).toBeGreaterThan(0)
+    await page.getByRole("tab", { name: "Requests", exact: true }).click()
+    await expect(page.getByText("Response time", { exact: true })).toHaveCount(0)
+    await expect(page.locator(".recharts-wrapper")).toHaveCount(0)
   })
 
   test("Insights says how many people came, on what, and who they were", async ({ page }) => {
@@ -756,7 +758,7 @@ test.describe("a deployment's traffic", () => {
         user: { ...user.user, role: "viewer" },
       }),
     )
-    await page.goto("/deploy/7/logs")
+    await page.goto("/deploy/7/logs?view=insights")
 
     await expect(page.getByText("No alerts", { exact: true })).toBeVisible()
     // The API refuses anyone but an admin, so the form is not offered.
@@ -1398,7 +1400,7 @@ test.describe("a deployment's traffic", () => {
     const sockets: string[] = []
     page.on("websocket", (socket) => sockets.push(socket.url()))
     await page.goto("/deploy/7/logs")
-    await expect(page.locator("[data-slot=window-headline]")).toContainText("1,284 requests")
+    await expect(page.getByRole("button").filter({ hasText: "/api/checkout" })).toBeVisible()
 
     await page.getByRole("button", { name: "Live", exact: true }).click()
     // The fixture's window ends at sequence 9917; the socket asks for what

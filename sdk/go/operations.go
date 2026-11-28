@@ -1759,6 +1759,164 @@ func (c *Client) DeploymentRequestExport(ctx context.Context, id int64, params *
 	return c.raw(ctx, "GET", "/deploy/"+strconv.FormatInt(id, 10)+"/requests/export", query, nil, "text/csv", opts)
 }
 
+// DeploymentRequestRecordParams are the query parameters of DeploymentRequestRecord. A parameter
+// left at its zero value is not sent.
+type DeploymentRequestRecordParams struct {
+	// The request's instant, as its row gives it.
+	At string
+	// Its method.
+	Method string
+	// Its path.
+	Path string
+	// Its query.
+	Query string
+	// Its client address.
+	Client string
+	// Its status.
+	Status int64
+	// Its trace id, where it has one.
+	Trace string
+}
+
+// DeploymentRequestRecord is GET /deploy/{id}/requests/record: read everything the proxy recorded
+// about one request, from its log files, while they still hold it.
+//
+// Credential headers are withheld.
+//
+// A deploy key: refused (key_scope): no line in deployKeyRoutes admits it.
+func (c *Client) DeploymentRequestRecord(ctx context.Context, id int64, params *DeploymentRequestRecordParams, opts ...RequestOption) (*RequestRecordReading, error) {
+	query := url.Values{}
+	if params != nil {
+		if params.At != "" {
+			query.Set("at", params.At)
+		}
+		if params.Method != "" {
+			query.Set("method", params.Method)
+		}
+		if params.Path != "" {
+			query.Set("path", params.Path)
+		}
+		if params.Query != "" {
+			query.Set("query", params.Query)
+		}
+		if params.Client != "" {
+			query.Set("client", params.Client)
+		}
+		if params.Status != 0 {
+			query.Set("status", strconv.FormatInt(params.Status, 10))
+		}
+		if params.Trace != "" {
+			query.Set("trace", params.Trace)
+		}
+	}
+	var out RequestRecordReading
+	if err := c.do(ctx, "GET", "/deploy/"+strconv.FormatInt(id, 10)+"/requests/record", query, nil, &out, opts); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeploymentRequestRowsParams are the query parameters of DeploymentRequestRows. A parameter left
+// at its zero value is not sent.
+type DeploymentRequestRowsParams struct {
+	// The window's start, RFC 3339.
+	Since string
+	// The instant of the oldest request already held, RFC 3339; required.
+	Before string
+	// How many of the requests at exactly that instant are already held.
+	Skip int64
+	// How many requests to return at most.
+	Limit int64
+	// Only requests whose path contains this.
+	Path string
+	// Only requests to this host.
+	Host string
+	// Only these statuses, comma-separated.
+	Status string
+	// Only these status classes (2xx, 3xx, 4xx, 5xx), comma-separated.
+	Classes string
+	// Only these methods, comma-separated.
+	Methods string
+	// Only requests from this client address.
+	Client string
+	// Only requests whose user agent contains this.
+	Agent string
+	// Only requests whose referer contains this.
+	Referer string
+	// 1 to keep page requests only, 0 to leave them out.
+	Pages string
+	// people for the requests a person's browser made, bots for everything else; any other value is
+	// refused.
+	Who string
+	// Only requests that took at least this many milliseconds.
+	MinMs int64
+	// Only requests that took at most this many milliseconds.
+	MaxMs int64
+}
+
+// DeploymentRequestRows is GET /deploy/{id}/requests/rows: read on past a window's newest
+// requests: the matching requests at or before an instant, newest first.
+//
+// A deploy key: refused (key_scope): no line in deployKeyRoutes admits it.
+func (c *Client) DeploymentRequestRows(ctx context.Context, id int64, params *DeploymentRequestRowsParams, opts ...RequestOption) (*RequestRows, error) {
+	query := url.Values{}
+	if params != nil {
+		if params.Since != "" {
+			query.Set("since", params.Since)
+		}
+		if params.Before != "" {
+			query.Set("before", params.Before)
+		}
+		if params.Skip != 0 {
+			query.Set("skip", strconv.FormatInt(params.Skip, 10))
+		}
+		if params.Limit != 0 {
+			query.Set("limit", strconv.FormatInt(params.Limit, 10))
+		}
+		if params.Path != "" {
+			query.Set("path", params.Path)
+		}
+		if params.Host != "" {
+			query.Set("host", params.Host)
+		}
+		if params.Status != "" {
+			query.Set("status", params.Status)
+		}
+		if params.Classes != "" {
+			query.Set("classes", params.Classes)
+		}
+		if params.Methods != "" {
+			query.Set("methods", params.Methods)
+		}
+		if params.Client != "" {
+			query.Set("client", params.Client)
+		}
+		if params.Agent != "" {
+			query.Set("agent", params.Agent)
+		}
+		if params.Referer != "" {
+			query.Set("referer", params.Referer)
+		}
+		if params.Pages != "" {
+			query.Set("pages", params.Pages)
+		}
+		if params.Who != "" {
+			query.Set("who", params.Who)
+		}
+		if params.MinMs != 0 {
+			query.Set("minMs", strconv.FormatInt(params.MinMs, 10))
+		}
+		if params.MaxMs != 0 {
+			query.Set("maxMs", strconv.FormatInt(params.MaxMs, 10))
+		}
+	}
+	var out RequestRows
+	if err := c.do(ctx, "GET", "/deploy/"+strconv.FormatInt(id, 10)+"/requests/rows", query, nil, &out, opts); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // DeploymentRequestStreamURL is GET /deploy/{id}/requests/stream: follow the requests a
 // deployment's route serves over a WebSocket.
 //

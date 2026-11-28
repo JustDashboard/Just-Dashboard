@@ -75,6 +75,12 @@ func (s *Server) mountDeployRoutes(r chi.Router) {
 		r.Method(http.MethodGet, "/{id}/requests", s.handle(s.handleDeploymentRequests))
 		r.Method(http.MethodGet, "/{id}/requests/stream", s.handle(s.handleDeploymentRequestStream))
 		r.Method(http.MethodGet, "/{id}/requests/export", s.handle(s.handleDeploymentRequestExport))
+		r.Method(http.MethodGet, "/{id}/requests/rows", s.handle(s.handleDeploymentRequestRows))
+		// Every header the proxy recorded for one request. Credentials are
+		// withheld by name, and a name is not every secret, so it is the
+		// administrator's.
+		r.With(httpx.RequireCapability(auth.CapSystemAdmin)).
+			Method(http.MethodGet, "/{id}/requests/record", s.handle(s.handleDeploymentRequestRecord))
 		r.Method(http.MethodGet, "/{id}/runs/{run}/traffic", s.handle(s.handleDeploymentRunTraffic))
 		r.Method(http.MethodGet, "/{id}/lifecycle", s.handle(s.handleDeploymentLifecycle))
 		r.Method(http.MethodGet, "/{id}/lifecycle/stream", s.handle(s.handleDeploymentLifecycleStream))

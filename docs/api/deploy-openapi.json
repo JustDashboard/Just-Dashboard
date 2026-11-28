@@ -214,6 +214,65 @@
         "title": "accesslog.Coverage",
         "type": "object"
       },
+      "accesslog.Detail": {
+        "properties": {
+          "bytesRead": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cacheStatus": {
+            "type": "string"
+          },
+          "peerIp": {
+            "type": "string"
+          },
+          "peerPort": {
+            "type": "string"
+          },
+          "raw": {
+            "type": "string"
+          },
+          "remoteUser": {
+            "type": "string"
+          },
+          "requestHeaders": {
+            "items": {
+              "$ref": "#/components/schemas/accesslog.Header"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "responseHeaders": {
+            "items": {
+              "$ref": "#/components/schemas/accesslog.Header"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "tls": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/accesslog.TLSDetail"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "upstreamTime": {
+            "type": "string"
+          }
+        },
+        "title": "accesslog.Detail",
+        "type": "object"
+      },
       "accesslog.Facet": {
         "properties": {
           "bytes": {
@@ -247,6 +306,21 @@
           }
         },
         "title": "accesslog.Facet",
+        "type": "object"
+      },
+      "accesslog.Header": {
+        "properties": {
+          "hidden": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "title": "accesslog.Header",
         "type": "object"
       },
       "accesslog.History": {
@@ -470,6 +544,27 @@
           }
         },
         "title": "accesslog.Summary",
+        "type": "object"
+      },
+      "accesslog.TLSDetail": {
+        "properties": {
+          "alpn": {
+            "type": "string"
+          },
+          "cipher": {
+            "type": "string"
+          },
+          "resumed": {
+            "type": "boolean"
+          },
+          "serverName": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "title": "accesslog.TLSDetail",
         "type": "object"
       },
       "accesslog.Visitor": {
@@ -2703,6 +2798,43 @@
           }
         },
         "title": "api.releasePinRequest",
+        "type": "object"
+      },
+      "api.requestRecordReading": {
+        "properties": {
+          "found": {
+            "type": "boolean"
+          },
+          "record": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/accesslog.Detail"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "api.requestRecordReading",
+        "type": "object"
+      },
+      "api.requestRows": {
+        "properties": {
+          "entries": {
+            "items": {
+              "description": "A value with a JSON encoding of its own (Go type accesslog.Entry)."
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "title": "api.requestRows",
         "type": "object"
       },
       "api.rollbackRequest": {
@@ -27928,6 +28060,308 @@
           "domains"
         ],
         "x-deploy-key": "allowed"
+      },
+      "parameters": [
+        {
+          "description": "The deployment's id.",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ]
+    },
+    "/deploy/{id}/requests/record": {
+      "get": {
+        "description": "Credential headers are withheld.",
+        "operationId": "deploymentRequestRecord",
+        "parameters": [
+          {
+            "description": "The request's instant, as its row gives it.",
+            "in": "query",
+            "name": "at",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Its method.",
+            "in": "query",
+            "name": "method",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Its path.",
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Its query.",
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Its client address.",
+            "in": "query",
+            "name": "client",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Its status.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Its trace id, where it has one.",
+            "in": "query",
+            "name": "trace",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/api.requestRecordReading"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Read everything the proxy recorded about one request, from its log files, while they still hold it.",
+        "tags": [
+          "domains"
+        ],
+        "x-deploy-key": "refused (key_scope): no line in deployKeyRoutes admits it"
+      },
+      "parameters": [
+        {
+          "description": "The deployment's id.",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ]
+    },
+    "/deploy/{id}/requests/rows": {
+      "get": {
+        "operationId": "deploymentRequestRows",
+        "parameters": [
+          {
+            "description": "The window's start, RFC 3339.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The instant of the oldest request already held, RFC 3339; required.",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many of the requests at exactly that instant are already held.",
+            "in": "query",
+            "name": "skip",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How many requests to return at most.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only requests whose path contains this.",
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only requests to this host.",
+            "in": "query",
+            "name": "host",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only these statuses, comma-separated.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only these status classes (2xx, 3xx, 4xx, 5xx), comma-separated.",
+            "in": "query",
+            "name": "classes",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only these methods, comma-separated.",
+            "in": "query",
+            "name": "methods",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only requests from this client address.",
+            "in": "query",
+            "name": "client",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only requests whose user agent contains this.",
+            "in": "query",
+            "name": "agent",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only requests whose referer contains this.",
+            "in": "query",
+            "name": "referer",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 to keep page requests only, 0 to leave them out.",
+            "in": "query",
+            "name": "pages",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "people for the requests a person's browser made, bots for everything else; any other value is refused.",
+            "in": "query",
+            "name": "who",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only requests that took at least this many milliseconds.",
+            "in": "query",
+            "name": "minMs",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only requests that took at most this many milliseconds.",
+            "in": "query",
+            "name": "maxMs",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/api.requestRows"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Read on past a window's newest requests: the matching requests at or before an instant, newest first.",
+        "tags": [
+          "domains"
+        ],
+        "x-deploy-key": "refused (key_scope): no line in deployKeyRoutes admits it"
       },
       "parameters": [
         {

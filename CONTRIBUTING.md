@@ -761,10 +761,12 @@ never into `docs/audits/`.
   and removes those it pulled, removes its volume, and leaves no container.
 - Changes to the ingress request record — the rendered `log` block, `accesslog.Store`, or either
   reader in `proxysvc/deployment_access_log.go` — also run
-  `JD_DEPLOY_LIVE=1 go test ./internal/proxysvc -run TestLiveCaddyAccessLogReader -count=1 -v`, which
-  drives the container-side script against `caddy:2-alpine`: a roll under the reader, the rolled
+  `JD_DEPLOY_LIVE=1 go test ./internal/proxysvc -run 'TestLiveCaddy(AccessLogReader|RequestLookup)' -count=1 -v`,
+  which drives the container-side script against `caddy:2-alpine`: a roll under the reader, the rolled
   generation found by inode with its tail recovered, the new live file, a vanished inode reading as
-  absent. It starts one idle container and removes it.
+  absent; and one request's whole entry found again in the log a running Caddy wrote, its credential
+  headers withheld. Each starts one container and removes it. `accesslog/lookup.go` and `detail.go`
+  are changes to it too.
 - Changes to the request history — `internal/requesthistory`, or the history half of a window in
   `accesslog/history.go` — also run
   `JD_DEPLOY_LIVE=1 go test ./internal/proxysvc -run TestLiveRequestHistoryFollowsTheCaddyIngress -count=1 -v`

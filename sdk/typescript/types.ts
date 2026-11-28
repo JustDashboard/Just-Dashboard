@@ -20,6 +20,13 @@ export const AccessKind = {
 } as const
 export type AccessKind = (typeof AccessKind)[keyof typeof AccessKind]
 
+/** accesslog.Header in the dashboard's source. */
+export interface AccesslogHeader {
+  hidden?: boolean
+  name?: string
+  value?: string
+}
+
 /** accesslog.Summary in the dashboard's source. */
 export interface AccesslogSummary {
   agents?: Facet[] | null
@@ -1547,6 +1554,20 @@ export interface DeploymentWatchPathSimulateResponse {
   matched?: boolean
 }
 
+/** accesslog.Detail in the dashboard's source. */
+export interface Detail {
+  bytesRead?: number | null
+  cacheStatus?: string
+  peerIp?: string
+  peerPort?: string
+  raw?: string
+  remoteUser?: string
+  requestHeaders?: AccesslogHeader[] | null
+  responseHeaders?: AccesslogHeader[] | null
+  tls?: TLSDetail | null
+  upstreamTime?: string
+}
+
 /** deploy.DetectedBackgroundWorker in the dashboard's source. */
 export interface DetectedBackgroundWorker {
   evidence?: string
@@ -2764,13 +2785,6 @@ export interface GithubappStatus {
   webhookUrl?: string
 }
 
-/** logdrain.Header in the dashboard's source. */
-export interface Header {
-  name?: string
-  /** A secret: it is accepted here and never read back by any route. */
-  value?: string
-}
-
 /** blueprint.Healthcheck in the dashboard's source. */
 export interface Healthcheck {
   intervalSeconds?: number
@@ -3025,6 +3039,13 @@ export interface LogDrainTestResponse {
   ok?: boolean
 }
 
+/** logdrain.Header in the dashboard's source. */
+export interface LogdrainHeader {
+  name?: string
+  /** A secret: it is accepted here and never read back by any route. */
+  value?: string
+}
+
 /** logdrain.Status in the dashboard's source. */
 export interface LogdrainStatus {
   batches?: number
@@ -3041,7 +3062,7 @@ export interface LogdrainWrite {
   enabled?: boolean
   endpoint?: string
   /** A secret: it is accepted here and never read back by any route. */
-  headers?: Header[] | null
+  headers?: LogdrainHeader[] | null
   kind?: string
   name?: string
   projects?: number[] | null
@@ -4274,6 +4295,18 @@ export interface Repository {
   pushedAt?: string
 }
 
+/** api.requestRecordReading in the dashboard's source. */
+export interface RequestRecordReading {
+  found?: boolean
+  record?: Detail | null
+}
+
+/** api.requestRows in the dashboard's source. */
+export interface RequestRows {
+  entries?: unknown[] | null
+  more?: boolean
+}
+
 /** deploy.RequestWindow in the dashboard's source. */
 export interface RequestWindow {
   complete?: boolean
@@ -5380,6 +5413,15 @@ export interface StorageSummary {
   mounts?: StorageMount[] | null
   reason?: string
   status?: string
+}
+
+/** accesslog.TLSDetail in the dashboard's source. */
+export interface TLSDetail {
+  alpn?: string
+  cipher?: string
+  resumed?: boolean
+  serverName?: string
+  version?: string
 }
 
 /** deploy.TailnetSummary in the dashboard's source. */

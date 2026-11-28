@@ -223,3 +223,96 @@ func (a *Archive) chunk(ctx context.Context, route int64, first bool, afterAt, a
 	}
 	return last, read, rows.Err()
 }
+
+// backChunk is how many rows one statement of a backwards read takes. A page
+// of rows wants a few hundred, and a narrow filter reads on chunk by chunk.
+const backChunk = 2048
+
+// ScanBack is Scan newest first. It is for reading a page back from the
+// oldest row a reader holds, so it reads in step with fn — which stops it at
+// the page's end — rather than ahead of it on goroutines of its own.
+func (a *Archive) ScanBack(ctx context.Context, route string, from, until int64, fn func(accesslog.Entry) error) error {
+	var id int64
+	err := a.db.Reader.QueryRowContext(ctx, `SELECT id FROM routes WHERE name = ?`, route).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if from < 0 {
+		from = 0
+	}
+	if until <= 0 {
+		until = math.MaxInt64
+	}
+	// The first chunk starts at until itself: (until, minimum) is before
+	// every row of that instant, which until excludes.
+	last := rowKey{at: until, seq: math.MinInt64}
+	names := map[int64]string{}
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		rows := make([]decoded, 0, backChunk)
+		next, read, err := a.chunkBack(ctx, id, from, last, &rows)
+		if err != nil {
+			return err
+		}
+		want := make([]int64, 0, 256)
+		for i := range rows {
+			for _, sid := range rows[i].ids {
+				if sid == 0 {
+					continue
+				}
+				if _, ok := names[sid]; !ok {
+					names[sid] = ""
+					want = append(want, sid)
+				}
+			}
+		}
+		if len(want) > 0 {
+			if err := a.names.resolve(ctx, a.db.Reader, want, names); err != nil {
+				return err
+			}
+		}
+		for i := range rows {
+			if err := fn(rows[i].entry(names)); err != nil {
+				return err
+			}
+		}
+		if read < backChunk {
+			return nil
+		}
+		last = next
+		if len(names) > readerDictionaryCap {
+			names = map[int64]string{}
+		}
+	}
+}
+
+// chunkBack reads the rows before `before`, newest first, into out.
+func (a *Archive) chunkBack(ctx context.Context, route, from int64, before rowKey, out *[]decoded) (rowKey, int, error) {
+	rows, err := a.db.Reader.QueryContext(ctx, `SELECT at, seq, body FROM requests
+		WHERE route = ? AND (at, seq) < (?, ?) AND at >= ? ORDER BY at DESC, seq DESC LIMIT ?`,
+		route, before.at, before.seq, from, backChunk)
+	if err != nil {
+		return rowKey{}, 0, err
+	}
+	defer rows.Close()
+	var last rowKey
+	read := 0
+	for rows.Next() {
+		var body sql.RawBytes
+		if err := rows.Scan(&last.at, &last.seq, &body); err != nil {
+			return rowKey{}, 0, err
+		}
+		read++
+		d, err := decode(last.at, body)
+		if err != nil {
+			continue
+		}
+		*out = append(*out, d)
+	}
+	return last, read, rows.Err()
+}
