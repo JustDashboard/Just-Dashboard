@@ -155,6 +155,8 @@ import type {
   RemovalPlan,
   RemoveManagedRequest,
   Repository,
+  RequestRecordReading,
+  RequestRows,
   RequestWindow,
   RollbackPolicy,
   RollbackRequest,
@@ -3197,6 +3199,111 @@ export function deploymentRequestExport(
       query,
       accept: "text",
       contentType: "text/csv",
+    },
+    options,
+  )
+}
+
+/** The query parameters of deploymentRequestRecord. One left out is not sent. */
+export interface DeploymentRequestRecordQuery {
+  /** The request's instant, as its row gives it. */
+  at?: string
+  /** Its method. */
+  method?: string
+  /** Its path. */
+  path?: string
+  /** Its query. */
+  query?: string
+  /** Its client address. */
+  client?: string
+  /** Its status. */
+  status?: number
+  /** Its trace id, where it has one. */
+  trace?: string
+}
+
+/**
+ * deploymentRequestRecord is GET /deploy/{id}/requests/record: read everything the proxy recorded
+ * about one request, from its log files, while they still hold it.
+ *
+ * Credential headers are withheld.
+ *
+ * A deploy key: refused (key_scope): no line in deployKeyRoutes admits it.
+ */
+export function deploymentRequestRecord(
+  client: Client,
+  id: number,
+  query?: DeploymentRequestRecordQuery,
+  options?: RequestOptions,
+): Promise<RequestRecordReading> {
+  return client.request<RequestRecordReading>(
+    {
+      method: "GET",
+      path: `/deploy/${pathParam(id)}/requests/record`,
+      query,
+      accept: "json",
+    },
+    options,
+  )
+}
+
+/** The query parameters of deploymentRequestRows. One left out is not sent. */
+export interface DeploymentRequestRowsQuery {
+  /** The window's start, RFC 3339. */
+  since?: string
+  /** The instant of the oldest request already held, RFC 3339; required. */
+  before?: string
+  /** How many of the requests at exactly that instant are already held. */
+  skip?: number
+  /** How many requests to return at most. */
+  limit?: number
+  /** Only requests whose path contains this. */
+  path?: string
+  /** Only requests to this host. */
+  host?: string
+  /** Only these statuses, comma-separated. */
+  status?: string
+  /** Only these status classes (2xx, 3xx, 4xx, 5xx), comma-separated. */
+  classes?: string
+  /** Only these methods, comma-separated. */
+  methods?: string
+  /** Only requests from this client address. */
+  client?: string
+  /** Only requests whose user agent contains this. */
+  agent?: string
+  /** Only requests whose referer contains this. */
+  referer?: string
+  /** 1 to keep page requests only, 0 to leave them out. */
+  pages?: string
+  /**
+   * people for the requests a person's browser made, bots for everything else; any other value is
+   * refused.
+   */
+  who?: string
+  /** Only requests that took at least this many milliseconds. */
+  minMs?: number
+  /** Only requests that took at most this many milliseconds. */
+  maxMs?: number
+}
+
+/**
+ * deploymentRequestRows is GET /deploy/{id}/requests/rows: read on past a window's newest
+ * requests: the matching requests at or before an instant, newest first.
+ *
+ * A deploy key: refused (key_scope): no line in deployKeyRoutes admits it.
+ */
+export function deploymentRequestRows(
+  client: Client,
+  id: number,
+  query?: DeploymentRequestRowsQuery,
+  options?: RequestOptions,
+): Promise<RequestRows> {
+  return client.request<RequestRows>(
+    {
+      method: "GET",
+      path: `/deploy/${pathParam(id)}/requests/rows`,
+      query,
+      accept: "json",
     },
     options,
   )

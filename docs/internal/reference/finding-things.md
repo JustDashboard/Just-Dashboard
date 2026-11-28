@@ -220,7 +220,7 @@ in the unit-tested `stack-model.ts` and `sources-model.ts`), with `deploy-new-st
 | --- | --- | --- |
 | Deployments | `blueprint`, `gameserver` | Templates and game servers |
 | | `githubapp`, `dnsrecords`, `cftunnel`, `tailnetgate` | The GitHub App, DNS records, Cloudflare Tunnel, tailnet-only access |
-| | `secretstore`, `logdrain`, `accesslog`, `imagescan` | Secret stores, log drains, request records, image scans |
+| | `secretstore`, `logdrain`, `accesslog`, `imagescan` | Secret stores, log drains, request records (`accesslog`: windows in `store.go`, older pages in `rows.go`, one request's whole entry in `lookup.go` and `detail.go`), image scans |
 | | `requesthistory` | The 30-day request history in `requests.db`: the archive (`archive.go`, `codec.go`, `scan.go`, `prune.go`) and the recorder that follows each route's files (`recorder.go`) |
 | | `proxysvc` (`deployment_*.go`), `dockerx`, `backups` | Routes, containers and backup coverage, each done by its owner |
 | Network | `netsec` | Firewall, connections, diagnostic tools |

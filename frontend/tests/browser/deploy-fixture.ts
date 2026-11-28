@@ -2752,6 +2752,10 @@ export async function mockProject(
       }
     } else if (path === "/deploy/7/requests") {
       body = deploymentRequests(url)
+    } else if (path === "/deploy/7/requests/rows") {
+      body = { entries: [], more: false }
+    } else if (path === "/deploy/7/requests/record") {
+      body = requestRecord(url)
     } else if (path === "/deploy/7/alerts" && method === "GET") {
       body = { alerts: trafficAlerts, kinds: ["error_rate", "latency", "silence"] }
     } else if (path === "/deploy/7/alerts" && method === "POST") {
@@ -3938,6 +3942,31 @@ export function deploymentRequests(url: URL) {
       first: "2026-09-03T11:40:00Z",
       last: "2026-09-03T11:59:31Z",
       truncated: false,
+    },
+  }
+}
+
+/** What the proxy's log held of one request beyond its row. */
+export function requestRecord(url: URL) {
+  return {
+    found: true,
+    record: {
+      peerIp: url.searchParams.get("client") ?? "198.51.100.23",
+      peerPort: "51034",
+      tls: {
+        version: "TLS 1.3",
+        cipher: "TLS_AES_128_GCM_SHA256",
+        alpn: "h2",
+        serverName: "api.example.com",
+        resumed: false,
+      },
+      bytesRead: 2048,
+      requestHeaders: [
+        { name: "Accept", value: "application/json" },
+        { name: "Authorization", value: "hidden", hidden: true },
+      ],
+      responseHeaders: [{ name: "Content-Type", value: "application/json" }],
+      raw: '{\n  "status": 500\n}',
     },
   }
 }

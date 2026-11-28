@@ -16,7 +16,7 @@ import {
 } from "@/components/deploy/window-headline-model"
 
 /**
- * The window in one sentence, over the chart that draws it.
+ * The window in one sentence, over the chart that draws it: Insights' head.
  *
  * Four tiles stood here — a rate, a failure strip, a latency line and the
  * bytes — each taken over the last hour whatever the window below them
@@ -43,7 +43,6 @@ export function WindowHeadline({
   until,
   asked,
   aside,
-  dense,
 }: {
   data?: DeploymentRequests
   range: RequestRange
@@ -53,11 +52,6 @@ export function WindowHeadline({
   asked?: number
   /** The second line's end: the alerts that watch this record. */
   aside?: React.ReactNode
-  /**
-   * Over a phone's rows: the count, the people and the failures, one line,
-   * so the rows keep the screen. The rest is Insights' reading, a stop away.
-   */
-  dense?: boolean
 }) {
   const period = periodWords(range, since, until, atMinute)
   return (
@@ -66,18 +60,13 @@ export function WindowHeadline({
       className="flex shrink-0 flex-col gap-1 border-b border-hairline px-4 py-3"
     >
       {data?.status === "available" ? (
-        <Sentence data={data} dense={dense} />
+        <Sentence data={data} />
       ) : (
         <div className="flex h-5 items-center">
           <Skeleton className="h-3.5 w-96 max-w-full" />
         </div>
       )}
-      <div
-        className={cn(
-          "flex min-h-5 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint text-muted-foreground",
-          dense && "max-md:hidden",
-        )}
-      >
+      <div className="flex min-h-5 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint text-muted-foreground">
         <span>{period.charAt(0).toUpperCase() + period.slice(1)}</span>
         {data && <RecordWords data={data} asked={asked} />}
         {aside && <span className="ml-auto flex min-w-0 items-center">{aside}</span>}
@@ -91,15 +80,13 @@ function atMinute(iso: string) {
   return dayMinuteAt(new Date(iso))
 }
 
-function Sentence({ data, dense }: { data: DeploymentRequests; dense?: boolean }) {
+function Sentence({ data }: { data: DeploymentRequests }) {
   const summary = data.summary
   const failed = summary.classes["5xx"] ?? 0
   const tone = failingTone(summary.errorRate)
   const audience = summary.audience
   const p95 = summary.latency?.p95
   const figure = "numeric font-medium text-foreground"
-  // What a phone's dense line leaves to Insights.
-  const extra = dense ? "max-md:hidden" : undefined
   return (
     <p className="flex min-h-5 min-w-0 flex-wrap items-baseline gap-x-1 text-body text-muted-foreground">
       <StatusDot
@@ -123,7 +110,7 @@ function Sentence({ data, dense }: { data: DeploymentRequests; dense?: boolean }
           from <span className={figure}>{audience.visitors.toLocaleString()}</span>{" "}
           {audience.visitors === 1 ? "person" : "people"}
           {audience.bots > 0 && (
-            <span className={extra}>
+            <span>
               {" "}
               and <span className={figure}>{audience.bots.toLocaleString()}</span>{" "}
               {audience.bots === 1 ? "bot" : "bots"}
@@ -131,10 +118,10 @@ function Sentence({ data, dense }: { data: DeploymentRequests; dense?: boolean }
           )}
         </span>
       )}
-      <span aria-hidden className={cn("text-faint", extra)}>
+      <span aria-hidden className="text-faint">
         ·
       </span>
-      <span className={extra}>
+      <span>
         <span className={figure}>{summary.pages.toLocaleString()}</span>{" "}
         {summary.pages === 1 ? "page view" : "page views"}
       </span>
@@ -153,10 +140,10 @@ function Sentence({ data, dense }: { data: DeploymentRequests; dense?: boolean }
       )}
       {p95 !== undefined && (
         <>
-          <span aria-hidden className={cn("text-faint", extra)}>
+          <span aria-hidden className="text-faint">
             ·
           </span>
-          <span className={extra}>
+          <span>
             {LATENCY_SHARE.p95.toLowerCase()} inside{" "}
             <span
               className={cn(
@@ -169,10 +156,10 @@ function Sentence({ data, dense }: { data: DeploymentRequests; dense?: boolean }
           </span>
         </>
       )}
-      <span aria-hidden className={cn("text-faint", extra)}>
+      <span aria-hidden className="text-faint">
         ·
       </span>
-      <span className={extra}>
+      <span>
         <span className={figure}>{bytes(summary.bytes)}</span> sent
       </span>
     </p>

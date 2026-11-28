@@ -357,13 +357,7 @@ export function ProjectLogs() {
       value={view}
       onValueChange={(next) => choose(next as LogsView)}
       data-slot="logs-workbench"
-      className={cn(
-        "flex min-h-0 flex-1 flex-col bg-card",
-        // On a phone the Requests stop is the list: the chart of the same
-        // window is Insights' first reading, a stop away, where over the
-        // rows it left two of them above the bar.
-        view === "requests" && "max-md:[&_[data-slot=request-chart]]:hidden",
-      )}
+      className="flex min-h-0 flex-1 flex-col bg-card"
     >
       <LogsStrip view={view} disruptions={disruptions} />
 

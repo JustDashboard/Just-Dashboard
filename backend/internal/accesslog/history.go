@@ -41,6 +41,9 @@ type Archive interface {
 	// zero has no lower bound and until math.MaxInt64 no upper one. An error
 	// fn returns stops the scan and is returned.
 	Scan(ctx context.Context, route string, from, until int64, fn func(Entry) error) error
+	// ScanBack is Scan newest first, for reading back from the oldest row a
+	// reader holds (rows.go).
+	ScanBack(ctx context.Context, route string, from, until int64, fn func(Entry) error) error
 	// Retention is how long a request is kept.
 	Retention() time.Duration
 }

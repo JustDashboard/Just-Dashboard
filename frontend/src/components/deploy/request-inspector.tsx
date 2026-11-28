@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { useAuth } from "@/hooks/use-auth"
 import {
   Bug,
   ChevronDown,
@@ -34,6 +35,15 @@ import { VerbMenu, type Verb } from "@/components/verbs"
 import type { RequestBlockState } from "@/components/deploy/request-blocks"
 import { curlOf } from "@/components/deploy/request-console"
 import {
+  AddressSection,
+  FactList,
+  RecordSections,
+  StandingSection,
+  useRequestRecord,
+  type Fact,
+} from "@/components/deploy/request-record"
+import { agentVersions, urlOf, utcWords } from "@/components/deploy/request-record-model"
+import {
   Address,
   MethodWord,
   RequestPath,
@@ -60,6 +70,10 @@ export function senderOf(entry: RequestEntry): Sender {
   return "person"
 }
 
+function mono(value: string) {
+  return <span className="font-mono">{value}</span>
+}
+
 const SENDER: Record<Sender, { label: string; tone: "default" | "warning" | "success" }> = {
   person: { label: "Person", tone: "success" },
   crawler: { label: "Crawler", tone: "default" },
@@ -78,7 +92,9 @@ const SENDER: Record<Sender, { label: string; tone: "default" | "warning" | "suc
  * and then what to do next. Under those, what the page knows was written
  * while it was in flight — the container's lines, the proxy's word on a
  * failure — so "why was this a 502" is answered here rather than on another
- * page.
+ * page. Then everything else there is about it: where its client and path
+ * stand in the window, and what the proxy's log holds beyond the row — the
+ * connection, every header both ways, the entry itself.
  *
  * The arrows walk the list the inspector was opened from, newest at the top,
  * as ↑ and ↓ do while it is open; Escape closes it. On a phone it is the
@@ -88,6 +104,9 @@ export function RequestInspector({
   entry,
   summary,
   latencyKnown,
+  base,
+  scope,
+  driver,
   phone,
   onClose,
   onNewer,
@@ -105,6 +124,11 @@ export function RequestInspector({
   entry: RequestEntry
   summary: RequestSummary
   latencyKnown: boolean
+  /** Where the record lives on the API, and the parameters every read of it carries. */
+  base: string
+  scope?: Record<string, number>
+  /** Which server wrote the record: they do not record the same things. */
+  driver?: string
   /** Drawn as the phone's pane: the way back in place of the close. */
   phone?: boolean
   onClose: () => void
@@ -134,6 +158,12 @@ export function RequestInspector({
   const slow = latencyTone(entry.durationMs) === "warning"
   const Lock = entry.tls ? LockClosed : LockOpen
   const curl = curlOf(entry)
+  const url = urlOf(entry)
+  const { can } = useAuth()
+  const admin = can("system.admin")
+  const record = useRequestRecord(base, scope, entry, admin)
+  const detail = record.data?.record
+  const versions = entry.userAgent ? agentVersions(entry.userAgent) : undefined
   const blockable = Boolean(ip && onBlock && !isPrivate(ip))
 
   const verbs: Verb[] = [
@@ -141,7 +171,12 @@ export function RequestInspector({
       key: "json",
       label: "Copy as JSON",
       icon: Copy,
-      run: () => void copyText(JSON.stringify(entry, null, 2), "Request copied"),
+      // With what the proxy's log held beyond the row, once it has been read.
+      run: () =>
+        void copyText(
+          JSON.stringify(detail ? { ...entry, record: detail } : entry, null, 2),
+          "Request copied",
+        ),
     },
     ...(curl
       ? [
@@ -175,8 +210,25 @@ export function RequestInspector({
       : []),
   ]
 
-  const facts: [string, React.ReactNode, string?][] = [
+  const facts: Fact[] = [
     ["When", timestamp(entry.time)],
+    [
+      "UTC",
+      <span key="utc" className="numeric">
+        {utcWords(entry.time)}
+      </span>,
+      entry.time,
+    ],
+    ...(latencyKnown && entry.durationMs !== undefined
+      ? ([
+          [
+            "Took",
+            <span key="took" className="numeric">
+              {entry.durationMs.toLocaleString(undefined, { maximumFractionDigits: 3 })} ms
+            </span>,
+          ],
+        ] as Fact[])
+      : []),
     ["Host", entry.host ? <span className="font-mono">{entry.host}</span> : "—", entry.host],
     [
       "Over",
@@ -190,8 +242,15 @@ export function RequestInspector({
         </span>
       </span>,
     ],
-    ["Sent", entry.size ? bytes(entry.size) : "nothing"],
+    [
+      "Sent",
+      entry.size
+        ? `${bytes(entry.size)}${entry.size >= 1024 ? ` (${entry.size.toLocaleString()} bytes)` : ""}`
+        : "nothing",
+    ],
   ]
+  if (detail?.bytesRead !== undefined)
+    facts.push(["Received", detail.bytesRead ? bytes(detail.bytesRead) : "no body"])
   if (entry.release)
     facts.push([
       "Release",
@@ -219,6 +278,9 @@ export function RequestInspector({
       </span>,
       entry.traceId,
     ])
+
+  if (entry.spanId) facts.push(["Span", mono(entry.spanId), entry.spanId])
+  if (entry.parentSpanId) facts.push(["Parent span", mono(entry.parentSpanId), entry.parentSpanId])
 
   return (
     <section
@@ -301,9 +363,16 @@ export function RequestInspector({
               <span className="truncate text-body font-medium">
                 {entry.user ?? (entry.userAgent ? clientName(entry.userAgent) : "No user agent")}
               </span>
-              {agent && agent.device !== "program" && (
-                <span className="truncate text-hint text-muted-foreground capitalize">
-                  {agent.device}
+              {agent && (
+                <span className="truncate text-hint text-muted-foreground">
+                  {[
+                    agent.device !== "program" &&
+                      agent.device.charAt(0).toUpperCase() + agent.device.slice(1),
+                    versions?.client && `${agent.client} ${versions.client}`,
+                    agent.os && [agent.os, versions?.system].filter(Boolean).join(" "),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               )}
             </span>
@@ -338,20 +407,10 @@ export function RequestInspector({
         </PaneSection>
 
         <PaneSection title="Details">
-          <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
-            {facts.map(([label, value, title]) => (
-              <div key={label} className="contents">
-                <dt className="text-hint leading-4 text-muted-foreground">{label}</dt>
-                <dd
-                  className="min-w-0 truncate"
-                  title={title ?? (typeof value === "string" ? value : undefined)}
-                >
-                  {value}
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <FactList facts={facts} />
         </PaneSection>
+
+        <AddressSection entry={entry} url={url} />
 
         <PaneSection title="Follow it">
           <div className="flex flex-col gap-1.5">
@@ -425,7 +484,12 @@ export function RequestInspector({
           )}
         </PaneSection>
 
-        {inline && <div className="px-4 pb-4 [&>*:first-child]:mt-3">{inline}</div>}
+        {inline && (
+          <div className="border-b border-hairline px-4 pb-4 [&>*:first-child]:mt-3">{inline}</div>
+        )}
+
+        <StandingSection entry={entry} summary={summary} />
+        <RecordSections admin={admin} driver={driver} record={record} />
       </div>
     </section>
   )

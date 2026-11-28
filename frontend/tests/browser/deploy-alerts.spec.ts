@@ -70,9 +70,9 @@ test.describe("traffic alerts", () => {
   // The Logs page is where a reader finds out that nobody would have been told,
   // so the first rule is added there, in a sheet over the page, with the same
   // form Automation settings uses.
-  test("the logs page adds the first rule from a sheet over its requests", async ({ page }) => {
+  test("the logs page adds the first rule from a sheet over its Insights", async ({ page }) => {
     await mockProject(page)
-    await page.goto("/deploy/7/logs")
+    await page.goto("/deploy/7/logs?view=insights")
     await expect(page.getByText("1 firing")).toBeVisible()
     // Start from a deployment with no rule at all.
     await page.evaluate(() => fetch("/api/v1/deploy/7/alerts/91", { method: "DELETE" }))

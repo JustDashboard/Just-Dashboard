@@ -4011,6 +4011,39 @@ export type RequestEntry = {
   edgeRule?: string
 }
 
+/** One header as the proxy recorded it; a credential's value is withheld. */
+export type RecordHeader = { name: string; value: string; hidden?: boolean }
+
+/** Everything the proxy wrote about one request that its row does not carry. */
+export type RequestRecordDetail = {
+  /** The connection's other end, which behind a CDN is not the client. */
+  peerIp?: string
+  peerPort?: string
+  tls?: {
+    version?: string
+    cipher?: string
+    alpn?: string
+    serverName?: string
+    resumed: boolean
+  }
+  requestHeaders?: RecordHeader[]
+  responseHeaders?: RecordHeader[]
+  /** The size of the request body the proxy read. */
+  bytesRead?: number
+  remoteUser?: string
+  /** Seconds, as nginx writes it: one figure per server tried. */
+  upstreamTime?: string
+  cacheStatus?: string
+  /** The log line itself, with the same values withheld. */
+  raw: string
+}
+
+/** One request read back from the proxy's files, while they still hold it. */
+export type RequestRecordReading = { found: boolean; record?: RequestRecordDetail }
+
+/** A page of a window read backwards, from the oldest row already held. */
+export type RequestRows = { entries: RequestEntry[]; more: boolean }
+
 export type RequestFacet = {
   value: string
   count: number

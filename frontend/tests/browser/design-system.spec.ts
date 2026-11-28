@@ -2135,7 +2135,7 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
   [
     "/deploy/7/logs",
     (page) => mockProject(page, { showcase: true }),
-    (page) => page.locator("[data-slot=request-chart]"),
+    (page) => page.locator("[data-slot=request-list-end]"),
   ],
   [
     "/databases/1/data?schema=public&table=orders",

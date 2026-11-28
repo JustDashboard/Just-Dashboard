@@ -33,6 +33,8 @@ opened on four the chips beneath it cannot say — how many projects are live, r
 across the fleet, the share of them failing, the build slots in use. The Logs page's readings
 each carried their last hour, as the host Overview's do, until 27 Nov 2026, when the page
 became a workbench and its figures one sentence about the window on screen (`window-headline.tsx`).
+On 28 Nov 2026 the sentence and the chart left the Requests view for Insights, at the operator's
+request: Requests is the rows.
 
 ## Notifications and Credentials (§15 pass 2)
 

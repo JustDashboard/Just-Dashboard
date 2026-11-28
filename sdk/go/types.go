@@ -28,6 +28,13 @@ const (
 	AccessKindUnavailable AccessKind = "unavailable"
 )
 
+// AccesslogHeader is accesslog.Header in the dashboard's source.
+type AccesslogHeader struct {
+	Hidden bool   `json:"hidden,omitempty"`
+	Name   string `json:"name,omitempty"`
+	Value  string `json:"value,omitempty"`
+}
+
 // AccesslogSummary is accesslog.Summary in the dashboard's source.
 type AccesslogSummary struct {
 	Agents          []Facet          `json:"agents"`
@@ -1511,6 +1518,20 @@ type DeploymentWatchPathSimulateResponse struct {
 	Matched bool `json:"matched,omitempty"`
 }
 
+// Detail is accesslog.Detail in the dashboard's source.
+type Detail struct {
+	BytesRead       *int64            `json:"bytesRead,omitempty"`
+	CacheStatus     string            `json:"cacheStatus,omitempty"`
+	PeerIP          string            `json:"peerIp,omitempty"`
+	PeerPort        string            `json:"peerPort,omitempty"`
+	Raw             string            `json:"raw,omitempty"`
+	RemoteUser      string            `json:"remoteUser,omitempty"`
+	RequestHeaders  []AccesslogHeader `json:"requestHeaders"`
+	ResponseHeaders []AccesslogHeader `json:"responseHeaders"`
+	TLS             *TLSDetail        `json:"tls,omitempty"`
+	UpstreamTime    string            `json:"upstreamTime,omitempty"`
+}
+
 // DetectedBackgroundWorker is deploy.DetectedBackgroundWorker in the dashboard's source.
 type DetectedBackgroundWorker struct {
 	Evidence string `json:"evidence,omitempty"`
@@ -2732,13 +2753,6 @@ type GithubappStatus struct {
 	WebhookURL    string         `json:"webhookUrl,omitempty"`
 }
 
-// Header is logdrain.Header in the dashboard's source.
-type Header struct {
-	Name string `json:"name,omitempty"`
-	// A secret: it is accepted here and never read back by any route.
-	Value string `json:"value,omitempty"`
-}
-
 // Healthcheck is blueprint.Healthcheck in the dashboard's source.
 type Healthcheck struct {
 	IntervalSeconds    int64    `json:"intervalSeconds,omitempty"`
@@ -2993,6 +3007,13 @@ type LogDrainTestResponse struct {
 	Ok bool `json:"ok,omitempty"`
 }
 
+// LogdrainHeader is logdrain.Header in the dashboard's source.
+type LogdrainHeader struct {
+	Name string `json:"name,omitempty"`
+	// A secret: it is accepted here and never read back by any route.
+	Value string `json:"value,omitempty"`
+}
+
 // LogdrainStatus is logdrain.Status in the dashboard's source.
 type LogdrainStatus struct {
 	Batches       int64      `json:"batches,omitempty"`
@@ -3009,12 +3030,12 @@ type LogdrainWrite struct {
 	Enabled  bool   `json:"enabled,omitempty"`
 	Endpoint string `json:"endpoint,omitempty"`
 	// A secret: it is accepted here and never read back by any route.
-	Headers  []Header `json:"headers"`
-	Kind     string   `json:"kind,omitempty"`
-	Name     string   `json:"name,omitempty"`
-	Projects []int64  `json:"projects"`
-	Streams  []string `json:"streams"`
-	TraceURL string   `json:"traceUrl,omitempty"`
+	Headers  []LogdrainHeader `json:"headers"`
+	Kind     string           `json:"kind,omitempty"`
+	Name     string           `json:"name,omitempty"`
+	Projects []int64          `json:"projects"`
+	Streams  []string         `json:"streams"`
+	TraceURL string           `json:"traceUrl,omitempty"`
 }
 
 // MaintenanceSwitch is proxysvc.MaintenanceSwitch in the dashboard's source.
@@ -4260,6 +4281,18 @@ type Repository struct {
 	PushedAt       string `json:"pushedAt,omitempty"`
 }
 
+// RequestRecordReading is api.requestRecordReading in the dashboard's source.
+type RequestRecordReading struct {
+	Found  bool    `json:"found,omitempty"`
+	Record *Detail `json:"record,omitempty"`
+}
+
+// RequestRows is api.requestRows in the dashboard's source.
+type RequestRows struct {
+	Entries []any `json:"entries"`
+	More    bool  `json:"more,omitempty"`
+}
+
 // RequestWindow is deploy.RequestWindow in the dashboard's source.
 type RequestWindow struct {
 	Complete   bool             `json:"complete,omitempty"`
@@ -5392,6 +5425,15 @@ type StorageSummary struct {
 	Mounts []StorageMount `json:"mounts"`
 	Reason string         `json:"reason,omitempty"`
 	Status string         `json:"status,omitempty"`
+}
+
+// TLSDetail is accesslog.TLSDetail in the dashboard's source.
+type TLSDetail struct {
+	Alpn       string `json:"alpn,omitempty"`
+	Cipher     string `json:"cipher,omitempty"`
+	Resumed    bool   `json:"resumed,omitempty"`
+	ServerName string `json:"serverName,omitempty"`
+	Version    string `json:"version,omitempty"`
 }
 
 // TailnetSummary is deploy.TailnetSummary in the dashboard's source.

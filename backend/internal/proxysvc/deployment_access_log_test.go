@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/accesslog"
 )
@@ -318,6 +319,76 @@ func TestLiveCaddyAccessLogReader(t *testing.T) {
 	stat, _, n, _ := reader.Read(ctx, "", 0, 0, func(string) { t.Fatal("limit zero must read nothing") })
 	if !stat.Exists || n != 0 {
 		t.Fatalf("stat-only read: %+v %d", stat, n)
+	}
+}
+
+// One request's whole entry, found again in a real Caddy's log through the
+// real container-side script: halving a file of several windows, the headers
+// Caddy wrote, and no credential among them.
+func TestLiveCaddyRequestLookup(t *testing.T) {
+	if os.Getenv("JD_DEPLOY_LIVE") != "1" {
+		t.Skip("set JD_DEPLOY_LIVE=1 to exercise the container-side reader")
+	}
+	ctx := context.Background()
+	const file = "/config/just-dashboard/access/just-dashboard-env-1.log"
+	config := ":80 {\n log {\n  output file " + file + "\n  format json\n }\n respond ok\n}\n"
+	raw, err := exec.CommandContext(ctx, "docker", "run", "-d", "--rm", "caddy:2-alpine", "sh", "-c",
+		"printf '"+config+"' > /tmp/Caddyfile && exec caddy run --config /tmp/Caddyfile --adapter caddyfile").Output()
+	if err != nil {
+		t.Skipf("docker run: %v", err)
+	}
+	id := strings.TrimSpace(string(raw))
+	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", id).Run() })
+	send := `for i in $(seq 1 900); do wget -q -O /dev/null --header 'Authorization: Bearer s3cret' ` +
+		`--header 'X-Api-Key: s3cret' --header 'Accept-Language: ro' "http://127.0.0.1/p/$i?n=$i" || exit 1; done`
+	var sent []byte
+	for range 50 {
+		if sent, err = exec.CommandContext(ctx, "docker", "exec", id, "sh", "-c",
+			"wget -q -O /dev/null http://127.0.0.1/up").CombinedOutput(); err == nil {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatalf("caddy never answered: %v\n%s", err, sent)
+	}
+	if out, err := exec.CommandContext(ctx, "docker", "exec", id, "sh", "-c", send).CombinedOutput(); err != nil {
+		t.Fatalf("send: %v\n%s", err, out)
+	}
+
+	reader := &caddyAccessLog{edge: dockerCaddy{ID: id}, path: file}
+	var entries []accesslog.Entry
+	if _, _, _, err := reader.Read(ctx, "", 0, 8<<20, func(line string) {
+		if e, ok := accesslog.Parse(line); ok && strings.HasPrefix(e.Path, "/p/") {
+			entries = append(entries, e)
+		}
+	}); err != nil || len(entries) != 900 {
+		t.Fatalf("read %d entries: %v", len(entries), err)
+	}
+	store := accesslog.NewStore(func(context.Context, string) (accesslog.Reader, accesslog.Facts, error) {
+		return reader, accesslog.Facts{}, nil
+	})
+	for _, i := range []int{0, 1, 431, 898, 899} {
+		e := entries[i]
+		start := time.Now()
+		detail, found, err := store.Lookup(ctx, "r", accesslog.Sought{
+			At: e.At(), Method: e.Method, Path: e.Path, Query: e.Query, RemoteIP: e.RemoteIP, Status: e.Status,
+		})
+		if err != nil || !found {
+			t.Fatalf("request %d: found %v, err %v", i, found, err)
+		}
+		t.Logf("request %d found in %s", i, time.Since(start).Round(time.Millisecond))
+		shown := map[string]string{}
+		for _, h := range detail.RequestHeaders {
+			shown[h.Name] = h.Value
+		}
+		if shown["Authorization"] != "hidden" || shown["X-Api-Key"] != "hidden" || shown["Accept-Language"] != "ro" {
+			t.Fatalf("headers = %v", shown)
+		}
+		if strings.Contains(detail.Raw, "s3cret") || detail.PeerPort == "" || len(detail.ResponseHeaders) == 0 ||
+			!strings.Contains(detail.Raw, e.Path) {
+			t.Fatalf("detail = %+v", detail)
+		}
 	}
 }
 

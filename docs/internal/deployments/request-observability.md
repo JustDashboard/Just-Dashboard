@@ -368,11 +368,44 @@ store. `RequestRecord` is an interface so the read model is testable without a C
 a Docker socket. Transport errors never reach the client: they carry socket paths and daemon
 addresses, so the reason shown is the operator's next move.
 
+### Reading on past the newest rows
+
+A window answers with its newest 500 rows (`limit`, at most 5,000) and readings over all of it, so on
+a busy site "Last 7 days" and "Last 30 days" open on the same rows. `Store.Rows`
+(`accesslog/rows.go`) reads on: the matching requests at or before `before`, the instant of the
+oldest row the reader holds, newest first, with `skip` saying how many rows of exactly that instant
+it holds (a whole second is one instant in nginx's format). It computes no readings and walks
+backwards — memory, then `Archive.ScanBack` — stopping at the page and one row past it, which is
+`more`. A history that cannot be read is an error here rather than memory's half: a short page would
+say the record ends where it does not.
+
+### One request, whole
+
+An `Entry` and a history row hold what the rows, filters and readings need. Everything else the proxy
+wrote — every header both ways, the TLS version, cipher, ALPN and server name, the peer's address and
+port, the request body's size, and on nginx the upstream time and cache verdict — is **not kept**: it
+would multiply the memory and `requests.db` by about ten for something read one request at a time.
+`Store.Lookup` (`accesslog/lookup.go`) finds the request's own line again in the ingress's files when
+it is opened, halving each generation by its timestamps (six 64 KiB probes and a short read for a
+16 MiB generation, each a `docker exec` on Caddy), and `ParseDetail` (`detail.go`) reads it. So it
+reaches exactly as far back as the files do — the Caddy ingress's five generations of 16 MiB, nginx's
+live and uncompressed rotated files — and past that the answer is `found: false`, which the page says.
+
+Credentials are withheld before the line leaves the server, in the parsed headers and in the raw entry
+alike: a header named like one (`Authorization`, `Cookie`, `Set-Cookie`, anything with `token`,
+`secret`, `key`, `session`, `jwt`, `signature`, `assertion` and their like in the name) reads `hidden`,
+and the signing parameters of a `Location` or `Referer` (`code`, `token`, `state`, `sig`, …) are
+replaced. Caddy itself already records `Cookie`, `Set-Cookie` and `Authorization` as `REDACTED`. A
+name is not every secret, so the route is the administrator's (`system.admin`) and is not a deploy
+key's. Host nginx records no headers.
+
 ### API
 
 | Route | Answers |
 | --- | --- |
 | `GET /deploy/{id}/requests` | The window: rows, readings, facets, chart columns, and `coverage.history` (`from`, `days`, `recording`) — any window up to the history's 30 days |
+| `GET /deploy/{id}/requests/rows?before=&skip=` | The next page of the window's rows, newest first, with `more`; the window's filter |
+| `GET /deploy/{id}/requests/record?at=&method=&path=&status=` | One request's log entry (`found`, `record`), from the ingress's files; `query`, `client` and `trace` narrow it. `system.admin` |
 | `GET /deploy/{id}/requests/stream?after=<cursor>` | WebSocket: every 400ms, what the store holds past the cursor, batched — a deployment under load writes thousands of lines a second and one frame each would spend the budget on envelopes |
 | `GET /deploy/{id}/lifecycle` | Docker events for this environment's containers and networks — the ring's and the persisted record's as one list — filtered by `kinds`, `search`, `since` and `limit`, each correlated against the audit log; `recordSince` and `retentionDays` say how far back the record reaches and how long it is kept |
 | `GET /deploy/{id}/lifecycle/stream` | WebSocket: this environment's past from both records, then every arriving event that carries its label |
@@ -404,8 +437,8 @@ Every request is on exactly one side. The window also carries where the proxy sa
 ingress container, whose runtime log has the upstream's refusal) or `errorLog` (the nginx site's
 `.error.log`).
 
-These sit on the same authenticated group as every other deployment read, with no extra capability.
-That matches the existing boundary rather than widening it: `/logs` already serves
+These sit on the same authenticated group as every other deployment read, with no extra capability
+except `/requests/record`, which is `system.admin`'s for the headers it returns. That matches the existing boundary rather than widening it: `/logs` already serves
 `/var/log/nginx/access.log`, which is the same data for the same host.
 
 **A proxy site's requests are the same record.** `/proxy/sites/{name}/requests`, `/stream` and
@@ -443,7 +476,7 @@ moment is known, `modules.go` still supplying the page's address) rather than on
 an hour later no longer holds what it was about; the page turns a moment on Requests into a window of
 half an hour either side, ending no later than now.
 
-The Logs page carries one line under its readings — no alerts, all quiet with the rules as sentences,
+The Logs page's Insights carries the alerts at the end of the window's second line — no alerts, all quiet with the rules as sentences,
 or what is firing and since when — naming the channels each rule tells by their logos, and saying
 so in amber when a rule tells no channel at all. With no rule yet, the first is written in a sheet
 on the page itself, opening on the reading as it stands so the line is chosen against it, and the
@@ -716,12 +749,13 @@ and the tiles read the last hour whatever window was chosen below them.
 The views are **Requests**, **Insights**, **Output** and **Events**. **Builds** left the page on the
 same day: a build's transcript is its run's page, on Deployments, and an old `?view=builds` link
 opens the page's default view. On a phone the page is one pane the height of the window, the four
-views the stops of a bar along its foot (`components/phone-panes.tsx`), and the chart is Insights'
-reading only.
+views the stops of a bar along its foot (`components/phone-panes.tsx`).
 
 Requests and Insights open on the window's controls (`RequestsWorkspace`'s filter bar: the path
 field with Pages only, **Everyone / People / Bots** as `Segments` over the API's `who`, the
-narrowings as chips, the window, Took, Live and Export), then **the window in one sentence**
+narrowings as chips, the window, Took, Live and Export). On **Requests** the rows follow at once and
+take the whole pane: since 28 Nov 2026, at the operator's request, no sentence and no chart stand
+over them. **Insights** opens on **the window in one sentence**
 (`window-headline.tsx`): how many requests, from how many people and bots (the summary's
 `audience`), how many page views, how many failed with their share in the failure's colour, how long
 19 in 20 took and how much was sent — about the window on screen, never a fixed hour — and under it
@@ -730,12 +764,18 @@ back the record reaches when that is less than the window ("Recorded since Nov 2
 `coverage.history`; "Held since …, so the figures are a floor" where nothing is kept; the words are
 the unit-tested `window-headline-model.ts`), and at its end the alerts in a word with the channels
 they tell (the rules' sentences are the word's title). The sentence and its line are one height with
-a reading and without one. Over the rows it is the deployment page's (`RequestsWorkspace inspect`):
-the host Logs page and a site's pane keep their rows in a pane a third of the window's height, so
-they draw the sentence on Insights only, where it took the place of the audience tiles, and their
-chart keeps its own count. The ranges are 15 minutes to **30 days**; a window of a day or more is
-read again a minute apart, a shorter one every ten seconds. Under the sentence is the chart, then
-the rows.
+a reading and without one. Under it are the charts and the lists. The host Logs page and a site's
+pane (`RequestsWorkspace` without `inspect`) keep their chart, with its own count, over their rows.
+The ranges are 15 minutes to **30 days**; a window of a day or more is read again a minute apart, a
+shorter one every ten seconds.
+
+The deployment's rows read on past the window's newest 500 (`use-older-requests.ts` over
+`/requests/rows`): the next page is asked for as the list's foot comes into sight, or by its button.
+The first such page holds the rows on screen as they are — a window read again would slide its newest
+500 on and leave a gap above the older ones — and **Jump to the newest** releases them, as a new
+filter, window or Live does. The footer says how many of the window are on screen, 20,000 is the most
+held (Export has the rest), and under the oldest row the list says that was the whole window or, when
+the window reaches back further than the record, when the record starts and how long it is kept.
 
 A pressed request opens in the **inspector** beside the rows (`request-inspector.tsx`, from `lg`; the
 pane itself below, with the way back), never under its row, which grew the row and moved the next
@@ -744,11 +784,19 @@ proxy site page, which has not been passed). The inspector reads in the order th
 the code and its word and the time it took against the window, the request line whole; **Who** — the
 client drawn as itself, Person, Crawler or Program as a tag (`senderOf`, the browser's side of the
 server's `who` rule), the address on its network, the site it came from and the agent string; then
-**Details**, **Follow it** (Container output at that second, Container events around it, every
-request to the path or from the address, Copy or block), and the lines written while it ran. ↑ and ↓
+**Details** (the time also in UTC, the duration in milliseconds, the sizes, release, edge rule and
+trace ids), the whole address with its query a parameter a line, **Follow it** (Container output at
+that second, Container events around it, every request to the path or from the address, Copy or
+block), and the lines written while it ran. ↑ and ↓
 walk the list while it is open and Escape closes it; a request the next read no longer lists stays
 open without its neighbours (`requestIdentity` in `lib/requests.ts`: the sequence where there is
 one, else what the request was, since a row from the kept history has no sequence).
+
+Under the request's lines are **In this window** — how many requests, failures, refusals and probes
+its client and its path have among the window's ranked lists, and for a visitor the pages they
+opened, the landing page and when they were first and last seen — and, for an administrator, what the
+proxy's log holds of it (`request-record.tsx`): **Connection**, **Request headers**, **Response
+headers** and the entry itself, folded. Copy as JSON carries the record with the row.
 
 What the container did is the Events tab's: its count is the hour's disruptions — an exit
 that was not clean, an OOM kill, a restart. An exit with status 0 is not a disruption: it is a
@@ -853,10 +901,10 @@ a second.
 The socket opens with the window's cursor (`after=`), and rows are keyed by sequence, so a live
 prepend neither remounts the list nor shows a request twice.
 
-Insights opens on the same sentence as Requests — the window's people, page views, failures, time
+Insights opens on the window's sentence — its people, page views, failures, time
 and bytes — where five audience tiles (`AudienceReadings`, Visitors, Page views, Bots and scripts,
 Came from, On) stood until 27 Nov 2026: the operator asked for no stat cards on this page, and the
-sentence already said each figure. The Requests chart takes a green **Visitors** line on Insights, under the volume on its
+sentence already said each figure. The request chart takes a green **Visitors** line on Insights, under the volume on its
 scale: a spike of requests with the line flat under it is one client, not a crowd. The p95 chart is
 **Response time**, captioned in words ("19 in 20 of each point's requests answered faster than the
 line"), and the page's tile took the same name — "Slowest tenth" named a statistic, not what a visitor
@@ -865,8 +913,8 @@ their marks over one `SplitBar`, and the most active people as rows — the brow
 device, the address on its network, the site that sent them, the pages they opened as a trail, and how
 many — each narrowing the window to its address. The address list is **Addresses** now, keeping Block. On Insights the readings and both charts scroll with
 the lists under them, in one scroller under the filter bar: pinned above the lists, they left a pane of
-fixed height a strip a few rows tall to scroll the lists in. On Requests the chart stays over the rows,
-which own their scroll.
+fixed height a strip a few rows tall to scroll the lists in. In the host's and a site's panes the
+chart stays over the rows, which own their scroll.
 
 `TrafficFacets` (Insights) draws each reading as a `RankList` (`components/rank-list.tsx`): a name, its
 figure and its share of the whole in columns that end on the head's right edge, with no bar per row.

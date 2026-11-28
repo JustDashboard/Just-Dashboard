@@ -95,8 +95,13 @@ test.describe("at a desk", () => {
     await expect(page.locator('[data-slot="pane-bar"]')).toBeHidden()
     expect(await occupied(page)).toBe(0)
 
+    // Requests is the rows and nothing over them: the window's sentence and
+    // its chart are Insights'.
+    await expect(page.getByRole("button").filter({ hasText: "/api/checkout" })).toBeVisible()
+    await expect(headline(page)).toHaveCount(0)
+    await expect(page.locator(".recharts-wrapper")).toHaveCount(0)
+
     // Held to the window: the page does not scroll, the rows do.
-    await expect(headline(page)).toContainText("1,284")
     await risen(page)
     expect(
       await page.evaluate(() => {
@@ -109,7 +114,7 @@ test.describe("at a desk", () => {
   test("the window is one sentence, about the window chosen", async ({ page }) => {
     await mockProject(page)
     const urls = await asked(page)
-    await page.goto("/deploy/7/logs")
+    await page.goto("/deploy/7/logs?view=insights")
 
     const words = headline(page)
     await expect(words).toContainText("1,284 requests")
@@ -160,12 +165,12 @@ test.describe("at a desk", () => {
         },
       })
     })
-    await page.goto("/deploy/7/logs?range=30d")
+    await page.goto("/deploy/7/logs?view=insights&range=30d")
     await expect(headline(page)).toContainText("Over the last 30 days")
     await expect(headline(page)).toContainText(/Recorded since \w+ \d+, \d\d:\d\d/)
 
     // The tab remembers the window, so the hour is asked for by name.
-    await page.goto("/deploy/7/logs?range=1h")
+    await page.goto("/deploy/7/logs?view=insights&range=1h")
     await expect(headline(page)).toContainText("Kept for 30 days")
     await expect(headline(page)).not.toContainText("Recorded since")
   })
@@ -256,12 +261,121 @@ test.describe("at a desk", () => {
   test("the page holds still while it reads", async ({ page }) => {
     await mockProject(page)
     const release = await held(page)
-    await page.goto("/deploy/7/logs")
+    await page.goto("/deploy/7/logs?view=insights")
     await expect(headline(page)).toBeVisible()
     const waiting = await top(page, "[data-slot=window-headline]")
     release()
     await expect(headline(page)).toContainText("1,284 requests")
     expect(await top(page, "[data-slot=window-headline]")).toBe(waiting)
+  })
+})
+
+test.describe("the whole list, and the whole request", () => {
+  test.use({ viewport: DESK })
+
+  /** `count` requests ten seconds apart, the newest at `from` seconds before noon. */
+  function rowsFrom(from: number, count: number) {
+    const like = deploymentRequests(new URL("https://x.test/?limit=500")).entries[1]
+    return Array.from({ length: count }, (_, i) => ({
+      ...like,
+      seq: undefined,
+      time: new Date(Date.parse("2026-09-03T12:00:00Z") - (from + i) * 10_000).toISOString(),
+      path: `/api/n/${from + i}`,
+      query: undefined,
+    }))
+  }
+
+  test("the rows read on past the window's newest, and back again", async ({ page }) => {
+    await mockProject(page)
+    await page.route("**/api/v1/deploy/7/requests?*", (route) => {
+      const window = deploymentRequests(new URL(route.request().url()))
+      return json(route, {
+        ...window,
+        entries: rowsFrom(1, 100),
+        summary: { ...window.summary, total: 130 },
+      })
+    })
+    const pages: URL[] = []
+    await page.route("**/api/v1/deploy/7/requests/rows?*", (route) => {
+      pages.push(new URL(route.request().url()))
+      return json(route, { entries: rowsFrom(101, 30), more: false })
+    })
+    await page.goto("/deploy/7/logs?range=30d")
+
+    await expect(page.getByText("100 of 130 shown")).toBeVisible()
+    expect(pages).toHaveLength(0)
+    // Scrolled to the foot, the next page is asked for from the oldest row.
+    await page.locator("[data-slot=request-list-end]").scrollIntoViewIfNeeded()
+    await expect(page.getByText("130 shown")).toBeVisible()
+    expect(pages).toHaveLength(1)
+    expect(pages[0].searchParams.get("before")).toBe(rowsFrom(100, 1)[0].time)
+    expect(pages[0].searchParams.get("skip")).toBe("1")
+    expect(pages[0].searchParams.get("since")).toBeTruthy()
+
+    const end = page.locator("[data-slot=request-list-end]")
+    await end.scrollIntoViewIfNeeded()
+    await expect(end).toContainText("That is every request in this window")
+    await page.getByRole("button", { name: "Jump to the newest" }).click()
+    await expect(page.getByRole("button").filter({ hasText: "/api/n/1" }).first()).toBeInViewport()
+  })
+
+  test("a window longer than the record says where it starts, under the oldest row", async ({
+    page,
+  }) => {
+    await mockProject(page)
+    await page.route("**/api/v1/deploy/7/requests?*", (route) => {
+      const window = deploymentRequests(new URL(route.request().url()))
+      return json(route, {
+        ...window,
+        summary: { ...window.summary, total: window.entries.length },
+        coverage: {
+          ...window.coverage,
+          history: {
+            from: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+            days: 30,
+            recording: true,
+          },
+        },
+      })
+    })
+    await page.goto("/deploy/7/logs?range=30d")
+    const end = page.locator("[data-slot=request-list-end]")
+    await expect(end).toContainText(/Recorded since \w+ \d+, \d{4}/)
+    await expect(end).toContainText("Kept for 30 days")
+  })
+
+  test("an opened request says everything the proxy's log held of it", async ({ page }) => {
+    await mockProject(page)
+    await page.goto("/deploy/7/logs")
+    await page.getByRole("button").filter({ hasText: "/api/items" }).first().click()
+    const inspector = page.locator("[data-slot=request-inspector]")
+    const section = (name: string) => inspector.getByRole("region", { name, exact: true })
+
+    await expect(section("Address")).toContainText("https://api.example.com/api/items?page=2")
+    await expect(section("Query")).toContainText("page")
+    await expect(section("Connection")).toContainText("TLS 1.3")
+    await expect(section("Connection")).toContainText("198.51.100.7:51034")
+    await expect(section("Request headers")).toContainText("application/json")
+    await expect(section("Request headers")).toContainText("hidden — a credential")
+    await expect(section("Response headers")).toContainText("Content-Type")
+    await expect(section("In this window")).toContainText("402 requests")
+    await expect(section("Details")).toContainText("2026-09-03 11:59:12.000 UTC")
+    await section("Log entry").getByText("Show the entry as written").click()
+    await expect(section("Log entry").locator("pre")).toContainText('"status": 500')
+    // Long values wrap inside the pane rather than widening it.
+    expect(await inspector.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
+  })
+
+  test("a request the proxy's files dropped says so", async ({ page }) => {
+    await mockProject(page)
+    await page.route("**/api/v1/deploy/7/requests/record?*", (route) =>
+      json(route, { found: false }),
+    )
+    await page.goto("/deploy/7/logs")
+    await page.getByRole("button").filter({ hasText: "/api/items" }).first().click()
+    await expect(page.locator("[data-slot=request-inspector]")).toContainText(
+      "log files no longer hold this request",
+    )
   })
 })
 
@@ -321,21 +435,18 @@ test.describe("on a phone", () => {
     )
   })
 
-  test("the window's sentence is one height waiting and read, so the rows hold still", async ({
-    page,
-  }) => {
+  test("Requests is the rows alone, with the sentence a stop away", async ({ page }) => {
     await mockProject(page)
-    const release = await held(page)
     await page.goto("/deploy/7/logs")
-    await expect(headline(page)).toBeVisible()
-    await risen(page)
-    const waiting = (await headline(page).boundingBox())!
-    release()
+    await expect(page.getByRole("button").filter({ hasText: "/api/checkout" })).toBeVisible()
+    await expect(headline(page)).toHaveCount(0)
+    await expect(page.locator(".recharts-wrapper")).toHaveCount(0)
+    await page
+      .getByRole("navigation", { name: "Log view" })
+      .and(page.locator("[data-slot=pane-bar]"))
+      .getByRole("button", { name: "Insights" })
+      .click()
     await expect(headline(page)).toContainText("1,284 requests")
-    await risen(page)
-    const read = (await headline(page).boundingBox())!
-    expect(Math.round(read.y)).toBe(Math.round(waiting.y))
-    expect(Math.round(read.height)).toBe(Math.round(waiting.height))
   })
 
   test("a request is the pane, with the way back to the rows", async ({ page }) => {
@@ -362,7 +473,7 @@ for (const viewport of [DESK, PHONE]) {
       json(route, { ...user, capabilities: ["read"], user: { ...user.user, role: "viewer" } }),
     )
     await page.route("**/api/v1/deploy/7/alerts", (route) => json(route, { alerts: [] }))
-    await page.goto(viewport.width < 768 ? "/deploy/7/logs?view=insights" : "/deploy/7/logs")
+    await page.goto("/deploy/7/logs?view=insights")
 
     await expect(headline(page).getByText("No alerts", { exact: true })).toBeVisible()
     await expect(page.getByRole("button", { name: "Add alert" })).toHaveCount(0)
@@ -378,7 +489,7 @@ test("the first rule is added from the window's line", async ({ page }) => {
   await page.route("**/api/v1/deploy/7/alerts", async (route) =>
     route.request().method() === "GET" ? json(route, { alerts: [] }) : route.fallback(),
   )
-  await page.goto("/deploy/7/logs")
+  await page.goto("/deploy/7/logs?view=insights")
   await headline(page).getByRole("button", { name: "Add alert" }).click()
   const sheet = page.getByRole("dialog", { name: "Add alert" })
   await expect(sheet).toBeVisible()

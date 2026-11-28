@@ -56,6 +56,26 @@ func (a *fakeArchive) Scan(ctx context.Context, _ string, from, until int64, fn 
 	return nil
 }
 
+func (a *fakeArchive) ScanBack(ctx context.Context, _ string, from, until int64, fn func(Entry) error) error {
+	a.mu.Lock()
+	entries, fail := append([]Entry(nil), a.entries...), a.fail
+	a.mu.Unlock()
+	if fail != nil {
+		return fail
+	}
+	for i := len(entries) - 1; i >= 0; i-- {
+		e := entries[i]
+		if e.at < from || e.at >= until {
+			continue
+		}
+		e.Seq = 0
+		if err := fn(e); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (a *fakeArchive) Retention() time.Duration { return 30 * 24 * time.Hour }
 
 func (a *fakeArchive) scanCount() int {
