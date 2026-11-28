@@ -48,6 +48,7 @@ import {
   wallWords,
   type ReachEdit,
 } from "@/components/database/ops/settings-model"
+import { plaintextWarning } from "@/components/database/kit/transport"
 import { useAsk } from "@/components/database/ops/settings-ask"
 import { usePendingReport } from "@/components/database/ops/settings-pending"
 import { useDatabase } from "@/components/database/shell/database-context"
@@ -213,13 +214,21 @@ export function ReachabilitySection() {
                     }`}{" "}
                 Anything that can reach this machine can then try the password.
               </p>
-              {pooled && (
-                <p>
-                  {pooled.container} (PgBouncer) is published with it, on port{" "}
-                  {pooled.port ?? "its own"}
-                  {firewall?.active && firewall.editable ? ", with a rule of its own" : ""}.
-                </p>
-              )}
+              {plaintextWarning(data, "public") && <p>{plaintextWarning(data, "public")}</p>}
+              {pooled &&
+                (data.encryption === "required" ? (
+                  <p>
+                    {pooled.container} (PgBouncer) stays on this server: it does not encrypt, and
+                    this database refuses unencrypted connections.
+                  </p>
+                ) : (
+                  <p>
+                    {pooled.container} (PgBouncer) is published with it, on port{" "}
+                    {pooled.port ?? "its own"}
+                    {firewall?.active && firewall.editable ? ", with a rule of its own" : ""}. The
+                    pooler does not encrypt.
+                  </p>
+                ))}
               <p>
                 {recreates
                   ? "The data is kept. Every open session is dropped while the container is replaced."
@@ -272,6 +281,13 @@ export function ReachabilitySection() {
     }
     const listed = request.exposure === "allowlist"
     const rules = preview.steps.flatMap((step) => step.lines ?? [])
+    const unencrypted =
+      data &&
+      plaintextWarning(
+        data,
+        request.exposure,
+        request.exposure === "private" ? request.address : undefined,
+      )
     return ask(
       {
         title: listed
@@ -289,6 +305,7 @@ export function ReachabilitySection() {
             {rules.length > 0 && (
               <Statement label="The gateway's rules" sql={rules.join("\n")} placeholder="" />
             )}
+            {unencrypted && <p>{unencrypted}</p>}
             {preview.firewallError && (
               <Notice tone="warning" icon={Warning} title="The firewall will not follow">
                 {preview.firewallError}
@@ -428,6 +445,12 @@ export function ReachabilitySection() {
             <Skeleton className="h-8 w-full" />
           </Field>
         </div>
+      )}
+
+      {data && plaintextWarning(data, data.exposure) && (
+        <FormNote tone="warning" data-slot="reach-plaintext">
+          {plaintextWarning(data, data.exposure)}
+        </FormNote>
       )}
 
       {data && data.exposure !== "allowlist" && data.allow.length > 0 && (

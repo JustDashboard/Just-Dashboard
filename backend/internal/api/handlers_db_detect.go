@@ -1044,6 +1044,10 @@ const postgresFirstBootScript = "/docker-entrypoint-initdb.d/jd-statements.sql"
 // so the statement is built by the server (\gexec runs the one row the
 // SELECT returns).
 //
+// Connections are logged from the first start: who connected, from where, and
+// which account. Without it a server published beyond this machine keeps no
+// record of anyone who got in, and the question cannot be answered later.
+//
 // auto_explain's thresholds are the ones that are safe to leave on: a second
 // is what an operator calls slow and seldom enough that the log stays
 // readable, the plans carry each node's actual rows and buffers, and per-node
@@ -1072,6 +1076,7 @@ ALTER SYSTEM SET auto_explain.log_buffers = on;
 ALTER SYSTEM SET auto_explain.log_timing = off;
 `
 	}
+	script += "ALTER SYSTEM SET log_connections = 'on';\n"
 	return script + "CREATE EXTENSION IF NOT EXISTS pg_stat_statements;\n"
 }
 

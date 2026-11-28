@@ -937,13 +937,14 @@ credential tests, and `api/handlers_db_live_test.go`:
 | `JD_TEST_CLICKHOUSE_DSN` | `clickhouse://default@127.0.0.1:9000/default` |
 | `JD_TEST_MONGO_DSN` | `mongodb://127.0.0.1:27017/jdtest` |
 
-Those tests create, drop and restore. **On a machine where a standard port is a
-real database, set all six explicitly before running anything under
-`internal/dbx` or `internal/api`** — to a fixture, or to an address nothing
-listens on, which makes the test skip. The two administrator variables below
-fall back the same way in the tests that drop databases and read credential
-catalogues. SQLite needs no server: it is embedded, and its fixture is a file in
-the test's own temporary directory unless `JD_TEST_SQLITE_DSN` names another
+Those tests create, drop and restore, and a standard port on a developer's or an
+operator's machine may be a real database. **The fallbacks are used only with
+`JD_TEST_LOCAL_FIXTURES=1`**; without it an unset variable points at a port
+nothing listens on and the test skips. Set it only where every server on those
+ports is a fixture. The two administrator variables below fall back the same way
+in the tests that drop databases and read credential catalogues. SQLite needs no
+server: it is embedded, and its fixture is a file in the test's own temporary
+directory unless `JD_TEST_SQLITE_DSN` names another
 (`JD_TEST_SQLITE_DROP_DSN` for the file the drop test makes and unlinks). Leave
 both unset: set, they point tests that create and drop tables at that file.
 

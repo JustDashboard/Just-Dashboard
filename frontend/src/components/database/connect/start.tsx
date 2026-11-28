@@ -676,13 +676,7 @@ export function DatabaseCreation({
                       />
                     </FieldRow>
                   </OptionRow>
-                  <OptionRow
-                    // Amber only while it is on: the risk is the choice, not the option.
-                    tone={draft.shared ? "warning" : "default"}
-                    title="Publish its port on every interface and open the firewall for it, so anything on the internet can reach it"
-                    checked={draft.shared}
-                    onCheckedChange={(shared) => set({ shared })}
-                  />
+                  <PublishOption shared={draft.shared} onChange={(shared) => set({ shared })} />
                 </OptionList>
                 {template.statements && (
                   <FormNote>
@@ -721,6 +715,31 @@ export function DatabaseCreation({
         <EnginePicture way="start" engines={featured} />
       )}
     </div>
+  )
+}
+
+/** Whether the new server is published beyond this one, and what that exposes. */
+function PublishOption({
+  shared,
+  onChange,
+}: {
+  shared: boolean
+  onChange: (shared: boolean) => void
+}) {
+  return (
+    <OptionRow
+      // Amber only while it is on: the risk is the choice, not the option.
+      tone={shared ? "warning" : "default"}
+      title="Publish its port on every interface, so anything on the internet can reach it"
+      checked={shared}
+      onCheckedChange={onChange}
+    >
+      <FormNote tone="warning">
+        It starts without encryption, only the password is in the way, and the host firewall does
+        not filter a published container port. Once it is up, turn on TLS where the engine offers
+        it, or allow only listed addresses, under Settings → Network.
+      </FormNote>
+    </OptionRow>
   )
 }
 

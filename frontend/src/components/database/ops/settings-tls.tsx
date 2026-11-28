@@ -9,10 +9,10 @@ import {
   ShieldCheck,
   Trash,
 } from "@/components/icons"
-import { downloadUrl, errorMessage, post, put } from "@/lib/api"
+import { downloadUrl, errorMessage, get, post, put } from "@/lib/api"
 import { calendarDate } from "@/lib/format"
 import { notify } from "@/lib/toast"
-import type { DbTLS } from "@/lib/types"
+import type { DbPooler, DbTLS } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { CopyValue } from "@/components/copy"
 import { usePoll } from "@/hooks/use-poll"
@@ -90,6 +90,15 @@ export function TransportSecuritySection() {
     [id],
     { enabled: admin },
   )
+  // A published pooler does not encrypt, so requiring TLS brings it back here.
+  const pooler = usePoll(
+    (signal) => get<DbPooler>(`/databases/${id}/pooler`, undefined, signal),
+    0,
+    [id],
+    { enabled: admin && engine.can("pooler") },
+  )
+  const publishedPooler =
+    pooler.data?.enabled && pooler.data.exposure === "public" ? pooler.data.container : undefined
   const data = tlsRead.data
   const words = data ? tlsState(data) : undefined
   const mayChange = admin && can("destructive") && data?.supported === true && !working
@@ -101,7 +110,7 @@ export function TransportSecuritySection() {
   const change = (to: TLSChange) => {
     if (!data) return Promise.resolve(false)
     setRefusal(undefined)
-    const effects = changeEffects(to, data, engine.label)
+    const effects = changeEffects(to, data, engine.label, publishedPooler)
     const body =
       to === "off"
         ? { enabled: false }
@@ -138,7 +147,17 @@ export function TransportSecuritySection() {
         setWorking(to)
         try {
           if (to === "renew") await post<DbTLS>(`/databases/${id}/tls/renew`)
-          else await put<DbTLS>(`/databases/${id}/tls`, body)
+          else {
+            const answer = await put<DbTLS>(`/databases/${id}/tls`, body)
+            if (answer.pooler?.error) {
+              notify.warning(
+                answer.pooler.removed
+                  ? "The connection pooler could not be brought back and was removed"
+                  : "The connection pooler is still published without encryption",
+                { description: answer.pooler.error },
+              )
+            }
+          }
           notify.success(changedWords(to, conn.name))
           setEdit(undefined)
           return true

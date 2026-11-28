@@ -148,7 +148,7 @@ func TestLiveDumpMongoRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	dsn := os.Getenv("JD_TEST_MONGO_DSN")
 	if dsn == "" {
-		dsn = "mongodb://127.0.0.1:27017/jdtest"
+		dsn = localFixture("mongodb://127.0.0.1:27017/jdtest")
 	}
 	const coll = "jd_dump"
 	_ = MongoDropCollection(ctx, client, dbName, coll)
@@ -194,7 +194,7 @@ func TestLiveDumpMongoWithoutTheTools(t *testing.T) {
 	ctx := context.Background()
 	dsn := os.Getenv("JD_TEST_MONGO_DSN")
 	if dsn == "" {
-		dsn = "mongodb://127.0.0.1:27017/jdtest"
+		dsn = localFixture("mongodb://127.0.0.1:27017/jdtest")
 	}
 	const coll = "jd_dump_fallback"
 	_ = MongoDropCollection(ctx, client, dbName, coll)

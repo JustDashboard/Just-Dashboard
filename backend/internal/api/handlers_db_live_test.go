@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -89,11 +90,23 @@ func do(t *testing.T, r http.Handler, method, path, body string) *httptest.Respo
 	return rec
 }
 
+// envOr reads a test's address. An unset one falls back to a local server only
+// where JD_TEST_LOCAL_FIXTURES=1 says the servers on this machine are fixtures
+// (localFixture in dbx says why); otherwise the fallback's port is one nothing
+// listens on.
 func envOr(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
 	}
-	return fallback
+	if os.Getenv("JD_TEST_LOCAL_FIXTURES") == "1" {
+		return fallback
+	}
+	dead := regexp.MustCompile(`127\.0\.0\.1:\d+`).ReplaceAllString(fallback, "127.0.0.1:1")
+	if strings.HasPrefix(dead, "mongodb://") && !strings.Contains(dead, "?") {
+		// The driver otherwise looks for a server for half a minute.
+		dead += "?serverSelectionTimeoutMS=100"
+	}
+	return dead
 }
 
 // TestLiveAPIMongo drives the Mongo surface through HTTP, including the export

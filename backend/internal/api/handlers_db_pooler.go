@@ -272,7 +272,13 @@ func (s *Server) handleDBPoolerPut(w http.ResponseWriter, r *http.Request) error
 		authMade = true
 	}
 	// A pooler is made, or kept, on loopback: only the access switch moves it.
-	change, err := s.ensurePooler(ctx, r, target, rec, dsn, "", !created && previousAuth != settings.AuthMode)
+	// One already published beside a database that refuses plain text comes
+	// back here, since it would take what the database turns away.
+	bind := ""
+	if s.dbRefusesPlaintext(ctx, id) {
+		bind = poolerLoopback
+	}
+	change, err := s.ensurePooler(ctx, r, target, rec, dsn, bind, !created && previousAuth != settings.AuthMode)
 	if err != nil {
 		if created {
 			// Nothing was recorded, so nothing would ever remove what was made.

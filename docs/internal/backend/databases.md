@@ -226,6 +226,11 @@ is connected by naming the instance found, not by typing its address again.
   refused rather than escaped three ways. A password the request did not supply is generated and never
   returned. Every template's every release has to be one `dbx.Detect` recognises and reads the same
   account back from (`TestProvisionTemplatesAreCoherent`), or the adopt that follows cannot connect it.
+  **A PostgreSQL server logs its connections from its first start.** The same first-boot script sets
+  `log_connections`, so each sign-in leaves the client's address and the account in the server's log;
+  without it, whether anyone outside had connected to a published server could not be answered
+  afterwards. It is an ordinary parameter. Servers created before this, and other engines, are as they
+  were.
   **A PostgreSQL server counts its statements from its first start.** Every PostgreSQL template
   (pgvector, PostGIS and TimescaleDB among them; `initdb` on the template) is created with a constant
   script in the image's `/docker-entrypoint-initdb.d` (`postgresFirstBoot`), written into the
@@ -467,6 +472,13 @@ tag floats only within that line's patch releases; Timescale is pinned to one re
   they refused), the firewall's part (present, on, an allow rule for the port from anywhere, the sources
   other allow rules name, editable) and the request's own address (`client`, the SSH session's behind a
   tunnel), which the list's form offers.
+  `encryption` (`dbEncryption`) says what the port does about TLS: `required` or `optional` from the
+  record of TLS switched on here, `none` for PostgreSQL, MySQL, MongoDB and Redis without it, and left
+  out for a saved string that asks for TLS by itself (the server brought its own) and for the engines
+  not read. The Network page warns from it, for a port other machines reach that is not on a tailnet or
+  VPN address, and so do the publish dialogs and the Connect popover. The page also stops saying a
+  firewall with no rule "keeps the port closed" for a published container port, which Docker forwards
+  past the firewall's input rules.
   `PUT /databases/{id}/access` takes `exposure: local|private|allowlist|public`, with `address` (one of
   `addresses`, checked again against the host) or `allow` (up to 16 IPv4/IPv6 addresses or networks,
   normalised by `netx.NormalizePortSources`: masked, merged with any they lie inside, IPv4 first; every
@@ -550,6 +562,12 @@ tag floats only within that line's patch releases; Timescale is pinned to one re
     leaves loopback, so it fails closed: a move to loopback that cannot be made removes the container and
     closes the rule, and the reply says so (`removed`); one to anywhere that cannot be made leaves the
     pooler where it was. `PUT …/pooler` keeps whatever address the container has and never widens it.
+    **PgBouncer here speaks no TLS to its clients**, so a database that refuses plain text does not have a
+    published pooler (`dbRefusesPlaintext`): the switch to Anywhere leaves it on loopback (`held: "tls"`),
+    requiring TLS brings a published one back (`holdPoolerBack`, reported as `pooler` in the TLS reply
+    and audit entry, removed if it cannot be moved), and so does the next `PUT …/pooler`. Relaxing TLS
+    publishes nothing; only the access switch does. A pooled string never carries the saved string's
+    certificate settings: `sslmode=disable` replaces them, since the pooler would refuse the TLS.
     One request at a time changes a connection's pooler (`lockPooler`), the keeper included.
     A database container has one pooler: a second connection to it, or a container or network of the name that
     is not this connection's, is refused (`409`) before the database or Docker is written to. Its name is `db-<id>-pool.jd.internal`, joined
@@ -636,7 +654,11 @@ tag floats only within that line's patch releases; Timescale is pinned to one re
   has no copy of the authority and no file at the dashboard's path, so the URL routes — `target=container`,
   `target=host`, `target=public` and the string a host-network deployment resolves — go through
   `applicationDSN` and `dbx.ForApplication`, never the saved string. While TLS is only *allowed* the
-  application gets the string it had before TLS and still connects without it. Once TLS is *required* it gets
+  application gets the string it had before TLS and still connects without it, except for
+  `target=public` (`outsideDSN`): what that string sends crosses a network nobody here controls, so it
+  asks for TLS wherever the server speaks it, worded as the required string is. MySQL's is the
+  exception to the exception, since a URL has no portable word for its TLS. node-postgres treats
+  `sslmode=require` as verifying, and needs the authority's certificate. Once TLS is *required* it gets
   a string that uses TLS without checking the certificate where the driver has a word for that (PostgreSQL
   `sslmode=require`, MongoDB `tls=true&tlsInsecure=true`, MySQL `tls=skip-verify`); a Redis URL has none, so
   it is `rediss://` and the application needs the authority's certificate. The traffic stays on the
