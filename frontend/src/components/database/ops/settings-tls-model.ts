@@ -66,13 +66,18 @@ export function changeEffects(
   change: TLSChange,
   tls: Pick<DbTLS, "linked" | "canOptional" | "container">,
   engine: string,
+  publishedPooler?: string,
 ): { title: string; confirm: string; lead: string; cautions: string[] } {
   const container = tls.container ?? "the container"
   const restart = `Recreates ${container} with the certificate mounted. The data is kept. Every open session is dropped while the container is replaced.`
   const linked =
     tls.linked > 0
       ? [
-          `${plural(tls.linked, "deployment environment")} ${agree(tls.linked, "reaches", "reach")} this database by its internal name. Once TLS is required, each has to connect with TLS.`,
+          `${plural(tls.linked, "deployment environment")} ${agree(tls.linked, "reaches", "reach")} this database by its internal name. Once TLS is required, each has to connect with TLS.${
+            engine === "PostgreSQL"
+              ? " Redeploy each one to take the new string; node-postgres also needs the certificate."
+              : ""
+          }`,
         ]
       : []
   switch (change) {
@@ -95,7 +100,15 @@ export function changeEffects(
         title: `Require TLS for ${engine}`,
         confirm: "Require",
         lead: restart,
-        cautions: ["A client that does not use TLS is refused from now on.", ...linked],
+        cautions: [
+          "A client that does not use TLS is refused from now on.",
+          ...linked,
+          ...(publishedPooler
+            ? [
+                `${publishedPooler} (PgBouncer) is brought back to this server: it does not encrypt.`,
+              ]
+            : []),
+        ],
       }
     case "allow":
       return {

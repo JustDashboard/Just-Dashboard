@@ -20,7 +20,7 @@ func liveMongo(t *testing.T) (*mongo.Client, string) {
 	t.Helper()
 	dsn := os.Getenv("JD_TEST_MONGO_DSN")
 	if dsn == "" {
-		dsn = "mongodb://127.0.0.1:27017/jdtest"
+		dsn = localFixture("mongodb://127.0.0.1:27017/jdtest")
 	}
 	client, err := MongoClient(context.Background(), dsn)
 	if err != nil {

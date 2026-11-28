@@ -569,3 +569,44 @@ test("the reach states, for the record @shots", async ({ page }) => {
     await shot("one-address", width)
   }
 })
+
+test("a published port without TLS is said to be unencrypted, on the page and in its string", async ({
+  page,
+}) => {
+  await mockReach(page, { access: { ...ACCESS, encryption: "none" } })
+  await visit(page, NETWORK)
+  await expect(reach(page).locator("[data-slot=reach-plaintext]")).toContainText("Not encrypted")
+
+  await page.getByRole("button", { name: "Connect" }).click()
+  const popover = page.locator("[data-slot=connect-popover]")
+  await popover.getByRole("radio", { name: "Anywhere" }).click()
+  await expect(popover).toContainText("Turn on TLS under Settings")
+  await expect(popover).toContainText("sslmode=disable")
+})
+
+test("with TLS allowed, the string for another machine asks for it", async ({ page }) => {
+  await mockReach(page, { access: { ...ACCESS, encryption: "optional" } })
+  await visit(page, NETWORK)
+  await expect(reach(page).locator("[data-slot=reach-plaintext]")).toContainText("not required")
+
+  await page.getByRole("button", { name: "Connect" }).click()
+  const popover = page.locator("[data-slot=connect-popover]")
+  await popover.getByRole("radio", { name: "Anywhere" }).click()
+  await expect(popover).toContainText("sslmode=require")
+  await expect(popover).toContainText("node-postgres")
+})
+
+test("publishing a server without TLS says what would cross the network", async ({ page }) => {
+  await mockReach(page, {
+    access: {
+      ...ACCESS,
+      exposure: "local",
+      encryption: "none",
+      firewall: { ...ACCESS.firewall, open: false },
+    },
+  })
+  await visit(page, NETWORK)
+  await choice(page, "Anywhere").click()
+  await save(page).click()
+  await expect(dialog(page)).toContainText("can be read and changed on the way")
+})

@@ -7,6 +7,7 @@ import { notify } from "@/lib/toast"
 import { useSessionState } from "@/lib/view-state"
 import type { DbAccess, DbPooler } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
+import { FormNote } from "@/components/form"
 import { Well } from "@/components/panel"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -213,6 +214,7 @@ export function ConnectPopover({ className }: { className?: string }) {
               {target.note}
               {secret && !admin && " Only an administrator can show or copy the password."}
             </p>
+            {target.warning && <FormNote tone="warning">{target.warning}</FormNote>}
           </>
         )}
       </PopoverContent>

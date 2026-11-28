@@ -86,6 +86,9 @@ type dbAccess struct {
 	Exposure dbExposure `json:"exposure"`
 	// Port is the host port the server answers on.
 	Port int `json:"port,omitempty"`
+	// Encryption is whether what crosses that port is encrypted: "required",
+	// "optional" or "none". Empty where this dashboard cannot say.
+	Encryption string `json:"encryption,omitempty"`
 	// PublicAddresses are this machine's globally routable addresses, for
 	// the connection string somebody pastes on another machine.
 	PublicAddresses []string   `json:"publicAddresses"`
@@ -244,6 +247,7 @@ func (s *Server) describeDBAccess(ctx context.Context, conn *dbConnection, dsn s
 	out.Container = server.container.Name
 	out.ComposeProject = server.container.Labels["com.docker.compose.project"]
 	out.Managed = out.ComposeProject == "" && server.binding != nil
+	out.Encryption = s.dbEncryption(ctx, conn, dsn)
 	out.Exposure = exposureOf(server)
 	if out.Exposure == exposurePrivate {
 		out.Address = strings.Trim(server.binding.IP, "[]")
@@ -259,6 +263,29 @@ func (s *Server) describeDBAccess(ctx context.Context, conn *dbConnection, dsn s
 		out.Firewall = s.describeDBFirewall(ctx, out.Port)
 	}
 	return out
+}
+
+// dbEncryption is what the server behind a connection does about TLS. A server
+// this dashboard switched TLS on for has a record saying whether plain text is
+// still taken; for any other, a saved string that asks for TLS is evidence
+// enough to warn about nothing, and not enough to claim more.
+func (s *Server) dbEncryption(ctx context.Context, conn *dbConnection, dsn string) string {
+	row, err := s.dbTLSRow(ctx, conn.ID)
+	switch {
+	case err != nil:
+		return ""
+	case row != nil && row.Require:
+		return "required"
+	case row != nil:
+		return "optional"
+	case dbx.AsksForTLS(conn.Driver, dsn):
+		return ""
+	}
+	switch conn.Driver {
+	case dbx.DriverPostgres, dbx.DriverMySQL, dbx.DriverMongo, dbx.DriverRedis:
+		return "none"
+	}
+	return ""
 }
 
 // describeDBGateway reads what the gateway keeps a container's port to, and

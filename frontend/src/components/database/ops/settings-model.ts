@@ -142,7 +142,9 @@ export function reachRefusal(
  * What the firewall does about the server's port, as the caption under
  * whoever it lets in or keeps out in the reach picture.
  */
-export function wallWords(access: Pick<DbAccess, "firewall" | "port">): string {
+export function wallWords(
+  access: Pick<DbAccess, "firewall" | "port"> & Partial<Pick<DbAccess, "container" | "exposure">>,
+): string {
   const { firewall, port } = access
   const name = firewall.backend ?? "the firewall"
   if (!firewall.backend && !firewall.active) return "no firewall: the binding alone decides"
@@ -150,6 +152,10 @@ export function wallWords(access: Pick<DbAccess, "firewall" | "port">): string {
   if (firewall.open) return `${name} lets port ${port ?? "?"} in from anywhere`
   if (firewall.allowed.length > 0)
     return `${name} lets port ${port ?? "?"} in from ${joinWords(firewall.allowed)}`
+  // Docker forwards a published port before the firewall's input rules are
+  // read, so a missing rule closes nothing.
+  if (access.container && (access.exposure === "public" || access.exposure === "private"))
+    return `${name} does not filter a published container port`
   return `${name} keeps port ${port ?? "?"} closed`
 }
 

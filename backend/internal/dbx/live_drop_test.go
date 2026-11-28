@@ -114,7 +114,7 @@ func TestLiveDropMongoDatabase(t *testing.T) {
 
 	dsn := os.Getenv("JD_TEST_MONGO_DSN")
 	if dsn == "" {
-		dsn = "mongodb://127.0.0.1:27017/jdtest"
+		dsn = localFixture("mongodb://127.0.0.1:27017/jdtest")
 	}
 	res, err := DropDatabase(ctx, DriverMongo, dsn, name)
 	if err != nil {

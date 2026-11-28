@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -200,7 +201,8 @@ func TestLiveAPIOracleTransfer(t *testing.T) {
 func TestLiveAPIMySQLTransfer(t *testing.T) {
 	// The MySQL 8 fixture where there is one, and whatever MySQL the common
 	// variable names where there is not.
-	dsn := envOr("JD_TEST_MYSQL8_DSN", os.Getenv("JD_TEST_MYSQL_DSN"))
+	// An address the operator set is used as written, whichever variable holds it.
+	dsn := cmp.Or(os.Getenv("JD_TEST_MYSQL8_DSN"), os.Getenv("JD_TEST_MYSQL_DSN"))
 	admin := envOr("JD_TEST_MYSQL8_ADMIN_DSN", "")
 	if os.Getenv("JD_TEST_MYSQL8_DSN") == "" {
 		admin = os.Getenv("JD_TEST_MYSQL_ADMIN_DSN")

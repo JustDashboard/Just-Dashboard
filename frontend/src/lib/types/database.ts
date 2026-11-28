@@ -407,6 +407,11 @@ export type DbAccess = {
    */
   exposure: "local" | "public" | "private" | "allowlist" | "remote"
   port?: number
+  /**
+   * Whether what crosses the port is encrypted. Absent where the dashboard
+   * cannot say: a server that brought its own TLS, or one on another machine.
+   */
+  encryption?: "required" | "optional" | "none"
   publicAddresses: string[]
   firewall: {
     backend?: string
@@ -550,6 +555,8 @@ export type DbPoolerStats = {
  * next. `supported: false` carries `reason`, in a sentence.
  */
 export type DbTLS = {
+  /** In the answer to a change: what it did to a published pooler. */
+  pooler?: { container: string; error?: string; removed?: boolean }
   supported: boolean
   reason?: string
   enabled: boolean
@@ -620,6 +627,8 @@ export type DbAccessChange = {
     error?: string
     removed?: boolean
     closeError?: string
+    /** "tls" where it was kept to this server because the database refuses plain text. */
+    held?: "tls"
   }
 }
 

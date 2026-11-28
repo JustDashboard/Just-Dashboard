@@ -179,6 +179,9 @@ func TestAFailedPrewarmFailsTheStepAndCoolsOff(t *testing.T) {
 	if !executor.prewarms.start(context.Background(), 11, []string{"other.example.com"}, issuer) {
 		t.Fatal("other names were held back by an unrelated failure")
 	}
+	// That order reads the clock as it finishes, so it is waited for before the
+	// clock is moved.
+	<-executor.prewarms.take(11, []string{"other.example.com"}).done
 	now = now.Add(prewarmFailureCooloff)
 	if !executor.prewarms.start(context.Background(), 12, names, issuer) {
 		t.Fatal("the cool-off never ended")

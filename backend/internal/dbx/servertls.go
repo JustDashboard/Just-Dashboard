@@ -117,6 +117,35 @@ func ServerTLSFile(driver Driver, dsn string) string {
 	return ""
 }
 
+// AsksForTLS reports a connection string that turns TLS on by itself, whoever
+// issued the server's certificate: what a server this dashboard did not set up
+// TLS for can still be known to speak.
+func AsksForTLS(driver Driver, dsn string) bool {
+	if driver == DriverMySQL && !strings.Contains(dsn, "://") {
+		cfg, err := mysql.ParseDSN(dsn)
+		return err == nil && cfg.TLSConfig != "" && cfg.TLSConfig != "false"
+	}
+	u, err := url.Parse(dsn)
+	if err != nil {
+		return false
+	}
+	q := u.Query()
+	switch driver {
+	case DriverPostgres:
+		switch q.Get("sslmode") {
+		// "prefer" encrypts where the server offers to, which is not a promise
+		// either way, so it is not read as plain text.
+		case "prefer", "require", "verify-ca", "verify-full":
+			return true
+		}
+	case DriverMongo:
+		return u.Scheme == "mongodb+srv" || q.Get("tls") == "true" || q.Get("ssl") == "true"
+	case DriverRedis:
+		return u.Scheme == "rediss"
+	}
+	return false
+}
+
 // ForApplication is the connection string for a program in another container.
 // The authority's file is this machine's path and the parameters that name it
 // mean nothing to the program, so they are taken out, and what is left says what

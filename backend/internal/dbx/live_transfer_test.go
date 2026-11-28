@@ -1196,7 +1196,7 @@ func ownMongo(t *testing.T) (*mongo.Client, string, string) {
 	client, _ := liveMongo(t)
 	dsn := os.Getenv("JD_TEST_MONGO_DSN")
 	if dsn == "" {
-		dsn = "mongodb://127.0.0.1:27017/jdtest"
+		dsn = localFixture("mongodb://127.0.0.1:27017/jdtest")
 	}
 	info, err := ParseDSN(DriverMongo, dsn)
 	if err != nil || info.Database == "" {

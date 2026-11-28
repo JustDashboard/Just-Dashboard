@@ -48,6 +48,11 @@ async function expectRingSeen(page: Page, chosen: Locator, drawnOn: Locator | "p
   await page.keyboard.press("Tab")
   await page.keyboard.press("Shift+Tab")
   await expect(chosen).toBeFocused()
+  // The ring's colour fades in: read in the frame the focus lands, it is still
+  // the resting transparent one.
+  await chosen.evaluate((node) =>
+    Promise.allSettled(node.getAnimations().map((animation) => animation.finished)),
+  )
   const { ring } = await paint(chosen)
   expect(ring).not.toBe(TRANSPARENT)
   expect(ring).not.toBe(drawnOn === "page" ? await ground(page) : (await paint(drawnOn)).fill)

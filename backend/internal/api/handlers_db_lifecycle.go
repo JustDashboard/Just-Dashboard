@@ -420,9 +420,23 @@ func (s *Server) directConnectionURL(ctx context.Context, conn *dbConnection, ds
 		// was: what gets pasted on a laptop. A connection that already names
 		// another machine is handed back as it is — that address is the one
 		// everybody else uses too.
-		return s.publicDatabaseURL(ctx, conn, s.applicationDSN(ctx, conn, dsn))
+		return s.publicDatabaseURL(ctx, conn, s.outsideDSN(ctx, conn, dsn))
 	}
 	return dsn, nil
+}
+
+// outsideDSN is the string for a program on another machine, before the address
+// is put in. What it sends crosses a network nobody here controls, so where the
+// server speaks TLS the string asks for it, even while the server still accepts
+// plain text from programs that do not.
+//
+// MySQL is left as applicationDSN words it: a URL has no portable word for its
+// TLS, and a driver-format option would leave no string to hand out at all.
+func (s *Server) outsideDSN(ctx context.Context, conn *dbConnection, dsn string) string {
+	if conn.Driver != dbx.DriverMySQL && dbx.ServerTLSRequired(conn.Driver, dsn) {
+		return dbx.ForApplication(conn.Driver, dsn, true)
+	}
+	return s.applicationDSN(ctx, conn, dsn)
 }
 
 // databaseURLFormatRE is the closed set of connection shapes the URL route
