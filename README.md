@@ -54,12 +54,17 @@ Upgrade with **Update now** in the dashboard. [Everything about installing →](
 
 ## Supported distributions
 
-Each release below was installed from scratch and then used, on 28 November 2026, at commit
-`286fb9504`. On a fresh machine of each one, `sudo ./install.sh` ran with the answers a person gives.
-Then the run signed in, opened the data behind every page (each of the 331 read-only API routes), ran
-a command in the web terminal, restarted the machine and did all of it again. Nothing was fixed by hand
-along the way. [`scripts/verify-distros/run.sh`](scripts/verify-distros/run.sh) is the run, and
-anyone can repeat it.
+Setup needs systemd and a 64-bit x86_64 or arm64 machine. The first list below has been run; the
+second has not.
+
+### Tested and working
+
+Each release was installed from scratch and then used, on 28 November 2026, at commit `286fb9504`. On a
+fresh x86_64 machine of each one, `sudo ./install.sh` ran with the answers a person gives, choosing
+SSH-tunnel access. Then the run signed in to the dashboard, called the 331 read-only API routes that
+take no ID, ran a command in the web terminal, restarted the machine and did all of it again. Nothing
+was fixed by hand along the way. [`scripts/verify-distros/run.sh`](scripts/verify-distros/run.sh) is
+the run, and anyone can repeat it.
 
 | Distribution | Releases |
 | --- | --- |
@@ -79,22 +84,43 @@ anyone can repeat it.
 | **Arch Linux** | Rolling |
 | **Manjaro** | Rolling |
 
-- **Desktop or server makes no difference.** A desktop edition is the same release with a desktop on
-  top, so Ubuntu's flavours, Fedora Workstation and the like are covered by their row.
-- **One thing is missing on the newest releases.** Debian 13, Ubuntu 26.04, Kali, Parrot, deepin and
-  openSUSE no longer keep the record of failed sign-ins that Security → Logins reads, so that list stays
-  empty there. Login history and everything else work.
-- **Without systemd, setup refuses.** On Alpine, Devuan, Void and the like, the installer stops before it
-  changes anything (checked on Alpine and Devuan).
-- **Not checked yet:** arm64, which the installer accepts but the run had no machine for; Red Hat
-  Enterprise Linux itself, which needs a subscription (Rocky, AlmaLinux and Oracle Linux are rebuilds of
-  it); Pop!_OS, Zorin OS and elementary OS, which have no image to test from and install the way Linux
-  Mint does; Raspberry Pi OS, NixOS and Gentoo.
+- **One list is missing on the newest releases.** Debian 13, Ubuntu 26.04, Kali, Parrot, deepin and
+  openSUSE no longer keep the server's record of failed sign-in attempts, so that list under Security →
+  Logins is unavailable there. Signing in to the dashboard, the login history and the rest of the run
+  worked.
+- **What the run did not do:** deploy an app, create a database or change anything else on the server,
+  or set up access through Tailscale.
 - **How the machines were made:** each was the release's official image booting its own systemd, with its
-  own Docker inside. They ran on one x86_64 host with Linux 6.8, so the run covers each distribution's
+  own Docker inside. They ran on one host with Linux 6.8, so the run covers each distribution's
   packages, init and tools, not its kernel. Docker Hub was reached through a local cache of the same
   images, and Tumbleweed's packages through openSUSE's own CDN, after one of the mirrors its redirector
   picks at random stalled two runs.
+
+### Should work, not tested
+
+These are close to something in the list above, and setup has a way to install on them. They were not run
+through it, so treat each as likely rather than proven, and
+[report](https://github.com/JustDashboard/Just-Dashboard/issues) what you find.
+
+| Distribution | Why it should work |
+| --- | --- |
+| **Newer releases** of the tested ones, such as Ubuntu 26.10 | Installed the same way. A release that has only just come out can be missing from Docker's repository for a while |
+| **Desktop editions and flavours**, such as Kubuntu, Xubuntu or Fedora Workstation | The same packages as their release, with a desktop on top |
+| **Pop!_OS, Zorin OS, elementary OS** | Built on Ubuntu, and setup installs on them as it does on Linux Mint |
+| **LMDE** | Built on Debian, and setup takes the packages for that Debian release |
+| **Red Hat Enterprise Linux** 9, 10 | Rocky, AlmaLinux and Oracle Linux are rebuilds of it. RHEL itself needs a subscription |
+| **EndeavourOS, CachyOS** | Built on Arch, and installed as Manjaro is |
+| **openSUSE Slowroll** | Installed as Leap and Tumbleweed are |
+| **Raspberry Pi OS** (64-bit), and any distribution here **on arm64** | Setup accepts arm64 and the images have arm64 builds of their tools, but the dashboard was not built or run on arm64 |
+
+Releases older than the tested ones, such as Ubuntu 20.04, Debian 11 or Rocky 8, are in neither list.
+
+### Not supported
+
+- **Without systemd**, such as Alpine, Devuan or Void: setup stops before it changes anything (checked on
+  Alpine and Devuan).
+- **32-bit machines:** setup stops the same way.
+- **NixOS and Gentoo:** not expected to work, since setup does not use their package managers.
 
 ## Documentation
 

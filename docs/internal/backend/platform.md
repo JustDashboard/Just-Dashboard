@@ -648,7 +648,8 @@ and the distribution renewal schedule. `python3 scripts/test_install_dependencie
 installer with fake package commands and the `os-release` of each distribution above, without changing
 host packages. `scripts/verify-distros/run.sh` is the real thing: it installs on a fresh machine of every
 release in `scripts/verify-distros/distros.txt` and uses the result, which is what the README's
-Supported distributions table states. Hostname readiness returns
+"Tested and working" table states. Its "Should work, not tested" table holds only what no run has
+covered, so a row moves up once `distros.txt` has it and it passes. Hostname readiness returns
 `certificateIssue` alongside `certificateMethod`, preserving listener/plugin errors for Quick Deploy.
 Quick Deploy keeps HTTPS selected when readiness fails, presenting the actual blocker instead of
 silently switching the initial configuration to plain HTTP.

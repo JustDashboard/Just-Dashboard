@@ -21,7 +21,7 @@ contributor checks compare a change with the branch it started from.
 | --- | --- |
 | Architecture | x86_64 (amd64) or arm64 (aarch64). Nothing else can build the images. |
 | Init system | systemd. The dashboard manages services and timers through it and uses it to uninstall itself. |
-| Distribution | One with systemd. The releases installed and used end to end are listed under [Supported distributions](../../README.md#supported-distributions); see [Docker on each distribution](#docker-on-each-distribution) for how setup gets Docker on them. Without systemd (Alpine, Devuan, Void) setup stops before changing anything. |
+| Distribution | One with systemd. [Supported distributions](../../README.md#supported-distributions) lists the releases tested end to end apart from those that should work but were not tested; see [Docker on each distribution](#docker-on-each-distribution) for how setup gets Docker on them. Without systemd (Alpine, Devuan, Void) setup stops before changing anything. |
 | Memory | 2 GB of memory with 2 GB of swap, or 3 GB of memory. |
 | Disk | 10 GB free where Docker keeps its images (`/var/lib/docker`). |
 | Access | root, and outbound HTTPS to GitHub, Docker Hub and your distribution's packages. |
