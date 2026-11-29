@@ -53,7 +53,7 @@ A terminal that survives restarts, files, full Git and GitHub, live drawings and
 <td width="50%" valign="top">
 <a href="docs/features/network.md"><img src="docs/readme/network.png" alt="The network topology"></a>
 <h3><a href="docs/features/network.md">Network</a></h3>
-Live topology, firewall, WireGuard and Tailscale, DNS, traffic per program and 26 diagnostics.
+Live topology, firewall, WireGuard and Tailscale, DNS, traffic per program and 27 diagnostics.
 </td>
 </tr>
 <tr>

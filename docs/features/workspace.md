@@ -41,8 +41,8 @@ App the dashboard sets up for itself and each person's own GitHub sign-in ([how 
 <table>
 <tr>
 <td width="50%" valign="top">
-<a href="../readme/git.png"><img src="../readme/git.png" alt="The Git workspace with staged changes and a diff"></a>
-<p align="center"><b>Git</b><br><sub>Stage, review and ship from the browser</sub></p>
+<a href="../readme/git.png"><img src="../readme/git.png" alt="The Local Git workspace with staged changes and a diff"></a>
+<p align="center"><b>Local Git</b><br><sub>Stage, review and ship from the browser</sub></p>
 </td>
 <td width="50%" valign="top">
 <a href="../readme/files.png"><img src="../readme/files.png" alt="The file manager with a Markdown file previewed beside the listing"></a>
