@@ -54,7 +54,9 @@ read once from a ref object kept the three-across guess.
   of their rows (`useLevel`), under headings that stay on one line at the top. A short last row is
   pushed against the hub. The rows of a side share the last of their way in, where the line that
   needs a look is painted last (`paintOrder`); every line is drawn from the hub's end out, which
-  puts their dashes in the same places.
+  puts their dashes in the same places. What is dropped takes `transition-none`: under reduced
+  motion and Pause animations every element has a near-instant transition, and the lines would be
+  measured before the drop had moved (`wire-level-lines.spec.ts`).
 - **Column**, where a side has no room for three across (beside a rail, on a page with a narrow
   measure). Each side is one column, the start side's words before their marks and the end's after,
   and a line fans from each node to the hub. Words under a mark cost a row twice the height of
