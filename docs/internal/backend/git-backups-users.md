@@ -223,7 +223,12 @@ excludes `staging`, `deployment-workspaces`, `pre-update` (the copies of the sto
 it starts, which would put the database in every archive three times) and `install.env` (the copy of the
 key a kept uninstall leaves beside the data, which must not travel in an archive of that data). A job made
 from the suggestion before 0.8.6 has no `pre-update` exclusion and archives those copies until it is
-edited. Database dumps are taken first, while the engines can
+edited. Some folders are passed over by the run itself, whatever the job lists (`Runner.leftOut`), so
+that jobs saved before they existed are covered too: every Files Trash (`.jd-trash`, one per
+filesystem), and in the data directory the name index, the thumbnails and the records of unfinished
+uploads (`Runner.WithDisposable`, `Server.disposableDataDirs`). The run's log says what it left out. A
+job that names one of them as a source still archives it. `file-versions` is history rather than a
+cache and is archived. Database dumps are taken first, while the engines can
 still answer; then the job's containers are paused through `ContainerPauser` (the Docker owner's
 `Lifecycle` pause/unpause, wired in `modules.go`) for exactly the filesystem walk, and resumed with a
 context that cannot be cancelled, whatever the walk did. A stopped container needs no pause and is

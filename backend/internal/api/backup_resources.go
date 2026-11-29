@@ -12,6 +12,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dbx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/files"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/selfupdate"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/store"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/uninstall"
@@ -89,6 +90,23 @@ func (s *Server) liveSQLiteFiles() []string {
 		return nil
 	}
 	return []string{s.modules.requestHistory.Path()}
+}
+
+// The folders of the data directory that hold nothing an archive would have to
+// give back: the name index Find answers from, the small copies of pictures,
+// and the records of uploads still in progress. Every backup passes over them
+// (backups.WithDisposable).
+const (
+	thumbnailsDirName  = "thumbnails"
+	fileUploadsDirName = "file-uploads"
+)
+
+func (s *Server) disposableDataDirs() []string {
+	return []string{
+		filepath.Join(s.Cfg.DataDir, files.IndexFolderName),
+		filepath.Join(s.Cfg.DataDir, thumbnailsDirName),
+		filepath.Join(s.Cfg.DataDir, fileUploadsDirName),
+	}
 }
 
 // backupResources asks each owner what it has and folds the job list over
