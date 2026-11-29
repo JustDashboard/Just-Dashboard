@@ -52,6 +52,19 @@ describe("nearestFree", () => {
     })
   })
 
+  test("a place worked out from a fractional edge is not taken for over it", () => {
+    // Taking the gap and the width off the obstacle's edge and adding them back came out a hair
+    // over it, so the place 14 to the left was passed by for one 69 above.
+    for (const [o, r] of [
+      [rect(5.9, 9.4, 100.3, 60.1), rect(-83.5, 14.4, 79.4, 40.3)],
+      [rect(14.2, 29, 100.3, 60.1), rect(-69.3, 34, 73.5, 40.3)],
+    ]) {
+      const at = nearestFree(r, [o], 24)
+      expect(at.x).toBeCloseTo(o.x - 24 - r.width, 6)
+      expect(at.y).toBe(r.y)
+    }
+  })
+
   test("boxed in on every side, it still finds a clear place", () => {
     const obstacles = []
     for (let x = 0; x < 5; x++)

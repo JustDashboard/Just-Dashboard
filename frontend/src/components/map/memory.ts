@@ -22,9 +22,10 @@ import type { MapLayoutResponse } from "@/lib/types"
  * its own, on every browser it signs in from, and no role is too small to
  * keep one: arranging your view of the server changes nothing on it.
  *
- * Saving is debounced and speaks only when it fails, with a toast; a change
- * still waiting when the page goes is sent on the way out on a request the
- * browser keeps alive.
+ * Saving is debounced, one save at a time; the canvas says when the reader's
+ * own change is kept (`SaveState`), and a failure says so in a toast too. A
+ * change still waiting when the page goes is sent on the way out on a request
+ * the browser keeps alive.
  *
  * The databases map keeps its own arrangement in the same document, under
  * `boards.databases` (`composeLayout`): each canvas writes the whole document
@@ -99,7 +100,12 @@ export function useMapMemory(board?: string) {
     }
   }, [board])
 
-  const flush = useCallback(async () => {
+  // The save before, which the next waits for: a change made while one flies
+  // is sent once it has landed, so an older arrangement never lands after a
+  // newer one, and "Saved" is not said while a newer one is still on its way.
+  const sending = useRef<Promise<void>>(Promise.resolve())
+
+  const send = useCallback(async () => {
     const doc = pending.current
     if (!doc) return
     pending.current = null
@@ -112,9 +118,7 @@ export function useMapMemory(board?: string) {
         whole.current = (await get<MapLayoutResponse>(PATH))?.layout ?? null
       }
       const layout = composeLayout(whole.current, board, doc)
-      const sent = put<MapLayoutResponse>(PATH, { layout })
-      saving = sent
-      await sent
+      await put<MapLayoutResponse>(PATH, { layout })
       whole.current = layout
       flying.current = null
       failed.current = false
@@ -141,6 +145,14 @@ export function useMapMemory(board?: string) {
       failed.current = true
     }
   }, [board])
+
+  const flush = useCallback(() => {
+    const run = sending.current.then(send)
+    sending.current = run
+    // The next canvas to open reads after every save this one has queued.
+    saving = run
+    return run
+  }, [send])
 
   const update = useCallback((next: Partial<MapDocument> | ((doc: MapDocument) => MapDocument)) => {
     setState((s) => {
@@ -173,6 +185,9 @@ export function useMapMemory(board?: string) {
       // Unread, the rest of the document is not known, and this would erase it.
       if (!doc || whole.current === undefined) return
       pending.current = null
+      // Nothing is left for this page to send: a page the browser keeps and
+      // shows again (back, forward) says nothing rather than "Saving" forever.
+      setState((s) => ({ ...s, status: "saved", said: null }))
       void fetchResponse(PATH, {
         method: "PUT",
         keepalive: true,

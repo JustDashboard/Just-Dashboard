@@ -1032,7 +1032,9 @@ test("a system carried onto another is put down beside it, and the place is kept
   await page.getByRole("button", { name: "All", exact: true }).click()
   await still(page)
   const s = "system:stack:monitoring"
-  const onto = await at(page, "frame:system:stack:data")
+  const t = "system:stack:data"
+  const before = await frames(page)
+  const onto = await at(page, `frame:${t}`)
   const head = (await frame(page, s).locator(".map-frame-grip").boundingBox())!
   await page.mouse.move(head.x + 30, head.y + head.height / 2)
   await page.mouse.down()
@@ -1042,12 +1044,34 @@ test("a system carried onto another is put down beside it, and the place is kept
   await noFrameOverAnother(page)
   await expect.poll(() => mock.saved.puts).toBeGreaterThan(0)
   const saved = () => (mock.saved.layout as { frames: Record<string, unknown> }).frames
-  await expect.poll(() => Object.keys(saved())).toContain(s)
+  await expect.poll(() => Object.keys(saved())).toEqual([s])
+  const after = await frames(page)
+  const by = (list: typeof after, id: string) => list.find((f) => f.id === `frame:${id}`)!
+  // Nothing moves for a carry: what it was dropped on stands where it stood.
+  for (const f of before.filter((f) => f.id !== `frame:${s}`)) {
+    const now = after.find((g) => g.id === f.id)!
+    expect(Math.abs(now.x - f.x) + Math.abs(now.y - f.y), f.id).toBeLessThan(1)
+  }
+  // And it lands against it, the least room between them.
+  const a = by(after, s)
+  const b = by(after, t)
+  const between = Math.max(
+    b.x - (a.x + a.width),
+    a.x - (b.x + b.width),
+    b.y - (a.y + a.height),
+    a.y - (b.y + b.height),
+  )
+  expect(between).toBeGreaterThanOrEqual(23)
+  expect(between).toBeLessThan(26)
 
   await page.reload()
   await page.getByRole("button", { name: "All", exact: true }).click()
   await still(page)
   await noFrameOverAnother(page)
+  const kept = await frames(page)
+  // Where it was put against the other, across the reload.
+  expect(by(kept, s).x - by(kept, t).x).toBeCloseTo(a.x - b.x, 0)
+  expect(by(kept, s).y - by(kept, t).y).toBeCloseTo(a.y - b.y, 0)
 })
 
 test("a box let go of over another in its system stands beside it", async ({ page }) => {
@@ -1084,6 +1108,128 @@ test("a box dragged past its frame's edge grows it, and the system beside makes 
   await page.mouse.up()
   await expect.poll(() => mock.saved.puts).toBeGreaterThan(0)
   await noFrameOverAnother(page)
+  // The frame grew round it.
+  expect((await at(page, `frame:${s}`)).height - f.height).toBeGreaterThan(100)
+  // What it grew into moved, and where it moved to is kept with the drag.
+  const pushed = Object.keys((mock.saved.layout as { frames: Record<string, unknown> }).frames)
+  expect(pushed.length).toBeGreaterThan(0)
+  expect(pushed).not.toContain(s)
+})
+
+test("a frame grown and shrunk again before it is let go gives back the room it took", async ({
+  page,
+}) => {
+  const mock = await open(page, "/map")
+  await page.getByRole("button", { name: "All", exact: true }).click()
+  await still(page)
+  const s = "system:stack:monitoring"
+  const before = await frames(page)
+  const corner = (await frame(page, s).locator('[data-edge="se"]').boundingBox())!
+  await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(corner.x + 260, corner.y + 260, { steps: 10 })
+  // While it is held, what it grows into makes room.
+  const held = await frames(page)
+  const moved = held.filter((g) => {
+    const was = before.find((f) => f.id === g.id)!
+    return g.id !== `frame:${s}` && Math.abs(g.x - was.x) + Math.abs(g.y - was.y) > 1
+  })
+  expect(moved.length).toBeGreaterThan(0)
+  // Back to where it began, and let go: everything is where it stood.
+  await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2, { steps: 10 })
+  await page.mouse.up()
+  const after = await frames(page)
+  for (const f of before) {
+    const now = after.find((g) => g.id === f.id)!
+    expect(Math.abs(now.x - f.x) + Math.abs(now.y - f.y), f.id).toBeLessThan(1)
+    expect(Math.abs(now.width - f.width) + Math.abs(now.height - f.height), f.id).toBeLessThan(1)
+  }
+  // A size that ends where it began is no size, and nothing is written.
+  await page.waitForTimeout(1500)
+  expect(mock.saved.puts).toBe(0)
+})
+
+test("a frame is sized from its left edge as well, its right edge staying put", async ({
+  page,
+}) => {
+  const mock = await open(page, "/map?system=system:stack:monitoring")
+  await still(page)
+  const s = "system:stack:monitoring"
+  const was = await at(page, `frame:${s}`)
+  const edge = (await frame(page, s).locator('[data-edge="w"]').boundingBox())!
+  await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(edge.x + edge.width / 2 - 120, edge.y + edge.height / 2, { steps: 8 })
+  await page.mouse.up()
+  const now = await at(page, `frame:${s}`)
+  expect(was.x - now.x).toBeGreaterThan(100)
+  expect(now.x + now.width).toBeCloseTo(was.x + was.width, 0)
+  await expect
+    .poll(
+      () =>
+        (mock.saved.layout as { sections?: Record<string, { rect?: { x: number } }> } | null)
+          ?.sections?.[s]?.rect?.x ?? 0,
+    )
+    .toBeLessThan(0)
+})
+
+test("folding a system lets go of the box chosen in it; a menu choice leaves it chosen", async ({
+  page,
+}) => {
+  await open(page, "/map?system=system:stack:monitoring")
+  await still(page)
+  const s = "system:stack:monitoring"
+  await node(page, `${s}/container:c-grafana`).click()
+  await expect(inspector(page).getByRole("group", { name: "Move grafana" })).toBeVisible()
+  // A colour from the frame's menu is the frame's: the box stays chosen.
+  let menu = await frameMenu(page, s)
+  await menu.getByRole("menuitem", { name: "Colour" }).hover()
+  await page.getByRole("menuitemcheckbox", { name: /^Red/ }).click()
+  await expect(frame(page, s).locator(".map-frame")).toHaveAttribute("data-map-tint", "red")
+  await expect(inspector(page).getByRole("group", { name: "Move grafana" })).toBeVisible()
+  // Folded, the box is not drawn, so it is chosen no longer.
+  menu = await frameMenu(page, s)
+  await menu.getByRole("menuitem", { name: "Fold" }).click()
+  await expect(node(page, `${s}/container:c-grafana`)).toHaveCount(0)
+  await expect(inspector(page).getByRole("group", { name: "Move grafana" })).toHaveCount(0)
+})
+
+test("a system's place given back by Reset is beside what stands there now", async ({ page }) => {
+  const mock = await open(page, "/map")
+  await page.getByRole("button", { name: "All", exact: true }).click()
+  await still(page)
+  const s = "system:stack:monitoring"
+  const t = "system:stack:data"
+  /** Where a frame stands on the canvas's own scale, whatever the view. */
+  const corner = async (id: string) => {
+    const v = await view(page)
+    const flow = (await page.locator(".react-flow").boundingBox())!
+    const b = await at(page, `frame:${id}`)
+    return { x: (b.x - flow.x - v.x) / v.zoom, y: (b.y - flow.y - v.y) / v.zoom }
+  }
+  const home = await corner(s)
+  // Data carried to where the atlas puts monitoring, which was given a colour.
+  mock.saved.layout = {
+    version: 2,
+    positions: {},
+    frames: { [t]: { x: Math.round(home.x), y: Math.round(home.y) } },
+    sections: { [s]: { tint: "red" } },
+  }
+  await page.reload()
+  await page.getByRole("button", { name: "All", exact: true }).click()
+  await still(page)
+  const before = await corner(t)
+  const menu = await frameMenu(page, s)
+  await menu.getByRole("menuitem", { name: "Reset" }).click()
+  await expect(frame(page, s).locator(".map-frame")).toHaveAttribute("data-map-tint", "green")
+  await still(page)
+  // Data, which the reader put there, stays; monitoring stands beside it.
+  const after = await corner(t)
+  expect(Math.abs(after.x - before.x) + Math.abs(after.y - before.y)).toBeLessThan(2)
+  await noFrameOverAnother(page)
+  await expect
+    .poll(() => (mock.saved.layout as { frames: Record<string, unknown> }).frames[t])
+    .toEqual({ x: Math.round(home.x), y: Math.round(home.y) })
 })
 
 test("a frame is sized by its corner, makes room, and keeps its size across a reload", async ({
@@ -1206,16 +1352,129 @@ test("a single pointer sizes a system's frame from the inspector", async ({ page
     .toBeTruthy()
 })
 
+test("the canvas's letters still work from a button beside it", async ({ page }) => {
+  await open(page, "/map?system=system:stack:monitoring")
+  await still(page)
+  // A system in the rail is a button: i hides the inspector from it, as from the canvas.
+  await railRow(page, "system:stack:data").focus()
+  await page.keyboard.press("i")
+  await expect(inspector(page)).toHaveCount(0)
+  await page.keyboard.press("i")
+  await expect(inspector(page)).toBeVisible()
+})
+
+test("ArrowDown on a frame's menu button opens the menu and leaves the canvas", async ({
+  page,
+}) => {
+  const mock = await open(page, "/map?system=system:stack:monitoring")
+  await still(page)
+  const s = "system:stack:monitoring"
+  const before = await view(page)
+  const head = frame(page, s).locator(".map-frame-grip")
+  await head.hover()
+  const trigger = head.getByRole("button", { name: /frame$|More actions/ })
+  await trigger.focus()
+  await page.keyboard.press("ArrowDown")
+  await expect(page.getByRole("menu")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("menu")).toHaveCount(0)
+  expect(await view(page)).toEqual(before)
+  await page.waitForTimeout(1200)
+  expect(mock.saved.puts).toBe(0)
+})
+
+test("Tidy up's Undo gives the sizes back and keeps a colour given since", async ({ page }) => {
+  const mock = await open(page, "/map?system=system:stack:monitoring")
+  await still(page)
+  const s = "system:stack:monitoring"
+  await frame(page, s).locator(".map-frame-grip").click()
+  const sizes = inspector(page).getByRole("group", { name: "Size monitoring" })
+  await sizes.getByRole("button", { name: "Make monitoring wider" }).click()
+  const sections = () =>
+    (mock.saved.layout as { sections?: Record<string, { rect?: unknown; tint?: string }> } | null)
+      ?.sections?.[s]
+  await expect.poll(() => sections()?.rect).toBeTruthy()
+  const rect = sections()!.rect
+
+  await page.getByRole("button", { name: /Tidy up/ }).click()
+  await expect.poll(() => sections()?.rect).toBeUndefined()
+  const menu = await frameMenu(page, s)
+  await menu.getByRole("menuitem", { name: "Colour" }).hover()
+  await page.getByRole("menuitemcheckbox", { name: /^Red/ }).click()
+  await expect.poll(() => sections()?.tint).toBe("red")
+  await page.getByRole("button", { name: "Undo" }).click()
+  await expect.poll(() => sections()).toEqual({ rect, tint: "red" })
+})
+
+test("a save that fails says so on the canvas, and the next change is kept", async ({ page }) => {
+  await open(page, "/map?system=system:stack:monitoring")
+  await still(page)
+  const word = page.locator("[data-slot=map-saved]")
+  let fail = true
+  await page.route("**/api/v1/map/layout", async (route) => {
+    if (route.request().method() === "PUT" && fail) {
+      return route.fulfill({ status: 500, body: JSON.stringify({ error: "disk full" }) })
+    }
+    await route.fallback()
+  })
+  const id = "system:stack:monitoring/volume:prom-data"
+  const drag = async (dx: number) => {
+    const from = await at(page, id)
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(from.x + from.width / 2 + dx, from.y + from.height / 2, { steps: 5 })
+    await page.mouse.up()
+  }
+  await drag(40)
+  await expect(word).toHaveText("Not saved")
+  fail = false
+  await drag(40)
+  await expect(word).toHaveText("Saved")
+})
+
+/**
+ * Slides the canvas by a drag on ground: a point clear of every box, every
+ * stack, every frame's head and edge handles, and the controls floating over
+ * the canvas. A frame's own ground slides it as open canvas does.
+ */
+async function slide(page: Page) {
+  const c = (await page.locator("[data-slot=server-map]").boundingBox())!
+  const taken = await page
+    .locator(
+      [
+        ".react-flow__node:not(.react-flow__node-systemFrame)",
+        ".map-frame-grip",
+        ".map-frame-edge",
+        "[data-slot=server-map] button",
+      ].join(", "),
+    )
+    .evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect()
+        return { x: r.x - 16, y: r.y - 16, width: r.width + 32, height: r.height + 32 }
+      }),
+    )
+  const free = (x: number, y: number) =>
+    taken.every((r) => x < r.x || x > r.x + r.width || y < r.y || y > r.y + r.height)
+  for (let y = c.y + 60; y < c.y + c.height - 60; y += 20) {
+    for (let x = c.x + 60; x < c.x + c.width - 60; x += 20) {
+      if (!free(x, y) || !free(x - 60, y - 30)) continue
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x - 60, y - 30, { steps: 5 })
+      await page.mouse.up()
+      return
+    }
+  }
+  throw new Error("no open ground on the canvas to slide it by")
+}
+
 test("the canvas says the arrangement was kept, and says nothing for a slide", async ({ page }) => {
   await open(page, "/map?system=system:stack:monitoring")
   await still(page)
   const word = page.locator("[data-slot=map-saved]")
   // A slide of the canvas is kept too, but is not something the reader made.
-  const c = await page.locator("[data-slot=server-map]").boundingBox()
-  await page.mouse.move(c!.x + c!.width - 40, c!.y + c!.height - 80)
-  await page.mouse.down()
-  await page.mouse.move(c!.x + c!.width - 140, c!.y + c!.height - 120, { steps: 5 })
-  await page.mouse.up()
+  await slide(page)
   await page.waitForTimeout(1200)
   await expect(word).toHaveCount(0)
 
@@ -1228,10 +1487,7 @@ test("the canvas says the arrangement was kept, and says nothing for a slide", a
   await expect(word).toHaveText("Saving")
   await expect(word).toHaveText("Saved")
   // A slide while it says so is kept without a word, and leaves the word as it was.
-  await page.mouse.move(c!.x + c!.width - 40, c!.y + c!.height - 80)
-  await page.mouse.down()
-  await page.mouse.move(c!.x + c!.width - 90, c!.y + c!.height - 100, { steps: 3 })
-  await page.mouse.up()
+  await slide(page)
   await expect(word).toHaveText("Saved")
 
   // A change whose save is slow says "Saving" until that save lands, for

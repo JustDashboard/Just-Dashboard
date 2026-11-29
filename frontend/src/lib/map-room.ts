@@ -10,13 +10,20 @@ import type { Point } from "@/lib/server-map"
 
 export type Rect = { x: number; y: number; width: number; height: number }
 
+/**
+ * What two edges may miss by and still touch: a place found by adding a gap
+ * to one edge and taking it off again comes back a hair off where it was
+ * worked out, and was then taken for over what it was put beside.
+ */
+const HAIR = 1e-6
+
 /** Whether two rectangles come closer than `gap` to each other. Touching at `gap` is not. */
 export function overlaps(a: Rect, b: Rect, gap = 0) {
   return (
-    a.x < b.x + b.width + gap &&
-    b.x < a.x + a.width + gap &&
-    a.y < b.y + b.height + gap &&
-    b.y < a.y + a.height + gap
+    a.x < b.x + b.width + gap - HAIR &&
+    b.x < a.x + a.width + gap - HAIR &&
+    a.y < b.y + b.height + gap - HAIR &&
+    b.y < a.y + a.height + gap - HAIR
   )
 }
 
@@ -33,6 +40,33 @@ export function union(a: Rect, b: Rect): Rect {
 }
 
 /**
+ * The nearest of the moves `dxs` × `dys` that `clear` takes, or none: nearest
+ * first, and the same answer for the same arrangement — a tie goes on the way
+ * the atlas reads, to the right before under, and under before over, so a
+ * frame pushed is pushed on rather than back.
+ */
+export function nearestMove(
+  dxs: Iterable<number>,
+  dys: Iterable<number>,
+  clear: (dx: number, dy: number) => boolean,
+): Point | null {
+  const ys = [...new Set(dys)]
+  const tries: { x: number; y: number; d: number }[] = []
+  for (const x of new Set(dxs)) for (const y of ys) tries.push({ x, y, d: Math.hypot(x, y) })
+  tries.sort((a, b) => a.d - b.d || b.x - a.x || b.y - a.y)
+  for (const t of tries) if (clear(t.x, t.y)) return { x: t.x, y: t.y }
+  return null
+}
+
+/** The moves that put an edge of `rect` `gap` away from an edge of `o`, on each axis. */
+export function besideMoves(rect: Rect, o: Rect, gap: number) {
+  return {
+    dxs: [o.x + o.width + gap - rect.x, o.x - gap - rect.width - rect.x],
+    dys: [o.y + o.height + gap - rect.y, o.y - gap - rect.height - rect.y],
+  }
+}
+
+/**
  * The place nearest to where `rect` stands at which it keeps `gap` clear of
  * every obstacle: where it is, when that is already clear.
  *
@@ -43,26 +77,18 @@ export function union(a: Rect, b: Rect): Rect {
  * lowest obstacle is clear.
  */
 export function nearestFree(rect: Rect, obstacles: readonly Rect[], gap: number): Point {
-  const hits = (x: number, y: number) =>
-    obstacles.some((o) => overlaps({ x, y, width: rect.width, height: rect.height }, o, gap))
-  if (!hits(rect.x, rect.y)) return { x: rect.x, y: rect.y }
-  const xs = new Set([rect.x])
-  const ys = new Set([rect.y])
+  const clear = (dx: number, dy: number) =>
+    !obstacles.some((o) => overlaps({ ...rect, x: rect.x + dx, y: rect.y + dy }, o, gap))
+  if (clear(0, 0)) return { x: rect.x, y: rect.y }
+  const dxs = [0]
+  const dys = [0]
   for (const o of obstacles) {
-    xs.add(o.x + o.width + gap)
-    xs.add(o.x - gap - rect.width)
-    ys.add(o.y + o.height + gap)
-    ys.add(o.y - gap - rect.height)
+    const beside = besideMoves(rect, o, gap)
+    dxs.push(...beside.dxs)
+    dys.push(...beside.dys)
   }
-  const tries: { x: number; y: number; d: number }[] = []
-  for (const x of xs) {
-    for (const y of ys) tries.push({ x, y, d: Math.hypot(x - rect.x, y - rect.y) })
-  }
-  // Nearest first, and the same answer for the same arrangement: a tie goes
-  // on the way the atlas reads, to the right before under, and under before
-  // over, so a frame pushed is pushed on rather than back.
-  tries.sort((a, b) => a.d - b.d || b.x - a.x || b.y - a.y)
-  for (const t of tries) if (!hits(t.x, t.y)) return { x: t.x, y: t.y }
+  const move = nearestMove(dxs, dys, clear)
+  if (move) return { x: rect.x + move.x, y: rect.y + move.y }
   return { x: rect.x, y: Math.max(...obstacles.map((o) => o.y + o.height)) + gap }
 }
 

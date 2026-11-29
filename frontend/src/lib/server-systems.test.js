@@ -714,6 +714,60 @@ describe("a box let go of over another", () => {
     }
   })
 
+  test("a stack's container let go of a little over the next goes back to its place", () => {
+    const [system] = detectSystems(shop())
+    const web = system.nodes.find((n) => n.itemId === "container:web")
+    const positions = { [web.id]: { x: web.x, y: web.y + 20 } }
+    const at = clearDrop(settle(system, positions), web.id, positions, {
+      from: { x: web.x, y: web.y },
+    })
+    expect(at).toEqual({ x: web.x, y: web.y })
+  })
+
+  test("its stack's frame, grown round it, is not drawn over what is not the stack's", () => {
+    const [system] = detectSystems(shop())
+    const web = system.nodes.find((n) => n.itemId === "container:web")
+    const db = system.nodes.find((n) => n.itemId === "db:1")
+    // Let go of just right of the database, far from the stack.
+    const positions = { [web.id]: { x: db.x + db.width + 4, y: db.y } }
+    const at = clearDrop(settle(system, positions), web.id, positions, {
+      from: { x: web.x, y: web.y },
+    })
+    const after = settle(system, { [web.id]: at })
+    const [frame] = after.frames
+    const members = new Set(after.nodes.filter((n) => n.frame === frame.itemId).map((n) => n.id))
+    for (const other of after.nodes.filter((n) => !members.has(n.id))) {
+      expect(overlaps(frame, other)).toBe(false)
+    }
+  })
+
+  test("stepped into another, it goes on past it along the line it was stepped on", () => {
+    const [system] = detectSystems(shop())
+    const db = system.nodes.find((n) => n.itemId === "db:1")
+    const s0 = settle(system, {})
+    // The first box to the database's right on its row, if any; else make one by stepping into
+    // the box under it.
+    const below = s0.nodes
+      .filter((n) => n.id !== db.id && n.y > db.y + db.height && n.x < db.x + db.width)
+      .filter((n) => n.x + n.width > db.x)
+      .sort((a, b) => a.y - b.y)[0]
+    expect(below).toBeDefined()
+    // A step down that lands it over the box under it.
+    const stepped = { x: db.x, y: below.y - db.height + 8 }
+    const positions = { [db.id]: stepped }
+    const at = clearDrop(settle(system, positions), db.id, positions, {
+      from: { x: db.x, y: db.y },
+      toward: { x: 0, y: 1 },
+    })
+    expect(at.x).toBe(db.x)
+    expect(at.y).toBeGreaterThan(stepped.y)
+    const after = settle(system, { [db.id]: at })
+    const placed = after.nodes.find((n) => n.id === db.id)
+    for (const other of after.nodes.filter((n) => n.id !== db.id && n.host !== db.id)) {
+      expect(overlaps(placed, other)).toBe(false)
+    }
+  })
+
   test("what hangs under it moves with it and is counted as part of it", () => {
     const [system] = detectSystems(shop())
     const project = system.nodes.find((n) => n.itemId === "project:1")

@@ -47,7 +47,7 @@ import {
   type Port,
   type StackData,
 } from "@/components/map/nodes"
-import { SectionActionsContext, type FrameData } from "@/components/map/frame"
+import { SectionActionsContext, type FrameData, type SectionActions } from "@/components/map/frame"
 import type { SaveState } from "@/components/map/memory"
 import { SystemRail } from "@/components/map/rail"
 import { rectOf, useArrangement } from "@/components/map/arrangement"
@@ -174,6 +174,8 @@ export function MapCanvas({
     sizing,
     carriedRef,
     isFolded,
+    unfold,
+    canSize,
     carry,
     resize,
     sectionActions,
@@ -183,7 +185,7 @@ export function MapCanvas({
     tidy,
     moveBy,
     sizeBy,
-  } = useArrangement({ placed, doc, update, canvasRef })
+  } = useArrangement({ placed, doc, update, canvasRef, fixed: bare })
 
   const [chosen, setChosen] = useState<string | null>(null)
   const [focus, setFocus] = useState<string | null>(initialSystem ?? doc.focus ?? null)
@@ -411,6 +413,10 @@ export function MapCanvas({
       out.push({
         id: `frame:${sid}`,
         type: "systemFrame",
+        // Only what a frame draws takes the pointer: beside a folder's tab is
+        // open canvas. React Flow sets the node's own pointer events inline,
+        // over any stylesheet's.
+        style: { pointerEvents: "none" },
         position: { x: rect.x, y: rect.y },
         width: rect.width,
         height: rect.height,
@@ -552,13 +558,26 @@ export function MapCanvas({
       if (!seat) return
       // A box chosen from the inspector in a folded system: the system is
       // unfolded, since the box is what was asked for.
-      if (isFolded(seat.system.id)) sectionActions.look(seat.system.id, { folded: false })
+      if (isFolded(seat.system.id)) unfold(seat.system.id)
       setChosen(id)
       setTapped(null)
       setKinds(null)
       setFocus(seat.system.id)
     },
-    [seats, isFolded, sectionActions],
+    [seats, isFolded, unfold],
+  )
+
+  // What a frame's head changes, handed to it. A system folded with one of
+  // its boxes chosen lets go of the box, which is no longer drawn: the arrows,
+  // Enter and the inspector would otherwise act on a box nobody can see.
+  const frameActions = useMemo<SectionActions>(
+    () => ({
+      look: (sid, change) => {
+        if (change?.folded && chosenSeat?.system.id === sid) setChosen(null)
+        sectionActions.look(sid, change)
+      },
+    }),
+    [sectionActions, chosenSeat],
   )
 
   // Every box of some kinds, wherever it is drawn: lit, and brought into
@@ -642,6 +661,9 @@ export function MapCanvas({
 
   const onKey = (e: React.KeyboardEvent) => {
     const target = e.target as HTMLElement
+    // A key something inside has already answered: ArrowDown on a frame's
+    // menu button opens the menu, and is not a step of the canvas as well.
+    if (e.defaultPrevented) return
     // A key pressed in a menu a frame's head opened reaches here through the
     // portal, and is the menu's: Enter there chose an item, not the box.
     if (!e.currentTarget.contains(target)) return
@@ -719,6 +741,9 @@ export function MapCanvas({
           onFocus={noteKeyed}
           onPointerDownCapture={() => {
             framePickedRef.current = null
+            // A carry or a size whose release brought no click (a cancelled
+            // touch) leaves nothing behind to swallow the next one.
+            carriedRef.current = false
           }}
           onPointerDown={bare ? undefined : (e) => void (resize(e) || carry(e))}
           className="group/map relative min-h-0 min-w-0"
@@ -726,14 +751,20 @@ export function MapCanvas({
           {systems.length === 0 ? (
             empty
           ) : (
-            <SectionActionsContext.Provider value={bare ? null : sectionActions}>
+            <SectionActionsContext.Provider value={bare ? null : frameActions}>
               <ReactFlow
                 nodes={nodes}
                 edges={edges}
                 onNodesChange={onNodesChange}
                 nodeTypes={nodeTypes}
                 edgeTypes={edgeTypes}
-                onNodeClick={(_, n) => {
+                onNodeClick={(event, n) => {
+                  // A click in a menu a frame's head opened reaches the frame
+                  // through the portal, and so does one on its own controls:
+                  // those are theirs, not a pick of the system.
+                  const on = event.target as HTMLElement
+                  if (!on.closest(".react-flow__node")) return
+                  if (n.type === "systemFrame" && on.closest("button")) return
                   if (n.type === "systemFrame") {
                     // A phone only looks: where it last was stays the desk's to remember.
                     if (bare) {
