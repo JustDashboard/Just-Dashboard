@@ -28,6 +28,7 @@ A verdict on how exposed the host is, and a map of everything that is not backed
 
 - Scheduled backups to disk, S3, Backblaze B2, an SFTP server or Google Drive, OneDrive, Dropbox, WebDAV and the other services rclone speaks, encrypted on the way out, and native database dumps
 - A coverage map of everything that is *not* backed up yet
+- What the Files page has deleted stays out: no backup copies its Trash
 - Single-file and in-place restore, on this server or a fresh one: import what a destination holds and restore it there, its Docker volumes made again
 
 <a href="../readme/backups.png"><img src="../readme/backups.png" alt="Backups drawn as what is covered flowing to each destination, with every job below"></a>

@@ -26,7 +26,7 @@ type fileTransfer struct {
 func newFileTransfer(s *Server) *fileTransfer {
 	// Upload records are the dashboard's own: kept in its data folder, root's
 	// alone, made here without anybody being asked.
-	uploads, err := files.NewUploads(s.modules.hostFiles, filepath.Join(s.Cfg.DataDir, "file-uploads"))
+	uploads, err := files.NewUploads(s.modules.hostFiles, filepath.Join(s.Cfg.DataDir, fileUploadsDirName))
 	if err != nil && s.Log != nil {
 		s.Log.Warn("uploads in pieces cannot be kept across a restart", "error", err)
 	}
