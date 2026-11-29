@@ -231,7 +231,7 @@ services:
     # pulls a tag only when it is missing, so `caddy:2-alpine` alone was for
     # ever the Caddy of the day the server was installed; a digest that is not
     # on the machine is pulled, which is how an update brings a newer one.
-    image: caddy:2-alpine@sha256:78bd35025c7ba85961dd149ae670315129954e77abe2383ac47c89106b35ade9
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
     logging: *logging
     security_opt:

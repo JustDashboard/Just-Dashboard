@@ -4,6 +4,105 @@ Every release of Just Dashboard, newest first.
 
 **This file is generated.** The source is [`backend/internal/selfupdate/changelog.json`](backend/internal/selfupdate/changelog.json), which is the same file the dashboard reads — both the copy compiled into your build and the one it fetches to find out whether a newer version exists. Edit that, then run `scripts/release.sh <version>`.
 
+## 0.9.1 — 29 November 2026
+
+**App addresses, a GitHub page, a Trash for Files and faster deploys**
+
+A linked server can give every app an address under just-dashboard.com. A GitHub page manages your repositories beside Local Git. Files deletes to a Trash and keeps earlier versions of what it saves. Deploys are faster, builds can read their database, requests are kept for 30 days and a media server is set up in one go. The dashboard also takes on the look of Just Hub. Read the warning first: older release images are now removed.
+
+> **Needs attention before you upgrade.** About a minute after this version starts, each deployment environment keeps the images of its live release and the five successful ones before it, and older ones are removed for good. Pin any older release you want to keep before updating. The source folders of earlier releases are removed too: if a Compose app writes into a folder of its own repository (a mount such as ./data), copy what earlier releases wrote there first. Builds can now reach a linked database, and may create missing tables or seed an empty one before the release is live. A connected Just Hub is sent more about this server. A backend run outside Compose with a network list that admits every address no longer starts.
+
+### Security
+
+- Published databases say when they are not encrypted
+  - Publishing warns about it, the connection string for another machine asks for TLS once the server speaks it (not for MySQL), and new PostgreSQL servers log who connects. A database that requires TLS keeps its pooler on this server.
+- The variable list no longer shows parts of values
+  - Every value is drawn as the same mask, whatever its length.
+- HSTS is sent only for real host names
+  - The default localhost address no longer tells your browser to use HTTPS on every localhost port. A browser that already learnt it keeps it until it expires or you clear it.
+- Database passwords stay off command lines
+  - Rehearsals, data copies and preview branches now replay SQL dumps over a database connection. A Postgres server whose password is given only as a file (POSTGRES_PASSWORD_FILE) can no longer be copied this way.
+- Tighter network list, audit and limits
+  - A backend run outside Compose refuses to start if JD_ALLOWED_CIDRS admits every address. Downloading or exporting an Nginx site is audited, and agent mode's request for information before enrolment is rate limited.
+
+### Added
+
+- An address under just-dashboard.com for every app
+  - A linked server can hold a handle, and its apps answer over HTTPS at names such as shop.acme.just-dashboard.com, with no DNS records to create and one certificate that renews by itself. Nothing happens until a handle is chosen; claiming one publishes the server's IPv4 address in public DNS, and JD_APP_DOMAINS=false turns it off.
+- A GitHub page, and Git is now Local Git
+  - An administrator sets up a GitHub App once and each person connects their own account: contributions, repositories, pull requests, issues and READMEs, merging, Actions, collaborators and settings, and cloning onto the server. The checkouts on this server stay under Local Git.
+- A media server set up in one go
+  - The new Stacks tab deploys Jellyfin and Seerr, or the full set with Radarr, Sonarr, Prowlarr, FlareSolverr, qBittorrent, Bazarr and Recyclarr, connected to each other, each at its own HTTPS address under your domain with one login. No content comes with it, and it fetches only from sources you add.
+- Earlier versions of every file you save
+  - Each save from the dashboard keeps what it replaced, with a diff and a restore: up to 50 versions a file and 512 MiB in all (JD_FILE_VERSIONS, JD_FILE_VERSIONS_MB). Text since removed from a file, a secret included, stays in its earlier versions until they age out.
+- Live folders, large uploads and downloading from a link
+  - Folders update as programs change them, uploads of any size pause and carry on after a dropped connection, and a link can be fetched straight onto the server.
+- Files knows what a folder is, and Find is indexed
+  - Volumes, site roots, Git checkouts, deployment sources and database data are named and linked, Markdown, CSV and pictures have better previews, and Find answers from an index of every name on the server (JD_FILES_INDEX=false turns it off).
+- 30 days of request history
+  - Routed deployments are recorded whether or not anybody has the page open, with a People or Bots filter, and a request opens with what the proxy logged about it. The record holds visitors' addresses, paths, queries and user agents, and can grow to about 800 MB.
+- The assistant can change and push a deployment's code
+  - It works in a checkout of its own, shows each diff, then commits and pushes without force, asking first unless you gave it full access. Full access now covers these edits and pushes without asking, and allows longer runs. Questions sent while it answers wait their turn.
+- Rename the server from the Overview
+  - The new name is set on the machine itself and kept across restarts. Its Tailscale name is left as it was.
+- Tested on 24 Linux distributions
+  - The README lists them, and setup installs Docker and the host tools on more of them. An in-app update does not run setup: run sudo ./install.sh again to add what an existing server is missing, such as certificate renewal on openSUSE.
+- Clean up what the proxy has left over
+  - A deploy takes over a domain still held by a deleted deployment's route, those routes can be removed in one step, and Caddy's certificates show who uses them so unused ones can be deleted.
+- Move boxes and shapes without dragging
+  - Buttons move what you picked on the server map, a database diagram and a drawing. They are not offered on phones.
+
+### Changed
+
+- Deploys and builds are faster
+  - Dependencies and caches are reused between commits, readiness is noticed sooner, certificates are ordered while the build runs and Compose services build in parallel. Newly detected standalone Next.js apps ship a much smaller image. The run page says where a build's time went.
+- Old release images are removed automatically
+  - Each environment keeps its live release, the five successful ones before it and any you pinned. An image a container still uses is never removed.
+- Deleting in Files goes to a Trash
+  - Items are kept 30 days (JD_FILES_TRASH_DAYS), with Restore and Undo; Shift+Delete still deletes for good. Space is freed only when they leave the Trash, and replacing a folder no longer merges the two. Backups leave the Trash out. Scripts that call the delete API now trash unless they send permanent=true.
+- A deployment's Logs page is rebuilt
+  - Requests is a full-height list that scrolls back through the record, and the figures and chart are on Insights. The Builds view is gone: a build's log is on its run page.
+- A run's page shows only what happened
+  - A failure shows the lines that explain it, and Details lists the steps that ran.
+- Deployments are shown as cards only
+  - The list view, the commit line and the traffic chart are gone, the last hour is written in words, and search no longer matches commit messages.
+- Vulnerabilities says what you can fix
+  - The overview names what an upgrade or a newer base image would fix, and the report sorts the rest into your app's packages, development tools and the base image. Existing releases are scanned again after the update, so counts change.
+- A new look, matching Just Hub
+  - Text is a pixel larger, the page sits as an inset sheet beside the sidebar, buttons, tabs and the sidebar are redrawn, and the colour bars beside names and rows are gone.
+- Menus are words, without icons
+- The Databases page is simpler
+  - Plainer cards, and two lines that say whether every database is backed up on a schedule and watched by an alert, each with one press to cover the rest.
+- A connected Just Hub is told what each server needs
+  - It now receives pending package updates and sign-in counts and, at the operate scope and above, certificate expiry dates and image findings a newer base would fix. JD_HUB_LINK=false turns the link off.
+- The server switcher opens in the same tab
+  - Choosing another server, or Just Hub, leaves this one. Ctrl-click or Command-click still opens a new tab.
+
+### Fixed
+
+- Apps whose build reads their database can deploy
+  - The build reaches the linked database. A table the migrations create is created before the build reads it, and a new, empty database gets the project's seed when the build needs its rows. Such builds keep their builder running for 15 minutes and a cache per environment.
+- The DNS hosts editor saves on a Docker install
+  - Saving from Network, DNS failed with "device or resource busy".
+- Long host names no longer fail at the certificate step
+  - The dashboard raises Nginx's name limit when a name does not fit, and a failed proxy step now says the proxy's reason.
+- A changed build value takes effect
+  - Redeploying the same commit could ship the old bundle. Dockerfile and Compose builds now reuse their cache.
+- A crash-looping new container fails early
+  - The run no longer waits out every readiness attempt.
+- Installing on arm64 no longer fails at MongoDB's tools
+- Pasted two-factor codes keep all six digits
+  - A code pasted with a space in it was cut short.
+- Pages that showed something wrong
+  - Search lists a PM2 cluster once, an IPv6 /32 is not shown as one address, a cron job's page follows the job after an edit, and Docker events count unhealthy checks as failures.
+- Keyboard, screen reader and high contrast
+  - Rows are one Tab stop, the save bar no longer covers the focused field, chosen controls show in Windows High Contrast, Pause animations reaches pages already open, and pages that failed to load offer a retry.
+
+### Removed
+
+- The Ask button beside Search
+  - Press Ctrl or Command and K, then choose "Ask the assistant about this page".
+
 ## 0.9.0 — 18 November 2026
 
 **One design system across every page, and a calmer phone**
@@ -45,7 +144,7 @@ Every page now draws from the same set of parts, and a test opens every page and
 
 **Never published: everything in it shipped in 0.9.0**
 
-0.8.7 was merged but never released. Its Verify run on main failed, so it has no tag and no GitHub release, and installs on 0.8.6 or later, which take only tagged versions, were never offered it; installs on 0.8.5 or older, which took what the branch named, were offered it until 0.9.0 replaced it on 18 November. The next release, 0.9.0, carries every change below. The rest of the dashboard now opens the way a project's pages do: one line that says what the page is about, pictures that carry the facts, and a page of its own for each item, with its list as a rail beside it. Network, the proxy, Security, Docker, the databases, settings and the account pages were all rebuilt this way, and Files, the terminal and remote sessions show one pane at a time on a phone. A first HTTPS deployment on Ubuntu 22.04 or 24.04 no longer fails at its last step.
+0.8.7 was merged but never released. Its Verify run on main was cancelled, so it has no tag and no GitHub release, and installs on 0.8.6 or later, which take only tagged versions, were never offered it; installs on 0.8.5 or older, which took what the branch named, were offered it until 0.9.0 replaced it on 18 November. The next release, 0.9.0, carries every change below. The rest of the dashboard now opens the way a project's pages do: one line that says what the page is about, pictures that carry the facts, and a page of its own for each item, with its list as a rail beside it. Network, the proxy, Security, Docker, the databases, settings and the account pages were all rebuilt this way, and Files, the terminal and remote sessions show one pane at a time on a phone. A first HTTPS deployment on Ubuntu 22.04 or 24.04 no longer fails at its last step.
 
 ### Added
 
