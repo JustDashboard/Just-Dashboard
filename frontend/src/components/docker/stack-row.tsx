@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { Code, FolderOpen, MoreHorizontal, Play, Terminal } from "@/components/icons"
+import { MoreHorizontal, Play } from "@/components/icons"
 import { useAuth } from "@/hooks/use-auth"
 import { DashboardMark } from "@/components/logo"
 import { ChoiceRow } from "@/components/choice-row"
@@ -21,7 +21,7 @@ import type { ComposeStack } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { crashed } from "@/components/docker/overview"
 import { stackLabel, stackTone } from "@/components/docker/stack-state"
-import { DASHBOARD_STACK, stackLane, type StackLine } from "@/components/docker/stack-readings"
+import { DASHBOARD_STACK, type StackLine } from "@/components/docker/stack-readings"
 
 /**
  * One compose stack as a card you open (`ChoiceRow`): what it is made of as
@@ -97,14 +97,6 @@ export function StackChoiceRow({
       }
       title={
         <span className="flex min-w-0 items-center gap-2">
-          {/* The project's hue as a stripe, as the networks list draws its
-              own: a round dot beside a name reads as a status dot, and the
-              stack already has one (PGH-26). */}
-          <span
-            aria-hidden
-            className="h-3.5 w-0.5 shrink-0 rounded-full"
-            style={{ background: stackLane(stack.name) }}
-          />
           <span className="truncate">{stack.name}</span>
           <StackTags stack={stack} />
           {/* A phone has no room for the columns: what the stack holds in
@@ -346,25 +338,16 @@ function StackMenu({ stack }: { stack: ComposeStack }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-44">
         <DropdownMenuItem asChild>
-          <Link href={`/docker/stacks/${encodeURIComponent(stack.name)}`}>
-            <Code className="size-3.5" />
-            View
-          </Link>
+          <Link href={`/docker/stacks/${encodeURIComponent(stack.name)}`}>View</Link>
         </DropdownMenuItem>
         {stack.workingDir && (
           <DropdownMenuItem asChild>
-            <Link href={`/files?path=${encodeURIComponent(stack.workingDir)}`}>
-              <FolderOpen className="size-3.5" />
-              Files
-            </Link>
+            <Link href={`/files?path=${encodeURIComponent(stack.workingDir)}`}>Files</Link>
           </DropdownMenuItem>
         )}
         {stack.workingDir && can("terminal") && (
           <DropdownMenuItem asChild>
-            <Link href={`/terminal?cwd=${encodeURIComponent(stack.workingDir)}`}>
-              <Terminal className="size-3.5" />
-              Open shell
-            </Link>
+            <Link href={`/terminal?cwd=${encodeURIComponent(stack.workingDir)}`}>Open shell</Link>
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>

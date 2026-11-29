@@ -12,7 +12,8 @@ import {
 } from "@/components/icons"
 import { IconAction, rowReveal } from "@/components/icon-action"
 import { Keycaps } from "@/components/keycaps"
-import { ARROW_CAPS } from "@/components/map/canvas-keys"
+import { MoveBar } from "@/components/move-bar"
+import { ARROW_CAPS, type Direction } from "@/components/map/canvas-keys"
 import { Status } from "@/components/status-dot"
 import { PaneSection } from "@/components/panel"
 import { Detail, DetailList } from "@/components/detail-list"
@@ -56,6 +57,7 @@ export function MapInspector({
   onHover,
   onFocus,
   onFrame,
+  onMove,
 }: {
   board: MapBoard
   systems: System[]
@@ -74,8 +76,14 @@ export function MapInspector({
   onFocus: (id: string) => void
   /** Bring the chosen box into view with what it is wired to. */
   onFrame: (id: string) => void
+  /**
+   * Move what is shown a step on the canvas: the box, or else the system's
+   * frame. Left out where the canvas is only looked at (a phone).
+   */
+  onMove?: (direction: Direction) => void
 }) {
   const HeadGlyph = node ? KIND_GLYPH[node.kind] : system ? Layers : undefined
+  const moving = node ? node.item.name : system ? systemTitle(system) : undefined
   return (
     <aside
       aria-label="Inspector"
@@ -114,6 +122,11 @@ export function MapInspector({
           <WholeView board={board} systems={systems} kinds={kinds} onKinds={onKinds} />
         )}
       </div>
+
+      {/* In the foot, so it stays put while the inspector above it scrolls. */}
+      {onMove && moving && (
+        <MoveBar name={moving} onMove={onMove} className="border-t border-hairline px-4 py-2" />
+      )}
 
       {/* The canvas's keys. A key means nothing under a finger, so a touch
           screen is not shown them. */}

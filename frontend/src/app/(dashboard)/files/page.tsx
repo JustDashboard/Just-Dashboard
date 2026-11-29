@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { AnimatePresence, motion, useReducedMotion } from "motion/react"
+import { AnimatePresence, motion } from "motion/react"
+import { useReducedMotion } from "@/components/shell/motion-pause"
 import { useMarquee } from "@/components/files/use-marquee"
 import { rangePaths } from "@/components/files/selection"
 import {
@@ -10,24 +11,18 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
-  Check,
   ChevronDown,
   Clipboard,
   CloudUpload,
   Cross,
-  Eye,
-  EyeOff,
   FileZip,
   FolderOpen,
-  FolderPlus,
   GridSquare,
   Information,
-  Linked,
   ListUnordered,
   Location,
   MagnifyingGlass,
   Plus,
-  PlusSquareSmall,
   PreviewDocument,
   Question,
   RefreshClockwise,
@@ -41,7 +36,7 @@ import {
   Trash,
 } from "@/components/icons"
 import { notify } from "@/lib/toast"
-import { ApiError, del, get, post, put } from "@/lib/api"
+import { ApiError, get, post, put } from "@/lib/api"
 import { bytes, plural, truncateMiddle } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { FileBookmark, FileEntry, FileListing, FilePlaces } from "@/lib/types"
@@ -56,7 +51,6 @@ import { GitHubAccountControl } from "@/components/git/github-account"
 import { FileEditorSheet } from "@/components/files/file-editor"
 import {
   defaultFolderColour,
-  FileIcon,
   folderColourOf,
   FolderColourProvider,
   FolderIcon,
@@ -74,8 +68,8 @@ import { ImageEditorSheet } from "@/components/files/image-editor"
 import { MediaViewer } from "@/components/files/media-viewer"
 import { PathBar } from "@/components/files/path-bar"
 import { useFolderNavigation } from "@/components/files/use-folder-navigation"
-import { filesOwnKeyboard, isTypingTarget } from "@/components/files/keyboard"
-import { matchName } from "@/components/files/navigation"
+import { filesOwnKeyboard, isTypingTarget, keepsOwnKeys } from "@/components/files/keyboard"
+import { filesKey, moveIndex, type MoveKey } from "@/components/files/keymap"
 import { FilesShortcuts } from "@/components/files/shortcuts-dialog"
 import { PlacesMenu } from "@/components/files/places-menu"
 import { MoreMenu } from "@/components/files/more-menu"
@@ -85,6 +79,9 @@ import { PaneBar, paneShown, type PaneStop } from "@/components/phone-panes"
 import { Modal } from "@/components/modal"
 import { PermissionsDialog } from "@/components/files/permissions-dialog"
 import { PreviewPanel } from "@/components/files/preview-panel"
+import { useServerContextFeed } from "@/components/files/server-context"
+import { useLinkedFile } from "@/components/files/linked-file"
+import { AudioQueueHost, PlayerLine } from "@/components/files/audio-queue"
 import { QuickOpen, type FileSearchMode } from "@/components/files/quick-open"
 import { homeFor } from "@/components/files/search"
 import {
@@ -104,6 +101,10 @@ import {
 } from "@/components/files/os-clipboard"
 import { inspectUpload } from "@/components/files/upload-plan"
 import { useConflicts, type ConflictPolicy } from "@/components/files/conflict-dialog"
+import { useDeleteFlow } from "@/components/files/delete-flow"
+import { useFileUndo, useUndoShortcut } from "@/components/files/use-file-undo"
+import { copyOperation, moveOperation, type Copied, type Moved } from "@/components/files/undo"
+import type { ReplaceResult } from "@/components/files/trash"
 import {
   collectInput,
   collectTransfer,
@@ -111,6 +112,7 @@ import {
   useUploads,
   type Incoming,
 } from "@/components/files/uploads"
+import { useFolderFollow, useFollowedListing } from "@/components/files/live-folder"
 import {
   baseOf,
   cleanPath,
@@ -284,15 +286,20 @@ export default function FilesPage() {
   // operator navigated away and back. The hidden switch is a parameter of the
   // same resource, refetched in place, rather than a new resource that would
   // blank the rows for a skeleton on every flip.
-  const listing = usePoll(
+  // Followed, where the server can watch the folder (`live-folder.ts`): the
+  // rows that change arrive by themselves and the listing is not asked again.
+  const follow = useFolderFollow(path, showHidden)
+  const polled = usePoll(
     (signal) =>
       path === null
         ? Promise.resolve(null as unknown as FileListing)
         : get<FileListing>("/files/list", { path, hidden: showHidden }, signal),
-    20_000,
+    follow.mode === "off" ? 20_000 : 0,
     [path],
   )
+  const listing = useFollowedListing(polled, follow)
   const refreshListing = listing.refresh
+  useServerContextFeed(path, showHidden, listing.data)
   const firstHidden = useRef(true)
   useEffect(() => {
     if (firstHidden.current) {
@@ -622,6 +629,9 @@ export default function FilesPage() {
     [viewable],
   )
 
+  // A link in a rendered file: a folder is entered, a file is shown where it lives.
+  const openPath = useLinkedFile({ path, viewable, viewing, navigate, setViewing, setActive })
+
   // What a double-click means: a folder is entered, media is looked at, and
   // everything else goes to the editor — which says so if the bytes turn out
   // not to be text.
@@ -635,6 +645,11 @@ export default function FilesPage() {
   )
 
   // --- operations ---
+
+  // Every delete, move, rename and copy below is recorded with how to undo
+  // it, for the notice's Undo and for Ctrl+Z (use-file-undo.ts).
+  const undo = useFileUndo(reload)
+  useUndoShortcut(undo.undoLast)
 
   /** Every name in a folder, dotfiles included: what a new name must not be. */
   const namesIn = async (dir: string): Promise<Set<string>> => {
@@ -707,6 +722,7 @@ export default function FilesPage() {
         policy = answer
       }
       let ok = 0
+      const done: (Moved & Copied)[] = []
       for (const src of targets) {
         const base = baseOf(src)
         let name = base
@@ -718,7 +734,17 @@ export default function FilesPage() {
           else name = numberedName(base, taken)
         }
         try {
-          await post(`/files/${mode}`, { from: src, to: joinPath(dest, name), overwrite })
+          const answer = await post<ReplaceResult>(`/files/${mode}`, {
+            from: src,
+            to: joinPath(dest, name),
+            overwrite,
+          })
+          done.push({
+            from: src,
+            to: joinPath(dest, name),
+            identity: answer?.identity,
+            replaced: answer?.replaced?.item,
+          })
           taken.add(name)
           if (mode === "move") moved.add(src)
           ok++
@@ -728,7 +754,13 @@ export default function FilesPage() {
       }
       if (ok > 0) {
         const where = dest === path ? "" : ` to ${truncateMiddle(dest, 40)}`
-        notify.success(`${mode === "move" ? "Moved" : "Copied"} ${plural(ok, "item")}${where}`)
+        const what = ok === 1 ? baseOf(done[0].from) : plural(ok, "item")
+        undo.record(
+          mode === "move"
+            ? moveOperation(`moving ${what}`, done)
+            : copyOperation(`copying ${what}`, done, canDestruct),
+          `${mode === "move" ? "Moved" : "Copied"} ${plural(ok, "item")}${where}`,
+        )
         if (mode === "move") {
           afterLabelledChange([...moved])
           setActive((previous) => {
@@ -776,8 +808,14 @@ export default function FilesPage() {
       hint: (v) => joinPath(path ?? "/", v || "…"),
       submit: async (name) => {
         if (name === entry.name) return
-        await post("/files/move", { from: entry.path, to: joinPath(path ?? "/", name) })
-        notify.success(`Renamed to ${name}`)
+        const to = joinPath(path ?? "/", name)
+        const answer = await post<ReplaceResult>("/files/move", { from: entry.path, to })
+        undo.record(
+          moveOperation(`renaming ${entry.name}`, [
+            { from: entry.path, to, identity: answer?.identity },
+          ]),
+          `Renamed to ${name}`,
+        )
         setActive({ dir: path ?? "/", entry: null })
         reload()
         afterLabelledChange([entry.path])
@@ -787,8 +825,16 @@ export default function FilesPage() {
   const duplicate = async (entry: FileEntry) => {
     const name = uniqueName(entry.name, names)
     try {
-      await post("/files/copy", { from: entry.path, to: joinPath(path ?? "/", name) })
-      notify.success(`Duplicated as ${name}`)
+      const to = joinPath(path ?? "/", name)
+      const answer = await post<ReplaceResult>("/files/copy", { from: entry.path, to })
+      undo.record(
+        copyOperation(
+          `duplicating ${entry.name}`,
+          [{ to, identity: answer?.identity }],
+          canDestruct,
+        ),
+        `Duplicated as ${name}`,
+      )
       reload()
     } catch (err) {
       notify.error("Could not duplicate", err)
@@ -808,69 +854,26 @@ export default function FilesPage() {
     }
   }
 
-  const deleteEntry = (entry: FileEntry) =>
-    confirm({
-      title: entry.isDir ? "Delete folder" : "Delete file",
-      confirmLabel: "Delete",
-      // What it acts on, drawn as itself; the button carries the danger, not the sentence.
-      subject: {
-        mark: <FileIcon entry={entry} className="size-6" />,
-        name: entry.name,
-        facts: <span className="font-mono break-all">{entry.path}</span>,
-      },
-      description: (
-        <p>It is deleted permanently{entry.isDir ? ", along with everything inside it." : "."}</p>
-      ),
-      action: async () => {
-        await del("/files/delete", {
-          query: { path: entry.path, recursive: entry.isDir },
-        })
-        setActive({ dir: path ?? "/", entry: null })
-        reload()
-        afterLabelledChange([entry.path])
-      },
-    })
+  // To the Trash, or for good with Shift+Delete or "Delete permanently"
+  // (delete-flow.tsx says which, and why, before anything happens).
+  const deleteEntries = useDeleteFlow({
+    confirm,
+    record: undo.record,
+    onDeleted: (gone) => {
+      clearSelection()
+      setActive({ dir: path ?? "/", entry: null })
+      reload()
+      afterLabelledChange(gone)
+    },
+  })
+  const deleteEntry = (entry: FileEntry, permanent?: boolean) =>
+    void deleteEntries([entry], permanent === true)
 
-  const bulkDelete = () => {
-    const targets = entries.filter((e) => selected.has(e.path))
-    if (targets.length === 0) return
-    const dirs = targets.filter((e) => e.isDir)
-    confirm({
-      title: `Delete ${plural(targets.length, "item")}`,
-      confirmLabel: "Delete all",
-      workingLabel: "Deleting selected files…",
-      description: (
-        <p>
-          {plural(targets.length, "selected item")} {targets.length === 1 ? "is" : "are"} deleted
-          permanently
-          {dirs.length > 0 ? ", folders and everything inside them included." : "."}
-        </p>
-      ),
-      action: async (_, report) => {
-        let failed = 0
-        report({ completed: 0, total: targets.length })
-        for (const [index, entry] of targets.entries()) {
-          report({ detail: entry.name, completed: index })
-          try {
-            await del("/files/delete", {
-              query: { path: entry.path, recursive: entry.isDir },
-            })
-          } catch {
-            failed++
-          }
-          report({ completed: index + 1 })
-        }
-        clearSelection()
-        setActive({ dir: path ?? "/", entry: null })
-        reload()
-        afterLabelledChange(targets.map((e) => e.path))
-        if (failed) {
-          notify.error(`${plural(failed, "item")} could not be deleted`)
-          return "reported" as const
-        }
-      },
-    })
-  }
+  const bulkDelete = (permanent?: boolean) =>
+    void deleteEntries(
+      entries.filter((e) => selected.has(e.path)),
+      permanent === true,
+    )
 
   const newFolder = () =>
     prompt({
@@ -908,6 +911,22 @@ export default function FilesPage() {
         notify.success(`Created ${name}`)
         reload()
         setEditing(joinPath(path ?? "/", name))
+      },
+    })
+
+  // New → From a link: the server downloads it into this folder; its
+  // progress is in the uploads panel (`uploads.tsx`).
+  const fetchLink = () =>
+    prompt({
+      title: "Fetch a link",
+      label: "Link",
+      placeholder: "https://example.com/release.tar.gz",
+      confirmLabel: "Fetch",
+      validate: (v) =>
+        /^https?:\/\/\S+$/i.test(v.trim()) ? undefined : "A link starts with http:// or https://.",
+      hint: () => `The server downloads it into ${path ?? "/"}`,
+      submit: async (url) => {
+        await uploads.fetchLink(path ?? "/", url.trim())
       },
     })
 
@@ -978,6 +997,8 @@ export default function FilesPage() {
     onPermissions: () => setPermsEntry(entry),
     onDelete: () =>
       selected.has(entry.path) && selected.size > 1 ? bulkDelete() : deleteEntry(entry),
+    onDeleteForGood: () =>
+      selected.has(entry.path) && selected.size > 1 ? bulkDelete(true) : deleteEntry(entry, true),
     onEditImage: () => setEditingImage(entry.path),
     onToggleStar: () => toggleStar(entry.path, entry.name),
     starred: bookmarks.some((b) => b.path === entry.path),
@@ -991,13 +1012,11 @@ export default function FilesPage() {
   const selectAllVerb: Verb = {
     id: "select-all",
     label: "Select all",
-    icon: Check,
     onSelect: () => setSelected(new Set(entries.map((e) => e.path))),
   }
   const refreshVerb: Verb = {
     id: "refresh",
     label: "Refresh",
-    icon: RefreshClockwise,
     onSelect: reload,
   }
   const starVerbs: Verb[] =
@@ -1006,7 +1025,6 @@ export default function FilesPage() {
           {
             id: "star",
             label: starred ? "Unstar this folder" : "Star this folder",
-            icon: starred ? StarFill : Star,
             onSelect: () => toggleStar(here.path, here.name),
           },
         ]
@@ -1016,12 +1034,12 @@ export default function FilesPage() {
   const backgroundVerbs: Verb[][] = [
     canWrite
       ? [
-          { id: "new-folder", label: "New folder", icon: FolderPlus, onSelect: newFolder },
-          { id: "new-file", label: "New file", icon: PlusSquareSmall, onSelect: newFile },
+          { id: "new-folder", label: "New folder", onSelect: newFolder },
+          { id: "new-file", label: "New file", onSelect: newFile },
+          { id: "fetch-link", label: "From a link…", onSelect: fetchLink },
           {
             id: "upload",
             label: "Upload files…",
-            icon: CloudUpload,
             onSelect: () => fileInput.current?.click(),
           },
         ]
@@ -1031,7 +1049,6 @@ export default function FilesPage() {
           {
             id: "paste",
             label: pasteLabel,
-            icon: Clipboard,
             onSelect: () => void paste(),
             shortcut: "⌃V",
           },
@@ -1056,14 +1073,13 @@ export default function FilesPage() {
   const moreVerbs: Verb[][] = [
     [
       ...(navigation.canForward
-        ? [{ id: "forward", label: "Forward", icon: ArrowRight, onSelect: navigation.forward }]
+        ? [{ id: "forward", label: "Forward", onSelect: navigation.forward }]
         : []),
       ...(parentReachable && parent
         ? [
             {
               id: "parent",
               label: "Parent folder",
-              icon: ArrowUp,
               onSelect: () => navigate(parent),
             },
           ]
@@ -1074,7 +1090,6 @@ export default function FilesPage() {
       {
         id: "search-inside",
         label: "Search inside files",
-        icon: PreviewDocument,
         onSelect: () => {
           setQuickMode("content")
           setQuickOpen(true)
@@ -1086,44 +1101,36 @@ export default function FilesPage() {
           {
             id: "upload",
             label: "Upload",
-            icon: CloudUpload,
             submenu: [
               {
                 id: "upload-files",
                 label: "Files…",
-                icon: CloudUpload,
                 onSelect: () => fileInput.current?.click(),
               },
               {
                 id: "upload-folder",
                 label: "Folder…",
-                icon: FolderOpen,
                 onSelect: () => folderInput.current?.click(),
               },
             ],
           },
-          ...(pasteLabel
-            ? [{ id: "paste", label: pasteLabel, icon: Clipboard, onSelect: () => void paste() }]
-            : []),
+          ...(pasteLabel ? [{ id: "paste", label: pasteLabel, onSelect: () => void paste() }] : []),
         ]
       : [],
     [
       {
         id: "view",
         label: "View",
-        icon: view === "grid" ? GridSquare : ListUnordered,
         submenu: [
           {
             id: "view-list",
             label: "List",
-            icon: ListUnordered,
             checked: view === "list",
             onSelect: () => setView("list"),
           },
           {
             id: "view-grid",
             label: "Tiles",
-            icon: GridSquare,
             checked: view === "grid",
             onSelect: () => setView("grid"),
           },
@@ -1131,7 +1138,6 @@ export default function FilesPage() {
             ? (["sm", "md", "lg"] as const).map((size) => ({
                 id: `tile-${size}`,
                 label: `${TILE_NAMES[size]} tiles`,
-                icon: GridSquare,
                 checked: tile === size,
                 onSelect: () => setTile(size),
               }))
@@ -1139,7 +1145,6 @@ export default function FilesPage() {
           {
             id: "hidden",
             label: "Hidden files",
-            icon: showHidden ? Eye : EyeOff,
             checked: showHidden,
             onSelect: () => setShowHidden(!showHidden),
           },
@@ -1148,11 +1153,9 @@ export default function FilesPage() {
       {
         id: "sort",
         label: "Sort by",
-        icon: SettingsSliders,
         submenu: SORT_KEYS.map((key) => ({
           id: `sort-${key.id}`,
           label: sort.key === key.id ? `${key.label} ${sort.dir === "asc" ? "↑" : "↓"}` : key.label,
-          icon: SettingsSliders,
           checked: sort.key === key.id,
           onSelect: () =>
             setSort({
@@ -1214,26 +1217,12 @@ export default function FilesPage() {
   }
 
   /** Vertical arrows follow rendered tile rows, including after a resize. */
-  const moveActive = (
-    key: "ArrowDown" | "ArrowUp" | "ArrowLeft" | "ArrowRight" | "Home" | "End",
-    extend: boolean,
-  ) => {
+  const moveActive = (key: MoveKey, extend: boolean) => {
     if (entries.length === 0) return
     const index = activeEntry ? entries.findIndex((e) => e.path === activeEntry.path) : -1
     const grid = listingElement.current?.querySelector<HTMLElement>("[data-file-grid]")
     const columns = grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").length : 1
-    const step = key === "ArrowDown" || key === "ArrowUp" ? columns : 1
-    const next =
-      key === "Home"
-        ? 0
-        : key === "End"
-          ? entries.length - 1
-          : index < 0
-            ? 0
-            : key === "ArrowDown" || key === "ArrowRight"
-              ? Math.min(entries.length - 1, index + step)
-              : Math.max(0, index - step)
-    const entry = entries[next]
+    const entry = entries[moveIndex(key, index, entries.length, columns)]
     focusEntry(entry)
     if (extend && anchor.current) {
       setSelected(
@@ -1256,178 +1245,123 @@ export default function FilesPage() {
   // read the old history position and went nowhere.
   useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!filesOwnKeyboard(event) || isTypingTarget(event.target)) return
-      const target = event.target as HTMLElement | null
-      const mod = event.metaKey || event.ctrlKey
-      const key = event.key.toLowerCase()
-      if (mod && event.shiftKey && key === "f") {
-        event.preventDefault()
-        setQuickMode("content")
-        setQuickOpen(true)
-        return
-      }
-      if (mod && !event.shiftKey && (key === "p" || key === "f")) {
-        event.preventDefault()
-        setQuickMode("names")
-        setQuickOpen(true)
-        return
-      }
-      if ((event.key === "F5" || (mod && key === "r")) && !event.shiftKey && !event.altKey) {
-        event.preventDefault()
-        reload()
-        return
-      }
-      if ((event.altKey && event.key === "ArrowLeft") || (event.metaKey && key === "[")) {
-        if (navigation.canBack) {
-          event.preventDefault()
+      const owned = filesOwnKeyboard(event)
+      const typing = owned && isTypingTarget(event.target)
+      const plain = !(event.metaKey || event.ctrlKey || event.altKey)
+      const { prevent, action } = filesKey(
+        {
+          key: event.key,
+          code: event.code,
+          metaKey: event.metaKey,
+          ctrlKey: event.ctrlKey,
+          shiftKey: event.shiftKey,
+          altKey: event.altKey,
+          owned,
+          typing,
+          // The keymap reads this only for an unmodified key the listing owns.
+          onControl: owned && !typing && plain && keepsOwnKeys(event.target),
+        },
+        {
+          path,
+          entries,
+          active: activeEntry,
+          selected,
+          clipHeld: !!clip,
+          canWrite,
+          canDestruct,
+          canBack: navigation.canBack,
+          canForward: navigation.canForward,
+          up: parentReachable && parent ? parent : null,
+          view,
+          typed: nameTyping.current,
+          now: performance.now(),
+        },
+      )
+      if (prevent) event.preventDefault()
+      switch (action?.kind) {
+        case "search":
+          setQuickMode(action.mode)
+          setQuickOpen(true)
+          break
+        case "reload":
+          reload()
+          break
+        case "back":
           navigation.back()
-        }
-        return
-      }
-      if ((event.altKey && event.key === "ArrowRight") || (event.metaKey && key === "]")) {
-        if (navigation.canForward) {
-          event.preventDefault()
+          break
+        case "forward":
           navigation.forward()
-        }
-        return
-      }
-      if (event.altKey && event.key === "ArrowUp") {
-        event.preventDefault()
-        if (parentReachable && parent) navigate(parent)
-        return
-      }
-      if (mod && event.shiftKey && key === "n" && canWrite) {
-        event.preventDefault()
-        newFolder()
-        return
-      }
-      if (mod && event.shiftKey && (key === "." || event.code === "Period")) {
-        event.preventDefault()
-        setShowHidden((previous) => !previous)
-        return
-      }
-      if (mod && event.code === "Space" && activeEntry) {
-        event.preventDefault()
-        toggleSelected(activeEntry, !selected.has(activeEntry.path))
-        return
-      }
-      if (mod && key === "a") {
-        event.preventDefault()
-        setSelected(new Set(entries.map((e) => e.path)))
-        return
-      }
-      // Copy, cut and paste are left to the browser so their clipboard events
-      // can reach the system clipboard; the timer covers one that sends none.
-      if (mod && (key === "c" || key === "x") && canWrite) {
-        const paths = selected.size > 0 ? [...selected] : activeEntry ? [activeEntry.path] : []
-        if (paths.length > 0) {
-          const held: Clip = { mode: key === "c" ? "copy" : "cut", paths }
+          break
+        case "up":
+          navigate(action.path)
+          break
+        case "new-folder":
+          newFolder()
+          break
+        case "toggle-hidden":
+          setShowHidden((previous) => !previous)
+          break
+        case "toggle":
+          toggleSelected(action.entry, action.on)
+          break
+        case "select-all":
+          setSelected(new Set(action.paths))
+          break
+        // The clipboard event the shortcut causes takes what is held; the timer covers a browser
+        // that sends none.
+        case "hold-clip": {
+          const held = action.clip
           pendingClip.current = held
           setTimeout(() => {
             if (pendingClip.current !== held) return
             pendingClip.current = null
             cutCopy(held.mode, held.paths)
           })
+          break
         }
-        return
-      }
-      if (mod && key === "v" && canWrite && path) {
-        pendingPaste.current = true
-        setTimeout(() => {
-          if (!pendingPaste.current) return
-          pendingPaste.current = false
-          void paste()
-        })
-        return
-      }
-      if (mod || event.altKey) return
-      // File name buttons belong to the listing; other controls keep their
-      // own Space, Enter and arrow behavior.
-      const onControl =
-        !target?.closest("[data-file-name]") &&
-        target?.closest("button, a, input, select, textarea, [role='checkbox'], [role='menuitem']")
-      switch (event.key) {
-        case "Escape":
-          event.preventDefault()
+        case "hold-paste":
+          pendingPaste.current = true
+          setTimeout(() => {
+            if (!pendingPaste.current) return
+            pendingPaste.current = false
+            void paste()
+          })
+          break
+        case "escape":
           nameTyping.current.query = ""
-          if (selected.size > 0 || activeEntry) {
+          if (action.clear === "selection") {
             clearSelection()
             setActive({ dir: path ?? "/", entry: null })
             listingElement.current?.focus({ preventScroll: true })
-          } else if (clip) setClip(null)
+          } else if (action.clear === "clip") setClip(null)
           break
-        case "F2":
-          if (activeEntry && canWrite) {
-            event.preventDefault()
-            rename(activeEntry)
-          }
+        case "rename":
+          rename(action.entry)
           break
-        case "Delete":
-          if (!canDestruct) break
-          event.preventDefault()
-          if (selected.size > 0) bulkDelete()
-          else if (activeEntry) deleteEntry(activeEntry)
+        case "delete-selected":
+          bulkDelete(action.permanent)
           break
-        case "Backspace":
-          event.preventDefault()
-          if (parentReachable && parent) navigate(parent)
+        case "delete":
+          deleteEntry(action.entry, action.permanent)
           break
-        case "Enter":
-          if (activeEntry && !onControl) {
-            event.preventDefault()
-            openEntry(activeEntry)
-          }
+        case "open":
+          openEntry(action.entry)
           break
-        case " ":
-          if (activeEntry && !activeEntry.isDir && !onControl) {
-            event.preventDefault()
-            viewEntry(activeEntry)
-          }
+        case "view":
+          viewEntry(action.entry)
           break
-        case "ArrowDown":
-        case "ArrowUp":
-        case "ArrowLeft":
-        case "ArrowRight":
-        case "Home":
-        case "End":
-          if (onControl) break
-          event.preventDefault()
-          if (view === "list" && event.key === "ArrowRight") {
-            if (activeEntry?.isDir) openEntry(activeEntry)
-            break
-          }
-          if (view === "list" && event.key === "ArrowLeft") {
-            if (parentReachable && parent) navigate(parent)
-            break
-          }
-          moveActive(event.key, event.shiftKey)
+        case "move":
+          moveActive(action.key, action.extend)
           break
-        case "?":
-          if (onControl) break
-          event.preventDefault()
+        case "shortcuts":
           setShortcutsOpen(true)
           break
-        default: {
-          if (onControl || event.key.length !== 1 || event.key === " ") break
-          const now = performance.now()
-          const previous = nameTyping.current
-          const fresh = previous.dir !== path || now - previous.time > 700
-          const repeated = [...previous.query].every((letter) => letter.toLocaleLowerCase() === key)
-          const query = fresh || repeated ? event.key : previous.query + event.key
-          nameTyping.current = { query, time: now, dir: path }
-          const cycling = [...query].every((letter) => letter.toLocaleLowerCase() === key)
-          const index = activeEntry ? entries.findIndex((e) => e.path === activeEntry.path) : -1
-          const next = matchName(
-            entries.map((e) => e.name),
-            cycling ? event.key : query,
-            cycling ? index : index - 1,
-          )
-          if (next >= 0) {
-            event.preventDefault()
-            anchor.current = entries[next].path
-            focusEntry(entries[next])
+        case "find":
+          nameTyping.current = action.typed
+          if (action.entry) {
+            anchor.current = action.entry.path
+            focusEntry(action.entry)
           }
-        }
       }
     }
     const onClipWrite = (event: ClipboardEvent) => {
@@ -1536,9 +1470,11 @@ export default function FilesPage() {
     <Page fill="workspace" data-files-workspace className="gap-2">
       {/* A workbench draws no page header, so its name is said, not drawn. */}
       <h1 className="sr-only">Files</h1>
+      <AudioQueueHost entries={entries} />
       <FolderColourProvider colours={colours} defaultColour={defaultColour}>
-        {/* One frame around the whole workbench: a strip across the top, then
-            the sidebar, the listing and the inspector separated by a hairline
+        {/* One working surface, and the sheet is its frame (no border of its
+            own: `Page fill="workspace"`): a strip across the top, then the
+            sidebar, the listing and the inspector separated by a hairline
             each rather than by a gutter and three borders — three framed
             panels with gaps between them read as three boxes floating on the
             page, and the screen is one working surface.
@@ -1558,7 +1494,7 @@ export default function FilesPage() {
               "--panel-ground": "var(--card)",
             } as React.CSSProperties
           }
-          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card lg:rounded-xl lg:border"
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
         >
           {/* Every control in the strip has a face, and the faces come in
               groups: the way back and forward, where you are, finding, how
@@ -1718,12 +1654,11 @@ export default function FilesPage() {
                 value={view}
                 onValueChange={(v) => v && setView(v)}
                 aria-label="View"
-                className="h-8"
               >
-                <ToggleGroupItem value="list" aria-label="Details" className="h-8 min-w-8 px-0">
+                <ToggleGroupItem value="list" aria-label="Details" className="min-w-8 px-0">
                   <ListUnordered className="size-3.5" />
                 </ToggleGroupItem>
-                <ToggleGroupItem value="grid" aria-label="Tiles" className="h-8 min-w-8 px-0">
+                <ToggleGroupItem value="grid" aria-label="Tiles" className="min-w-8 px-0">
                   <GridSquare className="size-3.5" />
                 </ToggleGroupItem>
               </ToggleGroup>
@@ -1750,6 +1685,7 @@ export default function FilesPage() {
                     onFolder={newFolder}
                     onFile={newFile}
                     onSymlink={() => setSymlinkOpen(true)}
+                    onLink={fetchLink}
                   />
                   <UploadMenu
                     className="max-lg:hidden"
@@ -1848,7 +1784,7 @@ export default function FilesPage() {
                         archiveHref={archiveHref(path ?? "/", [...selected], "zip")}
                         onCopy={() => cutCopy("copy", [...selected])}
                         onCut={() => cutCopy("cut", [...selected])}
-                        onDelete={bulkDelete}
+                        onDelete={() => bulkDelete()}
                         onClear={clearSelection}
                       />
                     </motion.div>
@@ -2055,9 +1991,11 @@ export default function FilesPage() {
                 onCancel={uploads.cancel}
                 onDismiss={uploads.dismiss}
                 onClear={uploads.clear}
+                onPause={uploads.pause}
+                onResume={uploads.resume}
               />
 
-              <PaneFooter className="justify-between gap-3 px-3 text-hint text-muted-foreground">
+              <PaneFooter className="relative justify-between gap-3 px-3 text-hint text-muted-foreground">
                 <span aria-live="polite" aria-atomic="true" className="numeric min-w-0 truncate">
                   {listing.data
                     ? selected.size > 0
@@ -2067,6 +2005,7 @@ export default function FilesPage() {
                       : (folderSentence(folderCount, fileCount) ?? "Empty folder")
                     : ""}
                 </span>
+                <PlayerLine />
                 <IconAction
                   label="Files shortcuts"
                   className="size-6 shrink-0"
@@ -2110,6 +2049,7 @@ export default function FilesPage() {
                   onView={viewEntry}
                   onEditImage={(p) => setEditingImage(p)}
                   onNavigate={navigate}
+                  onOpenPath={openPath}
                   className="flex-1"
                 />
               </div>
@@ -2158,6 +2098,7 @@ export default function FilesPage() {
           setViewing(null)
           setEditing(p)
         }}
+        onOpenPath={openPath}
       />
       <FileEditorSheet
         grouped
@@ -2165,7 +2106,12 @@ export default function FilesPage() {
         root={path ?? undefined}
         revealLine={searchLocation?.path === editing ? searchLocation.line : undefined}
         onOpenChange={(open) => !open && setEditing(null)}
-        onSaved={reload}
+        onSaved={(saved, identities) => {
+          // A save leaves a new file at the name: an undo waiting on the one
+          // it replaced follows it.
+          undo.saved(saved, identities?.previousIdentity, identities?.identity)
+          reload()
+        }}
       />
       <ImageEditorSheet
         path={editingImage}
@@ -2371,10 +2317,12 @@ function NewMenu({
   onFolder,
   onFile,
   onSymlink,
+  onLink,
 }: {
   onFolder: () => void
   onFile: () => void
   onSymlink: () => void
+  onLink: () => void
 }) {
   return (
     <DropdownMenu>
@@ -2385,18 +2333,10 @@ function NewMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-44">
-        <DropdownMenuItem onSelect={onFolder}>
-          <FolderPlus className="size-3.5" />
-          Folder
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onFile}>
-          <PlusSquareSmall className="size-3.5" />
-          File
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onSymlink}>
-          <Linked className="size-3.5" />
-          Symlink
-        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onFolder}>Folder</DropdownMenuItem>
+        <DropdownMenuItem onSelect={onFile}>File</DropdownMenuItem>
+        <DropdownMenuItem onSelect={onSymlink}>Symlink</DropdownMenuItem>
+        <DropdownMenuItem onSelect={onLink}>From a link…</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -2426,14 +2366,8 @@ function UploadMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-44">
-        <DropdownMenuItem onSelect={onFiles}>
-          <CloudUpload className="size-3.5" />
-          Files…
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onFolder}>
-          <FolderOpen className="size-3.5" />
-          Folder…
-        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onFiles}>Files…</DropdownMenuItem>
+        <DropdownMenuItem onSelect={onFolder}>Folder…</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

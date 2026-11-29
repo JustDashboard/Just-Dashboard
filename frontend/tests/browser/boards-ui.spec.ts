@@ -308,10 +308,10 @@ test("a board opens without saving, keeps its images, and saves inserted live se
   expect(externalFonts).toEqual([])
 })
 
-// The editor is the workbench frame the terminal, Files and Git share: one
-// frame held to the window under a head bar that reads back, name, save state,
-// then one command and a menu. It had a bar of its own with four equal
-// controls and a bin.
+// The editor is the workbench the terminal, Files and Git share: one surface
+// held to the window under a head bar that reads back, name, save state, then
+// one command and a menu. It had a bar of its own with four equal controls and
+// a bin.
 for (const width of [1280, 390]) {
   test(`a drawing is one frame under a head bar with one command, at ${width}px`, async ({
     page,
@@ -323,15 +323,13 @@ for (const width of [1280, 390]) {
     const frame = page.locator("[data-slot=drawing-workspace]")
     const area = await page.locator("[data-workspace-shell-scroll]").boundingBox()
     const box = await frame.boundingBox()
-    if (width === 1280) {
-      // In the page's gutter, rounded, and held to the window.
-      expect(box!.x).toBeGreaterThan(area!.x)
-      expect(box!.y + box!.height).toBeLessThan(area!.y + area!.height)
-      expect(await frame.evaluate((node) => getComputedStyle(node).borderRadius)).not.toBe("0px")
-    } else {
-      // On a phone the frame is the screen.
-      expect([box!.x, box!.width]).toEqual([area!.x, area!.width])
-    }
+    // At every width the surface runs to the sheet's edges with no frame of
+    // its own: from `md` up the sheet is its frame, and on a phone the screen
+    // is. In the page's gutter with a rounded border, it was a frame 12px
+    // inside the sheet's own (0.9.1).
+    expect([box!.x, box!.width]).toEqual([area!.x, area!.width])
+    expect(box!.y + box!.height).toBeCloseTo(area!.y + area!.height, 0)
+    expect(await frame.evaluate((node) => getComputedStyle(node).borderTopWidth)).toBe("0px")
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     )
@@ -444,6 +442,95 @@ test("the arrows slide a drawing with nothing selected, and Excalidraw's own mov
   await page.keyboard.press("ArrowRight")
   await page.keyboard.press("Shift+ArrowRight")
   await expect.poll(where).toEqual({ x: slid.x + 6, y: slid.y })
+})
+
+test("a single pointer moves a selection from under the drawing, one press at a time", async ({
+  page,
+}) => {
+  // WCAG 2.5.7: Excalidraw moves a selection by a drag or its arrows, and
+  // neither is a single press. The buttons are there only while something is.
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const board = await mockBoards(page, {
+    elements: [
+      {
+        ...libraryItem.elements[0],
+        id: "box",
+        x: 100,
+        y: 100,
+        width: 160,
+        height: 80,
+        backgroundColor: "#a5d8ff",
+      },
+    ],
+    appState: {},
+    files: {},
+  })
+  await openBoard(page)
+  const moves = page.getByRole("group", { name: "Move the selection" })
+  await expect(moves).toHaveCount(0)
+
+  // A press on the shape selects it; the buttons then carry it, the arrows'
+  // longer step a press, and it is saved where they left it.
+  const ground = (await page.locator("canvas.interactive").boundingBox())!
+  await page.mouse.click(ground.x + 180, ground.y + 140)
+  await expect(moves).toBeVisible()
+  await moves.getByRole("button", { name: "Move the selection right" }).click()
+  await moves.getByRole("button", { name: "Move the selection down" }).click()
+  const saved = () => {
+    const box = board.puts
+      .at(-1)
+      ?.scene.elements.find((element) => (element as { id?: string }).id === "box") as
+      { x: number; y: number } | undefined
+    return box ? { x: Math.round(box.x), y: Math.round(box.y) } : null
+  }
+  await expect.poll(saved, { timeout: 15_000 }).toEqual({ x: 140, y: 140 })
+
+  // Let go, and they are gone.
+  await page.mouse.click(ground.x + 600, ground.y + 500)
+  await expect(moves).toHaveCount(0)
+})
+
+test("a Move button under the drawing answers Enter and Space as a button, not as the canvas's keys", async ({
+  page,
+}) => {
+  // The buttons stand inside Excalidraw, which hears every key that comes up
+  // through it: Enter opened the selected box's text, and Space was a held
+  // slide, and neither press moved the box.
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const board = await mockBoards(page, {
+    elements: [
+      {
+        ...libraryItem.elements[0],
+        id: "box",
+        x: 100,
+        y: 100,
+        width: 160,
+        height: 80,
+        backgroundColor: "#a5d8ff",
+      },
+    ],
+    appState: {},
+    files: {},
+  })
+  await openBoard(page)
+  const ground = (await page.locator("canvas.interactive").boundingBox())!
+  await page.mouse.click(ground.x + 180, ground.y + 140)
+  const right = page
+    .getByRole("group", { name: "Move the selection" })
+    .getByRole("button", { name: "Move the selection right" })
+  await right.focus()
+  await page.keyboard.press("Enter")
+  await page.keyboard.press("Space")
+  const saved = () => {
+    const box = board.puts
+      .at(-1)
+      ?.scene.elements.find((element) => (element as { id?: string }).id === "box") as
+      { x: number; y: number } | undefined
+    return box ? { x: Math.round(box.x), y: Math.round(box.y) } : null
+  }
+  await expect.poll(saved, { timeout: 15_000 }).toEqual({ x: 180, y: 100 })
+  await expect(page.locator("textarea.excalidraw-wysiwyg")).toHaveCount(0)
+  await expect(right).toBeFocused()
 })
 
 test("a drawing another tab changed can only be read again, and that is the bar's one command", async ({

@@ -12,7 +12,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useGitHubAccount } from "@/hooks/use-github"
 import { closeRepo, openRepoPull, useQuerySelection } from "@/hooks/use-query-selection"
-import { Page, PageContext } from "@/components/page"
+import { Page, PageContext, WORKBENCH_WAITING } from "@/components/page"
 import { SearchInput } from "@/components/search-input"
 import { Toolbar } from "@/components/toolbar"
 import { ChipCount, FilterChip } from "@/components/chips"
@@ -213,8 +213,8 @@ export default function GitPage() {
     ) : (
       <Page fill="workspace">
         {/* Named while the list is read, as the workspace it opens on is. */}
-        <PageContext title="Git" />
-        <LoadingPanel rows={8} />
+        <PageContext title="Local Git" />
+        <LoadingPanel rows={8} plain className={WORKBENCH_WAITING} />
       </Page>
     )
   }
@@ -254,7 +254,7 @@ export default function GitPage() {
       }}
     >
       <Page rise>
-        <PageContext title="Git" />
+        <PageContext title="Local Git" />
 
         {selected && repos.data && !active && (
           <ErrorState
@@ -274,7 +274,7 @@ export default function GitPage() {
             products={["git"]}
             icon={GitHubMark}
             title="git is not installed on this host"
-            description="Repositories are read and changed with the server's own git. Once it is in, the ones under the configured roots appear here, and cloning one is a button."
+            description="Local Git reads and changes repositories with the server's own git. Once it is in, the ones under the configured roots appear here, and cloning one is a button."
             onInstalled={repos.refresh}
             phases={false}
           />

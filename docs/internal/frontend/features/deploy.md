@@ -29,8 +29,9 @@ task's exit and every lock with what production will wait for (`run-rehearsal.ts
 Overview opens on its window (`release-watch.tsx`), in the Overview's block shape: the proxy's mark
 with the reading as one sentence (how much of the new release fails and how long 19 in 20 of its
 requests take), what it was judged as and the window's countdown under it, then the previous release
-and the new one as two strips of one length with their figures beside them, with *Keep release #N*
-and *Roll back instantly*; a window that rolled back stays an hour with the reading that decided it,
+and the new one as two reading lines — the release's number as the mark, the share failed, how many
+it answered and how fast, and one strip of the same length at each line's end, none while a release
+has answered nothing — with *Keep release #N* and *Roll back instantly*; a window that rolled back stays an hour with the reading that decided it,
 and one that closed clean is not drawn. Deployments marks the rolled-back release and the warm one,
 and the one Live row is the run whose outcome is live now; Runtime settings edits the terms under
 *After a release goes live* (`settings/rollback-watch.tsx`, its words in `rollback-watch-model.ts`,
@@ -48,12 +49,13 @@ trial while its step runs — the window's countdown, the candidate and the live
 carries the traffic replay's terms under *Traffic replay*, beside the release strategy and saved
 with the runtime plan (`settings/replay.tsx`): the switch, the requests replayed, the status drift
 allowed, the slowdown factor, the time limit and the path prefixes, each refused under its own field
-before the save when the server would refuse it; the run page reads a `replay_traffic` step in the
+before the save when the server would refuse it; the run page reads a `replay_traffic` step that ran in the
 Verify stage as one sentence on the step's mark with a line of facts (`run-verdict.tsx`) — how many
 replayed requests matched, then those drifted against the share
 allowed, how long 19 in 20 of the candidate's answers took against the recorded ones, the time taken
 and how many were recorded — over each request the candidate answered differently by method, path, recorded status and its
-answer (`run-replay.tsx`, its words in `replay-model.ts`, unit-tested). Deployments also carries
+answer (`run-replay.tsx`, its words in `replay-model.ts`, unit-tested); one the plan skipped is a
+line under the steps beside its reason. Deployments also carries
 each release's data point as a tag, *Restore data as of this release…* under the release's verbs,
 and the *Data copies* panel — a copy's address revealed on request, *Compare with live*, *Keep 1
 more hour*, *Restore in place…* (a link to the database's Backups page or the backup run's restore,
@@ -62,7 +64,8 @@ checkbox and the run page's link to the copy it asked for (`data-copies.tsx`, it
 unit-tested `data-rollback-model.ts`; [data-aware rollback](../../deployments/data-aware-rollback.md)).
 Under Production the Overview's **Right-size** card reads the environment's suggested memory and CPU
 limits from its retained samples — the verdict and *Apply suggested limits* in its head, each
-suggestion beside its p95, peak and limit — and the fleet lists the environments whose limits are
+limit as a reading line that says what to do with it ("Raise to 640 MiB from 512 MiB"), what it used
+under that and its gauge at the line's end — and the fleet lists the environments whose limits are
 off under the projects, each with *Apply*; both save through the configuration PUT
 ([right-sizing](../../deployments/right-sizing.md); `right-size.tsx`, words in `sizing-model.ts`,
 unit-tested). The Overview's production panel carries *Diagnose* for a role with `service.control`:
@@ -70,11 +73,13 @@ a link to the project's Assistant page (`/deploy/[id]/assistant?ask=diagnose`,
 `project-assistant.tsx` over `components/assistant/agent/`), which asks the assistant the diagnostic
 question about the environment ([the deployment assistant](../../deployments/operator.md)). The
 Overview's *Vulnerabilities* panel reads the live release's latest image scan
-(`vulnerabilities.tsx`, its words in `vulnerabilities-model.ts`, unit-tested): a figure per severity
-with how many have a fix, the moved base that makes a rebuild worth it, an end-of-life distribution,
-the fixable findings at the floor, and *Rebuild* — the runs route's own `force_build` of the live
-commit — and *Scan now*; Deployments marks a release whose scan found something at the floor, and
-Build settings carries the scanning terms (`settings/vulnerability-scan.tsx`) ([image
+(`vulnerabilities.tsx`, its words in `vulnerabilities-model.ts`, unit-tested) and says only what can
+be done: one row per rebuild or upgrade that fixes something at the floor, with *Rebuild* — the runs
+route's own `force_build` of the live commit — or, with nothing to do, one sentence on where the
+findings are (development tools shipped with the app, the base image), no total and no bar. *Report*
+leads to `/deploy/[id]/vulnerabilities` (`vulnerability-report.tsx`), every finding at the floor under
+whose it is, with *Scan now*; Deployments marks a release only with what can be fixed on it ("2 to
+fix"), and Build settings carries the scanning terms (`settings/vulnerability-scan.tsx`) ([image
 vulnerabilities](../../deployments/image-vulnerabilities.md)). Templates added on this dashboard sit
 beside the reviewed catalogue ([implementation](../../deployments/implementation.md)): the picker on
 `/deploy/new` opens on *Your templates* above the shelves, with a *Yours* chip, each a card like a
@@ -119,6 +124,25 @@ the records to create by hand, leading to Certificates where a saved token is th
 `?record=` (`settings/dns-record-panel.tsx`, its words in the unit-tested `dns-record-model.ts`;
 [DNS records](../../deployments/dns-records.md)).
 
+**just-dashboard.com addresses** ([app domains](../../backend/app-domains.md)) meet deployments in
+two places, administrators only. On `/deploy/new` the public address step offers the names as an
+*Address* `Segments` above the Hostname field once the server holds an active address: the zone's
+name (the suggestion itself when new deployments get the address, otherwise asked for with
+`/deploy/hostname?name=…&method=app-domain`), the other suggestion (the operator's wildcard or
+sslip.io, or the sslip.io name made from the same app label when the app-domain name was the
+default) and *Your domain*, which empties the field and focuses it; a name already answered for is
+not checked again. A server that is not linked or holds no address gets one quiet line linking to
+Settings › Connect instead, never a blocking state, and this step has no tunnel choice to hide it
+from. On a deployment's Domains settings a switch row under the list, *<zone> address*, adds
+`<slug>.<handle>.<zone>` through the save Add domain uses and removes it as the menu's Remove does
+(into the draft, for the save bar); it is not drawn while every name is served through Cloudflare
+Tunnel, and a name under the address holds its Tunnel segment off. A name under a handle this
+server no longer holds leads its line of readings with a warning *Detached* that opens a popover —
+what it means, **Remove**, and the way to Settings › Connect — so the row keeps its height. Whether
+a name is detached is decided in one place, `appDomainStateOf` (`lib/app-domain.ts`): the backend's
+`appDomain` mark on the observed route first, the server's own address state otherwise
+(`tests/browser/app-domain-deploy.spec.ts`).
+
 Five of these pages took the deploy standard's last steps in 0.8.7. A project's Logs reads the hour in
 the Overview's `ReadingLine`s where four tiles stood and is one pane with a bottom bar on a phone
 ([request observability](../../deployments/request-observability.md)). Deployments opens Delivery on the
@@ -150,7 +174,23 @@ while permanent run URLs retain their global identifiers. A run that failed or r
 why it failed* under its failure (`components/deploy/run-diagnosis.tsx`): the assistant's provider is
 asked only on the press, its answer — cause, quoted lines that open the build logs at themselves, steps,
 and the exact masked text that was sent — is kept with the run, and an administrator sets the assistant
-up from there (`deploy-run-diagnosis.spec.ts`). `/deploy/notifications`
+up from there (`deploy-run-diagnosis.spec.ts`). The failure itself is words, with no tile of the step
+beside them (`run-outcome.tsx`), over the lines of the step's output that say why
+(`failure-excerpt.ts`, unit-tested): the line the server's diagnosis proved, else the output of the
+BuildKit instruction that failed read from its first error, else the step's last error, a stack trace
+cut to two frames — never BuildKit's closing recap of the Dockerfile, which is what a failed build's
+last lines are. *Show in build logs* opens the console at that line. The build logs are the transcript
+alone, its stages a select at every width (the rail of stages beside it went in 0.9.1); a `RUN`'s
+`--mount` flags are drawn faint, BuildKit's per-instruction clock gives way to the console's
+elapsed column, and a thrown error's kind (`TypeError:`) is an error line the Errors filter finds
+(`build-console.tsx`, `transcript-line.tsx`, `lib/transcript.ts`). Details lists only the steps that ran:
+the ones the plan skipped are a list under them, each beside its reason (a skip that did something
+first, such as preview cleanup removing the route and address of a preview with no live release, is a
+row with its record instead, `run-step-rows.ts`), the ones the run did not
+reach — or has not reached yet — one line of names, a stage with no step that ran is not drawn, and
+before any step starts Details is not drawn at all. A step's record shows a failed step's excerpt, a
+running step's newest lines and a short step's whole output, and leaves a long passing output to the
+console (`run-steps.tsx`). `/deploy/notifications`
 (`components/deploy/notifications-page.tsx`) manages Discord, Slack, Microsoft Teams, Mattermost,
 Telegram, ntfy, Gotify, Pushover, e-mail and signed webhook channels with event selection, pause/resume, test delivery and delivery history.
 Its picture is a `WireFlow` (`marks` on a phone): projects, this server, and a node per channel with
@@ -177,7 +217,9 @@ each drain as the service it sends to (OpenTelemetry, Grafana, the webhook mark 
 formats not added as dashed rings an administrator presses), then one line per drain: the host and
 what it carries, a dot and a word (*Shipping*, *Failing 3m*, *Paused*, *Nothing sent*) and one figure
 (what waits, what was dropped, else what was shipped), the count on the head (*2 drains · 1 failing*).
-The destination's own words and the totals open from the state word. It adds or edits one in a side panel: format, endpoint, sealed
+The destination's own words and the totals open from the state word. A first read that fails is one
+settled failure: the list's `ErrorState` (*Could not read the log drains*, with Try again even for a
+plain network failure) and no picture waiting over it (`deploy-log-drains.spec.ts`). It adds or edits one in a side panel: format, endpoint, sealed
 headers, streams — container output, requests and, for an OpenTelemetry drain, traces with the link
 its service opens one at — and projects. A request opened in a project's Logs names its trace and
 links to it through the first drain that exports the project's traces with a link (`traceLinkFor`). `/deploy/secret-stores` (`components/deploy/secret-stores-page.tsx`, its
@@ -194,7 +236,9 @@ it; an edit adds Test with an optional path and key, which shows the version fou
 environment variable's editor, with *Reference* on, offers the connected stores with path, key and an
 optional version (`StoreReferencePicker`, `components/deploy/secret-store-picker.tsx`), which makes the
 variable secret; a variable reading one draws the store's mark and name, linked here, and where in it the
-key is (`StoreReferenceLabel`). Checked by `deploy-secret-stores.spec.ts`. Settings → Runtime exposes memory,
+key is (`StoreReferenceLabel`). A first read that fails is one settled failure: the list's
+`ErrorState` (*Could not read the secret stores*, with Try again even for a plain network failure)
+and no picture waiting over it. Checked by `deploy-secret-stores.spec.ts`. Settings → Runtime exposes memory,
 CPU and process limits, the restart policy, a Shutdown section (stop signal, grace and drain
 periods — `settings/shutdown.ts`) and the health-check editor; Settings → Storage names each
 protected volume's backup standing (`settings/volume-backup.ts`). The Runtime page's service cards carry the

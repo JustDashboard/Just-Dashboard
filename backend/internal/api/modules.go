@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/stacks"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/stacks/media"
 	"net"
 	"path/filepath"
 	"strconv"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/accesslog"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/accountlink"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/appdomain"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/audit"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/cftunnel"
@@ -25,8 +28,10 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/gameserver"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/ghx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/githubapp"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/githubrepos"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/gitx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostname"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hublink"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/imagescan"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/jobs"
@@ -44,6 +49,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/procs"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/proxysvc"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/remotedesk"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/requesthistory"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/secretstore"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/selfcfg"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/selfupdate"
@@ -66,7 +72,9 @@ type moduleSet struct {
 	// read at GET /dashboard/health, never at /healthz (handlers_self.go).
 	storeHealth *storehealth.Monitor
 
-	sys          *sysinfo.Collector
+	sys *sysinfo.Collector
+	// hostname renames the server (handlers_system_hostname.go).
+	hostname     serverNamer
 	metrics      *metrics.Recorder
 	docker       *dockerx.Client
 	dockerStats  *dockerx.StatsSampler
@@ -98,6 +106,9 @@ type moduleSet struct {
 	// accountLink links this dashboard to a just-dashboard.com account. Nil in
 	// agent mode, where the only caller is the hub and nothing here applies.
 	accountLink *accountlink.Service
+	// appDomain is this server's just-dashboard.com address, held through
+	// the account link. Nil in agent mode, like accountLink.
+	appDomain *appdomain.Service
 	// hubLink connects this dashboard to a Just Hub on its tailnet: a second
 	// instance of the account link's engine that shares none of its state.
 	// Nil in agent mode, whose mTLS hub is a different thing.
@@ -111,9 +122,22 @@ type moduleSet struct {
 	// someone reading the server's tree in the terminal beside it, while the
 	// other callers resolve a path and then open it themselves, from here.
 	hostFiles *files.Service
+	// fileVersions keeps what the Files page's saves replace
+	// (handlers_files_versions.go), built on first use.
+	fileVersions fileVersionsSlot
+	// fileTrash is where a delete on the Files page puts things; see
+	// handlers_files_trash.go.
+	fileTrash *files.Trash
+	// fileIndex is Find's index of names; nil with JD_FILES_INDEX=false.
+	fileIndex *files.NameIndex
+	// viewing is the Files page's thumbnail cache; see handlers_files_viewing.go.
+	viewing filesViewing
 	// onHost is what moves hostFiles: hostexec.InHostMounts, warning once
 	// when the namespace cannot be entered.
 	onHost func(fn func())
+	// fileTransfer is the Files page's followed folders, uploads in pieces
+	// and fetched links (handlers_files_transfer.go).
+	fileTransfer *fileTransfer
 	// kernelRelease reads the running kernel's release; nil is
 	// sysinfo.KernelRelease, and a test hands it the kernel it is about.
 	kernelRelease func(context.Context) (string, error)
@@ -124,6 +148,11 @@ type moduleSet struct {
 	// and live tail on a project's Logs page and a site's page is answered
 	// from it.
 	requests *accesslog.Store
+	// requestHistory keeps every routed deployment's requests for a month,
+	// past the ingress's files and past this process; requests answers the
+	// part of a window older than it holds from there. Nil when the file
+	// could not be opened, which costs the history and nothing else.
+	requestHistory *requesthistory.Archive
 	// logDrains holds where deployments' output and requests are copied to;
 	// logDrainManager ships them, started with the server.
 	logDrains       *logdrain.Store
@@ -146,6 +175,15 @@ type moduleSet struct {
 	// rollbackWatcher reads every open warm-release window and rolls a
 	// release back, or removes the warm one, when the window says so.
 	rollbackWatcher *deploy.RollbackWatcher
+	// stackStore and stacks are the smart stacks: deployments made from a
+	// stack's preset, configured by the dashboard once their release is live.
+	stackStore *stacks.Store
+	stacks     *stacks.Service
+	// stackSources keeps each media stack's catalogue of sources for a few
+	// minutes: Prowlarr answers it with several megabytes.
+	stackSources *media.SourceCache
+	// releaseImages removes release images retention no longer keeps.
+	releaseImages *deploy.ReleaseImageSweeper
 	// sleeper stops environments that sleep once nobody visits and wakes
 	// them on the next request (deploy/sleep.go).
 	sleeper    *deploy.Sleeper
@@ -232,6 +270,10 @@ type moduleSet struct {
 	// githubApp is the dashboard's own GitHub identity: one App, installed on
 	// the accounts whose repositories deploy here.
 	githubApp *githubapp.Service
+	// githubRepos is the GitHub page's repository App: a second App that
+	// acts as each person who connects an account, never as itself
+	// (handlers_githubrepos*.go, internal/githubrepos).
+	githubRepos *githubrepos.Service
 	// Upstream game-version metadata, behind one bounded client and a short
 	// cache so opening the wizard does not hammer somebody else's API.
 	gameVersions *gameserver.Adapter
@@ -252,6 +294,7 @@ func (s *Server) initModules() {
 		ReservePath: filepath.Join(s.Cfg.DataDir, "staging", storehealth.ReserveFile),
 	})
 	s.modules.sys = sysinfo.NewCollector()
+	s.modules.hostname = hostname.New()
 	s.modules.docker = dockerx.New(s.Cfg.DockerHost)
 	s.initFlowAccounting()
 	// Callers of the shared sampler arrive when a page asks, not on a cadence,
@@ -303,6 +346,11 @@ func (s *Server) initModules() {
 	// (sysinfo/mounts.go) from its first sample, and has no log of its own.
 	s.modules.onHost(func() {})
 	s.modules.hostFiles = s.modules.files.OnHost(s.modules.onHost)
+	s.modules.fileTrash = files.NewTrash(s.modules.hostFiles, s.Cfg.DataDir, s.Cfg.FilesTrashDays)
+	if s.Cfg.FilesIndex {
+		s.modules.fileIndex = files.NewNameIndex(s.modules.hostFiles, s.Cfg.DataDir, fileIndexMaxAge)
+	}
+	s.modules.fileTransfer = newFileTransfer(s)
 	s.modules.gameVersions = gameserver.New()
 	s.modules.git = gitx.New(s.Cfg.GitRoots)
 	s.modules.github = ghx.New()
@@ -366,6 +414,13 @@ func (s *Server) initModules() {
 	}
 	s.modules.proxy.SetTrustedProxies(trusted)
 	s.modules.requests = accesslog.NewStore(s.openRequestRecord)
+	if history, err := requesthistory.Open(s.Cfg.DataDir); err != nil {
+		s.Log.Warn("the request history could not be opened, so request windows reach only as far back as the ingress's own files",
+			"error", err)
+	} else {
+		s.modules.requestHistory = history
+		s.modules.requests.WithArchive(history)
+	}
 	s.modules.logDrains = logdrain.NewStore(s.Store, s.Sealer)
 	s.modules.dbs = dbx.NewManager()
 	s.modules.linuxUsers = linuxusers.New()
@@ -418,7 +473,9 @@ func (s *Server) initModules() {
 				return "", err
 			}
 			return dump.Path, nil
-		})
+		}).
+		WithLiveSQLite(s.liveSQLiteFiles).
+		WithDisposable(s.disposableDataDirs()...)
 	s.modules.backupSched = backups.NewScheduler(s.modules.backupStore, s.modules.backupRunner, s.Log)
 
 	s.modules.deployStore = deploy.NewStore(s.Store, s.Sealer, s.Cfg.DeployRoots)
@@ -430,8 +487,12 @@ func (s *Server) initModules() {
 	s.modules.deployPlanning = deploy.NewPlanningStore(s.Store, s.Sealer, s.Cfg.DeployRoots).
 		WithDatabaseURLResolver(s.modules.deployDatabases.ResolveVariable).
 		WithSecretStores(s.modules.secretStores)
+	s.modules.stackStore = stacks.NewStore(s.Store.DB, s.Sealer)
+	s.modules.stacks = s.newStackService()
+	s.modules.stackSources = media.NewSourceCache()
 	s.modules.githubApp = githubapp.New(githubapp.NewStore(s.Store.DB, s.Sealer), s.modules.deployPlanning)
 	s.modules.deployPlanning.WithInstallationTokens(s.modules.githubApp)
+	s.modules.githubRepos = githubrepos.New(s.Store.DB, s.Sealer)
 	s.modules.deployAutomation = deploy.NewAutomationStore(s.Store, s.Sealer)
 	s.modules.deploySources = deploy.NewHostSourceAnalyzer(
 		s.Cfg.DeployRoots,
@@ -447,14 +508,22 @@ func (s *Server) initModules() {
 		s.modules.proxy,
 	).WithFirewall(s.modules.netsec).WithTailnet(preflightTailnet{server: s}).WithDependencies(newDeploymentDependencyObserver(
 		s.Store, s.modules.backupStore, s.modules.docker,
-	).withExtensionProbe(s.databaseExtensions)).WithTunnel(s.tunnelObserver()).WithDNSRecords(s.dnsRecordObserver())
+	).withExtensionProbe(s.databaseExtensions)).WithTunnel(s.tunnelObserver()).WithDNSRecords(s.dnsRecordObserver()).
+		WithRouteOwners(deploymentRouteOwners{s: s})
 	s.modules.deployChecker = deploy.NewDeploymentChecker(
 		s.modules.deployRuns, s.modules.deployPlanning, s.modules.deploySources, s.modules.deployPreflight,
 	)
 	// The Railpack planner writes its plan into a folder Docker binds by
 	// path, which the data directory is on the server and in here alike.
-	artifactBackend := deploy.NewDockerArtifactBackend(s.modules.docker).WithRailpackDir(filepath.Join(s.Cfg.DataDir, "railpack"))
-	s.modules.deployArtifacts = deploy.NewArtifactBuilder(artifactBackend)
+	artifactBackend := deploy.NewDockerArtifactBackend(s.modules.docker).WithRailpackDir(filepath.Join(s.Cfg.DataDir, "railpack")).
+		WithBuilderDir(filepath.Join(s.Cfg.DataDir, "buildkit"))
+	s.modules.deployArtifacts = deploy.NewArtifactBuilder(artifactBackend).
+		WithBaseResolutionFile(filepath.Join(s.Cfg.DataDir, "deploy-base-resolutions.json"))
+	if s.Sealer != nil {
+		// A recipe's build-value guards are keyed digests of build values,
+		// stable across restarts so an unchanged value keeps its cache.
+		s.modules.deployArtifacts.WithBuildValueKey(s.Sealer.DeriveHMAC(deploy.BuildValueKeyLabel, nil))
+	}
 	s.modules.promotionImages = s.modules.deployArtifacts
 	runtimeOwner := deploy.NewDockerRuntimeOwner(s.modules.docker).WithNetworks(s.modules.deployDatabases)
 	s.modules.deployRuntime = runtimeOwner
@@ -476,12 +545,16 @@ func (s *Server) initModules() {
 		s.modules.proxy,
 		filepath.Join(s.Cfg.DataDir, "deployment-workspaces"),
 	).WithPreflightObserver(s.modules.deployPreflight).
+		WithRouteOwners(deploymentRouteOwners{s: s}).
 		WithBackupGate(newDeploymentBackupGate(s.modules.backupStore, s.modules.backupRunner, s.modules.docker).WithDatabaseSources(s.databaseBackupSources)).
 		// Automatic HTTPS. Issuance is still the Certificates feature's code
 		// and activation still resolves an already-existing pair; what this
 		// join adds is that the run asks for one before it starts anything,
 		// instead of reaching a cutover that has nothing to serve.
-		WithCertificateIssuer(auditedCertificateIssuer{issuer: s.modules.proxy, record: s.Audit.Record}).
+		WithCertificateIssuer(appDomainCertificateIssuer{s: s, issuer: auditedCertificateIssuer{issuer: s.modules.proxy, record: s.Audit.Record}}).
+		// A name under a just-dashboard.com address this server no longer
+		// holds is left out of every step (deploy/app_domains.go).
+		WithAppDomains(appDomainNames{s: s}).
 		WithNotifications(s.modules.deployAutomation).
 		WithTailnetPublisher(s.modules.tailnet).
 		// A tailnet-only environment that names its visitors is gated by
@@ -490,6 +563,9 @@ func (s *Server) initModules() {
 		// Release tasks are rehearsed against copies the Databases owner
 		// makes from its own backups, when an environment asks for it.
 		WithMigrationRehearser(s.modules.rehearser).
+		// A build that needs rows loads the project's seed only into a
+		// linked database that has none yet.
+		WithDatabaseContents(deploymentDatabaseContents{server: s}).
 		// And where each linked database stands is recorded as a release
 		// goes live, for a copy of its data as of that release later.
 		WithDataPoints(releaseDataFacts{server: s}).
@@ -502,6 +578,11 @@ func (s *Server) initModules() {
 		normalizedExecutor.WithRequestRecord(s.modules.requests)
 	}
 	s.modules.deployExecutor = normalizedExecutor
+	// Release retention: images outside the policy are removed after runs,
+	// at start-up and daily, each removal audited, never one a container
+	// uses (release_retention_sweep.go).
+	s.modules.releaseImages = deploy.NewReleaseImageSweeper(s.modules.deployRuns,
+		deploy.NewDockerArtifactRemover(artifactBackend), s.auditReleaseImagePrune, s.Log)
 	s.modules.deployEngine = deploy.NewEngine(
 		s.modules.deployRuns,
 		deploy.NewDeploymentStepExecutor(
@@ -537,6 +618,12 @@ func (s *Server) initModules() {
 		// What a run read from the secret stores is held for its own steps
 		// and dropped the moment it finishes.
 		s.modules.deployPlanning.SecretStoreRunObserver(),
+		// And what the executor held for it: the certificate its build
+		// started ordering.
+		normalizedExecutor.HousekeepingObserver(),
+		// A finished run may have retired a release, or let go of the
+		// lease that held every image back, so retention gets a pass.
+		s.modules.releaseImages,
 	)
 	s.modules.deploySchedule = deploy.NewAutomationScheduler(s.modules.deployAutomation, s.dispatchDeploymentSchedule).
 		WithSweep(notifications.RetryFailedDeliveries)
@@ -582,7 +669,11 @@ func (s *Server) initAccountLink() {
 		Store: s.Store, Sealer: s.Sealer, Audit: s.Audit, Log: s.Log,
 		SiteURL: s.Cfg.AccountURL, Enabled: s.Cfg.AccountLink,
 		Host: newAccountHost(s), Version: version.Version,
+		// The site deletes a server's records when its link ends, so a
+		// handle it held is detached in the transaction that ends it.
+		Hooks: accountlink.Hooks{OnClear: s.appDomainOnClear},
 	})
+	s.initAppDomain()
 }
 
 // initUsagePing makes the optional daily count. JD_ACCOUNT_LINK=false turns it

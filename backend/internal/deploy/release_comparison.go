@@ -38,6 +38,8 @@ type ReleaseArtifactStatus struct {
 	State     string       `json:"state"`
 	Retained  bool         `json:"retained"`
 	Reason    string       `json:"reason"`
+	// PrunedAt is when release retention removed it from this server.
+	PrunedAt *time.Time `json:"prunedAt,omitempty"`
 }
 
 type ReleaseDetailComparison struct {
@@ -265,6 +267,16 @@ func domainPairs(domains []PlannedDomain) map[string]string {
 			}
 			pairs[domain.Hostname] += fmt.Sprintf(" · redirects to %s (%d)", domain.RedirectTo, code)
 		}
+		// A service domain says which service answers it, so moving a name
+		// to another service reads as the change it is.
+		switch {
+		case domain.Service != "" && domain.Port != 0:
+			pairs[domain.Hostname] += fmt.Sprintf(" · %s:%d", domain.Service, domain.Port)
+		case domain.Service != "":
+			pairs[domain.Hostname] += " · " + domain.Service
+		case domain.Port != 0:
+			pairs[domain.Hostname] += fmt.Sprintf(" · port %d", domain.Port)
+		}
 	}
 	return pairs
 }
@@ -484,6 +496,9 @@ func (s *OrchestrationStore) releaseArtifactStatus(
 		}
 		if decision, found := byArtifact[artifact.ID]; found {
 			status.Retained, status.Reason = decision.Retain, decision.Reason
+		} else if artifact.State == "pruned" {
+			status.Retained, status.PrunedAt = false, artifact.PrunedAt
+			status.Reason = "Release retention removed this from the server, so this release can no longer be rolled back to."
 		}
 		result = append(result, status)
 	}

@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
+import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { forgetSessionState, useSessionState } from "@/lib/view-state"
 import { Connection, Plus, Slash, Warning } from "@/components/icons"
@@ -34,6 +35,7 @@ import {
 import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
+import { useShortcuts } from "@/hooks/use-shortcuts"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Fact } from "@/components/fact-line"
@@ -51,6 +53,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { ConfigEditor } from "@/components/proxy/config-editor"
+import { MissingThing } from "@/components/missing-thing"
 import { EngineSetup } from "@/components/proxy/engine-setup"
 import { StreamSetup } from "@/components/proxy/stream-setup"
 import { BLANK, StreamForm } from "@/components/proxy/stream-form"
@@ -103,7 +106,6 @@ export function StreamsPage() {
   const [raw, setRaw] = useState<StreamEntry | null>(null)
   const [chip, setChip] = useSessionState<StreamFilter>("proxy.streams.filter", "all")
   const [query, setQuery] = useSessionState("proxy.streams.query", "")
-  const searchRef = useRef<HTMLInputElement>(null)
   const params = useSearchParams()
   const { data, error, refresh } = useProxyRead("streams")
   // A re-check reads the listing again; it is over when the reading it was
@@ -123,6 +125,9 @@ export function StreamsPage() {
   )
   const admin = can("system.admin")
   const noNginx = !proxy.loading && !proxy.hasNginx
+  // Caddy in a container holds ports 80 and 443 here, so the page must not
+  // offer an nginx that would be installed to answer on them.
+  const ingress = noNginx && Boolean(proxy.status?.ingressContainer)
 
   const openNew = (start: StreamSpec | null = null) => {
     // A starting point replaces whatever a closed-by-reload new form left
@@ -181,34 +186,13 @@ export function StreamsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data])
 
-  // "/" searches and "n" starts a new stream, as on the other lists, while
-  // no form or editor is open and nothing is being typed.
+  // "n" starts a new stream, as on the other lists. `/` is the section's (the
+  // proxy layout's), which finds this page's filter by `data-page-search`.
+  // `useShortcuts` holds both while the reader types, while a dialog or menu
+  // owns the keyboard, and when single-key shortcuts are off; n also waits
+  // while a form or the raw config is open.
   const formOpen = form.open || raw !== null
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (formOpen || e.metaKey || e.ctrlKey || e.altKey) return
-      const target = e.target as HTMLElement | null
-      if (
-        target?.tagName === "INPUT" ||
-        target?.tagName === "TEXTAREA" ||
-        target?.tagName === "SELECT" ||
-        target?.isContentEditable
-      ) {
-        return
-      }
-      if (e.key === "/") {
-        e.preventDefault()
-        searchRef.current?.focus()
-        searchRef.current?.select()
-      } else if (e.key === "n" && canCreate) {
-        e.preventDefault()
-        openNew()
-      }
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [formOpen, canCreate])
+  useShortcuts({ n: canCreate && (() => openNew()) }, { enabled: !formOpen })
 
   const verbs = useStreamVerbs({
     status: data,
@@ -322,7 +306,7 @@ export function StreamsPage() {
               onPress={() => verdict.chip && setChip(chip === verdict.chip ? "all" : verdict.chip)}
             />
           ) : noNginx ? (
-            <Status tone="stopped" label="Not installed" />
+            <Status tone="stopped" label={ingress ? "Needs nginx" : "Not installed"} />
           ) : !data ? (
             error ? (
               <Status tone="danger" label="Not read" />
@@ -345,7 +329,11 @@ export function StreamsPage() {
       // anyone) come first, so a phone's one line of facts never clips them.
       facts={
         noNginx ? (
-          <Fact>nginx is not installed on this host</Fact>
+          ingress ? (
+            <Fact product="caddy">the Caddy ingress serves this server</Fact>
+          ) : (
+            <Fact>nginx is not installed on this host</Fact>
+          )
         ) : !data ? (
           <Fact>{error ? "couldn't read the streams" : "Reading the streams…"}</Fact>
         ) : (
@@ -379,15 +367,30 @@ export function StreamsPage() {
         {identity}
         {/* The section's own install screen: the module and the forwards
             come once nginx does, and the overview draws the same one. */}
-        {proxy.status && (
-          <EngineSetup
-            status={proxy.status}
-            admin={admin}
-            onInstalled={() => {
-              proxy.refresh()
-              refresh()
-            }}
-          />
+        {ingress ? (
+          <MissingThing
+            thing="nginx"
+            title="Streams need nginx"
+            step={
+              <Button asChild size="sm" variant="outline">
+                <Link href="/proxy/sites">Sites</Link>
+              </Button>
+            }
+          >
+            Streams forward TCP and UDP through nginx&apos;s stream module; this server&apos;s sites
+            are served by the Caddy ingress.
+          </MissingThing>
+        ) : (
+          proxy.status && (
+            <EngineSetup
+              status={proxy.status}
+              admin={admin}
+              onInstalled={() => {
+                proxy.refresh()
+                refresh()
+              }}
+            />
+          )
         )}
       </Page>
     )
@@ -465,7 +468,6 @@ export function StreamsPage() {
             <ListToolbar
               search={
                 <SearchInput
-                  ref={searchRef}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Name, port, upstream or source"

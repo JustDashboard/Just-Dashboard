@@ -127,10 +127,7 @@ export function RowField({
     <div
       data-slot="row-field"
       data-edited={cell.edited || undefined}
-      className={cn(
-        "min-w-0 space-y-1 border-l-2 py-2 pr-3 pl-2.5",
-        cell.edited ? "border-l-git-modified" : "border-l-transparent",
-      )}
+      className="min-w-0 space-y-1 py-2 pr-3 pl-3"
     >
       <div className="flex min-w-0 items-center gap-2">
         <label htmlFor={id} className="min-w-0 truncate font-mono text-xs font-medium">
@@ -446,7 +443,7 @@ function BooleanControl({ column, value, onStage }: Omit<ControlProps, "id">) {
           { value: "true", label: "true", mono: true },
           { value: "false", label: "false", mono: true },
         ]}
-        className="[&_[data-slot=toggle-group-item]]:h-7"
+        className="[&_[data-slot=toggle-group-item]]:h-5"
         onChange={(next) => onStage(next === "true")}
       />
       {current === "" && (
@@ -514,7 +511,7 @@ function JsonControl({ id, column, value, onStage }: ControlProps) {
               { value: "tree", label: "Tree" },
               { value: "text", label: "Text" },
             ]}
-            className="[&_[data-slot=toggle-group-item]]:h-6"
+            className="p-0.5 [&_[data-slot=toggle-group-item]]:h-4.5"
             onChange={setMode}
           />
         )}

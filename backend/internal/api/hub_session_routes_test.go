@@ -86,6 +86,14 @@ var hubSessionRefused = []string{
 	"POST /api/v1/git/github/auth/configure",
 	"POST /api/v1/deploy/github-app/manifest",
 	"POST /api/v1/deploy/github-app/callback",
+	// The GitHub page: starting and finishing a sign-in, creating its App,
+	// deleting a repository on GitHub.
+	"POST /api/v1/github/app/manifest",
+	"POST /api/v1/github/callback",
+	"POST /api/v1/github/connections/authorize",
+	"POST /api/v1/github/connections/device",
+	"GET /api/v1/github/connections/device/{flow}",
+	"DELETE /api/v1/github/connections/{connection}/repos/{owner}/{repo}/",
 	// DNS credentials and TLS keys.
 	"POST /api/v1/certificates/dns-credentials",
 	"POST /api/v1/certificates/import",
@@ -97,6 +105,9 @@ var hubSessionRefused = []string{
 	"POST /api/v1/dashboard/link/",
 	"DELETE /api/v1/dashboard/link/request",
 	"PUT /api/v1/dashboard/link/scope",
+	// The just-dashboard.com address held through it.
+	"PUT /api/v1/dashboard/link/domain/",
+	"DELETE /api/v1/dashboard/link/domain/",
 	// The hub link.
 	"POST /api/v1/dashboard/hub",
 	"DELETE /api/v1/dashboard/hub/request",
@@ -134,16 +145,18 @@ var hubSessionRefused = []string{
 	"GET /api/v1/deploy/{id}/environments/{env}/data-copies/{copy}/url",          // that login's password
 	"GET /api/v1/deploy/{id}/env/reveal",                                         // a project's secret values
 	"GET /api/v1/deploy/{id}/environments/{env}/variables/{name}/reveal",         // a variable's secret value
+	"GET /api/v1/deploy/{id}/stack/credentials/{name}/reveal",                    // an account a stack created
+	"PUT /api/v1/deploy/{id}/stack/login",                                        // the stack's one password
 	"POST /api/v1/deploy/{id}/environments/{env}/variables/{name}/generate",      // a new secret, shown
 	"POST /api/v1/deploy/{id}/environments/{env}/variables/{name}/rotate",        // a rotated secret, shown
 	"GET /api/v1/deploy/shared-variables/{name}/reveal",                          // a shared secret value
 	"GET /api/v1/deploy/{id}/shared-variables/{name}/reveal",                     // a project's shared secret value
-	"POST /api/v1/deploy/",                                   // a project's webhook secret
-	"POST /api/v1/proxy/import/npm",                          // basic-auth users and their passwords
-	"POST /api/v1/proxy/import/npm/apply",                    // writes them as password files
-	"POST /api/v1/remote-desktop/computers",                  // a computer's saved sign-in
-	"PUT /api/v1/remote-desktop/computers/{id}",              // changes it, or where it is sent
-	"POST /api/v1/remote-desktop/computers/{id}/stream/pair", // a client certificate the computer trusts
+	"POST /api/v1/deploy/",                                                       // a project's webhook secret
+	"POST /api/v1/proxy/import/npm",                                              // basic-auth users and their passwords
+	"POST /api/v1/proxy/import/npm/apply",                                        // writes them as password files
+	"POST /api/v1/remote-desktop/computers",                                      // a computer's saved sign-in
+	"PUT /api/v1/remote-desktop/computers/{id}",                                  // changes it, or where it is sent
+	"POST /api/v1/remote-desktop/computers/{id}/stream/pair",                     // a client certificate the computer trusts
 
 	// Found by the hub sign-in end-to-end run: the one second-factor route a
 	// hub session still reached. A hub session is complete already, and a

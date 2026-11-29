@@ -410,6 +410,11 @@ type DetectedNodeBuild struct {
 	// start command written later is judged without the source.
 	Findings   []PreflightFinding `json:"findings,omitempty"`
 	DevScripts map[string]string  `json:"devScripts,omitempty"`
+	// CacheComponents says next.config turns on Cache Components, where a
+	// page's route segment config (export const dynamic) is refused and
+	// generateStaticParams must return at least one param, so a failure's
+	// remedy names what that mode allows rather than what it removed.
+	CacheComponents bool `json:"cacheComponents,omitempty"`
 }
 
 // DetectedVariable is an environment variable the source reads, found in an
@@ -599,6 +604,13 @@ type BuildPlanConfig struct {
 	RailpackVersion  string `json:"railpackVersion,omitempty"`
 	RailpackProvider string `json:"railpackProvider,omitempty"`
 	RailpackConfig   string `json:"railpackConfig,omitempty"`
+	// cache is the build's cache-mount scope, set by PrepareWithin from the
+	// release tag and the cache policy; it is never stored with the plan.
+	cache recipeCache
+	// typeCheckBeside says this server can run a Next.js type check beside
+	// the build (build_node_typecheck.go), set by PrepareWithin; it is never
+	// stored with the plan.
+	typeCheckBeside bool
 }
 
 // BuildSecretConfig names a variable and the reviewed recipe stages in which
@@ -976,11 +988,23 @@ type PlannedDomain struct {
 	// than at this server's public address: Cloudflare terminates its HTTPS,
 	// and the route serves it over plain HTTP to the connector alone.
 	Tunnel bool `json:"tunnel,omitempty"`
+	// Service is the Compose service this name serves, a service domain
+	// (service_domains.go): the stack's Seerr at its own address beside the
+	// Jellyfin the deployment's own names reach. Empty is the plan's primary
+	// service, as every domain was before. Port is that service's container
+	// port, published on 127.0.0.1; zero is its only such port.
+	Service string `json:"service,omitempty"`
+	Port    int    `json:"port,omitempty"`
 }
 
 // Redirects says whether the domain sends visitors to another rather than
 // serving the application.
 func (d PlannedDomain) Redirects() bool { return d.RedirectTo != "" }
+
+// ServiceDomain says whether the name is answered by a Compose service or a
+// port other than the primary service's own, rather than by the release the
+// route serves.
+func (d PlannedDomain) ServiceDomain() bool { return d.Service != "" || d.Port != 0 }
 
 // domainConfig is the domain as its dependency row stores it. The redirect
 // is written only when there is one, so a domain saved before redirects
@@ -1001,7 +1025,19 @@ func (d PlannedDomain) domainConfig() map[string]any {
 	if d.Tunnel {
 		config["tunnel"] = true
 	}
+	d.serviceConfig(config)
 	return config
+}
+
+// serviceConfig adds the service a service domain routes to, written only
+// when set so every other domain keeps its bytes and its digest.
+func (d PlannedDomain) serviceConfig(config map[string]any) {
+	if d.Service != "" {
+		config["service"] = d.Service
+	}
+	if d.Port != 0 {
+		config["port"] = d.Port
+	}
 }
 
 type PlanConfiguration struct {
@@ -1742,18 +1778,18 @@ func (c PlanConfiguration) Validate() error {
 		}
 		seenVariables[variable.Name] = true
 		if variable.ValueMode != "" && variable.ValueMode != "literal" && variable.ValueMode != "reference" {
-			return invalidField(variable.Name, "invalid variable value mode")
+			return invalidField(variable.Name, "invalid value mode %q for %s: it is literal or reference, or left out", variable.ValueMode, variable.Name)
 		}
 		if variable.Sensitivity != "plain" && variable.Sensitivity != "secret" {
-			return invalidField(variable.Name, "invalid sensitivity for %s", variable.Name)
+			return invalidField(variable.Name, "invalid sensitivity for %s: it is plain or secret", variable.Name)
 		}
 		if len(variable.Scopes) == 0 || len(variable.Scopes) > 3 {
-			return invalidField(variable.Name, "variable %s must have at least one scope", variable.Name)
+			return invalidField(variable.Name, "variable %s must have one to three scopes of build, runtime and release_task", variable.Name)
 		}
 		seenScopes := map[string]bool{}
 		for _, scope := range variable.Scopes {
 			if scope != "build" && scope != "runtime" && scope != "release_task" {
-				return invalidField(variable.Name, "invalid scope %q for %s", scope, variable.Name)
+				return invalidField(variable.Name, "invalid scope %q for %s: a scope is build, runtime or release_task", scope, variable.Name)
 			}
 			if seenScopes[scope] {
 				return invalidField(variable.Name, "duplicate scope %q for %s", scope, variable.Name)
@@ -1926,6 +1962,9 @@ func (c PlanConfiguration) Validate() error {
 		}
 	}
 	if err := validateDomainRedirects(c.Domains); err != nil {
+		return err
+	}
+	if err := validateServiceDomainShapes(c); err != nil {
 		return err
 	}
 	// Every request a tunnel brings reaches the route from its connector's
@@ -2869,7 +2908,9 @@ func canonicalConfiguration(c PlanConfiguration) PlanConfiguration {
 		if c.Domains[index].Tunnel {
 			c.Domains[index].HTTPS = true
 		}
+		c.Domains[index].Service = strings.TrimSpace(c.Domains[index].Service)
 	}
+	c.Domains = normalizeServiceDomains(c.Domains, c.Build.PrimaryService, c.Runtime.InternalPort)
 	// Spelled the way the proxy writes them, so 10.0.0.1/32 and 10.0.0.1 are
 	// one entry and an edit that changes nothing changes no digest. Empty
 	// lists stay absent for the same reason.

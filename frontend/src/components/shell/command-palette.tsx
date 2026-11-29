@@ -23,7 +23,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { sectionOf } from "@/lib/sidebar-sections"
 import { NAV, PERSONAL_NAV, navLocation, type NavEntry, type NavItem } from "@/components/shell/nav"
 import { PaletteModal } from "@/components/modal"
-import type { ProxyStatus } from "@/components/proxy/proxy-context"
+import { useProxyStatusRead } from "@/components/proxy/proxy-context"
 import { warningCount } from "@/components/proxy/config-test"
 import { reloadToast } from "@/components/proxy/load-proof"
 import { engineFor, sectionHref } from "@/components/database/engine"
@@ -34,7 +34,6 @@ import {
 } from "@/components/database/shell/nav-groups"
 import { databaseIdFrom } from "@/components/database/shell/routes"
 import { askAboutHref, isAssistantPage } from "@/components/assistant/agent/about"
-import { pageTitle } from "@/components/assistant/ask-about"
 import { useSearchInventory } from "@/components/command-search/use-inventory"
 import { COMMAND_ICONS, KINDS, PAGE_PRODUCTS, ResultMark } from "@/components/command-search/marks"
 import { KEYCAP, Keycaps } from "@/components/command-search/keycaps"
@@ -81,6 +80,16 @@ type PaletteItem = PreviewItem & {
   run?: () => void
   /** Listed only once something is typed: a command that acts, or a page the account hid. */
   explicit?: boolean
+}
+
+/**
+ * The page's own name as it names itself for assistive technology — "shop · Logs",
+ * a project's name — read when the palette's Ask is run, since the shell cannot know
+ * it otherwise; the rail's name for the address where a page names nothing.
+ */
+function pageTitle(pathname: string) {
+  const named = document.querySelector('[data-slot="page"] h1')?.textContent?.trim()
+  return named || navLocation(pathname)?.title || ""
 }
 
 /** What the page's own commands do, for the preview: their labels say only what they are called. */
@@ -289,12 +298,9 @@ function Palette({
     [],
     { enabled: inside !== null && can("read") },
   )
-  const proxyStatus = usePoll(
-    (signal) => get<ProxyStatus>("/proxy/status", undefined, signal),
-    0,
-    [],
-    { enabled: can("system.admin") },
-  )
+  // The rail's read of the same key (`needsNginx` in app-sidebar) is this one.
+  const proxyStatus = useProxyStatusRead(0, can("system.admin")).data?.value
+  const noNginx = proxyStatus?.nginx === false
   const [known] = useSessionState<Record<string, KnownDatabase>>(KNOWN_DATABASES_KEY, {})
   const databaseItems = reads.find((read) => read.source.kind === "database")?.items ?? []
   const current = databaseItems.find((item) => item.id === `database:${inside}`)
@@ -319,6 +325,10 @@ function Palette({
         (entry) =>
           entry.href === undefined || !entry.hubLink || Boolean(hub) || entry.href === here,
       )
+      .filter(
+        (entry) =>
+          entry.href === undefined || entry.needs !== "nginx" || !noNginx || entry.href === here,
+      )
       .map(({ href, title, icon }) => ({ href, title, icon }))
   const pages: PaletteItem[] = [
     ...NAV.flatMap((group) =>
@@ -334,7 +344,11 @@ function Palette({
           product: PAGE_PRODUCTS[page.href],
           // A hub-only page stays out of the empty list until there is a hub,
           // and is found by name: the way to connect one from this side.
-          explicit: isHidden(page.href) || (Boolean(page.hubLink) && !hub),
+          // So does a page that reads nginx on a server known to have none.
+          explicit:
+            isHidden(page.href) ||
+            (Boolean(page.hubLink) && !hub) ||
+            (page.needs === "nginx" && noNginx),
           neighbours: parent
             ? { label: parent.title, pages: shown(parent.children ?? [], page.href) }
             : { label: group.label, pages: shown(group.items, page.href) },
@@ -411,7 +425,7 @@ function Palette({
       keys: command.keys,
       run: () => requestAnimationFrame(() => requestAnimationFrame(command.run)),
     }))
-  if (proxyStatus.data?.nginx && can("system.admin")) {
+  if (proxyStatus?.nginx && can("system.admin")) {
     commands.push(
       {
         id: "command:reload-nginx",
@@ -500,6 +514,7 @@ function Palette({
         product: entry.product ?? resource?.product ?? (owner && PAGE_PRODUCTS[owner.href]),
         projectId: entry.projectId ?? resource?.projectId,
         state: resource?.state,
+        tone: resource?.tone,
         facts: resource?.facts,
         links: resource?.links,
         previous: i === 0,
@@ -645,8 +660,8 @@ function Palette({
             a spinner competing with the results for the eye. */}
         {loading.length > 0 && <Sweep track={false} className="absolute inset-x-0 bottom-0 h-px" />}
       </div>
-      {/* The scopes as the Files search's underlined strip of words rather
-          than chips: fourteen chips each led by a glyph in its own hue were a
+      {/* The scopes as the Files search's strip of quiet tabs rather than
+          chips: fourteen chips each led by a glyph in its own hue were a
           second, louder list above the one being searched. A scope still
           says how many of the results are its kind before it is pressed, and
           typing `db:` presses the same one. */}
@@ -669,7 +684,9 @@ function Palette({
               onClick={() => chooseScope(scope)}
               className={cn(
                 tabClasses(current, "h-10"),
-                "px-2.5",
+                // On the palette's raised sheet the chosen scope takes the next
+                // step up, or it is a shade off the face the pointer draws.
+                current && "bg-control-hover",
                 count === 0 && !current && "opacity-45",
               )}
             >
@@ -742,12 +759,11 @@ function Palette({
                   onSelect={() => choose(item)}
                   // The highlight is where the keyboard is, not what is
                   // chosen, so it is the menus' hover fill (`CommandItem`'s
-                  // own) with the bar that says which row Enter opens. The
-                  // selection fill here made "the arrows are on this" look
-                  // like "this is picked" in the one list where nothing is.
+                  // own). The selection fill here made "the arrows are on
+                  // this" look like "this is picked" in the one list where
+                  // nothing is.
                   className={cn(
                     "group/result min-h-11 gap-3 rounded-md px-2.5 py-1 text-body sm:min-h-9",
-                    "before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-brand before:opacity-0 before:transition-opacity data-[selected=true]:before:opacity-100",
                     arrived.has(item.id) && "animate-rise",
                   )}
                 >

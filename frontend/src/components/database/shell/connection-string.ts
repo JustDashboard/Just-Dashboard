@@ -1,6 +1,7 @@
 import { buildDsn } from "@/lib/db-dsn"
 import type { DbAccess, DbConnection, DbPooler } from "@/lib/types"
 import type { ConnectParts, Engine } from "@/components/database/engine"
+import { tunnelled } from "@/components/database/kit/transport"
 
 /**
  * The connection string, in every shape it is asked for.
@@ -33,6 +34,10 @@ export type ConnectTarget = {
   port?: string
   /** Who can use this string, in a line. */
   note: string
+  /** What a PostgreSQL string for this target asks of TLS; absent, the plain default. */
+  sslmode?: string
+  /** What is unsafe or will not work about using this string. */
+  warning?: string
   /** Why this target has no string, in place of one. */
   unavailable?: string
 }
@@ -45,6 +50,43 @@ function linkedName(id: number) {
 /** The address the operator's own network can be relied on to route to: IPv4 where there is one. */
 function publicAddress(addresses: string[]): string | undefined {
   return addresses.find((address) => !address.includes(":")) ?? addresses[0]
+}
+
+/** What a program on this server is told about TLS: asked only once plain text is refused. */
+function nearTransport(access: DbAccess): Pick<ConnectTarget, "sslmode"> {
+  return access.encryption === "required" ? { sslmode: "require" } : {}
+}
+
+/**
+ * What the string for another machine asks of TLS, and what is wrong with it.
+ * It asks wherever the server speaks it (the URL route words it the same way),
+ * except MySQL's, which has no portable way to ask.
+ */
+function outsideTransport(
+  driver: string,
+  access: DbAccess,
+): Pick<ConnectTarget, "sslmode" | "warning"> {
+  const tunnel = tunnelled(access, access.exposure, access.address)
+  if (access.encryption === "none") {
+    return tunnel
+      ? {}
+      : {
+          warning:
+            "Not encrypted: what it sends can be read and changed on the way. Turn on TLS under Settings → Network first, where this server offers it.",
+        }
+  }
+  if (!access.encryption) return {}
+  if (driver === "mysql") {
+    return access.encryption === "optional" && !tunnel
+      ? { warning: "This string does not ask for TLS: add your client's TLS option to it." }
+      : {}
+  }
+  if (driver !== "postgres") return {}
+  return {
+    sslmode: "require",
+    warning:
+      "It asks for TLS without checking the certificate. node-postgres checks it anyway and needs the certificate from Settings → Network.",
+  }
 }
 
 /**
@@ -92,6 +134,7 @@ export function connectTargets(
       host: conn.host,
       port: conn.port,
       note: "Reachable from programs on this server.",
+      ...nearTransport(access),
     },
     access.container
       ? {
@@ -100,6 +143,7 @@ export function connectTargets(
           host: linkedName(conn.id),
           port: engine.defaultPort,
           note: "The name a deployment linked to this database reaches it by, on the private network the dashboard joins them on.",
+          ...nearTransport(access),
         }
       : {
           id: "container",
@@ -115,6 +159,7 @@ export function connectTargets(
           host: address,
           port: conn.port,
           note: outside(access.exposure).note,
+          ...outsideTransport(conn.driver, access),
         }
       : {
           id: "public",
@@ -188,13 +233,17 @@ export function pooledTargets(
           host: address,
           port: String(pooler.port),
           note: "The pooler is published on every interface, because the database was opened to anywhere. Treat the string as a secret.",
+          warning:
+            "The pooler does not encrypt: what is sent through it can be read and changed on the way.",
         }
       : {
           id: "public",
           label: "Anywhere",
           note: "",
           unavailable:
-            "The pooler is published on this server only. Opening the database to anywhere under Settings moves the pooler with it.",
+            access?.encryption === "required"
+              ? "The pooler is kept to this server: it does not encrypt, and this database refuses unencrypted connections."
+              : "The pooler is published on this server only. Opening the database to anywhere under Settings moves the pooler with it.",
         },
   ]
 }
@@ -226,7 +275,7 @@ export function maskedParts(
     user: conn.user,
     password: MASK,
     database: conn.database,
-    option: "",
+    option: conn.driver === "postgres" ? (target.sslmode ?? "") : "",
   })
   // The mask is put back after the URL is written: whichever of the two
   // encoded it, it is a mark for the reader and not part of the address.

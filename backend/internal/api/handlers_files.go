@@ -19,8 +19,11 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// maxUploadBytes bounds a single uploaded file. Large transfers belong in the
-// terminal with scp or rsync, not in a browser form post.
+// maxUploadBytes bounds one request of the one-request upload, which the page
+// uses for small files and the image editor for its saves. The page sends a
+// larger file in pieces (POST /files/pieces, handlers_files_transfer.go), with
+// no limit but the disk's; the bound here stays where it has always been, so
+// a script that posts a gigabyte in one request keeps working.
 const maxUploadBytes = 2 << 30
 
 func (s *Server) mountFileRoutes(r chi.Router) {
@@ -38,6 +41,10 @@ func (s *Server) mountFileRoutes(r chi.Router) {
 		r.Method(http.MethodGet, "/usage", s.handle(s.handleFileUsage))
 		r.Method(http.MethodGet, "/checksum", s.handle(s.handleFileChecksum))
 		r.Method(http.MethodGet, "/archive", s.handle(s.handleFileArchive))
+		s.mountFilesVersionsRoutes(r)
+		s.mountFilesContextRoutes(r)
+		s.mountFilesViewingRoutes(r)
+		s.mountFilesTransferRoutes(r)
 
 		r.Group(func(r chi.Router) {
 			r.Use(httpx.RequireCapability(auth.CapFileWrite))
@@ -61,6 +68,7 @@ func (s *Server) mountFileRoutes(r chi.Router) {
 		s.destructive(r, func(r chi.Router) {
 			r.Method(http.MethodDelete, "/delete", s.handle(s.handleFileDelete))
 		})
+		s.mountFilesTrashRoutes(r)
 	})
 }
 
@@ -185,7 +193,12 @@ func (s *Server) handleFileWrite(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		return err
 	}
-	if err := s.modules.hostFiles.WriteChecked(req.Path, req.Content, req.ExpectedRevision); err != nil {
+	// A save writes a new file and renames it over the name, which gives the
+	// file another identity: the answer names the one it replaced and the one
+	// it left, so the Files page can carry a pending undo from the first to
+	// the second (an absent file has none to replace).
+	previous, _ := s.modules.hostFiles.Identity(req.Path)
+	if err := s.writeFileKept(r, req.Path, req.Content, req.ExpectedRevision); err != nil {
 		return mapFileError(err)
 	}
 	httpx.SetAudit(r, "file.write", req.Path, map[string]any{"bytes": len(req.Content)})
@@ -193,10 +206,16 @@ func (s *Server) handleFileWrite(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return mapFileError(err)
 	}
+	identity, err := s.modules.hostFiles.Identity(req.Path)
+	if err != nil {
+		s.Log.Warn("a saved file's identity could not be read", "path", req.Path, "err", err)
+	}
 	httpx.JSON(w, http.StatusOK, struct {
 		*files.Entry
-		Revision string `json:"revision"`
-	}{entry, contentguard.Revision(req.Content)})
+		Revision         string `json:"revision"`
+		Identity         string `json:"identity,omitempty"`
+		PreviousIdentity string `json:"previousIdentity,omitempty"`
+	}{entry, contentguard.Revision(req.Content), identity, previous})
 	return nil
 }
 
@@ -250,7 +269,7 @@ func (s *Server) handleFileUpload(w http.ResponseWriter, r *http.Request) error 
 			continue
 		}
 		hash := sha256.New()
-		_, err = s.modules.hostFiles.UploadChecked(filepath.Join(dir, name), io.TeeReader(part, hash), overwrite, expected)
+		_, err = s.uploadFileKept(r, filepath.Join(dir, name), io.TeeReader(part, hash), overwrite, expected, hash)
 		part.Close()
 		if err != nil {
 			return uploadError(err)
@@ -274,12 +293,10 @@ func uploadError(err error) error {
 	var tooBig *http.MaxBytesError
 	if errors.As(err, &tooBig) {
 		return httpx.Err(http.StatusRequestEntityTooLarge, "too_large",
-			fmt.Sprintf("the upload exceeds the %d GiB limit for one request", maxUploadBytes>>30))
+			fmt.Sprintf("the upload exceeds the %s limit for one request; a larger file is sent in pieces", files.HumanBytes(maxUploadBytes)))
 	}
-	if mapped := mapFileError(err); mapped != nil {
-		if apiErr, ok := mapped.(*httpx.APIError); ok && apiErr.Code != "unknown" && apiErr.Status != http.StatusBadRequest {
-			return mapped
-		}
+	if mapped, ok := mapFileError(err).(*httpx.APIError); ok && mapped.Status != http.StatusBadRequest {
+		return mapped
 	}
 	return httpx.BadRequest("upload failed: %v", err)
 }
@@ -329,6 +346,10 @@ type moveRequest struct {
 	// an occupied destination is a 409, which is what lets the page ask
 	// "replace, keep both or skip" instead of finding out afterwards.
 	Overwrite bool `json:"overwrite,omitempty"`
+	// Expect, when given, is the identity From must still have (what a move
+	// or a copy answered, kept by the page's undo): an entry that has taken
+	// the name since is refused with 409 entry_changed rather than moved.
+	Expect string `json:"expect,omitempty"`
 }
 
 // An empty side of a move or copy resolves to the first configured root —
@@ -353,12 +374,22 @@ func (s *Server) handleFileMove(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return mapFileError(err)
 	}
+	if err := s.expectEntry(src, req.Expect); err != nil {
+		return err
+	}
+	replaced, err := s.trashReplaced(r, src, dst, req.Overwrite, false)
+	if err != nil {
+		return err
+	}
 	if err := s.modules.hostFiles.Move(req.From, req.To, req.Overwrite); err != nil {
+		s.settleReplaced(replaced, true)
 		return mapFileError(err)
 	}
 	s.moveFileColours(r.Context(), src, dst)
+	s.holdReplacedVersions(r.Context(), dst, replaced)
+	s.moveFileVersions(r.Context(), src, dst)
 	httpx.SetAudit(r, "file.move", req.From, map[string]any{"to": req.To, "overwrite": req.Overwrite})
-	httpx.NoContent(w)
+	s.respondMoved(w, dst, replaced)
 	return nil
 }
 
@@ -370,11 +401,21 @@ func (s *Server) handleFileCopy(w http.ResponseWriter, r *http.Request) error {
 	if err := req.validate(); err != nil {
 		return err
 	}
-	if err := s.modules.hostFiles.Copy(req.From, req.To, req.Overwrite); err != nil {
+	src, dst, err := s.modules.hostFiles.CopyEnds(req.From, req.To)
+	if err != nil {
 		return mapFileError(err)
 	}
+	replaced, err := s.trashReplaced(r, src, dst, req.Overwrite, true)
+	if err != nil {
+		return err
+	}
+	if err := s.modules.hostFiles.Copy(req.From, req.To, req.Overwrite); err != nil {
+		s.settleReplaced(replaced, true)
+		return mapFileError(err)
+	}
+	s.holdReplacedVersions(r.Context(), dst, replaced)
 	httpx.SetAudit(r, "file.copy", req.From, map[string]any{"to": req.To, "overwrite": req.Overwrite})
-	httpx.NoContent(w)
+	s.respondMoved(w, dst, replaced)
 	return nil
 }
 
@@ -395,28 +436,6 @@ func (s *Server) handleFileSymlink(w http.ResponseWriter, r *http.Request) error
 		return mapFileError(err)
 	}
 	httpx.SetAudit(r, "file.symlink", req.Link, map[string]any{"target": req.Target})
-	httpx.NoContent(w)
-	return nil
-}
-
-func (s *Server) handleFileDelete(w http.ResponseWriter, r *http.Request) error {
-	path := r.URL.Query().Get("path")
-	if path == "" {
-		return httpx.BadRequest("path query parameter is required")
-	}
-	recursive, err := httpx.QueryBool(r, "recursive")
-	if err != nil {
-		return err
-	}
-	entry, err := s.modules.hostFiles.ResolveEntry(path)
-	if err != nil {
-		return mapFileError(err)
-	}
-	if err := s.modules.hostFiles.Delete(path, recursive); err != nil {
-		return mapFileError(err)
-	}
-	s.dropFileColours(r.Context(), entry)
-	httpx.SetAudit(r, "file.delete", path, map[string]any{"recursive": recursive})
 	httpx.NoContent(w)
 	return nil
 }

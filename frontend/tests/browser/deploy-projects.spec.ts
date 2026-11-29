@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { risen } from "./risen"
 import {
   archivedProject,
   deployment,
@@ -17,7 +18,7 @@ import {
  * backend; each test overrides the fleet/archived list it actually exercises.
  */
 
-test("fleet grid and list preserve filters and fit multiple projects", async ({
+test("the fleet is cards only, a search narrows them, and they fit a phone", async ({
   page,
 }, testInfo) => {
   await mockProject(page)
@@ -46,10 +47,10 @@ test("fleet grid and list preserve filters and fit multiple projects", async ({
   await page.goto("/deploy")
   const projects = page.getByRole("list", { name: "Deployment projects" })
   await expect(projects.locator(":scope > li")).toHaveCount(6)
-  await expect(page.getByRole("button", { name: "Grid view" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  )
+  // Cards only (25 Nov 2026): no switch to a list beside the search.
+  await expect(page.getByRole("group", { name: "Deployment layout" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "List view" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Grid view" })).toHaveCount(0)
   // No row of figures over the cards: each card carries its own traffic, the
   // per-state counts are the chips', and a state nothing is in draws no chip.
   // Health nobody has observed is not a reason for attention.
@@ -68,12 +69,7 @@ test("fleet grid and list preserve filters and fit multiple projects", async ({
   await page.getByRole("textbox", { name: "Search deployments" }).fill("payments")
   await expect(projects.locator(":scope > li")).toHaveCount(1)
 
-  await page.getByRole("button", { name: "List view" }).click()
-  await expect(page.getByRole("button", { name: "List view" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  )
-  await expect(projects.locator(":scope > li")).toHaveCount(1)
+  await expect(page.getByText("1 of 6", { exact: true })).toBeVisible()
   await expect(projects.getByText("payments-api", { exact: true })).toBeVisible()
   await expect(projects.getByText("storefront", { exact: true })).toHaveCount(0)
 
@@ -86,9 +82,9 @@ test("fleet grid and list preserve filters and fit multiple projects", async ({
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   )
-  await testInfo.attach("fleet-list-390", {
+  await testInfo.attach("fleet-cards-390", {
     body: await page.screenshot({
-      path: testInfo.outputPath("fleet-list-390.png"),
+      path: testInfo.outputPath("fleet-cards-390.png"),
       fullPage: true,
     }),
     contentType: "image/png",
@@ -415,14 +411,25 @@ test("a Compose deployment with more than one service reports how many", async (
   await expect(page.getByText("docker-compose.yml", { exact: true })).toHaveCount(0)
 })
 
-test("a card says how many pull requests are open, and the chip narrows the fleet to them", async ({
+test("a card draws no pull requests, commit or arrow, keeps its height, and the chip still narrows", async ({
   page,
 }) => {
   await mockProject(page)
   await page.route("**/api/v1/deploy/?view=fleet", (route) =>
     json(route, {
       deployments: [
-        { ...deployment, id: 1, name: "storefront", activeRun: undefined },
+        {
+          ...deployment,
+          id: 1,
+          name: "storefront",
+          activeRun: undefined,
+          lastRun: {
+            ...run,
+            metadata: {
+              commit: { sha: "ccf670e1", subject: "Bind production server", author: "Ion" },
+            },
+          },
+        },
         { ...deployment, id: 2, name: "worker", activeRun: undefined },
       ],
       activeWork: [],
@@ -435,26 +442,105 @@ test("a card says how many pull requests are open, and the chip narrows the flee
   await page.setViewportSize({ width: 1280, height: 1000 })
   await page.goto("/deploy")
   const projects = page.getByRole("list", { name: "Deployment projects" })
-  await expect(projects.locator(":scope > li")).toHaveCount(2)
-  // A count in plain words on the source line, only where there is one.
-  const storefront = projects.locator(":scope > li").filter({ hasText: "storefront" })
-  await expect(storefront.getByText("3 pull requests · 1 preview", { exact: true })).toBeVisible()
-  await expect(
-    projects
-      .locator(":scope > li")
-      .filter({ hasText: "worker" })
-      .getByText(/pull request/),
-  ).toHaveCount(0)
+  const cards = projects.locator(":scope > li")
+  await expect(cards).toHaveCount(2)
+  // The count of pull requests and the last commit are the project's
+  // Overview's to say, not a card's: a card with them is the height and the
+  // shape of one without.
+  await expect(projects.getByText(/pull request|preview/)).toHaveCount(0)
+  await expect(projects.getByText("Bind production server")).toHaveCount(0)
+  await expect(projects.getByText("ccf670e")).toHaveCount(0)
+  // No arrow beside the name (25 Nov 2026): the card and its name open the
+  // project, and the only thing on the name's line is the ⋯ menu.
+  await expect(cards.locator("a + span > svg")).toHaveCount(0)
+  await expect(cards.first().getByRole("button", { name: "Actions for storefront" })).toBeVisible()
+  const [first, second] = await Promise.all(
+    [cards.nth(0), cards.nth(1)].map((c) => c.boundingBox()),
+  )
+  expect(first!.height).toBe(second!.height)
+  expect(first!.y).toBe(second!.y)
 
   const chip = page.getByRole("button", { name: /^Pull requests/ })
   await expect(chip).toContainText("1")
   await chip.click()
   await expect(projects.locator(":scope > li")).toHaveCount(1)
   await expect(projects.getByText("storefront", { exact: true })).toBeVisible()
+})
 
-  // The list row's second line carries the same words.
-  await page.getByRole("button", { name: "List view" }).click()
-  await expect(projects.getByText("3 pull requests · 1 preview", { exact: true })).toBeVisible()
+test("a card says its last hour in words, with no chart, at one height in every state", async ({
+  page,
+}) => {
+  await mockProject(page)
+  const card = (id: number, name: string, endpoint?: string) => ({
+    ...deployment,
+    id,
+    name,
+    endpoint,
+    activeRun: undefined,
+  })
+  await page.route("**/api/v1/deploy/?view=fleet", (route) =>
+    json(route, {
+      deployments: [
+        card(1, "storefront", "storefront.example.test"),
+        card(2, "payments-api", "payments.example.test"),
+        card(3, "status-page", "status.example.test"),
+        { ...card(4, "queue-worker"), profile: "worker", liveReleaseId: undefined },
+      ],
+      activeWork: [],
+      slots: { heavyUsed: 0, heavyCapacity: 2, lightUsed: 0, lightCapacity: 4 },
+    }),
+  )
+  const hour = Array.from({ length: 60 }, (_, i) => (i === 20 ? 3 : 0))
+  await page.route("**/api/v1/deploy/traffic", (route) =>
+    json(route, {
+      "1": { status: "available", perMinute: 0.05, errorRate: 0, pages: 2, points: hour },
+      "2": { status: "available", perMinute: 3.2, errorRate: 0.07, pages: 40, points: hour },
+    }),
+  )
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  await page.goto("/deploy")
+  const projects = page.getByRole("list", { name: "Deployment projects" })
+  const cards = projects.locator(":scope > li")
+  await expect(cards).toHaveCount(4)
+  // The fleet orders its cards by state, so each is found by its name.
+  const traffic = (name: string) =>
+    cards
+      .filter({ has: page.getByRole("link", { name, exact: true }) })
+      .locator("[data-slot=project-traffic]")
+  // The figure and the views are kept; the hour's chart is not (25 Nov 2026).
+  await expect(traffic("storefront")).toHaveText("0.05 requests a minute · 2 views")
+  await expect(traffic("payments-api")).toHaveText(
+    "3.20 requests a minute · 7.0% failing · 40 views",
+  )
+  await expect(traffic("payments-api").getByText("7.0% failing")).toHaveClass(/text-destructive/)
+  await expect(traffic("status-page")).toHaveText("— requests a minute")
+  await expect(traffic("queue-worker")).toHaveText("No web traffic")
+  await expect(projects.getByRole("img", { name: "Requests per minute, last hour" })).toHaveCount(0)
+  await expect(projects.locator("[data-slot=project-traffic] svg")).toHaveCount(0)
+
+  // Every card is one height, and nothing in it is stretched or spills: the
+  // footer starts the body's padding under the traffic line on each of them.
+  // Read once everything has landed: the traffic line rises into place when
+  // its figure arrives and each card slides in, so a box read during either
+  // put the gap a hair off 14 (14.000015, then 13.99971 on CI).
+  await risen(page)
+  const boxes = await cards.evaluateAll((all) =>
+    all.map((li) => {
+      const line = li.querySelector("[data-slot=project-traffic]")!
+      const footer = line.parentElement!.nextElementSibling!
+      return {
+        height: li.getBoundingClientRect().height,
+        gap: footer.getBoundingClientRect().top - line.getBoundingClientRect().bottom,
+        spill: li.getBoundingClientRect().bottom - footer.getBoundingClientRect().bottom,
+      }
+    }),
+  )
+  for (const box of boxes) {
+    expect(box.height).toBe(boxes[0].height)
+    expect(box.gap).toBe(14)
+    expect(box.spill).toBeGreaterThanOrEqual(0)
+    expect(box.spill).toBeLessThanOrEqual(1)
+  }
 })
 
 test("archived list can be permanently deleted with confirmation and errors remain reviewable", async ({
@@ -467,8 +553,10 @@ test("archived list can be permanently deleted with confirmation and errors rema
   await page.route("**/api/v1/deploy/?view=archived", (route) =>
     json(route, deleted ? [] : [{ ...archivedProject, archivedAt: now }]),
   )
-  await page.route("**/api/v1/deploy/9/permanent", (route) => {
+  let purgeUrl = ""
+  await page.route("**/api/v1/deploy/9/permanent**", (route) => {
     calls++
+    purgeUrl = route.request().url()
     if (refuse) {
       return route.fulfill({
         status: 409,
@@ -516,6 +604,13 @@ test("archived list can be permanently deleted with confirmation and errors rema
   await expect(dialog.getByText("Deleted for good", { exact: true })).toBeVisible()
   await expect(dialog.getByText("Stays on the server", { exact: true })).toBeVisible()
   await expect(dialog.getByText("4 variables", { exact: true })).toBeVisible()
+  // Its routes go with it unless unticked: a route kept after its project
+  // went on answering the domain and refused the next deployment of it.
+  await expect(dialog.getByRole("checkbox", { name: "Remove its routes too" })).toBeChecked()
+  await expect(dialog.getByText("Its routes, so its domains are free")).toBeVisible()
+  await dialog.getByRole("checkbox", { name: "Remove its routes too" }).click()
+  await expect(dialog.getByText("Its routes, so its domains are free")).toHaveCount(0)
+  await expect(dialog.getByText("Running containers and routes")).toBeVisible()
   await dialog.getByRole("button", { name: "Cancel" }).click()
   expect(calls).toBe(0)
 
@@ -531,6 +626,7 @@ test("archived list can be permanently deleted with confirmation and errors rema
   await dialog.getByRole("button", { name: "Delete permanently" }).click()
   await expect(page.getByText("No archived deployments", { exact: true })).toBeVisible()
   expect(calls).toBe(2)
+  expect(new URL(purgeUrl).searchParams.get("routes")).toBe("remove")
 })
 
 test("a restored project clears a name conflict, then returns to the fleet", async ({ page }) => {

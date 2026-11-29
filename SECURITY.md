@@ -29,7 +29,10 @@ and it goes back by itself when the new version does not answer; see
 machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enforced:
 
 - The backend refuses to start on a non-loopback address without a `JD_ALLOWED_CIDRS` allowlist,
-  and the allowlist is checked **before** authentication.
+  or with one that admits every address (`0.0.0.0/0`, `::/0`, or ranges that add up to either), and
+  the allowlist is checked **before** authentication. The Docker Compose stack goes further: the
+  backend and the web app listen on `127.0.0.1` alone, and Caddy is the only thing it puts on an
+  address other machines can reach.
 - Two-factor is enforced for every account that has enrolled, except accounts that opted in to hub
   sign-in on a server whose operator turned it on (`JD_HUB_SIGNIN=true`, off by default; see below);
   `JD_REQUIRE_2FA` decides whether an account *must* enrol. A passkey replaces the password at
@@ -38,9 +41,61 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   sign-in for fifteen minutes. Regenerating recovery codes and turning two-factor off take the current
   password.
 - Capabilities are checked on every backend route, never in the UI alone.
-- Destructive actions are confirmed and audited; deleting a project, database, stack, Git checkout or a
-  host account's home, and uninstalling with a wipe, asks for a typed phrase checked on the server.
+- Destructive actions are confirmed and audited; deleting a project, database, stack, Git checkout, a
+  host account's home or a repository on GitHub, and uninstalling with a wipe, asks for a typed phrase
+  checked on the server.
+- A smart stack (the media server on the Stacks tab) creates its applications' API keys and one
+  login itself: every application signs in as `admin` with the same password, generated here (or
+  chosen when deploying, held to the dashboard's own password rule), sealed under the master key,
+  handed to the applications through their own APIs, revealed and changed only by an administrator
+  in a session (never through Just Hub) and audited without the value, and masked out of every
+  recorded step. One password for every application means a person who learns it signs in to all of
+  them; change it on the stack's page, which keeps the previous one only until every application has
+  taken the new one. Its configuration runs reviewed code compiled into the dashboard against the
+  stack's own containers only, as closed commands, never a shell string. Its web interfaces other
+  than Jellyfin are published on 127.0.0.1 only and reached from outside through the proxy, each at
+  its own HTTPS address and behind its own sign-in on every address; qBittorrent and Jellyfin trust
+  only the stack's own Docker networks as proxies, so a visitor's refused sign-ins count against
+  the visitor. No media source, catalogue or third-party credential ships with it.
+  A source the person adds from the dashboard is chosen by them; what they type into its form (an
+  account, a key, a cookie) goes to Prowlarr in that request only: the dashboard keeps no copy,
+  audits the source's name alone, masks it out of Prowlarr's answer, and the dashboard's assistant
+  may not send one.
+- The GitHub page acts on GitHub only as the person who connected their own GitHub account, through
+  this dashboard's own GitHub App (no personal access tokens). A connection is used only by the
+  dashboard account that made it, administrators included. The App's client secret and private key
+  and each connection's access and refresh tokens are sealed under the master key, never sent to a
+  browser, a log or the audit trail. A sign-in carries a single-use state bound to the account that
+  started it, and PKCE. A private clone gets a one-repository, read-only token through git's
+  environment, never its arguments or the checkout's configuration, given only to git running as the
+  dashboard in a repository of its own (never to a git of the folder's account, whose own Git settings
+  could send it elsewhere), and the token is revoked when the clone ends. See [Connecting GitHub](docs/guides/github.md).
 - Every state-changing request lands in the audit log.
+- The Files page keeps the earlier contents of each file it saves over, so a save can be undone. They
+  are copies of whatever those files held, `.env` files and keys included, kept under the data
+  directory (`file-versions/`, folders 0700 and files 0600, root's alone), at most 50 per file and
+  512 MiB in all by default (`JD_FILE_VERSIONS`, `JD_FILE_VERSIONS_MB`; `0` turns it off). They are
+  served only to whoever may read the file itself, through the same roots, and a picture's version
+  through the same closed list of types as the file. A backup run's copy of a file is listed beside
+  them, and its content is read out of the archive only for an administrator, as downloading the
+  archive is. A secret you rotate out of a file is still in its
+  earlier versions until they age out.
+- A delete on the Files page goes to a Trash instead of being final, and Find answers from an index of
+  file names. Both live outside the folders you browse and are root's alone: the Trash is
+  `.jd-trash` under the data directory (`/var/lib/just-dashboard`) for what shares its filesystem, and
+  at the top of each other mount (folders 0700, records 0600), each item kept with its own owner and
+  mode; the index is `/var/lib/just-dashboard/files-index/` (0700, its file 0600), because it lists
+  every path on the server. The Trash is bounded by time (`JD_FILES_TRASH_DAYS`, 30 by default, every
+  removal audited) and by Empty Trash; the index by the names on disk, one line each, rebuilt in place.
+  No backup takes a Trash folder along unless a job names it as a source, so a deleted file does not
+  travel on to a backup destination; nor does a backup copy the index, the picture thumbnails or the
+  records of unfinished uploads. Earlier versions of edited files are part of a backup of the data
+  directory.
+  Deleting from the Trash, emptying it and a permanent delete need the destructive capability; a
+  restore is a file write and lands only inside `JD_FILE_ROOTS`. A Trash folder is opened once per
+  operation and used only through that open handle, checked to be the dashboard's own and closed to
+  everyone else, because the top of a mount may belong to another account that could otherwise swap
+  the folder for one of its own and choose where root moves a restored file.
 - The assistant, when you set one up, sends your question and what it reads to the model you chose, with
   every secret value masked first: the model's provider never sees one. An image you paste into its chat is
   the exception: it is sent as it is, because masking reads text, so a secret in a screenshot reaches the
@@ -69,10 +124,23 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
 - Linking to a just-dashboard.com account is optional and outbound only. A command from the site runs
   only if its signature verifies against the key pinned at link time and its kind is within the scope
   you chose; linking is a browser-session action for an administrator, or root at the terminal.
+- A just-dashboard.com address (app domains) is optional and held through the same link. Claiming a handle
+  **publishes this server's public IPv4 address in public DNS** under just-dashboard.com, so claiming and
+  releasing are browser-session actions for an administrator, never an API key or the assistant, and
+  releasing is in the destructive budget. A handle can also be chosen by the account's owner on the site,
+  on the link's approval page or the server's page; the server then claims that one by itself, with the
+  same signed request from its own address, and `JD_APP_DOMAINS=false` ignores it. The new outbound calls are signed requests on the link
+  (`GET/PUT/DELETE /domain`, the challenge values); the site keeps its DNS token and changes only this
+  server's three names. The wildcard's certbot hook reaches the backend only on loopback with a credential
+  the backend writes 0600 in its data directory, and can only publish a challenge for this server's own
+  handle. No certificate is ever ordered for a single app name under the zone.
 - Connecting to a Just Hub is optional and outbound only, to one machine on the server's own tailnet,
   reached only over the tailnet. It has its own key, pinned hub key, counter and audit name, separate
   from the just-dashboard.com link, and a hub's command runs only under the same checks and the scope
-  you chose. The hub's key is pinned when you approve and nothing the hub sends later can change it; the
+  you chose. Besides the report just-dashboard.com gets, the hub is told how many package updates are
+  waiting and whether a reboot is, and how many sign-ins succeeded and failed in the last day (counts,
+  never who or from where); from `operate` up, also certificate names with their days left and each
+  deployment's fixable image-scan findings. The hub's key is pinned when you approve and nothing the hub sends later can change it; the
   hub's tailnet machine is pinned too, so if another machine takes the hub's name the server sends it
   nothing and the connection goes quiet until you reconnect. What the hub sends to show (notices, server
   names, its messages) is shown as the hub's, never as the dashboard's own prompt. The one-time token the
@@ -97,7 +165,26 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   [the invariants](docs/internal/security/invariants.md#the-exception-hub-sign-in), and the security
   review the owner signs before turning it on is
   [docs/audits/2026-11-05-hub-signin/security-review.md](docs/audits/2026-11-05-hub-signin/security-review.md).
+- The Files page can fetch a link onto the server (New → From a link), for accounts that may change
+  files. The download is made by the server as the dashboard, so it can reach whatever the server can:
+  the internet, and also the loopback, the private network, other containers and a cloud provider's
+  metadata address. That is no more than such an account already has, since writing any file as root
+  is root, but it means a link pasted from somewhere else is fetched from inside your network. Only
+  `http` and `https` links are followed, through at most ten redirects that stay on those schemes; the
+  request carries the link and a user agent and nothing else, no cookie and no header of the
+  dashboard's; the audit log records the link without its query string, where signed download links
+  keep their secret. A fetched file and an upload in pieces are staged root-only (0600) beside where
+  they go, never visible under their name until whole, and never replace a file unless asked. An upload
+  in pieces is recorded in the dashboard's data folder (`file-uploads`, 0700, one 0600 record each, at
+  most 512), and one left untouched for a day is removed with its bytes. Every transfer stops, with a
+  sentence, before it would leave the disk with less than two per cent free (between 64 MiB and 1 GiB).
 - [The usage count](docs/guides/linking-and-usage.md#the-usage-count) is off until an administrator says yes, and is three fields with no ID.
+- The Files page keeps small copies of pictures so a folder of photographs lists quickly. They are
+  made only of a file the person could already open in Files, kept in `thumbnails` under the data
+  directory (readable by root alone, at most 256 MiB, the least recently used removed first), and a
+  picture claiming more than 50 megapixels is never decoded. A Markdown file is shown rendered but
+  never as HTML: its script, styles and `javascript:` links are shown as text, and a picture from
+  another site in it is not fetched.
 
 ### Roles
 

@@ -85,11 +85,52 @@ func validatePath(file string) error {
 }
 
 type Service struct {
-	roots     []string
+	roots []string
+	*shared
+	// now is the clock the relays' sweep reads (relay.go); time.Now when nil.
+	now func() time.Time
+	// accountsOnly is the view ForAccounts answers: no git as root in a folder
+	// whose path another account could have pointed elsewhere.
+	accountsOnly bool
+}
+
+// shared is what every view of one Service holds in common.
+type shared struct {
 	mutations sync.Map
 	// languages caches each checkout's language shares by the HEAD they were
 	// measured at (languageCache).
 	languages sync.Map
+}
+
+// ForAccounts is this service for checkouts an account owns or could have
+// swapped for a link (the assistant's workspaces, in its home): git runs as a
+// checkout's owner, as everywhere here, and a root dashboard runs git as root
+// only in a folder of root's that no other account can point elsewhere
+// (rootsAllTheWay); any other is refused. A checkout swapped for a link to a
+// folder of root's that holds the account's repository (one in /tmp) would
+// otherwise be judged root's, and git as root runs what that repository's
+// configuration names. It shares the locks and caches of s.
+func (s *Service) ForAccounts() *Service {
+	view := *s
+	view.accountsOnly = true
+	return &view
+}
+
+func (s *Service) clock() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
+}
+
+// tryLock is Lock, refused rather than waited for when the lock is held.
+func (s *Service) tryLock(path string) (func(), bool) {
+	value, _ := s.mutations.LoadOrStore(path, &sync.Mutex{})
+	mu := value.(*sync.Mutex)
+	if !mu.TryLock() {
+		return nil, false
+	}
+	return mu.Unlock, true
 }
 
 // Lock serializes dashboard mutations of one checkout. Git's own index locks
@@ -109,7 +150,7 @@ func New(roots []string) *Service {
 			cleaned = append(cleaned, filepath.Clean(r))
 		}
 	}
-	return &Service{roots: cleaned}
+	return &Service{roots: cleaned, shared: &shared{}}
 }
 
 func (s *Service) Available() bool {
@@ -246,7 +287,7 @@ func (s *Service) Discover(ctx context.Context) ([]Repo, error) {
 		rootDepth := strings.Count(root, string(os.PathSeparator))
 		_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 			if err != nil || ctx.Err() != nil {
-				return nil //nolint:nilerr // an unreadable subtree is skipped, not fatal
+				return nil // an unreadable subtree is skipped, not fatal
 			}
 			if !d.IsDir() {
 				if d.Name() == ".git" {
@@ -971,11 +1012,41 @@ func (s *Service) executeInput(ctx context.Context, dir string, timeout time.Dur
 func (s *Service) executeEnv(ctx context.Context, dir string, timeout time.Duration, input string, extra map[string]string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Dir = dir
+	cmd := stoppedWhole(gitCommand(ctx, dir, extra, args...))
+	if err := s.refuseRoot(cmd); err != nil {
+		return []byte(err.Error()), err
+	}
 	if input != "" {
 		cmd.Stdin = strings.NewReader(input)
 	}
+	out, err := cmd.CombinedOutput()
+	return out, stillOK(err)
+}
+
+// refuseRoot is ForAccounts' refusal of a git that would run as root in a
+// folder whose path is not root's all the way (cmd.Dir, as gitCommand set it).
+func (s *Service) refuseRoot(cmd *exec.Cmd) error {
+	if !s.accountsOnly || os.Geteuid() != 0 || (cmd.SysProcAttr != nil && cmd.SysProcAttr.Credential != nil) || rootsAllTheWay(cmd.Dir) {
+		return nil
+	}
+	return fmt.Errorf("%s is not a folder of one account's: git does not run in it as root", cmd.Dir)
+}
+
+// gitCommand is every git this package runs: the safe environment below, the
+// caller's extra variables over it, and the checkout owner's account.
+func gitCommand(ctx context.Context, dir string, extra map[string]string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = dir
+	cmd.Env = gitEnvironment(extra, args...)
+	// A server's repositories usually belong to a service or login account,
+	// not to root. Running as that owner means git's "dubious ownership"
+	// refusal never arises, a fetch or checkout leaves correctly-owned files
+	// behind, and an ssh remote finds that account's keys rather than root's.
+	hostexec.AsOwner(cmd)
+	return cmd
+}
+
+func gitEnvironment(extra map[string]string, args ...string) []string {
 	// A prompt would hang the request forever: fail instead of asking. The
 	// terminal variable covers ssh, the git one covers credential helpers,
 	// and GIT_EDITOR=true is the editor that accepts whatever git proposes —
@@ -1016,13 +1087,7 @@ func (s *Service) executeEnv(ctx context.Context, dir string, timeout time.Durat
 		}
 		env = append(filtered, key+"="+value)
 	}
-	cmd.Env = env
-	// A server's repositories usually belong to a service or login account,
-	// not to root. Running as that owner means git's "dubious ownership"
-	// refusal never arises, a fetch or checkout leaves correctly-owned files
-	// behind, and an ssh remote finds that account's keys rather than root's.
-	hostexec.AsOwner(cmd)
-	return cmd.CombinedOutput()
+	return env
 }
 
 func nonEmptyLines(s string) []string {

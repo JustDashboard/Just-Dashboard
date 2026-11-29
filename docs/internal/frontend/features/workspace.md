@@ -1,7 +1,7 @@
 # Features: Workspace
 
 The route areas of sign-in, the boards, Remote Desktop, the dashboard's settings, the account, the
-audit log, the assistant, Files, Git, Logs and the terminal: what each page is responsible for,
+audit log, the assistant, Files, Local Git, Logs and the terminal: what each page is responsible for,
 then, under **Implementation**, the files that own it and the specs that check it.
 
 ## `/hub/enter`
@@ -63,12 +63,15 @@ Routes: `/excalidraw`, `/excalidraw/[id]`
 Workspace Excalidraw drawings (`/boards` redirects here). The list opens on Excalidraw's logo and a
 line of facts over the drawings as lit cards, each drawn from the server's preview of its scene and
 sketched in on arrival, with the server items it links drawn as themselves. The editor is one
-workbench frame held to the window (rounded and in the page's gutter from `lg`, the screen below
-it) under a head bar: back, Excalidraw's mark, the name edited in place and the save state as a dot
+workbench surface held to the window, running to the sheet's edges with no frame of its own, under
+a head bar: back, Excalidraw's mark, the name edited in place and the save state as a dot
 and its words, then Add server item as the one command (Reload in its place while another tab's
 change stops saving) and a menu holding Save now, Reload and Delete drawing; a failed save offers
 Try again beside its words. The page names Excalidraw's menu trigger and takes the footer role off
-its zoom strip (`board-menus.tsx`); the library offers no prop for either. A drawing that is not there, or an address that is no drawing's, is an
+its zoom strip (`board-menus.tsx`); the library offers no prop for either. While something is
+selected and the drawing can be edited, four Move buttons in Excalidraw's foot carry it a step a press,
+for a pointer that cannot drag (`MoveBar`, made of Excalidraw's own arrows so bound text and arrows
+follow). A drawing that is not there, or an address that is no drawing's, is an
 empty state with Excalidraw's mark and Back to drawings. The editor embeds
 Excalidraw and autosaves to server SQLite with a revision guard, or by merging once it has joined
 the drawing's live room, where everyone with it open sees the others' changes, pointers and names as
@@ -90,7 +93,10 @@ of facts (how many, how many ready, open sessions, the tailnet) with the verdict
 a computer as the one command and Check every computer again in the menu after it, drawn while the
 page loads;
 then the picture of a session's path — this browser, this server running guacd, each computer wired
-by whether its port answers and pulsing while a session is open; the computers as one-line rows (the
+by whether its port answers and pulsing while a session is open (`picture.tsx`, a `WireFlow` since
+0.9.1: the computers are rows on level lines into the server and the browser's line runs level into
+it from the other side, each computer its name and one line under its mark, which opens its
+screen); the computers as one-line rows (the
 system's mark, the name over the server on it and `account@address:port` in mono, a state dot and
 word, "43 ms direct · used 11m ago" as one line, Stream once paired, Connect and a menu; on a phone
 the mark, the name over its state and reading, and the menu), and the
@@ -224,12 +230,37 @@ mirror of what the site set beside this server's key and the pinned site keys. N
 (§15 pass 2 dropped as `/git` drops it; the page's doc comment names where each figure went). Unlink
 asks first. A link request that ended without a link is said once, and dismissing it is remembered
 for the tab. With `JD_ACCOUNT_LINK=false` the page says so and offers nothing, picture included.
+The last section is **just-dashboard.com address** (named after the zone `GET
+/dashboard/link/domain` reports; [app domains](../../backend/app-domains.md)), one state at a time:
+not linked, a sentence on what it is and that the link above comes first; linked but not offered,
+the site's reason; site unreachable, a warning with the reason; ready, a **Handle** field whose four
+rules (`lib/app-domain.ts`, the protocol's section 3) are `FieldCheck`s lit while typing, a live
+preview `app.<handle>.<zone>` with the zone from the answer, one line that claiming publishes this
+server's IP address in public DNS, then **Claim**; held, a ruled `DetailList` of the address, the app
+names, the address it points at and the wildcard certificate's `Status` with **Issue** or **Renew**
+(issuing polls every three seconds until it settles), the *New deployments get this address* switch,
+which applies at once, **Used by** as rows leading to each deployment's Domains settings, and
+**Release** on the title line, destructive, confirmed, and off while anything uses the address
+(the line under the rows says why). Suspended and detached are a notice with the reason, what it
+means and the deployments it leaves without a name; detached offers the claim again with the old
+handle. Every refusal (protocol section 5, plus `domain_in_use`, `session_required`, `not_linked`)
+is a sentence from `refusalWords`, `address_mismatch` naming the address the site saw. Unlink's
+confirmation names the app names that stop resolving when the address is in use. A backend without
+the route (404) draws no section at all. `JD_APP_DOMAINS=false` is one line naming the switch.
+An address the account chose when it approved the link (`offer`, claimed by the server itself;
+[app domains](../../backend/app-domains.md)) is one line led by a live dot, *Claiming
+acme.just-dashboard.com, the address chosen when this server's link was approved…*, while the page
+asks every three seconds until it is held; a failed automatic claim is the backend's sentence in a
+notice over the claim form, filled in with the offered handle. While app domains are on, the link
+card before linking (choosing and waiting) ends with one line: when you approve the link on the
+site, you can give this server an address for its apps there.
 Configuration carries one line pointing here
 
 **Implementation:** `app/(dashboard)/dashboard/link/page.tsx`, `components/account-link/`
 (`connect-picture.tsx`, whose `LinkPicture` Settings → Hub draws too, `link-panel.tsx`,
-`status-panel.tsx`, `scope-cards.tsx`, `shared-fields.tsx`, `marks.tsx`, `policy.tsx`),
-`hooks/use-account-link.ts`, `hooks/use-now.ts`, `lib/account-link.ts` (unit-tested; the scope
+`status-panel.tsx`, `scope-cards.tsx`, `shared-fields.tsx`, `marks.tsx`, `policy.tsx`,
+`app-domain-section.tsx`), `hooks/use-account-link.ts`, `hooks/use-app-domain.ts`,
+`lib/app-domain.ts` (unit-tested), `tests/browser/app-domain-link.spec.ts`, `hooks/use-now.ts`, `lib/account-link.ts` (unit-tested; the scope
 wording is the contract's table, the command kinds' words are `commandWords`); checked by
 `tests/browser/account-link.spec.ts` (`system.admin` only)
 
@@ -256,7 +287,9 @@ nothing), a notice that the address came from a link, under the field whose mach
 while the check refuses the address — a look-alike name off this tailnet — Connect stays disabled
 and the terminal's command is not offered), the three scope cards with `maintain` chosen when the
 address is typed and none chosen after a `?connect=` link (Connect stays disabled until one is, and
-**What this server will send** appears once it is), **Connect** and `sudo ./scripts/manage.sh hub
+**What this server will send** appears once it is, with what only a hub is sent after Connect's own items:
+package updates and sign-in counts at every scope, certificate names and fixable image-scan findings from
+`operate` up, `sharedItems(scope, "hub")`, [protocol](../../backend/hub-link-protocol.md) §5.4), **Connect** and `sudo ./scripts/manage.sh hub
 connect <url>` beside it, and one line on turning key expiry off with its link to the Tailscale
 admin console; nothing is sent to the hub until Connect is pressed. No sentence stands under the
 field or the cards: what the address has to be, that no scope gives the hub a shell, files or
@@ -335,7 +368,7 @@ speaks the deployment pages' and Configuration's wiring vocabulary (`components/
 a wire pulses while what it joins is in use, goes amber where something should be looked at, and is
 dashed where it has never carried anything. The reads behind every wire, chip and verdict are
 `components/account/access.ts` (unit-tested). Profile: the display name in the account's identity
-line (`HostIdentity` with the picture as its mark — the sign-in name and role, member since, last
+line (`IdentityHeader` with the picture as its mark — the sign-in name and role, member since, last
 sign-in, the browser and network this session came in through drawn as themselves, for
 `system.admin` the accounts as their faces linking to Users, and the two-factor verdict beside the
 name); *Signed in as you* (`access-picture.tsx`): every session on the left as its browser or program with its system
@@ -470,7 +503,7 @@ and who set it up as a line of facts, the picker at its end), Providers (a `Choi
 with their real logos, the one in use lit), Default mode (three cards; written the moment one is
 pressed, one write at a time) and Where it works, then Ask about a deployment ([the deployment
 assistant](../../deployments/operator.md#providers)). `?about=`
-and `?title=`, from **Ask** beside Search on any page (`assistant/ask-about.tsx`, `agent/about.ts`,
+and `?title=`, from the palette's *Ask the assistant about this page* on any page (`agent/about.ts`,
 unit-tested), begin a new chat told which page it came from, with a chip back to it;
 `tests/browser/assistant.spec.ts`, `tests/browser/assistant-settings.spec.ts` and
 `tests/browser/database-assistant.spec.ts`.
@@ -482,10 +515,61 @@ The host's files as a workbench: a sidebar of places and starred folders (`files
 name and content search (`quick-open.tsx`, `search.ts`) and a preview and details panel
 (`preview-panel.tsx`). Below `lg` it is one pane at a time (Places, Folder, Details) with a bar at the
 foot (`phone-panes.tsx`) under a one-row strip: back, the path, find, New, and the rest as words in
-`more-menu.tsx`
+`more-menu.tsx`. The folder follows the disk over a socket (`live-folder.ts`, `live-patches.ts`), with
+the rows that changed laid over the listing so selection, scroll and dialogs stay put. The uploads panel
+(`uploads.tsx`) holds uploads (in pieces over 32 MiB, with pause, resume and cancel, carrying on after a
+dropped connection) and links being fetched by the server (New → *From a link*), each one line with
+how far it is in words (`transfer-words.ts`). A worker stops for good once its upload is paused, and
+Resume pressed while that worker still waits on a request leaves the upload queued until it has
+exited, so one upload never has two workers sending its pieces
 
-**Implementation:** files page and `components/files/`; checked by `tests/browser/files-ui.spec.ts`;
+Each row says the most telling thing the server knows about the entry after its name, with its logo
+("Postgres volume of shop-db", "Served at example.com by nginx"); a tile carries the logo in its
+corner; the details pane's *On this server* says everything known as linked sentences, including
+what the entry is inside and "Not backed up" for a folder that matters (`server-context.tsx`,
+`server-context-words.ts`, `GET /files/context`, checked by `tests/browser/files-context.spec.ts`).
+
+A text file reads as what it is in the details pane and the viewer: Markdown rendered with a press
+back to the source, a CSV or TSV as a table, one-line JSON indented (`rendered-text.tsx`). Pictures
+list as the server's small copies (`/files/thumbnail`); the viewer walks a folder as a gallery with
+a strip, swipe and a slideshow; audio plays as a queue whose player is one line in the listing's
+foot and keeps playing across folders (`audio-queue.tsx`); a video the browser cannot play says so
+and offers Download (`playable-video.tsx`). Checked by `tests/browser/files-viewing.spec.ts`
+
+**Implementation:** files page and `components/files/`, the page's keys decided in the unit-tested
+`keymap.ts`; checked by `tests/browser/files-ui.spec.ts` and `tests/browser/files-transfer.spec.ts`;
 backend contract in [`../backend/docker-files-logs.md`](../../backend/docker-files-logs.md#files)
+
+A delete moves to the Trash (`delete-flow.tsx`): before the confirmation opens it asks
+`GET /files/trash/check` for each entry, so the sentence says where things go ("It goes to the Trash,
+kept 30 days") or, for what the Trash cannot take, why it is deleted permanently instead. Shift+Delete
+and "Delete permanently" in the menu skip the Trash. Every delete, move, rename, copy and duplicate is
+recorded as data (`undo.ts`: the steps that undo it, in order) on this visit's stack
+(`use-file-undo.ts`); its notice carries Undo, and Ctrl/Cmd+Z undoes the newest, then the one before,
+while text fields, dialogs and menus keep their own. Undos run one after another in the order asked
+for: a press while the last one is still with the server waits its turn rather than being dropped,
+and an operation asked for twice runs once. A move or copy answers the identity of what it left
+(`identity`), and its undo sends it back as `expect`: an entry that took the name while the undo waited
+is refused (`409 entry_changed`, "Something else has taken its name since, and was left alone") rather
+than moved or put in the Trash. A save in the editor sheet writes a new file over the name, so the
+write answers the identity it replaced and the one it left, and an undo still to run that names the
+saved file follows it (`carryIdentity`); a rename, then a save, then Ctrl+Z still undoes the rename,
+while a step expecting something else at that name is left as it was. An operation that cannot be
+undone (a permanent
+delete, a copy by an account that may not delete) says so on its notice instead. Name search passes
+the folder on screen as `here` and says the index's age beside the count when the index answered.
+
+## `/files/trash`
+
+The Trash (`trash-view.tsx`) in the Files workbench's frame: the places sidebar with Trash as its last
+row (`trash-place.tsx`, also the places menu's last item), a table of what was deleted (name, the
+folder it came from, how long ago and by whom, how long it is still kept, its size; one 44px line
+each) and the chosen item's details (`?item=` in the address). Restore asks through the conflict
+dialog when the place is taken; Delete permanently and Empty Trash confirm and need the destructive
+capability. Below `lg` it is one pane at a time (Places, Trash, Details) with the bar at the foot
+
+**Implementation:** `app/(dashboard)/files/trash/page.tsx` and `components/files/trash*.ts*`; checked
+by `tests/browser/files-trash.spec.ts` and `trash.test.js`
 
 ## `/files/editor`
 
@@ -495,12 +579,25 @@ grouped (`editor-toolbar.tsx`), with text size, indentation and the command pale
 `lg` the tree and the editor are one pane at a time with a bar at the foot, both kept mounted so an
 unsaved draft outlives a look at the tree
 
+**History** in the strip opens the file's versions as a view of the same page
+(`?view=history&version=e12&against=previous`, `version-history.tsx`): the earlier contents as 48px
+rail rows (`RailRow`) beside Monaco's diff editor (`version-diff.tsx`), against the file as it is now
+or the version before it, with Restore and download on the version. A picture's versions are the two
+pictures side by side; any other binary is download and restore only. A backup's copy on another
+machine is read only after a press that says it is fetching. The editor stays mounted, hidden, and is
+keyed without the history's keys (`editorKey` in `versions.ts`), so a draft outlives the history; the
+page's leave guards let the same file's history addresses by (`sameEditorFile`). Below `lg` the bar's
+stops become Files, Versions and Compare. The details pane's **Versions** line (`versions-detail.tsx`)
+says how many there are and when the file last changed, or why none are kept, and links here
+
 **Implementation:** files/editor page and shared `components/files/` editors; checked by
-`tests/browser/files-ui.spec.ts`
+`tests/browser/files-ui.spec.ts` and `tests/browser/files-versions.spec.ts`; the words and addresses by
+`components/files/versions.test.js`
 
 ## `/git`
 
-The checkouts under the git roots (`JD_GIT_ROOTS`) shelved by the account their remote belongs to
+**Local Git** in the rail and the tab (it was "Git" until 0.9.1, when GitHub became a page of its
+own: [`github.md`](github.md)). The checkouts under the git roots (`JD_GIT_ROOTS`) shelved by the account their remote belongs to
 (`lib/git-repos.ts`), as repository cards under the chips All, Uncommitted, Behind, Unpushed,
 Detached, Pull requests and Worktrees, with worktrees in a section of their own; Clone for
 `service.control` and the GitHub account beside them. A selected checkout takes the whole page as
@@ -564,8 +661,10 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   and a button that is the stop before each terminal, drawn only under the keyboard. It is off by
   default because the mirror costs a busy terminal time, and a browser cannot tell that a screen
   reader is running. Bright black is `--faint` and `minimumContrastRatio` is 4.5.
-- The page is **one framed workbench**. The rail, the emulator and the Files/Git column are `Pane flush`
-  inside a single `rounded-xl border` wrapper, separated by a hairline each (drawn on the rail's right
+- The page is **one workbench surface**, run to the sheet's edges with no border of its own (the
+  sheet is its frame; 12px inside it, the `rounded-xl border` it had until 0.9.1 was a frame in a
+  frame). The rail, the emulator and the Files/Git column are `Pane flush`
+  inside it, separated by a hairline each (drawn on the rail's right
   edge and the tools column's left edge). Three framed panes with a gutter between them read as three
   boxes floating on the page; the screen is one working surface. The three columns' top strips are all
   40px (the rail's and the tools column's `PaneHeader` are pinned to `h-10`, the emulator's strip is

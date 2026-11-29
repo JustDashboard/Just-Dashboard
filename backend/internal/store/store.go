@@ -63,7 +63,7 @@ func (s *Store) Bulk() *sql.DB {
 // whether a pre-rename data directory should be adopted.
 const DatabaseFile = "vpsd.db"
 
-const schema = dnsRecordSchema + assistantChatSchema + deployTemplateSchema + cloudflareTunnelSchema + sleepSchema + runDiagnosisSchema + rehearsalSchema + dataRollbackSchema + previewBranchSchema + imageScanSchema + rollbackWatchSchema + canarySchema + deployEventSchema + serverMapSchema + sharedVariableSchema + secretStoreSchema + passkeySchema + accountLinkSchema + hubLinkSchema + hubSignInSchema + networkProbeSchema + remoteDesktopSchema + hostAlertSchema + networkIPAMSchema + networkWireGuardSchema + networkIncidentSchema + networkGatewaySchema + networkRouteHistorySchema + firewallHistorySchema + networkEgressSchema + networkTrafficSchema + `
+const schema = dnsRecordSchema + deployStackSchema + assistantChatSchema + deployTemplateSchema + cloudflareTunnelSchema + sleepSchema + runDiagnosisSchema + rehearsalSchema + dataRollbackSchema + previewBranchSchema + imageScanSchema + rollbackWatchSchema + canarySchema + deployEventSchema + serverMapSchema + sharedVariableSchema + secretStoreSchema + passkeySchema + accountLinkSchema + hubLinkSchema + hubSignInSchema + networkProbeSchema + remoteDesktopSchema + hostAlertSchema + networkIPAMSchema + networkWireGuardSchema + networkIncidentSchema + networkGatewaySchema + networkRouteHistorySchema + firewallHistorySchema + networkEgressSchema + networkTrafficSchema + fileVersionSchema + githubPageSchema + `
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
 
@@ -1752,7 +1752,9 @@ END;
 //
 // Never remove an entry. It is not a list of the current schema, it is the
 // list of steps between every shipped schema and the current one, and dropping
-// one strands whichever installs stopped at that version.
+// one strands whichever installs stopped at that version. Every pair is also a
+// line of testdata/added_columns.txt, and TestNoShippedAddedColumnIsRemoved
+// fails when an entry is gone from here or a new one has no line there yet.
 var addedColumns = []struct{ table, column, spec string }{
 	// Access completion predates factor provenance; old sessions cannot prove a method.
 	{"sessions", "auth_method", "TEXT NOT NULL DEFAULT 'unknown'"},
@@ -2021,6 +2023,9 @@ var addedColumns = []struct{ table, column, spec string }{
 	// window opened before either is a paused one that served nobody.
 	{"deploy_rollback_watches", "warm_running", "INTEGER NOT NULL DEFAULT 0"},
 	{"deploy_rollback_watches", "warm_served_json", "TEXT NOT NULL DEFAULT 'null'"},
+	// When release retention removed an artifact from the server, which the
+	// release's artifact readout says. Artifacts pruned before have none.
+	{"deploy_release_artifacts", "pruned_at", "INTEGER NOT NULL DEFAULT 0"},
 	// A drain that exports traces may name where its service shows one, a
 	// link the request console draws beside a request's trace id. Drains
 	// made before had no traces to link to.
@@ -2030,6 +2035,14 @@ var addedColumns = []struct{ table, column, spec string }{
 	// saved before were neither.
 	{"assistant_chats", "database_id", "INTEGER NOT NULL DEFAULT 0"},
 	{"assistant_chats", "about_enc", "TEXT NOT NULL DEFAULT ''"},
+	// How an image scan's findings were read (deploy.imageScanReading): 1
+	// keeps each package's path and whether the application runs it. A scan
+	// read before is 0, and its live release is due again.
+	{"deploy_image_scans", "reading", "INTEGER NOT NULL DEFAULT 0"},
+	// The lines a smart stack's step logged in its last pass. A table that a
+	// build of the stacks made before the column existed gains it, rather
+	// than failing every read of the stack's steps.
+	{"deploy_stack_steps", "log_json", "TEXT NOT NULL DEFAULT '[]'"},
 }
 
 // applyAddedColumns adds any column the running binary expects and the file on
@@ -2196,7 +2209,35 @@ func Open(dataDir string) (*Store, error) {
 		return nil, fmt.Errorf("open the read pool: %w", err)
 	}
 	st.read.Store(read)
+	// Statistics for the planner from the start: without sqlite_stat1 it
+	// guesses between the indexes a table carries (deploy_runs has six), and
+	// nothing else ever writes them. A failure costs only the guesses.
+	_ = st.Optimize(context.Background(), true)
 	return st, nil
+}
+
+// Optimize brings the planner's statistics up to date with PRAGMA optimize,
+// which analyses only the tables whose contents have moved enough to need it,
+// and reads at most a few hundred rows of each index while it does. SQLite
+// asks this of a long-lived connection when it opens and every few hours; the
+// metrics recorder calls it after its hourly prune, the one write that moves a
+// table's size a great deal. opening says it is the first run on this store,
+// which also looks at tables nothing on this connection has queried yet.
+func (s *Store) Optimize(ctx context.Context, opening bool) error {
+	conn, err := s.DB.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, `PRAGMA analysis_limit = 400`); err != nil {
+		return err
+	}
+	pragma := `PRAGMA optimize`
+	if opening {
+		pragma = `PRAGMA optimize = 0x10002`
+	}
+	_, err = conn.ExecContext(ctx, pragma)
+	return err
 }
 
 // writerPragmas are what every connection that writes is opened with. See

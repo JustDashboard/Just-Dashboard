@@ -53,6 +53,7 @@ var nodeConfigKinds = []struct {
 var nodeProbedPaths = []string{
 	"index.html", ".meteor/release", "database/migrations", "medusa-config.ts", "medusa-config.js",
 	"adonisrc.ts", "ace.js", "keystone.ts", "keystone.js", "redwood.toml", "remix.config.js", "api/db/migrations",
+	"tsconfig.json",
 }
 
 // nodeConventionalEntries are the files a server library's starter keeps its
@@ -87,6 +88,9 @@ type nodeRootFiles struct {
 	nextImage string
 	// nx is the Nx workspace nx.json and the project.json files describe.
 	nx *nxWorkspace
+	// member is the package's directory under the workspace root it
+	// installs from, "" for a package that installs on its own.
+	member string
 }
 
 // nodeConfigNames are the file names a configuration kind is read from.
@@ -374,6 +378,15 @@ func nextOutputMode(text string) string {
 	}
 	return ""
 }
+
+// nextCacheComponents says next.config turns on Cache Components: the
+// top-level cacheComponents of Next.js 16, or the experimental flag it grew
+// from (experimental.cacheComponents, and dynamicIO before that).
+func nextCacheComponents(text string) bool {
+	return nextCacheComponentsRE.MatchString(text)
+}
+
+var nextCacheComponentsRE = regexp.MustCompile(`(?:^|[\s{,])(?:cacheComponents|dynamicIO)\s*:\s*true\b`)
 
 // nextImagesUnoptimized says a static export can use next/image: the images
 // are served as they are, or through a loader the project supplies.

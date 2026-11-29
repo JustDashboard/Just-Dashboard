@@ -38,6 +38,22 @@ test.describe("traffic alerts", () => {
       "tabindex",
       "-1",
     )
+    // A modified arrow is the browser's: Alt+← is Back, and the grid neither
+    // takes it from the browser nor picks another kind with it.
+    await page.evaluate(() => {
+      const seen = window as unknown as { backKept?: boolean }
+      window.addEventListener("keydown", (event) => {
+        if (event.altKey && event.key === "ArrowLeft") seen.backKept = !event.defaultPrevented
+      })
+    })
+    await kinds.getByRole("radio", { name: /^Slow responses/ }).press("Alt+ArrowLeft")
+    await expect(kinds.getByRole("radio", { name: /^Slow responses/ })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    )
+    expect(await page.evaluate(() => (window as unknown as { backKept?: boolean }).backKept)).toBe(
+      true,
+    )
     await expect(page.getByRole("dialog").getByText("ms", { exact: true })).toBeVisible()
     await page.getByLabel("Alert limit").fill("800")
     await page.getByLabel("Alert window in minutes").fill("10")
@@ -52,11 +68,11 @@ test.describe("traffic alerts", () => {
   })
 
   // The Logs page is where a reader finds out that nobody would have been told,
-  // so the first rule is added there, in a sheet over the readings, with the
-  // same form Automation settings uses.
-  test("the logs page adds the first rule from a sheet over its readings", async ({ page }) => {
+  // so the first rule is added there, in a sheet over the page, with the same
+  // form Automation settings uses.
+  test("the logs page adds the first rule from a sheet over its Insights", async ({ page }) => {
     await mockProject(page)
-    await page.goto("/deploy/7/logs")
+    await page.goto("/deploy/7/logs?view=insights")
     await expect(page.getByText("1 firing")).toBeVisible()
     // Start from a deployment with no rule at all.
     await page.evaluate(() => fetch("/api/v1/deploy/7/alerts/91", { method: "DELETE" }))
@@ -74,8 +90,10 @@ test.describe("traffic alerts", () => {
 
     await expect(sheet).toHaveCount(0)
     await expect(page.getByText("All quiet", { exact: true })).toBeVisible()
+    // What the rule watches is the word's title: the line under the window
+    // has room for the state and who is told, not for the rule's sentence.
     await expect(
-      page.getByText(/1 of 1 alert watching — more than 2% of requests fail over 5 min/),
+      page.getByTitle(/1 of 1 alert watching — more than 2% of requests fail over 5 min/),
     ).toBeVisible()
   })
 })

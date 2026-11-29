@@ -21,7 +21,9 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/config"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/githubrepos"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/requesthistory"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/selfcfg"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/store"
@@ -93,6 +95,15 @@ type Server struct {
 	// The GitHub accounts' own pictures, read once an hour per account.
 	avatars    avatarCache
 	forgeMedia forgeMediaCache
+
+	// githubAccessOverride stands in for resolveGitHubRepoAccess in tests of
+	// the GitHub page's repository routes, which then need no connection,
+	// App or token: a test hands the handlers a client aimed at a fake GitHub.
+	githubAccessOverride func(r *http.Request) (*githubrepos.RepoAccess, error)
+
+	// workspaceHomeOverride is where the assistant's workspaces are kept in a
+	// test, in place of the terminal account's home.
+	workspaceHomeOverride string
 
 	// What the DNS record routes reach, which a test replaces
 	// (handlers_deploy_dns_record.go).
@@ -215,6 +226,7 @@ func (s *Server) Start(ctx context.Context) error {
 	// First, and whatever else fails below: a store that cannot be written is
 	// the reason most of the rest would fail, and the one thing to say.
 	s.keep(background, "store health", s.modules.storeHealth.Run)
+	s.keep(background, "file transfers", s.modules.fileTransfer.run)
 	// Before anything is served: with hub sign-in off, no grant and no hub
 	// session may survive this start, and if that cannot be written the
 	// dashboard does not start (hub-link-protocol.md section 9.3).
@@ -319,6 +331,12 @@ func (s *Server) Start(ctx context.Context) error {
 	// A block made from the connection table with an end is lifted when it
 	// ends, whether or not anybody has the page open.
 	s.keep(background, "connection block expiry", s.expireBlocks)
+	// What has been in the Files page's Trash longer than it is kept goes,
+	// whether or not anybody opens the Trash.
+	s.keep(background, "files trash expiry", s.expireFileTrash)
+	if s.modules.fileIndex != nil {
+		s.keep(background, "files name index", s.keepFileIndex)
+	}
 	// Country and feed blocklists go stale; each is fetched again a day after
 	// its last refresh, whether or not anybody opens the Protection page.
 	s.modules.network.StartBlocklistRefresh(ctx)
@@ -384,6 +402,13 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 	s.modules.deploySchedule.Start(ctx)
 	s.modules.trafficAlerts.Start(ctx)
+	// The request history is recorded from boot for the reason the metrics
+	// are: last Tuesday's traffic exists only if something was reading the
+	// ingress's files on Tuesday, before they rolled away.
+	if s.modules.requestHistory != nil {
+		s.keep(background, "request history", requesthistory.NewRecorder(
+			s.modules.requestHistory, s.openRequestRecord, s.modules.deployRuns.RecordedRoutes, s.Log).Run)
+	}
 	// Drains copy what deployments say while it happens, whether or not
 	// anybody has a page open.
 	s.startLogDrains(ctx)
@@ -399,6 +424,23 @@ func (s *Server) Start(ctx context.Context) error {
 	// After the engine, so a window a restart interrupted is settled by a
 	// watcher that can already ask the engine for its rollback.
 	s.modules.rollbackWatcher.Start(ctx)
+	// After the engine: a stack is configured once its release is live, and
+	// a pass a restart cut short runs again.
+	s.modules.stacks.Start(ctx)
+	// Release retention's first pass waits a minute after start-up, then
+	// runs daily and after each finished run.
+	s.modules.releaseImages.Start(ctx)
+	// Workspaces finished runs left behind (one that failed before its
+	// release task kept its checkout) go now; a run that finishes from here
+	// on has its own removed as it ends. A run still under way keeps its.
+	safego.Go(ctx, s.Log, "deployment workspace sweep", func(ctx context.Context) {
+		removed, err := s.modules.deployExecutor.SweepWorkspaces(ctx)
+		if err != nil && s.Log != nil {
+			s.Log.Warn("deployment workspaces of finished runs could not all be removed", "removed", removed, "error", err)
+		} else if removed > 0 && s.Log != nil {
+			s.Log.Info("removed the workspaces of finished deployment runs", "removed", removed)
+		}
+	})
 	// The tunnel's connector and routes follow the deployments routed
 	// through it, so after the engine too.
 	s.modules.tunnel.Start(ctx)
@@ -418,6 +460,7 @@ func (s *Server) Start(ctx context.Context) error {
 	// Last, because a link's first heartbeat reads nearly everything above. A
 	// no-op until the dashboard is linked, and always when linking is off.
 	s.modules.accountLink.Start(ctx)
+	s.modules.appDomain.Start(ctx)
 	// The hub link beside it, sharing nothing with it.
 	s.modules.hubLink.Start(ctx)
 	// Runs and sends nothing until an administrator has said yes.
@@ -476,7 +519,7 @@ func (s *Server) startDeployEngine(ctx context.Context) error {
 }
 
 // shutdownDefault is what Shutdown allows itself where nobody gave it a budget:
-// the engine's grace and the three ten-second waits after it.
+// the engine's grace and the ten-second waits after it.
 const shutdownDefault = time.Minute
 
 // Shutdown is ShutdownContext with a budget of its own.
@@ -504,6 +547,7 @@ func (s *Server) shutdown(budget context.Context) {
 	}
 	s.modules.usagePing.Stop()
 	s.modules.accountLink.Stop()
+	s.modules.appDomain.Stop()
 	s.modules.hubLink.Stop()
 	s.modules.deployPreviews.Stop()
 	s.modules.deployGit.Stop()
@@ -520,6 +564,12 @@ func (s *Server) shutdown(budget context.Context) {
 		s.Log.Warn("deployment engine did not finish before shutdown", "err", err)
 	}
 	cancel()
+	// A builder a database-reading build left waiting for its environment's
+	// next build is removed by a timer of this process's, so it goes now,
+	// its cache kept, or it would stay on the environment's networks.
+	builderCtx, builderCancel := context.WithTimeout(budget, 10*time.Second)
+	s.modules.docker.RemoveWaitingNetworkedBuilders(builderCtx)
+	builderCancel()
 	if s.ingressStop != nil {
 		s.ingressStop()
 		<-s.ingressDone
@@ -576,5 +626,9 @@ func (s *Server) shutdown(budget context.Context) {
 		if s.Log != nil {
 			s.Log.Warn("background work was still running when shutdown ended")
 		}
+	}
+	// After the recorder above has stopped, so its last commit is in.
+	if err := s.modules.requestHistory.Close(); err != nil && s.Log != nil {
+		s.Log.Warn("the request history did not close cleanly", "err", err)
 	}
 }

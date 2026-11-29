@@ -9,11 +9,13 @@ Ship from a repository, an image, a Compose file or a template, with releases yo
 ## Deploy almost anything
 
 - Deploy from a repository, an image, a Compose stack or **157 reviewed templates**, 56 of them multi-service stacks — an application with its own database, cache or worker
+- Smart stacks: a media server — Jellyfin, Seerr, Radarr, Sonarr, Prowlarr, FlareSolverr, qBittorrent, Bazarr and Recyclarr — deployed from one form and set up and connected to each other by the dashboard: every app at its own HTTPS address beside the domain, one login for all of them, and every API key generated here; it fetches only from sources you add, and says so until you have; you pick one you are allowed to use from the stack's own Sources page, where the dashboard has Prowlarr test it and share it with Radarr and Sonarr; sources behind Cloudflare are opened through FlareSolverr without anything to set; and a stack deployed before an app came with it says so on its page and adds it with one press, keeping its library, settings, domains and login
 - Templates of your own beside them: a pasted Compose file or a running deployment saved as one, validated as a built-in is, its passwords made secrets each deployment generates or is asked for, exported and imported as JSON
 - Minecraft Java and Bedrock servers with their console, players and settings file, kept on loopback until you open the port and its firewall rule
 - Detects Node, Bun, Deno, Python, PHP, Go, Rust, Java, .NET, Ruby, Elixir and more, and builds what no recipe does with Railpack, the builder Railway and Coolify use, pinned to a reviewed release
 - Push to deploy, plus pull-request previews only your tailnet can reach — Compose stacks too, every service isolated on the preview's own network and storage
 - Database branches for previews: a preview's own copy of a linked PostgreSQL, MySQL or MariaDB, restored from its newest backup with chosen columns masked, removed with the preview, never for a fork
+- Builds that read their database work as they do on Vercel: a page prerendered from a linked database reaches it on the project's own network, a table the migrations create is created before the build reads it, and a new, empty database gets the project's seed when the build needs its rows
 
 <table>
 <tr>
@@ -30,7 +32,7 @@ Ship from a repository, an image, a Compose file or a template, with releases yo
 
 ## Releases you can trust
 
-- Immutable releases, one-click rollback and health-gated cutover
+- Immutable releases, one-click rollback and health-gated cutover; each environment keeps the images of its live release and the five before it, and older ones are removed for you, never one a container still uses
 - Up to eight replicas of a stateless release behind one route, cut over and rolled back together
 - Canary releases: a new release takes a share of the requests beside the live one, read side by side, and is removed if it does worse or promoted when it does not
 - Skew protection: a visitor stays on the release that first answered them for the warm window after a cutover, so a page loaded before it never asks the new release for scripts it does not have
@@ -62,8 +64,10 @@ Ship from a repository, an image, a Compose file or a template, with releases yo
 ## Domains and the edge
 
 - HTTPS issued during the deploy, wildcard domains too, through the DNS credentials under Certificates
+- An address for every app under just-dashboard.com, `shop.acme.just-dashboard.com`, from a handle the linked server holds: one wildcard record and one wildcard certificate, nothing to create per app ([app domains](../guides/linking-and-usage.md#app-domains))
 - A domain's DNS record created from its settings with those same credentials: the A and AAAA to this server, or a tunnel's CNAME, written into its zone at Cloudflare, Route 53, DigitalOcean, Google Cloud DNS, Linode, OVH, Gandi or your own RFC 2136 server, shown as a dry run first and never deleting a record
 - Domains served through Cloudflare Tunnel from a server with no public address or open port: the connector runs as a container, and its routes and DNS records are set as each release goes live
+- A Compose stack's other services at addresses of their own: a domain that names a service is sent to it, with the certificate, the password and every other rule of the deployment's domains
 - Edge rules per deployment: block, answer or redirect by path, method, user agent or address, a rate limit per visitor, and CrowdSec's bans refused at the route
 - Sign-in in front of an app or only its previews through Authelia, Authentik or oauth2-proxy
 - Apps that exist only on your tailnet, opened only by the Tailscale logins and tags you list, with no public domain, no sign-in server and no certificate to order
@@ -88,13 +92,16 @@ Ship from a repository, an image, a Compose file or a template, with releases yo
 
 ## Knowing what happened
 
-- Build logs, runtime, console, request logs and traffic alerts per project
+- Build logs, runtime, console, request logs and traffic alerts per project, with every request kept for 30 days, recorded whether or not anybody has the page open and through restarts
+- A build says where its time went (install, compile, image export and how many steps were cached), and a run in flight how long runs like it usually take
 - A failed run named from its own output, and on request explained by your own model, secrets masked
-- An assistant on your own model, with a page of its own for each project and a chat for the whole server: ask it anything, as you would any assistant, with a screenshot pasted in if that says it better, and it reads your project's code, logs, requests, metrics and your databases, changes settings, domains and variables, runs backups and deploys, and reaches the rest of the dashboard, as you and with your whole role. It asks before changes unless you give it full access, every change is audited as the assistant's, secret values are masked before your model sees them, and each change comes with a shortcut to where it shows
+- An assistant on your own model, with a page of its own for each project and a chat for the whole server: ask it anything, as you would any assistant, with a screenshot pasted in if that says it better, and it reads your project's code, logs, requests, metrics and your databases, changes settings, domains and variables, runs backups and deploys, fixes the code itself when a deploy fails (a checkout of its own on the server, the change, a build, a push and the run it starts, followed to the end), and reaches the rest of the dashboard, as you and with your whole role. It asks before changes unless you give it full access, every change is audited as the assistant's, secret values are masked before your model sees them, and each change comes with a shortcut to where it shows
 - Chats are saved: open one again later, from another browser or after a restart, and take over one still running in another tab
 - Hand a new deployment's settings to it: pick a repository, and it configures the rest while you press Deploy
-- Each release's image and the base images it was built on scanned for known vulnerabilities after the build and daily, offline; told when a fixable one meets a newer base, rebuilt in one click
-- Request insights that count real visitors apart from bots, with their devices and pages
+- Each release's image and the base images it was built on scanned for known vulnerabilities after the build and daily, offline; the overview says only what you can fix (an upgrade, or a rebuild on a newer base, in one click), and the report sorts the rest into your app's packages, development tools shipped with it and the base image
+- Request insights that count real visitors apart from bots, with their devices and pages, and every request read as people or bots in one press
+- Request history kept for 30 days whether or not anybody has the page open, so "last 7 days" is seven days; the list scrolls back through all of it and says where the record starts
+- A request opened whole: who sent it, its address and query, the connection's TLS, every header the proxy logged with credentials withheld, and the log entry itself
 - Notifications to Discord, Slack, Microsoft Teams, Mattermost, Telegram, ntfy, Gotify, Pushover, e-mail and webhooks
 - Commit statuses and preview comments on GitHub, GitLab, Gitea and Forgejo
 - Log drains: container output and requests to OpenTelemetry, Grafana Loki or any JSON-lines endpoint, and every request as an OpenTelemetry span under the `traceparent` the ingress sends your app

@@ -123,6 +123,9 @@ import type {
   MaintenanceSwitchRequest,
   ManifestRequest,
   ManifestStart,
+  MediaSourceCatalogue,
+  MediaSourceDetail,
+  Names,
   NotificationChannel,
   NotificationDelivery,
   NotificationWrite,
@@ -152,6 +155,8 @@ import type {
   RemovalPlan,
   RemoveManagedRequest,
   Repository,
+  RequestRecordReading,
+  RequestRows,
   RequestWindow,
   RollbackPolicy,
   RollbackRequest,
@@ -172,6 +177,17 @@ import type {
   SitePage,
   SitePageWrite,
   SleepStatus,
+  StackAddressesAnswer,
+  StackAddressesRequest,
+  StackCatalogueEntry,
+  StackConfigureAnswer,
+  StackCredentialReveal,
+  StackLoginRequest,
+  StackSourceAddAnswer,
+  StackSourceAddRequest,
+  StackSourcesAnswer,
+  StackState,
+  StackUpgradeAnswer,
   StagingCopy,
   StagingCreateRequest,
   StagingRemoveRequest,
@@ -407,6 +423,24 @@ export class Client {
     const text = await response.text()
     return (text === "" ? undefined : JSON.parse(text)) as T
   }
+}
+
+/**
+ * appDomainNames is GET /deploy/app-domain: say whether this server holds a just-dashboard.com
+ * address, the zone it is under, and the base every app name under it ends in, so a deployment's
+ * names can be placed.
+ *
+ * A deploy key: allowed.
+ */
+export function appDomainNames(client: Client, options?: RequestOptions): Promise<Names> {
+  return client.request<Names>(
+    {
+      method: "GET",
+      path: `/deploy/app-domain`,
+      accept: "json",
+    },
+    options,
+  )
 }
 
 /**
@@ -778,7 +812,9 @@ export function deployOpenAPIYAML(client: Client, options?: RequestOptions): Pro
  * with the typed confirmation of its name.
  *
  * Destructive. The deployment's name is typed as its confirmation, sent in the X-Confirm header as
- * the dashboard sends it.
+ * the dashboard sends it. With ?routes=remove the proxy routes its environments wrote are removed
+ * too, after the records, and the answer is 200 with routesRemoved and routeErrors (each route
+ * that was not removed, with the reason).
  *
  * A deploy key: refused (session_required): this removal takes its typed confirmation in the
  * dashboard. Destructive: it needs a role that may take destructive actions, and spends their
@@ -1867,9 +1903,15 @@ export interface DeploymentHostnameQuery {
   hostname?: string
   /**
    * 1 to ask about the hostname as one served through Cloudflare Tunnel: no public-IP DNS check
-   * and no certificate here.
+   * and no certificate here, and never a just-dashboard.com address.
    */
   tunnel?: string
+  /**
+   * app-domain to ask for the just-dashboard.com address of the deployment name even when it is
+   * not the default; standard for the suggestion without it (the operator's own wildcard, else
+   * sslip.io).
+   */
+  method?: string
 }
 
 /**
@@ -3127,6 +3169,11 @@ export interface DeploymentRequestExportQuery {
   referer?: string
   /** 1 to keep page requests only, 0 to leave them out. */
   pages?: string
+  /**
+   * people for the requests a person's browser made, bots for everything else; any other value is
+   * refused.
+   */
+  who?: string
   /** Only requests that took at least this many milliseconds. */
   minMs?: number
   /** Only requests that took at most this many milliseconds. */
@@ -3152,6 +3199,111 @@ export function deploymentRequestExport(
       query,
       accept: "text",
       contentType: "text/csv",
+    },
+    options,
+  )
+}
+
+/** The query parameters of deploymentRequestRecord. One left out is not sent. */
+export interface DeploymentRequestRecordQuery {
+  /** The request's instant, as its row gives it. */
+  at?: string
+  /** Its method. */
+  method?: string
+  /** Its path. */
+  path?: string
+  /** Its query. */
+  query?: string
+  /** Its client address. */
+  client?: string
+  /** Its status. */
+  status?: number
+  /** Its trace id, where it has one. */
+  trace?: string
+}
+
+/**
+ * deploymentRequestRecord is GET /deploy/{id}/requests/record: read everything the proxy recorded
+ * about one request, from its log files, while they still hold it.
+ *
+ * Credential headers are withheld.
+ *
+ * A deploy key: refused (key_scope): no line in deployKeyRoutes admits it.
+ */
+export function deploymentRequestRecord(
+  client: Client,
+  id: number,
+  query?: DeploymentRequestRecordQuery,
+  options?: RequestOptions,
+): Promise<RequestRecordReading> {
+  return client.request<RequestRecordReading>(
+    {
+      method: "GET",
+      path: `/deploy/${pathParam(id)}/requests/record`,
+      query,
+      accept: "json",
+    },
+    options,
+  )
+}
+
+/** The query parameters of deploymentRequestRows. One left out is not sent. */
+export interface DeploymentRequestRowsQuery {
+  /** The window's start, RFC 3339. */
+  since?: string
+  /** The instant of the oldest request already held, RFC 3339; required. */
+  before?: string
+  /** How many of the requests at exactly that instant are already held. */
+  skip?: number
+  /** How many requests to return at most. */
+  limit?: number
+  /** Only requests whose path contains this. */
+  path?: string
+  /** Only requests to this host. */
+  host?: string
+  /** Only these statuses, comma-separated. */
+  status?: string
+  /** Only these status classes (2xx, 3xx, 4xx, 5xx), comma-separated. */
+  classes?: string
+  /** Only these methods, comma-separated. */
+  methods?: string
+  /** Only requests from this client address. */
+  client?: string
+  /** Only requests whose user agent contains this. */
+  agent?: string
+  /** Only requests whose referer contains this. */
+  referer?: string
+  /** 1 to keep page requests only, 0 to leave them out. */
+  pages?: string
+  /**
+   * people for the requests a person's browser made, bots for everything else; any other value is
+   * refused.
+   */
+  who?: string
+  /** Only requests that took at least this many milliseconds. */
+  minMs?: number
+  /** Only requests that took at most this many milliseconds. */
+  maxMs?: number
+}
+
+/**
+ * deploymentRequestRows is GET /deploy/{id}/requests/rows: read on past a window's newest
+ * requests: the matching requests at or before an instant, newest first.
+ *
+ * A deploy key: refused (key_scope): no line in deployKeyRoutes admits it.
+ */
+export function deploymentRequestRows(
+  client: Client,
+  id: number,
+  query?: DeploymentRequestRowsQuery,
+  options?: RequestOptions,
+): Promise<RequestRows> {
+  return client.request<RequestRows>(
+    {
+      method: "GET",
+      path: `/deploy/${pathParam(id)}/requests/rows`,
+      query,
+      accept: "json",
     },
     options,
   )
@@ -3192,6 +3344,11 @@ export interface DeploymentRequestsQuery {
   referer?: string
   /** 1 to keep page requests only, 0 to leave them out. */
   pages?: string
+  /**
+   * people for the requests a person's browser made, bots for everything else; any other value is
+   * refused.
+   */
+  who?: string
   /** Only requests that took at least this many milliseconds. */
   minMs?: number
   /** Only requests that took at most this many milliseconds. */
@@ -4879,6 +5036,313 @@ export function sharedVariables(
     {
       method: "GET",
       path: `/deploy/shared-variables`,
+      accept: "json",
+    },
+    options,
+  )
+}
+
+/**
+ * stackAddresses is POST /deploy/{id}/stack/addresses: give every app of the stack its own address
+ * beside the primary domain: the missing domains are saved as the Domains settings save them and a
+ * release is started; the body's domain is used, as the primary, only when the deployment has
+ * none.
+ *
+ * With nothing missing but an address saved that the live release does not serve, it starts the
+ * release again without adding a domain. 409 stack_addresses_present when every app has its
+ * address and the live release serves each, 422 stack_no_domain when there is no primary domain
+ * and none was given.
+ *
+ * A deploy key: allowed.
+ */
+export function stackAddresses(
+  client: Client,
+  id: number,
+  body: StackAddressesRequest,
+  options?: RequestOptions,
+): Promise<StackAddressesAnswer> {
+  return client.request<StackAddressesAnswer>(
+    {
+      method: "POST",
+      path: `/deploy/${pathParam(id)}/stack/addresses`,
+      body,
+      accept: "json",
+    },
+    options,
+  )
+}
+
+/**
+ * stackCatalogue is GET /deploy/stacks: list the smart stacks: each preset with the template it
+ * deploys, its memory and disk estimate and what it cannot do, and the services.
+ *
+ * A deploy key: allowed.
+ */
+export function stackCatalogue(
+  client: Client,
+  options?: RequestOptions,
+): Promise<StackCatalogueEntry[] | null> {
+  return client.request<StackCatalogueEntry[] | null>(
+    {
+      method: "GET",
+      path: `/deploy/stacks`,
+      accept: "json",
+    },
+    options,
+  )
+}
+
+/**
+ * stackConfigure is POST /deploy/{id}/stack/configure: run the stack's configuration again now;
+ * every step converges, so nothing already set up is done twice; audited.
+ *
+ * 409 stack_waiting before the deployment has a live release, 409 stack_busy while a pass runs,
+ * 409 stack_not_preset when the live release is not one of the stack's presets.
+ *
+ * A deploy key: allowed.
+ */
+export function stackConfigure(
+  client: Client,
+  id: number,
+  options?: RequestOptions,
+): Promise<StackConfigureAnswer> {
+  return client.request<StackConfigureAnswer>(
+    {
+      method: "POST",
+      path: `/deploy/${pathParam(id)}/stack/configure`,
+      accept: "json",
+    },
+    options,
+  )
+}
+
+/**
+ * stackCredentialReveal is GET /deploy/{id}/stack/credentials/{name}/reveal: reveal the stack's
+ * one login (name login), which every application signs in with as admin; audited without its
+ * value.
+ *
+ * Only an interactive session may call it; no key reaches it.
+ */
+export function stackCredentialReveal(
+  client: Client,
+  id: number,
+  name: string,
+  options?: RequestOptions,
+): Promise<StackCredentialReveal> {
+  return client.request<StackCredentialReveal>(
+    {
+      method: "GET",
+      path: `/deploy/${pathParam(id)}/stack/credentials/${pathParam(name)}/reveal`,
+      accept: "json",
+    },
+    options,
+  )
+}
+
+/**
+ * stackLoginUpdate is PUT /deploy/{id}/stack/login: change the password every application of the
+ * stack signs in with; the previous one is kept until every application takes the new one, and a
+ * configuration pass is asked for; audited without the value.
+ *
+ * 422 password_weak when the password breaks the dashboard's password rule, 409 stack_busy while a
+ * pass runs.
+ *
+ * Only an interactive session may call it; no key reaches it.
+ */
+export function stackLoginUpdate(
+  client: Client,
+  id: number,
+  body: StackLoginRequest,
+  options?: RequestOptions,
+): Promise<StackConfigureAnswer> {
+  return client.request<StackConfigureAnswer>(
+    {
+      method: "PUT",
+      path: `/deploy/${pathParam(id)}/stack/login`,
+      body,
+      accept: "json",
+    },
+    options,
+  )
+}
+
+/**
+ * stackSourceAdd is POST /deploy/{id}/stack/sources: add a media source: Prowlarr tests it with
+ * the values given, saves it in its first app profile and shares it with Radarr and Sonarr, then
+ * the stack checks its sources again; audited with the definition's name only.
+ *
+ * 422 source_test_failed with Prowlarr's reason, every text typed masked out of it; 422
+ * source_invalid for a definition or a value the form does not take, with field; 409 source_exists
+ * for a name Prowlarr has; 403 source_needs_person when the dashboard's assistant sends a
+ * password, key or cookie; the same refusals as the sources list.
+ *
+ * A deploy key: allowed.
+ */
+export function stackSourceAdd(
+  client: Client,
+  id: number,
+  body: StackSourceAddRequest,
+  options?: RequestOptions,
+): Promise<StackSourceAddAnswer> {
+  return client.request<StackSourceAddAnswer>(
+    {
+      method: "POST",
+      path: `/deploy/${pathParam(id)}/stack/sources`,
+      body,
+      accept: "json",
+    },
+    options,
+  )
+}
+
+/**
+ * stackSourceCatalogue is GET /deploy/{id}/stack/sources/catalogue: list the torrent sources the
+ * stack's Prowlarr can add, by name, each saying whether its form asks for something it cannot do
+ * without.
+ *
+ * Read from Prowlarr's schema, bounded, and kept for 10 minutes per project; fetchedAt says when.
+ * The same refusals as the sources list.
+ *
+ * A deploy key: allowed.
+ */
+export function stackSourceCatalogue(
+  client: Client,
+  id: number,
+  options?: RequestOptions,
+): Promise<MediaSourceCatalogue> {
+  return client.request<MediaSourceCatalogue>(
+    {
+      method: "GET",
+      path: `/deploy/${pathParam(id)}/stack/sources/catalogue`,
+      accept: "json",
+    },
+    options,
+  )
+}
+
+/**
+ * stackSourceDefinition is GET /deploy/{id}/stack/sources/catalogue/{definition}: read one source
+ * Prowlarr can add, with the settings its form asks for and their defaults.
+ *
+ * 404 source_definition_not_found for a definition the catalogue does not list; the same refusals
+ * as the sources list.
+ *
+ * A deploy key: allowed.
+ */
+export function stackSourceDefinition(
+  client: Client,
+  id: number,
+  definition: string,
+  options?: RequestOptions,
+): Promise<MediaSourceDetail> {
+  return client.request<MediaSourceDetail>(
+    {
+      method: "GET",
+      path: `/deploy/${pathParam(id)}/stack/sources/catalogue/${pathParam(definition)}`,
+      accept: "json",
+    },
+    options,
+  )
+}
+
+/**
+ * stackSourceRemove is DELETE /deploy/{id}/stack/sources/{sourceId}: remove one of Prowlarr's
+ * media sources by its id; Prowlarr removes it from Radarr and Sonarr, and the stack checks its
+ * sources again; audited.
+ *
+ * Destructive, with an ordinary confirmation: the source is added again in a minute. 404
+ * source_not_found; the same refusals as the sources list.
+ *
+ * A deploy key: allowed. Destructive: it needs a role that may take destructive actions, and
+ * spends their budget.
+ */
+export function stackSourceRemove(
+  client: Client,
+  id: number,
+  sourceId: string,
+  options?: RequestOptions,
+): Promise<void> {
+  return client.request<void>(
+    {
+      method: "DELETE",
+      path: `/deploy/${pathParam(id)}/stack/sources/${pathParam(sourceId)}`,
+      accept: "none",
+    },
+    options,
+  )
+}
+
+/**
+ * stackSources is GET /deploy/{id}/stack/sources: list the media sources the stack's Prowlarr has,
+ * whoever added them.
+ *
+ * 404 stack_not_found, 409 stack_waiting before a live release, 409 stack_not_preset, 409
+ * stack_no_sources for a preset without Prowlarr, 502 stack_app_unreachable when Prowlarr did not
+ * answer.
+ *
+ * A deploy key: allowed.
+ */
+export function stackSources(
+  client: Client,
+  id: number,
+  options?: RequestOptions,
+): Promise<StackSourcesAnswer> {
+  return client.request<StackSourcesAnswer>(
+    {
+      method: "GET",
+      path: `/deploy/${pathParam(id)}/stack/sources`,
+      accept: "json",
+    },
+    options,
+  )
+}
+
+/**
+ * stackState is GET /deploy/{id}/stack: read a stack deployment's state: whether it is installed,
+ * healthy, connected and able to play and to acquire, each service's container, public address and
+ * loopback address, each configuration step, the actions only a person can take, the one login,
+ * and the apps' addresses the configuration does not have yet.
+ *
+ * 404 stack_not_found when the deployment is not a stack.
+ *
+ * A deploy key: allowed.
+ */
+export function stackState(
+  client: Client,
+  id: number,
+  options?: RequestOptions,
+): Promise<StackState> {
+  return client.request<StackState>(
+    {
+      method: "GET",
+      path: `/deploy/${pathParam(id)}/stack`,
+      accept: "json",
+    },
+    options,
+  )
+}
+
+/**
+ * stackUpgrade is POST /deploy/{id}/stack/upgrade: add the apps the stack's template gained since
+ * the deployment was made: the source is saved at the template version this dashboard ships, as
+ * the Source settings save it, and a release is started; inputs, variables, domains and volumes
+ * stay.
+ *
+ * With the source already at that version but the live release older, it starts the release again.
+ * 409 stack_upgrade_none when the deployment runs every app of the stack, 409 stack_not_preset
+ * when its source is no longer the stack's template.
+ *
+ * A deploy key: allowed.
+ */
+export function stackUpgrade(
+  client: Client,
+  id: number,
+  options?: RequestOptions,
+): Promise<StackUpgradeAnswer> {
+  return client.request<StackUpgradeAnswer>(
+    {
+      method: "POST",
+      path: `/deploy/${pathParam(id)}/stack/upgrade`,
       accept: "json",
     },
     options,

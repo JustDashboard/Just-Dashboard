@@ -12,11 +12,14 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"filippo.io/age"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/files"
 )
 
 // Runner executes backup jobs. Only one run per job may be in flight: a slow
@@ -34,9 +37,14 @@ type Runner struct {
 	restoreMu      sync.Mutex
 	recovery       RecoveryChecker
 	sqliteSnapshot SQLiteSnapshotter
-	databases      DatabaseDumper
-	pauser         ContainerPauser
-	volumes        VolumeProvisioner
+	// liveSQLite names the SQLite files this process writes all the time,
+	// snapshotted whenever a job archives them (WithLiveSQLite).
+	liveSQLite func() []string
+	// disposable are folders no archive needs (WithDisposable).
+	disposable []string
+	databases  DatabaseDumper
+	pauser     ContainerPauser
+	volumes    VolumeProvisioner
 	// importMu keeps two imports of one archive from both adopting it.
 	importMu sync.Mutex
 }
@@ -46,6 +54,34 @@ func NewRunner(store *Store, stageDir string, log *slog.Logger) *Runner {
 		store: store, stage: stageDir, log: log,
 		running: map[int64]bool{},
 	}
+}
+
+// WithDisposable names folders the program rebuilds or throws away by itself —
+// the dashboard's name index, its thumbnails and its unfinished uploads. A job
+// whose sources contain one leaves it out, and is not asked to list it: the
+// jobs people saved before these folders existed exclude nothing of the kind.
+func (r *Runner) WithDisposable(dirs ...string) *Runner {
+	for _, dir := range dirs {
+		r.disposable = append(r.disposable, filepath.Clean(dir))
+	}
+	return r
+}
+
+// leftOut says why a run passes over a folder inside one of its sources, or
+// nothing when it archives it. The Files page's Trash is passed over wherever
+// it stands, one per filesystem: what somebody deleted, a password file among
+// it, must not travel on to every destination for as long as the Trash keeps
+// it. A job naming such a folder as a source still gets it.
+func (r *Runner) leftOut(path string, info os.FileInfo) string {
+	switch {
+	case !info.IsDir():
+		return ""
+	case files.IsTrashFolderName(info.Name()):
+		return "what the Files page deleted is not backed up"
+	case slices.Contains(r.disposable, path):
+		return "the dashboard makes it again by itself"
+	}
+	return ""
 }
 
 // beginRead marks a run's artifact as in use and returns the release.
@@ -311,6 +347,12 @@ func (r *Runner) archiveWithSnapshots(ctx context.Context, job *Job, dest string
 					return filepath.SkipDir
 				}
 				return nil
+			}
+			if path != root {
+				if why := r.leftOut(path, info); why != "" {
+					fmt.Fprintf(logBuf, "left out %s: %s\n", path, why)
+					return filepath.SkipDir
+				}
 			}
 			rel, err := filepath.Rel(root, path)
 			if err != nil {

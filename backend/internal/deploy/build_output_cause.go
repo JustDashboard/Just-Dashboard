@@ -188,34 +188,63 @@ var (
 // redaction, and keeps just enough of it to name a failure: a ring per open
 // BuildKit step and one over the stream, less the steps that finished. It is
 // fed by one goroutine. seq names the line that was just logged.
+//
+// Each Compose service's build keeps a state of its own, chosen by the
+// status line that opens its output, so the service that failed is read
+// from its own lines whichever service's output the transcript holds last:
+// services build at once and the one that failed is not always the last
+// one written (compose_parallel.go).
 type buildOutputCollector struct {
-	seq      func() int64
-	service  string
+	seq func() int64
+	*collectorState
+	services map[string]*collectorState
+}
+
+// collectorState is what one buildx run printed.
+type collectorState struct {
 	vertices map[int]*lineRing
 	names    map[int]string
 	order    []int
 	stream   *lineRing
 }
 
+func newCollectorState() *collectorState {
+	return &collectorState{
+		vertices: map[int]*lineRing{}, names: map[int]string{},
+		stream: newLineRing(streamRingLines, streamRingBytes),
+	}
+}
+
 func newBuildOutputCollector(seq func() int64) *buildOutputCollector {
 	if seq == nil {
 		seq = func() int64 { return 0 }
 	}
-	return &buildOutputCollector{
-		seq: seq, vertices: map[int]*lineRing{}, names: map[int]string{},
-		stream: newLineRing(streamRingLines, streamRingBytes),
+	return &buildOutputCollector{seq: seq, collectorState: newCollectorState(), services: map[string]*collectorState{}}
+}
+
+// forService is the collector reading what one Compose service's build
+// printed, or the collector itself when that service printed nothing.
+func (c *buildOutputCollector) forService(service string) *buildOutputCollector {
+	state := c.services[service]
+	if service == "" || state == nil || state == c.collectorState {
+		return c
 	}
+	copied := *c
+	copied.collectorState = state
+	return &copied
 }
 
 func (c *buildOutputCollector) observe(line BuildLog) {
 	if line.Stream == "status" {
 		// The engine's own sentences separate one buildx run from the next.
-		c.vertices, c.names, c.order = map[int]*lineRing{}, map[int]string{}, nil
-		c.stream = newLineRing(streamRingLines, streamRingBytes)
-		c.service = ""
 		if service, ok := strings.CutPrefix(line.Text, composeServiceBuildStatus); ok {
-			c.service = service
+			if c.services[service] == nil {
+				c.services[service] = newCollectorState()
+			}
+			c.collectorState = c.services[service]
+			return
 		}
+		c.collectorState = newCollectorState()
 		return
 	}
 	text := strings.TrimRight(truncateUTF8Prefix(line.Text, collectedLineBytes), "\r")
@@ -463,12 +492,15 @@ func classifyLines(signatures []buildSignature, lines []collectedLine, exitCode 
 // built, what detection read in the exact commit, and the variables the run
 // was given (names and scopes only).
 type causeContext struct {
-	build      BuildPlanConfig
-	runtime    RuntimePlanConfig
-	prepared   PreparedBuild
-	candidate  *DetectedCandidate
-	variables  []ReleaseVariableSnapshot
-	hostMemory int64
+	// schemaApplied says the build ran again after the schema step applied
+	// the plan's migrations (build_database.go).
+	schemaApplied bool
+	build         BuildPlanConfig
+	runtime       RuntimePlanConfig
+	prepared      PreparedBuild
+	candidate     *DetectedCandidate
+	variables     []ReleaseVariableSnapshot
+	hostMemory    int64
 }
 
 // buildFailureCause names a failed build step from what it printed. err is
@@ -480,6 +512,7 @@ func buildFailureCause(err error, collector *buildOutputCollector, context cause
 	service := ""
 	if errors.As(err, &composeFailure) {
 		service = composeFailure.Service
+		collector = collector.forService(service)
 	}
 	if redact == nil {
 		redact = func(value string) string { return value }
@@ -542,9 +575,28 @@ func buildFailureCause(err error, collector *buildOutputCollector, context cause
 	if cause.Code == "build_lockfile_out_of_sync" && cause.Detail == "" {
 		cause.Detail = lockfileForCommand(cause.Command)
 	}
+	switch cause.Code {
+	case "build_database_unreachable", "build_database_schema_missing", "build_prerender_failed", "build_static_params_empty":
+		// What the remedy may suggest depends on what Next.js allows: with
+		// Cache Components a page's route segment config is refused.
+		if candidate := context.candidate; candidate != nil && candidate.NodeBuild != nil && candidate.NodeBuild.CacheComponents {
+			cause.Detail = detailNextCacheComponents
+		}
+		if context.schemaApplied && cause.Code == "build_database_schema_missing" {
+			cause.Detail = detailSchemaApplied
+		}
+	}
 	cause.Fix = buildCauseFix(cause, context)
 	return cause
 }
+
+// Details a cause takes from what the plan and detection say rather than from
+// the signature: Next.js with Cache Components on, and a build that read a
+// missing table after the schema step had already run.
+const (
+	detailNextCacheComponents = "next-cache-components"
+	detailSchemaApplied       = "schema-applied"
+)
 
 func isPullFailure(err error) bool {
 	text := err.Error()

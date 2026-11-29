@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "@playwright/test"
 import { hold } from "./database-fixture"
 import { dockerInventory, dockerlessInventory, mockFleet, refusal } from "./database-fleet-fixture"
@@ -25,53 +26,6 @@ const scroller = (page: Page) => page.locator("[data-slot=page]").first().locato
 const identity = (page: Page) => page.locator("[data-slot=host-identity]")
 /** The menu at the end of the identity line, which holds every command but the first. */
 const more = (page: Page) => page.getByRole("button", { name: "More about the databases" })
-
-/** A recorded hour of a SQL server whose open sessions move, as the history route answers it. */
-function sqlHour(base: number) {
-  const now = Date.now()
-  return {
-    samples: Array.from({ length: 12 }, (_, index) => ({
-      at: now - (12 - index) * 300_000,
-      gap: false,
-      stats: {
-        at: new Date(now - (12 - index) * 300_000).toISOString(),
-        supported: true,
-        databaseBytes: 23_400_000,
-        connections: {
-          total: base + (index % 4),
-          active: 1,
-          idle: 1,
-          idleInTransaction: 0,
-          waiting: 0,
-          max: 100,
-        },
-        counters: {},
-        gauges: {},
-      },
-    })),
-    everySeconds: 30,
-    retentionHours: 168,
-  }
-}
-
-/** The same for a key-value store, which counts clients. */
-function redisHour(base: number) {
-  const now = Date.now()
-  return {
-    samples: Array.from({ length: 12 }, (_, index) => ({
-      at: now - (12 - index) * 300_000,
-      gap: false,
-      stats: {
-        server: {
-          sampledAtMs: now - (12 - index) * 300_000,
-          counters: { connected_clients: base + (index % 3) },
-        },
-      },
-    })),
-    everySeconds: 30,
-    retentionHours: 168,
-  }
-}
 
 /** A server with many databases, long names and awkward figures among them. */
 function manyDatabases(count: number) {
@@ -151,18 +105,39 @@ test.describe("the control center", () => {
     // MariaDB behind the mysql driver is drawn and named as itself.
     await expect(card(page, "blog")).toContainText("MariaDB 11.8.9")
     await expect(card(page, "blog").locator("img").first()).toHaveAttribute("src", /mariadb/)
-    // Each reads in its engine's own words: what it holds and who is connected, as words
-    // on one line, where three figures stood under three labels.
+    // Each reads in its engine's own words: what it holds and who is connected, as figures
+    // with their nouns on one line, where three figures stood under three labels.
     await expect(card(page, "cache")).toContainText(/28,600\s*keys/)
-    await expect(card(page, "cache")).toContainText(/3\s*clients open/)
+    await expect(card(page, "cache")).toContainText(/3\s*clients/)
     await expect(card(page, "app")).toContainText(/4\s*collections/)
-    await expect(card(page, "shop")).toContainText(/4\s*sessions open/)
-    await expect(card(page, "shop")).toContainText("23.4 MB stored")
+    await expect(card(page, "shop").locator("[data-slot=fleet-holds]")).toHaveText(
+      /23\.4\s*MB\s*13\s*tables\s*4\s*sessions/,
+    )
     await expect(page.locator("[data-card=database] .eyebrow")).toHaveCount(0)
     // The dump age is said. The live clock can add seconds while the preceding readings settle.
     await expect(card(page, "shop")).toContainText(/backed up 3h(?: \d+[ms])* ago/)
     await expect(card(page, "cache")).toContainText("never backed up")
-    await expect(card(page, "shop")).toContainText("shop-db")
+    // Where it runs, where that says more than its name; a container named as the
+    // connection is not its name again.
+    await expect(card(page, "shop").locator("[data-slot=fleet-place]")).toHaveText("shop-db")
+    await expect(card(page, "cache").locator("[data-slot=fleet-place]")).toHaveCount(0)
+    await expect(card(page, "app").locator("[data-slot=fleet-place]")).toHaveText(
+      "db.example.com:27017",
+    )
+    // The expected state is its dot, named but not written on every card, and the menu
+    // is words.
+    await expect(card(page, "shop").locator("[data-slot=database-status]")).toHaveAttribute(
+      "title",
+      "connected",
+    )
+    // The word is there for a screen reader only: the state draws as its dot.
+    const status = await card(page, "shop").locator("[data-slot=database-status]").boundingBox()
+    expect(status?.width ?? 99).toBeLessThan(10)
+    await card(page, "shop").getByRole("button", { name: "Actions for shop" }).click()
+    await expect(page.getByRole("menuitem").first()).toBeVisible()
+    await expect(page.getByRole("menu").locator("svg")).toHaveCount(0)
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("menu")).toHaveCount(0)
 
     // The two work pages of each engine, under its own names.
     await expect(card(page, "shop").getByRole("link", { name: "Data of shop" })).toHaveAttribute(
@@ -177,7 +152,7 @@ test.describe("the control center", () => {
     ).toHaveAttribute("href", "/databases/5/query")
 
     // The whole card is the way in; a control on it is its own press.
-    await card(page, "shop").getByText("23.4 MB stored").click()
+    await card(page, "shop").locator("[data-slot=fleet-holds]").click()
     await expect(page).toHaveURL(/\/databases\/1$/)
   })
 
@@ -258,123 +233,34 @@ test.describe("the control center", () => {
     await page.getByRole("radio", { name: "Where it runs" }).click()
   })
 
-  test("the band reads where the bytes are, who is connected and how old each dump is, each database in its card's hue", async ({
+  test("a card draws no line of its last hour, and the identity line says the totals once", async ({
     page,
   }) => {
     const server = await mockFleet(page, {
       dumps: { 4: null, 5: 200 },
       fleet: { 2: { ok: false, state: "stopped" } },
     })
-    server.answer("GET /databases/1/stats/history", () => ({ body: sqlHour(3) }))
-    server.answer("GET /databases/4/stats/history", () => ({ body: redisHour(2) }))
     await page.goto("/databases")
-    const band = page.locator("[data-slot=fleet-band]")
-    const names = (list: string) =>
-      band
-        .getByRole("list", { name: list })
-        .getByRole("link")
-        .evaluateAll((links) => links.map((link) => link.getAttribute("aria-label")))
+    await expect(card(page, "shop")).toBeVisible()
 
-    // Largest first, the file weighed on disk among them.
-    await expect(band.getByRole("region", { name: "Storage" })).toContainText(/33\.6 MB\s*stored/)
-    expect(await names("Largest databases")).toEqual([
-      "Open shop",
-      "Open cache",
-      "Open blog",
-      "Open app",
-      "Open notes",
-    ])
+    // "Databases" on a database's glyph, not the server's name on its engines' logos; the
+    // verdict carries the count.
+    await expect(identity(page)).toContainText("Databases")
+    await expect(identity(page)).toContainText("1 of 5 stopped")
+    await expect(identity(page).locator("img")).toHaveCount(0)
+    // The band that split these across the databases is gone; the line says them once, and
+    // leaves backups to the Backups line under it.
+    await expect(page.locator("[data-slot=fleet-band]")).toHaveCount(0)
+    await expect(identity(page)).toContainText("33.6 MB stored")
+    await expect(identity(page)).toContainText(/sessions open/)
+    await expect(identity(page)).not.toContainText("backed up")
 
-    // Busiest first, in the engine's own word, and a server that did not answer is
-    // counted apart rather than drawn as an empty span.
-    const sessions = band.getByRole("region", { name: "Sessions" })
-    expect(await names("Busiest databases")).toEqual(["Open app", "Open shop", "Open cache"])
-    await sessions.getByRole("link", { name: "Open cache" }).hover()
-    await expect(sessions.locator("[data-slot=bar-reading-line]")).toContainText(/3\s*clients/)
-    await expect(sessions).toContainText("1 server not answering")
-
-    // Never dumped first, then the oldest; a standing opens the dumps of the
-    // worst database in it, which its line names.
-    const backups = band.getByRole("region", { name: "Backups" })
-    await expect(backups).toContainText(/3\s*of 5 in the last day/)
-    await expect(backups.getByRole("img", { name: /^Backups: 1 never, .*3 today$/ })).toBeVisible()
-    expect(await names("Databases by last backup")).toEqual([
-      "Backups of cache",
-      "Backups of app",
-      "Backups of blog",
-    ])
-    const never = backups.getByRole("link", { name: "Backups of cache" })
-    await expect(never).toHaveAttribute("href", "/databases/4/backups")
-    const reading = backups.locator("[data-slot=bar-reading-line]")
-    await expect(reading).toContainText("cache")
-    await expect(reading.getByText("never backed up")).toHaveClass(/text-warning/)
-    await backups.getByRole("link", { name: "Backups of blog" }).hover()
-    await expect(reading).toContainText("3 today")
-    await expect(reading).toContainText("blog")
-    // Each standing is marked with the engine of the database its line names, as the
-    // other two blocks mark theirs: a bare count stood there and read as a stray digit.
-    const marks = backups.getByRole("list", { name: "Databases by last backup" })
-    await expect(marks.locator("img")).toHaveCount(3)
-    await expect(marks.locator("img").first()).toHaveAttribute("src", /redis/)
-    expect(await marks.getByRole("link").allTextContents()).toEqual(["", "", ""])
-
-    // One database, one hue: its span in the band is the line of its last hour on
-    // its card, and the card's edge carries none. The span holds the colour since the
-    // band's marks were drawn bare, without a rule in their part's colour under each.
-    const hue = (el: Element) => getComputedStyle(el).backgroundColor
-    const edge = async (name: string) =>
-      card(page, name)
-        .locator("[data-slot=fleet-trend] path[stroke]")
-        .evaluate((line) => getComputedStyle(line).stroke)
-    await expect(
-      card(page, "shop").getByRole("img", { name: "Sessions open on shop over the last hour" }),
-    ).toBeVisible()
-    await expect(
-      card(page, "cache").getByRole("img", { name: "Clients open on cache over the last hour" }),
-    ).toBeVisible()
-    // A stopped server draws no hour, and one with none recorded keeps the line's place.
-    await expect(card(page, "blog").locator("[data-slot=fleet-trend] svg")).toHaveCount(0)
-    await expect(card(page, "app").locator("[data-slot=fleet-trend] svg")).toHaveCount(0)
+    // The sessions' last hour was a stepped line with no scale: gone, and not asked for.
+    await expect(page.locator("[data-slot=fleet-trend]")).toHaveCount(0)
+    await expect(page.locator("[data-card=database] svg[role=img]")).toHaveCount(0)
+    expect(server.asked.filter((call) => call.includes("/stats/history"))).toEqual([])
     await expect(page.locator("[data-slot=fleet-size]")).toHaveCount(0)
-    const fills = band
-      .getByRole("region", { name: "Storage" })
-      .locator("[data-slot=reading-span] > i > i")
-    const key = (name: string) =>
-      band
-        .getByRole("region", { name: "Storage" })
-        .locator(`[data-slot=reading-span][title^="${name} holds "] > i > i`)
-        .evaluate(hue)
-    expect(await key("shop")).toBe(await edge("shop"))
-    expect(await key("cache")).toBe(await edge("cache"))
     await expect(page.locator("[data-slot=fleet-hue]")).toHaveCount(0)
-    // Five databases are five hues.
-    const edges = await fills.evaluateAll((spans) =>
-      spans.map((span) => getComputedStyle(span).backgroundColor),
-    )
-    expect(edges).toHaveLength(5)
-    expect(new Set(edges).size).toBe(5)
-
-    await band.getByRole("list", { name: "Largest databases" }).getByRole("link").first().click()
-    await expect(page).toHaveURL(/\/databases\/1$/)
-  })
-
-  test("every block of the band is one height, whatever it has to say", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 })
-    // Nothing connected: Sessions says so in a line, beside two blocks with bars.
-    await mockFleet(page, {
-      fleet: Object.fromEntries([1, 2, 3, 4, 5].map((id) => [id, { sessions: 0 }])),
-    })
-    await page.goto("/databases")
-    const blocks = page.locator("[data-slot=fleet-band] [data-slot=bar-reading]")
-    await expect(blocks).toHaveCount(3)
-    await expect(page.getByRole("region", { name: "Sessions" })).toContainText(
-      "Nothing is connected to any database right now.",
-    )
-    await risen(page)
-    const heights = await blocks.evaluateAll((all) =>
-      all.map((block) => block.getBoundingClientRect().height),
-    )
-    expect(new Set(heights).size).toBe(1)
   })
 
   test("what the attention list fixed is fixed from the database's own card", async ({ page }) => {
@@ -389,7 +275,7 @@ test.describe("the control center", () => {
     await page.goto("/databases")
 
     // The server that does not answer is the verdict, and the first card on its shelf.
-    await expect(identity(page)).toContainText("1 database not answering")
+    await expect(identity(page)).toContainText("1 of 5 not answering")
     await expect(
       page.getByRole("list", { name: "Containers" }).locator("[data-card=database]").first(),
     ).toContainText("cache")
@@ -483,12 +369,10 @@ test.describe("the control center", () => {
     server.answer("GET /databases/backups/summary", () => ({ body: { connections: [] } }))
     await page.goto("/databases")
     await expect(page.locator("[data-card=database]")).toHaveCount(40)
-    // The band names five of each and counts the rest.
-    const band = page.locator("[data-slot=fleet-band]")
+    // The backups line names three of those no job dumps and counts the rest.
     await expect(
-      band.getByRole("list", { name: "Largest databases" }).getByRole("link"),
-    ).toHaveCount(5)
-    await expect(band.getByRole("region", { name: "Storage" })).toContainText("35 more databases")
+      page.locator("[data-slot=fleet-protection] [data-slot=protection-line]").first(),
+    ).toContainText(/and \d+ more/)
 
     // Nothing spills out of a card or the page, whatever the names and figures are.
     expect(
@@ -516,7 +400,7 @@ test.describe("the control center", () => {
 
     // What it holds is read whole at this width, in the engine's own noun.
     const holds = card(page, "app").locator("[data-slot=fleet-holds]")
-    await expect(holds).toHaveText(/764\.0 KB stored\s*4 collections/)
+    await expect(holds).toHaveText(/764\.0\s*KB\s*4\s*collections\s*6\s*sessions/)
     expect(
       await holds.evaluate((el) =>
         [el, ...el.children].every((part) => part.scrollWidth <= part.clientWidth),
@@ -715,7 +599,9 @@ test.describe("the control center", () => {
     await expect(card(page, "blog").getByRole("button", { name: "Start blog" })).toHaveCount(0)
     await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
     // The size nobody reported to this role is not said, rather than said as nothing.
-    await expect(card(page, "notes")).not.toContainText("stored")
+    await expect(card(page, "notes").locator("[data-slot=fleet-holds]")).not.toContainText(
+      /\d\s*(?:B|KB|MB|GB)\b/,
+    )
     await expect(card(page, "notes")).toContainText(/4\s*tables/)
     await card(page, "shop").getByRole("button", { name: "Actions for shop" }).click()
     await expect(page.getByRole("menuitem")).toHaveText(["Settings"])
@@ -780,7 +666,7 @@ test.describe("the control center", () => {
     await expect(page.getByRole("heading", { name: "What they feed" })).toHaveCount(0)
     await expect(page.getByText("Nothing seen reading")).toHaveCount(0)
     await expect(page.locator("[data-slot=wiring]")).toHaveCount(0)
-    const readers = page.getByRole("link", { name: "read by 4" })
+    const readers = page.getByRole("link", { name: "used by 4 clients" })
     await expect(readers).toHaveAttribute("href", "/databases/map")
     await readers.click()
     await expect(page.locator(".react-flow__node").first()).toBeVisible()
@@ -964,8 +850,17 @@ test.describe("found on this server", () => {
     const row = foundRow(page, "orders-db")
     const before = await row.boundingBox()
     await page.getByRole("button", { name: "Connect orders-db" }).click()
-    const why = row.getByRole("button", { name: "Why orders-db did not connect" })
+    const why = row.getByRole("button", { name: "Failed: show why orders-db did not connect" })
     await expect(why).toHaveText("Failed")
+    // Named by the word it shows first, so "click Failed" reaches it.
+    const scan = await new AxeBuilder({ page })
+      .include('[data-slot="choice-row"] button[aria-haspopup="dialog"]')
+      .withRules(["label-content-name-mismatch"])
+      .analyze()
+    expect(
+      scan.violations.flatMap((violation) => violation.nodes.map((node) => node.html)),
+    ).toEqual([])
+    expect(scan.passes.flatMap((rule) => rule.nodes)).toHaveLength(1)
     // What the server said is behind the state, not a paragraph under the row.
     await expect(row).not.toContainText("connection refused")
     expect((await row.boundingBox())?.height).toBe(before?.height)
@@ -1243,6 +1138,43 @@ test.describe("found on this server", () => {
     await expect
       .poll(() => server.asked.filter((call) => call === "GET /databases/inventory").length)
       .toBeGreaterThan(before)
+  })
+
+  test("a Docker that answers its ping but fails the listing keeps the reason and a retry until the listing reads", async ({
+    page,
+  }) => {
+    const server = await mockFleet(page)
+    const failed = dockerlessInventory()
+    let listing = false
+    server.answer("GET /docker/ping", () => ({ body: { available: true } }))
+    server.answer("GET /databases/inventory", () => ({
+      body: listing ? server.inventory : failed,
+    }))
+    await page.goto("/databases")
+
+    const silence = page.locator("[data-slot=found-silence]")
+    await expect(silence).toContainText("Not looked at: containers and compose services")
+    // The ping answering is not the listing reading: the collector's own
+    // failure stays said, with what Docker answered folded under it.
+    await expect(silence).toContainText("The containers and compose services could not be read")
+    await expect(silence).toContainText("Docker answers, but listing them failed.")
+    await silence.getByText("What the server said").click()
+    await expect(silence.locator("pre")).toHaveText(
+      "Docker did not answer: Cannot connect to the Docker daemon",
+    )
+
+    // A retry that fails again keeps it; one that reads takes it away.
+    const asked = () => server.asked.filter((call) => call === "GET /databases/inventory").length
+    const before = asked()
+    await silence.getByRole("button", { name: "Try again" }).click()
+    await expect.poll(asked).toBeGreaterThan(before)
+    await expect(silence).toContainText("The containers and compose services could not be read")
+    await expect(silence.getByRole("button", { name: "Try again" })).toBeEnabled()
+
+    listing = true
+    await silence.getByRole("button", { name: "Try again" }).click()
+    await expect(silence).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Connect orders-db" })).toBeVisible()
   })
 
   test("with nothing connected and Docker silent, the page says neither that all is connected", async ({

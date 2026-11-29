@@ -297,7 +297,7 @@ func TestFolderColoursFollowTheFolder(t *testing.T) {
 	// Renaming the parent carries the label on the folder inside it.
 	moved := filepath.Join(root, "config")
 	if w := c.do(http.MethodPost, "/api/v1/files/move",
-		`{"from":"`+etc+`","to":"`+moved+`"}`, nil); w.Code != http.StatusNoContent {
+		`{"from":"`+etc+`","to":"`+moved+`"}`, nil); w.Code != http.StatusOK {
 		t.Fatalf("move: %d %s", w.Code, w.Body.String())
 	}
 	now := colours()
@@ -309,7 +309,7 @@ func TestFolderColoursFollowTheFolder(t *testing.T) {
 	target := filepath.Join(moved, "nginx")
 	if w := c.do(http.MethodDelete, query("/api/v1/files/delete",
 		map[string]string{"path": target, "recursive": "true"}),
-		"", map[string]string{httpx.ConfirmHeader: "nginx"}); w.Code != http.StatusNoContent {
+		"", map[string]string{httpx.ConfirmHeader: "nginx"}); w.Code != http.StatusOK {
 		t.Fatalf("delete: %d %s", w.Code, w.Body.String())
 	}
 	if len(colours()) != 0 {

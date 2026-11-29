@@ -24,7 +24,7 @@ import { notify } from "@/lib/toast"
 import type { DockerNetwork, NetworkDetail } from "@/lib/types"
 import { useSessionState, useViewState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
-import { useMetrics } from "@/hooks/use-metrics"
+import { useHost } from "@/hooks/use-metrics"
 import { usePoll } from "@/hooks/use-poll"
 import { IconAction } from "@/components/icon-action"
 import { IdentityHeader } from "@/components/identity-header"
@@ -44,7 +44,7 @@ import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { Cidr } from "@/components/address"
 import { linkGlyph } from "@/components/network/marks"
 import { useLiveTraffic } from "@/components/network/use-live-traffic"
-import { HueKey, type NetworkRate } from "@/components/docker/network-band"
+import { type NetworkRate } from "@/components/docker/network-band"
 import { NetworkChangeDialog } from "@/components/docker/network-conflicts"
 import { AttachDialog, RemoveNetworkDialog } from "@/components/docker/network-dialogs"
 import { useContainersLive, useMemberCounts } from "@/components/docker/network-live"
@@ -63,7 +63,6 @@ import {
   isSystem,
   memberReadings,
   networkHref,
-  networkHue,
   networkOrder,
   networkOwner,
   networkStanding,
@@ -90,7 +89,7 @@ const POLL = 10_000
  * container is (`docker/container-detail`): the identity line every
  * destination opens on (who made it, its driver and device, its subnet, how
  * many are on it, and where it stands beside its name), its views as the
- * underlined strip — the picture and its readings, the members, what Docker
+ * view strip — the picture and its readings, the members, what Docker
  * was told — and the view in the address.
  *
  * What the sheet did well — the table beside the thing being read — is the
@@ -266,7 +265,7 @@ function NetworkMain({
 }) {
   const router = useRouter()
   const { can } = useAuth()
-  const { host } = useMetrics()
+  const host = useHost()
   const [attaching, setAttaching] = useState(false)
   const [detaching, setDetaching] = useState<MemberReading | null>(null)
   const [removing, setRemoving] = useState<DockerNetwork | null>(null)
@@ -416,7 +415,6 @@ function NetworkMain({
                 // The name is in the address, and its colour follows from it:
                 // the line is where it will be before anything is read.
                 <span className="inline-flex min-w-0 items-center gap-2">
-                  <HueKey color={networkHue(address)} />
                   <span className="truncate">{address}</span>
                 </span>
               )
@@ -640,7 +638,6 @@ function NetworkIdentity({
       }
       title={
         <span className="inline-flex min-w-0 items-center gap-2">
-          <HueKey color={networkHue(network.name)} />
           <span className="truncate">{network.name}</span>
         </span>
       }

@@ -19,7 +19,7 @@ a name and a state is a `RowList` ([`list-row.md`](list-row.md)).
 ## Anatomy
 
 ```
- Name ▾          State        CPU      Memory   [ verbs ]     ← TableHead / SortHead, h-10, 11px muted
+ Name ▾          State        CPU      Memory   [ verbs ]     ← TableHead / SortHead, h-10, 12px muted
  ───────────────────────────────────────────────────────────
  [mark] web      ● Running    12%      180 MB   ⋯             ← TableRow, a hairline under it
         image    for 6d                                       ← the name cell's second line
@@ -104,7 +104,10 @@ A table has one phone answer, chosen by what its rows are (MOB-11):
   `Workspace` already puts the keyboard back on). A row holding one is no tab stop itself. A row
   that holds none stays a stop so it can be reached, and should get a name control, or at least an
   `aria-label`. Before 0.9.0 every activatable row was a stop beside its own name button: two
-  presses of Tab a row, the first reading every cell as one name (A11Y-10).
+  presses of Tab a row, the first reading every cell as one name (A11Y-10). `RowLink` passes
+  `ROW_NAME` and any other attribute on to its button; until 0.9.1 it dropped them, and the
+  Docker containers table stayed two stops a row (spec `docker-ui.spec.ts`, *a container's row
+  is one Tab stop*).
 - **Every header cell has a name**: a visible title, or `label` (axe `empty-table-header`).
 - **A sortable head says its order**: `aria-sort` on the `th`, and its words are a real button with
   the focus ring. There is one `SortHead`; it replaced five copies, one of which said nothing to a
@@ -147,6 +150,10 @@ A table has one phone answer, chosen by what its rows are (MOB-11):
 - The axe probe in the captures (`empty-table-header`), and the browser specs of the pages that
   draw these tables (`audit-ui`, `container-page`, `processes-ui`, `packages-ui`,
   `database-performance`, `files-ui`).
+- `tests/browser/row-name-stop.ts` (`expectRowIsOneStop`): a row whose name is its control is one
+  Tab stop, and Tab goes from the name straight to the row's next control. The Processes, PM2,
+  Services and stack services tables run it (`processes-ui`, `services-ui`, `stack-detail`); each
+  marks its `RowLink` with `ROW_NAME`.
 
 ## Related
 

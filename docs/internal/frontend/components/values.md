@@ -136,6 +136,11 @@ The components stay adapters, because they take different inputs and draw differ
 `ExpiryStatus` (`proxy/expiry-status.tsx`) is the short word on a `Status`; deploy's
 `CertificateReading` (`deploy/vocabulary.tsx`) keeps the issuer's logo and the domain-level state
 word ("Certificate valid") and adds the long form beside it, through `domainCertificate`.
+`CertificatesReading` (the same file) says a project's three or more names in one line under the
+Overview's lead name: the state that most needs a look with its count, the long form of the soonest
+one's days, then the other states counted short ("7 certificates valid 85 days left", "Certificate
+expiring 9 days left · 6 valid"), with the issuer and "Renewed by Caddy" only when every name shares
+them. Its groups and words are `wiring-model.ts`.
 
 ## In and out
 
@@ -211,13 +216,11 @@ rather than `grouped`.
 
 ## Still to move
 
-The deprecated names keep their callers working until those have moved; WP-39 deletes them:
-`compact` and `ago` (`database/home/readings`), `grouped` and `compactCount`
-(`database/data/view`), `compactCount` (`proxy/site-traffic`), `compact`
-(`network/gateway/reading`), `updatedLabel`, `testedLabel`, `readLabel`, `sinceWords` (proxy),
-`certificateLeft` (`lib/tls/report`), `shortIdentity` and `formatDuration` (`deploy/vocabulary`),
-`RatePair`, `RX`, `TX` (`network/rate-pair`), `CopyButton` (`account-link/link-panel`) and
-`downloadBlob` (`database/diagram/export`).
+The deprecated names keep their callers working until those have moved, and each is deleted with
+its last caller: `compact` and `ago` (`database/home/readings`), `compact`
+(`network/gateway/reading`), `updatedLabel` and `testedLabel` (proxy), `shortIdentity` and
+`formatDuration` (`deploy/vocabulary`), `RatePair`, `RX`, `TX` (`network/rate-pair`) and
+`CopyButton` (`account-link/link-panel`).
 
 ## Related
 

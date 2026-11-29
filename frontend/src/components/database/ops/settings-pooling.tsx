@@ -687,7 +687,7 @@ function AddressesSection({ pooler }: { pooler: DbPooler }) {
           <InfoTip label="Why it is published there">
             {anywhere
               ? "The pooler is published on every interface because the database was opened to anywhere under Network. Restricting it there brings the pooler back to this server."
-              : "Opening the database to anywhere under Network moves the pooler with it; nothing else does."}
+              : "Opening the database to anywhere under Network moves the pooler with it; nothing else does. A database that refuses unencrypted connections keeps its pooler on this server."}
           </InfoTip>
         </span>
       }
@@ -707,6 +707,11 @@ function AddressesSection({ pooler }: { pooler: DbPooler }) {
         ))}
         <AddressRow label="Deployment reference" value={pooler.reference} />
       </div>
+      {anywhere && (
+        <FormNote tone="warning">
+          The pooler does not encrypt: what is sent through it can be read and changed on the way.
+        </FormNote>
+      )}
     </SettingSection>
   )
 }
@@ -749,8 +754,7 @@ function PoolsSection({ stats }: { stats: DbPoolerStats }) {
       title="Pools"
       state={
         <span className="numeric">
-          {plural(stats.pools.length, "pool")}, each a database and
-          an account
+          {plural(stats.pools.length, "pool")}, each a database and an account
         </span>
       }
     >

@@ -32,8 +32,9 @@ import { isImage, rawUrl } from "@/components/files/media"
 import { EditorSurface } from "./editor-surface"
 import { EditorToolbar } from "./editor-toolbar"
 import { ContentConflict } from "./content-conflict"
+import { useEditorFollow } from "./editor-follow"
 import { FileIcon } from "@/components/file-icon"
-import { handoffDraft, takeDraft } from "./editor-handoff"
+import { dropDraft, handoffDraft, peekDraft } from "./editor-handoff"
 import { editorHref } from "./search"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ErrorState, Notice } from "@/components/state"
@@ -85,6 +86,13 @@ const LANGUAGES = [
   "diff",
 ]
 
+/**
+ * What a save answers of the file it left and the one it replaced: a save
+ * writes a new file over the name, so the Files page's undo follows it from
+ * one to the other (`carryIdentity`).
+ */
+export type SavedIdentity = { identity?: string; previousIdentity?: string }
+
 export function FileEditorSheet({
   path,
   onOpenChange,
@@ -97,7 +105,7 @@ export function FileEditorSheet({
 }: {
   path: string | null
   onOpenChange: (open: boolean) => void
-  onSaved?: (path: string) => void
+  onSaved?: (path: string, saved?: SavedIdentity) => void
   root?: string
   revealLine?: number
   destination?: boolean
@@ -138,7 +146,7 @@ function FileEditorPanel({
 }: {
   path: string | null
   onOpenChange: (open: boolean) => void
-  onSaved?: (path: string) => void
+  onSaved?: (path: string, saved?: SavedIdentity) => void
   root?: string
   revealLine?: number
   destination?: boolean
@@ -147,7 +155,12 @@ function FileEditorPanel({
 }) {
   const { can } = useAuth()
   const router = useRouter()
-  const [handoff] = useState(() => (path && destination ? takeDraft(path) : undefined))
+  // Read here and forgotten once this editor is on the page: a first render
+  // React throws away must not have used the draft up (see image-editor.tsx).
+  const [handoff] = useState(() => (path && destination ? peekDraft(path) : undefined))
+  useEffect(() => {
+    if (path && destination) dropDraft(path)
+  }, [path, destination])
   const [commands, setCommands] = useState<EditorCommands>()
   const [indent, setIndent] = useViewState("files.editor.indent", "2")
   const { confirm, dialog } = useConfirm()
@@ -195,6 +208,18 @@ function FileEditorPanel({
     load(controller.signal)
     return () => controller.abort()
   }, [load])
+  useEditorFollow({
+    path,
+    file,
+    draft,
+    saving,
+    onReload: (disk) => {
+      setFile(disk)
+      setDraft(disk.content)
+      setMode(disk.modeOctal)
+    },
+    onConflict: () => setConflict(true),
+  })
 
   const dirty = file !== undefined && draft !== file.content
   useEffect(() => {
@@ -210,7 +235,7 @@ function FileEditorPanel({
       const destination = target ?? path
       setSaving(true)
       try {
-        const result = await put<{ revision?: string }>("/files/write", {
+        const result = await put<{ revision?: string } & SavedIdentity>("/files/write", {
           path: destination,
           content: draft,
           expectedRevision: destination === path ? file.revision : "",
@@ -224,7 +249,10 @@ function FileEditorPanel({
           // over the editor comes back rather than "No changes".
           if (grouped) setReviewing(false)
         }
-        onSaved?.(destination)
+        onSaved?.(destination, {
+          identity: result.identity,
+          previousIdentity: result.previousIdentity,
+        })
       } catch (err) {
         if (err instanceof ApiError && err.code === "content_conflict" && destination === path)
           setConflict(true)

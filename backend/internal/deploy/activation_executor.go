@@ -9,6 +9,7 @@ import (
 	"io"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/proxysvc"
 )
@@ -70,6 +71,10 @@ func (e *NormalizedStepExecutor) CleanupCancelledRun(
 	run EngineRun,
 	claimToken string,
 ) (json.RawMessage, error) {
+	if e != nil {
+		// A certificate the build step started ordering stops with the run.
+		e.prewarms.finish(run.ID, true)
+	}
 	if e == nil || e.store == nil || e.runtime == nil || operationTargetsLiveRelease(run.Operation) {
 		return mustJSON(map[string]any{"completed": true, "reason": "no candidate runtime cleanup required"}), nil
 	}
@@ -675,6 +680,25 @@ func (e *NormalizedStepExecutor) activate(
 	}
 	var route *proxysvc.DeploymentRoute
 	var appliedRoute *proxysvc.DeploymentRouteResult
+	// The leftover routes this release takes its domains over from go back
+	// on every way it can fail from the cutover on, not only a refused
+	// cutover: a public-route check, the route's verification, the tailnet
+	// or the commit failing left the domain answered by nothing. It runs
+	// after the failure's own recovery has taken this release's route out,
+	// and not where that did not happen, which would leave two routes
+	// claiming one name.
+	var takenOver []proxysvc.DeploymentRouteSnapshot
+	live := false
+	defer func() {
+		if live || len(takenOver) == 0 {
+			return
+		}
+		if evidence.Recovery != nil && !evidence.Recovery.RouteRestored {
+			_ = stepLog(execution, "stderr", "The leftover routes this release took its domains over from were not put back, because its own route could not be taken out first")
+			return
+		}
+		e.restoreLeftoverRoutes(ctx, execution, takenOver)
+	}()
 	if snapshot.Plan.Tailnet != nil && len(snapshot.Domains) > 0 {
 		// Only a preview's plan can arrive here like this: a trigger's
 		// domain pattern under a tailnet-only environment. Publishing it
@@ -691,7 +715,13 @@ func (e *NormalizedStepExecutor) activate(
 			evidence.Recovery = &recovery
 			return StepResult{State: StepUnavailable, ErrorCode: "proxy_unavailable", ErrorMessage: "a managed domain requires an available HTTP proxy", Evidence: mustJSON(evidence), Recovered: recoveryComplete(recovery, snapshot.Plan, release.Release)}
 		}
-		routeValue := publicRoute(release.Release.EnvironmentID, snapshot, *runtime)
+		routeValue, routeErr := releaseRoute(release.Release.EnvironmentID, snapshot, *runtime)
+		if routeErr != nil {
+			recovery := e.stopCandidateAndRestore(ctx, execution, release.Release, *runtime, snapshot.Plan, nil)
+			evidence.Recovery = &recovery
+			code, message := servicePortFailure(routeErr)
+			return StepResult{State: StepFailed, ErrorCode: code, ErrorMessage: message, Evidence: mustJSON(evidence), Recovered: recoveryComplete(recovery, snapshot.Plan, release.Release)}
+		}
 		if routeValue.TLS {
 			resolver, ok := e.proxy.(interface {
 				ResolveDeploymentCertificate(context.Context, []string) (string, string, error)
@@ -718,6 +748,7 @@ func (e *NormalizedStepExecutor) activate(
 			}
 		}
 		route = &routeValue
+		takenOver = e.takeOverLeftoverRoutes(ctx, execution, release.Release.EnvironmentID, routeValue.Domains)
 		applied, applyErr := e.proxy.ApplyDeploymentRoute(ctx, routeValue)
 		appliedRoute = &applied
 		routeEvidence := publicRouteActivationEvidence(applied)
@@ -764,6 +795,7 @@ func (e *NormalizedStepExecutor) activate(
 		for _, check := range publicChecks {
 			evidence.PublicChecks = append(evidence.PublicChecks, e.checks.Run(ctx, check, target))
 		}
+		evidence.PublicChecks = append(evidence.PublicChecks, serviceRouteChecks(ctx, e.checks, publicChecks, snapshot.Domains)...)
 		if requiredCheckFailed(evidence.PublicChecks) {
 			recovery := e.stopCandidateAndRestore(ctx, execution, release.Release, *runtime, snapshot.Plan, appliedRoute)
 			evidence.Recovery = &recovery
@@ -774,7 +806,7 @@ func (e *NormalizedStepExecutor) activate(
 		if err := e.proxy.VerifyDeploymentRoute(ctx, *route); err != nil {
 			recovery := e.stopCandidateAndRestore(ctx, execution, release.Release, *runtime, snapshot.Plan, appliedRoute)
 			evidence.Recovery = &recovery
-			return StepResult{State: StepFailed, ErrorCode: "activation_verification_failed", ErrorMessage: "the proxy cutover could not be verified", Evidence: mustJSON(evidence), Recovered: recoveryComplete(recovery, snapshot.Plan, release.Release)}
+			return StepResult{State: StepFailed, ErrorCode: "activation_verification_failed", ErrorMessage: "the proxy cutover could not be verified" + proxyRefusal(err), Evidence: mustJSON(evidence), Recovered: recoveryComplete(recovery, snapshot.Plan, release.Release)}
 		}
 	}
 	address, failure := e.tailnetAddressFor(ctx, release.Release.EnvironmentID, snapshot.Plan)
@@ -831,6 +863,7 @@ func (e *NormalizedStepExecutor) activate(
 		evidence.Recovery = &recovery
 		return StepResult{State: StepFailed, ErrorCode: "activation_commit_failed", ErrorMessage: "the release pointer could not be committed", Evidence: mustJSON(evidence), Recovered: recoveryComplete(recovery, snapshot.Plan, release.Release)}
 	}
+	live = true
 	_ = stepLog(execution, "status", fmt.Sprintf("Activated immutable release #%d", release.Release.Number))
 	// Where each linked database stands at this moment is what "roll back
 	// to this release" can later bring its data back to.
@@ -888,7 +921,12 @@ func proxyRefusal(err error) string {
 	}
 	reason := strings.TrimSpace(err.Error())
 	if len(reason) > 400 {
-		reason = reason[:400] + "…"
+		// Cut on a character's edge, so the step's message stays valid UTF-8.
+		cut := 400
+		for cut > 0 && !utf8.RuneStart(reason[cut]) {
+			cut--
+		}
+		reason = reason[:cut] + "…"
 	}
 	return ": " + reason
 }
@@ -901,8 +939,23 @@ func publicRouteActivationEvidence(result proxysvc.DeploymentRouteResult) routeA
 	}
 }
 
-// publicRoute is the route a release's snapshot asks the proxy for: its
-// names, and the rules its plan sets on them.
+// releaseRoute is the route a release's snapshot asks the proxy for, which
+// every cutover writes: publicRoute with the servers its service domains go
+// to (service_domains.go). A service domain whose service the release does
+// not publish is errServicePortMissing.
+func releaseRoute(environmentID int64, snapshot runtimeReleaseSnapshot, runtime ReleaseRuntime) (proxysvc.DeploymentRoute, error) {
+	route := publicRoute(environmentID, snapshot, runtime)
+	hosts, err := serviceHostUpstreams(snapshot, runtime)
+	if err != nil {
+		return route, err
+	}
+	route.HostUpstreams = hosts
+	return route, nil
+}
+
+// publicRoute is a release's names and the rules its plan sets on them, all
+// of them sent to the release itself; releaseRoute adds where its service
+// domains go.
 func publicRoute(environmentID int64, snapshot runtimeReleaseSnapshot, runtime ReleaseRuntime) proxysvc.DeploymentRoute {
 	route := deploymentRoute(environmentID, snapshot.Domains, runtimeUpstreams(runtime))
 	route.MaxBodyMB = snapshot.Plan.MaxRequestBodyMB
@@ -993,11 +1046,12 @@ func deploymentRoute(environmentID int64, domains []PlannedDomain, upstreams []s
 
 // publicRouteURLs are the addresses a public-route check asks, which are
 // the names that serve the application: a redirecting name answers with a
-// redirect to one of them, which says nothing about the release.
+// redirect to one of them, which says nothing about the release, and a
+// service domain is answered by another service (serviceRouteURLs).
 func publicRouteURLs(domains []PlannedDomain) []string {
 	urls := make([]string, 0, len(domains))
 	for _, domain := range domains {
-		if domain.Redirects() {
+		if domain.Redirects() || domain.ServiceDomain() {
 			continue
 		}
 		scheme := "http"
@@ -1335,7 +1389,7 @@ func (e *NormalizedStepExecutor) releaseSnapshotForRun(
 	if err != nil {
 		return nil, runtimeReleaseSnapshot{}, err
 	}
-	return e.decodeReleaseSnapshot(release)
+	return e.decodeReleaseSnapshot(ctx, release)
 }
 
 func (e *NormalizedStepExecutor) releaseSnapshot(
@@ -1346,16 +1400,21 @@ func (e *NormalizedStepExecutor) releaseSnapshot(
 	if err != nil {
 		return nil, runtimeReleaseSnapshot{}, err
 	}
-	return e.decodeReleaseSnapshot(release)
+	return e.decodeReleaseSnapshot(ctx, release)
 }
 
+// decodeReleaseSnapshot is the release as every step acts on it: without the
+// app domain names this server no longer holds (app_domains.go), which no
+// route serves and no certificate is ordered for.
 func (e *NormalizedStepExecutor) decodeReleaseSnapshot(
+	ctx context.Context,
 	release *ReleaseWithArtifacts,
 ) (*ReleaseWithArtifacts, runtimeReleaseSnapshot, error) {
 	snapshot, err := decodeReleaseRuntimeSnapshot(release)
 	if err != nil {
 		return nil, runtimeReleaseSnapshot{}, err
 	}
+	snapshot.Domains, _ = e.detachedDomains(ctx, snapshot.Domains)
 	return release, snapshot, nil
 }
 

@@ -644,6 +644,61 @@ test.describe("native Files interactions", () => {
   })
 })
 
+test("Pause animations reaches a page already open: the selection bar arrives still", async ({
+  page,
+}) => {
+  // The page's motion read the pause once, when it mounted, so turning it on
+  // from the account menu left the bar gliding in until a reload.
+  await mockFiles(page)
+  await openFiles(page)
+  const actions = page.locator("[data-file-actions]")
+  // Every frame of a glide inside the bar's corner: a style the motion
+  // library writes on its way (a slide, a fade), or an animation it hands the
+  // browser. Recorded as they start, so a busy machine cannot miss one.
+  await actions.evaluate((corner) => {
+    const seen: string[] = []
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (this: Element, keyframes, options) {
+      const ms = typeof options === "number" ? options : Number(options?.duration ?? 0)
+      if (corner.contains(this) && ms > 16) seen.push(`animation of ${ms}ms`)
+      return animate.call(this, keyframes, options)
+    }
+    new MutationObserver((records) => {
+      for (const record of records) {
+        const { transform, opacity } = (record.target as HTMLElement).style
+        if ((transform && transform !== "none") || (opacity && opacity !== "1"))
+          seen.push(`style ${transform} ${opacity}`)
+      }
+    }).observe(corner, { subtree: true, attributes: true, attributeFilter: ["style"] })
+    ;(window as unknown as { glides: string[] }).glides = seen
+  })
+  const glides = () => page.evaluate(() => (window as unknown as { glides: string[] }).glides)
+  const bar = page.getByRole("toolbar", { name: "Selection actions" })
+  const select = page.locator(`[data-entry-path='${home}/notes.md']`).getByRole("checkbox")
+
+  // Moving, the bar glides in, and the record sees it.
+  await select.click()
+  await expect(bar).toBeVisible()
+  await expect.poll(glides).not.toEqual([])
+  await page.getByRole("button", { name: "Clear the selection", exact: true }).click()
+  await expect(bar).toHaveCount(0)
+
+  // Paused from the account menu, with the page as it was: no reload.
+  await page.getByRole("button", { name: /account menu/ }).click()
+  const item = page.getByRole("menuitemcheckbox", { name: "Pause animations", exact: true })
+  await item.click()
+  await expect(item).toHaveAttribute("aria-checked", "true")
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("menu")).toHaveCount(0)
+  await page.evaluate(() => ((window as unknown as { glides: string[] }).glides.length = 0))
+
+  await select.click()
+  await expect(bar).toBeVisible()
+  // Long enough for the 160ms glide it used to take, and then some.
+  await page.waitForTimeout(400)
+  expect(await glides()).toEqual([])
+})
+
 test("large listings retain find, selection and keyboard menu focus", async ({ page }) => {
   test.setTimeout(90_000)
   await mockFiles(page)
@@ -1453,10 +1508,10 @@ test("pictures are visible in the listing and Space opens the viewer", async ({ 
   await expect(dialog).toBeVisible()
   // Folders first, then files by name: clip.mp4, logo.png, notes.md.
   await expect(dialog).toContainText("logo.png")
-  await expect(dialog).toContainText("2 / 3")
+  await expect(dialog).toContainText("2 of 3")
   await page.keyboard.press("ArrowLeft")
   await expect(dialog).toContainText("clip.mp4")
-  await expect(dialog).toContainText("1 / 3")
+  await expect(dialog).toContainText("1 of 3")
   await page.keyboard.press("Escape")
   await expect(dialog).toBeHidden()
 })
@@ -1469,7 +1524,8 @@ test("a right-click offers the row's verbs, or the folder's between rows", async
   const menu = page.getByRole("menu")
   await expect(menu.getByRole("menuitem", { name: /Open in editor/ })).toBeVisible()
   await expect(menu.getByRole("menuitem", { name: /Rename/ })).toBeVisible()
-  await expect(menu.getByRole("menuitem", { name: /^Delete/ })).toBeVisible()
+  await expect(menu.getByRole("menuitem", { name: /^Delete(?! permanently)/ })).toBeVisible()
+  await expect(menu.getByRole("menuitem", { name: /^Delete permanently/ })).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(menu).toBeHidden()
 
@@ -2176,7 +2232,7 @@ for (const width of [1280, 390]) {
       page,
       `files-delete-${width}`,
       async () => {
-        await dialog.getByRole("button", { name: "Delete all", exact: true }).click()
+        await dialog.getByRole("button", { name: "Move to Trash", exact: true }).click()
         // Part of the footer, not a box over the body: the words sit beside
         // the buttons, the track runs along the footer's top edge, and the
         // dialog keeps its size.
@@ -3145,12 +3201,14 @@ test.describe("Files at a desk", () => {
     const bar = page.getByRole("navigation", { name: "Files", exact: true })
     await expect(bar).toBeVisible()
     // The frame has no margin to float in: it runs from the app's rail to
-    // the window's edges, and the bar is its foot.
+    // the sheet's edges, and the bar is its foot. From `md` up the sheet is
+    // inset from the window, so its own edges are what the bar is held to.
     const foot = await boxOf(bar)
     const frame = await boxOf(page.locator("[data-slot=page]"))
+    const sheet = await boxOf(page.locator("[data-workspace-shell-scroll]"))
     expect(Math.round(foot.x)).toBe(Math.round(frame.x))
-    expect(Math.round(foot.x + foot.width)).toBe(800)
-    expect(Math.round(foot.y + foot.height)).toBe(900)
+    expect(Math.round(foot.x + foot.width)).toBe(Math.round(sheet.x + sheet.width))
+    expect(Math.round(foot.y + foot.height)).toBe(Math.round(sheet.y + sheet.height))
     expect(Math.round((await boxOf(strip)).y)).toBe(Math.round(frame.y))
     await page
       .getByRole("navigation", { name: "Files", exact: true })

@@ -21,7 +21,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/portalloc"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/proxysvc"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
-	"github.com/docker/docker/errdefs"
+	cerrdefs "github.com/containerd/errdefs"
 )
 
 // The connection pooler: a PgBouncer container the dashboard runs beside a
@@ -266,7 +266,7 @@ func (s *Server) ensurePooler(ctx context.Context, r *http.Request, t *poolerTar
 	}
 	existing, err := docker.Inspect(ctx, rec.Container)
 	switch {
-	case errdefs.IsNotFound(err):
+	case cerrdefs.IsNotFound(err):
 		existing = nil
 	case err != nil:
 		return change, s.dockerErr(err)
@@ -407,7 +407,7 @@ func (s *Server) ensurePoolerNetwork(ctx context.Context, rec *poolerRecord) err
 	docker := s.modules.docker
 	owner := strconv.FormatInt(rec.ConnectionID, 10)
 	observed, err := docker.InspectNetwork(ctx, rec.Network)
-	if errdefs.IsNotFound(err) {
+	if cerrdefs.IsNotFound(err) {
 		_, err = docker.CreateNetwork(ctx, dockerx.NetworkSpec{Name: rec.Network, Driver: "bridge", Labels: map[string]string{poolerLabel: owner}})
 		if err != nil {
 			return httpx.BadRequest("could not create the pooler's network: %v", err)
@@ -431,14 +431,14 @@ func (s *Server) removePoolerContainer(ctx context.Context, rec *poolerRecord) e
 	docker := s.modules.docker
 	existing, err := docker.Inspect(ctx, rec.Container)
 	switch {
-	case errdefs.IsNotFound(err):
+	case cerrdefs.IsNotFound(err):
 		return nil
 	case err != nil:
 		return err
 	case existing.Labels[poolerLabel] != strconv.FormatInt(rec.ConnectionID, 10):
 		return nil
 	}
-	if err := docker.RemoveContainer(ctx, existing.ID, true, false); err != nil && !errdefs.IsNotFound(err) {
+	if err := docker.RemoveContainer(ctx, existing.ID, true, false); err != nil && !cerrdefs.IsNotFound(err) {
 		return err
 	}
 	return nil
@@ -458,7 +458,7 @@ func (s *Server) removePoolerResources(ctx context.Context, rec *poolerRecord) e
 	}
 	observed, err := docker.InspectNetwork(ctx, rec.Network)
 	switch {
-	case errdefs.IsNotFound(err):
+	case cerrdefs.IsNotFound(err):
 		return nil
 	case err != nil:
 		return err
@@ -467,11 +467,11 @@ func (s *Server) removePoolerResources(ctx context.Context, rec *poolerRecord) e
 	}
 	if rec.ServerName != "" {
 		// The database stays on after the network goes.
-		if err := docker.DisconnectNetwork(ctx, rec.Network, rec.ServerName, false); err != nil && !errdefs.IsNotFound(err) && !strings.Contains(strings.ToLower(err.Error()), "is not connected") {
+		if err := docker.DisconnectNetwork(ctx, rec.Network, rec.ServerName, false); err != nil && !cerrdefs.IsNotFound(err) && !strings.Contains(strings.ToLower(err.Error()), "is not connected") {
 			return err
 		}
 	}
-	if err := docker.RemoveNetwork(ctx, rec.Network); err != nil && !errdefs.IsNotFound(err) {
+	if err := docker.RemoveNetwork(ctx, rec.Network); err != nil && !cerrdefs.IsNotFound(err) {
 		return err
 	}
 	return nil
@@ -509,7 +509,7 @@ func (s *Server) followPoolerPower(ctx context.Context, id int64, action dockerx
 	}
 	timeout := 10
 	if err := s.modules.docker.Lifecycle(ctx, rec.Container, action, &timeout); err != nil {
-		if errdefs.IsNotFound(err) {
+		if cerrdefs.IsNotFound(err) {
 			return "missing"
 		}
 		return "failed: " + err.Error()
@@ -568,7 +568,7 @@ func (s *Server) poolerSlotFree(ctx context.Context, rec *poolerRecord, t *poole
 	}
 	existing, err := s.modules.docker.Inspect(ctx, rec.Container)
 	switch {
-	case errdefs.IsNotFound(err):
+	case cerrdefs.IsNotFound(err):
 		return nil
 	case err != nil:
 		return s.dockerErr(err)
@@ -597,6 +597,14 @@ func (s *Server) poolerConnectionURL(ctx context.Context, conn *dbConnection, ds
 	info, err := dbx.ParseDSN(conn.Driver, dsn)
 	if err != nil {
 		return "", httpx.BadRequest("the saved connection could not be read")
+	}
+	// PgBouncer here speaks no TLS to its clients, so what the saved string says
+	// about the database's certificate does not hold on this road: a program
+	// handed it would ask the pooler for TLS and be refused.
+	if conn.Driver == dbx.DriverPostgres && dbx.AsksForTLS(conn.Driver, dsn) {
+		if plain, err := dbx.WithoutServerTLS(conn.Driver, dsn); err == nil {
+			dsn = plain
+		}
 	}
 	if target == "container" {
 		return applicationConnectionURL(conn.Driver, dsn, info, poolerDNSName(conn.ID), strconv.Itoa(dbx.PoolerListenPort))
@@ -718,7 +726,7 @@ func (s *Server) syncPooler(ctx context.Context, id int64) error {
 		return err
 	}
 	existing, err := s.modules.docker.Inspect(ctx, rec.Container)
-	if errdefs.IsNotFound(err) {
+	if cerrdefs.IsNotFound(err) {
 		return nil
 	}
 	if err != nil {
@@ -812,6 +820,9 @@ func (s *Server) forgetPoolerAuth(ctx context.Context, conn *dbConnection, dsn s
 // reports what that did for the audit entry and the reply of the switch. Nil
 // for a connection with no pooler, or one already there.
 //
+// A database that refuses plain text keeps its pooler on this server whatever
+// was asked: the pooler would be the unencrypted way in that the refusal closed.
+//
 // This is the only road by which a pooler leaves loopback, so it fails closed:
 // when the request is for loopback and the pooler cannot be moved, its container
 // is removed and its firewall rule closed rather than left published, and the
@@ -823,15 +834,25 @@ func (s *Server) followPoolerExposure(ctx context.Context, r *http.Request, conn
 	if err != nil || rec == nil || s.modules.docker == nil {
 		return nil
 	}
+	held := bind != poolerLoopback && s.dbRefusesPlaintext(ctx, conn.ID)
+	if held {
+		bind = poolerLoopback
+	}
 	if spec, err := s.modules.docker.SpecOf(ctx, rec.Container); err == nil {
 		if ip, _ := poolerBinding(spec); ip == bind {
+			if held {
+				return map[string]any{"container": rec.Container, "held": "tls"}
+			}
 			return nil
 		}
-	} else if errdefs.IsNotFound(err) {
+	} else if cerrdefs.IsNotFound(err) {
 		// Nothing is published.
 		return nil
 	}
 	out := map[string]any{"container": rec.Container}
+	if held {
+		out["held"] = "tls"
+	}
 	target, err := s.poolerTarget(ctx, conn, dsn)
 	if err == nil {
 		var change poolerChange
@@ -860,6 +881,32 @@ func (s *Server) followPoolerExposure(ctx context.Context, r *http.Request, conn
 				out["firewallError"] = ferr.Error()
 			}
 		}
+	}
+	return out
+}
+
+// dbRefusesPlaintext reports a server told to turn away a client without TLS.
+// A record that cannot be read counts as one: not knowing is not permission to
+// publish an unencrypted way in.
+func (s *Server) dbRefusesPlaintext(ctx context.Context, id int64) bool {
+	row, err := s.dbTLSRow(ctx, id)
+	return err != nil || (row != nil && row.Require)
+}
+
+// holdPoolerBack brings a published pooler to this server once its database
+// has started refusing plain text. Nothing here publishes one again: only the
+// access switch does.
+func (s *Server) holdPoolerBack(ctx context.Context, r *http.Request, id int64) map[string]any {
+	if !s.dbRefusesPlaintext(ctx, id) {
+		return nil
+	}
+	conn, dsn, err := s.dbConnRow(ctx, id)
+	if err != nil {
+		return nil
+	}
+	out := s.followPoolerExposure(ctx, r, conn, dsn, poolerLoopback)
+	if out != nil {
+		out["held"] = "tls"
 	}
 	return out
 }

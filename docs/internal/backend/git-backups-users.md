@@ -223,7 +223,12 @@ excludes `staging`, `deployment-workspaces`, `pre-update` (the copies of the sto
 it starts, which would put the database in every archive three times) and `install.env` (the copy of the
 key a kept uninstall leaves beside the data, which must not travel in an archive of that data). A job made
 from the suggestion before 0.8.6 has no `pre-update` exclusion and archives those copies until it is
-edited. Database dumps are taken first, while the engines can
+edited. Some folders are passed over by the run itself, whatever the job lists (`Runner.leftOut`), so
+that jobs saved before they existed are covered too: every Files Trash (`.jd-trash`, one per
+filesystem), and in the data directory the name index, the thumbnails and the records of unfinished
+uploads (`Runner.WithDisposable`, `Server.disposableDataDirs`). The run's log says what it left out. A
+job that names one of them as a source still archives it. `file-versions` is history rather than a
+cache and is archived. Database dumps are taken first, while the engines can
 still answer; then the job's containers are paused through `ContainerPauser` (the Docker owner's
 `Lifecycle` pause/unpause, wired in `modules.go`) for exactly the filesystem walk, and resumed with a
 context that cannot be cancelled, whatever the walk did. A stopped container needs no pause and is
@@ -240,7 +245,11 @@ Each source has a separate `source-0001`, `source-0002`, etc. archive root, so i
 Docker volume directories restore without overwriting one another. Listing and restore verify the
 artifact digest and use the run's original destination even after job edits. Legacy runs remain readable
 but cannot prove deployment coverage. Jobs may explicitly select SQLite files for native `VACUUM INTO`
-capture, with snapshot digests in the manifest and live sidecars omitted. Jobs may also name saved
+capture, with snapshot digests in the manifest and live sidecars omitted. The SQLite files the
+dashboard itself writes all the time — the request history, `requests.db` — are captured that way
+whenever a job's sources hold them, listed or not (`Runner.WithLiveSQLite`, `Server.liveSQLiteFiles`):
+copied as files under the recorder's commits, the archive's size and time checks failed the run, and a
+"Dashboard data" job saved before the history existed lists only `vpsd.db`. Jobs may also name saved
 database connections (`database_dumps`): each run asks the Databases owner for a native dump of every
 one (`dbx.Dump`: pg_dump, mysqldump, mongodump, or the built-in driver dump, which for Redis is gzipped
 JSON Lines of each key's `DUMP` payload and not an RDB file) into `database-NNNN/`
@@ -304,7 +313,8 @@ protection actions are unavailable while coverage is stale; existing job logs, r
 configuration and recovery controls retain their owner and capability boundaries.
 
 `GET /backups/resources` (`backup_resources.go`) is the coverage report: what the other owners hold that
-a job could protect — the dashboard's data directory (with its SQLite file as a snapshot suggestion),
+a job could protect — the dashboard's data directory (with its SQLite files, `vpsd.db` and the request
+history's `requests.db`, as snapshot suggestions),
 the nginx directory and the Caddyfile's directory when they exist, local Docker volumes with the
 containers mounting them, compose stacks by working directory with their running containers, deployment
 checkouts (by name, with the project's id for its mark), discovered Git repositories, and saved database connections (a SQLite connection also as its
@@ -717,7 +727,8 @@ requested dump, and publishes only that list with a revision precondition. A con
 retries against the latest list up to five attempts, then returns the same conflict; other definition
 fields and sealed keys are untouched.
 It audits as `backup.job.database_dump.add` and reloads the schedule like other job edits.
-The deployment Databases settings helper uses this route instead of a stale full-job save.
+The deployment Databases settings helper uses this route instead of a stale full-job save, and so
+does the Databases control center's *Schedule*, once per database it adds to a database-only job.
 `store_update_test.go`, `recovery_migration_test.go`, `backup_job_updates_test.go`,
 `backups-ui.spec.ts` and `deploy-settings-b.spec.ts` cover fault-injected publication, canceled saves,
 competing editors, pause conflicts, simultaneous dump additions, legacy migration, authorization,

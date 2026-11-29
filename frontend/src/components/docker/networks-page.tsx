@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Box, Cross, NetworkDevice, Plus, Trash } from "@/components/icons"
 import { useAuth } from "@/hooks/use-auth"
-import { useMetrics } from "@/hooks/use-metrics"
+import { useHost } from "@/hooks/use-metrics"
 import { usePoll } from "@/hooks/use-poll"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { useNow } from "@/hooks/use-now"
@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils"
 import { membersKnown } from "@/lib/docker-networks"
 import { useSessionState } from "@/lib/view-state"
 import { DockerIdentity, VerdictButton } from "@/components/docker/docker-identity"
-import { HueKey, NetworkBand, type NetworkRate } from "@/components/docker/network-band"
+import { NetworkBand, type NetworkRate } from "@/components/docker/network-band"
 import { NetworkRows } from "@/components/docker/network-table"
 import { ContainerNetworkRows, type Placement } from "@/components/docker/network-members"
 import { useContainersLive, useMemberCounts } from "@/components/docker/network-live"
@@ -42,12 +42,12 @@ import {
   isUnused,
   networkChanges,
   networkHref,
-  networkHue,
   networkOrder,
   networkOwner,
   shelfLabel,
   shelfOf,
 } from "@/components/docker/networks"
+import { scrollIntoViewRespectingMotion } from "@/lib/motion"
 
 /** How often the list is read; each read is one network list and one container list. */
 const POLL = 10_000
@@ -105,7 +105,7 @@ const LENSES: { value: Exclude<Lens, "">; label: string; title: string; tone?: "
 export function Networks() {
   const router = useRouter()
   const { can } = useAuth()
-  const { host } = useMetrics()
+  const host = useHost()
   const [creating, setCreating] = useState(false)
   const [attachTo, setAttachTo] = useState<DockerNetwork | null>(null)
   const [removing, setRemoving] = useState<DockerNetwork | null>(null)
@@ -246,7 +246,7 @@ export function Networks() {
 
   const showOn = (network: DockerNetwork) => {
     setOnNetwork(network.id === onNetwork ? "" : network.id)
-    containersPanel.current?.scrollIntoView({ block: "start", behavior: "smooth" })
+    scrollIntoViewRespectingMotion(containersPanel.current)
   }
 
   const attached = new Set(networks.flatMap((n) => (n.endpoints ?? []).map((e) => e.container)))
@@ -530,7 +530,6 @@ export function Networks() {
                     aria-label={`Show containers on every network, not only ${focused.name}`}
                     onClick={() => setOnNetwork("")}
                   >
-                    <HueKey color={networkHue(focused.name)} />
                     on {focused.name}
                     <Cross aria-hidden className="size-3" />
                   </FilterChip>

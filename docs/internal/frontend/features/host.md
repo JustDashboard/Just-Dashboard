@@ -15,7 +15,11 @@ printed in it. Then the machine's identity line, laid out as a project's header 
 processor and hypervisor drawn as their marks, kernel, uptime, processes; *Online* while the socket
 is open, and *Restart needed* beside it while the packages owe one; **Open terminal** as its command
 for an account that has the terminal, and behind `⋯` *Update to …* (the sidebar notice's dialog,
-while there is a version an administrator can take), *Update N packages* and *Restart the dashboard*,
+while there is a version an administrator can take), *Update N packages*, *Rename this server* (an
+administrator's: the shared `PromptDialog` opened on the name the machine has, the rules of
+`lib/server-name.ts` under the field, one line saying the tailnet name stays where there is one, a
+refusal kept in the dialog with the host's words, and the machine's line and every page's title
+following once the host has taken the name) and *Restart the dashboard*,
 which goes to Configuration where the restart is confirmed and followed: there is no route that
 restarts the machine); Shortcuts — the four things a visit starts, as lit cards
 two by two and four across once the content is 42rem wide, each counting what it adds to and ending
@@ -80,7 +84,8 @@ round its containers, a checkout, a certificate and the logs round sub-nodes und
 to; what two systems share is drawn in each and marked. A rail lists the systems by what anchors
 them and flies the canvas to one (`?system=` opens on it); choosing a box lights its wiring and the
 inspector names each line; boxes drag and stay where they were put, and a whole system is carried by
-its head, per account; the canvas moves like a whiteboard's (two fingers slide it, a pinch zooms, a
+its head, per account (the arrows move what Enter or a click picked, and the inspector's four Move
+buttons move the chosen box, or else the system it reads, for a pointer that cannot drag); the canvas moves like a whiteboard's (two fingers slide it, a pinch zooms, a
 mouse drags open ground) and nothing on it changes size but by the zoom. No bar runs over the
 canvas. Below `lg` it is the canvas alone, and a tap floats one *Open* button to the box's page.
 Read-only: every box opens its own page. With no place left behind and every system at once too
@@ -134,7 +139,7 @@ changes. Configure retains the administrator-reviewed replacement specification 
 containers and opens the owning Compose file for Compose containers. Automatic overview findings,
 issue badges, failure/anomaly suggestions and recommendation cards were removed in 0.7.5
 
-The overview, Containers, Events and Stacks open on one line (`docker-identity.tsx`, `HostIdentity`
+The overview, Containers, Events and Stacks open on one line (`docker-identity.tsx`, `IdentityHeader`
 laid out as a project's header): Docker's mark, "Docker" and its version, the page's verdict beside
 the name, the server as the first fact, and the page's one command at the far end (Open Deployments,
 Create stack, Events' window). The overview (`app/(dashboard)/docker/page.tsx`) reads: that line; the
@@ -252,7 +257,9 @@ What the Docker daemon did and who did it, over a 1h / 6h / 24h / All window: Do
 (the one every Docker section page opens on) with the verdict beside its name (a restart loop named,
 the containers that failed, or nothing) and the socket's state; then the band every Docker page
 opens on (`event-band.tsx`): what happened as one bar of four kinds (failures, restarts, created or
-removed, external), each a press that narrows the page, and Recent, the newest of those on the
+removed, external), each a press that narrows the page (Failures counts what its filter shows:
+failed exits, OOM kills and health checks that turned unhealthy, an OOM kill and its exit once,
+`isFailure` and `failureCount` in `lib/docker-events.ts`), and Recent, the newest of those on the
 window's axis, with the 1h / 6h / 24h / All window on the band's line; the containers the record
 names as a table, worst first, each with its state now from Docker's listing, its window as a lane
 of outcome-coloured marks (a loop a red band), its failures, comebacks and who last acted on it, a
@@ -283,7 +290,7 @@ its colour sized by the blocks it holds, the first free block at the strip's end
 outside the pools in the figure's tooltip; **Recent**, Docker's network events followed live as
 ticks on the last day, each naming the container that joined or left. A press in Traffic or Recent
 opens that network's page. Then the networks as a framed
-table — the network's lane colour down its edge, who made it as counted chips that narrow (compose
+table — who made it as counted chips that narrow (compose
 project, this dashboard, standalone, Docker's own; the backend's reading of the labels where it has
 one, so a deployment's network and a database link are the dashboard's and name the deployment,
 otherwise the labels themselves), its subnet and gateway, its members as their products with how
@@ -473,7 +480,7 @@ at the end) with its logs as the one command where its owner keeps any (a zombie
 them) and every signal in its `⋯`, Terminate, Kill and "with its children" last in the destructive
 ink, each asking first: no destructive verb takes the command, and a process with no logs draws
 only the menu; then the
-views as the underlined strip, `?tab=` in the address — **Overview** (`process-overview.tsx`:
+views as the view strip, `?tab=` in the address — **Overview** (`process-overview.tsx`:
 notices for an exit or a reused PID, a zombie, a kernel thread, a paused process, a binary or
 library an upgrade replaced, descriptors near their limit, deleted files held open and a waiting
 signal; four live readings over the recent windows; *Where it runs*, a wired picture of what
@@ -514,7 +521,7 @@ a rail beside it (`pm2-app-rail.tsx`: the list's own search, state chip and orde
 row, held while the pointer is in it), Alt+↑/↓ and two arrows to walk it with the view carried
 along; the identity line (the application as its interpreter, its name and state, its script, fork
 or cluster of n, restarts and unstable restarts, uptime ticking) with one command — Start where a
-worker is down, otherwise Reload — and the rest in a menu; then the views as the underlined strip,
+worker is down, otherwise Reload — and the rest in a menu; then the views as the view strip,
 `?tab=` in the address — **Overview** (`pm2-app-overview.tsx`: notices where PM2 gave up, where
 some workers are down and where a reboot would not bring it back; *Where it runs*, the process
 page's wired picture with the account's daemon and its boot hook on the left and each worker as a
@@ -555,7 +562,7 @@ copy, its description, who it runs as, whether it starts on boot, uptime ticking
 link to that process's page and its tasks, and at the end its state and its exposure score in its
 tone, opening Limits and security) under Start/Restart/Stop and a menu of reload, clear failed,
 freeze or thaw, enable/disable, mask or unmask, reload unit files when this one changed on disk, its
-main process, its unit file and copy; then the views as the underlined strip, `?tab=` in the address
+main process, its unit file and copy; then the views as the view strip, `?tab=` in the address
 — **Overview** (`service-overview.tsx`: a failure, a restart loop, a mask, a unit file changed on
 disk with Reload unit files, a frozen cgroup, a skipped condition and memory at its ceiling as
 Notices; four live readings over the unit's recent windows, or its last run's counters; *Where it
@@ -611,7 +618,9 @@ be "left to systemd" with the timer that does its work; and a **Cron log** (the 
 cron daemon's unit journal, else a cron file, else the journal's `CRON` lines, through the cron lens
 with its sessions hidden as a chip and its runs and lost output counted on its chips). Every
 schedule opens a page of its own (`procs/schedule-page.tsx`): `/processes/scheduled/cron/[id]`
-for a cron line (the id is the account and the line, or "system", the file and the line), and
+for a cron line (the id is the account and the line, or "system", the file and the line; an edit
+that adds or removes the note above a job moves its line, and the page replaces its address with the
+saved job's, `replaceJobAt` in `lib/crontab.ts`), and
 `/processes/scheduled/timers/[unit]` for a timer. Each page sits on the shared
 detail frame with every schedule as a rail, soonest first (`schedule-rail.tsx`). Its Overview is
 built from one set of parts (`procs/schedule-sheet.tsx`): the schedule in a sentence over its
@@ -673,7 +682,7 @@ door on every page of it (`read-state.tsx`) rather than controls that fail.
 One account, on the shape a service's page has: a way back, its identity line (sign-in state beside
 the name; a terminal as that account as the command, `/terminal?as=<name>`, which `/terminal` passes
 on as `asUser`, or its files where it has no shell; Files, Disable or Enable, End sessions and a
-delete that reads what would go first in the menu), and three views as an underlined strip with the
+delete that reads what would go first in the menu), and three views as a view strip with the
 one on screen in the address (`?tab=`). **Overview**: its password and every SSH key as rows of one
 list (set or generate a password, require a change, lock, unlock only when there is a password
 behind the lock, remove; add a key by paste, GitHub import or generation, with label, restrictions,
@@ -791,7 +800,7 @@ tester run on the page and draw no working bar.
   as 100%), and Docker's runtime state. The security finding underneath that state was removed.
 - `docker-identity.tsx` is the line the overview, Containers, Events and Stacks open on: Docker's
   mark, "Docker" and its version, the page's verdict beside the name, the server as the first fact
-  and the page's one command, in `HostIdentity`'s project layout.
+  and the page's one command, in `IdentityHeader`'s project layout.
 - `container-band.tsx`, `engine-picture.tsx`, `engine-picture-model.ts` and `overview.ts` are the
   overview's. The band reads the containers socket, so its figures move with every frame.
   `engine-picture.tsx` draws what the engine holds on `components/wire/wire-flow.tsx`: compose projects and
@@ -879,7 +888,7 @@ that does something.
   behind, a link to the Git page), how many services run and how many ports it publishes — with the
   verdict at its end (*1 service failing*, *1 not created*, *All 5 running*), which narrows the table
   to those services. Its Services view is a framed table of every service (`stack-services-table.tsx`)
-  fed by the containers socket: the service as its image's product with its log lane down the row,
+  fed by the containers socket: the service as its image's product,
   its state read with the event log (out of memory, crashed or stopped by the exit status, a restart
   loop counted) and how long it has been in it, its processor's last hour beside this second's share,
   memory against its limit, network rates from 1536 and its published ports, under state chips that

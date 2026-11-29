@@ -381,6 +381,20 @@ async function ask(scope: ReturnType<Page["locator"]>, words: string) {
   await scope.getByRole("button", { name: "Ask", exact: true }).click()
 }
 
+/**
+ * The palette's commands with the one that asks about the page among them, or
+ * not: the palette is the way in from any page, since Search stands alone in
+ * the rail. Sign out is every role's on every page, so it says the commands
+ * have been drawn before an absent Ask is believed.
+ */
+async function paletteAsk(page: Page) {
+  await page.keyboard.press("ControlOrMeta+k")
+  const palette = page.getByRole("dialog", { name: "Command palette" })
+  await palette.getByRole("combobox", { name: "Search dashboard" }).fill("command: ")
+  await expect(palette.getByRole("option", { name: /Sign out/ })).toBeVisible()
+  return palette.getByRole("option", { name: /Ask the assistant about this page/ })
+}
+
 /* ------------------------------------------------------------- setting up */
 
 test("the editor's column is off until an administrator sets a provider up", async ({ page }) => {
@@ -564,15 +578,75 @@ test("an answer that fails, and one the reader stops, say so", async ({ page }) 
   })
   await openEditor(page)
   await openAssistant(page)
+  // The Thinking line fades out once the answer has ended; while it leaves it is no
+  // longer the chat's status, so it is never found beside the answer's end (two of
+  // them, once the next question is asked, made this test fail on CI).
+  await page.evaluate(() => {
+    const seen = window as unknown as { leftThinking?: boolean }
+    seen.leftThinking = false
+    new MutationObserver(() => {
+      const column = document.querySelector("[data-slot=query-assistant]")
+      if (
+        column?.textContent?.includes("No answer") &&
+        column.querySelector("[data-slot=agent-thinking]")
+      )
+        seen.leftThinking = true
+    }).observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    })
+  })
   await ask(pane(page), "How many orders?")
   await expect(pane(page)).toContainText("No answer")
   await expect(pane(page)).toContainText("Anthropic is not answering right now (529)")
+  expect(
+    await page.evaluate(() => (window as unknown as { leftThinking?: boolean }).leftThinking),
+  ).toBe(false)
 
   await ask(pane(page), "How many orders, again?")
   await expect(pane(page).locator("[data-slot=agent-thinking]")).toBeVisible()
   await pane(page).getByRole("button", { name: "Stop" }).click()
   await expect(pane(page)).toContainText("Stopped.")
   await expect(pane(page).getByRole("button", { name: "Ask", exact: true })).toBeVisible()
+  slow.release()
+})
+
+test("asked about a failed statement while it answers, Stop hands it back with the error pressed", async ({
+  page,
+}) => {
+  const slow = hold()
+  const sent = await mockAssistant(page, {
+    settings: ON,
+    answers: [
+      { held: slow.until, lines: COUNT_ANSWER },
+      { lines: [start(), text("There is no table called `nope`."), done()] },
+    ],
+  })
+  await openEditor(page)
+  await openAssistant(page)
+  await ask(pane(page), "How many orders?")
+  await expect(pane(page).getByRole("button", { name: "Stop" })).toBeVisible()
+  await write(page, "select * from nope")
+  await page.keyboard.press("ControlOrMeta+Enter")
+  const failure = results(page).locator("[data-slot=query-refusal]")
+  await expect(failure).toContainText("does not exist")
+  // Pressed while it answers, the question waits with the error it carries.
+  await failure.getByRole("button", { name: "Ask the assistant" }).click()
+  const waiting = pane(page).locator("[data-slot=agent-queued]")
+  await expect(waiting).toContainText("with error")
+  await pane(page).getByRole("button", { name: "Stop" }).click()
+  await expect(waiting).toHaveCount(0)
+  // Back in the box, it still carries the error: sent again, it goes as it was.
+  await expect(question(pane(page))).toHaveValue(/Why did this statement fail/)
+  const error = pane(page).getByRole("button", {
+    name: "Attach the statement that failed and its error",
+  })
+  await expect(error).toHaveAttribute("aria-pressed", "true")
+  await pane(page).getByRole("button", { name: "Ask", exact: true }).click()
+  await expect.poll(() => sent.asked.length).toBe(2)
+  expect((sent.asked[1].attached as { label: string }[]).map((one) => one.label)).toEqual(["error"])
   slow.release()
 })
 
@@ -738,7 +812,9 @@ test("a saved chat of the connection is read back with what it carried, and carr
 
 /* ------------------------------------------------------- Ask from any page */
 
-test("Ask beside Search begins a chat told which page it came from", async ({ page }) => {
+test("Ask about this page in the palette begins a chat told which page it came from", async ({
+  page,
+}) => {
   const sent = await mockAssistant(page, {
     settings: ON,
     answers: [
@@ -748,7 +824,7 @@ test("Ask beside Search begins a chat told which page it came from", async ({ pa
   })
   await page.goto("/databases/1/logs")
   await expect(page.locator("[data-slot=page] h1")).toHaveText("shop · Logs")
-  await page.getByRole("button", { name: "Ask the assistant about this page" }).click()
+  await (await paletteAsk(page)).click()
   await expect(page).toHaveURL(/\/assistant$/)
   const about = chat(page).locator("[data-slot=agent-about]")
   await expect(about).toContainText("About shop · Logs")
@@ -764,9 +840,7 @@ test("Ask beside Search begins a chat told which page it came from", async ({ pa
   expect(sent.asked[1].conversation).toBe("s1")
 
   // Not offered on the assistant's own pages.
-  await expect(page.getByRole("button", { name: "Ask the assistant about this page" })).toHaveCount(
-    0,
-  )
+  await expect(await paletteAsk(page)).toHaveCount(0)
 })
 
 /* ------------------------------------------------------- who has it, where */
@@ -780,9 +854,8 @@ test("a role that only reads is offered no assistant", async ({ page }) => {
   const rail = page.getByRole("navigation", { name: "Sidebar" })
   await expect(rail.getByRole("link", { name: "Home", exact: true })).toBeVisible()
   await expect(rail.getByRole("link", { name: "Assistant", exact: true })).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Ask the assistant about this page" })).toHaveCount(
-    0,
-  )
+  await expect(await paletteAsk(page)).toHaveCount(0)
+  await page.keyboard.press("Escape")
   await page.goto("/databases/1/assistant")
   await expect(page.getByText("Your role does not ask the assistant")).toBeVisible()
 })
@@ -832,14 +905,15 @@ test("on a phone the column lies over the editor, and the page is one pane at a 
   const bar = page.getByRole("navigation", { name: "Assistant panes" })
   await expect(bar).toBeVisible()
   // The shared bar (`phone-panes.tsx`) is the one this page drew by hand:
-  // three stops of one width across it, at the foot of the screen.
+  // stops of one width across it, at the foot of the screen. A fresh chat has
+  // read nothing, so it has no "What it read" stop yet.
+  await expect(bar.getByRole("button")).toHaveText(["Chat", "Chats"])
   const stops = await bar
     .getByRole("button")
     .evaluateAll((tabs) => tabs.map((tab) => Math.round(tab.getBoundingClientRect().width)))
   const foot = await bar.boundingBox()
-  expect(stops).toHaveLength(3)
   expect(new Set(stops).size).toBe(1)
-  expect(Math.abs(stops[0] * 3 - foot!.width)).toBeLessThanOrEqual(2)
+  expect(Math.abs(stops[0] * 2 - foot!.width)).toBeLessThanOrEqual(2)
   expect(Math.round(foot!.y + foot!.height)).toBe(844)
   expect(Math.round(foot!.height)).toBe(57)
   await expect(page.locator("[data-slot=agent-rail]")).toBeHidden()
@@ -899,7 +973,7 @@ test("the database's assistant, for the pull request @shots", async ({ page }) =
   await shot("database-assistant-command.png")
 
   await page.goto("/databases/1/logs")
-  await page.getByRole("button", { name: "Ask the assistant about this page" }).click()
+  await (await paletteAsk(page)).click()
   await expect(chat(page).locator("[data-slot=agent-about]")).toBeVisible()
   await page.waitForTimeout(600)
   await shot("assistant-ask-about.png")

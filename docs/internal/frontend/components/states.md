@@ -11,12 +11,10 @@ Empty, absent, failed, stale, notice and loading: each one designed, and each at
 `MissingPage` and `StandaloneState` for a whole route, and `DatabaseMissingPage`
 (`database/shell/missing-page.tsx`) under a database, whose rail is the nearest pages.
 
-**Deprecated, kept while they have callers:** `ReadFailed` (`database/fleet/read-failed.tsx`,
-called only from `database/schema/` and `database/diagram/` now), `ReadError`
-(`database/kit/read-error.tsx`; `database/redis/read-error.tsx` re-exports it),
+**Deprecated, kept while they have callers:** `ReadError` (`database/kit/read-error.tsx`) and
 `NetworkReadWarning` (`network/read-warning.tsx`). Each is one call of the member named in its
-`@deprecated` line. The database home's own two copies are gone: its blocks use `ErrorState` and
-`Stale`.
+`@deprecated` line. The database pages' `ReadFailed` and the Redis pages' re-export of `ReadError`
+are gone, and so are the database home's own two copies: its blocks use `ErrorState` and `Stale`.
 
 ## Which one
 
@@ -83,7 +81,8 @@ copy.
 
 Try again stays pending until the read it started settles. A 404 is calm ("It may have been removed
 or renamed since this link was made."). A 429 is calm, says when it asks again, and does so by
-itself past the server's `Retry-After`. Anything else is the danger wash with `role="alert"`. Other
+itself past the server's `Retry-After`; Try again pressed before then is pending until that same
+moment, so a press never shortens the pause or adds a request the limiter counts. Anything else is the danger wash with `role="alert"`. Other
 props reach the root (`data-slot="error-state"`, `data-kind` missing, throttled or failed).
 
 ## Stale and StaleNotice

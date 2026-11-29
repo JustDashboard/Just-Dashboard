@@ -7,7 +7,7 @@
 Deploy apps, run Docker, manage databases, shape the network, open a real shell and keep it all
 backed up, behind one login that lives on your private network.
 
-**Version 0.9.0** · Free and self-hosted · AGPL-3.0
+**Version 0.9.1** · Free and self-hosted · AGPL-3.0
 
 [![Install](https://img.shields.io/badge/Install-CAE9FF?style=for-the-badge&logoColor=141414)](#install)
 [![Features](https://img.shields.io/badge/Features-1f2328?style=for-the-badge)](FEATURES.md)
@@ -31,7 +31,7 @@ browser. It needs no fleet, no cloud account and no paid tier: **every feature i
 
 You need a Linux server you have root on:
 
-- **x86_64 or arm64**, running **systemd**. It is tested on Debian and Ubuntu.
+- **x86_64 or arm64**, running **systemd**: one of the [supported distributions](#supported-distributions).
 - **2 GB of memory with 2 GB of swap, or 3 GB of memory.** Running the dashboard takes far less; building
   it during setup and every update is what needs the room.
 - **10 GB of free disk** for the images.
@@ -52,6 +52,76 @@ The installer asks how you will reach the dashboard, then does the rest and prin
 
 Upgrade with **Update now** in the dashboard. [Everything about installing →](docs/guides/install.md)
 
+## Supported distributions
+
+Setup needs systemd and a 64-bit x86_64 or arm64 machine. The first list below has been run; the
+second has not.
+
+### Tested and working
+
+Each release was installed from scratch and then used, on 28 November 2026, at commit `286fb9504`. On a
+fresh x86_64 machine of each one, `sudo ./install.sh` ran with the answers a person gives, choosing
+SSH-tunnel access. Then the run signed in to the dashboard, called the 331 read-only API routes that
+take no ID, ran a command in the web terminal, restarted the machine and did all of it again. Nothing
+was fixed by hand along the way. [`scripts/verify-distros/run.sh`](scripts/verify-distros/run.sh) is
+the run, and anyone can repeat it.
+
+| Distribution | Releases |
+| --- | --- |
+| **Ubuntu** | 22.04 LTS, 24.04 LTS, 26.04 LTS |
+| **Debian** | 12, 13 |
+| **Linux Mint** | 22.3 |
+| **Kali Linux** | Rolling |
+| **Parrot Security** | 7 |
+| **deepin** | 25 |
+| **Fedora** | 44, 45 |
+| **CentOS Stream** | 9, 10 |
+| **Rocky Linux** | 9, 10 |
+| **AlmaLinux** | 9, 10 |
+| **Oracle Linux** | 9, 10 |
+| **Amazon Linux** | 2023 |
+| **openSUSE** | Leap 16.0, Tumbleweed |
+| **Arch Linux** | Rolling |
+| **Manjaro** | Rolling |
+
+- **One list is missing on the newest releases.** Debian 13, Ubuntu 26.04, Kali, Parrot, deepin and
+  openSUSE no longer keep the server's record of failed sign-in attempts, so that list under Security →
+  Logins is unavailable there. Signing in to the dashboard, the login history and the rest of the run
+  worked.
+- **What the run did not do:** deploy an app, create a database or change anything else on the server,
+  or set up access through Tailscale.
+- **How the machines were made:** each was the release's official image booting its own systemd, with its
+  own Docker inside. They ran on one host with Linux 6.8, so the run covers each distribution's
+  packages, init and tools, not its kernel. Docker Hub was reached through a local cache of the same
+  images, and Tumbleweed's packages through openSUSE's own CDN, after one of the mirrors its redirector
+  picks at random stalled two runs.
+
+### Should work, not tested
+
+These are close to something in the list above, and setup has a way to install on them. They were not run
+through it, so treat each as likely rather than proven, and
+[report](https://github.com/JustDashboard/Just-Dashboard/issues) what you find.
+
+| Distribution | Why it should work |
+| --- | --- |
+| **Newer releases** of the tested ones, such as Ubuntu 26.10 | Installed the same way. A release that has only just come out can be missing from Docker's repository for a while |
+| **Desktop editions and flavours**, such as Kubuntu, Xubuntu or Fedora Workstation | The same packages as their release, with a desktop on top |
+| **Pop!_OS, Zorin OS, elementary OS** | Built on Ubuntu, and setup installs on them as it does on Linux Mint |
+| **LMDE** | Built on Debian, and setup takes the packages for that Debian release |
+| **Red Hat Enterprise Linux** 9, 10 | Rocky, AlmaLinux and Oracle Linux are rebuilds of it. RHEL itself needs a subscription |
+| **EndeavourOS, CachyOS** | Built on Arch, and installed as Manjaro is |
+| **openSUSE Slowroll** | Installed as Leap and Tumbleweed are |
+| **Raspberry Pi OS** (64-bit), and any distribution here **on arm64** | Setup accepts arm64 and the images have arm64 builds of their tools, but the dashboard was not built or run on arm64 |
+
+Releases older than the tested ones, such as Ubuntu 20.04, Debian 11 or Rocky 8, are in neither list.
+
+### Not supported
+
+- **Without systemd**, such as Alpine, Devuan or Void: setup stops before it changes anything (checked on
+  Alpine and Devuan).
+- **32-bit machines:** setup stops the same way.
+- **NixOS and Gentoo:** not expected to work, since setup does not use their package managers.
+
 ## Documentation
 
 | Guide | What it covers |
@@ -62,6 +132,7 @@ Upgrade with **Update now** in the dashboard. [Everything about installing →](
 | [**The `jd` command line**](docs/guides/cli.md) | Deploy from a terminal, CI or an AI client |
 | [**Administration**](docs/guides/administration.md) | Account scripts, API keys, updates, backups and uninstalling |
 | [**Linking and the usage count**](docs/guides/linking-and-usage.md) | The two optional things that talk to just-dashboard.com, and connecting to a Just Hub on your tailnet |
+| [**Connecting GitHub**](docs/guides/github.md) | The GitHub page: setting up its App, signing in from any address, cloning onto the server |
 | [**Security**](SECURITY.md) | How the dashboard protects your server, and how to report a vulnerability |
 | [**Contributing**](CONTRIBUTING.md) | How to work on the project |
 

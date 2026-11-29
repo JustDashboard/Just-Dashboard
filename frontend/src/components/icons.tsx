@@ -26,6 +26,7 @@ import {
   ArrowsRightLeftIcon,
   ArrowsUpDownIcon,
   BackspaceIcon,
+  BackwardIcon,
   Bars3BottomLeftIcon,
   BellIcon,
   BoldIcon,
@@ -76,6 +77,7 @@ import {
   FolderIcon,
   FolderOpenIcon,
   FolderPlusIcon,
+  ForwardIcon,
   FunnelIcon,
   GlobeAltIcon,
   HashtagIcon,
@@ -144,6 +146,7 @@ import {
   XCircleIcon,
   XMarkIcon,
   BookOpenIcon,
+  BuildingOffice2Icon,
   RocketLaunchIcon,
 } from "@heroicons/react/24/solid"
 import { cn } from "@/lib/utils"
@@ -281,6 +284,8 @@ export const Hash: Icon = adapt(HashtagIcon, "Hash")
 export const Command: Icon = adapt(CommandLineIcon, "Command")
 export const Play: Icon = adapt(PlayIcon, "Play")
 export const Pause: Icon = adapt(PauseIcon, "Pause")
+export const TrackPrevious: Icon = adapt(BackwardIcon, "TrackPrevious")
+export const TrackNext: Icon = adapt(ForwardIcon, "TrackNext")
 export const StopCircle: Icon = adapt(StopCircleIcon, "StopCircle")
 export const PlusSquareSmall: Icon = adapt(DocumentPlusIcon, "PlusSquareSmall")
 
@@ -544,6 +549,8 @@ export const Image: Icon = adapt(PhotoIcon, "Image")
 export const Video: Icon = adapt(FilmIcon, "Video")
 export const Music: Icon = adapt(MusicalNoteIcon, "Music")
 export const Location: Icon = adapt(MapPinIcon, "Location")
+/** An organisation a person works at, as a profile names it. */
+export const Building: Icon = adapt(BuildingOffice2Icon, "Building")
 export const AcronymCsv: Icon = adapt(TableCellsIcon, "AcronymCsv")
 export const AcronymJson: Icon = adapt(CodeBracketIcon, "AcronymJson")
 export const AcronymMarkdown: Icon = adapt(DocumentTextIcon, "AcronymMarkdown")

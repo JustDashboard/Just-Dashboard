@@ -64,7 +64,7 @@ it and the sheet's own head closes it; Ctrl/Cmd+B still toggles it. A page opene
 puts it away: `SidebarProvider` closes it when the pathname changes, and a page's row closes it on
 the press, so the row of the page you are already on closes it too. A row that only drills into a
 panel (the way back out, a group) leaves it open. Below `md` the sheet's rows, the way back out,
-Search and the close control are 44px, and so are the strip's three controls (sidebar, Ask,
+Search and the close control are 44px, and so are the strip's two controls (sidebar and
 Search) in its 48px. The strip is a `<header>` beside `<main>`, so it is the phone's banner, as
 the rail's head is the desk's. `shell-phone.spec.ts` holds all of it.
 
@@ -132,6 +132,26 @@ over could make read "Session expired - sign in", and a title has no room to say
 `welcome/` have small layouts that do. Next's metadata writes over `document.title` when it resolves, and
 beside a second `<title>` it would come first.
 
+### How the rail is drawn
+
+The rail is drawn as Just Hub's (27 Nov 2026), on the window's ground with no edge of its own. Everything
+in it stands on one line 20px in from its edge: the wordmark (or the server switcher), the search
+field's glass, the way back, the panel's name, the group labels and every row's glyph. The header and
+the list are 12px in, and each of them starts 8px further in again.
+
+- **Rows** (`SidebarMenuButton`, `ui/sidebar.tsx`) are 32px, 44px below `md`, with 8px corners, a
+  16px glyph in the muted ink and the label in body 500 in the secondary ink, 1px apart. Every row is
+  the same weight, so the current one does not widen as it lights. The pointer's fill is `--control`,
+  the search field's face. The current row is the selection fill (`--accent`), primary text and its
+  glyph in the mark's ice, and nothing at its edge. A row that goes in ends on a faint chevron that
+  takes the muted ink with the row's hover; nothing moves on hover.
+- **Group labels** are the eyebrow's caps in the faint ink, 14px of label and 6px to the first row,
+  and a labelled group stands 20px below the one before it. A panel's unlabelled first shelf sits
+  12px under the panel's name.
+- **The search field** is a 32px control face with the lit top edge, the glass and "Search…" in the
+  muted ink. The mark's ice is kept for the current row.
+- **The foot** holds the notices, then a hairline, then the account row.
+
 ### The rail drills in
 
 **The sidebar shows one list at a time: the list for where you are.** Opening Docker replaces the list
@@ -170,8 +190,8 @@ Alerts) is the landing page and is current on its own address alone, unless it i
 open under (`LIST_LANDINGS`: Live for `/processes/<pid>`, Projects for a project and `/deploy/new`,
 Databases for a database), which keeps the addresses no other row owns. A run is one of its
 project's Deployments. An address under a section that no row owns lights nothing. The lit row is
-drawn three ways: the selection fill (`bg-accent`), a 2px brand bar on its leading edge and the
-medium label. The pointer gets the menu's hover fill (`bg-menu-hover`), so the page you are on and
+drawn two ways: the selection fill (`bg-accent`) and the medium label, with no bar on its edge
+(removed in 0.9.1, [*No colour bars*](standard.md#the-operators-decisions)). The pointer gets the menu's hover fill (`bg-menu-hover`), so the page you are on and
 the row under the pointer never look alike. It is said, too: a page's row carries
 `aria-current="page"`, and a section or group you are inside, seen from a level above, carries
 `aria-current="true"`.
@@ -360,15 +380,17 @@ not a number is read by `legacyDatabasesHref` and replaced, not pushed: `overvie
 with `schema`, `table`, `sql`, `source` and `view` carried over, and `/databases/topology` is the
 map. An old page with no valid `conn` opens the control center rather than a guess.
 
-A scope's head is not a section's. A section's name is one of this product's words and is drawn as an
-eyebrow, the rail's label voice; a project or a connection is a name somebody typed, and small caps
-turned `api-production` into API-PRODUCTION, so a scope's head (`named` in `app-sidebar.tsx`) is printed
-as written at `text-title` semibold — a step above the rows, so the name reads as what the rows belong
-to rather than as one of them — after the scope's `mark`, the thing drawn as itself at the rows' icon
-size, a project's favicon or product (`ProjectMark size="xs"`), a connection's engine
-(`ProductGlyph`). The mark rides along with the rest of the scope but is not what decides a republish,
-so it is derived from the same data as the title. A scope carries no `icon`: a glyph in a
-row's slot made the heading read as one more row to press.
+A panel's head is its name at `text-title` semibold in the primary ink, a step above the rows, so the
+name reads as what the rows belong to rather than as one of them, as Just Hub draws its Settings.
+Before the name stands the thing's own picture on the rows' glyph line: a section's or a group's glyph
+in the muted ink (`icon` on the panel, from its `NavEntry`), or a scope's `mark`, the thing drawn as
+itself at the rows' icon size, a project's favicon or product (`ProjectMark size="xs"`), a
+connection's engine (`ProductGlyph`). Until 0.9.1 a section's name was an eyebrow, the voice of the
+group labels under it, so Network's head and its Setup, Activity and Diagnostics shelves said the same
+thing at the same 11px; the 16px semibold name is also what keeps the head from reading as one more
+row to press. A project or a connection is a name somebody typed and is printed as written (small
+caps turned `api-production` into API-PRODUCTION). The mark rides along with the rest of the scope but
+is not what decides a republish, so it is derived from the same data as the title.
 
 The groups run in the order a day on the server runs, and the rail names each group:
 **Server** (Overview, and Monitoring: Metrics, Processes, Logs), **Apps** (Deployments first,
@@ -386,11 +408,12 @@ poll and fetches the notice's code when `updateHasNews` says there is something 
 its progress and its confetti are in no route's chunks until then. The deployment vocabulary it draws
 with still loads with the shell, through the command palette's inventory
 (`command-search/inventory.ts`). It is the account card's container (the same edge and ground, tinted green or red only
-once a run has finished) with the dashboard's J,
+once a run has finished) with a 16px glyph in the notice's ink at its first line (the dashboard's J while an
+update is available or running, sparkles once it has succeeded, the crossed circle once it has failed),
 an eyebrow in the notice's tone, the installed version wired to the newest with a pulse running
 along the wire, the newest release's title and a band of what the releases bring by kind. An admin on
 an install that updates in place gets *Update now*, which opens the update's own dialog
-(`update-dialog.tsx`: the two versions, *Not now* and *Update*, nothing else); everyone gets a link to the Version page (`/dashboard`) for the notes. While an
+(`update-dialog.tsx`: the two versions, *Not now* and *Update*, nothing else); everyone gets a text line to the Version page (`/dashboard`) for the notes. While an
 update runs the card carries the border beam, the stage it is at and *View progress*; afterwards it
 turns green with *See what's new*, or red with the updater's error and *See what went wrong*, and only
 then can it be dismissed. In the icon rail it is one tile in the same tone that links to the Version
@@ -417,16 +440,20 @@ offers *Open in Just Hub*.
 
 - **The server switcher** (`components/hub-link/server-switcher.tsx`) takes the logo row's place: the J,
   this server's own host name where the wordmark was (as in the tab's title, never the hub's name for it,
-  which the menu shows under its attribution), and a chevron. Its menu says under its label who named the
-  servers, *Listed by Just Hub (hub)*, since every name in it is the hub's text
-  ([protocol](../backend/hub-link-protocol.md) §8.10), then lists every server the hub holds, this one
-  first with the installed version the wordmark carried and marked *this one* (a link to the Overview),
-  the rest by name with a `StatusDot` in the hub's state (online green, late amber, offline red,
-  updating grey; the word is in the row's accessible name) and an arrow (the hub sends no version for
-  another server, §6.1), then **Open Just Hub**. Another server is a real link to its origin, and it and
-  the hub open **in a new tab** with `noopener noreferrer` (§8.10): the address is one the hub handed
-  over, so it never takes this dashboard's tab and nothing of this dashboard's goes with it. A server
-  with no reported address is listed, disabled, as *no address*. While the hub cannot be reached the
+  which the menu shows as a row of the hub's list), and a chevron. Its menu is headed **Servers** in the
+  title size and the foreground ink; the line under it that said *Listed by Just Hub (hub)* was cut at the
+  operator's word (28 Nov 2026), and the last row, **Open Just Hub**, says where the list comes from. Every
+  name in it is the hub's text, drawn as plain text ([protocol](../backend/hub-link-protocol.md) §8.10).
+  It lists every server the hub holds, this one
+  first on the chosen face (`bg-chosen`) with the installed version the wordmark carried and a tick
+  (a link to the Overview, `aria-current`), the rest by name with a `StatusDot` in the hub's state
+  (online green, late amber, offline red, updating grey; the word is in the row's accessible name, and
+  shown beside the name for any state but online), with no arrow (the hub sends no version for another
+  server, §6.1), then **Open Just Hub**. Another server is a real link to its origin, and it and the hub
+  open **in this tab**, as any link does, and in a new one on a Ctrl/Cmd or middle click (the operator's
+  call, 28 Nov 2026, over the new tab every press used to open); `noopener noreferrer` either way, so
+  nothing of this dashboard's goes with the address the hub handed over (§8.10). A server with no
+  reported address is listed, disabled, as *No address*. While the hub cannot be reached the
   trigger carries an amber dot, the menu says *Hub unreachable*, and the others' dots go grey
   (*Unknown*), since what the hub said last may be minutes old. A link just approved whose first report
   has not gone yet is not unreachable, though the backend's `reachable` is `false` until one has: for an
@@ -443,17 +470,22 @@ offers *Open in Just Hub*.
   origin, `localDestination`), and **Just Hub (hub)** is the last entry.
 - **The host in the tab's title**, above.
 - **The hub notice** (`components/hub-link/hub-notice.tsx`), between the update notice and the account
-  card, built the way the update notice is and rendering nothing when there is nothing to say: the newest
-  notice this browser has not dismissed: who says it, *Just Hub (hub) says*, and when, then its title and
-  its body as plain text (it came from another machine, so it is never markup and never reads as the
-  dashboard's own words, [protocol](../backend/hub-link-protocol.md) §8.10), *Open in Just Hub* with the
-  host it opens on a line of its own, in a new tab with `noopener noreferrer`, when its link is on the hub's
-  own origin, and
-  *N more from Just Hub* leading to Settings → Hub's `#notices`. The account card's container, tinted
-  amber or red only for a warning or critical notice. The rail is narrow and a hub's name may be 64
-  characters, so the attribution wraps, the time going to a second line, and only the name is ever cut,
-  with the whole name as its title: *says* is what marks the words below as the hub's and is never the
-  part that is lost. Dismissals are kept in `localStorage` per browser and forgotten once the hub stops
+  card, built the way the update notice is (`RailNotice`, drawn as Just Hub's own rail notices: a compact
+  card, a 16px glyph in the tone's ink at its first line, the words in one column beside it) and rendering
+  nothing when there is nothing to say: the newest notice this browser has not dismissed. Its first line is
+  who says it, *Just Hub (hub) says*, with when at its end in the largest unit (*2m*, the full time as its
+  title) and the dismiss after it; then its title, the card's one strong line, and its body as plain text
+  (it came from another machine, so it is never markup and never reads as the dashboard's own words,
+  [protocol](../backend/hub-link-protocol.md) §8.10); then *Open in Just Hub* with the host it opens on a
+  line of its own, in a new tab with `noopener noreferrer`, when its link is on the hub's own origin, and
+  *N more from Just Hub* leading to Settings → Hub's `#notices`, both as text lines rather than buttons. The
+  account card's container, tinted amber or red only for a warning or critical notice, whose glyph is then
+  the warning triangle or the crossed circle; an info notice carries the hub's J. The glyph is drawn and
+  never read, so a screen reader hears the level as words, *Warning:* or *Critical:* before the title (after
+  who says it, as §8.10 asks). The rail is narrow and a
+  hub's name may be 64 characters, so only the name is ever cut, and only when it does not fit, with the
+  whole name as its title: *says* is what marks the words below as the hub's and is never the part that is
+  lost. Dismissals are kept in `localStorage` per browser and forgotten once the hub stops
   carrying the notice.
 
 Settings → Hub (`/dashboard/hub`) is a `hubLink` entry in `nav.ts`: `shownFor` draws it only while the
@@ -461,11 +493,24 @@ server is linked, or while you are on it, and the palette lists it once a word i
 preview in the palette lists its neighbours as the rail does, so an unlinked server's Settings pages do not name
 Hub beside Connect, except in Hub's own preview.
 
+Proxy & TLS's Streams and Configuration are `needs: "nginx"` entries: the pages read nginx's stream
+module and nginx's directory, so on a server whose sites the Docker Caddy ingress serves they open on an
+absence screen. `shownFor` (its sixth argument, `nginx`) leaves them out of the rail once the proxy's
+status says `nginx: false`, and draws the row while you are on the page, so the address still opens it and
+the rail says where you are. A status not read yet hides nothing. The answer is one keyed read,
+`useProxyStatusRead` in `proxy/proxy-context.tsx` (`usePoll` key `/proxy/status`), shared by the section's
+layout (every minute), the palette (once, administrators, for *Reload nginx*) and the rail, which asks
+only while the panel on show holds such a page, so no other page reads the status for it. The rail keeps
+the last answer for the tab (`shell.proxy.nginx`) so a reload inside the section draws the list it settles
+on. The palette lists both pages once a word is typed, as it does Hub, and leaves them out of a
+neighbour's preview. Nothing moved to another section. `nav.test.js` holds the rule and
+`navigation.spec.ts` the rail on both kinds of server.
+
 `PERSONAL_NAV` is a flat list of leaves — Profile (`/account`), Security, Sessions, API keys, Workspace
 and, for `system.admin`, Users — drawn three times from the one array: `ACCOUNT_SECTION`, which is that list as a
 panel the rail drills into once you are inside `/account`; the palette's Account group; and the menu on
-the rail's foot. Its button is a neutral control with a circular picture, display name and role,
-with no chevron. Above the card the menu is exactly the card's width (Radix's trigger width),
+the rail's foot. Its button is a row like the rail's, 48px and unframed under a hairline, with a
+circular picture, display name and role on the rows' glyph line, and no chevron. Above the card the menu is exactly the card's width (Radix's trigger width),
 so it reads as the card opening rather than a panel overhanging the rail. It
 opens with a small picture, display name, sign-in name and a role `Tag`, then the six pages
 (Security carries a `Status` for two-factor) and a separate neutral Sign out row. It grows out of the
@@ -517,22 +562,22 @@ scenes are outside this index; URL userinfo, queries and fragments are excluded 
 
 ### Ask about this page
 
-Beside the rail's search field, and in the phone's strip beside its search button, **Ask**
-(`components/assistant/ask-about.tsx`) begins a new chat on `/assistant` about the page it was
-pressed on: `/assistant?about=<path and query>&title=<the page's own h1>`, which the page reads
-once, begins the chat with, and lets go of (`agent/about.ts` bounds both as the server does and
-refuses an address that is not the dashboard's own, since it is drawn as a link back). It is not
-drawn on the assistant's own pages, for a role without `service.control`, or — except to an
-administrator, who is asked there to turn it on — while the assistant is off. The palette offers
-the same as *Ask the assistant about this page* once something is typed. There is no keyboard
-shortcut for it: the shell has no registry of global keys beyond the palette's own.
+The palette's *Ask the assistant about this page* (`command:ask` in `shell/command-palette.tsx`,
+listed once something is typed) begins a new chat on `/assistant` about the page it was run on:
+`/assistant?about=<path and query>&title=<the page's own h1>`, which the page reads once, begins
+the chat with, and lets go of (`agent/about.ts` bounds both as the server does and refuses an
+address that is not the dashboard's own, since it is drawn as a link back). It is not offered on
+the assistant's own pages or to a role without `service.control`. Search stands alone in the
+rail's head and in the phone's strip: the **Ask** button that stood beside it on every page was
+removed in 0.9.1. There is no keyboard shortcut for it: the shell has no registry of global keys
+beyond the palette's own.
 
 `model.ts` supplies scope aliases, AND matching of query terms, accent/punctuation normalization,
 ranking (exact name/address, prefix, substring, one-edit typo), result limits and recent-history
 logic. `domain:`/`site:`, `db:`/`database:`, `container:`, `stack:`, `project:`, `repo:`, `service:`,
 `pm2:`/`app:`, `backup:`, `board:`, `page:`, `command:`, `recent:` and — on a server linked to a Just Hub
 only — `server:` narrow the same input; a
-strip of scopes under the input — words on the Files search's underlined strip (`tabClasses`), no
+strip of scopes under the input — words as the Files search's quiet tabs (`tabClasses`), no
 glyphs, `role="group"`, one tab stop with arrow keys between them — makes the types discoverable,
 presses the scope a typed prefix names, and counts each kind's matches for the words typed. Global searches omit duplicate recent
 entries; the Recent scope searches history explicitly. At most 60 results are shown with a
@@ -543,8 +588,8 @@ section's name and also answers to the name the rail gives it inside the section
 
 Every result is one line — its mark, its name, its second line in the hint size after it, and at
 the far end its state, when it was visited, *Previous*, *Current* or its shortcut — so a screen holds
-twice the rows the two-line list did. The highlighted result takes the menus' hover fill with a
-brand bar on its leading edge; it is where the keyboard is, not a selection. The mark is drawn as what the result is
+twice the rows the two-line list did. The highlighted result takes the menus' hover fill and nothing
+else; it is where the keyboard is, not a selection. The mark is drawn as what the result is
 (`command-search/marks.tsx`). An inventory row carries the product it is as a `ProductLogo` key — a
 container its image's, a database its flavour or driver, a site nginx or Caddy, a repository its forge
 or Git, a service the unit's program, a PM2 app its interpreter, a stack Compose's, a project
@@ -581,7 +626,8 @@ phone keeps the whole width for the list.
 Each resource result uses its existing detail address. Sites open `/proxy/sites/<name>` for
 inspection rather than the legacy `?site=` editing link. Containers and stacks open their dedicated
 pages, and a PM2 application opens its own (`/processes/pm2/<name>`, with `?account=` where two
-accounts run one of that name); Git and systemd retain query-selection links. Nothing in the product
+accounts run one of that name), as one result per application (`pm2Apps`), never one per cluster
+worker; Git and systemd retain query-selection links. Nothing in the product
 writes an address that opened a sheet any more (the server map, the palette, a project's deep links,
 the investigator's evidence and the pictures all name the item's page); every such address still
 redirects, for the links already out there.

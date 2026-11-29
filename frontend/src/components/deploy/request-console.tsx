@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useLayoutEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { Fact, FactLine } from "@/components/fact-line"
 import {
@@ -28,11 +28,11 @@ import { crawlerOf, networkOf, refererProduct } from "@/lib/clients"
 import type { RequestBlockState } from "@/components/deploy/request-blocks"
 import type { RequestEntry, RequestSummary } from "@/lib/types"
 import {
-  CLASS_EDGE,
   latency,
   latencyBracket,
   latencyShare,
   latencyTone,
+  requestIdentity,
   requestKey,
   requestURI,
   statusClass,
@@ -116,6 +116,9 @@ export function RequestConsole({
   outputFor,
   traceLink,
   renderInline,
+  selected,
+  onSelect,
+  paging,
 }: {
   entries: RequestEntry[]
   summary: RequestSummary
@@ -157,6 +160,15 @@ export function RequestConsole({
    * that is open.
    */
   renderInline?: (entry: RequestEntry) => React.ReactNode
+  /**
+   * The request the page's inspector shows. Given `onSelect`, a
+   * row is pressed to inspect it beside the list rather than to open under
+   * itself: the row keeps its height and the next one stays where it was.
+   */
+  selected?: RequestEntry | null
+  onSelect?: (entry: RequestEntry) => void
+  /** Reading on past the window's newest rows, where the record can. */
+  paging?: RequestPaging
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const [following, setFollowing] = useState(true)
@@ -167,6 +179,7 @@ export function RequestConsole({
   const keys = entries.map((entry, i) => requestKey(entry, i))
   const arrived = useArrivals(keys)
   const rising = paused === false && following
+  const selectedId = selected ? requestIdentity(selected) : undefined
 
   const toTop = useCallback(() => {
     const el = scrollRef.current
@@ -183,6 +196,16 @@ export function RequestConsole({
     const el = scrollRef.current
     if (el) setFollowing(el.scrollTop < 24)
   }
+
+  // The request the inspector reads stays in the list's view as ↑ and ↓ walk
+  // it, the way a rail keeps its current item (`components/rail.tsx`): walked
+  // past the pane's edge, the row it lights was off its own list.
+  useEffect(() => {
+    if (!selectedId) return
+    scrollRef.current
+      ?.querySelector<HTMLElement>("[aria-pressed='true']")
+      ?.scrollIntoView({ block: "nearest" })
+  }, [selectedId])
 
   const copyAll = () =>
     copyText(
@@ -259,8 +282,7 @@ export function RequestConsole({
               // Padded above as well as below, so once it sticks to the top
               // of the pane its labels stay centred in the band rather than
               // pressed against the band's top edge.
-              <div className="sticky top-0 z-raised flex items-center gap-3 border-b border-hairline bg-surface-sunken px-0 py-1 pr-4 font-sans text-hint font-medium text-muted-foreground">
-                <span aria-hidden className="w-0.5 shrink-0" />
+              <div className="sticky top-0 z-raised flex items-center gap-3 border-b border-hairline bg-surface-sunken py-1 pr-4 pl-3 font-sans text-hint font-medium text-muted-foreground">
                 <span className="w-16 shrink-0">Time</span>
                 <span className="w-12 shrink-0">Method</span>
                 <span className="w-9 shrink-0 text-right">Code</span>
@@ -275,13 +297,17 @@ export function RequestConsole({
               const key = keys[i]
               const klass = statusClass(entry.status)
               const face = cn(
-                "flex cursor-default transition-colors hover:bg-row-hover",
+                // The margins keep the inspected row, walked to with ↑ and ↓,
+                // clear of the sticky head and of the way back that appears
+                // under the list once it has scrolled.
+                "flex cursor-default transition-colors hover:bg-row-hover aria-pressed:scroll-my-10",
                 // A failed request is washed the way the log console washes an
-                // error line. A 4xx keeps its edge only: it is usually the
+                // error line. A 4xx keeps its coloured code only: it is usually the
                 // caller's, and a scanner's forty refusals washed amber would
                 // bury the one 500 among them.
                 klass === "5xx" && !plain && "bg-wash-danger",
-                open === key && "bg-accent hover:bg-accent",
+                (onSelect ? selectedId === requestIdentity(entry) : open === key) &&
+                  "bg-accent hover:bg-accent",
                 rising && arrived.has(key) && "animate-rise",
               )
               const toggle = () => setOpen((current) => (current === key ? null : key))
@@ -289,11 +315,17 @@ export function RequestConsole({
               // client filter, Copy as curl and Block behind it — is one Tab
               // and Enter away rather than reachable by pointer alone. It
               // holds only text, so nothing interactive nests inside it.
-              const opener = {
-                type: "button" as const,
-                onClick: toggle,
-                "aria-expanded": open === key,
-              }
+              const opener = onSelect
+                ? {
+                    type: "button" as const,
+                    onClick: () => onSelect(entry),
+                    "aria-pressed": selectedId === requestIdentity(entry),
+                  }
+                : {
+                    type: "button" as const,
+                    onClick: toggle,
+                    "aria-expanded": open === key,
+                  }
               return (
                 <div
                   key={key}
@@ -308,13 +340,9 @@ export function RequestConsole({
                       {...opener}
                       className={cn(
                         face,
-                        "w-full items-center gap-3 py-px pr-4 text-left focus-ring-inset",
+                        "w-full items-center gap-3 py-px pr-4 pl-3 text-left focus-ring-inset",
                       )}
                     >
-                      <span
-                        aria-hidden
-                        className={cn("w-0.5 shrink-0 self-stretch", CLASS_EDGE[klass])}
-                      />
                       <span
                         title={timestamp(entry.time)}
                         className="numeric w-16 shrink-0 text-faint select-none"
@@ -349,12 +377,8 @@ export function RequestConsole({
                   ) : (
                     <button
                       {...opener}
-                      className={cn(face, "w-full gap-3 pr-3 text-left focus-ring-inset")}
+                      className={cn(face, "w-full gap-3 pr-3 pl-3 text-left focus-ring-inset")}
                     >
-                      <span
-                        aria-hidden
-                        className={cn("w-0.5 shrink-0 self-stretch", CLASS_EDGE[klass])}
-                      />
                       <span className="block min-w-0 flex-1 py-1">
                         <span className="flex min-w-0 items-center gap-3">
                           <StatusCode
@@ -394,7 +418,7 @@ export function RequestConsole({
                     </button>
                   )}
 
-                  {open === key && (
+                  {!onSelect && open === key && (
                     <RequestDetail
                       entry={entry}
                       summary={summary}
@@ -413,14 +437,16 @@ export function RequestConsole({
                 </div>
               )
             })}
+            {paging && <ListEnd paging={paging} root={scrollRef} />}
           </div>
         )}
       </div>
 
-      {!following && entries.length > 0 && (
+      {(!following || paging?.held) && entries.length > 0 && (
         <button
           className="flex items-center justify-center gap-1.5 border-t border-hairline py-1.5 text-xs text-muted-foreground focus-ring-inset transition-colors hover:bg-row-hover hover:text-foreground"
           onClick={() => {
+            paging?.onNewest()
             setFollowing(true)
             toTop()
           }}
@@ -434,10 +460,80 @@ export function RequestConsole({
       <PaneFooter className="gap-x-4 gap-y-1 px-3 text-hint text-muted-foreground">
         <FactLine>
           {status && <Fact>{status}</Fact>}
-          <Fact className="numeric whitespace-nowrap">{entries.length.toLocaleString()} shown</Fact>
+          <Fact className="numeric whitespace-nowrap">
+            {paging && paging.total > entries.length
+              ? `${entries.length.toLocaleString()} of ${paging.total.toLocaleString()} shown`
+              : `${entries.length.toLocaleString()} shown`}
+          </Fact>
         </FactLine>
         {footer}
       </PaneFooter>
+    </div>
+  )
+}
+
+export type RequestPaging = {
+  /** How many requests the window holds. */
+  total: number
+  more: boolean
+  loading: boolean
+  error?: Error
+  /** The rows are held where they were while older ones are read. */
+  held: boolean
+  onLoad: () => void
+  onNewest: () => void
+  /** What the list says once there is nothing older to read. */
+  end: React.ReactNode
+}
+
+/**
+ * The foot of the list: the next page, asked for as it comes into sight and
+ * by a press, or — under the oldest request — where the record ends.
+ */
+function ListEnd({
+  paging,
+  root,
+}: {
+  paging: RequestPaging
+  root: React.RefObject<HTMLDivElement | null>
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const { more, loading, error, onLoad } = paging
+  const load = useRef(onLoad)
+  useEffect(() => {
+    load.current = onLoad
+  })
+  // Watched again after each page, so a reader still at the foot is given the
+  // next one; not after a failure, which a press retries.
+  useEffect(() => {
+    const el = ref.current
+    if (!el || !more || loading || error) return
+    const observer = new IntersectionObserver(
+      (seen) => {
+        if (seen.some((one) => one.isIntersecting)) load.current()
+      },
+      { root: root.current, rootMargin: "0px 0px 200px 0px" },
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [more, loading, error, root])
+
+  return (
+    <div
+      ref={ref}
+      data-slot="request-list-end"
+      className="flex min-h-10 flex-col items-center justify-center gap-1 px-3 py-2 font-sans text-hint text-muted-foreground"
+    >
+      {more ? (
+        <>
+          {error && <span>The older requests could not be read.</span>}
+          <Button size="xs" variant="outline" disabled={loading} onClick={onLoad}>
+            {loading ? "Reading older requests…" : error ? "Try again" : "Load older requests"}
+          </Button>
+        </>
+      ) : (
+        <span className="text-center">{paging.end}</span>
+      )}
     </div>
   )
 }
@@ -505,7 +601,7 @@ function Took({
  * failure what the proxy said — so "why was this a 502" is answered in the
  * row that asked it rather than on another page.
  */
-function RequestDetail({
+export function RequestDetail({
   entry,
   summary,
   plain,
@@ -518,6 +614,7 @@ function RequestDetail({
   onOutput,
   trace,
   inline,
+  className,
 }: {
   entry: RequestEntry
   summary: RequestSummary
@@ -532,6 +629,8 @@ function RequestDetail({
   /** The request's trace in the drain's own service. */
   trace?: { href: string; label: string }
   inline?: React.ReactNode
+  /** Where it stands: under its row (the default), or as the page's inspector. */
+  className?: string
 }) {
   const ip = entry.remoteIp
   const scanner = ip ? summary.scanners.some((s) => s.value === ip) : false
@@ -701,7 +800,12 @@ function RequestDetail({
     // Its facts are laid out by the width it is given, not the window's: in the
     // logs page's workbench it stands beside the source rail, and three
     // columns chosen by the viewport cut every value there.
-    <div className="@container animate-rise border-y border-hairline bg-background px-4 py-3 pl-[1.125rem]">
+    <div
+      className={cn(
+        "@container animate-rise border-y border-hairline bg-background px-4 py-3 pl-[1.125rem]",
+        className,
+      )}
+    >
       <div className="flex items-center gap-x-2 border-b border-hairline pb-2 font-sans text-xs">
         <FactLine className="flex-1">
           <Fact>
@@ -810,7 +914,7 @@ function RequestDetail({
  * answers on the reader's own machine, not the deployment that answered this.
  * A HEAD is `-I`: `-X HEAD` makes curl wait for a body that never comes.
  */
-function curlOf(entry: RequestEntry) {
+export function curlOf(entry: RequestEntry) {
   if (!entry.host) return undefined
   const quote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`
   const url = `${entry.tls ? "https" : "http"}://${entry.host}${requestURI(entry)}`

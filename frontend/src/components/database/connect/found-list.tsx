@@ -12,7 +12,7 @@ import { MissingThing } from "@/components/missing-thing"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu } from "@/components/verbs"
@@ -24,6 +24,7 @@ import {
   instanceName,
   instanceState,
   instanceWhere,
+  whereBesides,
   scanNotes,
   scanSilences,
   scanningFiles,
@@ -59,7 +60,9 @@ const FILE_ROWS = 6
  * under a Docker that did not answer is not a server with no containers. It
  * is said as the product says any missing thing (`MissingThing`): Docker as
  * itself, which of its faults this is and the step that fixes it, with the
- * daemon's own sentence folded away. It was that sentence, printed. And
+ * daemon's own sentence folded away. It was that sentence, printed. A
+ * Docker that answers while its listing failed is that collector's failure,
+ * with its reason and a retry, until the inventory reads it. And
  * when the whole reading failed, the servers the fleet itself reported as
  * waiting for a password are still listed under the failure, so the one thing
  * the reader came to do is not lost with it.
@@ -133,18 +136,18 @@ export function FoundList({
         <div key={silence.what} data-slot="found-silence" className="min-w-0">
           <GroupRule label={`Not looked at: ${silence.what}`} />
           {silence.docker ? (
-            // It asks the daemon itself, and reads the list again once it answers.
-            <DockerMissing size="block" onAnswer={inventory.refresh} />
-          ) : (
-            <MissingThing
+            // It asks the daemon itself, and reads the list again once it
+            // answers. A daemon that answers its ping can still fail the
+            // listing (a timeout, a refused list), and that is said as the
+            // collector's own failure: an answering ping drew nothing there,
+            // which left the heading with neither the reason nor a way to ask.
+            <DockerMissing
               size="block"
-              icon={Slash}
-              title={`The ${silence.what} could not be read`}
-              raw={silence.reason}
-            >
-              A server known only from there is not in this list. The rest of it is what the other
-              readings found.
-            </MissingThing>
+              onAnswer={inventory.refresh}
+              answering={<Silence silence={silence} inventory={inventory} docker />}
+            />
+          ) : (
+            <Silence silence={silence} inventory={inventory} />
           )}
         </div>
       ))}
@@ -189,6 +192,52 @@ export function FoundList({
 
       <SetAside shelves={shelves} found={found} row={row} />
     </div>
+  )
+}
+
+/**
+ * A collector that could not read, said with what it answered and a way to
+ * read the list again. It stands until the inventory itself reports that
+ * collector read: a silence is the scan's, so nothing but a reading that
+ * succeeded takes it away.
+ */
+function Silence({
+  silence,
+  inventory,
+  docker = false,
+}: {
+  silence: { what: string; reason: string }
+  inventory: InventoryData
+  /** Docker answered its ping, so the fault is the listing's, not the daemon's. */
+  docker?: boolean
+}) {
+  // Pending from the press until the read it asked for lands, either way.
+  const [asked, setAsked] = useState<{ data: unknown; error: unknown }>()
+  const pending =
+    asked !== undefined && asked.data === inventory.data && asked.error === inventory.error
+  return (
+    <MissingThing
+      size="block"
+      icon={Slash}
+      title={`The ${silence.what} could not be read`}
+      raw={silence.reason}
+      step={
+        <Button
+          size="sm"
+          variant="outline"
+          pending={pending}
+          onClick={() => {
+            setAsked({ data: inventory.data, error: inventory.error })
+            inventory.refresh()
+          }}
+        >
+          Try again
+        </Button>
+      }
+    >
+      {docker ? "Docker answers, but listing them failed. " : ""}A server known only from there is
+      not in this list. The rest of it is what the other readings found.
+    </MissingThing>
   )
 }
 
@@ -384,6 +433,7 @@ function Reported({ waiting, found }: { waiting: WaitingServer[]; found: Found }
               disabled={!host}
               onSelect={() => host && found.askHost(host)}
               verb={`Connect ${server.name}`}
+              arrow={false}
               leading={<EngineMark engine={engine} size="sm" />}
               title={
                 <>
@@ -408,13 +458,7 @@ function Reported({ waiting, found }: { waiting: WaitingServer[]; found: Found }
                   )}
                 </span>
               }
-              trailing={
-                host && (
-                  <span className="text-xs font-medium whitespace-nowrap max-sm:hidden">
-                    Connect
-                  </span>
-                )
-              }
+              trailing={host && <VerbFace word="Connect" />}
             />
           )
         })}
@@ -440,6 +484,7 @@ function FoundRow({
   const name = instanceName(instance)
   const words = foundActionWords(action, name)
   const where = instanceWhere(instance)
+  const besides = whereBesides(instance)
   const busy = found.busyWord(instance)
   const failure = found.failures[instance.key]
   // What stands between it and a connection, as one sentence: what it
@@ -470,6 +515,7 @@ function FoundRow({
       // the form.
       onSelect={() => (wantsPassword ? found.ask(instance) : found.act(instance))}
       verb={words.verb}
+      arrow={false}
       leading={<EngineMark engine={engine} size="sm" />}
       title={
         <span title={instance.name}>
@@ -488,22 +534,26 @@ function FoundRow({
           {!file && !failure && !busy && (
             <span className="flex shrink-0 items-baseline gap-1.5 sm:hidden">
               <Status state={instance.state} label={instanceState(instance)} />
-              <span aria-hidden>·</span>
+              {(besides || why) && <span aria-hidden>·</span>}
             </span>
           )}
           {instance.kind === "file" ? (
             <FolderOf path={where.text} className={why ? "max-w-[45%] shrink-0" : undefined} />
           ) : (
-            <span
-              title={where.text}
-              className={cn("min-w-0 truncate font-mono", why && "max-w-[45%] shrink-0")}
-            >
-              {where.text}
-            </span>
+            // What the title already says is not said again: a container
+            // named as the server it runs was its title twice.
+            besides && (
+              <span
+                title={where.text}
+                className={cn("min-w-0 truncate font-mono", why && "max-w-[45%] shrink-0")}
+              >
+                {besides}
+              </span>
+            )
           )}
           {why && (
             <>
-              <span aria-hidden>·</span>
+              {(instance.kind === "file" || besides) && <span aria-hidden>·</span>}
               <span title={why} className="min-w-0 flex-1 truncate">
                 {why}
               </span>
@@ -534,15 +584,7 @@ function FoundRow({
               className="max-sm:hidden"
             />
           )}
-          {words.word && !busy && (
-            // One width for every verb, so the readings beside them line up
-            // down the list instead of stepping with the word's length. On a
-            // phone the arrow is the verb: the row is the control, and the
-            // word took the room the name needed.
-            <span className="w-24 text-right text-xs font-medium whitespace-nowrap max-sm:hidden">
-              {words.word}
-            </span>
-          )}
+          {words.word && !busy && <VerbFace word={words.word} />}
         </span>
       }
       // Ignore is a word in the row's menu: as an eye on its own it was named
@@ -576,9 +618,42 @@ function FoundRow({
 }
 
 /**
+ * The row's one verb, drawn as a button's face: where it stood as a word and
+ * an arrow, the word read as a label and the arrow as "go somewhere" for a
+ * press that connects, opens or starts (the operator asked for no arrow,
+ * 24 Nov 2026). The row is the control — its title is the button a keyboard
+ * reaches, named with the same verb — so the face is a picture of it, hidden
+ * from a screen reader, and a press on it is a press on the row. Every face
+ * stands in one width, so the readings beside them line up down the list.
+ */
+function VerbFace({ word }: { word: string }) {
+  // On a phone the verb alone ("Start", "Open"): the noun after it took the
+  // room the name and its address needed.
+  const [verb, ...rest] = word.split(" ")
+  return (
+    <span className="flex shrink-0 justify-end sm:w-28">
+      <span
+        aria-hidden
+        data-slot="found-verb"
+        className={cn(
+          buttonVariants({ size: "xs", variant: "outline" }),
+          "text-foreground group-hover/choice:bg-accent",
+        )}
+      >
+        {verb}
+        {rest.length > 0 && <span className="max-sm:hidden">{rest.join(" ")}</span>}
+      </span>
+    </span>
+  )
+}
+
+/**
  * A connect that failed just now, as the row's state: "Failed" in the danger
  * ink where the state word stands, and what the server said in a popover off
  * it. The row keeps its height; pressing the row tries again.
+ *
+ * Its name begins with the word it shows (WCAG 2.5.3): someone who says
+ * "click Failed" reaches it, and the server and what it opens follow.
  */
 function Failed({ name, message }: { name: string; message: string }) {
   return (
@@ -587,7 +662,7 @@ function Failed({ name, message }: { name: string; message: string }) {
         <Button
           size="xs"
           variant="ghost"
-          aria-label={`Why ${name} did not connect`}
+          aria-label={`Failed: show why ${name} did not connect`}
           className="-mx-1.5"
         >
           <Status tone="danger" label="Failed" />

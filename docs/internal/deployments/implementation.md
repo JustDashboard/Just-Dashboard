@@ -26,6 +26,15 @@ only renderer/executor/validation authority for their feature.
   compacted history begins with a `resync` snapshot, and a slow subscriber is disconnected rather than
   allowed to stall execution. Streams replay all retained history in pages of at most 5,000 stored
   events before handing off to live events, including the terminal tail of an already completed run.
+- A state event carries the instants it records, because the run page reads the snapshot once and
+  follows the events after it (`withEventTimes`, `run_event_times.go`). `step.state` has the attempt's
+  `startedAt` and, once it ends, `endedAt` beside `key`, `state`, `attempt`, `evidence`, `errorCode`
+  and `errorMessage`; `run.state` has `claimedAt` on the claim (`preparing`) and `endedAt` on every
+  terminal state (a transition, a queued cancellation, a supersede, a preview's quarantine). A time
+  that is not recorded is left out, as the snapshot leaves it out. The page's `applyRunEvent`
+  (`components/deploy/run-events.ts`) reads them, and falls back to the event's own `ts`, written in
+  the same transaction, for an engine that sent none. The event data is not part of the OpenAPI
+  description, which documents the route as a socket.
 - A step's output is written a batch at a time. `storeStepOutput.Log` collects lines and
   `OrchestrationStore.AppendLogs` writes them in one transaction — one lease check, one read of the
   run's sequence, a row a line with consecutive sequences, one update of the step's `last_seq` and one
@@ -133,7 +142,14 @@ only renderer/executor/validation authority for their feature.
   offered for resumption behind a counted button beside the question; a source strip offers a Git
   repository (connected GitHub list or a pasted URL), Docker (what this server already has, or a
   registry reference), a reviewed template (shelved client-side by topic, with the server's `category`
-  as the fallback shelf for a blueprint the frontend does not name) and a database. A Compose stack has
+  as the fallback shelf for a blueprint the frontend does not name), a stack and a database. The Stacks
+  tab (`new-project/source-stack.tsx`, `?source=stack`) reads `GET /deploy/stacks` and offers each
+  stack's presets as one choice, with what a preset runs and how each service is reached, what it asks
+  of the server and what it cannot do said before anything is pressed. A preset is a reviewed Compose
+  template marked with its `stack`, so its options are that template's inputs, asked with the Template
+  tab's own fields and rules (`blueprint-field.tsx`, `template-inputs.ts`), and Continue makes the same
+  draft the Template tab makes for a multi-service template (`kind: "compose"`, `mode: "blueprint"`).
+  The Template tab leaves out every blueprint that names a stack (`splitCatalogue`). A Compose stack has
   no tab of its own since 2026-10-05: one is deployed from the repository that holds its file (the
   Project step's *Deploy as a Compose stack*), from its files on this server through the Docker tab, or
   resumed as an unfinished setup. The Docker tab (`new-project/source-image.tsx` over
@@ -285,13 +301,22 @@ only renderer/executor/validation authority for their feature.
   cloned onto this server yet. A repository name is validated as owner/name before it reaches gh's argv
   or a REST path.
 - `GET /deploy/hostname` proposes a public address and reports what HTTPS would take. A wildcard
-  certificate the host already holds wins; failing that the answer is `<slug>-<suffix>.<a-b-c-d>.sslip.io`,
+  certificate the host already holds wins (the just-dashboard.com address's own wildcard is not one of the
+  operator's); then, while this server holds an active [app domain](../backend/app-domains.md) with
+  `autoAssign` on and the deployment is not served through a tunnel, `<slug>.<handle>.<zone>` with
+  `method: "app-domain"` (`covered` once the wildcard is valid, `certificateMethod: "app-domain"` before);
+  `&method=app-domain` asks for that name even when it is not the default. Failing those the answer is `<slug>-<suffix>.<a-b-c-d>.sslip.io`,
   which resolves to this server with no DNS record to create. The suffix is
   `HMAC-SHA256(sha256("jd-derive-v1" || masterKey), "deploy.hostname" || 0x00 || ToLower(TrimSpace(name)))`
   truncated to three bytes, not a random draw, so the same name proposes the same hostname on every call —
   a screen that re-fetches must not see a different address. If that
   deterministic hostname is already a managed domain of another active project, the HMAC input gains a
-  `#2`, `#3`, … counter and is recomputed until a free one is found. `covered` is whether a certificate
+  `#2`, `#3`, … counter and is recomputed until a free one is found. The slug is at most 40 characters
+  and is cut further when the base is long, so the label stays within 63 characters and the whole name
+  within 253 (a 100-character project name under an sslip.io base is a 47-character label and a
+  68-character name). Any generated name over 46 characters is longer than nginx's default server-name
+  bucket takes; the proxy fits the bucket itself when it writes the route (see the server-name hash
+  in [the proxy notes](../backend/proxy.md)). `covered` is whether a certificate
   already covers the name — the only thing activation accepts — and `certificateMethod` is the HTTP-01
   challenge this host could issue one with. For a typed wildcard (`?hostname=*.example.com`) asked by
   `system.admin` it is `dns-01` with `certificateDnsProvider`, the provider whose saved credentials the
@@ -312,13 +337,22 @@ only renderer/executor/validation authority for their feature.
   including Tailscale addresses. Go's `IsGlobalUnicast` and `IsPrivate` alone do not exclude CGNAT.
   A host without a public interface address gets no generated fallback; hosts behind provider NAT
   need an operator-supplied domain pointing to the provider's public address.
+- `provision_certificate` for [app domain](../backend/app-domains.md#deployments) names: a name under the
+  handle this server holds is covered by the handle's wildcard, issued through just-dashboard.com when missing
+  or expiring and never ordered one by one; the release's other names are resolved as below, and activation
+  serves each set with its own certificate. An app name under the handle this server held and no longer holds
+  (`<app>.<handle>.<zone>`; the zone's other names are ordinary domains) is left out of every step (`deploy/app_domains.go`): a warning naming it when other public names remain,
+  `app_domain_detached` when it was the only one.
 - `provision_certificate` is a step of the release path, ordered after `backup_gate` and before
   `start_candidate`. It reads the frozen release snapshot, and for every planned HTTPS domain resolves an
   existing certificate or orders one through `proxysvc.EnsureDeploymentCertificate`. Its position is the
   safety property: a run that cannot obtain the certificate its own plan asked for stops with no
   candidate container to stop, restore or explain. A plan with no HTTPS domain is `skipped`; a host
   without certbot is `unavailable` (`certificate_unavailable`), which is terminal but is not a failure of
-  the deployment's own work; a refused order is `failed` (`certificate_issue_failed`). Redeploy and
+  the deployment's own work; a refused order is `failed` (`certificate_issue_failed`). A temporary
+  challenge site nginx refuses says nginx's own first error, with its file and line, in the step's
+  message ("nginx could not serve the certificate challenge: nginx refused the challenge site: …"),
+  not "configuration failed validation". Redeploy and
   rollback carry the step; restart and preview-remove do not, because neither applies a route.
   Reuse comes first, and covers wildcards both ways: a name under an existing wildcard (a preview's
   `pr-7.preview.example.com` under `*.preview.example.com`) and a wildcard plan name an existing
@@ -348,8 +382,33 @@ only renderer/executor/validation authority for their feature.
   the names, method, DNS provider and lineage, never a credential); a reuse or a refusal before
   ordering changes nothing and is not. Preflight asks the same question for an uncovered wildcard on
   either proxy: `certificate_automatic` naming the provider, or `certificate_wildcard_unavailable`,
-  blocked with the refusal and a deep link to `/proxy/certificates`; a covered one is
+  blocked with the refusal and a deep link to `/proxy/certificates?tab=dns`, where a provider's
+  credentials are saved (the DNS-challenge `certificate_automatic` and `dns_record_missing` link there
+  too, and `domain_link_missing` to `/proxy/sites?q=<hostname>`); a covered one is
   `certificate_available`.
+  **The work starts while the build runs** (`certificate_prewarm.go`). The domains are in the stored
+  plan before `build_artifact`, so that step starts the same `EnsureDeploymentCertificate` in the
+  background for the plan's HTTPS names (not a tunnel's) and says so in the build transcript; a first
+  deploy onto a new name used to spend about thirteen seconds ordering after a build that had nothing
+  to do with it. The step itself stays where it is, the gate before `start_candidate`: it waits for that
+  attempt ("which was started while the build ran"), shows its transcript, and answers from it — an
+  issued certificate as it is, so one run never orders twice, and a refused order as the step's own
+  failure. When the background attempt found the names already covered, or never got an answer (cut
+  short, ended by a fault in the dashboard, or out of time waiting for certbot's turn), the step asks
+  again itself as before, which finds the certificate reused. The issuer runs under `safego.Try`, so a
+  panic in certbot's handling still publishes an interrupted answer and the step stops waiting. Its evidence carries `prewarm` (`startedDuringBuild`, when it started and
+  finished, its own outcome, how long the step waited), and the audit entry of an order placed in the
+  background carries `startedDuringBuild: true`. Cancelling the run cancels the attempt
+  (`CleanupCancelledRun` and the run-finished `HousekeepingObserver`), and so does the step's own
+  context ending while it waits; the attempt is bounded at ten minutes. **A build that fails after the
+  order was placed** leaves the run's order to finish: the certificate stays on the host and the next
+  run's step reuses it; on a host the Docker Caddy ingress serves, the attempt may also have brought
+  the ingress up, which the next run finds in place. So that a build failing on every push cannot become an ACME loop, a background
+  attempt that fails keeps the same set of names from being ordered in the background for an hour
+  (in memory, so a restart forgets it); the step still orders after a build that passes, as it always
+  did. A run whose certificate step runs in another process than its build (a restart between them)
+  finds no attempt and orders as before. Redeploy, rollback and promotion have no build step and
+  order in the step as before.
   HTTP-01 issuance (`issueDeploymentHTTP`) runs through the same certbot — whose plugins
   `deploymentChallenge` reads, against probe directories, to choose webroot or standalone — names the
   same directory (`deploymentHTTPIssueArgs` appends `ACMEDirectory.certbotArgs`), skips the public-DNS
@@ -474,7 +533,9 @@ only renderer/executor/validation authority for their feature.
   `nodeBuild.findings` (with `nodeBuild.devScripts`, the scripts that start a development server);
   `build_node_frameworks.go` renders what the plan's own commands need around the build (adapter-node for
   adapter-auto, `NITRO_PRESET`, Next.js standalone assets, the fallback page a static site's framework
-  writes, the entry check). An Nx workspace's application projects are candidates at its root
+  writes, the entry check); a Next.js app whose config sets `output: 'standalone'` is proposed its
+  standalone server, and a start command that runs that server alone ships only `.next/standalone`
+  (`frameworks_next_standalone.go`). An Nx workspace's application projects are candidates at its root
   (`frameworks_node_nx.go`), and a workspace member builds its workspace dependencies first
   (`detect_node_start.go`). `frameworks_python.go` names Django, FastAPI, Litestar,
   Starlette, Sanic, Quart, Falcon, Bottle, Flask, aiohttp, Tornado and the application frameworks
@@ -653,7 +714,9 @@ only renderer/executor/validation authority for their feature.
   `dotnet_data_protection_ephemeral`) or passes `persistent_state_kept`; SQLite on a volume also has its
   schema step checked. Detection also records a seed (`seedCommand`, `seedResets`); `seed_available` warns
   when a linked database or a new SQLite volume would start without it, on a first release only — the
-  observation's `replacesRuntime` says a live runtime is being replaced.
+  observation's `replacesRuntime` says a live runtime is being replaced. The build step runs that seed
+  itself only for a build that cannot build without its rows, on linked databases with none
+  ([database networks](database-networks.md#builds-that-read-their-database)).
 - A managed Docker volume belongs to one project (`deploy/planning_volume_owner.go`). `SavePreflight`
   adds `storage_owned_by_other_project` (blocked, naming the owner) for a planned managed mount or storage
   dependency another project's desired plan already manages, since only the store knows the owners, and
@@ -677,14 +740,13 @@ only renderer/executor/validation authority for their feature.
   `build_env_missing`, `build_env_client_missing` — when the recipe runs the build past a schema that
   honours `SKIP_ENV_VALIDATION`, the environment check does not also refuse those names as
   `build_variable_missing_*`, and without the skip it refuses them per field and the schema's summary
-  lists only the rest), a prerendering framework's build-scoped database URL that points at a
-  `db-N.jd.internal` alias or loopback, or a typed database reference (`build_database_unreachable` —
-  BuildKit cannot join the environment's network, and `--network=host` would hand repository build code
-  the host's loopback services; when no build-time read detection saw needs the variable — its phase
-  is not `build`, or `prisma.config` alone reads it and the recipe supplies that — the finding carries a
-  `fix` of kind `remove_variable_scope`, which Review applies to the draft's declaration and the check
-  before Deploy and the run page open in the variable editor with the build scope already cleared,
-  `?variable=NAME&without=build`), and platform variables an operator's pasted `.env` sets
+  lists only the rest), what a prerendering framework's build-scoped database URL reaches (a linked
+  database — a typed reference, the `${{database.N}}` the new-deployment page writes into the row, or a
+  `db-N.jd.internal` address — passes as `build_database_network`, since the build runs on a builder on
+  the environment's network, [database networks](database-networks.md#builds-that-read-their-database);
+  loopback inside the build is the build container itself and warns as `build_database_unreachable`,
+  whose action is to link the database; `--network=host` is never used, as it would hand repository
+  build code the host's loopback services), and platform variables an operator's pasted `.env` sets
   (`port_variable_mismatch`, `node_env_not_production`, `host_variable_loopback_hostname`; a loopback
   `HOST` is the environment check's `host_variable_loopback_host`). Values are compared, never echoed,
   except a port number, a `NODE_ENV` word and a host name.
@@ -759,9 +821,35 @@ only renderer/executor/validation authority for their feature.
   pinned frontend image over the read-only checkout, and build_artifact builds the plan through the
   same buildx path with that image as `BUILDKIT_SYNTAX`, so its image lands under the run's tag like a
   recipe's and nothing after the build branches on the method; its build variables are BuildKit
-  secret mounts named in the plan, as the recipes' are. Reviewed base tags are resolved before rendering and every
-  generated `FROM` is digest-pinned. Build secrets are BuildKit environment-backed secret mounts and
-  never argv/build args; custom Dockerfiles with requested secrets, or a secret-named literal in an
+  secret mounts named in the plan, as the recipes' are. A build whose values name a linked database
+  runs, whatever its method, on the environment's own networked builder, and a recipe build that then
+  reads a table its migrations create, or needs rows a new database lacks, gets the schema or the
+  project's seed first ([database networks](database-networks.md#builds-that-read-their-database)). Reviewed base tags are resolved before rendering and every
+  generated `FROM` is digest-pinned. Every reviewed base, and every Bun, Deno, site and language image a
+  recipe settles, is resolved through the builder's `resolveBase` (`build_base_resolution.go`): an
+  answer is reused for ten minutes (`baseResolutionTTL`, keyed by reference — the answer is the tag's
+  index digest and its platform list, the same whichever platform is built), and when the registry does
+  not answer after that (`registryOutageCode`: unreachable, rate-limited, or a 5xx) the last answer is
+  used and the run's transcript says so through `prepared.notes` ("Docker Hub did not answer; used
+  node:22-alpine as resolved at 14:02 UTC on 22 Nov 2026"). A registry that says the tag does not exist
+  is believed. The answers are kept in `<JD_DATA_DIR>/deploy-base-resolutions.json` (public references
+  and digests only), so a dashboard restarted during an outage still builds; a missing or unreadable
+  file starts empty. Before this, each preparation asked the registry for every base, 2–4 s a run, and
+  an outage or Docker Hub's anonymous limit failed a deploy whose bases were all on this server. The
+  daily scan's newer-base check does not go through this memory: it asks the registry itself
+  ([image vulnerabilities](image-vulnerabilities.md#whether-a-newer-base-exists)), so a moved tag is still
+  found. A recipe or static build whose generated Dockerfile names every image it reads by digest (its
+  frontend, each `FROM`, `COPY --from` and `RUN --mount from=` that is not a stage) builds without
+  `--pull` (`buildPulls`, read from the Dockerfile itself): there is nothing for the registry to answer,
+  and an image BuildKit does not hold is still fetched by its digest. A user Dockerfile, a Compose
+  service and a Railpack plan (whose builder and runtime images are tags inside the plan) keep `--pull`.
+  The preview argv says which. Build secrets are BuildKit environment-backed secret mounts and
+  never argv/build args. BuildKit leaves a secret's value out of a step's cache key, so every recipe
+  RUN that mounts build values is preceded by a guard `ARG JD_BUILD_VALUES_<n>` (one per set of mounted
+  values, `build_value_guard.go`) that the build fills with an HMAC of those values under a key derived
+  from the master key, in buildx's environment: a changed value reruns that step and what follows it,
+  and an install mounting none of the changed values keeps its layer ([build values](recipes.md#build-values)).
+  Custom Dockerfiles with requested secrets, or a secret-named literal in an
   `ENV`/`ARG`, shell assignment, flag or heredoc (read over logical instructions, so a continuation line
   cannot hide one and `SECRET_KEY_BASE_DUMMY=1` is not one), fail closed because their layer history
   cannot be guaranteed — and detection runs the same check, so preflight says so before Deploy. A custom
@@ -772,7 +860,12 @@ only renderer/executor/validation authority for their feature.
   secret ever becomes a build argument or argv. A browser-public value typed into a new project is
   stored plain (`suppliedVariableSensitivity`); every other typed value is stored secret. Recipe and static builds write a
   generated `Dockerfile.dockerignore` beside the generated Dockerfile, so repository metadata and
-  dashboard files stay out of the image whatever the repository's own ignore file says.
+  dashboard files stay out of the image whatever the repository's own ignore file says. A JavaScript
+  install (`nodeInstallStage`) copies only the files it reads, installs, and then copies the source, and
+  the Node server image copies `node_modules` as a layer of its own before the rest, so a source-only
+  commit reuses both; anything that could let the install read past its inputs (a lifecycle script, a
+  `file:` dependency, Prisma, a pnpmfile, zero-installs) keeps the source-first order, and the run's
+  notes say which ([JavaScript installs](recipes.md#javascript-installs)).
   Recipe build scope now supplies values automatically, with explicit install-stage restrictions for
   package credentials and an `install_and_build` mapping that mounts one value in both RUN steps; a
   registry credential detected in `.npmrc`, `.yarnrc.yml` or `bunfig.toml` is declared with build scope
@@ -782,6 +875,43 @@ only renderer/executor/validation authority for their feature.
   selection, the Rust, Java, .NET and Deno recipes, the single-page fallback and Go version/command
   behavior are defined in [the recipe contract](recipes.md), including the exact limits of live
   framework verification.
+- A Compose project's services are built and pulled a few at a time instead of one after another
+  (`compose_parallel.go`). Every service is checked first (its context, Dockerfile, arguments and
+  target), so a project that cannot build fails before anything runs. Then at most
+  `composeBuildParallelism` services run at once, a quarter of the cores and one per 2 GiB of memory,
+  between 1 and 3: BuildKit already parallelises one build's stages, so a second build mostly overlaps one
+  service's export and pulls with another's compile, and beyond that builds contend for the cores and
+  memory the server's own workloads use. Services start in the file's order. The transcript holds each
+  service's output whole and in the file's order (`orderedBuildOutput`): the first unfinished service
+  streams live, the others' lines are held (in memory up to 4 MiB each, then in a private temporary file
+  removed afterwards) and follow as soon as every service before them has finished, because each buildx
+  run numbers its steps from #1 and interleaved lines could not be read apart. The release's artifacts,
+  `ResolvedComposeSnapshot.Services` and `PreparedBuild.ComposeServices` are assembled in the file's
+  order. The first failure cancels the others; each service it stopped says `Stopped Compose service X:
+  service Y failed` after its own lines, and the error is Y's `ComposeServiceError`. A held line the
+  transcript refuses when it is finally written, after its service recorded success, is that service's
+  failure (`orderedBuildOutput.finish` hands it back). Cancelling the run
+  cancels every build, and the executor records the cancellation as before.
+- Every build method's image reaches the daemon the same way (`dockerx/build_export.go`). On
+  containerd's image store (`docker info` driver status `driver-type io.containerd.snapshotter.v1`, read
+  once per process and not remembered when the daemon does not answer) buildx exports with
+  `--output type=image,unpack=true,compression=zstd,compression-level=3,oci-mediatypes=true` instead of
+  `--load`, whose gzip compression and unpack of every new layer were most of a large image's build:
+  on a 1.1 GB node_modules layer, 80 s exporting and 53 s unpacking with gzip, 35 s and 20 s with zstd,
+  and a smaller blob (303 MB against 336 MB). zstd level 1 was no faster and uncompressed blobs were
+  slower and three times the disk. Base layers keep the blobs they were pulled with (no
+  `force-compression`), so a manifest mixes gzip and zstd layers, which the daemon runs and retags and
+  `docker save` writes as they are. On a classic graph driver BuildKit writes into the driver with
+  nothing to compress, and the build keeps `--load`; the zstd output also works there, so a daemon that
+  changed stores under a running dashboard still builds. A build on an environment's networked builder
+  ([database networks](database-networks.md#builds-that-read-their-database)) keeps `--load` on either
+  store: that builder is a container of its own, and an image export there would land in its store, not
+  the daemon's. The recorded digest is the exporter's
+  `containerimage.digest` from `--metadata-file` either way. That file is written in a private
+  temporary folder (`os.MkdirTemp`, removed when the build returns), never in the build context: inside
+  it, it changed every user Dockerfile and Compose build's context, so `COPY . .` never reused its
+  cache, and an empty copy shipped in the image (`TestLiveUserDockerfileContextIsReusedUnchanged`). The build's preview argv
+  (`buildPreviewArgv`) still reads `--load`: it is written before the daemon is asked.
 - Enqueue atomically freezes exact variable revision ids plus canonical dependency/check JSON. The header
   exists for an empty set, digests are checked before variable decryption, and retry copies the original
   snapshots instead of observing later rotations. Release runtime snapshots store the actual secret-free
@@ -799,7 +929,9 @@ only renderer/executor/validation authority for their feature.
   application's own data, so a migration or seed of SQLite on a volume reaches the file the release then
   opens — as the release's user with its ulimits, but with no ports, devices, GPUs, capabilities or
   privilege and neither its read-only root nor its kernel parameters, the image's entrypoint replaced by the
-  command, and the container removed however the task ends. The task runs while the live release still
+  command (with a working directory, the image's `/bin/sh` changes to it first, the directory a positional
+  argument rather than text in the script, and a directory it cannot enter fails the task before any of
+  the command runs), and the container removed however the task ends. The task runs while the live release still
   serves from the same volume; a stop-first release stops it only when the candidate starts. The mounts
   are the frozen runtime plan's own — a bind source was resolved and authorised when the plan was saved,
   a preview's are its own preview volumes (and a preview plans no task) — so a task gains no path the
@@ -850,9 +982,22 @@ only renderer/executor/validation authority for their feature.
   without the archive, the WAL-G tool volume holding its key, or the recovery settings; anything else
   is restored from the newest native dump a backup job made of that connection
   (`backups.Store.LatestDatabaseDump`, `Runner.ExtractDatabaseDump`, the same extraction
-  `RestoreDatabase` uses; never an imported run's, whose connection ids are another server's): `pg_restore --no-owner --no-privileges --exit-on-error`, `psql -f` or
-  `mysql`, with the application's role made first when it is not the superuser. MySQL and MariaDB
-  restore from dumps only; any other engine is reported as not supported. The tasks then run through
+  `RestoreDatabase` uses; never an imported run's, whose connection ids are another server's). A
+  `pg_dump` archive is read by the copy's own `pg_restore --no-owner --no-privileges --exit-on-error`
+  inside it, over its socket. A SQL dump (a plain `pg_dump`, a mysqldump, the dashboard's own SQL,
+  gzipped or not) is never handed to `psql` or `mysql`: it is replayed by `dbx` over a connection to
+  the copy's address on the rehearsal network, which the dashboard, on the host's network, reaches
+  directly, signed in as the server's superuser with the password its container was started with, TLS
+  when the copy offers it ([invariant 6](../security/invariants.md)). That password is read from the
+  container's environment (`POSTGRES_PASSWORD`, `MYSQL_ROOT_PASSWORD` or `MARIADB_ROOT_PASSWORD`): a
+  PostgreSQL server given its password only as a file (`POSTGRES_PASSWORD_FILE`) cannot be copied from a
+  SQL dump, and the restore fails saying so; its archives and point-in-time copies are restored over the
+  socket and need none. The transcript keeps the replay's
+  progress and the server's warnings, not its notices, and a failure names the statement and its line.
+  The application's role is made first when it is not the superuser, over the socket with its password
+  handed to `psql` as a session setting in `PGOPTIONS`, never on the command line; MySQL and MariaDB's
+  readiness ping takes root's password from `MYSQL_PWD`. MySQL and MariaDB restore from dumps only;
+  any other engine is reported as not supported. The tasks then run through
   the same release-task runtime as for real (`runImageReleaseTask` with `Rehearsal`), in the release
   image with the same variables and timeout, but on the rehearsal network alone — never the project's
   database networks, the preview network or the host's — with no mounts and a
@@ -886,11 +1031,60 @@ only renderer/executor/validation authority for their feature.
   would a deploy. Build settings carries the terms under the release tasks (`settings/rehearsal.tsx`),
   the Promote confirmation says the tasks are rehearsed first while the terms are on, and the run page
   reads the report as a sentence and a line of facts (`run-rehearsal.tsx`).
+- **Run workspaces** (`deployment-workspaces/run-N`, `workspace_sweep.go`): a run's source is
+  materialized there and `release_task` removes it, so a run that ended before that step (a failed
+  build, a refused preflight, a cancel) used to keep its checkout for good. A run's workspace is now
+  removed as the run finishes (the engine's run-finished `HousekeepingObserver`), and at start-up
+  `SweepWorkspaces` removes every `run-N` directory whose run is terminal or no longer recorded (its
+  project permanently deleted). The materializer reuses one only for the same run through its
+  marker, a retry is a new run with its own, and a terminal run runs no further step. A run that is
+  queued, running or anywhere short of terminal (`failed_activation`, `restoring_previous`,
+  `cancelling` included) keeps its workspace, and nothing in the folder but a `run-N` directory is
+  touched — a file or a link of that name is left alone. The dashboard's backups already exclude the
+  folder.
+  - **A Compose release runs from its run's workspace**: the runtime record names it as the project's
+    directory, with the Compose files and the release's override in it, and stopping that release for
+    the next one and starting it again (restart, wake, putting it back when its successor fails) run
+    Compose there. So a workspace that a Compose runtime record names is kept, whatever its run's
+    state, while the record says the release's containers may still be on the server: any state but
+    `retired`, `failed` or `removed` (`workspaceHoldsARelease`). Those three come only after the
+    containers were removed, and a rollback is a release of its own with its own run's workspace, so
+    the workspace goes at the next start-up after the release is retired.
+  - A release made by a dashboard of 22 to 27 Nov 2026 can have lost its files to the sweep before
+    that rule; every redeploy of it failed as `previous_stop_failed`. `composeFilesGone` notices a
+    missing project directory, Compose file or override, and such a release is stopped, removed and
+    started by the containers its record names instead, with a status line saying so.
 - Artifact retention keeps the live release, five prior successful rollback releases, candidates, pins,
   retain-until windows, recent failed diagnostics, shared physical digests, every environment under
-  an active deployment lease, and a staging release an unfinished promotion is about to take its image
-  from ([staging and promotion](staging-promotion.md)). Cleanup reports the reason for every retained row and removes a mutable
-  Docker tag only after inspection proves it still names the recorded config/digest. A run that fails
+  an active deployment lease, a staging release an unfinished promotion is about to take its image
+  from ([staging and promotion](staging-promotion.md)), every release whose runtime is in a state where
+  its container may still exist (`candidate`, `live`, `warm`, `draining`, `stopped` — a stopped or
+  sleeping environment starts the same container again — and a `quarantined` preview;
+  `heldRuntimeStates`), and the target of an unfinished rollback, redeploy or restart
+  (`operationTargetRetainedWhere`, since a queued run holds no lease yet). Cleanup reports the reason
+  for every retained row and removes a mutable Docker tag only after inspection proves it still names
+  the recorded config/digest.
+  **The retention sweep** (`ReleaseImageSweeper`, `release_retention_sweep.go`) is what removes the rest;
+  before it, `PruneArtifacts` had no caller and every release image stayed for good (about 1.6 GB per
+  Next.js release). A pass runs a minute after start-up, daily, and 30 s after any run finishes (the
+  engine's run observer), one pass at a time, oldest release first, at most 20 removals a pass (the
+  next pass carries on) and ten minutes long. Nothing is removed while any deployment holds a lease
+  (`reserveArtifactPrune`). Before each removal the remover (`DockerArtifactRemover`) asks the daemon
+  (`ImageUseReader.ImageUse`: the image's id, its names, and every container created from it in any
+  state — running, paused, exited, created) and refuses an image any container uses
+  (`ErrArtifactInUse`), a name outside the release namespace `just-dashboard/deployment-*` (a pulled
+  Compose service under its registry name, the dashboard's own images; `ErrArtifactNotOwned`), a
+  removal by id while another name holds the image, and any backend that cannot ask
+  (`ErrArtifactUnguarded`). A refusal leaves the artifact `available` with the reason; an image
+  already gone counts as removed. Each removal, and each removal that failed (`prune_failed`, tried
+  again next pass), is audited as `deploy.release.artifact.prune` (actor `system`; the reference,
+  release, digest, size, reason, trigger and any error). A removed artifact is `pruned` with
+  `pruned_at`, and the release's artifact readout (the release comparison's *Retained artifacts*)
+  shows it as *removed*, when, and that the release can no longer be rolled back to.
+  `ReleaseImageSweeper.DryRun` is the same pass removing and writing nothing, with the daemon's
+  refusals. Archived projects keep the same retention as any other (an archive is reversible and keeps
+  its history); a permanently deleted project's images are not in the store any more and stay on the
+  server, as [permanent deletion](permanent-deletion.md) says. A run that fails
   after `render_runtime` moves its candidate release to `failed` the moment the run itself reaches
   `failed`, `failed_activation`, `rolled_back` or `cancelled` — `TransitionRun` does it in the same
   transaction as the run's own state change — so it leaves `candidate` (which retention always keeps,
@@ -1044,13 +1238,30 @@ only renderer/executor/validation authority for their feature.
   failed attempt it inspects the target's container (`dockerx.ContainerLiveness`: state, exit code,
   restart count, no log). An `exited` or `dead` container, which nothing will start again (Docker marks
   one its policy restarts as `restarting` the moment it exits), ends the check at once. One that is
-  `restarting` ends it after five restarts and thirty seconds from the check's start, so an application
+  `restarting` (read before `running`: while its policy backs off, Docker reports the container as both)
+  ends it after five restarts and thirty seconds from the check's start, so an application
   that exits while the database it waits for comes up is not given up on. The last attempt's code is
   `application_exited`, with the container's state, exit code and `restarts`, and the message says the
   application kept exiting (code N, restarted M times) instead of "could not connect" after every
   attempt ran out: a start command that failed before the server listened used to wait out forty
   attempts. A running container, a target without one and a backend that cannot read it keep the
   attempts as configured.
+- A check with an interval asks quickly at first (`checkPollWait`, `checks.go`): every 250 ms for the
+  first ten seconds, then at the configured interval, so an application that answers 3.2 s after it
+  starts is found then rather than on the 6 s tick. The waits still add up to `(attempts − 1) ×
+  interval`, so a check that never passes gives up when it always did, and it also stops by `attempts
+  × timeout + (attempts − 1) × interval`, inside the time Settings shows. An early wait is never shorter than the
+  attempt before it took, and attempts run one at a time, so an application that answers slowly is
+  never asked again before it has answered. A check without an interval runs its attempts back to back
+  as before. Readiness, smoke, public-route, wake and rollback checks and every replica share this
+  runner, and the crash-loop grace above is measured from the check's start as before. Evidence folds
+  repeats: an attempt that gives the same answer as the one before (outcome, code, status, address,
+  container state, exit code, restarts, output digest, redirect origin) is counted into the first of
+  its run (`repeats`, `lastNumber`, `spanMillis` from that attempt's start to the last one's end), and
+  the first attempt, the first of every distinct answer and the last attempt are always kept
+  (`collapseAttempts`). Failure messages and the run page count the folded attempts too
+  (`CheckEvidence.AttemptCount`, `checkAttemptCount`); evidence saved before folding counts one per
+  entry.
 - HTTP, TCP, Docker-health, command and public-route checks have closed configuration, per-attempt
   timeouts and bounded retries. Persisted evidence contains status/state/error codes and a digest of
   bounded command output, never response bodies, command output, URL credentials/queries or runtime
@@ -1250,6 +1461,21 @@ only renderer/executor/validation authority for their feature.
   feed attributes the stop and the start to; the summary's `asleepSince` makes the project read Asleep
   with Wake now (`POST …/sleep/wake`), the host's container alert reads it as fine and the availability
   figure leaves it out. `GET …/environments/{env}/sleep` is the reading.
+- A passed build says where its time went. The executor feeds the same redacted transcript to a
+  `buildTimingReader` (`build_timing.go`), which reads BuildKit's own figures as they stream: a
+  Dockerfile step's header (`#13 [build 3/4] RUN …`, not `[internal]` bookkeeping) and its `DONE`
+  seconds or `CACHED`, the `exporting to …` step and its `exporting layers` (or `sending tarball`) and
+  `unpacking` seconds, matched loosely because the exporter's wording follows the driver. A RUN of the
+  plan's build command (`prepared.buildCommand`, else the plan's) is the compile, one of the recipe's
+  install line (`prepared.install`) the install, a RUN that does both the compile; with neither named
+  the package managers' and toolchains' own verbs decide. A status line starts a new buildx run (a
+  Compose stack's next service), whose figures are added. The summary — install and compile seconds
+  or cached, export, unpack and the export step's seconds, the steps and how many were cached, and the
+  image's bytes (a stack's images added) — is the build step's evidence `timing`, absent when no
+  BuildKit ran (a pulled image). The run page says it in one sentence on the Build step's record, and
+  beside a run's running time how long runs of its kind usually take: the median, over the project's
+  `recentRuns` that succeeded (at least three), from `claimedAt` to `endedAt`. The tests read neutral
+  copies of real transcripts (`testdata/buildkit-timing/`).
 - A failed build names its cause instead of `internal_error` and exec's `exit status 1`. `dockerx`
   reads buildx's plain progress as it streams (over `os.Pipe`s read to EOF, because a `StdoutPipe` is
   closed by `Wait` and dropped BuildKit's closing lines; once buildx has exited a read waits at most
@@ -1279,7 +1505,8 @@ only renderer/executor/validation authority for their feature.
   runner, a Go or Python release the recipe offers, `NODE_OPTIONS` sized to three quarters of the
   server's memory, `prisma generate` before the build, the detected output directory. A Compose
   service's build is announced on the status stream so its steps are read apart and named with the
-  service; an image or Compose pull failure is named from the registry's error, including a refusal the
+  service: the collector keeps each service's lines apart (`buildOutputCollector.forService`), so the
+  service that failed is read from its own output wherever the transcript put it; an image or Compose pull failure is named from the registry's error, including a refusal the
   daemon returns before the pull's stream starts (`dockerx` prefixes it `pull image:` like one inside
   the stream; only an unreachable daemon keeps its own error). A base image that cannot be resolved
   keeps its cause (`registry_rate_limited`, `registry_unreachable` — DNS, TLS, refused and timed-out
@@ -1472,7 +1699,21 @@ only renderer/executor/validation authority for their feature.
   domain conflicts, DNS, existing certificate pairs, ports, public binds, firewall policy and dependency
   availability. A deploy re-runs those host observations from its frozen configuration in `analyze_plan`
   — alongside the source checks above — before build or backup work; only its exact managed proxy site and exact live Docker runtime may be
-  treated as reusable ownership. HTTPS activation resolves an already-issued certificate/key pair through
+  treated as reusable ownership. Preflight reads which sites already answer each managed domain
+  (`DomainObservation.claims`, `deploy/leftover_routes.go`) and asks the API layer which deployment
+  writes each route (`RouteOwners`, the same `markDeploymentRoutes` the Sites list uses). A domain held
+  only by **leftover** routes — `just-dashboard-env-<id>.conf` whose environment is gone or archived —
+  passes as `domain_takeover`, whose words name every name those routes answer (`DomainClaim.names`),
+  since each whole route goes and a name this deployment does not claim stops answering with it; and
+  activation removes those routes (`SnapshotDeploymentRoute`, then
+  `RemoveDeploymentRoute`) just before `ApplyDeploymentRoute` writes its own, keeping the certificate
+  since the new route serves the same name, and puts them back if the release does not go live — a
+  refused cutover, a failed public-route check or route verification, the tailnet step or the commit —
+  once the failure's recovery has taken its own route out (not where that failed, which would leave two
+  routes claiming one name). Anything else is
+  `domain_conflict`, naming the claimer: a live deployment's route links its Domains settings, any other
+  site its own page (`/proxy/sites/<name>`). When the owners cannot be read nothing counts as a
+  leftover, so a live route is never taken over. HTTPS activation resolves an already-issued certificate/key pair through
   Proxy and fails closed if it no longer exists; deployment activation never invents certificate paths or
   performs issuance itself.
 - A configured backup dependency executes as a step before candidate start. A linked database whose
@@ -1776,12 +2017,16 @@ only renderer/executor/validation authority for their feature.
   Trivy in a container with no network, no capabilities and nobody's account
   (`imagescan.ScanSpec`), after the build and daily while it is live (`deploy.ImageScanWatcher`, a run
   observer that never holds a run up). The vulnerability database is fetched by the dashboard itself,
-  checked against its digest and copied into the `jd-image-scan-db` volume. One row per release keeps
-  the counts by severity, the fixable findings, the database's age and whether each pinned base's tag
-  now names a newer digest — `ReleaseUpdate`'s registry read, compared with the digest the release
-  pinned. A fixable finding at the environment's floor with a newer base is the `image_vulnerable`
-  host alert and the overview's Rebuild, which is the runs route's own `force_build` of the live
-  commit. See [image vulnerabilities](image-vulnerabilities.md).
+  checked against its digest and copied into the `jd-image-scan-db` volume. Each finding is read for
+  whose it is — the application's, a development tool's shipped with it (a Node package only
+  devDependencies reach, read from the archive's `package.json` files), or a base's — and what the
+  reader can do: upgrade it, rebuild, or nothing. One row per release keeps the counts by severity and
+  by origin, the findings, the database's age and whether each pinned base's tag now names a newer
+  digest — `ReleaseUpdate`'s registry read, compared with the digest the release pinned. A fixable
+  finding at the environment's floor in a base with a newer base is the `image_vulnerable` host alert;
+  the overview says only what can be done, with Rebuild (the runs route's own `force_build` of the live
+  commit) when a rebuild fixes something, and the rest is in the project's vulnerability report. See
+  [image vulnerabilities](image-vulnerabilities.md).
 - An AI client reaches the deployments over the MCP endpoint when its key was given them
   (`api_tokens.deploy_access`: none, `read`, `deploy`; every deployment, or only those chosen in
   `api_token_deployments`, as a deploy key is narrowed). Six hand-written tools list deployments,
@@ -1794,7 +2039,7 @@ only renderer/executor/validation authority for their feature.
   its operationId, and made through the router as the MCP key with the deploy key gate and every
   handler's deploy key rule applied (`httpx.WithMCPDelegate`, `Principal.ViaMCP`): reads under `read`,
   changes under `deploy`, the routes behind `s.destructive` only for an owner who may take
-  destructive actions. 100 tools generated, 113 tools in all; previews' approvals, reveals, saved
+  destructive actions. 111 tools generated, 124 tools in all; previews' approvals, reveals, saved
   credentials and every other session-only route stay out. See
   [the MCP server](../backend/databases.md#the-mcp-server).
 - Deployment detail includes a C8 `runtime` observation for the production environment. Docker filters
@@ -1867,7 +2112,7 @@ only renderer/executor/validation authority for their feature.
   refused in URLs can carry a token there — and left out when it does not parse), the desired build
   plan's `recipe` and `framework`, `images` (the distinct references the live release's runtime
   snapshot runs, read from the same snapshot as the service count) and `recentRuns` (the newest
-  fourteen, newest first). The strip and `lastRun` are one statement, `recentProjectRuns`: a
+  fourteen, newest first, each with its request, claim and end). The strip and `lastRun` are one statement, `recentProjectRuns`: a
   `ROW_NUMBER()` ranking of every card's runs that carries only ids, answered in order by
   `idx_deploy_runs_project_requested (project_id, requested_at DESC, id DESC)`, joined back to the
   whole rows it keeps, so `recentRuns[0]` is `lastRun` by construction. Ranking whole rows in a second
@@ -1960,8 +2205,10 @@ only renderer/executor/validation authority for their feature.
   next to a routed primary (Gitea's SSH, Syncthing's sync protocol) becomes an additional
   `runtime.ports[]` publication on its own number (see published ports below) instead of silently
   replacing the routed port; the primary always stays the one the proxy and the checks reach. The
-  catalogue ships 162 reviewed definitions, 157 of them offered (see "how the first sign-in works"
-  below for the five that are retired; 56 are the multi-service templates of the next item). The
+  catalogue ships 164 reviewed definitions, 159 of them offered (see "how the first sign-in works"
+  below for the five that are retired; 58 are the multi-service templates of the next item, two of
+  them the media stack's presets, which the Stacks tab offers instead of the template catalogue —
+  [smart stacks](smart-stacks.md)). The
   three counts the competitive report quotes — built in, deployable, Compose — are constants in
   `blueprint/catalogue_counts.go`, and `catalogue_counts_test.go` fails when the shipped
   definitions disagree, so they are bumped deliberately in the change that adds a template. Every
@@ -2007,7 +2254,7 @@ only renderer/executor/validation authority for their feature.
   sorts before `internal`, so the proxy facing the internet shares a network with the public service
   and nothing behind it. Every service gets `mem_limit` (and `cpus`) from its own resources, a CMD-form
   healthcheck and the capped `json-file` log every dashboard container gets. Validation refuses at
-  catalogue load — that is, at build time — fewer than two or more than eight services, a template
+  catalogue load — that is, at build time — fewer than two or more than eight services (ten for a stack's template), a template
   with no proxy port or two, a public service that is not an `app`, any `direct` or UDP port, the
   Docker socket, a database without a data volume, a shared volume described two ways, a literal for a
   credential-shaped variable (the Compose planner's `secretShapedKey` set and the single-image set
@@ -2037,6 +2284,11 @@ only renderer/executor/validation authority for their feature.
   states before the press what the stack does by itself: only the public service is reachable, the
   rest publish nothing on a network with no route out, each deploy stops the stack first, shared
   passwords are generated here, and a backup is a file copy of a running database rather than a dump.
+  A template marked `stack` is a smart stack's preset: it may publish private web interfaces on
+  loopback (`exposure: loopback`), give such a service an address label (`address`) from which its
+  domain input yields a plan domain routed to that service beside the primary
+  (`blueprint.ServiceHostname`), a data volume another of its services writes may be mounted
+  read-only, and once its release is live the dashboard configures it ([smart stacks](smart-stacks.md)).
   A template is not a Git source, so it is never offered a pull-request preview, though a Compose
   stack from a Git source is ([Compose previews](preview-isolation.md#compose-previews)). `TestLiveEveryComposeTemplateStartsAndAnswersItsOwnChecks` brings every stack up
   through the real build step and runtime owner and requires every check to pass, every service's
@@ -2160,11 +2412,13 @@ only renderer/executor/validation authority for their feature.
   account), `credentials` (a name from an input plus a password from a generated secret, both
   injected as environment before the container starts), `token` (one generated secret is the whole
   credential), `client` (nothing signs in through a browser; a program connects with the named
-  secret), `open` (no authentication of its own) or `unavailable` — plus the sentence the operator
-  reads. `validateAccess` refuses a `credentials` or `token` kind that does not name a declared
-  generated secret, refuses a credential named on a `setup` or `open` kind, refuses a `client` kind
-  with nothing to hand over, and allows `unavailable` only on a definition that also carries
-  `retired`. That last pair is the whole point: an image whose first password exists only in its own
+  secret), `open` (no authentication of its own), `managed` (a [smart stack](smart-stacks.md)'s
+  configuration pass sets every application up before anyone reaches it and keeps the login) or
+  `unavailable` — plus the sentence the operator reads. `validateAccess` refuses a `credentials` or
+  `token` kind that does not name a declared generated secret, refuses a credential named on a
+  `setup`, `open` or `managed` kind, refuses a `client` kind with nothing to hand over, requires
+  `managed` on a stack's preset and refuses it anywhere else, and allows `unavailable` only on a
+  definition that also carries `retired`. That last pair is the whole point: an image whose first password exists only in its own
   container log cannot be offered. The block is catalogue metadata, not plan input — `Render` never
   reads it, so it carries no digest — and it reaches the picker on `Summary.access` (a word on every
   card, the full sentence beside the chosen one) and the project overview's First sign-in card, which
@@ -2275,6 +2529,61 @@ only renderer/executor/validation authority for their feature.
   while a served domain is HTTPS, or while a policy is saved so it stays removable, with the lifetimes,
   subdomains and preload confirmation the Proxy site form has, and a plain name's row says it is served
   plain, while the HTTPS switch's tooltip says what an HTTPS name does with plain visitors. Previews copy the policy with the other rules.
+- <a id="service-domains"></a>Service domains (`deploy/service_domains.go`, `proxysvc/deployment_route_hosts.go`). A
+  domain of a Compose plan may name the service it serves, `domains[].service`, and that service's
+  container port, `domains[].port`: a media stack's Seerr at `media-requests.example.com` beside the
+  Jellyfin the deployment's own name reaches. Empty `service` is the plan's primary service, as every
+  domain was before; zero `port` is the service's only TCP port published on `127.0.0.1`. Both are kept in
+  the domain's dependency row only when set, and a service equal to the primary (and, with no service, a
+  port equal to `runtime.internalPort`) is written as none (`normalizeServiceDomains`), so every other
+  domain keeps its bytes and digest. `Validate` refuses them outside `build.method compose`, on a
+  redirecting name, on a wildcard (a service is sent the names it answers one by one), beside the
+  `canary` strategy (its route shares the requests between two releases, which `proxysvc` refuses beside a
+  service domain, so every release after the first would fail its canary step; skew protection and sleep
+  are refused for a Compose plan already) and beyond 16 services; a tailnet-only environment takes no
+  domain at all. Against the plan's Compose analysis
+  (`validateServiceDomains`) the service has to exist and publish the port on `127.0.0.1`: a blueprint
+  `loopback` port does, and so does a user Compose file's `127.0.0.1:H:C` or `127.0.0.1::C`, with no port
+  named only when it publishes one. The draft's configuration step and commit hold a draft to its
+  detection's analysis, the Domains settings save to the evidence the current build plan carries, and
+  preflight says the same as `domain_service_unpublished` (blocked, `proxy`, the domain's field). A tunnel
+  and a password are allowed: the password still protects the whole route. The Compose runtime records
+  every TCP port each of its containers publishes on `127.0.0.1` as `servicePorts` (`{service,
+  containerPort, hostPort}`, `composeServicePorts`), read from the started containers after Compose's
+  port recovery moved anything. Every cutover — activation, a rollback's clone, the instant rollback, the
+  live-route rewrites — builds the route through `releaseRoute`, which adds `DeploymentRoute.HostUpstreams`
+  from the release's frozen domains and those ports, one entry per server with every name it serves; a
+  service domain whose service or port the release did not publish fails activation as
+  `service_port_missing`, recovered like any other activation failure. The names stay in the route's
+  `Domains`, so the certificate step, `TLSHostnames`, the DNS findings and the DNS-record tool cover them as
+  they cover every domain, and every rule of the route — TLS and the plain names, HSTS, the password or
+  the sign-in, allowed addresses, edge rules, the rate limit, CrowdSec, maintenance, error pages, the
+  request record and its trace, dropped cookies, the body limit, response headers — applies to them as
+  to the rest; only the server differs. `proxysvc` refuses host upstreams beside a canary, skew protection
+  or sleep, a name that is not one of the route's served names, a name sent twice, a server named twice
+  or one that is the release's own, and more than 16 entries, and `ApplyDeploymentRoute` takes only a
+  publication on this host's loopback. nginx forwards the catch-all through `map $host
+  $jd_<ident>_host_up` (the release's server, or its pool, as `default`, one line per service domain), so
+  every server block of the route — the HTTPS one, the plain one, a certificate group's — keeps its rules
+  and asks the map. Each line matches its whole name as a regular expression (`~^media-requests\.example\.com$`,
+  `hostMapKey`): nginx hashes a map's strings in buckets of `map_hash_bucket_size`, the cache line by
+  default, which hold a name of at most 46 characters, and a site file cannot raise it (nginx takes it only
+  before the first map it reads), so a long sibling name matched as a string failed `nginx -t` for the
+  whole configuration; the name's `server_name` is fitted like any other
+  ([`server_names_fit.go`](../backend/proxy.md)). `nginx -t` accepts the file on nginx 1.18, 1.24 and 1.28
+  (`TestLiveNginxSendsALongServiceDomainToItsServer` runs the host's nginx on a 57-character name), and the Sites list reads the
+  map's servers as the route's upstreams. A route without host upstreams renders as it always did. The
+  Docker Caddy ingress is in [the ingress decision](caddy-ingress.md#service-domains). Public-route checks
+  ask the primary's names (`publicRouteURLs` leaves service domains out, so a readiness probe never
+  introduces the primary as Seerr), and each public-route check is asked of every service domain too
+  (`serviceRouteCheck`), with any answer below 500 reachable, an application's own 401, 302 or 403
+  sign-in included. Traffic replay replays no service domain's requests against the candidate, and the
+  release comparison shows the service on the domain's line. Staging copies and pull-request previews
+  take none of production's domains, so none of its service domains either. Domains are kept in name
+  order, so `media-downloads.example.com` comes before `media.example.com`: the fleet's address, run
+  notifications and pull-request comments order a service domain's row last, and preflight's public-URL
+  findings (the origin they suggest, a domain template's value, a Clerk key's domain) read the first
+  domain that is not one (`ownDomain`).
 - Route sign-in. `runtime.forwardAuth` (`provider` authelia, authentik, oauth2-proxy or custom;
   `verify`, the auth server's check address; `signIn`, the page a visitor without a session is sent to;
   `previewsOnly`) has the public route ask an auth server about every request before the application
@@ -2560,7 +2869,11 @@ issued to that name while the socket must be opened on the tailnet IP: this cont
 through Docker's resolver, not the host's. `deploy/proxy-entrypoint.sh` derives the scheme and the `tls`
 directive from `JD_TLS` — `tailscale` (a real certificate from `JD_DATA_DIR/certs`, mounted read-only and
 renewed by the backend), `internal` (Caddy's CA, the source of the browser warning) or `off` (plain HTTP,
-loopback only, which browsers treat as a secure context and therefore do not warn about). A Caddyfile
+loopback only, which browsers treat as a secure context and therefore do not warn about). It also
+decides `Strict-Transport-Security` (`JD_HSTS_DIRECTIVE`): sent over HTTPS for a `JD_SITE` that is a
+name, never for `localhost`, `*.localhost` or an IP literal, whatever the name's letter case
+(`LOCALHOST` is the same host to a browser), because a browser keeps the policy per host and not per
+port, so a year's pin on `localhost` would hold every local port on the operator's machine to HTTPS. A Caddyfile
 cannot branch, and generating one would put a tracked file in the way of every `git pull`. One origin for UI and API is
 load-bearing: `SameSite=Strict` cookies, the mutation CSRF header and the WebSocket origin check all
 depend on it. The frontend's `src/proxy.ts` creates a fresh CSP nonce per document and passes the policy
@@ -2580,19 +2893,24 @@ it runs in the host's mount namespace.
 card carries its own traffic and the counts are the chips), then the projects under a search field
 and native state chips, ordered failed, unhealthy, deploying, ready with pending changes, ready,
 stopped and not deployed. Automatic fleet attention rules and their list were removed in 0.7.5.
-A card carries the project drawn as itself
-(`ProjectMark`), its address, its source as its forge, repository and branch, its last commit, its
-hour of traffic from `GET /deploy/traffic`, its last fourteen runs (`recentRuns`) and who started
-the last one, and the verbs the project context row offers (`useProjectVerbs`). Every card draws
-every part at one fixed height, so a row of cards is one height with nothing stretched: the second
-source line is the commit, or for anything not built from a repository the images it runs (an
-image project's first line then names its registry); the traffic band says "No web traffic" over a
-flat rule for a project with no address on the web; and the footer never wraps, its words
-truncating instead. The list view carries the same readings from 1024 in columns two lines tall — the
-state over the address or pending changes and the run strip over the last run, with the traffic
-joining from 1280 — so a row stays one row's height. The fleet is read every five seconds and the traffic
-every thirty; the archive is read once, for the count beside its link, and again when a card
-archives its project, because each archived row costs the server a history read.
+The fleet is cards only: the grid/list switch went in 0.9.1 at the operator's request. A card
+carries the project drawn as itself (`ProjectMark`), its state (Ready is its dot alone; any other
+state says its word) and its address, its source on one line (the forge, repository and branch; the
+image it pulls; or the Compose stack and its services' products), its last hour of traffic from
+`GET /deploy/traffic` in words (requests a minute, the share failing from 1%, and the page views),
+its last fourteen runs (`recentRuns`) and who started the last one, and the verbs the project
+context row offers (`useProjectVerbs`) behind its `⋯`, with no arrow: the card and its name open the
+project. It draws neither the last commit, the open pull requests nor a chart of the hour (the
+operator removed each in 0.9.1): the first two are the project's Overview's to say, and the Pull
+requests chip, fed by `GET /deploy/pull-requests`, still narrows the fleet to the projects that have
+one. The name and the traffic figure are the card's two weights, in the title's size; the rest is
+the muted hint. The card is drawn at one fixed height (`PROJECT_CARD_HEIGHT`, which the fleet's and
+the Overview's placeholders share) and every part of it at its own, so a row of cards is one height
+with nothing stretched: the traffic line says "No web traffic" for a project with no address on the
+web, and the footer never wraps, its words truncating instead. The fleet is read every five seconds,
+every two while any run is in flight (`RUN_IN_FLIGHT_POLL_MS`, as a project's detail and run list
+are), and the traffic every thirty; the archive is read once, for the count beside its link, and
+again when a card archives its project, because each archived row costs the server a history read.
 `/deploy?view=archived` lists archived projects drawn as what they deployed (`ArchivedDeployment`),
 with Restore (`POST /deploy/{id}/unarchive`) and permanent deletion. `/deploy/notifications` holds
 the fleet-level channels: it reads the list, which carries each channel's recent history, every ten
@@ -2627,14 +2945,28 @@ own.
 
 **The project's pages are on the sidebar, not in a strip above them.** `ProjectShell` publishes them
 through `useNavScope` (`components/shell/nav-scope.tsx`) and the rail draws a third level inside Deployments:
-Overview, Deployments, Logs, Runtime, Console, Players and Server settings for a game server, then a
+Overview, Deployments, Logs, Runtime, Console, Players and Server settings for a game server, Stack
+for a project the server says is a stack, then a
 Settings group of the nine settings pages, each marked while it holds a saved change that is not live
 yet (`PENDING_KIND_PAGE` maps a pending change's kind to its page). The panel's head is the project's
 favicon or product and its name as written, and a run page keeps the project's panel with Deployments
 marked current, because that is where a run is opened from. The strip of eight tabs and
 the settings rail beside them are both gone; the lists themselves live in `components/shell/nav.ts` as
 `PROJECT_NAV` and `PROJECT_SETTINGS_NAV`, which is also what the rail draws from the route alone until
-the project's read lands. Stop and Restart need the destructive capability, as the Docker container
+the project's read lands. The Stack row is earned by an answer from `GET /deploy/{id}/stack`, which is
+asked only for a project whose template names a stack (`components/deploy/stack/use-stack.ts`), so an
+ordinary project makes no request that is refused; the run page asks the same way, since a stack's first
+run is watched from there and the row is the way on to the page. That page
+(`components/deploy/stack/stack-page.tsx`, words and reads in `stack-model.ts`) leads with the server's
+sentence and state and says installed, healthy, connected, able to fetch and able to play each on its
+own, then what only the person can do (blocking first), each failed step's whole error, the apps
+as rows of one height (each with its address and Open, an app with none saying so and offering no
+button that would open nothing, its container behind the row's menu), the one login every app signs
+in with, revealed through the audited route where its mask was, and the setup by stage as a
+checklist, each step's record behind its line in a popover and every skipped step folded into one
+line by reason ([`smart-stacks.md`](smart-stacks.md#the-stacks-tab-and-the-stack-page)). It polls every
+two seconds while the state is `waiting` or `configuring` and every fifteen otherwise; Retry or Repair
+is one button, and a `stack_busy` or `stack_waiting` refusal is answered in words on the page. Stop and Restart need the destructive capability, as the Docker container
 verbs do, and each asks first, since either is one press from a fleet card's menu; the menu hides
 them otherwise. Legacy `?tab=` links
 redirect to these routes. Operation failures are titled by the operation and re-read the project at

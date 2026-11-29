@@ -527,9 +527,13 @@ test("?connect= fills in the hub, says so, shows its machine, chooses no scope, 
   await expect(page.getByRole("button", { name: "Connect", exact: true })).toBeEnabled()
   await expect(sends.getByText("At Maintain")).toBeVisible()
   await expect(sends.getByText(/project names/)).toBeVisible()
+  // A hub is also told what each server needs: names from operate up, counts at every scope.
+  await expect(sends.getByText("Certificate names, days left and issuers")).toBeVisible()
   await scopeCard(page, "Observe").click()
   await expect(sends.getByText("At Observe")).toBeVisible()
   await expect(sends.getByText(/project names/)).toHaveCount(0)
+  await expect(sends.getByText("Certificate names, days left and issuers")).toHaveCount(0)
+  await expect(sends.getByText("Sign-in counts for the last day, never who")).toBeVisible()
   await expect(sends.getByText("Never sent")).toBeVisible()
   await expect(
     page.getByText("sudo ./scripts/manage.sh hub connect https://hub.tailed39ba.ts.net"),
@@ -954,7 +958,7 @@ test("the outcome of the last request is said once", async ({ page }) => {
   await expect(page.getByText("The request was declined")).toHaveCount(0)
 })
 
-test("linked: the switcher lists the fleet as the hub's, this one first, and another opens in a new tab", async ({
+test("linked: the switcher lists the fleet as the hub's, this one first, and another opens in this tab", async ({
   page,
 }) => {
   await mock(page, linked("maintain"))
@@ -965,36 +969,71 @@ test("linked: the switcher lists the fleet as the hub's, this one first, and ano
   await switcher(page).click()
   const menu = servers(page)
   await expect(menu).toBeVisible()
-  // The names are the hub's words, and the menu says whose (§8.10).
-  await expect(menu.locator("[data-slot=hub-attribution]")).toHaveText("Listed by Just Hub (hub)")
+  // The head is the one word: the line that said whose list it was was cut (28 Nov 2026).
+  await expect(menu.getByText("Servers", { exact: true })).toBeVisible()
+  await expect(menu).not.toContainText("Listed by")
   const items = menu.getByRole("menuitem")
-  // The hub sends no version for another server (§6.1), so none is shown for one.
+  // The hub sends no version for another server (§6.1), so none is shown for one. A state that is
+  // news is said in words beside the name; online is the dot alone.
   await expect(items).toHaveText([
-    /^vps-07749119-vps-ovh-net, Online\s*[\d.]+\s*this one$/,
-    /^atlas, Offline\s*no address$/,
-    /^vmi3690758, Late, opens in a new tab$/,
-    /^Open Just Hub, opens in a new tab$/,
+    /^vps-07749119-vps-ovh-net, Online\s*[\d.]+, this server$/,
+    /^atlas, Offline, No address$/,
+    /^vmi3690758, Late$/,
+    /^Open Just Hub$/,
   ])
   await expect(items.nth(0)).toHaveAttribute("href", "/")
+  await expect(items.nth(0)).toHaveAttribute("aria-current", "page")
   await expect(items.nth(1)).toHaveAttribute("aria-disabled", "true")
-  // An address the hub handed over opens in a tab of its own, with no opener and no referrer.
+  // The state that is news is in words beside the name on a row with no address too.
+  await expect(items.nth(1).getByText(/^, Offline$/)).toBeVisible()
+  // An address the hub handed over is a plain link, with no opener and no referrer, and no arrow.
   for (const [n, href] of [
     [2, OTHER],
     [3, `${HUB}/`],
   ] as const) {
     await expect(items.nth(n)).toHaveAttribute("href", href)
-    await expect(items.nth(n)).toHaveAttribute("target", "_blank")
+    await expect(items.nth(n)).not.toHaveAttribute("target", /./)
     await expect(items.nth(n)).toHaveAttribute("rel", "noopener noreferrer")
+    // The hub row keeps its logo, a thing and not a glyph (menu-words.test.js KEPT).
+    await expect(items.nth(n).locator("svg")).toHaveCount(n === 3 ? 1 : 0)
   }
   // A state is a dot and a word (§4), never a filled pill.
   expect(await filledPills(page)).toEqual([])
 
-  const tab = await newTab(page, () => items.nth(2).click())
-  await expect(tab).toHaveURL(`${OTHER}/`)
-  await expect(tab).toHaveTitle("elsewhere")
-  expect(await tab.evaluate(() => window.opener)).toBeNull()
-  // This tab stays on this server.
+  // A modified click is left to the browser, which opens a plain link with `noopener` in a tab of
+  // its own: nothing on the page cancels it, and this tab stays on this server. The tab itself is
+  // not opened here: headless Chromium crashes a tab a modified click opens behind this one before
+  // it loads ("Target crashed"), which says nothing of the page. The last listener on the way out
+  // reads whether anything cancelled the click, then keeps the browser from opening it.
+  await page.evaluate(() => {
+    window.addEventListener(
+      "click",
+      (event) => {
+        ;(window as unknown as { leftToBrowser?: boolean }).leftToBrowser =
+          !event.defaultPrevented && (event.ctrlKey || event.metaKey)
+        event.preventDefault()
+      },
+      { once: true },
+    )
+  })
+  await items.nth(2).click({ modifiers: ["ControlOrMeta"] })
+  expect(
+    await page.evaluate(() => (window as unknown as { leftToBrowser?: boolean }).leftToBrowser),
+  ).toBe(true)
   await expect(page).toHaveURL(/\/account$/)
+
+  // A plain press goes there in this tab, as any link does. The pick closed the menu; it is
+  // opened again only once it has gone, since a closing menu hands focus back to its trigger
+  // after its exit and a press before that lands on the menu on its way out.
+  await expect(servers(page)).toHaveCount(0)
+  await switcher(page).click()
+  await expect(servers(page)).toBeVisible()
+  await servers(page)
+    .getByRole("menuitem", { name: /^vmi3690758/ })
+    .click()
+  await expect(page).toHaveURL(`${OTHER}/`)
+  await expect(page).toHaveTitle("elsewhere")
+  expect(page.context().pages()).toHaveLength(1)
 })
 
 test("linked: the palette's Servers open another server in a new tab", async ({ page }) => {
@@ -1050,10 +1089,9 @@ test("the server is named by its own host name; the hub's name for it is said as
   await expect(switcher(page)).not.toContainText("Session expired")
   expect(await page.title()).not.toContain("Session expired")
 
-  // The hub's name for it is in the menu, under whose list it is.
+  // The hub's name for it is in the menu, as plain text in a row of the hub's list.
   await switcher(page).click()
   const menu = servers(page)
-  await expect(menu.locator("[data-slot=hub-attribution]")).toHaveText("Listed by Just Hub (hub)")
   await expect(menu.getByRole("menuitem").first()).toContainText(lure)
   await page.keyboard.press("Escape")
 
@@ -1071,8 +1109,11 @@ test("linked: the hub's notices, newest first, as text, dismissed per browser", 
 
   const card = page.locator("[data-slot=hub-notice]")
   await expect(card).toContainText("Update ready on 1 server")
-  // Who says it comes first: the hub's words are the hub's (§8.10).
-  await expect(card).toContainText(/Just Hub \(hub\) says · 2m/)
+  // Who says it comes first: the hub's words are the hub's (§8.10). When is at that line's end.
+  await expect(card).toContainText(/Just Hub \(hub\) says/)
+  await expect(card.locator("time")).toHaveText("2m")
+  // Its title is the full time, as every other time on the dashboard's is.
+  await expect(card.locator("time")).toHaveAttribute("title", /\d{4}|\d{1,2}:\d{2}/)
   // The body came from another machine: it is text, never markup.
   await expect(card).toContainText("0.8.6 is out. <b>vmi3690758</b> can install it")
   await expect(card.locator("b")).toHaveCount(0)
@@ -1090,9 +1131,24 @@ test("linked: the hub's notices, newest first, as text, dismissed per browser", 
   expect(await filledPills(page)).toEqual([])
   expect(await unnamedControls(page)).toEqual([])
 
+  // An info notice carries the hub's J and names no level.
+  const J = "38.1 12 179.8 232"
+  await expect(card.locator("svg").first()).toHaveAttribute("viewBox", J)
+  await expect(card.locator("p", { hasText: "Update ready on 1 server" })).toHaveText(
+    "Update ready on 1 server",
+  )
+
   await card.getByRole("button", { name: "Dismiss Update ready on 1 server" }).click()
   await expect(card).toContainText("atlas is offline")
   await expect(card).toHaveClass(/border-rule-danger/)
+  // A critical notice says so with its glyph, which is drawn and never read, so a screen reader
+  // hears the level in words, after who says it (§8.10) and before the hub's title.
+  await expect(card.locator("svg").first()).not.toHaveAttribute("viewBox", J)
+  await expect(card.locator("p", { hasText: "atlas is offline" })).toHaveText(
+    "Critical: atlas is offline",
+  )
+  const read = await card.innerText()
+  expect(read.indexOf("Just Hub (hub) says")).toBeLessThan(read.indexOf("Critical"))
   // A link off the hub's origin is dropped (§6.2).
   await expect(card.getByRole("link", { name: "Open in Just Hub" })).toHaveCount(0)
 
@@ -1128,7 +1184,7 @@ test("a long hub name is what the notice card clips, never who says it or the li
     if (width < 768) await page.locator("[data-slot=sidebar-trigger]:visible").click()
     await expect(card).toContainText("Update ready on 1 server")
     await expect(card).toContainText(/\) says/)
-    await expect(card).toContainText(/· 2m/)
+    await expect(card.locator("time")).toHaveText("2m")
     // Only the name may be cut, and then it is its own title.
     for (const text of await clipped()) expect(text, `clipped at ${width}`).toBe(name)
     await expect(card.getByTitle(name)).toHaveText(name)

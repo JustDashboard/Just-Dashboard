@@ -2,11 +2,12 @@
 
 import { Servers } from "@/components/icons"
 import type { FileBookmark, FilePlace, FilePlaces } from "@/lib/types"
-import { useMetrics } from "@/hooks/use-metrics"
+import { useHost } from "@/hooks/use-metrics"
 import { platformProduct, ProductGlyph } from "@/components/product-logo"
 import { FolderIcon } from "@/components/file-icon"
 import { baseOf } from "@/components/files/media"
 import { cn } from "@/lib/utils"
+import { TrashMenuItem } from "@/components/files/trash-place"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -104,7 +105,7 @@ export function PlaceMark({
   destination: Destination
   className?: string
 }) {
-  const { host } = useMetrics()
+  const host = useHost()
   const { place, path } = destination
   if (place?.kind === "root") {
     const product = platformProduct(host?.platform)
@@ -164,6 +165,8 @@ export function PlacesMenu({
             ))}
           </div>
         ))}
+        <DropdownMenuSeparator />
+        <TrashMenuItem />
       </DropdownMenuContent>
     </DropdownMenu>
   )

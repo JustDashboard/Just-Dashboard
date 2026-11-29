@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/stacks"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/stacks/media"
 	"net/http"
 	"reflect"
 	"regexp"
@@ -13,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/appdomain"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/assistant"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/blueprint"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
@@ -114,6 +117,7 @@ var openapiTags = []struct{ Name, Description string }{
 	{"secret stores", "Connections to Vault, OpenBao, Infisical and Doppler that variables read through."},
 	{"github-app", "The dashboard's own GitHub App: its status, repositories, manifest flow and removal."},
 	{"blueprints", "The template catalogue and the plan a template renders to."},
+	{"stacks", "Smart stacks: several applications deployed as one preset template, then set up and connected to each other by the dashboard once the release is live."},
 	{"templates", "Templates added on this dashboard: made from a Compose file or a deployment's frozen plan, imported, changed, exported and removed."},
 	{"game", "Operating a deployed game server: players, console, properties and importing an existing one."},
 	{"keys", "What the holder of a key reads to use this API: this description."},
@@ -135,6 +139,12 @@ var openapiEnums = map[reflect.Type][]string{
 	reflect.TypeOf(deploy.RunState("")):            {"requested", "validating", "queued", "preparing", "running", "verifying", "activating", "failed_activation", "restoring_previous", "cancelling", "succeeded", "failed", "cancelled", "rolled_back", "superseded"},
 	reflect.TypeOf(deploy.StepKey("")):             {"resolve_source", "acquire_source", "analyze_plan", "prepare_context", "build_artifact", "render_runtime", "release_task", "backup_gate", "rehearse_migration", "provision_certificate", "start_candidate", "verify_readiness", "verify_smoke", "replay_traffic", "canary", "activate", "retire_previous", "record_release", "notify", "legacy_pipeline"},
 	reflect.TypeOf(metrics.Verdict("")):            {"too_tight", "oversized", "unlimited", "right", "insufficient_history"},
+	reflect.TypeOf(stacks.Stage("")):               {"readiness", "initialize", "link", "verify"},
+	reflect.TypeOf(stacks.StepStatus("")):          {"pending", "running", "done", "failed", "action_required", "skipped"},
+	reflect.TypeOf(stacks.Status("")):              {"waiting", "configuring", "ready", "action_required", "failed"},
+	reflect.TypeOf(stacks.Access("")):              {"public", "private", "worker"},
+	reflect.TypeOf(media.MediaSourcePrivacy("")):   {"public", "semiPrivate", "private"},
+	reflect.TypeOf(media.MediaSourceFieldType("")): {"text", "password", "number", "checkbox", "select"},
 	reflect.TypeOf(deploy.StepState("")):           {"pending", "blocked", "running", "passed", "warning", "failed", "skipped", "cancelled", "unavailable"},
 	reflect.TypeOf(deploy.CheckKind("")):           {"http", "tcp", "docker_health", "command", "public_route", "dns", "tls", "game_handshake", "backup_freshness", "udp_probe"},
 	reflect.TypeOf(deploy.EventType("")):           {"run.state", "step.state", "step.log", "step.evidence", "queue.position", "finding", "artifact", "heartbeat", "resync"},
@@ -154,7 +164,7 @@ var openapiEnums = map[reflect.Type][]string{
 	reflect.TypeOf(blueprint.InputKind("")):        {"text", "secret", "number", "boolean", "choice", "domain", "memory", "accept"},
 	reflect.TypeOf(blueprint.OperationKind("")):    {"set_variable", "write_file", "console_command", "stop_signal", "wait_for_log", "fetch_artifact"},
 	reflect.TypeOf(blueprint.CheckKind("")):        {"http", "tcp", "docker_health", "command", "game_handshake", "udp_probe"},
-	reflect.TypeOf(blueprint.AccessKind("")):       {"setup", "credentials", "token", "client", "open", "unavailable"},
+	reflect.TypeOf(blueprint.AccessKind("")):       {"setup", "credentials", "token", "client", "open", "managed", "unavailable"},
 	reflect.TypeOf(blueprint.ServiceRole("")):      {"app", "worker", "database", "cache"},
 	reflect.TypeOf(blueprint.StartCondition("")):   {"healthy", "started", "completed"},
 	reflect.TypeOf(deploy.TemplateOrigin("")):      {"compose", "deployment", "import"},
@@ -185,6 +195,8 @@ var openapiWriteOnly = map[string]bool{
 	"logdrain.Write.Headers":                 true,
 	"logdrain.Header.Value":                  true,
 	"secretstore.Write.Credentials":          true,
+	"api.stackSourceAddRequest.Fields":       true,
+	"api.stackLoginRequest.Password":         true,
 }
 
 // openapiErrorFields says what each field of httpx.APIError, the envelope
@@ -247,7 +259,8 @@ var deployOperations = map[string]deployOperation{
 	"POST /deploy/{id}/archive":   {Tag: "fleet", Summary: "Archive a deployment: it leaves the fleet and keeps its record and resources until unarchived or removed.", Response: (*deploy.Project)(nil)},
 	"POST /deploy/{id}/unarchive": {Tag: "fleet", Summary: "Restore an archived deployment to the fleet.", Response: (*deploy.Project)(nil)},
 	"DELETE /deploy/{id}/permanent": {Tag: "fleet", Summary: "Delete an archived deployment's record for good, with the typed confirmation of its name.", Status: http.StatusNoContent,
-		Note: "Destructive. The deployment's name is typed as its confirmation, sent in the " + httpx.ConfirmHeader + " header as the dashboard sends it."},
+		Note: "Destructive. The deployment's name is typed as its confirmation, sent in the " + httpx.ConfirmHeader + " header as the dashboard sends it. " +
+			"With ?routes=remove the proxy routes its environments wrote are removed too, after the records, and the answer is 200 with routesRemoved and routeErrors (each route that was not removed, with the reason)."},
 	"POST /deploy/{id}/removal-plan": {Tag: "fleet", Summary: "Plan the removal of a deployment's managed resources: what would be removed, what is kept, and what has to be confirmed.", Response: (*deploy.RemovalPlan)(nil)},
 	"POST /deploy/{id}/remove-managed": {Tag: "fleet", Summary: "Remove a deployment's managed resources as planned, with the typed confirmation.", Request: deploy.RemoveManagedRequest{}, Response: (*deploy.RemovalExecution)(nil),
 		Note: "Destructive. A removal that stopped part-way answers with its error status and the execution so far, under error and execution."},
@@ -307,7 +320,8 @@ var deployOperations = map[string]deployOperation{
 		Note: "Answers 409 scanner_unavailable without Docker, no_release before the first release, and scanning_off when the terms turn it off or the environment is a preview."},
 
 	// Domains: what the public route serves.
-	"GET /deploy/hostname":                             {Tag: "domains", Summary: "Suggest a public hostname under this server's domain for a deployment name, and say whether the name is taken and how a certificate would cover it.", Query: []openapiQuery{{"name", "string", "The deployment's name to derive a hostname from."}, {"hostname", "string", "A hostname to check instead of deriving one."}, {"tunnel", "string", "1 to ask about the hostname as one served through Cloudflare Tunnel: no public-IP DNS check and no certificate here."}}, Response: hostnameSuggestion{}},
+	"GET /deploy/hostname":                             {Tag: "domains", Summary: "Suggest a public hostname under this server's domain for a deployment name, and say whether the name is taken and how a certificate would cover it.", Query: []openapiQuery{{"name", "string", "The deployment's name to derive a hostname from."}, {"hostname", "string", "A hostname to check instead of deriving one."}, {"tunnel", "string", "1 to ask about the hostname as one served through Cloudflare Tunnel: no public-IP DNS check and no certificate here, and never a just-dashboard.com address."}, {"method", "string", "app-domain to ask for the just-dashboard.com address of the deployment name even when it is not the default; standard for the suggestion without it (the operator's own wildcard, else sslip.io)."}}, Response: hostnameSuggestion{}},
+	"GET /deploy/app-domain":                           {Tag: "domains", Summary: "Say whether this server holds a just-dashboard.com address, the zone it is under, and the base every app name under it ends in, so a deployment's names can be placed.", Response: appdomain.Names{}},
 	"GET /deploy/{id}/environments/{env}/maintenance":  {Tag: "domains", Summary: "Read the maintenance switch of an environment's public route.", Response: proxysvc.MaintenanceSwitch{}},
 	"PUT /deploy/{id}/environments/{env}/maintenance":  {Tag: "domains", Summary: "Switch an environment's maintenance page on or off; it acts at once.", Request: maintenanceSwitchRequest{}, Response: proxysvc.MaintenanceSwitch{}, Note: "Destructive, as stopping the application is. Who is let past is runtime.maintenance.bypassFrom in the configuration, applied by the next release."},
 	"GET /deploy/{id}/environments/{env}/pages/{page}": {Tag: "domains", Summary: "Read one of the route's own pages, the maintenance page or an error page, as every visitor is shown it.", Response: (*proxysvc.SitePage)(nil)},
@@ -315,8 +329,17 @@ var deployOperations = map[string]deployOperation{
 	"GET /deploy/{id}/requests":                        {Tag: "domains", Summary: "Read the requests a deployment's public route served, filtered and windowed.", Query: requestFilterQuery, Response: deploy.RequestWindow{}},
 	"GET /deploy/{id}/requests/stream":                 {Tag: "domains", Summary: "Follow the requests a deployment's route serves over a WebSocket.", Query: []openapiQuery{{"after", "integer", "Resume after this sequence number."}}, Stream: true},
 	"GET /deploy/{id}/requests/export":                 {Tag: "domains", Summary: "Export the filtered requests as CSV.", Query: requestFilterQuery, Content: "text/csv"},
-	"GET /deploy/traffic":                              {Tag: "domains", Summary: "Read the traffic pulse of every deployment's public route, by deployment id.", Response: map[string]deploy.TrafficPulse(nil)},
-	"GET /deploy/{id}/runs/{run}/traffic":              {Tag: "runs", Summary: "Read the request readings around a run's cutover.", Response: deploy.RunTraffic{}},
+	"GET /deploy/{id}/requests/rows": {Tag: "domains", Summary: "Read on past a window's newest requests: the matching requests at or before an instant, newest first.", Response: requestRows{},
+		Query: append([]openapiQuery{
+			{"since", "string", "The window's start, RFC 3339."},
+			{"before", "string", "The instant of the oldest request already held, RFC 3339; required."},
+			{"skip", "integer", "How many of the requests at exactly that instant are already held."},
+		}, requestFilterQuery...)},
+	"GET /deploy/{id}/requests/record": {Tag: "domains", Summary: "Read everything the proxy recorded about one request, from its log files, while they still hold it.", Response: requestRecordReading{},
+		Note:  "Credential headers are withheld.",
+		Query: []openapiQuery{{"at", "string", "The request's instant, as its row gives it."}, {"method", "string", "Its method."}, {"path", "string", "Its path."}, {"query", "string", "Its query."}, {"client", "string", "Its client address."}, {"status", "integer", "Its status."}, {"trace", "string", "Its trace id, where it has one."}}},
+	"GET /deploy/traffic":                 {Tag: "domains", Summary: "Read the traffic pulse of every deployment's public route, by deployment id.", Response: map[string]deploy.TrafficPulse(nil)},
+	"GET /deploy/{id}/runs/{run}/traffic": {Tag: "runs", Summary: "Read the request readings around a run's cutover.", Response: deploy.RunTraffic{}},
 	// A domain's DNS record, in its zone (handlers_deploy_dns_record.go).
 	"GET /deploy/{id}/domains/{domain}/dns-record": {Tag: "domains", Summary: "Dry-run a domain's DNS record: what its zone holds, what would be written (A and AAAA to this server, or a proxied CNAME to the tunnel for a name served through Cloudflare Tunnel), and through which saved DNS credential and zone.",
 		Query: []openapiQuery{{"ttl", "integer", "The TTL to plan with, in seconds; the provider's floor and a day's cap apply, and 300 when absent."}}, Response: dnsRecordPlan{},
@@ -464,14 +487,33 @@ var deployOperations = map[string]deployOperation{
 	"POST /deploy/blueprints/{id}/render":  {Tag: "blueprints", Summary: "Render a template with its inputs into the plan a draft would commit.", Request: blueprintRenderRequest{}, Response: (*deploy.BlueprintPlan)(nil)},
 
 	// Templates added on this dashboard.
-	"GET /deploy/templates":                   {Tag: "templates", Summary: "List the templates added on this dashboard, with how each was made and how many deployments' sources name it.", Response: []deploy.UserTemplate(nil)},
-	"GET /deploy/templates/{template}":        {Tag: "templates", Summary: "Read a template added on this dashboard, with its whole definition.", Response: (*deploy.UserTemplateDetail)(nil)},
-	"GET /deploy/templates/{template}/export": {Tag: "templates", Summary: "Export a template's definition as a JSON file: a built-in's or one added here, in the catalogue's own schema.", Response: (*blueprint.Blueprint)(nil)},
-	"POST /deploy/templates":                  {Tag: "templates", Summary: "Add a template from a pasted Compose file and the inputs declared for the variables it reads.", Request: deploy.ComposeTemplateRequest{}, Response: anyOf{(*deploy.UserTemplateDetail)(nil), (*deploy.TemplatePreview)(nil)}, Status: http.StatusCreated, Note: "With dryRun, nothing is stored and the definition the file makes is answered with 200. A literal password in the file becomes a secret the template generates; a host port is dropped, since the public service is published on loopback behind the proxy."},
-	"POST /deploy/templates/from-deployment":  {Tag: "templates", Summary: "Save a deployment as a template: the definition its live release's frozen plan was deployed from.", Request: deploy.DeploymentTemplateRequest{}, Response: anyOf{(*deploy.UserTemplateDetail)(nil), (*deploy.TemplatePreview)(nil)}, Status: http.StatusCreated, Note: "A secret variable becomes a secret input and its value is never read; the domain becomes the domain input and a fixed host port a number input. With dryRun, nothing is stored and the definition is answered with 200."},
-	"POST /deploy/templates/import":           {Tag: "templates", Summary: "Import a template's JSON definition; an id outside the user- namespace is put in it.", Request: blueprint.Blueprint{}, Response: (*deploy.UserTemplateDetail)(nil), Status: http.StatusCreated},
-	"PUT /deploy/templates/{template}":        {Tag: "templates", Summary: "Replace a template's definition; its id does not change, and a changed definition at the same version is the next patch version.", Request: blueprint.Blueprint{}, Response: (*deploy.UserTemplateDetail)(nil)},
-	"DELETE /deploy/templates/{template}":     {Tag: "templates", Summary: "Remove a template from the catalogue; deployments made from it keep running from their own copy.", Status: http.StatusNoContent, Note: "Destructive, with an ordinary confirmation."},
+	"GET /deploy/stacks":                               {Tag: "stacks", Summary: "List the smart stacks: each preset with the template it deploys, its memory and disk estimate and what it cannot do, and the services.", Response: []stackCatalogueEntry(nil)},
+	"GET /deploy/{id}/stack":                           {Tag: "stacks", Summary: "Read a stack deployment's state: whether it is installed, healthy, connected and able to play and to acquire, each service's container, public address and loopback address, each configuration step, the actions only a person can take, the one login, and the apps' addresses the configuration does not have yet.", Response: (*stackState)(nil), Note: "404 stack_not_found when the deployment is not a stack."},
+	"POST /deploy/{id}/stack/configure":                {Tag: "stacks", Summary: "Run the stack's configuration again now; every step converges, so nothing already set up is done twice; audited.", Response: stackConfigureAnswer{}, Status: http.StatusAccepted, Note: "409 stack_waiting before the deployment has a live release, 409 stack_busy while a pass runs, 409 stack_not_preset when the live release is not one of the stack's presets."},
+	"GET /deploy/{id}/stack/credentials/{name}/reveal": {Tag: "stacks", Summary: "Reveal the stack's one login (name login), which every application signs in with as admin; audited without its value.", Response: stackCredentialReveal{}},
+	"PUT /deploy/{id}/stack/login":                     {Tag: "stacks", Summary: "Change the password every application of the stack signs in with; the previous one is kept until every application takes the new one, and a configuration pass is asked for; audited without the value.", Request: stackLoginRequest{}, Response: stackConfigureAnswer{}, Status: http.StatusAccepted, Note: "422 password_weak when the password breaks the dashboard's password rule, 409 stack_busy while a pass runs."},
+	"POST /deploy/{id}/stack/addresses":                {Tag: "stacks", Summary: "Give every app of the stack its own address beside the primary domain: the missing domains are saved as the Domains settings save them and a release is started; the body's domain is used, as the primary, only when the deployment has none.", Request: stackAddressesRequest{}, Response: stackAddressesAnswer{}, Status: http.StatusAccepted, Note: "With nothing missing but an address saved that the live release does not serve, it starts the release again without adding a domain. 409 stack_addresses_present when every app has its address and the live release serves each, 422 stack_no_domain when there is no primary domain and none was given."},
+	"POST /deploy/{id}/stack/upgrade":                  {Tag: "stacks", Summary: "Add the apps the stack's template gained since the deployment was made: the source is saved at the template version this dashboard ships, as the Source settings save it, and a release is started; inputs, variables, domains and volumes stay.", Response: stackUpgradeAnswer{}, Status: http.StatusAccepted, Note: "With the source already at that version but the live release older, it starts the release again. 409 stack_upgrade_none when the deployment runs every app of the stack, 409 stack_not_preset when its source is no longer the stack's template."},
+	"GET /deploy/templates":                            {Tag: "templates", Summary: "List the templates added on this dashboard, with how each was made and how many deployments' sources name it.", Response: []deploy.UserTemplate(nil)},
+	"GET /deploy/templates/{template}":                 {Tag: "templates", Summary: "Read a template added on this dashboard, with its whole definition.", Response: (*deploy.UserTemplateDetail)(nil)},
+	"GET /deploy/templates/{template}/export":          {Tag: "templates", Summary: "Export a template's definition as a JSON file: a built-in's or one added here, in the catalogue's own schema.", Response: (*blueprint.Blueprint)(nil)},
+	"POST /deploy/templates":                           {Tag: "templates", Summary: "Add a template from a pasted Compose file and the inputs declared for the variables it reads.", Request: deploy.ComposeTemplateRequest{}, Response: anyOf{(*deploy.UserTemplateDetail)(nil), (*deploy.TemplatePreview)(nil)}, Status: http.StatusCreated, Note: "With dryRun, nothing is stored and the definition the file makes is answered with 200. A literal password in the file becomes a secret the template generates; a host port is dropped, since the public service is published on loopback behind the proxy."},
+	"POST /deploy/templates/from-deployment":           {Tag: "templates", Summary: "Save a deployment as a template: the definition its live release's frozen plan was deployed from.", Request: deploy.DeploymentTemplateRequest{}, Response: anyOf{(*deploy.UserTemplateDetail)(nil), (*deploy.TemplatePreview)(nil)}, Status: http.StatusCreated, Note: "A secret variable becomes a secret input and its value is never read; the domain becomes the domain input and a fixed host port a number input. With dryRun, nothing is stored and the definition is answered with 200."},
+	"POST /deploy/templates/import":                    {Tag: "templates", Summary: "Import a template's JSON definition; an id outside the user- namespace is put in it.", Request: blueprint.Blueprint{}, Response: (*deploy.UserTemplateDetail)(nil), Status: http.StatusCreated},
+	"PUT /deploy/templates/{template}":                 {Tag: "templates", Summary: "Replace a template's definition; its id does not change, and a changed definition at the same version is the next patch version.", Request: blueprint.Blueprint{}, Response: (*deploy.UserTemplateDetail)(nil)},
+	"DELETE /deploy/templates/{template}":              {Tag: "templates", Summary: "Remove a template from the catalogue; deployments made from it keep running from their own copy.", Status: http.StatusNoContent, Note: "Destructive, with an ordinary confirmation."},
+
+	// A smart stack's media sources (handlers_deploy_stack_sources.go).
+	"GET /deploy/{id}/stack/sources": {Tag: "stacks", Summary: "List the media sources the stack's Prowlarr has, whoever added them.", Response: stackSourcesAnswer{},
+		Note: "404 stack_not_found, 409 stack_waiting before a live release, 409 stack_not_preset, 409 stack_no_sources for a preset without Prowlarr, 502 stack_app_unreachable when Prowlarr did not answer."},
+	"GET /deploy/{id}/stack/sources/catalogue": {Tag: "stacks", Summary: "List the torrent sources the stack's Prowlarr can add, by name, each saying whether its form asks for something it cannot do without.", Response: (*media.MediaSourceCatalogue)(nil),
+		Note: "Read from Prowlarr's schema, bounded, and kept for 10 minutes per project; fetchedAt says when. The same refusals as the sources list."},
+	"GET /deploy/{id}/stack/sources/catalogue/{definition}": {Tag: "stacks", Summary: "Read one source Prowlarr can add, with the settings its form asks for and their defaults.", Response: media.MediaSourceDetail{},
+		Note: "404 source_definition_not_found for a definition the catalogue does not list; the same refusals as the sources list."},
+	"POST /deploy/{id}/stack/sources": {Tag: "stacks", Summary: "Add a media source: Prowlarr tests it with the values given, saves it in its first app profile and shares it with Radarr and Sonarr, then the stack checks its sources again; audited with the definition's name only.", Request: stackSourceAddRequest{}, Response: stackSourceAddAnswer{}, Status: http.StatusCreated,
+		Note: "422 source_test_failed with Prowlarr's reason, every text typed masked out of it; 422 source_invalid for a definition or a value the form does not take, with field; 409 source_exists for a name Prowlarr has; 403 source_needs_person when the dashboard's assistant sends a password, key or cookie; the same refusals as the sources list."},
+	"DELETE /deploy/{id}/stack/sources/{sourceId}": {Tag: "stacks", Summary: "Remove one of Prowlarr's media sources by its id; Prowlarr removes it from Radarr and Sonarr, and the stack checks its sources again; audited.", Status: http.StatusNoContent,
+		Note: "Destructive, with an ordinary confirmation: the source is added again in a minute. 404 source_not_found; the same refusals as the sources list."},
 
 	// Game servers.
 	"GET /deploy/{id}/game/":                  {Tag: "game", Summary: "Read a game server's overview: version, players online and its checks.", Response: gameOverview{}},
@@ -503,6 +545,7 @@ var requestFilterQuery = []openapiQuery{
 	{"agent", "string", "Only requests whose user agent contains this."},
 	{"referer", "string", "Only requests whose referer contains this."},
 	{"pages", "string", "1 to keep page requests only, 0 to leave them out."},
+	{"who", "string", "people for the requests a person's browser made, bots for everything else; any other value is refused."},
 	{"minMs", "integer", "Only requests that took at least this many milliseconds."},
 	{"maxMs", "integer", "Only requests that took at most this many milliseconds."},
 }

@@ -82,6 +82,7 @@ import { releaseVerbs, runVerbs, type RunVerbKey } from "@/components/deploy/run
 import { DataCopiesPanel, RestoreDataDialog, useDataCopies } from "@/components/deploy/data-copies"
 import { dataPointTag } from "@/components/deploy/data-rollback-model"
 import { badgeOf } from "@/components/deploy/vulnerabilities-model"
+import { scrollIntoViewRespectingMotion } from "@/lib/motion"
 
 type StatusFilter = "all" | "ready" | "failed" | "cancelled"
 
@@ -534,7 +535,7 @@ export function ProjectDeployments() {
           mark={sourceProduct(deployment, project.configuration?.source)}
           onFailureClick={() => {
             changeFilter("failed")
-            list.current?.scrollIntoView({ block: "start", behavior: "smooth" })
+            scrollIntoViewRespectingMotion(list.current)
           }}
         />
       )}
@@ -911,9 +912,9 @@ function PromotionTag({ promotion }: { promotion: DeploymentPromotion }) {
 }
 
 /**
- * A release's scan on its row: a shield and what can be done about what it
- * found — "2 fixable" — with the counts in its title. A state that will
- * change with the next day's scan, so a `Status`, never a tag.
+ * A release's scan on its row: a shield and how many findings an upgrade or a
+ * rebuild fixes — "2 to fix" — drawn only when there are some. A state that
+ * will change with the next day's scan, so a `Status`, never a tag.
  */
 function ScanMark({ badge }: { badge?: ReturnType<typeof badgeOf> }) {
   if (!badge) return null

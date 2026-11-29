@@ -22,7 +22,8 @@ import {
  * The chrome of a site's Settings: what the form's sheet was — a header, a
  * footer holding two Saves and a pane beside the fields — drawn as a
  * deployment's settings are. The fields and everything they do stay in
- * `site-form.tsx`; this file is only where they stand.
+ * `site-form.tsx` and its parts in `site-form/`; this file is only where
+ * they stand.
  *
  *   `SettingsParts` — the parts of the form (`?view=`), each a link, with a
  *   mark on the ones holding an unsaved change or a failed check.
@@ -44,6 +45,17 @@ const MARK_TONE: Record<PartMark["tone"], string> = {
   warning: "text-warning opacity-100",
   muted: "",
 }
+
+// Forced colours (Windows High Contrast) repaint every fill as the page and
+// every ink as the text's, so the part you are on read as any other. There it
+// takes the system's selection, Highlight under HighlightText, kept from that
+// repaint, as a chosen `FilterChip` does (`components/chips.tsx`); its count
+// takes the same ink, since its tone is a colour forced colours have taken
+// from every other part too. The ring is outside it, on the page, so it is
+// Highlight. Normal colours keep the face with no outline. Whole class names,
+// for Tailwind.
+const CHOSEN_FORCED =
+  "forced-colors:bg-[Highlight] forced-colors:text-[HighlightText] forced-colors:forced-color-adjust-none forced-colors:[--ring:Highlight] forced-colors:[&_[data-slot=chip-count]]:text-[HighlightText]"
 
 /**
  * The parts of a site's Settings. Links rather than buttons, so each part
@@ -96,7 +108,7 @@ export function SettingsParts({
             className={cn(
               "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-hint font-medium whitespace-nowrap focus-ring transition-colors",
               here
-                ? "border-border-strong bg-accent text-foreground"
+                ? cn("border-transparent bg-chosen text-foreground", CHOSEN_FORCED)
                 : "border-input text-muted-foreground hover:bg-row-hover hover:text-foreground",
             )}
           >

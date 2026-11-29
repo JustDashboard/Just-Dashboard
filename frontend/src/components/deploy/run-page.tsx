@@ -64,15 +64,16 @@ import {
   stepOperation,
 } from "@/components/deploy/vocabulary"
 import { useNow } from "@/hooks/use-now"
-import { BuildConsole, consoleRows, transcriptSummary } from "@/components/deploy/build-console"
+import { BuildConsole } from "@/components/deploy/build-console"
 import { ReleasePipeline } from "@/components/deploy/run-pipeline"
-import { RunDetails, initialStep } from "@/components/deploy/run-steps"
+import { RunDetails, initialStep, ranStep } from "@/components/deploy/run-steps"
 import { RunHeader } from "@/components/deploy/run-header"
 import { RunFailure, RunReady } from "@/components/deploy/run-outcome"
 import { RunCanary } from "@/components/deploy/run-canary"
 import { RunDiagnosis } from "@/components/deploy/run-diagnosis"
 import { useRunStream } from "@/components/deploy/run-stream"
 import { useProjectNavScope } from "@/components/deploy/project-shell"
+import { useStackState, useTemplateStack } from "@/components/deploy/stack/use-stack"
 import { releaseVerbs } from "@/components/deploy/run-verbs"
 import {
   deployWithCurrentSettings,
@@ -161,7 +162,6 @@ export function RunPage() {
   }>({ open: false })
   const stream = useRunStream(projectId, runId, { enabled: validIds, initial: initial.data })
   const setLiveSnapshot = stream.setSnapshot
-  const events = stream.events
   const snapshot = stream.snapshot ?? initial.data
 
   // A staging run is read against staging's own summary — its live release,
@@ -273,11 +273,16 @@ export function RunPage() {
   )
   // A run is one of its project's Deployments, so the rail keeps the
   // project's panel the reader opened it from.
+  // A stack's first run is watched from here, and the rail's Stack row is the
+  // way from it to the page that says how the setup after it is going.
+  const stackOf = useTemplateStack(project.data?.deployment.sourceTemplate)
+  const stack = useStackState(projectId, validIds && Boolean(stackOf))
   useProjectNavScope(
     project.data && {
       deployment: project.data.deployment,
       name: project.data.project.name,
       archived: Boolean(project.data.project.archivedAt),
+      stack: Boolean(stack.data),
     },
   )
   // Which deployment of which project, in the tab: "Deployment #42 · shop".
@@ -287,10 +292,10 @@ export function RunPage() {
   )
 
   const attempts = useMemo(() => latestAttempts(snapshot?.steps ?? []), [snapshot?.steps])
-  // The transcript is parsed once, here, for the console and for what
-  // Details and the failure read from it.
-  const rows = useMemo(() => consoleRows(events), [events])
-  const transcript = useMemo(() => transcriptSummary(rows), [rows])
+  // The transcript is read once, by the stream as its lines land, for the
+  // console and for what Details and the failure read from it.
+  const transcript = stream.transcript
+  const rows = transcript.rows
   const now = useNow(1000, isActiveRun(snapshot?.run.state))
   const releaseNumbers = useMemo(
     () => new Map((releases.data ?? []).map((release) => [release.id, release.number])),
@@ -387,6 +392,10 @@ export function RunPage() {
 
   const current =
     attempts.find((step) => step.state === "running" || step.state === "failed") ?? attempts.at(-1)
+  // Details is the steps that ran and what each recorded: before the first
+  // starts it would be a frame around nothing, and the build logs already
+  // say what the run is waiting for.
+  const anyRan = attempts.some(ranStep)
 
   const cancel = async () => {
     if (working) return
@@ -486,11 +495,13 @@ export function RunPage() {
     else scrollIntoViewRespectingMotion(document.getElementById("build-logs"))
   }
 
-  const showFailure = () => {
+  // At the cause's line where the diagnosis named one, else at the line the
+  // failure's excerpt is about.
+  const showFailure = (seq?: number) => {
     if (!failedStep) return
     showOutput(failedStep.id)
-    if (cause?.lineSeq)
-      setFocusLine((focus) => ({ seq: cause.lineSeq!, nonce: (focus?.nonce ?? 0) + 1 }))
+    const line = cause?.lineSeq ?? seq
+    if (line) setFocusLine((focus) => ({ seq: line, nonce: (focus?.nonce ?? 0) + 1 }))
   }
 
   // A line the diagnosis quoted, in the build logs: on its own step's
@@ -645,7 +656,6 @@ export function RunPage() {
           cause={cause}
           kept={kept}
           rows={rows}
-          deployment={deployment}
           now={clock}
           changedSince={changedSince}
           fix={fix}
@@ -785,8 +795,7 @@ export function RunPage() {
             <BuildConsole
               flush
               className="min-h-0 flex-1"
-              rows={rows}
-              summary={transcript}
+              transcript={transcript}
               capped={stream.capped}
               steps={attempts}
               active={active}
@@ -795,7 +804,7 @@ export function RunPage() {
               connected={stream.socket === "open"}
               startedAt={run.claimedAt ?? run.requestedAt}
               runNumber={run.runNumber}
-              now={clock}
+              stoppedAt={active ? undefined : run.endedAt}
               selectedStep={selectedStepId}
               onSelectStep={setSelectedStepId}
               focusLine={focusLine}
@@ -808,7 +817,7 @@ export function RunPage() {
             // frame of the desk's, since the pane is the frame.
             <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-(--page-inset) py-4">
               {stop === "steps" && outcome}
-              {attempts.length > 0 && (
+              {anyRan && (
                 <RunDetails
                   projectId={projectId}
                   deployment={deployment}
@@ -824,6 +833,7 @@ export function RunPage() {
                   }}
                   onShowOutput={showOutput}
                   pane={stop === "step" ? "step" : "steps"}
+                  active={active}
                 />
               )}
             </div>
@@ -851,8 +861,7 @@ export function RunPage() {
           >
             <div id="build-logs" className="min-w-0 scroll-mt-16">
               <BuildConsole
-                rows={rows}
-                summary={transcript}
+                transcript={transcript}
                 capped={stream.capped}
                 steps={attempts}
                 active={active}
@@ -861,7 +870,7 @@ export function RunPage() {
                 connected={stream.socket === "open"}
                 startedAt={run.claimedAt ?? run.requestedAt}
                 runNumber={run.runNumber}
-                now={clock}
+                stoppedAt={active ? undefined : run.endedAt}
                 selectedStep={selectedStepId}
                 onSelectStep={setSelectedStepId}
                 focusLine={focusLine}
@@ -869,7 +878,7 @@ export function RunPage() {
               />
             </div>
           </Section>
-          {attempts.length > 0 && (
+          {anyRan && (
             <RunDetails
               projectId={projectId}
               deployment={deployment}
@@ -881,6 +890,7 @@ export function RunPage() {
               selected={inspectedStepId ?? initialStep(attempts)?.id}
               onSelect={setInspectedStepId}
               onShowOutput={showOutput}
+              active={active}
             />
           )}
         </>

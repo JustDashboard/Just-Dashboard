@@ -48,9 +48,11 @@ func (e *NormalizedStepExecutor) buildFailure(
 	redacted map[string]string,
 	collector *buildOutputCollector,
 	err error,
+	schemaApplied bool,
 ) *StepResult {
 	context := causeContext{
-		build: plan.Build, runtime: plan.Runtime, prepared: prepared,
+		schemaApplied: schemaApplied,
+		build:         plan.Build, runtime: plan.Runtime, prepared: prepared,
 		candidate: e.causeCandidate(ctx, execution.Run.ID, plan), variables: plan.Variables,
 		hostMemory: hostMemoryTotal(),
 	}
@@ -66,6 +68,23 @@ func (e *NormalizedStepExecutor) buildFailure(
 		State: StepFailed, ErrorCode: cause.Code, ErrorMessage: message,
 		Evidence: mustJSON(map[string]any{"cause": cause}),
 	}
+}
+
+// buildFailureCode names a failed build from what it printed, for deciding
+// whether a database step before it would let it build; "" when the error is
+// no build's own failure.
+func (e *NormalizedStepExecutor) buildFailureCode(
+	plan *StoredExecutionPlan,
+	prepared PreparedBuild,
+	redacted map[string]string,
+	collector *buildOutputCollector,
+	err error,
+) string {
+	context := causeContext{build: plan.Build, runtime: plan.Runtime, prepared: prepared, variables: plan.Variables}
+	if cause := buildFailureCause(err, collector, context, buildRedactor(redacted)); cause != nil {
+		return cause.Code
+	}
+	return ""
 }
 
 // railpackPrepareFailure is a plan Railpack's planner refused: what it
@@ -152,16 +171,12 @@ func builderUnavailableFailure(err error) StepResult {
 	if image != "" {
 		subject = "the reviewed base image " + image
 	}
+	outage := registryOutageCode(lower)
 	switch {
-	case strings.Contains(lower, "toomanyrequests") || strings.Contains(lower, "pull rate limit") ||
-		strings.Contains(lower, "429 too many requests"):
+	case outage == "registry_rate_limited":
 		result.ErrorCode = "registry_rate_limited"
 		result.ErrorMessage = "Could not resolve " + subject + ": Docker Hub's anonymous pull limit for this server's address was reached; sign the server in to Docker Hub (`docker login`) or wait for the limit to reset"
-	case strings.Contains(lower, "no such host") || strings.Contains(lower, "i/o timeout") ||
-		strings.Contains(lower, "tls handshake timeout") || strings.Contains(lower, "temporary failure in name resolution") ||
-		strings.Contains(lower, "network is unreachable") || strings.Contains(lower, "connection refused") ||
-		strings.Contains(lower, "deadline exceeded") || strings.Contains(lower, "client.timeout exceeded") ||
-		strings.Contains(lower, "request canceled while waiting for connection") || strings.Contains(lower, "server misbehaving"):
+	case outage == "registry_unreachable":
 		result.ErrorCode = "registry_unreachable"
 		result.ErrorMessage = "Could not resolve " + subject + ": the registry could not be reached from this server; check its outbound network and DNS"
 	case strings.Contains(lower, "manifest unknown") || strings.Contains(lower, "not found"):

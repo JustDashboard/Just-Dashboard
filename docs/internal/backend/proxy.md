@@ -9,7 +9,11 @@
   standalone Certbot over occupied port 80. A temporary, validated challenge-only route and a file probe
   establish host/container filesystem visibility before ordering, with snapshot restoration on every
   exit. The fixed `/srv/just-dashboard-acme` root survives deployment route activation and site form
-  round trips through `managedAcme`; ordinary site's ACME roots remain `/var/www/html`. Docker Caddy
+  round trips through `managedAcme`; ordinary site's ACME roots remain `/var/www/html`. A challenge route
+  nginx refuses fails the step with nginx's own first error and its file and line (`FailureHeadline`,
+  under "nginx refused the challenge site"), as a refused deployment route, its restore and a CrowdSec
+  list reload do, never the bare "configuration failed validation"; a name too long for nginx's
+  server-name hash is fitted before that (see the server-name hash under Sites). Docker Caddy
   ownership uses native automatic HTTPS and shared routes; unsupported owners are reported explicitly.
   See [the ingress decision](../deployments/caddy-ingress.md) for provisioning, recovery and live tests.
 - **Listening ports** (`ports.go`, `ports_owner.go`) are read from the kernel's own tables,
@@ -371,6 +375,47 @@
     variables under either ident. `TestEveryVariableFitsNginxsDefaultHash` renders every variable the
     form can name for the longest site name, and `TestLiveNginxTakesTheVariablesOfLongNames` passes
     them and environment 10's route through the real `nginx -t`.
+  - **A server name too long for nginx's hash is fitted, not refused** (`server_names_fit.go`). nginx
+    hashes the names of every address two or more servers share, in buckets of
+    `server_names_hash_bucket_size` bytes: the CPU's cache line (64) by default, and Debian's and
+    Ubuntu's nginx.conf leave the directive commented out. A name takes `align(len+2, 8)+16` bytes, so at
+    64 the longest is 46 characters and a 47th fails `nginx -t` for the whole configuration ("could not
+    build server_names_hash, you should increase server_names_hash_bucket_size: 64"), the same on nginx
+    1.18, 1.24 and 1.28. A generated `<slug>-<6 hex>.<a-b-c-d>.sslip.io` passes that only for a project
+    name of about 15 characters. Every test the dashboard runs on names it wrote goes through
+    `fitServerNames`: on that exact emerg (or the old `either server_names_hash_max_size … or …` form) it
+    reads the configuration from disk with each file in its blocks (`nginx -T` prints nothing for a
+    configuration that fails), writes the managed http-level file `conf.d/just-dashboard-server-names.conf`
+    (marker, `server_names_hash_bucket_size` the smallest power of two the longest name in http fits,
+    never below 128, and `server_names_hash_max_size` raised when the max-size form appears), tests again,
+    and puts the file back as it was when that test still fails. Up to six tests; it never lowers a value
+    and never rewrites an unchanged file. The file goes in conf.d when nginx.conf includes conf.d inside
+    http (Debian, Ubuntu, RHEL, nginx.org's packages and image), else in any other directory under the
+    nginx directory that http includes by a glob its name matches (Alpine's `http.d`), never in the site
+    directories; where there is none it is marked lines at the top of nginx.conf's http block,
+    `server_names_hash_bucket_size 128; # server names: added by Just Dashboard`, replaced in place by
+    the next raise. They go straight after the block's opening brace: a comment after the brace stays on
+    its line above them, and anything else (`http { include sites-enabled/*; }`) moves onto a line of its
+    own below them, since after the whole line would be past a block that closes on it. A directive the operator set anywhere in http is theirs: nothing is written (nginx
+    refuses a second one), and when its value is too small the test's first diagnostic is the
+    dashboard's, placed at that file and line, "server_names_hash_bucket_size is 64, too small for the
+    server name … (53 characters); set it to 128", so `FailureHeadline` names it. A raise a passing test
+    kept is recorded as a change to the managed file like any other config write; a save that is then
+    rolled back (a refused name conflict, a socket nginx could not bind, a staged file another writer
+    replaced) takes it back and records that too. Dry runs (`Validate`, an import's preview, a site saved
+    disabled and tested as enabled) put the raise back with their candidate, and the result's `note`
+    says what the change will set. The paths: `validateNginx`, `WriteConfig`, `WriteConfigChecked`, site
+    saves and their trials (so the deployment challenge site and the deployment route and its cutover,
+    both `applySiteLocked`), enable, bulk and rename operations, imports, the default site and a
+    deployment route's restore. A candidate for nginx.conf or for the managed file itself is never
+    fitted: what the editor holds is the operator's word on those directives. The Proxy settings panel
+    finds the managed file's value as the file that sets the directive and edits it there. nginx 1.5 and
+    later answer too many names for `server_names_hash_max_size` with a warning ("could not build
+    optimal server_names_hash … ignoring server_names_hash_bucket_size") and pass, so only the bucket is
+    written there. `server_names_fit_test.go` runs a fake nginx that measures names as nginx does;
+    `server_names_fit_live_test.go` (`JD_DEPLOY_LIVE=1`) runs the host's nginx at the 46/47 boundary, a
+    63-character label under a long base, 400 names, the operator's own value, a disabled save then
+    enabled, and a challenge site for a long sslip.io name served by a running nginx.
   - **WebSockets use the standard upgrade map**, per site: `map $http_upgrade $jd_<id>_connection
     { default upgrade; '' close; }`, with `Connection $jd_<id>_connection` in each upgrading location.
     It replaces passing the client's `$http_connection` through, whose comment wrongly said a map had
@@ -1134,6 +1179,28 @@
   deployment Domains sheet. Removing a provider's credentials also stops runs issuing wildcards in its
   zones; the next one is refused, naming this page.
   Site-validation rollback restores a replaced `sites-enabled` symlink to its exact previous target.
+- **`app_domain.go`, `app_domain_routes.go` — the app domain's wildcard** ([app domains](app-domains.md)).
+  One lineage per handle, `jd-app-domain-<handle>`, for `*.<handle>.<zone>` and `<handle>.<zone>`, ordered by
+  `IssueAppDomainCertificate` with certbot's manual plugin: `--manual --preferred-challenges dns`, the hooks
+  `/usr/local/bin/jd app-domain challenge add|remove --credentials <data dir>/app-domain-hook.json`, through the
+  certbot gate and the page's runtime, `--dry-run` for a test (staging, nothing saved), `--force-renewal` only when
+  asked, `--keep-until-expiring` otherwise. It refuses before certbot runs when `jd` is missing on certbot's side.
+  The renewal configuration keeps both hooks, so certbot's own timer renews it; `renewalProblems` reports an app
+  domain lineage whose authenticator is not `manual`, whose hooks are not `jd`'s, or whose `jd` is missing.
+  `AppDomainCertificate` reads the lineage's state from disk (`missing`, `valid`, `expiring`, `failed`).
+  `WaitForAuthoritativeTXT` finds the zone's nameservers (`zoneNameservers`), asks each of them directly
+  (`Query`) until every one answers the value, and is what the hook waits on. `SetAppDomainBase` makes
+  `EnsureDeploymentCertificate` refuse this server's handle and the app names under it (`ErrAppDomainName`) before
+  anything is ordered, on nginx and on the Docker Caddy ingress alike: no per-app certificate is ever requested
+  for them. The zone's other names (its apex, `www`, other subdomains) are ordered as any domain is.
+  A route whose names no single certificate covers because some are app names is split
+  (`DeploymentRoute.Certificates`, filled by `ApplyDeploymentRoute`): `ResolveDeploymentCertificate` sets the app
+  names aside for the wildcard and resolves the rest alone; nginx renders the app names as a server of their own
+  with the wildcard (the HTTP-to-HTTPS redirect covers every name), and the Docker Caddy ingress as a site block
+  of their own with a copy of it, which is the route's one copy that `RefreshIngressCertificates` keeps current. A
+  Caddy route that would serve two copies (an explicit certificate of its own and the wildcard) is refused, since
+  the refresh keeps one per route. Only app domain lineages split a route; every other route still resolves one
+  certificate for all its names.
 - **Raw configuration edits carry a content revision** (`config_checked.go`). `GET /proxy/config`
   returns `content` and its SHA-256 `revision` under the proxy writer lock, so it cannot expose
   another operator's transient nginx validation candidate. `PUT /proxy/config` requires that
@@ -1256,7 +1323,12 @@
   answered) or one outside the roots answers `unavailable` with that sentence, and the stream and export
   refuse it with a 400. The name in the URL is unescaped, so a Caddy host with a colon works. A
   deployment's window carries `ingress` (the Caddy container) or `errorLog` (the nginx site's
-  `.error.log`), where the proxy says why it failed a request. The rest of the proxy's logs are read on
+  `.error.log`), where the proxy says why it failed a request. The store's request history
+  (`requests.db`, 30 days, [request-observability.md](../deployments/request-observability.md#history))
+  records deployments' routes only: a site's window that resolves to a deployment's route reads its
+  history, while a `file:` route reaches as far back as its files, and its `coverage.history` says
+  `recording: false`. `who` (`people` | `bots`) narrows a site's window, stream and export as it does
+  a deployment's. The rest of the proxy's logs are read on
   the pages they are about, through the `/logs` routes: a site's own page (its access and error files,
   nginx's shared error log narrowed to its names, the ingress container or `journal:caddy.service`),
   the overview's Engine log (nginx's two files and unit, a host Caddy's unit, and the Docker Caddy
@@ -1460,8 +1532,25 @@
   audited as `certificates.delete` / `certificates.imported.delete`, and answer 409 `in_use`, the
   message naming the sites, while an enabled nginx site's `ssl_certificate` resolves inside the
   lineage or import — unless `force`, which the page sends only after its dialog has named those
-  sites. Host-Caddy `tls` file references are not detected. The page's "Delete expired and unused"
-  checklist offers expired certbot/imported certificates whose `UsedBy` is empty and never forces.
+  sites. Host-Caddy `tls` file references are not detected, and neither is a Docker Caddy route that
+  serves a copy of a lineage or import (`docker_caddy_copies.go`): `UsedBy` is nginx's sites only.
+  **A certificate the Docker ingress holds** is deleted by `DELETE /certificates/caddy {path}`
+  (`docker_caddy_cert_delete.go`, `DeleteCaddyCertificate`; system.admin, destructive with an ordinary
+  confirmation, audited as `certificates.caddy.delete` with the path and the release copies removed and
+  kept). `path` is the inventory's, and must be exactly
+  `/data/caddy/certificates/<issuer>/<name>/<file>.crt`, each part a plain directory name
+  (`caddyCertificateDir`; anything else is 400 before the ingress is asked anything). Under the lock an
+  activation writes its route under, the certificates and the routes are read again (`edge.vhosts`): a
+  path Caddy does not hold is 404, a route whose name the certificate covers, wildcards included, is 409
+  `in_use` naming the project (or "the leftover route <file>"), and a Caddy or route list that cannot be
+  read is 503 `caddy_unreadable` with nothing removed. Then only that one directory is removed
+  (`rm -rf -- <dir>` as a fixed script's argument). The release copies for the certificate's names go
+  with it through `PruneCertificateEvidence`, so one a release still names is kept and reported in
+  `keptCopies`. Nothing is revoked; Caddy orders a new certificate if a route names the domain again.
+  The page's "Delete unused" checklist offers every certbot, imported and Caddy certificate whose
+  `UsedBy` and `UsedByStreams` are empty, expired or not, never forces, and ticks only Caddy's: a
+  lineage or import no nginx site names, expired or not, may still be what a Caddy route's copy is
+  refreshed from.
 - **Where an issuance or a renewal failed, and whose it is to fix** (`issue_diagnosis.go`).
   `DiagnoseIssuance` reads a certbot run's output — the authority's per-domain report (`Domain:`,
   `Type:`, `Detail:`), or for a run that failed before or beside validation its meaningful lines, never
@@ -1558,7 +1647,9 @@
   sites-available); a conf.d file on a Debian host or a file only in sites-enabled would be saved beside
   itself under the same names, so it gets the raw editor. `confdPath` stops `app.conf` becoming
   `app.conf.conf`. Names, listens and upstreams are listed once each (a forced-HTTPS site is two server
-  blocks with the same names); `CertPaths` holds every `ssl_certificate`, unquoted, including one in a
+  blocks with the same names); a deployment route with service domains forwards through a map on
+  `$host`, and its upstreams are the servers that map names (`hostMapUpstreams`, the release's first;
+  [service domains](../deployments/implementation.md#service-domains)); `CertPaths` holds every `ssl_certificate`, unquoted, including one in a
   snippet the site includes (one level, only files the editor would show), with `CertPath` the first;
   and a `listen … ssl` or `quic` is TLS whether or not the certificate is named in the file. The
   listing **skips backups** in sites-available and conf.d (`isBackupFile`: `.bak`, `~`, `.dpkg-old`,
@@ -1603,12 +1694,17 @@
   from `archived_name`, as the deploy store reads it, since its `name` column holds an
   `__jd_archived_<id>_<hex>` tombstone — with `archived` when either is archived; a name whose
   environment no longer exists has none. The Sites page leads such a route to its deployment in place
-  of Edit, Disable, Duplicate and Delete, opens it read-only (its card and a `?site=` link alike), and
-  keeps Edit anyway behind a confirmation; an archived owner's route is the operator's again. The backend does not refuse
+  of Edit, Disable, Duplicate and Delete, says under its title `<project> · <environment>`, says why it
+  is not removed there with a link to the deployment's Domains settings
+  (`/deploy/<projectId>/settings/domains`), opens it read-only (its card and a `?site=` link alike; a
+  route with no host file opens its page), and keeps Edit anyway behind a confirmation; an archived owner's route is the operator's again. The backend does not refuse
   those verbs on a route, since deployments call proxysvc directly and an administrator may override.
-  A deployment route nothing deploys any more — no owner (its project deleted) or an archived one — and
-  that Delete does not apply to (every Docker Caddy route, which has no host file) has **Remove route**,
-  on its card and its page: `DELETE /proxy/vhosts/{name}/deployment-route` (system.admin, destructive,
+  A deployment route nothing deploys any more — no owner (its project deleted) or an archived one — is a
+  **leftover**: its row and its page are titled by its domain, read `leftover` in place of `serving`, lead
+  the list after broken links, and are counted by a notice over the list whose **Remove all** calls the
+  endpoint below once per route, in turn, and reports the failures with the server's reason. One
+  that Delete does not apply to (every Docker Caddy route, which has no host file) has **Remove route**
+  in its row's menu and its page's, and a plain Remove button on its page: `DELETE /proxy/vhosts/{name}/deployment-route` (system.admin, destructive,
   audited as `proxy.deployment_route.remove`) accepts only a name `deploy.RouteNameFor` spells, answers
   409 `deployment_active` while an unarchived environment still owns it, and runs
   `proxysvc.RetireDeploymentRoute`: `RemoveDeploymentRoute`'s snapshot/restore removal, then on the
@@ -1673,8 +1769,15 @@
   finding apiece; their names are refused to an operator's import. On a Docker Caddy host it lists
   what Caddy serves instead, read from `/data/caddy/certificates` in one `docker exec` (a fixed `sh -c`
   script, the directory its argument): source `caddy`, named by domain, `usedBy` the Caddy routes whose
-  names it covers, `expiring` always false (Caddy renews a third of the term early; expired stays true),
-  and each release copy for its domain folded under it as `evidence`. When Caddy cannot be read the list
+  names it covers, `expiring` true only once its renewal is overdue (`caddyRenewalOverdue`: Caddy renews
+  when a third of the term is left, so the flag turns a day into that window, a quarter of the window on
+  a short term, and a renewal that keeps failing shows amber before the certificate expires rather than
+  staying green until it does), and each release copy for its domain folded under it as `evidence`.
+  `handleCertList` adds `usedByLabels` (`labelCertificateUsers`, through `markDeploymentRoutes`): one
+  `{site, label, href, leftover}` per entry of `usedBy`, a deployment's route as
+  "<project> · <environment>" opening `/deploy/<projectId>`, a route whose environment is gone or
+  archived as "leftover route" opening its page under Sites, and any other site under its own name
+  (`docker-caddy:<container>:<host>` as the host). `usedBy` itself is unchanged. When Caddy cannot be read the list
   carries one unreadable `caddy` entry saying why rather than silently listing none.
   `GET /certificates/evidence` (system.admin) lists the copies no Caddy route serves and no release names
   (`OrchestrationStore.ReleasedHostnames`, every hostname in any release's runtime snapshot, retired ones
@@ -2230,7 +2333,8 @@
   `WriteConfig`; an edit to a file a `/var/lib/dpkg/info/nginx*.conffiles` lists is flagged `conffile`.
   `GET /proxy/lint` answers `Lint(tree)`: add_header dropping outer headers, a prefix location without `/`
   aliased to a directory with one, proxy_pass with a variable and no resolver in scope (IPs, unix sockets and
-  upstream names excepted), `$http_host`, allow without `deny all`, return where deny/auth_basic/auth_request
+  upstream names excepted, and one variable a `map` sets only to those, as a deployment route's service
+  domains and a canary's split do: `mapNamesServers`), `$http_host`, allow without `deny all`, return where deny/auth_basic/auth_request
   apply, stub_status neither guarded nor on a loopback-only server, `listen … http2`, SSLv2/3 or TLSv1/1.1,
   two servers with the same name on the same address, and `if` in a location holding anything but return or
   rewrite … last. Files `EffectiveConfig` leaves out (certbot's options, modules) are not linted.
@@ -2418,7 +2522,14 @@
   rules are read and edited on their own page, `/proxy/alerts` (`components/proxy/alerts-page.tsx`,
   with the parts that do not know its kinds in the alerts kit (`components/alerts/kit.tsx`,
   `kinds.ts`, `alert-parts.tsx`), which the host's Alerts page shares), and the overview's identity bar links there with the firing count from the same
-  `GET /proxy/alerts`.
+  `GET /proxy/alerts`. The view also carries `absent`, the kinds that judge nothing on this server
+  (`proxyAlertKindsAbsent` over `proxyAlertHost`): `engine_down` where `Engine()` finds no systemd unit
+  (the Docker Caddy ingress is a container), `upstream_down`, `served_drift` and `site_errors` without
+  nginx (each reads nginx's configuration or logs and nothing else), `renewal_failed` without certbot,
+  and the two expiry kinds where there is no nginx and `ListCertificates` finds no file (the ingress
+  renews its own inside its container, where no rule looks). The watched-endpoint kinds dial out and are
+  never absent. A rule of an absent kind may still be stored; the page draws it as "not on this server"
+  instead of counting it as watching (`TestProxyAlertKindsAbsentNamesWhatAnIngressOnlyServerCannotJudge`).
   `TestProxyAlertsRequireAdminAndTellEachTransitionOnce` covers the API gate, audit, firing, unreadable
   source, and recovery; `TestProxyAlertReadingsForRenewalAndServedCertificates` covers the two additional
   readings; `TestProxyAlertsCheckCurrentPinnedWatchEndpoints` and

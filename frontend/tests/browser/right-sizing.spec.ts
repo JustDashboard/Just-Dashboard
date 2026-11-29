@@ -110,11 +110,23 @@ test.describe("right-sizing", () => {
     await expect(card.getByText("Too tight", { exact: true })).toBeVisible()
     await expect(card.getByText("640 MiB", { exact: true })).toBeVisible()
     await expect(card.getByText("0.35 cores", { exact: true })).toBeVisible()
+    // Each limit is a reading line: what to do from what it is, what it used
+    // under that, and the gauge at its end named by the readings in full.
+    const limits = card.locator("[data-slot=reading-line]")
+    await expect(limits).toHaveCount(2)
+    await expect(limits.nth(0)).toContainText("Raise to 640 MiB from 512 MiB")
+    await expect(limits.nth(1)).toContainText("Lower to 0.35 cores from 4 cores")
+    await expect(card.getByText("491 MiB most of the time, 500 MiB at peak")).toBeVisible()
+    await expect(card.getByText("0.21 cores most of the time, 0.6 cores at peak")).toBeVisible()
     await expect(
-      card.getByText("491 MiB most of the time · 500 MiB at its peak · limit 512 MiB"),
+      card.getByRole("img", {
+        name: "Memory: 491 MiB most of the time · 500 MiB at its peak · limit 512 MiB; suggested 640 MiB",
+      }),
     ).toBeVisible()
     await expect(
-      card.getByText("0.21 cores most of the time · 0.6 cores at its peak · limit 4 cores"),
+      card.getByRole("img", {
+        name: "CPU: 0.21 cores most of the time · 0.6 cores at its peak · limit 4 cores; suggested 0.35 cores",
+      }),
     ).toBeVisible()
     await expect(card.getByText(/96% of the limit/)).toBeVisible()
     await expect(card.getByText(/From 11,520 samples over 2 days/)).toBeVisible()
@@ -138,8 +150,39 @@ test.describe("right-sizing", () => {
     expect(runtime.command).toEqual(["bun", "start"])
     expect(runtime.internalPort).toBe(3000)
     await expect(card.getByText("Sized right", { exact: true })).toBeVisible()
+    await expect(limits.nth(0)).toContainText("640 MiB fits")
     await expect(card.getByText(/The saved limits apply with the next release/)).toBeVisible()
     await expect(card.getByRole("button", { name: "Apply suggested limits" })).toHaveCount(0)
+  })
+
+  test.describe("on a phone", () => {
+    test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+    test("every reading is a tap away though the gauge is not drawn", async ({ page }) => {
+      await mockProject(page)
+      await page.route("**/api/v1/deploy/7/environments/12/sizing", (route) =>
+        json(route, sizing({ cpu: { ...sizing().cpu!, throttledShare: 0.31 } })),
+      )
+      await page.goto("/deploy/7")
+      const card = page.locator("section", { has: page.locator("#right-size-title") }).last()
+      const limits = card.locator("[data-slot=reading-line]")
+      await expect(limits).toHaveCount(2)
+      // The gauge is the wide layout's; the lines stay one height.
+      await expect(card.locator("[data-slot=limit-gauge]").first()).toBeHidden()
+      const memoryBox = await limits.nth(0).boundingBox()
+      const cpuBox = await limits.nth(1).boundingBox()
+      expect(memoryBox!.height).toBe(cpuBox!.height)
+      // The usage is cut before the throttling; a tap reads it all.
+      const usage = limits.nth(1).getByRole("button", {
+        name: "0.21 cores most of the time, 0.6 cores at peak, throttled 31%",
+      })
+      await usage.tap()
+      const tip = page.getByRole("dialog", { name: "CPU: what it used" })
+      await expect(tip).toContainText(
+        "0.21 cores most of the time · 0.6 cores at its peak · limit 4 cores · throttled 31%",
+      )
+      await expect(tip).toContainText("Suggested 0.35 cores")
+    })
   })
 
   test("too little history says how much more it needs and offers nothing", async ({ page }) => {

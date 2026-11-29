@@ -106,6 +106,14 @@ const (
 	AccessClient AccessKind = "client"
 	// AccessOpen: no authentication of its own.
 	AccessOpen AccessKind = "open"
+	// AccessManaged: the dashboard finishes the first-run setup itself, before
+	// anyone else can reach the address, and keeps the login. Only a stack's
+	// preset can say so, because only a stack's configuration pass does it,
+	// and every preset says so: "setup" there told the person that the first
+	// visitor claims an account the dashboard had already made. The login is
+	// the stack's own credential, revealed and changed on the stack's page,
+	// not a variable, so the block names none.
+	AccessManaged AccessKind = "managed"
 	// AccessUnavailable: the first credential is not something this dashboard
 	// can hand over — the image prints it into its own log, or ships the same
 	// one to everybody. It is the defect this field was added to find, so it is
@@ -406,6 +414,12 @@ type Service struct {
 	// sends mail or downloads models. Without it a private service is on an
 	// internal network that has no route out.
 	Egress bool `json:"egress,omitempty"`
+	// Address is the DNS label a stack's private web interface is given an
+	// address of its own with, beside the deployment's domain
+	// (ServiceHostname): "requests" makes media.example.com's Seerr
+	// media-requests.example.com. Only a stack's service with a loopback
+	// port has one; the route to it is an ordinary domain of the plan.
+	Address string `json:"address,omitempty"`
 }
 
 // Fixture is the expected render for a named set of inputs. Every blueprint
@@ -430,7 +444,13 @@ type Blueprint struct {
 	// stays shipped and stays resolvable, because a deployment already running
 	// one re-resolves its definition on every redeploy; deleting the file would
 	// turn somebody's working service into an unredeployable one.
-	Retired    string       `json:"retired,omitempty"`
+	Retired string `json:"retired,omitempty"`
+	// Stack names the smart stack (internal/stacks) this Compose template is
+	// a preset of. The dashboard configures such a deployment's services and
+	// links them to each other once its release is live, so it is offered on
+	// the Stacks tab with the stack's own questions rather than in the
+	// template catalogue, and an added template may not claim one.
+	Stack      string       `json:"stack,omitempty"`
 	Provenance Provenance   `json:"provenance"`
 	Image      Image        `json:"image"`
 	Inputs     []Input      `json:"inputs,omitempty"`

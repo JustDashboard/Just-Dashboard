@@ -33,6 +33,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/healthprobe"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/netx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/proxysvc"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/selfcfg"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/selfupdate"
@@ -327,7 +328,10 @@ func run(agentFlag, agentReset bool) error {
 	// Waited for at shutdown: the store is closed when run returns, and a
 	// purge still writing then is a write to a closed database.
 	janitorDone := safego.Go(ctx, log, "session janitor", func(ctx context.Context) { janitor(ctx, svc, log) })
-	refreshHostCLI(log)
+	if exe, err := os.Executable(); err == nil {
+		refreshHostCLI(log, filepath.Join(filepath.Dir(exe), "jd"), hostexec.HostPath)
+	}
+	proxysvc.InstallAppDomainHook = installHostCLI
 
 	if cfg.AgentMode {
 		tlsCfg, err := agentTLS(identity)
@@ -479,20 +483,33 @@ func agentTLS(id *agent.Identity) (*tls.Config, error) {
 	}, nil
 }
 
-// refreshHostCLI brings the server's /usr/local/bin/jd up to the jd built
+// refreshHostCLI brings the server's /usr/local/bin/jd up to built, the jd
 // beside this binary, when the one there is an older jd (internal/clihost).
-// The server's root is mounted at /host in the backend's container; anywhere
-// else there is nothing there and nothing happens.
-func refreshHostCLI(log *slog.Logger) {
-	exe, err := os.Executable()
-	if err != nil {
-		return
-	}
-	replaced, err := clihost.Refresh("/host", filepath.Join(filepath.Dir(exe), "jd"))
+// hostPath (hostexec.HostPath) names the server's path as this process
+// opens it: through PID 1's root from the backend's container, the path
+// itself on a server where the backend runs directly, which has no /host
+// mount to write through.
+func refreshHostCLI(log *slog.Logger, built string, hostPath func(string) string) {
+	replaced, err := clihost.Refresh(hostPath(clihost.Path), built)
 	switch {
 	case err != nil:
 		log.Warn("could not update the server's jd", "path", clihost.Path, "err", err)
 	case replaced:
 		log.Info("updated the server's jd to this build", "path", clihost.Path)
 	}
+}
+
+// installHostCLI puts the jd built beside this binary at target, the
+// server's /usr/local/bin/jd as certbot's side is opened from here, when
+// nothing is there (internal/clihost). Only the just-dashboard.com
+// address's certificate asks for it: certbot on the host runs that jd to
+// prove and renew the wildcard. proxysvc names target the way it runs
+// certbot, so a backend running on the server itself, with no /host mount,
+// installs where certbot looks.
+func installHostCLI(target string) (bool, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return false, err
+	}
+	return clihost.Install(target, filepath.Join(filepath.Dir(exe), "jd"))
 }

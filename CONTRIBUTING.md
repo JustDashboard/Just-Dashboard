@@ -92,6 +92,16 @@ never into `docs/audits/`.
   an explicitly managed frontend on another port when worktrees run alongside one another.
   Set `JD_BROWSER_WORKERS=1` to limit the selected browser run on a memory-constrained host; omit
   it to use the existing Playwright worker setting.
+- No function in `frontend/src` may cross 500 lines, and the ones already over it may only get
+  shorter. `frontend/scripts/function-sizes.json` records each of them with its length (51 in
+  November 2026, `FilesPage` the longest), and `frontend/scripts/function-sizes.test.js`, part of
+  the `bun test src scripts` that `scripts/test-changed.sh` runs, fails when a function not in the
+  record crosses the limit or a recorded one grows. Split the component, pulling its decisions into
+  a pure, unit-tested module the way `components/files/keymap.ts` holds the Files page's keys,
+  rather than raise the record. When one shrinks the test says so and still passes; lower the
+  record in the same pull request with `cd frontend && bun scripts/function-sizes.ts --write`. A
+  rename or a move of a recorded function also needs the rewrite, and the pull request says why
+  the record changed.
 - A change to a deployment route, to a type a deployment handler decodes or encodes, or to the
   tables in `api/deploy_openapi.go` also regenerates the committed OpenAPI description, which a test
   holds to the build: `cd backend && JD_UPDATE_OPENAPI=1 go test ./internal/api -run TestTheCommittedDeployOpenAPIDescriptionIsCurrent`,
@@ -215,6 +225,21 @@ never into `docs/audits/`.
   `python3 scripts/test_install_dependencies.py`, `python3 scripts/test_dotenv.py` and
   `bash -n install.sh scripts/manage.sh scripts/create-user.sh scripts/reset-password.sh`. The fixtures
   use fake host commands and temporary state rather than modifying an installed dashboard.
+- A change to how setup installs packages or Docker (`install.sh`, `scripts/install-dependencies.sh`,
+  `scripts/preflight.sh`), to a Dockerfile, or to what the backend runs on the host, is checked on the
+  distributions themselves before it ships: `scripts/verify-distros/run.sh` installs on a fresh machine
+  of each release in `scripts/verify-distros/distros.txt`, signs in, opens every GET route that takes no
+  parameter, runs a command in the web terminal, restarts the machine and does it again (its header
+  says how the machines are made, and what they share with the host). Run one release while working
+  (`run.sh one rocky-10`) and all of them before a release whose installer changed; `run.sh compare`
+  then lists each page that answers differently from the Ubuntu 24.04 baseline. The README's
+  Supported distributions table is the result, with the date and commit of the run it states. A full
+  run takes about two hours three at a time, 10 GB of disk per machine running at once and 3 GB of
+  memory per build.
+- A change to `docker-compose.yml` runs `python3 scripts/test_compose_binds.py` (`scripts/test-changed.sh`
+  picks it), which holds the stack's half of invariant 7: the backend's `JD_ADDR` pinned to loopback,
+  every published port on `127.0.0.1`, and nothing on the host's network but the backend and Caddy. A
+  new service there that needs the host's network is a decision to write into invariant 7 first.
 - **`bun run build` is the final frontend type-check gate.** `frontend/Dockerfile`
   sets `JD_IMAGE_BUILD=1`, which tells `next.config.ts` to skip the type-check pass and the
   prerender source maps. That is deliberate: install and update are both
@@ -224,14 +249,19 @@ never into `docs/audits/`.
   machine fail the install intermittently. The emitted application is byte-for-byte identical
   either way. So a type error you do not catch with `bun run build` will not be caught anywhere
   later; it will ship.
-- `.github/workflows/verify.yml` runs for every pull request, as it would merge, and for every push to
+- `.github/workflows/verify.yml` (Verify) and `.github/workflows/release.yml` (Release) are the
+  project's only workflows, and neither is added to nor changed unless the operator asks for that by
+  name (`AGENTS.md`). Verify checks again what `scripts/test-changed.sh` checked before the pull request
+  was opened; it does not replace running that.
+  Verify runs for every pull request, as it would merge, and for every push to
   `main` or a `patch/*` branch. A first job, `plan`, reads the change and starts only what it reaches;
   `scripts/ci-plan.py` is the picking, and `python3 scripts/test_ci_plan.py` checks it. A Go package is
   checked when it changed or imports one that did, so a change to one handler does not run the
   deployment suite and a change to the store runs everything above it. `backend` builds, vets, and tests
   those packages plainly; the six of the race gate (`internal/{api,deploy,proxysvc,backups,store,dockerx}`)
-  run under the race detector instead, in at most two jobs — `scripts/go-test-race.sh` splits
-  `./internal/api` across four processes to fill the runner's cores — and only their latency budgets
+  run under the race detector instead, in at most three jobs — `scripts/go-test-race.sh` splits
+  `./internal/api` across four processes to fill the runner's cores, and `./internal/store`, whose
+  migration tests are its slowest under the detector, has a runner of its own — and only their latency budgets
   run plainly, because the detector multiplies a SQLite read ten- to twenty-five-fold and so measures
   itself rather than the read. A package whose tests read the frontend's half of a contract
   (`internal/version`, `internal/deploy`) runs when that file changes. `frontend` lints the changed
@@ -270,7 +300,16 @@ never into `docs/audits/`.
   `CHANGELOG.md` as its notes. The branch a release was cut on does not matter, and a merge whose
   version is already released publishes nothing. The tag is what installs wait for: a version on `main`
   with no `v<version>` tag is neither offered nor installed (`selfupdate.TagsOnly`), so a merge whose
-  Verify run fails ships to nobody until a later run is green. Release tags can also be required to be
+  Verify run fails or is cancelled ships to nobody until a later run on `main` is green, and then only
+  while `main` still names that version as latest: once a later version reaches `main`, the earlier
+  one is never published. 0.8.5 (its run failed) and 0.8.7 (its run was cancelled) went that way.
+  `scripts/release.sh` asks origin before it writes anything and refuses to cut a release while a
+  version on `main` has no tag, unless `jd_known_untagged_releases` in `scripts/release-tags.sh` names
+  it with the reason; when origin cannot be asked it stops and says so rather than passing, and
+  `python3 scripts/test_release_tags.py` checks both. A push run is cancelled by a push of the same
+  commit to another branch while it runs, because push runs share one concurrency group per commit,
+  so push a merge's commit to a new `patch/*` branch only once `main`'s run of it has finished.
+  Release tags can also be required to be
   signed (`backend/internal/selfupdate/allowed_signers`, which names no key yet, so nothing is checked);
   "Signed releases" in `docs/internal/backend/platform.md` has the order to turn it on in.
   Do not add a key to that file as part of other work. Never tag or publish a release by hand; a manual run of the
@@ -308,13 +347,21 @@ never into `docs/audits/`.
   what the API suite spent, and a hash carries its own parameters, so verification is unchanged. A
   test that names a MongoDB nothing listens on puts `serverSelectionTimeoutMS` in the connection
   string, or it waits eight seconds to find out.
+- A Go test that waits for something to happen polls for it with its package's
+  `waitFor(t, what, cond)` (a package without one gets the same few lines), whose deadline matters
+  only when the test fails, instead of sleeping a guessed amount: on a loaded machine the guess is
+  too short, and everywhere else too long. A sleep stays where the time is the point: a fake
+  server's latency, a window in which nothing may happen, or code that reads the clock with no way
+  to be handed another.
 - A test that reaches an update, restart or uninstall puts the recording `docker` of
   `selfupdatetest.Docker` (`internal/selfupdate/selfupdatetest`) on `PATH` first. Those operations run
   the docker CLI, and without it the test would ask the daemon of the machine running it to remove and
   start the dashboard's own fixed-name sibling containers. The fake records the `DOCKER_HOST` and
   arguments of each call, and fails like the real CLI for a socket named by `selfupdatetest.MissingHost`.
 - Changes to deployment builders or artifact handling also run the opt-in Docker boundary on a release
-  host: `JD_DEPLOY_LIVE=1 go test ./internal/deploy -run TestLiveC4ArtifactAdapters -count=1 -v`.
+  host: `JD_DEPLOY_LIVE=1 go test ./internal/deploy -run 'TestLiveC4ArtifactAdapters|TestLiveUserDockerfileContextIsReusedUnchanged' -count=1 -v`;
+  the second builds an unchanged user Dockerfile twice and requires the second build to reuse
+  `COPY . .` and the image to hold only the repository's files.
   Recipe/detection/default changes also run
   `JD_DEPLOY_LIVE=1 go test ./internal/deploy -run TestLiveDetectedFrameworkBuildAndServing -count=1 -v`,
   and changes to a recipe's base images
@@ -363,6 +410,16 @@ never into `docs/audits/`.
   test needs `git-lfs` on PATH (it is included in the backend image); it touches only a temporary
   repository. Provider fixture tests do not publish live comments or reviews. See
   [the Git workspace contract](docs/internal/backend/git-workspace-expansion.md) for limits and setup.
+- The smart stacks' adapters (`internal/stacks/media`) have live tests that start the media stack's
+  pinned images on a network and a volume of their own, run every step twice and require the second
+  pass to change nothing. They need Docker as root and pull several gigabytes:
+  `go test -c -o /tmp/media.test ./internal/stacks/media && sudo env JD_STACKS_LIVE=1 PATH=$PATH /tmp/media.test -test.run Live -test.v`.
+  The media-source picker's live test adds its own Torznab server (the test binary, in a container) on an
+  internal network, so no real site is ever asked anything.
+  A change to a stack's template or to `internal/stacks` should also deploy the preset through the
+  API (draft, commit, run) on a dashboard of its own and read its Stack page; see "Verified end to
+  end" in [smart stacks](docs/internal/deployments/smart-stacks.md) for how that was done without
+  touching the host's containers.
 - The blueprint catalogue sweep pulls every deployable definition's pinned image, starts it through the
   real runtime owner with generated secrets and runs its own readiness checks (`JD_BLUEPRINT_ONLY=a,b`
   narrows it; images it pulled are removed again):
@@ -398,6 +455,11 @@ never into `docs/audits/`.
   route makes and brings it up through the same harness (it uses `nginx:alpine` and `redis:7-alpine`,
   so a host that has them pulls nothing; the harness removes only what it added, digest references
   included).
+  Changes to how a Compose release is stopped or started (`deploy/runtime_owner.go`'s Compose paths,
+  `deploy/workspace_sweep.go`) also run, as root,
+  `JD_DEPLOY_LIVE=1 go test ./internal/deploy -run TestLiveAComposeReleaseWithoutItsFilesIsStoppedAndStartedByItsContainers -count=1 -v`,
+  which starts an nginx-and-Redis release (`nginx:1.28-alpine`, `redis:7-alpine`), deletes its files and
+  requires it to stop, start again and be removed by its containers.
   A template's schema rules run at build time: every definition is parsed and validated when the
   catalogue loads, so `go test ./internal/blueprint` fails on a broken one before it can ship. The
   same package checks the catalogue's size: `catalogue_counts.go` declares how many definitions
@@ -689,8 +751,8 @@ never into `docs/audits/`.
   recorded serial, renews it (by request and by the schedule) without a restart, switches TLS off,
   and removes its container and volumes.
 - Changes to the vulnerability watch — `internal/imagescan` (the scanner's container, the database
-  download, the report reader) or `deploy/image_scan*.go` — also run, as root (build the `internal/api`
-  test binary and run it under `sudo -n env JD_DEPLOY_LIVE=1 PATH=$PATH`),
+  download, the report reader, the archive's Node packages) or `deploy/image_scan*.go` — also run, as
+  root (build the `internal/api` test binary and run it under `sudo -n env JD_DEPLOY_LIVE=1 PATH=$PATH`),
   `JD_DEPLOY_LIVE=1 go test ./internal/api -run TestLiveImageScanStoresFindingsAndRaisesTheAlert -count=1 -v`.
   It runs the pinned Trivy image against the real database, fetched from its registry (about 140 MB)
   into a volume of its own: a release on `alpine:3.12` pinned on a moved `alpine:3.22` stores zlib's
@@ -699,10 +761,20 @@ never into `docs/audits/`.
   and removes those it pulled, removes its volume, and leaves no container.
 - Changes to the ingress request record — the rendered `log` block, `accesslog.Store`, or either
   reader in `proxysvc/deployment_access_log.go` — also run
-  `JD_DEPLOY_LIVE=1 go test ./internal/proxysvc -run TestLiveCaddyAccessLogReader -count=1 -v`, which
-  drives the container-side script against `caddy:2-alpine`: a roll under the reader, the rolled
+  `JD_DEPLOY_LIVE=1 go test ./internal/proxysvc -run 'TestLiveCaddy(AccessLogReader|RequestLookup)' -count=1 -v`,
+  which drives the container-side script against `caddy:2-alpine`: a roll under the reader, the rolled
   generation found by inode with its tail recovered, the new live file, a vanished inode reading as
-  absent. It starts one idle container and removes it.
+  absent; and one request's whole entry found again in the log a running Caddy wrote, its credential
+  headers withheld. Each starts one container and removes it. `accesslog/lookup.go` and `detail.go`
+  are changes to it too.
+- Changes to the request history — `internal/requesthistory`, or the history half of a window in
+  `accesslog/history.go` — also run
+  `JD_DEPLOY_LIVE=1 go test ./internal/proxysvc -run TestLiveRequestHistoryFollowsTheCaddyIngress -count=1 -v`
+  (the recorder through the real container-side script: a backfill, a roll followed by inode, a
+  restart continuing from the kept cursor, every request once; one idle container, removed) and
+  `JD_REQUEST_HISTORY_SCALE=1 go test ./internal/requesthistory -run TestAWeekOfHistoryIsAnsweredQuickly -v`,
+  which writes half a million requests over a week and logs what reading the week back costs, wall
+  and CPU, so a change that slows the page's "Last 7 days" is seen before it ships.
 - Changes to the deployment lifecycle feed — the owner filter, the audit correlation, the kinds,
   either endpoint in `handlers_deploy_requests.go`, or the persisted record in
   `dockerx/events_store.go` — also run
@@ -867,13 +939,14 @@ credential tests, and `api/handlers_db_live_test.go`:
 | `JD_TEST_CLICKHOUSE_DSN` | `clickhouse://default@127.0.0.1:9000/default` |
 | `JD_TEST_MONGO_DSN` | `mongodb://127.0.0.1:27017/jdtest` |
 
-Those tests create, drop and restore. **On a machine where a standard port is a
-real database, set all six explicitly before running anything under
-`internal/dbx` or `internal/api`** — to a fixture, or to an address nothing
-listens on, which makes the test skip. The two administrator variables below
-fall back the same way in the tests that drop databases and read credential
-catalogues. SQLite needs no server: it is embedded, and its fixture is a file in
-the test's own temporary directory unless `JD_TEST_SQLITE_DSN` names another
+Those tests create, drop and restore, and a standard port on a developer's or an
+operator's machine may be a real database. **The fallbacks are used only with
+`JD_TEST_LOCAL_FIXTURES=1`**; without it an unset variable points at a port
+nothing listens on and the test skips. Set it only where every server on those
+ports is a fixture. The two administrator variables below fall back the same way
+in the tests that drop databases and read credential catalogues. SQLite needs no
+server: it is embedded, and its fixture is a file in the test's own temporary
+directory unless `JD_TEST_SQLITE_DSN` names another
 (`JD_TEST_SQLITE_DROP_DSN` for the file the drop test makes and unlinks). Leave
 both unset: set, they point tests that create and drop tables at that file.
 
@@ -984,7 +1057,7 @@ the databases and deployments each reaches), `database-home.spec.ts`, `database-
 `database-query.spec.ts`, `database-query-bodies.spec.ts` (stored programs and script separators in
 the editor), `database-explain.spec.ts` (the Plan tree's measured, estimated and printed plans),
 `database-assistant.spec.ts` (a connection's Assistant page and the same chat beside the SQL
-editor, its answers streamed by the mock, and Ask from another page),
+editor, its answers streamed by the mock, and the palette's Ask about this page),
 `database-schema.spec.ts`, `database-programs.spec.ts` (functions, procedures and triggers), `database-rls.spec.ts` (row-level
 security, the role test, and function and column grants), `database-redis.spec.ts`, `database-mongo.spec.ts`,
 `database-performance.spec.ts` and `database-logos.spec.ts`, and the rest of the areas' own:

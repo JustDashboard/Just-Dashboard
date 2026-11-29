@@ -10,6 +10,19 @@ import (
 	"strconv"
 )
 
+// AppDomainNames is GET /deploy/app-domain: say whether this server holds a just-dashboard.com
+// address, the zone it is under, and the base every app name under it ends in, so a deployment's
+// names can be placed.
+//
+// A deploy key: allowed.
+func (c *Client) AppDomainNames(ctx context.Context, opts ...RequestOption) (*Names, error) {
+	var out Names
+	if err := c.do(ctx, "GET", "/deploy/app-domain", nil, nil, &out, opts); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // BlueprintGet is GET /deploy/blueprints/{id}: read a template, and whether this install can
 // deploy it.
 //
@@ -228,7 +241,9 @@ func (c *Client) DeployOpenAPIYAML(ctx context.Context, opts ...RequestOption) (
 // with the typed confirmation of its name.
 //
 // Destructive. The deployment's name is typed as its confirmation, sent in the X-Confirm header as
-// the dashboard sends it.
+// the dashboard sends it. With ?routes=remove the proxy routes its environments wrote are removed
+// too, after the records, and the answer is 200 with routesRemoved and routeErrors (each route
+// that was not removed, with the reason).
 //
 // A deploy key: refused (session_required): this removal takes its typed confirmation in the
 // dashboard. Destructive: it needs a role that may take destructive actions, and spends their
@@ -887,8 +902,12 @@ type DeploymentHostnameParams struct {
 	// A hostname to check instead of deriving one.
 	Hostname string
 	// 1 to ask about the hostname as one served through Cloudflare Tunnel: no public-IP DNS check and
-	// no certificate here.
+	// no certificate here, and never a just-dashboard.com address.
 	Tunnel string
+	// app-domain to ask for the just-dashboard.com address of the deployment name even when it is not
+	// the default; standard for the suggestion without it (the operator's own wildcard, else
+	// sslip.io).
+	Method string
 }
 
 // DeploymentHostname is GET /deploy/hostname: suggest a public hostname under this server's domain
@@ -906,6 +925,9 @@ func (c *Client) DeploymentHostname(ctx context.Context, params *DeploymentHostn
 		}
 		if params.Tunnel != "" {
 			query.Set("tunnel", params.Tunnel)
+		}
+		if params.Method != "" {
+			query.Set("method", params.Method)
 		}
 	}
 	var out HostnameSuggestion
@@ -1678,6 +1700,9 @@ type DeploymentRequestExportParams struct {
 	Referer string
 	// 1 to keep page requests only, 0 to leave them out.
 	Pages string
+	// people for the requests a person's browser made, bots for everything else; any other value is
+	// refused.
+	Who string
 	// Only requests that took at least this many milliseconds.
 	MinMs int64
 	// Only requests that took at most this many milliseconds.
@@ -1721,6 +1746,9 @@ func (c *Client) DeploymentRequestExport(ctx context.Context, id int64, params *
 		if params.Pages != "" {
 			query.Set("pages", params.Pages)
 		}
+		if params.Who != "" {
+			query.Set("who", params.Who)
+		}
 		if params.MinMs != 0 {
 			query.Set("minMs", strconv.FormatInt(params.MinMs, 10))
 		}
@@ -1729,6 +1757,164 @@ func (c *Client) DeploymentRequestExport(ctx context.Context, id int64, params *
 		}
 	}
 	return c.raw(ctx, "GET", "/deploy/"+strconv.FormatInt(id, 10)+"/requests/export", query, nil, "text/csv", opts)
+}
+
+// DeploymentRequestRecordParams are the query parameters of DeploymentRequestRecord. A parameter
+// left at its zero value is not sent.
+type DeploymentRequestRecordParams struct {
+	// The request's instant, as its row gives it.
+	At string
+	// Its method.
+	Method string
+	// Its path.
+	Path string
+	// Its query.
+	Query string
+	// Its client address.
+	Client string
+	// Its status.
+	Status int64
+	// Its trace id, where it has one.
+	Trace string
+}
+
+// DeploymentRequestRecord is GET /deploy/{id}/requests/record: read everything the proxy recorded
+// about one request, from its log files, while they still hold it.
+//
+// Credential headers are withheld.
+//
+// A deploy key: refused (key_scope): no line in deployKeyRoutes admits it.
+func (c *Client) DeploymentRequestRecord(ctx context.Context, id int64, params *DeploymentRequestRecordParams, opts ...RequestOption) (*RequestRecordReading, error) {
+	query := url.Values{}
+	if params != nil {
+		if params.At != "" {
+			query.Set("at", params.At)
+		}
+		if params.Method != "" {
+			query.Set("method", params.Method)
+		}
+		if params.Path != "" {
+			query.Set("path", params.Path)
+		}
+		if params.Query != "" {
+			query.Set("query", params.Query)
+		}
+		if params.Client != "" {
+			query.Set("client", params.Client)
+		}
+		if params.Status != 0 {
+			query.Set("status", strconv.FormatInt(params.Status, 10))
+		}
+		if params.Trace != "" {
+			query.Set("trace", params.Trace)
+		}
+	}
+	var out RequestRecordReading
+	if err := c.do(ctx, "GET", "/deploy/"+strconv.FormatInt(id, 10)+"/requests/record", query, nil, &out, opts); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeploymentRequestRowsParams are the query parameters of DeploymentRequestRows. A parameter left
+// at its zero value is not sent.
+type DeploymentRequestRowsParams struct {
+	// The window's start, RFC 3339.
+	Since string
+	// The instant of the oldest request already held, RFC 3339; required.
+	Before string
+	// How many of the requests at exactly that instant are already held.
+	Skip int64
+	// How many requests to return at most.
+	Limit int64
+	// Only requests whose path contains this.
+	Path string
+	// Only requests to this host.
+	Host string
+	// Only these statuses, comma-separated.
+	Status string
+	// Only these status classes (2xx, 3xx, 4xx, 5xx), comma-separated.
+	Classes string
+	// Only these methods, comma-separated.
+	Methods string
+	// Only requests from this client address.
+	Client string
+	// Only requests whose user agent contains this.
+	Agent string
+	// Only requests whose referer contains this.
+	Referer string
+	// 1 to keep page requests only, 0 to leave them out.
+	Pages string
+	// people for the requests a person's browser made, bots for everything else; any other value is
+	// refused.
+	Who string
+	// Only requests that took at least this many milliseconds.
+	MinMs int64
+	// Only requests that took at most this many milliseconds.
+	MaxMs int64
+}
+
+// DeploymentRequestRows is GET /deploy/{id}/requests/rows: read on past a window's newest
+// requests: the matching requests at or before an instant, newest first.
+//
+// A deploy key: refused (key_scope): no line in deployKeyRoutes admits it.
+func (c *Client) DeploymentRequestRows(ctx context.Context, id int64, params *DeploymentRequestRowsParams, opts ...RequestOption) (*RequestRows, error) {
+	query := url.Values{}
+	if params != nil {
+		if params.Since != "" {
+			query.Set("since", params.Since)
+		}
+		if params.Before != "" {
+			query.Set("before", params.Before)
+		}
+		if params.Skip != 0 {
+			query.Set("skip", strconv.FormatInt(params.Skip, 10))
+		}
+		if params.Limit != 0 {
+			query.Set("limit", strconv.FormatInt(params.Limit, 10))
+		}
+		if params.Path != "" {
+			query.Set("path", params.Path)
+		}
+		if params.Host != "" {
+			query.Set("host", params.Host)
+		}
+		if params.Status != "" {
+			query.Set("status", params.Status)
+		}
+		if params.Classes != "" {
+			query.Set("classes", params.Classes)
+		}
+		if params.Methods != "" {
+			query.Set("methods", params.Methods)
+		}
+		if params.Client != "" {
+			query.Set("client", params.Client)
+		}
+		if params.Agent != "" {
+			query.Set("agent", params.Agent)
+		}
+		if params.Referer != "" {
+			query.Set("referer", params.Referer)
+		}
+		if params.Pages != "" {
+			query.Set("pages", params.Pages)
+		}
+		if params.Who != "" {
+			query.Set("who", params.Who)
+		}
+		if params.MinMs != 0 {
+			query.Set("minMs", strconv.FormatInt(params.MinMs, 10))
+		}
+		if params.MaxMs != 0 {
+			query.Set("maxMs", strconv.FormatInt(params.MaxMs, 10))
+		}
+	}
+	var out RequestRows
+	if err := c.do(ctx, "GET", "/deploy/"+strconv.FormatInt(id, 10)+"/requests/rows", query, nil, &out, opts); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // DeploymentRequestStreamURL is GET /deploy/{id}/requests/stream: follow the requests a
@@ -1765,6 +1951,9 @@ type DeploymentRequestsParams struct {
 	Referer string
 	// 1 to keep page requests only, 0 to leave them out.
 	Pages string
+	// people for the requests a person's browser made, bots for everything else; any other value is
+	// refused.
+	Who string
 	// Only requests that took at least this many milliseconds.
 	MinMs int64
 	// Only requests that took at most this many milliseconds.
@@ -1807,6 +1996,9 @@ func (c *Client) DeploymentRequests(ctx context.Context, id int64, params *Deplo
 		}
 		if params.Pages != "" {
 			query.Set("pages", params.Pages)
+		}
+		if params.Who != "" {
+			query.Set("who", params.Who)
 		}
 		if params.MinMs != 0 {
 			query.Set("minMs", strconv.FormatInt(params.MinMs, 10))
@@ -2724,6 +2916,193 @@ func (c *Client) SharedVariables(ctx context.Context, opts ...RequestOption) ([]
 		return nil, err
 	}
 	return out, nil
+}
+
+// StackAddresses is POST /deploy/{id}/stack/addresses: give every app of the stack its own address
+// beside the primary domain: the missing domains are saved as the Domains settings save them and a
+// release is started; the body's domain is used, as the primary, only when the deployment has
+// none.
+//
+// With nothing missing but an address saved that the live release does not serve, it starts the
+// release again without adding a domain. 409 stack_addresses_present when every app has its
+// address and the live release serves each, 422 stack_no_domain when there is no primary domain
+// and none was given.
+//
+// A deploy key: allowed.
+func (c *Client) StackAddresses(ctx context.Context, id int64, body StackAddressesRequest, opts ...RequestOption) (*StackAddressesAnswer, error) {
+	var out StackAddressesAnswer
+	if err := c.do(ctx, "POST", "/deploy/"+strconv.FormatInt(id, 10)+"/stack/addresses", nil, body, &out, opts); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// StackCatalogue is GET /deploy/stacks: list the smart stacks: each preset with the template it
+// deploys, its memory and disk estimate and what it cannot do, and the services.
+//
+// A deploy key: allowed.
+func (c *Client) StackCatalogue(ctx context.Context, opts ...RequestOption) ([]StackCatalogueEntry, error) {
+	var out []StackCatalogueEntry
+	if err := c.do(ctx, "GET", "/deploy/stacks", nil, nil, &out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// StackConfigure is POST /deploy/{id}/stack/configure: run the stack's configuration again now;
+// every step converges, so nothing already set up is done twice; audited.
+//
+// 409 stack_waiting before the deployment has a live release, 409 stack_busy while a pass runs,
+// 409 stack_not_preset when the live release is not one of the stack's presets.
+//
+// A deploy key: allowed.
+func (c *Client) StackConfigure(ctx context.Context, id int64, opts ...RequestOption) (*StackConfigureAnswer, error) {
+	var out StackConfigureAnswer
+	if err := c.do(ctx, "POST", "/deploy/"+strconv.FormatInt(id, 10)+"/stack/configure", nil, nil, &out, opts); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// StackCredentialReveal is GET /deploy/{id}/stack/credentials/{name}/reveal: reveal the stack's
+// one login (name login), which every application signs in with as admin; audited without its
+// value.
+//
+// Only an interactive session may call it; no key reaches it.
+func (c *Client) StackCredentialReveal(ctx context.Context, id int64, name string, opts ...RequestOption) (*StackCredentialReveal, error) {
+	var out StackCredentialReveal
+	if err := c.do(ctx, "GET", "/deploy/"+strconv.FormatInt(id, 10)+"/stack/credentials/"+url.PathEscape(name)+"/reveal", nil, nil, &out, opts); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// StackLoginUpdate is PUT /deploy/{id}/stack/login: change the password every application of the
+// stack signs in with; the previous one is kept until every application takes the new one, and a
+// configuration pass is asked for; audited without the value.
+//
+// 422 password_weak when the password breaks the dashboard's password rule, 409 stack_busy while a
+// pass runs.
+//
+// Only an interactive session may call it; no key reaches it.
+func (c *Client) StackLoginUpdate(ctx context.Context, id int64, body StackLoginRequest, opts ...RequestOption) (*StackConfigureAnswer, error) {
+	var out StackConfigureAnswer
+	if err := c.do(ctx, "PUT", "/deploy/"+strconv.FormatInt(id, 10)+"/stack/login", nil, body, &out, opts); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// StackSourceAdd is POST /deploy/{id}/stack/sources: add a media source: Prowlarr tests it with
+// the values given, saves it in its first app profile and shares it with Radarr and Sonarr, then
+// the stack checks its sources again; audited with the definition's name only.
+//
+// 422 source_test_failed with Prowlarr's reason, every text typed masked out of it; 422
+// source_invalid for a definition or a value the form does not take, with field; 409 source_exists
+// for a name Prowlarr has; 403 source_needs_person when the dashboard's assistant sends a
+// password, key or cookie; the same refusals as the sources list.
+//
+// A deploy key: allowed.
+func (c *Client) StackSourceAdd(ctx context.Context, id int64, body StackSourceAddRequest, opts ...RequestOption) (*StackSourceAddAnswer, error) {
+	var out StackSourceAddAnswer
+	if err := c.do(ctx, "POST", "/deploy/"+strconv.FormatInt(id, 10)+"/stack/sources", nil, body, &out, opts); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// StackSourceCatalogue is GET /deploy/{id}/stack/sources/catalogue: list the torrent sources the
+// stack's Prowlarr can add, by name, each saying whether its form asks for something it cannot do
+// without.
+//
+// Read from Prowlarr's schema, bounded, and kept for 10 minutes per project; fetchedAt says when.
+// The same refusals as the sources list.
+//
+// A deploy key: allowed.
+func (c *Client) StackSourceCatalogue(ctx context.Context, id int64, opts ...RequestOption) (*MediaSourceCatalogue, error) {
+	var out MediaSourceCatalogue
+	if err := c.do(ctx, "GET", "/deploy/"+strconv.FormatInt(id, 10)+"/stack/sources/catalogue", nil, nil, &out, opts); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// StackSourceDefinition is GET /deploy/{id}/stack/sources/catalogue/{definition}: read one source
+// Prowlarr can add, with the settings its form asks for and their defaults.
+//
+// 404 source_definition_not_found for a definition the catalogue does not list; the same refusals
+// as the sources list.
+//
+// A deploy key: allowed.
+func (c *Client) StackSourceDefinition(ctx context.Context, id int64, definition string, opts ...RequestOption) (*MediaSourceDetail, error) {
+	var out MediaSourceDetail
+	if err := c.do(ctx, "GET", "/deploy/"+strconv.FormatInt(id, 10)+"/stack/sources/catalogue/"+url.PathEscape(definition), nil, nil, &out, opts); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// StackSourceRemove is DELETE /deploy/{id}/stack/sources/{sourceId}: remove one of Prowlarr's
+// media sources by its id; Prowlarr removes it from Radarr and Sonarr, and the stack checks its
+// sources again; audited.
+//
+// Destructive, with an ordinary confirmation: the source is added again in a minute. 404
+// source_not_found; the same refusals as the sources list.
+//
+// A deploy key: allowed. Destructive: it needs a role that may take destructive actions, and
+// spends their budget.
+func (c *Client) StackSourceRemove(ctx context.Context, id int64, sourceID string, opts ...RequestOption) error {
+	return c.do(ctx, "DELETE", "/deploy/"+strconv.FormatInt(id, 10)+"/stack/sources/"+url.PathEscape(sourceID), nil, nil, nil, opts)
+}
+
+// StackSources is GET /deploy/{id}/stack/sources: list the media sources the stack's Prowlarr has,
+// whoever added them.
+//
+// 404 stack_not_found, 409 stack_waiting before a live release, 409 stack_not_preset, 409
+// stack_no_sources for a preset without Prowlarr, 502 stack_app_unreachable when Prowlarr did not
+// answer.
+//
+// A deploy key: allowed.
+func (c *Client) StackSources(ctx context.Context, id int64, opts ...RequestOption) (*StackSourcesAnswer, error) {
+	var out StackSourcesAnswer
+	if err := c.do(ctx, "GET", "/deploy/"+strconv.FormatInt(id, 10)+"/stack/sources", nil, nil, &out, opts); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// StackState is GET /deploy/{id}/stack: read a stack deployment's state: whether it is installed,
+// healthy, connected and able to play and to acquire, each service's container, public address and
+// loopback address, each configuration step, the actions only a person can take, the one login,
+// and the apps' addresses the configuration does not have yet.
+//
+// 404 stack_not_found when the deployment is not a stack.
+//
+// A deploy key: allowed.
+func (c *Client) StackState(ctx context.Context, id int64, opts ...RequestOption) (*StackState, error) {
+	var out StackState
+	if err := c.do(ctx, "GET", "/deploy/"+strconv.FormatInt(id, 10)+"/stack", nil, nil, &out, opts); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// StackUpgrade is POST /deploy/{id}/stack/upgrade: add the apps the stack's template gained since
+// the deployment was made: the source is saved at the template version this dashboard ships, as
+// the Source settings save it, and a release is started; inputs, variables, domains and volumes
+// stay.
+//
+// With the source already at that version but the live release older, it starts the release again.
+// 409 stack_upgrade_none when the deployment runs every app of the stack, 409 stack_not_preset
+// when its source is no longer the stack's template.
+//
+// A deploy key: allowed.
+func (c *Client) StackUpgrade(ctx context.Context, id int64, opts ...RequestOption) (*StackUpgradeAnswer, error) {
+	var out StackUpgradeAnswer
+	if err := c.do(ctx, "POST", "/deploy/"+strconv.FormatInt(id, 10)+"/stack/upgrade", nil, nil, &out, opts); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // TemplateCreate is POST /deploy/templates: add a template from a pasted Compose file and the

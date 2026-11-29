@@ -54,7 +54,7 @@ import {
 import { firstSeen, isNew } from "@/components/proxy/ports-history"
 import { NewMark, PortChanges } from "@/components/proxy/port-changes"
 import { addressLine, ProcessMark, ReachWord } from "@/components/proxy/port-marks"
-import { proxyWords } from "@/components/proxy/ports-proxy"
+import { ProxyWords, proxyWords } from "@/components/proxy/ports-proxy"
 import { PortClients, PortOwner, PortReach } from "@/components/proxy/port-views"
 import { PortPath } from "@/components/proxy/port-path"
 import { socketMenuLabel, useSocketVerbs } from "@/components/proxy/port-verbs"
@@ -77,7 +77,7 @@ const BACK = { href: "/proxy/ports", label: "Ports" }
  * (`DetailPage`): the way back with the arrows, the identity line — the
  * owner as its product, the port and who holds it, where it answers as the
  * state, the socket's verbs at its end (`IdentityVerbs`) — and its views as
- * the underlined strip under it: Reach (the path to it drawn, then why),
+ * the view strip under it: Reach (the path to it drawn, then why),
  * Owner, Clients, History.
  *
  * What the sheet did well, the list beside the thing being read, is the rail
@@ -102,14 +102,18 @@ export function PortPage() {
   const rail = useRail(all)
   const hrefFor = useCallback((next: Socket) => portHref(next, all, tab), [all, tab])
   const steps = siblingSteps(rail.rows, socket, (next) => router.push(hrefFor(next)))
+  // A first read that failed is an error, not a read still under way: below
+  // `xl` the rail and its retry are hidden, and the page is all there is.
+  const error = reading ? undefined : shared.error
+  const loading = !reading && !error
 
   return (
     <PortMain
       key={key ? `${key.protocol}-${key.port}-${key.address ?? ""}` : "none"}
       portKey={key}
       socket={socket}
-      loading={!reading}
-      error={reading ? undefined : shared.error}
+      loading={loading}
+      error={error}
       listedAt={reading?.at ?? 0}
       onRetry={shared.refresh}
       tab={tab}
@@ -120,8 +124,8 @@ export function PortPage() {
           rows={rail.rows}
           all={all}
           current={socket}
-          loading={!reading}
-          error={reading ? undefined : shared.error}
+          loading={loading}
+          error={error}
           onRetry={shared.refresh}
           query={rail.query}
           onQuery={rail.setQuery}
@@ -435,7 +439,11 @@ function PortIdentity({
               )}
             </Fact>
           )}
-          {proxy && <Fact>{proxy}</Fact>}
+          {proxy && (
+            <Fact>
+              <ProxyWords socket={socket} />
+            </Fact>
+          )}
           {seen && (
             <Fact title={timestamp(seen)}>
               {isNew(socket, listedAt) ? "first seen today" : `listening since ${timestamp(seen)}`}

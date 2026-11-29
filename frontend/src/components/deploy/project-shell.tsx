@@ -33,6 +33,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { ProductGlyph, buildMethodProduct, hasProductLogo } from "@/components/product-logo"
 import { BranchChip } from "@/components/git/marks"
 import { useProject } from "@/components/deploy/project-context"
+import { useStackState } from "@/components/deploy/stack/use-stack"
 import { projectCommand, useProjectVerbs } from "@/components/deploy/project-verbs"
 import { PROJECT_NAV, PROJECT_SETTINGS_NAV } from "@/components/shell/nav"
 import { useNavScope, type NavScope } from "@/components/shell/nav-scope"
@@ -93,10 +94,13 @@ export function ProjectShell({ children }: { children: React.ReactNode }) {
   // The console is the window under the header from `xl`, the way Logs fills
   // its page: a fixed offset left ground under the terminal at 1440x900.
   const held = pathname.endsWith("/console")
-  // Logs is one pane on a phone, the whole height under this header with its
-  // views on a bar along the foot (`components/phone-panes.tsx`), so below
-  // `md` its page is held to the window too. From `md` it flows like the rest.
-  const phonePane = pathname.endsWith("/logs")
+  // Logs is a workbench: the window's height, the sheet's edges, and no
+  // header over it. The reader came to read requests and lines, and the
+  // header's two rows of facts and verbs were two rows of logs pushed under
+  // the fold on every visit; the page draws one strip of its own instead
+  // (`components/deploy/logs-strip.tsx`) with the way back to everything
+  // this header says.
+  const workbench = pathname.endsWith("/logs")
   const { confirm, dialog } = useConfirm()
   const [versionOpen, setVersionOpen] = useState(false)
   const [testPullOpen, setTestPullOpen] = useState(false)
@@ -166,23 +170,35 @@ export function ProjectShell({ children }: { children: React.ReactNode }) {
   const command = projectCommand(verbs)
   const menu = verbs.filter((verb) => verb !== command)
 
+  // The template's definition is already read here, so the stack is asked
+  // for only where the template names one.
+  const stack = useStackState(project.projectId, Boolean(project.blueprint?.stack))
   useProjectNavScope({
     deployment,
     name: record.name,
     archived: project.archived,
     pendingKinds: project.configuration?.pending.changes.map((change) => change.kind),
+    stack: Boolean(stack.data),
   })
 
   const domain = project.operations?.domains.domains.find((route) => route.hostname === hostOf(url))
 
+  if (workbench) {
+    // No `PageContext` here: the page's strip (`WorkbenchHeader`) says the
+    // `h1`, the project's name as every page of the project says it, and a
+    // second one here named the page twice to a screen reader.
+    return (
+      <Page fill="workspace">
+        {children}
+        {dialog}
+      </Page>
+    )
+  }
+
   return (
     <Page
       fill={fill || (held ? "xl" : undefined)}
-      className={cn(
-        "pt-4 md:pt-5",
-        fill && "gap-0 pb-0 md:gap-0 md:pb-0",
-        phonePane && "max-md:h-full max-md:min-h-0 max-md:gap-4 max-md:overflow-hidden max-md:pb-0",
-      )}
+      className={cn("pt-4 md:pt-5", fill && "gap-0 pb-0 md:gap-0 md:pb-0")}
     >
       {/* No back link: the rail leads back to the fleet and the header is
           the page's first line (deploy-header.spec). MOB-14 asks for one;
@@ -315,16 +331,24 @@ export function ProjectShell({ children }: { children: React.ReactNode }) {
  * Each settings page that holds a saved change not yet live carries the mark
  * the group label has always had, so the reader lands on the page with the
  * change rather than on the group; `pendingKinds` are the kinds of those
- * changes, where the caller has read them.
+ * changes, where the caller has read them. `stack` is whether the server
+ * answered for this project's stack, which is what earns the Stack page its
+ * row.
  */
 export function useProjectNavScope(
   project:
-    | { deployment: DeploymentSummary; name: string; archived: boolean; pendingKinds?: string[] }
+    | {
+        deployment: DeploymentSummary
+        name: string
+        archived: boolean
+        pendingKinds?: string[]
+        stack?: boolean
+      }
     | undefined,
 ) {
   let scope: NavScope | null = null
   if (project) {
-    const { deployment, name, archived, pendingKinds = [] } = project
+    const { deployment, name, archived, pendingKinds = [], stack = false } = project
     const base = `/deploy/${deployment.id}`
     const pending = Boolean(deployment.pendingChanges) && !archived
     const pendingPages = new Set(
@@ -341,13 +365,13 @@ export function useProjectNavScope(
       mark: <ProjectMark deployment={deployment} size="xs" />,
       groups: [
         {
-          items: PROJECT_NAV.filter((entry) => !entry.game || deployment.profile === "game").map(
-            (entry) => ({
-              title: entry.title,
-              href: `${base}${entry.path}`,
-              icon: entry.icon,
-            }),
-          ),
+          items: PROJECT_NAV.filter(
+            (entry) => (!entry.game || deployment.profile === "game") && (!entry.stack || stack),
+          ).map((entry) => ({
+            title: entry.title,
+            href: `${base}${entry.path}`,
+            icon: entry.icon,
+          })),
         },
         {
           label: "Settings",

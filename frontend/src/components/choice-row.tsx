@@ -98,6 +98,14 @@ export function useChoicePress({
  */
 export const CHOICE_ROW_BOX = "flex min-h-14 min-w-0 rounded-xl px-3 py-2.5"
 
+/**
+ * A row's name. One in mono (a store's, a variable's) is set at its own
+ * size's height, as a literal in the description is: at the line's height the
+ * other face's taller ascent grew the line a pixel, and the row past the 58px
+ * its ghost keeps.
+ */
+const CHOICE_ROW_TITLE = "text-body font-medium [&_.font-mono]:leading-none"
+
 /** The resting edge and ground of a card that does not answer the pointer. */
 const CHOICE_ROW_EDGE = "relative isolate rounded-xl border bg-choice-surface"
 
@@ -126,6 +134,7 @@ export function ChoiceRow({
   disabled,
   busy,
   index,
+  arrow = true,
   children,
   className,
 }: {
@@ -181,6 +190,13 @@ export function ChoiceRow({
    */
   index?: number
   /**
+   * Draw the arrow at the row's end. Off where the row's verb is drawn as a
+   * button's face in `trailing` instead, which says more than an arrow: the
+   * operator asked for the Databases control center's found rows without
+   * one (24 Nov 2026).
+   */
+  arrow?: boolean
+  /**
    * What the row carries beneath its line at the full width of the card — a
    * container's live readings on a screen too narrow to hold them beside its
    * name. Presses inside it still reach the row, except on a control.
@@ -199,7 +215,7 @@ export function ChoiceRow({
         )}
       >
         {disabled ? (
-          <span className="block max-w-full min-w-0 truncate text-body font-medium">{title}</span>
+          <span className={cn(CHOICE_ROW_TITLE, "block max-w-full min-w-0 truncate")}>{title}</span>
         ) : href ? (
           <Link
             data-workspace-item={workspaceItem?.id}
@@ -207,7 +223,10 @@ export function ChoiceRow({
             href={href}
             aria-label={verb}
             onClick={(event) => event.stopPropagation()}
-            className="block max-w-full min-w-0 truncate rounded-sm text-left text-body font-medium focus-ring"
+            className={cn(
+              CHOICE_ROW_TITLE,
+              "block max-w-full min-w-0 truncate rounded-sm text-left focus-ring",
+            )}
           >
             {title}
           </Link>
@@ -223,7 +242,10 @@ export function ChoiceRow({
               event.stopPropagation()
               press.go()
             }}
-            className="block max-w-full min-w-0 truncate rounded-sm text-left text-body font-medium focus-ring"
+            className={cn(
+              CHOICE_ROW_TITLE,
+              "block max-w-full min-w-0 truncate rounded-sm text-left focus-ring",
+            )}
           >
             {title}
           </button>
@@ -242,7 +264,7 @@ export function ChoiceRow({
       </span>
       <span className="flex shrink-0 items-center gap-2">
         {trailing}
-        {!disabled && (
+        {!disabled && arrow && (
           <ArrowRight
             aria-hidden
             className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover/choice:text-foreground"

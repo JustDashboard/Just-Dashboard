@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -18,8 +19,8 @@ import (
 // differently and no amount of string-matching a query catches a column that
 // does not exist on the version you are talking to.
 //
-// Each engine's DSN comes from an environment variable, defaulting to a local
-// instance on the standard port. When an engine is not reachable its tests skip
+// Each engine's DSN comes from an environment variable. JD_TEST_LOCAL_FIXTURES=1
+// lets an unset one default to a local instance on the standard port. When an engine is not reachable its tests skip
 // with a message naming the variable, so `go test ./...` stays green on a
 // machine with nothing installed and gets stricter on one with the servers up.
 // That is deliberate: a suite that fails for want of a database teaches people
@@ -30,7 +31,26 @@ func liveDSN(t *testing.T, env, fallback string) string {
 	if v := os.Getenv(env); v != "" {
 		return v
 	}
-	return fallback
+	return localFixture(fallback)
+}
+
+var loopbackPortRE = regexp.MustCompile(`127\.0\.0\.1:\d+`)
+
+// localFixture is a fallback address as a test may use it. These tests create,
+// drop and restore, and an engine's standard port on this machine may be
+// somebody's database, so it is dialled only where JD_TEST_LOCAL_FIXTURES=1
+// says the servers there are fixtures. Otherwise the port is one nothing
+// listens on and the test skips.
+func localFixture(fallback string) string {
+	if os.Getenv("JD_TEST_LOCAL_FIXTURES") == "1" {
+		return fallback
+	}
+	dead := loopbackPortRE.ReplaceAllString(fallback, "127.0.0.1:1")
+	if strings.HasPrefix(dead, "mongodb://") && !strings.Contains(dead, "?") {
+		// The driver otherwise looks for a server for half a minute.
+		dead += "?serverSelectionTimeoutMS=100"
+	}
+	return dead
 }
 
 // liveSQL opens a connection or skips the test.

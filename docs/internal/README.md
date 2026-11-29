@@ -1,7 +1,8 @@
 # Internal documentation
 
 This directory is the engineering reference for Just Dashboard. Its source coverage and factual
-inventories were reverified against the worktree on 2026-09-09. `AGENTS.md` is the short, canonical
+inventories were reverified against the worktree on 2026-09-09, and the package map and file-group
+counts again on 2026-11-26. `AGENTS.md` is the short, canonical
 operating guide; the documents here explain the implementation, rationale, security boundaries, test
 strategy, and feature ownership behind those rules.
 
@@ -30,6 +31,9 @@ strategy, and feature ownership behind those rules.
 
 ## Backend features
 
+- [`backend/app-domains.md`](backend/app-domains.md) — `<app>.<handle>.just-dashboard.com` addresses through the account
+  link: the handle's state and background work, the REST API, the wildcard over DNS-01 through certbot's manual hooks
+  and `jd app-domain challenge`, the deployment integration and the lifecycle table.
 - [`backend/account-link.md`](backend/account-link.md) — linking this server to a just-dashboard.com account: the
   protocol it implements (the site repository's `server-link-protocol.md`), the trust model, the three doors
   (Settings, `install.sh`, `manage.sh link`), the scope table and what the heartbeat carries, command
@@ -38,8 +42,9 @@ strategy, and feature ownership behind those rules.
   the contract between a dashboard and a Just Hub on its tailnet (the URL rule, signing, the hub's endpoints,
   the heartbeat reply's fleet and notices, commands, the dashboard's routes and terminal commands, hub sign-in),
   with its vectors in [`backend/hub-link-vectors.json`](backend/hub-link-vectors.json).
-- [`backend/hub-link-errata.md`](backend/hub-link-errata.md) — the Just Hub repository's record of the
-  2026-11-05 amendments to that protocol and hub sign-in, entry by entry, with who implements each.
+- [`backend/hub-link-errata.md`](backend/hub-link-errata.md) — a snapshot of the Just Hub repository's record of
+  the 2026-11-05 amendments to that protocol and hub sign-in, entry by entry, with who implements each; its paths
+  are the hub's, and the hub's copy is the record.
 - [`backend/hub-link.md`](backend/hub-link.md) — how the dashboard implements it: the account link's engine run
   as a second instance with the hub's profile and sharing none of its state, the tailnet rule and the tailnet-only
   dialer, the hub's pinned machine and the idle link, the test origin, the cached fleet and notices, the discovery
@@ -92,6 +97,15 @@ strategy, and feature ownership behind those rules.
   cron, PTYs, terminal organization, and GitHub device authentication.
 - [`backend/git-backups-users.md`](backend/git-backups-users.md) — Git working copies and mutations,
   backup scheduling/storage/restore, and host accounts/SSH keys.
+- [`backend/github-page.md`](backend/github-page.md) — the GitHub page's repository App: why it is a second
+  App, the manifest with no webhook, the web sign-in with PKCE and the device flow for addresses GitHub
+  cannot return to, state, token rotation and reconnecting, per-account connections, the route table,
+  the account's own profile, contribution calendar, pull requests, issues and activity, abilities,
+  caching and rate limits, and cloning with a downscoped token.
+- [`backend/github-page-repository.md`](backend/github-page-repository.md) — what is inside one repository
+  on the GitHub page: its route table, branches, protection and rulesets, commits, pull requests and
+  merging, issues, Actions with dispatch detection, collaborators, the README and languages, and what
+  is not offered.
 - [`backend/git-workspace-expansion.md`](backend/git-workspace-expansion.md) — conflict resolution,
   partial staging, recovery, local rebase, worktrees, provider reviews, LFS and patch exchange.
 - [`backend/databases.md`](backend/databases.md) — the Databases section: the inventory of what is on

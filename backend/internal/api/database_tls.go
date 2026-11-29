@@ -22,7 +22,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/proxysvc"
-	"github.com/docker/docker/errdefs"
+	cerrdefs "github.com/containerd/errdefs"
 )
 
 // TLS for the databases this dashboard started.
@@ -346,6 +346,9 @@ type dbTLSStatus struct {
 	Linked    int                `json:"linked"`
 	Authority *dbTLSAuthorityOut `json:"authority"`
 	Client    *dbTLSClient       `json:"client,omitempty"`
+	// Pooler is what a change did to the connection's pooler, when it had to
+	// bring a published one back to this server.
+	Pooler map[string]any `json:"pooler,omitempty"`
 }
 
 type dbTLSAuthorityOut struct {
@@ -563,6 +566,12 @@ func (s *Server) handleDBTLSUpdate(w http.ResponseWriter, r *http.Request) error
 	ctx, cancel := timeoutCtx(r, 8*time.Minute)
 	defer cancel()
 	name, detail, err := s.setDBTLS(ctx, id, req.Enabled, req.Require)
+	var pooler map[string]any
+	if err == nil {
+		if pooler = s.holdPoolerBack(ctx, r, id); pooler != nil {
+			detail["pooler"] = pooler
+		}
+	}
 	if name != "" {
 		httpx.SetAudit(r, "database.tls.change", name, detail)
 	}
@@ -573,6 +582,7 @@ func (s *Server) handleDBTLSUpdate(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
+	status.Pooler = pooler
 	httpx.JSON(w, http.StatusOK, status)
 	return nil
 }
@@ -612,7 +622,7 @@ func (s *Server) claimDBTLSVolume(ctx context.Context, container string, id int6
 				"a volume named %s already exists and was not made by this dashboard for this database; rename or remove it on the Docker page first", name))
 		}
 		return name, false, nil
-	case !errdefs.IsNotFound(err):
+	case !cerrdefs.IsNotFound(err):
 		return "", false, s.dockerErr(err)
 	}
 	if _, err := s.modules.docker.CreateVolume(ctx, dockerx.VolumeSpec{Name: name, Labels: map[string]string{dbTLSVolumeLabel: owner}}); err != nil {

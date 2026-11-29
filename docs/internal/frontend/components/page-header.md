@@ -5,10 +5,8 @@ page about one thing opens on (D1).
 
 **Members:** `Page`, `PageContext`, `BackLink`, `PageState` (`components/page.tsx`);
 `IdentityHeader`, `IdentityVerbs`, `platformName` (`components/identity-header.tsx`).
-**Deprecated, kept until WP-39 bans them:** `HostIdentity` (an alias of `IdentityHeader`),
-`HostFact` (use `Fact` with `product`), `FactDot` (see [`values-facts.md`](values-facts.md)),
-`PageContext`'s and `PageState`'s `eyebrow` (use `back`), and the `BackLink` export of
-`components/detail-page.tsx` (import it from `components/page.tsx`).
+**Deprecated, kept until their callers move:** `PageContext`'s and `PageState`'s `eyebrow` (use
+`back`).
 
 ## Anatomy
 
@@ -117,8 +115,10 @@ name for this one, so import it from `components/page.tsx`.
 cannot get it. Give it `skeleton` in the page's final shape. A page that opens on an identity line
 passes `<IdentityHeader loading … />`, not the default `LoadingPanel`.
 
-`Page({ fill?, bleed?, rise?, register? })`: `fill="workspace"` is `h-full`, the whole width, no gap,
-and an inset of 12px only from `lg`; `bleed` drops that inset (a remote screen).
+`Page({ fill?, rise?, register? })`: `fill="workspace"` is `h-full`, the whole width, no gap and no
+inset at any width, because the sheet is a workbench's frame and the workbench draws none of its own
+([`../foundations/surfaces.md`](../foundations/surfaces.md)). `bleed` is gone with the 12px inset it
+dropped (0.9.1).
 
 `IdentityHeader`:
 
@@ -169,7 +169,9 @@ shape while it loads and nothing under the line moves when the words land (D11).
 - The state stands after the name when both fit, and otherwise leads the facts line. The line
   measures that before it paints, so it never shows the state in one place and then the other.
 - The facts are one line that never wraps. A fact that does not fit is left off whole, at a fact's
-  edge, never cut inside a word. A fact that only states the expected answer ("Auto-deploy on" when
+  edge, never cut inside a word, and it is left off for the keyboard and a screen reader too: while
+  the line has no room for it the fact is `inert`, so a link in it (Remote Desktop's "over
+  Tailscale") is never a Tab stop the eye cannot see. Write a fact whose link matters early. A fact that only states the expected answer ("Auto-deploy on" when
   it is on) is not on a phone's line at all: it takes `max-sm:hidden` at its call site, so the line
   keeps the facts that differ.
 - The row has a control's height and the facts a line's whatever is in them, so a loading line is
@@ -190,7 +192,9 @@ shape while it loads and nothing under the line moves when the words land (D11).
   name and come up in a tooltip on hover and focus; `⋯`'s name says whose actions it holds. The
   tooltip stands beside the command, never around it, and listens on the command's own box in the
   page: a command that is a popover (Connect) opens, closes on Escape and returns the focus exactly
-  as it does anywhere else, and nothing pressed inside the popover reaches the tooltip.
+  as it does anywhere else, and nothing pressed inside the popover reaches the tooltip. The tip
+  names the one button the pointer is on or the keyboard landed on, and stands over that button:
+  a split command's two icons each say their own name, never both.
 
 ## What enforces it
 
@@ -201,10 +205,15 @@ shape while it loads and nothing under the line moves when the words land (D11).
   it fits.
 - `tests/browser/deploy-header.spec.ts`, `deploy-run.spec.ts`, `network-vpn-page.spec.ts`,
   `network-device-page.spec.ts`, `account-ui.spec.ts`: the headers as pages draw them.
+- `tests/browser/proxy-cert-tools.spec.ts`: on a phone each half of a split command says its own
+  name in the tip, anchored on that half, by pointer and by keyboard.
+- `tests/browser/remote-desktop.spec.ts`: on a narrow phone every fact the keyboard reaches on the
+  identity line is on screen, and every one on screen is reached.
 - `tests/browser/design-system.spec.ts` (*… keeps the identity line's rules*, at 1440 and on a touch
   phone): no destructive verb in the brand face, and on a phone a command that is its icon with a
   name. `tests/browser/axe-gate.spec.ts` reads every route's header with the rest of the page.
-- WP-39 adds the lint rules that ban `HostIdentity`, `HostFact`, `FactDot` and string eyebrows.
+- `eslint-rules/retired-apis.mjs` refuses an import of the identity line's old names (ids
+  `host-identity` and `fact-dot`). A string eyebrow is not linted yet.
 
 ## Related
 

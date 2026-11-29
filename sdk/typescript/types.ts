@@ -8,16 +8,6 @@ export interface Acceptance {
   url?: string
 }
 
-/** blueprint.Access in the dashboard's source. */
-export interface Access {
-  kind?: AccessKind
-  note?: string
-  path?: string
-  secretVariable?: string
-  username?: string
-  usernameVariable?: string
-}
-
 /** One of the values of blueprint.AccessKind. */
 export const AccessKind = {
   Setup: "setup",
@@ -25,9 +15,17 @@ export const AccessKind = {
   Token: "token",
   Client: "client",
   Open: "open",
+  Managed: "managed",
   Unavailable: "unavailable",
 } as const
 export type AccessKind = (typeof AccessKind)[keyof typeof AccessKind]
+
+/** accesslog.Header in the dashboard's source. */
+export interface AccesslogHeader {
+  hidden?: boolean
+  name?: string
+  value?: string
+}
 
 /** accesslog.Summary in the dashboard's source. */
 export interface AccesslogSummary {
@@ -57,16 +55,6 @@ export interface AccesslogSummary {
   total?: number
   truncated?: boolean
 }
-
-/** One of the values of dnsrecords.Action. */
-export const Action = {
-  Create: "create",
-  Update: "update",
-  Keep: "keep",
-  Conflict: "conflict",
-  Stale: "stale",
-} as const
-export type Action = (typeof Action)[keyof typeof Action]
 
 /** deploy.ActiveWork in the dashboard's source. */
 export interface ActiveWork {
@@ -223,7 +211,7 @@ export interface BackupSummary {
 
 /** blueprint.Blueprint in the dashboard's source. */
 export interface Blueprint {
-  access?: Access
+  access?: BlueprintAccess
   automation?: Automation[] | null
   category?: Category
   checks?: Check[] | null
@@ -245,14 +233,25 @@ export interface Blueprint {
   secrets?: Secret[] | null
   security?: Security
   services?: Service[] | null
+  stack?: string
   update?: Update
   version?: string
   volumes?: Volume[] | null
 }
 
+/** blueprint.Access in the dashboard's source. */
+export interface BlueprintAccess {
+  kind?: AccessKind
+  note?: string
+  path?: string
+  secretVariable?: string
+  username?: string
+  usernameVariable?: string
+}
+
 /** api.blueprintDetail in the dashboard's source. */
 export interface BlueprintDetail {
-  access?: Access
+  access?: BlueprintAccess
   automation?: Automation[] | null
   category?: Category
   checks?: Check[] | null
@@ -275,6 +274,7 @@ export interface BlueprintDetail {
   secrets?: Secret[] | null
   security?: Security
   services?: Service[] | null
+  stack?: string
   unavailableReason?: string
   update?: Update
   version?: string
@@ -325,7 +325,7 @@ export interface BlueprintRenderRequest {
 
 /** blueprint.Summary in the dashboard's source. */
 export interface BlueprintSummary {
-  access?: Access
+  access?: BlueprintAccess
   category?: Category
   deploymentSupported?: boolean
   description?: string
@@ -344,6 +344,7 @@ export interface BlueprintSummary {
   reviewedAt?: string
   services?: ServiceSummary[] | null
   sourceKind?: string
+  stack?: string
   unavailableReason?: string
   version?: string
 }
@@ -491,7 +492,7 @@ export interface CauseFix {
 
 /** dnsrecords.Change in the dashboard's source. */
 export interface Change {
-  action?: Action
+  action?: DnsrecordsAction
   current?: string[] | null
   currentTtl?: number
   detail?: string
@@ -653,7 +654,7 @@ export interface ComposeServicePlan {
 
 /** deploy.ComposeTemplateRequest in the dashboard's source. */
 export interface ComposeTemplateRequest {
-  access?: Access | null
+  access?: BlueprintAccess | null
   category?: Category
   compose?: string
   description?: string
@@ -740,6 +741,7 @@ export interface Coverage {
   exists?: boolean
   from?: string | null
   held?: number
+  history?: History | null
   refreshedAt?: string
   stale?: boolean
   to?: string | null
@@ -799,7 +801,7 @@ export interface CurrentStep {
 
 /** api.dnsRecordChange in the dashboard's source. */
 export interface DNSRecordChange {
-  action?: Action
+  action?: DnsrecordsAction
   current?: string[] | null
   currentTtl?: number
   detail?: string
@@ -1552,6 +1554,20 @@ export interface DeploymentWatchPathSimulateResponse {
   matched?: boolean
 }
 
+/** accesslog.Detail in the dashboard's source. */
+export interface Detail {
+  bytesRead?: number | null
+  cacheStatus?: string
+  peerIp?: string
+  peerPort?: string
+  raw?: string
+  remoteUser?: string
+  requestHeaders?: AccesslogHeader[] | null
+  responseHeaders?: AccesslogHeader[] | null
+  tls?: TLSDetail | null
+  upstreamTime?: string
+}
+
 /** deploy.DetectedBackgroundWorker in the dashboard's source. */
 export interface DetectedBackgroundWorker {
   evidence?: string
@@ -1788,6 +1804,7 @@ export interface DetectedNetworkVariable {
 
 /** deploy.DetectedNodeBuild in the dashboard's source. */
 export interface DetectedNodeBuild {
+  cacheComponents?: boolean
   devScripts?: Record<string, string> | null
   envClient?: string[] | null
   envSchema?: string
@@ -2110,6 +2127,16 @@ export interface DiagnosisEvidence {
   seq?: number
   text?: string
 }
+
+/** One of the values of dnsrecords.Action. */
+export const DnsrecordsAction = {
+  Create: "create",
+  Update: "update",
+  Keep: "keep",
+  Conflict: "conflict",
+  Stale: "stale",
+} as const
+export type DnsrecordsAction = (typeof DnsrecordsAction)[keyof typeof DnsrecordsAction]
 
 /** deploy.DockerfileArg in the dashboard's source. */
 export interface DockerfileArg {
@@ -2505,16 +2532,22 @@ export interface Facet {
 
 /** imagescan.Finding in the dashboard's source. */
 export interface Finding {
+  action?: string
+  baseDigests?: string[] | null
   class?: string
+  dependency?: string
   fixed?: string
   fromBase?: boolean
   id?: string
   installed?: string
+  origin?: string
   package?: string
+  path?: string
   severity?: string
   target?: string
   title?: string
   url?: string
+  via?: string
 }
 
 /** blueprint.Fixture in the dashboard's source. */
@@ -2752,13 +2785,6 @@ export interface GithubappStatus {
   webhookUrl?: string
 }
 
-/** logdrain.Header in the dashboard's source. */
-export interface Header {
-  name?: string
-  /** A secret: it is accepted here and never read back by any route. */
-  value?: string
-}
-
 /** blueprint.Healthcheck in the dashboard's source. */
 export interface Healthcheck {
   intervalSeconds?: number
@@ -2768,9 +2794,17 @@ export interface Healthcheck {
   timeoutSeconds?: number
 }
 
+/** accesslog.History in the dashboard's source. */
+export interface History {
+  days?: number
+  from?: string | null
+  recording?: boolean
+}
+
 /** api.hostnameSuggestion in the dashboard's source. */
 export interface HostnameSuggestion {
   address?: string
+  appDomain?: string
   base?: string
   certificateDnsProvider?: string
   certificateIssue?: string
@@ -2806,6 +2840,7 @@ export interface ImageBuildIssue {
 
 /** deploy.ImageScan in the dashboard's source. */
 export interface ImageScan {
+  actionable?: Counts
   baseUpdates?: ReleaseBaseUpdate[] | null
   databaseAgeHours?: number
   databaseUpdatedAt?: string | null
@@ -2813,6 +2848,7 @@ export interface ImageScan {
   finishedAt?: string | null
   floor?: string
   newerBase?: boolean
+  origins?: Record<string, Counts> | null
   reason?: string
   rebuildable?: boolean
   releaseId?: number
@@ -2828,6 +2864,7 @@ export interface ImageScan {
 
 /** deploy.ImageScanBadge in the dashboard's source. */
 export interface ImageScanBadge {
+  actionable?: number
   atFloor?: number
   counts?: Counts
   fixable?: number
@@ -3002,6 +3039,13 @@ export interface LogDrainTestResponse {
   ok?: boolean
 }
 
+/** logdrain.Header in the dashboard's source. */
+export interface LogdrainHeader {
+  name?: string
+  /** A secret: it is accepted here and never read back by any route. */
+  value?: string
+}
+
 /** logdrain.Status in the dashboard's source. */
 export interface LogdrainStatus {
   batches?: number
@@ -3018,7 +3062,7 @@ export interface LogdrainWrite {
   enabled?: boolean
   endpoint?: string
   /** A secret: it is accepted here and never read back by any route. */
-  headers?: Header[] | null
+  headers?: LogdrainHeader[] | null
   kind?: string
   name?: string
   projects?: number[] | null
@@ -3066,6 +3110,79 @@ export interface ManifestStart {
   state?: string
 }
 
+/** media.MediaSource in the dashboard's source. */
+export interface MediaSource {
+  definition?: string
+  enabled?: boolean
+  id?: number
+  name?: string
+  privacy?: MediaSourcePrivacy
+  protocol?: string
+}
+
+/** media.MediaSourceCatalogue in the dashboard's source. */
+export interface MediaSourceCatalogue {
+  definitions?: MediaSourceDefinition[] | null
+  fetchedAt?: string
+}
+
+/** media.MediaSourceDefinition in the dashboard's source. */
+export interface MediaSourceDefinition {
+  definition?: string
+  description?: string
+  language?: string
+  name?: string
+  needsInput?: boolean
+  privacy?: MediaSourcePrivacy
+}
+
+/** media.MediaSourceDetail in the dashboard's source. */
+export interface MediaSourceDetail {
+  definition?: string
+  description?: string
+  fields?: MediaSourceField[] | null
+  name?: string
+  privacy?: MediaSourcePrivacy
+  urls?: string[] | null
+}
+
+/** media.MediaSourceField in the dashboard's source. */
+export interface MediaSourceField {
+  advanced?: boolean
+  help?: string
+  label?: string
+  name?: string
+  options?: MediaSourceOption[] | null
+  type?: MediaSourceFieldType
+  /** Any JSON value. */
+  value?: unknown
+}
+
+/** One of the values of media.MediaSourceFieldType. */
+export const MediaSourceFieldType = {
+  Text: "text",
+  Password: "password",
+  Number: "number",
+  Checkbox: "checkbox",
+  Select: "select",
+} as const
+export type MediaSourceFieldType = (typeof MediaSourceFieldType)[keyof typeof MediaSourceFieldType]
+
+/** media.MediaSourceOption in the dashboard's source. */
+export interface MediaSourceOption {
+  label?: string
+  /** Any JSON value. */
+  value?: unknown
+}
+
+/** One of the values of media.MediaSourcePrivacy. */
+export const MediaSourcePrivacy = {
+  Public: "public",
+  SemiPrivate: "semiPrivate",
+  Private: "private",
+} as const
+export type MediaSourcePrivacy = (typeof MediaSourcePrivacy)[keyof typeof MediaSourcePrivacy]
+
 /** metrics.MemorySizing in the dashboard's source. */
 export interface MemorySizing {
   limitMb?: number
@@ -3086,6 +3203,15 @@ export const Mode = {
   Full: "full",
 } as const
 export type Mode = (typeof Mode)[keyof typeof Mode]
+
+/** appdomain.Names in the dashboard's source. */
+export interface Names {
+  autoAssign?: boolean
+  base?: string | null
+  enabled?: boolean
+  status?: string | null
+  zone?: string | null
+}
 
 /** deploy.NotificationAttempt in the dashboard's source. */
 export interface NotificationAttempt {
@@ -3271,6 +3397,7 @@ export interface Plan {
   profile?: Profile
   pullPolicy?: string
   security?: Security
+  serviceDomains?: ServiceDomain[] | null
   services?: RenderedService[] | null
   stopCommands?: string[] | null
   stopSignal?: string
@@ -3325,9 +3452,11 @@ export interface PlannedDomain {
   hostname?: string
   https?: boolean
   ownership?: OwnershipMode
+  port?: number
   protection?: DomainProtection | null
   redirectCode?: number
   redirectTo?: string
+  service?: string
   tunnel?: boolean
 }
 
@@ -3820,6 +3949,7 @@ export interface PullRequestWithPreview {
 
 /** deploy.RecentRun in the dashboard's source. */
 export interface RecentRun {
+  claimedAt?: string | null
   endedAt?: string | null
   id?: number
   operation?: DeployOperation
@@ -3888,6 +4018,7 @@ export interface Release {
 export interface ReleaseArtifactStatus {
   digest?: string
   kind?: ArtifactKind
+  prunedAt?: string | null
   reason?: string
   reference?: string
   retained?: boolean
@@ -4162,6 +4293,18 @@ export interface Repository {
   nameWithOwner?: string
   private?: boolean
   pushedAt?: string
+}
+
+/** api.requestRecordReading in the dashboard's source. */
+export interface RequestRecordReading {
+  found?: boolean
+  record?: Detail | null
+}
+
+/** api.requestRows in the dashboard's source. */
+export interface RequestRows {
+  entries?: unknown[] | null
+  more?: boolean
 }
 
 /** deploy.RequestWindow in the dashboard's source. */
@@ -4666,6 +4809,7 @@ export interface Series {
 
 /** blueprint.Service in the dashboard's source. */
 export interface Service {
+  address?: string
   dependsOn?: Dependency[] | null
   egress?: boolean
   environment?: Environment[] | null
@@ -4677,6 +4821,12 @@ export interface Service {
   resources?: Resources
   role?: ServiceRole
   volumes?: Volume[] | null
+}
+
+/** blueprint.ServiceDomain in the dashboard's source. */
+export interface ServiceDomain {
+  hostname?: string
+  service?: string
 }
 
 /** One of the values of blueprint.ServiceRole. */
@@ -4918,6 +5068,248 @@ export const SourceMode = {
 } as const
 export type SourceMode = (typeof SourceMode)[keyof typeof SourceMode]
 
+/** api.stackAddress in the dashboard's source. */
+export interface StackAddress {
+  hostname?: string
+  service?: string
+  title?: string
+}
+
+/** api.stackAddresses in the dashboard's source. */
+export interface StackAddresses {
+  missing?: StackAddress[] | null
+  primary?: string
+  unpublished?: StackAddress[] | null
+}
+
+/** api.stackAddressesAnswer in the dashboard's source. */
+export interface StackAddressesAnswer {
+  domains?: string[] | null
+  runId?: number
+}
+
+/** api.stackAddressesRequest in the dashboard's source. */
+export interface StackAddressesRequest {
+  domain?: string
+}
+
+/** api.stackCatalogueEntry in the dashboard's source. */
+export interface StackCatalogueEntry {
+  description?: string
+  id?: string
+  presets?: StackCataloguePreset[] | null
+  services?: StackCatalogueItem[] | null
+  title?: string
+  version?: string
+}
+
+/** api.stackCatalogueItem in the dashboard's source. */
+export interface StackCatalogueItem {
+  access?: StacksAccess
+  address?: string
+  docsUrl?: string
+  image?: string
+  name?: string
+  port?: number
+  primary?: boolean
+  purpose?: string
+  title?: string
+}
+
+/** api.stackCataloguePreset in the dashboard's source. */
+export interface StackCataloguePreset {
+  description?: string
+  diskGb?: number
+  id?: string
+  limitations?: string[] | null
+  memoryMb?: number
+  recommended?: boolean
+  services?: string[] | null
+  templateId?: string
+  templateVersion?: string
+  title?: string
+}
+
+/** api.stackConfigureAnswer in the dashboard's source. */
+export interface StackConfigureAnswer {
+  status?: StacksStatus
+}
+
+/** api.stackContainerState in the dashboard's source. */
+export interface StackContainerState {
+  health?: string
+  name?: string
+  state?: string
+}
+
+/** api.stackCredentialListing in the dashboard's source. */
+export interface StackCredentialListing {
+  label?: string
+  name?: string
+  service?: string
+  stored?: boolean
+  username?: string
+}
+
+/** api.stackCredentialReveal in the dashboard's source. */
+export interface StackCredentialReveal {
+  name?: string
+  password?: string
+  username?: string
+}
+
+/** api.stackLoginRequest in the dashboard's source. */
+export interface StackLoginRequest {
+  /** A secret: it is accepted here and never read back by any route. */
+  password?: string
+}
+
+/** api.stackLoginState in the dashboard's source. */
+export interface StackLoginState {
+  stored?: boolean
+  username?: string
+}
+
+/** api.stackReadiness in the dashboard's source. */
+export interface StackReadiness {
+  acquisition?: boolean
+  connected?: boolean
+  healthy?: boolean
+  installed?: boolean
+  playback?: boolean
+}
+
+/** api.stackServiceState in the dashboard's source. */
+export interface StackServiceState {
+  access?: StacksAccess
+  address?: string
+  container?: StackContainerState | null
+  docsUrl?: string
+  image?: string
+  name?: string
+  purpose?: string
+  status?: string
+  title?: string
+  url?: string
+}
+
+/** api.stackSourceAddAnswer in the dashboard's source. */
+export interface StackSourceAddAnswer {
+  source?: MediaSource
+  synced?: boolean
+}
+
+/** api.stackSourceAddRequest in the dashboard's source. */
+export interface StackSourceAddRequest {
+  definition?: string
+  /** A secret: it is accepted here and never read back by any route. */
+  fields?: Record<string, unknown> | null
+}
+
+/** api.stackSourcesAnswer in the dashboard's source. */
+export interface StackSourcesAnswer {
+  sources?: MediaSource[] | null
+}
+
+/** api.stackState in the dashboard's source. */
+export interface StackState {
+  actions?: StacksAction[] | null
+  addresses?: StackAddresses
+  configuredReleaseId?: number
+  credentials?: StackCredentialListing[] | null
+  finishedAt?: string | null
+  limitations?: string[] | null
+  liveReleaseId?: number
+  login?: StackLoginState
+  preset?: string
+  presetTitle?: string
+  readiness?: StackReadiness
+  services?: StackServiceState[] | null
+  stackId?: string
+  startedAt?: string | null
+  status?: StacksStatus
+  steps?: StackStepState[] | null
+  summary?: string
+  title?: string
+  updatedAt?: string
+  upgrade?: StackUpgrade | null
+  version?: string
+}
+
+/** api.stackStepState in the dashboard's source. */
+export interface StackStepState {
+  attempts?: number
+  error?: string
+  finishedAt?: string | null
+  id?: string
+  log?: string[] | null
+  message?: string
+  service?: string
+  stage?: Stage
+  startedAt?: string | null
+  status?: StepStatus
+  title?: string
+}
+
+/** api.stackUpgrade in the dashboard's source. */
+export interface StackUpgrade {
+  added?: StackUpgradeService[] | null
+  from?: string
+  saved?: boolean
+  template?: string
+  version?: string
+}
+
+/** api.stackUpgradeAnswer in the dashboard's source. */
+export interface StackUpgradeAnswer {
+  added?: string[] | null
+  runId?: number
+  version?: string
+}
+
+/** api.stackUpgradeService in the dashboard's source. */
+export interface StackUpgradeService {
+  purpose?: string
+  service?: string
+  title?: string
+}
+
+/** One of the values of stacks.Access. */
+export const StacksAccess = {
+  Public: "public",
+  Private: "private",
+  Worker: "worker",
+} as const
+export type StacksAccess = (typeof StacksAccess)[keyof typeof StacksAccess]
+
+/** stacks.Action in the dashboard's source. */
+export interface StacksAction {
+  blocking?: boolean
+  description?: string
+  id?: string
+  service?: string
+  title?: string
+}
+
+/** One of the values of stacks.Status. */
+export const StacksStatus = {
+  Waiting: "waiting",
+  Configuring: "configuring",
+  Ready: "ready",
+  ActionRequired: "action_required",
+  Failed: "failed",
+} as const
+export type StacksStatus = (typeof StacksStatus)[keyof typeof StacksStatus]
+
+/** One of the values of stacks.Stage. */
+export const Stage = {
+  Readiness: "readiness",
+  Initialize: "initialize",
+  Link: "link",
+  Verify: "verify",
+} as const
+export type Stage = (typeof Stage)[keyof typeof Stage]
+
 /** deploy.StagingCopy in the dashboard's source. */
 export interface StagingCopy {
   adjusted?: string[] | null
@@ -4993,6 +5385,17 @@ export const StepState = {
 } as const
 export type StepState = (typeof StepState)[keyof typeof StepState]
 
+/** One of the values of stacks.StepStatus. */
+export const StepStatus = {
+  Pending: "pending",
+  Running: "running",
+  Done: "done",
+  Failed: "failed",
+  ActionRequired: "action_required",
+  Skipped: "skipped",
+} as const
+export type StepStatus = (typeof StepStatus)[keyof typeof StepStatus]
+
 /** deploy.StorageMount in the dashboard's source. */
 export interface StorageMount {
   deepLink?: string
@@ -5010,6 +5413,15 @@ export interface StorageSummary {
   mounts?: StorageMount[] | null
   reason?: string
   status?: string
+}
+
+/** accesslog.TLSDetail in the dashboard's source. */
+export interface TLSDetail {
+  alpn?: string
+  cipher?: string
+  resumed?: boolean
+  serverName?: string
+  version?: string
 }
 
 /** deploy.TailnetSummary in the dashboard's source. */

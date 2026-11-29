@@ -4,9 +4,9 @@ import { Children, useMemo } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Fact } from "@/components/fact-line"
-import { ArrowCircleUp, Plus, Puzzle, RotateClockwise, Terminal } from "@/components/icons"
+import { ArrowCircleUp, Pencil, Plus, Puzzle, RotateClockwise, Terminal } from "@/components/icons"
 import { get } from "@/lib/api"
-import { duration } from "@/lib/format"
+import { duration, plural } from "@/lib/format"
 import type { BoardSummary } from "@/lib/board/boards"
 import type { RdOverview } from "@/lib/remote-desktop"
 import type {
@@ -17,6 +17,7 @@ import type {
   DeploymentFleet,
   Exposure,
   GitRepo,
+  HostInfo,
   SystemdList,
   TerminalList,
   TrafficPulse,
@@ -39,10 +40,11 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { TopProcesses } from "@/components/metrics/top-processes"
 import { lastFleet, readFleet } from "@/components/database/fleet/read"
 import { IdentityHeader, platformName } from "@/components/identity-header"
-import { ProjectCard } from "@/components/deploy/fleet-card"
+import { PROJECT_CARD_HEIGHT, ProjectCard } from "@/components/deploy/fleet-card"
 import { sortFleet } from "@/components/deploy/fleet"
 import { DashboardHealthNotice } from "@/components/overview/health-notice"
 import { UsagePingQuestion } from "@/components/overview/usage-ping-question"
+import { useRenameServer } from "@/components/overview/rename-server"
 import { ActivityPanel } from "@/components/overview/activity"
 import { BackupsPanel, DatabasesPanel } from "@/components/overview/data"
 import { ResourceReadings, ResourceReadingsSkeleton } from "@/components/overview/resources"
@@ -102,7 +104,7 @@ export default function OverviewPage() {
   const { can } = useAuth()
   const reads = useModuleReads(shows, can)
   const { confirm, dialog } = useConfirm()
-  const verbs = useServerVerbs(reads, shows)
+  const verbs = useServerVerbs(reads, shows, host)
 
   const trends = useMemo(() => {
     const points = recorded.history?.points ?? []
@@ -175,7 +177,7 @@ export default function OverviewPage() {
               <Fact product={cpuProduct(ready.host.cpuModel, ready.host.kernelArch)}>
                 {ready.host.cpuModel || ready.host.kernelArch}
               </Fact>
-              <Fact className="numeric">{cores} cores</Fact>
+              <Fact className="numeric">{plural(cores, "core")}</Fact>
               {ready.host.virtualization && (
                 <Fact product={virtualizationProduct(ready.host.virtualization)}>
                   {ready.host.virtualization}
@@ -183,7 +185,11 @@ export default function OverviewPage() {
               )}
               <Fact className="numeric">up {duration(ready.snapshot.uptimeSeconds)}</Fact>
               <Fact className="numeric">
-                {ready.snapshot.procs?.total || ready.host.processes} processes
+                {plural(
+                  ready.snapshot.procs?.total || ready.host.processes,
+                  "process",
+                  "processes",
+                )}
               </Fact>
             </>
           }
@@ -291,15 +297,18 @@ function ServerState({ connection }: { connection: ConnectionState }) {
  * goes to the page that asks before it and follows it after: the same press
  * here would start a restart with nowhere to watch it. Update is the dialog
  * the sidebar's notice opens, offered while there is a version to take.
+ * Rename changes the machine's own name, the one on the line above the menu.
  */
 function useServerVerbs(
   reads: ReturnType<typeof useModuleReads>,
   shows: (key: SectionKey) => boolean,
+  host: HostInfo | undefined,
 ) {
   const router = useRouter()
   const { can } = useAuth()
   const { report } = useSelfUpdate()
   const { openUpdate, dialog } = useUpdateDialog()
+  const rename = useRenameServer(host)
   const admin = can("system.admin")
   const running = report?.run?.status === "running" || report?.run?.status === "pending"
   const waiting = reads.packages.data?.packages.length ?? 0
@@ -321,13 +330,27 @@ function useServerVerbs(
         run: () => router.push("/packages"),
       },
     admin && {
+      key: "rename",
+      label: "Rename this server",
+      icon: Pencil,
+      run: rename.open,
+    },
+    admin && {
       key: "restart",
       label: "Restart the dashboard",
       icon: RotateClockwise,
       run: () => router.push("/dashboard/configuration"),
     },
   ]
-  return { menu: menu.filter((verb): verb is Verb => Boolean(verb)), dialog }
+  return {
+    menu: menu.filter((verb): verb is Verb => Boolean(verb)),
+    dialog: (
+      <>
+        {dialog}
+        {rename.dialog}
+      </>
+    ),
+  }
 }
 
 /**
@@ -556,7 +579,7 @@ function DeploymentsSection({
         <ul aria-hidden className={PROJECT_GRID}>
           {[0, 1, 2].map((index) => (
             <li key={index}>
-              <Skeleton className="h-50.5 rounded-xl" />
+              <Skeleton className={cn(PROJECT_CARD_HEIGHT, "rounded-xl")} />
             </li>
           ))}
         </ul>

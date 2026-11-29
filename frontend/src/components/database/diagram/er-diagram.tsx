@@ -20,26 +20,15 @@ import {
   ArrowLeftRight,
   ArrowUpDown,
   Check,
-  Code,
-  Copy,
   Cross,
-  Crosshair,
   Download,
-  Eye,
   EyeOff,
   Fullscreen,
   FullscreenClose,
   Layout,
-  GridSquare,
-  Image as ImageIcon,
-  Inspect,
-  Notes,
-  RotateCounterClockwise,
   SettingsSliders,
   SidebarRightClose,
   SidebarRightOpen,
-  Table as TableIcon,
-  Trash,
 } from "@/components/icons"
 import { get } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
@@ -53,7 +42,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { useFullscreen } from "@/hooks/use-fullscreen"
 import { usePoll } from "@/hooks/use-poll"
 import { CANVAS_MOVE, useCanvasPinch, zoomKey } from "@/components/canvas-move"
-import { arrowOf, moved, panned } from "@/components/map/canvas-keys"
+import { arrowOf, moved, panned, type Direction } from "@/components/map/canvas-keys"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Segments } from "@/components/segments"
 import { FormFact } from "@/components/form"
@@ -758,6 +747,17 @@ function Canvas({
     else if (e.key === "h" && focus) hide([focus])
   }
 
+  // One step of the tables given, onto the grid where it snaps, kept as a
+  // drag keeps them. The arrows come here, and so do the inspector's Move
+  // buttons, the way to place a table with a single pointer and no drag
+  // (WCAG 2.5.7).
+  const moveTables = (tables: Node[], direction: Direction, shift: boolean) => {
+    const grid = doc.snap ? GRID : undefined
+    const next = new Map(tables.map((n) => [n.id, moved(n.position, direction, shift, { grid })]))
+    setNodes((ns) => ns.map((n) => (next.has(n.id) ? { ...n, position: next.get(n.id)! } : n)))
+    update((d) => ({ ...d, positions: { ...snapshotPositions(), ...Object.fromEntries(next) } }))
+  }
+
   // The arrows, while the keyboard is on the canvas (T10). Heard before React
   // Flow's own, which moves a selection 5px and keeps nothing: here the
   // chosen tables — the selection, else the focused table — move by a step,
@@ -775,12 +775,7 @@ function Canvas({
     const picked = all.filter((n) => n.selected)
     const chosen = picked.length > 0 ? picked : all.filter((n) => n.id === focus)
     if (!doc.locked && chosen.length > 0) {
-      const grid = doc.snap ? GRID : undefined
-      const next = new Map(
-        chosen.map((n) => [n.id, moved(n.position, direction, e.shiftKey, { grid })]),
-      )
-      setNodes((ns) => ns.map((n) => (next.has(n.id) ? { ...n, position: next.get(n.id)! } : n)))
-      update((d) => ({ ...d, positions: { ...snapshotPositions(), ...Object.fromEntries(next) } }))
+      moveTables(chosen, direction, e.shiftKey)
       return
     }
     const view = panned(
@@ -920,26 +915,13 @@ function Canvas({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
             <DropdownMenuLabel>A picture</DropdownMenuLabel>
-            <DropdownMenuItem onSelect={() => void exportAs("png")}>
-              <ImageIcon />
-              PNG
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void exportAs("svg")}>
-              <ImageIcon />
-              SVG
-            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void exportAs("png")}>PNG</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void exportAs("svg")}>SVG</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuLabel>As text</DropdownMenuLabel>
-            <DropdownMenuItem onSelect={() => void exportAs("mermaid")}>
-              <Code />
-              Mermaid
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void exportAs("dbml")}>
-              <Code />
-              DBML
-            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void exportAs("mermaid")}>Mermaid</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void exportAs("dbml")}>DBML</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => void exportAs("json")}>
-              <Code />
               JSON, with this layout
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -994,7 +976,7 @@ function Canvas({
             { value: "names", label: "Names" },
           ]}
           onChange={(detail) => update({ detail })}
-          className="ml-1 [&_button]:h-7 [&_button]:px-2 [&_button]:text-hint"
+          className="ml-1 [&_button]:h-5 [&_button]:px-2 [&_button]:text-hint"
         />
         <span className="flex-1" />
 
@@ -1011,7 +993,6 @@ function Canvas({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="max-h-80 w-64 overflow-y-auto">
               <DropdownMenuItem onSelect={() => show(hiddenHere.map((t) => t.id))}>
-                <Eye />
                 Show all
               </DropdownMenuItem>
               <DropdownMenuSeparator />
@@ -1076,11 +1057,9 @@ function Canvas({
             {selectedCount > 1 && (
               <>
                 <DropdownMenuItem onSelect={() => alignSelected("row")}>
-                  <ArrowLeftRight />
                   Arrange {selectedCount} selected in a row
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => alignSelected("column")}>
-                  <ArrowUpDown />
                   Arrange {selectedCount} selected in a column
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
@@ -1088,16 +1067,11 @@ function Canvas({
             )}
             {unrelated.length > 0 && (
               <DropdownMenuItem onSelect={() => hide(unrelated)}>
-                <EyeOff />
                 Hide {plural(unrelated.length, "table")} with no relations
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem onSelect={refresh}>
-              <RotateCounterClockwise />
-              Read the schema again
-            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={refresh}>Read the schema again</DropdownMenuItem>
             <DropdownMenuItem variant="destructive" disabled={!isArranged(doc)} onSelect={forget}>
-              <Trash />
               Forget this layout…
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -1264,6 +1238,16 @@ function Canvas({
             onQuery={openQuery}
             hrefOutside={(tableSchema, table) => href("schema", tableParams(tableSchema, table))}
             onClose={toggleInspector}
+            // What it shows is what its Move buttons carry: the focused table,
+            // the keys' longer step a press.
+            onMove={
+              wide && !doc.locked && focused
+                ? (direction) => {
+                    const table = flow.getNode(focused.id)
+                    if (table) moveTables([table], direction, true)
+                  }
+                : undefined
+            }
           />
         )}
       </div>
@@ -1312,7 +1296,6 @@ function Canvas({
                 goto("data", { schema: menu.table.schema || null, table: menu.table.name })
               }
             >
-              <GridSquare />
               Open data
             </DropdownMenuItem>
             <DropdownMenuItem
@@ -1320,12 +1303,10 @@ function Canvas({
                 goto("schema", { schema: menu.table.schema || null, table: menu.table.name })
               }
             >
-              <TableIcon />
               Open in Schema
             </DropdownMenuItem>
             {engine.has("query") && (
               <DropdownMenuItem onSelect={() => openQuery(menu.table)}>
-                <Code />
                 Open a SELECT in Query
               </DropdownMenuItem>
             )}
@@ -1333,20 +1314,17 @@ function Canvas({
             <DropdownMenuItem
               onSelect={() => focusTable(focus === menu.table.id ? null : menu.table.id)}
             >
-              <Crosshair />
               {focus === menu.table.id ? "Clear focus" : "Focus its neighbourhood"}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => isolate(menu.table.id)}>
-              <Inspect />
               Show only this and its relations
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setNoteFor(menu.table)}>
-              <Notes />
               {doc.notes[menu.table.id] ? "Edit note…" : "Add a note…"}
             </DropdownMenuItem>
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
-                {/* In the slot the other rows' glyphs stand in, so the words line up. */}
+                {/* The table's colour as its swatch, the one mark this menu draws. */}
                 <span aria-hidden className="flex size-4 items-center justify-center">
                   <span
                     className="size-2.5 rounded-full border"
@@ -1385,12 +1363,10 @@ function Canvas({
                 )
               }
             >
-              <Copy />
               Copy name
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => hide([menu.table.id])}>
-              <EyeOff />
               Hide from the diagram
             </DropdownMenuItem>
           </DropdownMenuContent>

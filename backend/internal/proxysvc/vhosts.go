@@ -466,6 +466,12 @@ func (s *Service) fileVHost(name, path, layout string, logs logDefaults) VHost {
 		}
 		v.Upstreams = appendNew(v.Upstreams, upstream)
 	}
+	// A deployment route that sends its service domains to their own
+	// services forwards through a map on the request's name; every server
+	// the map names is one the site forwards to.
+	for _, upstream := range hostMapUpstreams(text) {
+		v.Upstreams = appendNew(v.Upstreams, upstream)
+	}
 	certs := certificatePaths(text)
 	for _, m := range includeRe.FindAllStringSubmatch(text, -1) {
 		certs = append(certs, s.includedCertificates(unquote(strings.TrimSpace(m[1])))...)
@@ -981,7 +987,7 @@ func (s *Service) setVHostEnabledLocked(ctx context.Context, name, available str
 	if err != nil {
 		return err
 	}
-	if res := runValidator(ctx, "nginx", "-t"); !res.Valid {
+	if res := s.testNginx(ctx); !res.Valid {
 		undo()
 		refused := &RefusedError{Validation: res}
 		// nginx stops at its first error and names the file it was reading,

@@ -36,11 +36,15 @@ type DeploymentRoute struct {
 	Canary *DeploymentCanary `json:"canary,omitempty"`
 	// Skew keeps each visitor on the release that first answered them, by
 	// a cookie, while that release is still served.
-	Skew       *DeploymentSkew `json:"skew,omitempty"`
-	TLS        bool            `json:"tls,omitempty"`
-	CertPath   string          `json:"certPath,omitempty"`
-	KeyPath    string          `json:"keyPath,omitempty"`
-	ForceHTTPS bool            `json:"forceHttps,omitempty"`
+	Skew     *DeploymentSkew `json:"skew,omitempty"`
+	TLS      bool            `json:"tls,omitempty"`
+	CertPath string          `json:"certPath,omitempty"`
+	KeyPath  string          `json:"keyPath,omitempty"`
+	// Certificates are names among Domains served with a certificate other
+	// than CertPath: an app domain's wildcard beside the route's own
+	// certificate (app_domain_routes.go). ApplyDeploymentRoute fills it.
+	Certificates []RouteCertificate `json:"certificates,omitempty"`
+	ForceHTTPS   bool               `json:"forceHttps,omitempty"`
 	// BasicAuth puts a password in front of the route. Each entry is a user
 	// and a bcrypt hash, which is what both proxies read.
 	BasicAuth []BasicAuthUser `json:"basicAuth,omitempty"`
@@ -124,6 +128,11 @@ type DeploymentRoute struct {
 	// CrowdSec refuses the addresses CrowdSec's local engine has banned,
 	// from a list the dashboard refreshes from its decisions.
 	CrowdSec bool `json:"crowdSec,omitempty"`
+	// HostUpstreams send some of Domains to servers of their own: a
+	// Compose stack's service domains (deployment_route_hosts.go). Every
+	// other rule of the route applies to them as to the rest. A route
+	// without any renders as it always did.
+	HostUpstreams []HostUpstream `json:"hostUpstreams,omitempty"`
 }
 
 // MaxDeploymentUpstreams is the most servers a route shares requests
@@ -410,6 +419,9 @@ func validateDeploymentRules(route DeploymentRoute) error {
 	if err := validateDeploymentSkew(route); err != nil {
 		return err
 	}
+	if err := validateHostUpstreams(route); err != nil {
+		return err
+	}
 	if err := validateHostRedirects(route.Domains, route.Redirects); err != nil {
 		return err
 	}
@@ -607,7 +619,14 @@ type DeploymentRouteResult struct {
 // bytes/link are restored and reloaded before the failure is returned.
 func (s *Service) ApplyDeploymentRoute(ctx context.Context, route DeploymentRoute) (DeploymentRouteResult, error) {
 	route = s.onDashboardName(route)
+	route = s.withAppDomainCertificates(ctx, route)
 	if err := validateDeploymentRules(route); err != nil {
+		return DeploymentRouteResult{}, err
+	}
+	if err := requirePrivateHostUpstreams(route); err != nil {
+		return DeploymentRouteResult{}, err
+	}
+	if err := validateRouteCertificates(route, false); err != nil {
 		return DeploymentRouteResult{}, err
 	}
 	if edge, err := s.dockerCaddy(ctx); err != nil {
@@ -658,7 +677,7 @@ func (s *Service) ApplyDeploymentRoute(ctx context.Context, route DeploymentRout
 		// nginx's own reason travels with the refusal: "failed validation"
 		// alone left a first deployment failing with nothing to go on.
 		if errors.Is(err, ErrInvalidConf) && saved != nil && saved.Validation != nil {
-			err = fmt.Errorf("%w: %s", err, failureLine(saved.Validation.Output))
+			err = fmt.Errorf("%w: %s", err, FailureHeadline(saved.Validation))
 		}
 		recoveryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		restoreErr := s.restoreDeploymentRouteLocked(recoveryCtx, snapshot)
@@ -706,6 +725,22 @@ func (s *Service) RestoreDeploymentRoute(ctx context.Context, snapshot Deploymen
 		return edge.restore(ctx, snapshot)
 	}
 	return s.restoreDeploymentRouteLocked(ctx, snapshot)
+}
+
+// SnapshotDeploymentRoute is a deployment route as it stands, for
+// RestoreDeploymentRoute to put back: a release that takes a domain over
+// from a leftover route returns it if its own cutover fails.
+func (s *Service) SnapshotDeploymentRoute(ctx context.Context, name string) (DeploymentRouteSnapshot, error) {
+	if edge, err := s.dockerCaddy(ctx); err != nil {
+		return DeploymentRouteSnapshot{}, err
+	} else if edge != nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return edge.snapshot(ctx, name)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.snapshotDeploymentRouteLocked(name)
 }
 
 // RemoveDeploymentRoute uses the same snapshot/reload recovery boundary as a
@@ -788,7 +823,11 @@ func (s *Service) RemoveDeploymentRoute(ctx context.Context, name string) error 
 }
 
 func (s *Service) VerifyDeploymentRoute(ctx context.Context, route DeploymentRoute) error {
+	// The route as ApplyDeploymentRoute wrote it: an app name served with
+	// its wildcard renders a server of its own, and a check rendered
+	// without it never matches the file and rolls the release back.
 	route = s.onDashboardName(route)
+	route = s.withAppDomainCertificates(ctx, route)
 	if edge, err := s.dockerCaddy(ctx); err != nil {
 		return err
 	} else if edge != nil {
@@ -834,6 +873,11 @@ func (s *Service) ResolveDeploymentCertificate(ctx context.Context, domains []st
 	if len(pairs) == 0 {
 		if pair, ok := s.caddyEvidenceForEach(ctx, domains); ok {
 			return pair.Path, pair.KeyPath, nil
+		}
+		// An app domain beside other names: its wildcard serves it, and
+		// the rest resolve alone (app_domain_routes.go).
+		if certPath, keyPath, split, err := s.resolveAroundAppDomains(ctx, domains); split {
+			return certPath, keyPath, err
 		}
 		return "", "", errors.New("no available certificate covers every deployment domain")
 	}
@@ -982,8 +1026,10 @@ func deploymentSiteSpec(route DeploymentRoute, authFile string) *SiteSpec {
 		AllowFrom: append([]string{}, route.AllowFrom...), DenyFrom: []string{}, Locations: []SiteLocation{},
 		ClientMaxBody: deploymentBodyLimit(route),
 		HostRedirects: append([]HostRedirect(nil), route.Redirects...),
+		certGroups:    append([]RouteCertificate(nil), route.Certificates...),
 		deployment:    true,
 		dropCookies:   append([]string(nil), route.DropCookies...),
+		hostUpstreams: siteHostUpstreams(route),
 	}
 	if pool := deploymentPool(route.Servers(), route.Canary != nil || route.Skew != nil); pool != nil {
 		spec.Upstream, spec.Pool = "", pool
@@ -1205,8 +1251,8 @@ func (s *Service) restoreDeploymentRouteLocked(ctx context.Context, snapshot Dep
 		}
 		s.recordChange(ctx, change)
 	}
-	if validation := runValidator(ctx, "nginx", "-t"); !validation.Valid {
-		return fmt.Errorf("restored nginx configuration did not validate: %s", validation.Output)
+	if validation := s.testNginx(ctx); !validation.Valid {
+		return fmt.Errorf("restored nginx configuration did not validate: %s", FailureHeadline(validation))
 	}
 	output, reloadErr := hostexec.Command(ctx, "nginx", "-s", "reload").CombinedOutput()
 	if reloadErr != nil {

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
-import { availability, json, mockProxy, user } from "./proxy-fixtures"
+import { availability, ingressOnly, json, mockProxy, user } from "./proxy-fixtures"
 import { risen } from "./risen"
 
 /**
@@ -224,6 +224,16 @@ test("the error log is a view in the address, and ?view=errors still opens it", 
   await expect(page.getByRole("tab", { name: /Errors/ })).toHaveAttribute("aria-selected", "true")
 })
 
+test("the error log offers the windows the server reads it over, and no other", async ({
+  page,
+}) => {
+  await open(page, BUSY, { path: "/proxy/traffic?view=errors" })
+  const errors = page.locator("[data-slot='traffic-errors']")
+  // `/proxy/errors` knows 15m to 7d (`trafficWindows`); anything else is read
+  // as the last hour, which a "30d" choice would then claim to be.
+  await expect(errors.getByRole("radio")).toHaveText(["15 min", "1h", "6h", "24h", "7d"])
+})
+
 test("a site's error log is the Errors view narrowed to it", async ({ page }) => {
   const asked = await open(page, BUSY, {
     path: "/proxy/traffic?site=legacy.example.com&view=errors",
@@ -271,6 +281,23 @@ test("a host with no sites says so once, with the way to add one", async ({ page
   await expect(page.locator("[data-slot='traffic-errors']")).toContainText(
     "The application took too long to answer",
   )
+})
+
+test("without nginx the empty hour offers a domain on a project, not nginx's new-site form", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  await page.route("**/api/v1/proxy/status", (route) => json(route, ingressOnly))
+  await page.route("**/api/v1/proxy/traffic", (route) =>
+    json(route, { observedAt: new Date().toISOString(), sites: [] }),
+  )
+  await page.goto("/proxy/traffic")
+  await expect(page.getByText("No sites to count")).toBeVisible()
+  await expect(page.getByRole("link", { name: "Add a domain to a project" })).toHaveAttribute(
+    "href",
+    "/deploy",
+  )
+  await expect(page.getByRole("link", { name: "New site" })).toHaveCount(0)
 })
 
 test("sites that keep no access log claim no zero and point at the fix", async ({ page }) => {

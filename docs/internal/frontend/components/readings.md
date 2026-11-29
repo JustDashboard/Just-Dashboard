@@ -40,7 +40,10 @@ part of a whole (`SplitBar`) or a ranked set (`RankList`).
 
 **Props.** `href` makes the line a link and `label` names where it goes; `onPress` makes it a
 button laid over the line (a lens narrowing the log) and `label` is what the press does; neither
-and it is a reading with no hover and no tab stop. `ReadingMark({ tone, hue, glyph | children })`
+and it is a reading with no hover and no tab stop. `action` ends the line on the verb that answers
+it, a small outline `Button` (*Schedule* beside "None of the 6 is backed up on a schedule"), shown
+on every width; it is then the line's one press, so `href` and `onPress` are not read beside it, and
+it takes the trend's place when there is no trend. `ReadingMark({ tone, hue, glyph | children })`
 draws the measure's glyph on its own hue (`HUE.cpu`) and switches to the warning or danger tile
 once the reading is past a line; `success` is not a reading's worry and draws as the hue.
 
@@ -53,7 +56,8 @@ that has not landed is `NoReading` ("No reading yet", "Not running") in the read
 (the trend carries its own `label` as an image).
 
 **Example.** `components/procs/pm2-app-overview.tsx` (`AppReadings`), the database home's
-activity lines (`database/home/activity-lines.tsx`).
+activity lines (`database/home/activity-lines.tsx`), and with `action` the control center's lines of
+what protects the databases (`database/fleet/fleet-protection.tsx`).
 
 ```tsx
 <ReadingLine
@@ -93,8 +97,11 @@ page waiting for its pass (PRM-29). A tile that is a destination is a `Link` aro
 `StatLink`, which drew that, went in 0.9.0.
 
 **Props.** `label`, `value`, `trailing` (a unit or a delta beside the figure), `meter` (0–100) or
-`trend`, `tone` (colours the figure, never a mark beside it), `hint`. `StatGrid dense` sets two to a
-row on a phone; `framed` restores a box. `StatButton` adds `pressed` and the revealed funnel.
+`trend`, `tone` (colours the figure, never a mark beside it), `hint`. `meterLabel` names the bar
+when `label` is a node (a series key beside the word) or the bar measures something the label does
+not say: Metrics' Disk I/O figure is a rate, and its bar is "Disk busy". A tile's bar without a name
+is decoration, hidden from a screen reader. `StatGrid dense` sets two to a row on a phone; `framed`
+restores a box. `StatButton` adds `pressed` and the revealed funnel.
 
 **Example.** `app/(dashboard)/metrics/page.tsx`.
 
@@ -106,10 +113,13 @@ colours the figure above it.
 **Props.** `value` (clamped), `tone` or `color` (a measure's hue, for a bar that says which reading
 it is rather than how worried to be), `size` (`thin` under a figure in a tile, `default` in a row,
 `cell` a 32px bar beside a figure in a table cell, which is what the process table's `MiniBar` is),
-`mark` (a threshold line, in the muted ink), `label`, `decorative`.
+`mark` (a threshold line, in the muted ink), and one of `label` or `decorative`: the type asks
+for a name unless the bar is decorative.
 
 **Accessibility.** `role="meter"` with its value and `label`; `decorative` hides it from a screen
-reader where the figure beside it already says the reading (a table cell).
+reader where the figure beside it already says the reading (a table cell). A meter is exposed only
+with a name: one that arrives with an empty `label` is hidden too, and says so on the console while
+developing, because a `role="meter"` with no name is read as a bare number.
 
 ## SplitBar
 
@@ -193,7 +203,7 @@ figure without counting, and **the space before a unit is a no-break space in th
 span**: as a plain text node it became an anonymous item of a flex parent and lost its space ("Held
 by 31.4GB"). `LandedFigures` marks figures that have already landed (a line that swaps which part it
 shows). `HUE` is each measure's colour wherever it is drawn; `SeriesKey` the key before a reading's
-name; `CoreBars` every core's share; `StreamState` whether the socket is live.
+name, a round dot in its series colour; `CoreBars` every core's share; `StreamState` whether the socket is live.
 
 **Enforced by** `live-figure.test.js`.
 
@@ -341,8 +351,9 @@ of one bar and keep their own shapes.
   a tile, which scales whole with its logo inside it so the logo keeps its margin. Words beside a
   dot, and a count drawn as a mark (`proxy/site-band.tsx`), keep the strip's hint size. Until 0.8.6 each mark sat on a short rule in its part's
   colour, which made the strip read as a row of tabs; it was removed at the operator's request. The
-  colour is the line's tick and the span's, and a pointed or pressed mark takes the row's hover or
-  accent ground.
+  colour is the span's alone: the line has no colour bar before its name (removed in 0.9.1, see
+  [*No colour bars*](../standard.md#the-operators-decisions)), and a pointed or pressed mark takes
+  the row's hover or accent ground.
 - **A band must not mount, unmount or change columns as data lands, and its page renders it during
   load.** Whether a block is drawn is decided by what the host is, never by what a read has said so
   far, so a page whose readings land does not move.

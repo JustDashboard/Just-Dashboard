@@ -2,6 +2,27 @@
 
 ## Reference
 
+**The frame.** The window is `--ground`: the rail, the phone's strip and, from `md` up, an 8px
+margin round the page. The page is a sheet on it, `--canvas` (`--background`), with its own edge
+(`--line`) and `rounded-xl` corners, so the work is always the lighter, framed thing and the
+navigation steps back (Just Hub's frame, 0.9.1). On a phone the sheet is the screen.
+
+**The sheet is the frame. Nothing inside it draws another along its edge.** A page held to the
+window (a workbench: the maps, the terminal, Files, Git, a board, the network tools, a database's
+Data, Query, Schema and Diagram, a Remote Desktop session) runs its working surface to the sheet's
+edges, `bg-card` with no border and no radius, and divides its panes with hairlines (`Pane flush`).
+A pane on a reading page stands on the page's gutter at its sides and its foot (32px from `md`).
+When the sheet arrived, each workbench still drew the rounded border it had drawn from `lg`, 12px in
+from the window, and that border became a second edge 12px inside the sheet's: a frame in a frame.
+So a workbench page is `Page fill="workspace"`, which has no inset at any width; its loading state
+is `LoadingPanel plain className={WORKBENCH_WAITING}`, not a framed panel; and a notice above its
+surface stands in from the sheet's edges (a 12px margin, `NOTICE_ON_A_WORKBENCH` on a
+database's), not against them. Full screen and immersive modes are the screen, so the surface fills
+it with no frame either.
+
+**Lines.** `--line-subtle`, `--line` and `--line-strong` are white at 6, 9 and 16%, so one edge reads
+the same on every ground. `--border` and `--input` are `--line`; `--hairline` is `--line-subtle`.
+
 **Grounds.** A surface steps up the ladder `--background` → `--card` → `--control`. A header strip
 is `--surface-header`, a well `--surface-sunken`. A hairline (`--hairline`) is where a header meets
 a body or two things meet.
@@ -28,15 +49,16 @@ these carries a comment saying why.
 | mark | `rounded-sm` | 4 | a mono `Tag` ground, a menu row, a checkbox, inline code |
 | control | `rounded-md` | 6 | `Button`, `Input`, `Select`, `Toggle`, a tab trigger, a skeleton line |
 | fence, well, floating surface | `rounded-lg` | 8 | a well, a code block, dialog, popover, menu, hover card, tooltip |
-| block | `rounded-xl` | 12 | `Panel`, `Pane`, a `ChoiceRow` card, a workbench frame, the save bar, a dock |
+| block | `rounded-xl` | 12 | the page's sheet, `Panel`, `Pane`, a `ChoiceRow` card, the save bar, a dock |
 | tile mark | `rounded-tile-md`, `rounded-tile-lg` | 10, 14 | `WireMark` tiles |
 | round | `rounded-full` | full | a status dot, an avatar, a switch, a progress track |
 
 | Rule | Held by |
 | --- | --- |
-| Nothing lifts: no gradient, no glow, no drop shadow on a block or a control. | convention |
+| Nothing lifts: no gradient, no glow, no drop shadow on a block or a control. A control's face carries one lit pixel along its top (`--edge`), and nothing else. | convention |
+| The sheet is the frame: no box with a border on three sides or more runs along the sheet's side or foot closer than 20px. | spec `design-system.spec.ts` (*nothing on … draws a frame inside the sheet*, every page held to the window at 1440, measured by `tests/browser/sheet-frame.ts`) |
 | A bare `rounded` is `rounded-sm` spelled twice; use the named step. | lint `radius-bare` |
-| Only the steps above. | lint `radius-scale`; coming: `radius-arbitrary` (WP-39) |
+| Only the steps above. | lint `radius-scale`, `radius-arbitrary` |
 | Press feedback is colour (`active:bg-control-active`), never movement or a shadow. | convention |
 
 ## 2. Nothing lifts
@@ -47,6 +69,15 @@ Cards, buttons, tabs, tiles and the sign-in panel used to carry `raised`: a grad
 hairline on the top edge, a dark lip below, a drop shadow, and an inversion on `:active`. It is
 removed. Forty-nine surfaces all claiming to stand in front of the page is a page with no foreground,
 and the treatment spent five CSS properties saying what a one-pixel border already says.
+
+**A control's face sits a hair above the page** (0.9.1). A button, a toggle and a chosen tab carry
+one pixel of white along their top edge (`--edge`, white at 6%) and no border round them, as light
+catches the top of a key: `border-t-edge` on a face with a border box (the side and foot borders are
+transparent, so the control is the size it was), `shadow-edge` on one without, and the brighter
+`shadow-edge-brand` and `shadow-edge-danger` on the coloured faces. It is an inset, not a shadow: it
+casts nothing and moves nothing, and a press is still colour. Just Hub's search field is where it
+came from. Keycaps go the other way, set a step into whatever holds them (`bg-ground/50`, a `--line`
+edge).
 
 What separates a surface now:
 
@@ -160,8 +191,8 @@ taking a frame:
   four red cards said it four times. The release path on a deployment page is not a wiring
   picture but a timeline: one bar in seven segments, each as long as its stage took,
   `components/deploy/run-pipeline.tsx`), and so are the
-  Databases section's reading pages — the control center's identity line, band of storage, sessions
-  and backups, fleet, picture and found servers, a database's home, its Performance, Advisor, Search
+  Databases section's reading pages — the control center's identity line, its lines of what
+  protects the databases, fleet, picture and found servers, a database's home, its Performance, Advisor, Search
   and Generate — each a title, a toolbar
   and a hairline, with every database, found server, generator and search hit on them a lit card,
   and every block on the four Processes pages — the live table under its band of workloads, the
@@ -202,8 +233,8 @@ taking a frame:
   lit cards, the experimental one carrying its amber tag, beside the rail itself, the one frame, in the
   sidebar's ground with a switch on each row it may hide; and the four views on
   Packages — the installed and updates tables, the software search and the package Log (its `Pane`
-  on the page's ground, no panel around it), under one underlined strip
-  (`tabClasses`) rather than a filled tab list, beneath the host's identity and the band of software
+  on the page's ground, no panel around it), under one strip of quiet tabs
+  (`tabClasses`) rather than a segmented tab list, beneath the host's identity and the band of software
   size and updates waiting — each a toolbar and a hairline over a framed table or, for the
   catalogue, lit choices on the page's own edge. Security updates carry their command at the end of
   the Updates waiting block's strip;

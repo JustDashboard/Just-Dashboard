@@ -1,6 +1,6 @@
 # Workbench
 
-One frame held to the window: the panes it is made of, one pane at a time on a phone, the handles
+One surface held to the window, the sheet its frame: the panes it is made of, one pane at a time on a phone, the handles
 between them, the page's keys and place, the terminal, the editor and the canvases.
 
 **Members:** `Pane`, `PaneHeader`, `PaneFooter` (`panel.tsx`); `PaneBar`, `PaneBack`, `paneShown`
@@ -8,8 +8,12 @@ between them, the page's keys and place, the terminal, the editor and the canvas
 `useWorkspaceFocus` (`components/workspace/`); `XtermPane` (`xterm-pane.tsx`); `CodeEditor`
 (`code-editor.tsx`); `CANVAS_MOVE`, `zoomKey`, `zoomAbout`, `useCanvasPinch` (`canvas-move.ts`);
 `useIsPhone`, `useMediaQuery` (`hooks/use-mobile.ts`); `WorkbenchHeader` (`workbench-header.tsx`);
-`CanvasZoom` (`canvas-zoom.tsx`) and `useFullscreen` (`hooks/use-fullscreen.ts`). The page frame
-is `Page fill="workspace"` (`components/page.tsx`).
+`CanvasZoom` (`canvas-zoom.tsx`), `MoveBar` (`move-bar.tsx`) and `useFullscreen`
+(`hooks/use-fullscreen.ts`). The page frame
+is `Page fill="workspace"` (`components/page.tsx`), with no inset at any width: the working surface
+runs to the sheet's edges and draws no border of its own, since the sheet is its frame
+([`../foundations/surfaces.md`](../foundations/surfaces.md)). `WORKBENCH_WAITING` is its loading
+state's class list.
 
 **Register.** A workbench is a page the reader works in for minutes (the terminal, Files, Git, a
 database's Data and Query, the boards, the map), not one they read. Its recipe is
@@ -79,7 +83,11 @@ keeps its own state for which pane is shown, and holds its frame to the window b
 
 **Accessibility.** The bar is a `nav` named by `label` holding a button for each stop, the shown
 one `aria-current="page"` and its count as a description; `PaneBack` is named "Back to the list"
-unless told otherwise.
+unless told otherwise. A row that opens a page in its place, and `PaneBack` that closes it, each
+hide the control that has the keyboard, so the page moves the keyboard with the switch: onto the
+opened page's heading (`tabIndex={-1}`), and back onto the row it came from. A backup job's runs
+are the reference (`components/backups/job-detail.tsx`, spec `backups-ui.spec.ts`, *on a phone
+the keyboard goes with a run*).
 
 **Example.** The pages on it are listed in
 [`../patterns/keyboard-and-place.md`](../patterns/keyboard-and-place.md): the Git workspace, the
@@ -126,6 +134,22 @@ wheel zooms, Space held makes any drag a slide, and nothing on it changes size b
 `<ReactFlow>` spreads `CANVAS_MOVE` and calls `useCanvasPinch`; `canvas-move.test.js` fails for one
 that does neither. Arrow keys slide the map, the ER diagram and the boards, and move what Enter picked (T10; the
 row in [`../patterns/keyboard-and-place.md`](../patterns/keyboard-and-place.md)).
+
+Keys are not a single pointer (WCAG 2.5.7). Where a canvas lets something be moved, `MoveBar` moves
+it by presses alone: four buttons, named for what they carry ("Move customers left"), each press the
+keys' longer step (`MOVE_STEP.large`), kept as a drag is. It stands where the canvas already shows
+the selection: the maps have it in the inspector's foot for the chosen box or the system it reads, a
+database's Diagram there for the focused table, and a drawing in Excalidraw's own foot while
+something is selected. A drawing's press is made of
+Excalidraw's own arrows (`nudgeSelection` in `boards/board-workspace.tsx`), the one move of its that
+carries a shape's text, a frame's contents and the arrows bound to it, none of which it exports. It is
+left out on a phone and where nothing may move (a locked layout, a drawing that can only be read).
+Enter and Space on a Move button press it and go no further: the canvas round the bar hears its own
+keys, and took them (the map's Enter opened the chosen box's page, Excalidraw's opened the shape's
+text, and its Space was a held slide).
+Specs: `server-map.spec.ts`, *a single pointer moves a box and a system* and *a Move button answers
+Enter as a button*; `database-schema.spec.ts`, *a single pointer moves a table*; `boards-ui.spec.ts`,
+*a single pointer moves a selection* and *a Move button under the drawing answers Enter and Space*.
 
 ## Related
 

@@ -29,12 +29,17 @@ below) and let the operator decide; it is never a defect.
 | Decision | What it means | Held by |
 | --- | --- | --- |
 | **One mode** | Dark only. No light palette, no theme switch. | convention |
-| **Three inks** | `text-foreground`, `text-muted-foreground` and `text-faint`. Faint has a 4.5:1 floor. Text is never faded with opacity. | spec `design-system.spec.ts` (*faded secondary text keeps 4.5:1*, *no page fades its words with opacity*); coming: lint `ink-opacity` (WP-39) |
-| **Colours are tokens** | Every colour is named once, on `:root` in `app/globals.css`. | lint `hardcoded-palette`, `tone-tint`; coming: lint `colour-var` (WP-39) |
-| **Nothing lifts** | A surface separates by a step of ground and a border. Shadows only on popovers, menus, dialogs and the floating bars. A block is plain unless it can say why it needs an edge. | convention |
+| **Three inks** | `text-foreground`, `text-muted-foreground` and `text-faint`. Faint has a 4.5:1 floor. Text is never faded with opacity. | spec `design-system.spec.ts` (*faded secondary text keeps 4.5:1*, *no page fades its words with opacity*); lint `ink-opacity` |
+| **Colours are tokens** | Every colour is named once, on `:root` in `app/globals.css`. | lint `hardcoded-palette`, `tone-tint`, `colour-var` |
+| **Nothing lifts** | A surface separates by a step of ground and a border. Shadows only on popovers, menus, dialogs and the floating bars. A block is plain unless it can say why it needs an edge. A control's face carries one lit pixel along its top (`--edge`), no drop shadow. | convention |
+| **The sheet is the frame** (24 Nov 2026) | From `md` up every page is a sheet with its own edge. Nothing inside it draws a frame along that edge: a workbench runs to the sheet's edges with hairlines between its panes, and a pane on a reading page keeps the page's gutter. A frame 12px inside the sheet is a frame in a frame. | spec `design-system.spec.ts` (*nothing on … draws a frame inside the sheet*); [`foundations/surfaces.md`](foundations/surfaces.md) |
 | **One blue, three jobs** | The brand blue is a command's face, where you are, and a location mark. Status has its own three hues. | convention |
 | **No descriptions under titles** | `PageContext`, `Section`, `PanelHeader` and `ChartPanel` have no `description`. | type |
 | **A verb is one word. Few words.** | D14. When the operator says "too much whitespace", cut content; do not rearrange it. | convention |
+| **No colour bars** (19 Nov 2026) | No thin vertical bar or rule in a colour beside a name, down a row's edge, or on the current row: not the rail's current page, not a band's line, not a stack, service or network hue, not a staged change, a log level or an error. The fill, the word, the coloured figure or a wash says it. A chart whose lines are told apart only by colour keys them with a round dot. | spec `shell-phone.spec.ts` (the rail's current row has no `::before` bar); convention for the rest |
+| **Menus are words** (24 Nov 2026, product-wide 27 Nov 2026) | A menu says each item as its word, without a glyph in front of it: "use icons only for the super necessary menus", and on 27 Nov, after a terminal's `⋯` menu drew one beside each of its five words, "on almost every menu remove the icons, just leave the text". Every dropdown and right-click menu follows it: `VerbMenu` and `VerbItems` draw no verb's glyph (the `glyphs` option is gone), and neither do the hand-built menus. What stays is what an item *is* rather than what it does: a tick on the current choice, a colour's swatch (a verb's `mark`), a status dot, a submenu's chevron, an external link's arrow after the word, and in a list of things each one's own mark, which tells them apart (the places in Files, the containers behind a traffic strip's *Show all*, Just Hub among the servers). The assistant's permission menu keeps the lock the toolbar shows for each mode, full access in amber. A new exception is named, with its reason, in the unit's list. | unit `components/ui/menu-words.test.js` (no menu item in `src` starts with a glyph, except the named ones), unit `components/verbs.test.js` (a verb's item is its word); spec `database-control-center.spec.ts`, `github-ui.spec.ts`, `deploy-stack-page.spec.ts` (an open menu draws no glyph) |
+| **No arrow on a card** (24 Nov 2026) | The Databases control center's cards and its found rows carry no arrow at their end, which D5 asks for elsewhere: the card and its name open it, and a found row's verb is drawn as a small button's face (`ChoiceRow arrow={false}`). The fleet's project cards (`/deploy` and the Overview) dropped theirs on 25 Nov 2026, and so did the GitHub page's repository cards and its pull request and issue rows when it was redrawn that day. D5's arrow stands on the other pages until the operator says otherwise. | spec `deploy-projects.spec.ts` (a project card draws no arrow); convention for the rest |
+| **The rail is Just Hub's** (27 Nov 2026) | The sidebar is drawn as Just Hub's, after the operator compared the two: "the hierarchy and buttons, overall everything is better". The wordmark, the search glass, the way back, the panel's name, the group labels and every row's glyph stand on one line 20px in. A panel's name is `text-title` semibold after its glyph or mark, never an eyebrow. Group labels are the eyebrow in the faint ink with 20px above each group. Every row is body 500 in the secondary ink after a muted glyph, and the current row is the accent fill, primary text and its glyph in the mark's ice. The search field is the Hub's 32px control face, and the account is an unframed row under a hairline. Hover is colour only (motion.md), so the Hub's chevron nudge stays out. [`shell.md`](shell.md), *How the rail is drawn*. | spec `navigation.spec.ts` (*the rail is drawn as Just Hub's*: the one line, the panel's name a size above its rows and not in caps, faint labels, one weight, ice only on the current glyph) |
 | **List rows never grow** | A row is one height in every state. Nothing expands under it. Details go in a popover or a page. | spec `design-system.spec.ts` (*nothing on … moves while its reads land*, *… first row stands where it lands*); convention |
 | **The identity line** (16 Nov 2026) | A phone's header is one row and one line of facts, danger and warning facts first. A command on a phone is its icon. No destructive verb takes the brand face: it goes behind the `⋯`. `?` ends the identity line, and has a row only where a back link shares it. | [`components/page-header.md`](components/page-header.md#the-identity-lines-rules); spec `deploy-header.spec.ts` (one row on a phone); unit `identity-header.test.js`; convention for the rest |
 | **No metric cards on a project's Overview** | That page is a real logo, a sentence and one coloured picture. | spec `deploy-project.spec.ts` (no `stat-tile` on the Overview) |
@@ -46,8 +51,8 @@ below) and let the operator decide; it is never a defect.
 ## The deploy standard, D1 to D14
 
 Copied from the 13 Nov 2026 UI map (`tools/rubric.md`), which rated every page against it. A
-workbench (the terminal, Files, a database's Data, Query, Schema and Diagram) is one frame held to
-the window: judge it on D3, D5, D11, D12, D13 and D14, and on whether its chrome matches the Git
+workbench (the terminal, Files, a database's Data, Query, Schema and Diagram) is one surface held
+to the window, the sheet its frame: judge it on D3, D5, D11, D12, D13 and D14, and on whether its chrome matches the Git
 workspace, the server map and the assistant. Say which traits do not apply rather than failing them.
 
 | Id | Trait | At the standard | Not | Held by |
@@ -73,7 +78,7 @@ Each is a best-practice change that touches a decision above. The operator answe
 
 | Id | Best practice asked for | Answer | Where it lives |
 | --- | --- | --- | --- |
-| T1 | Raise 10px and 11px text on touch screens | **Adopted.** On `pointer: coarse` only, `text-hint` is 12px and `text-micro` 11px. Desktop is unchanged. | [`foundations/type.md`](foundations/type.md) |
+| T1 | Raise 10px and 11px text on touch screens | **Adopted, then folded into the scale** (0.9.1): every step went one pixel up on every pointer, so `text-hint` is 12px and `text-micro` 11px on a desk too. | [`foundations/type.md`](foundations/type.md) |
 | T2 | A way to pause endless live motion (WCAG 2.2.2) | **Adopted.** `data-motion="paused"` on `<html>` pauses every animation, as `prefers-reduced-motion` does. The control is Pause animations in the account menu, kept per browser. | [`foundations/motion.md`](foundations/motion.md) |
 | T3 | 3:1 edges on controls (WCAG 1.4.11) | **Adopted.** Inputs, selects, checkboxes and switches draw a 3:1 edge in the control-edge colour. Other borders are unchanged. | [`foundations/colour.md`](foundations/colour.md) |
 | T4 | Sortable tables for compare-and-sort lists | **Not adopted.** Things you open are cards. Ports becomes a `ChoiceList` with sort in its toolbar. | D5, D7 |
@@ -82,16 +87,42 @@ Each is a best-practice change that touches a decision above. The operator answe
 | T7 | Help text under risky settings | **Not adopted.** No help text under titles. The reasoning goes in an `Explain`; a confirmation names its object. | D14 |
 | T8 | Autosave for single toggles | **Not adopted.** Settings keep one save bar. | D8 |
 | T9 | Move `--chart-5` off the success hue | **Adopted.** `--chart-5`, the RX colour of every in/out pair, moves to a cyan near hue 200. | [`foundations/colour.md`](foundations/colour.md) |
-| T10 | Keyboard alternatives on canvases (WCAG 2.5.7) | **Adopted.** Arrow keys slide the server map, the databases map, a database's Diagram and a drawing, and move what Enter or a click picked on them. | [`foundations/layout-phone.md`](foundations/layout-phone.md) |
+| T10 | Keyboard and single-pointer alternatives on canvases (WCAG 2.1.1, 2.5.7) | **Adopted.** Arrow keys slide the server map, the databases map, a database's Diagram and a drawing, and move what Enter or a click picked on them (2.1.1). The keys are not a single pointer: Move buttons (`MoveBar`) carry what is chosen a press at a time (2.5.7, 0.9.1), the chosen box or system from the two maps' inspector, the focused table from a Diagram's inspector, and a drawing's selection from Excalidraw's foot. | [`foundations/layout-phone.md`](foundations/layout-phone.md), [`patterns/accessibility.md`](patterns/accessibility.md) |
 
 ## What the linter refuses today
 
+Every id the two plugins define is below; `docs-catalogue.test.js` fails when one is missing, or
+when a page still calls a defined id "coming".
+
 There is one checkbox and one spinner: `Checkbox` (`components/ui/checkbox`) and `Spinner`
 (`components/loading.tsx`). `design-system/primitives` refuses a native `<input type="checkbox">`
-and a hand-spun `LoaderCircle` outside `components/ui`, `state.tsx`, `loading.tsx` and `icons.tsx`, and an import
-of `BarList` anywhere but the Query page's Chart view. `design-system/tokens` refuses
-`type-scale` (a `text-[Npx]`), `tone-tint`, `radius-bare`, `radius-scale`, `focus-ring` (a
-hand-written focus ring), `row-reveal` (a hand-written hover reveal) and `hardcoded-palette`.
+(`checkbox`) and a hand-spun `LoaderCircle` (`spinner`) outside `components/ui`, `state.tsx`,
+`loading.tsx` and `icons.tsx`, an import of `BarList` anywhere but the Query page's Chart view
+(`bar-list`), and a `Field` of several controls that is not a `group` (`field-group`), whose
+controls would each take its one id.
+
+`design-system/tokens` refuses a value typed by hand where a token exists: `type-scale` (a
+`text-[Npx]`), `tone-tint` (a hand-mixed tint), `radius-bare` (a bare `rounded`), `radius-scale`
+(`rounded-2xl` and up), `radius-arbitrary` (a radius typed by hand), `focus-ring` (a hand-written
+focus ring, or a bare `outline-none`), `row-reveal` (a hand-written hover reveal),
+`hardcoded-palette` (Tailwind's own colours), `ink-opacity` (a text ink faded with `/NN`),
+`colour-var` (a registered colour reached through `var()`), `z-layer` (a z-index typed as a
+number), `media-literal` (a viewport width typed by hand), `container-arbitrary` (a container width
+typed by hand), `animate-pulse-status` (`animate-pulse` on anything but a placeholder) and `vh-unit`
+(a height in `vh`).
+
+`retired-apis/retired` (`eslint-rules/retired-apis.mjs`) refuses a pattern assembled by hand where a
+shared component owns it, and a name kept only so that its callers could move: `fact-dot` (a dot
+drawn as its own item in a line of facts), `host-identity` (the identity header's old name),
+`tab-strip` (a view strip by hand), `toggle-group` (a raw single toggle group), `more-menu` (a
+"more" menu by hand), `clipboard` (the clipboard reached past `lib/clipboard.ts`), `copy-control` (a
+copy control declared beside its caller), `list-skeleton` (a list of cards imitated while it loads),
+`sweep` (a sweep bar by hand), `status-dot` (a status dot by hand), `stat-grid` (a row of tiles
+outside Metrics, the Docker overview and a log lens), `icon-button` (an icon-only button),
+`back-link` (a back link built as a constant) and `route-params` (a route segment decoded by hand).
+Each message names the replacement and its page under `components/`. A file not yet held to an id is
+listed in `eslint.config.mjs` with its reason, and the list only shrinks.
+
 `design-system/latency-words` refuses p50, p95 and p99 in text. `eslint.config.mjs` holds every
 `.tsx` to `jsx-a11y`'s recommended rules and lets only `Modal`, `PaletteModal` and `SidePanel`
 import the raw `Dialog` and `Sheet`.

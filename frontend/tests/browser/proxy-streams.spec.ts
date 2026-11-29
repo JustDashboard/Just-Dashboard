@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
-import { json, mockProxy, user } from "./proxy-fixtures"
+import { ingressOnly, json, mockProxy, user } from "./proxy-fixtures"
 import { risen } from "./risen"
 import { carrying, mockCarrying } from "./fixtures/proxy/stream-traffic"
 import {
@@ -741,6 +741,29 @@ test("without nginx the page says so and offers nothing to save", async ({ page 
   await expect(page.locator("[data-slot='stat-grid']")).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Prepare a stream" })).toHaveCount(0)
   await expect(page.getByText("nginx is not reading these yet")).toHaveCount(0)
+})
+
+test("behind the Caddy ingress the page says what streams need and offers no install", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: false })
+  await page.route("**/api/v1/proxy/status", (route) => json(route, ingressOnly))
+  await listing(page, {
+    included: false,
+    module: { state: "unknown", usable: false, detail: "nginx was not found on this host" },
+  })
+  await page.goto("/proxy/streams")
+  const missing = page.locator("[data-slot='missing-thing']")
+  await expect(missing).toContainText(
+    "Streams forward TCP and UDP through nginx's stream module; this server's sites are served by the Caddy ingress.",
+  )
+  await expect(missing.getByRole("link", { name: "Sites" })).toHaveAttribute("href", "/proxy/sites")
+  // Caddy holds 80 and 443 here: an nginx installed to answer on them is not the next step.
+  await expect(page.getByRole("button", { name: /^Install nginx/ })).toHaveCount(0)
+  await expect(page.getByText("nginx answers on ports 80 and 443")).toHaveCount(0)
+  await expect(page.locator("[data-slot='engine-setup']")).toHaveCount(0)
+  await expect(page.locator("[data-slot='host-identity']")).toContainText("Needs nginx")
+  await expect(page.getByRole("button", { name: "New stream" })).toHaveCount(0)
 })
 
 test("TCP+UDP is one choice, and asks how its UDP sessions end", async ({ page }) => {
@@ -2042,13 +2065,13 @@ test("the list draws the forwards: open to anyone in the warning colour, 5432 as
   await expect(identity).toContainText("2,461 sessions in the hour")
   const picture = page.locator("[data-slot='stream-picture']")
   await expect(
-    picture.getByRole("list", { name: "Ports on this host" }).getByRole("listitem"),
+    picture.getByRole("region", { name: "Ports on this host" }).getByRole("listitem"),
   ).toHaveCount(5)
   await expect(picture.locator("img[src='/logos/postgresql.svg']").first()).toBeVisible()
   await expect(picture.getByText("PostgreSQL to anyone")).toHaveClass(/text-destructive/)
   await expect(picture.getByText("anyone", { exact: true })).toHaveClass(/text-warning/)
   await expect(
-    picture.getByRole("list", { name: "Forwarded to" }).getByText("10.0.0.5:5432"),
+    picture.getByRole("region", { name: "Forwarded to" }).getByText("10.0.0.5:5432"),
   ).toBeVisible()
   const row = page.locator("[data-slot='choice-row']").filter({ hasText: "postgres-replica" })
   await expect(row.locator("img[src='/logos/postgresql.svg']")).toHaveCount(1)
@@ -2229,6 +2252,85 @@ test("from xl the list stands beside the stream, with the one on screen filled",
   await expect(page.getByText(/no connection per client to list/)).toBeVisible()
   await rail.getByRole("textbox", { name: "Search the streams" }).fill("redis")
   await expect(rail.getByRole("link")).toHaveCount(1)
+})
+
+test("Settings opens only when asked: the rail, the arrows and a bare address open the next stream on its Overview", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockProxy(page, { included: true })
+  await mockCarrying(page)
+  const tab = (name: string) => page.getByRole("tab", { name, exact: true })
+  await page.goto("/proxy/streams/postgres-replica")
+  await tab("Settings").click()
+  await expect(page).toHaveURL(/\/proxy\/streams\/postgres-replica\?tab=settings$/)
+  const rail = page.getByRole("navigation", { name: "Streams" })
+  // The rail's links lead to each stream's Overview, not into its form.
+  await expect(rail.getByRole("link", { name: "resolver" })).toHaveAttribute(
+    "href",
+    "/proxy/streams/resolver",
+  )
+  await rail.getByRole("link", { name: "resolver" }).click()
+  await expect(page).toHaveURL(/\/proxy\/streams\/resolver$/)
+  await expect(tab("Overview")).toHaveAttribute("aria-selected", "true")
+
+  // Nor do the arrows walk into the next one's form.
+  await page.goto("/proxy/streams/minecraft?tab=settings")
+  await expect(tab("Settings")).toHaveAttribute("aria-selected", "true")
+  await page.locator("body").press("Alt+ArrowDown")
+  await expect(page).toHaveURL(/\/proxy\/streams\/postgres-replica$/)
+  await expect(tab("Overview")).toHaveAttribute("aria-selected", "true")
+
+  // A view that only reads is still remembered into the next stream opened.
+  await tab("Clients").click()
+  await expect(page).toHaveURL(/\?tab=clients$/)
+  await page.goto("/proxy/streams/resolver")
+  await expect(tab("Clients")).toHaveAttribute("aria-selected", "true")
+})
+
+test("n starts a stream and / finds the filter only while single-key shortcuts are on and nothing else owns the keyboard", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  await mockCarrying(page)
+  await page.goto("/proxy/streams")
+  const search = page.getByRole("textbox", { name: "Search streams" })
+  const sheet = page.getByRole("dialog")
+  // A key that did nothing is only proven once the page has had the frames a
+  // render it started would have taken.
+  const painted = () =>
+    page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    )
+  await expect(search).toBeVisible()
+
+  await page.locator("body").press("/")
+  await expect(search).toBeFocused()
+  await search.blur()
+  await page.locator("body").press("n")
+  await expect(sheet.getByRole("textbox", { name: "Name", exact: true })).toBeVisible()
+  await sheet.getByRole("button", { name: "Close" }).click()
+  await expect(sheet).toHaveCount(0)
+
+  // A menu that owns the keyboard keeps its letters.
+  await page.getByRole("button", { name: "More actions for minecraft" }).click()
+  await expect(page.getByRole("menu")).toBeVisible()
+  await page.keyboard.press("n")
+  await painted()
+  await expect(sheet).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("menu")).toHaveCount(0)
+
+  // With single-key shortcuts off, both are letters again.
+  await page.evaluate(() => localStorage.setItem("jd.view.state.entry.keys.single", "false"))
+  await page.reload()
+  await expect(search).toBeVisible()
+  await page.locator("body").press("/")
+  await painted()
+  await expect(search).not.toBeFocused()
+  await page.locator("body").press("n")
+  await painted()
+  await expect(sheet).toHaveCount(0)
 })
 
 test("a stream that is not there says so, with the way back", async ({ page }) => {

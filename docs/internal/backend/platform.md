@@ -61,21 +61,40 @@ running and the transcript complete.
 **Secrets, four places, one goal.** `main.scrubSecretEnv` unsets boot secrets (`JD_` and `VPSD_`) once
 consumed. `deploy.mergeEnv` strips every `JD_*`/`VPSD_*` from a deploy child's environment — the command
 is content the repository owner controls — and is the half that keeps working when a new secret-bearing
-variable is added later. `dbx` never puts a password in argv (`/proc/*/cmdline` is world-readable):
-`PGPASSWORD` in the environment, a temporary defaults file for MySQL. `dockerx.RedactEnv` masks
+variable is added later. No package puts a password in argv: `/proc/*/cmdline` is world-readable, and a
+container's processes are the host's, so that holds for a client started with `docker exec` too. `dbx`
+uses `PGPASSWORD` in the environment and a temporary defaults file for MySQL; elsewhere a client takes the
+password in its environment (`MYSQL_PWD`, `REDISCLI_AUTH`, a variable a mongosh script reads from
+`process.env`, as the TLS reloads in `database_tls_engines.go` do) or in a statement on its standard input
+(the host account route, `handlers_db_host.go`, which keeps that statement to one line with the password
+inside a quoted literal: `psql` and `mysql` read standard input as a script, where `\!` runs a shell).
+A copy of a managed database (`prepareCopy`) hands `psql -c` the role and password it sets as session
+settings in `PGOPTIONS`, and its MySQL ping takes root's password from `MYSQL_PWD`. One known exception,
+still to change: the legacy `mongo` shell (gone since MongoDB 6.0, used only where `mongosh` is missing)
+cannot read its environment and gets the new account's password in its `--eval` script. `dockerx.RedactEnv` masks
 credential-shaped container env, because that is where deployments keep secrets and container detail is
 not a `system.admin` route.
 
 **Agent mode** (`JD_AGENT_MODE` / `-agent`) swaps the human login surface for mutual TLS: no password
-route, no session, no 2FA. `httpx.HubOnly` admits only the enrolled hub's certificate; `/agent/enrol` is
-the one route reachable before enrolment, which is why TLS *asks* every caller for a certificate without
-requiring one at the handshake and `HubOnly` enforces per route. The enrolment token is printed once per
-boot while unclaimed. Feature routes are the same program either way. Not useful standalone yet.
+route, no session, no 2FA. `httpx.HubOnly` admits only the enrolled hub's certificate. Two routes answer
+without one, before enrolment and after: `GET /agent/info`, which gives the agent's id, the hostname, the
+build version and the agent's public certificate, so a hub can see what it is enrolling, and
+`POST /agent/enrol`. That is why TLS *asks* every caller for a certificate without requiring one at the
+handshake and `HubOnly` enforces per route. Both are behind the allowlist and spend the login budget per
+address (`loginLim`, 10 a minute); the webhooks answer by their own signatures, as on any install. The
+enrolment token is printed once per boot while unclaimed. Feature routes are the same program either
+way, and the route walks in `api/routes_test.go` and `api/routes_gates_test.go` run over both routers
+(`testAgentServer`). Not useful standalone yet. It serves `JD_ADDR` itself, over TLS, so it is the named exception in
+[invariant 7](../security/invariants.md#invariants-that-must-not-regress) and held to the same bind rule as
+the ordinary listener: a routable address needs a `JD_ALLOWED_CIDRS` that names the hub. Under the Compose
+stack `JD_ADDR` is pinned to loopback and Caddy forwards plain HTTP, so no hub reaches an agent there.
 
 ## Configuration, version, release, self-update
 
 **`internal/config`** resolves `JD_*` at boot and **fails closed**: no `JD_ALLOWED_CIDRS` with a
-non-loopback bind is a startup error, a missing or malformed `JD_MASTER_KEY` is fatal. A `loader`
+non-loopback bind is a startup error, and so is one that admits every IPv4 or IPv6 address there
+(`admitsEveryAddress`, which reads the list as the allowlist middleware matches it); a missing or
+malformed `JD_MASTER_KEY` is fatal. A `loader`
 collects *every* malformed setting so `Load` refuses with the whole list rather than one error at a time.
 `config.Env` falls back to the legacy `VPSD_*` prefix and `adoptLegacyData` picks up pre-rename
 `/var/lib/vps-dashboard`. A handful of variables are **not** in `config.go`: `JD_LOG_LEVEL` and
@@ -165,7 +184,23 @@ announcement and the tag only decorated the Releases page: 0.8.5 was offered to 
 with a failed Verify run and no tag. Now a failed run means nothing is tagged and nothing is offered. The version
 comes from the changelog, never from the branch name, so a merge whose version is already released
 publishes nothing.
+A version merged whose run did not pass, and which the next release overtook before anyone tagged it, stays
+in the history as what it is: 0.8.7 was never published, and its entry's title and summary say so and
+name the release that carries its changes (0.9.0). That is said in the entry's text, not with a new
+field: installs on 0.8.5 and older read the published changelog with `ParseManifest`, which refuses a
+field it does not know, so a field added to any entry would stop their update check altogether.
 Nothing is tagged by hand; a manual run of the workflow on `main` retries a failed publish.
+
+The workflow publishes only `latest`, so the time to publish a version whose run did not pass is
+before the next version reaches `main`, and nothing used to say it was missed. 0.8.5's run failed on
+the Streamlit fixture, which installed whatever was newest until 0.8.6 pinned it; 0.8.7's was
+cancelled, because the same commit was pushed to `patch/0.9.0` while it ran and Verify's push runs
+share one concurrency group per commit. `scripts/release.sh` now sources `scripts/release-tags.sh`
+before it writes anything: it reads the changelog of origin's `main` and the `v*` tags origin has, and
+refuses to cut a release while a version from 0.7.2 (the workflow's first) on `main` has no tag, other
+than the one being cut and those `jd_known_untagged_releases` lists with why (0.8.5 and 0.8.7). When
+origin cannot be asked it stops and says so; it never passes without looking.
+`python3 scripts/test_release_tags.py` holds both to fixture origins made in a temporary directory.
 
 ### Which build this is
 
@@ -409,7 +444,9 @@ done by hand, and the UI refuses to fold it away.
   rollback (`copyNote`). **It is never restored automatically**: going back to it discards everything
   written since, which after a rollback that worked is an hour of audit log lost for nothing, so that is
   left to a person, with the steps in the administration guide. The suggested "Dashboard data" backup job
-  excludes the directory.
+  excludes the directory. The request history (`requests.db`, a file of its own beside the store) is
+  not copied: it is a record of traffic rather than configuration, and a version rolled back to
+  leaves it as it is.
 - A checkout cloned with sudo has no owner but root for `handBack` to return to, so at every start
   the backend gives the checkout's root-owned entries to the owner of the directory holding it
   (`Service.adoptCheckout`, through `hostexec.Adopt`), when that is not root: whoever owns `/home/ubuntu`
@@ -532,7 +569,9 @@ daemon of the machine running them.
   deliberately carries no Tailscale client) and writes into `JD_DATA_DIR/certs`, which the proxy mounts
   read-only. Checked at boot and every 12 h, renewed with 30 days to spare, and the proxy is restarted
   afterwards because Caddy reads a file-based certificate once. `deploy/proxy-entrypoint.sh` turns
-  `JD_TLS` into the scheme and the `tls` directive: a Caddyfile cannot branch, and an installer that
+  `JD_TLS` into the scheme and the `tls` directive (and `JD_SITE` into whether HSTS is sent: never for
+  localhost or a `*.localhost` name, whatever its letter case, nor for an address;
+  `scripts/test_proxy_entrypoint.py` runs it with a stand-in for Caddy): a Caddyfile cannot branch, and an installer that
   edited a tracked one would make every later `git pull` a merge conflict.
 - Routes: `GET/PUT /api/v1/dashboard/config`, `POST /api/v1/dashboard/restart`,
   `DELETE /api/v1/dashboard/config/run` and `GET /api/v1/dashboard/config/log` (the whole restart
@@ -555,15 +594,50 @@ for account operations and Compose for status/logs/recreation; see
 [terminal tools](../operations/terminal-tools.md) for behavior, privilege boundaries and verification.
 It installs only missing curl/OpenSSL/Certbot packages using apt, dnf, yum, apk, zypper or pacman, validates
 Certbot's HTTP authenticators and enables an existing packaged renewal timer. Package failures stop setup.
+On Red Hat Enterprise Linux and its rebuilds (`jd_rhel_family`: Rocky, Alma, CentOS Stream, Oracle, and
+any `ID_LIKE` naming rhel or centos) Certbot lives in EPEL, so `jd_enable_epel` turns EPEL on first, each
+distribution its own way (`epel-release`, `oracle-epel-release-el<N>`, the Fedora project's rpm on RHEL),
+with the CodeReady Builder repository EPEL builds against. Fedora and Amazon Linux package Certbot
+themselves. openSUSE ships Certbot's renewal schedule apart from it, in `certbot-systemd-timer`
+(`certbot-renew.timer`), which setup installs when no timer exists, so a certificate it issues renews.
+
+When Docker or its Compose plugin is missing, `jd_install_docker` installs it the way `jd_docker_plan`
+picks from `/etc/os-release`, and the question names that source (`jd_docker_source`). get.docker.com
+refuses every distribution it does not name, so it is used only for those it does (Ubuntu, Debian,
+Raspbian, Fedora, CentOS, RHEL, Rocky, Alma, Oracle). An apt derivative takes Docker's apt repository for
+the release it is built on (`UBUNTU_CODENAME`, else `DEBIAN_CODENAME` or `/etc/debian_version`: Mint,
+Pop!_OS, Parrot, deepin), falling back to its own `docker.io`, `docker-compose` and `docker-buildx` when
+Docker publishes nothing for that release or it names none (Kali), with `docker-cli` where the archive
+has split the client out of `docker.io` (Debian testing and Kali, `jd_apt_docker_packages`). Arch, Manjaro and openSUSE take their
+own `docker`, `docker-compose` and `docker-buildx`; Amazon Linux its own engine with Compose and Buildx
+from Docker's GitHub releases, each checked against the checksum the release publishes
+(`jd_install_docker_plugins`); another dnf distribution Docker's rpm repository for the CentOS or Fedora
+its `ID_LIKE` names. Whichever way, a missing Compose or a Buildx older than 0.17 (`jd_buildx_recent`;
+"compose build requires buildx 0.17.0 or later", and Amazon Linux's engine carries an older one) is then
+fetched from Docker's releases into `/usr/local/lib/docker/cli-plugins`, which the CLI reads before the
+packages' own directories, and setup stops with a sentence naming which is missing if either still is.
 The same `jd_pkg_install` dispatch (one `apt-get update` per run) backs `jd_install_terminal_extras`,
 which `install.sh` runs when the terminal is enabled: it installs `zsh`, `zsh-autosuggestions` and
 `zsh-syntax-highlighting` where missing and, on success, appends `JD_TERMINAL_SHELL=<zsh path>` to a fresh
 `.env`. A re-run that kept its `.env` asks first, and never touches a file that already names a shell.
+Where the manager has zsh but neither plugin (Amazon Linux, openSUSE), zsh is installed on its own and
+each plugin cloned from github.com/zsh-users at a release tag into `/usr/share/<plugin>/`, where a
+package would put it (`jd_clone_zsh_plugins`).
 That install is best effort: a failure is a warning, and the terminal opens the account's own shell.
 `jd_install_host_tools` runs on every install and re-run, before any question: the web terminal is a host
-shell, so its git and the Git page's GitHub sign-in need host packages, and Network → Tools runs `whois`
-and `traceroute` on the host. It installs whichever of `git`, `git-lfs`, `whois` and `traceroute` are
-missing one package at a time, so an unavailable one costs only itself, and `gh` through `jd_install_gh`:
+shell, so its git and the Git page's GitHub sign-in need host packages, Network → Tools runs `whois`
+and `traceroute` on the host, the Network pages read its `ip` and `ss`, and a packet capture runs its
+`tcpdump`, and Security's login history its `last`. It installs whichever of `git`, `git-lfs`, `whois`,
+`traceroute`, `ip`, `ss`, `tc`, `tcpdump` and `last` are missing, one package at a time, so an
+unavailable one costs only itself, under the package `jd_host_tool_package` names: `iproute2` for `ip`,
+`ss` and `tc` (`iproute` and `iproute-tc` in the Red Hat family), and `wtmpdb` for `last`, since Debian
+13, Ubuntu 26.04 and openSUSE dropped util-linux's in its favour. Every server install has `ip` and `ss`,
+a minimal or container image may not. Where setup adds `wtmpdb`, `jd_enable_login_record` also installs
+`libpam-wtmpdb` (a recommendation apt was told to skip, without which no login is written) and enables
+`wtmpdb-update-boot.service` (which Kali presets off), so the history starts at once. Those releases,
+and Kali, have no `lastb` either, so Security's failed-login
+record (`/logins/failed`, `/logins/attackers`) answers `503 login_history_unavailable` there; reading
+sshd's failures from the journal instead is not built yet. `gh` comes through `jd_install_gh`:
 GitHub's signed apt repository on Debian and Ubuntu (their packaged gh is years behind on an LTS release;
 the image uses the same repository), the distribution's package on dnf, yum and zypper with GitHub's RPM
 repository as the fallback, and `github-cli` on apk and pacman. Failures are named and warned about, never
@@ -571,7 +645,11 @@ fatal. Firewalls, fail2ban and cron are deliberately absent: the dashboard manag
 installing one changes the host's security or scheduling rather than supplying a tool.
 The backend image still includes Certbot for container execution; host installation supplies host tooling
 and the distribution renewal schedule. `python3 scripts/test_install_dependencies.py` verifies the
-installer with fake package commands, without changing host packages. Hostname readiness returns
+installer with fake package commands and the `os-release` of each distribution above, without changing
+host packages. `scripts/verify-distros/run.sh` is the real thing: it installs on a fresh machine of every
+release in `scripts/verify-distros/distros.txt` and uses the result, which is what the README's
+"Tested and working" table states. Its "Should work, not tested" table holds only what no run has
+covered, so a row moves up once `distros.txt` has it and it passes. Hostname readiness returns
 `certificateIssue` alongside `certificateMethod`, preserving listener/plugin errors for Quick Deploy.
 Quick Deploy keeps HTTPS selected when readiness fails, presenting the actual blocker instead of
 silently switching the initial configuration to plain HTTP.

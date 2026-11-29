@@ -133,7 +133,9 @@ is connected by naming the instance found, not by typing its address again.
   never tries a server that needs a password without one: `409 credentials_required` names the
   account, `409 sign_in_failed` carries the engine's own words when what the container states is
   refused, `400 sign_in_failed` when what the operator typed is. The dashboard's own store is marked
-  `self`, refused with `409 self_database`, and refused again in `containDSN` whatever route offers it.
+  `self`, refused with `409 self_database`, and refused again in `containDSN` whatever route offers it;
+  so is the request history beside it, `requests.db` (`Places.OwnFiles`, `dashboardOwnFiles`), which a
+  recorder writes every few seconds and which holds every deployment's visitors.
   A user or database name is joined to a connection string only as a name: `dbx.BuildDSN` builds
   nothing for one holding `?`, `/` or a control character (or `@`, `:` in a user), writes MySQL's
   string with the driver's own `FormatDSN`, and a container whose environment states such a name is
@@ -167,7 +169,9 @@ is connected by naming the instance found, not by typing its address again.
   dashboard's own store, a container's volume, a deployment's or a compose stack's directory, the
   system's (`/var/lib`, `/var/cache`, an NSS `nssdb`), a backup, a tool's, or an application's. A
   backup is a copy kept aside — a file with the store's own name anywhere but the store (a copy taken
-  before a repair, one a test run kept), anything under a directory with `backup`, `backups` or `bak`
+  before a repair, one a test run kept), the copies an update takes of the store under the data
+  directory's `pre-update/` (the data directory is mounted into the dashboard's own container, so
+  they were a container's files until 0.9.1), anything under a directory with `backup`, `backups` or `bak`
   as one of its words (`/var/backups`, `db-backups`), or a file named as a copy (`.bak`, `.backup`,
   `.old`, `.orig`). A tool's is a program's own state — anything under a hidden directory, a
   browser's or a browser driver's profile (a directory naming Playwright, Puppeteer, Chrome,
@@ -188,8 +192,15 @@ is connected by naming the instance found, not by typing its address again.
   (or `mariadb`) as root over the socket, making the account for both `localhost` and
   `127.0.0.1`; `mongosh` under the localhost exception; `clickhouse-client` as `default`. Redis
   has no accounts, so its `requirepass` is read from `/etc/redis/redis.conf` (or Valkey's).
-  The password is generated on the server unless supplied, reaches the client as one argv
-  element and never a shell, and the connection is probed over TCP before anything is saved;
+  The password is generated on the server unless supplied, and reaches the client on its standard
+  input (`psql`, `mysql`, `clickhouse-client`) or in its environment (`mongosh`, which reads it from
+  `process.env`), never as an argument, which every account on the machine can read while the client
+  runs; the legacy `mongo` shell, which has no environment to read, still gets it inside its
+  `--eval` script. No client runs under a shell. `psql` and `mysql` read standard input as a script
+  in which a backslash outside a quoted string is one of their own commands (`\!` runs a shell), so
+  the statement is one line with the password only inside its literal (the `DO` block's dollar quote
+  for `psql`), and a password with a control character is refused
+  (`TestAHostilePasswordReachesTheClientOnlyAsALiteral`). The connection is probed over TCP before anything is saved;
   an existing connection to the same server, database and account is re-sealed rather than
   duplicated, and one to the same address as another account is left as it is. Audited as
   `database.connection.host.grant` with the account and outcome, never the password.
@@ -215,6 +226,11 @@ is connected by naming the instance found, not by typing its address again.
   refused rather than escaped three ways. A password the request did not supply is generated and never
   returned. Every template's every release has to be one `dbx.Detect` recognises and reads the same
   account back from (`TestProvisionTemplatesAreCoherent`), or the adopt that follows cannot connect it.
+  **A PostgreSQL server logs its connections from its first start.** The same first-boot script sets
+  `log_connections`, so each sign-in leaves the client's address and the account in the server's log;
+  without it, whether anyone outside had connected to a published server could not be answered
+  afterwards. It is an ordinary parameter. Servers created before this, and other engines, are as they
+  were.
   **A PostgreSQL server counts its statements from its first start.** Every PostgreSQL template
   (pgvector, PostGIS and TimescaleDB among them; `initdb` on the template) is created with a constant
   script in the image's `/docker-entrypoint-initdb.d` (`postgresFirstBoot`), written into the
@@ -456,6 +472,13 @@ tag floats only within that line's patch releases; Timescale is pinned to one re
   they refused), the firewall's part (present, on, an allow rule for the port from anywhere, the sources
   other allow rules name, editable) and the request's own address (`client`, the SSH session's behind a
   tunnel), which the list's form offers.
+  `encryption` (`dbEncryption`) says what the port does about TLS: `required` or `optional` from the
+  record of TLS switched on here, `none` for PostgreSQL, MySQL, MongoDB and Redis without it, and left
+  out for a saved string that asks for TLS by itself (the server brought its own) and for the engines
+  not read. The Network page warns from it, for a port other machines reach that is not on a tailnet or
+  VPN address, and so do the publish dialogs and the Connect popover. The page also stops saying a
+  firewall with no rule "keeps the port closed" for a published container port, which Docker forwards
+  past the firewall's input rules.
   `PUT /databases/{id}/access` takes `exposure: local|private|allowlist|public`, with `address` (one of
   `addresses`, checked again against the host) or `allow` (up to 16 IPv4/IPv6 addresses or networks,
   normalised by `netx.NormalizePortSources`: masked, merged with any they lie inside, IPv4 first; every
@@ -539,6 +562,12 @@ tag floats only within that line's patch releases; Timescale is pinned to one re
     leaves loopback, so it fails closed: a move to loopback that cannot be made removes the container and
     closes the rule, and the reply says so (`removed`); one to anywhere that cannot be made leaves the
     pooler where it was. `PUT …/pooler` keeps whatever address the container has and never widens it.
+    **PgBouncer here speaks no TLS to its clients**, so a database that refuses plain text does not have a
+    published pooler (`dbRefusesPlaintext`): the switch to Anywhere leaves it on loopback (`held: "tls"`),
+    requiring TLS brings a published one back (`holdPoolerBack`, reported as `pooler` in the TLS reply
+    and audit entry, removed if it cannot be moved), and so does the next `PUT …/pooler`. Relaxing TLS
+    publishes nothing; only the access switch does. A pooled string never carries the saved string's
+    certificate settings: `sslmode=disable` replaces them, since the pooler would refuse the TLS.
     One request at a time changes a connection's pooler (`lockPooler`), the keeper included.
     A database container has one pooler: a second connection to it, or a container or network of the name that
     is not this connection's, is refused (`409`) before the database or Docker is written to. Its name is `db-<id>-pool.jd.internal`, joined
@@ -625,7 +654,11 @@ tag floats only within that line's patch releases; Timescale is pinned to one re
   has no copy of the authority and no file at the dashboard's path, so the URL routes — `target=container`,
   `target=host`, `target=public` and the string a host-network deployment resolves — go through
   `applicationDSN` and `dbx.ForApplication`, never the saved string. While TLS is only *allowed* the
-  application gets the string it had before TLS and still connects without it. Once TLS is *required* it gets
+  application gets the string it had before TLS and still connects without it, except for
+  `target=public` (`outsideDSN`): what that string sends crosses a network nobody here controls, so it
+  asks for TLS wherever the server speaks it, worded as the required string is. MySQL's is the
+  exception to the exception, since a URL has no portable word for its TLS. node-postgres treats
+  `sslmode=require` as verifying, and needs the authority's certificate. Once TLS is *required* it gets
   a string that uses TLS without checking the certificate where the driver has a word for that (PostgreSQL
   `sslmode=require`, MongoDB `tls=true&tlsInsecure=true`, MySQL `tls=skip-verify`); a Redis URL has none, so
   it is `rediss://` and the application needs the authority's certificate. The traffic stays on the
@@ -643,7 +676,9 @@ tag floats only within that line's patch releases; Timescale is pinned to one re
   the server reads, swaps them in with one command (a failure part way leaves the old pair), and asks the
   running server to read them (`pg_reload_conf()`, `ALTER INSTANCE RELOAD TLS`, `FLUSH
   SSL`, `rotateCertificates`, `CONFIG SET tls-cert-file`), run inside the container with the
-  password already in its environment. It then connects to the server and compares the certificate it
+  password already in its environment, which hands it to the client in the client's environment
+  (`MYSQL_PWD`, `REDISCLI_AUTH`, `process.env` in the mongosh script that signs in) and never as an
+  argument (`TestTLSReloadsHandTheRootPasswordOverInTheEnvironment`). It then connects to the server and compares the certificate it
   presents with the one just issued (`dbx.ServedCertificate`: the engine's own switch to TLS, then the
   handshake, verified against the authority), because `pg_reload_conf()` returns true when PostgreSQL kept
   the old one; where the server declines or kept it, **the container is restarted** (always, on a Redis
@@ -1679,7 +1714,10 @@ are decided here, not by the page.
   day, SQL Server's `sys.dm_exec_query_stats` summed by query hash for plans compiled in this database
   (the plan cache: no reset, no start time), or Oracle's `v$sqlstats` (no longest execution, so
   `sort=max` is a 400 there); `sort` is one of a closed set, `limit` clamps at 200, each row carries its
-  `share` of everything tracked, and `supported: false` comes with what would enable it (`enable`) or
+  `share` of everything tracked and, where the engine lists one id more than once, the `variant` that
+  tells its rows apart (the role that ran it on PostgreSQL, with `-nested` where `toplevel` is false
+  on 14+, and the schema on MySQL; the other engines group by their id), and `supported: false` comes
+  with what would enable it (`enable`) or
   with the grant the account lacks (`reason`). On PostgreSQL `enable` says how far the module is from
   loaded: `configured` when the list the next start loads names it and the running list does not —
   that list is the last line the configuration files hold for it, read from `pg_file_settings` by a
@@ -1959,6 +1997,10 @@ ntfy, Gotify, Pushover and e-mail, through
 over. There is no second delivery system and no second poll: the server kinds are judged on the
 recorder's own thirty-second pass (`api/database_metrics.go` hands `dbAlerts.Evaluate` what it read),
 and the backup kinds on the same pass from `backup_jobs` and `backup_runs`.
+The control center's *Alerts* line (`components/database/fleet/fleet-protection.tsx`) reads every
+rule and the channels, and its *Turn on* creates the usual kinds as rules over every database
+(`connectionId: null`, no channels, each kind's defaults), skipping a kind that already has such a
+rule, paused or not, by the rules it reads again just before it makes any.
 
 - **Six kinds, stated per engine.** `alertKinds` (`dbx/alert_capabilities.go`, a list flag) is what a
   database of an engine can be watched for, and the create route refuses a rule for one database
@@ -2307,7 +2349,9 @@ the detail of each classifier is below, with the surface it guards.
   is not complete ends with an object whose only key is `__export`; a SQL file always ends with a
   comment. And a caller that names its export (`exportId`) can ask `GET /{id}/export/status` afterwards,
   which is the only way a browser saving a CSV learns it was cut at the limit: browsers show trailers
-  to nothing, and a CSV has nowhere to say it. The registry is memory, keyed by account, connection and
+  to nothing, and a CSV has nowhere to say it. The page asks it with the export's own abort signal
+  (`settledExport` in `lib/stream-export.ts`), and saves nothing once Cancel was pressed, however
+  late. The registry is memory, keyed by account, connection and
   name. A **failure** is never a response that ends: the first 64 KiB are held so that a statement
   refused before then is an ordinary error response, and past that the response is flushed and the
   connection aborted (`http.ErrAbortHandler`), which a browser reports as a failed download and every
@@ -2393,7 +2437,11 @@ the detail of each classifier is below, with the surface it guards.
   other than `\restrict`/`\unrestrict`, a mysql client command, `\connect`, or a MySQL statement that
   is a `USE` of another database (wherever on a line, and inside a conditional comment) is refused
   with the database untouched. Postgres replays as one transaction; a MySQL connection used for a
-  replay has multi-statement queries switched off, so what one statement is stays decided here. The
+  replay has multi-statement queries switched off, so what one statement is stays decided here. A
+  caller that passes `RestoreOptions.Warnings` gets a Postgres server's warnings as they are raised
+  and none of its notices: the copy a migration rehearsal, a data copy or a preview branch restores
+  (`api/deployment_rehearsal.go`) replays its SQL dump this way, over a connection to the copy, and
+  keeps the warnings in its transcript as the client's output was kept. The
   only tools a restore runs are `pg_restore` and `mongorestore`, on archives. This confines the
   session, not the script: a statement that names another database explicitly still reaches it with
   the connection's rights, as it would from the query runner.
@@ -2815,8 +2863,8 @@ was written by (a server since moved to a newer major cannot start the older clu
 An AI client — Claude Code, Cursor, VS Code, anything that speaks the Model Context Protocol over
 Streamable HTTP — reaches the databases, and the deployments if its key was given them, through one
 endpoint, `POST /api/v1/mcp` (`api/handlers_mcp.go`, `handlers_mcp_tools.go`, `handlers_mcp_deploy.go`,
-`handlers_mcp_operations.go`; the protocol is `internal/mcp`). It offers 113 tools in all: the seven
-database tools, the six hand-written deployment tools, and 100 tools generated from the deployment API,
+`handlers_mcp_operations.go`; the protocol is `internal/mcp`). It offers 124 tools in all: the seven
+database tools, the six hand-written deployment tools, and 111 tools generated from the deployment API,
 the last to a key whose owner turned them on for it. It sits outside the `/databases` tree, as the metrics export does,
 because what admits a request there is different.
 
@@ -2901,10 +2949,10 @@ because what admits a request there is different.
   `read_run_log`, `…/environments/{env}/releases` `list_releases`, `POST …/run` `deploy`,
   `POST …/environments/{env}/rollback` `rollback` — the hand-written one is kept, with its names and
   bounds), the three WebSocket streams, the four routes whose answer is not JSON (the favicon, the
-  preview frame, the CSV export, the YAML description) and the JSON description itself: 100 tools
-  generated, 113 tools in all. `TestEveryDeployKeyRouteIsAnMCPTool` walks the router and fails when a
+  preview frame, the CSV export, the YAML description) and the JSON description itself: 111 tools
+  generated, 124 tools in all. `TestEveryDeployKeyRouteIsAnMCPTool` walks the router and fails when a
   deploy key route is neither a tool nor left out with a reason, when a route no deploy key reaches is
-  a tool, or when the count differs from `api.MCPGeneratedTools` and the 113 these pages, `docs/features/databases.md` and
+  a tool, or when the count differs from `api.MCPGeneratedTools` and the 124 these pages, `docs/features/databases.md` and
   the deployment implementation notes quote.
   - **Grants.** A `GET` is offered under `read`; any other method under `deploy` to an owner whose role
     holds `service.control`; a route behind `s.destructive` (read off its chain by the `markDestructive`

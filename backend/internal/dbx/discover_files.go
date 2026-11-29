@@ -145,7 +145,11 @@ type Places struct {
 	// the rest of its state.
 	StorePath string
 	DataDir   string
-	Mounts    []MountPlace
+	// OwnFiles are the dashboard's other databases, written while it runs —
+	// the request history beside the store — listed as its own and never
+	// connected, as the store is.
+	OwnFiles []string
+	Mounts   []MountPlace
 	// VolumesDir is where Docker's local driver keeps volumes, so a file in a
 	// volume no container mounts any more is still known to be in one.
 	VolumesDir string
@@ -190,11 +194,27 @@ func holderOf(file string, places Places) (holder string, mount *MountPlace, pro
 	if places.StorePath != "" && (file == places.StorePath || view == places.StorePath) {
 		return HolderSelf, nil, ""
 	}
+	for _, own := range places.OwnFiles {
+		if own != "" && (file == own || view == own) {
+			return HolderSelf, nil, ""
+		}
+	}
 	if places.StorePath != "" && path.Base(view) == path.Base(places.StorePath) {
 		// The dashboard's store under its own name somewhere else: a backup
 		// taken before a repair, a copy a test run kept as evidence. Two such
 		// copies were the files the control center offered to open first.
 		return HolderBackup, nil, ""
+	}
+	if places.DataDir != "" {
+		// The copies an update takes of the store before it starts
+		// (selfupdate.PreUpdateDir), named vpsd-<version>-<time>.db. The data
+		// directory is mounted into the dashboard's own container, so without
+		// this they were a container's files, offered twice (once through
+		// /host) among the files ready to open.
+		copies := path.Join(places.DataDir, "pre-update")
+		if within(copies, file) || within(copies, view) {
+			return HolderBackup, nil, ""
+		}
 	}
 	var best *MountPlace
 	for i := range places.Mounts {

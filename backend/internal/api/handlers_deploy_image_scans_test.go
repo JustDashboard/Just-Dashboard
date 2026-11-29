@@ -101,19 +101,27 @@ func TestImageVulnerableIsAHostAlertKindWithNothingToSet(t *testing.T) {
 	}
 }
 
-// The reading is the alert's condition: fixable at the floor and a newer
-// base fires; either half missing is a recovery; a scan not read yet, in
+// The reading is the alert's condition: fixable at the floor in a base and
+// a newer base fires; either half missing is a recovery, and so is a fix only
+// the application or a development tool can take; a scan not read yet, in
 // flight or failed keeps the subject where it was.
 func TestImageAlertReadingFiresOnAFixableFindingAndANewerBase(t *testing.T) {
 	scan := func(state string, findings []imagescan.Finding, newer bool) *deploy.ImageScan {
-		return &deploy.ImageScan{
+		read := deploy.ImageScan{
 			ReleaseNumber: 4, State: state, Floor: imagescan.SeverityHigh, NewerBase: newer, Rebuildable: true,
-			Summary:     imagescan.Summarize(findings, imagescan.SeverityHigh),
 			BaseUpdates: []deploy.ReleaseBaseUpdate{{Reference: "node:22-alpine", State: map[bool]string{true: "outdated", false: "current"}[newer]}},
-		}
+		}.WithFindings(findings)
+		return &read
 	}
 	medium := imagescan.Finding{ID: "CVE-9", Package: "x", Installed: "1", Fixed: "2", Severity: imagescan.SeverityMedium}
 	unfixed := imagescan.Finding{ID: "CVE-8", Package: "y", Installed: "1", Severity: imagescan.SeverityCritical}
+	// esbuild's Go, through a devDependency, and the application's own
+	// package: neither is in the base, so a newer base fixes neither.
+	tooling := imagescan.Finding{ID: "CVE-2024-24790", Package: "stdlib", Installed: "v1.20.7", Fixed: "1.21.11",
+		Severity: imagescan.SeverityCritical, Class: "lang-pkgs", Path: "app/node_modules/@esbuild/linux-x64/bin/esbuild",
+		Dependency: imagescan.DependencyDevelopment, Via: "drizzle-kit"}
+	own := imagescan.Finding{ID: "CVE-7", Package: "next", Installed: "16.4.6", Fixed: "16.4.7",
+		Severity: imagescan.SeverityHigh, Class: "lang-pkgs", Path: "app/node_modules/next/package.json", Dependency: imagescan.DependencyDirect}
 	live := func(environment int64, s *deploy.ImageScan) deploy.LiveImageScan {
 		return deploy.LiveImageScan{ProjectID: 7, ProjectName: "shop", EnvironmentID: environment, EnvironmentName: "production", Scan: s}
 	}
@@ -124,6 +132,7 @@ func TestImageAlertReadingFiresOnAFixableFindingAndANewerBase(t *testing.T) {
 		live(4, nil),
 		live(5, scan(deploy.ImageScanScanning, []imagescan.Finding{zlibFinding}, true)),
 		live(6, scan(deploy.ImageScanFailed, nil, true)),
+		live(7, scan(deploy.ImageScanScanned, []imagescan.Finding{tooling, own}, true)),
 	})
 	if !reading.Judged || len(reading.Firing) != 1 || reading.Firing[0].Subject != "env:7:1" || reading.Firing[0].Label != "shop · production" {
 		t.Fatalf("firing = %+v", reading.Firing)
@@ -140,10 +149,37 @@ func TestImageAlertReadingFiresOnAFixableFindingAndANewerBase(t *testing.T) {
 	if !strings.Contains(reading.Now["env:7:3"], "no high or worse finding with a fix") {
 		t.Fatalf("only an unfixed critical and a medium = %q", reading.Now["env:7:3"])
 	}
+	if !strings.Contains(reading.Now["env:7:7"], "no high or worse finding with a fix that a newer base would bring") {
+		t.Fatalf("a development tool's and the application's fixes = %q", reading.Now["env:7:7"])
+	}
 	for _, subject := range []string{"env:7:4", "env:7:5", "env:7:6"} {
 		if !reading.Unknown[subject] {
 			t.Fatalf("%s is not kept where it was: %+v", subject, reading)
 		}
+	}
+
+	// A Node and Bun build: zlib is node's, and only oven/bun moved, so a
+	// rebuild would not fix it and nothing fires; once node moves, it does,
+	// and the message names node.
+	bunNow := "sha256:" + strings.Repeat("9", 64)
+	nodeZlib := zlibFinding
+	nodeZlib.BaseDigests = []string{scanTestBase}
+	twoBases := func(node string) *deploy.ImageScan {
+		read := deploy.ImageScan{
+			ReleaseNumber: 5, State: deploy.ImageScanScanned, Floor: imagescan.SeverityHigh, NewerBase: true, Rebuildable: true,
+			BaseUpdates: []deploy.ReleaseBaseUpdate{
+				{Reference: "oven/bun:1", Pinned: scanTestNewer, Current: bunNow, State: "outdated"},
+				{Reference: "node:22-alpine", Pinned: scanTestBase, Current: node, State: map[bool]string{true: "current", false: "outdated"}[node == scanTestBase]},
+			},
+		}.WithFindings([]imagescan.Finding{nodeZlib})
+		return &read
+	}
+	mixed := imageAlertReading([]deploy.LiveImageScan{live(8, twoBases(scanTestBase)), live(9, twoBases(scanTestNewer))})
+	if len(mixed.Firing) != 1 || mixed.Firing[0].Subject != "env:7:9" || !strings.Contains(mixed.Firing[0].Detail, "node:22-alpine now names a newer image") {
+		t.Fatalf("firing = %+v", mixed.Firing)
+	}
+	if !strings.Contains(mixed.Now["env:7:8"], "each base with a fixable finding names now") {
+		t.Fatalf("only bun moved = %q", mixed.Now["env:7:8"])
 	}
 }
 
@@ -206,8 +242,11 @@ func TestTheVulnerabilitiesRoutesReadSaveAndAskForAScan(t *testing.T) {
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &reading) != nil {
 		t.Fatalf("read: %d %s", w.Code, w.Body.String())
 	}
-	if reading.Scan == nil || reading.ReleaseID != release || len(reading.Scan.Summary.Fixable) != 1 || !reading.Scan.Vulnerable() {
+	if reading.Scan == nil || reading.ReleaseID != release || len(reading.Scan.Summary.Fixable) != 1 || reading.Scan.Actionable.Critical != 1 {
 		t.Fatalf("scan = %+v", reading.Scan)
+	}
+	if stored, err := s.modules.deployRuns.ImageScan(t.Context(), release); err != nil || !stored.Vulnerable() {
+		t.Fatalf("stored scan = %+v, %v", stored, err)
 	}
 	if len(reading.Releases) != 1 || reading.Releases[0].Fixable != 1 {
 		t.Fatalf("badges = %+v", reading.Releases)

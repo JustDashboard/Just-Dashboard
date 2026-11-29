@@ -64,6 +64,16 @@ func requestFilterFrom(q url.Values) (accesslog.Filter, error) {
 	if err := query.Err(); err != nil {
 		return accesslog.Filter{}, err
 	}
+	// One side of the audience (accesslog.IsPerson). Refused when it names
+	// neither: "people" spelt another way answered with everyone is the wrong
+	// figure under the right heading.
+	switch who := strings.ToLower(strings.TrimSpace(q.Get("who"))); who {
+	case "", accesslog.WhoPeople, accesslog.WhoBots:
+		filter.Who = who
+	default:
+		return accesslog.Filter{}, &httpx.APIError{Status: http.StatusBadRequest, Code: "bad_request",
+			Message: "who must be people or bots", Field: "who"}
+	}
 	// An unbounded read walks the whole retained record to answer a question
 	// about "now", which on a busy deployment is tens of millions of lines.
 	// A default window keeps the common case instant and is reported back, so
@@ -646,4 +656,90 @@ func (s *Server) deploymentTarget(r *http.Request) (*deploy.DeploymentSummary, e
 		return nil, httpx.BadRequest("this project has no environment to read requests for")
 	}
 	return summary, nil
+}
+
+// requestRows is one page of a window read backwards.
+type requestRows struct {
+	Entries []accesslog.Entry `json:"entries"`
+	// More reports that older matching requests remain in the window.
+	More bool `json:"more"`
+}
+
+// handleDeploymentRequestRows reads on past a window's newest rows: the
+// matching requests at or before the oldest one the page already shows.
+func (s *Server) handleDeploymentRequestRows(w http.ResponseWriter, r *http.Request) error {
+	environmentID, err := s.deploymentEnvironment(r)
+	if err != nil {
+		return err
+	}
+	filter, err := requestFilterFrom(r.URL.Query())
+	if err != nil {
+		return err
+	}
+	query := httpx.QueryOf(r.URL.Query())
+	before := query.Time("before")
+	skip := query.Int("skip", 0, 0, 1_000_000)
+	if err := query.Err(); err != nil {
+		return err
+	}
+	if before.IsZero() {
+		return httpx.BadRequest("before is the instant of the oldest request already shown, and is required")
+	}
+	filter.Until = before
+	if s.modules.requests == nil {
+		return httpx.BadRequest("the proxy is unavailable, so requests cannot be read")
+	}
+	ctx, cancel := timeoutCtx(r, 45*time.Second)
+	defer cancel()
+	entries, more, err := s.modules.requests.Rows(ctx, deploy.RouteNameFor(environmentID), filter, skip)
+	if err != nil {
+		return httpx.BadRequest("the request record could not be read")
+	}
+	httpx.JSON(w, http.StatusOK, requestRows{Entries: entries, More: more})
+	return nil
+}
+
+// requestRecordReading is one request as the proxy wrote it, or why that is
+// no longer to be had.
+type requestRecordReading struct {
+	Found  bool              `json:"found"`
+	Record *accesslog.Detail `json:"record,omitempty"`
+}
+
+// handleDeploymentRequestRecord reads one request's whole log entry back from
+// the ingress's files. The files are the ingress's to keep: a request older
+// than they hold is answered as not found, never from somewhere else.
+func (s *Server) handleDeploymentRequestRecord(w http.ResponseWriter, r *http.Request) error {
+	environmentID, err := s.deploymentEnvironment(r)
+	if err != nil {
+		return err
+	}
+	q := r.URL.Query()
+	query := httpx.QueryOf(q)
+	want := accesslog.Sought{
+		At: query.Time("at"), Method: q.Get("method"), Path: q.Get("path"), Query: q.Get("query"),
+		RemoteIP: q.Get("client"), Status: query.Int("status", 0, 100, 999), TraceID: q.Get("trace"),
+	}
+	if err := query.Err(); err != nil {
+		return err
+	}
+	if want.At.IsZero() || want.Method == "" || want.Path == "" || want.Status == 0 {
+		return httpx.BadRequest("at, method, path and status name the request, and are required")
+	}
+	if s.modules.requests == nil {
+		return httpx.BadRequest("the proxy is unavailable, so the request cannot be read")
+	}
+	ctx, cancel := timeoutCtx(r, 30*time.Second)
+	defer cancel()
+	detail, found, err := s.modules.requests.Lookup(ctx, deploy.RouteNameFor(environmentID), want)
+	if err != nil {
+		// A transport error carries socket paths and daemon addresses.
+		return httpx.BadRequest("the proxy's log could not be read")
+	}
+	out := requestRecordReading{Found: found}
+	if found {
+		out.Record = &detail
+	}
+	httpx.JSON(w, http.StatusOK, out)
+	return nil
 }

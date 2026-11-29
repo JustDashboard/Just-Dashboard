@@ -55,10 +55,63 @@ func minimalComposeTemplate() *Blueprint {
 	}
 }
 
+// asStack makes the template a preset of a stack, which the stack's own
+// configuration pass sets up: its access is "managed" from then on.
+func asStack(b *Blueprint, stack string) {
+	b.Stack = stack
+	b.Access = Access{Kind: AccessManaged, Note: "The dashboard sets every application up and keeps the login."}
+}
+
 func TestMinimalComposeTemplateIsValid(t *testing.T) {
 	t.Parallel()
 	if err := Validate(minimalComposeTemplate()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// withWorkers adds workers until the template runs count services.
+func withWorkers(b *Blueprint, count int) {
+	for index := len(b.Services); index < count; index++ {
+		b.Services = append(b.Services, Service{
+			Name: fmt.Sprintf("worker-%d", index), Role: RoleWorker, Purpose: "A worker",
+			Image:       Image{Reference: "example/worker:1.0.0", TagPolicy: "pinned"},
+			Resources:   Resources{MemoryMB: 64},
+			Healthcheck: Healthcheck{Test: []string{"true"}, IntervalSeconds: 10, TimeoutSeconds: 5, Retries: 3},
+		})
+	}
+}
+
+// A stack's reviewed template may run ten services, any other Compose
+// template eight: a template with nine is refused unless it is a stack's,
+// and a stack's with eleven is refused.
+func TestAStacksTemplateMayRunTenServicesAndAnyOtherEight(t *testing.T) {
+	t.Parallel()
+	for _, testCase := range []struct {
+		name     string
+		stack    bool
+		services int
+		want     string
+	}{
+		{"eight outside a stack", false, 8, ""},
+		{"nine outside a stack", false, 9, "runs 2-8 services; this one declares 9"},
+		{"ten in a stack", true, 10, ""},
+		{"eleven in a stack", true, 11, "runs 2-10 services; this one declares 11"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+			candidate := minimalComposeTemplate()
+			if testCase.stack {
+				asStack(candidate, "media")
+			}
+			withWorkers(candidate, testCase.services)
+			err := Validate(candidate)
+			switch {
+			case testCase.want == "" && err != nil:
+				t.Fatalf("refused %d services: %v", testCase.services, err)
+			case testCase.want != "" && (err == nil || !strings.Contains(err.Error(), testCase.want)):
+				t.Fatalf("error %v does not say %q", err, testCase.want)
+			}
+		})
 	}
 }
 
@@ -95,7 +148,30 @@ func TestComposeValidationRejectsEachUnsafeShape(t *testing.T) {
 			app(b).Ports[0].Primary = false
 			db(b).Ports[0].Exposure = "proxy"
 		}, "only an application is routed"},
-		{"a port published on every interface", func(b *Blueprint) { db(b).Ports[0].Exposure = "direct" }, "proxy or internal"},
+		{"a port published on every interface", func(b *Blueprint) { db(b).Ports[0].Exposure = "direct" }, "proxy, internal or loopback"},
+		{"a loopback port outside a stack", func(b *Blueprint) { db(b).Ports[0].Exposure = "loopback" }, "only a stack's private services"},
+		{"a loopback port with no route to publish it through", func(b *Blueprint) {
+			asStack(b, "media")
+			db(b).Ports[0].Exposure = "loopback"
+		}, "declares no egress"},
+		{"an address label outside a stack", func(b *Blueprint) { db(b).Address = "sql" }, "only a stack's service"},
+		{"an address label with nothing on loopback", func(b *Blueprint) {
+			asStack(b, "media")
+			db(b).Address = "sql"
+		}, "publishes no port on loopback"},
+		{"an address label that is no DNS label", func(b *Blueprint) {
+			asStack(b, "media")
+			db(b).Ports[0].Exposure, db(b).Egress = "loopback", true
+			db(b).Address = "SQL.Server"
+		}, "not a DNS label"},
+		{"an address label too long for one", func(b *Blueprint) {
+			asStack(b, "media")
+			db(b).Ports[0].Exposure, db(b).Egress = "loopback", true
+			db(b).Address = strings.Repeat("a", 21)
+		}, "not a DNS label"},
+		{"a data volume nothing writes, mounted read-only", func(b *Blueprint) {
+			db(b).Volumes[0].ReadOnly = true
+		}, "holds data and is mounted read-only"},
 		{"a UDP port", func(b *Blueprint) { db(b).Ports[0].Protocol = "udp" }, "TCP only"},
 		{"the Docker socket", func(b *Blueprint) {
 			app(b).Volumes = append(app(b).Volumes, Volume{Name: "docker", Target: "/var/run/docker.sock", Purpose: "Socket", ReadOnly: true})
@@ -139,6 +215,16 @@ func TestComposeValidationRejectsEachUnsafeShape(t *testing.T) {
 		{"a check naming a private service's port", func(b *Blueprint) {
 			b.Checks = []Check{{Name: "SQL", Kind: CheckTCP, Phase: "readiness", Required: true, Port: "postgres"}}
 		}, "names undeclared port"},
+		// The person was told the first visitor claims an account the stack's
+		// pass had already made, and the warning never went away.
+		{"a stack's preset whose first visitor sets it up", func(b *Blueprint) { b.Stack = "media" }, `so it is "managed"`},
+		{"a managed sign-in outside a stack", func(b *Blueprint) {
+			b.Access = Access{Kind: AccessManaged, Note: "Set up for you."}
+		}, "only a stack's preset"},
+		{"a managed sign-in that names a variable", func(b *Blueprint) {
+			asStack(b, "media")
+			b.Access.SecretVariable = "DB_PASSWORD"
+		}, "hands over no credential"},
 		{"a mutable service image with no explanation", func(b *Blueprint) { db(b).Image.TagPolicy = "mutable" }, "must explain itself"},
 		{"a secret alphabet the generator does not write", func(b *Blueprint) { b.Secrets[0].Alphabet = "emoji" }, "letters and digits, or hex"},
 	} {
@@ -260,8 +346,21 @@ func TestComposeTemplatesRenderTheStackTheyPromise(t *testing.T) {
 						t.Fatalf("public service is on %q", service.Networks)
 					}
 				} else {
-					if len(service.Ports) > 0 {
+					// A stack's private web interface is the one thing a
+					// private service may publish, and only on loopback.
+					loopback := 0
+					for _, port := range declared.Ports {
+						if port.Exposure == "loopback" {
+							loopback++
+						}
+					}
+					if len(service.Ports) != loopback {
 						t.Fatalf("private service %s publishes %q", declared.Name, service.Ports)
+					}
+					for _, binding := range service.Ports {
+						if !strings.HasPrefix(binding, "127.0.0.1:") {
+							t.Fatalf("private service %s publishes %q beyond loopback", declared.Name, binding)
+						}
 					}
 					if slices.Contains(networks, composeEdgeNetwork) || !slices.Contains(networks, composePrivateNetwork) {
 						t.Fatalf("private service %s is on %q", declared.Name, service.Networks)
@@ -401,5 +500,90 @@ func TestComposeSummaryListsServicesAndFootprint(t *testing.T) {
 	}
 	if Summarize(single).SourceKind != "blueprint" || len(Summarize(single).Services) != 0 {
 		t.Fatal("a single image is summarised as a stack")
+	}
+}
+
+// A stack's service address is a sibling of a domain with three labels or
+// more, a subdomain of an apex, and the service's label is never what a long
+// first label loses.
+func TestServiceHostnameIsASiblingOfTheDomain(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("a", 60)
+	for _, testCase := range []struct{ domain, label, want string }{
+		{"media.example.com", "requests", "media-requests.example.com"},
+		{"Media.Example.COM.", "downloads", "media-downloads.example.com"},
+		{"app.handle.just-dashboard.com", "requests", "app-requests.handle.just-dashboard.com"},
+		{"media.203-0-113-7.sslip.io", "radarr", "media-radarr.203-0-113-7.sslip.io"},
+		{"example.com", "requests", "requests.example.com"},
+		{long + ".example.com", "requests", strings.Repeat("a", 54) + "-requests.example.com"},
+		// A cut that ends on a hyphen leaves it out; the Stacks tab's copy of
+		// the rule (stack-model.ts) holds the same case.
+		{strings.Repeat("a", 53) + "-" + strings.Repeat("b", 10) + ".example.com", "requests", strings.Repeat("a", 53) + "-requests.example.com"},
+		{"", "requests", ""},
+	} {
+		got := ServiceHostname(testCase.domain, testCase.label)
+		if got != testCase.want {
+			t.Errorf("ServiceHostname(%q, %q) = %q, want %q", testCase.domain, testCase.label, got, testCase.want)
+		}
+		if first, _, _ := strings.Cut(got, "."); len(first) > 63 {
+			t.Errorf("ServiceHostname(%q, %q) has a first label of %d characters", testCase.domain, testCase.label, len(first))
+		}
+	}
+}
+
+// A stack template's domain gives each labelled service an address beside
+// it, which the plan carries as a service domain; the media templates will
+// not render without one, and no template that is not a stack has any.
+func TestStackTemplatesRenderAServiceDomainPerLabel(t *testing.T) {
+	t.Parallel()
+	complete, err := Get("media-complete")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := Render(complete, map[string]string{"domain": "media.example.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, domain := range plan.ServiceDomains {
+		got[domain.Service] = domain.Hostname
+	}
+	want := map[string]string{
+		"seerr": "media-requests.example.test", "radarr": "media-radarr.example.test", "sonarr": "media-sonarr.example.test",
+		"prowlarr": "media-prowlarr.example.test", "qbittorrent": "media-downloads.example.test", "bazarr": "media-subtitles.example.test",
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) || !slices.Equal(plan.Domains, []string{"media.example.test"}) {
+		t.Fatalf("domains %v, service domains %v", plan.Domains, got)
+	}
+	if _, err := Render(complete, nil); err == nil || !strings.Contains(err.Error(), `"domain" is required`) {
+		t.Fatalf("a stack without a domain rendered: %v", err)
+	}
+	stack := minimalComposeTemplate()
+	asStack(stack, "example")
+	stack.Services[1].Ports[0].Exposure, stack.Services[1].Egress, stack.Services[1].Address = "loopback", true, "sql"
+	if err := Validate(stack); err != nil {
+		t.Fatal(err)
+	}
+	if plan, err := Render(stack, map[string]string{"domain": "app.example.test"}); err != nil ||
+		len(plan.ServiceDomains) != 1 || plan.ServiceDomains[0] != (ServiceDomain{Hostname: "app-sql.example.test", Service: "db"}) {
+		t.Fatalf("service domains %v: %v", plan, err)
+	}
+	everything, err := All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, summary := range everything {
+		if summary.Stack != "" {
+			continue
+		}
+		definition, err := Get(summary.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, fixture := range definition.Fixtures {
+			if plan, err := Render(definition, fixture.Inputs); err == nil && len(plan.ServiceDomains) > 0 {
+				t.Fatalf("%s, not a stack, rendered service domains", summary.ID)
+			}
+		}
 	}
 }

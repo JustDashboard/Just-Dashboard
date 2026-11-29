@@ -17,6 +17,9 @@ A change that weakens any of these has to say so explicitly.
    enforced server-side inside the handler. See below. A route that also serves routine, non-destructive
    operations — the deployment run route's `stop`/`restart` alongside `deploy`/`redeploy` — cannot be
    wrapped in `s.destructive` wholesale, so it enforces the same capability and `destrLim` budget by hand.
+   `TestEveryMutatingRouteIsAuditedAndGated` (`api/routes_gates_test.go`) walks the normal and the agent
+   router and fails on a route that asks for the destructive capability outside `s.destructive`, or that
+   carries its mark without the capability.
 4. Capability checks live on the route, never in the UI alone. Where the answer depends on what is *in* the
    request, the handler checks by hand and fails closed, and each such check has one owner:
    - `api.authoriseSQL` for SQL, on the verdict `dbx` reads off each statement by the rules of the
@@ -75,7 +78,14 @@ A change that weakens any of these has to say so explicitly.
      `system.admin` on every `/logs` route that reads a source — except the whole journal
      (`journal:`), which stays `read` as it was before the gate; those lines are in it unfiltered, a
      known gap rather than the boundary
-     ([observability-security](../backend/observability-security.md))).
+     ([observability-security](../backend/observability-security.md)));
+   - `githubrepos.Store` and `api.resolveGitHubRepoAccess` for the GitHub page: every route reads a
+     connection through the signed-in account (`WHERE id = ? AND owner_user_id = ?`), so another
+     account's connection, an administrator's included, answers exactly as a missing one (the one
+     read of them all is forgetting the App, which only revokes and deletes them), and
+     `githubrepos.ComputeAbilities` refuses an operation the person's role on the repository or the
+     App's grant on the installation does not cover before GitHub is asked
+     ([github-page](../backend/github-page.md)).
 
    An API key can be narrowed to one capability, and that fails closed too. A key with a `scope`
    (today only `metrics.read`, made by `CreateScopedAPIToken`, always on the read-only role) is
@@ -146,7 +156,7 @@ A change that weakens any of these has to say so explicitly.
    and any key read, a deploy key included; it derives each operation's security from this table and
    from `RequireSession` in the route's chain, and a test walks both keys to check it
    ([`../backend/deploy-api.md`](../backend/deploy-api.md)). What stays a
-   session's whatever the key: every reveal (`…/variables/{name}/reveal`, shared variables, the legacy
+   session's whatever the key: every reveal (`…/variables/{name}/reveal`, a smart stack's one login and its change, shared variables, the legacy
    `…/env/reveal`), the saved registry and Git credentials (list, create, update, test and delete), the secret-store
    connections that hold credentials of their own (create, update, test and delete),
    the pull-request merge and comment that speak as the dashboard's GitHub account, preview approval,
@@ -207,31 +217,67 @@ A change that weakens any of these has to say so explicitly.
    carry are judged by the same classifiers as above. It guards the dashboard's own controls; it is
    not a sandbox around the server. Each check and the rule are stated in
    [request lifecycle](../architecture/request-lifecycle.md#checks-that-depend-on-what-a-request-carries).
+
+   Every mutating route asks for a capability a read-only account lacks, or is on `ungatedMutations` in
+   `api/routes_gates_test.go` under the reason it was reviewed for: the account's own things
+   (self-service), proving who the caller is (sign-in), a webhook or machine with a secret the handler
+   checks (own secret), a request that changes nothing (a read sent as POST), or a capability the handler
+   asks for itself (checked by hand, above). `TestEveryMutatingRouteIsAuditedAndGated` reads each
+   `RequireCapability` in a route's chain by wrapping it around a stub, never the handler, and fails on a
+   route that is neither, so a new route needs that decision before it merges.
 5. Every state-changing request lands in the audit log. A request made with an API key carries the
    key's id and name (`audit_log.key_id`, `key_name`) as well as its account, and a deploy key refused
    by the gate is written as `auth.deploy_key.refused`, reads included, since it is answered before the
    group's audit middleware runs. Every request a hub session makes is audited as actor `hub-session`
    (the assistant acting in one, `assistant`) with its hub user and session id (`audit_log.hub_user`,
    `session_id`), so it reads apart from the same account's own session
-   ([below](#the-exception-hub-sign-in)).
+   ([below](#the-exception-hub-sign-in)). `httpx.AuditMutations` is in front of every mutating route of
+   both routers; the one exception is certbot's hook (`POST /app-domain/hook/challenge`), which has no
+   principal for the middleware to name and records each challenge itself. `selfAuditedRoutes` in
+   `api/routes_gates_test.go` lists it, and `TestEveryMutatingRouteIsAuditedAndGated` fails on any other
+   mutating route outside an `AuditMutations` group.
 6. Client-supplied paths go through `files.Resolve` — including the ones that do not look like file
    operations (bind-mount source, build context, a new stack's directory). Host commands go through
-   `hostexec` with an argv, never a shell string. Request-defined shell source is confined to `deploy.Deployer.shell`, deliberately:
-   those are pipelines an admin stored for their own project, not anything supplied per request — and, since
-   0.8.5, to the assistant's `run_command` (`term.Manager.RunCommand`), which is the terminal's own way of running
+   `hostexec` with an argv, never a shell string. Request-defined shell source is confined to two kinds,
+   deliberately. The first is command text an administrator stored for their own project: pipelines they
+   wrote, read back from the store when the project deploys, never anything a request supplies to be run
+   then. These are all of them, each `/bin/sh -c` over the stored text:
+
+   - **A legacy project's `preCommand` and `postCommand`** (`deploy.Deployer.shell`). Written by
+     `POST /deploy` and `PUT /deploy/{id}` under `system.admin`, in a session or with an ordinary key; a
+     deploy key is refused both (`whyLegacy`). Runs in the dashboard's own container, over the project's
+     checkout, with `deploy.mergeEnv`'s environment.
+   - **A release task with no `runner`**, the historical one (`deploy.runStoredReleaseTask`). Written in
+     the plan by `PUT /deploy/{id}/environments/{env}/configuration` and `POST /deploy/drafts/{draft}/commit`
+     under `system.admin` in a session, and carried on the same terms by what copies a plan (duplicating,
+     adding staging, a template). A deploy key reaches both routes, but `hostAuthority` refuses it
+     this task, and an environment that has one is changed by a person only. Runs in the dashboard's own
+     container (`hostexec.CommandInDir` finds `/bin/sh` there), over the run's checkout, with only the
+     task's own variables; a preview plans none, and a release whose code came from a pull request refuses
+     one (`refuseShellTasksForPullRequestCode`).
+   - **In the release's image rather than the dashboard's**: a release task with `runner: "image"`
+     (`releaseTaskContainerSpec`, a one-shot container of the release's image, its working directory a
+     positional argument of the script and never text in it), the plan's start command (the image's `CMD`,
+     `shellCMD`), and its build command and the migration or seed a build runs first (steps of the build).
+     Written in the plan as above, a deploy key's included; they run with the application's privileges, not
+     the dashboard's.
+
+   The assistant reaches these only through the same routes, as the person. The second kind is, since
+   0.8.5, the assistant's `run_command` (`term.Manager.RunCommand`), which is the terminal's own way of running
    a line handed a line to run: the terminal's account and login shell, under the terminal capability checked on
    every call, with a built environment (never the dashboard's own, which holds its secrets), nothing on standard
    input, a deadline that stops its process group, its output masked, each line in the press's audit entry, and,
    unless the person chose full access, an Allow for every line that is not a plain read
    ([the assistant's modes](../deployments/operator.md#the-modes)). It is a shell on purpose, as the terminal is;
    the argv rule is about the dashboard's own features never building a shell string out of what a request
-   carries. The assistant's terminal (`terminal_run`, `terminal_send`) is not a third: it types into a real window
+   carries. The assistant's terminal (`terminal_run`, `terminal_send`) is not a third kind: it types into a real window
    of the terminal's own, as the person would at the Terminal page, under the same capability, with each line in
    the audit entry. A `run_command` line that changes packages, restarts Docker or runs a `sudo` that may ask is
    typed into that window instead (`commandForTerminal`), so that an upgrade restarting Docker does not stop it
    halfway; its kind, and the Allow that kind needs, are still the line's own. A password a command asks for is never the model's to type: the person types it into the
    window from the chat (`POST /assistant/chats/{chat}/terminal`), and it reaches no provider, saved line or audit
-   entry. Do not add a third request-defined shell, and do not "fix" either into an argv. A git clone's parent and an
+   entry. Do not add a third kind of request-defined shell or a stored shell this list does not name, and do not
+   "fix" one of them into an argv. A git clone's parent and an
    `init` target go through `gitx.ResolveDir` against `JD_GIT_ROOTS` — the Git page's own boundary — and a
    clone can only create a directory that does not exist. Terminal startup also uses
    a bundled constant bootstrap to load the native prompt; paths remain separate positional arguments. An
@@ -244,8 +290,39 @@ A change that weakens any of these has to say so explicitly.
    major-version upgrade runs the servers' own clients inside their own containers through
    `dockerx.ExecPipe`, each an argv with any password in its environment: `pg_dump` read by `pg_restore`
    (an archive, never a script), and `psql` only with statements `dbx` wrote, each one `-c`. The roles'
-   script `pg_dumpall` writes is replayed by `dbx` over a connection, as a restored script is.
-7. Nothing but Caddy binds a routable address. The one exception is not the dashboard's own listener:
+   script `pg_dumpall` writes is replayed by `dbx` over a connection, as a restored script is. A copy of a
+   managed database — a migration rehearsal's, a release's data copy, a preview's branch (`prepareCopy`) —
+   is restored the same way: a SQL dump by `dbx` over a connection to the copy's address on its own network,
+   a `pg_dump` archive by the copy's own `pg_restore`, and no password on a command line in it (`psql -c`
+   reads one from a session setting in `PGOPTIONS`, MySQL's account statements go over the connection, its
+   ping reads `MYSQL_PWD`). `TestCopyCodeFeedsNoClientAScriptAndNamesNoPasswordFlag` holds the copy's code
+   to that, and `TestNoCommandACopyRunsCarriesAPassword` the commands it runs. The one
+   statement that is fed to `psql` or `mysql` on standard input is the host account route's
+   (`POST /databases/host/grant`, `handlers_db_host.go`), because it carries a password an argument would
+   show every account on the machine: the dashboard writes it, on one line, with the password only inside a
+   quoted literal (a dollar quote for `psql`), where neither client reads a command, and a password with a
+   control character is refused.
+7. Nothing but Caddy binds a routable address in the shipped stack: `docker-compose.yml` pins the
+   backend's `JD_ADDR` to `127.0.0.1:${JD_BACKEND_PORT}`, publishes the frontend on `127.0.0.1` alone,
+   and puts nothing on the host's network but the backend and Caddy (`scripts/test_compose_binds.py`).
+   The program holds a looser rule, and holds it itself: `config.Load` refuses to start on a `JD_ADDR`
+   that is not a literal loopback address (a name, `localhost` included, counts as routable) unless
+   `JD_ALLOWED_CIDRS` is set, and refuses an allowlist that admits every IPv4 or every IPv6 address on
+   such a bind, however it is split. A routable `JD_ADDR` with an allowlist is the operator's
+   documented choice for the binary run by hand ([SECURITY.md](../../../SECURITY.md)): the allowlist
+   still runs before authentication, and the Security overview reports the socket as a broken
+   `ingress` boundary (below). **Agent mode** (`JD_AGENT_MODE`) is the named exception among the
+   dashboard's own listeners: its hub is on another machine and must reach it, so an agent is run by
+   hand on a routable `JD_ADDR` (the stack's loopback pin leaves it unreachable), under the same
+   allowlist rule. It serves that address over TLS that asks every caller for a certificate, and
+   without the enrolled hub's pinned certificate it answers `/healthz`, the signed webhooks,
+   `/agent/info` and `/agent/enrol` (a one-time token, on the login budget) and nothing else: every
+   feature route goes through `httpx.HubOnly`. `TestARoutableAddressWithoutAnAllowlistRefusesToStart`,
+   `TestAnAllowlistOfEveryAddressIsRefusedOnARoutableAddress`,
+   `TestAgentModeServesTLSThatAsksEveryCallerForACertificate` and
+   `TestHubOnlyAdmitsTheEnrolledHubsCertificateAlone` hold the program's half.
+
+   The exceptions below are not the dashboard's own listener. The first:
    a pull request preview is reachable at `https://<node>.<tailnet>.ts.net:<port>` because **tailscaled**
    listens on the host's tailnet address for ports **21000–21999** on the dashboard's behalf
    (`selfcfg.TailnetServe`, `tailscale serve`), forwarding each to a loopback port the dashboard
@@ -303,6 +380,9 @@ A change that weakens any of these has to say so explicitly.
    `applyAddedColumns` ALTERs in at open. Every entry needs a `DEFAULT` (SQLite refuses a NOT NULL column
    on a populated table without one) and **no entry is ever removed** — the list is the path from every
    shipped schema to the current one, not a description of the current one.
+   `TestNoShippedAddedColumnIsRemoved` holds `addedColumns` to `store/testdata/added_columns.txt`, one
+   `table column` line per entry it has held: an entry gone from the code fails, and a new entry fails
+   until its line is added. `TestAddedColumnsAllDeclareADefault` checks the `DEFAULT`.
 
 9. A blueprint is data, never a script. `internal/blueprint` parses with unknown fields rejected and
    validates at package initialization, so a built-in that breaks the supply-chain policy cannot reach a
@@ -344,7 +424,14 @@ A change that weakens any of these has to say so explicitly.
     log whatever its outcome; the kinds are a closed set that call the services the pages call. Linking,
     changing the scope and unlinking are session-only in the browser (an API key is refused) and root-only at
     the terminal, the heartbeat is a fixed field set that names nothing on the machine below `operate`, and
-    the installer never handles a link credential. See [account link](../backend/account-link.md).
+    the installer never handles a link credential. See [account link](../backend/account-link.md). Claiming and
+    releasing a just-dashboard.com address, which publish or withdraw the server's IP address in public DNS,
+    are held to the same rule: a browser session of an administrator, never an API key or the assistant, and
+    releasing is in the destructive budget. The one other way a claim starts is the person who approves the
+    link on just-dashboard.com, or the server's owner there, choosing the address (an offer): the server then
+    claims that handle itself with the same signed request from its own address, and never one nobody chose. The certbot hook that proves the address's wildcard reaches the
+    backend only on loopback, with a credential the backend writes 0600 into its data directory, and can only
+    publish or withdraw a challenge value for this server's own handle ([app domains](../backend/app-domains.md)).
 13. The dashboard's assistant is a person's, at the dashboard, and acts as them: no more than their role, and,
     since 0.8.5, no less. Its routes are a session's (a deployment's, a new deployment's, a database connection's,
     `POST /databases/{id}/assistant`, and the server's, `POST /assistant/chat`). Every call it makes is a request through the dashboard's own router under the
@@ -357,7 +444,34 @@ A change that weakens any of these has to say so explicitly.
     backups, Docker, files, the firewall, users and the rest, including what runs commands on the host
     (scheduled tasks, services, a container's command) — through `api_request`, `find_routes`, a deployment's
     `call_operation` and its shaped reads, and runs a shell line on the host as the terminal would
-    (`run_command`, invariant 6), which takes the terminal capability. What stays out of its reach is a closed list in
+    (`run_command`, invariant 6), which takes the terminal capability. It works on a deployment's code as a
+    developer would (`open_workspace`, `read_file`, `edit_file`, `write_file`, `push_changes`): the files through
+    the Files routes as the person, the checkout made and pushed by Local Git's service under `JD_GIT_ROOTS` as the
+    folder's owner (the terminal's account, whose home holds `jd-workspaces/`; a dashboard running as root
+    refuses a workspace when that account is root or missing, so no workspace #635 makes is root's). **What holds
+    is the assistant's own git and the GitHub page's clone, not every git on the folder:** the workspace tools'
+    git (`gitx.ForAccounts`, and the relay's checkout side, `accountRunner`) runs as the checkout's account and
+    runs as root only in a folder of root's no other account can point elsewhere (`rootsAllTheWay`), so the
+    account swapping a workspace for a link cannot make it run what a `.git/config` names as root. The Local Git
+    page's own operations on the same folder (its fetch, pull, push, commit and the rest) keep the per-command
+    owner fallback they always had (`gitCommand`, `hostexec.AsOwner`): a folder that resolves to one of root's,
+    a link the account swapped in among them, is worked on as root there. That is pre-existing, for every
+    account-writable Git root, and an open question for the operator. A credential of the dashboard's goes
+    only in git's environment for one fetch or push, never its arguments or a file, and **never in a git
+    process of the checkout's account or one that reads the checkout's or that account's configuration** —
+    this for the assistant's clone, fetch and push and the GitHub page's private clone, the git and git-lfs
+    that carry it: they run as the dashboard in a bare repository of its own (`gitx.Relay`, in the data
+    folder), with only the dashboard's own Git settings and no hook (git-lfs there also reads the fetched
+    commit's `.lfsconfig`, but its endpoints are pinned to the remote's, so nothing in it moves where an object
+    or the credential goes or runs a program), and the checkout's account takes or gives
+    objects, LFS objects and ref names through a pipe, with no credential, each side as itself in its own
+    repository. The Local Git page's own fetch, pull and push carry no credential of the dashboard's: they
+    use the account's own. The
+    credential is the deployment's own saved token, or for a
+    push to GitHub a token of the GitHub page's App narrowed to that one repository and `contents: write`, minted
+    only when the person's own connection may push there and revoked after the push; without either the
+    account's own Git credentials fetch and push, as the account. A write that would put a
+    masked value (`[REDACTED]`) over the real one is refused. What stays out of its reach is a closed list in
     `api/handlers_assistant_routes.go` (`agentExclusion`), each line something no role changes: its own routes
     and those that ask the model; sign-in, password, second factor, passkeys, sessions, letting Just Hub sign the
     account in and minting an API key;
@@ -372,7 +486,10 @@ A change that weakens any of these has to say so explicitly.
     everything the person's role allows, unseen**, which for an administrator includes what a hub session is
     refused because it outlives whoever made it (an account, a key, a sudo rule, a VPN peer, the dashboard's
     settings): holding those routes alone would not keep one from being made, since the shell and file writes
-    run unseen there too, so the mode says so where it is chosen (`MODE_DETAIL`) and
+    run unseen there too, so the mode says so where the install's default is chosen (`MODE_DETAIL` on the
+    assistant's settings page, "even what outlasts the chat: an account, a key, a sudo rule", which
+    `assistant.spec.ts` reads; the chat's own mode menu is one line a mode, at the operator's request on
+    27 November 2026, and full access is amber on it while it is on) and
     `TestWhatOutlivesTheChatWaitsForThePersonOutsideFullAccess` holds that in the other two modes each of them
     that makes or changes something waits; a draft's own saves never wait, but committing it, discarding
     it, or a save that changes its source, points a variable at a saved secret or reaches the host waits unless
@@ -394,7 +511,10 @@ A change that weakens any of these has to say so explicitly.
     the database is fetched over https from its registry, checked against the digest its manifest
     names, repacked so that only `db/trivy.db` and `db/metadata.json` reach the volume, and copied in
     through a container that is created and never started; a base image is pulled by the daemon, by
-    digest, as a build pulls it. The scanner image is pinned by tag and index digest. Scanning changes
+    digest, as a build pulls it. The scanner image is pinned by tag and index digest. To tell which Node
+    packages an application runs, the dashboard reads the same archive itself, as data
+    (`imagescan.ReadNodeGraph`): only `package.json` files and `node_modules` links, each bounded,
+    nothing extracted to disk and nothing in the image run. Scanning changes
     nothing a release runs: a rebuild is offered as the runs route's own `force_build`, gated and
     audited as any build is. See [image vulnerabilities](../deployments/image-vulnerabilities.md).
 
@@ -437,9 +557,24 @@ A change that weakens any of these has to say so explicitly.
     name, its error messages) is shown as plain text attributed to the hub, never as this dashboard's own
     prompt or where the dashboard speaks for itself (the tab's title and the rail's wordmark name the server by
     its own host name, not the hub's name for it), and an address it hands over (another server's endpoint, a
-    notice's link) opens only in a new tab with `noopener noreferrer`, never in this dashboard's own. While the
+    notice's link) is opened only by a link with `noopener noreferrer`, so no opener and no referrer go with
+    it: the switcher's links open in this tab (a new one on a modified click), the palette and a notice's link
+    in a new tab. While the
     link is idle nothing links to the stored hub address at all, since it may answer on the machine that was
     refused. See [hub link](../backend/hub-link.md) and its [protocol](../backend/hub-link-protocol.md).
+18. A build reaches no more than its release will. A build whose values name a linked database runs on
+    the environment's own builder, named after its database network (`jd-build-e<environment>-db-<key>`),
+    joined only to the networks `NetworksForRuntime` gives that environment's release, under the same
+    isolation refusals; its steps
+    share the builder container's network namespace, never the server's, and `--network=host` is used by
+    no build. The BuildKit image is pinned by digest and two environments never share a builder. Between
+    builds the builder waits at most 15 minutes running no build and listening on no port of the network;
+    the next build matches its networks to what that build's release may reach before starting on it, and
+    removing the environment's networks removes it first. A migration or seed run
+    before the build is the plan's own command (the start command's migration, an image release task's,
+    detection's seed), with the values that step would get anyway as BuildKit secrets; a seed runs only on
+    databases holding no row, and a plan's backup gate is checked first. See
+    [database networks](../deployments/database-networks.md#builds-that-read-their-database).
 
 ## Invariant 2: what two-factor still guarantees
 
@@ -477,7 +612,11 @@ What did **not** change, and must not:
   [passkeys](../architecture/runtime-boundaries.md#passkeys).
 - A temporary password does not grant feature access. After required factors, only authentication
   status/logout and the session-only password change are available until `must_change_pw` is
-  cleared. API tokens cannot bypass this restriction.
+  cleared. API tokens cannot bypass this restriction. The factors come first: under `JD_REQUIRE_2FA`
+  an account made with a temporary password enrols from its partial session and then changes the
+  password, and from then on the 2FA routes refuse its session with `403 password_change_required`
+  (`httpx.RefuseOwedPasswordChange`, before a guess is spent) as every feature route does
+  (`resolveWithPasswordChange`). `api/password_change_order_test.go` holds both orders.
 
 Two deliberate loosenings. The first: with the policy off, an account that has never enrolled signs in
 on a password alone. `auth.Service.Login` elevates that session at creation, and `ResolveSession`
@@ -543,13 +682,15 @@ either names a route the router does not refuse, or leaves one out:
 | Proxy basic-auth users | `POST /proxy/auth-files/`, `POST /proxy/import/npm`, `POST /proxy/import/npm/apply` |
 | Deployment secrets and saved credentials | `POST /deploy/`, `POST /deploy/{id}/environments/{env}/triggers`, `PUT /deploy/{id}/environments/{env}/triggers/{trigger}`, `POST /deploy/{id}/environments/{env}/triggers/{trigger}/rotate-secret`, `POST /deploy/{id}/rotate-secret`, `POST /deploy/credentials`, `PUT /deploy/credentials/{id}`, `POST /deploy/secret-stores`, `PUT /deploy/secret-stores/{store}`, `POST /deploy/notifications`, `PUT /deploy/notifications/{channel}`, `POST /deploy/log-drains`, `PUT /deploy/log-drains/{drain}` |
 | Deployment secret variables | `GET /deploy/{id}/env/reveal`, `GET /deploy/{id}/environments/{env}/variables/{name}/reveal`, `POST /deploy/{id}/environments/{env}/variables/{name}/generate`, `POST /deploy/{id}/environments/{env}/variables/{name}/rotate`, `GET /deploy/shared-variables/{name}/reveal`, `GET /deploy/{id}/shared-variables/{name}/reveal` |
-| Git and GitHub | `POST /git/github/auth/device`, `POST /git/github/auth/device/{id}`, `POST /git/github/auth/token`, `POST /git/github/auth/configure`, `POST /deploy/github-app/manifest`, `POST /deploy/github-app/callback`, `POST /git/forge/account` |
+| A smart stack's one login, read and changed | `GET /deploy/{id}/stack/credentials/{name}/reveal`, `PUT /deploy/{id}/stack/login` |
+| Git and GitHub | `POST /git/github/auth/device`, `POST /git/github/auth/device/{id}`, `POST /git/github/auth/token`, `POST /git/github/auth/configure`, `POST /deploy/github-app/manifest`, `POST /deploy/github-app/callback`, `POST /git/forge/account`, `POST /github/app/manifest`, `POST /github/callback`, `POST /github/connections/authorize`, `POST /github/connections/device`, `GET /github/connections/device/{flow}`, `DELETE /github/connections/{connection}/repos/{owner}/{repo}/` |
 | DNS credentials, tunnels and TLS keys | `POST /certificates/dns-credentials`, `POST /certificates/import`, `POST /certificates/export`, `POST /network/dns/services/`, `PUT /network/dns/services/{id}`, `PUT /proxy/tunnel/`, `POST /proxy/tunnel/create` |
 | Network peers and check machines | `POST /network/vpn/wireguard/{iface}/peers`, `PATCH /network/vpn/wireguard/{iface}/peers/{id}`, `GET /network/vpn/wireguard/{iface}/peers/{id}/config`, `POST /network/vpn/archive/{file}/restore`, `POST /network/external/enrollments` |
 | Remote Desktop | `POST /remote-desktop/computers`, `PUT /remote-desktop/computers/{id}`, `POST /remote-desktop/computers/{id}/stream/pair` |
 | Backups | `POST /backups/key/import`, `POST /backups/key/export`, `POST /backups/`, `PUT /backups/{id}`, `POST /backups/import` |
 | The assistant's provider keys | `PUT /assistant/providers/{preset}` |
 | The account link | `POST /dashboard/link/`, `DELETE /dashboard/link/request`, `PUT /dashboard/link/scope` |
+| The just-dashboard.com address (JD 0.9.1) | `PUT /dashboard/link/domain/`, `DELETE /dashboard/link/domain/` |
 | The hub link | `POST /dashboard/hub`, `DELETE /dashboard/hub/request`, `PUT /dashboard/hub/scope` |
 | Hub sign-in | `PUT /account/hub-signin` |
 | The dashboard's own settings | `PUT /dashboard/config` |
@@ -666,7 +807,7 @@ the owner signs it there before `JD_HUB_SIGNIN=true` is set on any server.
 
 ## Invariant 3: which routes take a typed phrase
 
-Typed confirmation is reserved for seven deletion operations:
+Typed confirmation is reserved for eight deletion operations:
 
 - Permanently deleting an archived deployment project (`DELETE /deploy/{id}/permanent`) requires the
   project's name. Archiving a project is reversible and uses ordinary confirmation.
@@ -686,6 +827,12 @@ Typed confirmation is reserved for seven deletion operations:
   the server's host name, because it removes every deployment with its managed volumes and paths and
   deletes the dashboard's database and the key it is sealed with. Uninstalling and keeping everything
   takes ordinary confirmation: running `install.sh` again restores the dashboard as it was.
+- Deleting a repository on GitHub from the GitHub page
+  (`DELETE /github/connections/{connection}/repos/{owner}/{repo}`) requires its full name,
+  `<owner>/<name>`, because GitHub removes the code, issues, pull requests and settings with it and
+  the dashboard holds no copy. It also needs the repository's `delete` ability (the person's admin
+  role there and the App's Administration grant), checked before GitHub is asked. Deleting a branch,
+  removing a collaborator and changing visibility keep ordinary confirmation.
 - Deleting a host account along with its home directory and no archive (`DELETE /system-users/{name}`
   with `home=delete`) requires the account's name, because what a person keeps in a home exists nowhere
   else. Its preview (`GET /system-users/{name}/removal`) counts it first. Keeping the home, or archiving
@@ -707,7 +854,7 @@ beside `total`, which is what its confirmation has to show. The Redis console's 
 like `DROP DATABASE` through the SQL query route, take the destructive capability and no phrase: a console
 is where an operator types the statement itself.
 
-The server enforces the seven phrases inside their handlers. The browser sends an
+The server enforces the eight phrases inside their handlers. The browser sends an
 `encodeURIComponent`-encoded value in `X-Confirm` with `X-Confirm-Encoding: uri`; the backend decodes
 it once, requires valid UTF-8, and compares the exact phrase. Legacy unencoded headers remain
 supported. Only the Compose WebSocket action accepts a phrase in a query parameter because browsers

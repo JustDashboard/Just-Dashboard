@@ -9,6 +9,7 @@
   live test.
 - [`redesign-plan.md`](redesign-plan.md) — the dated record of the deployment pages' redesign passes
   (2026-09-16 to 2026-09-24): what each pass changed and what replaced it.
+- [`smart-stacks.md`](smart-stacks.md) — several applications deployed as one Compose template and then set up and linked by the dashboard: the media stack's presets, the `loopback` exposure for private web interfaces, the step graph run after every live release, the runner's retries and actions, credentials sealed for the stack, the Stacks tab and the Stack page, and what is not done yet.
 - [`game-servers.md`](game-servers.md) — the Minecraft templates as releases: install-time files and pinned artifacts written into a managed volume by a helper container before start, UDP published on the plan's bind address (loopback until the operator opens it), the `game_handshake` and `udp_probe` readiness checks, the reach readout and the Console, Players and Server settings pages.
 - [`tailnet-apps.md`](tailnet-apps.md) — environments published on the tailnet alone, and access per person from Tailscale identity: the plan's list of logins and tags, the address from the previews' range, the gate (nginx or the dashboard's loopback Caddy) that asks the whois route about every request, the route itself, audit, and what the pages say.
 - [`edge-rules.md`](edge-rules.md) — what a deployment's route decides at the proxy before the application sees a request: an ordered list of edge rules (path, method, user agent and address matches; block, status, allow or redirect), a rate limit per client address (nginx's 429 with Retry-After; host-level on the Docker Caddy ingress), CrowdSec's bans refused at the route, and the per-rule hits read from the request record.
@@ -31,7 +32,7 @@
   the plan that never deletes, the dry-run and write routes, what was written and by whom, preflight's
   `dns_record_writable` / `dns_record_missing` and the Domains sheet's Create the record.
 - [`request-observability.md`](request-observability.md) — what a deployment served: ingress access
-  logs, trace context, the request readings, traffic alerts, the traffic replay before a cutover,
+  logs, the 30-day request history (`requests.db`), trace context, the request readings, traffic alerts, the traffic replay before a cutover,
   security intel and blocking, container lifecycle events, availability and the Prometheus
   exposition, the three container-output fixes, and a project's Logs page.
 - [`image-vulnerabilities.md`](image-vulnerabilities.md) — each release's image and the bases it was

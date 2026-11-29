@@ -2,7 +2,7 @@
 
 A control center for every database on the server, even the ones nothing has connected to yet.
 
-<a href="../readme/databases.png"><img src="../readme/databases.png" alt="Databases, with storage, sessions, backups and every database as a card"></a>
+<a href="../readme/databases.png"><img src="../readme/databases.png" alt="Databases, with whether each is backed up on a schedule and watched by an alert, and every database as a card"></a>
 
 <p align="center"><sub><b>Databases</b> — every engine on the server, each as itself</sub></p>
 
@@ -12,8 +12,10 @@ A control center for every database on the server, even the ones nothing has con
 - Key browser and console for Redis, documents and pipelines for MongoDB
 - Protected connections, dump backups, PostgreSQL major-version upgrades with a way back, accounts, grants and a live map
 - A PgBouncer connection pooler in front of PostgreSQL, started, stopped and removed with its database
+- A new database answers on this server only. Publishing one says when what crosses the network is not encrypted, the string for another machine asks for TLS once the server speaks it, and new PostgreSQL servers log who connects. A published container port is not filtered by the host firewall: limit it to listed addresses instead
 - Import from another server, kept current by logical replication on PostgreSQL until you cut over
 - Alerts when a database goes down, fills its disk, runs low on connections, lags or misses a backup
+- The Databases page says whether every database is backed up on a schedule and watched by an alert, and one press puts the rest on a nightly backup or turns alerts on for all of them
 
 ## Working in the data
 
@@ -53,7 +55,7 @@ A control center for every database on the server, even the ones nothing has con
 
 ## AI clients
 
-- An MCP server for AI clients such as Claude Code, Cursor and VS Code: keys that reach only the databases you choose, read-only unless you allow changes, never a protected one, and the deployments only if you allow it — every one or the ones you pick — through 113 tools in all, 100 tools generated from the deployment API; every call audited
+- An MCP server for AI clients such as Claude Code, Cursor and VS Code: keys that reach only the databases you choose, read-only unless you allow changes, never a protected one, and the deployments only if you allow it — every one or the ones you pick — through 124 tools in all, 111 tools generated from the deployment API; every call audited
 
 <table>
 <tr>

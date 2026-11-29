@@ -4,7 +4,7 @@
 
 | State | Mark | Utility |
 | --- | --- | --- |
-| Selected | a filled ground, a property of the data | `bg-accent` |
+| Selected | a filled ground, a property of the data | `bg-accent`; a switcher's choice (a segment, a filter chip) `bg-chosen` |
 | Hover | a ground on a row, a menu or a control; a border step on a framed destination | `bg-row-hover`, `bg-menu-hover`, `hover:bg-control-hover`, `border-border-strong` |
 | Focus | the one outline ring | `focus-ring`, `focus-ring-inset` (no room outside), `focus-ring-within` |
 
@@ -12,8 +12,9 @@
 | --- | --- |
 | The three never look alike, and a control in all three at once stays readable. | spec `design-system.spec.ts` (*hover, selection and focus are three different marks on a row*) |
 | One focus ring. No hand-written `focus-visible:ring` or outline. | lint `focus-ring`; widened to `focus` and bare `outline-none` (WP-39) |
-| Selection never borrows the ring's colour. | convention |
-| On the rail the current row is the selection fill with a brand bar, and hover is the menu's fill. | spec `shell-phone.spec.ts` (*the current page is said, and the pointer's fill is not the selection's*) |
+| Selection never borrows the ring's colour. Under forced colours both are the system's Highlight, as Windows draws them, and they stay apart by shape: the chosen tab is a Highlight face and focus a line round it, 2px clear ([`../components/tabs-chips-segments.md`](../components/tabs-chips-segments.md)). | convention; spec `proxy-site-page.spec.ts` (*under forced colours the chosen tab …*) |
+| A chosen tab is a control face drawn inside the tab, and a chosen segment or filter chip the chosen fill (`bg-chosen`) with no outline; never an underline ([`../components/tabs-chips-segments.md`](../components/tabs-chips-segments.md)). | unit `components/tabs.test.js` |
+| On the rail the current row is the selection fill, with no bar on its edge, and hover is the menu's fill. | spec `shell-phone.spec.ts` (*the current page is said, and the pointer's fill is not the selection's*) |
 | A row's actions appear through `RowActions`, `IconAction reveal` or `rowReveal()`, are visible on touch and on keyboard focus, and are laid out, never overlaid. | lint `row-reveal`; spec `design-system.spec.ts` (*row actions … are visible without a pointer*) |
 
 ## 6. Three states, three mechanisms
@@ -35,6 +36,14 @@ to none: `outline-hidden` and `outline-none` win over it. The sidebar's five cla
 `outline-hidden` from the component library's own focus styling, so every row of the rail took the
 keyboard's focus and showed nothing. `components/ui/focus-ring.test.js` fails on a class list that has
 both, and `design-system.spec.ts` walks the rail's own rows.
+
+At rest the ring is a transparent line, there before focus so nothing moves when it comes. Forced
+colours (Windows High Contrast) paint that line in the text's colour, so every control drawn with the
+ring wore it at once and the one with the keyboard could not be told apart. Under forced colours the
+three utilities leave the outline out until focus (`outline-style: none`); normal colours keep the
+transparent line. `app/focus-ring.test.js` reads the utilities, and `forced-colours.spec.ts` (*the
+shared ring is drawn only on what has the keyboard*) finds no ring at rest on a page and one on a
+focused control.
 
 A row's actions appear through `RowActions`, `IconAction reveal`, or `rowReveal()`. Never by hand: the
 four mechanisms that sentence hides — pointer, keyboard, open menu, touch — are how five action

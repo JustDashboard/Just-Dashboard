@@ -1,6 +1,6 @@
 # Linking and the usage count
 
-[← README](../../README.md) · [Features](../../FEATURES.md) · [Install](install.md) · [Configuration](configuration.md) · [Command line](cli.md) · [Administration](administration.md) · [Linking & usage count](linking-and-usage.md) · [Security](../../SECURITY.md)
+[← README](../../README.md) · [Features](../../FEATURES.md) · [Install](install.md) · [Configuration](configuration.md) · [Command line](cli.md) · [Administration](administration.md) · [Linking & usage count](linking-and-usage.md) · [GitHub](github.md) · [Security](../../SECURITY.md)
 
 Two things that talk to just-dashboard.com, and one that talks to a Just Hub on your own tailnet. All are
 optional, and none sends anything until an administrator says so.
@@ -34,6 +34,34 @@ is written to the audit log as the site account. Unlink from Settings, with
 `sudo ./scripts/manage.sh unlink`, or by removing the server on the site. `JD_ACCOUNT_LINK=false` switches
 the feature off entirely: no page controls, no installer question, no command, and a link that exists
 goes quiet. `JD_ACCOUNT_URL` names the site, an origin only (`http://` just for `localhost`).
+
+## App domains
+
+A linked server can hold one **handle** on just-dashboard.com, and every app it deploys can then have an
+address like `shop.acme.just-dashboard.com`, with HTTPS, and no DNS record or certificate to make for each
+one. The simplest way to get one is when you link: the approval page on just-dashboard.com offers an
+**Address for this server's apps**, prefilled with a free handle from your account's name (clear it to skip),
+and the server claims it by itself once the link is approved. A linked server's page on the site offers the
+same later, or claim a handle under **Settings → just-dashboard.com link**. The site publishes `acme.just-dashboard.com`
+and `*.acme.just-dashboard.com` at this server's public IPv4 address, and the server issues one wildcard
+certificate for both through the site. **Claiming publishes this server's IP address in public DNS.**
+
+- New deployments are offered `<app>.<handle>.just-dashboard.com` by default (switch that off on the same card);
+  sslip.io and your own domains still work. An existing deployment gets it from **Settings → Domains**.
+- A handle is 3 to 20 lowercase letters, digits or dashes. The site keeps a released handle for the same
+  account for 30 days, and refuses reserved names.
+- The address follows the server's IP within 15 minutes. Release it from the same card once no deployment
+  uses it. Unlinking the server, or the site's administrators suspending the address, takes its records down;
+  deployments using it say so and leave the name out of their next release. So does a rollback to a release
+  from before you changed or released the handle: the old handle's names are never served or certified again
+  unless you claim it back.
+- The wildcard renews on certbot's own timer through `jd app-domain challenge`, which needs the server to stay
+  linked. Your server's outbound and inbound IPv4 address must be the same (no NAT in between), and
+  `JD_ALLOWED_CIDRS` must keep `127.0.0.1/32`. Downgrading the dashboard below 0.9.1 breaks the renewal.
+- A deployment served through Cloudflare Tunnel is not offered one. `JD_APP_DOMAINS=false` switches the
+  feature off, and the server then ignores an address chosen on the site. If claiming the chosen address
+  fails, Settings says why and offers the Claim form; the server tries it again after an hour. The contract with the site is
+  [`app-domains-protocol.md`](https://github.com/JustDashboard/frontend/blob/main/docs/app-domains-protocol.md).
 
 ## Connecting to Just Hub
 
@@ -95,7 +123,12 @@ by typing its address yourself.
 
 The scope works as for just-dashboard.com, with the table above ("the hub" for "the site"), except that the
 default is `maintain`: a hub is yours and on your own network, and keeping servers updated is what it is for.
-Change it any time in Settings. Every command from the hub, run or refused, is written to the audit log as
+Change it any time in Settings. The hub also sees a few things just-dashboard.com never does, so it can say what
+each server needs. At every scope it sees how many package updates are waiting (and how many are security
+updates), whether the host wants a reboot, and how many sign-ins to this dashboard succeeded and failed in the
+last day, with the time of the latest failure: counts only, never who or from where. From `operate` up it also
+sees each certificate's name, days left and issuer, and for each deployment the critical and high findings of
+its latest image scan that you can fix. Every command from the hub, run or refused, is written to the audit log as
 `hub:<hub name>` (actions `hub.command.*`), and its destructive actions draw on their own budget. The hub never
 opens a connection to the dashboard, with one exception before you connect: it may ask
 `GET /api/v1/hub/hello` to find dashboards on the tailnet, which is behind your network allowlist and answers
@@ -104,8 +137,8 @@ only whether this server can be connected, never its version or name.
 Once connected, the dashboard knows it is one of several:
 
 - the logo at the top of the sidebar becomes this server's own host name, and opens a list of every server on the hub
-  with its state (online, late, offline, updating), under "Listed by Just Hub (name)" — pick one to open it in
-  a new tab — and **Open Just Hub**;
+  with its state (online, late, offline, updating) — pick one to open it in this tab, or Ctrl/Cmd-click for a
+  new one — and **Open Just Hub**;
 - **Ctrl K** gets a **Servers** scope (`server:`) that finds them and opens them the same way, in a new tab;
 - the browser tab's title carries this server's host name, so several dashboard tabs can be told apart (the
   name the hub gives the server appears only in that list, as the hub's);

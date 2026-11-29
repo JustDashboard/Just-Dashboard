@@ -12,6 +12,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dbx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/files"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/selfupdate"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/store"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/uninstall"
@@ -80,6 +81,34 @@ type backupResourceReport struct {
 	Unavailable map[string]string `json:"unavailable"`
 }
 
+// liveSQLiteFiles are the SQLite files this process writes all the time,
+// which a backup snapshots whenever its sources hold them, listed or not
+// (backups.WithLiveSQLite): the request history, which a "Dashboard data" job
+// saved before it existed archives without listing.
+func (s *Server) liveSQLiteFiles() []string {
+	if s.modules.requestHistory == nil {
+		return nil
+	}
+	return []string{s.modules.requestHistory.Path()}
+}
+
+// The folders of the data directory that hold nothing an archive would have to
+// give back: the name index Find answers from, the small copies of pictures,
+// and the records of uploads still in progress. Every backup passes over them
+// (backups.WithDisposable).
+const (
+	thumbnailsDirName  = "thumbnails"
+	fileUploadsDirName = "file-uploads"
+)
+
+func (s *Server) disposableDataDirs() []string {
+	return []string{
+		filepath.Join(s.Cfg.DataDir, files.IndexFolderName),
+		filepath.Join(s.Cfg.DataDir, thumbnailsDirName),
+		filepath.Join(s.Cfg.DataDir, fileUploadsDirName),
+	}
+}
+
 // backupResources asks each owner what it has and folds the job list over
 // the answers. Owners that cannot answer are reported, not treated as empty.
 func (s *Server) backupResources(ctx context.Context, all []*backups.Job) backupResourceReport {
@@ -109,6 +138,12 @@ func (s *Server) backupResources(ctx context.Context, all []*backups.Job) backup
 	// database an update takes before it starts, which would put the store
 	// in every archive three times.
 	dataDir := filepath.Clean(s.Cfg.DataDir)
+	snapshots := []string{filepath.Join(dataDir, store.DatabaseFile)}
+	if s.modules.requestHistory != nil {
+		// The request history too, so an archive holds it as one moment
+		// rather than as a file copied while the recorder wrote to it.
+		snapshots = append(snapshots, s.modules.requestHistory.Path())
+	}
 	add(backupResource{
 		Kind: "dashboard", ID: "dashboard", Name: "Just Dashboard",
 		Detail: "Settings, accounts, saved connections and deployment records",
@@ -120,7 +155,7 @@ func (s *Server) backupResources(ctx context.Context, all []*backups.Job) backup
 			// with an archive of that data.
 			Excludes: []string{filepath.Join(dataDir, "staging"), filepath.Join(dataDir, "deployment-workspaces"),
 				filepath.Join(dataDir, selfupdate.PreUpdateDir), filepath.Join(dataDir, uninstall.KeptEnv)},
-			SQLitePaths: []string{filepath.Join(dataDir, store.DatabaseFile)},
+			SQLitePaths: snapshots,
 		},
 	})
 

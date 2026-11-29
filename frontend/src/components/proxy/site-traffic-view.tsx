@@ -74,8 +74,14 @@ import {
 } from "@/components/proxy/site-traffic"
 
 /** The windows the error log is read over: the request record's own presets. */
-type ErrorWindow = (typeof REQUEST_RANGES)[number]["id"]
-const ERROR_WINDOWS = REQUEST_RANGES.map((r) => ({ value: r.id, label: windowWord(r.id) }))
+// The windows `/proxy/errors` reads the error log over (`trafficWindows` in
+// handlers_proxy_traffic.go), which stop at a week. The request record's
+// thirty days is not one of them: the server reads any other word as the last
+// hour, and a "30d" segment would show that hour under its name.
+type ErrorWindow = Exclude<(typeof REQUEST_RANGES)[number]["id"], "30d">
+const ERROR_WINDOWS = REQUEST_RANGES.flatMap((r) =>
+  r.id === "30d" ? [] : [{ value: r.id, label: windowWord(r.id) }],
+)
 
 function windowWord(id: ErrorWindow) {
   return id === "15m" ? "15 min" : id
@@ -247,7 +253,7 @@ function TrafficPage() {
       {summary.error ? (
         <ErrorState error={summary.error} onRetry={summary.refresh} />
       ) : empty ? (
-        <NothingToCount sites={sites} admin={admin} />
+        <NothingToCount sites={sites} admin={admin} nginx={status?.nginx !== false} />
       ) : (
         <div data-slot="traffic-hour" className="space-y-6">
           <HourReadings hour={hour} />
@@ -596,9 +602,12 @@ function HourChart({ hour }: { hour: EdgeHour | undefined }) {
 function NothingToCount({
   sites,
   admin,
+  nginx,
 }: {
   sites: SiteTrafficReading[] | undefined
   admin: boolean
+  /** The new-site form is nginx's; without it a domain is added on a project. */
+  nginx: boolean
 }) {
   if (!sites || sites.length === 0) {
     return (
@@ -607,8 +616,8 @@ function NothingToCount({
         title="No sites to count"
         action={
           <Button asChild size="xs" variant="outline">
-            <Link href={admin ? "/proxy/sites?new=1" : "/proxy/sites"}>
-              {admin ? "New site" : "Open Sites"}
+            <Link href={!admin ? "/proxy/sites" : nginx ? "/proxy/sites?new=1" : "/deploy"}>
+              {!admin ? "Open Sites" : nginx ? "New site" : "Add a domain to a project"}
               <ArrowRight />
             </Link>
           </Button>

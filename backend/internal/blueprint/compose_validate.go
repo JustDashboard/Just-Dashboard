@@ -11,6 +11,10 @@ import (
 const (
 	minComposeServices = 2
 	maxComposeServices = 8
+	// maxStackServices is a reviewed stack's cap: its presets are written
+	// with the dashboard's own adapters for every service, and the media
+	// stack's Complete preset runs nine.
+	maxStackServices = 10
 )
 
 var (
@@ -49,9 +53,13 @@ func validateComposeTemplate(blueprint *Blueprint) error {
 	if blueprint.Profile != ProfileCompose {
 		return fmt.Errorf("a blueprint with services is a Compose template and must use profile %q", ProfileCompose)
 	}
-	if len(blueprint.Services) < minComposeServices || len(blueprint.Services) > maxComposeServices {
+	most := maxComposeServices
+	if blueprint.Stack != "" {
+		most = maxStackServices
+	}
+	if len(blueprint.Services) < minComposeServices || len(blueprint.Services) > most {
 		return fmt.Errorf("a Compose template runs %d-%d services; this one declares %d",
-			minComposeServices, maxComposeServices, len(blueprint.Services))
+			minComposeServices, most, len(blueprint.Services))
 	}
 	// The single-image fields have a per-service home here. Accepting both
 	// would leave a reader to guess which one the stack runs.
@@ -110,7 +118,19 @@ func validateComposeTemplate(blueprint *Blueprint) error {
 		secrets[secret.Name] = false
 	}
 	volumes := map[string]Volume{}
+	// A data volume one service writes may be mounted read-only by another —
+	// a media server reading the library its managers file — but a data
+	// volume nothing writes is one nothing can ever fill.
+	readOnlyShared := map[string]bool{}
+	for _, service := range blueprint.Services {
+		for _, volume := range service.Volumes {
+			if volume.Data && !volume.ReadOnly {
+				readOnlyShared[volume.Name] = true
+			}
+		}
+	}
 	public := 0
+	addresses := map[string]bool{}
 	for index := range blueprint.Services {
 		service := &blueprint.Services[index]
 		fail := func(format string, args ...any) error {
@@ -138,8 +158,23 @@ func validateComposeTemplate(blueprint *Blueprint) error {
 		if service.Resources.CPUs > 64 {
 			return fail("asks for %.2f CPUs", service.Resources.CPUs)
 		}
-		serviceIsPublic, err := validateServicePorts(service)
+		serviceIsPublic, err := validateServicePorts(blueprint, service)
 		if err != nil {
+			return fail("%v", err)
+		}
+		// Docker publishes no port of a container that is only on a network
+		// declared internal, so a private interface published on loopback
+		// needs the egress network to be published through at all.
+		loopback := false
+		for _, port := range service.Ports {
+			if port.Exposure == "loopback" {
+				loopback = true
+				if !service.Egress {
+					return fail("publishes port %q on loopback but declares no egress, and Docker publishes nothing from an internal-only network", port.Name)
+				}
+			}
+		}
+		if err := validateServiceAddress(blueprint, service, loopback, addresses); err != nil {
 			return fail("%v", err)
 		}
 		if serviceIsPublic {
@@ -151,7 +186,7 @@ func validateComposeTemplate(blueprint *Blueprint) error {
 				return fail("is public and so already reaches the internet; egress is for private services")
 			}
 		}
-		if err := validateServiceVolumes(service, volumes); err != nil {
+		if err := validateServiceVolumes(service, volumes, readOnlyShared); err != nil {
 			return fail("%v", err)
 		}
 		if err := validateHealthcheck(service.Healthcheck); err != nil {
@@ -192,6 +227,30 @@ func validateComposeTemplate(blueprint *Blueprint) error {
 	return nil
 }
 
+// validateServiceAddress holds a service's address label to what the route
+// to it needs: a stack's own service (the adapters set the application up
+// for the address), one that publishes its interface on loopback (which is
+// what the route reaches), and a label no other service of the template has.
+func validateServiceAddress(blueprint *Blueprint, service *Service, loopback bool, seen map[string]bool) error {
+	if service.Address == "" {
+		return nil
+	}
+	if blueprint.Stack == "" {
+		return fmt.Errorf("has the address label %q, which only a stack's service may have", service.Address)
+	}
+	if !loopback {
+		return fmt.Errorf("has the address label %q but publishes no port on loopback for its route to reach", service.Address)
+	}
+	if !addressLabelRE.MatchString(service.Address) {
+		return fmt.Errorf("address label %q is not a DNS label of at most 20 lowercase letters, digits and hyphens", service.Address)
+	}
+	if seen[service.Address] {
+		return fmt.Errorf("address label %q is another service's too", service.Address)
+	}
+	seen[service.Address] = true
+	return nil
+}
+
 // composePlanVariables are the plan variables a service may reference with
 // {{variable.NAME}}: what an input writes, and what a startup operation sets.
 // A generated secret is referenced by its own type instead, so a reader can
@@ -211,7 +270,7 @@ func composePlanVariables(blueprint *Blueprint) map[string]bool {
 	return variables
 }
 
-func validateServicePorts(service *Service) (bool, error) {
+func validateServicePorts(blueprint *Blueprint, service *Service) (bool, error) {
 	names := map[string]bool{}
 	occupied := map[int]bool{}
 	public := false
@@ -243,8 +302,16 @@ func validateServicePorts(service *Service) (bool, error) {
 			}
 			public = true
 		case "internal":
+		case "loopback":
+			// A private web interface the operator opens on this server, never
+			// routed: it is published on 127.0.0.1 only, which nothing outside
+			// the host reaches (invariant 1), and only a stack's services — set
+			// up by the dashboard before anyone can open them — may ask for it.
+			if blueprint.Stack == "" {
+				return false, fmt.Errorf("port %q is published on loopback, which only a stack's private services may be", port.Name)
+			}
 		default:
-			return false, fmt.Errorf("port %q uses exposure %q; a Compose template's ports are proxy or internal", port.Name, port.Exposure)
+			return false, fmt.Errorf("port %q uses exposure %q; a Compose template's ports are proxy, internal or loopback", port.Name, port.Exposure)
 		}
 		if port.HostInput != "" {
 			return false, fmt.Errorf("port %q takes a host port from an input; a Compose template publishes only its proxied port, on loopback", port.Name)
@@ -263,7 +330,7 @@ func validateServicePorts(service *Service) (bool, error) {
 // and lets two services share a volume by name, which is how a server and its
 // worker see the same uploads. A shared volume is one volume, so it has to be
 // described the same way by both.
-func validateServiceVolumes(service *Service, declared map[string]Volume) error {
+func validateServiceVolumes(service *Service, declared map[string]Volume, readOnlyShared map[string]bool) error {
 	targets := map[string]bool{}
 	names := map[string]bool{}
 	data := false
@@ -291,7 +358,7 @@ func validateServiceVolumes(service *Service, declared map[string]Volume) error 
 		}
 		if volume.Data {
 			data = true
-			if volume.ReadOnly {
+			if volume.ReadOnly && !readOnlyShared[volume.Name] {
 				return fmt.Errorf("volume %q holds data and is mounted read-only", volume.Name)
 			}
 		}

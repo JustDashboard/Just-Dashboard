@@ -12,7 +12,8 @@ holds the feature backends: `sys`, `metrics`, `docker`, `dockerStats`, `dockerEv
 execution, planning, sources, preflight, artifacts, orchestration, automation, scheduling, Git branch
 monitoring and managed database networks. Beside them: `storeHealth`, `selfConfig`, `uninstall`,
 `certKeeper`, `accountLink`, `hubLink`, `usagePing`, `hostFiles`, `diagnostics` (`netdiag`), `blocks`,
-`tunnel` (`cftunnel`), `requests` (`accesslog`), `logDrains`, `secretStores`, the alert evaluators
+`tunnel` (`cftunnel`), `requests` (`accesslog`) with `requestHistory` (`requesthistory`, its 30 days
+in `requests.db`), `logDrains`, `secretStores`, the alert evaluators
 (`trafficAlerts`, `dbAlerts`, `hostAlerts`), `imageScans`, `githubApp` and `gameVersions`. The backup runner delegates native SQLite snapshots to
 Databases and disposable application checks to a Docker adapter; Backups owns their evidence and cleanup.
 
@@ -118,8 +119,10 @@ request's context descends from (`http.Server.BaseContext`), which is the only t
 response held open on purpose (an assistant's answer, an export) or a hijacked socket, neither of which
 `http.Server.Shutdown` cancels by itself. Handlers have eight seconds in all to return. Then
 `api.Server.ShutdownContext(budget)` runs the module shutdown above with what is left: the deployment
-engine's 30-second grace and the three 10-second waits (socket history, captures, diagnostics) keep their
-own limits and are cut short by the budget. It ends by waiting for the goroutines `Start` launched itself
+engine's 30-second grace, then the removal of the networked builders a build left waiting
+(`RemoveWaitingNetworkedBuilders`, 10 seconds; [database networks](../deployments/database-networks.md#builds-that-read-their-database)),
+and the three 10-second waits (socket history, captures, diagnostics) keep their own limits and are cut
+short by the budget. It ends by waiting for the goroutines `Start` launched itself
 (`Server.background`: the store's health, block expiry, the Remote Desktop and database upgrade
 recoveries), and `main` waits for the session janitor, so nothing is still writing when the store closes.
 `Shutdown` runs once; the deferred call after a signal's is a no-op. Before this the HTTP drain alone
@@ -159,12 +162,17 @@ there after Compose restarted the container, it went down again.
   many: a deployment worker (its lease lapses and the schedule's sweep reclaims the run, as for any
   worker that died), the kernel socket observer, the fan-out inside a loop's pass (one repository's
   check, one egress round, one container's log reader), a link's inner loops, the container feed the
-  first subscribing page starts, and the keepalive and control reader every WebSocket handler starts.
+  first subscribing page starts, the keepalive and control reader every WebSocket handler starts, a
+  build's certificate prewarm and a link the Files page fetches onto the server (whose download runs
+  inside `safego.Try` as well, so a panic fails that fetch with its finish time rather than leaving it
+  `running`).
   The two cron schedulers (backups, base backups) wrap each job the same way, since `robfig/cron`
   recovers nothing.
 - `safego.Try(log, name, fn)` is for work that has somebody to tell: the panic comes back as `fn`'s
   error. `jobs.Manager.run` calls every job's runner through it, so a job that panics is a failed job
-  with the reason on it, not the end of the dashboard and of every other job.
+  with the reason on it, not the end of the dashboard and of every other job. The hub link's fleet
+  readings (`hublink/fleet.go`) run through it too, so a source that panics is a failed reading, left
+  out of the heartbeat and read again two minutes later.
 
 Every task is remembered by name (`safego.Tasks`); a name is a fixed phrase, never built from an id.
 `GET /dashboard/health` lists the ones that panicked in the last half hour as `tasks` and the Overview
@@ -288,6 +296,26 @@ answer (`httpx.WriteError`); requests that succeed are logged at debug.
   The runtime cannot discard the process's main thread, so `cmd/server` keeps it on the main goroutine
   with `runtime.LockOSThread` in `init`. Otherwise `/proc/<pid>/ns/mnt`, which `docker exec` and so the
   container health check join, can end up as the host's for good.
+- `IntoHostMounts(fn)` is the same move for work that is wrong anywhere else: where there is no other
+  namespace to enter, or entering fails, `fn` does not run and the caller is told so.
+- `OnServerPath(real, mirrored, write)` replaces one of the server's files by a path that can be
+  renamed over. The stack mounts the server's `/etc` over the container's, and Docker mounts its own
+  `hosts`, `hostname` and `resolv.conf` on top of those, so the server's files are mount points in the
+  container's namespace. The kernel refuses a rename over a mount point by whichever path the caller
+  names it, so `/host/etc/hosts` is as busy as `/etc/hosts` here (`EBUSY`). `write` runs with the
+  server's own path through `IntoHostMounts` and, where that cannot be entered, here with the
+  `/host` path. A caller that edits the file reads it inside `write` too, by the path `write` is
+  given: a link resolved once in each namespace can name two different files, and the server's would
+  be replaced with the other's lines. `RenameOver(tmp, path, data)` is the rename such writers make: where it is refused as
+  busy, it writes `data` over the file's old bytes and cuts it to length, so the file is never empty.
+  The same thing `hostnamectl` does, the server's namespace replacing the file, detaches Docker's
+  mount from the backend container's `/etc/hosts`, which then reads the server's own file until the
+  container next starts. With host networking that is what Docker's copy held anyway.
+- `Hostname()` is the server's name as its kernel has it. The container's own copy (`os.Hostname`)
+  is the one Docker gave it when the container was created, and it does not follow a rename. So the name
+  is read on a discarded thread that `setns`es into `/proc/1/ns/uts`, and the container's copy is set
+  to it; code that names the server calls this, not `os.Hostname`. See
+  [the server's name](../backend/observability-security.md#the-servers-name).
 - Argv is passed through unchanged and **never** through a shell. Keep it that way ([invariant 6](../security/invariants.md#invariants-that-must-not-regress)).
 
 Local interactive rebase uses Git's editor protocol: `gitx` sets the editor to the current server
@@ -376,6 +404,8 @@ and its count share one immediate transaction that does not end with the request
 even if the client disconnects. `VerifyReauthentication` reads and adds to the same count.
 An account marked `must_change_pw` must finish its required factors before the password-change
 route becomes available, and cannot use feature routes or API tokens until the password is changed.
+Once its factors are given, the 2FA routes refuse it too (`httpx.RefuseOwedPasswordChange`), so a
+session owing the change reaches only its status, sign-out and the change.
 API tokens may narrow their creator's role, never widen it, and are demoted with the account.
 The account keys page replaces an owned key through the existing create route, followed by an
 optional, separately confirmed revoke after the tool has switched credentials. The old key remains
@@ -473,6 +503,10 @@ close of the file anywhere in it — a scan reading its header, a download, an a
 and another SQLite closing its connection afterwards would believe it was the last one and delete the
 `-wal` and `-shm` the store is still writing through, corrupting the database. Inspect a live store
 read-only: `sqlite3 'file:/var/lib/just-dashboard/vpsd.db?mode=ro'`.
+One record has a file of its own: the request history, `requests.db`, written at the rate traffic
+arrives, so it neither queues behind the store's writer nor grows the file every update copies
+(`store.OpenSideDatabase`: the same `0600` modes, WAL and lock guard, a writer of one connection at
+`synchronous=NORMAL` and a read-only pool). Inspect it the same way, `?mode=ro`.
 The store, its `-wal` and its `-shm` are `0600` from the moment each exists (`store/file_modes.go`): the
 log holds the pages written last, so it is as private as the file. SQLite gives the two sidecars the mode
 of the database, whatever the umask, so `Open` creates `vpsd.db` `0600`, or makes an existing one and
@@ -527,7 +561,10 @@ that fixture through `Open` calls `t.Parallel()` first, and `parallel_test.go` f
 not: each migrates twice, under the race detector one `Open` is about six seconds, and twenty of them
 in a row put the package at `go test`'s ten minutes, which is what failed the race gate three times
 in November 2026 with no race reported. They own the directories they open and the package keeps no
-state between stores, so nothing is shared.
+state between stores, so nothing is shared. Parallel, they still came to ten minutes again by late
+November, sharing a runner with `./internal/deploy`, so the race gate gives the package a job of its
+own (`RACE` in `scripts/ci-plan.py`), and `scripts/go-test-race.sh` gives each `go test` fifteen
+minutes instead of the default ten, inside the job's twenty.
 
 ### The store's connections
 
@@ -557,6 +594,13 @@ range, a filtered scan) or frequent (a poll), and is not part of a write: a func
 then writes inside one transaction keeps to that transaction on `DB`. And the rule below holds on this
 pool as on any other: a cursor open on `Reader()` is closed before the next query on `Reader()`.
 `Store.Reader()` on a store that `Open` did not make answers with `DB`.
+
+**The planner has statistics.** `Store.Optimize` runs `PRAGMA optimize` on a `DB` connection with
+`analysis_limit` 400, so it analyses only the tables whose size has moved and reads a few hundred rows
+of each index. `Open` runs it once (`0x10002`, every table) and the metrics recorder after its hourly
+prune, the write that moves a table most. Without `sqlite_stat1` SQLite guesses between a table's
+indexes, and nothing else writes it; a failure is ignored at `Open` and logged by the recorder, since it
+costs only those guesses.
 
 **Which writes survive a power cut is a decision, and this is it.** The database is in WAL mode. With
 `synchronous=FULL` a commit returns once the write-ahead log is on disk; with `NORMAL` it returns once

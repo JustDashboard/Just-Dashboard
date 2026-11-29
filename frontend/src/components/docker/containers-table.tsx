@@ -117,7 +117,7 @@ export function ContainerRows({
               <SortHead label="CPU" {...by("cpu")} align="right" className="w-32 2xl:w-44" />
               <SortHead label="Memory" {...by("memory")} align="right" className="w-36" />
               <TableHead className="hidden w-36 text-right 2xl:table-cell">Network</TableHead>
-              <TableHead className="w-32 2xl:w-36">Ports</TableHead>
+              <TableHead className="w-36 2xl:w-40">Ports</TableHead>
               <TableHead label="Actions" className="w-28" />
             </TableRow>
           </TableHeader>
@@ -290,7 +290,7 @@ function Identity({
       <ProductLogo id={containerProduct(container)} size="sm" fallback={Box} />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5">
-          {/* The row's name (ROW_NAME): it lands once RowLink passes its props on. */}
+          {/* The row's name (ROW_NAME), so the row leaves the keyboard to it. */}
           <RowLink {...ROW_NAME} title={container.name} onClick={() => onOpen(container.id)}>
             {container.name}
           </RowLink>

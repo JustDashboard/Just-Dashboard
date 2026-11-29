@@ -11,7 +11,7 @@ import {
   pastFirewallDatabases,
   privateUplink,
 } from "./fixtures/proxy/ports"
-import { json, mockProxy, user } from "./proxy-fixtures"
+import { ingressOnly, json, mockProxy, user } from "./proxy-fixtures"
 import { risen } from "./risen"
 
 /**
@@ -1172,6 +1172,47 @@ test("the old sheet addresses, the page's and the host diagnostic's, open the po
   await expect(page.locator("section#changes")).toBeVisible()
 })
 
+test("a port's page whose first read failed says so on a phone, with the way to try again", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockProxy(page, { included: true })
+  let failing = true
+  await page.route("**/api/v1/ports", async (route) => {
+    if (!failing) return json(route, hostPorts)
+    await route.fulfill({
+      status: 504,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: {
+          code: "timeout",
+          message: "Listing the host's sockets took longer than 10 seconds.",
+          retryable: true,
+        },
+      }),
+    })
+  })
+  await page.route("**/api/v1/ports/external", (route) =>
+    json(route, { checkedAt: new Date().toISOString(), evidence: [], scopes: [] }),
+  )
+  await page.goto("/proxy/ports/tcp-22-0.0.0.0")
+  // The rail and its retry are hidden on a phone: the page itself says what
+  // happened, in place of a skeleton that would never end.
+  await expect(page.getByRole("navigation", { name: "Ports" })).toBeHidden()
+  const line = page.locator("[data-slot='host-identity']")
+  await expect(line.getByText("couldn't read the sockets")).toBeVisible()
+  await expect(
+    page
+      .getByText("Listing the host's sockets took longer than 10 seconds.")
+      .filter({ visible: true }),
+  ).toHaveCount(1)
+  await expect(line.locator("[data-slot='skeleton']")).toHaveCount(0)
+
+  failing = false
+  await page.getByRole("button", { name: "Try again" }).filter({ visible: true }).click()
+  await expect(line.getByText("sshd")).toBeVisible()
+})
+
 test("a port's page: its views in the address, the list beside it, and the next port a key away", async ({
   page,
 }) => {
@@ -1268,4 +1309,71 @@ test("an account that only reads is offered nothing it cannot do", async ({ page
   await expect(page.getByRole("button", { name: "Identify", exact: true })).toHaveCount(0)
   await page.getByRole("button", { name: "More actions for tcp 203.0.113.5:6379" }).click()
   await expect(page.getByRole("menuitem", { name: /^Kill|^Terminate/ })).toHaveCount(0)
+})
+
+/** An app on loopback, as `ss` lists a Node process bound to 127.0.0.1:3000. */
+const loopbackApp = {
+  protocol: "tcp",
+  family: "ipv4",
+  address: "127.0.0.1",
+  port: 3000,
+  pid: 5120,
+  process: "node",
+  cmdline: "node server.js",
+  user: "app",
+  scope: "loopback",
+  reach: "loopback",
+  network: "loopback",
+  exposed: false,
+}
+
+test("the site a port is routed by opens that site's page", async ({ page }) => {
+  await mockHost(page, [
+    {
+      ...loopbackApp,
+      routes: [
+        { site: "shop", serverName: "shop.example.test", tls: true },
+        { site: "shop-admin", serverName: "admin.example.test", tls: false },
+      ],
+    },
+  ])
+  await page.goto("/proxy/ports/tcp-3000")
+  const identity = page.locator("[data-slot='host-identity']")
+  await expect(identity).toContainText("Routed by shop.example.test (TLS) and 1 more site")
+  await expect(identity.getByRole("link", { name: "shop.example.test" })).toHaveAttribute(
+    "href",
+    "/proxy/sites/shop",
+  )
+  const routing = page.getByRole("list", { name: "Sites routing to it" })
+  await expect(routing.getByRole("link", { name: "admin.example.test" })).toHaveAttribute(
+    "href",
+    "/proxy/sites/shop-admin",
+  )
+})
+
+test("a loopback app is put behind nginx where there is one, and on a project where there is not", async ({
+  page,
+}) => {
+  await mockHost(page, [loopbackApp])
+  await page.goto("/proxy/ports/tcp-3000")
+  await page.getByRole("button", { name: "More actions for tcp 127.0.0.1:3000" }).click()
+  await expect(page.getByRole("menuitem", { name: "Publish through proxy…" })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: "Forward as stream…" })).toBeVisible()
+  await page.keyboard.press("Escape")
+
+  // Both forms are nginx's: behind the Caddy ingress neither address opens one.
+  await page.route("**/api/v1/proxy/status", (route) => json(route, ingressOnly))
+  await page.goto("/proxy/ports/tcp-3000")
+  // The rail drops Streams once the status has landed, which is when the verbs know too.
+  await expect(
+    page.getByRole("navigation", { name: "Sidebar" }).getByRole("link", { name: "Ports" }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("navigation", { name: "Sidebar" }).getByRole("link", { name: "Streams" }),
+  ).toHaveCount(0)
+  await page.getByRole("button", { name: "More actions for tcp 127.0.0.1:3000" }).click()
+  await expect(page.getByRole("menuitem", { name: "Publish through proxy…" })).toHaveCount(0)
+  await expect(page.getByRole("menuitem", { name: "Forward as stream…" })).toHaveCount(0)
+  await page.getByRole("menuitem", { name: "Add a domain to a project" }).click()
+  await expect(page).toHaveURL(/\/deploy$/)
 })

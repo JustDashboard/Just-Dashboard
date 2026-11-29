@@ -368,9 +368,11 @@ are dated evidence, not proof of current attachment ownership.
   minutes is the hour it was inside, not the day you started from. Deliberately component state — a named
   range is a standing choice, a zoom is a question being asked now, and restoring yesterday's zoom shows an
   empty window with no obvious way out. `useMetricEvents` polls on a much slower cadence.
-- `src/lib/types.ts` mirrors the backend's JSON by hand, including the `Capability` union — it drifts if
-  backend types change without it. The proxy pages' shapes live in `src/lib/proxy/types-*.ts`, one file
-  per area of those pages, and `types.ts` re-exports them, so an import from `@/lib/types` finds them. `useAuth`'s `can("capability")` hides controls a role cannot use:
+- `src/lib/types/` mirrors the backend's JSON by hand, one file per area (`deploy.ts`, `network.ts`,
+  `database.ts` …), with the `Capability` union in `core.ts` — it drifts if backend types change
+  without it. The proxy pages' shapes live in `src/lib/proxy/types-*.ts`, one file per area of those
+  pages. `src/lib/types.ts` re-exports both with `export type *`, so an import from `@/lib/types` finds
+  every one of them. `useAuth`'s `can("capability")` hides controls a role cannot use:
   **affordance only**, the server re-decides every request.
 - An account that owes a password change remains unauthenticated in the UI after completing any
   required second factor. `/login` presents the current/new password form, then returns to credentials
@@ -432,6 +434,9 @@ are dated evidence, not proof of current attachment ownership.
   on one disk and drew every row of the folder again on each frame: 0.9 to 1.7 s of script in ten idle
   seconds on a 521-row folder, a long task per frame. The reading lives in `files/disk-room.tsx` now and
   the page does not subscribe at all. `useMetrics()` is for a component that draws the frame itself.
+  A page that names or draws the server takes `useHost()` (its `HostInfo`, changed only when the
+  stream reads the host again) or `useHostName()`, never `const { host } = useMetrics()`: eleven pages
+  did that and redrew every two seconds for a value that had not changed.
 - **A long list's rows are `memo` over props that change only when the row does.** `FileRow` and the
   grid's `Tile` take the entry, four booleans and one `handlers` object that is the page's for its whole
   life (`files/entry-handlers.ts`: each call reaches the handler of the latest render through a ref), and
@@ -500,7 +505,7 @@ are dated evidence, not proof of current attachment ownership.
   extends it with each tail, finding where the tail begins in the whole copy (`extendTranscript`) and
   reading the file again only when the two stop overlapping. A read that fails during the restart leaves
   the tail on screen. While a run is live and the reader is at the end, the lines a poll brought are let
-  out a few a frame rather than landing at once; scrolled up, searching or with reduced motion they are
+  out over the next frames rather than landing at once, all of them within 300 ms; scrolled up, searching or with reduced motion they are
   drawn outright. `lib/transcript.test.js` covers the line shapes and the merge.
 - **There is one theme.** The light palette was removed: every tinted surface, status hue, chart colour
   and terminal ANSI slot had to be chosen twice and verified twice, and the second set was seen by almost

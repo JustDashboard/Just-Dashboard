@@ -29,7 +29,7 @@ Live readings, a map of the whole server, seven days of history, alerts and capa
 <td width="50%" valign="top">
 <a href="docs/features/deployments.md"><img src="docs/readme/deployments.png" alt="Deployment projects"></a>
 <h3><a href="docs/features/deployments.md">Deployments</a></h3>
-Repositories, images, Compose or 157 templates, with previews, canaries, one-click rollback and an assistant that can run it for you.
+Repositories, images, Compose, 157 templates or a media server stack the dashboard sets up and connects itself, with previews, canaries, one-click rollback, an address under just-dashboard.com for every app and an assistant that can run it for you.
 </td>
 </tr>
 <tr>
@@ -48,12 +48,12 @@ Nine engines, a SQL editor and assistant, point-in-time recovery and an MCP serv
 <td width="50%" valign="top">
 <a href="docs/features/workspace.md"><img src="docs/readme/terminal.png" alt="Split terminal panes"></a>
 <h3><a href="docs/features/workspace.md">Workspace</a></h3>
-A terminal that survives restarts, files, full Git, live drawings and your own computers in a tab.
+A terminal that survives restarts, files, full Git and GitHub, live drawings and your own computers in a tab.
 </td>
 <td width="50%" valign="top">
 <a href="docs/features/network.md"><img src="docs/readme/network.png" alt="The network topology"></a>
 <h3><a href="docs/features/network.md">Network</a></h3>
-Live topology, firewall, WireGuard and Tailscale, DNS, traffic per program and 26 diagnostics.
+Live topology, firewall, WireGuard and Tailscale, DNS, traffic per program and 27 diagnostics.
 </td>
 </tr>
 <tr>

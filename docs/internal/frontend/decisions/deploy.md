@@ -31,7 +31,10 @@ Storage, Databases and Automation opened on four readings each.
 The rest of the deployment section took the pass as a question of *which* figures. The fleet
 opened on four the chips beneath it cannot say — how many projects are live, requests a minute
 across the fleet, the share of them failing, the build slots in use. The Logs page's readings
-each carry their last hour, as the host Overview's do.
+each carried their last hour, as the host Overview's do, until 27 Nov 2026, when the page
+became a workbench and its figures one sentence about the window on screen (`window-headline.tsx`).
+On 28 Nov 2026 the sentence and the chart left the Requests view for Insights, at the operator's
+request: Requests is the rows.
 
 ## Notifications and Credentials (§15 pass 2)
 
@@ -86,6 +89,28 @@ is an Attention finding. The Build, Runtime, Domains, Storage, Databases and Aut
 start on their first section, whose head says what it currently is — Runtime's limits are drawn
 against the last hour's peak beside their fields and a blue/green plan the executor would refuse
 is said at the strategy, Domains' warning about a public bind address sits in its section, and
-Databases' cards say whether the gating job dumps each one. Logs is the one deployment page that
-keeps its row: four readings of the ingress's last hour that no row or chip says. Its fifth,
+Databases' cards say whether the gating job dumps each one. Logs was the one deployment page that
+kept its row until 27 Nov 2026, when the operator asked for no stat cards there and the row became
+the window's own sentence ([request observability](../../deployments/request-observability.md#frontend)):
+four readings of the ingress's last hour that no row or chip says. Its fifth,
 Container, went — the Events tab already counts the hour's disruptions.
+
+## Many names, many steps (27 Nov 2026)
+
+A media stack is eight containers and seven names, and the Overview's wiring stacked all of them:
+the Runtime node named every container in full over two lines, and the Domains node listed seven
+names, each with "Certificate valid" and its days, the tallest thing on the page with its mark
+floating halfway down. The operator called it "awful". The node now lists up to two names as
+before, since folding two saves no height and hides one; from three it leads with the address the
+deployment is reached at, puts every name behind "N more" (a popover with each name and its own
+certificate), and says the certificates in one line under it: the state that most needs a look
+and how many are in it, the soonest one's days left, then the other states counted short. Past
+four containers the Runtime node names three by their Compose service, one that is not running
+or fails its health check first, and counts the rest into the Runtime page (`wiring-model.ts`, held by
+`wiring-model.test.js` and `deploy-stack-page.spec.ts`).
+
+The Stack page's Setup was a row per step with "Done" and a second sentence of what the step did:
+twenty-seven rows of grey text the operator called "useless". It is a checklist now, two columns
+from `md`, a tick for a done step and a word only for one that is not done; what a step did, its
+error and its report are behind the line in a popover. A failed step's whole error still leads the
+page among the next steps, so nothing that needs a look is behind a press.
