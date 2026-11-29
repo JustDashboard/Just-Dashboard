@@ -699,6 +699,21 @@ describe("a box let go of over another", () => {
     expect(clearDrop(settle(system, positions), db.id, positions)).toEqual(positions[db.id])
   })
 
+  test("one close beside another but over none stays where it was put", () => {
+    // A stack's containers are laid out closer than two boxes are kept once
+    // one is let go of: put back where it was, or a step along its line, it
+    // is not nudged off it.
+    const [system] = detectSystems(shop())
+    const web = system.nodes.find((n) => n.itemId === "container:web")
+    for (const at of [
+      { x: web.x, y: web.y },
+      { x: web.x + 8, y: web.y },
+    ]) {
+      const positions = { [web.id]: at }
+      expect(clearDrop(settle(system, positions), web.id, positions)).toEqual(at)
+    }
+  })
+
   test("what hangs under it moves with it and is counted as part of it", () => {
     const [system] = detectSystems(shop())
     const project = system.nodes.find((n) => n.itemId === "project:1")

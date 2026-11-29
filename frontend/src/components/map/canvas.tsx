@@ -647,8 +647,10 @@ export function MapCanvas({
     if (!e.currentTarget.contains(target)) return
     if (isTypingTarget(target) || target.closest(OWNER_SELECTOR)) return
     if (arrowKey(e)) return
-    // A frame's own buttons answer Enter and Space themselves.
-    if (target.closest("button")) return
+    // A button answers Enter and Space itself: a frame's fold or menu, a
+    // system in the rail. The canvas's letters and Escape still reach the
+    // canvas from one.
+    if ((e.key === "Enter" || e.key === " ") && target.closest("button")) return
     const keyedBox = target.closest<HTMLElement>(".react-flow__node")?.dataset.id
     if (e.key === "f") {
       if (focus) flyTo(focus)

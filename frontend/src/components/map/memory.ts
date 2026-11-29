@@ -56,11 +56,13 @@ export function useMapMemory(board?: string) {
   const [state, setState] = useState<{
     document: MapDocument | null
     status: MemoryStatus
-    /** The reader changed the arrangement since the canvas last said it was kept. */
-    speak: boolean
-    /** A save landed a moment ago, so the canvas can say so. */
-    landed: boolean
-  }>({ document: null, status: "loading", speak: false, landed: false })
+    /**
+     * What the canvas says of the reader's last move, size or look: kept
+     * apart from `status`, which a slide of the canvas changes too, so a slide
+     * neither says "Saving" nor cuts a "Saved" short.
+     */
+    said: SaveState
+  }>({ document: null, status: "loading", said: null })
   const landing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const pending = useRef<MapDocument | null>(null)
   const flying = useRef<MapDocument | null>(null)
@@ -84,15 +86,13 @@ export function useMapMemory(board?: string) {
         setState({
           document: decodeDocument(boardLayout(whole.current, board)),
           status: "saved",
-          speak: false,
-          landed: false,
+          said: null,
         })
       })
       .catch(() => {
         // A map that cannot read its arrangement still draws: laid out fresh,
         // and the first change tries to save again.
-        if (!cancelled)
-          setState({ document: DEFAULT_DOCUMENT, status: "unread", speak: false, landed: false })
+        if (!cancelled) setState({ document: DEFAULT_DOCUMENT, status: "unread", said: null })
       })
     return () => {
       cancelled = true
@@ -118,18 +118,25 @@ export function useMapMemory(board?: string) {
       whole.current = layout
       flying.current = null
       failed.current = false
+      // Every save carries the whole arrangement, so this one kept whatever
+      // was waiting or had failed before it. A change made while it flew is
+      // still on its way: "Saving" stays until the save carrying that lands.
       const done = !pending.current
-      setState((s) => ({ ...s, status: done ? "saved" : "unsaved", landed: done }))
-      clearTimeout(landing.current)
+      setState((s) => ({
+        ...s,
+        status: done ? "saved" : "unsaved",
+        said: s.said === "saving" || s.said === "failed" ? (done ? "saved" : "saving") : s.said,
+      }))
       if (done) {
+        clearTimeout(landing.current)
         landing.current = setTimeout(
-          () => setState((s) => ({ ...s, speak: false, landed: false })),
+          () => setState((s) => (s.said === "saved" ? { ...s, said: null } : s)),
           SAVED_FOR,
         )
       }
     } catch (err) {
       flying.current = null
-      setState((s) => ({ ...s, status: "failed", landed: false }))
+      setState((s) => ({ ...s, status: "failed", said: s.said === "saving" ? "failed" : s.said }))
       if (!failed.current) notify.error("The map's layout could not be saved", err)
       failed.current = true
     }
@@ -145,13 +152,7 @@ export function useMapMemory(board?: string) {
         resolved.positions !== base.positions ||
         resolved.frames !== base.frames ||
         resolved.sections !== base.sections
-      return {
-        ...s,
-        document: resolved,
-        status: "unsaved",
-        speak: s.speak || arranged,
-        landed: false,
-      }
+      return { ...s, document: resolved, status: "unsaved", said: arranged ? "saving" : s.said }
     })
   }, [])
 
@@ -189,15 +190,5 @@ export function useMapMemory(board?: string) {
     }
   }, [flush, board])
 
-  const saved: SaveState = !state.speak
-    ? null
-    : status === "unsaved" || status === "saving"
-      ? "saving"
-      : status === "failed"
-        ? "failed"
-        : state.landed
-          ? "saved"
-          : null
-
-  return { document, update, saved }
+  return { document, update, saved: state.said }
 }

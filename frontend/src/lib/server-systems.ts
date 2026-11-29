@@ -1,4 +1,4 @@
-import { nearestFree, union, type Rect } from "@/lib/map-room"
+import { nearestFree, overlaps, union, type Rect } from "@/lib/map-room"
 import type { Point, SectionLook, SectionShape, SectionTint } from "@/lib/server-map"
 import type { MapItem, MapLink, MapTone, ServerMap } from "@/lib/types"
 
@@ -1438,7 +1438,10 @@ export function frameBox(placed: Placed, settled: Settled, look?: SectionLook): 
  * Where a box let go of over another in its system stands instead: the
  * nearest place clear of every other box and of any stack's frame it is not
  * in, with the satellites that follow it counted as part of it. Its own place
- * when that is already clear.
+ * when it is over none of them: only a box let go of on another is moved, so
+ * one put close beside another stays put, as a stack's containers are laid
+ * out closer than `BOX_ROOM` and a press of an arrow would otherwise nudge
+ * one off its line.
  */
 export function clearDrop(
   settled: Settled,
@@ -1461,6 +1464,7 @@ export function clearDrop(
     ...settled.nodes.filter((n) => !own.has(n.id)),
     ...settled.frames.filter((f) => f.itemId !== home),
   ]
+  if (!obstacles.some((o) => overlaps(rect, o))) return { x: node.x, y: node.y }
   const at = nearestFree(rect, obstacles, BOX_ROOM)
   return { x: node.x + at.x - rect.x, y: node.y + at.y - rect.y }
 }

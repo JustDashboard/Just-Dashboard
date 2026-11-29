@@ -1227,6 +1227,28 @@ test("the canvas says the arrangement was kept, and says nothing for a slide", a
   await page.mouse.up()
   await expect(word).toHaveText("Saving")
   await expect(word).toHaveText("Saved")
+  // A slide while it says so is kept without a word, and leaves the word as it was.
+  await page.mouse.move(c!.x + c!.width - 40, c!.y + c!.height - 80)
+  await page.mouse.down()
+  await page.mouse.move(c!.x + c!.width - 90, c!.y + c!.height - 100, { steps: 3 })
+  await page.mouse.up()
+  await expect(word).toHaveText("Saved")
+
+  // A change whose save is slow says "Saving" until that save lands, for
+  // longer than the "Saved" before it was to stay.
+  await page.route("**/api/v1/map/layout", async (route) => {
+    if (route.request().method() === "PUT") await new Promise((done) => setTimeout(done, 4000))
+    await route.fallback()
+  })
+  const again = await at(page, id)
+  await page.mouse.move(again.x + again.width / 2, again.y + again.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(again.x + again.width / 2 + 40, again.y + again.height / 2, { steps: 5 })
+  await page.mouse.up()
+  await expect(word).toHaveText("Saving")
+  await page.waitForTimeout(3000)
+  await expect(word).toHaveText("Saving")
+  await expect(word).toHaveText("Saved", { timeout: 8000 })
   // Gone again a moment later.
   await expect(word).toHaveCount(0, { timeout: 6000 })
 })

@@ -389,15 +389,6 @@ export function useArrangement({
     },
     [seats, doc.positions],
   )
-  // A box taken hold of: its system has the most say while it is dragged, so a
-  // frame it grows past makes the systems beside it move over.
-  const onNodeDragStart = useCallback(
-    (_: unknown, node: Node) => {
-      const seat = seats.get(node.id)
-      if (seat) hold(seat.system.id)
-    },
-    [seats, hold],
-  )
   // Let go over another box, it stands at the nearest clear place instead.
   const onNodeDragStop = useCallback(
     (_: unknown, node: Node) => {
@@ -420,6 +411,34 @@ export function useArrangement({
       })
     },
     [seats, update, settleFrames, standing],
+  )
+  const dragStopRef = useRef(onNodeDragStop)
+  useEffect(() => {
+    dragStopRef.current = onNodeDragStop
+  }, [onNodeDragStop])
+  // A box taken hold of: its system has the most say while it is dragged, so a
+  // frame it grows past makes the systems beside it move over.
+  //
+  // React Flow gives a drag up without saying it stopped when a second finger
+  // touches or the box goes in a new reading, and what was in hand would stay
+  // laid over the map, every later move drawn from it. The pointer's release
+  // lets go of it then, a moment after a drag that did stop has let go itself;
+  // letting go twice does nothing the second time.
+  const onNodeDragStart = useCallback(
+    (_: unknown, node: Node) => {
+      const seat = seats.get(node.id)
+      if (seat) hold(seat.system.id)
+      const release = () => {
+        window.removeEventListener("pointerup", release)
+        window.removeEventListener("pointercancel", release)
+        window.setTimeout(() => {
+          if (draggingRef.current || heldRef.current) dragStopRef.current(null, node)
+        }, 0)
+      }
+      window.addEventListener("pointerup", release)
+      window.addEventListener("pointercancel", release)
+    },
+    [seats, hold],
   )
 
   const tidy = useCallback(() => {
