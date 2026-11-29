@@ -3,18 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import {
-  ReactFlow,
-  useReactFlow,
-  useStoreApi,
-  type Edge,
-  type Node,
-  type NodeChange,
-  type Viewport,
-} from "@xyflow/react"
+import { ReactFlow, useReactFlow, type Edge, type Node, type Viewport } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
 import {
   ArrowUpRight,
+  Check,
   Fullscreen,
   FullscreenClose,
   Information,
@@ -28,24 +21,21 @@ import { IconAction } from "@/components/icon-action"
 import { EmptyState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { useBelow } from "@/lib/breakpoints"
-import { isArranged, type MapDocument, type Point } from "@/lib/server-map"
+import { isArranged, type MapDocument } from "@/lib/server-map"
 import {
   FRAME,
   layoutAtlas,
+  lookOf,
   neighbours,
-  settle,
   systemTitle,
-  type Placed,
-  type Settled,
   type System,
   type SystemNode,
 } from "@/lib/server-systems"
 import { isTypingTarget, OWNER_SELECTOR } from "@/lib/keys"
 import { motionMs } from "@/lib/motion"
-import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { CANVAS_MOVE, useCanvasPinch, zoomKey } from "@/components/canvas-move"
-import { arrowOf, moved, panned, type Direction } from "@/components/map/canvas-keys"
+import { arrowOf, panned } from "@/components/map/canvas-keys"
 import { CanvasZoom, CanvasZoomWord, FLOAT } from "@/components/canvas-zoom"
 import { SERVER_BOARD, type MapBoard } from "@/components/map/board"
 import { edgeTypes, type WireData } from "@/components/map/edges"
@@ -53,12 +43,14 @@ import { MapInspector, UnreadNotices } from "@/components/map/inspector"
 import {
   nodeTypes,
   type FaceData,
-  type FrameData,
   type NodeState,
   type Port,
   type StackData,
 } from "@/components/map/nodes"
+import { SectionActionsContext, type FrameData } from "@/components/map/frame"
+import type { SaveState } from "@/components/map/memory"
 import { SystemRail } from "@/components/map/rail"
+import { rectOf, useArrangement } from "@/components/map/arrangement"
 import { PaneBar } from "@/components/phone-panes"
 import { unreadNotices } from "@/components/map/unread"
 
@@ -81,10 +73,6 @@ const FIT_PADDING = 0.06
 const FLY = { padding: 0.04, maxZoom: 1 }
 
 const clampZoom = (z: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, z))
-
-type Seat = { system: System; placed: Placed; origin: Point }
-
-const atlasCorner = (p: Placed): Point => ({ x: p.x, y: p.y })
 
 /**
  * A box's data, one object per box per state, so a click re-renders only the
@@ -140,6 +128,7 @@ export function MapCanvas({
   onFullscreen,
   initialSystem,
   panes,
+  saved = null,
 }: {
   /** Every system, laid out on its own (`detectSystems`, `detectDatabaseSystems`). */
   systems: System[]
@@ -162,48 +151,39 @@ export function MapCanvas({
    * reach them. Without it a phone has the canvas alone. Both maps ask for it.
    */
   panes?: boolean
+  /** Whether the reader's last change is kept (`useMapMemory`), said at the canvas's foot. */
+  saved?: SaveState
 }) {
   const flow = useReactFlow()
   const router = useRouter()
   const canvasRef = useRef<HTMLDivElement>(null)
-  const store = useStoreApi()
   // Where the map is nothing but the map: below the width the rail and the
   // inspector fit beside a canvas, there is no chrome at all. A tap on a box or
   // a system's head offers one way on, to its page.
   const bare = useBelow("lg")
 
   const placed = useMemo(() => layoutAtlas(systems), [systems])
-
-  // Where the reader carried whole systems by their heads: the document's,
-  // with the carry in hand laid over it, the same way as a box's drag below.
-  // A system nobody carried keeps the place the atlas gives it.
-  const [carrying, setCarrying] = useState<Record<string, Point> | null>(null)
-  const carryingRef = useRef<Record<string, Point> | null>(null)
-  const frames = carrying ?? doc.frames
-  const corner = useCallback((p: Placed): Point => frames[p.system.id] ?? atlasCorner(p), [frames])
-
-  const seats = useMemo(() => {
-    const out = new Map<string, Seat>()
-    for (const p of placed) {
-      const at = corner(p)
-      const origin = { x: at.x + FRAME.pad, y: at.y + FRAME.head + FRAME.pad }
-      for (const n of p.system.nodes) out.set(n.id, { system: p.system, placed: p, origin })
-    }
-    return out
-  }, [placed, corner])
   const bySystem = useMemo(() => new Map(placed.map((p) => [p.system.id, p])), [placed])
-
-  // Where the reader dragged boxes: the document's, with the drag in hand laid
-  // over it so a box moves at the pointer's pace and is saved once, when it
-  // is let go.
-  const [dragging, setDragging] = useState<Record<string, Point> | null>(null)
-  const draggingRef = useRef<Record<string, Point> | null>(null)
-  const positions = dragging ?? doc.positions
-  const settled = useMemo(() => {
-    const out = new Map<string, Settled>()
-    for (const p of placed) out.set(p.system.id, settle(p.system, positions))
-    return out
-  }, [placed, positions])
+  const {
+    arranged,
+    settled,
+    looks,
+    seats,
+    held,
+    carrying,
+    sizing,
+    carriedRef,
+    isFolded,
+    carry,
+    resize,
+    sectionActions,
+    onNodesChange,
+    onNodeDragStart,
+    onNodeDragStop,
+    tidy,
+    moveBy,
+    sizeBy,
+  } = useArrangement({ placed, doc, update, canvasRef })
 
   const [chosen, setChosen] = useState<string | null>(null)
   const [focus, setFocus] = useState<string | null>(initialSystem ?? doc.focus ?? null)
@@ -220,7 +200,8 @@ export function MapCanvas({
   const [pane, setPane] = useState<MapPane>("map")
   const stops = bare && Boolean(panes)
 
-  const chosenSeat = chosen ? seats.get(chosen) : undefined
+  // Held as a memo, so the boxes' memo below can trust it is not changed under it.
+  const chosenSeat = useMemo(() => (chosen ? seats.get(chosen) : undefined), [chosen, seats])
   const chosenNode = chosenSeat?.system.nodes.find((n) => n.id === chosen)
   const focusSystem = focus ? bySystem.get(focus)?.system : undefined
   const lit = useMemo(
@@ -229,18 +210,10 @@ export function MapCanvas({
   )
   const frameRect = useCallback(
     (id: string) => {
-      const p = bySystem.get(id)
-      const s = settled.get(id)
-      if (!p || !s) return null
-      const at = corner(p)
-      return {
-        x: at.x + s.minX,
-        y: at.y + s.minY,
-        width: Math.max(p.width, s.maxX - s.minX + FRAME.pad * 2),
-        height: Math.max(p.height, s.maxY - s.minY + FRAME.head + FRAME.pad * 2),
-      }
+      const a = arranged.get(id)
+      return a ? rectOf(a) : null
     },
-    [bySystem, settled, corner],
+    [arranged],
   )
 
   const flyTo = useCallback(
@@ -413,66 +386,28 @@ export function MapCanvas({
     flow,
   ])
 
-  // Carrying a system: its head is pressed, and the whole diagram follows the
-  // pointer once it has gone a few pixels — less is a click, which the frame
-  // still answers. Saved once, when it is put down.
-  const carried = useRef(false)
-  const carry = useCallback(
-    (e: React.PointerEvent<HTMLElement>) => {
-      if (e.button !== 0) return
-      const grip = (e.target as HTMLElement).closest<HTMLElement>(".map-frame-grip")
-      const frameId = grip?.closest<HTMLElement>(".react-flow__node")?.dataset.id
-      if (!grip || !frameId) return
-      const sid = frameId.slice("frame:".length)
-      const p = bySystem.get(sid)
-      if (!p) return
-      carried.current = false
-      const pointer = e.pointerId
-      const start = { x: e.clientX, y: e.clientY }
-      const from = (carryingRef.current ?? doc.frames)[sid] ?? atlasCorner(p)
-      const zoom = store.getState().transform[2]
-      grip.setPointerCapture(pointer)
-      const move = (ev: PointerEvent) => {
-        const dx = ev.clientX - start.x
-        const dy = ev.clientY - start.y
-        if (!carried.current && Math.hypot(dx, dy) < 4) return
-        if (!carried.current) {
-          carried.current = true
-          canvasRef.current?.setAttribute("data-carrying", "")
-        }
-        const next = {
-          ...(carryingRef.current ?? doc.frames),
-          [sid]: { x: Math.round(from.x + dx / zoom), y: Math.round(from.y + dy / zoom) },
-        }
-        carryingRef.current = next
-        setCarrying(next)
-      }
-      const end = () => {
-        grip.removeEventListener("pointermove", move)
-        grip.removeEventListener("pointerup", end)
-        grip.removeEventListener("pointercancel", end)
-        if (grip.hasPointerCapture(pointer)) grip.releasePointerCapture(pointer)
-        canvasRef.current?.removeAttribute("data-carrying")
-        const put = carryingRef.current?.[sid]
-        carryingRef.current = null
-        setCarrying(null)
-        if (put) update((d) => ({ ...d, frames: { ...d.frames, [sid]: put } }))
-      }
-      grip.addEventListener("pointermove", move)
-      grip.addEventListener("pointerup", end)
-      grip.addEventListener("pointercancel", end)
-    },
-    [bySystem, doc.frames, store, update],
+  // One system over another only while it is carried, but then all of it:
+  // each system is a layer of its own — its frame, its stacks, its lines,
+  // its boxes — so a frame carried over another hides that one's boxes and
+  // lines rather than being read through. The one in hand, or else the one
+  // being read, is the top layer.
+  const top = carrying?.sid ?? sizing?.sid ?? held?.active ?? focus
+  const layer = useCallback(
+    (sid: string, index: number) => 10 + (sid === top ? placed.length : index) * 4,
+    [top, placed.length],
   )
 
   const nodes = useMemo(() => {
     const out: Node[] = []
-    for (const p of placed) {
+    placed.forEach((p, index) => {
       const sid = p.system.id
       const s = settled.get(sid)!
-      const rect = frameRect(sid)!
-      const base = corner(p)
-      const origin = { x: base.x + FRAME.pad, y: base.y + FRAME.head + FRAME.pad }
+      const a = arranged.get(sid)!
+      const rect = rectOf(a)
+      const z = layer(sid, index)
+      const origin = { x: a.corner.x + FRAME.pad, y: a.corner.y + FRAME.head + FRAME.pad }
+      const look = looks[sid]
+      const { tint, folded } = lookOf(p.system.kind, look)
       out.push({
         id: `frame:${sid}`,
         type: "systemFrame",
@@ -482,7 +417,7 @@ export function MapCanvas({
         measured: { width: rect.width, height: rect.height },
         draggable: false,
         selectable: false,
-        zIndex: 0,
+        zIndex: z,
         data: {
           kind: p.system.kind,
           title: systemTitle(p.system),
@@ -491,8 +426,12 @@ export function MapCanvas({
           census: board.census(p.system),
           chosen: focus === sid,
           fixed: bare,
+          look,
+          carried: Boolean(doc.frames[sid]),
         } satisfies FrameData,
       })
+      // Folded, a system is its head: nothing in it is drawn.
+      if (folded) return
       for (const f of s.frames) {
         out.push({
           id: f.id,
@@ -503,9 +442,10 @@ export function MapCanvas({
           measured: { width: f.width, height: f.height },
           draggable: false,
           selectable: false,
-          zIndex: 0,
+          zIndex: z + 1,
           data: {
             frame: f,
+            tint,
             // Stepped back with the rest unless it, or one of its containers, is lit.
             dimmed: lit
               ? chosenSeat?.system.id === sid &&
@@ -544,17 +484,19 @@ export function MapCanvas({
           width: n.width,
           height: n.height,
           measured: { width: n.width, height: n.height },
-          zIndex: 2,
+          zIndex: z + 3,
           data: faceData(at.get(n.id)!, state, ports, sides.get(n.id) ?? { in: false, out: false }),
         })
       }
-    }
+    })
     return out
   }, [
     placed,
     settled,
-    frameRect,
-    corner,
+    arranged,
+    layer,
+    looks,
+    doc.frames,
     board,
     bare,
     focus,
@@ -567,8 +509,10 @@ export function MapCanvas({
 
   const edges = useMemo(() => {
     const out: Edge[] = []
-    for (const p of placed) {
+    placed.forEach((p, index) => {
       const sid = p.system.id
+      if (lookOf(p.system.kind, looks[sid]).folded) return
+      const z = layer(sid, index)
       const inSystem = chosenSeat?.system.id === sid
       const byId = new Map(p.system.nodes.map((n) => [n.id, n]))
       for (const e of p.system.edges) {
@@ -582,7 +526,7 @@ export function MapCanvas({
           type: "wire",
           sourceHandle: e.shape === "sub" ? `sub:${e.target}` : e.shape === "down" ? "down" : "out",
           targetHandle: e.shape === "flow" ? "in" : "up",
-          zIndex: 1,
+          zIndex: z + 2,
           selectable: false,
           data: {
             via: e.via,
@@ -598,53 +542,23 @@ export function MapCanvas({
           } satisfies WireData,
         })
       }
-    }
-    return out
-  }, [placed, chosenSeat, chosen, lit, kinds])
-
-  const onNodesChange = useCallback(
-    (changes: NodeChange[]) => {
-      let next: Record<string, Point> | null = null
-      for (const c of changes) {
-        if (c.type !== "position" || !c.position) continue
-        const seat = seats.get(c.id)
-        if (!seat) continue
-        next ??= { ...(draggingRef.current ?? doc.positions) }
-        next[c.id] = { x: c.position.x - seat.origin.x, y: c.position.y - seat.origin.y }
-      }
-      if (next) {
-        draggingRef.current = next
-        setDragging(next)
-      }
-    },
-    [seats, doc.positions],
-  )
-  const onNodeDragStop = useCallback(() => {
-    const moved = draggingRef.current
-    draggingRef.current = null
-    setDragging(null)
-    if (moved) update((d) => ({ ...d, positions: moved }))
-  }, [update])
-
-  const tidy = useCallback(() => {
-    const before = { positions: doc.positions, frames: doc.frames }
-    update((d) => ({ ...d, positions: {}, frames: {} }))
-    notify.success("Laid out again", {
-      description: "Every system and every box is back where the map puts it.",
-      action: { label: "Undo", onClick: () => update((d) => ({ ...d, ...before })) },
     })
-  }, [doc.positions, doc.frames, update])
+    return out
+  }, [placed, looks, layer, chosenSeat, chosen, lit, kinds])
 
   const choose = useCallback(
     (id: string) => {
       const seat = seats.get(id)
       if (!seat) return
+      // A box chosen from the inspector in a folded system: the system is
+      // unfolded, since the box is what was asked for.
+      if (isFolded(seat.system.id)) sectionActions.look(seat.system.id, { folded: false })
       setChosen(id)
       setTapped(null)
       setKinds(null)
       setFocus(seat.system.id)
     },
-    [seats],
+    [seats, isFolded, sectionActions],
   )
 
   // Every box of some kinds, wherever it is drawn: lit, and brought into
@@ -657,6 +571,8 @@ export function MapCanvas({
       setFocus(null)
       const ids: string[] = []
       for (const p of placed) {
+        // A folded system draws nothing to light.
+        if (isFolded(p.system.id)) continue
         for (const n of p.system.nodes) if (next.includes(n.kind)) ids.push(n.id)
         if (next.includes("stacks")) for (const f of p.system.frames) ids.push(f.id)
       }
@@ -668,7 +584,7 @@ export function MapCanvas({
         maxZoom: 1,
       })
     },
-    [placed, flow],
+    [placed, flow, isFolded],
   )
 
   /**
@@ -682,35 +598,6 @@ export function MapCanvas({
   const noteKeyed = (e: React.FocusEvent) => {
     const on = (e.target as HTMLElement).closest<HTMLElement>(".react-flow__node")
     if (on?.dataset.id !== framePickedRef.current) framePickedRef.current = null
-  }
-
-  /**
-   * One step of a box (by its id) or a system's frame (`frame:<id>`), kept
-   * as a drag keeps it. The arrow keys come here, and so do the inspector's
-   * Move buttons, the way to place one with a single pointer and no drag
-   * (WCAG 2.5.7).
-   */
-  const moveBy = (subject: string, direction: Direction, shift: boolean) => {
-    if (subject.startsWith("frame:")) {
-      const sid = subject.slice("frame:".length)
-      const p = bySystem.get(sid)
-      if (!p) return
-      update((d) => ({
-        ...d,
-        frames: { ...d.frames, [sid]: moved(d.frames[sid] ?? atlasCorner(p), direction, shift) },
-      }))
-      return
-    }
-    const seat = seats.get(subject)
-    const n = seat && settled.get(seat.system.id)?.nodes.find((node) => node.id === subject)
-    if (!n) return
-    update((d) => ({
-      ...d,
-      positions: {
-        ...d.positions,
-        [subject]: moved(d.positions[subject] ?? { x: n.x, y: n.y }, direction, shift),
-      },
-    }))
   }
 
   /**
@@ -755,8 +642,13 @@ export function MapCanvas({
 
   const onKey = (e: React.KeyboardEvent) => {
     const target = e.target as HTMLElement
+    // A key pressed in a menu a frame's head opened reaches here through the
+    // portal, and is the menu's: Enter there chose an item, not the box.
+    if (!e.currentTarget.contains(target)) return
     if (isTypingTarget(target) || target.closest(OWNER_SELECTOR)) return
     if (arrowKey(e)) return
+    // A frame's own buttons answer Enter and Space themselves.
+    if (target.closest("button")) return
     const keyedBox = target.closest<HTMLElement>(".react-flow__node")?.dataset.id
     if (e.key === "f") {
       if (focus) flyTo(focus)
@@ -826,67 +718,75 @@ export function MapCanvas({
           onPointerDownCapture={() => {
             framePickedRef.current = null
           }}
-          onPointerDown={bare ? undefined : carry}
+          onPointerDown={bare ? undefined : (e) => void (resize(e) || carry(e))}
           className="group/map relative min-h-0 min-w-0"
         >
           {systems.length === 0 ? (
             empty
           ) : (
-            <ReactFlow
-              nodes={nodes}
-              edges={edges}
-              onNodesChange={onNodesChange}
-              nodeTypes={nodeTypes}
-              edgeTypes={edgeTypes}
-              onNodeClick={(_, n) => {
-                if (n.type === "systemFrame") {
-                  // A phone only looks: where it last was stays the desk's to remember.
-                  if (bare) {
-                    const sid = n.id.slice("frame:".length)
-                    setChosen(null)
-                    setFocus(sid)
-                    setTapped(sid)
+            <SectionActionsContext.Provider value={bare ? null : sectionActions}>
+              <ReactFlow
+                nodes={nodes}
+                edges={edges}
+                onNodesChange={onNodesChange}
+                nodeTypes={nodeTypes}
+                edgeTypes={edgeTypes}
+                onNodeClick={(_, n) => {
+                  if (n.type === "systemFrame") {
+                    // A phone only looks: where it last was stays the desk's to remember.
+                    if (bare) {
+                      const sid = n.id.slice("frame:".length)
+                      setChosen(null)
+                      setFocus(sid)
+                      setTapped(sid)
+                    }
+                    // Put down after a carry: not a click.
+                    else if (carriedRef.current) carriedRef.current = false
+                    else focusOn(n.id.slice("frame:".length), false)
+                  } else if (n.type !== "stackFrame") choose(n.id)
+                }}
+                onNodeDoubleClick={(event, n) => {
+                  // Pressed twice on a frame's own controls, or in a menu it
+                  // opened: those are theirs, not a way to the system's page.
+                  const on = event.target as HTMLElement
+                  if (!on.closest(".react-flow__node") || on.closest("button, .map-frame-edge"))
+                    return
+                  if (n.type === "systemFrame") {
+                    const s = bySystem.get(n.id.slice("frame:".length))?.system
+                    if (s && s.kind !== "loose") router.push(s.anchor.href)
+                    return
                   }
-                  // Put down after a carry: not a click.
-                  else if (carried.current) carried.current = false
-                  else focusOn(n.id.slice("frame:".length), false)
-                } else if (n.type !== "stackFrame") choose(n.id)
-              }}
-              onNodeDoubleClick={(_, n) => {
-                if (n.type === "systemFrame") {
-                  const s = bySystem.get(n.id.slice("frame:".length))?.system
-                  if (s && s.kind !== "loose") router.push(s.anchor.href)
-                  return
-                }
-                const href = (n.data as Partial<FaceData>).node?.item.href
-                if (href) router.push(href)
-              }}
-              onNodeDragStop={onNodeDragStop}
-              onPaneClick={() => {
-                setChosen(null)
-                setTapped(null)
-                setKinds(null)
-              }}
-              onMoveEnd={(event, viewport: Viewport) => {
-                if (event && restored.current && !bare) update({ viewport })
-              }}
-              minZoom={ZOOM.min}
-              maxZoom={ZOOM.max}
-              {...CANVAS_MOVE}
-              proOptions={{ hideAttribution: true }}
-              nodesConnectable={false}
-              nodesDraggable={!bare}
-              elementsSelectable
-              onlyRenderVisibleElements
-              deleteKeyCode={null}
-              selectionKeyCode={null}
-              multiSelectionKeyCode={null}
-              aria-label={board.label}
-              // A stop of its own, so the arrows reach it: a click on open
-              // ground puts the keyboard here, and Tab does.
-              tabIndex={0}
-              className="focus-ring-inset"
-            />
+                  const href = (n.data as Partial<FaceData>).node?.item.href
+                  if (href) router.push(href)
+                }}
+                onNodeDragStart={onNodeDragStart}
+                onNodeDragStop={onNodeDragStop}
+                onPaneClick={() => {
+                  setChosen(null)
+                  setTapped(null)
+                  setKinds(null)
+                }}
+                onMoveEnd={(event, viewport: Viewport) => {
+                  if (event && restored.current && !bare) update({ viewport })
+                }}
+                minZoom={ZOOM.min}
+                maxZoom={ZOOM.max}
+                {...CANVAS_MOVE}
+                proOptions={{ hideAttribution: true }}
+                nodesConnectable={false}
+                nodesDraggable={!bare}
+                elementsSelectable
+                onlyRenderVisibleElements
+                deleteKeyCode={null}
+                selectionKeyCode={null}
+                multiSelectionKeyCode={null}
+                aria-label={board.label}
+                // A stop of its own, so the arrows reach it: a click on open
+                // ground puts the keyboard here, and Tab does.
+                tabIndex={0}
+                className="focus-ring-inset"
+              />
+            </SectionActionsContext.Provider>
           )}
           {systems.length > 0 && !bare && (
             <CanvasZoom
@@ -898,6 +798,7 @@ export function MapCanvas({
               tidyLabel="Tidy up: put every system and every box back where the map puts it"
             />
           )}
+          {!bare && <SaveWord state={saved} />}
           {!bare && (
             <div className={cn(FLOAT, "top-3 right-3")}>
               <IconAction
@@ -971,6 +872,13 @@ export function MapCanvas({
               const subject = chosenNode ? chosenNode.id : focusSystem && `frame:${focusSystem.id}`
               if (subject) moveBy(subject, direction, true)
             }}
+            // A system with no box chosen is sized from here too; folded, it
+            // is its head and has no size of its own.
+            onSize={
+              !chosenNode && focusSystem && !isFolded(focusSystem.id)
+                ? (direction) => sizeBy(focusSystem.id, direction, true)
+                : undefined
+            }
             onKinds={selectKinds}
             onChoose={(id) => {
               choose(id)
@@ -1034,6 +942,39 @@ export function MapCanvas({
           active={pane}
           onPick={setPane}
         />
+      )}
+    </div>
+  )
+}
+
+/**
+ * Whether what the reader just moved, sized or coloured is kept: "Saving"
+ * while it is on its way, "Saved" for a moment once it has landed, "Not
+ * saved" when it did not. The arrangement was always kept against the
+ * account, and nothing said so, so a reader could not tell (29 Nov 2026).
+ * Bottom right, clear of the zoom bar, and gone when there is nothing to say.
+ */
+function SaveWord({ state }: { state: SaveState }) {
+  return (
+    <div aria-live="polite" className="pointer-events-none absolute right-3 bottom-3">
+      {state && (
+        <span
+          data-slot="map-saved"
+          data-state={state}
+          title="Kept against your account, on every browser you sign in from"
+          className={cn(
+            FLOAT,
+            "static gap-1.5 px-2 py-1 text-hint",
+            state === "failed" ? "text-warning" : "text-muted-foreground",
+          )}
+        >
+          {state === "saved" ? (
+            <Check aria-hidden className="size-3.5" />
+          ) : state === "failed" ? (
+            <Warning aria-hidden className="size-3.5" />
+          ) : null}
+          {state === "saving" ? "Saving" : state === "saved" ? "Saved" : "Not saved"}
+        </span>
       )}
     </div>
   )

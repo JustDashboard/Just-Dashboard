@@ -1,4 +1,5 @@
-import type { Point } from "@/lib/server-map"
+import { nearestFree, union, type Rect } from "@/lib/map-room"
+import type { Point, SectionLook, SectionShape, SectionTint } from "@/lib/server-map"
 import type { MapItem, MapLink, MapTone, ServerMap } from "@/lib/types"
 
 /**
@@ -54,6 +55,35 @@ export const SYSTEM_LABEL: Record<SystemKind, string> = {
   service: "Service",
   container: "Container",
   loose: "Not wired to anything",
+}
+
+/**
+ * How a system's frame is drawn until the reader gives it another look: each
+ * kind in its own colour and outline, so a deployment's frame is told from a
+ * stack's or a PM2 app's before its head is read. A stack is a folder of its
+ * containers, a process a terminal's window, and what nothing claims a dashed
+ * outline with no colour of its own. The hues are the tag ramp's without red
+ * or amber, which a status already speaks in.
+ */
+export const SYSTEM_LOOK: Record<SystemKind, { tint: SectionTint | null; shape: SectionShape }> = {
+  dashboard: { tint: "cyan", shape: "card" },
+  project: { tint: "blue", shape: "card" },
+  stack: { tint: "green", shape: "folder" },
+  pm2: { tint: "violet", shape: "window" },
+  service: { tint: "violet", shape: "window" },
+  container: { tint: "slate", shape: "card" },
+  database: { tint: "pink", shape: "card" },
+  loose: { tint: null, shape: "outline" },
+}
+
+/** A system's look: what the reader chose, and its kind's for the rest. */
+export function lookOf(kind: SystemKind, look?: SectionLook) {
+  const own = SYSTEM_LOOK[kind]
+  return {
+    tint: look?.tint ?? own.tint,
+    shape: look?.shape ?? own.shape,
+    folded: look?.folded ?? false,
+  }
 }
 
 /**
@@ -567,8 +597,17 @@ const ROLE_SIZE: Partial<Record<Role, { width: number; height: number }>> = {
   proxy: { width: 212, height: 76 },
 }
 
-/** The frame round a system and round a stack, and the gaps between what is in them. */
-export const FRAME = { head: 64, pad: 32, gap: 96 }
+/**
+ * The frame round a system and round a stack, and the gaps between what is in
+ * them. `room` is the least two frames the reader arranged keep between them:
+ * less than the atlas's `gap`, so systems can be put closer than the map puts
+ * them, never over one another.
+ */
+export const FRAME = { head: 64, pad: 32, gap: 96, room: 24 }
+/** The least a frame is drawn at: room for its head's mark, name, state and controls. */
+export const SECTION_MIN = { width: 320, height: FRAME.head + FRAME.pad * 2 }
+/** The least two boxes in one system keep between them once one is let go. */
+const BOX_ROOM = 16
 const STACK = { head: 40, pad: 14, gap: 12 }
 const COLUMN_GAP = 96
 const ROW_GAP = 24
@@ -1376,4 +1415,52 @@ export function settle(system: System, positions: Record<string, Point>): Settle
     maxX: Math.max(system.width, ...rects.map((r) => r.x + r.width)),
     maxY: Math.max(system.height, ...rects.map((r) => r.y + r.height)),
   }
+}
+
+/**
+ * A system's frame against its corner: the size the reader gave it, else the
+ * atlas's, and never less than what is in it, so a box dragged past an edge
+ * still takes the frame with it. Folded, it is its head alone.
+ */
+export function frameBox(placed: Placed, settled: Settled, look?: SectionLook): Rect {
+  const hug = {
+    x: settled.minX,
+    y: settled.minY,
+    width: settled.maxX - settled.minX + FRAME.pad * 2,
+    height: settled.maxY - settled.minY + FRAME.head + FRAME.pad * 2,
+  }
+  const box = union(look?.rect ?? { x: 0, y: 0, width: placed.width, height: placed.height }, hug)
+  const width = Math.max(box.width, SECTION_MIN.width)
+  return look?.folded ? { x: box.x, y: box.y, width, height: FRAME.head } : { ...box, width }
+}
+
+/**
+ * Where a box let go of over another in its system stands instead: the
+ * nearest place clear of every other box and of any stack's frame it is not
+ * in, with the satellites that follow it counted as part of it. Its own place
+ * when that is already clear.
+ */
+export function clearDrop(
+  settled: Settled,
+  id: string,
+  positions: Record<string, Point>,
+): Point | null {
+  const node = settled.nodes.find((n) => n.id === id)
+  if (!node) return null
+  const group = settled.nodes.filter((n) => n.id === id || (n.host === id && !positions[n.id]))
+  const own = new Set(group.map((n) => n.id))
+  const rect = group.reduce<Rect>((r, n) => union(r, n), {
+    x: node.x,
+    y: node.y,
+    width: node.width,
+    height: node.height,
+  })
+  // A stack's frame is ground to what it holds and to what hangs under them.
+  const home = node.frame ?? settled.nodes.find((n) => n.id === node.host)?.frame
+  const obstacles: Rect[] = [
+    ...settled.nodes.filter((n) => !own.has(n.id)),
+    ...settled.frames.filter((f) => f.itemId !== home),
+  ]
+  const at = nearestFree(rect, obstacles, BOX_ROOM)
+  return { x: node.x + at.x - rect.x, y: node.y + at.y - rect.y }
 }

@@ -1721,12 +1721,108 @@
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
-[data-slot="server-map"] .map-frame {
-  background: color-mix(in oklab, var(--card) 42%, transparent);
+/* A system's frame (components/map/frame.tsx). Its ground is opaque: it was
+ * the card's at 42% over the canvas, and where two frames met one was read
+ * through the other. The same step up from the canvas, mixed rather than
+ * seen through, with a breath of the frame's colour; its head and its edge
+ * carry that colour more plainly. A stack's frame inside it is a step back
+ * down, towards the canvas, as it was at 70% of the canvas's ground.
+ *
+ * The colour is a tag hue (`--tag-*`), a label the reader gives a system, so
+ * it does not move with the palette. A frame with none is neutral. */
+[data-map-tint="blue"] {
+  --map-tint: var(--tag-blue);
+}
+[data-map-tint="cyan"] {
+  --map-tint: var(--tag-cyan);
+}
+[data-map-tint="green"] {
+  --map-tint: var(--tag-green);
+}
+[data-map-tint="violet"] {
+  --map-tint: var(--tag-violet);
+}
+[data-map-tint="pink"] {
+  --map-tint: var(--tag-pink);
+}
+[data-map-tint="amber"] {
+  --map-tint: var(--tag-amber);
+}
+[data-map-tint="red"] {
+  --map-tint: var(--tag-red);
+}
+[data-map-tint="slate"] {
+  --map-tint: var(--tag-slate);
+}
+[data-slot="server-map"] .map-frame,
+[data-slot="server-map"] .map-stack {
+  --map-ground: color-mix(
+    in oklab,
+    var(--map-tint, var(--card)) 6%,
+    color-mix(in oklab, var(--card) 42%, var(--background))
+  );
+}
+[data-slot="server-map"] .map-frame .map-frame-ground {
+  background: var(--map-ground);
+}
+[data-slot="server-map"] .map-frame .map-frame-head-ground {
+  background: color-mix(in oklab, var(--map-tint, var(--card)) 20%, var(--card));
+}
+[data-slot="server-map"] .map-frame .map-frame-rule {
+  border-color: color-mix(in oklab, var(--map-tint, var(--line)) 55%, var(--line));
+}
+[data-slot="server-map"] .map-frame[data-chosen] .map-frame-rule {
+  border-color: var(--rule-brand);
+}
+[data-slot="server-map"] .map-stack {
+  background: color-mix(in oklab, var(--background) 70%, var(--map-ground));
+}
+/* A window's three dots, in its colour. */
+[data-slot="server-map"] .map-frame-dot {
+  background: color-mix(in oklab, var(--map-tint, var(--muted-foreground)) 55%, var(--line));
+}
+/* A colour in the frame's menu, drawn as the frame would wear it. The menu is
+ * in a portal, outside the canvas, so this is not scoped to it. */
+.map-swatch {
+  background: color-mix(in oklab, var(--map-tint, var(--card)) 70%, var(--card));
+  border-color: color-mix(in oklab, var(--map-tint, var(--line)) 80%, var(--line));
 }
 /* A system's head is the handle its whole diagram is carried by. */
 [data-slot="server-map"] .map-frame-grip {
   cursor: grab;
+}
+/* The frame's own controls show with the pointer on it or the keyboard in
+ * it, and stay while its menu is open; a touch screen always has them. */
+[data-slot="server-map"] .map-frame-controls {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+[data-slot="server-map"] .react-flow__node:hover .map-frame-controls,
+[data-slot="server-map"] .react-flow__node:focus-within .map-frame-controls,
+[data-slot="server-map"] .map-frame-controls:has([data-state="open"]) {
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  [data-slot="server-map"] .map-frame-controls {
+    opacity: 1;
+  }
+}
+/* Beside a folder's tab is open canvas: only what a frame draws takes the
+ * pointer, so a drag there slides the canvas. */
+[data-slot="server-map"] .react-flow__node-systemFrame {
+  pointer-events: none;
+}
+/* The corner a frame is sized by, drawn while the pointer is on the frame. */
+[data-slot="server-map"] .map-frame-corner {
+  pointer-events: none;
+  border-right: 2px solid var(--border-strong);
+  border-bottom: 2px solid var(--border-strong);
+  border-bottom-right-radius: 4px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+[data-slot="server-map"] .react-flow__node:hover .map-frame-corner {
+  opacity: 1;
 }
 [data-slot="server-map"][data-carrying] .map-frame-grip,
 [data-slot="server-map"][data-carrying] .react-flow__pane {

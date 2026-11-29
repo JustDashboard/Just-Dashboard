@@ -161,6 +161,14 @@ const FAMILIES = [
   },
   {
     part: "Colour",
+    name: "Map frames",
+    match: /^--map-tint$/,
+    use: "text",
+    page: "colour.md",
+    for: "A system's frame on the map, set by `[data-map-tint]` to the tag hue the reader gave it; its head, edge and ground are mixed from it.",
+  },
+  {
+    part: "Colour",
     name: "Documents",
     match: /^--doc-[a-z]+$/,
     use: "text",

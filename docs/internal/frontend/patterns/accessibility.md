@@ -143,8 +143,10 @@ One mark, one model. The strips that looked like tabs once had four.
   map or the databases map from the inspector (spec `server-map.spec.ts`, *a single pointer moves
   a box and a system*), a table on a database's Diagram from its inspector
   (`database-schema.spec.ts`), and a drawing's selection from Excalidraw's foot
-  (`boards-ui.spec.ts`). Still keys or a drag only: a side column's edge beyond its double-click
-  reset.
+  (`boards-ui.spec.ts`). A system's frame on the server map is sized the same way, by the
+  inspector's Size buttons (`MoveBar verb="Size"`, *Make monitoring wider*; spec
+  `server-map.spec.ts`, *a single pointer sizes a system's frame*). Still keys or a drag only: a
+  side column's edge beyond its double-click reset.
 
 ## Tooltips and toggletips
 

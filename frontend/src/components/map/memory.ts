@@ -32,7 +32,18 @@ import type { MapLayoutResponse } from "@/lib/types"
  * page before it sent on its way out has landed, or it would put back what
  * that save had just moved.
  */
-type MemoryStatus = "loading" | "saved" | "saving" | "unsaved" | "failed"
+type MemoryStatus = "loading" | "unread" | "saved" | "saving" | "unsaved" | "failed"
+
+/**
+ * What the canvas says of the reader's last change to the arrangement: on its
+ * way, kept (for a moment after it lands), or not kept. Nothing before the
+ * reader moves, sizes or colours something, and nothing for a slide of the
+ * canvas, which is kept too but is not something the reader made.
+ */
+export type SaveState = "saving" | "saved" | "failed" | null
+
+/** How long "Saved" stays after a save lands. */
+const SAVED_FOR = 2400
 
 const SAVE_DELAY = 900
 const PATH = "/map/layout"
@@ -45,7 +56,12 @@ export function useMapMemory(board?: string) {
   const [state, setState] = useState<{
     document: MapDocument | null
     status: MemoryStatus
-  }>({ document: null, status: "loading" })
+    /** The reader changed the arrangement since the canvas last said it was kept. */
+    speak: boolean
+    /** A save landed a moment ago, so the canvas can say so. */
+    landed: boolean
+  }>({ document: null, status: "loading", speak: false, landed: false })
+  const landing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const pending = useRef<MapDocument | null>(null)
   const flying = useRef<MapDocument | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -65,12 +81,18 @@ export function useMapMemory(board?: string) {
       .then((res) => {
         if (cancelled) return
         whole.current = res?.layout ?? null
-        setState({ document: decodeDocument(boardLayout(whole.current, board)), status: "saved" })
+        setState({
+          document: decodeDocument(boardLayout(whole.current, board)),
+          status: "saved",
+          speak: false,
+          landed: false,
+        })
       })
       .catch(() => {
         // A map that cannot read its arrangement still draws: laid out fresh,
         // and the first change tries to save again.
-        if (!cancelled) setState({ document: DEFAULT_DOCUMENT, status: "failed" })
+        if (!cancelled)
+          setState({ document: DEFAULT_DOCUMENT, status: "unread", speak: false, landed: false })
       })
     return () => {
       cancelled = true
@@ -96,10 +118,18 @@ export function useMapMemory(board?: string) {
       whole.current = layout
       flying.current = null
       failed.current = false
-      setState((s) => ({ ...s, status: pending.current ? "unsaved" : "saved" }))
+      const done = !pending.current
+      setState((s) => ({ ...s, status: done ? "saved" : "unsaved", landed: done }))
+      clearTimeout(landing.current)
+      if (done) {
+        landing.current = setTimeout(
+          () => setState((s) => ({ ...s, speak: false, landed: false })),
+          SAVED_FOR,
+        )
+      }
     } catch (err) {
       flying.current = null
-      setState((s) => ({ ...s, status: "failed" }))
+      setState((s) => ({ ...s, status: "failed", landed: false }))
       if (!failed.current) notify.error("The map's layout could not be saved", err)
       failed.current = true
     }
@@ -110,7 +140,18 @@ export function useMapMemory(board?: string) {
       const base = s.document ?? DEFAULT_DOCUMENT
       const resolved = typeof next === "function" ? next(base) : { ...base, ...next }
       pending.current = resolved
-      return { ...s, document: resolved, status: "unsaved" }
+      // A slide of the canvas is kept without a word; a move, a size or a look is said.
+      const arranged =
+        resolved.positions !== base.positions ||
+        resolved.frames !== base.frames ||
+        resolved.sections !== base.sections
+      return {
+        ...s,
+        document: resolved,
+        status: "unsaved",
+        speak: s.speak || arranged,
+        landed: false,
+      }
     })
   }, [])
 
@@ -143,9 +184,20 @@ export function useMapMemory(board?: string) {
     return () => {
       window.removeEventListener("pagehide", leave)
       clearTimeout(timer.current)
+      clearTimeout(landing.current)
       if (pending.current) void flush()
     }
   }, [flush, board])
 
-  return { document, update }
+  const saved: SaveState = !state.speak
+    ? null
+    : status === "unsaved" || status === "saving"
+      ? "saving"
+      : status === "failed"
+        ? "failed"
+        : state.landed
+          ? "saved"
+          : null
+
+  return { document, update, saved }
 }

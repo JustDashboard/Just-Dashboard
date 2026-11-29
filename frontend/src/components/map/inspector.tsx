@@ -58,6 +58,7 @@ export function MapInspector({
   onFocus,
   onFrame,
   onMove,
+  onSize,
 }: {
   board: MapBoard
   systems: System[]
@@ -81,6 +82,11 @@ export function MapInspector({
    * frame. Left out where the canvas is only looked at (a phone).
    */
   onMove?: (direction: Direction) => void
+  /**
+   * Size the system's frame a step from its far corner, for a pointer that
+   * cannot drag its edges. Only while a system and no box is shown.
+   */
+  onSize?: (direction: Direction) => void
 }) {
   const HeadGlyph = node ? KIND_GLYPH[node.kind] : system ? Layers : undefined
   const moving = node ? node.item.name : system ? systemTitle(system) : undefined
@@ -126,6 +132,14 @@ export function MapInspector({
       {/* In the foot, so it stays put while the inspector above it scrolls. */}
       {onMove && moving && (
         <MoveBar name={moving} onMove={onMove} className="border-t border-hairline px-4 py-2" />
+      )}
+      {onSize && moving && (
+        <MoveBar
+          name={moving}
+          onMove={onSize}
+          verb="Size"
+          className="border-t border-hairline px-4 py-2"
+        />
       )}
 
       {/* The canvas's keys. A key means nothing under a finger, so a touch

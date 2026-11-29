@@ -143,7 +143,10 @@ database's Diagram there for the focused table, and a drawing in Excalidraw's ow
 something is selected. A drawing's press is made of
 Excalidraw's own arrows (`nudgeSelection` in `boards/board-workspace.tsx`), the one move of its that
 carries a shape's text, a frame's contents and the arrows bound to it, none of which it exports. It is
-left out on a phone and where nothing may move (a locked layout, a drawing that can only be read).
+left out on a phone and where nothing may move (a locked layout, a drawing that can only be read). With
+`verb="Size"` the same four buttons size what is chosen from its far corner instead ("Make
+monitoring wider"; left is narrower, down is taller): the server map's inspector has that bar too,
+under Move, for the system it reads, whose frame its edges otherwise size by a drag.
 Enter and Space on a Move button press it and go no further: the canvas round the bar hears its own
 keys, and took them (the map's Enter opened the chosen box's page, Excalidraw's opened the shape's
 text, and its Space was a held slide).

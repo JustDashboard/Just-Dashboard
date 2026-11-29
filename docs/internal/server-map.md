@@ -10,9 +10,10 @@ thing.
 The backend is `api/handlers_map.go` (the routes, the reads, the per-account filter),
 `api/map_sources.go` (the held answers), `api/map_build.go` (the pure join: the kinds and the lines a
 kind draws as it is read) and `api/map_links.go` (the lines between kinds, and one line per pair); the
-store holds `map_layouts`. The frontend is `app/(dashboard)/map/`, `components/map/`,
-`lib/server-systems.ts` (which systems there are, and where every box in one goes) and
-`lib/server-map.ts` (what each kind is called, and the arrangement's document).
+store holds `map_layouts`. The frontend is `app/(dashboard)/map/`, `components/map/` (a system's
+frame is `frame.tsx`), `lib/server-systems.ts` (which systems there are, and where every box in one
+goes), `lib/server-map.ts` (what each kind is called, and the arrangement's document) and
+`lib/map-room.ts` (what keeps two frames, or two boxes, from being drawn one over the other).
 
 The same canvas draws the databases map (`/databases/map`, [below](#the-databases-map)): one diagram
 for each database instead of each system.
@@ -109,6 +110,17 @@ where there is not. The same reading lays out the same diagram.
 - **The atlas** (`layoutAtlas`) puts every system's frame on one canvas, in rows that read in the
   rail's order, about one and a half times as wide as the square their areas make. A frame's head is
   the system's mark, name, kind, what it holds and its anchor's state.
+- **A frame is drawn as its kind** (`SYSTEM_LOOK`, `components/map/frame.tsx`), so a deployment's is
+  told from a stack's before its head is read: a deployment, this dashboard, a container or a
+  database on its own is a card with its head as a band; a Compose stack is a folder with its head
+  on a tab; a PM2 app or a service is a window with three dots on its bar; what nothing claims is a
+  dashed outline. Each kind has a colour of the tag ramp without red or amber, which a status speaks
+  in (blue for a deployment, cyan for this dashboard, green for a stack, violet for a process, slate
+  for a container, pink for a database), as a wash on its head, its edge and, faintly, its ground.
+  The ground is opaque: it was the card's at 42% over the canvas, and where two frames met one was
+  read through the other (29 Nov 2026). A stack's frame inside it is a step back towards the canvas,
+  opaque too. Its corners are the radius ladder's (`rounded-xl` for a block, `rounded-lg` for a
+  window).
 
 ## Moving it
 
@@ -144,15 +156,58 @@ A box can be dragged where the reader wants it inside its system: the place is k
 account, by node id and relative to its system (`system:project:1/db:3`), so a reading that adds a
 container lays that one out and moves nothing the reader put. A satellite nobody moved follows the box
 it hangs under, a stack's frame is drawn round wherever its containers are, and the system's frame
-grows round whatever left it (`settle`) without moving the frames beside it.
+grows round whatever left it (`settle`, `frameBox`).
+
+**Nothing is drawn over anything** (29 Nov 2026: a frame that grew round a box dragged out of it
+grew over the one beside it, and a system carried onto another stayed there).
+
+- A box let go of over another box of its system, or over a stack's frame it is not in, stands at the
+  nearest place clear of them, 16px apart, with the satellites that follow it counted as part of it
+  (`clearDrop`). A press of an arrow or a Move button is held to the same.
+- Frames keep 24px between them (`FRAME.room`), less than the atlas's 96, so systems can be put
+  closer than the map puts them. Every frame stands where it was carried, or where the atlas puts
+  it, unless one with more say is there; then at the nearest clear place (`makeRoom` in
+  `lib/map-room.ts`, a tie going on the way the atlas reads: right before under, under before over).
+  The system in the reader's hands has the most say — the one a box is being dragged in, or whose
+  frame is being sized, moved by the keys or unfolded — then the rail's order. So a frame grown by a
+  drag or a size pushes what it grows into out of its way as it grows, and lets it back as it
+  shrinks, measured from where everything stood when the reader took hold (`held`).
+- A system carried by its head goes over the rest while it is carried, every part of it (each
+  system is a layer of its own: its frame, its stacks, its lines, its boxes, `layer` in
+  `canvas.tsx`), and is put down at the nearest place clear of them: dropped on another system, it
+  lands beside it. The others do not move for a carry.
+- What moved to make room is written down with the change that moved it (`settleFrames`), so the
+  next visit draws the same picture. A reading that grows a system, or an arrangement saved before
+  this, is drawn clear the same way without being written until the reader next changes something.
 
 A whole system is carried by its frame's head (`map-frame-grip`, a grab cursor): the canvas picks it
 up on the press, moves it once the pointer has gone a few pixels — less is a click, which only makes
 it the system being read, without moving the camera — and saves the frame's corner by system id when
 it is put down. A system nobody carried keeps the place the atlas gives it.
 
-**Tidy up** forgets every box's position and every system's place (with *Undo* in its toast). It
-sits in the zoom controls and appears only once something has been moved.
+**A frame is the reader's to shape** (`MapDocument.sections`, by system id):
+
+- **Its size**, from any edge or corner (`map-frame-edge`; the bottom right corner is drawn while the
+  pointer is on the frame). It is never drawn smaller than what is in it, nor narrower than its head
+  needs (`SECTION_MIN`), so a box still takes the frame with it past an edge. What is saved is the
+  size drawn. *Fit to contents* in the head's menu lets the size go. With a single pointer, the
+  inspector's *Size* buttons make the system being read a step wider, narrower, taller or shorter
+  from its far corner (WCAG 2.5.7, as *Move* is for carrying it).
+- **Its colour** (one of the eight tag hues, or its kind's *Default*) and **its outline** (card,
+  folder, window or outline), from the head's menu.
+- **A fold**: the chevron on the head, or *Fold* in its menu, draws the system as its head alone and
+  nothing in it — no box, no line. A box chosen from the inspector in a folded system unfolds it.
+- **Reset**, in the menu, forgets its look, its size and where it was carried.
+
+The head's chevron and menu show with the pointer on the frame or the keyboard in it, and always on
+a touch screen; a phone shows neither, since a phone writes nothing. A key pressed in the menu is the
+menu's: the canvas no longer hears it through the portal, so Enter on an item does not open the
+chosen box's page.
+
+**Tidy up** forgets every box's position, every system's place and every frame's size (with *Undo*
+in its toast), and keeps each frame's colour, outline and fold, which are what the reader made of a
+system rather than where it stands. It sits in the zoom controls and appears only once something has
+been moved or sized.
 
 ## What is on the canvas
 
@@ -160,6 +215,12 @@ Nothing runs over the canvas: no toolbar, no search, no minimap. On a desk the r
 of the frame, under the map's mark and its name (`MapBoard.rail.head`, which the databases map
 shares, so both maps' rails are headed level with the inspector's head), the zoom controls float at the bottom left (with *Fit*, *All* and *Tidy up*), and the
 inspector's toggle and full screen float at the top right. A failed save still says so in a toast.
+
+At the bottom right, once the reader moves, sizes, colours or folds something, one word says whether
+it is kept (`SaveWord`, `map-saved`): *Saving* while it is on its way, *Saved* for a moment once it
+has landed, *Not saved* when it did not. A slide or a zoom of the canvas is kept too, without a word:
+it is not something the reader made. The arrangement was always kept against the account, and
+nothing said so, so a reader could not tell whether it was (29 Nov 2026).
 
 Below `lg` (1024 px) the map is the canvas alone, edge to edge, with no rail, inspector, zoom controls
 or full screen. It opens on the address's or last-read system, drawn across the phone's width, else
@@ -300,8 +361,11 @@ every role and is no business of an API key. The server checks only that the bod
 it fails (a toast), sent on the way out of the page on a request the browser
 keeps alive, and audited as `map.layout.save` / `map.layout.reset`. The document (`version: 2`) holds
 the positions of the boxes dragged, by node id inside their system; the corners of the systems
-carried, by system id (`frames`, absent from a document saved before systems could be carried); the
-system last read; and the view. A version-1 document — the mind map this replaced, whose positions
+carried, by system id (`frames`, absent from a document saved before systems could be carried); what
+the reader made of each system's frame, by system id (`sections`: a `rect` against its corner, a
+`tint`, a `shape`, `folded`, each left out until chosen, and the whole absent from a document saved
+before frames could be shaped); the system last read; and the view. `decodeDocument` keeps only a
+look the canvas can draw: an unknown colour or outline, or a size with no area, is dropped. A version-1 document — the mind map this replaced, whose positions
 placed shelves round the server — is read as a fresh arrangement. Nothing in the page calls `DELETE`
 any more; the route stays for the API it has always been.
 
@@ -359,8 +423,12 @@ center's own copy of that picture went at the same time.
   (its tailnet, address, stack and store); services drawn only when wired, a native database named by
   itself; what nothing claims as one system last, in rows by kind however much of it there is, with
   what a line joins kept together, and a few things on one row; absent and unread kinds drawing
-  nothing; the atlas's rows; dragging (a box, its satellites following, a stack's frame redrawn); neighbours; and
-  the document decoder reading a version-1 document as fresh.
+  nothing; the atlas's rows; dragging (a box, its satellites following, a stack's frame redrawn); neighbours;
+  a frame's size (the atlas's, the reader's, never under what is in it, its head alone folded) and
+  each kind's look; a box let go of over another standing clear with what hangs under it; the
+  document decoder reading a version-1 document as fresh and a frame's look defensively; Tidy up
+  keeping looks and forgetting sizes. `lib/map-room.test.js`: the nearest clear place, its tie, and
+  nothing left over anything once room is made.
 - `api/map_build_test.go`: the joins, the measured states (exit codes, project states), unread and
   absent sources, worst-first capping, a box's facts and the per-role filter; `map_links_test.go`: every
   line between kinds in the table above, what must not be joined (a rule's disabled channel, an
@@ -386,7 +454,13 @@ center's own copy of that picture went at the same time.
   tidied away; a version-1 arrangement read as fresh; every word the same size far out; a trackpad's
   slide, its pinch and the zoom keys; a mouse sliding the canvas from inside a frame; the arrows sliding the canvas, moving a chosen box
   and a frame Enter picked (with its focus ring), and doing nothing from elsewhere on the page; a system carried
-  by its head with everything in it, not taken for a click, kept across a reload and tidied away; no
+  by its head with everything in it, not taken for a click, kept across a reload and tidied away; a
+  frame's ground opaque; a system carried onto another put down beside it, and still clear after a
+  reload; a box let go of over another standing beside it; a box dragged past its frame's foot
+  growing it with nothing left over anything; a frame sized by its corner, making room, kept across a
+  reload and tidied away; a frame's colour, outline and fold chosen from its head's menu, kept across
+  a reload, unfolded by choosing one of its boxes and forgotten by Reset; the inspector's *Size*
+  buttons; *Saving* and *Saved* after a drag and no word for a slide; no
   box's words running out of it with every name and state stretched; thirty checkouts nothing claims
   drawn in rows inside their frame, none over another; a fresh server's offer to deploy with
   what it is still reading; a crowded server opening on the dashboard's own system at a readable
