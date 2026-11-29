@@ -631,7 +631,8 @@ away; a copy keeps a regular file by a hard link, so the copy's atomic replaceme
 file's owner, mode and ACL, and renames a folder away (so Replace replaces rather than merges); a
 symbolic link at a copy's destination is left to Copy, which refuses it. If the operation then fails,
 the occupant is put back. Find, content search, a folder's measured size and an archive of a parent
-skip any folder named `.jd-trash`. `trash_test.go` covers same-filesystem and tmpfs-mount trashing
+skip any folder named `.jd-trash`, and so does a backup run of a parent
+([Git, backups and users](git-backups-users.md)). `trash_test.go` covers same-filesystem and tmpfs-mount trashing
 (the second under `sudo`), restores with and without a conflict and into a vanished parent, owner and
 mode, links, containment, expiry and the refusals; `handlers_files_trash_test.go` the routes.
 

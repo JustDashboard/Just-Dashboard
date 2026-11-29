@@ -29,7 +29,7 @@ type filesViewing struct {
 
 func (s *Server) thumbnails() *thumbnail.Cache {
 	s.modules.viewing.once.Do(func() {
-		s.modules.viewing.thumbs = thumbnail.New(filepath.Join(s.Cfg.DataDir, "thumbnails"), 0)
+		s.modules.viewing.thumbs = thumbnail.New(filepath.Join(s.Cfg.DataDir, thumbnailsDirName), 0)
 	})
 	return s.modules.viewing.thumbs
 }

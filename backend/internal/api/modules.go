@@ -474,7 +474,8 @@ func (s *Server) initModules() {
 			}
 			return dump.Path, nil
 		}).
-		WithLiveSQLite(s.liveSQLiteFiles)
+		WithLiveSQLite(s.liveSQLiteFiles).
+		WithDisposable(s.disposableDataDirs()...)
 	s.modules.backupSched = backups.NewScheduler(s.modules.backupStore, s.modules.backupRunner, s.Log)
 
 	s.modules.deployStore = deploy.NewStore(s.Store, s.Sealer, s.Cfg.DeployRoots)

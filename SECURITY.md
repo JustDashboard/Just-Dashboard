@@ -87,6 +87,10 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   mode; the index is `/var/lib/just-dashboard/files-index/` (0700, its file 0600), because it lists
   every path on the server. The Trash is bounded by time (`JD_FILES_TRASH_DAYS`, 30 by default, every
   removal audited) and by Empty Trash; the index by the names on disk, one line each, rebuilt in place.
+  No backup takes a Trash folder along unless a job names it as a source, so a deleted file does not
+  travel on to a backup destination; nor does a backup copy the index, the picture thumbnails or the
+  records of unfinished uploads. Earlier versions of edited files are part of a backup of the data
+  directory.
   Deleting from the Trash, emptying it and a permanent delete need the destructive capability; a
   restore is a file write and lands only inside `JD_FILE_ROOTS`. A Trash folder is opened once per
   operation and used only through that open handle, checked to be the dashboard's own and closed to
