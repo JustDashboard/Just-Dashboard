@@ -306,6 +306,8 @@ test.describe("the whole list, and the whole request", () => {
     expect(pages).toHaveLength(0)
     // Scrolled to the foot, the next page is asked for from the oldest row.
     await page.locator("[data-slot=request-list-end]").scrollIntoViewIfNeeded()
+    // "130 shown" is also the end of "100 of 130 shown", so wait for that to go first.
+    await expect(page.getByText("100 of 130 shown")).toHaveCount(0)
     await expect(page.getByText("130 shown")).toBeVisible()
     expect(pages).toHaveLength(1)
     expect(pages[0].searchParams.get("before")).toBe(rowsFrom(100, 1)[0].time)
