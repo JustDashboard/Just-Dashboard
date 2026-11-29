@@ -447,7 +447,12 @@ export function WireFlow({
             ref={hubCell}
             // Rows stand on the hub's level whatever its cell holds, so room
             // held open around it there is only room above the picture.
-            className={cn("flex min-w-0 justify-center", !(wide && rows) && hub.className)}
+            // No transition: under reduced motion every element takes a near-instant
+            // one, and the lines would be measured before the drop had moved.
+            className={cn(
+              "flex min-w-0 justify-center transition-none",
+              !(wide && rows) && hub.className,
+            )}
             style={drops.hub ? { marginTop: drops.hub } : undefined}
           >
             <WireNode
@@ -743,7 +748,11 @@ function Column({
         {/* The nodes are dropped under the heading, not the heading with
             them: two sides of different heights then keep their headings on
             one line at the top of the picture. */}
-        <div ref={sideRef} style={drop ? { marginTop: drop } : undefined}>
+        <div
+          ref={sideRef}
+          className="transition-none"
+          style={drop ? { marginTop: drop } : undefined}
+        >
           {body}
         </div>
       </div>
