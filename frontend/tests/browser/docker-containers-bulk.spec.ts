@@ -487,6 +487,32 @@ test("the dashboard under a project of another name is still left out, and is no
   await expect.poll(() => [...mocks.actions].sort()).toEqual(["solo/stop", "tools-worker-1/stop"])
 })
 
+test("the dashboard's updater is left out of the bulk verbs, and the bar says so", async ({
+  page,
+}) => {
+  const containers = [
+    box("web", 1),
+    // How the backend starts it beside itself to update the dashboard.
+    box("just-dashboard-updater", 2, {
+      image: "just-dashboard-backend:latest",
+      labels: { "com.just-dashboard.role": "updater" },
+    }),
+  ]
+  const mocks = await mockBulkHost(page, { containers })
+  await page.goto("/docker/containers")
+  await expect(rows(page)).toHaveCount(2)
+
+  await page.getByRole("checkbox", { name: "Choose every container shown" }).click()
+  await expect(bar(page)).toContainText(
+    "The dashboard's updater is skipped by Restart, Stop and Remove",
+  )
+  await bar(page).getByRole("button", { name: "Stop 1 container", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("left out: just-dashboard-updater")
+  await dialog.getByRole("button", { name: "Stop 1" }).click()
+  await expect.poll(() => mocks.actions).toEqual(["web/stop"])
+})
+
 test("a verb that reaches a deployment's containers names the deployment and points to its page", async ({
   page,
 }) => {

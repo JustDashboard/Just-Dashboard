@@ -9,6 +9,7 @@ import {
   deploymentOf,
   groupByOwner,
   isDashboardStack,
+  isDashboardUpdater,
   ownerKey,
   ownerOf,
   ownersOf,
@@ -21,6 +22,7 @@ import {
   oomKilledIds,
   recentEntries,
   restartLoops,
+  skippedWords,
   skippingVerbs,
   someNames,
   sortContainers,
@@ -506,6 +508,7 @@ describe("bulkPlan", () => {
     expect(skippingVerbs(running, ["start", "restart", "stop", "remove"])).toEqual({
       actions: ["restart", "stop", "remove"],
       own: 1,
+      updater: false,
     })
     // An operator offered only Start is skipped nothing, and Start reaches a stopped one.
     expect(skippingVerbs(running, ["start"]).actions).toEqual([])
@@ -520,6 +523,43 @@ describe("bulkPlan", () => {
     expect(skippingVerbs(stopped, ["start", "restart", "stop", "remove"]).actions).toEqual([
       "remove",
     ])
+  })
+
+  test("the dashboard's updater is in no bulk verb, Start included, by its name or its label", () => {
+    const updater = container({
+      id: "up",
+      name: "just-dashboard-updater",
+      image: "just-dashboard-backend:latest",
+      labels: { "com.just-dashboard.role": "updater" },
+    })
+    const web = container({ id: "web" })
+    for (const action of ["restart", "stop", "remove"]) {
+      const plan = bulkPlan([updater, web], action)
+      expect(plan.apply.map((c) => c.id)).toEqual(["web"])
+      expect(plan.own.map((c) => c.id)).toEqual(["up"])
+    }
+    // A failed one is kept for its logs, and started again it updates again.
+    const failed = { ...updater, state: "exited", status: "Exited (1) 3 minutes ago" }
+    expect(bulkPlan([failed], "start")).toEqual({ apply: [], own: [failed] })
+    // Either mark is enough.
+    expect(isDashboardUpdater({ name: "just-dashboard-updater" })).toBe(true)
+    expect(
+      isDashboardUpdater({ name: "x", labels: { "com.just-dashboard.role": "updater" } }),
+    ).toBe(true)
+    expect(isDashboardUpdater({ name: "updater", labels: {} })).toBe(false)
+    // The bar's note says which.
+    const alone = skippingVerbs([updater], ["start", "restart", "stop", "remove"])
+    expect(alone).toEqual({ actions: ["restart", "stop", "remove"], own: 1, updater: true })
+    expect(skippedWords(alone, "Restart, Stop and Remove")).toBe(
+      "The dashboard's updater is skipped by Restart, Stop and Remove",
+    )
+    const self = container({ id: "self", composeStack: "just-dashboard" })
+    expect(skippedWords(skippingVerbs([updater, self], ["stop"]), "Stop")).toBe(
+      "The dashboard's own containers and its updater are skipped by Stop",
+    )
+    expect(skippedWords(skippingVerbs([self], ["stop"]), "Stop")).toBe(
+      "The dashboard's own container is skipped by Stop",
+    )
   })
 })
 

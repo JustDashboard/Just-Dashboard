@@ -17,6 +17,7 @@ import {
   bulkPlan,
   deploymentAdvice,
   listWords,
+  skippedWords,
   skippingVerbs,
   type BulkAction,
   type ContainerOwner,
@@ -504,7 +505,8 @@ function Names({ containers }: { containers: Container[] }) {
 /**
  * Said under the count while a verb on the bar leaves one of the dashboard's
  * own containers out, naming those verbs: a stopped one is skipped by Remove
- * alone, and an operator offered Start only is skipped nothing.
+ * alone, an operator offered Start only is skipped nothing, and the
+ * dashboard's updater is skipped by Start too (`skippedWords`).
  */
 function leftOutNote(chosen: Container[], verbs: Verb[], own: ReadonlySet<string>) {
   const skipping = skippingVerbs(
@@ -516,7 +518,5 @@ function leftOutNote(chosen: Container[], verbs: Verb[], own: ReadonlySet<string
   const by = listWords(
     skipping.actions.map((action) => VERBS.find((verb) => verb.action === action)!.label),
   )
-  return skipping.own === 1
-    ? `The dashboard's own container is skipped by ${by}`
-    : `The dashboard's own containers are skipped by ${by}`
+  return skippedWords(skipping, by)
 }

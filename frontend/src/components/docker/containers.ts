@@ -504,6 +504,23 @@ export const BULK_DONE: Record<BulkAction, string> = {
   remove: "removed",
 }
 
+/** The name and the label the backend starts its self-update sibling with (`selfupdate/install.go`). */
+const UPDATER_NAME = "just-dashboard-updater"
+const UPDATER_ROLE = "com.just-dashboard.role"
+
+/**
+ * The container the dashboard starts beside itself to update itself
+ * (`just-dashboard-updater`, labelled `com.just-dashboard.role=updater`): a
+ * plain container of no project, so nothing else here marks it as the
+ * dashboard's. Stopped or removed mid-run it leaves the update half done;
+ * a failed one is kept for its logs, and started again it runs its update
+ * again, an upgrade nobody asked for. Either mark is enough: one a container
+ * claims falsely only leaves it out of the bulk verbs.
+ */
+export function isDashboardUpdater(container: Pick<Container, "name" | "labels">): boolean {
+  return container.labels?.[UPDATER_ROLE] === "updater" || container.name === UPDATER_NAME
+}
+
 /**
  * Which of the chosen containers an action applies to, and which it leaves
  * out and why: Start only what is stopped, Stop and Restart only what runs,
@@ -512,7 +529,8 @@ export const BULK_DONE: Record<BulkAction, string> = {
  * to come back as failures. The dashboard's own containers
  * (`dashboardProjects`) are never in a bulk Stop, Restart or Remove — a
  * select-all would otherwise take down the page that is doing the stopping —
- * and keep their verbs on their own rows.
+ * and keep their verbs on their own rows. Its updater (`isDashboardUpdater`)
+ * is in no bulk verb at all, Start included.
  */
 export function bulkPlan(
   chosen: Container[],
@@ -522,10 +540,13 @@ export function bulkPlan(
   const left: Container[] = []
   const apply: Container[] = []
   for (const c of chosen) {
-    const dashboard = c.composeStack !== undefined && own.has(c.composeStack)
+    const updater = isDashboardUpdater(c)
+    const dashboard = updater || (c.composeStack !== undefined && own.has(c.composeStack))
     const running = c.state === "running" || c.state === "restarting"
     if (action === "start") {
-      if (!running && !["paused", "dead", "removing"].includes(c.state)) apply.push(c)
+      if (running || ["paused", "dead", "removing"].includes(c.state)) continue
+      if (updater) left.push(c)
+      else apply.push(c)
       continue
     }
     const reached = action === "remove" ? c.state !== "removing" : running
@@ -539,18 +560,35 @@ export function bulkPlan(
 /**
  * Which of these verbs leave one of the dashboard's own containers out of
  * what is chosen, in the bar's order: what its note names, so it says
- * "skipped" only where something is.
+ * "skipped" only where something is; how many are left out, and whether its
+ * updater is one of them.
  */
 export function skippingVerbs(
   chosen: Container[],
   actions: readonly BulkAction[],
   own: ReadonlySet<string> = SHIPPED_PROJECT,
-): { actions: BulkAction[]; own: number } {
+): { actions: BulkAction[]; own: number; updater: boolean } {
   const skipping = actions.filter((action) => bulkPlan(chosen, action, own).own.length > 0)
-  const ids = new Set(
-    skipping.flatMap((action) => bulkPlan(chosen, action, own).own.map((c) => c.id)),
+  const left = new Map(
+    skipping.flatMap((action) => bulkPlan(chosen, action, own).own.map((c) => [c.id, c])),
   )
-  return { actions: skipping, own: ids.size }
+  return {
+    actions: skipping,
+    own: left.size,
+    updater: [...left.values()].some(isDashboardUpdater),
+  }
+}
+
+/** The bar's note on what its verbs skip: `by` is the verbs, "Restart, Stop and Remove". */
+export function skippedWords(skipping: { own: number; updater: boolean }, by: string): string {
+  if (skipping.updater) {
+    return skipping.own === 1
+      ? `The dashboard's updater is skipped by ${by}`
+      : `The dashboard's own containers and its updater are skipped by ${by}`
+  }
+  return skipping.own === 1
+    ? `The dashboard's own container is skipped by ${by}`
+    : `The dashboard's own containers are skipped by ${by}`
 }
 
 /**
