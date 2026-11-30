@@ -181,8 +181,9 @@ grew over the one beside it, and a system carried onto another stayed there).
   beside it there as it was. A press of an arrow or a Move button is held to the same, along the
   line it was stepped on: stepped into another box it goes up to it, and the next press takes it
   past, never back. A drop, a step, a carry or a look that ends where it began changes nothing and
-  is not saved (`update` drops a change that changed nothing; a box keeps the pointer's own
-  position, so one brought back to a half-pixel atlas place is back exactly there). A place worked
+  is not saved (`update` drops a change that changed nothing; a box let go of is moved by whole
+  pixels of the canvas from where it stood, so one brought back to a half-pixel atlas place is back
+  exactly there). A place worked
   out against a fractional edge is not taken for over it (`overlaps` allows a hair).
 - A stack's frame holds its containers and what hangs under them, as the atlas lays it out, and is
   redrawn round them only when one of them moved (`settle`): it was drawn round its containers
@@ -207,7 +208,9 @@ grew over the one beside it, and a system carried onto another stayed there).
 A whole system is carried by its frame's head (`map-frame-grip`, a grab cursor): the canvas picks it
 up on the press, moves it once the pointer has gone a few pixels — less is a click, which only makes
 it the system being read, without moving the camera — and saves the frame's corner by system id when
-it is put down. A system nobody carried keeps the place the atlas gives it.
+it is put down. A system nobody carried keeps the place the atlas gives it. The head takes no native
+drag: pressed on the system's logo, the browser took the press for a drag of the image and cancelled
+the pointer a few pixels into the carry, which put the system down there.
 
 **A frame is the reader's to shape** (`MapDocument.sections`, by system id):
 

@@ -249,6 +249,10 @@ function Head({
   const controls = !data.fixed && act
   return (
     <div
+      // Pressed on the system's logo, the browser took the press for a drag of
+      // the image and cancelled the pointer, which put the system down a few
+      // pixels into its carry.
+      onDragStart={(event) => event.preventDefault()}
       className={cn(
         "map-frame-head nodrag pointer-events-auto flex items-center gap-3",
         // Folded, the head is all of the frame, inside its edge.

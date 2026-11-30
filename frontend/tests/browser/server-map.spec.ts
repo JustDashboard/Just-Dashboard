@@ -974,15 +974,17 @@ test("on this server is a row for each kind, and a row lights that kind's boxes 
 /** Every system's frame on the canvas, in the canvas's own units. */
 async function frames(page: Page) {
   const zoom = (await view(page)).zoom
-  const ids = await page
-    .locator(".react-flow__node-systemFrame")
-    .evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.id!))
-  const out: { id: string; x: number; y: number; width: number; height: number }[] = []
-  for (const id of ids) {
-    const b = await at(page, id)
-    out.push({ id, x: b.x / zoom, y: b.y / zoom, width: b.width / zoom, height: b.height / zoom })
-  }
-  return out
+  // Read in one go: a frame the canvas stops drawing between a list and a
+  // read of each was "not drawn".
+  return page.locator(".react-flow__node-systemFrame").evaluateAll(
+    (els, z) =>
+      els.map((el) => {
+        const b = el.getBoundingClientRect()
+        const id = (el as HTMLElement).dataset.id!
+        return { id, x: b.x / z, y: b.y / z, width: b.width / z, height: b.height / z }
+      }),
+    zoom,
+  )
 }
 
 const apart = (
@@ -1370,20 +1372,34 @@ test("a box or a system brought back to where it stood saves nothing", async ({ 
   await still(page)
   await page.waitForTimeout(1200)
   const puts = mock.saved.puts
-  const there = async (box: { x: number; y: number; width: number; height: number }) => {
+  // Away from the canvas's edges, where a drag would slide the canvas with it.
+  const there = async (
+    box: { x: number; y: number; width: number; height: number },
+    by: { x: number; y: number },
+    hold = 0,
+  ) => {
     const x = box.x + Math.min(30, box.width / 2)
     const y = box.y + box.height / 2
     await page.mouse.move(x, y)
     await page.mouse.down()
-    await page.mouse.move(x + 90, y + 40, { steps: 8 })
-    await page.mouse.move(x, y, { steps: 8 })
+    // A box's drag takes hold once the pointer has gone a pixel or two, and
+    // follows it from there; a system is carried from the press itself.
+    await page.mouse.move(x + hold, y)
+    await page.mouse.move(x + by.x, y + by.y, { steps: 8 })
+    await page.mouse.move(x + hold, y, { steps: 8 })
     await page.mouse.up()
   }
-  await there(await at(page, "system:stack:monitoring/volume:prom-data"))
-  await there(
-    (await frame(page, "system:stack:monitoring").locator(".map-frame-grip").boundingBox())!,
-  )
+  const box = "system:stack:monitoring/volume:prom-data"
+  const was = await at(page, box)
+  await there(was, { x: -60, y: 30 }, 3)
   await page.waitForTimeout(1500)
+  // Pressed on its logo, which the browser took for a drag of the image: the
+  // pointer was cancelled and the system put down a few pixels into its carry.
+  const head = frame(page, "system:stack:monitoring").locator(".map-frame-grip")
+  await there((await head.boundingBox())!, { x: 90, y: 40 })
+  await page.waitForTimeout(1500)
+  const now = await at(page, box)
+  expect(Math.abs(now.x - was.x) + Math.abs(now.y - was.y)).toBeLessThan(1)
   expect(mock.saved.puts).toBe(puts)
   await expect(page.locator("[data-slot=map-saved]")).toHaveCount(0)
 })
@@ -1462,11 +1478,14 @@ test("Tidy up's Undo gives the sizes back and keeps a colour given since", async
 
   await page.getByRole("button", { name: /Tidy up/ }).click()
   await expect.poll(() => sections()?.rect).toBeUndefined()
+  // Held under the pointer, the toast stays while the colour is given.
+  const undo = page.getByRole("button", { name: "Undo" })
+  await undo.hover()
   const menu = await frameMenu(page, s)
   await menu.getByRole("menuitem", { name: "Colour" }).hover()
   await page.getByRole("menuitemcheckbox", { name: /^Red/ }).click()
-  await expect.poll(() => sections()?.tint).toBe("red")
-  await page.getByRole("button", { name: "Undo" }).click()
+  await expect(frame(page, s).locator(".map-frame")).toHaveAttribute("data-map-tint", "red")
+  await undo.click()
   await expect.poll(() => sections()).toEqual({ rect, tint: "red" })
 })
 

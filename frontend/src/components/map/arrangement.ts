@@ -443,8 +443,8 @@ export function useArrangement({
         const seat = seats.get(c.id)
         if (!seat) continue
         next ??= { ...(draggingRef.current ?? doc.positions) }
-        // As the pointer has it: the atlas puts some boxes on a half pixel,
-        // and one brought back to where it stood is back exactly there.
+        // As the pointer has it while it is held; let go, it is moved by
+        // whole pixels from where it stood (`onNodeDragStop`).
         next[c.id] = { x: c.position.x - seat.origin.x, y: c.position.y - seat.origin.y }
       }
       if (next) {
@@ -469,6 +469,16 @@ export function useArrangement({
         const positions = { ...moved }
         if (seat) {
           const was = settle(seat.system, d.positions).nodes.find((n) => n.id === node.id)
+          // Moved by whole pixels of the canvas from where it stood: the atlas
+          // puts some boxes on a half pixel, and the pointer's way back to one
+          // lands a hair off it, which was saved as a move.
+          const put = positions[node.id]
+          if (was && put) {
+            positions[node.id] = {
+              x: was.x + Math.round(put.x - was.x),
+              y: was.y + Math.round(put.y - was.y),
+            }
+          }
           const at = clearDrop(settle(seat.system, positions), node.id, positions, {
             from: was && { x: was.x, y: was.y },
           })
