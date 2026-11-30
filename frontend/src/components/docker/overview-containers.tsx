@@ -119,7 +119,7 @@ export function ContainerCards({
             <Status
               tone="warning"
               label="Not updating"
-              title="The containers' live feed dropped. The figures are the last it sent, and it is reconnecting."
+              title="The containers' live feed has stopped: its connection dropped, or Docker stopped answering. The figures are the last it sent."
             />
           ) : !read || (running && Object.keys(stats).length === 0) ? (
             // Its place from the first paint, so the head is one line before
