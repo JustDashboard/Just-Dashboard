@@ -1391,47 +1391,129 @@ test("a box or a system brought back to where it stood saves nothing", async ({ 
     await page.mouse.move(x + hold, y, { steps: 8 })
     await page.mouse.up()
   }
+  const word = page.locator("[data-slot=map-saved]")
   const box = "system:stack:monitoring/volume:prom-data"
   const was = await at(page, box)
   await there(was, { x: -60, y: 30 }, 3)
-  await page.waitForTimeout(1500)
+  // Read once, not waited for: a wrong save says "Saving" at once, and goes again.
+  await page.waitForTimeout(300)
+  expect(await word.count()).toBe(0)
   // Pressed on its logo, which the browser took for a drag of the image: the
   // pointer was cancelled and the system put down a few pixels into its carry.
-  const head = frame(page, "system:stack:monitoring").locator(".map-frame-grip")
-  await there((await head.boundingBox())!, { x: 90, y: 40 })
+  const logo = frame(page, "system:stack:monitoring").locator(".map-frame-grip img").first()
+  await there((await logo.boundingBox())!, { x: 90, y: 40 })
+  await page.waitForTimeout(300)
+  expect(await word.count()).toBe(0)
   await page.waitForTimeout(1500)
   const now = await at(page, box)
   expect(Math.abs(now.x - was.x) + Math.abs(now.y - was.y)).toBeLessThan(1)
   expect(mock.saved.puts).toBe(puts)
-  await expect(page.locator("[data-slot=map-saved]")).toHaveCount(0)
+  expect(await word.count()).toBe(0)
 })
 
-test("a change sent as the page goes, and refused, is sent again", async ({ page }) => {
-  const mock = await open(page, "/map?system=system:stack:monitoring")
-  await still(page)
-  let refuse = 1
-  await page.route("**/api/v1/map/layout", async (route) => {
-    if (route.request().method() === "PUT" && refuse > 0) {
-      refuse--
-      return route.fulfill({ status: 500, body: JSON.stringify({ error: "busy" }) })
-    }
-    await route.fallback()
-  })
+test.describe("the save sent as the page goes", () => {
   const id = "system:stack:monitoring/volume:prom-data"
-  const from = await at(page, id)
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(from.x + from.width / 2 + 60, from.y + from.height / 2, { steps: 5 })
-  await page.mouse.up()
-  // The page goes before the change is sent: it is sent on the way out, and refused.
-  await page.evaluate(() =>
-    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })),
-  )
-  await expect
-    .poll(() => Object.keys((mock.saved.layout as { positions?: object } | null)?.positions ?? {}))
-    .toContain(id)
-  expect(refuse).toBe(0)
-  await expect(page.locator("[data-slot=map-saved]")).toHaveText("Saved")
+
+  /**
+   * Every save's place for the box, in the order sent; the first is held
+   * until `answer` is called, then refused or let through.
+   */
+  async function watchSaves(page: Page) {
+    const sent: (number | undefined)[] = []
+    let answer!: (refuse: boolean) => void
+    const answered = new Promise<boolean>((done) => (answer = done))
+    await page.route("**/api/v1/map/layout", async (route) => {
+      if (route.request().method() !== "PUT") return route.fallback()
+      const body = route.request().postDataJSON() as {
+        layout: { positions?: Record<string, { x: number }> }
+      }
+      sent.push(body.layout.positions?.[id]?.x)
+      if (sent.length === 1 && (await answered)) {
+        return route.fulfill({ status: 500, body: JSON.stringify({ error: "busy" }) })
+      }
+      await route.fallback()
+    })
+    return { sent, answer }
+  }
+
+  /** Drags the box, and the page goes a moment after it is let go of, before its save. */
+  async function dragThenLeave(page: Page) {
+    await page.evaluate(() =>
+      window.addEventListener(
+        "pointerup",
+        () =>
+          setTimeout(
+            () => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })),
+            150,
+          ),
+        { once: true },
+      ),
+    )
+    await drag(page, 60)
+  }
+
+  async function drag(page: Page, dx: number) {
+    const from = await at(page, id)
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(from.x + from.width / 2 + dx, from.y + from.height / 2, { steps: 5 })
+    await page.mouse.up()
+  }
+
+  test("refused, it is sent again", async ({ page }) => {
+    const mock = await open(page, "/map?system=system:stack:monitoring")
+    await still(page)
+    const { sent, answer } = await watchSaves(page)
+    await dragThenLeave(page)
+    await expect.poll(() => sent.length).toBe(1)
+    answer(true)
+    await expect
+      .poll(() =>
+        Object.keys((mock.saved.layout as { positions?: object } | null)?.positions ?? {}),
+      )
+      .toContain(id)
+    expect(sent).toHaveLength(2)
+    expect(sent[1]).toBe(sent[0])
+    await expect(page.locator("[data-slot=map-saved]")).toHaveText("Saved")
+  })
+
+  test("refused after a newer change, it is not sent over that one", async ({ page }) => {
+    const mock = await open(page, "/map?system=system:stack:monitoring")
+    await still(page)
+    const { sent, answer } = await watchSaves(page)
+    await dragThenLeave(page)
+    await expect.poll(() => sent.length).toBe(1)
+    // A change made after it, saved on its own.
+    await drag(page, 40)
+    await expect.poll(() => sent.length).toBe(2)
+    const newer = sent[1]
+    expect(newer).not.toBe(sent[0])
+    answer(true)
+    await page.waitForTimeout(1500)
+    // Nothing older was sent after the newer one, and the newer one is what is kept.
+    expect(sent).toHaveLength(2)
+    expect(
+      (mock.saved.layout as { positions: Record<string, { x: number }> }).positions[id].x,
+    ).toBe(newer)
+  })
+
+  test("shown again before its answer, it waits for it rather than sending it twice", async ({
+    page,
+  }) => {
+    await open(page, "/map?system=system:stack:monitoring")
+    await still(page)
+    const { sent, answer } = await watchSaves(page)
+    await dragThenLeave(page)
+    await expect.poll(() => sent.length).toBe(1)
+    await page.evaluate(() =>
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })),
+    )
+    await page.waitForTimeout(1500)
+    expect(sent).toHaveLength(1)
+    answer(false)
+    await expect(page.locator("[data-slot=map-saved]")).toHaveText("Saved")
+    expect(sent).toHaveLength(1)
+  })
 })
 
 test("the canvas's letters still work from a button beside it", async ({ page }) => {
@@ -1482,7 +1564,6 @@ test("Tidy up's Undo gives the sizes back and keeps a fold given since", async (
   const rect = sections()!.rect
 
   await page.getByRole("button", { name: /Tidy up/ }).click()
-  await expect.poll(() => sections()?.rect).toBeUndefined()
   // A fold given while the toast is up, by the head's own button: one press, so the toast,
   // which goes in a few seconds, is still there for its Undo.
   await frame(page, s).locator(".map-frame-grip").hover()

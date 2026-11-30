@@ -115,6 +115,24 @@ const sameRect = (a: Rect, b: Rect) =>
   a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
 
 /**
+ * Where a point of the screen is on the canvas as the view is now: a pinch or
+ * a slide in the middle of a carry or a size moves it, and the frame stays
+ * under the pointer rather than drifting from it.
+ */
+function canvasPoint(store: ReturnType<typeof useStoreApi>, p: Point): Point {
+  const { transform, domNode } = store.getState()
+  const [tx, ty, zoom] = transform
+  const r = domNode?.getBoundingClientRect()
+  return { x: (p.x - (r?.left ?? 0) - tx) / zoom, y: (p.y - (r?.top ?? 0) - ty) / zoom }
+}
+
+/** `from` moved by whole pixels of the canvas, as far as the pointer went from `p0` to `p`. */
+const delta = (from: Point, p0: Point, p: Point): Point => ({
+  x: from.x + Math.round(p.x - p0.x),
+  y: from.y + Math.round(p.y - p0.y),
+})
+
+/**
  * Where Reset puts a system: where the atlas puts it, its look and size
  * forgotten, or beside whatever the reader has put there since, which stays.
  */
@@ -278,12 +296,11 @@ export function useArrangement({
       carriedRef.current = false
       const pointer = e.pointerId
       const start = { x: e.clientX, y: e.clientY }
-      const zoom = store.getState().transform[2]
+      const p0 = canvasPoint(store, start)
       grip.setPointerCapture(pointer)
       const move = (ev: PointerEvent) => {
-        const dx = ev.clientX - start.x
-        const dy = ev.clientY - start.y
-        if (!carriedRef.current && Math.hypot(dx, dy) < 4) return
+        if (!carriedRef.current && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 4)
+          return
         if (!carriedRef.current) {
           carriedRef.current = true
           canvasRef.current?.setAttribute("data-carrying", "")
@@ -293,7 +310,7 @@ export function useArrangement({
           sid,
           // Whole pixels of the canvas from where it stood, so one brought
           // back to where it stood is back exactly there.
-          at: { x: from.x + Math.round(dx / zoom), y: from.y + Math.round(dy / zoom) },
+          at: delta(from, p0, canvasPoint(store, { x: ev.clientX, y: ev.clientY })),
         }
         carryingRef.current = next
         setCarrying(next)
@@ -350,16 +367,15 @@ export function useArrangement({
       e.stopPropagation()
       const pointer = e.pointerId
       const start = { x: e.clientX, y: e.clientY }
-      const zoom = store.getState().transform[2]
+      const p0 = canvasPoint(store, start)
       handle.setPointerCapture(pointer)
       hold(sid)
       let moved = false
       const move = (ev: PointerEvent) => {
-        const dx = (ev.clientX - start.x) / zoom
-        const dy = (ev.clientY - start.y) / zoom
-        if (!moved && Math.hypot(dx, dy) * zoom < 2) return
+        if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 2) return
         moved = true
-        const next = { sid, rect: sized(box, edge, Math.round(dx), Math.round(dy)) }
+        const d = delta({ x: 0, y: 0 }, p0, canvasPoint(store, { x: ev.clientX, y: ev.clientY }))
+        const next = { sid, rect: sized(box, edge, d.x, d.y) }
         sizingRef.current = next
         setSizing(next)
       }
