@@ -163,7 +163,8 @@ takes Safari's pinch, so the map and a database's Diagram answer one gesture the
 A box can be dragged where the reader wants it inside its system: the place is kept against the
 account, by node id and relative to its system (`system:project:1/db:3`), so a reading that adds a
 container lays that one out and moves nothing the reader put. A satellite nobody moved follows the box
-it hangs under, a stack's frame is drawn round wherever its containers are, and the system's frame
+it hangs under, a stack's frame is drawn round wherever its containers and what hangs under them
+are, and the system's frame
 grows round whatever left it (`settle`, `frameBox`).
 
 **Nothing is drawn over anything** (29 Nov 2026: a frame that grew round a box dragged out of it
@@ -173,14 +174,16 @@ grew over the one beside it, and a system carried onto another stayed there).
   nearest place clear of them, 12px apart — the closest the atlas itself lays two out, a stack's
   containers or a box's satellites, so a box put back where it was fits there — with the satellites
   that follow it counted as part of it (`clearDrop`). Only a box let go of *on* another is moved: one
-  put close beside another stays where it was put. A stack's container takes its stack's frame
-  with it, and that frame may not grow over what is not the stack's either (what already stands
-  closer to the frame than two boxes keep may stay as close); where no place will do, the box goes
-  back to where it stood, as close to what was beside it there as it was. A press of an arrow or a
-  Move button is held to the same, along the line it was stepped on: stepped into another box it
-  goes up to it, and the next press takes it past, never back. A drop or a step that ends where the
-  box stood changes nothing and is not saved (`update` drops a change that changed nothing). A place
-  worked out against a fractional edge is not taken for over it (`overlaps` allows a hair).
+  put close beside another stays where it was put. A stack's container, or what hangs under one,
+  takes its stack's frame with it, and that frame may not grow over what is not the stack's either
+  (what already stands closer to the frame as it was drawn than two boxes keep, on any side, may
+  stay as close); where no place will do, the box goes back to where it stood, as close to what was
+  beside it there as it was. A press of an arrow or a Move button is held to the same, along the
+  line it was stepped on: stepped into another box it goes up to it, and the next press takes it
+  past, never back. A drop, a step, a carry or a look that ends where it began changes nothing and
+  is not saved (`update` drops a change that changed nothing; a box keeps the pointer's own
+  position, so one brought back to a half-pixel atlas place is back exactly there). A place worked
+  out against a fractional edge is not taken for over it (`overlaps` allows a hair).
 - A stack's frame holds its containers and what hangs under them, as the atlas lays it out, and is
   redrawn round them only when one of them moved (`settle`): it was drawn round its containers
   alone, so a container's checkout hung out of it, and a box moved anywhere in the system, or kept
@@ -408,8 +411,11 @@ every role and is no business of an API key. The server checks only that the bod
 time while the page is open: a change made while one is on its way waits for it, so an older
 arrangement never lands after a newer one. It is said by the canvas's save word and, when it fails, in
 a toast. A change still waiting when the page goes is sent at once on a request the browser keeps
-alive, since the page may not be there to wait; a page the browser keeps and shows again (back,
-forward) hears how that went, says *Not saved* when it failed, and sends it again. Saves are audited as `map.layout.save` / `map.layout.reset`. The document (`version: 2`) holds
+alive, since the page may not be there to wait. A page the browser keeps and shows again (back,
+forward) hears how that went: kept, it says so; refused, or not heard by then, it is sent again,
+unless the reader has changed something since, whose own save carries it (an older arrangement is
+never sent after a newer one). A browser caps such a request at 64 KiB, so an arrangement larger than
+that is kept only by the debounced save while the page is open. Saves are audited as `map.layout.save` / `map.layout.reset`. The document (`version: 2`) holds
 the positions of the boxes dragged, by node id inside their system; the corners of the systems
 carried, by system id (`frames`, absent from a document saved before systems could be carried); what
 the reader made of each system's frame, by system id (`sections`: a `rect` against its corner, a
@@ -478,9 +484,10 @@ center's own copy of that picture went at the same time.
   each kind's look; a box let go of over another standing clear with what hangs under it, one close
   beside another left where it was put, a stack's container let go of a little over the next going
   back to its place, its stack's frame never grown over what is not the stack's (with a box standing
-  close by it changing nothing), a box stepped into another stopping against it and then going on
-  past it, and a stack's frame holding what hangs under its containers and redrawn only when one
-  of them moved; the document decoder reading a version-1 document as fresh and a
+  close by it on any side changing nothing), what hangs under a stack's container taking the frame
+  with it over nothing, a box stepped into another stopping against it and then going on past it,
+  and a stack's frame holding what hangs under its containers and redrawn only when one of them
+  moved; the document decoder reading a version-1 document as fresh and a
   frame's look defensively; Tidy up keeping looks and forgetting sizes. `lib/map-room.test.js`: the
   nearest clear place, its tie, a place beside a fractional edge, and nothing left over anything once
   room is made.
@@ -520,8 +527,10 @@ center's own copy of that picture went at the same time.
   frame grown and shrunk before it is let go giving every place back and writing nothing; a frame
   sized from its left edge; folding letting go of the chosen box while a menu choice keeps it; Reset
   beside what stands at its place; the canvas's letters from a rail row; ArrowDown on the menu's
-  button; Tidy up's Undo keeping a colour given since; *Saving* and *Saved* after a drag, no word
-  for a slide, *Saving* held through a slow save, and *Not saved* for a failed one; the frame's head (the keyboard
+  button; Tidy up's Undo keeping a colour given since; a box or a system brought back to where it
+  stood saving nothing; a change sent as the page goes, refused, sent again; *Saving* and *Saved*
+  after a drag, no word for a slide, *Saving* held through a slow save, and *Not saved* for a
+  failed one; the frame's head (the keyboard
   kept on its menu's button through a shape and a Reset, the chosen frame's edge apart from a
   resting one's, a folded head fitting its 64px frame in every shape, a folder's top edges against
   the tab and the body, the menu's words, its buttons drawn at rest, the save word said aloud only

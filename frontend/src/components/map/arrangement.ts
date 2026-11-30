@@ -271,7 +271,9 @@ export function useArrangement({
         }
         const next = {
           sid,
-          at: { x: Math.round(from.x + dx / zoom), y: Math.round(from.y + dy / zoom) },
+          // Whole pixels of the canvas from where it stood, so one brought
+          // back to where it stood is back exactly there.
+          at: { x: from.x + Math.round(dx / zoom), y: from.y + Math.round(dy / zoom) },
         }
         carryingRef.current = next
         setCarrying(next)
@@ -299,6 +301,8 @@ export function useArrangement({
           FRAME.room,
         )
         const at = { x: free.x - box.x, y: free.y - box.y }
+        // Put down where it was taken from: nothing moved, and nothing is kept.
+        if (at.x === from.x && at.y === from.y) return
         update((d) => ({ ...d, frames: settleFrames(d, { ...corners, [sid]: at }, sid) }))
       }
       grip.addEventListener("pointermove", move)
@@ -406,7 +410,11 @@ export function useArrangement({
             )
             corners[sid] = { x: free.x - box.x, y: free.y - box.y }
           }
-          const next = { ...d, frames, sections: withLook(d.sections, sid, change) }
+          const sections = withLook(d.sections, sid, change)
+          // A colour, a shape or a fold it already has changes nothing.
+          const same = JSON.stringify(sections[sid]) === JSON.stringify(d.sections[sid])
+          if (change !== null && same) return d
+          const next = { ...d, frames, sections }
           return { ...next, frames: settleFrames(next, corners, sid) }
         })
       },
@@ -435,11 +443,9 @@ export function useArrangement({
         const seat = seats.get(c.id)
         if (!seat) continue
         next ??= { ...(draggingRef.current ?? doc.positions) }
-        // Whole pixels, as a carry's are: what is kept is what is drawn.
-        next[c.id] = {
-          x: Math.round(c.position.x - seat.origin.x),
-          y: Math.round(c.position.y - seat.origin.y),
-        }
+        // As the pointer has it: the atlas puts some boxes on a half pixel,
+        // and one brought back to where it stood is back exactly there.
+        next[c.id] = { x: c.position.x - seat.origin.x, y: c.position.y - seat.origin.y }
       }
       if (next) {
         draggingRef.current = next

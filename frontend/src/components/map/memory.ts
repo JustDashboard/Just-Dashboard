@@ -68,6 +68,12 @@ export function useMapMemory(board?: string) {
   const flying = useRef<MapDocument | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const failed = useRef(false)
+  // How many changes the reader has made: a save sent as the page went is
+  // sent again on its return only if none was made since, or it would put an
+  // older arrangement back over a newer one.
+  const revision = useRef(0)
+  // The save sent as the page went, until its answer is heard.
+  const leaving = useRef<{ doc: MapDocument; revision: number } | null>(null)
   // The whole document as last read or written, which a save changes only
   // this board's part of; `undefined` until it has been read.
   const whole = useRef<unknown>(undefined)
@@ -154,6 +160,7 @@ export function useMapMemory(board?: string) {
       // a change: nothing is sent, and nothing is said.
       if (resolved === base) return s
       pending.current = resolved
+      revision.current += 1
       // A slide of the canvas is kept without a word; a move, a size or a look is said.
       const arranged =
         resolved.positions !== base.positions ||
@@ -186,16 +193,25 @@ export function useMapMemory(board?: string) {
   }, [document, status, flush])
 
   useEffect(() => {
+    // Sent again, if nothing was changed since: a newer change has its own
+    // save, which this older one must not land after.
+    const again = (left: { doc: MapDocument; revision: number }) => {
+      if (revision.current !== left.revision) return
+      pending.current = left.doc
+      void flush()
+    }
     const leave = () => {
       clearTimeout(timer.current)
       const doc = pending.current ?? flying.current
       // Unread, the rest of the document is not known, and this would erase it.
       if (!doc || whole.current === undefined) return
       pending.current = null
+      const left = { doc, revision: revision.current }
+      leaving.current = left
       // Sent at once, not after a save already on its way: the page may not
-      // be there to wait. What it says is known only if the page is kept and
-      // shown again (back, forward): kept, it says so; not kept, it is sent
-      // again when the page comes back.
+      // be there to wait. Its answer is heard only if the page is kept and
+      // shown again (back, forward): kept, it says so; not kept, or not heard
+      // by then, it is sent again.
       void fetchResponse(PATH, {
         method: "PUT",
         keepalive: true,
@@ -205,7 +221,11 @@ export function useMapMemory(board?: string) {
       })
         .then((res) => {
           if (!res.ok) throw new Error(`HTTP ${res.status}`)
-          if (pending.current) return
+          if (leaving.current !== left) return
+          leaving.current = null
+          failed.current = false
+          // A newer save waiting or on its way says its own word.
+          if (pending.current || flying.current) return
           setState((s) => ({
             ...s,
             status: "saved",
@@ -213,18 +233,17 @@ export function useMapMemory(board?: string) {
           }))
         })
         .catch(() => {
-          // Heard only on a page shown again: it says so, and sends it again.
-          pending.current ??= doc
-          setState((s) => ({
-            ...s,
-            status: "failed",
-            said: s.said === "saving" ? "failed" : s.said,
-          }))
-          void flush()
+          if (leaving.current !== left) return
+          leaving.current = null
+          again(left)
         })
     }
     const back = (e: PageTransitionEvent) => {
-      if (e.persisted && pending.current) void flush()
+      if (!e.persisted) return
+      const left = leaving.current
+      leaving.current = null
+      if (left) again(left)
+      else if (pending.current) void flush()
     }
     window.addEventListener("pagehide", leave)
     window.addEventListener("pageshow", back)

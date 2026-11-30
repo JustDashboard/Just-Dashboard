@@ -1365,6 +1365,57 @@ test("a single pointer sizes a system's frame from the inspector", async ({ page
     .toBeTruthy()
 })
 
+test("a box or a system brought back to where it stood saves nothing", async ({ page }) => {
+  const mock = await open(page, "/map?system=system:stack:monitoring")
+  await still(page)
+  await page.waitForTimeout(1200)
+  const puts = mock.saved.puts
+  const there = async (box: { x: number; y: number; width: number; height: number }) => {
+    const x = box.x + Math.min(30, box.width / 2)
+    const y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 90, y + 40, { steps: 8 })
+    await page.mouse.move(x, y, { steps: 8 })
+    await page.mouse.up()
+  }
+  await there(await at(page, "system:stack:monitoring/volume:prom-data"))
+  await there(
+    (await frame(page, "system:stack:monitoring").locator(".map-frame-grip").boundingBox())!,
+  )
+  await page.waitForTimeout(1500)
+  expect(mock.saved.puts).toBe(puts)
+  await expect(page.locator("[data-slot=map-saved]")).toHaveCount(0)
+})
+
+test("a change sent as the page goes, and refused, is sent again", async ({ page }) => {
+  const mock = await open(page, "/map?system=system:stack:monitoring")
+  await still(page)
+  let refuse = 1
+  await page.route("**/api/v1/map/layout", async (route) => {
+    if (route.request().method() === "PUT" && refuse > 0) {
+      refuse--
+      return route.fulfill({ status: 500, body: JSON.stringify({ error: "busy" }) })
+    }
+    await route.fallback()
+  })
+  const id = "system:stack:monitoring/volume:prom-data"
+  const from = await at(page, id)
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(from.x + from.width / 2 + 60, from.y + from.height / 2, { steps: 5 })
+  await page.mouse.up()
+  // The page goes before the change is sent: it is sent on the way out, and refused.
+  await page.evaluate(() =>
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })),
+  )
+  await expect
+    .poll(() => Object.keys((mock.saved.layout as { positions?: object } | null)?.positions ?? {}))
+    .toContain(id)
+  expect(refuse).toBe(0)
+  await expect(page.locator("[data-slot=map-saved]")).toHaveText("Saved")
+})
+
 test("the canvas's letters still work from a button beside it", async ({ page }) => {
   await open(page, "/map?system=system:stack:monitoring")
   await still(page)

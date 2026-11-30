@@ -754,11 +754,40 @@ describe("a box let go of over another", () => {
     }
     const alone = drop({})
     expect(alone).not.toEqual(from)
-    // The reader put the database's container just over the stack's frame, closer than two
-    // boxes keep: the container let go of on the next still lands where it would have.
-    const near = { [pg.id]: { x: pg.x, y: frame.y - 5 - pg.height } }
-    expect(clearDrop(settle(system, near), pg.id, near)).toEqual(near[pg.id])
-    expect(drop(near)).toEqual(alone)
+    // The reader put the database's container just over the stack's frame, or just under it,
+    // closer than two boxes keep: the container let go of on the next still lands where it
+    // would have, on either side.
+    for (const y of [frame.y - 5 - pg.height, frame.y + frame.height + 5]) {
+      const near = { [pg.id]: { x: pg.x, y } }
+      expect(clearDrop(settle(system, near), pg.id, near)).toEqual(near[pg.id])
+      expect(drop(near)).toEqual(alone)
+    }
+  })
+
+  test("what hangs under a stack's container takes the stack's frame with it, over nothing", () => {
+    const map = shop()
+    map.links.push(link("container:worker", "repo:/srv/shop", "workdir"))
+    const [system] = detectSystems(map)
+    const worker = system.nodes.find((n) => n.itemId === "container:worker")
+    const checkout = system.nodes.find((n) => n.host === worker.id)
+    const s0 = settle(system, {})
+    const outside = s0.nodes.filter(
+      (n) => n.frame !== s0.frames[0].itemId && n.host !== worker.id && n.id !== worker.id,
+    )
+    // Let go of far off, beside each box that is not the stack's in turn.
+    for (const o of outside) {
+      const positions = { [checkout.id]: { x: o.x + o.width + 2, y: o.y } }
+      const at = clearDrop(settle(system, positions), checkout.id, positions, {
+        from: { x: checkout.x, y: checkout.y },
+      })
+      const after = settle(system, { [checkout.id]: at })
+      const [frame] = after.frames
+      for (const n of after.nodes.filter(
+        (n) => n.frame !== frame.itemId && n.host !== worker.id && n.id !== worker.id,
+      )) {
+        expect(overlaps(frame, n), `${o.itemId}: frame over ${n.itemId}`).toBe(false)
+      }
+    }
   })
 
   test("its stack's frame holds what hangs under its containers, and a box kept in place moves none", () => {

@@ -1369,7 +1369,7 @@ export type Settled = {
 /**
  * A system with the boxes the reader dragged where they put them. A
  * satellite nobody moved follows the box it hangs under, and a stack's frame
- * is drawn round wherever its containers now are.
+ * is drawn round wherever its containers and what hangs under them now are.
  */
 export function settle(system: System, positions: Record<string, Point>): Settled {
   if (!system.nodes.some((n) => positions[n.id])) {
@@ -1453,15 +1453,16 @@ const rectOf = (r: Rect): Rect => ({ x: r.x, y: r.y, width: r.width, height: r.h
  * Where a box let go of over another in its system stands instead: the
  * nearest place clear of every other box and of any stack's frame it is not
  * in, with the satellites that follow it counted as part of it. A stack's
- * container takes its stack's frame with it, which is drawn round its
- * containers, so that frame may not grow over what is not the stack's either.
+ * container, or what hangs under one, takes its stack's frame with it, which
+ * is drawn round them (`settle`), so that frame may not grow over what is not
+ * the stack's either.
  *
  * Its own place when it is over none of them: only a box let go of on
  * another is moved, so one put close beside another stays put. `toward` is
- * the way a press of an arrow or a Move button stepped it: then it goes on
- * past what it was stepped into, along that line, rather than back to where
- * it was. `from` is where it stood before, which it goes back to when no
- * place will do — a stack's frame cannot reach past a box outside it.
+ * the way a press of an arrow or a Move button stepped it: then it stays on
+ * that line and goes up to what it was stepped into, or, from against it,
+ * past it, never back. `from` is where it stood before, which it goes back to
+ * when no place will do — a stack's frame cannot reach past a box outside it.
  */
 export function clearDrop(
   settled: Settled,
@@ -1482,8 +1483,9 @@ export function clearDrop(
   const frames = settled.frames.filter((f) => f.itemId !== home)
   const obstacles: Rect[] = [...boxes, ...frames]
   // The frame it takes with it (`settle`): round the stack's other containers,
-  // what hangs under them, and it with what hangs under it.
-  const mates = node.frame ? boxes.filter((n) => homeOf(n) === node.frame) : []
+  // what hangs under them, and it with what hangs under it — a container's,
+  // or a checkout's that hangs under one.
+  const mates = home ? boxes.filter((n) => homeOf(n) === home) : []
   const still =
     mates.length > 0 ? mates.reduce<Rect>((r, n) => union(r, n), rectOf(mates[0])) : null
   const frameRound = (r: Rect): Rect => {
@@ -1496,11 +1498,17 @@ export function clearDrop(
     }
   }
   // What its frame may not grow over: what is not the stack's, and is not
-  // already under the frame its other containers make on their own. What
-  // already stands closer to that frame than two boxes keep may stay as close.
-  const before = still && frameRound(still)
-  const outside = node.frame
-    ? [...boxes.filter((n) => homeOf(n) !== node.frame), ...frames].filter(
+  // already under the frame as it was drawn before (with it where it stood).
+  // What already stands closer to that frame than two boxes keep may stay as
+  // close, on whichever side.
+  const back = { x: (from?.x ?? node.x) - node.x, y: (from?.y ?? node.y) - node.y }
+  const before = !home
+    ? null
+    : from
+      ? frameRound({ ...rect, x: rect.x + back.x, y: rect.y + back.y })
+      : still && frameRound(still)
+  const outside = home
+    ? [...boxes.filter((n) => homeOf(n) !== home), ...frames].filter(
         (o) => !before || !overlaps(before, o),
       )
     : []
@@ -1508,7 +1516,7 @@ export function clearDrop(
   const blocked = (dx: number, dy: number, gap: number) => {
     const moved = { ...rect, x: rect.x + dx, y: rect.y + dy }
     if (obstacles.some((o) => overlaps(moved, o, gap))) return true
-    if (!node.frame) return false
+    if (!home) return false
     const f = frameRound(moved)
     return outside.some((o) => overlaps(f, o, near.has(o) ? 0 : gap))
   }
@@ -1523,7 +1531,7 @@ export function clearDrop(
     dxs.push(...beside.dxs)
     dys.push(...beside.dys)
   }
-  if (node.frame) {
+  if (home) {
     const grown = { x: STACK.pad, top: STACK.head + STACK.pad, bottom: STACK.pad }
     for (const o of outside) {
       dxs.push(o.x + o.width + BOX_ROOM + grown.x - rect.x)
@@ -1532,7 +1540,6 @@ export function clearDrop(
       dys.push(o.y - BOX_ROOM - grown.bottom - rect.height - rect.y)
     }
   }
-  const back = { x: (from?.x ?? node.x) - node.x, y: (from?.y ?? node.y) - node.y }
   if (from) {
     dxs.push(back.x)
     dys.push(back.y)
