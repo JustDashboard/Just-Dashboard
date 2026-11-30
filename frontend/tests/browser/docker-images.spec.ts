@@ -309,6 +309,27 @@ test("an image nobody runs can be removed, and any image can be tagged", async (
     .toContain('/tag {"tag":"nginx:1.27-alpine-previous"}')
 })
 
+test("a press inside a row's menu, or the dialog it opened, does not open the row", async ({
+  page,
+}) => {
+  await mockImages(page)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto("/docker/images")
+
+  // Both are portalled out of the row, but React hands their presses up through it.
+  await row(page, /nginx:1\.27-alpine/)
+    .getByRole("button", { name: "More actions for nginx:1.27-alpine" })
+    .click()
+  const menu = page.getByRole("menu")
+  await menu.click({ position: { x: 2, y: 2 } })
+  await expect(page).toHaveURL(/\/docker\/images$/)
+  await page.getByRole("menuitem", { name: "Tag…" }).click()
+  const dialog = page.getByRole("dialog", { name: "Tag nginx:1.27-alpine" })
+  await dialog.getByRole("heading", { name: "Tag nginx:1.27-alpine" }).click()
+  await expect(page).toHaveURL(/\/docker\/images$/)
+  await expect(dialog).toBeVisible()
+})
+
 test("a reader without control sees the readings and no verbs", async ({ page }) => {
   await mockImages(page, { capabilities: ["read"] })
   await page.setViewportSize({ width: 1440, height: 1000 })

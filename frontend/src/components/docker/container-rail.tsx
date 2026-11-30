@@ -10,6 +10,8 @@ import { useSearchParams } from "next/navigation"
 import { useSessionState } from "@/lib/view-state"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
+import { ProjectMark } from "@/components/project-mark"
+import { DashboardMark } from "@/components/logo"
 import { StatusDot } from "@/components/status-dot"
 import { cores } from "@/components/procs/shared"
 import { useInspectionOrder } from "@/components/procs/inspection-order"
@@ -102,7 +104,7 @@ export function useContainerRail() {
 
   const narrowed = [
     state,
-    stackFilter === STANDALONE ? "standalone" : chosenOwner ? ownerFor(chosenOwner).name : "",
+    stackFilter === STANDALONE ? "no project" : chosenOwner ? ownerFor(chosenOwner).name : "",
   ].filter(Boolean)
   const caption = !containers
     ? "Reading the containers…"
@@ -185,7 +187,6 @@ export function ContainerRail({
   className?: string
 }) {
   const tab = useSearchParams().get("tab")
-  const ownerFor = ownerOf
   return (
     <Rail
       slot="container-rail"
@@ -198,7 +199,7 @@ export function ContainerRail({
       row={(row, on) => (
         <ContainerRow
           row={row}
-          owner={ownerFor(row)}
+          owner={ownerOf(row)}
           current={on}
           stat={stats[row.id]}
           oom={oomKilled.has(row.id)}
@@ -262,6 +263,30 @@ function ownerInk(owner: ContainerOwner): { color?: string } {
   return owner.kind === "stack" ? { color: hueFor(owner.name, LANES) } : {}
 }
 
+/**
+ * The row's mark as the list draws it (`OwnerMark` there): a deployment's
+ * container as its project's own mark, the dashboard's as the dashboard, and
+ * the rest as their image's product, on the rail's smaller tile.
+ */
+function RowMark({ row, owner }: { row: Container; owner: ContainerOwner }) {
+  if (owner.project) {
+    return (
+      <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-hairline bg-background">
+        <ProjectMark deployment={owner.project} size="xs" />
+      </span>
+    )
+  }
+  if (owner.kind === "dashboard") return <DashboardMark className="size-7 rounded-md" />
+  return (
+    <ProductLogo
+      id={containerProduct(row)}
+      size="sm"
+      fallback={Box}
+      className="size-7 rounded-md [&_img]:size-4"
+    />
+  )
+}
+
 function ContainerRow({
   row,
   owner,
@@ -289,22 +314,17 @@ function ContainerRow({
       current={current}
       href={href}
       onOpen={onOpen && (() => onOpen(row.id))}
-      mark={
-        <ProductLogo
-          id={containerProduct(row)}
-          size="sm"
-          fallback={Box}
-          className="size-7 rounded-md [&_img]:size-4"
-        />
-      }
+      mark={<RowMark row={row} owner={owner} />}
       dot={<StatusDot tone={bucketTone(containerBucket(row, oom))} className="size-1.5" />}
       end={
         // Plain, and in cores as the list says it: a share of one core is not
         // an alarm for a container, which may be given several. The list
-        // tones it against its limit.
+        // tones it against its limit. The figure goes without its word, which
+        // is in its title: "0.12 cores" is twice as wide as "12.0%" was, and
+        // in the rail's 288px every name gave up the difference.
         running && (
           <RailFigures
-            top={stat.cpuReady === false ? "—" : cores(stat.cpuPercent)}
+            top={stat.cpuReady === false ? "—" : <CoresFigure used={cores(stat.cpuPercent)} />}
             bottom={stat.memUsage ? bytes(stat.memUsage) : "—"}
           />
         )
@@ -316,4 +336,10 @@ function ContainerRow({
       </RailLine>
     </RailRow>
   )
+}
+
+/** A figure in cores without its word ("0.12"), which its title says; "idle" as it is. */
+function CoresFigure({ used }: { used: string }) {
+  if (used === "idle") return <span title="Processor idle">idle</span>
+  return <span title={`${used} of processor`}>{used.replace(/ cores?$/, "")}</span>
 }

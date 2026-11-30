@@ -91,6 +91,7 @@ export function ContainerToolbar({
   onClear: () => void
 }) {
   const narrowed = query.trim() !== "" || state !== "" || owner !== ""
+  const said = loaded && narrowed
   const chosen = owners.find((each) => each.owner.key === owner)?.owner
   return (
     <ListToolbar
@@ -103,22 +104,29 @@ export function ContainerToolbar({
       }
       actions={
         <div className="flex shrink-0 items-center gap-4">
-          {/* Only while narrowed: the identity line already says how many
-              there are, and a bare figure beside it was the same count again,
-              with no noun for a screen reader. First in the line, so the
-              controls after it stay where they were when it comes. */}
-          {loaded && narrowed && (
-            <span className="numeric text-hint text-muted-foreground">
-              {shown} of {total} shown
-            </span>
-          )}
-          {/* Cut into projects only where there is more than one; one group
-              round everything is the list with a heading over it. */}
-          {owners.length > 1 && (
+          {/* Said only while narrowed: the identity line already says how
+              many there are, and a bare figure beside it was the same count
+              again, with no noun for a screen reader. Its room is held from
+              `sm` whether it is said or not, and the toggle's from the first
+              paint, so the first line is one width in every state and does
+              not wrap under the list when the list lands or a key narrows it
+              (a tablet's width, the sidebar open). On a phone it comes after
+              Live, so Live stays where it was. */}
+          <span
+            aria-hidden={said ? undefined : true}
+            className="numeric text-hint text-muted-foreground max-sm:order-last sm:min-w-28 sm:text-right"
+          >
+            {said ? `${shown} of ${total} shown` : ""}
+          </span>
+          {/* Cut into projects only where there is more than one: one group
+              round everything is the list with a heading over it. Before the
+              list it stands unpressable, so its room is there already. */}
+          {(!loaded || owners.length > 1) && (
             <Segments
               label="Show"
               value={view}
               onChange={onView}
+              disabled={!loaded}
               options={[
                 { value: "list", label: "List" },
                 { value: "projects", label: "By project" },

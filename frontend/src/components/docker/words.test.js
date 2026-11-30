@@ -1,5 +1,14 @@
 import { describe, expect, test } from "bun:test"
-import { changeWords, crashed, exitWords, imageShortId, imageWords } from "./words"
+import {
+  changeWords,
+  coreCount,
+  coresAgainst,
+  coresWords,
+  crashed,
+  exitWords,
+  imageShortId,
+  imageWords,
+} from "./words"
 
 describe("exitWords", () => {
   // The three signals a stop sends read as a stop, not as a failure.
@@ -78,4 +87,20 @@ describe("imageWords and imageShortId", () => {
     expect(imageShortId("nginx:alpine")).toBeUndefined()
     expect(imageShortId(`nginx@sha256:${"ab".repeat(32)}`)).toBeUndefined()
   })
+})
+
+test("a limit of cores is said at the figure's precision, and the figure against it", () => {
+  expect(coreCount(2)).toBe("2")
+  expect(coreCount(1.5)).toBe("1.5")
+  expect(coreCount(0.333)).toBe("0.33")
+  expect(coreCount(0.5)).toBe("0.5")
+  expect(coreCount(12)).toBe("12")
+  expect(coresWords(1)).toBe("1 core")
+  expect(coresWords(0.333)).toBe("0.33 cores")
+  expect(coresAgainst("1.9 cores", 2)).toBe("1.9 of 2 cores")
+  expect(coresAgainst("1.0 cores", 1)).toBe("1 of 1 core")
+  expect(coresAgainst("2.0 cores", 1.5)).toBe("2 of 1.5 cores")
+  expect(coresAgainst("0.12 cores", 0.333)).toBe("0.12 of 0.33 cores")
+  expect(coresAgainst("idle", 2)).toBe("idle")
+  expect(coresAgainst("0.40 cores", 0)).toBe("0.40 cores")
 })

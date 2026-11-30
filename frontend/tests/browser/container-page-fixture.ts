@@ -217,7 +217,7 @@ const standalone: Listed = {
   restartPolicy: "always",
 }
 
-const inventory = [...containers, standalone]
+export const inventory = [...containers, standalone]
 
 const ENV = [
   "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",

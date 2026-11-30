@@ -5,8 +5,11 @@ import {
   RUNNER,
   STANDALONE,
   WORKER,
+  inventory,
   mockContainerPage,
 } from "./container-page-fixture"
+import { box, released } from "./docker-containers-bulk-fixture"
+import { showcaseFleet } from "./deploy-fixture"
 
 /**
  * One container's page after the 2026-10-08 overhaul, against n8n in a
@@ -305,7 +308,11 @@ test("the rail keeps the table's filters, and still names the container on scree
   // service, a container of nobody's by its image; its processor in cores.
   const postgres = rail.getByRole("link", { name: "automations-postgres-1", exact: true })
   await expect(postgres).toContainText("automations/postgres")
-  await expect(postgres).toContainText(/ cores|idle/)
+  // In cores, with the word in the figure's title rather than beside it.
+  await expect(postgres).toContainText(/\d\.\d+|idle/)
+  await expect(
+    postgres.locator('[title$=" cores of processor"], [title="Processor idle"]'),
+  ).toHaveCount(1)
   await expect(rail.getByRole("link", { name: "uptime-kuma", exact: true })).toContainText(
     "louislam/uptime-kuma:1",
   )
@@ -344,4 +351,57 @@ test("beside the rail at 1280 the overview's blocks stack rather than squeeze", 
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   )
   expect(overflow).toBeLessThanOrEqual(1)
+})
+
+test("the rail names a staging environment's container by its project, as the list does", async ({
+  page,
+}) => {
+  await mockContainerPage(page)
+  const created = new Date().toISOString()
+  const staging = box("jd-e120-r3", 40, { labels: released(120, 3) })
+  const production = box("jd-e110-r7", 41, { labels: released(110, 7) })
+  // Over the page's own socket: its containers, and a release of a project's
+  // production and of its staging beside them.
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (socket) => {
+    socket.send(JSON.stringify({ type: "containers", data: [...inventory, production, staging] }))
+  })
+  await page.route(/\/api\/v1\/deploy\/\?view=fleet$/, (route) =>
+    route.fulfill({
+      json: {
+        deployments: showcaseFleet,
+        activeWork: [],
+        slots: { heavyUsed: 0, heavyCapacity: 1, lightUsed: 0, lightCapacity: 4 },
+      },
+    }),
+  )
+  await page.route(/\/api\/v1\/deploy\/(\d+)\/(environments|previews)$/, (route) => {
+    const [, id, kind] = new URL(route.request().url()).pathname.match(
+      /\/deploy\/(\d+)\/(environments|previews)$/,
+    )!
+    const staged =
+      id === "10" && kind === "environments"
+        ? [
+            {
+              id: 110,
+              name: "Production",
+              slug: "production",
+              kind: "production",
+              createdAt: created,
+            },
+            { id: 120, name: "Staging", slug: "staging", kind: "staging", createdAt: created },
+          ]
+        : []
+    return route.fulfill({ json: staged })
+  })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto(`/docker/containers/${N8N}?tab=overview`)
+
+  const rail = page.locator("[data-slot=container-rail]")
+  await expect(rail.getByRole("link", { name: "jd-e120-r3", exact: true })).toContainText(
+    "status-page · Staging",
+  )
+  // Production by the fleet's name, as the list says it.
+  await expect(rail.getByRole("link", { name: "jd-e110-r7", exact: true })).toContainText(
+    "status-page",
+  )
 })

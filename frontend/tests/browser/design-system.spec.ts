@@ -1793,6 +1793,42 @@ for (const [label, viewport] of [
 }
 
 /**
+ * At a tablet's width with the sidebar a column, the Containers toolbar's
+ * first line is as wide as the column can take: the search, the count, the
+ * List / By project toggle and Live. Drawn only once the list had landed (the
+ * toggle) or a key had narrowed it (the count), they wrapped the line and
+ * moved the list down under the reader, so their room is held from the first
+ * paint.
+ */
+test("/docker/containers's toolbar and first row hold still at 820px, as the list lands and as a search narrows it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 820, height: 1000 })
+  await mockDockerHost(page)
+  const release = await holdReads(page, DOCKER_READS)
+  await page.goto("/docker/containers")
+  await expect(page.locator("[data-slot=page]").first()).toBeVisible()
+  await risen(page)
+  // The sidebar is a column of the window here, not a drawer.
+  await expect(page.locator("[data-slot=sidebar-container]")).toBeVisible()
+  const toolbar = page.locator("[data-slot=list-toolbar]")
+  const height = () => toolbar.evaluate((el) => Math.round(el.getBoundingClientRect().height))
+  const loading = { toolbar: await height(), row: await placeOf(page, "row") }
+  expect(loading.row, "/docker/containers draws no row while it loads").not.toBeNull()
+  release()
+  await expect(page.locator("[data-slot=container-ghosts]")).toHaveCount(0)
+  await expect(page.getByRole("radio", { name: "By project" })).toBeEnabled()
+  await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined)
+  await risen(page)
+  expect({ toolbar: await height(), row: await placeOf(page, "row") }).toEqual(loading)
+  await page.getByPlaceholder("Name, image or project").fill("shop")
+  await expect(toolbar).toContainText(/\d+ of \d+ shown/)
+  expect(await height(), "the toolbar grew a line as the search narrowed the list").toBe(
+    loading.toolbar,
+  )
+})
+
+/**
  * The sheet is the frame (0.9.1). From `md` up the shell lays every page on a
  * sheet with its own edge and corners, so nothing inside it draws a frame
  * along that edge: a workbench runs to the sheet's edges with its panes

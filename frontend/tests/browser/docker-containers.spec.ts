@@ -136,15 +136,26 @@ test("By project cuts the list into its owners, each heading its rows", async ({
   await page.reload()
   await expect(page.getByRole("radio", { name: "By project" })).toBeChecked()
 
-  // On a phone the groups are sections, each headed at the level under the
-  // page's title.
+  // Below xl the groups are sections, each headed at the level under the
+  // page's title (below md, a phone, the list is not cut at all).
   await page.setViewportSize({ width: 1024, height: 900 })
   const shop = page
     .locator("h2")
     .filter({ has: page.getByRole("link", { name: "shop", exact: true }) })
   await expect(shop).toBeVisible()
   await expect(shop).toContainText("Compose project")
+  // Its count at the head's far end, as every section head's is.
+  const ends = await shop.evaluate((head) => {
+    const count = [...head.querySelectorAll("span")].find((el) =>
+      /containers? running/.test(el.textContent ?? ""),
+    )!
+    return [head.getBoundingClientRect().right, count.getBoundingClientRect().right]
+  })
+  expect(Math.abs(ends[0] - ends[1])).toBeLessThan(16)
   await expect(page.locator("[data-slot=container-list] h3")).toHaveCount(0)
+  // Reached by its h2, the group is no landmark of its own: twenty projects
+  // were twenty regions beside the page's.
+  await expect(page.locator("[data-slot=container-list]").getByRole("region")).toHaveCount(0)
 })
 
 test("chosen containers stop together, and the dashboard's own are left out", async ({ page }) => {
@@ -235,12 +246,20 @@ test("the heading holds to the top of the sheet as the list scrolls", async ({ p
   // not stick ends far above the top, which "less than 12" alone let pass.
   await expect.poll(offset).toBeGreaterThanOrEqual(0)
   expect(await offset()).toBeLessThan(12)
-  // And the rows go under it: one of them starts above the heading's foot.
-  const foot = await heading.evaluate(
-    (el) => el.closest("[role=row]")!.getBoundingClientRect().bottom,
-  )
-  const tops = await rows(page).evaluateAll((all) => all.map((r) => r.getBoundingClientRect().top))
-  expect(tops.some((t) => t < foot)).toBe(true)
+  // And the rows go under it: a row is behind the heading's last line of
+  // pixels, and the heading is what is drawn there. A row scrolled away above
+  // the sheet starts above the heading's foot too, so that alone proves nothing.
+  const under = await heading.evaluate((el) => {
+    const head = el.closest("[role=row]")!.getBoundingClientRect()
+    const y = head.bottom - 2
+    const behind = [...document.querySelectorAll("[role=row][data-workspace-item]")].some((row) => {
+      const box = row.getBoundingClientRect()
+      return box.top < y && box.bottom > y
+    })
+    const drawn = document.elementFromPoint(head.left + head.width / 2, y)
+    return { behind, onTop: el.closest("[role=rowgroup]")!.contains(drawn) }
+  })
+  expect(under).toEqual({ behind: true, onTop: true })
 })
 
 test("a name reached going up stops below the heading, not under it", async ({ page }) => {
@@ -259,6 +278,17 @@ test("a name reached going up stops below the heading, not under it", async ({ p
     (el) => el.closest("[role=row]")!.getBoundingClientRect().bottom,
   )
   await expect.poll(async () => (await name.boundingBox())!.y).toBeGreaterThanOrEqual(foot)
+
+  // A group's head holds two stops of its own, its box and its link, which
+  // Shift+Tab reaches though ↑ and ↓ pass them by.
+  await page.getByRole("radio", { name: "By project" }).click()
+  const link = page
+    .getByRole("rowgroup", { name: "shop", exact: true })
+    .getByRole("link", { name: "shop", exact: true })
+  await expect(link).toBeVisible()
+  await sheet.evaluate((el) => el.scrollTo({ top: el.scrollHeight }))
+  await link.evaluate((el) => el.scrollIntoView({ block: "nearest" }))
+  await expect.poll(async () => (await link.boundingBox())!.y).toBeGreaterThanOrEqual(foot)
 })
 
 test("a press anywhere in a row's box column chooses it, and opens nothing", async ({ page }) => {
@@ -364,6 +394,7 @@ for (const [width, height] of [
 
 for (const [width, height] of [
   [1280, 900],
+  [1920, 1080],
   [390, 844],
 ]) {
   test(`every row is one height at ${width}px, a digest-only container's too`, async ({ page }) => {

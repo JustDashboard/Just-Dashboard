@@ -35,8 +35,9 @@ card list is a `Select` in its toolbar, not column heads (T4 was not adopted).
 2. **What needs a look**, only when something does.
 3. **A picture**, where the list is of things wired together (routes, ports). Not for a plain
    inventory.
-4. **The toolbar** (`ListToolbar`): the search first, then the chips with their counts, the sort,
-   and the list's own small actions. One order, and one layout on a phone.
+4. **The toolbar** (`ListToolbar`): the search opens the first line, and the sort and the list's
+   own small actions close it; the chips with their counts take the line under it. One order, and
+   one layout on a phone (the search, then the sort and actions, then the chips as a strip).
 5. **The list**: cards in a `ChoiceList`, a `GroupRule` over each group where it is grouped, or a
    table: framed where it is one block among others, and with no frame where the list is the page,
    its heading held to the sheet's top as the page scrolls (D7, `/docker/containers`). Its count is

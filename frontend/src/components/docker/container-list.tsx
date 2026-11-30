@@ -40,7 +40,13 @@ import {
   type NetRate,
   type SortKey,
 } from "@/components/docker/containers"
-import { exitWords, imageShortId, imageWords } from "@/components/docker/words"
+import {
+  coresAgainst,
+  coresWords,
+  exitWords,
+  imageShortId,
+  imageWords,
+} from "@/components/docker/words"
 import { useBreakpoint } from "@/lib/breakpoints"
 
 /**
@@ -48,11 +54,12 @@ import { useBreakpoint } from "@/lib/breakpoints"
  *
  * The page is a sheet with its own edge, so the list draws none: a heading
  * row that holds to the top of the sheet while it scrolls, and the containers
- * under it on hairlines, edge to edge of the page's column. It is still read
- * as a table (`role="table"`), every column saying what it is once in its
- * heading and the sortable ones sorting, but it is laid out as a grid so one
- * template lines every row up, a group can head its own rows, and the heading
- * can stick to the page's scroll rather than a scroll region of its own.
+ * under it on hairlines across the page's column, their wash a step past it on
+ * both sides (`BLEED`). It is still read as a table (`role="table"`), every
+ * column saying what it is once in its heading and the sortable ones sorting,
+ * but it is laid out as a grid so one template lines every row up, a group can
+ * head its own rows, and the heading can stick to the page's scroll rather
+ * than a scroll region of its own.
  *
  * From `xl` a row is one line across: the container (its product or its
  * project's mark, its name, and who it belongs to), its state and how long,
@@ -146,9 +153,10 @@ export function ContainerList({
           <NarrowGhosts />
         ) : (
           sections.map((section) => (
+            // Not named: a named section is a landmark, one a project, and
+            // each group is reached by its head's `h2` instead.
             <section
               key={section.owner?.key ?? "all"}
-              aria-label={section.owner?.name}
               className={cn(section.owner && "mt-4 first:mt-0")}
             >
               {section.owner && (
@@ -622,8 +630,11 @@ function GroupHead({
   const href = ownerHref(owner)
   const ids = rows.map((c) => c.id)
   const picked = chosen ? ids.filter((id) => chosen.has(id)).length : 0
+  // `flex-1` so the count reaches the far end in the narrow head too, where
+  // the body is an item of the `h2`'s own flex and would otherwise shrink to
+  // its words, leaving `ml-auto` nothing to push against.
   const body = (
-    <div className="flex min-w-0 items-center gap-2 text-hint">
+    <div className="flex min-w-0 flex-1 items-center gap-2 text-hint">
       {chosen && !narrow && (
         <Checkbox
           aria-label={`Choose every container of ${owner.name}`}
@@ -656,13 +667,18 @@ function GroupHead({
       </span>
     </div>
   )
-  // On a phone the groups are the page's sections under its title, so their
-  // heads are the next level down. From `xl` the head is a row of the table
-  // whose one cell spans every column, so a reader does not file the group's
-  // name under the first column's heading (the box that chooses every row).
+  // Below `xl` (from `md`, the narrowest the list is cut) the groups are the
+  // page's sections under its title, so their heads are the next level down.
+  // From `xl` the head is a row of the table whose one cell spans every
+  // column, so a reader does not file the group's name under the first
+  // column's heading (the box that chooses every row); its link and box stop
+  // below the sticky heading going up, as a row's controls do.
   if (narrow) return <h2 className={cn("flex h-10 items-center", BLEED)}>{body}</h2>
   return (
-    <div role="row" className={cn("flex h-11 items-end pb-2", BLEED)}>
+    <div
+      role="row"
+      className={cn("flex h-11 items-end pb-2 [&_:is(a,button)]:scroll-mt-10", BLEED)}
+    >
       <div role="cell" aria-colspan={span} className="min-w-0 flex-1">
         {body}
       </div>
@@ -804,14 +820,12 @@ function cpuAgainstLimit(container: Container, stat: ContainerStats) {
 
 /**
  * The processor in a line of words, "0.12 cores", and against a limit
- * "1.98 of 2 cores" as memory says "412 MB of 512 MB": the limit said, so the
- * tone is never all that tells the row is near it. An idle container is near
- * nothing, and says only that.
+ * "1.9 of 2 cores" (`coresAgainst`): the limit said, so the tone is never all
+ * that tells the row is near it. An idle container is near nothing, and says
+ * only that.
  */
 function cpuWords(percentOfOneCore: number, limit: number) {
-  const used = cores(percentOfOneCore)
-  if (limit <= 0 || used === "idle") return used
-  return `${used.replace(/ cores?$/, "")} of ${plural(limit, "core")}`
+  return coresAgainst(cores(percentOfOneCore), limit)
 }
 
 /** The processor's ink: red at its limit, amber past 85% of it, quiet when idle. */
@@ -844,12 +858,16 @@ function CpuCell({
   }
   const { limit, share } = cpuAgainstLimit(container, stat)
   const used = cores(stat.cpuPercent)
+  // An idle container is near no limit, so it keeps its last hour, as the
+  // narrow line says only "idle": a container that pinned its cores ten
+  // minutes ago and settled is the one the last hour is drawn for.
+  const against = limit > 0 && used !== "idle"
   return (
     <div
       className="flex flex-col items-end"
       title={
         `${percent(stat.cpuPercent)} of one core` +
-        (limit > 0 ? `, ${percent(share)} of its ${plural(limit, "core")}` : ", no limit")
+        (limit > 0 ? `, ${percent(share)} of its ${coresWords(limit)}` : ", no limit")
       }
     >
       <span
@@ -861,14 +879,14 @@ function CpuCell({
         {used}
       </span>
       <span className="flex h-4 items-center">
-        {limit > 0 ? (
+        {against ? (
           <span
             className={cn(
               "numeric text-hint leading-4 text-muted-foreground",
               share >= 85 && cpuInk(share, false),
             )}
           >
-            of {plural(limit, "core")}
+            of {coresWords(limit)}
           </span>
         ) : trend && trend.length > 1 ? (
           <Sparkline
