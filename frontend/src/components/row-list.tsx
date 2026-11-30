@@ -11,10 +11,10 @@ import { cn } from "@/lib/utils"
  * A list of rows, separated by hairlines.
  *
  * The shape every "a few things, each with a name and a state" list in the
- * product had been drawing by hand — the idle containers on the Docker
- * overview, the compose projects under them, recent activity on the Overview,
- * the tables rail in Databases — each with its own padding, its own hover and
- * its own idea of where the secondary line goes. One list, one row.
+ * product had been drawing by hand — recent activity on the Overview and on
+ * the Docker overview, the tables rail in Databases — each with its own
+ * padding, its own hover and its own idea of where the secondary line goes.
+ * One list, one row.
  */
 export function RowList({ className, ...props }: React.ComponentProps<"ul">) {
   return (
@@ -53,7 +53,8 @@ export const TABLE_BLEED = "group-data-[plain]/panel:-mx-4"
  * sits at the right edge — a `Status`, a `Tag`, a figure, a menu.
  *
  * A row with an `href` is a link and the whole row is the target; the arrow
- * appears through `rowReveal` so it is permanently visible on touch. A row
+ * appears through `rowReveal` so it is permanently visible on touch, unless
+ * `arrow` is off where the operator asked for none (the Docker overview). A row
  * with `onClick` is a button. A row with neither is inert, and takes no hover.
  *
  * Inside a plain `Panel` the row's wash extends a step past the text on both
@@ -74,6 +75,7 @@ export const TABLE_BLEED = "group-data-[plain]/panel:-mx-4"
 export function Row({
   href,
   onClick,
+  arrow = true,
   current,
   leading,
   title,
@@ -86,6 +88,8 @@ export function Row({
 }: Omit<React.ComponentProps<"li">, "title" | "onClick" | "children"> & {
   href?: string
   onClick?: () => void
+  /** The revealed arrow of a link row; off where the rows are plainly presses. */
+  arrow?: boolean
   /** This row is the one open beside the list: `aria-current` and the selection ground. */
   current?: boolean
   leading?: React.ReactNode
@@ -115,7 +119,7 @@ export function Row({
         )}
       </span>
       {trailing && <span className="flex shrink-0 items-center gap-2">{trailing}</span>}
-      {href && (
+      {href && arrow && (
         <ArrowRight
           aria-hidden
           className={cn("size-3.5 shrink-0 text-muted-foreground", rowReveal())}

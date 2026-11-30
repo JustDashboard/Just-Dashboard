@@ -125,6 +125,30 @@ describe("serviceReadings", () => {
     expect(web.word).toBe("Out of memory")
   })
 
+  // The Stacks page's strip and the overview read the listing's verdict
+  // where the log has lost the exit (a restart of the dashboard), and the
+  // stack's own page says what they say; where the log has the exit, its word.
+  test("a 137 the log has lost reads Docker's verdict off the listing", () => {
+    const killed = container({
+      state: "exited",
+      status: "Exited (137) a minute ago",
+      oomKilled: true,
+    })
+    const [web] = read({ containers: [killed] })
+    expect(web.word).toBe("Out of memory")
+    const [stopped] = read({
+      containers: [killed],
+      events: [event(60 * SEC, "die", { id: "c-web", service: "web", exitCode: "137" })],
+    })
+    expect(stopped.word).toBe("Stopped")
+    // A log whose latest word is a start has not seen the exit yet.
+    const [behind] = read({
+      containers: [killed],
+      events: [event(300 * SEC, "start", { id: "c-web", service: "web" })],
+    })
+    expect(behind.word).toBe("Out of memory")
+  })
+
   test("unhealthy and still starting are told apart from running", () => {
     const [a, b, c] = read({
       services: [

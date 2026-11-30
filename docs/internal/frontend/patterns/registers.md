@@ -191,9 +191,12 @@ reading page is revamped:
   tables whose rows open something. A table of readings whose row also opens stays a table — the
   name is the button, the row takes Enter, and there is no lit edge; the edge stays with lists whose
   rows are only ways in. The Docker overview drew its containers as a table again on 2026-10-08, at
-  the operator's request, and that is the other side of the same line: there the containers are read
-  down their columns before any one is taken, so the overview's table keeps hairlines and a wash and
-  its rows open by a press anywhere on them;
+  the operator's request, and that is the other side of the same line: there the containers were read
+  down their columns before any one was taken, so the overview's table kept hairlines and a wash and
+  its rows opened by a press anywhere on them. That table went in 0.8.7, being the Containers page's,
+  and since 0.9.2 the overview names five containers as cards you open (`ChoiceRow`, with the lit
+  edge): five are entered rather than read down columns, and the table of every container is
+  `/docker/containers`'s;
 - a **figure** is still a `StatTile` (§15 pass 2) in either register, with two pages excepted: a
   project's Overview, below, and since 0.8.7 the host's (§15).
 

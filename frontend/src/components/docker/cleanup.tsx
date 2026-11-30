@@ -241,10 +241,18 @@ function CategoryRow({
           className="flex min-w-0 items-center gap-2 text-body font-medium"
         >
           <span className="truncate">{category.label}</span>
+          {/* Beside the name from `sm`. On a phone it stood there in full and
+              left the label one letter ("V…"), so there the words take the
+              item count's column instead, the figure a phone needs least. */}
           {category.destroys && (
-            <Tag tone="danger" icon={Warning}>
-              destroys data
-            </Tag>
+            <>
+              <Tag tone="danger" icon={Warning} className="max-sm:hidden">
+                destroys data
+              </Tag>
+              {/* Still the checkbox's name on a phone, where the words drawn
+                  stand in another column. */}
+              <span className="sr-only sm:hidden">, destroys data</span>
+            </>
           )}
         </label>
         <CategoryExplain category={category} empty={empty} />
@@ -254,8 +262,21 @@ function CategoryRow({
       <span className="numeric w-20 shrink-0 text-right text-body font-medium">
         {category.reclaimable > 0 ? bytes(category.reclaimable) : "—"}
       </span>
-      <span className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground">
-        {category.items} {category.items === 1 ? "item" : "items"}
+      <span className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground max-sm:w-20">
+        {category.destroys ? (
+          <>
+            <span aria-hidden className="text-destructive sm:hidden">
+              destroys data
+            </span>
+            <span className="max-sm:hidden">
+              {category.items} {category.items === 1 ? "item" : "items"}
+            </span>
+          </>
+        ) : (
+          <>
+            {category.items} {category.items === 1 ? "item" : "items"}
+          </>
+        )}
       </span>
     </li>
   )

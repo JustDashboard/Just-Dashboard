@@ -67,7 +67,10 @@ export function useContainerRail() {
   }, [])
   useSocket("/docker/events/stream", { query: { kinds: "container" }, onMessage: onEvents })
 
-  const oomKilled = useMemo(() => oomKilledIds(recentEntries(events)), [events])
+  const oomKilled = useMemo(
+    () => oomKilledIds(recentEntries(events), containers),
+    [events, containers],
+  )
   const bucketOf = useCallback(
     (c: Container) => containerBucket(c, oomKilled.has(c.id)),
     [oomKilled],

@@ -22,7 +22,12 @@ import { useContainerControl, useContainerVerbs } from "@/components/docker/cont
 import { containerEventsView } from "@/components/docker/container-events"
 import { Definition } from "@/components/docker/explain"
 import type { ConfirmFn } from "@/components/docker/shared"
-import { containerVerdict, restartWords, type Verdict } from "@/components/docker/container"
+import {
+  containerVerdict,
+  killedForMemory,
+  restartWords,
+  type Verdict,
+} from "@/components/docker/container"
 import { exitWords } from "@/components/docker/words"
 import { ContainerIdentity } from "@/components/docker/container-identity"
 import { ContainerRail, useContainerRail } from "@/components/docker/container-rail"
@@ -173,6 +178,7 @@ export function ContainerPage() {
             onRefresh={onRefresh}
             previous={previous}
             next={next}
+            oomKilled={rail.loading ? undefined : rail.oomKilled}
           />
         </div>
       </Page>
@@ -189,6 +195,7 @@ function ContainerDetailPanel({
   onRefresh,
   previous,
   next,
+  oomKilled,
 }: {
   containerId: string
   /**
@@ -205,6 +212,11 @@ function ContainerDetailPanel({
   onRefresh: (run: () => void) => void
   previous: Step
   next: Step
+  /**
+   * The rail's kills for memory (`oomKilledIds`), so the line and the rail say
+   * one thing; undefined while the rail is reading (`killedForMemory`).
+   */
+  oomKilled: ReadonlySet<string> | undefined
 }) {
   const { can } = useAuth()
   const router = useRouter()
@@ -267,7 +279,11 @@ function ContainerDetailPanel({
   }, [detail, error, router])
 
   const frames = useContainerFrames(containerId, tab === "overview" && running)
-  const verdict = useMemo(() => (detail ? containerVerdict(detail) : undefined), [detail])
+  const killed = Boolean(detail && killedForMemory(detail, oomKilled))
+  const verdict = useMemo(
+    () => (detail ? containerVerdict(detail, killed) : undefined),
+    [detail, killed],
+  )
   const traffic = useMemo(() => {
     const { current, previous } = frames
     if (!current || !previous || !current.networkAvailable || !previous.networkAvailable) return

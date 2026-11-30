@@ -194,7 +194,9 @@ export default function ContainersPage() {
     onMessage: onEvents,
   })
   const entries = useMemo(() => recentEntries(events), [events])
-  const oomKilled = useMemo(() => oomKilledIds(entries), [entries])
+  // The log's kills and Docker's own verdicts off the listing, which outlive
+  // a restart of the dashboard.
+  const oomKilled = useMemo(() => oomKilledIds(entries, containers), [entries, containers])
 
   // `refresh` is stable, so the verbs a row memoises stay stable with it.
   const { pending, act } = useContainerControl(trends.refresh)

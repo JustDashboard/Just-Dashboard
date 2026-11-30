@@ -68,7 +68,8 @@ names nothing — a deployment's is a bare image id — is what its image's OCI 
 (`containerProduct`), since the publisher wrote those and Docker copies them onto the container; the
 reference wins when it names a product, because labels are inherited from a base. A stack is drawn as its services'
 products overlapping (`ProductLogos`, the way a group of avatars overlaps; Compose's own mark when
-none has a logo), a volume as the product of the container that keeps its data there, and a
+none has a logo; in a box of a fixed width, `room` says how many tiles fit and past it the last tile
+gives way to the count, as a compose card's three do), a volume as the product of the container that keeps its data there, and a
 database connection as the product that answered, not as its driver: `EngineMark` and `EngineGlyph`
 (`components/database/kit/engine-mark.tsx`) ask the engine registry, so MariaDB is not the MySQL
 dolphin and Valkey is not Redis, on a fleet card, a home's identity tile, the strip's switcher, the

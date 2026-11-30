@@ -10,8 +10,9 @@ a database's Home.
 
 **Components:** `Page`, `PageContext`, `PageState` (`components/page.tsx`); `IdentityHeader`,
 `IdentityVerbs` and `Fact` ([`../components/page-header.md`](../components/page-header.md));
-`WireFlow` ([`../components/wiring.md`](../components/wiring.md)); `ReadingLine`, `BarReading`,
-`RankList`, `ChartPanel` ([`../components/readings.md`](../components/readings.md)); `Panel plain`
+`WireFlow` ([`../components/wiring.md`](../components/wiring.md)); `ReadingLine`, `BarReading`
+(retiring: build nothing new on it), `RankList`, `ChartPanel`
+([`../components/readings.md`](../components/readings.md)); `Panel plain`
 with `PanelHeader` ([`../components/section-head.md`](../components/section-head.md)); `ChoiceList`
 and `RowList` for what the sections hold.
 
@@ -24,8 +25,9 @@ and `RowList` for what the sections hold.
 3. **What needs a look**, when something does: one-line notices under the line (`NoticeLines`), or
    a `Notice`. Nothing is drawn when all is well.
 4. **A picture of the thing** ([`../patterns/picture-first.md`](../patterns/picture-first.md)).
-5. **Readings in words**: `ReadingLines`, a band of `BarReading`s, or both
-   ([`../patterns/readings-in-words.md`](../patterns/readings-in-words.md)). No row of tiles.
+5. **Readings in words**: `ReadingLines`, or a section head's count and a card's columns
+   ([`../patterns/readings-in-words.md`](../patterns/readings-in-words.md)). No row of tiles, and
+   no new band of `BarReading`s, which is retiring (the standard's *BarReading is leaving*).
 6. **Sections**, each a title and a hairline ([`../patterns/sections.md`](../patterns/sections.md)):
    lists of things you open as cards, a table only for readings, a chart with its summary line.
 7. **A log at the page's foot**, where the thing has one (`EmbeddedLog` in a `LogSection`).
@@ -178,8 +180,8 @@ The passes, in order. Each one is a diff you can review on its own.
    where it goes and what now does the job it did, and say so in the page's doc comment, the way a
    surviving frame carries its sentence in pass 1.
 
-   A `StatTile` stays only where a run of figures is read as a table (Metrics' five readings, the
-   Docker overview's), and there each tile carries a sparkline or a strip and its tone: a `StatGrid`
+   A `StatTile` stays only where a run of figures is read as a table (Metrics' five readings), and
+   there each tile carries a sparkline or a strip and its tone: a `StatGrid`
    with hairlines between, nothing around, every tile the same inset. A tile that is a destination
    is a `Link` around the `StatTile` (`StatLink`, which drew that, went in 0.9.0 with no caller
    left), and the tile takes `className="h-full transition-colors group-hover:bg-row-hover"`. A tile whose figure is a question about what is under it — a

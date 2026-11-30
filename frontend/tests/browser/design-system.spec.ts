@@ -1691,7 +1691,7 @@ const MARKS =
   'on a phone the picture\'s marks wait 15px shorter than they land (WireFlow phone="marks")'
 
 const HOLDING: Holding[] = [
-  { path: "/docker", mock: (page) => mockDockerHost(page), part: "band", hold: DOCKER_READS },
+  { path: "/docker", mock: (page) => mockDockerHost(page), part: "row", hold: DOCKER_READS },
   {
     path: "/docker/containers",
     mock: (page) => mockDockerHost(page),

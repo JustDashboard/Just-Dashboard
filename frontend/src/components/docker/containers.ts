@@ -1,7 +1,7 @@
 import type { DotTone } from "@/components/status-dot"
 import { foldRestarts, type EventEntry } from "@/lib/docker-events"
 import type { Container, ContainerStats, DockerEvent } from "@/lib/types"
-import { DELIBERATE_EXITS as DELIBERATE } from "@/components/docker/words"
+import { DELIBERATE_EXITS as DELIBERATE, dockerDuration } from "@/components/docker/words"
 
 /**
  * The containers page's reading of each container, kept apart from the page
@@ -29,8 +29,9 @@ export const BUCKET_RANK: Record<ContainerBucket, number> = {
  * The statuses a deliberate stop leaves behind. `docker stop` sends SIGTERM
  * (143) and, ten seconds later, SIGKILL (137); Ctrl-C on an attached
  * container is SIGINT (130). None of them says the container failed — 137
- * says so only when the kernel's OOM killer sent it, which the event log
- * knows and the listing does not.
+ * says so only when the kernel's OOM killer sent it, which the status cannot
+ * say: the event log knows, and Docker's flag on the listing (`oomKilled`)
+ * where the log has lost the exit (`oomKilledIds`).
  */
 
 /** The status in Docker's "Exited (137) 2 hours ago", or undefined when it gave none. */
@@ -42,7 +43,7 @@ export function exitCodeOf(container: Pick<Container, "status">): number | undef
 /** When the listing's status puts the last exit: "2 hours ago", "About a minute ago". */
 export function exitedWhen(container: Pick<Container, "status">): string | undefined {
   const match = container.status.match(/^Exited\s*\(-?\d+\)\s*(.+)$/i)
-  return match?.[1]?.trim().replace(/^About an? /i, "a ") || undefined
+  return (match?.[1] && dockerDuration(match[1])) || undefined
 }
 
 export function containerBucket(container: Container, oomKilled = false): ContainerBucket {
@@ -285,23 +286,44 @@ export function recentEntries(events: DockerEvent[]): EventEntry[] {
 }
 
 /**
- * The containers whose last exit the kernel's OOM killer caused, read from
- * the event log: the listing says 137, which `docker stop` also leaves.
+ * The containers whose last exit the kernel's OOM killer caused: from the
+ * event log, where a kill sits beside its exit, and else from the listing,
+ * which carries Docker's flag for a container that exited 137 (`oomKilled`).
+ * The listing's status alone says 137, which `docker stop` also leaves; the
+ * log forgets a kill when the dashboard restarts, and Docker does not. But
+ * Docker's flag is any process the kernel killed in the run, a child's too,
+ * and a stop after a child's kill is a 137 it marks: where the log holds the
+ * exit, its word wins. The one set is every page's rule (`containerBucket`
+ * and `containerWord` read only what the caller passes from it).
  */
-export function oomKilledIds(entries: EventEntry[]): Set<string> {
+export function oomKilledIds(
+  entries: EventEntry[],
+  containers: Pick<Container, "id" | "state" | "oomKilled">[] = [],
+): Set<string> {
   const ids = new Set<string>()
   const settled = new Set<string>()
+  // A start as the log's latest word beside a listing that says exited: the
+  // log has not seen that exit yet (the Stacks page polls its log every 15 s
+  // while the listing comes every 2), and Docker's flag is the only answer.
+  const started = new Set<string>()
   for (const entry of entries) {
     const event = entry.kind === "loop" ? entry.exit : entry.event
     const id = event.id
     if (!id || settled.has(id)) continue
     if (entry.kind === "event" && event.action !== "die") {
       // A start after the exit means the exit is no longer the latest word.
-      if (event.action === "start") settled.add(id)
+      if (event.action === "start") {
+        settled.add(id)
+        started.add(id)
+      }
       continue
     }
     settled.add(id)
     if (entry.kind === "loop" ? entry.oom : Boolean(entry.oom)) ids.add(id)
+  }
+  for (const c of containers) {
+    if (c.state !== "exited" || c.oomKilled !== true) continue
+    if (!settled.has(c.id) || started.has(c.id)) ids.add(c.id)
   }
   return ids
 }

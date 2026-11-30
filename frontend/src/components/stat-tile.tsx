@@ -25,7 +25,8 @@ import { Meter } from "@/components/meter"
  *
  * - Metrics' five readings (processor, memory, load, network, disks), which a
  *   reader compares in one sweep before choosing a chart;
- * - the Docker overview's band of figures over its table;
+ * - a container's page, its readings and its usage against its quota (the
+ *   Docker overview held a band of them until 0.8.7, and none since);
  * - a log lens's counts, as `StatButton`s that narrow the log.
  *
  * Every other row of tiles is a page waiting for its pass, and a project's

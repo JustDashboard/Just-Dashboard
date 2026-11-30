@@ -229,9 +229,11 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `Slider` | [Forms and settings](forms.md) | `components/ui/slider.tsx` | A range slider. | keep |
 | `Switch` | [Forms and settings](forms.md) | `components/ui/switch.tsx` | An on/off switch; in a form it sits in an `OptionRow` or `SwitchRow`. | keep |
 | `Textarea` | [Forms and settings](forms.md) | `components/ui/textarea.tsx` | A multi-line text field. | keep |
-| `settleOrder`, `sameOrder`, `trailSignature`, `pushTrails`, `trailMoves`, `spanPercent`, `tickPercent`, `timeAt`, `OVERTAKE`, `TRAIL_LENGTH` | [Readings](readings.md) | `components/bar-reading-model.ts` | A band's arithmetic: the order that holds between polls, the trails, and where a span or tick falls. | keep |
-| `BarReading`, `ReadingPart` (type) | [Readings](readings.md) | `components/bar-reading.tsx` | A band's block: a head, one bar of parts, one line and a strip of marks, one height in every state. | keep |
-| `shade` | [Readings](readings.md) | `components/bar-reading.tsx` | A part's colour at a step of its own lightness, for neighbours of one hue. | keep |
+| `settleOrder`, `sameOrder`, `OVERTAKE` | [Readings](readings.md) | `lib/settle-order.ts` | The order that holds between frames: a part moves up only once it clearly passes the one above. The Docker overview's cards hold their order by it. | keep |
+| `settleOrder`, `sameOrder`, `OVERTAKE` | [Readings](readings.md) | `components/bar-reading-model.ts` | The re-export of `lib/settle-order.ts`, kept for `BarReading` until it goes. | deprecated (use `lib/settle-order.ts`) |
+| `trailSignature`, `pushTrails`, `trailMoves`, `spanPercent`, `tickPercent`, `timeAt`, `TRAIL_LENGTH` | [Readings](readings.md) | `components/bar-reading-model.ts` | A band's arithmetic: the trails, and where a span or tick falls. | deprecated (retiring with `BarReading`) |
+| `BarReading`, `ReadingPart` (type) | [Readings](readings.md) | `components/bar-reading.tsx` | A band's block: a head, one bar of parts, one line and a strip of marks, one height in every state. | deprecated (retiring, 30 Nov 2026: build no new band; a reading goes in a section head's count, a card's columns or a `ReadingLine`) |
+| `shade` | [Readings](readings.md) | `components/bar-reading.tsx` | A part's colour at a step of its own lightness, for neighbours of one hue. | deprecated (retiring with `BarReading`) |
 | `ChartPanel`, `ChartPlaceholder` | [Readings](readings.md) | `components/chart-panel.tsx` | A chart's head, plot and legend, and its empty state. | keep |
 | `LiveFigure`, `LiveBytes`, `LandedFigures` | [Readings](readings.md) | `components/live-figure.tsx` | A socket-fed figure that glides to each value, its unit kept beside it. | keep |
 | `HUE` | [Readings](readings.md) | `components/live-figure.tsx` | Each measure's colour, wherever it is drawn. | keep |

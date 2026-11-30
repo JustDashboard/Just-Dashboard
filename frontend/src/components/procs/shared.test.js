@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import {
   authUnit,
   cores,
+  coresOf,
   cronLogSource,
   groupName,
   managerHref,
@@ -109,6 +110,14 @@ describe("uncontrollable", () => {
     expect(uncontrollable({ state: "sleeping", manager: "kernel" })).toBe("kernel")
     expect(uncontrollable({ state: "running", manager: "systemd" })).toBeNull()
   })
+})
+
+test("coresOf reads a sum against the machine at the same precision", () => {
+  expect(coresOf(93.3, 8)).toBe("0.93 of 8 cores")
+  expect(coresOf(1245, 64)).toBe("12 of 64 cores")
+  expect(coresOf(340, 16)).toBe("3.4 of 16 cores")
+  expect(coresOf(0.2, 8)).toBe("0 of 8 cores")
+  expect(coresOf(50, 1)).toBe("0.50 of 1 core")
 })
 
 describe("cores", () => {
