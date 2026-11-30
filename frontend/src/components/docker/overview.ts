@@ -328,7 +328,9 @@ export function lastExits(events: DockerEvent[]): Map<string, number> {
  * starts when it first reads Docker (`since`), and every restart of the
  * dashboard, a self-update overnight among them, starts it again, so "nothing
  * in the last day" over ten minutes of log hid the crash loop before it.
- * `since` is that start, given only when it is younger than a day.
+ * `since` is that start, given only when it is younger than a day and the
+ * read reaches back to it: a full read whose oldest event came after it
+ * covers its own hours, not the log's.
  */
 export function activityWindow(
   read: Pick<DockerEventFeed, "events" | "since"> | undefined,
@@ -338,11 +340,17 @@ export function activityWindow(
   // Read defensively: a proxy's or an older backend's answer without a field
   // is a read that says less, not a page that throws.
   const began = read?.since ? Date.parse(read.since) : NaN
-  if (Number.isFinite(began) && now - began < DAY) return { span: "lately", since: began }
   const events = Array.isArray(read?.events) ? read.events : []
-  if (events.length < limit) return { span: "in the last day" }
-  const oldest = Math.min(...events.map((e) => Date.parse(e.time)).filter(Number.isFinite))
-  return { span: Number.isFinite(oldest) && now - oldest < DAY ? "lately" : "in the last day" }
+  // Where the read reaches back to: all the log, unless it came back full.
+  const oldest =
+    events.length < limit
+      ? -Infinity
+      : Math.min(...events.map((e) => Date.parse(e.time)).filter(Number.isFinite))
+  const reached = Number.isFinite(oldest) ? oldest : -Infinity
+  if (Number.isFinite(began) && now - began < DAY) {
+    return reached > began ? { span: "lately" } : { span: "lately", since: began }
+  }
+  return { span: now - reached < DAY ? "lately" : "in the last day" }
 }
 
 /** Every event the feeds have sent, once: the socket replays its buffer on every reconnect. */

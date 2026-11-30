@@ -121,8 +121,11 @@ export function StacksTab() {
       get<{ available: boolean; serverVersion?: string }>("/docker/ping", undefined, signal),
     60_000,
   )
+  // The containers' events alone: both readings of it are theirs, and the
+  // host's network and image events took places in the two hundred that an
+  // older kill for memory needed (the overview reads the same).
   const feed = usePoll(
-    (signal) => get<DockerEventFeed>("/docker/events", { limit: 200 }, signal),
+    (signal) => get<DockerEventFeed>("/docker/events", { kinds: "container", limit: 200 }, signal),
     15_000,
   )
   const [containers, setContainers] = useState<Container[]>([])

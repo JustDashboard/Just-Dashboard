@@ -120,11 +120,12 @@ export default function DockerOverviewPage() {
   const [streamed, setStreamed] = useState<Container[]>()
   const [stats, setStats] = useState<Record<string, ContainerStats>>({})
   const [socketError, setSocketError] = useState<string>()
-  // Whether the figures are arriving: the dots breathe only while the socket
-  // is open and sending, and once it has been down a moment (or its first
-  // attempt failed) the head says they are not updating until a frame comes
-  // again. A frame, not the open: an endpoint that accepts and closes again
-  // opened on every retry, and the head flickered back to its figures each time.
+  // Whether the figures are arriving: the dots breathe only once a frame has
+  // come since the socket last closed, and once it has been down a moment
+  // (its first attempt too) the head says they are not updating until a frame
+  // comes again. A frame, not the open: an endpoint that accepts and closes
+  // again opened on every retry, and the head flickered back to its figures,
+  // and the dots breathed, each time.
   const figures = useDropped()
   const { alive: figuresArrived } = figures
   const onContainers = useCallback(
@@ -143,7 +144,7 @@ export default function DockerOverviewPage() {
     },
     [figuresArrived],
   )
-  const stream = useSocket("/docker/containers/stream", {
+  useSocket("/docker/containers/stream", {
     onMessage: onContainers,
     onClose: figures.closed,
   })
@@ -362,7 +363,7 @@ export default function DockerOverviewPage() {
             // With none to name, the note waits for the projects: a server
             // with neither is the first run, which is a page of its own.
             read={read && (containers.length > 0 || settled(stacks))}
-            updating={stream.state === "open" && !figures.dropped}
+            updating={figures.flowing}
             stale={read && figures.dropped}
             // The engine's own size first: where it is not the dashboard's
             // host (a remote engine, a VM behind it), "of N cores" read the
@@ -488,28 +489,43 @@ export default function DockerOverviewPage() {
 }
 
 /**
- * Whether a socket's feed has stopped: `closed` marks it once the socket has
- * been down for `grace` (a blip of a second does not flash *Not updating*),
- * and `alive` clears it, from a frame or wherever the caller knows the feed
- * is back. Both keep their identity, so they can sit in a socket's handlers.
+ * Whether a socket's feed is arriving. `flowing` is whether a frame has come
+ * since the socket last closed, which is when a dot may breathe: an open alone
+ * is not the feed. `dropped` is the feed declared stopped, once the socket has
+ * been down for `grace` (a blip of a second does not flash *Not updating*).
+ * `alive` is a frame, or wherever the caller knows the feed is back, and
+ * `closed` the socket's close. Both keep their identity, so they can sit in a
+ * socket's handlers.
  */
 function useDropped(grace = 3_000) {
   const [dropped, setDropped] = useState(false)
+  const [flowing, setFlowing] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // The socket's own close at unmount arrives after this hook's cleanup, and
+  // must not arm a timer for a page that has gone.
+  const gone = useRef(false)
   const alive = useCallback(() => {
     clearTimeout(timer.current)
     timer.current = undefined
     setDropped(false)
+    setFlowing(true)
   }, [])
   const closed = useCallback(() => {
-    if (timer.current) return
+    setFlowing(false)
+    if (timer.current || gone.current) return
     timer.current = setTimeout(() => {
       timer.current = undefined
       setDropped(true)
     }, grace)
   }, [grace])
-  useEffect(() => () => clearTimeout(timer.current), [])
-  return { dropped, alive, closed }
+  useEffect(() => {
+    gone.current = false
+    return () => {
+      gone.current = true
+      clearTimeout(timer.current)
+    }
+  }, [])
+  return { dropped, flowing, alive, closed }
 }
 
 /**

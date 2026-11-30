@@ -245,9 +245,14 @@ function CategoryRow({
               left the label one letter ("V…"), so there the words take the
               item count's column instead, the figure a phone needs least. */}
           {category.destroys && (
-            <Tag tone="danger" icon={Warning} className="max-sm:hidden">
-              destroys data
-            </Tag>
+            <>
+              <Tag tone="danger" icon={Warning} className="max-sm:hidden">
+                destroys data
+              </Tag>
+              {/* Still the checkbox's name on a phone, where the words drawn
+                  stand in another column. */}
+              <span className="sr-only sm:hidden">, destroys data</span>
+            </>
           )}
         </label>
         <CategoryExplain category={category} empty={empty} />
@@ -260,7 +265,9 @@ function CategoryRow({
       <span className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground max-sm:w-20">
         {category.destroys ? (
           <>
-            <span className="text-destructive sm:hidden">destroys data</span>
+            <span aria-hidden className="text-destructive sm:hidden">
+              destroys data
+            </span>
             <span className="max-sm:hidden">
               {category.items} {category.items === 1 ? "item" : "items"}
             </span>

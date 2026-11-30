@@ -228,3 +228,31 @@ func TestDockerEventStreamFollowsOneContainer(t *testing.T) {
 		t.Fatalf("the first live frame = %v, want only the database's", got)
 	}
 }
+
+// A quiet feed still opens with its past, empty: the first frame is how a page
+// knows the stream is live after a drop, and a host with nothing to replay sent
+// none until something happened.
+func TestDockerEventStreamOpensWithItsPastEvenWhenEmpty(t *testing.T) {
+	s := testServer(t)
+	serveFakeEventEngine(t, s, shopEventHistory(time.Now().Add(-time.Minute))...)
+	cookie := signIn(t, s)
+	srv := httptest.NewServer(s.Routes())
+	defer srv.Close()
+	stream := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/v1/docker/events/stream?stack=quiet"
+
+	conn, resp, err := websocket.DefaultDialer.Dial(stream, http.Header{"Cookie": {cookie}})
+	if err != nil {
+		status := 0
+		if resp != nil {
+			status = resp.StatusCode
+		}
+		t.Fatalf("could not open the stream (%d): %v", status, err)
+	}
+	defer conn.Close()
+	conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+
+	kind, data := readFrame(t, conn)
+	if kind != "events" || string(data) != "[]" {
+		t.Fatalf("the first frame = %s %s, want events []", kind, data)
+	}
+}

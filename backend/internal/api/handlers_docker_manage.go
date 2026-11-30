@@ -1309,11 +1309,11 @@ func (s *Server) handleDockerEventStream(w http.ResponseWriter, r *http.Request)
 	events, unsubscribe := s.modules.dockerEvents.Subscribe()
 	defer unsubscribe()
 	// The buffered past first, so a feed opened at 09:00 can still show the
-	// container that died at 03:00.
-	if recent := s.modules.dockerEvents.Find(200, filter); len(recent) > 0 {
-		if err := conn.Send("events", recent); err != nil {
-			return nil
-		}
+	// container that died at 03:00. Sent when it is empty too, as `[]`: the
+	// first frame is how a page knows the feed is live again after a drop,
+	// and on a quiet host there was none until something happened.
+	if err := conn.Send("events", s.modules.dockerEvents.Find(200, filter)); err != nil {
+		return nil
 	}
 	for {
 		select {

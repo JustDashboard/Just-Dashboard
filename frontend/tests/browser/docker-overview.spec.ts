@@ -286,8 +286,14 @@ test("the head says it when the readings stop arriving, and the dots stop breath
   await mockDockerEngine(page)
   let socket: WebSocketRoute | undefined
   await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
-    // The first connection carries the list and a frame; every one after is refused.
-    if (socket) return ws.close()
+    // The first connection carries the list and a frame. Every one after is
+    // accepted and closed a moment later without a frame, as an endpoint that
+    // fails behind its upgrade does: the route opens it once this returns, and
+    // a socket closed in here would never have opened.
+    if (socket) {
+      setTimeout(() => void ws.close(), 300)
+      return
+    }
     socket = ws
     ws.send(JSON.stringify({ type: "containers", data: DOCKER_CONTAINERS, ts: 0 }))
     ws.send(JSON.stringify({ type: "stats", data: dockerStats(), ts: 0 }))
@@ -298,19 +304,48 @@ test("the head says it when the readings stop arriving, and the dots stop breath
   const prometheus = card(page, "monitoring-prometheus")
   await expect(prometheus.locator(".animate-breathe")).toHaveCount(1)
 
+  // Everything the section says from here on, as it happens: a flicker
+  // between two samples is what this is about.
+  const section = page.getByRole("region", { name: "Containers" })
+  await section.evaluate((region) => {
+    const log: { at: number; head: string; breathing: number }[] = []
+    Object.assign(window, { containersSaid: log })
+    const note = () =>
+      log.push({
+        at: performance.now(),
+        head: region.querySelector("[data-slot=panel-count]")?.textContent ?? "",
+        breathing: region.querySelectorAll(".animate-breathe").length,
+      })
+    new MutationObserver(note).observe(region, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+    })
+  })
+  const closedAt = await page.evaluate(() => performance.now())
   await socket!.close()
   // The dots stop at once; the words wait out a blip's few seconds.
   await expect(cards(page).locator(".animate-breathe")).toHaveCount(0)
   await expect(head(page, "Containers")).toHaveText("Not updating", { timeout: 10_000 })
   // The last frame stays on the cards; it is the head that says it is old.
   await expect(prometheus).toContainText("890.0 MB")
-  // Each retry opens and is closed at once, which is not the feed back: only
-  // a frame is. Across several retries the head stays and no dot breathes.
-  for (let at = 0; at < 8; at++) {
-    await page.waitForTimeout(400)
-    await expect(head(page, "Containers")).toHaveText("Not updating", { timeout: 1 })
-    expect(await cards(page).locator(".animate-breathe").count()).toBe(0)
-  }
+  // Through the retries that follow, each opened and closed without a frame.
+  await page.waitForTimeout(6_000)
+  const said = await page.evaluate(
+    () =>
+      (window as unknown as { containersSaid: { at: number; head: string; breathing: number }[] })
+        .containersSaid,
+  )
+  // Once the dots had stopped, no open brought them back.
+  const still = said.findIndex((each) => each.breathing === 0)
+  expect(still).toBeGreaterThanOrEqual(0)
+  expect(said.slice(still).filter((each) => each.breathing > 0)).toEqual([])
+  // The words came after the blip's few seconds, and once said they stayed.
+  const stale = said.findIndex((each) => each.head === "Not updating")
+  expect(stale).toBeGreaterThanOrEqual(0)
+  expect(said[stale].at - closedAt).toBeGreaterThan(2_500)
+  expect(said.slice(stale).filter((each) => each.head !== "Not updating")).toEqual([])
 })
 
 // The order drawn while the readings are on their way is the names', and it
@@ -852,10 +887,13 @@ for (const width of [1280, 390]) {
     // "destroys data" in words at every width: beside the name from `sm`, and
     // on a phone in the item count's column, which leaves the name its room.
     const row = cleanup.locator("li").filter({ has: page.locator("#cleanup-volumes") })
-    await expect(row.getByText("destroys data").filter({ visible: true })).toHaveCount(1)
-    await expect(row.locator("label").getByText("destroys data")).toBeVisible({
+    const drawn = row.getByText("destroys data", { exact: true })
+    await expect(drawn.filter({ visible: true })).toHaveCount(1)
+    await expect(row.locator("label").getByText("destroys data", { exact: true })).toBeVisible({
       visible: width !== 390,
     })
+    // And the checkbox is named with it at every width, for a screen reader.
+    await expect(page.getByRole("checkbox", { name: /destroys data/ })).toHaveCount(1)
     // And on one line: every category's row is one height, less the hairline
     // between rows.
     const heights = await cleanup.locator("ul > li").evaluateAll((all) =>

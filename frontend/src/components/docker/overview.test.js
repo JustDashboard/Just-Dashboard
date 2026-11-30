@@ -211,6 +211,13 @@ describe("activityWindow", () => {
       since: NOW - 60 * MIN,
     })
   })
+  // Twenty hours of log, and a restart loop that filled the read in the last
+  // half hour: the read is not "since the dashboard began listening".
+  test("a full read inside a young log reaches back only to its oldest event", () => {
+    expect(activityWindow(read(200, 30 * MIN, ago(20 * 60 * MIN)), 200, NOW)).toEqual({
+      span: "lately",
+    })
+  })
 })
 
 test("mergeEvents keeps one copy of a replayed buffer, newest first", () => {
