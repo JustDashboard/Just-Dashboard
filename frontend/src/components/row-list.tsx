@@ -11,10 +11,10 @@ import { cn } from "@/lib/utils"
  * A list of rows, separated by hairlines.
  *
  * The shape every "a few things, each with a name and a state" list in the
- * product had been drawing by hand — the idle containers on the Docker
- * overview, the compose projects under them, recent activity on the Overview,
- * the tables rail in Databases — each with its own padding, its own hover and
- * its own idea of where the secondary line goes. One list, one row.
+ * product had been drawing by hand — recent activity on the Overview and on
+ * the Docker overview, the tables rail in Databases — each with its own
+ * padding, its own hover and its own idea of where the secondary line goes.
+ * One list, one row.
  */
 export function RowList({ className, ...props }: React.ComponentProps<"ul">) {
   return (

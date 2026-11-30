@@ -71,7 +71,7 @@ export function exitCodeOf(status: string | undefined): number | undefined {
 /** When the listing puts the last exit: "2 hours ago", "a minute ago". */
 export function exitedWhen(status: string | undefined): string | undefined {
   const match = status?.match(/^Exited\s*\(-?\d+\)\s*(.+)$/i)
-  return match?.[1]?.trim().replace(/^About an? /i, "a ") || undefined
+  return match?.[1]?.trim().replace(/^About (an?) /i, "$1 ") || undefined
 }
 
 /** A run of restarts, from the event log: what the listing's one word cannot say. */

@@ -1,9 +1,9 @@
 "use client"
 
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Box, Clipboard, Layers, Rocket, Sparkles } from "@/components/icons"
+import { Box, Clipboard, Rocket, Sparkles } from "@/components/icons"
 import { get } from "@/lib/api"
 import { bytes, plural } from "@/lib/format"
 import type {
@@ -15,10 +15,11 @@ import type {
   DockerEventFeed,
   DockerInfo,
 } from "@/lib/types"
-import { useSessionState } from "@/lib/view-state"
+import { useSessionState, useViewState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
-import { useMetrics } from "@/hooks/use-metrics"
+import { useHost, useMetricsValue } from "@/hooks/use-metrics"
+import type { MetricsState } from "@/lib/metrics/store"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { useConfirm } from "@/components/confirm-dialog"
 import { useNow } from "@/hooks/use-now"
@@ -28,7 +29,8 @@ import { Page, PageContext } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Row, RowList } from "@/components/row-list"
 import { Status } from "@/components/status-dot"
-import { EmptyState, ErrorState } from "@/components/state"
+import { EmptyNote, ErrorState } from "@/components/state"
+import { TextLink } from "@/components/inline-link"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Workspace } from "@/components/workspace/workspace"
 import { CleanupPanel } from "@/components/docker/cleanup"
@@ -40,7 +42,13 @@ import { ContainerCards } from "@/components/docker/overview-containers"
 import { StackChoiceRow } from "@/components/docker/stack-row"
 import { stackLines } from "@/components/docker/stack-readings"
 import { containerBucket, oomKilledIds, recentEntries } from "@/components/docker/containers"
-import { mergeEvents, recentChanges, type ContainerChange } from "@/components/docker/overview"
+import {
+  activityWindow,
+  lastExits,
+  mergeEvents,
+  recentChanges,
+  type ContainerChange,
+} from "@/components/docker/overview"
 import { Button } from "@/components/ui/button"
 
 /**
@@ -68,17 +76,34 @@ import { Button } from "@/components/ui/button"
  * engine drawn as a picture of projects, networks and volumes, which the
  * operator found too much for this page (30 Nov 2026). The networks and the
  * volumes are their own pages, a press away in the rail; a volume nothing
- * mounts is still the cleanup's last line.
+ * mounts is named on the disk's side for every reader (the cleanup's last
+ * line, or a line under the disk's bar), since it may be the only copy of
+ * something.
+ *
+ * The pairs stand side by side from `xl`: in the half of a narrower screen a
+ * card kept a letter of its name beside its state and figures.
  *
  * The page has its shape before anything is read: the line and every list
- * are drawn waiting, so nothing moves when the answers land.
+ * are drawn waiting, each list as many rows as it drew last time, so nothing
+ * moves when the answers land.
  */
+/** How many of the newest container events the page reads; the socket carries the rest. */
+const EVENTS_READ = 200
+
+const selectCores = (state: MetricsState) => state.snapshot?.cpu?.cores ?? 0
+const selectMemory = (state: MetricsState) => state.snapshot?.memory?.total ?? 0
+
 export default function DockerOverviewPage() {
   const { can } = useAuth()
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
-  const { host, snapshot } = useMetrics()
-  const now = useNow(60_000)
+  // The host's name and its size, and not the frame: the whole metrics state
+  // drew the page again every two seconds for two numbers.
+  const host = useHost()
+  const hostCores = useMetricsValue(selectCores)
+  const hostMemory = useMetricsValue(selectMemory)
+  // One clock for Activity and the cards, so one exit reads one age in both.
+  const now = useNow(15_000)
   // The Containers page's own state chip, so the verdict opens that table
   // already narrowed to what is failing.
   const [, setContainersState] = useSessionState<string>("docker.containers.state.075", "")
@@ -103,16 +128,28 @@ export default function DockerOverviewPage() {
       setSocketError(envelope.error)
     }
   }, [])
-  useSocket("/docker/containers/stream", { onMessage: onContainers })
+  // Whether the figures are arriving: the dots breathe only while the socket
+  // is open, and once it has dropped (or its first attempt failed) the head
+  // says they are not updating until it opens again.
+  const [dropped, setDropped] = useState(false)
+  const stream = useSocket("/docker/containers/stream", {
+    onMessage: onContainers,
+    onOpen: () => setDropped(false),
+    onClose: () => setDropped(true),
+  })
 
   const [live, setLive] = useState<DockerEvent[]>([])
   const onEvents = useCallback((envelope: Envelope) => {
     if (envelope.type !== "events") return
     setLive((previous) => mergeEvents(previous, envelope.data as DockerEvent[]))
   }, [])
-  useSocket("/docker/events/stream", { onMessage: onEvents, query: { kinds: "container" } })
+  const eventStream = useSocket("/docker/events/stream", {
+    onMessage: onEvents,
+    query: { kinds: "container" },
+  })
   const feed = usePoll<DockerEventFeed>(
-    (signal) => get<DockerEventFeed>("/docker/events", { kinds: "container", limit: 200 }, signal),
+    (signal) =>
+      get<DockerEventFeed>("/docker/events", { kinds: "container", limit: EVENTS_READ }, signal),
     // Once: the socket carries everything after, and replays its buffer on
     // every reconnect.
     0,
@@ -134,12 +171,19 @@ export default function DockerOverviewPage() {
   const read = streamed !== undefined || list.data !== undefined
   const containers = useMemo(() => streamed ?? list.data ?? [], [streamed, list.data])
   const detected = useMemo(() => stacks.data ?? [], [stacks.data])
+  // The projects wait as many as they drew last time; none is the note, one card.
+  const [projectsWaiting, rememberProjects] = useViewState("docker.overview.projects.rows", 3)
+  const projectsLanded = Math.max(1, detected.length)
+  useEffect(() => {
+    if (stacks.data && projectsWaiting !== projectsLanded) rememberProjects(projectsLanded)
+  }, [stacks.data, projectsWaiting, projectsLanded, rememberProjects])
   const lines = useMemo(
     () => stackLines(detected, containers, stats),
     [detected, containers, stats],
   )
   const events = useMemo(() => mergeEvents(feed.data?.events ?? [], live), [feed.data, live])
   const changes = useMemo(() => recentChanges(events, now), [events, now])
+  const exits = useMemo(() => lastExits(events), [events])
   // Which containers are failing is the Containers page's reading, with its
   // event log telling a kill for memory from a stop: the verdict opens that
   // page's table, and the two must count the same containers.
@@ -190,6 +234,9 @@ export default function DockerOverviewPage() {
   const active = detected.filter((s) => s.deployed)
   const reclaimable = disk.data
     ? disk.data.images.reclaimable + disk.data.buildCache.reclaimable
+    : 0
+  const unusedVolumes = disk.data
+    ? Math.max(0, disk.data.volumes.total - disk.data.volumes.active)
     : 0
   const version = info.data?.ServerVersion
   const settled = (poll: { data?: unknown; error?: unknown }) =>
@@ -285,25 +332,39 @@ export default function DockerOverviewPage() {
 
         {socketError && <ErrorState error={new Error(socketError)} />}
 
-        <div className="grid min-w-0 items-start gap-x-10 gap-y-8 lg:grid-cols-2">
+        <div className="grid min-w-0 items-start gap-x-10 gap-y-8 xl:grid-cols-2">
           <ContainerCards
             containers={containers}
             buckets={buckets}
             oomKilled={oomKilled}
             stats={stats}
-            read={read}
-            hostCores={snapshot?.cpu?.cores || info.data?.NCPU || 0}
-            hostMemory={snapshot?.memory?.total || info.data?.MemTotal || 0}
+            // With none to name, the note waits for the projects: a server
+            // with neither is the first run, which is a page of its own.
+            read={read && (containers.length > 0 || settled(stacks))}
+            updating={stream.state === "open"}
+            stale={read && dropped}
+            // The engine's own size first: where it is not the dashboard's
+            // host (a remote engine, a VM behind it), "of N cores" read the
+            // wrong machine.
+            hostCores={info.data?.NCPU || hostCores || 0}
+            hostMemory={info.data?.MemTotal || hostMemory || 0}
+            exits={exits}
+            now={now}
           />
           <ContainerActivity
             changes={changes}
             read={settled(feed) || live.length > 0}
-            listening={feed.data?.listening ?? true}
+            // A failed read is not a quiet day.
+            failed={!feed.data && feed.error !== undefined && live.length === 0}
+            onRetry={feed.refresh}
+            listening={feed.data ? feed.data.listening : eventStream.state === "open"}
+            window={activityWindow(feed.data?.events, EVENTS_READ, now)}
             hrefOf={changeHref}
+            now={now}
           />
         </div>
 
-        <div className="grid min-w-0 items-start gap-x-10 gap-y-8 lg:grid-cols-2">
+        <div className="grid min-w-0 items-start gap-x-10 gap-y-8 xl:grid-cols-2">
           <Panel plain>
             <PanelHeader
               title={
@@ -312,21 +373,25 @@ export default function DockerOverviewPage() {
                   <Definition name="compose" />
                 </span>
               }
-              count={stacks.data && `${active.length} of ${detected.length} up`}
+              count={
+                stacks.data && detected.length > 0 && `${active.length} of ${detected.length} up`
+              }
               link={{ href: "/docker/stacks", label: "Manage" }}
             />
             <PanelBody flush>
               {!stacks.data && stacks.error ? (
                 <ErrorState error={stacks.error} onRetry={stacks.refresh} className="mt-3" />
               ) : !stacks.data ? (
-                // The cards' own shape, so the list lands where it waited.
-                <ChoiceListSkeleton rows={3} lines={2} className="pt-3" />
+                // The cards' own shape and as many as last time, so the list
+                // lands where it waited.
+                <ChoiceListSkeleton rows={projectsWaiting} lines={2} className="pt-3" />
               ) : detected.length === 0 ? (
-                <EmptyState
-                  icon={Layers}
-                  title="No compose stacks"
-                  description="A stack is a directory with a compose file in it. Containers started by hand are listed above."
-                />
+                <div className="pt-3">
+                  {/* One card's box, which is what it waits as next time. */}
+                  <EmptyNote as="div" className="flex h-14.5 items-center justify-center py-0">
+                    No compose projects on this server.
+                  </EmptyNote>
+                </div>
               ) : (
                 <ChoiceList aria-label="Compose projects" className="animate-rise pt-3">
                   {lines.map((line) => (
@@ -363,10 +428,23 @@ export default function DockerOverviewPage() {
                 <PanelBody className="space-y-3">
                   <DiskSummary usage={disk.data} />
                   <p className="text-hint text-muted-foreground">
-                    {reclaimable > 0
-                      ? `Only ${bytes(reclaimable)} of that could be reclaimed — not worth a sweep yet.`
-                      : "Effectively all of it is in use by something running."}
+                    {reclaimable === 0
+                      ? "Effectively all of it is in use by something running."
+                      : reclaimable > 1024 * 1024 * 1024
+                        ? `${bytes(reclaimable)} of that could be reclaimed, by an administrator.`
+                        : `Only ${bytes(reclaimable)} of that could be reclaimed — not worth a sweep yet.`}
                   </p>
+                  {/* The cleanup's last line, for every reader: a volume
+                      nothing mounts is often the only copy of something. */}
+                  {unusedVolumes > 0 && (
+                    <p className="text-hint text-muted-foreground" data-unused-volumes>
+                      <TextLink href="/docker/volumes">{plural(unusedVolumes, "volume")}</TextLink>{" "}
+                      {unusedVolumes === 1 ? "is" : "are"} attached to nothing
+                      {disk.data.volumes.reclaimable > 0 &&
+                        `, ${bytes(disk.data.volumes.reclaimable)}`}
+                      .
+                    </p>
+                  )}
                 </PanelBody>
               </Panel>
             )

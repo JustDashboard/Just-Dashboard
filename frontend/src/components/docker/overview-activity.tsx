@@ -1,11 +1,15 @@
 "use client"
 
+import { useEffect } from "react"
+import Link from "next/link"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductLogo, imageProduct } from "@/components/product-logo"
 import { Row, RowList, RowsSkeleton } from "@/components/row-list"
+import { EmptyNote } from "@/components/state"
 import { Status } from "@/components/status-dot"
-import { useNow } from "@/hooks/use-now"
+import { Button } from "@/components/ui/button"
 import { plural } from "@/lib/format"
+import { useViewState } from "@/lib/view-state"
 import { ago } from "@/components/procs/units"
 import { NAMED, type ContainerChange } from "@/components/docker/overview"
 
@@ -16,43 +20,97 @@ import { NAMED, type ContainerChange } from "@/components/docker/overview"
  * line per container (`recentChanges`). A change to a container that is still
  * there opens it; one that was removed is only a line.
  *
+ * It waits as the rows it drew last time, and a quiet day, a feed that is not
+ * listening and a read that failed each say so in one row's box, which is
+ * what it waits as next time: a small host's page did not move when its
+ * events landed.
+ *
  * It was the Recent block of the band this page opened on, ticks on a bar of
  * the last day, which the operator asked to be rid of with the rest of it.
  */
 export function ContainerActivity({
   changes,
   read,
+  failed = false,
+  onRetry,
   listening,
+  window = "in the last day",
   hrefOf,
+  now,
 }: {
   changes: ContainerChange[]
   /** The events have been read: until then the rows wait at their own size. */
   read: boolean
+  /** The read was refused or failed, and nothing has come down the socket since. */
+  failed?: boolean
+  /** Reads the events again, after a failed read. */
+  onRetry?: () => void
   /** Whether the events feed is connected; no changes means nothing happened only while it is. */
   listening: boolean
+  /** How far back the read reached, in words: a full read of a busy hour is not a day. */
+  window?: "in the last day" | "lately"
   /** Where a change's container is, or nothing once it has gone. */
   hrefOf: (change: ContainerChange) => string | undefined
+  now: number
 }) {
-  const now = useNow(15_000)
+  const shown = changes.slice(0, NAMED)
+  const waiting = !read && changes.length === 0
+  const [rows, rememberRows] = useViewState("docker.overview.activity.rows", NAMED)
+  const landed = Math.max(1, shown.length)
+  useEffect(() => {
+    if (!waiting && rows !== landed) rememberRows(landed)
+  }, [waiting, rows, landed, rememberRows])
+
   return (
-    <Panel plain aria-label="Activity">
+    // A container of its own, so the count drops its window where the column
+    // is a phone's, and the head stays one line when the events land.
+    <Panel plain aria-label="Activity" className="@container">
       <PanelHeader
         title="Activity"
-        count={read && changes.length > 0 && `${plural(changes.length, "change")} in the last day`}
+        // One line a container, so it counts containers: ten restarts of one
+        // are one line, and "10 changes" over it was a count of nothing drawn.
+        count={
+          !waiting &&
+          changes.length > 0 && (
+            <span title={`${plural(changes.length, "container")} changed ${window}`}>
+              {plural(changes.length, "container")} changed
+              <span className="@max-sm:hidden"> {window}</span>
+            </span>
+          )
+        }
         link={{ href: "/docker/events", label: "Events" }}
       />
       <PanelBody flush>
-        {!read && changes.length === 0 ? (
-          <RowsSkeleton rows={NAMED} className="pt-1" />
+        {waiting ? (
+          <RowsSkeleton rows={rows} className="pt-1" />
         ) : changes.length === 0 ? (
-          <p className="py-4 text-body text-muted-foreground">
-            {listening
-              ? "Nothing has started, stopped or failed in the last day."
-              : "The dashboard is not listening to Docker's events."}
-          </p>
+          <div className="pt-1">
+            {/* A `Row`'s box: py-3 round a 20px title over a 16px line. */}
+            <EmptyNote
+              as="div"
+              className="flex h-15 flex-col items-center justify-center py-0"
+              action={failed && onRetry ? { label: "Try again", onClick: onRetry } : undefined}
+            >
+              {failed ? (
+                "Docker's events could not be read."
+              ) : listening ? (
+                "Nothing has started, stopped or failed in the last day."
+              ) : (
+                <>
+                  The dashboard is not listening to Docker&apos;s events.
+                  {/* The way on is a place, so a link in the action's face. */}
+                  <span className="mt-2 flex justify-center">
+                    <Button size="xs" variant="ghost" asChild>
+                      <Link href="/docker/events">Events</Link>
+                    </Button>
+                  </span>
+                </>
+              )}
+            </EmptyNote>
+          </div>
         ) : (
           <RowList aria-label="Recent changes" className="animate-rise pt-1">
-            {changes.slice(0, NAMED).map((change) => (
+            {shown.map((change) => (
               <Row
                 key={change.name}
                 href={hrefOf(change)}
@@ -63,11 +121,14 @@ export function ContainerActivity({
                     size="sm"
                   />
                 }
-                title={change.name}
+                title={<span title={change.name}>{change.name}</span>}
                 subtitle={change.image}
                 mono
+                // Capped, with the word cut short past it, so a long state
+                // ("failing its health check · 3 crashes") leaves the name
+                // its room on a phone.
                 trailing={
-                  <span className="flex flex-col items-end gap-1">
+                  <span className="flex max-w-44 min-w-0 flex-col items-end gap-1">
                     <Status
                       tone={change.tone}
                       label={
@@ -75,6 +136,7 @@ export function ContainerActivity({
                           ? `${change.verb} · ${plural(change.crashes, "crash", "crashes")}`
                           : change.verb
                       }
+                      truncate
                       className="text-hint"
                     />
                     <time
@@ -82,11 +144,13 @@ export function ContainerActivity({
                       title={new Date(change.at).toLocaleString()}
                       className="numeric text-hint text-muted-foreground"
                     >
-                      {ago(change.at / 1000, now)}
+                      {ago(change.at / 1000, Math.max(now, change.at))}
                     </time>
                   </span>
                 }
-                className="py-2.5"
+                // The Row's own pitch (py-3), which is the pitch its ghost
+                // (RowsSkeleton) keeps: at py-2.5 every row landed 4px shorter
+                // than it waited, and five rows 20px.
               />
             ))}
           </RowList>

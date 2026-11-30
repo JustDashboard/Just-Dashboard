@@ -241,9 +241,12 @@ function CategoryRow({
           className="flex min-w-0 items-center gap-2 text-body font-medium"
         >
           <span className="truncate">{category.label}</span>
+          {/* On a phone the tag is its glyph, the words behind it for a
+              screen reader: in full it left the label one letter ("V…"),
+              and the row's wash says the same. */}
           {category.destroys && (
-            <Tag tone="danger" icon={Warning}>
-              destroys data
+            <Tag tone="danger" icon={Warning} title="Destroys data">
+              <span className="max-sm:sr-only">destroys data</span>
             </Tag>
           )}
         </label>

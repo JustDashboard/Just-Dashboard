@@ -101,7 +101,7 @@ const RULES = {
       src("components[\\\\/]deploy[\\\\/]audience\\.tsx$"),
     ],
     message:
-      "A row of tiles. A reading is said in words: a ReadingLine (components/reading-line.tsx), a fact on the identity line or a node of the picture. StatGrid stays on Metrics, the Docker overview and a log lens, as components/stat-tile.tsx lists (components/readings.md).",
+      "A row of tiles. A reading is said in words: a ReadingLine (components/reading-line.tsx), a fact on the identity line or a node of the picture. StatGrid stays on Metrics, a container's page and a log lens, as components/stat-tile.tsx lists (components/readings.md).",
   },
   "icon-button": {
     homes: [src("components[\\\\/]icon-action\\.tsx$"), UI],

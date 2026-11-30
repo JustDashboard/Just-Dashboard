@@ -8,6 +8,7 @@ import { ChoiceRow } from "@/components/choice-row"
 import { ProductLogos, imageProducts } from "@/components/product-logo"
 import { Status, StatusDot } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
+import { TEXT_TONE } from "@/components/tone"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -95,6 +96,7 @@ export function StackChoiceRow({
               ids={stackProducts(stack)}
               lead={stackLead(stack)}
               ring="ring-choice-surface"
+              room={3}
             />
           </span>
         </span>
@@ -115,7 +117,7 @@ export function StackChoiceRow({
       description={
         <>
           <span className="numeric md:hidden">
-            <span className={TONE_TEXT[words.tone]}>
+            <span className={TEXT_TONE[words.tone]}>
               {deploying ? `${deploying}…` : words.word}
             </span>
             {" · "}
@@ -188,15 +190,6 @@ export function StackChoiceRow({
       actions={figures ? <StackMenu stack={stack} /> : undefined}
     />
   )
-}
-
-const TONE_TEXT: Record<string, string> = {
-  running: "text-success",
-  warning: "text-warning",
-  danger: "text-destructive",
-  stopped: "text-muted-foreground",
-  unknown: "text-muted-foreground",
-  notice: "text-muted-foreground",
 }
 
 /**

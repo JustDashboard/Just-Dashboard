@@ -1,28 +1,34 @@
 "use client"
 
-import { useMemo, useState } from "react"
-import { Layers } from "@/components/icons"
+import { useEffect, useMemo, useState } from "react"
+import { Bone } from "@/components/bone"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import { DashboardMark } from "@/components/logo"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductLogos, containerProduct } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
-import { EmptyState } from "@/components/state"
-import { sameOrder } from "@/components/bar-reading-model"
-import { bytes, percent, plural } from "@/lib/format"
+import { EmptyNote } from "@/components/state"
+import { TEXT_TONE } from "@/components/tone"
+import { sameOrder } from "@/lib/settle-order"
+import { bytes, percent } from "@/lib/format"
 import type { Container, ContainerStats } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { cores } from "@/components/procs/shared"
+import { useViewState } from "@/lib/view-state"
+import { ago } from "@/components/procs/units"
+import { cores, coresOf } from "@/components/procs/shared"
 import { bucketTone, containerWord, type ContainerBucket } from "@/components/docker/containers"
 import { Definition } from "@/components/docker/explain"
-import { NAMED, cardDetail, containerOrder, containerTotals } from "@/components/docker/overview"
+import {
+  NAMED,
+  cardDetail,
+  containerOrder,
+  containerTotals,
+  heldOrder,
+} from "@/components/docker/overview"
 import { DASHBOARD_STACK } from "@/components/docker/stack-readings"
 
-const TONE_TEXT: Record<string, string> = {
-  danger: "text-destructive",
-  warning: "text-warning",
-  running: "text-success",
-}
+/** A container this close to its memory limit is said to be, in words beside the figure. */
+const NEAR_LIMIT = 85
 
 /**
  * The containers worth naming, as cards you open — the compose projects'
@@ -34,6 +40,10 @@ const TONE_TEXT: Record<string, string> = {
  * using this second. The head says what all of them take together against
  * the machine, and leads to the table of every container.
  *
+ * It waits as the number of cards it drew last time (`useViewState`), as the
+ * engine picture it replaced did, so a host with two containers does not wait
+ * as five and move everything under it up when they land.
+ *
  * It took the place of a band of bars and the engine drawn as a picture: the
  * operator found the two "a bit too much" for a page that is opened to see
  * which containers are there and whether any are in trouble (30 Nov 2026).
@@ -44,18 +54,29 @@ export function ContainerCards({
   oomKilled,
   stats,
   read,
+  updating,
+  stale,
   hostCores,
   hostMemory,
+  exits,
+  now,
 }: {
   containers: Container[]
   /** Each container's reading, by id: the Containers page's, so the two agree. */
   buckets: Map<string, ContainerBucket>
   oomKilled: Set<string>
   stats: Record<string, ContainerStats>
-  /** The containers have been read: until then the cards wait at their own size. */
+  /** The cards can be drawn: until then they wait at their own size. */
   read: boolean
+  /** The containers' socket is open, so a running card's dot may breathe. */
+  updating: boolean
+  /** The socket dropped after the first read: the figures are its last frame. */
+  stale: boolean
   hostCores: number
   hostMemory: number
+  /** When each container last exited, by id, from the event log. */
+  exits: Map<string, number>
+  now: number
 }) {
   const rows = useMemo(
     () =>
@@ -67,15 +88,25 @@ export function ContainerCards({
   )
   const [held, setHeld] = useState<string[]>([])
   const order = containerOrder(rows, stats, held)
-  const running = order.filter((id) => buckets.get(id) === "running")
-  if (!sameOrder(running, held)) setHeld(running)
+  const drawn = heldOrder(order, buckets, stats)
+  if (!sameOrder(drawn, held)) setHeld(drawn)
 
   const byId = new Map(containers.map((c) => [c.id, c]))
   const shown = order.slice(0, NAMED).map((id) => byId.get(id)!)
-  const totals = containerTotals(containers, stats)
 
+  // The note for no containers stands in one card's box, so it is remembered as one.
+  const [waiting, rememberWaiting] = useViewState("docker.overview.containers.rows", NAMED)
+  const landed = Math.max(1, shown.length)
+  useEffect(() => {
+    if (read && waiting !== landed) rememberWaiting(landed)
+  }, [read, waiting, landed, rememberWaiting])
+
+  const running = containers.some((c) => c.state === "running")
+  const totals = containerTotals(containers, stats)
   return (
-    <Panel plain aria-label="Containers">
+    // A container of its own, so the head's figures are said as far as the
+    // column it stands in has room for (`HeadFigures`).
+    <Panel plain aria-label="Containers" className="@container">
       <PanelHeader
         title={
           <span className="inline-flex items-center gap-1.5">
@@ -84,30 +115,32 @@ export function ContainerCards({
           </span>
         }
         count={
-          read &&
-          (totals.measured > 0 || totals.memory > 0) && (
-            <span title="Summed over every running container. One core is 100%.">
-              {hostCores > 0
-                ? `${(totals.cpu / 100).toFixed(2)} of ${plural(hostCores, "core")}`
-                : cores(totals.cpu)}
-              {" · "}
-              {hostMemory > 0
-                ? `${bytes(totals.memory)} of ${bytes(hostMemory, 0)}`
-                : bytes(totals.memory)}
-            </span>
-          )
+          stale ? (
+            <Status
+              tone="warning"
+              label="Not updating"
+              title="The containers' live feed dropped. The figures are the last it sent, and it is reconnecting."
+            />
+          ) : !read || (running && Object.keys(stats).length === 0) ? (
+            // Its place from the first paint, so the head is one line before
+            // the readings land as after.
+            <Bone className="w-24" />
+          ) : totals.measured > 0 || totals.memory > 0 ? (
+            <HeadFigures totals={totals} hostCores={hostCores} hostMemory={hostMemory} />
+          ) : undefined
         }
         link={{ href: "/docker/containers", label: "All containers" }}
       />
       <PanelBody flush>
         {!read ? (
-          <ChoiceListSkeleton rows={NAMED} lines={2} className="pt-3" />
+          <ChoiceListSkeleton rows={waiting} lines={2} className="pt-3" />
         ) : shown.length === 0 ? (
-          <EmptyState
-            icon={Layers}
-            title="No containers"
-            description="A compose project below that is brought up starts its containers here."
-          />
+          <div className="pt-3">
+            {/* One card's box, which is what it waits as next time. */}
+            <EmptyNote as="div" className="flex h-14.5 items-center justify-center py-0">
+              No containers are on this server yet.
+            </EmptyNote>
+          </div>
         ) : (
           <ChoiceList aria-label="Containers" className="animate-rise pt-3">
             {shown.map((container) => (
@@ -117,6 +150,9 @@ export function ContainerCards({
                 bucket={buckets.get(container.id) ?? "stopped"}
                 oomKilled={oomKilled.has(container.id)}
                 stat={stats[container.id]}
+                live={updating}
+                exited={exits.get(container.id)}
+                now={now}
               />
             ))}
           </ChoiceList>
@@ -127,26 +163,98 @@ export function ContainerCards({
 }
 
 /**
+ * What the running containers take together, as far as the column has room
+ * for it on the head's one line: "0.93 of 8 cores · 2.6 GB of 16 GB" from a
+ * column of 28rem (the half of a 1280px screen, where even "128 of 128 cores
+ * · 999.9 GB of 1 TB" leaves the title and the link their room), "0.93 cores
+ * · 2.6 GB" from 24rem, and the memory alone under that, on a phone. Wrapped,
+ * the head grew a line under the title a moment after the page drew, and every
+ * card under it moved down.
+ *
+ * The processor is said only once a container has measured an interval: the
+ * first frame of a fresh feed has none, and "0.00 of 8 cores" said idle.
+ */
+function HeadFigures({
+  totals,
+  hostCores,
+  hostMemory,
+}: {
+  totals: { cpu: number; memory: number; measured: number }
+  hostCores: number
+  hostMemory: number
+}) {
+  const processor = totals.measured > 0
+  const memory = totals.memory > 0
+  const cpu = cores(totals.cpu)
+  const title = [
+    processor && (hostCores > 0 ? coresOf(totals.cpu, hostCores) : cpu),
+    memory && (hostMemory > 0 ? `${bytes(totals.memory)} of ${bytes(hostMemory, 0)}` : null),
+  ]
+    .filter(Boolean)
+    .join(" and ")
+  return (
+    <span title={`${title}, summed over the running containers with a reading`}>
+      {processor && (
+        <span className={cn(memory && "@max-sm:hidden")}>
+          {hostCores > 0 ? (
+            <>
+              <span className="@max-md:hidden">{coresOf(totals.cpu, hostCores)}</span>
+              <span className="@md:hidden">{cpu}</span>
+            </>
+          ) : (
+            cpu
+          )}
+          {memory && " · "}
+        </span>
+      )}
+      {memory && (
+        <>
+          {bytes(totals.memory)}
+          {hostMemory > 0 && <span className="@max-md:hidden"> of {bytes(hostMemory, 0)}</span>}
+        </>
+      )}
+    </span>
+  )
+}
+
+/**
  * One container: its product, its name over its image, its state over how
  * long, and its memory over its processor. On a phone the memory ends the
  * name's line and the state is the line under it, as a project's card does.
+ *
+ * Near its memory limit the figure turns amber and the line under the state
+ * says how near, in words, where the colour alone and a title on the figure
+ * told nobody on a phone or a screen reader.
  */
 function ContainerCard({
   container,
   bucket,
   oomKilled,
   stat,
+  live,
+  exited,
+  now,
 }: {
   container: Container
   bucket: ContainerBucket
   oomKilled: boolean
   stat?: ContainerStats
+  live: boolean
+  exited?: number
+  now: number
 }) {
   const tone = bucketTone(bucket)
   const word = containerWord(container, oomKilled)
-  const detail = cardDetail(container, oomKilled)
   const running = container.state === "running"
   const limited = stat && (stat.memLimited || (container.memoryLimit ?? 0) > 0)
+  const near = running && limited && stat.memPercent >= NEAR_LIMIT
+  const detail = near
+    ? `${percent(stat.memPercent, 0)} of its limit`
+    : cardDetail(
+        container,
+        oomKilled,
+        exited !== undefined ? ago(exited / 1000, Math.max(now, exited)) : undefined,
+      )
   const memory = running && stat ? bytes(stat.memUsage) : undefined
   const cpu =
     running && stat && stat.cpuReady !== false ? cores(stat.cpuPercent) : running ? "—" : undefined
@@ -169,9 +277,16 @@ function ContainerCard({
       }
       title={
         <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate">{container.name}</span>
+          <span className="truncate" title={container.name}>
+            {container.name}
+          </span>
           {memory && (
-            <span className="numeric ml-auto shrink-0 pl-1 font-mono text-hint font-normal text-muted-foreground md:hidden">
+            <span
+              className={cn(
+                "numeric ml-auto shrink-0 pl-1 font-mono text-hint font-normal md:hidden",
+                near ? "text-warning" : "text-muted-foreground",
+              )}
+            >
               {memory}
             </span>
           )}
@@ -180,8 +295,9 @@ function ContainerCard({
       description={
         <>
           <span className="numeric md:hidden">
-            <span className={TONE_TEXT[tone]}>{word}</span>
-            {detail && ` · ${detail}`}
+            <span className={TEXT_TONE[tone]}>{word}</span>
+            {detail && " · "}
+            {detail && <span className={cn(near && "text-warning")}>{detail}</span>}
           </span>
           <span className="font-mono max-md:hidden" title={container.image}>
             {container.image}
@@ -196,18 +312,20 @@ function ContainerCard({
                 stands at its ghost's height. Inline, the word's line box
                 took the strut's 24px and the card grew by four. */}
             <span className="flex h-5 items-center">
-              <Status tone={tone} live={bucket === "running"} label={word} />
+              <Status tone={tone} live={live && bucket === "running"} label={word} />
             </span>
-            <span className="numeric block truncate text-hint leading-4 text-muted-foreground">
-              {detail || " "}
+            <span
+              className={cn(
+                "numeric block truncate text-hint leading-4",
+                near ? "text-warning" : "text-muted-foreground",
+              )}
+            >
+              {detail || " "}
             </span>
           </span>
           <span className="w-[4.5rem] text-right" data-container-usage>
             <span
-              className={cn(
-                "numeric block font-mono text-body",
-                limited && stat.memPercent >= 85 && "text-warning",
-              )}
+              className={cn("numeric block font-mono text-body", near && "text-warning")}
               title={
                 memory &&
                 (limited
@@ -215,9 +333,9 @@ function ContainerCard({
                   : `${memory}, no limit`)
               }
             >
-              {memory ?? " "}
+              {memory ?? " "}
             </span>
-            <span className="numeric block text-hint text-muted-foreground">{cpu ?? " "}</span>
+            <span className="numeric block text-hint text-muted-foreground">{cpu ?? " "}</span>
           </span>
         </span>
       }

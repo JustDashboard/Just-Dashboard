@@ -1,6 +1,6 @@
 import type { Container, ContainerStats, DockerEvent } from "@/lib/types"
 import type { DotTone } from "@/components/status-dot"
-import { settleOrder } from "@/components/bar-reading-model"
+import { settleOrder } from "@/lib/settle-order"
 import { duration } from "@/lib/format"
 import { exitCodeOf, exitedWhen, type ContainerBucket } from "@/components/docker/containers"
 import { DELIBERATE_EXITS } from "@/components/docker/words"
@@ -52,6 +52,21 @@ export function containerOrder(
 }
 
 /**
+ * What `containerOrder` holds on the next frame: the running as they were just
+ * drawn, those with a reading only. The order drawn while the readings were on
+ * their way is the names', and holding it kept a container under a smaller one
+ * until it passed that one by a quarter, which on a host of near neighbours is
+ * never: with a hundred containers the five cards were mostly not the busiest.
+ */
+export function heldOrder(
+  order: string[],
+  buckets: ReadonlyMap<string, ContainerBucket>,
+  stats: Record<string, ContainerStats>,
+): string[] {
+  return order.filter((id) => buckets.get(id) === "running" && stats[id] !== undefined)
+}
+
+/**
  * The line under a card's state word: how long a running container has been
  * up and whether a check vouches for it, or when a stopped one stopped and
  * with what. A health the word already says (*Unhealthy*, *Starting*) is not
@@ -61,6 +76,12 @@ export function containerOrder(
 export function cardDetail(
   container: Pick<Container, "state" | "status" | "uptimeSeconds" | "health" | "inspected">,
   oomKilled = false,
+  /**
+   * When it exited, in the words the page's Activity says it in (`ago`), where
+   * the event log has the exit: Docker's own "12 minutes ago" beside
+   * Activity's "12m ago" was one exit worded twice on one page.
+   */
+  exited?: string,
 ): string {
   if (container.state === "running") {
     const parts: string[] = []
@@ -70,11 +91,23 @@ export function cardDetail(
     return parts.join(" · ")
   }
   if (container.state === "exited") {
-    const when = exitedWhen(container) ?? ""
+    const when = exited ?? exitedWhen(container) ?? ""
     const code = exitCodeOf(container)
     if (oomKilled || code === undefined || DELIBERATE_EXITS.has(code)) return when
     return [`exit ${code}`, when].filter(Boolean).join(" · ")
   }
+  // Docker's "Restarting (1) 5 seconds ago": the word is Restarting, so the
+  // line is the exit it is restarting from and when.
+  const restarting = container.status.match(/^Restarting\s*\((-?\d+)\)\s*(.*?)\s*$/i)
+  if (restarting) {
+    const when = restarting[2].replace(/^About (an?) /i, "$1 ")
+    return [`exit ${restarting[1]}`, when].filter(Boolean).join(" · ")
+  }
+  // "Up 3 hours (Paused)": the word is Paused already. "Removal In Progress"
+  // is what Being removed says.
+  if (container.state === "removing") return ""
+  const paused = container.status.match(/^Up\s+(.+?)\s*\(Paused\)\s*$/i)
+  if (paused) return `for ${paused[1].replace(/^About (an?) /i, "$1 ")}`
   return container.status.replace(/^(Up|Created|Restarting|Paused|Dead)\s*/i, "").trim()
 }
 
@@ -151,16 +184,44 @@ export type ContainerChange = {
   crashes: number
 }
 
+/** A die's status as a number, or undefined where the event gave none. */
+function exitCodeOfEvent(event: DockerEvent): number | undefined {
+  const code = event.exitCode?.trim()
+  if (!code) return undefined
+  const n = Number(code)
+  return Number.isInteger(n) ? n : undefined
+}
+
+/**
+ * Whether a die was a failure, as the Containers page reads an exit: a status
+ * a stop leaves (`DELIBERATE_EXITS`: a finish, an interrupt, `docker stop`'s
+ * SIGTERM and the SIGKILL after its timeout) is a stop, unless the kernel's
+ * OOM killer sent the kill. A 137 read as a crash put "exited 137" in red
+ * beside a card that said Stopped, for the commonest stop there is: an app
+ * that ignores SIGTERM.
+ */
+function dieFailed(code: number | undefined, oom: boolean) {
+  if (oom) return true
+  return code !== undefined && !DELIBERATE_EXITS.has(code)
+}
+
 function eventWords(event: DockerEvent, oom: boolean): [string, DotTone] | undefined {
   if (event.action === "die") {
     if (oom) return WORDS.oom
-    const code = event.exitCode ?? ""
-    if (code === "" || code === "0") return ["stopped", "stopped"]
-    if (code === "143") return ["stopped", "stopped"]
+    const code = exitCodeOfEvent(event)
+    if (!dieFailed(code, false)) return ["stopped", "stopped"]
     return [`exited ${code}`, "danger"]
   }
   return WORDS[event.action]
 }
+
+/**
+ * The name compose gives a container it is about to put in another's place:
+ * the old one's id cut to twelve, an underscore, and the service's name. It
+ * is renamed to the real name a moment later, so its create is not a change
+ * of its own: drawn, it was a line nobody could open.
+ */
+const TEMPORARY_NAME = /^[0-9a-f]{12}_/
 
 /**
  * The last thing that happened to each container in the last day, newest
@@ -173,10 +234,22 @@ function eventWords(event: DockerEvent, oom: boolean): [string, DotTone] | undef
  * the loop hiding behind its last good moment.
  */
 export function recentChanges(events: DockerEvent[], now: number): ContainerChange[] {
+  // When each container was last renamed, by id: a temporary name with a
+  // rename after it was compose's, and goes.
+  const renamed = new Map<string, number>()
+  for (const e of events) {
+    if (e.type !== "container" || e.action !== "rename" || !e.id) continue
+    const at = Date.parse(e.time)
+    if (Number.isFinite(at)) renamed.set(e.id, Math.max(at, renamed.get(e.id) ?? at))
+  }
   const ofContainers = events
     .filter((e) => e.type === "container" && e.name)
     .map((e) => ({ event: e, at: Date.parse(e.time) }))
     .filter(({ at }) => Number.isFinite(at) && now - at <= DAY && at <= now + 60_000)
+    .filter(
+      ({ event, at }) =>
+        !TEMPORARY_NAME.test(event.name) || !event.id || (renamed.get(event.id) ?? -1) < at,
+    )
     .sort((a, b) => b.at - a.at)
 
   const seen = new Set<string>()
@@ -184,9 +257,9 @@ export function recentChanges(events: DockerEvent[], now: number): ContainerChan
   for (const { event, at } of ofContainers) {
     if (seen.has(event.name)) continue
     const mine = ofContainers.filter((e) => e.event.name === event.name)
-    const oom =
-      event.action === "die" &&
-      mine.some((e) => e.event.action === "oom" && Math.abs(e.at - at) <= OOM_WINDOW)
+    const oomBeside = (dieAt: number) =>
+      mine.some((e) => e.event.action === "oom" && Math.abs(e.at - dieAt) <= OOM_WINDOW)
+    const oom = event.action === "die" && oomBeside(at)
     const words = eventWords(event, oom)
     if (!words) continue
     // An oom with its exit beside it is drawn once, by the exit.
@@ -199,8 +272,7 @@ export function recentChanges(events: DockerEvent[], now: number): ContainerChan
         e.event.action === "die" &&
         e.at <= at &&
         at - e.at <= HOUR &&
-        (e.event.exitCode ?? "0") !== "0" &&
-        e.event.exitCode !== "143",
+        dieFailed(exitCodeOfEvent(e.event), oomBeside(e.at)),
     ).length
     changes.push({
       name: event.name,
@@ -215,6 +287,36 @@ export function recentChanges(events: DockerEvent[], now: number): ContainerChan
     })
   }
   return changes
+}
+
+/**
+ * When each container last exited, by id, in Unix milliseconds: what a stopped
+ * card says its exit in, so it reads as Activity reads the same exit.
+ */
+export function lastExits(events: DockerEvent[]): Map<string, number> {
+  const exits = new Map<string, number>()
+  for (const e of events) {
+    if (e.type !== "container" || e.action !== "die" || !e.id) continue
+    const at = Date.parse(e.time)
+    if (Number.isFinite(at) && at > (exits.get(e.id) ?? -Infinity)) exits.set(e.id, at)
+  }
+  return exits
+}
+
+/**
+ * How far back a read of the newest `limit` events reaches, in Activity's
+ * words. A read that came back full and whose oldest event is younger than a
+ * day did not cover the day: a restart loop fills two hundred events in an
+ * hour, and "in the last day" over it was a claim about hours nobody read.
+ */
+export function activityWindow(
+  read: DockerEvent[] | undefined,
+  limit: number,
+  now: number,
+): "in the last day" | "lately" {
+  if (!read || read.length < limit) return "in the last day"
+  const oldest = Math.min(...read.map((e) => Date.parse(e.time)).filter(Number.isFinite))
+  return Number.isFinite(oldest) && now - oldest < DAY ? "lately" : "in the last day"
 }
 
 /** Every event the feeds have sent, once: the socket replays its buffer on every reconnect. */

@@ -127,11 +127,27 @@ export function groupProduct(group: ProcessGroup): string | undefined {
  * as what it is.
  */
 export function cores(percentOfOneCore: number): string {
+  const figure = coresFigure(percentOfOneCore)
+  return figure === undefined ? "idle" : `${figure} cores`
+}
+
+/** The figure `cores` prints, at its precision, or undefined below a hundredth of a core. */
+function coresFigure(percentOfOneCore: number): string | undefined {
   const n = percentOfOneCore / 100
-  if (n >= 10) return `${n.toFixed(0)} cores`
-  if (n >= 0.995) return `${n.toFixed(1)} cores`
-  if (n >= 0.005) return `${n.toFixed(2)} cores`
-  return "idle"
+  if (n >= 10) return n.toFixed(0)
+  if (n >= 0.995) return n.toFixed(1)
+  if (n >= 0.005) return n.toFixed(2)
+  return undefined
+}
+
+/**
+ * The same figure against the machine's cores: "0.93 of 8 cores", at the
+ * precision `cores` prints a sum in, so a head and the cards under it agree.
+ * Below a hundredth it is "0 of 8 cores", where `cores` says idle: "idle of 8
+ * cores" is not a reading.
+ */
+export function coresOf(percentOfOneCore: number, total: number): string {
+  return `${coresFigure(percentOfOneCore) ?? "0"} of ${total} ${total === 1 ? "core" : "cores"}`
 }
 
 /**

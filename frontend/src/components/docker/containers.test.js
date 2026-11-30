@@ -45,6 +45,7 @@ describe("exitCodeOf and exitedWhen", () => {
     expect(exitCodeOf({ status: "Up 2 hours" })).toBeUndefined()
     expect(exitedWhen({ status: "Exited (0) 5 hours ago" })).toBe("5 hours ago")
     expect(exitedWhen({ status: "Exited (0) About a minute ago" })).toBe("a minute ago")
+    expect(exitedWhen({ status: "Exited (0) About an hour ago" })).toBe("an hour ago")
     expect(exitedWhen({ status: "Created" })).toBeUndefined()
   })
 })

@@ -1297,6 +1297,7 @@ export function ProductLogos({
   lead,
   size = "sm",
   ring = "ring-[var(--panel-ground,var(--background))]",
+  room,
 }: {
   ids: string[]
   /**
@@ -1307,6 +1308,14 @@ export function ProductLogos({
   size?: "sm" | "md"
   /** The ring colour, as a class: the ground the stack sits on. */
   ring?: string
+  /**
+   * A box of a fixed width, as so many tiles: past that many, the last tile
+   * gives its place to the count, so the stack never runs out of its box.
+   * Without it three tiles are drawn and the count after them, which in a
+   * compose card's 76px box ran into the name ("+1shop"): three small tiles
+   * and "+1" are 88px.
+   */
+  room?: number
 }) {
   const tiles = [
     ...(lead
@@ -1317,7 +1326,7 @@ export function ProductLogos({
       tile: <ProductLogo id={id} size={size} className={cn("ring-2", ring)} />,
     })),
   ]
-  const shown = tiles.slice(0, 3)
+  const shown = tiles.slice(0, room && tiles.length > room ? room - 1 : 3)
   const more = tiles.length - shown.length
   return (
     <span aria-hidden="true" className="flex shrink-0 items-center">

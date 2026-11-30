@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test"
 import {
+  activityWindow,
   cardDetail,
   containerOrder,
   containerTotals,
   crashed,
   exitOf,
+  heldOrder,
+  lastExits,
   mergeEvents,
   recentChanges,
 } from "./overview"
@@ -93,6 +96,49 @@ describe("recentChanges", () => {
     expect(changes[0]).toMatchObject({ verb: "started", tone: "running", crashes: 2 })
   })
 
+  // `docker stop` on a program that ignores SIGTERM ends in SIGKILL: 137 with
+  // no OOM kill is the stop the card beside it calls Stopped.
+  test("a die the stop's signals explain is a stop, and counts as no crash", () => {
+    for (const code of ["0", "130", "137", "143"]) {
+      const [change] = recentChanges([event(MIN, "api", "die", { exitCode: code })], NOW)
+      expect(change).toMatchObject({ verb: "stopped", tone: "stopped", crashes: 0 })
+    }
+    const [failed] = recentChanges([event(MIN, "api", "die", { exitCode: "2" })], NOW)
+    expect(failed).toMatchObject({ verb: "exited 2", tone: "danger", crashes: 1 })
+  })
+
+  test("a 137 is a crash only with an OOM kill beside it", () => {
+    const changes = recentChanges(
+      [
+        event(MIN, "worker", "start"),
+        event(2 * MIN, "worker", "die", { exitCode: "137" }),
+        event(2 * MIN + 300, "worker", "oom"),
+        event(5 * MIN, "worker", "start"),
+        // Stopped by hand, after a timeout: not a crash.
+        event(6 * MIN, "worker", "die", { exitCode: "137" }),
+      ],
+      NOW,
+    )
+    expect(changes[0]).toMatchObject({ verb: "started", crashes: 1 })
+  })
+
+  // Compose recreates a service under `<old id cut to 12>_<name>`, then renames it.
+  test("compose's temporary name is dropped once a rename follows it", () => {
+    const changes = recentChanges(
+      [
+        event(MIN, "shop-web-1", "start", { id: "new" }),
+        event(MIN + 100, "shop-web-1", "rename", { id: "new" }),
+        event(MIN + 200, "shop-web-1", "destroy", { id: "old" }),
+        event(MIN + 300, "1a2b3c4d5e6f_shop-web-1", "create", { id: "new" }),
+      ],
+      NOW,
+    )
+    expect(changes.map((c) => [c.name, c.verb])).toEqual([["shop-web-1", "started"]])
+    // Without the rename it is a container of that name, and stays.
+    const kept = recentChanges([event(MIN, "1a2b3c4d5e6f_shop-web-1", "create")], NOW)
+    expect(kept.map((c) => c.name)).toEqual(["1a2b3c4d5e6f_shop-web-1"])
+  })
+
   test("one line per container, newest first, inside the last day", () => {
     const changes = recentChanges(
       [
@@ -108,6 +154,33 @@ describe("recentChanges", () => {
       ["kuma", "failing its health check"],
       ["api", "started"],
     ])
+  })
+})
+
+test("lastExits is each container's latest die", () => {
+  const exits = lastExits([
+    event(MIN, "api", "start"),
+    event(2 * MIN, "api", "die", { exitCode: "0" }),
+    event(9 * MIN, "api", "die", { exitCode: "1" }),
+    event(3 * MIN, "web", "die", { id: "web-id" }),
+  ])
+  expect(exits.get("api-id")).toBe(NOW - 2 * MIN)
+  expect(exits.get("web-id")).toBe(NOW - 3 * MIN)
+  expect(exits.has("db-id")).toBe(false)
+})
+
+describe("activityWindow", () => {
+  const read = (count, oldestAgo) =>
+    Array.from({ length: count }, (_, i) =>
+      event(i === count - 1 ? oldestAgo : MIN, "api", "start"),
+    )
+  test("a read shorter than its limit covers the day", () => {
+    expect(activityWindow(read(12, 3 * 60 * MIN), 200, NOW)).toBe("in the last day")
+    expect(activityWindow(undefined, 200, NOW)).toBe("in the last day")
+  })
+  test("a full read that reaches back less than a day says lately", () => {
+    expect(activityWindow(read(200, 3 * 60 * MIN), 200, NOW)).toBe("lately")
+    expect(activityWindow(read(200, 25 * 60 * MIN), 200, NOW)).toBe("in the last day")
   })
 })
 
@@ -169,6 +242,27 @@ describe("containerOrder", () => {
     expect(containerOrder(rows, { a: reading(100), b: reading(110) }, [])).toEqual(["b", "a"])
     expect(containerOrder(rows, {}, [])).toEqual(["a", "b"])
   })
+
+  // The cards' own flow: the list lands before the first readings, so the
+  // render between them draws the running by name, and that is what the next
+  // frame is handed as held.
+  test("what was drawn before the first readings is not held when they land", () => {
+    const names = ["a", "b", "c", "d", "e", "f", "g"]
+    const rows = names.map((name) => row(name, "running"))
+    const buckets = new Map(rows.map((each) => [each.container.id, each.bucket]))
+    const waiting = containerOrder(rows, {}, [])
+    expect(waiting).toEqual(names)
+    const held = heldOrder(waiting, buckets, {})
+    expect(held).toEqual([])
+    // Each within a quarter of the next: held by name, the smallest led.
+    const stats = Object.fromEntries(
+      names.map((name, i) => [name, reading([100, 120, 140, 160, 190, 230, 280][i])]),
+    )
+    const first = containerOrder(rows, stats, held)
+    expect(first).toEqual(["g", "f", "e", "d", "c", "b", "a"])
+    // And then it holds.
+    expect(containerOrder(rows, stats, heldOrder(first, buckets, stats))).toEqual(first)
+  })
 })
 
 test("containerTotals sums the running, and the processor only where it was measured", () => {
@@ -204,5 +298,20 @@ describe("cardDetail", () => {
     expect(cardDetail(exited(137), true)).toBe("12 minutes ago")
     expect(cardDetail(exited(1))).toBe("exit 1 · 12 minutes ago")
     expect(cardDetail(exited(0))).toBe("12 minutes ago")
+    // Where the event log has the exit, its time in Activity's words.
+    expect(cardDetail(exited(1), false, "12m ago")).toBe("exit 1 · 12m ago")
+  })
+
+  // Docker's own status strings for the states between: none says its word twice.
+  test("a paused, restarting or vanishing one does not repeat its word", () => {
+    const at = (state, status) => container({ state, status, uptimeSeconds: 0 })
+    expect(cardDetail(at("paused", "Up 3 hours (Paused)"))).toBe("for 3 hours")
+    expect(cardDetail(at("paused", "Up About an hour (Paused)"))).toBe("for an hour")
+    expect(cardDetail(at("restarting", "Restarting (1) 5 seconds ago"))).toBe(
+      "exit 1 · 5 seconds ago",
+    )
+    expect(cardDetail(at("removing", "Removal In Progress"))).toBe("")
+    expect(cardDetail(at("created", "Created"))).toBe("")
+    expect(cardDetail(at("dead", "Dead"))).toBe("")
   })
 })

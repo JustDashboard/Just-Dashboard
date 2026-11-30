@@ -139,6 +139,7 @@ export function Status({
   live,
   announce,
   icon: Icon,
+  truncate,
   className,
   ...props
 }: Omit<React.ComponentProps<"span">, "children"> & {
@@ -164,6 +165,13 @@ export function Status({
    */
   announce?: boolean | string
   icon?: React.ComponentType<{ className?: string }>
+  /**
+   * The word may be cut short with an ellipsis where the status is narrower
+   * than it, for a slot of a fixed width beside a name the row must keep: an
+   * activity row's "failing its check · 3 crashes" left a phone's name a few
+   * letters. The dot always stands, and the whole word is the title.
+   */
+  truncate?: boolean
   className?: string
 }) {
   const tone = given ?? (verdict ? VERDICT_TONE[verdict] : toneFor(state))
@@ -173,8 +181,10 @@ export function Status({
       data-slot="status"
       className={cn(
         "inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap",
+        truncate && "max-w-full min-w-0",
         className,
       )}
+      title={truncate && typeof word === "string" ? word : undefined}
       {...props}
     >
       {Icon ? (
@@ -184,7 +194,10 @@ export function Status({
       )}
       {/* With `announce` the word a screen reader reads is the live one, so
           the drawn word is hidden from it rather than read twice. */}
-      <span className={TEXT_TONE[tone]} aria-hidden={announce ? true : undefined}>
+      <span
+        className={cn(TEXT_TONE[tone], truncate && "min-w-0 truncate")}
+        aria-hidden={announce ? true : undefined}
+      >
         {word}
       </span>
       {announce && (
