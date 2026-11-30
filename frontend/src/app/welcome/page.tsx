@@ -30,7 +30,7 @@ export default function WelcomePage() {
   }, [loading, status, router])
 
   return (
-    <main className="auth-backdrop h-svh overflow-y-auto bg-background">
+    <main className="h-svh overflow-y-auto bg-ground">
       {!loading && status?.authenticated && <WelcomeFlow />}
     </main>
   )

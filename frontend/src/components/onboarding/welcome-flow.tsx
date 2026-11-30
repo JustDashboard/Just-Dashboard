@@ -35,7 +35,7 @@ import { Confetti, type ConfettiRef } from "@/components/ui/confetti"
  * fifteen tiles beside a preview of the rail, which made a first sign-in three
  * steps long — and are Account → Workspace's to change afterwards.
  *
- * A flow page (§16) on arrival's ground, the one sign-in stands on. Nothing is
+ * A flow page (§16) on plain Ground, the one sign-in stands on. Nothing is
  * saved until Continue or Show me everything, and either one ends the
  * question for good.
  */

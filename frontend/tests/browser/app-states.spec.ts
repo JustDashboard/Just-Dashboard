@@ -107,7 +107,7 @@ test.describe("a render that throws above the shell", () => {
     await expect(page).toHaveTitle("Something went wrong · Just Dashboard")
     // The stylesheet came with it: the page is on the product's dark ground.
     const ground = await page
-      .locator(".auth-backdrop")
+      .locator('[data-slot="standalone-state"]')
       .evaluate((node) => getComputedStyle(node).backgroundColor)
     expect(ground).not.toBe("rgba(0, 0, 0, 0)")
     await expect(page.getByRole("button", { name: "Try again" })).toBeEnabled()

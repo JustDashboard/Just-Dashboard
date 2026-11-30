@@ -41,8 +41,8 @@ import { Spinner } from "@/components/loading"
  * version wired to the newest with a pulse running toward it, and a band of
  * everything the releases between them bring, in the kinds' own colours.
  * While it installs, the beam runs round the card and the stage is lit; when
- * an install watched here succeeds, paper. The washes of the sign-in screens
- * were tried here and read as out of place in the shell.
+ * an install watched here succeeds, paper. The coloured washes the sign-in
+ * screens had then were tried here and read as out of place in the shell.
  *
  * The notes are the Version page's (`/dashboard`), not a panel of their own:
  * that page already is the history, searchable, with the update in its
