@@ -296,7 +296,9 @@ are dated evidence, not proof of current attachment ownership.
 - `useSocket` — reconnect with backoff (these sockets ride a tunnel that drops routinely), handlers in a
   ref so a fresh closure does not rebuild the socket. The delay doubles from 1 s to a 15 s ceiling with
   half of each step random (`retryDelay`), and resets only after a connection has stayed open for 10 s:
-  an endpoint that accepts, reports an error and closes is not redialled every second.
+  an endpoint that accepts, reports an error and closes is not redialled every second. `onClose` is
+  told `{ byUs }`: true when the hook closed the socket itself (the page left, the path changed,
+  React's development double mount), which a page that answers a failed socket with a read ignores.
 - Persisted view/session values use individual Web Storage entries, so changing a small filter does not
   serialize unrelated editor drafts. Writes remain synchronous for reload persistence. Existing single
   documents migrate on first read, with restoration and the old persistence path if splitting exceeds

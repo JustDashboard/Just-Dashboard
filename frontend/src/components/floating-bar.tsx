@@ -54,7 +54,9 @@ const WIDTHS = { md: "max-w-xl", lg: "max-w-2xl" } as const
  *
  * It is also the bar of what is chosen on a list, which is nothing to save:
  * the Containers page's (`docker/container-bulk.tsx`) draws it with
- * `mark={false}`, its verbs as the commands and `onEscape` letting go.
+ * `mark={false}`, its verbs as the commands, `onEscape` letting go, and
+ * `announce` saying what is chosen and that a run has started rather than
+ * every count on the bar each time a box is pressed.
  *
  * `position="viewport"` (the default) floats over the content area, centred on
  * it; `sticky` holds to the foot of the column it is in, for a column that
@@ -70,6 +72,7 @@ export function FloatingBar({
   label = "Save changes",
   mark = true,
   onEscape,
+  announce,
 }: {
   /** What there is to save: "3 unsaved changes". Shimmers while saving. */
   headline: string
@@ -93,6 +96,13 @@ export function FloatingBar({
    * never hears a key pressed here; a bar that can be let go of says how.
    */
   onEscape?: () => void
+  /**
+   * What a screen reader is told, in place of the whole bar. The bar is a
+   * polite live region by default, which suits a save bar whose words change
+   * when something is saved; a bar whose counts change at every press, or
+   * that counts a run through, says only this, when it changes.
+   */
+  announce?: string
 }) {
   const host = useFloatingBarHost()
   const [frame, setFrame] = useState<HTMLDivElement | null>(null)
@@ -115,7 +125,7 @@ export function FloatingBar({
       <div
         role="region"
         aria-label={label}
-        aria-live="polite"
+        aria-live={announce === undefined ? "polite" : undefined}
         onKeyDown={
           onEscape &&
           ((event) => {
@@ -129,6 +139,11 @@ export function FloatingBar({
           WIDTHS[width],
         )}
       >
+        {announce !== undefined && (
+          <span role="status" className="sr-only">
+            {announce}
+          </span>
+        )}
         {/* Keyed on what it is saying, so each change of state arrives
             (§11) rather than being repainted under the reader's eye. */}
         <div key={state} className="min-w-0 flex-[1_1_10rem] animate-rise">

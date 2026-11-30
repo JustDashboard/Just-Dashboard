@@ -192,7 +192,8 @@ reader was a cloud glyph and a site's application its container's image, so the 
 three things across the product. Another section's payload names a project by its id alone, and
 `useProjects` reads the fleet once for every mark on the page, and a read that failed on the way
 (a 502 while the backend restarts, the rate limit) is asked again by itself, waiting longer each
-time, while anything still shows it. Where the row draws its own tile,
+time, up to five times while anything still shows it; after that the next mark that mounts, or the
+next `readProjectsAgain`, asks again and starts the count over. Where the row draws its own tile,
 `ProjectMarkOf` draws `ProjectMark` over the tile it had before; where the tile belongs to the
 picture — a `WireMark` with its state's tint, a 16px glyph inside a line, the palette's result mark
 — `ProjectFavicon` (or `ProductLogo`'s `favicon`) puts the icon in it, with the product or glyph it

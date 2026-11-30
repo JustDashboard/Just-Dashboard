@@ -15,6 +15,7 @@ import type { BulkProgress } from "@/components/docker/container-actions"
 import {
   BULK_DONE,
   bulkPlan,
+  deploymentAdvice,
   listWords,
   skippingVerbs,
   type BulkAction,
@@ -55,8 +56,15 @@ const CONSEQUENCE: Record<Exclude<BulkAction, "start">, string> = {
 /** What the busy bar says: the verb and its reach, then how many have gone through. */
 type Busy = { verb: Verb; done: number; total: number }
 
-/** Where the keyboard goes when the bar closes from under it. */
-type HandBack = { ids: string[]; removed: boolean }
+/**
+ * Where the keyboard goes when the bar closes from under it, or a run ends
+ * with the bar still up: the containers it was on, whether they were
+ * removed, and the verb that ran.
+ */
+type HandBack = { ids: string[]; removed: boolean; verb?: BulkAction }
+
+/** How long a landing is watched for the list taking it away (a Remove's rows go with the next frame). */
+const SETTLE_MS = 10_000
 
 /**
  * Choosing several containers and acting on them at once: the boxes in the
@@ -76,6 +84,14 @@ type HandBack = { ids: string[]; removed: boolean }
  * Remove (`bulkPlan`) and the bar and the confirmation say so: choosing
  * every container and pressing Stop would otherwise stop the page doing it.
  * Their own rows keep those verbs.
+ *
+ * A run holds what it was started on until it ends (`busy`): the bar takes no
+ * second press and no Clear, the palette offers none of its verbs, and the
+ * page's Escape lets nothing go. It then lets go of all of it but what
+ * failed, chosen still to be tried again, and keeps what was ticked while it
+ * ran; a verb that reached only some of the choice (Start, over running and
+ * stopped containers) lets go of the rest too, so a second verb is chosen
+ * for afresh.
  */
 export function useContainerChoice({
   containers,
@@ -140,7 +156,6 @@ export function useContainerChoice({
   const run = (verb: Verb) => {
     const { apply, own: left } = bulkPlan(chosenContainers, verb.action, own)
     if (apply.length === 0 || busy) return
-    const fromBar = focusInBar()
     // What this run was started on: it lets go of all of it at the end but
     // what failed, and keeps whatever was chosen while it ran.
     const started = new Set(chosen)
@@ -152,9 +167,14 @@ export function useContainerChoice({
           report?.({ completed: done, total })
         })
         const failedIds = new Set(failed.map((f) => f.container.id))
-        handBackRef.current = fromBar
-          ? { ids: [...started], removed: verb.action === "remove" }
-          : null
+        // From the bar, the palette or a dialog whose opener has gone, the
+        // keyboard is handed back once it is over; it moves only from the
+        // document, so a field the reader went to keeps it.
+        handBackRef.current = {
+          ids: [...started],
+          removed: verb.action === "remove",
+          verb: verb.action,
+        }
         // What failed stays chosen, so it can be tried again.
         setPicked(
           (previous) =>
@@ -229,6 +249,12 @@ export function useContainerChoice({
           : `${plural(chosen.size, "container")} chosen`
       }
       state={busy ? "saving" : "dirty"}
+      // Said once as a run starts, not at each of its steps; its end is the toast.
+      announce={
+        busy
+          ? `${busy.verb.progressive} ${plural(busy.total, "container")}…`
+          : `${plural(chosen.size, "container")} chosen`
+      }
       mark={false}
       note={busy ? undefined : leftOutNote(chosenContainers, verbs, own)}
       width="lg"
@@ -240,6 +266,7 @@ export function useContainerChoice({
             return (
               <Button
                 key={verb.action}
+                data-verb={verb.action}
                 size="sm"
                 variant="outline"
                 disabled={count === 0 || busy !== undefined}
@@ -278,7 +305,15 @@ export function useContainerChoice({
         })
       : []
 
-  return { chosen: able && wide ? chosen : undefined, choose, clear, bar, commands }
+  return {
+    chosen: able && wide ? chosen : undefined,
+    choose,
+    clear,
+    /** A run is under way, and holds what it was started on. */
+    busy: busy !== undefined,
+    bar,
+    commands,
+  }
 }
 
 /** Whether the keyboard is on the bar, which the bar closing would leave on nothing. */
@@ -289,41 +324,95 @@ function focusInBar() {
 /**
  * The bar is the last place the keyboard was, and closing it (a verb that
  * went through, Clear, Escape) would leave the keyboard on the document:
- * the next Tab would start again at the top of the sidebar. Once it has
- * closed, and any dialog it opened has gone, the keyboard goes to the first
- * of the containers that were chosen still on the page, by its name, or to
- * the box that chooses every container (after a Remove, whose rows are about
- * to go).
+ * the next Tab would start again at the top of the sidebar. So would a run
+ * begun from the palette, whose dialog has no opener left to go back to.
+ * Once the bar has closed, or a run has ended with it still up, and any
+ * dialog has gone, the keyboard goes where the reader was working
+ * (`landingFor`).
  */
 function useHandBack(open: boolean, busy: boolean) {
   const handBackRef = useRef<HandBack | null>(null)
   const wasOpen = useRef(open)
+  const wasBusy = useRef(busy)
   useEffect(() => {
     const closed = wasOpen.current && !open
+    const ended = wasBusy.current && !busy
     wasOpen.current = open
+    wasBusy.current = busy
     const back = handBackRef.current
-    // A run that left the bar up (something failed) has nowhere to hand back to.
-    if (!busy) handBackRef.current = null
-    if (closed && back) focusAfterDialog(() => landingFor(back)?.focus())
+    if (busy) return
+    handBackRef.current = null
+    if ((closed || ended) && back) focusAfterDialog(() => land(back, performance.now() + SETTLE_MS))
   }, [open, busy])
   return handBackRef
 }
 
-function landingFor({ ids, removed }: HandBack): HTMLElement | null {
-  const list = document.querySelector("[data-slot=container-list]")
-  if (!list) return null
-  if (!removed) {
-    const wanted = new Set(ids)
-    for (const row of list.querySelectorAll<HTMLElement>("[data-workspace-item]")) {
-      if (!wanted.has(row.dataset.workspaceItem ?? "")) continue
-      const name = row.querySelector<HTMLElement>("[data-workspace-primary]")
-      if (name) return name
+/**
+ * Puts the keyboard on `landingFor`, and again if that leaves the page with
+ * the keyboard on it before the list has settled: a Remove lands on the box
+ * that chooses everything, and when the socket's next frame takes the last
+ * rows, the list and its box go and the empty state comes.
+ */
+function land(back: HandBack, until: number) {
+  const target = landingFor(back)
+  if (!target) return
+  target.focus()
+  const observer = new MutationObserver(() => {
+    if (target.isConnected) return
+    observer.disconnect()
+    const active = document.activeElement
+    if (performance.now() < until && (active === null || active === document.body)) {
+      land({ ...back, verb: undefined }, until)
     }
+  })
+  observer.observe(document.body, { childList: true, subtree: true })
+  setTimeout(() => observer.disconnect(), Math.max(0, until - performance.now()))
+}
+
+/**
+ * Where the keyboard goes: a run that left the bar up (something failed) to
+ * its verb on the bar, to be tried again; else the first of the containers
+ * that were chosen still on the page, by its name, or the box that chooses
+ * every container (after a Remove, whose rows are about to go); and where the
+ * list has gone, `fallbackLanding`.
+ */
+function landingFor({ ids, removed, verb }: HandBack): HTMLElement | null {
+  const bar = document.querySelector("[data-slot=floating-bar]")
+  if (bar && verb) {
+    const again =
+      bar.querySelector<HTMLElement>(`button[data-verb="${verb}"]:not(:disabled)`) ??
+      bar.querySelector<HTMLElement>("button:not(:disabled)")
+    if (again) return again
   }
-  const all = list.querySelector<HTMLButtonElement>("[role=columnheader] [role=checkbox]")
-  return all && !all.disabled
-    ? all
-    : list.querySelector<HTMLElement>("[data-workspace-item] [data-workspace-primary]")
+  const list = document.querySelector("[data-slot=container-list]")
+  if (list) {
+    if (!removed) {
+      const wanted = new Set(ids)
+      for (const row of list.querySelectorAll<HTMLElement>("[data-workspace-item]")) {
+        if (!wanted.has(row.dataset.workspaceItem ?? "")) continue
+        const name = row.querySelector<HTMLElement>("[data-workspace-primary]")
+        if (name) return name
+      }
+    }
+    const all = list.querySelector<HTMLButtonElement>("[role=columnheader] [role=checkbox]")
+    if (all && !all.disabled) return all
+    const first = list.querySelector<HTMLElement>("[data-workspace-item] [data-workspace-primary]")
+    if (first) return first
+  }
+  return fallbackLanding()
+}
+
+/** With no list to go back to: the empty state's action, the search, or the page's first control. */
+function fallbackLanding(): HTMLElement | null {
+  return (
+    document.querySelector<HTMLElement>(
+      "[data-slot=empty-state] :is(button, a[href]):not(:disabled)",
+    ) ??
+    document.querySelector<HTMLElement>("[data-page-search], [data-workspace-search]") ??
+    document.querySelector<HTMLElement>(
+      "[data-native-workspace] :is(button, a[href], input, select, textarea):not(:disabled)",
+    )
+  )
 }
 
 /** The deployments among the containers a verb reaches, each once, with how many containers. */
@@ -343,7 +432,8 @@ function deploymentsAmong(containers: Container[], ownerOf: (c: Container) => Co
  * A deployment's containers are its live release. Stopped or removed here,
  * at Docker's level, the deployment does not know it was meant: it reads as
  * down rather than stopped on purpose, or has nothing running until it is
- * deployed again. Its own page stops it and keeps that record.
+ * deployed again. Its own page stops it and keeps that record; a pull
+ * request's preview has no Stop there, and is closed from its pull request.
  */
 function DeploymentsNote({
   action,
@@ -376,10 +466,7 @@ function DeploymentsNote({
   )
   return (
     <p className="text-muted-foreground">
-      {who} {which}: <Joined parts={names} />.{" "}
-      {action === "stop"
-        ? "Stopped here, a deployment reads as down rather than stopped on purpose; its own page stops it and says so."
-        : "Removed here, a deployment has nothing running until it is deployed again; its own page stops it instead."}
+      {who} {which}: <Joined parts={names} />. {deploymentAdvice(action, owners)}
     </p>
   )
 }

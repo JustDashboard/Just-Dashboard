@@ -63,8 +63,8 @@ import { Button } from "@/components/ui/button"
  * The engine first, as the line every Docker page opens on (`DockerIdentity`):
  * Docker as its mark and version, the verdict beside its name (how many are
  * failing, which narrows the list to them, or that nothing is), the host it
- * runs on, the storage driver, how many containers are running and how many
- * of those a health check vouches for.
+ * runs on, the storage driver, how many containers are running and, from
+ * `lg`, how many of those a health check vouches for.
  *
  * Then the list, which is the page: no band over it and no frame round it
  * (30 Nov 2026, at the operator's request: the band of bars went, and the
@@ -97,6 +97,11 @@ type StateFilter = ContainerBucket
 const FILTERS = new Set<string>(["running", "failing", "starting", "paused", "stopped"])
 
 const VIEWS = new Set<string>(["list", "projects"])
+
+/** Whether the keyboard is in the page's search, where Escape clears what was typed. */
+function searchHasFocus() {
+  return document.activeElement?.matches("[data-page-search], [data-workspace-search]") === true
+}
 
 /** How much of Docker's event log the page holds for Recent. */
 const EVENTS_KEPT = 200
@@ -176,22 +181,21 @@ export default function ContainersPage() {
         else setListError(error instanceof Error ? error : new Error(String(error)))
       })
   }, [])
-  // Whether the socket's failure has been answered by a read already. The
-  // socket also closes when the page is left, which is no failure: its close
-  // arrives after the page has gone.
+  // Whether the socket's failure has been answered by a read already.
   const fellBack = useRef(false)
-  const here = useRef(true)
-  useEffect(() => {
-    here.current = true
-    return () => {
-      here.current = false
-    }
-  }, [])
   const fallBack = useCallback(() => {
-    if (!here.current || hasList.current || fellBack.current) return
+    if (hasList.current || fellBack.current) return
     fellBack.current = true
     readList()
   }, [readList])
+  // The socket also closes when the page is left, and under React's
+  // development double mount, which is no failure: the hook closed it itself.
+  const onClose = useCallback(
+    ({ byUs }: { byUs: boolean }) => {
+      if (!byUs) fallBack()
+    },
+    [fallBack],
+  )
 
   // The frame before this one, which the network rates are a difference from.
   const lastFrame = useRef<Record<string, ContainerStats>>({})
@@ -216,7 +220,7 @@ export default function ContainersPage() {
     },
     [fallBack],
   )
-  const stream = useSocket("/docker/containers/stream", { onMessage, onClose: fallBack })
+  const stream = useSocket("/docker/containers/stream", { onMessage, onClose })
 
   // The socket sends the buffered past on connect and then each event as it
   // happens, so Recent is live without a poll.
@@ -368,6 +372,14 @@ export default function ContainersPage() {
         readList()
       }}
       escape={() => {
+        // Escape in the search, with words in it, takes the words first.
+        if (query && searchHasFocus()) {
+          setQuery("")
+          return true
+        }
+        // A run under way holds what it was started on, and the filters
+        // whose change would let go of it.
+        if (choice.busy) return true
         // What is chosen lets go before any filter does.
         if (choice.chosen && choice.chosen.size > 0) {
           choice.clear()
@@ -434,9 +446,12 @@ export default function ContainersPage() {
               {info.data && (
                 <Fact className="numeric max-sm:hidden">{plural(info.data.Images, "image")}</Fact>
               )}
+              {/* Not below `lg`: at a tablet's width it took the facts onto
+                  a line of their own the moment the list landed, and moved
+                  the list down; each row says its own check. */}
               {running.length > 0 && (
                 <Fact
-                  className="numeric max-sm:hidden"
+                  className="numeric max-lg:hidden"
                   title={`${plural(running.length - checked, "running container")} not vouched for by a passing health check`}
                 >
                   {checked} of {running.length} pass a health check

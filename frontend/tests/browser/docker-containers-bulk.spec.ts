@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { ALL } from "./docker-containers-fixture"
 import { box, mockBulkHost, released } from "./docker-containers-bulk-fixture"
+import { showcaseFleet } from "./deploy-fixture"
 
 /**
  * The Containers page's bulk verbs against what a real server answers
@@ -53,8 +54,10 @@ test("a Stop past the destructive budget waits it out: one toast, and only the f
   await expect(toasts(page)).toContainText("device or resource busy")
   // It alone stays chosen, to be tried again.
   await expect(bar(page)).toContainText("1 container chosen")
-  await expect(row(page, "app-07")).toHaveAttribute("aria-selected", "true")
-  await expect(page.locator('[role=row][aria-selected="true"]')).toHaveCount(1)
+  // Said by its box and its fill: a table's rows carry no aria-selected.
+  await expect(choose(page, "app-07")).toBeChecked()
+  await expect(row(page, "app-07")).toHaveAttribute("data-chosen", "true")
+  await expect(page.locator("[role=row][data-chosen]")).toHaveCount(1)
 })
 
 test("Restart reaches what runs, lets go of the choice, and hands the keyboard to the list", async ({
@@ -125,7 +128,9 @@ test("after a Remove the keyboard goes to the box that chooses every container",
   await expect(page.getByRole("checkbox", { name: "Choose every container shown" })).toBeFocused()
 })
 
-test("the palette reaches the verbs for what is chosen", async ({ page }) => {
+test("the palette reaches the verbs for what is chosen, and the keyboard comes back to the list", async ({
+  page,
+}) => {
   const mocks = await mockBulkHost(page)
   await page.goto("/docker/containers")
   await expect(rows(page)).toHaveCount(ALL.length)
@@ -139,6 +144,232 @@ test("the palette reaches the verbs for what is chosen", async ({ page }) => {
   const dialog = page.getByRole("dialog", { name: "Stop 2 containers" })
   await dialog.getByRole("button", { name: "Stop 2" }).click()
   await expect.poll(() => [...mocks.actions].sort()).toEqual(["shop-api/stop", "shop-web/stop"])
+  // The dialog's opener was the palette's option, long gone: the keyboard
+  // goes to the first of them in the list rather than the document.
+  await expect(bar(page)).toHaveCount(0)
+  await expect(nameOf(page, "shop-api")).toBeFocused()
+})
+
+test("a Remove that empties what is shown leaves the keyboard on the empty state, not the document", async ({
+  page,
+}) => {
+  const containers = [
+    box("web-a", 1),
+    box("web-b", 2),
+    box("old-job", 3, { state: "exited", status: "Exited (0) 2 days ago", uptimeSeconds: 0 }),
+  ]
+  const mocks = await mockBulkHost(page, { containers, live: true })
+  await page.goto("/docker/containers")
+  await expect(rows(page)).toHaveCount(3)
+
+  await page.getByRole("button", { name: /^Stopped/ }).click()
+  await expect(rows(page)).toHaveCount(1)
+  await page.getByRole("checkbox", { name: "Choose every container shown" }).click()
+  await bar(page).getByRole("button", { name: "Remove 1 container", exact: true }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Remove 1" }).click()
+  await expect.poll(() => mocks.actions).toEqual(["old-job/remove"])
+  // The socket's next list has it gone, and the list with it.
+  await expect(page.getByText("Nothing matches those filters")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Clear filters" })).toBeFocused()
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false)
+})
+
+test("a run holds the bar and the choice: no second press, no palette verbs, no Escape", async ({
+  page,
+}) => {
+  test.setTimeout(60_000)
+  const stopped = Array.from({ length: 6 }, (_, i) =>
+    box(`job-${i + 1}`, i, { state: "exited", status: "Exited (0) 1 hour ago", uptimeSeconds: 0 }),
+  )
+  const containers = [...stopped, box("web", 9)]
+  const mocks = await mockBulkHost(page, { containers, slowMs: 4_000 })
+  await page.goto("/docker/containers")
+  await expect(rows(page)).toHaveCount(containers.length)
+
+  for (const each of stopped) await choose(page, each.name).click()
+  await bar(page).getByRole("button", { name: "Start 6 containers", exact: true }).click()
+  // Four go at once and each takes four seconds: the bar counts them through.
+  for (const verb of ["Start", "Restart", "Stop", "Remove", "Clear"]) {
+    await expect(bar(page).getByRole("button", { name: new RegExp(`^${verb}`) })).toBeDisabled()
+  }
+  await expect(bar(page)).toContainText("Starting 6 containers…")
+  // Ticked while it runs, and kept when it ends.
+  await choose(page, "web").click()
+  await expect(choose(page, "web")).toBeChecked()
+  // Escape in the list lets nothing go while the run holds it.
+  await nameOf(page, "web").focus()
+  await page.keyboard.press("Escape")
+  await expect(choose(page, "job-1")).toBeChecked()
+  // The palette has no verb for what is chosen until it ends.
+  await page.keyboard.press("ControlOrMeta+k")
+  const palette = page.getByRole("dialog", { name: "Command palette" })
+  await palette.getByRole("combobox", { name: "Search dashboard" }).fill("chosen")
+  await expect(palette.getByRole("option", { name: /chosen container/ })).toHaveCount(0)
+  // The first Escape clears the palette's words, the second closes it.
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("Escape")
+  await expect(palette).toHaveCount(0)
+  await expect(bar(page)).toContainText(/\d+ of 6 started/, { timeout: 15_000 })
+
+  await expect.poll(() => mocks.actions.length, { timeout: 30_000 }).toBe(6)
+  // What it was started on is let go of; what was ticked since stays.
+  await expect(bar(page)).toContainText("1 container chosen")
+  await expect(choose(page, "web")).toBeChecked()
+  await expect(choose(page, "job-1")).not.toBeChecked()
+})
+
+test("after a refusal the run goes one at a time, and opens out again once the budget keeps up", async ({
+  page,
+}) => {
+  test.setTimeout(90_000)
+  const apps = Array.from({ length: 16 }, (_, i) => box(`app-${String(i + 1).padStart(2, "0")}`, i))
+  const mocks = await mockBulkHost(page, { containers: apps, refusals: 1, slowMs: 400 })
+  await page.goto("/docker/containers")
+  await expect(rows(page)).toHaveCount(apps.length)
+
+  await page.getByRole("checkbox", { name: "Choose every container shown" }).click()
+  await bar(page).getByRole("button", { name: "Stop 16 containers", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByRole("button", { name: "Stop 16" }).click()
+  await expect(dialog).toHaveCount(0, { timeout: 60_000 })
+  expect([...mocks.actions].sort()).toEqual(apps.map((c) => `${c.name}/stop`))
+
+  // The calls sent after the refusal: one lane while it is fresh, then the
+  // four again. Without the opening out, never more than two are in flight
+  // (the one lane, and the refused call sent again).
+  const refused = mocks.spans.find((span) => span.status === 429)!
+  const after = mocks.spans.filter((span) => span.status === 200 && span.start > refused.end)
+  const peak = Math.max(
+    ...after.map((span) => after.filter((o) => o.start <= span.start && o.end > span.start).length),
+  )
+  expect(peak).toBeGreaterThanOrEqual(3)
+})
+
+test("one owner is a plain list with no List / By project, and the groups come back with more", async ({
+  page,
+}) => {
+  const mocks = await mockBulkHost(page)
+  await page.goto("/docker/containers")
+  await expect(rows(page)).toHaveCount(ALL.length)
+  await page.getByRole("radio", { name: "By project" }).click()
+  const groups = page.locator("[data-slot=container-list] [role=rowgroup][aria-label]")
+  await expect(groups.first()).toBeVisible()
+
+  // Everything now nobody's: one owner, so no toggle and no group round it.
+  const solo = [box("solo-a", 1), box("solo-b", 2)]
+  mocks.send(solo)
+  await expect(rows(page)).toHaveCount(2)
+  await expect(groups).toHaveCount(0)
+  await expect(page.getByRole("radio", { name: "By project" })).toHaveCount(0)
+
+  // More than one again, and the remembered view is back.
+  mocks.send(ALL)
+  await expect(rows(page)).toHaveCount(ALL.length)
+  await expect(page.getByRole("radio", { name: "By project" })).toBeChecked()
+  await expect(groups.first()).toBeVisible()
+})
+
+test("a row's wash stays while its menu is open, and a press in the menu on a phone opens nothing", async ({
+  page,
+}) => {
+  await mockBulkHost(page)
+  await page.goto("/docker/containers")
+  await expect(rows(page)).toHaveCount(ALL.length)
+
+  const web = row(page, "shop-web")
+  const ground = () => web.evaluate((el) => getComputedStyle(el).backgroundColor)
+  // The row's ground once its colour transition has run out.
+  const settled = async () => {
+    for (;;) {
+      const before = await ground()
+      await page.waitForTimeout(250)
+      if ((await ground()) === before) return before
+    }
+  }
+  // The wash the pointer gives the row, and the row at rest.
+  await web.hover()
+  const wash = await settled()
+  expect(wash).not.toBe("rgba(0, 0, 0, 0)")
+  await page.mouse.move(0, 0)
+  await expect.poll(settled).toBe("rgba(0, 0, 0, 0)")
+  // Opened from the keyboard, with the pointer nowhere near the row.
+  await web.getByRole("button", { name: "More actions" }).focus()
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("menu")).toBeVisible()
+  await expect.poll(settled).toBe(wash)
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("menu")).toHaveCount(0)
+
+  // On a phone: a press on the menu's own padding is not a press on the row.
+  await page.setViewportSize({ width: 390, height: 844 })
+  const phoneRow = page.locator('[data-slot=container-list] li[data-workspace-name="shop-web"]')
+  await phoneRow.getByRole("button", { name: "More actions" }).click()
+  const menu = page.getByRole("menu")
+  await expect(menu).toBeVisible()
+  await menu.click({ position: { x: 2, y: 2 } })
+  await expect(page).toHaveURL(/\/docker\/containers$/)
+})
+
+test("a big fleet is asked once about an id nobody names, environments only, a burst at a time", async ({
+  page,
+}) => {
+  test.setTimeout(90_000)
+  const extra = Array.from({ length: 70 }, (_, i) => ({
+    ...showcaseFleet[0],
+    id: 1000 + i,
+    name: `app-${i}`,
+    environmentId: 3000 + i,
+  }))
+  const projects = [...showcaseFleet, ...extra]
+  const containers = [...ALL, box("jd-e999-r1", 30, { labels: released(999, 1) })]
+  const mocks = await mockBulkHost(page, { containers, projects })
+  await page.goto("/docker/containers")
+  await expect(rows(page)).toHaveCount(containers.length)
+
+  // Every project's environments once, and no previews: the id is no preview's.
+  await expect.poll(() => mocks.lookups.length, { timeout: 60_000 }).toBe(projects.length)
+  expect(mocks.lookups.every((each) => each.path.endsWith("/environments"))).toBe(true)
+  expect(new Set(mocks.lookups.map((each) => each.path)).size).toBe(projects.length)
+  // Twenty, then a pause: the 21st read went most of the pause after the first.
+  const times = mocks.lookups.map((each) => each.at).sort((a, b) => a - b)
+  expect(times[20] - times[0]).toBeGreaterThanOrEqual(2_000)
+  await expect(row(page, "jd-e999-r1")).toContainText("Environment 999")
+
+  // Opening a container asks nobody again: the tab knows every project answered.
+  await nameOf(page, "jd-e999-r1").click()
+  await expect(page).toHaveURL(/\/docker\/containers\/[0-9a-f]{64}/)
+  await expect(page.locator("[data-slot=container-rail]")).toContainText("jd-e999-r1")
+  await page.waitForTimeout(1_500)
+  expect(mocks.lookups.length).toBe(projects.length)
+})
+
+test("a staging environment added while the page is open is named without a reload", async ({
+  page,
+}) => {
+  test.setTimeout(90_000)
+  const created = new Date().toISOString()
+  const production = {
+    id: 110,
+    name: "Production",
+    slug: "production",
+    kind: "production",
+    createdAt: created,
+  }
+  const environments: Record<number, object[]> = { 10: [production] }
+  const containers = [...ALL, box("jd-e999-r1", 30, { labels: released(999, 1) })]
+  const mocks = await mockBulkHost(page, { containers, environments })
+  await page.goto("/docker/containers")
+  await expect(rows(page)).toHaveCount(containers.length)
+  // Every project was asked about 999 a moment ago.
+  await expect.poll(() => mocks.lookups.length, { timeout: 30_000 }).toBe(showcaseFleet.length)
+
+  // Staging is added in another tab, and its container comes up.
+  environments[10] = [
+    production,
+    { id: 120, name: "Staging", slug: "staging", kind: "staging", createdAt: created },
+  ]
+  mocks.send([...containers, box("jd-e120-r1", 31, { labels: released(120, 1) })])
+  await expect(row(page, "jd-e120-r1")).toContainText("status-page · Staging", { timeout: 20_000 })
 })
 
 test("what is chosen is let go of when the search, the state or the project changes, not the view", async ({
@@ -251,7 +482,10 @@ test("staging and a preview are named by their project, and a fleet that failed 
   const containers = [
     ...ALL,
     box("jd-e120-r3", 20, { labels: released(120, 3) }),
-    box("jd-e121-r1", 21, { labels: released(121, 1) }),
+    // The runtime labels a preview's containers as a preview's.
+    box("jd-e121-r1", 21, {
+      labels: { ...released(121, 1), "io.just-dashboard.preview": "true" },
+    }),
   ]
   await mockBulkHost(page, {
     containers,
@@ -294,9 +528,9 @@ test("By project, remembered at a desk, is the plain list on a phone", async ({ 
   await mockBulkHost(page)
   await page.goto("/docker/containers")
   await page.getByRole("radio", { name: "By project" }).click()
-  const groups = page.locator(
-    "[data-slot=container-list] [aria-label]:is(section, [role=rowgroup])",
-  )
+  // A wide group is a named rowgroup of the table; a narrow one is headed by
+  // an h2 (its section is not named, so it is no landmark).
+  const groups = page.locator("[data-slot=container-list] :is([role=rowgroup][aria-label], h2)")
   await expect(groups.first()).toBeVisible()
 
   await page.setViewportSize({ width: 390, height: 844 })
@@ -304,7 +538,7 @@ test("By project, remembered at a desk, is the plain list on a phone", async ({ 
     ALL.length,
   )
   await expect(groups).toHaveCount(0)
-  await expect(page.locator("[data-slot=container-list] h3")).toHaveCount(0)
+  await expect(page.locator("[data-slot=container-list] h2")).toHaveCount(0)
 
   // Wider again, the remembered view is back.
   await page.setViewportSize({ width: 1440, height: 900 })

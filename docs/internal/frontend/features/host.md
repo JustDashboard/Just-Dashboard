@@ -783,7 +783,9 @@ tester run on the page and draw no working bar.
   operator's request). `container-toolbar.tsx` is what narrows it, in `ListToolbar`'s order: the search
   (a container's name, image, compose project or project name), and at the first line's end how
   many are shown while anything narrows them ("3 of 14 shown"; the identity line counts the rest),
-  List or By project (only where there is more than one owner) and whether the readings are live;
+  List or By project (only where there is more than one owner) and whether the readings are live,
+  the count's room held from `sm` and the toggle drawn unpressable before the list, so the first
+  line is one width in every state and never wraps under the list as it lands or narrows;
   under it the state chips, the project menu (deployments, compose projects, the dashboard and
   containers with none, each with its count; a menu button with the chosen chip's face, not a
   toggle) and Clear (an action, not a pressed chip). Nothing under the list repeats the count, the
@@ -791,16 +793,16 @@ tester run on the page and draw no working bar.
   (`role="table"`, `row`, `columnheader` with `aria-sort` and the table's `SortButton`, `cell`)
   whose heading row holds to the top of the sheet as the page scrolls, every row on one template
   and bled 12px past its words for its wash, its chosen fill and the wash that stays while its `⋯`
-  menu is open — the container as its project's mark (`ProjectMark`) or its image's product, its
+  menu is open — the container as its project's mark (`ProjectMark`), the dashboard's, or its image's product, its
   name (the row's keyboard stop, `ROW_NAME`), and who it belongs to, or for a container of nobody's
   its image, as the short id `docker ps` prints where the image is only a digest; its state with a
   ticking uptime, or its latest restart loop in amber; its processor in cores ("idle" for nothing)
-  over its last hour, or over "of 2 cores" where a limit is set, amber past 85% of it and red at
-  it; its memory over its limit or "no limit"; its network from `2xl`; its first published port;
+  over its last hour, or over "of 2 cores" where a limit is set and it is not idle (the limit said
+  at the figure's precision, "0.33" not "0.333"), amber past 85% of it and red at it; its memory over its limit or "no limit"; its network from `2xl`; its first published port;
   and its verbs. A press anywhere in the box's column chooses the row, and a row's controls stop
   below the sticky heading when the keyboard reaches them going up. By project cuts it into its
   owners, each heading its rows with a link to the deployment or stack and how many are running,
-  in a row whose one cell spans the columns (`h2` sections on a phone); with one owner, or below
+  in a row whose one cell spans the columns (`h2` sections below `xl`); with one owner, or below
   `md` where there is no control for it, the list is not cut whatever the tab remembers. Below `xl`
   the same readings are drawn down as words under the name ("1.9 of 2 cores", "412 MB of 512 MB"),
   without the processor's last hour and, below `sm`, the network, and nothing is chosen: a choice
@@ -815,40 +817,62 @@ tester run on the page and draw no working bar.
   search, state or project lets go of the choice, so a verb never reaches a container the list has
   stopped drawing; List or By project does not. All but Start confirm with the names, and Stop and
   Remove also name the deployments among them, linked, since stopped at Docker's level a deployment
-  reads as down rather than stopped on purpose (its own page stops it and says so). The calls go
+  reads as down rather than stopped on purpose (its own page stops it and says so; a pull request's
+  preview, which that page cannot stop, is closed from its pull request). The calls go
   through `useContainerControl`'s `actMany`, four at a time. Each spends the account's destructive
   budget (`destrLim`: ten at once and one every two seconds after, shared with every tab and key), so
   a 429 is waited out for the `Retry-After` it names, with some random on top, and sent again, for
-  up to five minutes a call; from the first refusal the rest go one at a time. A Stop over forty
-  containers takes a minute or two, and the bar and the dialog say how many have gone through ("12
-  of 40 stopped") and take no second press. One toast says how it went: the failures by
+  up to five minutes a call; from the first refusal the rest go one at a time, until three calls in
+  a row go through unrefused (calls slow enough for the refill to keep up) and the four lanes open
+  again. A Stop over forty containers takes a minute or two, and the bar and the dialog say how
+  many have gone through ("12 of 40 stopped"); the bar's live words say only that the run started,
+  and the toast its end. While it runs the bar takes no second press and no Clear, the palette has
+  none of its verbs, and the page's Escape lets nothing go. One toast says how it went: the failures by
   name, three and then "and N more", with the reason, or "for different reasons" and the first two.
-  The run lets go of what it was started on but what failed, which stays chosen to be tried again;
-  boxes ticked while it ran stay ticked. When the bar closes with the keyboard on it (a verb that
-  went through, Clear, Escape on the bar), the keyboard goes to the first chosen container still
-  listed, by its name, or after a Remove to the box that chooses everything shown.
+  The run lets go of everything it was started on but what failed, which stays chosen to be tried
+  again, including chosen containers its verb did not reach (Start over running and stopped ones),
+  so a second verb is chosen for afresh; boxes ticked while it ran stay ticked. When the bar closes,
+  or a run ends with it still up, and the keyboard is on nothing (it was on the bar, or on the
+  palette or a dialog whose opener has gone), the keyboard goes to the bar's verb again if
+  something failed, else to the first chosen container still listed, by its name, or after a Remove
+  to the box that chooses everything shown; where the list has gone, then or when the socket's next
+  frame empties it, to the empty state's action, the search, or the page's first control.
   `containers.ts` (unit-tested) holds what the rows say: the five buckets the state chips count
   (failing, starting, running, paused, stopped — failing being a restart loop, a dead container, a
   failed health check, a crash exit or an exit the event log says the OOM killer caused, since
   `docker stop` also leaves 137), the exit words, the sort, the network rate from two frames of
-  Docker's cumulative counters, and who owns a container (`ownerKey`, `ownerOf`). A deployment is
-  read from the `io.just-dashboard.environment-id` its release stamps, taken only on a container the
-  runtime named for that environment (`jd-e<id>-…`, the compose project `jd-e<id>`,
+  Docker's cumulative counters, and who owns a container (`ownerKey`, `ownerOf`; the page and the
+  rail both read it through `use-container-owners.ts`, so the two name a project alike). A
+  deployment is read from the `io.just-dashboard.environment-id` its release stamps, taken only on
+  a container the runtime named for that environment (`jd-e<id>-…`, the compose project `jd-e<id>`,
   `jd-preview-e<id>-…`), because a container inherits its image's labels; production is named from
   the fleet, and staging and previews by their project and which one they are, from
-  `/deploy/{id}/environments` and `/deploy/{id}/previews` read for the ids the fleet does not name
-  (`use-other-environments.ts`); a reader Deploy refuses keeps the compose name or "Environment N".
-  The dashboard's own are the compose project `just-dashboard`, or the project of a compose service
-  `backend` on an image whose name says `just-dashboard` (`dashboardProjects`, the backend's
-  `findSelf` rule), so a dashboard run under another project name is still recognised; the identity
-  line's project count leaves them out. Else a container is its compose project's, or nobody's.
+  `/deploy/{id}/environments` (for an id whose containers are no preview's) and
+  `/deploy/{id}/previews` (for one whose containers carry `io.just-dashboard.preview`), read for the
+  ids the fleet does not name (`use-other-environments.ts`, the walk in `environment-walk.ts`): two
+  at a time, twenty and then a three-second pause, each project asked about an id once in the tab
+  (an id every project has answered for is asked of nobody until a project the tab has not asked
+  joins the fleet), and a read that failed on the way asked again a minute later; a name found is
+  drawn with the project's summary as the fleet has it now. A reader Deploy refuses keeps the
+  compose name or "Environment N". The dashboard's own (`dashboardProjects`) are the compose project
+  `just-dashboard`, the project of any container labelled `io.just-dashboard.role=dashboard` (the
+  shipped compose file labels its three services, so a dashboard under another project name, or
+  whose image tag has moved on since a pull, is recognised), and the project of a compose service
+  `backend` on the image `just-dashboard-backend` at any registry, tag or digest (the backend's
+  `findSelf` rule, matched by the repository's name, since the deployment runtime tags every image
+  it builds `just-dashboard/deployment-…`); a deployment's containers are never the dashboard's,
+  whatever they carry or run. A wrong guess only leaves a project out of the bulk verbs. The
+  identity line's project count leaves them out, and the Stacks pages draw such a project as the
+  dashboard too (`isDashboardStack`). Else a container is its compose project's, or nobody's.
   `containers.ts` also holds the owners in order and the list grouped by them, the restart loops in
   words (`restartLoops`: said on a row only while the loop ended in the last ten minutes, and never
-  for a loop of restarts somebody asked for, each exit after a `kill`), what a bulk verb reaches
+  for a loop of restarts sent through Docker, each exit within thirty seconds of a `kill` that
+  stops: TERM, KILL, or the INT and QUIT an image's `STOPSIGNAL` names; a HUP is a reload), what a bulk verb reaches
   (`bulkPlan`: Start what is stopped but not dead or being removed, Stop and Restart what runs,
   Remove anything not already being removed, the dashboard's own left out of the last three), and
-  the toast's words. The rail beside a container's page reads the same owners, so a project chosen
-  on the list narrows it too.
+  the toast's words. The rail beside a container's page reads the same owners through the same hook
+  over every container, so it names and marks a project as the list does (staging and previews
+  included) and a project chosen on the list narrows it too.
 - `tabs.tsx` gives selection, hover and focus three different mechanisms. They had two: the accent
   outline meant both "this filter is on" and "the keyboard is here", so a keyboard user could not tell
   which filters were applied and tabbing looked like the selection moving.
@@ -1000,8 +1024,9 @@ that does something.
   (`container-company.tsx`), its recent events with loops folded (`container-recent.tsx`), how it
   runs, and its ports and networks as tables. From `xl` the Containers list stands beside the page
   as a rail (`container-rail.tsx`: the list's search, state chip, project and order from its session
-  keys, each row named by its owner as the list names it and its processor in cores, Alt+↑ and
-  Alt+↓ to walk it with the view carried), and a stack's page keeps the Stacks list the same
+  keys, each row named and marked by its owner as the list names and marks it, "no project" in its
+  caption for the containers of nobody, and its processor in cores with the word in the figure's
+  title, Alt+↑ and Alt+↓ to walk it with the view carried), and a stack's page keeps the Stacks list the same
   way (`stack-rail.tsx`); the column every detail page shares is `Rail` (`components/rail.tsx`), and each
   `*-rail.tsx` is its row and its list;
   `beside-rail.ts` says where the two pages' blocks go side by side now that

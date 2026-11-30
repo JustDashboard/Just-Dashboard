@@ -157,7 +157,8 @@ life: a runtime health bar and a list of findings over a column of grey cards, n
 moved but a dot. Its figures went where they are read. Running, failing, starting, paused and
 stopped are counted chips in the table's head — failing in its tone and starting in amber, each
 drawn only while there is one — beside Needs attention; the health-check counts the bar drew are a
-fact in the identity line (how many running containers a passing check vouches for) and each row's
+fact in the identity line from `lg` (how many running containers a passing check vouches for; at a
+tablet's width it wrapped the facts onto a new line as the list landed) and each row's
 second line, where "no health check" is still said out loud. The line opens on the engine as
 Services' opens on the host: Docker as its mark and version, the host with its distribution, the
 storage driver, the running count, the stacks and images, and at its right end the verdict — the
@@ -196,23 +197,32 @@ projects**, each heading its rows. **Choosing several**: from `xl` each row has 
 the foot acts on what is chosen; the dashboard's own containers are left out of Stop, Restart and
 Remove there, because choosing everything and pressing Stop would stop the page doing it. **The
 processor in cores**, "idle" for nothing, as the overview says it, where thirty rows of "0.0%" were
-noise; in a tone only against a limit somebody set. The per-row bars beside each figure went (the
-operator's rule on bars that grow row to row), and memory says its limit or "no limit" under it.
+noise; against a limit somebody set the limit is said under it ("of 2 cores", as memory says
+"of 512 MB"), and only then does the figure take a tone. The per-row bars beside each figure went
+(the operator's rule on bars that grow row to row); memory says its limit or "no limit" under it.
 
 **The bulk verbs were held to a real server before 0.9.2 shipped** (30 Nov 2026, from the review of
 the Containers page). Each container is its own call through the account's destructive budget, ten at
 once and one every two seconds after, so a select-all Stop stopped ten and reported the rest as failed;
-the calls now wait out each refusal and go one at a time from the first, and the bar and the dialog
-count them through. One toast, not the dialog's "completed" beside it. The dashboard's own containers
-were the project called `just-dashboard` alone, which a `-p` or a second dashboard on the host is
-not: they are also the project of a `backend` service on a `just-dashboard` image, the rule the
-backend falls back on to find itself, because a miss there stops the page doing the stopping.
-Deployments' containers are not left out, since the operator may mean it, but Stop and Remove name
-them and point to the deployment's own page, which keeps the record of a stop. The choice is let go
+the calls now wait out each refusal and go one at a time from the first, until the budget is seen to
+keep up, and the bar and the dialog count them through. One toast, not the dialog's "completed"
+beside it. The dashboard's own containers were the project called `just-dashboard` alone, which a
+`-p` or a second dashboard on the host is not: they are also the project of a container the shipped
+compose file labels `io.just-dashboard.role=dashboard`, and of a `backend` service on the
+`just-dashboard-backend` image, the rule the backend falls back on to find itself, because a miss
+there stops the page doing the stopping; never a deployment's, whose images the runtime tags
+`just-dashboard/deployment-…`. Deployments' containers are not left out, since the operator may mean
+it, but Stop and Remove name them and point to the deployment's own page, which keeps the record of a
+stop (a preview's to its pull request, which closes it). A run lets go of everything it was started
+on but its failures, the containers its verb did not reach included, so a second verb is chosen for
+afresh (kept at the review of 30 Nov 2026; chaining Start then Stop on one choice is the operator's
+call). The choice is let go
 of when the search, state or project changes, and below `xl`, so a verb never reaches rows the list
 no longer draws as chosen. A restart loop is said on its row only while it is recent and only when
-something other than a person caused it: the event log reaches back days on a quiet server, and two
-Restarts pressed in ten minutes fold into a loop as readily as two crashes.
+its restarts were not sent through Docker (a `kill` that stops, within thirty seconds before each
+exit): the event log reaches back days on a quiet server, and two Restarts pressed in ten minutes
+fold into a loop as readily as two crashes. Docker does not say who asked, so a watchdog's restarts
+read as asked for too.
 
 ## Packages (§15 pass 2)
 

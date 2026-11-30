@@ -96,6 +96,11 @@ const DONE: Record<string, string> = {
 const BUDGET_PATIENCE_MS = 5 * 60_000
 const BUDGET_WAIT_MS = 2_000
 
+/** How many containers a bulk verb acts on at once while the budget lets it. */
+const LANES = 4
+/** Calls in a row the budget let through before a run narrowed to one lane widens again. */
+const CALM = 3
+
 /**
  * A call sent again while the destructive budget refuses it, after the wait
  * the server named and a little more at random, so the calls still in flight
@@ -166,7 +171,10 @@ export function useContainerControl(onChanged?: () => void) {
    * toasts. A refusal from the destructive budget is waited out (`paced`)
    * rather than counted as a failure, and from the first one the rest go one
    * at a time: four callers trading refusals on every refill finish no
-   * sooner than one. Resolves with the ones that failed.
+   * sooner than one. Once `CALM` calls in a row go through unrefused, the
+   * budget is keeping up (calls slow enough that the refill outruns them, a
+   * Stop that waits out each container's grace), and the other three lanes
+   * open again. Resolves with the ones that failed.
    */
   const actMany = useCallback(
     async (
@@ -180,12 +188,30 @@ export function useContainerControl(onChanged?: () => void) {
         ...Object.fromEntries(containers.map((c) => [c.id, progressive])),
       }))
       const failed: { container: Container; error: unknown }[] = []
+      const lanes = Math.min(LANES, containers.length)
       let next = 0
       let done = 0
-      let refused = false
+      // One lane since the budget last refused, and the calls since that went through unrefused.
+      let narrow = false
+      let calm = 0
+      const running = new Set<Promise<void>>()
+      const alive = new Set<number>()
+      const open = (lane: number) => {
+        if (alive.has(lane)) return
+        alive.add(lane)
+        const run = worker(lane).finally(() => {
+          alive.delete(lane)
+          running.delete(run)
+        })
+        running.add(run)
+      }
       const worker = async (lane: number) => {
-        while (next < containers.length && (lane === 0 || !refused)) {
+        while (next < containers.length && (lane === 0 || !narrow)) {
           const container = containers[next++]
+          // Only a call made alone says whether the budget keeps up: the
+          // others' calls in flight when it refused went out before it did.
+          const alone = narrow
+          let refused = false
           try {
             await paced(
               () =>
@@ -194,6 +220,8 @@ export function useContainerControl(onChanged?: () => void) {
                   : post(`/docker/containers/${container.id}/${action}`),
               () => {
                 refused = true
+                narrow = true
+                calm = 0
               },
             )
             done++
@@ -207,11 +235,17 @@ export function useContainerControl(onChanged?: () => void) {
               return rest
             })
           }
+          if (refused || !alone || !narrow) continue
+          calm += 1
+          if (calm >= CALM) {
+            narrow = false
+            calm = 0
+            for (let other = 1; other < lanes; other++) open(other)
+          }
         }
       }
-      await Promise.all(
-        Array.from({ length: Math.min(4, containers.length) }, (_, lane) => worker(lane)),
-      )
+      for (let lane = 0; lane < lanes; lane++) open(lane)
+      while (running.size > 0) await Promise.all([...running])
       if (failed.length === 0) {
         notify.success(`${plural(done, "container")} ${BULK_DONE[action]}`)
       } else {
