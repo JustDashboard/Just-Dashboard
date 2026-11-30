@@ -262,16 +262,18 @@ exception. What §16 buys is depth on one surface, a mandatory command face, and
 `--flow-surface`, `--flow-lit`, `--flow-lit-soft` and the `flow-rule` utility are register B's whole
 palette, and a reading page must not grow a use for them.
 
-**One ground is not flat: arrival's.** Sign-in, `/welcome` and the shell's splash between them are the
-only full-bleed screens in the product and the first a new account sees, and they stand on
-`.auth-backdrop` — three washes, the signal from the top edge and the chart ramp's blue and violet from
-the lower corners (never `--brand`, which is near white and washes to grey). The sign-in card's picture
-half is the same lights closer (`.auth-art`), pooled behind the server it draws. The operator asked for
-these screens to have colour and life, and for the line grid that used to sit under the washes to go;
-the exception is the ground of those screens and nothing else — no page in either register takes a
-wash, and nothing on these screens takes a glow, a gradient fill or a pattern.
+**Arrival's ground is plain, as Just Hub's is.** Sign-in, `/welcome`, the shell's splash between them
+and the standalone not-found and error screens are the only full-bleed screens in the product, and
+they stand on plain Ground (`bg-ground`, #0a0a0a), the same ground the shell's window opens onto, so
+nothing changes colour between signing in and the first page. The one decorative gradient they keep is
+the sign-in card's picture half (`.auth-art`): the recessed Canvas step with a single soft pool of
+signal (11%) behind the server the orbit leaves from, the same as the Hub's `.arrival-art`. Until
+0.9.2 these screens stood on `.auth-backdrop`, three washes (the signal from the top edge, the chart
+ramp's blue and violet from the lower corners); the operator asked for the Hub's clean black instead,
+and the class is gone. No page in either register takes a wash, and nothing on these screens takes a
+glow, a gradient fill or a pattern beyond that one pool.
 
-The update notice above the account card was tried on `.auth-art`'s light at card scale and taken
+The update notice above the account card was tried on `.auth-art`'s old light at card scale and taken
 back off at the operator's request: in the shell the washes read as the sign-in screen pasted into a
 dashboard. It is the account card's own container (`border-sidebar-border`, `bg-card`), tinted with
 `bg-wash-success` or `bg-wash-danger` only once a run has finished, and its life is the wire, the
