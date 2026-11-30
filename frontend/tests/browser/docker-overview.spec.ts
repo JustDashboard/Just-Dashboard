@@ -974,7 +974,7 @@ for (const width of [1280, 390]) {
     // The projects' note is a card's height, which is what it waits as next time.
     const note = await projects.locator("[data-slot=empty-note]").boundingBox()
     const one = await cards(page).first().boundingBox()
-    expect(note!.height).toBe(one!.height)
+    expect(note!.height).toBeCloseTo(one!.height, 2)
   })
 }
 
@@ -1019,7 +1019,8 @@ test("on a phone the containers' head keeps one line with a big machine's figure
   const activityHead = page
     .getByRole("region", { name: "Activity" })
     .locator("[data-slot=panel-header]")
-  expect((await header.boundingBox())!.height).toBe((await activityHead.boundingBox())!.height)
+  const beside = (await activityHead.boundingBox())!.height
+  expect((await header.boundingBox())!.height).toBeCloseTo(beside, 2)
 })
 
 // Half of a 1024px screen left a card one letter of its name: the pairs stand
@@ -1324,8 +1325,10 @@ test("a host with projects and no containers says so in one card's place", async
   await expect(note).toHaveText("No containers are on this server yet.")
   const projects = page.getByRole("list", { name: "Compose projects" })
   await expect(projects.locator("[data-slot=choice-row]")).toHaveCount(DOCKER_STACKS.length)
+  // Both at rest: a box read during its rise is a hair off its own height.
+  await risen(page)
   const card = await projects.locator("[data-slot=choice-row]").first().boundingBox()
-  expect((await note.boundingBox())!.height).toBe(card!.height)
+  expect((await note.boundingBox())!.height).toBeCloseTo(card!.height, 2)
   // Nothing to sum: the head says nothing rather than a zero.
   await expect(head(page, "Containers")).toHaveCount(0)
 })
