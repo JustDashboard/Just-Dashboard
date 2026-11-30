@@ -16,6 +16,7 @@ import type {
   DockerInfo,
 } from "@/lib/types"
 import { useSessionState, useViewState } from "@/lib/view-state"
+import { silenceAfter, withGap } from "@/lib/feed-pace"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useHost, useMetricsValue } from "@/hooks/use-metrics"
@@ -53,12 +54,6 @@ import { Button } from "@/components/ui/button"
 
 /** How many of the newest container events the page reads; the socket carries the rest. */
 const EVENTS_READ = 200
-
-/**
- * How often the containers feed sends while it is healthy (`dockerx` lists and
- * samples every two seconds): three beats with no frame is a feed that stopped.
- */
-const FEED_BEAT = 2_000
 
 /** What a sweep has to give back before the cleanup is offered. */
 const GIGABYTE = 1024 * 1024 * 1024
@@ -132,8 +127,8 @@ export default function DockerOverviewPage() {
   // comes again. A frame, not the open: an endpoint that accepts and closes
   // again opened on every retry, and the head flickered back to its figures,
   // and the dots breathed, each time. An open socket with nothing on it for
-  // three beats is a feed that stopped as well: a hung daemon.
-  const figures = useDropped({ silence: 3 * FEED_BEAT })
+  // three of its own beats is a feed that stopped as well: a hung daemon.
+  const figures = useDropped({ paced: true })
   const { alive: figuresArrived } = figures
   const onContainers = useCallback(
     (envelope: Envelope) => {
@@ -511,30 +506,38 @@ export default function DockerOverviewPage() {
  * the socket's open and `closed` its close; all three keep their identity, so
  * they can sit in a socket's handlers.
  *
- * `silence` is for a feed that sends on a beat: no frame for that long while
+ * `paced` is for a feed that sends on a beat: no frame for three of its own
+ * recent gaps (`silenceAfter`: never under six seconds nor over thirty) while
  * the socket is open is the feed stopped too, at once. A Docker daemon that
  * hangs blocks the listing behind the containers feed, the socket stays open
  * and its pings pass, and the dots breathed over figures from an hour before.
  */
-function useDropped({ grace = 3_000, silence }: { grace?: number; silence?: number } = {}) {
+function useDropped({ grace = 3_000, paced = false }: { grace?: number; paced?: boolean } = {}) {
   const [dropped, setDropped] = useState(false)
   const [flowing, setFlowing] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const quiet = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // The feed's own pace: when its last frame came, and the gaps between the
+  // latest few. Forgotten at a close, as a new socket may be a new pace.
+  const lastFrame = useRef(0)
+  const gaps = useRef<number[]>([])
   // The socket's own close at unmount arrives after this hook's cleanup, and
   // must not arm a timer for a page that has gone.
   const gone = useRef(false)
   const listen = useCallback(() => {
     clearTimeout(quiet.current)
     quiet.current = undefined
-    if (silence === undefined || gone.current) return
+    if (!paced || gone.current) return
     quiet.current = setTimeout(() => {
       quiet.current = undefined
       setFlowing(false)
       setDropped(true)
-    }, silence)
-  }, [silence])
+    }, silenceAfter(gaps.current))
+  }, [paced])
   const alive = useCallback(() => {
+    const now = Date.now()
+    if (lastFrame.current > 0) gaps.current = withGap(gaps.current, now - lastFrame.current)
+    lastFrame.current = now
     clearTimeout(timer.current)
     timer.current = undefined
     setDropped(false)
@@ -544,6 +547,8 @@ function useDropped({ grace = 3_000, silence }: { grace?: number; silence?: numb
   const closed = useCallback(() => {
     clearTimeout(quiet.current)
     quiet.current = undefined
+    lastFrame.current = 0
+    gaps.current = []
     setFlowing(false)
     if (timer.current || gone.current) return
     timer.current = setTimeout(() => {
