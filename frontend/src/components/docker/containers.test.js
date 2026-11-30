@@ -70,9 +70,10 @@ describe("containerBucket", () => {
     expect(containerBucket(exited(137))).toBe("stopped")
     expect(containerBucket(exited(137), true)).toBe("failing")
     expect(containerBucket(exited(1))).toBe("failing")
-    // Docker's own verdict on the listing, which outlives the event log.
-    expect(containerBucket({ ...exited(137), oomKilled: true })).toBe("failing")
-    expect(containerWord({ ...exited(137), oomKilled: true })).toBe("Out of memory")
+    // Docker's flag on the listing reaches them through `oomKilledIds`, the
+    // one rule, which lets the event log's word win where it has the exit.
+    expect(containerBucket({ ...exited(137), oomKilled: true })).toBe("stopped")
+    expect(containerWord({ ...exited(137), oomKilled: true }, true)).toBe("Out of memory")
   })
 
   test("a health check still starting is starting, and the rest keep their state", () => {
@@ -167,6 +168,26 @@ describe("recentEntries and oomKilledIds", () => {
     const fromLog = recentEntries([event(12, "oom"), event(12, "die", { exitCode: "137" })])
     expect(oomKilledIds(fromLog, [killed]).has("d".repeat(64))).toBe(true)
     expect(oomKilledIds(fromLog, [killed]).has("k")).toBe(true)
+  })
+
+  // Docker's flag is any process the kernel killed in the run: a worker
+  // killed an hour before, then `docker stop`'s SIGKILL, is a 137 it marks.
+  test("the log's word wins where it holds the exit", () => {
+    const id = "d".repeat(64)
+    const stopped = container({
+      id,
+      state: "exited",
+      status: "Exited (137) 1 minute ago",
+      oomKilled: true,
+    })
+    const entries = recentEntries([
+      event(3600, "oom"),
+      event(70, "kill", { signal: "15" }),
+      event(60, "die", { exitCode: "137" }),
+    ])
+    expect(oomKilledIds(entries, [stopped]).has(id)).toBe(false)
+    // A log that never saw the exit leaves it to Docker.
+    expect(oomKilledIds(recentEntries([event(3600, "oom")]), [stopped]).has(id)).toBe(true)
   })
 
   test("drops the daemon answering questions and keeps what happened", () => {

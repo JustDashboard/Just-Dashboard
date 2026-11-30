@@ -173,6 +173,7 @@ export function ContainerPage() {
             onRefresh={onRefresh}
             previous={previous}
             next={next}
+            oomKilled={rail.oomKilled}
           />
         </div>
       </Page>
@@ -189,6 +190,7 @@ function ContainerDetailPanel({
   onRefresh,
   previous,
   next,
+  oomKilled,
 }: {
   containerId: string
   /**
@@ -205,6 +207,8 @@ function ContainerDetailPanel({
   onRefresh: (run: () => void) => void
   previous: Step
   next: Step
+  /** The rail's kills for memory (`oomKilledIds`), so the line and the rail say one thing. */
+  oomKilled: ReadonlySet<string>
 }) {
   const { can } = useAuth()
   const router = useRouter()
@@ -267,7 +271,11 @@ function ContainerDetailPanel({
   }, [detail, error, router])
 
   const frames = useContainerFrames(containerId, tab === "overview" && running)
-  const verdict = useMemo(() => (detail ? containerVerdict(detail) : undefined), [detail])
+  const killed = Boolean(detail && oomKilled.has(detail.id))
+  const verdict = useMemo(
+    () => (detail ? containerVerdict(detail, killed) : undefined),
+    [detail, killed],
+  )
   const traffic = useMemo(() => {
     const { current, previous } = frames
     if (!current || !previous || !current.networkAvailable || !previous.networkAvailable) return

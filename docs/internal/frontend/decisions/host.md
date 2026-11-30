@@ -284,7 +284,8 @@ The processor is said once a container has measured an interval, so a fresh feed
 cores". Once the containers' socket has been down for three seconds, its first attempt included,
 the count reads *Not updating* until a frame arrives, not until the socket opens: an endpoint that
 accepts and closes flickered back to the stale figures on every retry. The feed sends a frame every
-two seconds while it is healthy, so three beats with none on an open socket read the same, at once:
+two seconds while it is healthy (its sample never waits for the disk-usage walk, which every start,
+stop and prune makes cold), so three beats with none on an open socket read the same, at once:
 a Docker daemon that hangs blocks the listing behind it while the socket and its pings stay up, and
 the dots breathed over figures from an hour before. The dots breathe only while frames arrive: they
 stop at a close or at that silence, and an open that brings no frame does not start them again.
@@ -311,14 +312,18 @@ events stream with its buffered past, `[]` on a quiet host, so the page needs no
 feed is back. The compose cards' strip of services reads an exit by the same rule: a 137 stop is
 grey, a failure or the kernel's kill for memory red, on the Stacks page too, which reads the
 containers' events alone (`kinds=container`) as the overview does. A kill for memory is known two
-ways (`oomKilledIds`): the event log, where it sits beside its exit, and Docker's own verdict on the
+ways (`oomKilledIds`): the event log, where it sits beside its exit, and Docker's own flag on the
 listing (`oomKilled`). The log forgets (a restart of the dashboard or the daemon, the ring's
 eviction); Docker keeps `State.OOMKilled` until the container starts again. So the listing asks it of
 each stopped container whose status says 137, the one status `docker stop` and the OOM killer
-share, once per exit (`dockerx/oom_verdict.go`: kept by id until the status says a later exit or the
-container is seen running), and sends it only when true; no other stopped container is inspected. A
-kill for memory therefore reads red after a restart of the dashboard too. A deployment's runtime,
-which inspects its own stopped containers, reads the same verdict.
+share, once per exit (`dockerx/oom_verdict.go`: kept by id until the status says a later exit, the
+container is seen in another state or ten minutes pass), and sends it only when true; no other
+stopped container is asked. Docker sets the flag for any process the kernel killed in the run, a
+child's too, so a `docker stop` after a worker's kill is a 137 it marks: where the log holds the exit
+its word wins, and the flag answers only for an exit the log has lost. A kill for memory therefore
+reads red after a restart of the dashboard too, on the overview, the Containers page, a container's
+rail and its own line, the Stacks page's strip and a stack's own page alike. A deployment's runtime,
+which inspects its own stopped containers, reads the same flag.
 
 **Disk.** The picture's other half, the networks and the volumes, is a press away in the rail; the
 page no longer reads either list. A volume nothing mounts is named for every reader: the cleanup's

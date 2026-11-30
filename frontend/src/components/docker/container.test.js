@@ -85,6 +85,17 @@ describe("containerVerdict", () => {
     })
     expect(containerVerdict(container({ state: "created" })).word).toBe("Never started")
   })
+
+  // The rail beside it reads a 137 the kernel caused as Out of memory; the
+  // line says the same of the same container.
+  test("says a kill for memory as the rail does", () => {
+    expect(containerVerdict(container({ state: "exited", exitCode: 137 }), true)).toMatchObject({
+      tone: "danger",
+      word: "Out of memory",
+      detail: "killed for memory",
+    })
+    expect(containerVerdict(container({ state: "exited", exitCode: 137 })).word).toBe("Stopped")
+  })
 })
 
 describe("restartWords", () => {

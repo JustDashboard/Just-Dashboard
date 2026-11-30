@@ -159,6 +159,32 @@ func (c *Client) diskUsage(ctx context.Context) *dtypes.DiskUsage {
 	return nil
 }
 
+// diskUsageReady is diskUsage for a reader that must not wait for the walk:
+// the reading the cache has while it is not too old, else nil, with the
+// refresh started when one is due.
+func (c *Client) diskUsageReady(ctx context.Context) *dtypes.DiskUsage {
+	cli, err := c.api()
+	if err != nil {
+		return nil
+	}
+	c.duMu.Lock()
+	defer c.duMu.Unlock()
+	age := time.Since(c.duAt)
+	if c.duVal != nil && age < diskUsageTTL {
+		return c.duVal
+	}
+	if c.duFlight == nil {
+		readCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+		flight := &diskUsageRead{done: make(chan struct{}), cancel: cancel, generation: c.duGeneration}
+		c.duFlight = flight
+		go c.readDiskUsage(readCtx, cli, flight)
+	}
+	if c.duVal != nil && age < diskUsageMaxAge {
+		return c.duVal
+	}
+	return nil
+}
+
 func (c *Client) readDiskUsage(ctx context.Context, cli *client.Client, flight *diskUsageRead) {
 	defer flight.cancel()
 	started := time.Now()

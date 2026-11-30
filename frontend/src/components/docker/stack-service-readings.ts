@@ -300,7 +300,10 @@ export function serviceReadings({
       const status = container?.status ?? service.status
       const code = exitCodeOf(status)
       const fact = containerId ? facts.get(containerId) : undefined
-      const oomKilled = state === "exited" && Boolean(fact?.oomKilled)
+      // The log's word where it holds the exit, Docker's flag on the listing
+      // where it does not (a restart of the dashboard): `oomKilledIds`' rule.
+      const oomKilled =
+        state === "exited" && (fact ? fact.oomKilled : container?.oomKilled === true)
       const loop = state === "running" && health !== "unhealthy" ? undefined : fact?.loop
       const up = state === "running"
       return {

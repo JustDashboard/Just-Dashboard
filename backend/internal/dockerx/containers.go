@@ -77,12 +77,14 @@ type Container struct {
 	// previous run.
 	Restarts int  `json:"-"`
 	Exited   *int `json:"-"`
-	// WasOOMKilled is Docker's own verdict that the kernel killed the stopped
-	// container for memory, on the wire as `oomKilled`. Every listing asks it
-	// of a container that exited 137, the one status `docker stop` and the OOM
-	// killer share, once per exit (oom_verdict.go); the last-run listing has
-	// it for every stopped container it inspects. The event log says the same
-	// until it forgets, and a restart of the dashboard forgets everything.
+	// WasOOMKilled is Docker's flag that the kernel killed a process in the
+	// stopped container for memory during its last run, its own or a child's,
+	// on the wire as `oomKilled`. Every listing asks it of a container that
+	// exited 137, the one status `docker stop` and the OOM killer share, once
+	// per exit (oom_verdict.go), and carries it for a 137 alone; the last-run
+	// listing has it for every stopped container it inspects. The event log
+	// says the same until it forgets, and a restart of the dashboard forgets
+	// everything.
 	WasOOMKilled bool `json:"oomKilled,omitempty"`
 }
 
@@ -128,6 +130,9 @@ func (c *Client) listContainers(ctx context.Context, options container.ListOptio
 		return nil, err
 	}
 	c.enrichUptime(ctx, list, inspectStopped)
+	if options.All && options.Filters.Len() == 0 {
+		c.keepOOMVerdicts(list)
+	}
 	return list, nil
 }
 
@@ -243,6 +248,12 @@ func (c *Client) enrichUptime(ctx context.Context, list []Container, inspectStop
 			list[i].Image = insp.Config.Image
 		}
 		recordLastRun(&list[i], insp)
+		if !inspectStopped && (list[i].Exited == nil || *list[i].Exited != 137) {
+			// The listing's verdict is a 137's alone, as for every other stopped
+			// container (oom_verdict.go): beside a finish or a crash, Docker's
+			// flag is a child the kernel killed, not why it stopped.
+			list[i].WasOOMKilled = false
+		}
 		if list[i].State != "running" || insp.State == nil {
 			continue
 		}
