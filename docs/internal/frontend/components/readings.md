@@ -18,7 +18,7 @@ A reading in words, a figure that moves, a band, a rank, a share and a chart (D4
 | A figure whose press narrows what is under it | `StatButton` | a tile wrapped in a button by hand |
 | How full something is, 0 to 100 | `Meter` | a hand-drawn track and fill |
 | What one whole is made of | `SplitBar` (with `legend` when nothing else names the parts) | four widths in a hand-built `flex` |
-| A band between the identity line and the table | `BarReading` | a bar with rows under it |
+| A band between the identity line and the table | `BarReading`, which is retiring: build no new band (a reading goes in a section head's count, a card's columns or a `ReadingLine`) | a bar with rows under it |
 | The heaviest few, ranked | `RankList` (a `SplitBar` over it for the proportion) | `BarList`, bars that grow row to row |
 | A reading's last hour | `TileTrend`; in a table cell `Sparkline` | a chart in a tile |
 | A figure fed by a socket | `LiveFigure` / `LiveBytes` | a number re-rendered every frame |
@@ -81,11 +81,10 @@ A log lens's readings are `LensReadingLine` (`components/logs/lens-reading-line.
 then a meter or a trend, then at most one hint. `StatGrid` runs them with a hairline between and
 nothing around them.
 
-**Use when** the page is one of the sanctioned headline sets, and each tile carries a sparkline or
-a meter and its tone:
-
-- Metrics' five readings (processor, memory, load, network, disks);
-- the Docker overview's band of figures over its table.
+**Use when** the page is the sanctioned headline set, Metrics' five readings (processor, memory,
+load, network, disks), and each tile carries a sparkline or a meter and its tone. The Docker
+overview held one too until its tiles became facts on its identity line (2026-10-08); since 0.9.2 it
+draws neither tiles nor a band, only lists.
 
 A figure whose press narrows what is under it is a `StatButton` (the Logs insights, a project's
 audience). A log lens's counts are `LensReadingLine`s now, and Docker's Events draws a band
@@ -183,6 +182,11 @@ the `percent` this file used to export is a deprecated name for it.
 **Enforced by** `rank-list.test.js` (the share column) and `format.test.js` (`sharePercent`).
 
 ## BarReading
+
+**Retiring** (30 Nov 2026, the standard's *BarReading is leaving*): build nothing new on it. The
+bands that exist keep it until the product-wide removal, which is its own job. The order that
+holds between frames (`settleOrder`, `sameOrder`) is `lib/settle-order.ts`'s, which
+`bar-reading-model.ts` re-exports until then.
 
 The band's block, one height in every state; the rules are below under *The bar reading*.
 
@@ -313,8 +317,8 @@ the same height in every state. **No rows under a bar in a band.** The bands ove
 Processes, Packages, Proxy and Database pages were a bar with a list under it, the five heaviest
 things as rows and a sentence where there were none yet. Each poll reordered the rows; a block grew
 from a sentence to five lines when its first reading landed, which pushed the table under it down the
-page; and the rows repeated that table's columns. Any new band takes this component, and what it
-would have listed is the table's. Scheduled's hour chart and the Overview's Storage are not shares
+page; and the rows repeated that table's columns. No new band is built on this component, which is
+retiring; what a band would have listed is the table's. Scheduled's hour chart and the Overview's Storage are not shares
 of one bar and keep their own shapes.
 
 - **The line holds one part.** At rest that is the heaviest, or the part the table is narrowed to, or

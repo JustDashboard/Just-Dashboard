@@ -74,6 +74,10 @@ type Client struct {
 
 	// Which image store builds export into (build_export.go).
 	imageStore imageStoreReading
+
+	// Docker's OOM verdict for each stopped container that exited 137, kept
+	// until it next starts (oom_verdict.go).
+	oom oomVerdicts
 }
 
 // HostCapacity is the memory and CPU this server has, as Docker sees it.
@@ -151,6 +155,32 @@ func (c *Client) diskUsage(ctx context.Context) *dtypes.DiskUsage {
 				return flight.value
 			}
 		}
+	}
+	return nil
+}
+
+// diskUsageReady is diskUsage for a reader that must not wait for the walk:
+// the reading the cache has while it is not too old, else nil, with the
+// refresh started when one is due.
+func (c *Client) diskUsageReady(ctx context.Context) *dtypes.DiskUsage {
+	cli, err := c.api()
+	if err != nil {
+		return nil
+	}
+	c.duMu.Lock()
+	defer c.duMu.Unlock()
+	age := time.Since(c.duAt)
+	if c.duVal != nil && age < diskUsageTTL {
+		return c.duVal
+	}
+	if c.duFlight == nil {
+		readCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+		flight := &diskUsageRead{done: make(chan struct{}), cancel: cancel, generation: c.duGeneration}
+		c.duFlight = flight
+		go c.readDiskUsage(readCtx, cli, flight)
+	}
+	if c.duVal != nil && age < diskUsageMaxAge {
+		return c.duVal
 	}
 	return nil
 }

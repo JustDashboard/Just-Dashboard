@@ -140,24 +140,25 @@ containers and opens the owning Compose file for Compose containers. Automatic o
 issue badges, failure/anomaly suggestions and recommendation cards were removed in 0.7.5
 
 The overview, Containers, Stacks, Images, Volumes, Networks and Events open on one line
-(`docker-identity.tsx`, `IdentityHeader` laid out as a project's header): Docker's mark,
-"Docker" and its version, the page's verdict beside
-the name, the server as the first fact, and the page's one command at the far end (Open Deployments,
-Create stack, Events' window). The overview (`app/(dashboard)/docker/page.tsx`) reads: that line; the
-band of the busiest containers and what last happened to each; the engine as a picture
-(`engine-picture.tsx` on `WireFlow`, its nodes worked out in `engine-picture-model.ts`, unit-tested)
-with the compose projects and the containers started by hand on one side of Docker and the networks
-and volumes it keeps on the other, a line red where a project has a failing container, amber where it
-is partly up or a volume has nothing mounting it, dashed where a thing is stopped or never deployed,
-six on the left and three of each kind on the right before the rest fold into a count that opens
-their page, pointing at a project lighting what is its own; then the compose projects as one-line
-cards beside the disk. Each Docker list page opens on `DockerIdentity page="…"` (the page's name
+(`docker-identity.tsx`, `IdentityHeader` laid out as a project's header): Docker's mark, "Docker"
+and its version, the page's verdict beside the name, the server among the facts (second from `lg`,
+last below it, where it is the first the one line leaves off), and the page's one command at the
+far end (Open Deployments, Create stack, Events' window). The overview (`app/(dashboard)/docker/page.tsx`) reads: that line;
+then four lists, two to a row from `xl`: the containers worth naming as cards
+(`overview-containers.tsx`), what is failing first and then the running by the memory they hold,
+five of them, each with its state, how long it has been up and its memory over its processor, the
+head saying what they hold together against the machine; beside them what happened to the containers
+lately (`overview-activity.tsx`), one row a container, newest first, opening the container where it
+is still there; then the compose projects as one-line cards beside the disk (with the volumes
+nothing mounts) or the cleanup. Each Docker list page opens on `DockerIdentity page="…"` (the page's name
 as the title, "Docker 29.x" as the first fact); the container and stack pages put one command and
 `⋯` on the identity line, and Image and Volume draw their picture inside their first view. The table of every container is `/docker/containers` only: the section's
 title links to it and the verdict opens it narrowed to what is failing. The page is drawn before
-anything is read, and the picture waits at the height it had on the last visit
-(`docker.overview.picture.rows`). Stacks (`stacks-tab.tsx`) lists each stack as a one-line card
-(`stack-row.tsx`): logos, name and directory, then a strip of its services' states, its state with
+anything is read, every list as the ghosts of as many rows as it drew last time. Stacks (`stacks-tab.tsx`) lists each stack as a one-line card
+(`stack-row.tsx`): logos, name and directory, then a strip of its services' states
+(`serviceSegments`: an exit reads as the container cards read it, a 137 stop grey and the
+kernel's kill for memory red, from the event log or, where it has lost the exit, Docker's flag on
+the listing), its state with
 how much of it is up, summed CPU and memory and published ports in columns that line up, Deploy for
 a stack that is down, an arrow and a menu (View, Files, Open shell); nothing expands in place, and a
 stack found by a service's name or image says which matched. A stack's page reads in a container
@@ -907,19 +908,19 @@ tester run on the page and draw no working bar.
   name took the room first and how many containers run was what went, so there it comes last and
   is the first to go. The item pages (a container's, an image's and the rest) open on
   `IdentityHeader` itself and keep their wrapping facts.
-- `container-band.tsx`, `engine-picture.tsx`, `engine-picture-model.ts` and `overview.ts` are the
-  overview's. The band reads the containers socket, so its figures move with every frame.
-  `engine-picture.tsx` draws what the engine holds on `components/wire/wire-flow.tsx`: compose projects and
-  the containers started by hand, Docker, and the networks and volumes it keeps, each node a link to
-  its page. `engine-picture-model.ts` (unit-tested) works the nodes out: the state each line is drawn
-  in, the order (what is failing first), which fold into a count, and which nodes light together. A
-  container is *failing* as `containers.ts` reads it for the Containers page, with the event log
-  telling a kill for memory from a stop, so the overview's verdict and the table it opens count the
-  same containers; until 0.8.7 `overview.ts` kept a second reading (any exit but 0 or 143) and the two
-  could disagree. `overview.ts` still holds Recent's words: Docker's events one line per container, a
-  stop's kill, die and stop as one stop and an OOM kill folded into the exit it caused. The overview
-  drew a table of every container until 0.8.7; that table is
-  `/docker/containers` only.
+- `overview-containers.tsx`, `overview-activity.tsx` and `overview.ts` are the overview's. The
+  containers' cards read the containers socket, so each card's memory and processor move with every
+  frame; `overview.ts` (unit-tested) holds their order (what is failing, then what is starting, then
+  the running by memory, kept across frames until one clearly passes the one above, through
+  `settleOrder`), what they hold together, and the line under each card's state word, which does not
+  say twice what the word says. A container is *failing* as `containers.ts` reads it for the
+  Containers page, with the event log telling a kill for memory from a stop, so the overview's verdict,
+  its cards and the table the verdict opens count the same containers. `overview.ts` also holds
+  Activity's words: Docker's events one line per container, a stop's kill, die and stop as one stop
+  and an OOM kill folded into the exit it caused. The overview drew a band of bars
+  (`container-band.tsx` (removed)) and the engine as a `WireFlow` picture
+  (`engine-picture.tsx` (removed)) until 0.9.2,
+  and a table of every container until 0.8.7; that table is `/docker/containers` only.
 - `cleanup.tsx` and `stack-preview.tsx` are the two "before you press it" panels: what each category of
   removable object costs, and what a compose deploy is expected to change — including the sentence about
   volumes, stated whether or not any are affected. The preview opens on that decision as one sentence

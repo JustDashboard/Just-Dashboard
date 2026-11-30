@@ -30,6 +30,7 @@ import { Definition } from "@/components/docker/explain"
 import { Field } from "@/components/form"
 import { StackBand } from "@/components/docker/stack-band"
 import { StackChoiceRow } from "@/components/docker/stack-row"
+import { oomKilledIds, recentEntries } from "@/components/docker/containers"
 import {
   STACK_FILTER_KEYS,
   stackChanges,
@@ -120,8 +121,11 @@ export function StacksTab() {
       get<{ available: boolean; serverVersion?: string }>("/docker/ping", undefined, signal),
     60_000,
   )
+  // The containers' events alone: both readings of it are theirs, and the
+  // host's network and image events took places in the two hundred that an
+  // older kill for memory needed (the overview reads the same).
   const feed = usePoll(
-    (signal) => get<DockerEventFeed>("/docker/events", { limit: 200 }, signal),
+    (signal) => get<DockerEventFeed>("/docker/events", { kinds: "container", limit: 200 }, signal),
     15_000,
   )
   const [containers, setContainers] = useState<Container[]>([])
@@ -150,6 +154,13 @@ export function StacksTab() {
   const stacks = useMemo(() => list.data ?? [], [list.data])
   const lines = useMemo(() => stackLines(stacks, containers, stats), [stacks, containers, stats])
   const changes = useMemo(() => stackChanges(feed.data?.events ?? []), [feed.data])
+  // The kills for memory the log knows of and Docker's own verdicts off the
+  // listing, so a service's strip reads its 137 as the overview's cards do:
+  // red for the kernel's, grey for a stop.
+  const oomKilled = useMemo(
+    () => oomKilledIds(recentEntries(feed.data?.events ?? []), containers),
+    [feed.data, containers],
+  )
 
   const counts = useMemo(() => {
     const bucket: Record<StackBucket, number> = {
@@ -420,6 +431,7 @@ export function StacksTab() {
                       matched={matched}
                       deploying={deploying[line.stack.name]}
                       onDeploy={(name) => void deploy(name)}
+                      oomKilled={oomKilled}
                     />
                   ))}
                 </ChoiceList>

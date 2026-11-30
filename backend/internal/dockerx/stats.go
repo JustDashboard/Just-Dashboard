@@ -200,6 +200,10 @@ type StatsSampler struct {
 	// differenced against. Zero means no bound, which suits a recorder that
 	// samples on a steady cadence.
 	maxAge time.Duration
+
+	// cachedSizes folds in the writable sizes only when the disk-usage walk
+	// has them, never waiting for one (WithCachedSizes).
+	cachedSizes bool
 }
 
 type cpuCounters struct {
@@ -221,6 +225,16 @@ func (c *Client) NewStatsSampler() *StatsSampler {
 // call inside the bound gets a recent interval.
 func (s *StatsSampler) WithMaxAge(d time.Duration) *StatsSampler {
 	s.maxAge = d
+	return s
+}
+
+// WithCachedSizes makes the sampler fold in writable sizes only when the
+// disk-usage walk already has them. The containers feed sends a frame every
+// two seconds and the overview reads three silent beats as a feed that
+// stopped; a cold walk (every start, stop, removal and prune forgets it) can
+// take longer than that, and none of the feed's readers shows the sizes.
+func (s *StatsSampler) WithCachedSizes() *StatsSampler {
+	s.cachedSizes = true
 	return s
 }
 
@@ -290,7 +304,7 @@ func (s *StatsSampler) Sample(ctx context.Context, ids []string) ([]ContainerSta
 	}
 	s.forget(seen)
 	s.client.applyHostCapacity(ctx, out)
-	s.client.applyWritableSizes(ctx, out)
+	s.client.applyWritableSizes(ctx, out, !s.cachedSizes)
 	return out, nil
 }
 
@@ -322,11 +336,16 @@ func (c *Client) MemoryInUse(ctx context.Context, id string) (int64, error) {
 //
 // Shares the disk cache and its background refresh: a sampler running every
 // fifteen seconds must not trigger a separate layer walk for every batch.
-func (c *Client) applyWritableSizes(ctx context.Context, out []ContainerStats) {
+// Without wait it takes only a reading the cache already has.
+func (c *Client) applyWritableSizes(ctx context.Context, out []ContainerStats, wait bool) {
 	if len(out) == 0 {
 		return
 	}
-	du := c.diskUsage(ctx)
+	read := c.diskUsageReady
+	if wait {
+		read = c.diskUsage
+	}
+	du := read(ctx)
 	if du == nil {
 		return
 	}

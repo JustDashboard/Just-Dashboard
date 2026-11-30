@@ -9,7 +9,12 @@ import type { DotTone } from "@/components/status-dot"
 import { foldRestarts, type EventEntry } from "@/lib/docker-events"
 import { duration } from "@/lib/format"
 import { hueFor, LANES } from "@/lib/hue"
-import { changeWords, DELIBERATE_EXITS as DELIBERATE, exitWords } from "@/components/docker/words"
+import {
+  changeWords,
+  DELIBERATE_EXITS as DELIBERATE,
+  dockerDuration,
+  exitWords,
+} from "@/components/docker/words"
 
 /**
  * What a stack's page reads off the stack, the containers socket and the
@@ -71,7 +76,7 @@ export function exitCodeOf(status: string | undefined): number | undefined {
 /** When the listing puts the last exit: "2 hours ago", "a minute ago". */
 export function exitedWhen(status: string | undefined): string | undefined {
   const match = status?.match(/^Exited\s*\(-?\d+\)\s*(.+)$/i)
-  return match?.[1]?.trim().replace(/^About an? /i, "a ") || undefined
+  return (match?.[1] && dockerDuration(match[1])) || undefined
 }
 
 /** A run of restarts, from the event log: what the listing's one word cannot say. */
@@ -295,7 +300,10 @@ export function serviceReadings({
       const status = container?.status ?? service.status
       const code = exitCodeOf(status)
       const fact = containerId ? facts.get(containerId) : undefined
-      const oomKilled = state === "exited" && Boolean(fact?.oomKilled)
+      // The log's word where it holds the exit, Docker's flag on the listing
+      // where it does not (a restart of the dashboard): `oomKilledIds`' rule.
+      const oomKilled =
+        state === "exited" && (fact ? fact.oomKilled : container?.oomKilled === true)
       const loop = state === "running" && health !== "unhealthy" ? undefined : fact?.loop
       const up = state === "running"
       return {

@@ -1,7 +1,7 @@
 import type { DotTone } from "@/components/status-dot"
 import { foldRestarts, spanWords, type EventEntry } from "@/lib/docker-events"
 import type { Container, ContainerStats, DeploymentSummary, DockerEvent } from "@/lib/types"
-import { DELIBERATE_EXITS as DELIBERATE } from "@/components/docker/words"
+import { DELIBERATE_EXITS as DELIBERATE, dockerDuration } from "@/components/docker/words"
 import { DASHBOARD_STACK } from "@/components/docker/stack-readings"
 import { plural } from "@/lib/format"
 
@@ -44,7 +44,7 @@ export function exitCodeOf(container: Pick<Container, "status">): number | undef
 /** When the listing's status puts the last exit: "2 hours ago", "About a minute ago". */
 export function exitedWhen(container: Pick<Container, "status">): string | undefined {
   const match = container.status.match(/^Exited\s*\(-?\d+\)\s*(.+)$/i)
-  return match?.[1]?.trim().replace(/^About an? /i, "a ") || undefined
+  return (match?.[1] && dockerDuration(match[1])) || undefined
 }
 
 export function containerBucket(container: Container, oomKilled = false): ContainerBucket {
@@ -751,10 +751,20 @@ export function recentEntries(events: DockerEvent[]): EventEntry[] {
 }
 
 /**
- * The containers whose last exit the kernel's OOM killer caused, read from
- * the event log: the listing says 137, which `docker stop` also leaves.
+ * The containers whose last exit the kernel's OOM killer caused: from the
+ * event log, where a kill sits beside its exit, and else from the listing,
+ * which carries Docker's flag for a container that exited 137 (`oomKilled`).
+ * The listing's status alone says 137, which `docker stop` also leaves; the
+ * log forgets a kill when the dashboard restarts, and Docker does not. But
+ * Docker's flag is any process the kernel killed in the run, a child's too,
+ * and a stop after a child's kill is a 137 it marks: where the log holds the
+ * exit, its word wins. The one set is every page's rule (`containerBucket`
+ * and `containerWord` read only what the caller passes from it).
  */
-export function oomKilledIds(entries: EventEntry[]): Set<string> {
+export function oomKilledIds(
+  entries: EventEntry[],
+  containers: Pick<Container, "id" | "state" | "oomKilled">[] = [],
+): Set<string> {
   const ids = new Set<string>()
   const settled = new Set<string>()
   for (const entry of entries) {
@@ -768,6 +778,9 @@ export function oomKilledIds(entries: EventEntry[]): Set<string> {
     }
     settled.add(id)
     if (entry.kind === "loop" ? entry.oom : Boolean(entry.oom)) ids.add(id)
+  }
+  for (const c of containers) {
+    if (c.state === "exited" && c.oomKilled === true && !settled.has(c.id)) ids.add(c.id)
   }
   return ids
 }

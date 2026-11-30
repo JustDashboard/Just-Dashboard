@@ -62,6 +62,11 @@ describe("exitCodeOf and exitedWhen", () => {
     expect(exitCodeOf({ status: "Up 2 hours" })).toBeUndefined()
     expect(exitedWhen({ status: "Exited (0) 5 hours ago" })).toBe("5 hours ago")
     expect(exitedWhen({ status: "Exited (0) About a minute ago" })).toBe("a minute ago")
+    expect(exitedWhen({ status: "Exited (0) About an hour ago" })).toBe("an hour ago")
+    // Docker's words open its sentence; inside ours they are lower case.
+    expect(exitedWhen({ status: "Exited (1) Less than a second ago" })).toBe(
+      "less than a second ago",
+    )
     expect(exitedWhen({ status: "Created" })).toBeUndefined()
   })
 })
@@ -82,6 +87,10 @@ describe("containerBucket", () => {
     expect(containerBucket(exited(137))).toBe("stopped")
     expect(containerBucket(exited(137), true)).toBe("failing")
     expect(containerBucket(exited(1))).toBe("failing")
+    // Docker's flag on the listing reaches them through `oomKilledIds`, the
+    // one rule, which lets the event log's word win where it has the exit.
+    expect(containerBucket({ ...exited(137), oomKilled: true })).toBe("stopped")
+    expect(containerWord({ ...exited(137), oomKilled: true }, true)).toBe("Out of memory")
   })
 
   test("a health check still starting is starting, and the rest keep their state", () => {
@@ -166,6 +175,38 @@ describe("networkRates", () => {
 })
 
 describe("recentEntries and oomKilledIds", () => {
+  // A restart of the dashboard empties the log; Docker still knows.
+  test("takes Docker's verdict off the listing where the log has none", () => {
+    const killed = container({ id: "k", state: "exited", oomKilled: true })
+    const stopped = container({ id: "s", state: "exited" })
+    const running = container({ id: "r", oomKilled: true })
+    expect([...oomKilledIds([], [killed, stopped, running])]).toEqual(["k"])
+    // And the log's own kills beside them.
+    const fromLog = recentEntries([event(12, "oom"), event(12, "die", { exitCode: "137" })])
+    expect(oomKilledIds(fromLog, [killed]).has("d".repeat(64))).toBe(true)
+    expect(oomKilledIds(fromLog, [killed]).has("k")).toBe(true)
+  })
+
+  // Docker's flag is any process the kernel killed in the run: a worker
+  // killed an hour before, then `docker stop`'s SIGKILL, is a 137 it marks.
+  test("the log's word wins where it holds the exit", () => {
+    const id = "d".repeat(64)
+    const stopped = container({
+      id,
+      state: "exited",
+      status: "Exited (137) 1 minute ago",
+      oomKilled: true,
+    })
+    const entries = recentEntries([
+      event(3600, "oom"),
+      event(70, "kill", { signal: "15" }),
+      event(60, "die", { exitCode: "137" }),
+    ])
+    expect(oomKilledIds(entries, [stopped]).has(id)).toBe(false)
+    // A log that never saw the exit leaves it to Docker.
+    expect(oomKilledIds(recentEntries([event(3600, "oom")]), [stopped]).has(id)).toBe(true)
+  })
+
   test("drops the daemon answering questions and keeps what happened", () => {
     const entries = recentEntries([
       event(30, "exec_start: sh"),

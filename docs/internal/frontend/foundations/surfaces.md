@@ -111,7 +111,7 @@ taking a frame:
   body, footer) and drops the border and ground, so a title and a hairline mark the block. Recent
   activity on the Overview, every chart, list and hardware reading on the
   metrics page, every block on the Docker pages (the
-  overview's band, engine picture, compose projects, cleanup and disk; the containers, stacks and
+  overview's containers and activity, compose projects, cleanup and disk; the containers, stacks and
   events lists with their toolbars; the Networks page's band; the Images page's band of what
   Docker holds on disk and what the registries say, over its framed table; the Volumes page's
   band of who holds the data and where each volume stands, over its framed table; the attention

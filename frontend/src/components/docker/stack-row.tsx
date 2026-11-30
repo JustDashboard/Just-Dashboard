@@ -8,6 +8,7 @@ import { ChoiceRow } from "@/components/choice-row"
 import { ProductLogos, imageProducts } from "@/components/product-logo"
 import { Status, StatusDot } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
+import { TEXT_TONE } from "@/components/tone"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -19,9 +20,13 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
 import { bytes, percent, plural } from "@/lib/format"
 import type { ComposeStack } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { crashed } from "@/components/docker/overview"
 import { stackLabel, stackTone } from "@/components/docker/stack-state"
-import { stackContainers, type StackLine } from "@/components/docker/stack-readings"
+import {
+  serviceSegments,
+  stackContainers,
+  type ServiceSegment,
+  type StackLine,
+} from "@/components/docker/stack-readings"
 import { isDashboardStack } from "@/components/docker/containers"
 
 /**
@@ -45,6 +50,8 @@ export function StackChoiceRow({
   deploying,
   onDeploy,
   matched,
+  arrow = true,
+  oomKilled,
 }: {
   line: StackLine
   /** The processor, memory and port columns, and the row's verbs: the Stacks page's. */
@@ -54,6 +61,13 @@ export function StackChoiceRow({
   onDeploy?: (stack: string) => void
   /** The services a search matched, said in place of the directory. */
   matched?: string[]
+  /** The arrow at the card's end; the overview draws its cards without one. */
+  arrow?: boolean
+  /**
+   * The containers the event log says the kernel killed for memory, by id: the
+   * strip draws them red, where a 137 alone is a stop and grey.
+   */
+  oomKilled?: ReadonlySet<string>
 }) {
   const { stack } = line
   const href = `/docker/stacks/${encodeURIComponent(stack.name)}`
@@ -76,13 +90,16 @@ export function StackChoiceRow({
       verb={`Open ${stack.name}`}
       workspaceItem={{ id: `stack:${stack.name}`, name: stack.name }}
       busy={Boolean(deploying)}
+      arrow={arrow}
       leading={
         // A fixed box, so every name starts on one edge whether the stack is
         // one product or four.
         <span className="flex w-9 items-center sm:w-[4.75rem]">
+          {/* One tile in the phone's 36px box: the dashboard's own mark alone
+              where it leads, as two tiles were 52px and ran into the name. */}
           <span className="sm:hidden">
             <ProductLogos
-              ids={stackProducts(stack).slice(0, 1)}
+              ids={stackLead(line) ? [] : stackProducts(stack).slice(0, 1)}
               lead={stackLead(line)}
               ring="ring-choice-surface"
             />
@@ -92,6 +109,7 @@ export function StackChoiceRow({
               ids={stackProducts(stack)}
               lead={stackLead(line)}
               ring="ring-choice-surface"
+              room={3}
             />
           </span>
         </span>
@@ -112,7 +130,7 @@ export function StackChoiceRow({
       description={
         <>
           <span className="numeric md:hidden">
-            <span className={TONE_TEXT[words.tone]}>
+            <span className={TEXT_TONE[words.tone]}>
               {deploying ? `${deploying}…` : words.word}
             </span>
             {" · "}
@@ -134,7 +152,7 @@ export function StackChoiceRow({
           <>
             <span className="flex items-center gap-4 max-md:hidden">
               <span className="w-24 max-lg:hidden">
-                <ServiceStrip stack={stack} />
+                <ServiceStrip stack={stack} oomKilled={oomKilled} />
               </span>
               <span className="w-40 min-w-0" data-stack-state>
                 {state}
@@ -177,7 +195,7 @@ export function StackChoiceRow({
               <span className="numeric text-hint text-muted-foreground">{words.short}</span>
             </span>
             <span className="mt-2 block">
-              <ServiceStrip stack={stack} />
+              <ServiceStrip stack={stack} oomKilled={oomKilled} />
             </span>
           </span>
         )
@@ -185,15 +203,6 @@ export function StackChoiceRow({
       actions={figures ? <StackMenu stack={stack} /> : undefined}
     />
   )
-}
-
-const TONE_TEXT: Record<string, string> = {
-  running: "text-success",
-  warning: "text-warning",
-  danger: "text-destructive",
-  stopped: "text-muted-foreground",
-  unknown: "text-muted-foreground",
-  notice: "text-muted-foreground",
 }
 
 /**
@@ -360,33 +369,32 @@ function StackMenu({ stack }: { stack: ComposeStack }) {
   )
 }
 
+const SEGMENT_TONE: Record<ServiceSegment["state"], string> = {
+  missing: "bg-meter-track",
+  running: "bg-success",
+  starting: "bg-warning",
+  failing: "bg-destructive",
+  stopped: "bg-muted-foreground/40",
+}
+
 /**
- * Each service the project declares as one segment, in its state's tone: up,
- * failing, stopped, or not created. A project that was never deployed is a
- * row of empty track, which is what it is.
+ * Each service the project declares as one segment, in its state's tone
+ * (`serviceSegments`): up, failing, stopped, or not created. A project that
+ * was never deployed is a row of empty track, which is what it is.
  */
-export function ServiceStrip({ stack }: { stack: ComposeStack }) {
-  const byName = new Map(stack.services.map((s) => [s.name, s]))
-  // The backend always sends the list; a stack handed over without one still draws its services.
-  const names = [...new Set([...(stack.declared ?? []), ...stack.services.map((s) => s.name)])]
-  if (names.length === 0) return null
-  const segments = names.map((name) => {
-    const service = byName.get(name)
-    if (!service || service.missing) return { name, tone: "bg-meter-track", word: "not created" }
-    if (service.state === "running") {
-      return service.health === "unhealthy"
-        ? { name, tone: "bg-destructive", word: "unhealthy" }
-        : service.health === "starting"
-          ? { name, tone: "bg-warning", word: "starting" }
-          : { name, tone: "bg-success", word: "running" }
-    }
-    if (service.state === "restarting" || service.state === "dead") {
-      return { name, tone: "bg-destructive", word: service.state }
-    }
-    return crashed(service)
-      ? { name, tone: "bg-destructive", word: service.status }
-      : { name, tone: "bg-muted-foreground/40", word: service.status || service.state }
-  })
+export function ServiceStrip({
+  stack,
+  oomKilled,
+}: {
+  stack: ComposeStack
+  /** The containers the event log says the kernel killed for memory, by id. */
+  oomKilled?: ReadonlySet<string>
+}) {
+  const segments = serviceSegments(stack, oomKilled).map((s) => ({
+    ...s,
+    tone: SEGMENT_TONE[s.state],
+  }))
+  if (segments.length === 0) return null
   return (
     <span
       role="img"

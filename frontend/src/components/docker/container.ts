@@ -33,6 +33,8 @@ export type Verdict = {
  */
 export function containerVerdict(
   detail: Pick<ContainerDetail, "state" | "health" | "hasHealthcheck" | "exitCode">,
+  /** The kernel's kill for memory, as the rail beside it reads it (`oomKilledIds`). */
+  oomKilled = false,
 ): Verdict {
   switch (detail.state) {
     case "running":
@@ -62,6 +64,13 @@ export function containerVerdict(
     case "removing":
       return { tone: "warning", word: "Being removed", live: false }
     case "exited":
+      if (oomKilled)
+        return {
+          tone: "danger",
+          word: "Out of memory",
+          detail: exitWords(detail.exitCode, true),
+          live: false,
+        }
       return crashed(detail.exitCode)
         ? { tone: "danger", word: "Crashed", detail: exitWords(detail.exitCode), live: false }
         : { tone: "stopped", word: "Stopped", detail: exitWords(detail.exitCode), live: false }

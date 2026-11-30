@@ -1,5 +1,6 @@
 import type { DotTone } from "@/components/status-dot"
 import type { DockerEvent } from "@/lib/types"
+import { duration } from "@/lib/format"
 
 /**
  * Docker's events and exits in words, written once.
@@ -9,6 +10,11 @@ import type { DockerEvent } from "@/lib/types"
  * and "failing its check" on the stack's own services, and a die killed for
  * memory read "out of memory" in one and "killed for memory" in the other.
  * Every Docker page that says what happened says it from here.
+ *
+ * A state and an event keep their own words: a container the kernel killed
+ * is *Out of memory* (its state, on its card and in the tables), and what
+ * happened to it is "killed for memory" (the event, in Activity and on a
+ * stack's strip). Both stand on the overview side by side, on purpose.
  */
 
 /**
@@ -16,6 +22,31 @@ import type { DockerEvent } from "@/lib/types"
  * exit, an interrupt (SIGINT), a kill (SIGKILL) and a terminate (SIGTERM).
  */
 export const DELIBERATE_EXITS: ReadonlySet<number> = new Set([0, 130, 137, 143])
+
+/**
+ * Docker's human duration as it reads inside a line: "About an hour" is "an
+ * hour", "Less than a second" is "less than a second". Its words open a
+ * status sentence, so they carry a capital that is wrong after "exit 1 ·" or
+ * "for".
+ */
+export function dockerDuration(text: string): string {
+  return text
+    .trim()
+    .replace(/^About (an?) /i, "$1 ")
+    .replace(/^Less than/, "less than")
+}
+
+/**
+ * How long ago the dashboard began listening to Docker, for "since the
+ * dashboard began listening, 12m ago": "a moment ago" in its first seconds,
+ * where "just now" after the comma read as a slip. `since` and `now` are Unix
+ * milliseconds; a `since` a little ahead of `now` (two clocks) is a moment.
+ */
+export function listeningAgo(since: number, now: number): string {
+  const seconds = (now - since) / 1000
+  if (seconds < 45) return "a moment ago"
+  return `${duration(Math.max(60, Math.floor(seconds / 60) * 60))} ago`
+}
 
 /** Whether an exit was the program failing rather than being stopped. */
 export function crashed(code: number) {

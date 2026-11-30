@@ -235,7 +235,9 @@ export default function ContainersPage() {
     onMessage: onEvents,
   })
   const entries = useMemo(() => recentEntries(events), [events])
-  const oomKilled = useMemo(() => oomKilledIds(entries), [entries])
+  // The log's kills and Docker's own verdicts off the listing, which outlive
+  // a restart of the dashboard; the log's word wins where it holds the exit.
+  const oomKilled = useMemo(() => oomKilledIds(entries, containers), [entries, containers])
   // A loop is said on its row while it is recent, so it is read again as the minutes pass.
   const minute = useNow(60_000)
   const loops = useMemo(() => restartLoops(entries, minute), [entries, minute])

@@ -9,7 +9,7 @@ A row you read: a mark, a title, a second line and a trailing state, one height 
 ## Purpose
 
 `RowList` and `Row` are the list of *a few things, each with a name and a state* that a reading page
-draws: the idle containers on Docker's overview, recent activity, a file's revisions, a check's
+draws: recent activity (the Overview's, the Docker overview's), a file's revisions, a check's
 findings. One list, one row, one hover. Before it each page drew its own padding, its own hover and
 its own idea of where the second line goes.
 
@@ -38,6 +38,7 @@ and each line merely links to its detail, as an activity feed does.
 | Prop | Does |
 | --- | --- |
 | `href` | The row is a `Link`, the whole row the target; the arrow appears through `rowReveal` (always on touch) |
+| `arrow` | `false` leaves the revealed arrow out of a link row: the Docker overview's activity rows, at the operator's word (*No arrow on a card* in the [standard](../standard.md)) |
 | `onClick` | The row is a `<button>` spanning the row |
 | neither | The row is inert and takes no hover |
 | `current` | The one row open beside the list (a revision in the editor, the finding a link pointed at): `aria-current` (`page` on a link, `true` otherwise) and the selection ground `bg-accent` (§3). Never type `bg-accent` on a row by hand |

@@ -144,6 +144,14 @@ export type Container = {
   restartPolicy?: string
   privileged?: boolean
   inspected: boolean
+  /**
+   * Docker's flag that the kernel killed a process in this stopped container
+   * for memory in its last run, its own or a child's. The listing asks it of
+   * a container that exited 137, once per exit, and sends it only when true.
+   * Read through `oomKilledIds`, where the event log's word wins when it holds
+   * the exit, and the flag answers after a restart of the dashboard.
+   */
+  oomKilled?: boolean
 }
 
 export type ContainerDetail = Container & {

@@ -8,6 +8,7 @@ import {
   exitWords,
   imageShortId,
   imageWords,
+  listeningAgo,
 } from "./words"
 
 describe("exitWords", () => {
@@ -103,4 +104,23 @@ test("a limit of cores is said at the figure's precision, and the figure against
   expect(coresAgainst("0.12 cores", 0.333)).toBe("0.12 of 0.33 cores")
   expect(coresAgainst("idle", 2)).toBe("idle")
   expect(coresAgainst("0.40 cores", 0)).toBe("0.40 cores")
+})
+
+// "since the dashboard began listening, …", on the overview's Activity and a
+// container's Recent: a moment at first, then whole minutes.
+describe("listeningAgo", () => {
+  const NOW = Date.UTC(2026, 10, 30, 12)
+
+  test("says a moment in the first seconds, and for a clock a little ahead", () => {
+    expect(listeningAgo(NOW, NOW)).toBe("a moment ago")
+    expect(listeningAgo(NOW - 44_000, NOW)).toBe("a moment ago")
+    expect(listeningAgo(NOW + 5_000, NOW)).toBe("a moment ago")
+  })
+
+  test("then whole minutes", () => {
+    expect(listeningAgo(NOW - 45_000, NOW)).toBe("1m ago")
+    expect(listeningAgo(NOW - 119_000, NOW)).toBe("1m ago")
+    expect(listeningAgo(NOW - (12 * 60 + 30) * 1000, NOW)).toBe("12m ago")
+    expect(listeningAgo(NOW - (2 * 3600 + 5 * 60 + 30) * 1000, NOW)).toBe("2h 5m ago")
+  })
 })

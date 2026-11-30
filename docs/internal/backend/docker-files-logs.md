@@ -8,10 +8,17 @@ build argv explicitly.
 
 Container-table WebSockets share one two-second inventory/stats sampler while viewers are connected.
 Each cycle still reads Docker, including changes made outside the dashboard, and sends inventory before
-stats in the existing envelopes. New viewers receive the current sample; a slow viewer retains only
-the latest pair and cannot block collection. The final unsubscribe cancels the sampler and drops the
-snapshot. Direct reads and mutation checks remain fresh. Read-only database discovery can separately
-opt into a request-scoped inventory/inspection snapshot; it never survives that request.
+stats in the existing envelopes. New viewers receive the current sample while it is fresh for the
+feed's own pace (three of its cycles, between six and thirty seconds, `replayFresh`): during a daemon's
+hang nothing new is published, and the pair from before it is not handed to a page that reconnects. A
+slow viewer retains only the latest pair and cannot block collection. Its stats sample takes writable
+sizes only when the disk cache already has them (`WithCachedSizes`) and never waits for a walk: every
+start, stop, removal and prune forgets the cache, and the overview reads a feed silent for three of its
+own beats as stopped. No reader of the stream shows those sizes (the frontend's stats type has none,
+and Just Hub does not read the stream); the recorder and `GET /docker/containers/stats` keep waiting
+for them. The final unsubscribe cancels the sampler and drops the snapshot. Direct reads and mutation checks remain
+fresh. Read-only database discovery can separately opt into a request-scoped inventory/inspection
+snapshot; it never survives that request.
 
 `dockerErr` (`api/handlers_docker.go`) turns a daemon error into a sentence, with the daemon's own text kept as
 `raw`. A daemon that is not reached at all is told apart by type before any text is read
@@ -173,8 +180,10 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   take `container=` and `stack=` (a name Docker would accept, and `stackProject`), refused with a 400
   before the upgrade; asked nothing they are the host's feed as before. The socket subscribes **before**
   it reads the buffered past, so an event recorded between the two is sent rather than lost — one
-  recorded in that instant arrives twice, and every reader drops the copy. `Event.Service` is the compose
-  service (`db`, where the event's name is `shop-db-1`), which is what a stack's log calls a container.
+  recorded in that instant arrives twice, and every reader drops the copy. The past is sent even when
+  it is empty (`[]`): the first frame is how a page knows its stream is live again after a drop.
+  `Event.Service` is the compose service (`db`, where the event's name is `shop-db-1`), which is what
+  a stack's log calls a container.
   `Covers(t)` says whether the ring still holds everything since `t` — followed since before it and
   nothing that old overwritten — which is when a kill missing from it is evidence; the host alerts'
   `container_down` reads it, with `exit.go`'s `LastExit` (one inspect of a stopped container for its
@@ -272,9 +281,21 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `ListContainersWithLabels` applies exact label filters in the Engine list call before health/uptime
   enrichment, so a deployment detail read inspects only its matching running containers.
   `ListContainersWithLastRun` is the same listing that also inspects the matching stopped ones, for the
-  exit code, OOM verdict and restart count the Runtime services carry (`Container.Restarts`, `Exited`,
-  `WasOOMKilled`, none of them on the listing's wire); only the runtime services read asks for it, so the
-  cleanup and recovery paths that share the labelled listing pay nothing for it. The uptime pass
+  exit code, OOM verdict and restart count the Runtime services carry (`Container.Restarts` and `Exited`,
+  off the listing's wire); only the runtime services read asks for it, so the
+  cleanup and recovery paths that share the labelled listing pay nothing for it. Every listing also
+  asks Docker's OOM verdict (`State.OOMKilled`, on the wire as `oomKilled` and only when true) of a
+  stopped container whose status says `Exited (137)`, the one status `docker stop` and the kernel's OOM
+  killer share; no other stopped container is inspected for it, and one inspected for its name (below)
+  carries it for a 137 alone. Docker sets the flag for any process the kernel killed in the run, a
+  child's too, so the pages let the event log's word win where it holds the exit. It is asked once
+  per exit and kept by id (`oom_verdict.go`) until the status says a later exit than the one kept,
+  the container is listed in another state, or ten minutes pass; a complete listing drops the
+  containers it no longer has, and past the bound (4096 standing 137s) the oldest exits are the ones
+  left out, so the cache never starts over. So the feed's two-second listing does not inspect it
+  every tick. The
+  event log knows the same until it forgets, and a restart of the dashboard forgets everything. The
+  uptime pass
   also collects limits, health-check presence and restart policy from the inspect it was already making,
   and marks the rows it did not inspect (`Inspected`) so the UI never renders an absence as an answer.
   It also inspects any container, stopped or not, that the Engine lists by bare `sha256:…` id — which it
