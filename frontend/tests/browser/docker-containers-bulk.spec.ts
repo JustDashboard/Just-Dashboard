@@ -234,11 +234,14 @@ test("after a refusal the run goes one at a time, and opens out again once the b
   await expect(dialog).toHaveCount(0, { timeout: 60_000 })
   expect([...mocks.actions].sort()).toEqual(apps.map((c) => `${c.name}/stop`))
 
-  // The calls sent after the refusal: one lane while it is fresh, then the
-  // four again. Without the opening out, never more than two are in flight
-  // (the one lane, and the refused call sent again).
-  const refused = mocks.spans.find((span) => span.status === 429)!
-  const after = mocks.spans.filter((span) => span.status === 200 && span.start > refused.end)
+  // The calls sent once the first four (one of them refused) are over: one
+  // lane while the refusal is fresh, then the four again. Without the opening
+  // out, never more than two are in flight then: the one lane, and the
+  // refused call sent again.
+  const first = [...mocks.spans].sort((a, b) => a.start - b.start).slice(0, 4)
+  expect(first.filter((span) => span.status === 429)).toHaveLength(1)
+  const over = Math.max(...first.map((span) => span.end))
+  const after = mocks.spans.filter((span) => span.status === 200 && span.start >= over)
   const peak = Math.max(
     ...after.map((span) => after.filter((o) => o.start <= span.start && o.end > span.start).length),
   )
