@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { Box, ChevronDown } from "@/components/icons"
+import { Box } from "@/components/icons"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useNow } from "@/hooks/use-now"
 import { HUE } from "@/components/live-figure"
@@ -9,11 +9,11 @@ import { DashboardMark } from "@/components/logo"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
 import { ProjectMark } from "@/components/project-mark"
 import { RowLink } from "@/components/row-link"
-import { ROW_BLEED } from "@/components/row-list"
 import { Status, StatusDot } from "@/components/status-dot"
 import { Sparkline } from "@/components/sparkline"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Checkbox } from "@/components/ui/checkbox"
+import { INTERACTIVE, ROW_NAME, SortButton, sortState } from "@/components/ui/table"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { RatePair } from "@/components/network/rate-pair"
 import { cores } from "@/components/procs/shared"
@@ -40,7 +40,7 @@ import {
   type NetRate,
   type SortKey,
 } from "@/components/docker/containers"
-import { exitWords } from "@/components/docker/words"
+import { exitWords, imageShortId, imageWords } from "@/components/docker/words"
 import { useBreakpoint } from "@/lib/breakpoints"
 
 /**
@@ -58,7 +58,9 @@ import { useBreakpoint } from "@/lib/breakpoints"
  * project's mark, its name, and who it belongs to), its state and how long,
  * its processor with the last hour beside it, its memory against its limit,
  * from `2xl` its network, the first port it publishes, and its verbs. Below
- * `xl` the same row is drawn down, nothing dropped, and the choosing goes.
+ * `xl` the same row is drawn down, its readings a line of words under its
+ * state: the processor's last hour is not drawn there, nor below `sm` the
+ * network, and nothing is chosen.
  */
 
 export type ListProps = {
@@ -94,6 +96,25 @@ const COLUMNS = {
 
 const ROW = "grid min-h-14 items-center gap-x-3 border-b border-hairline py-2"
 
+/**
+ * The step a row's wash and fill reach past its words on both sides, as a
+ * `Row` in a plain panel takes (`ROW_BLEED`). That one applies only under a
+ * `Panel plain`, and this list is in no panel (it is the page), so here it is
+ * always on: without it the hover and the chosen fill began exactly where
+ * the box and the mark did, a bar flush with the text. The page's gutter
+ * (20px, 32px from `md`) has the room.
+ */
+const BLEED = "-mx-3 rounded-md px-3"
+
+/**
+ * The same bleed split for a run of rows on a phone, where the run takes the
+ * step out and each row only the inset: the run's top hairline and every
+ * row's own then reach as far as the wash, and every row is the same height
+ * (a first row with a line of its own on top was a pixel taller).
+ */
+const RUN_BLEED = "-mx-3 border-t border-hairline"
+const RUN_ROW = "rounded-md border-b border-hairline px-3"
+
 export function ContainerList({
   rows,
   groups,
@@ -116,6 +137,7 @@ export function ContainerList({
   // One shape, chosen here, rather than a hidden twin of the other: a
   // reading that exists in a hidden copy is two answers to every query (§12).
   const wide = useBreakpoint("xl")
+  const widest = useBreakpoint("2xl")
   const sections = groups ?? [{ owner: undefined, rows }]
   if (!wide) {
     return (
@@ -132,7 +154,7 @@ export function ContainerList({
               {section.owner && (
                 <GroupHead owner={section.owner} rows={section.rows} {...rest} narrow />
               )}
-              <ul className="divide-y divide-hairline border-y border-hairline">
+              <ul className={RUN_BLEED}>
                 {section.rows.map((container) => (
                   <NarrowRow
                     key={container.id}
@@ -152,6 +174,9 @@ export function ContainerList({
 
   const choosing = rest.chosen !== undefined
   const columns = choosing ? COLUMNS.chosen : COLUMNS.plain
+  // How many columns a screen reader counts, which a group's one cell spans:
+  // Network is a column only from `2xl`, the box only while choosing.
+  const span = (choosing ? 1 : 0) + (widest ? 7 : 6)
   return (
     <div
       role="table"
@@ -179,7 +204,9 @@ export function ContainerList({
             aria-label={section.owner?.name}
             onClick={(event) => pressRow(event, rest.onOpen)}
           >
-            {section.owner && <GroupHead owner={section.owner} rows={section.rows} {...rest} />}
+            {section.owner && (
+              <GroupHead owner={section.owner} rows={section.rows} span={span} {...rest} />
+            )}
             {section.rows.map((container) => (
               <WideRow
                 key={container.id}
@@ -225,11 +252,14 @@ function Heading({
   const ids = rows.map((c) => c.id)
   const picked = chosen ? ids.filter((id) => chosen.has(id)).length : 0
   return (
-    <div role="rowgroup" className={cn("sticky top-0 z-raised bg-background", ROW_BLEED)}>
+    // The ground reaches as far as the rows' wash does, so a chosen row
+    // scrolling under the heading does not show past its ends; the hairline
+    // under it runs as far as theirs.
+    <div role="rowgroup" className="sticky top-0 z-raised -mx-3 bg-background">
       <div
         role="row"
         className={cn(
-          "grid h-9 items-center gap-x-3 border-b border-hairline text-hint text-muted-foreground",
+          "grid h-9 items-center gap-x-3 border-b border-hairline px-3 text-hint font-medium text-muted-foreground",
           columns,
         )}
       >
@@ -259,12 +289,10 @@ function Heading({
   )
 }
 
+/** A heading that sorts: the table's own sort button, in a grid's column head. */
 function SortHeading({
-  label,
-  active,
-  descending,
-  onSort,
   right,
+  ...sort
 }: {
   label: string
   active: boolean
@@ -275,27 +303,10 @@ function SortHeading({
   return (
     <div
       role="columnheader"
-      aria-sort={active ? (descending ? "descending" : "ascending") : "none"}
+      aria-sort={sortState(sort.active, sort.descending)}
       className={cn("min-w-0", right && "text-right")}
     >
-      <button
-        type="button"
-        onClick={onSort}
-        className={cn(
-          "inline-flex items-center gap-1 rounded-sm font-medium focus-ring transition-colors hover:text-foreground",
-          right && "flex-row-reverse",
-          active && "text-foreground",
-        )}
-      >
-        {label}
-        {active && (
-          <ChevronDown
-            aria-hidden
-            data-sort-glyph=""
-            className={cn("size-3 shrink-0", !descending && "rotate-180")}
-          />
-        )}
-      </button>
+      <SortButton {...sort} align={right ? "right" : "left"} />
     </div>
   )
 }
@@ -315,47 +326,58 @@ function useRowVerbs(container: Container, rest: ListProps) {
 /**
  * A press on a row's surface opens it. It is caught once, on the rows'
  * group, rather than on each row: a row is not a stop of its own (its name
- * is), and a press that lands on a control in the row, or that ends a text
- * selection, is left alone.
+ * is), and a press that lands on a control in the row (`INTERACTIVE`, the
+ * table's own list), or that ends a text selection, is left alone. So is a
+ * press in a menu or a confirmation a row opened: those are portalled out of
+ * the row, but React still hands their presses up through it.
  */
-function pressRow(event: React.MouseEvent, onOpen: (id: string) => void) {
+function pressRow(event: React.MouseEvent<HTMLElement>, onOpen: (id: string) => void) {
   const target = event.target as HTMLElement
-  if (target.closest(OWN_PRESS)) return
+  if (!event.currentTarget.contains(target)) return
+  if (target.closest(INTERACTIVE)) return
   if (window.getSelection()?.toString()) return
   const row = target.closest<HTMLElement>("[data-workspace-item]")
   if (row?.dataset.workspaceItem) onOpen(row.dataset.workspaceItem)
 }
-
-/** Anything inside a row with a press of its own, which the row's press leaves alone. */
-const OWN_PRESS =
-  "a, button, input, select, textarea, label, [role='checkbox'], [role='menuitem'], [role='dialog']"
 
 function WideRow({ container, columns, arrived, now, ...rest }: RowProps & { columns: string }) {
   const verbs = useRowVerbs(container, rest)
   const stat = rest.stats[container.id]
   const chosen = rest.chosen?.has(container.id) ?? false
   return (
+    // No `aria-selected`: ARIA gives it to the rows of a grid, and in a table
+    // a reader either drops it or says "not selected" on every row. The box
+    // says whether the row is chosen, and is what a keyboard changes.
     <div
       role="row"
-      aria-selected={rest.chosen ? chosen : undefined}
       data-workspace-item={container.id}
       data-workspace-name={container.name}
+      data-chosen={chosen || undefined}
       className={cn(
         ROW,
-        ROW_BLEED,
+        BLEED,
         columns,
-        "group cursor-pointer transition-colors",
-        chosen ? "bg-accent" : "hover:bg-row-hover",
+        // A control reached going up stops below the heading that holds to
+        // the top of the sheet (36px), not under it.
+        "group cursor-pointer transition-colors [&_:is(a,button)]:scroll-mt-10",
+        // Hover is a wash, chosen a fill; the wash stays while the row's ⋯
+        // menu is open, so the row the menu acts on is still marked.
+        chosen ? "bg-accent" : "hover:bg-row-hover has-aria-expanded:bg-row-hover",
         arrived && "animate-rise",
       )}
     >
       {rest.chosen && (
-        <div role="cell" className="flex items-center">
-          <Checkbox
-            aria-label={`Choose ${container.name}`}
-            checked={chosen}
-            onCheckedChange={(on) => rest.onChoose?.([container.id], on === true)}
-          />
+        // The whole cell presses the box, out over the row's padding and
+        // half the gap to the name: a box is 16px in a 56px row, and a near
+        // miss opened the container and lost the choice.
+        <div role="cell" className="-my-2 flex self-stretch">
+          <label className="-mr-1.5 -ml-3 flex flex-1 cursor-pointer items-center pr-1.5 pl-3">
+            <Checkbox
+              aria-label={`Choose ${container.name}`}
+              checked={chosen}
+              onCheckedChange={(on) => rest.onChoose?.([container.id], on === true)}
+            />
+          </label>
         </div>
       )}
       <div role="cell" className="min-w-0">
@@ -401,20 +423,18 @@ function NarrowRow({ container, arrived, now, ...rest }: RowProps) {
   const net = rest.rates[container.id]
   const limited = stat && (stat.memLimited || (container.memoryLimit ?? 0) > 0)
   const running = container.state === "running"
+  const cpu = stat && cpuAgainstLimit(container, stat)
   return (
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the pointer's larger target: the row's name is the button a keyboard opens it by
     <li
       data-workspace-item={container.id}
       data-workspace-name={container.name}
       className={cn(
-        "group flex min-w-0 items-start gap-3 py-3 transition-colors hover:bg-row-hover",
-        ROW_BLEED,
+        "group flex min-w-0 items-start gap-3 py-3 transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
+        RUN_ROW,
         arrived && "animate-rise",
       )}
-      onClick={(event) => {
-        if ((event.target as HTMLElement).closest(OWN_PRESS)) return
-        rest.onOpen(container.id)
-      }}
+      onClick={(event) => pressRow(event, rest.onOpen)}
     >
       <Identity container={container} {...rest}>
         <div className="mt-1.5 space-y-1.5 text-hint">
@@ -431,7 +451,11 @@ function NarrowRow({ container, arrived, now, ...rest }: RowProps) {
           <p className="numeric flex h-4 min-w-0 items-center gap-x-3 overflow-hidden text-muted-foreground [&>span]:whitespace-nowrap">
             {running && stat ? (
               <>
-                {stat.cpuReady !== false && <span>{cores(stat.cpuPercent)}</span>}
+                {stat.cpuReady !== false && cpu && (
+                  <span className={cpuInk(cpu.share, false)}>
+                    {cpuWords(stat.cpuPercent, cpu.limit)}
+                  </span>
+                )}
                 <span>
                   {bytes(stat.memUsage)}
                   {limited ? ` of ${bytes(container.memoryLimit || stat.memLimit)}` : ", no limit"}
@@ -458,12 +482,6 @@ function NarrowRow({ container, arrived, now, ...rest }: RowProps) {
   )
 }
 
-/** An image reference as words: the digest Docker pins a release to says nothing. */
-export function imageWords(image: string): string | undefined {
-  if (/^sha256:/.test(image)) return undefined
-  return image.replace(/@sha256:[0-9a-f]+$/, "") || undefined
-}
-
 /**
  * The container as what it is (its project's mark, or its image's product),
  * its name, and under them who it belongs to: a deployment by its project's
@@ -484,7 +502,11 @@ function Identity({
 }) {
   const owner = ownerOf(container)
   const release = deploymentOf(container)?.release
-  const image = imageWords(container.image)
+  // A container with no project to name and an image that is only a digest
+  // says the image's short id, so the line is never empty.
+  const image =
+    imageWords(container.image) ??
+    (owner.kind === "standalone" ? imageShortId(container.image) : undefined)
   const service =
     container.composeService && owner.kind !== "standalone" ? container.composeService : undefined
   // What the owner's button shows: a deployment by its name alone (its
@@ -497,14 +519,13 @@ function Identity({
       {/* A container of its own, so the second line can drop the image when
           the column is too narrow for both it and the owner. */}
       <div className="@container min-w-0 flex-1">
-        <RowLink
-          data-workspace-primary=""
-          title={container.name}
-          onClick={() => onOpen(container.id)}
-        >
+        <RowLink {...ROW_NAME} title={container.name} onClick={() => onOpen(container.id)}>
           {container.name}
         </RowLink>
-        <p className="flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
+        {/* A line's height even when it says nothing (a container started by
+            hand from an image whose tag has moved on is only a digest), so
+            that row is as tall as the rest (list rows never grow). */}
+        <p className="flex h-4 min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
           {owner.kind !== "standalone" && (
             <>
               <button
@@ -588,10 +609,13 @@ function GroupHead({
   onChoose,
   oomKilled,
   narrow,
+  span,
 }: Pick<ListProps, "chosen" | "onChoose" | "oomKilled"> & {
   owner: ContainerOwner
   rows: Container[]
   narrow?: boolean
+  /** How many columns the table has, which the group's one cell spans. */
+  span?: number
 }) {
   const running = rows.filter((c) => c.state === "running").length
   const failing = rows.filter((c) => containerBucket(c, oomKilled.has(c.id)) === "failing").length
@@ -632,10 +656,14 @@ function GroupHead({
       </span>
     </div>
   )
-  if (narrow) return <h3 className="flex h-10 items-center">{body}</h3>
+  // On a phone the groups are the page's sections under its title, so their
+  // heads are the next level down. From `xl` the head is a row of the table
+  // whose one cell spans every column, so a reader does not file the group's
+  // name under the first column's heading (the box that chooses every row).
+  if (narrow) return <h2 className={cn("flex h-10 items-center", BLEED)}>{body}</h2>
   return (
-    <div role="row" className={cn("flex h-11 items-end pb-2", ROW_BLEED)}>
-      <div role="cell" className="min-w-0 flex-1">
+    <div role="row" className={cn("flex h-11 items-end pb-2", BLEED)}>
+      <div role="cell" aria-colspan={span} className="min-w-0 flex-1">
         {body}
       </div>
     </div>
@@ -768,11 +796,37 @@ function State({
   )
 }
 
+/** A container's processor against the limit somebody set on it: none is 0. */
+function cpuAgainstLimit(container: Container, stat: ContainerStats) {
+  const limit = container.cpuLimit ?? stat.cpuLimit ?? 0
+  return { limit, share: limit > 0 ? stat.cpuPercent / limit : 0 }
+}
+
+/**
+ * The processor in a line of words, "0.12 cores", and against a limit
+ * "1.98 cores of 2 cores" as memory says "412 MB of 512 MB": the limit said,
+ * so the tone is never all that tells the row is near it. An idle container
+ * is near nothing, and says only that.
+ */
+function cpuWords(percentOfOneCore: number, limit: number) {
+  const used = cores(percentOfOneCore)
+  return limit > 0 && used !== "idle" ? `${used} of ${plural(limit, "core")}` : used
+}
+
+/** The processor's ink: red at its limit, amber past 85% of it, quiet when idle. */
+function cpuInk(share: number, idle: boolean) {
+  if (share >= 100) return "font-medium text-destructive"
+  if (share >= 85) return "text-warning"
+  return idle ? "text-muted-foreground" : undefined
+}
+
 /**
  * The processor as cores, Docker's percent of one core said the way the
  * Docker overview says it, with "idle" for a container doing nothing, and its
- * last hour under it. In a tone only against a limit somebody set: a
- * container with none may use the whole machine, and that is not a fault.
+ * last hour under it. Against a limit somebody set, the limit is said there
+ * instead ("of 2 cores", as memory says "of 512 MB"), and the figure takes a
+ * tone near it: the words say it, the tone backs them. A container with no
+ * limit may use the whole machine, and that is not a fault.
  */
 function CpuCell({
   container,
@@ -787,8 +841,8 @@ function CpuCell({
   if (!stat || stat.cpuReady === false) {
     return <Dash title="Waiting for a second reading" />
   }
-  const limit = container.cpuLimit ?? stat.cpuLimit ?? 0
-  const share = limit > 0 ? stat.cpuPercent / limit : 0
+  const { limit, share } = cpuAgainstLimit(container, stat)
+  const used = cores(stat.cpuPercent)
   return (
     <div
       className="flex flex-col items-end"
@@ -799,20 +853,23 @@ function CpuCell({
     >
       <span
         className={cn(
-          "numeric h-5 font-mono text-body leading-5",
-          share >= 100
-            ? "font-medium text-destructive"
-            : share >= 85
-              ? "text-warning"
-              : cores(stat.cpuPercent) === "idle"
-                ? "text-muted-foreground"
-                : "text-foreground",
+          "numeric h-5 font-mono text-body leading-5 text-foreground",
+          cpuInk(share, used === "idle"),
         )}
       >
-        {cores(stat.cpuPercent)}
+        {used}
       </span>
       <span className="flex h-4 items-center">
-        {trend && trend.length > 1 ? (
+        {limit > 0 ? (
+          <span
+            className={cn(
+              "numeric text-hint leading-4 text-muted-foreground",
+              share >= 85 && cpuInk(share, false),
+            )}
+          >
+            of {plural(limit, "core")}
+          </span>
+        ) : trend && trend.length > 1 ? (
           <Sparkline
             values={trend}
             width={56}
@@ -890,7 +947,7 @@ function WideGhosts({ columns, choosing }: { columns: string; choosing: boolean 
   return (
     <div role="rowgroup" aria-hidden data-slot="container-ghosts">
       {GHOSTS.map((width, index) => (
-        <div key={index} className={cn(ROW, ROW_BLEED, columns)}>
+        <div key={index} className={cn(ROW, BLEED, columns)}>
           {choosing && <span />}
           <span className="flex min-w-0 items-center gap-3">
             <Skeleton className="size-8 shrink-0 rounded-lg" />
@@ -923,13 +980,9 @@ function NarrowGhosts() {
     </span>
   )
   return (
-    <ul
-      aria-hidden
-      data-slot="container-ghosts"
-      className="divide-y divide-hairline border-y border-hairline"
-    >
+    <ul aria-hidden data-slot="container-ghosts" className={RUN_BLEED}>
       {GHOSTS.slice(0, 5).map((width, index) => (
-        <li key={index} className={cn("flex gap-3 py-3", ROW_BLEED)}>
+        <li key={index} className={cn("flex gap-3 py-3", RUN_ROW)}>
           <Skeleton className="size-8 shrink-0 rounded-lg" />
           <span className="min-w-0 flex-1">
             {line("h-5", width)}

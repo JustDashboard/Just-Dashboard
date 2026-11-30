@@ -102,7 +102,10 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
   )
 }
 
-/** Anything inside a row that owns its own click. */
+/**
+ * Anything inside a row that owns its own click, which the row's press leaves
+ * to it. A row laid out by hand (the containers list) asks the same question.
+ */
 const INTERACTIVE =
   "a, button, input, select, textarea, label, [role='checkbox'], [role='menuitem'], [contenteditable='true']"
 
@@ -254,14 +257,7 @@ function SortHead({
   after,
   secondary,
   className,
-}: {
-  label: string
-  /** This column is the one the rows are ordered by. */
-  active: boolean
-  /** Which way, when `active`. */
-  descending: boolean
-  onSort: () => void
-  align?: "left" | "right"
+}: SortProps & {
   /** Beside the head's button and not part of it: what the column means, as an `InfoTip`. */
   after?: React.ReactNode
   secondary?: boolean
@@ -270,30 +266,63 @@ function SortHead({
   const right = align === "right"
   return (
     <TableHead
-      aria-sort={active ? (descending ? "descending" : "ascending") : "none"}
+      aria-sort={sortState(active, descending)}
       secondary={secondary}
       className={cn(right && "text-right", className)}
     >
-      <button
-        type="button"
-        onClick={onSort}
-        className={cn(
-          "inline-flex items-center gap-1 rounded-sm focus-ring transition-colors hover:text-foreground",
-          right && "flex-row-reverse",
-          active && "text-foreground",
-        )}
-      >
-        {label}
-        {active && (
-          <ChevronDown
-            aria-hidden
-            data-sort-glyph=""
-            className={cn("size-3 shrink-0", !descending && "rotate-180")}
-          />
-        )}
-      </button>
+      <SortButton
+        label={label}
+        active={active}
+        descending={descending}
+        onSort={onSort}
+        align={align}
+      />
       {after && <span className="ml-1 inline-flex align-middle">{after}</span>}
     </TableHead>
+  )
+}
+
+type SortProps = {
+  label: string
+  /** This column is the one the rows are ordered by. */
+  active: boolean
+  /** Which way, when `active`. */
+  descending: boolean
+  onSort: () => void
+  align?: "left" | "right"
+}
+
+/** What a sorting head says in `aria-sort`: which way, on the column in use, and `none` on the rest. */
+function sortState(active: boolean, descending: boolean) {
+  return active ? (descending ? "descending" : "ascending") : "none"
+}
+
+/**
+ * `SortHead`'s button on its own, for a head that is not a `th`: a list laid
+ * out as a grid and read as a table (`role="columnheader"`), which puts
+ * `sortState` on its own head. One button, so the sixth copy of it is not
+ * written by hand and does not drift from the other five.
+ */
+function SortButton({ label, active, descending, onSort, align = "left" }: SortProps) {
+  return (
+    <button
+      type="button"
+      onClick={onSort}
+      className={cn(
+        "inline-flex items-center gap-1 rounded-sm focus-ring transition-colors hover:text-foreground",
+        align === "right" && "flex-row-reverse",
+        active && "text-foreground",
+      )}
+    >
+      {label}
+      {active && (
+        <ChevronDown
+          aria-hidden
+          data-sort-glyph=""
+          className={cn("size-3 shrink-0", !descending && "rotate-180")}
+        />
+      )}
+    </button>
   )
 }
 
@@ -336,9 +365,12 @@ function TableCaption({ className, ...props }: React.ComponentProps<"caption">) 
 }
 
 export {
+  INTERACTIVE,
   ROW_NAME,
   SECONDARY_COLUMN,
+  SortButton,
   SortHead,
+  sortState,
   stickyTableHeader,
   Table,
   TableHeader,

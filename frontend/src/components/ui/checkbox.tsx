@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Check } from "@/components/icons"
+import { Check, Minus } from "@/components/icons"
 import { Checkbox as CheckboxPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
@@ -20,6 +20,11 @@ import { hitAreaClasses } from "@/components/ui/button"
  * words, and the field's id on every one of them would be one id on many
  * elements and the field's label pointing at the first. A lone box names
  * itself with its own `id` and label.
+ *
+ * Mixed (`checked="indeterminate"`, the box over a list that holds some of
+ * it chosen) is filled as a checked box is and draws a minus. It drew the
+ * same tick as "all chosen" with only the fill missing, so the box that
+ * chooses every row said "every row" while three of fourteen were.
  */
 function Checkbox({ className, ...rest }: React.ComponentProps<typeof CheckboxPrimitive.Root>) {
   const props = { ...useFieldControl(rest), id: rest.id }
@@ -27,7 +32,7 @@ function Checkbox({ className, ...rest }: React.ComponentProps<typeof CheckboxPr
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        "peer size-4 shrink-0 rounded-sm border border-control-edge bg-control focus-ring transition-shadow disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/40 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground",
+        "peer group/checkbox size-4 shrink-0 rounded-sm border border-control-edge bg-control focus-ring transition-shadow disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/40 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground",
         hitAreaClasses,
         className,
       )}
@@ -37,7 +42,11 @@ function Checkbox({ className, ...rest }: React.ComponentProps<typeof CheckboxPr
         data-slot="checkbox-indicator"
         className="grid place-content-center text-current transition-none"
       >
-        <Check className="size-3.5" />
+        <Check
+          data-mark="check"
+          className="size-3.5 group-data-[state=indeterminate]/checkbox:hidden"
+        />
+        <Minus data-mark="mixed" className="size-3.5 group-data-[state=checked]/checkbox:hidden" />
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   )

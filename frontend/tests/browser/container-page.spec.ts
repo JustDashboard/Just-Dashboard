@@ -301,10 +301,19 @@ test("the rail keeps the table's filters, and still names the container on scree
 
   await rail.getByRole("button", { name: "Clear filters" }).click()
   await expect(rows).toHaveCount(6)
-  await rail.getByPlaceholder("Name, image or stack").fill("kuma")
+  // Each row names whose it is as the list does: a compose project with its
+  // service, a container of nobody's by its image; its processor in cores.
+  const postgres = rail.getByRole("link", { name: "automations-postgres-1", exact: true })
+  await expect(postgres).toContainText("automations/postgres")
+  await expect(postgres).toContainText(/ cores|idle/)
+  await expect(rail.getByRole("link", { name: "uptime-kuma", exact: true })).toContainText(
+    "louislam/uptime-kuma:1",
+  )
+  await expect(rail.getByRole("list", { name: "Containers to open" })).not.toContainText("%")
+  await rail.getByPlaceholder("Name, image or project").fill("kuma")
   await expect(rows).toHaveCount(2)
   await expect(rows.nth(1)).toHaveAttribute("aria-label", "uptime-kuma")
-  await rail.getByPlaceholder("Name, image or stack").fill("no-such-container")
+  await rail.getByPlaceholder("Name, image or project").fill("no-such-container")
   await expect(rows).toHaveCount(1)
 })
 

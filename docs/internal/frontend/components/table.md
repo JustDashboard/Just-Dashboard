@@ -1,10 +1,11 @@
 # Table
 
-A table for readings read down their columns, framed, one line per row (D7).
+A table for readings read down their columns, one line per row, framed where it is a block on a
+page and with no frame where it is the page (D7).
 
 **Members:** `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableHead`, `SortHead`,
-`TableRow`, `TableCell`, `TableCaption`, `stickyTableHeader`, `ROW_NAME`, `SECONDARY_COLUMN`
-(`components/ui/table.tsx`); `TABLE_BLEED` (`components/row-list.tsx`); `RowLink`
+`SortButton`, `sortState`, `TableRow`, `TableCell`, `TableCaption`, `stickyTableHeader`, `ROW_NAME`,
+`SECONDARY_COLUMN`, `INTERACTIVE` (`components/ui/table.tsx`); `TABLE_BLEED` (`components/row-list.tsx`); `RowLink`
 (`components/row-link.tsx`).
 
 ## Purpose
@@ -54,6 +55,8 @@ a name and a state is a `RowList` ([`list-row.md`](list-row.md)).
 | `SortHead` | `label`, `active`, `descending`, `onSort` | A head that orders the rows: `aria-sort` on the `th` (`none` on the columns not in use), the words a `type="button"` with the focus ring, one chevron on the column in use. |
 | `SortHead` | `align` | `"right"` for a column of figures: the chevron goes before the words, so the words keep the figures' edge. |
 | `SortHead` | `after`, `secondary`, `className` | Something beside the button and not in it (an `InfoTip`); the phone rule; the `th`'s width. |
+| `SortButton`, `sortState` | as `SortHead` | The head's button alone, and the `aria-sort` word for the head it sits in, for a list laid out as a grid and read as a table (`role="columnheader"`). One button, so a grid's heads are not a sixth hand copy of it. |
+| `INTERACTIVE` | | The selector of what in a row has a press of its own (links, buttons, fields, labels, boxes, menu items). A row that opens on a press, `TableRow`'s or one laid out by hand, leaves a press inside one of these to it. |
 
 ```tsx
 const by = (column: SortKey) => ({
@@ -79,7 +82,12 @@ const by = (column: SortKey) => ({
 - **Empty.** `EmptyNote` in the section for a filter that matches nothing; `EmptyState` when the
   table is the page's subject ([`states.md`](states.md)).
 - **Selected.** `data-state="selected"` on the row (the selection fill); `aria-current` where the
-  row is the page being shown, as the compose table's own container is.
+  row is the page being shown, as the compose table's own container is. A row chosen by its box
+  says so by the box (`aria-checked`) and the fill, not `aria-selected`, which ARIA gives only to
+  a grid's rows: in a table a reader drops it or says "not selected" on every row. A mixed box
+  over the rows (some chosen) is filled and draws a minus (`Checkbox`).
+- **Hover and an open menu.** The wash, and it stays while the row's `⋯` menu is open
+  (`has-aria-expanded:bg-row-hover`), so the row the menu acts on is still marked.
 - **Never open.** A row is one line, one height in every state. Nothing expands under it
   ([`../patterns/rows-never-grow.md`](../patterns/rows-never-grow.md)).
 
@@ -111,7 +119,16 @@ A table has one phone answer, chosen by what its rows are (MOB-11):
 - **Every header cell has a name**: a visible title, or `label` (axe `empty-table-header`).
 - **A sortable head says its order**: `aria-sort` on the `th`, and its words are a real button with
   the focus ring. There is one `SortHead`; it replaced five copies, one of which said nothing to a
-  screen reader (DBO-07, A11Y-19).
+  screen reader (DBO-07, A11Y-19). A grid read as a table puts `SortButton` in its
+  `role="columnheader"` with `sortState` on it, rather than writing a sixth.
+- **A heading that holds to the top does not hide what the keyboard reaches.** Under a sticky
+  heading, a row's controls carry a scroll margin of the heading's height (`scroll-mt-10` under the
+  containers list's 36px), so a name reached going up (↑, Shift+Tab, its first letters) stops
+  below the heading rather than under it (WCAG 2.4.11).
+- **A group's head row is one cell across the columns** (`aria-colspan` of the columns there are
+  at that width), so a reader does not file the group's name under the first column's heading.
+- **A box column presses its box anywhere in its cell** (a `<label>` round the box, out over the
+  row's padding): a 16px box in a 56px row, missed by a few pixels, opened the row instead.
 - A name control takes the focus ring (`focus-ring`) and `rounded-sm`, so the ring has corners.
 
 ## Example
@@ -186,11 +203,13 @@ panel, so it carries the lit edge. The containers list was the first of them and
 table in 0.7.1 (§16 says where that leaves the line). `components/docker/container-list.tsx` (the
 Containers page's since 0.9.2, where `containers-table.tsx` (removed) was; the overview's own copy
 went in 0.8.7 with the table it drew) keeps both halves of the paragraphs above: from `xl` a grid
-read as a table (`role="table"`) on one column template, each heading naming and sorting its
-reading, with no frame and its heading held to the sheet's top; below, the same readings beneath
-the name, nothing dropped. Which shape is drawn
-is chosen once (`useMediaQuery`) rather than by `hidden`/`xl:block` twins, because a reading that
-exists in a hidden copy is two answers to every query a test or a screen reader makes. The list around the cards is a plain panel — a frame around framed cards is two nested
+read as a table (`role="table"`) on one column template, each heading naming its reading and the
+four that order the rows sorting by it (`SortButton`; Network and Ports do not sort), with no frame,
+its heading held to the sheet's top and its rows bled 12px past their words for the wash, as a
+plain panel's rows are; below, the same readings as words beneath the name, without the
+processor's last hour and, below `sm`, the network. Which shape is drawn is chosen once
+(`useBreakpoint`) rather than by `hidden`/`xl:block` twins, because a reading that exists in a
+hidden copy is two answers to every query a test or a screen reader makes. The list around the cards is a plain panel — a frame around framed cards is two nested
 frames, which is the stacking this section refuses. System users took the same argument in 0.7.0:
 every account opened its keys, so the eight-column table became cards,
 their groups, last sign-in, keys and state beside the name from `lg` and beneath it below. It became

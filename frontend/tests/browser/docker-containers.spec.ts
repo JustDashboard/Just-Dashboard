@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
-import { ALL, mockContainers } from "./docker-containers-fixture"
+import { ALL, EDGE_IMAGE, mockContainers } from "./docker-containers-fixture"
 import { risen } from "./risen"
 
 /**
@@ -75,12 +75,20 @@ test("the project menu narrows to one owner, and a row's owner does the same", a
   await expect(menu.getByRole("group", { name: "Deployments" })).toContainText("shop-stack")
   await menu.getByRole("menuitemradio", { name: /^shop-stack/ }).click()
   await expect(rows(page)).toHaveCount(2)
-  await expect(page.getByRole("button", { name: "Project: shop-stack" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  )
+  // The trigger keeps the chosen face, but it is a menu button, not a toggle:
+  // the chosen project is in its name.
+  const trigger = page.getByRole("button", { name: "Project: shop-stack" })
+  await expect(trigger).toHaveAttribute("data-selected", "true")
+  await expect(trigger).toHaveAttribute("aria-haspopup", "menu")
+  await expect(trigger).not.toHaveAttribute("aria-pressed", /.*/)
 
-  await page.getByRole("button", { name: "Clear every filter" }).click()
+  // Clear is an action, not a filter that is on.
+  const clear = page.getByRole("button", { name: "Clear every filter" })
+  await expect(clear).not.toHaveAttribute("aria-pressed", /.*/)
+  await expect(clear).not.toHaveAttribute("data-selected", /.*/)
+  await expect(page.getByText(`2 of ${ALL.length} shown`)).toBeVisible()
+  await clear.click()
+  await expect(page.getByText(/ of \d+ shown$/)).toHaveCount(0)
   await expect(rows(page)).toHaveCount(ALL.length)
   await row(page, "jd-e110-r7")
     .getByRole("button", { name: "Only the status-page deployment" })
@@ -119,9 +127,24 @@ test("By project cuts the list into its owners, each heading its rows", async ({
   await expect(
     page.getByRole("rowgroup", { name: "status-page" }).getByRole("link", { name: "status-page" }),
   ).toHaveAttribute("href", "/deploy/10")
+  // A group's head is one cell across every column (the box, five readings
+  // and the verbs at 1440), so a reader does not file the group's name under
+  // the first column's heading.
+  const head = page.getByRole("rowgroup", { name: "shop", exact: true }).getByRole("row").first()
+  await expect(head.getByRole("cell")).toHaveAttribute("aria-colspan", "7")
   // The view is kept for the session.
   await page.reload()
   await expect(page.getByRole("radio", { name: "By project" })).toBeChecked()
+
+  // On a phone the groups are sections, each headed at the level under the
+  // page's title.
+  await page.setViewportSize({ width: 1024, height: 900 })
+  const shop = page
+    .locator("h2")
+    .filter({ has: page.getByRole("link", { name: "shop", exact: true }) })
+  await expect(shop).toBeVisible()
+  await expect(shop).toContainText("Compose project")
+  await expect(page.locator("[data-slot=container-list] h3")).toHaveCount(0)
 })
 
 test("chosen containers stop together, and the dashboard's own are left out", async ({ page }) => {
@@ -133,8 +156,11 @@ test("chosen containers stop together, and the dashboard's own are left out", as
   await page.getByRole("checkbox", { name: "Choose every container shown" }).click()
   await expect(bar(page)).toContainText(`${ALL.length} containers chosen`)
   await expect(bar(page)).toContainText("The dashboard's own container is skipped")
-  // Every row shows it is chosen.
-  await expect(row(page, "shop-web")).toHaveAttribute("aria-selected", "true")
+  // Every row shows it is chosen, by its box and its fill. A table's rows
+  // carry no aria-selected, which ARIA gives only to a grid's.
+  await expect(row(page, "shop-web").getByRole("checkbox")).toBeChecked()
+  await expect(row(page, "shop-web")).toHaveAttribute("data-chosen", "true")
+  await expect(row(page, "shop-web")).not.toHaveAttribute("aria-selected", /.*/)
 
   const running = ALL.filter((c) => c.state === "running" && c.composeStack !== "just-dashboard")
   const stop = bar(page).getByRole("button", {
@@ -204,7 +230,85 @@ test("the heading holds to the top of the sheet as the list scrolls", async ({ p
   await sheet.evaluate((el) => el.scrollTo({ top: el.scrollHeight }))
   const heading = page.getByRole("columnheader", { name: "Container", exact: true })
   const top = await sheet.evaluate((el) => el.getBoundingClientRect().top)
-  await expect.poll(async () => Math.round((await heading.boundingBox())!.y - top)).toBeLessThan(12)
+  const offset = async () => Math.round((await heading.boundingBox())!.y - top)
+  // Held at the sheet's top, not scrolled away above it: a heading that does
+  // not stick ends far above the top, which "less than 12" alone let pass.
+  await expect.poll(offset).toBeGreaterThanOrEqual(0)
+  expect(await offset()).toBeLessThan(12)
+  // And the rows go under it: one of them starts above the heading's foot.
+  const foot = await heading.evaluate(
+    (el) => el.closest("[role=row]")!.getBoundingClientRect().bottom,
+  )
+  const tops = await rows(page).evaluateAll((all) => all.map((r) => r.getBoundingClientRect().top))
+  expect(tops.some((t) => t < foot)).toBe(true)
+})
+
+test("a name reached going up stops below the heading, not under it", async ({ page }) => {
+  await mockContainers(page)
+  await page.setViewportSize({ width: 1440, height: 640 })
+  await page.goto("/docker/containers")
+  await expect(rows(page)).toHaveCount(ALL.length)
+
+  const sheet = page.locator("[data-workspace-shell-scroll]")
+  await sheet.evaluate((el) => el.scrollTo({ top: el.scrollHeight }))
+  // The first row's name, scrolled to from below as a Shift+Tab or ↑ does.
+  const name = rows(page).first().locator("[data-workspace-primary]")
+  await name.evaluate((el) => el.scrollIntoView({ block: "nearest" }))
+  const heading = page.getByRole("columnheader", { name: "Container", exact: true })
+  const foot = await heading.evaluate(
+    (el) => el.closest("[role=row]")!.getBoundingClientRect().bottom,
+  )
+  await expect.poll(async () => (await name.boundingBox())!.y).toBeGreaterThanOrEqual(foot)
+})
+
+test("a press anywhere in a row's box column chooses it, and opens nothing", async ({ page }) => {
+  await mockContainers(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/containers")
+  await expect(rows(page)).toHaveCount(ALL.length)
+
+  const web = row(page, "shop-web")
+  await web.scrollIntoViewIfNeeded()
+  const box = (await web.getByRole("checkbox").boundingBox())!
+  const line = (await web.boundingBox())!
+  // Just off the box: to its left in the row's inset, and below it near the
+  // row's foot, where the 24px press box under a mouse does not reach.
+  await page.mouse.click(line.x + 4, box.y + box.height / 2)
+  await expect(web.getByRole("checkbox")).toBeChecked()
+  await page.mouse.click(box.x + box.width / 2, line.y + line.height - 3)
+  await expect(web.getByRole("checkbox")).not.toBeChecked()
+  await expect(page).toHaveURL(/\/docker\/containers$/)
+
+  // The box over the list says some are chosen with a minus, not the tick
+  // it says every one with.
+  await web.getByRole("checkbox").click()
+  const every = page.getByRole("checkbox", { name: "Choose every container shown" })
+  await expect(every).toHaveAttribute("aria-checked", "mixed")
+  await expect(every.locator("[data-mark=mixed]")).toBeVisible()
+  await expect(every.locator("[data-mark=check]")).toBeHidden()
+  await every.click()
+  await expect(every).toHaveAttribute("aria-checked", "true")
+  await expect(every.locator("[data-mark=check]")).toBeVisible()
+  await expect(every.locator("[data-mark=mixed]")).toBeHidden()
+})
+
+test("a CPU limit is said in words, not only in a colour", async ({ page }) => {
+  await mockContainers(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/containers")
+
+  // 1.9 of its 2 cores: amber, and the limit said under the figure as
+  // memory's is, where a container with no limit has its last hour.
+  const edge = row(page, "edge-proxy")
+  await expect(edge.getByText("1.9 cores", { exact: true })).toHaveClass(/text-warning/)
+  await expect(edge.getByText("of 2 cores", { exact: true })).toBeVisible()
+  await expect(row(page, "shop-web").getByText(/^of \d/)).toHaveCount(0)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const narrow = page.locator('[data-workspace-name="edge-proxy"]')
+  await expect(narrow.getByText("1.9 cores of 2 cores", { exact: true })).toHaveClass(
+    /text-warning/,
+  )
 })
 
 for (const [width, height] of [
@@ -223,23 +327,68 @@ for (const [width, height] of [
     const overflow = await page.evaluate(() => {
       const list = document.querySelector("[data-slot=container-list]")!.getBoundingClientRect()
       const bad: string[] = []
+      const unbled: string[] = []
+      // The rows reach 12px past the list's column on both sides for their
+      // wash and fill (the page is no plain panel, so the bleed is always
+      // on); nothing in a row reaches further, and its words not at all.
+      const BLEED = 12
+      for (const row of document.querySelectorAll<HTMLElement>(
+        "[data-slot=container-list] [data-workspace-item]",
+      )) {
+        const box = row.getBoundingClientRect()
+        if (
+          Math.abs(box.left - (list.left - BLEED)) > 0.5 ||
+          Math.abs(box.right - (list.right + BLEED)) > 0.5
+        ) {
+          unbled.push(row.dataset.workspaceName ?? "")
+        }
+      }
       for (const el of document.querySelectorAll<HTMLElement>(
         "[data-slot=container-list] [data-workspace-item] *",
       )) {
         const box = el.getBoundingClientRect()
         if (box.width === 0) continue
-        // The rows bleed 12px past the column for their hover wash.
-        if (box.right > list.right + 13 || box.left < list.left - 13) {
+        if (box.right > list.right + BLEED + 0.5 || box.left < list.left - BLEED - 0.5) {
           bad.push(`${el.tagName} ${el.textContent?.slice(0, 30)}`)
         }
       }
       return {
         bad: bad.slice(0, 5),
+        unbled: unbled.slice(0, 5),
         page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       }
     })
     expect(overflow.bad).toEqual([])
+    expect(overflow.unbled).toEqual([])
     expect(overflow.page).toBeLessThanOrEqual(1)
+  })
+}
+
+for (const [width, height] of [
+  [1280, 900],
+  [390, 844],
+]) {
+  test(`every row is one height at ${width}px, a digest-only container's too`, async ({ page }) => {
+    await mockContainers(page)
+    await page.setViewportSize({ width, height })
+    await page.goto("/docker/containers")
+    const all = page.locator("[data-slot=container-list] [data-workspace-item]")
+    await expect(all).toHaveCount(ALL.length)
+    await risen(page)
+
+    // Started by hand, of no project, its image only a digest: its second
+    // line says the image's short id rather than nothing.
+    const edge = page.locator('[data-workspace-name="edge-proxy"]')
+    await expect(edge.getByText(EDGE_IMAGE, { exact: true })).toBeVisible()
+    await expect(edge).not.toContainText("sha256")
+
+    const heights = await all.evaluateAll((rows) =>
+      rows.map(
+        (r) => `${r.getAttribute("data-workspace-name")} ${r.getBoundingClientRect().height}`,
+      ),
+    )
+    const sizes = new Set(heights.map((h) => h.split(" ")[1]))
+    expect(sizes.size, heights.join("\n")).toBe(1)
   })
 }
 
