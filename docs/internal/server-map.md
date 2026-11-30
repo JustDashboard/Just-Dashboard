@@ -530,7 +530,7 @@ center's own copy of that picture went at the same time.
   frame grown and shrunk before it is let go giving every place back and writing nothing; a frame
   sized from its left edge; folding letting go of the chosen box while a menu choice keeps it; Reset
   beside what stands at its place; the canvas's letters from a rail row; ArrowDown on the menu's
-  button; Tidy up's Undo keeping a colour given since; a box or a system brought back to where it
+  button; Tidy up's Undo keeping a fold given since; a box or a system brought back to where it
   stood saving nothing; a change sent as the page goes, refused, sent again; *Saving* and *Saved*
   after a drag, no word for a slide, *Saving* held through a slow save, and *Not saved* for a
   failed one; the frame's head (the keyboard

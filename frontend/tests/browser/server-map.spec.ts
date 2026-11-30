@@ -1123,10 +1123,12 @@ test("a box dragged past its frame's edge grows it, and the system beside makes 
   await noFrameOverAnother(page)
   // The frame grew round it.
   expect((await at(page, `frame:${s}`)).height - f.height).toBeGreaterThan(100)
-  // What it grew into moved, and where it moved to is kept with the drag.
-  const pushed = Object.keys((mock.saved.layout as { frames: Record<string, unknown> }).frames)
-  expect(pushed.length).toBeGreaterThan(0)
-  expect(pushed).not.toContain(s)
+  // What it grew into moved, and where it moved to is kept with the drag (All's own save,
+  // of the system last read, may land first).
+  const pushed = () =>
+    Object.keys((mock.saved.layout as { frames?: Record<string, unknown> } | null)?.frames ?? {})
+  await expect.poll(() => pushed().length).toBeGreaterThan(0)
+  expect(pushed()).not.toContain(s)
 })
 
 test("a frame grown and shrunk again before it is let go gives back the room it took", async ({
@@ -1463,7 +1465,7 @@ test("ArrowDown on a frame's menu button opens the menu and leaves the canvas", 
   expect(mock.saved.puts).toBe(0)
 })
 
-test("Tidy up's Undo gives the sizes back and keeps a colour given since", async ({ page }) => {
+test("Tidy up's Undo gives the sizes back and keeps a fold given since", async ({ page }) => {
   const mock = await open(page, "/map?system=system:stack:monitoring")
   await still(page)
   const s = "system:stack:monitoring"
@@ -1471,22 +1473,23 @@ test("Tidy up's Undo gives the sizes back and keeps a colour given since", async
   const sizes = inspector(page).getByRole("group", { name: "Size monitoring" })
   await sizes.getByRole("button", { name: "Make monitoring wider" }).click()
   const sections = () =>
-    (mock.saved.layout as { sections?: Record<string, { rect?: unknown; tint?: string }> } | null)
-      ?.sections?.[s]
+    (
+      mock.saved.layout as {
+        sections?: Record<string, { rect?: unknown; folded?: boolean }>
+      } | null
+    )?.sections?.[s]
   await expect.poll(() => sections()?.rect).toBeTruthy()
   const rect = sections()!.rect
 
   await page.getByRole("button", { name: /Tidy up/ }).click()
   await expect.poll(() => sections()?.rect).toBeUndefined()
-  // Held under the pointer, the toast stays while the colour is given.
-  const undo = page.getByRole("button", { name: "Undo" })
-  await undo.hover()
-  const menu = await frameMenu(page, s)
-  await menu.getByRole("menuitem", { name: "Colour" }).hover()
-  await page.getByRole("menuitemcheckbox", { name: /^Red/ }).click()
-  await expect(frame(page, s).locator(".map-frame")).toHaveAttribute("data-map-tint", "red")
-  await undo.click()
-  await expect.poll(() => sections()).toEqual({ rect, tint: "red" })
+  // A fold given while the toast is up, by the head's own button: one press, so the toast,
+  // which goes in a few seconds, is still there for its Undo.
+  await frame(page, s).locator(".map-frame-grip").hover()
+  await page.getByRole("button", { name: "Fold monitoring" }).click()
+  await expect(frame(page, s).locator(".map-frame")).toHaveAttribute("data-folded", "")
+  await page.getByRole("button", { name: "Undo" }).click()
+  await expect.poll(() => sections()).toEqual({ rect, folded: true })
 })
 
 test("a save that fails says so on the canvas, and the next change is kept", async ({ page }) => {
