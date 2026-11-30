@@ -48,7 +48,6 @@ import {
   ownersOf,
   recentEntries,
   restartLoops,
-  SORT_WORDS,
   sortContainers,
   type ContainerBucket,
   type ContainerOwner,
@@ -460,18 +459,6 @@ export default function ContainersPage() {
               chosen={choice.chosen}
               onChoose={choice.choose}
             />
-          )}
-          {loaded && visible.length > 0 && (
-            <p className="numeric flex flex-wrap gap-x-2 text-hint text-muted-foreground">
-              <span>{plural(visible.length, "container")} shown</span>
-              <span className="text-faint">·</span>
-              <span>
-                {SORT_WORDS[sort.key]}
-                {sort.key !== "state" && sort.dir !== FIRST_DIR[sort.key] && ", reversed"}
-              </span>
-              <span className="text-faint">·</span>
-              <span>readings every 2 seconds</span>
-            </p>
           )}
         </section>
 

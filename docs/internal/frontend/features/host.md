@@ -780,18 +780,29 @@ tester run on the page and draw no working bar.
 - The containers page (`app/(dashboard)/docker/containers/page.tsx`) is the engine's identity line
   and then the list, with no band over it and no frame round it (since 0.9.2; the containers band
   `containers-band.tsx` (removed) and the framed table `containers-table.tsx` (removed) went at the
-  operator's request). `container-toolbar.tsx` is what narrows it: the search (a container's name,
-  image, compose project or project name), the state chips, the project menu (deployments, compose
-  projects, the dashboard and containers with none, each with its count), List or By project, how
-  many are shown and whether the readings are live. `container-list.tsx` is the list: a grid read as
-  a table (`role="table"`, `row`, `columnheader` with `aria-sort`, `cell`) whose heading row holds
-  to the top of the sheet as the page scrolls, every row on one template — the container as its
-  project's mark (`ProjectMark`) or its image's product, its name (the row's keyboard stop), and who
-  it belongs to; its state with a ticking uptime, or its latest restart loop in amber; its processor
-  in cores ("idle" for nothing) over its last hour; its memory over its limit or "no limit"; its
-  network from `2xl`; its first published port; and its verbs. By project cuts it into its owners,
-  each heading its rows with a link to the deployment or stack and how many are running. Below `xl`
-  the same rows are drawn down, nothing dropped, and nothing is chosen. `container-bulk.tsx`
+  operator's request). `container-toolbar.tsx` is what narrows it, in `ListToolbar`'s order: the search
+  (a container's name, image, compose project or project name), and at the first line's end how
+  many are shown while anything narrows them ("3 of 14 shown"; the identity line counts the rest),
+  List or By project (only where there is more than one owner) and whether the readings are live;
+  under it the state chips, the project menu (deployments, compose projects, the dashboard and
+  containers with none, each with its count; a menu button with the chosen chip's face, not a
+  toggle) and Clear (an action, not a pressed chip). Nothing under the list repeats the count, the
+  order or the readings' pace. `container-list.tsx` is the list: a grid read as a table
+  (`role="table"`, `row`, `columnheader` with `aria-sort` and the table's `SortButton`, `cell`)
+  whose heading row holds to the top of the sheet as the page scrolls, every row on one template
+  and bled 12px past its words for its wash, its chosen fill and the wash that stays while its `⋯`
+  menu is open — the container as its project's mark (`ProjectMark`) or its image's product, its
+  name (the row's keyboard stop, `ROW_NAME`), and who it belongs to, or for a container of nobody's
+  its image, as the short id `docker ps` prints where the image is only a digest; its state with a
+  ticking uptime, or its latest restart loop in amber; its processor in cores ("idle" for nothing)
+  over its last hour, or over "of 2 cores" where a limit is set, amber past 85% of it and red at
+  it; its memory over its limit or "no limit"; its network from `2xl`; its first published port;
+  and its verbs. A press anywhere in the box's column chooses the row, and a row's controls stop
+  below the sticky heading when the keyboard reaches them going up. By project cuts it into its
+  owners, each heading its rows with a link to the deployment or stack and how many are running,
+  in a row whose one cell spans the columns (`h2` sections on a phone). Below `xl` the same
+  readings are drawn down as words under the name ("1.9 cores of 2 cores", "412 MB of 512 MB"),
+  without the processor's last hour and, below `sm`, the network, and nothing is chosen. `container-bulk.tsx`
   (`useContainerChoice`) is choosing from `xl`: a box on every row, one for everything shown and one
   per group, and a `FloatingBar` while any are chosen with Start, Restart, Stop and Remove, each
   saying how many it reaches; all but Start confirm with the names, the calls go four at a time
@@ -955,9 +966,10 @@ that does something.
   readings off its stats socket with their last hour (`container-readings.tsx`), a picture of how it is reached and what it keeps (`container-picture.tsx`), the
   containers of its compose project — or of its own networks — as a live table
   (`container-company.tsx`), its recent events with loops folded (`container-recent.tsx`), how it
-  runs, and its ports and networks as tables. From `xl` the Containers table stands beside the page
-  as a rail (`container-rail.tsx`: the table's search, chips and order from its session keys, Alt+↑
-  and Alt+↓ to walk it with the view carried), and a stack's page keeps the Stacks list the same
+  runs, and its ports and networks as tables. From `xl` the Containers list stands beside the page
+  as a rail (`container-rail.tsx`: the list's search, state chip, project and order from its session
+  keys, each row named by its owner as the list names it and its processor in cores, Alt+↑ and
+  Alt+↓ to walk it with the view carried), and a stack's page keeps the Stacks list the same
   way (`stack-rail.tsx`); the column every detail page shares is `Rail` (`components/rail.tsx`), and each
   `*-rail.tsx` is its row and its list;
   `beside-rail.ts` says where the two pages' blocks go side by side now that

@@ -1425,7 +1425,8 @@ test("a container's row keeps every reading on a wide desktop", async ({ page })
 
 /**
  * The table sorts by its headings, failing first until one is pressed, and a
- * figure's column puts the heaviest first.
+ * figure's column puts the heaviest first. The heading in use says so, in
+ * `aria-sort` and its chevron; no line under the list says it again.
  */
 test("the containers sort by a heading and say so", async ({ page }) => {
   await mockDocker(page)
@@ -1447,7 +1448,13 @@ test("the containers sort by a heading and say so", async ({ page }) => {
     "descending",
   )
   await expect.poll(names).toEqual(["web", "db"])
-  await expect(page.getByText("by processor")).toBeVisible()
+  await expect(
+    page.getByRole("columnheader", { name: "CPU" }).locator("[data-sort-glyph]"),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("columnheader", { name: "State" }).locator("[data-sort-glyph]"),
+  ).toHaveCount(0)
+  await expect(page.getByText(/by processor|readings every/)).toHaveCount(0)
 })
 
 /**
@@ -1469,7 +1476,9 @@ test("a stack narrows the table from its chip or its row", async ({ page }) => {
   await page.getByRole("button", { name: "Only the shop stack" }).click()
   const project = page.getByRole("button", { name: /^Project: / })
   await expect(project).toHaveAccessibleName("Project: shop")
-  await expect(project).toHaveAttribute("aria-pressed", "true")
+  // Chosen in its face, but a menu button rather than a toggle.
+  await expect(project).toHaveAttribute("data-selected", "true")
+  await expect(project).not.toHaveAttribute("aria-pressed", /.*/)
   await expect(rows).toHaveCount(1)
 
   // The projects are a menu: a server with twenty deployments had twenty chips.

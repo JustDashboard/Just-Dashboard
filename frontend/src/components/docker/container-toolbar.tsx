@@ -5,6 +5,7 @@ import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { StreamState } from "@/components/live-figure"
 import { SearchInput } from "@/components/search-input"
 import { Segments } from "@/components/segments"
+import { ListToolbar } from "@/components/toolbar"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -46,11 +47,13 @@ const KIND_HEADS: { kind: OwnerKind; label: string }[] = [
 ]
 
 /**
- * What narrows the list, on the page's own ground above it: the search, the
- * state chips that count and narrow, the project a container belongs to (a
- * menu, because a server with twenty deployments had twenty chips), whether
- * the list is cut into its projects, and, at the far end, whether the
- * readings are live and how many of the containers are shown.
+ * What narrows the list, on the page's own ground above it, in
+ * `ListToolbar`'s order. The search opens the first line, and at its far end
+ * how many are shown while anything narrows them, whether the list is cut
+ * into its projects (only where there are projects to cut it into) and
+ * whether the readings are live. The chips take the line under it: the state
+ * chips that count and narrow, the project a container belongs to (a menu,
+ * because a server with twenty deployments had twenty chips), and Clear.
  */
 export function ContainerToolbar({
   query,
@@ -90,105 +93,149 @@ export function ContainerToolbar({
   const narrowed = query.trim() !== "" || state !== "" || owner !== ""
   const chosen = owners.find((each) => each.owner.key === owner)?.owner
   return (
-    <div data-slot="container-toolbar" className="flex min-w-0 flex-wrap items-center gap-2">
-      <SearchInput
-        value={query}
-        onChange={(event) => onQuery(event.target.value)}
-        placeholder="Name, image or project"
-        containerClassName="w-full sm:w-60"
-      />
-      <ChipStrip aria-label="State">
-        {STATES.map(({ value, label, tone }) => {
-          const count = counts[value]
-          if (value !== "running" && count === 0 && state !== value) return null
-          return (
-            <FilterChip key={value} selected={state === value} onClick={() => onState(value)}>
-              <span aria-hidden className={cn("size-1.5 rounded-full", DOT[value])} />
-              {label}
-              {loaded && (
-                <ChipCount
-                  className={cn(
-                    tone === "danger" && "text-destructive opacity-100",
-                    tone === "warning" && "text-warning opacity-100",
-                  )}
-                >
-                  {count}
-                </ChipCount>
-              )}
-            </FilterChip>
-          )
-        })}
-      </ChipStrip>
-      {owners.length > 1 && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <FilterChip
-              selected={owner !== ""}
-              aria-label={chosen ? `Project: ${chosen.name}` : "Project: every project"}
-            >
-              {chosen?.kind === "stack" && <Hue name={chosen.name} />}
-              <span className="max-w-40 truncate">{chosen ? chosen.name : "Every project"}</span>
-              <ChevronDown aria-hidden className="size-3" />
-            </FilterChip>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="min-w-56 overflow-y-auto">
-            <DropdownMenuRadioGroup value={owner} onValueChange={onOwner}>
-              <DropdownMenuRadioItem value="">
-                Every project
-                <span className="numeric ml-auto pl-4 text-hint text-muted-foreground">
-                  {total}
-                </span>
-              </DropdownMenuRadioItem>
-              {KIND_HEADS.map(({ kind, label }) => {
-                const ofKind = owners.filter((each) => each.owner.kind === kind)
-                if (ofKind.length === 0) return null
-                return (
-                  <div key={kind} role="group" aria-label={label}>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuLabel className="text-hint font-normal text-faint">
-                      {label}
-                    </DropdownMenuLabel>
-                    {ofKind.map((each) => (
-                      <DropdownMenuRadioItem key={each.owner.key} value={each.owner.key}>
-                        {each.owner.kind === "stack" && <Hue name={each.owner.name} />}
-                        <span className="truncate">{each.owner.name}</span>
-                        <span className="numeric ml-auto pl-4 text-hint text-muted-foreground">
-                          {each.count}
-                        </span>
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </div>
-                )
-              })}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
-      {narrowed && (
-        <FilterChip selected aria-label="Clear every filter" onClick={onClear}>
-          Clear
-          <Cross aria-hidden className="size-3" />
-        </FilterChip>
-      )}
-      <div className="ml-auto flex shrink-0 items-center gap-4">
-        <Segments
-          label="Show"
-          value={view}
-          onChange={onView}
-          options={[
-            { value: "list", label: "List" },
-            { value: "projects", label: "By project" },
-          ]}
-          className="max-md:hidden"
+    <ListToolbar
+      search={
+        <SearchInput
+          value={query}
+          onChange={(event) => onQuery(event.target.value)}
+          placeholder="Name, image or project"
         />
-        {loaded && (
-          <span className="numeric text-hint text-muted-foreground">
-            {narrowed ? `${shown} of ${total}` : total}
-          </span>
-        )}
-        <StreamState connection={connection} />
-      </div>
-    </div>
+      }
+      actions={
+        <div className="flex shrink-0 items-center gap-4">
+          {/* Only while narrowed: the identity line already says how many
+              there are, and a bare figure beside it was the same count again,
+              with no noun for a screen reader. First in the line, so the
+              controls after it stay where they were when it comes. */}
+          {loaded && narrowed && (
+            <span className="numeric text-hint text-muted-foreground">
+              {shown} of {total} shown
+            </span>
+          )}
+          {/* Cut into projects only where there is more than one; one group
+              round everything is the list with a heading over it. */}
+          {owners.length > 1 && (
+            <Segments
+              label="Show"
+              value={view}
+              onChange={onView}
+              options={[
+                { value: "list", label: "List" },
+                { value: "projects", label: "By project" },
+              ]}
+              className="max-md:hidden"
+            />
+          )}
+          <StreamState connection={connection} />
+        </div>
+      }
+      chips={
+        <ChipStrip role="group" aria-label="Filters">
+          {STATES.map(({ value, label, tone }) => {
+            const count = counts[value]
+            if (value !== "running" && count === 0 && state !== value) return null
+            return (
+              <FilterChip key={value} selected={state === value} onClick={() => onState(value)}>
+                <span aria-hidden className={cn("size-1.5 rounded-full", DOT[value])} />
+                {label}
+                {loaded && (
+                  <ChipCount
+                    className={cn(
+                      tone === "danger" && "text-destructive opacity-100",
+                      tone === "warning" && "text-warning opacity-100",
+                    )}
+                  >
+                    {count}
+                  </ChipCount>
+                )}
+              </FilterChip>
+            )
+          })}
+          {owners.length > 1 && (
+            <ProjectMenu
+              owners={owners}
+              owner={owner}
+              chosen={chosen}
+              total={total}
+              onOwner={onOwner}
+            />
+          )}
+          {narrowed && (
+            // An action, not a filter that is on: the outline every chip has
+            // at rest, and no pressed state for a reader to hear.
+            <FilterChip aria-label="Clear every filter" onClick={onClear}>
+              Clear
+              <Cross aria-hidden className="size-3" />
+            </FilterChip>
+          )}
+        </ChipStrip>
+      }
+    />
+  )
+}
+
+/**
+ * The project a container belongs to, as a menu of every owner by kind, each
+ * with its count. Its trigger keeps the chosen chip's face while one is
+ * chosen, but it is a menu button, not a toggle: no `aria-pressed` beside
+ * the menu's own `aria-expanded`, and the chosen project is in its name.
+ */
+function ProjectMenu({
+  owners,
+  owner,
+  chosen,
+  total,
+  onOwner,
+}: {
+  owners: { owner: ContainerOwner; count: number }[]
+  owner: string
+  chosen?: ContainerOwner
+  total: number
+  onOwner: (key: string) => void
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <FilterChip
+          selected={owner !== ""}
+          aria-pressed={undefined}
+          aria-label={chosen ? `Project: ${chosen.name}` : "Project: every project"}
+        >
+          {chosen?.kind === "stack" && <Hue name={chosen.name} />}
+          <span className="max-w-40 truncate">{chosen ? chosen.name : "Every project"}</span>
+          <ChevronDown aria-hidden className="size-3" />
+        </FilterChip>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-56 overflow-y-auto">
+        <DropdownMenuRadioGroup value={owner} onValueChange={onOwner}>
+          <DropdownMenuRadioItem value="">
+            Every project
+            <span className="numeric ml-auto pl-4 text-hint text-muted-foreground">{total}</span>
+          </DropdownMenuRadioItem>
+          {KIND_HEADS.map(({ kind, label }) => {
+            const ofKind = owners.filter((each) => each.owner.kind === kind)
+            if (ofKind.length === 0) return null
+            return (
+              <div key={kind} role="group" aria-label={label}>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="text-hint font-normal text-faint">
+                  {label}
+                </DropdownMenuLabel>
+                {ofKind.map((each) => (
+                  <DropdownMenuRadioItem key={each.owner.key} value={each.owner.key}>
+                    {each.owner.kind === "stack" && <Hue name={each.owner.name} />}
+                    <span className="truncate">{each.owner.name}</span>
+                    <span className="numeric ml-auto pl-4 text-hint text-muted-foreground">
+                      {each.count}
+                    </span>
+                  </DropdownMenuRadioItem>
+                ))}
+              </div>
+            )
+          })}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

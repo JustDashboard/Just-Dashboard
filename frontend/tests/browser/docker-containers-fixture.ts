@@ -7,7 +7,9 @@ import { showcaseFleet } from "./deploy-fixture"
  * three compose projects, two containers started by hand and two in trouble,
  * and what a server running the dashboard adds to it: two deployments'
  * containers, one a single container on a digest and one a compose
- * deployment's two services, and the dashboard's own backend. The fleet
+ * deployment's two services, the dashboard's own backend, and a container
+ * started by hand whose tag has since moved on, so Docker knows its image
+ * only by its digest, held to two cores and using nearly both. The fleet
  * (`showcaseFleet`) names the two deployments, and a remove is recorded with
  * the other actions.
  */
@@ -23,6 +25,9 @@ function labelled(environment: number, release: number) {
 }
 
 const base = DOCKER_CONTAINERS.find((c) => c.name === "portainer")!
+
+/** The short id `docker ps` prints for the edge proxy's image, which is all it is known by. */
+export const EDGE_IMAGE = "5f1c2b9d8e7a"
 
 const EXTRA = [
   {
@@ -67,6 +72,16 @@ const EXTRA = [
     labels: {},
     exposure: [],
   },
+  {
+    ...base,
+    id: "ee55".padEnd(64, "0"),
+    name: "edge-proxy",
+    names: ["edge-proxy"],
+    image: `sha256:${EDGE_IMAGE}${"0".repeat(52)}`,
+    labels: {},
+    exposure: [],
+    cpuLimit: 2,
+  },
 ]
 
 export const ALL = [...DOCKER_CONTAINERS, ...EXTRA]
@@ -75,8 +90,8 @@ const EXTRA_STATS = EXTRA.map((c, index) => ({
   ...dockerStats()[0],
   id: c.id,
   name: c.name,
-  cpuPercent: [3.1, 18.4, 6.2, 9.8][index],
-  memUsage: [96, 288, 412, 141][index] * MB,
+  cpuPercent: [3.1, 18.4, 6.2, 9.8, 190][index],
+  memUsage: [96, 288, 412, 141, 64][index] * MB,
   memLimited: false,
   memPercent: 1,
 }))

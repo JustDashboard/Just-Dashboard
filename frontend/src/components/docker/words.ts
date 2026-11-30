@@ -83,3 +83,20 @@ export function changeWords(
       return undefined
   }
 }
+
+/** An image reference as words: the digest Docker pins a release to says nothing. */
+export function imageWords(image: string): string | undefined {
+  if (/^sha256:/.test(image)) return undefined
+  return image.replace(/@sha256:[0-9a-f]+$/, "") || undefined
+}
+
+/**
+ * The id Docker prints for an image known only by its digest, the twelve
+ * characters `docker ps` shows. A container started by hand reports one once
+ * its tag has moved on (`docker run nginx`, then a later `docker pull nginx`),
+ * and with no project to name either it is the one thing that says what the
+ * container runs.
+ */
+export function imageShortId(image: string): string | undefined {
+  return /^sha256:([0-9a-f]{12})/.exec(image)?.[1]
+}
