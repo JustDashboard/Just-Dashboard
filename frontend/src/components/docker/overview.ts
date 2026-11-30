@@ -144,7 +144,7 @@ export function exitOf(container: Pick<Container, "state" | "status">) {
  * wrong, as the cards, Activity and the Containers page read an exit: a
  * status a stop leaves (`DELIBERATE_EXITS`: a finish, an interrupt, and
  * `docker stop`'s SIGTERM or the SIGKILL after its timeout) is a stop, any
- * other the program failing. The listing cannot tell the kernel's OOM kill
+ * other the program failing. A status cannot tell the kernel's OOM kill
  * from that SIGKILL, so a caller that knows of one (`oomKilledIds`) says so
  * beside this; with 0 and 143 alone as stops, a 137 stop drew a compose
  * card's service red beside a container card that said Stopped.

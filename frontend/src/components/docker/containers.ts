@@ -29,8 +29,9 @@ export const BUCKET_RANK: Record<ContainerBucket, number> = {
  * The statuses a deliberate stop leaves behind. `docker stop` sends SIGTERM
  * (143) and, ten seconds later, SIGKILL (137); Ctrl-C on an attached
  * container is SIGINT (130). None of them says the container failed — 137
- * says so only when the kernel's OOM killer sent it, which the event log
- * knows and the listing does not.
+ * says so only when the kernel's OOM killer sent it, which the status cannot
+ * say: the event log knows, and Docker's flag on the listing (`oomKilled`)
+ * where the log has lost the exit (`oomKilledIds`).
  */
 
 /** The status in Docker's "Exited (137) 2 hours ago", or undefined when it gave none. */

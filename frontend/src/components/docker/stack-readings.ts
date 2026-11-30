@@ -230,8 +230,9 @@ export type ServiceSegment = {
  * up, starting, failing, stopped, or not created. A service whose container
  * exited reads as the container cards and Activity read the exit
  * (`crashed`): a stop is grey, and a failure or a kill for memory red.
- * `oomKilled` is the ids the event log says the kernel killed, which the
- * listing's 137 cannot tell from `docker stop`'s.
+ * `oomKilled` is the ids the kernel killed for memory (`oomKilledIds`: the
+ * event log, and Docker's flag on the listing where the log has lost the
+ * exit), which a 137's status alone cannot tell from `docker stop`'s.
  */
 export function serviceSegments(
   stack: Pick<ComposeStack, "services" | "declared">,
