@@ -137,7 +137,7 @@ export function ContainerCards({
         ) : shown.length === 0 ? (
           <div className="pt-3">
             {/* One card's box, which is what it waits as next time. */}
-            <EmptyNote as="div" className="flex h-14.5 items-center justify-center py-0">
+            <EmptyNote as="div" className="flex min-h-14.5 items-center justify-center py-0">
               No containers are on this server yet.
             </EmptyNote>
           </div>
@@ -186,34 +186,41 @@ function HeadFigures({
   const processor = totals.measured > 0
   const memory = totals.memory > 0
   const cpu = cores(totals.cpu)
-  const title = [
+  const whole = [
     processor && (hostCores > 0 ? coresOf(totals.cpu, hostCores) : cpu),
     memory && (hostMemory > 0 ? `${bytes(totals.memory)} of ${bytes(hostMemory, 0)}` : null),
   ]
     .filter(Boolean)
     .join(" and ")
+  const sentence = `${whole}, summed over the running containers with a reading`
+  // The tiers hide parts with `display: none`, which a screen reader skips
+  // too: on a phone it heard the memory alone. The drawn parts are hidden from
+  // it, and the whole sentence is said once instead.
   return (
-    <span title={`${title}, summed over the running containers with a reading`}>
-      {processor && (
-        <span className={cn(memory && "@max-sm:hidden")}>
-          {hostCores > 0 ? (
-            <>
-              <span className="@max-md:hidden">{coresOf(totals.cpu, hostCores)}</span>
-              <span className="@md:hidden">{cpu}</span>
-            </>
-          ) : (
-            cpu
-          )}
-          {memory && " · "}
-        </span>
-      )}
-      {memory && (
-        <>
-          {bytes(totals.memory)}
-          {hostMemory > 0 && <span className="@max-md:hidden"> of {bytes(hostMemory, 0)}</span>}
-        </>
-      )}
-    </span>
+    <>
+      <span aria-hidden title={sentence} data-head-figures>
+        {processor && (
+          <span className={cn(memory && "@max-sm:hidden")}>
+            {hostCores > 0 ? (
+              <>
+                <span className="@max-md:hidden">{coresOf(totals.cpu, hostCores)}</span>
+                <span className="@md:hidden">{cpu}</span>
+              </>
+            ) : (
+              cpu
+            )}
+            {memory && " · "}
+          </span>
+        )}
+        {memory && (
+          <>
+            {bytes(totals.memory)}
+            {hostMemory > 0 && <span className="@max-md:hidden"> of {bytes(hostMemory, 0)}</span>}
+          </>
+        )}
+      </span>
+      <span className="sr-only">{sentence}</span>
+    </>
   )
 }
 

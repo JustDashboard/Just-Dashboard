@@ -1326,7 +1326,12 @@ export function ProductLogos({
       tile: <ProductLogo id={id} size={size} className={cn("ring-2", ring)} />,
     })),
   ]
-  const shown = tiles.slice(0, room && tiles.length > room ? room - 1 : 3)
+  // Without `room` three tiles and the count; with it, as many as fit, and
+  // past that one fewer and the count, never none.
+  const shown =
+    room === undefined
+      ? tiles.slice(0, 3)
+      : tiles.slice(0, tiles.length > room ? Math.max(1, room - 1) : room)
   const more = tiles.length - shown.length
   return (
     <span aria-hidden="true" className="flex shrink-0 items-center">

@@ -570,17 +570,23 @@ for (const width of [1280, 390]) {
     expect(new Set([...containerHeights, boxes[0].height]).size).toBe(1)
 
     const shop = projects.filter({ hasText: "shop" })
-    // Four products in a box of three tiles: two and the count, which ends
-    // before the name starts ("+1shop" was the count run into it).
-    const overlap = await shop.evaluate((row) => {
-      const name = row.querySelector("a[aria-label='Open shop']")!.getBoundingClientRect()
-      const lead = row.querySelector("[aria-hidden=true]")!.closest("span.flex.shrink-0")!
-      const ends = [...lead.querySelectorAll("*")]
+    // Four products in a box of three tiles: two and the count, inside the
+    // box ("+1shop" was the count run out of it into the name).
+    const spill = await shop.evaluate((row) => {
+      // The stack drawn at this width: the phone's and the wider one are both
+      // in the row, and the first in it is the phone's, hidden from `sm`.
+      const stack = [...row.querySelectorAll("[aria-hidden=true]")].find(
+        (el) => el.getClientRects().length > 0,
+      )
+      if (!stack) return Infinity
+      const box = stack.closest("span.w-9")!.getBoundingClientRect()
+      const ends = [stack, ...stack.querySelectorAll("*")]
         .filter((el) => el.getClientRects().length > 0)
         .map((el) => el.getBoundingClientRect().right)
-      return Math.max(...ends) - name.left
+      return Math.max(...ends) - box.right
     })
-    expect(overlap).toBeLessThanOrEqual(0)
+    // Inside its box: three tiles and "+1" were 88px in 76.
+    expect(spill).toBeLessThanOrEqual(0)
     // The strip of its services' states is drawn where there is room for it.
     await expect(shop.getByRole("img", { name: /worker/ })).toHaveCount(width === 390 ? 0 : 1)
     await expect(shop).toContainText("Partially running")

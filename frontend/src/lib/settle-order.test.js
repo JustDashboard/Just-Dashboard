@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { OVERTAKE, sameOrder, settleOrder } from "./settle-order"
-import * as band from "@/components/bar-reading-model"
+import { sameOrder, settleOrder } from "./settle-order"
 
 const parts = (values) => Object.entries(values).map(([key, value]) => ({ key, value }))
 
@@ -40,11 +39,4 @@ test("sameOrder compares places, not membership", () => {
   expect(sameOrder(["a", "b"], ["a", "b"])).toBe(true)
   expect(sameOrder(["a", "b"], ["b", "a"])).toBe(false)
   expect(sameOrder(["a"], ["a", "b"])).toBe(false)
-})
-
-// The band reads the same functions until it leaves the product.
-test("the band's model re-exports the order it was drawn in", () => {
-  expect(band.settleOrder).toBe(settleOrder)
-  expect(band.sameOrder).toBe(sameOrder)
-  expect(band.OVERTAKE).toBe(OVERTAKE)
 })

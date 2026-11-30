@@ -34,7 +34,8 @@ export function ContainerActivity({
   failed = false,
   onRetry,
   listening,
-  window = "in the last day",
+  stale = false,
+  reach = { span: "in the last day" },
   hrefOf,
   now,
 }: {
@@ -47,13 +48,24 @@ export function ContainerActivity({
   onRetry?: () => void
   /** Whether the events feed is connected; no changes means nothing happened only while it is. */
   listening: boolean
-  /** How far back the read reached, in words: a full read of a busy hour is not a day. */
-  window?: "in the last day" | "lately"
+  /** The events socket dropped after the read: nothing new is arriving. */
+  stale?: boolean
+  /**
+   * How far back the read reached (`activityWindow`): a full read of a busy
+   * hour is not a day, and nor is a log the dashboard began ten minutes ago.
+   */
+  reach?: { span: "in the last day" | "lately"; since?: number }
   /** Where a change's container is, or nothing once it has gone. */
   hrefOf: (change: ContainerChange) => string | undefined
   now: number
 }) {
   const shown = changes.slice(0, NAMED)
+  // The read's reach in full: since when the dashboard began listening, where
+  // that is inside the day, as the container page says it.
+  const reachWords =
+    reach.since !== undefined
+      ? `since the dashboard began listening, ${ago(reach.since / 1000, Math.max(now, reach.since))}`
+      : reach.span
   const waiting = !read && changes.length === 0
   const [rows, rememberRows] = useViewState("docker.overview.activity.rows", NAMED)
   const landed = Math.max(1, shown.length)
@@ -70,12 +82,19 @@ export function ContainerActivity({
         // One line a container, so it counts containers: ten restarts of one
         // are one line, and "10 changes" over it was a count of nothing drawn.
         count={
-          !waiting &&
-          changes.length > 0 && (
-            <span title={`${plural(changes.length, "container")} changed ${window}`}>
-              {plural(changes.length, "container")} changed
-              <span className="@max-sm:hidden"> {window}</span>
-            </span>
+          waiting ? undefined : stale ? (
+            <Status
+              tone="warning"
+              label="Not updating"
+              title="Docker's events feed dropped. Nothing that happens now is listed until it reconnects."
+            />
+          ) : (
+            changes.length > 0 && (
+              <span title={`${plural(changes.length, "container")} changed ${reachWords}`}>
+                {plural(changes.length, "container")} changed
+                <span className="@max-sm:hidden"> {reach.span}</span>
+              </span>
+            )
           )
         }
         link={{ href: "/docker/events", label: "Events" }}
@@ -85,21 +104,25 @@ export function ContainerActivity({
           <RowsSkeleton rows={rows} className="pt-1" />
         ) : changes.length === 0 ? (
           <div className="pt-1">
-            {/* A `Row`'s box: py-3 round a 20px title over a 16px line. */}
+            {/* A `Row`'s box: py-3 round a 20px title over a 16px line. At
+                least, so a sentence a narrow screen wraps grows the box
+                rather than running out of it; the two with an action are set
+                dense, which leaves a touch screen's 32px button its room. */}
             <EmptyNote
               as="div"
-              className="flex h-15 flex-col items-center justify-center py-0"
+              dense={failed || !listening}
+              className="flex min-h-15 flex-col items-center justify-center py-0"
               action={failed && onRetry ? { label: "Try again", onClick: onRetry } : undefined}
             >
               {failed ? (
                 "Docker's events could not be read."
               ) : listening ? (
-                "Nothing has started, stopped or failed in the last day."
+                `Nothing has started, stopped or failed ${reachWords}.`
               ) : (
                 <>
                   The dashboard is not listening to Docker&apos;s events.
                   {/* The way on is a place, so a link in the action's face. */}
-                  <span className="mt-2 flex justify-center">
+                  <span className="mt-1.5 flex justify-center">
                     <Button size="xs" variant="ghost" asChild>
                       <Link href="/docker/events">Events</Link>
                     </Button>

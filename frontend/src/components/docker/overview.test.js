@@ -47,11 +47,13 @@ describe("exitOf", () => {
   })
 })
 
-test("crashed is an exit that is neither a finish nor an honoured stop", () => {
+// The statuses a stop leaves, as the cards and Activity read them: a 137
+// is docker stop's SIGKILL unless the event log says the kernel sent it.
+test("crashed is an exit that none of the stop's signals explains", () => {
   const exited = (code) => container({ state: "exited", status: `Exited (${code}) 3 days ago` })
   expect(crashed(exited(1))).toBe(true)
-  expect(crashed(exited(0))).toBe(false)
-  expect(crashed(exited(143))).toBe(false)
+  expect(crashed(exited(2))).toBe(true)
+  for (const code of [0, 130, 137, 143]) expect(crashed(exited(code))).toBe(false)
   expect(crashed(container({}))).toBe(false)
 })
 
@@ -157,30 +159,57 @@ describe("recentChanges", () => {
   })
 })
 
-test("lastExits is each container's latest die", () => {
+test("lastExits is each container's latest die, where nothing started after it", () => {
   const exits = lastExits([
-    event(MIN, "api", "start"),
     event(2 * MIN, "api", "die", { exitCode: "0" }),
     event(9 * MIN, "api", "die", { exitCode: "1" }),
+    event(10 * MIN, "api", "start"),
     event(3 * MIN, "web", "die", { id: "web-id" }),
   ])
   expect(exits.get("api-id")).toBe(NOW - 2 * MIN)
   expect(exits.get("web-id")).toBe(NOW - 3 * MIN)
   expect(exits.has("db-id")).toBe(false)
+  // The exit at a daemon's shutdown was missed: the die in the log is an
+  // older run that a start ended, and the card keeps Docker's own words.
+  const missed = lastExits([
+    event(5 * 60 * MIN, "worker", "start"),
+    event(5 * 60 * MIN + MIN, "worker", "die", { exitCode: "1" }),
+  ])
+  expect(missed.has("worker-id")).toBe(false)
 })
 
 describe("activityWindow", () => {
-  const read = (count, oldestAgo) =>
-    Array.from({ length: count }, (_, i) =>
+  const DAYS = 24 * 60 * MIN
+  const read = (count, oldestAgo, since = ago(9 * DAYS)) => ({
+    since,
+    events: Array.from({ length: count }, (_, i) =>
       event(i === count - 1 ? oldestAgo : MIN, "api", "start"),
-    )
+    ),
+  })
   test("a read shorter than its limit covers the day", () => {
-    expect(activityWindow(read(12, 3 * 60 * MIN), 200, NOW)).toBe("in the last day")
-    expect(activityWindow(undefined, 200, NOW)).toBe("in the last day")
+    expect(activityWindow(read(12, 3 * 60 * MIN), 200, NOW)).toEqual({ span: "in the last day" })
+    expect(activityWindow(undefined, 200, NOW)).toEqual({ span: "in the last day" })
   })
   test("a full read that reaches back less than a day says lately", () => {
-    expect(activityWindow(read(200, 3 * 60 * MIN), 200, NOW)).toBe("lately")
-    expect(activityWindow(read(200, 25 * 60 * MIN), 200, NOW)).toBe("in the last day")
+    expect(activityWindow(read(200, 3 * 60 * MIN), 200, NOW)).toEqual({ span: "lately" })
+    expect(activityWindow(read(200, 25 * 60 * MIN), 200, NOW)).toEqual({
+      span: "in the last day",
+    })
+  })
+  test("an answer without its fields is a read that says less", () => {
+    expect(activityWindow([], 200, NOW)).toEqual({ span: "in the last day" })
+    expect(activityWindow({}, 200, NOW)).toEqual({ span: "in the last day" })
+  })
+  // The backend's log starts again with every restart of the dashboard.
+  test("a log younger than a day says when it began", () => {
+    expect(activityWindow(read(3, 20 * MIN, ago(60 * MIN)), 200, NOW)).toEqual({
+      span: "lately",
+      since: NOW - 60 * MIN,
+    })
+    expect(activityWindow(read(0, 0, ago(60 * MIN)), 200, NOW)).toEqual({
+      span: "lately",
+      since: NOW - 60 * MIN,
+    })
   })
 })
 
@@ -260,8 +289,14 @@ describe("containerOrder", () => {
     )
     const first = containerOrder(rows, stats, held)
     expect(first).toEqual(["g", "f", "e", "d", "c", "b", "a"])
-    // And then it holds.
-    expect(containerOrder(rows, stats, heldOrder(first, buckets, stats))).toEqual(first)
+    // And then it holds, also against a frame a plain sort would reorder:
+    // each within a quarter of the one it now passes.
+    const wobble = Object.fromEntries(
+      names.map((name, i) => [name, reading([135, 125, 150, 175, 170, 225, 220][i])]),
+    )
+    expect(containerOrder(rows, wobble, heldOrder(first, buckets, stats))).toEqual(first)
+    const sorted = [...names].sort((x, y) => wobble[y].memUsage - wobble[x].memUsage)
+    expect(sorted).not.toEqual(first)
   })
 })
 
@@ -307,6 +342,12 @@ describe("cardDetail", () => {
     const at = (state, status) => container({ state, status, uptimeSeconds: 0 })
     expect(cardDetail(at("paused", "Up 3 hours (Paused)"))).toBe("for 3 hours")
     expect(cardDetail(at("paused", "Up About an hour (Paused)"))).toBe("for an hour")
+    expect(cardDetail(at("paused", "Up Less than a second (Paused)"))).toBe(
+      "for less than a second",
+    )
+    expect(cardDetail(at("restarting", "Restarting (1) Less than a second ago"))).toBe(
+      "exit 1 · less than a second ago",
+    )
     expect(cardDetail(at("restarting", "Restarting (1) 5 seconds ago"))).toBe(
       "exit 1 · 5 seconds ago",
     )

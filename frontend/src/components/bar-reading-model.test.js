@@ -7,6 +7,8 @@ import {
   trailMoves,
   trailSignature,
 } from "./bar-reading-model"
+import * as band from "./bar-reading-model"
+import { OVERTAKE, sameOrder, settleOrder } from "@/lib/settle-order"
 
 const parts = (values) => Object.entries(values).map(([key, value]) => ({ key, value }))
 
@@ -64,4 +66,12 @@ describe("timeAt", () => {
     expect(timeAt(now - 5 * day, now, day)).toBe(0)
     expect(timeAt(now + day, now, day)).toBe(1)
   })
+})
+
+// The band reads the same functions until it leaves the product, and this
+// test goes with it.
+test("the band's model re-exports the order it was drawn in", () => {
+  expect(band.settleOrder).toBe(settleOrder)
+  expect(band.sameOrder).toBe(sameOrder)
+  expect(band.OVERTAKE).toBe(OVERTAKE)
 })

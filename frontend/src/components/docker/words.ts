@@ -17,6 +17,19 @@ import type { DockerEvent } from "@/lib/types"
  */
 export const DELIBERATE_EXITS: ReadonlySet<number> = new Set([0, 130, 137, 143])
 
+/**
+ * Docker's human duration as it reads inside a line: "About an hour" is "an
+ * hour", "Less than a second" is "less than a second". Its words open a
+ * status sentence, so they carry a capital that is wrong after "exit 1 ·" or
+ * "for".
+ */
+export function dockerDuration(text: string): string {
+  return text
+    .trim()
+    .replace(/^About (an?) /i, "$1 ")
+    .replace(/^Less than/, "less than")
+}
+
 /** Whether an exit was the program failing rather than being stopped. */
 export function crashed(code: number) {
   return !DELIBERATE_EXITS.has(code)

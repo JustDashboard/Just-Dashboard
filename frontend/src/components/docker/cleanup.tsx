@@ -241,12 +241,12 @@ function CategoryRow({
           className="flex min-w-0 items-center gap-2 text-body font-medium"
         >
           <span className="truncate">{category.label}</span>
-          {/* On a phone the tag is its glyph, the words behind it for a
-              screen reader: in full it left the label one letter ("V…"),
-              and the row's wash says the same. */}
+          {/* Beside the name from `sm`. On a phone it stood there in full and
+              left the label one letter ("V…"), so there the words take the
+              item count's column instead, the figure a phone needs least. */}
           {category.destroys && (
-            <Tag tone="danger" icon={Warning} title="Destroys data">
-              <span className="max-sm:sr-only">destroys data</span>
+            <Tag tone="danger" icon={Warning} className="max-sm:hidden">
+              destroys data
             </Tag>
           )}
         </label>
@@ -257,8 +257,19 @@ function CategoryRow({
       <span className="numeric w-20 shrink-0 text-right text-body font-medium">
         {category.reclaimable > 0 ? bytes(category.reclaimable) : "—"}
       </span>
-      <span className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground">
-        {category.items} {category.items === 1 ? "item" : "items"}
+      <span className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground max-sm:w-20">
+        {category.destroys ? (
+          <>
+            <span className="text-destructive sm:hidden">destroys data</span>
+            <span className="max-sm:hidden">
+              {category.items} {category.items === 1 ? "item" : "items"}
+            </span>
+          </>
+        ) : (
+          <>
+            {category.items} {category.items === 1 ? "item" : "items"}
+          </>
+        )}
       </span>
     </li>
   )

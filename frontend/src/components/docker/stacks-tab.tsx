@@ -30,6 +30,7 @@ import { Definition } from "@/components/docker/explain"
 import { Field } from "@/components/form"
 import { StackBand } from "@/components/docker/stack-band"
 import { StackChoiceRow } from "@/components/docker/stack-row"
+import { oomKilledIds, recentEntries } from "@/components/docker/containers"
 import {
   STACK_FILTER_KEYS,
   stackChanges,
@@ -150,6 +151,9 @@ export function StacksTab() {
   const stacks = useMemo(() => list.data ?? [], [list.data])
   const lines = useMemo(() => stackLines(stacks, containers, stats), [stacks, containers, stats])
   const changes = useMemo(() => stackChanges(feed.data?.events ?? []), [feed.data])
+  // The kills for memory the log knows of, so a service's strip reads its
+  // 137 as the overview's cards do: red for the kernel's, grey for a stop.
+  const oomKilled = useMemo(() => oomKilledIds(recentEntries(feed.data?.events ?? [])), [feed.data])
 
   const counts = useMemo(() => {
     const bucket: Record<StackBucket, number> = {
@@ -420,6 +424,7 @@ export function StacksTab() {
                       matched={matched}
                       deploying={deploying[line.stack.name]}
                       onDeploy={(name) => void deploy(name)}
+                      oomKilled={oomKilled}
                     />
                   ))}
                 </ChoiceList>

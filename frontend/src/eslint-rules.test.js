@@ -244,6 +244,16 @@ describe("retired APIs", () => {
     expect(reported(group, "src/components/segments.tsx")).not.toContain("toggle-group")
   })
 
+  // The Docker overview is the page the operator took the tiles off: only a
+  // container's page keeps its StatGrid among the Docker components.
+  test("a row of tiles stays on a container's page, not the rest of Docker", () => {
+    const grid = `import { StatGrid } from "@/components/stat-tile"`
+    expect(reported(grid, "src/components/docker/container-readings.tsx")).not.toContain(
+      "stat-grid",
+    )
+    expect(reported(grid, "src/components/docker/overview-containers.tsx")).toContain("stat-grid")
+  })
+
   test("a model decodes what is not an address", () => {
     const model = `export const dsn = (s) => decodeURIComponent(s)`
     expect(reported(model, "src/lib/dsn.ts")).not.toContain("route-params")

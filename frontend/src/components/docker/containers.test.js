@@ -46,6 +46,10 @@ describe("exitCodeOf and exitedWhen", () => {
     expect(exitedWhen({ status: "Exited (0) 5 hours ago" })).toBe("5 hours ago")
     expect(exitedWhen({ status: "Exited (0) About a minute ago" })).toBe("a minute ago")
     expect(exitedWhen({ status: "Exited (0) About an hour ago" })).toBe("an hour ago")
+    // Docker's words open its sentence; inside ours they are lower case.
+    expect(exitedWhen({ status: "Exited (1) Less than a second ago" })).toBe(
+      "less than a second ago",
+    )
     expect(exitedWhen({ status: "Created" })).toBeUndefined()
   })
 })

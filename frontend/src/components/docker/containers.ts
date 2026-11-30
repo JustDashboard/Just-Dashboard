@@ -1,7 +1,7 @@
 import type { DotTone } from "@/components/status-dot"
 import { foldRestarts, type EventEntry } from "@/lib/docker-events"
 import type { Container, ContainerStats, DockerEvent } from "@/lib/types"
-import { DELIBERATE_EXITS as DELIBERATE } from "@/components/docker/words"
+import { DELIBERATE_EXITS as DELIBERATE, dockerDuration } from "@/components/docker/words"
 
 /**
  * The containers page's reading of each container, kept apart from the page
@@ -42,7 +42,7 @@ export function exitCodeOf(container: Pick<Container, "status">): number | undef
 /** When the listing's status puts the last exit: "2 hours ago", "About a minute ago". */
 export function exitedWhen(container: Pick<Container, "status">): string | undefined {
   const match = container.status.match(/^Exited\s*\(-?\d+\)\s*(.+)$/i)
-  return match?.[1]?.trim().replace(/^About (an?) /i, "$1 ") || undefined
+  return (match?.[1] && dockerDuration(match[1])) || undefined
 }
 
 export function containerBucket(container: Container, oomKilled = false): ContainerBucket {

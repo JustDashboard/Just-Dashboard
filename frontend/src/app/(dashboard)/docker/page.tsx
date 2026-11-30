@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Box, Clipboard, Rocket, Sparkles } from "@/components/icons"
@@ -53,6 +53,9 @@ import { Button } from "@/components/ui/button"
 
 /** How many of the newest container events the page reads; the socket carries the rest. */
 const EVENTS_READ = 200
+
+/** What a sweep has to give back before the cleanup is offered. */
+const GIGABYTE = 1024 * 1024 * 1024
 
 const selectCores = (state: MetricsState) => state.snapshot?.cpu?.cores ?? 0
 const selectMemory = (state: MetricsState) => state.snapshot?.memory?.total ?? 0
@@ -117,34 +120,52 @@ export default function DockerOverviewPage() {
   const [streamed, setStreamed] = useState<Container[]>()
   const [stats, setStats] = useState<Record<string, ContainerStats>>({})
   const [socketError, setSocketError] = useState<string>()
-  const onContainers = useCallback((envelope: Envelope) => {
-    if (envelope.type === "containers") {
-      setStreamed(envelope.data as Container[])
-      setSocketError(undefined)
-    } else if (envelope.type === "stats") {
-      const rows = envelope.data as ContainerStats[]
-      setStats(Object.fromEntries(rows.map((r) => [r.id, r])))
-    } else if (envelope.type === "error") {
-      setSocketError(envelope.error)
-    }
-  }, [])
   // Whether the figures are arriving: the dots breathe only while the socket
-  // is open, and once it has dropped (or its first attempt failed) the head
-  // says they are not updating until it opens again.
-  const [dropped, setDropped] = useState(false)
+  // is open and sending, and once it has been down a moment (or its first
+  // attempt failed) the head says they are not updating until a frame comes
+  // again. A frame, not the open: an endpoint that accepts and closes again
+  // opened on every retry, and the head flickered back to its figures each time.
+  const figures = useDropped()
+  const { alive: figuresArrived } = figures
+  const onContainers = useCallback(
+    (envelope: Envelope) => {
+      if (envelope.type === "containers") {
+        setStreamed(envelope.data as Container[])
+        setSocketError(undefined)
+        figuresArrived()
+      } else if (envelope.type === "stats") {
+        const rows = envelope.data as ContainerStats[]
+        setStats(Object.fromEntries(rows.map((r) => [r.id, r])))
+        figuresArrived()
+      } else if (envelope.type === "error") {
+        setSocketError(envelope.error)
+      }
+    },
+    [figuresArrived],
+  )
   const stream = useSocket("/docker/containers/stream", {
     onMessage: onContainers,
-    onOpen: () => setDropped(false),
-    onClose: () => setDropped(true),
+    onClose: figures.closed,
   })
 
   const [live, setLive] = useState<DockerEvent[]>([])
-  const onEvents = useCallback((envelope: Envelope) => {
-    if (envelope.type !== "events") return
-    setLive((previous) => mergeEvents(previous, envelope.data as DockerEvent[]))
-  }, [])
+  // The events socket the same way, but cleared by its open too: it sends
+  // nothing on a quiet host, so waiting for a frame would say a healthy feed
+  // had stopped.
+  const changesFeed = useDropped()
+  const { alive: changesArrived } = changesFeed
+  const onEvents = useCallback(
+    (envelope: Envelope) => {
+      if (envelope.type !== "events") return
+      setLive((previous) => mergeEvents(previous, envelope.data as DockerEvent[]))
+      changesArrived()
+    },
+    [changesArrived],
+  )
   const eventStream = useSocket("/docker/events/stream", {
     onMessage: onEvents,
+    onOpen: changesFeed.alive,
+    onClose: changesFeed.closed,
     query: { kinds: "container" },
   })
   const feed = usePoll<DockerEventFeed>(
@@ -341,8 +362,8 @@ export default function DockerOverviewPage() {
             // With none to name, the note waits for the projects: a server
             // with neither is the first run, which is a page of its own.
             read={read && (containers.length > 0 || settled(stacks))}
-            updating={stream.state === "open"}
-            stale={read && dropped}
+            updating={stream.state === "open" && !figures.dropped}
+            stale={read && figures.dropped}
             // The engine's own size first: where it is not the dashboard's
             // host (a remote engine, a VM behind it), "of N cores" read the
             // wrong machine.
@@ -358,7 +379,8 @@ export default function DockerOverviewPage() {
             failed={!feed.data && feed.error !== undefined && live.length === 0}
             onRetry={feed.refresh}
             listening={feed.data ? feed.data.listening : eventStream.state === "open"}
-            window={activityWindow(feed.data?.events, EVENTS_READ, now)}
+            stale={changesFeed.dropped}
+            reach={activityWindow(feed.data, EVENTS_READ, now)}
             hrefOf={changeHref}
             now={now}
           />
@@ -388,7 +410,7 @@ export default function DockerOverviewPage() {
               ) : detected.length === 0 ? (
                 <div className="pt-3">
                   {/* One card's box, which is what it waits as next time. */}
-                  <EmptyNote as="div" className="flex h-14.5 items-center justify-center py-0">
+                  <EmptyNote as="div" className="flex min-h-14.5 items-center justify-center py-0">
                     No compose projects on this server.
                   </EmptyNote>
                 </div>
@@ -400,6 +422,7 @@ export default function DockerOverviewPage() {
                       line={line}
                       figures={false}
                       arrow={false}
+                      oomKilled={oomKilled}
                     />
                   ))}
                 </ChoiceList>
@@ -412,7 +435,7 @@ export default function DockerOverviewPage() {
             panel offering to free 40 MB is a panel that trains people to
             ignore it.
           */}
-          {can("destructive") && reclaimable > 1024 * 1024 * 1024 ? (
+          {can("destructive") && reclaimable > GIGABYTE ? (
             <CleanupPanel
               confirm={confirm}
               onDone={() => {
@@ -428,11 +451,18 @@ export default function DockerOverviewPage() {
                 <PanelBody className="space-y-3">
                   <DiskSummary usage={disk.data} />
                   <p className="text-hint text-muted-foreground">
+                    {/* Images and build cache, which a sweep takes back: the
+                        volumes are the line under it, and a sweep they make
+                        worth it is not "not worth a sweep". */}
                     {reclaimable === 0
                       ? "Effectively all of it is in use by something running."
-                      : reclaimable > 1024 * 1024 * 1024
-                        ? `${bytes(reclaimable)} of that could be reclaimed, by an administrator.`
-                        : `Only ${bytes(reclaimable)} of that could be reclaimed — not worth a sweep yet.`}
+                      : reclaimable > GIGABYTE
+                        ? `An administrator could reclaim ${bytes(reclaimable)} of that.`
+                        : `Only ${bytes(reclaimable)} of images and build cache could be reclaimed${
+                            disk.data.volumes.reclaimable > GIGABYTE
+                              ? "."
+                              : " — not worth a sweep yet."
+                          }`}
                   </p>
                   {/* The cleanup's last line, for every reader: a volume
                       nothing mounts is often the only copy of something. */}
@@ -455,6 +485,31 @@ export default function DockerOverviewPage() {
       </Page>
     </Workspace>
   )
+}
+
+/**
+ * Whether a socket's feed has stopped: `closed` marks it once the socket has
+ * been down for `grace` (a blip of a second does not flash *Not updating*),
+ * and `alive` clears it, from a frame or wherever the caller knows the feed
+ * is back. Both keep their identity, so they can sit in a socket's handlers.
+ */
+function useDropped(grace = 3_000) {
+  const [dropped, setDropped] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const alive = useCallback(() => {
+    clearTimeout(timer.current)
+    timer.current = undefined
+    setDropped(false)
+  }, [])
+  const closed = useCallback(() => {
+    if (timer.current) return
+    timer.current = setTimeout(() => {
+      timer.current = undefined
+      setDropped(true)
+    }, grace)
+  }, [grace])
+  useEffect(() => () => clearTimeout(timer.current), [])
+  return { dropped, alive, closed }
 }
 
 /**
