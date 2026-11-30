@@ -66,6 +66,24 @@ const settledNames = async (page: Page) => {
 }
 
 /**
+ * The containers feed's beat: these frames again every two seconds, as the
+ * backend's feed sends, until the returned function stops it. The overview
+ * reads a feed silent for three beats as stopped, so a socket a spec answers
+ * by hand beats too, and a spec that drops it stops the beat first.
+ */
+function beat(ws: WebSocketRoute, frames: () => object[]) {
+  const timer = setInterval(() => {
+    try {
+      for (const frame of frames()) ws.send(JSON.stringify(frame))
+    } catch {
+      clearInterval(timer)
+    }
+  }, 2_000)
+  ws.onClose(() => clearInterval(timer))
+  return () => clearInterval(timer)
+}
+
+/**
  * Holds every read the overview's lists wait on (the containers, the projects,
  * the events, and both sockets) until the returned function is called, so a
  * reload can be measured waiting and landed.
@@ -85,8 +103,12 @@ async function holdLists(page: Page, host: { containers: object[]; events: objec
   }
   await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, async (socket) => {
     await held
-    socket.send(JSON.stringify({ type: "containers", data: host.containers, ts: 0 }))
-    socket.send(JSON.stringify({ type: "stats", data: dockerStats(), ts: 0 }))
+    const frames = () => [
+      { type: "containers", data: host.containers, ts: 0 },
+      { type: "stats", data: dockerStats(), ts: 0 },
+    ]
+    for (const frame of frames()) socket.send(JSON.stringify(frame))
+    beat(socket, frames)
   })
   await page.routeWebSocket(/\/api\/v1\/docker\/events\/stream/, async (socket) => {
     await held
@@ -285,18 +307,23 @@ test("the head says it when the readings stop arriving, and the dots stop breath
 }) => {
   await mockDockerEngine(page)
   let socket: WebSocketRoute | undefined
+  let stopBeat = () => {}
   await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
-    // The first connection carries the list and a frame. Every one after is
-    // accepted and closed a moment later without a frame, as an endpoint that
-    // fails behind its upgrade does: the route opens it once this returns, and
-    // a socket closed in here would never have opened.
+    // The first connection carries the list and a frame, on the feed's beat.
+    // Every one after is accepted and closed a moment later without a frame,
+    // as an endpoint that fails behind its upgrade does: the route opens it
+    // once this returns, and a socket closed in here would never have opened.
     if (socket) {
       setTimeout(() => void ws.close(), 300)
       return
     }
     socket = ws
-    ws.send(JSON.stringify({ type: "containers", data: DOCKER_CONTAINERS, ts: 0 }))
-    ws.send(JSON.stringify({ type: "stats", data: dockerStats(), ts: 0 }))
+    const frames = () => [
+      { type: "containers", data: DOCKER_CONTAINERS, ts: 0 },
+      { type: "stats", data: dockerStats(), ts: 0 },
+    ]
+    for (const frame of frames()) ws.send(JSON.stringify(frame))
+    stopBeat = beat(ws, frames)
   })
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto("/docker")
@@ -323,6 +350,7 @@ test("the head says it when the readings stop arriving, and the dots stop breath
       attributes: true,
     })
   })
+  stopBeat()
   const closedAt = await page.evaluate(() => performance.now())
   await socket!.close()
   // The dots stop at once; the words wait out a blip's few seconds.
@@ -353,6 +381,7 @@ test("the head says it when the readings stop arriving, and the dots stop breath
 test("the head and the dots come back with the first frame after a drop", async ({ page }) => {
   await mockDockerEngine(page)
   let socket: WebSocketRoute | undefined
+  let stopBeat = () => {}
   let backFrom = Infinity
   await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
     // Refused a moment after each opens until the head has said it.
@@ -361,13 +390,18 @@ test("the head and the dots come back with the first frame after a drop", async 
       return
     }
     socket = ws
-    ws.send(JSON.stringify({ type: "containers", data: DOCKER_CONTAINERS, ts: 0 }))
-    ws.send(JSON.stringify({ type: "stats", data: dockerStats(), ts: 0 }))
+    const frames = () => [
+      { type: "containers", data: DOCKER_CONTAINERS, ts: 0 },
+      { type: "stats", data: dockerStats(), ts: 0 },
+    ]
+    for (const frame of frames()) ws.send(JSON.stringify(frame))
+    stopBeat = beat(ws, frames)
   })
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto("/docker")
   const prometheus = card(page, "monitoring-prometheus")
   await expect(prometheus.locator(".animate-breathe")).toHaveCount(1)
+  stopBeat()
   await socket!.close()
   await expect(head(page, "Containers")).toHaveText("Not updating", { timeout: 10_000 })
   await expect(cards(page).locator(".animate-breathe")).toHaveCount(0)
@@ -375,6 +409,37 @@ test("the head and the dots come back with the first frame after a drop", async 
   // The backoff's next retry is at most a few seconds off here.
   await expect(prometheus.locator(".animate-breathe")).toHaveCount(1, { timeout: 20_000 })
   await expect(head(page, "Containers")).toContainText("cores")
+})
+
+// A Docker daemon that hangs blocks the listing behind the feed: the socket
+// stays open and sends nothing. Three beats of silence is a feed that stopped.
+test("a feed that goes silent on an open socket reads as not updating", async ({ page }) => {
+  await mockDockerEngine(page)
+  let sentAt = 0
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
+    // One frame, then nothing, and the socket left open.
+    ws.send(JSON.stringify({ type: "containers", data: DOCKER_CONTAINERS, ts: 0 }))
+    ws.send(JSON.stringify({ type: "stats", data: dockerStats(), ts: 0 }))
+    sentAt = Date.now()
+  })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto("/docker")
+  const prometheus = card(page, "monitoring-prometheus")
+  await expect(prometheus.locator(".animate-breathe")).toHaveCount(1)
+  // When the head first says it, on the wall clock this side reads too.
+  await page.getByRole("region", { name: "Containers" }).evaluate((region) => {
+    new MutationObserver(() => {
+      const said = region.querySelector("[data-slot=panel-count]")?.textContent
+      const at = window as unknown as { staleAt?: number }
+      if (said === "Not updating" && at.staleAt === undefined) at.staleAt = Date.now()
+    }).observe(region, { subtree: true, childList: true, characterData: true })
+  })
+  await expect(head(page, "Containers")).toHaveText("Not updating", { timeout: 15_000 })
+  // After three beats of silence, not at once; and the dots stop with it.
+  const staleAt = await page.evaluate(() => (window as unknown as { staleAt: number }).staleAt)
+  expect(staleAt - sentAt).toBeGreaterThan(5_000)
+  await expect(cards(page).locator(".animate-breathe")).toHaveCount(0)
+  await expect(prometheus).toContainText("890.0 MB")
 })
 
 // The order drawn while the readings are on their way is the names', and it
@@ -401,6 +466,7 @@ test("the first readings sort the cards the list drew by name", async ({ page })
   const framed = new Promise<void>((resolve) => (frame = resolve))
   await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, async (ws) => {
     ws.send(JSON.stringify({ type: "containers", data: DOCKER_CONTAINERS, ts: 0 }))
+    beat(ws, () => [{ type: "containers", data: DOCKER_CONTAINERS, ts: 0 }])
     await framed
     ws.send(JSON.stringify({ type: "stats", data: dockerStats(0, readings), ts: 0 }))
   })
@@ -440,6 +506,34 @@ for (const width of [1440, 390]) {
     await expect(api.getByText("92% of its limit").filter({ visible: true })).toHaveCount(1)
   })
 }
+
+// The event log is empty after a restart of the dashboard; Docker still
+// knows the kernel killed the worker, and the listing says so (`oomKilled`).
+test("a kill for memory reads red when the event log has lost it", async ({ page }) => {
+  const told = DOCKER_CONTAINERS.map((c) =>
+    c.name === "shop-worker" ? { ...c, oomKilled: true } : c,
+  )
+  await mockDockerEngine(page, { containers: told, events: [] })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker")
+  const identity = page.locator("[data-slot='host-identity']")
+  await expect(identity.getByText("2 containers failing")).toBeVisible()
+  await expect(card(page, "shop-worker")).toContainText("Out of memory")
+  const shop = page
+    .getByRole("list", { name: "Compose projects" })
+    .locator("[data-slot=choice-row]")
+    .filter({ hasText: "shop" })
+  await expect(shop.getByRole("img", { name: /worker killed for memory/ })).toHaveCount(1)
+})
+
+test("without the verdict or the log, a 137 is the stop it may have been", async ({ page }) => {
+  await mockDockerEngine(page, { events: [] })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker")
+  const identity = page.locator("[data-slot='host-identity']")
+  await expect(identity.getByText("1 container failing")).toBeVisible()
+  await expect(card(page, "shop-worker")).toHaveCount(0)
+})
 
 test("Activity names the last thing each container did, and opens the ones still there", async ({
   page,
@@ -742,6 +836,7 @@ test("on a phone the containers' head keeps one line with a big machine's figure
   const framed = new Promise<void>((resolve) => (frame = resolve))
   await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, async (ws) => {
     ws.send(JSON.stringify({ type: "containers", data: DOCKER_CONTAINERS, ts: 0 }))
+    beat(ws, () => [{ type: "containers", data: DOCKER_CONTAINERS, ts: 0 }])
     await framed
     ws.send(
       JSON.stringify({

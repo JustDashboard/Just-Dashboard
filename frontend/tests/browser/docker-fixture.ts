@@ -502,6 +502,12 @@ export type DockerHost = {
   events?: object[]
   /** Push a fresh stats frame this often, so figures can be seen to move. */
   tick?: number
+  /**
+   * Send the list and the same readings again this often, as the backend's
+   * feed does every two seconds: the overview reads a feed silent for three
+   * beats as stopped. Off unless asked (`mockDockerEngine` asks).
+   */
+  beat?: number
   /** What given containers use, by name, over `READINGS`: [CPU % of one core, memory]. */
   readings?: Record<string, [number, number]>
   /** The daemon's facts over `DOCKER_INFO`: a bigger machine, say. */
@@ -540,6 +546,17 @@ export async function mockDockerHost(page: Page, host: DockerHost = {}): Promise
   await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
     ws.send(JSON.stringify({ type: "containers", data: containers, ts: 0 }))
     ws.send(JSON.stringify({ type: "stats", data: dockerStats(0, host.readings), ts: 0 }))
+    if (host.beat && !host.tick) {
+      const timer = setInterval(() => {
+        try {
+          ws.send(JSON.stringify({ type: "containers", data: containers, ts: 0 }))
+          ws.send(JSON.stringify({ type: "stats", data: dockerStats(0, host.readings), ts: 0 }))
+        } catch {
+          clearInterval(timer)
+        }
+      }, host.beat)
+      ws.onClose(() => clearInterval(timer))
+    }
     if (host.tick) {
       let frame = 0
       const timer = setInterval(() => {

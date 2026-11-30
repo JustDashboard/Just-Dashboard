@@ -22,7 +22,15 @@ export const ENGINE_EVENTS = DOCKER_EVENTS.flatMap((event, index, all) => {
   return [event]
 })
 
-/** `mockDockerHost` with the events the overview reads, the kill for memory where Docker puts it. */
+/**
+ * `mockDockerHost` with the events the overview reads, the kill for memory
+ * where Docker puts it, and the containers feed beating every two seconds as
+ * the backend's does: the overview reads a silent feed as stopped.
+ */
 export async function mockDockerEngine(page: Page, host: DockerHost = {}) {
-  return mockDockerHost(page, { ...host, events: host.events ?? ENGINE_EVENTS })
+  return mockDockerHost(page, {
+    ...host,
+    events: host.events ?? ENGINE_EVENTS,
+    beat: host.beat ?? 2_000,
+  })
 }
