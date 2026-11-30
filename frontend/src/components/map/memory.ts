@@ -24,8 +24,9 @@ import type { MapLayoutResponse } from "@/lib/types"
  *
  * Saving is debounced, one save at a time; the canvas says when the reader's
  * own change is kept (`SaveState`), and a failure says so in a toast too. A
- * change still waiting when the page goes is sent on the way out on a request
- * the browser keeps alive.
+ * change still waiting, or on its way, when the page goes is sent on the way
+ * out on a request the browser keeps alive, and once more should the browser
+ * keep the page and show it again (back, forward).
  *
  * The databases map keeps its own arrangement in the same document, under
  * `boards.databases` (`composeLayout`): each canvas writes the whole document
@@ -48,10 +49,10 @@ const SAVED_FOR = 2400
 
 const SAVE_DELAY = 900
 /**
- * How long what is sent next waits for the answer to the save sent as the page
- * went, should that answer never come.
+ * How long what is sent next waits for the request sent as the page went,
+ * should it never be answered.
  */
-const UNHEARD_AFTER = 10_000
+const LEFT_FOR = 10_000
 const PATH = "/map/layout"
 
 /** The save on its way, which the next canvas to open reads after. */
@@ -73,16 +74,9 @@ export function useMapMemory(board?: string) {
   const flying = useRef<MapDocument | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const failed = useRef(false)
-  // How many changes the reader has made: a save sent as the page went is
-  // sent again on its return only if none was made since, or it would put an
-  // older arrangement back over a newer one.
+  // How many changes the reader has made: a save that failed is kept to be
+  // sent again only if none was made since, which carries it.
   const revision = useRef(0)
-  // The save sent as the page went, until its answer is heard and acted on.
-  const leaving = useRef<{ doc: MapDocument; revision: number } | null>(null)
-  // The last document the server is known to hold from a save sent as the
-  // page went: a save of the same one still on its way that then fails did
-  // not lose it.
-  const kept = useRef<MapDocument | null>(null)
   // The whole document as last read or written, which a save changes only
   // this board's part of; `undefined` until it has been read.
   const whole = useRef<unknown>(undefined)
@@ -148,22 +142,10 @@ export function useMapMemory(board?: string) {
       }))
     } catch (err) {
       flying.current = null
-      // Kept already, by the save sent as the page went: nothing was lost.
-      if (kept.current === doc) {
-        failed.current = false
-        const waiting = Boolean(pending.current)
-        setState((s) => ({
-          ...s,
-          status: waiting ? "unsaved" : "saved",
-          said:
-            s.said === "saving" || s.said === "failed" ? (waiting ? "saving" : "saved") : s.said,
-        }))
-        return
-      }
-      // Still to be kept: carried by the next change, or sent as the page goes.
-      // A newer change, or the save sent as the page went, already carries it,
-      // and this older one must not be sent after that.
-      if (revision.current === at && !leaving.current) pending.current ??= doc
+      // Still to be kept: sent with the next change, as the page goes, or when
+      // the page is shown again. A change made since carries it, and this
+      // older one must not be sent after that.
+      if (revision.current === at) pending.current ??= doc
       setState((s) => ({ ...s, status: "failed", said: s.said === "saving" ? "failed" : s.said }))
       if (!failed.current) notify.error("The map's layout could not be saved", err)
       failed.current = true
@@ -219,73 +201,38 @@ export function useMapMemory(board?: string) {
   }, [document, status, flush])
 
   useEffect(() => {
-    // Sent again, if nothing was changed since: a newer change has its own
-    // save, which this older one must not land after.
-    const again = (left: { doc: MapDocument; revision: number }) => {
-      if (revision.current !== left.revision) return
-      pending.current = left.doc
-      void flush()
-    }
     const leave = () => {
       clearTimeout(timer.current)
       const doc = pending.current ?? flying.current
       // Unread, the rest of the document is not known, and this would erase it.
       if (!doc || whole.current === undefined) return
-      pending.current = null
-      const left = { doc, revision: revision.current }
-      leaving.current = left
-      // Sent at once, not after a save already on its way: the page may not
-      // be there to wait, though that older save can then land after it. Its
-      // answer is heard only if the page is kept and shown again (back,
-      // forward): kept, it says so; refused, it is sent again (`again`).
-      const answer = fetchResponse(PATH, {
+      // Sent at once on a request the browser keeps alive: the page may not be
+      // there to wait for a save, nor for one already on its way, which can
+      // then land after it. Whether it was kept is not heard: the change stays
+      // waiting, for a page the browser keeps and shows again to send once
+      // more (`back`).
+      pending.current = doc
+      const answered = fetchResponse(PATH, {
         method: "PUT",
         keepalive: true,
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ layout: composeLayout(whole.current, board, doc) }),
-      })
-      // On a page shown again, what it sends next goes after this answer, and
-      // a canvas opened next reads after it: a late answer never lands over a
-      // newer arrangement.
-      const heard = Promise.race([
-        answer.then(
-          () => undefined,
-          () => undefined,
-        ),
-        new Promise<void>((done) => setTimeout(done, UNHEARD_AFTER)),
-      ])
-      sending.current = sending.current.then(() => heard)
-      saving = heard
-      void answer
-        .then((res) => {
-          if (!res.ok) throw new Error(`HTTP ${res.status}`)
-          kept.current = doc
-          // A save of the same arrangement that failed on its way lost nothing.
-          if (pending.current === doc) pending.current = null
-          if (leaving.current !== left) return
-          leaving.current = null
-          failed.current = false
-          // A newer save waiting or on its way says its own word.
-          if (pending.current || flying.current) return
-          setState((s) => ({
-            ...s,
-            status: "saved",
-            said: s.said === "saving" || s.said === "failed" ? "saved" : s.said,
-          }))
-        })
-        .catch(() => {
-          if (leaving.current !== left) return
-          leaving.current = null
-          again(left)
-        })
+      }).then(
+        () => undefined,
+        () => undefined,
+      )
+      // What the page sends next goes after it, and a canvas opened next reads
+      // after that, so a late answer does not land over a newer arrangement.
+      const left = Promise.race([answered, new Promise<void>((done) => setTimeout(done, LEFT_FOR))])
+      sending.current = sending.current.then(() => left)
+      saving = sending.current
     }
-    // Shown again with the answer to the save sent as it went still to come,
-    // it waits for that answer (`leave`): sent again now, an answer merely late
-    // would have it written twice, over whatever another tab or device
-    // arranged meanwhile.
+    // Shown again (back, forward): what was waiting as it went is sent once
+    // more, after the request sent then, whatever became of that one. Kept, it
+    // is the same arrangement again.
     const back = (e: PageTransitionEvent) => {
-      if (e.persisted && !leaving.current && pending.current) void flush()
+      if (e.persisted && pending.current) void flush()
     }
     window.addEventListener("pagehide", leave)
     window.addEventListener("pageshow", back)

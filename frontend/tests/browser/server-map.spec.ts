@@ -1460,89 +1460,79 @@ test.describe("the save sent as the page goes", () => {
     await drag(page, 60)
   }
 
-  test("refused, it is sent again", async ({ page }) => {
-    const mock = await open(page, "/map?system=system:stack:monitoring")
-    await still(page)
-    const { sent, answer } = await holdSaves(page, [0])
-    await dragThenLeave(page)
-    await expect.poll(() => sent.length).toBe(1)
-    answer(0, true)
-    await expect
-      .poll(() =>
-        Object.keys((mock.saved.layout as { positions?: object } | null)?.positions ?? {}),
-      )
-      .toContain(id)
-    expect(sent).toHaveLength(2)
-    expect(sent[1]).toBe(sent[0])
-    await expect(word(page)).toHaveText("Saved")
-  })
+  const show = (page: Page) =>
+    page.evaluate(() =>
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })),
+    )
 
-  test("refused after a newer change, it is not sent over that one", async ({ page }) => {
+  test("shown again, what was waiting is sent once more, after the request sent as it went", async ({
+    page,
+  }) => {
     const mock = await open(page, "/map?system=system:stack:monitoring")
     await still(page)
     const { sent, answer } = await holdSaves(page, [0])
     await dragThenLeave(page)
     await expect.poll(() => sent.length).toBe(1)
-    // A change made after it, saved on its own once the answer to the first is heard.
-    await drag(page, 40)
+    // Shown again before that request is answered: it waits for the answer.
+    await show(page)
+    await page.waitForTimeout(1500)
+    expect(sent).toHaveLength(1)
+    // Refused, as far as the page knows nothing was kept: sent once more.
     answer(0, true)
     await expect.poll(() => sent.length).toBe(2)
-    const newer = sent[1]
-    expect(newer).not.toBe(sent[0])
+    expect(sent[1]).toBe(sent[0])
+    await expect(word(page)).toHaveText("Saved")
+    expect(
+      (mock.saved.layout as { positions: Record<string, { x: number }> }).positions[id].x,
+    ).toBe(sent[0])
+  })
+
+  test("a newer change on a page shown again goes after the request sent as it went", async ({
+    page,
+  }) => {
+    const mock = await open(page, "/map?system=system:stack:monitoring")
+    await still(page)
+    const { sent, answer } = await holdSaves(page, [0])
+    await dragThenLeave(page)
+    await expect.poll(() => sent.length).toBe(1)
+    await show(page)
+    await drag(page, 40)
     await page.waitForTimeout(1500)
-    // Nothing older was sent after the newer one, and the newer one is what is kept.
+    expect(sent).toHaveLength(1)
+    // Let through late: the newer arrangement is sent after it, and is what is kept.
+    answer(0, false)
+    await expect.poll(() => sent.length).toBe(2)
+    expect(sent[1]).not.toBe(sent[0])
+    await page.waitForTimeout(1500)
     expect(sent).toHaveLength(2)
     expect(
       (mock.saved.layout as { positions: Record<string, { x: number }> }).positions[id].x,
-    ).toBe(newer)
+    ).toBe(sent[1])
+    await expect(word(page)).toHaveCount(0, { timeout: 6000 })
   })
 
-  test("shown again before its answer, it waits for it rather than sending it twice", async ({
+  test("a save that failed as the page went is sent once more when it is shown again", async ({
     page,
   }) => {
     await open(page, "/map?system=system:stack:monitoring")
     await still(page)
     const { sent, answer } = await holdSaves(page, [0])
-    await dragThenLeave(page)
+    await drag(page, 60)
+    // Its save is on its way when the page goes, and is sent again as it goes.
     await expect.poll(() => sent.length).toBe(1)
     await page.evaluate(() =>
-      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })),
+      window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })),
     )
-    await page.waitForTimeout(1500)
-    expect(sent).toHaveLength(1)
-    answer(0, false)
+    await expect.poll(() => sent.length).toBe(2)
+    expect(sent[1]).toBe(sent[0])
+    // The one on its way fails: the page cannot know the other was kept.
+    answer(0, true)
+    await expect(word(page)).toHaveText("Not saved")
+    await show(page)
+    await expect.poll(() => sent.length).toBe(3)
+    expect(sent[2]).toBe(sent[0])
     await expect(word(page)).toHaveText("Saved")
-    expect(sent).toHaveLength(1)
   })
-
-  for (const first of ["on its way", "sent as the page went"]) {
-    test(`kept as the page went, a save of it on its way that fails lost nothing (${first} answered first)`, async ({
-      page,
-    }) => {
-      await open(page, "/map?system=system:stack:monitoring")
-      await still(page)
-      const { sent, answer } = await holdSaves(page, [0, 1])
-      await drag(page, 60)
-      // Its save is on its way when the page goes, and is sent again as it goes.
-      await expect.poll(() => sent.length).toBe(1)
-      await page.evaluate(() =>
-        window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })),
-      )
-      await expect.poll(() => sent.length).toBe(2)
-      expect(sent[1]).toBe(sent[0])
-      if (first === "on its way") {
-        answer(0, true)
-        await expect(word(page)).toHaveText("Not saved")
-        answer(1, false)
-      } else {
-        answer(1, false)
-        answer(0, true)
-      }
-      await expect(word(page)).toHaveText("Saved")
-      await page.waitForTimeout(1500)
-      expect(sent).toHaveLength(2)
-    })
-  }
 })
 
 test("the canvas's letters still work from a button beside it", async ({ page }) => {

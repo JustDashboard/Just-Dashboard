@@ -416,15 +416,14 @@ every role and is no business of an API key. The server checks only that the bod
 512 KiB; `decodeDocument` reads it back defensively. A save is debounced (900 ms) and sent one at a
 time while the page is open: a change made while one is on its way waits for it, so an older
 arrangement never lands after a newer one. It is said by the canvas's save word and, when it fails, in
-a toast; a save that failed is carried by the next change, or sent as the page goes. A change still
-waiting when the page goes is sent at once on a request the browser keeps alive, since the page may not
-be there to wait (a save of the same arrangement still on its way that then fails lost nothing, and
-says nothing; an older one still on its way can land after it). A page the browser keeps and shows
-again (back, forward) hears how that went: kept, it says so; refused, it is sent again, unless the
-reader has changed something since, whose own save carries it. Shown again before the answer comes,
-it waits for it rather than sending it twice over what another tab or device arranged meanwhile, and
-what it sends next, and what a canvas opened next reads, waits for that answer too (ten seconds at
-most), so a late answer never lands over a newer arrangement. A browser caps
+a toast; a save that failed is carried by the next change, sent as the page goes, or sent when the
+page is shown again (unless a change made since carries it). A change still waiting, or still on its
+way, when the page goes is sent at once on a request the browser keeps alive, since the page may not be
+there to wait (an older save still on its way can then land after it). Whether that request was kept
+is not heard: the change stays waiting, and a page the browser keeps and shows again (back, forward)
+sends it once more, after that request has been answered (ten seconds at most), so the two do not
+land out of order; kept, it is the same arrangement again. What the page sends next, and what a canvas
+opened next reads, wait for that answer too. A browser caps
 such a request at 64 KiB, so an arrangement larger than that, changed in the second before the page
 closes, may not be kept. Saves are audited as `map.layout.save` / `map.layout.reset`. The document (`version: 2`) holds
 the positions of the boxes dragged, by node id inside their system; the corners of the systems
@@ -539,9 +538,9 @@ center's own copy of that picture went at the same time.
   sized from its left edge; folding letting go of the chosen box while a menu choice keeps it; Reset
   beside what stands at its place; the canvas's letters from a rail row; ArrowDown on the menu's
   button; Tidy up's Undo keeping a fold given since; a box or a system brought back to where it
-  stood saving nothing; a change sent as the page goes refused and sent again, refused after a
-  newer change and not sent over it, on a page shown again before its answer waited for rather
-  than sent twice, and kept while a save of it on its way failed, in either order, saying *Saved*;
+  stood saving nothing; on a page shown again, what was waiting as it went sent once more after the
+  request sent then is answered, a newer change sent after that request, and a save that failed as
+  the page went sent once more;
   *Saving* and *Saved* after a drag, no word for a slide, *Saving* held through a slow save, and
   *Not saved* for a failed one; the frame's head (the keyboard
   kept on its menu's button through a shape and a Reset, the chosen frame's edge apart from a
