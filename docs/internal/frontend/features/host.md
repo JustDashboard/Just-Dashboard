@@ -784,8 +784,10 @@ tester run on the page and draw no working bar.
   (a container's name, image, compose project or project name), and at the first line's end how
   many are shown while anything narrows them ("3 of 14 shown"; the identity line counts the rest),
   List or By project (only where there is more than one owner) and whether the readings are live,
-  the count's room held from `sm` and the toggle drawn unpressable before the list, so the first
-  line is one width in every state and never wraps under the list as it lands or narrows;
+  the count's room held from `sm` and the toggle drawn unpressable before the list (and not beside
+  a list that could not be read), so the first line does not wrap under the list as it lands or
+  narrows (a server whose only owner is the dashboard loses the toggle once loaded, and between
+  about 800 and 940px its toolbar loses a line, once);
   under it the state chips, the project menu (deployments, compose projects, the dashboard and
   containers with none, each with its count; a menu button with the chosen chip's face, not a
   toggle) and Clear (an action, not a pressed chip). Nothing under the list repeats the count, the
@@ -793,12 +795,14 @@ tester run on the page and draw no working bar.
   (`role="table"`, `row`, `columnheader` with `aria-sort` and the table's `SortButton`, `cell`)
   whose heading row holds to the top of the sheet as the page scrolls, every row on one template
   and bled 12px past its words for its wash, its chosen fill and the wash that stays while its `⋯`
-  menu is open — the container as its project's mark (`ProjectMark`), the dashboard's, or its image's product, its
-  name (the row's keyboard stop, `ROW_NAME`), and who it belongs to, or for a container of nobody's
-  its image, as the short id `docker ps` prints where the image is only a digest; its state with a
-  ticking uptime, or its latest restart loop in amber; its processor in cores ("idle" for nothing)
+  menu is open — the container as its project's mark (`ProjectMark`), the dashboard's, or its
+  image's product, its name (the row's keyboard stop, `ROW_NAME`), and who it belongs to, or for a
+  container of nobody's its image, as the short id `docker ps` prints where the image is only a
+  digest; its state with a ticking uptime, or its latest restart loop in amber; its processor in
+  cores ("idle" for nothing)
   over its last hour, or over "of 2 cores" where a limit is set and it is not idle (the limit said
-  at the figure's precision, "0.33" not "0.333"), amber past 85% of it and red at it; its memory over its limit or "no limit"; its network from `2xl`; its first published port;
+  at the figure's precision, "0.33" not "0.333"), amber past 85% of it and red at it; its memory
+  over its limit or "no limit"; its network from `2xl`; its first published port;
   and its verbs. A press anywhere in the box's column chooses the row, and a row's controls stop
   below the sticky heading when the keyboard reaches them going up. By project cuts it into its
   owners, each heading its rows with a link to the deployment or stack and how many are running,
@@ -827,7 +831,9 @@ tester run on the page and draw no working bar.
   again. A Stop over forty containers takes a minute or two, and the bar and the dialog say how
   many have gone through ("12 of 40 stopped"); the bar's live words say only that the run started,
   and the toast its end. While it runs the bar takes no second press and no Clear, the palette has
-  none of its verbs, and the page's Escape lets nothing go. One toast says how it went: the failures by
+  none of its verbs, and the page's Escape, in the search too, lets nothing go; a search or a
+  filter changed by hand while it runs is a new list, and lets go of the choice, its failures
+  included. One toast says how it went: the failures by
   name, three and then "and N more", with the reason, or "for different reasons" and the first two.
   The run lets go of everything it was started on but what failed, which stays chosen to be tried
   again, including chosen containers its verb did not reach (Start over running and stopped ones),
@@ -864,13 +870,15 @@ tester run on the page and draw no working bar.
   whatever they carry or run. Its self-update sibling, `just-dashboard-updater` (labelled
   `com.just-dashboard.role=updater`, a container of no project), is in no bulk verb at all
   (`isDashboardUpdater`): stopped or removed it leaves an update half done, a failed one is kept
-  for its logs, and started again it updates again; the bar's note names it. A wrong guess only leaves a project out of the bulk verbs. The
-  identity line's project count leaves them out, and the Stacks pages draw such a project as the
-  dashboard too (`isDashboardStack`). Else a container is its compose project's, or nobody's.
+  for its logs, and started again it updates again; the bar's note names it. A wrong guess only
+  leaves a project out of the bulk verbs. The identity line's project count leaves them out, and
+  the Stacks pages draw such a project as the dashboard too (`isDashboardStack`). Else a container
+  is its compose project's, or nobody's.
   `containers.ts` also holds the owners in order and the list grouped by them, the restart loops in
   words (`restartLoops`: said on a row only while the loop ended in the last ten minutes, and never
-  for a loop of restarts sent through Docker, each exit within thirty seconds of a `kill` that
-  stops: TERM, KILL, or the INT and QUIT an image's `STOPSIGNAL` names; a HUP is a reload), what a bulk verb reaches
+  for a loop of restarts sent through Docker, each exit within thirty seconds of a `kill`,
+  whatever signal the image stops with, as the backend's event store reads it; a stop that takes
+  longer than that reads as a crash, there too), what a bulk verb reaches
   (`bulkPlan`: Start what is stopped but not dead or being removed, Stop and Restart what runs,
   Remove anything not already being removed, the dashboard's own left out of the last three and its
   updater out of all four), and
@@ -1033,8 +1041,9 @@ that does something.
   runs, and its ports and networks as tables. From `xl` the Containers list stands beside the page
   as a rail (`container-rail.tsx`: the list's search, state chip, project and order from its session
   keys, each row named and marked by its owner as the list names and marks it, "no project" in its
-  caption for the containers of nobody, and its processor in cores with the word in the figure's
-  title, Alt+↑ and Alt+↓ to walk it with the view carried), and a stack's page keeps the Stacks list the same
+  caption for the containers of nobody, and its processor as a figure in cores ("0.10", the
+  word in the figure's title, where "0.10 cores" cut the names short in the 288px column), Alt+↑ and
+  Alt+↓ to walk it with the view carried), and a stack's page keeps the Stacks list the same
   way (`stack-rail.tsx`); the column every detail page shares is `Rail` (`components/rail.tsx`), and each
   `*-rail.tsx` is its row and its list;
   `beside-rail.ts` says where the two pages' blocks go side by side now that

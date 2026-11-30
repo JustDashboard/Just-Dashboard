@@ -201,29 +201,31 @@ noise; against a limit somebody set the limit is said under it ("of 2 cores", as
 (the operator's rule on bars that grow row to row); memory says its limit or "no limit" under it.
 
 **The bulk verbs were held to a real server before 0.9.2 shipped** (30 Nov 2026, from the review of
-the Containers page). Each container is its own call through the account's destructive budget, ten at
-once and one every two seconds after, so a select-all Stop stopped ten and reported the rest as failed;
-the calls now wait out each refusal and go one at a time from the first, until the budget is seen to
-keep up, and the bar and the dialog count them through. One toast, not the dialog's "completed"
-beside it. The dashboard's own containers were the project called `just-dashboard` alone, which a
-`-p` or a second dashboard on the host is not: they are also the project of a container the shipped
-compose file labels `io.just-dashboard.role=dashboard`, and of a `backend` service on the
-`just-dashboard-backend` image, the rule the backend falls back on to find itself, because a miss
-there stops the page doing the stopping; never a deployment's, whose images the runtime tags
-`just-dashboard/deployment-…`. The sibling the backend starts to update the dashboard,
+the Containers page). Each container is its own call through the account's destructive budget, ten
+at once and one every two seconds after, so a select-all Stop stopped ten and reported the rest as
+failed; the calls now wait out each refusal and go one at a time from the first, until the budget is
+seen to keep up, and the bar and the dialog count them through. One toast, not the dialog's
+"completed" beside it. The dashboard's own containers were the project called `just-dashboard`
+alone, which a `-p` or a second dashboard on the host is not: they are also the project of a
+container the shipped compose file labels `io.just-dashboard.role=dashboard`, and of a `backend`
+service on the `just-dashboard-backend` image, the rule the backend falls back on to find itself,
+because a miss there stops the page doing the stopping; never a deployment's, whose images the
+runtime tags `just-dashboard/deployment-…`. The sibling the backend starts to update the dashboard,
 `just-dashboard-updater`, is left out of every bulk verb, Start too: started again it runs its
-update again. Deployments' containers are not left out, since the operator may mean
-it, but Stop and Remove name them and point to the deployment's own page, which keeps the record of a
-stop (a preview's to its pull request, which closes it). A run lets go of everything it was started
-on but its failures, the containers its verb did not reach included, so a second verb is chosen for
-afresh (kept at the review of 30 Nov 2026; chaining Start then Stop on one choice is the operator's
-call). The choice is let go
-of when the search, state or project changes, and below `xl`, so a verb never reaches rows the list
-no longer draws as chosen. A restart loop is said on its row only while it is recent and only when
-its restarts were not sent through Docker (a `kill` that stops, within thirty seconds before each
-exit): the event log reaches back days on a quiet server, and two Restarts pressed in ten minutes
-fold into a loop as readily as two crashes. Docker does not say who asked, so a watchdog's restarts
-read as asked for too.
+update again. Deployments' containers are not left out, since the operator may mean it, but Stop and
+Remove name them and point to the deployment's own page, which keeps the record of a stop (a
+preview's to its pull request, which closes it). A run lets go of everything it was started on but
+its failures, the containers its verb did not reach included, so a second verb is chosen for afresh
+(kept at the review of 30 Nov 2026; chaining Start then Stop on one choice is the operator's call).
+The choice is let go of when the search, state or project changes, and below `xl`, so a verb never
+reaches rows the list no longer draws as chosen; a filter changed by hand while a run goes is a new
+list too, and lets go of the run's failures with the rest (Escape alone holds them). A restart loop
+is said on its row only while it is recent and only when its restarts were not sent through Docker
+(a `kill` within thirty seconds before each exit, whatever signal it sent, as the backend's event
+store reads a `die`): the event log reaches back days on a quiet server, and two Restarts pressed in
+ten minutes fold into a loop as readily as two crashes. Docker does not say who asked, so a
+watchdog's restarts read as asked for too, and a stop that takes longer than thirty seconds (a
+database given a long grace) reads as a crash, as it does in the backend's record.
 
 ## Packages (§15 pass 2)
 
