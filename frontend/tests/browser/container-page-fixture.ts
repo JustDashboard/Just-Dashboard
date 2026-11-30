@@ -218,6 +218,7 @@ const standalone: Listed = {
 }
 
 const inventory = [...containers, standalone]
+const baseInventory = inventory
 
 const ENV = [
   "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
@@ -239,7 +240,7 @@ const ENV = [
   "N8N_RUNNERS_AUTH_TOKEN=runner-shared-secret",
 ]
 
-function detailOf(container: Listed) {
+function baseDetailOf(container: Listed) {
   const n8n = container.id === N8N
   const runner = container.id === RUNNER
   return {
@@ -722,12 +723,43 @@ const notMocked = (route: Route) =>
  * for the shell. `frames` is how many live frames each socket sends, one a
  * second; a screenshot wants a few so the trends have a shape.
  */
-export async function mockContainerPage(page: Page, options: { frames?: number } = {}) {
+export async function mockContainerPage(
+  page: Page,
+  options: {
+    frames?: number
+    /**
+     * Uptime Kuma stopped by the kernel for memory a few minutes ago: exited
+     * 137 with Docker's flag, on its inspect and on the listing.
+     */
+    killed?: boolean
+    /** Hold the containers socket's first frame this long, as a feed that is listing. */
+    hold?: number
+  } = {},
+) {
   const frames = options.frames ?? 600
+  const inventory = options.killed
+    ? baseInventory.map((one) =>
+        one.id === STANDALONE
+          ? {
+              ...one,
+              state: "exited",
+              status: "Exited (137) 5 minutes ago",
+              health: undefined,
+              uptimeSeconds: 0,
+              oomKilled: true,
+            }
+          : one,
+      )
+    : baseInventory
+  const detailOf = (container: Listed) =>
+    container.id === STANDALONE && options.killed
+      ? { ...baseDetailOf(container), exitCode: 137, oomKilled: true }
+      : baseDetailOf(container)
   await mockHost(page)
   await mockContainerExec(page)
 
-  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (socket) => {
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, async (socket) => {
+    if (options.hold) await new Promise((wait) => setTimeout(wait, options.hold))
     socket.send(JSON.stringify({ type: "containers", data: inventory }))
     let tick = 1
     const send = () =>
