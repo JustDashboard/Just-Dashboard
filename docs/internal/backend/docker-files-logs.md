@@ -274,9 +274,15 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `ListContainersWithLabels` applies exact label filters in the Engine list call before health/uptime
   enrichment, so a deployment detail read inspects only its matching running containers.
   `ListContainersWithLastRun` is the same listing that also inspects the matching stopped ones, for the
-  exit code, OOM verdict and restart count the Runtime services carry (`Container.Restarts`, `Exited`,
-  `WasOOMKilled`, none of them on the listing's wire); only the runtime services read asks for it, so the
-  cleanup and recovery paths that share the labelled listing pay nothing for it. The uptime pass
+  exit code, OOM verdict and restart count the Runtime services carry (`Container.Restarts` and `Exited`,
+  off the listing's wire); only the runtime services read asks for it, so the
+  cleanup and recovery paths that share the labelled listing pay nothing for it. Every listing also
+  asks Docker's OOM verdict (`State.OOMKilled`, on the wire as `oomKilled` and only when true) of a
+  stopped container whose status says `Exited (137)`, the one status `docker stop` and the kernel's OOM
+  killer share, and of no other stopped container: once per exit, kept by id
+  (`oom_verdict.go`) until the status says a later exit than the one kept or the container is listed
+  running again, so the feed's two-second listing does not inspect it every tick. The event log knows
+  the same until it forgets, and a restart of the dashboard forgets everything. The uptime pass
   also collects limits, health-check presence and restart policy from the inspect it was already making,
   and marks the rows it did not inspect (`Inspected`) so the UI never renders an absence as an answer.
   It also inspects any container, stopped or not, that the Engine lists by bare `sha256:…` id — which it

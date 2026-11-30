@@ -283,8 +283,11 @@ as a bone until they do. A screen reader hears the whole figure once, in a sente
 The processor is said once a container has measured an interval, so a fresh feed is not "0.00
 cores". Once the containers' socket has been down for three seconds, its first attempt included,
 the count reads *Not updating* until a frame arrives, not until the socket opens: an endpoint that
-accepts and closes flickered back to the stale figures on every retry. The dots breathe only while
-frames arrive: they stop at the close, and an open that brings no frame does not start them again.
+accepts and closes flickered back to the stale figures on every retry. The feed sends a frame every
+two seconds while it is healthy, so three beats with none on an open socket read the same, at once:
+a Docker daemon that hangs blocks the listing behind it while the socket and its pings stay up, and
+the dots breathed over figures from an hour before. The dots breathe only while frames arrive: they
+stop at a close or at that silence, and an open that brings no frame does not start them again.
 
 **Activity** (`overview-activity.tsx`) is the band's Recent as the host Overview's Recent activity
 reads: one row a container, its product, its name over its image, what it did as a dot and a word
@@ -297,21 +300,25 @@ when: "Nothing has started, stopped or failed since the dashboard began listenin
 moment ago" in its first seconds), as a container's page says it; a full read whose oldest event
 came after it says only *lately*. On a phone the count drops its window so the head keeps one line.
 A 137 is a crash only with an OOM kill beside it, as the Containers page reads one, and the kill
-is "killed for memory", `words.ts`' word, which the strip and the stack pages say too (the card's
-*Out of memory* is a state, not the event). Compose's temporary `<id>_<name>` create is dropped
+is "killed for memory", `words.ts`' word, which the strip and the stack pages say too. The card says
+*Out of memory*: that is the container's state, the word the Containers table and a stack's services
+give it, and "killed for memory" is the event that put it there. The two stand side by side on
+purpose (30 Nov 2026), one a state and one an event. Compose's temporary `<id>_<name>` create is dropped
 once its rename follows. A read that failed says so in Activity's place with Try again, not that
 nothing happened, and *Not updating* does not stand over it. Once the events socket has been down
 for three seconds its count reads *Not updating* until a frame arrives: the backend opens every
 events stream with its buffered past, `[]` on a quiet host, so the page needs no open to know the
 feed is back. The compose cards' strip of services reads an exit by the same rule: a 137 stop is
-grey, a failure or the kernel's kill for memory (the event log's `oomKilledIds`) red, on the Stacks
-page too, which reads the containers' events alone (`kinds=container`) as the overview does. The
-event log is the only witness: once it has lost a kill (a restart of the dashboard or the daemon,
-the ring's eviction), a 137 reads as the stop it may not have been. The listing inspects the running
-containers, and a stopped one only where it names its image by id, so it carries no `OOMKilled` for
-a stopped container. Docker keeps that verdict until the container starts again, so reading it
-would take one inspect of each stopped container whose status says 137, kept until its next start;
-that is not done yet. A deployment's runtime, which inspects its own stopped containers, reads it.
+grey, a failure or the kernel's kill for memory red, on the Stacks page too, which reads the
+containers' events alone (`kinds=container`) as the overview does. A kill for memory is known two
+ways (`oomKilledIds`): the event log, where it sits beside its exit, and Docker's own verdict on the
+listing (`oomKilled`). The log forgets (a restart of the dashboard or the daemon, the ring's
+eviction); Docker keeps `State.OOMKilled` until the container starts again. So the listing asks it of
+each stopped container whose status says 137, the one status `docker stop` and the OOM killer
+share, once per exit (`dockerx/oom_verdict.go`: kept by id until the status says a later exit or the
+container is seen running), and sends it only when true; no other stopped container is inspected. A
+kill for memory therefore reads red after a restart of the dashboard too. A deployment's runtime,
+which inspects its own stopped containers, reads the same verdict.
 
 **Disk.** The picture's other half, the networks and the volumes, is a press away in the rail; the
 page no longer reads either list. A volume nothing mounts is named for every reader: the cleanup's
