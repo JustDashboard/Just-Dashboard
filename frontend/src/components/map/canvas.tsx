@@ -569,15 +569,20 @@ export function MapCanvas({
 
   // What a frame's head changes, handed to it. A system folded with one of
   // its boxes chosen lets go of the box, which is no longer drawn: the arrows,
-  // Enter and the inspector would otherwise act on a box nobody can see.
+  // Enter and the inspector would otherwise act on a box nobody can see. Read
+  // through a ref, so choosing a box does not redraw every frame.
+  const chosenSystemRef = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    chosenSystemRef.current = chosenSeat?.system.id
+  }, [chosenSeat])
   const frameActions = useMemo<SectionActions>(
     () => ({
       look: (sid, change) => {
-        if (change?.folded && chosenSeat?.system.id === sid) setChosen(null)
+        if (change?.folded && chosenSystemRef.current === sid) setChosen(null)
         sectionActions.look(sid, change)
       },
     }),
-    [sectionActions, chosenSeat],
+    [sectionActions],
   )
 
   // Every box of some kinds, wherever it is drawn: lit, and brought into
