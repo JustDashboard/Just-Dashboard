@@ -30,7 +30,10 @@ export function useFeedDropped({
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const quiet = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   // The feed's own pace: when its last frame came, and the gaps between the
-  // latest few. Forgotten at a close, as a new socket may be a new pace.
+  // latest few. The pace is the host's and outlives a reconnect; only the
+  // gap across a close is not one of its beats. Forgotten, it left a socket
+  // that reconnected during a hang thirty seconds of breathing over the
+  // pair the backend handed it.
   const lastFrame = useRef(0)
   const gaps = useRef<number[]>([])
   // The socket's own close at unmount arrives after this hook's cleanup, and
@@ -60,7 +63,6 @@ export function useFeedDropped({
     clearTimeout(quiet.current)
     quiet.current = undefined
     lastFrame.current = 0
-    gaps.current = []
     setFlowing(false)
     if (timer.current || gone.current) return
     timer.current = setTimeout(() => {

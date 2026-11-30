@@ -4,6 +4,7 @@ import {
   containerVerdict,
   envKind,
   envPrefix,
+  killedForMemory,
   peak,
   portRows,
   reachWords,
@@ -95,6 +96,22 @@ describe("containerVerdict", () => {
       detail: "killed for memory",
     })
     expect(containerVerdict(container({ state: "exited", exitCode: 137 })).word).toBe("Stopped")
+  })
+})
+
+// The line reads the rail's set once the rail has its list, and Docker's
+// flag off its own inspect until then, so a kill for memory never reads
+// Stopped for the moment the rail is reading.
+describe("killedForMemory", () => {
+  const killed = container({ id: "k", state: "exited", exitCode: 137, oomKilled: true })
+  test("by Docker's flag on a 137 while the rail reads", () => {
+    expect(killedForMemory(killed, undefined)).toBe(true)
+    expect(killedForMemory({ ...killed, exitCode: 0 }, undefined)).toBe(false)
+    expect(killedForMemory({ ...killed, state: "running" }, undefined)).toBe(false)
+  })
+  test("by the rail's set once it has its list, where the log's word wins", () => {
+    expect(killedForMemory(killed, new Set())).toBe(false)
+    expect(killedForMemory({ ...killed, oomKilled: false }, new Set(["k"]))).toBe(true)
   })
 })
 

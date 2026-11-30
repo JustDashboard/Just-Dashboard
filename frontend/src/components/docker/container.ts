@@ -27,6 +27,23 @@ export type Verdict = {
 }
 
 /**
+ * Whether a container's own line reads its exit as the kernel's kill for
+ * memory: by the rail's set (`oomKilledIds`, where the event log's word wins)
+ * once the rail has its list, and until then by Docker's flag off the page's
+ * own inspect for a 137, which is what that set says of it while the log has
+ * nothing. Undefined is a rail still reading: the line said Stopped, grey,
+ * and turned red a moment later on every kill it opened.
+ */
+export function killedForMemory(
+  detail: Pick<ContainerDetail, "id" | "state" | "exitCode" | "oomKilled">,
+  oomKilled: ReadonlySet<string> | undefined,
+): boolean {
+  if (detail.state !== "exited") return false
+  if (oomKilled) return oomKilled.has(detail.id)
+  return detail.exitCode === 137 && detail.oomKilled === true
+}
+
+/**
  * What the container is doing, as one verdict. Docker's state alone calls a
  * container failing its health check "running" and a crash loop
  * "restarting". The verdict keeps the native state and health result.

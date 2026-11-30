@@ -2,6 +2,7 @@ package dockerx
 
 import (
 	"context"
+	"hash/fnv"
 	"regexp"
 	"strconv"
 	"sync"
@@ -31,7 +32,7 @@ type oomVerdicts struct {
 type oomVerdict struct {
 	finished time.Time
 	killed   bool
-	// When Docker was asked: a verdict is asked again after oomVerdictAge
+	// When Docker was asked: a verdict is asked again after askAgainAfter
 	// whatever the status says, since two exits inside one of its words
 	// (a stop, a start nobody listed, a kill a minute later) read the same.
 	asked time.Time
@@ -47,8 +48,22 @@ type oomVerdict struct {
 // walks more than the bound in one order.
 const oomVerdictsKept = 4096
 
-// oomVerdictAge is how long a cached verdict stands without asking again.
+// oomVerdictAge is the longest a cached verdict stands without asking again;
+// each container's comes due after a share of it fixed by its id
+// (askAgainAfter).
 const oomVerdictAge = 10 * time.Minute
+
+// askAgainAfter is how long a container's verdict stands: between half of
+// oomVerdictAge and all of it, by its id. Every 137 is asked in one listing
+// (the first after a start of the dashboard), and with one age for all they
+// came due in one listing too, every ten minutes for good: an inspect of
+// each in turn inside the feed's two-second beat.
+func askAgainAfter(id string) time.Duration {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(id))
+	half := oomVerdictAge / 2
+	return half + time.Duration(h.Sum32()%uint32(half/time.Second))*time.Second
+}
 
 var exitedStatus = regexp.MustCompile(`^Exited \((-?\d+)\) (.+) ago$`)
 
@@ -120,16 +135,23 @@ func (c *Client) oomKilled(ctx context.Context, ct *Container, now time.Time) bo
 	c.oom.mu.Lock()
 	cached, ok := c.oom.seen[ct.ID]
 	c.oom.mu.Unlock()
-	if ok && now.Sub(cached.asked) < oomVerdictAge {
-		if atMost, known := exitedAtMost(ct.Status); !known || now.Sub(cached.finished) <= atMost {
+	// A status that says a later exit than the one kept is a new question,
+	// and the kept verdict is another run's.
+	later := false
+	if ok {
+		if atMost, known := exitedAtMost(ct.Status); known && now.Sub(cached.finished) > atMost {
+			later = true
+		}
+		if !later && now.Sub(cached.asked) < askAgainAfter(ct.ID) {
 			return cached.killed
 		}
 	}
 	insp, err := c.inspectContainer(ctx, ct.ID)
 	if err != nil || insp.State == nil {
-		// A read that failed keeps what was known, so a card does not flip
-		// for one frame; nothing known is no verdict.
-		return ok && cached.killed
+		// A read that failed keeps what was known of this exit, so a card
+		// does not flip for one frame; nothing known, or a later exit, is no
+		// verdict.
+		return ok && !later && cached.killed
 	}
 	finished, err := time.Parse(time.RFC3339Nano, insp.State.FinishedAt)
 	if err != nil {

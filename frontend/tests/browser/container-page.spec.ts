@@ -443,3 +443,34 @@ test("the rail says when the containers' feed stops", async ({ page }) => {
   await expect(rail.getByText("not updating")).toBeVisible({ timeout: 30_000 })
   expect(beats).toBe(4)
 })
+
+// The line reads its exit by the rail's set once the rail has its list, and
+// until then by Docker's flag off the page's own inspect: it said Stopped, in
+// grey, and turned red a moment later, on every open of a container the
+// kernel killed for memory.
+test("a container killed for memory opened directly never reads as stopped", async ({ page }) => {
+  // Every word the line's state says, from the first paint.
+  await page.addInitScript(() => {
+    const said: string[] = []
+    Object.assign(window, { lineSaid: said })
+    new MutationObserver(() => {
+      const word = document
+        .querySelector("[data-slot=host-identity] [data-slot=status]")
+        ?.textContent?.trim()
+      if (word && said.at(-1) !== word) said.push(word)
+    }).observe(document, { subtree: true, childList: true, characterData: true })
+  })
+  // The rail's feed answers two seconds after the page's own inspect.
+  await mockContainerPage(page, { killed: true, hold: 2_000 })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto(`/docker/containers/${STANDALONE}`)
+
+  const identity = page.locator("[data-slot=host-identity]")
+  await expect(identity.getByText("Out of memory", { exact: true })).toBeVisible()
+  await expect(identity.getByText("killed for memory", { exact: true })).toBeVisible()
+  // Past the feed's first frame, two seconds after the page opened.
+  await page.waitForTimeout(3_000)
+  const said = await page.evaluate(() => (window as unknown as { lineSaid: string[] }).lineSaid)
+  expect(said.filter((word) => /Stopped/.test(word))).toEqual([])
+  expect(said.at(-1)).toContain("Out of memory")
+})

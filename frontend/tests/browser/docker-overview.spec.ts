@@ -459,6 +459,59 @@ test("a feed that goes silent on an open socket reads as not updating", async ({
   await expect(prometheus).toContainText("890.0 MB")
 })
 
+// A reconnect early in a hang: the feed hands back the pair from before it,
+// still inside its window, and the page reads its silence by the pace it had
+// learnt, which outlives the close. Forgotten at the close, the page breathed
+// over the old figures for thirty seconds.
+test("a reconnect early in a hang keeps the feed's pace", async ({ page }) => {
+  await mockDockerEngine(page)
+  let first: WebSocketRoute | undefined
+  let lastAt = 0
+  let beats = 0
+  let backAt = 0
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
+    const pair = () => {
+      ws.send(JSON.stringify({ type: "containers", data: DOCKER_CONTAINERS, ts: 0 }))
+      ws.send(JSON.stringify({ type: "stats", data: dockerStats(), ts: 0 }))
+    }
+    if (first) {
+      // The reconnect: the pair the feed still holds, and nothing after it.
+      pair()
+      backAt = Date.now()
+      return
+    }
+    first = ws
+    // Four beats two seconds apart, then the daemon hangs.
+    const send = () => {
+      pair()
+      lastAt = Date.now()
+      beats += 1
+    }
+    send()
+    const timer = setInterval(() => {
+      if (beats >= 4) return clearInterval(timer)
+      send()
+    }, 2_000)
+    ws.onClose(() => clearInterval(timer))
+  })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto("/docker")
+  const prometheus = card(page, "monitoring-prometheus")
+  await expect(prometheus.locator(".animate-breathe")).toHaveCount(1)
+  await expect.poll(() => beats, { timeout: 15_000 }).toBe(4)
+  // Three seconds into the hang the connection drops, and comes straight back.
+  await page.waitForTimeout(Math.max(0, lastAt + 3_000 - Date.now()))
+  await first!.close()
+  await expect.poll(() => backAt, { timeout: 10_000 }).toBeGreaterThan(0)
+  // The replayed pair brings the dots back and clears the words...
+  await expect(prometheus.locator(".animate-breathe")).toHaveCount(1)
+  await expect(head(page, "Containers")).not.toHaveText("Not updating")
+  // ...and the page's own six seconds, not thirty, call the feed stopped again.
+  await expect(head(page, "Containers")).toHaveText("Not updating", { timeout: 12_000 })
+  expect(Date.now() - backAt).toBeLessThan(12_000)
+  await expect(cards(page).locator(".animate-breathe")).toHaveCount(0)
+})
+
 // A host with hundreds of running containers takes seconds a half-cycle:
 // its feed's silence is read against its own pace, so a slow, healthy feed
 // never says it stopped.

@@ -24,6 +24,7 @@ type oomEngine struct {
 	killed    map[string]bool
 	finished  map[string]time.Time
 	inspected map[string]int
+	broken    bool
 }
 
 func newOOMEngine() *oomEngine {
@@ -70,6 +71,10 @@ func (e *oomEngine) client(t *testing.T) *Client {
 		}
 		id, _ := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/v1.47/containers/"), "/json")
 		e.inspected[id]++
+		if e.broken {
+			http.Error(w, `{"message":"busy"}`, http.StatusInternalServerError)
+			return
+		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"Id": id,
 			"State": map[string]any{"Status": e.state[id], "ExitCode": e.code[id], "OOMKilled": e.killed[id],
 				"FinishedAt": e.finished[id].Format(time.RFC3339Nano)},
@@ -169,5 +174,48 @@ func TestUnnamedStoppedContainerCarriesTheVerdictFor137Only(t *testing.T) {
 	engine.exited("job", 137, time.Minute, "About a minute", true)
 	if items, _ := docker.ListContainers(t.Context(), true); !items[0].WasOOMKilled {
 		t.Fatal("an unnamed 137 lost its verdict")
+	}
+}
+
+// A read that fails keeps the verdict of the exit it holds, and not one of
+// an earlier run's: a stop after a kill for memory is no kill.
+func TestAFailedReadKeepsOnlyThisExitsVerdict(t *testing.T) {
+	engine := newOOMEngine()
+	engine.exited("w", 137, 5*time.Minute, "5 minutes", true)
+	docker := engine.client(t)
+	if items, _ := docker.ListContainers(t.Context(), true); !items[0].WasOOMKilled {
+		t.Fatal("a kill for memory read as a stop")
+	}
+	engine.mu.Lock()
+	engine.broken = true
+	engine.mu.Unlock()
+	docker.oom.mu.Lock()
+	verdict := docker.oom.seen["w"]
+	verdict.asked = verdict.asked.Add(-oomVerdictAge)
+	docker.oom.seen["w"] = verdict
+	docker.oom.mu.Unlock()
+	if items, _ := docker.ListContainers(t.Context(), true); !items[0].WasOOMKilled {
+		t.Fatal("an old verdict that could not be asked again was dropped")
+	}
+	// Started and stopped since, with the inspect still failing.
+	engine.exited("w", 137, time.Minute, "About a minute", false)
+	if items, _ := docker.ListContainers(t.Context(), true); items[0].WasOOMKilled {
+		t.Fatal("a later exit took the earlier run's kill")
+	}
+}
+
+// Verdicts asked together come due apart: each within the age, none sooner
+// than half of it.
+func TestOOMVerdictsComeDueApart(t *testing.T) {
+	due := map[time.Duration]bool{}
+	for i := range 64 {
+		after := askAgainAfter(fmt.Sprintf("%064x", i))
+		if after < oomVerdictAge/2 || after > oomVerdictAge {
+			t.Fatalf("a verdict stands %v", after)
+		}
+		due[after] = true
+	}
+	if len(due) < 32 {
+		t.Fatalf("64 verdicts come due at %d moments", len(due))
 	}
 }

@@ -340,16 +340,16 @@ the count reads *Not updating* until a frame arrives, not until the socket opens
 accepts and closes flickered back to the stale figures on every retry. The feed sends a frame every
 two seconds on a small host (its sample never waits for the disk-usage walk, which every start, stop
 and prune makes cold), and its pace is the host's: hundreds of running containers take seconds a
-half-cycle. So an open socket with no frame for three of the feed's own recent gaps (`silenceAfter`
-in `lib/feed-pace.ts`: never under six seconds nor over thirty, the thirty before a gap is known)
-reads the same, at once: a Docker daemon that hangs blocks the listing behind it while the socket and
-its pings stay up, and the dots breathed over figures from an hour before. The backend hands a page
-that reconnects the feed's latest frames only while they are fresh by the same window, so a reconnect
-during a hang does not bring the old figures back. The dots breathe only while frames arrive: they
-stop at a close or at that silence, and an open that brings no frame does not start them again.
-The Containers page and the rail beside a container read the same feed by the same rule
-(`useFeedDropped`): the list's dots stand still and its toolbar says *Not updating* in place of
-Live, and the rail's caption says *not updating*.
+half-cycle. So an open socket that has gone quiet by the feed's own pace reads the same, at once: a
+Docker daemon that hangs blocks the listing behind it while the socket and its pings stay up, and
+the dots breathed over figures from an hour before. The rule for "gone quiet" is one on both sides of
+the socket, stated with the feed ([`docker-files-logs.md`](../../backend/docker-files-logs.md)): the
+feed hands a page that reconnects only frames the page would not call stale. The page keeps the pace
+across a reconnect, as it is the host's. The dots breathe only while frames arrive: they stop at a
+close or at that silence, and an open that brings no frame does not start them again. The Containers
+page and the rail beside a container read the same feed by the same rule (`useFeedDropped`): the
+list's dots stand still and its toolbar says *Not updating* in place of Live, and the rail's caption
+says *not updating*.
 
 **Activity** (`overview-activity.tsx`) is the band's Recent as the host Overview's Recent activity
 reads: one row a container, its product, its name over its image, what it did as a dot and a word
@@ -378,13 +378,14 @@ listing (`oomKilled`). The log forgets (a restart of the dashboard or the daemon
 eviction); Docker keeps `State.OOMKilled` until the container starts again. So the listing asks it of
 each stopped container whose status says 137, the one status `docker stop` and the OOM killer
 share, once per exit (`dockerx/oom_verdict.go`: kept by id until the status says a later exit, the
-container is seen in another state or ten minutes pass), and sends it only when true; no other
+container is seen in another state or five to ten minutes pass), and sends it only when true; no other
 stopped container is asked. Docker sets the flag for any process the kernel killed in the run, a
 child's too, so a `docker stop` after a worker's kill is a 137 it marks: where the log holds the exit
-its word wins, and the flag answers only for an exit the log has lost. A kill for memory therefore
-reads red after a restart of the dashboard too, on the overview, the Containers page, a container's
-rail and its own line, the Stacks page's strip and a stack's own page alike. A deployment's runtime,
-which inspects its own stopped containers, reads the same flag.
+its word wins, and the flag answers only for an exit the log has lost or not seen yet (its latest
+word a start, as the Stacks page's log, polled every fifteen seconds, can be beside the listing's
+two). A kill for memory therefore reads red after a restart of the dashboard too, on the overview,
+the Containers page, a container's rail and its own line, the Stacks page's strip and a stack's own
+page alike. A deployment's runtime, which inspects its own stopped containers, reads the same flag.
 
 **Disk.** The picture's other half, the networks and the volumes, is a press away in the rail; the
 page no longer reads either list. A volume nothing mounts is named for every reader: the cleanup's

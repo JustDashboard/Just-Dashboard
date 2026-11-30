@@ -814,13 +814,13 @@ tester run on the page and draw no working bar.
   the same readings are drawn down as words under the name ("1.9 of 2 cores", "412 MB of 512 MB"),
   without the processor's last hour and, below `sm`, the network, and nothing is chosen: a choice
   made wider is let go of when the window narrows. Before the first list, a socket that errors or
-  closes is answered once by `GET /docker/containers/`, and once a list has come the feed is read
-  as the overview reads it (`useFeedDropped`, `lib/feed-pace.ts`): a running row's dot breathes only
-  while frames arrive, and the toolbar says *Not updating* in place of Live once the socket has been
-  down a moment or open and silent for three of the feed's own beats (the rail's caption says it
-  too); where that fails too, `ErrorState` says
+  closes is answered once by `GET /docker/containers/`; where that fails too, `ErrorState` says
   "Could not read the containers" in the list's place with Try again, and no ghost rows or "Reading
-  the containers…" wait under it. A Refresh that succeeds clears a standing socket error.
+  the containers…" wait under it. A Refresh that succeeds clears a standing socket error. Once a
+  list has come the feed is read as the overview reads it (`useFeedDropped`): a running row's dot
+  breathes only while frames arrive, and the toolbar says *Not updating* in place of Live once the
+  socket has been down a moment, or open and silent past the feed's own pace (`lib/feed-pace.ts`);
+  the rail's caption says it too.
   `container-bulk.tsx` (`useContainerChoice`) is choosing from `xl`: a box on every row, one for
   everything shown and one per group, and a `FloatingBar` while any are chosen with Start, Restart,
   Stop and Remove, each saying how many it reaches, the same verbs in the palette's This page group,

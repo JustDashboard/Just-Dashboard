@@ -8,15 +8,19 @@ build argv explicitly.
 
 Container-table WebSockets share one two-second inventory/stats sampler while viewers are connected.
 Each cycle still reads Docker, including changes made outside the dashboard, and sends inventory before
-stats in the existing envelopes. New viewers receive the current sample while it is fresh for the
-feed's own pace (three of its cycles, between six and thirty seconds, `replayFresh`): during a daemon's
-hang nothing new is published, and the pair from before it is not handed to a page that reconnects. A
-slow viewer retains only the latest pair and cannot block collection. Its stats sample takes writable
-sizes only when the disk cache already has them (`WithCachedSizes`) and never waits for a walk: every
-start, stop, removal and prune forgets the cache, and the overview reads a feed silent for three of its
-own beats as stopped. No reader of the stream shows those sizes (the frontend's stats type has none,
-and Just Hub does not read the stream); the recorder and `GET /docker/containers/stats` keep waiting
-for them. The final unsubscribe cancels the sampler and drops the snapshot. Direct reads and mutation checks remain
+stats in the existing envelopes. **When a beating feed has gone quiet** is one rule on both sides of
+the socket: three times the longest of its last six gaps between frames (a gap under 250 ms is
+frames sent together, not a beat), never under six seconds nor over thirty, and thirty before a beat
+is known. The overview says *Not updating* by it (`frontend/src/lib/feed-pace.ts`), and the feed hands
+a new viewer its latest frames only while they are fresh by it, measured on its own frames
+(`replayFresh`), so a page that reconnects during a daemon's hang is never handed a pair it would
+call stale; both are held to the same cases (`dockerx/testdata/feed_pace.json`). A slow viewer retains
+only the latest pair and cannot block collection. Its stats sample takes writable sizes only when the
+disk cache already has them (`WithCachedSizes`) and never waits for a walk: every start, stop, removal
+and prune forgets the cache, and the overview reads a feed silent for three of its own beats as
+stopped. No reader of the stream shows those sizes (the frontend's stats type has none, and Just Hub
+does not read the stream); the recorder and `GET /docker/containers/stats` keep waiting for them. The
+final unsubscribe cancels the sampler and drops the snapshot. Direct reads and mutation checks remain
 fresh. Read-only database discovery can separately opt into a request-scoped inventory/inspection
 snapshot; it never survives that request.
 
@@ -290,14 +294,15 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   carries it for a 137 alone. Docker sets the flag for any process the kernel killed in the run, a
   child's too, so the pages let the event log's word win where it holds the exit. It is asked once
   per exit and kept by id (`oom_verdict.go`) until the status says a later exit than the one kept,
-  the container is listed in another state, or ten minutes pass; a complete listing drops the
-  containers it no longer has, and past the bound (4096 standing 137s) the oldest exits are the ones
-  left out, so the cache never starts over. So the feed's two-second listing does not inspect it
-  every tick. The
-  event log knows the same until it forgets, and a restart of the dashboard forgets everything. The
-  uptime pass
-  also collects limits, health-check presence and restart policy from the inspect it was already making,
-  and marks the rows it did not inspect (`Inspected`) so the UI never renders an absence as an answer.
+  the container is listed in another state, or five to ten minutes pass (a share fixed by its id, so
+  the verdicts one listing asked do not all come due in one listing again); a read that fails keeps
+  the verdict of the exit it holds, never an earlier run's. A complete listing drops the containers
+  it no longer has, and past the bound (4096 standing 137s) the oldest exits are the ones left out,
+  so the cache never starts over. So the feed's two-second listing does not inspect it every tick.
+  The event log knows the same until it forgets, and a restart of the dashboard forgets everything.
+  The uptime pass also collects limits, health-check presence and restart policy from the inspect it
+  was already making, and marks the rows it did not inspect (`Inspected`) so the UI never renders an
+  absence as an answer.
   It also inspects any container, stopped or not, that the Engine lists by bare `sha256:…` id — which it
   does once the container's tag has moved on to a newer pull — and reports the name from the container's
   own config instead, as `Inspect` does. An id named no product, so every page drew such a container as

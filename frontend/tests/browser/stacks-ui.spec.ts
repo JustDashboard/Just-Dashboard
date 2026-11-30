@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
-import { mockStacks, user } from "./stacks-fixture"
+import { CONTAINERS, EVENTS, mockStacks, user } from "./stacks-fixture"
 import { risen } from "./risen"
 
 /**
@@ -251,6 +251,35 @@ test("a stack's strip draws a service killed for memory red, from the event log"
   await expect(strip.locator("[title='alertmanager: killed for memory']")).toHaveClass(
     /bg-destructive/,
   )
+})
+
+// The listing comes over the socket every two seconds and the event log is
+// polled every fifteen: a kill between two polls is on the listing first,
+// with Docker's flag, while the log's newest word for it is still a start.
+// That start does not hold the exit, so the flag answers at once.
+test("a fresh kill for memory reads red before the event log has it", async ({ page }) => {
+  const alertmanager = CONTAINERS.find((c) => c.name.includes("alertmanager"))!
+  const before = EVENTS.find((e) => e.id === alertmanager.id)!
+  // The log's newest word for it: a start this morning.
+  const events = [
+    ...EVENTS.filter((e) => e.id !== alertmanager.id),
+    {
+      ...before,
+      action: "start",
+      time: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
+      exitCode: undefined,
+      message: "alertmanager started",
+    },
+  ]
+  await mockStacks(page, {
+    containers: CONTAINERS.map((c) => (c.id === alertmanager.id ? { ...c, oomKilled: true } : c)),
+    events,
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page)
+  const strip = stackRow(page, "monitoring").getByRole("img", { name: /alertmanager/ })
+  // Well before the page could poll the log again.
+  await expect(strip).toHaveAccessibleName(/alertmanager killed for memory/, { timeout: 5_000 })
 })
 
 test("the line and the band hold their place while the stacks are read", async ({ page }) => {

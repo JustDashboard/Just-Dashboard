@@ -64,7 +64,7 @@ export function StackChoiceRow({
   /** The arrow at the card's end; the overview draws its cards without one. */
   arrow?: boolean
   /**
-   * The containers the event log says the kernel killed for memory, by id: the
+   * The containers the kernel killed for memory, by id (`oomKilledIds`): the
    * strip draws them red, where a 137 alone is a stop and grey.
    */
   oomKilled?: ReadonlySet<string>
@@ -387,7 +387,7 @@ export function ServiceStrip({
   oomKilled,
 }: {
   stack: ComposeStack
-  /** The containers the event log says the kernel killed for memory, by id. */
+  /** The containers the kernel killed for memory, by id (`oomKilledIds`). */
   oomKilled?: ReadonlySet<string>
 }) {
   const segments = serviceSegments(stack, oomKilled).map((s) => ({

@@ -207,6 +207,23 @@ describe("recentEntries and oomKilledIds", () => {
     expect(oomKilledIds(recentEntries([event(3600, "oom")]), [stopped]).has(id)).toBe(true)
   })
 
+  // The Stacks page polls its log every fifteen seconds and its listing
+  // comes every two: a start as the log's latest word beside an exited
+  // container is an exit the log has not seen yet.
+  test("a start the listing has seen past leaves the exit to Docker", () => {
+    const id = "d".repeat(64)
+    const killed = container({
+      id,
+      state: "exited",
+      status: "Exited (137) 2 seconds ago",
+      oomKilled: true,
+    })
+    const behind = recentEntries([event(600, "die", { exitCode: "0" }), event(300, "start")])
+    expect(oomKilledIds(behind, [killed]).has(id)).toBe(true)
+    // Running, as the log says: nothing to answer.
+    expect(oomKilledIds(behind, [{ ...killed, state: "running" }]).has(id)).toBe(false)
+  })
+
   test("drops the daemon answering questions and keeps what happened", () => {
     const entries = recentEntries([
       event(30, "exec_start: sh"),

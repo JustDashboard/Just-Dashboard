@@ -514,7 +514,7 @@ export type StackMocks = {
  */
 export async function mockStacks(
   page: Page,
-  options: { stacks?: object[]; containers?: object[]; stats?: object[] } = {},
+  options: { stacks?: object[]; containers?: object[]; stats?: object[]; events?: object[] } = {},
 ): Promise<StackMocks> {
   const mocks: StackMocks = { actions: [] }
   await page.routeWebSocket("**/api/v1/system/stream**", (socket) => {
@@ -538,7 +538,12 @@ export async function mockStacks(
     if (path === "/docker/containers/") return json(route, options.containers ?? CONTAINERS)
     if (path === "/docker/containers/stats/history") return json(route, SPARKLINES)
     if (path === "/docker/events") {
-      return json(route, { listening: true, since: iso(41 * DAY), buffered: 1, events: EVENTS })
+      return json(route, {
+        listening: true,
+        since: iso(41 * DAY),
+        buffered: 1,
+        events: options.events ?? EVENTS,
+      })
     }
     const action = path.match(/^\/docker\/stacks\/([^/]+)\/(up|run)$/)
     if (action && method === "POST") {

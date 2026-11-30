@@ -31,8 +31,9 @@ export const BUCKET_RANK: Record<ContainerBucket, number> = {
  * through `crashed`): `docker stop` sends SIGTERM (143) and, ten seconds
  * later, SIGKILL (137); Ctrl-C on an attached container is SIGINT (130). None
  * of them says the container failed; 137 says so only when the kernel's OOM
- * killer sent it, which the event log knows, and Docker's own flag on the
- * listing where the log has lost the exit (`oomKilledIds`).
+ * killer sent it, which the status cannot say: the event log knows, and
+ * Docker's flag on the listing (`oomKilled`) where the log has lost the exit
+ * (`oomKilledIds`).
  */
 
 /** The status in Docker's "Exited (137) 2 hours ago", or undefined when it gave none. */
@@ -779,20 +780,28 @@ export function oomKilledIds(
 ): Set<string> {
   const ids = new Set<string>()
   const settled = new Set<string>()
+  // A start as the log's latest word beside a listing that says exited: the
+  // log has not seen that exit yet (the Stacks page polls its log every 15 s
+  // while the listing comes every 2), and Docker's flag is the only answer.
+  const started = new Set<string>()
   for (const entry of entries) {
     const event = entry.kind === "loop" ? entry.exit : entry.event
     const id = event.id
     if (!id || settled.has(id)) continue
     if (entry.kind === "event" && event.action !== "die") {
       // A start after the exit means the exit is no longer the latest word.
-      if (event.action === "start") settled.add(id)
+      if (event.action === "start") {
+        settled.add(id)
+        started.add(id)
+      }
       continue
     }
     settled.add(id)
     if (entry.kind === "loop" ? entry.oom : Boolean(entry.oom)) ids.add(id)
   }
   for (const c of containers) {
-    if (c.state === "exited" && c.oomKilled === true && !settled.has(c.id)) ids.add(c.id)
+    if (c.state !== "exited" || c.oomKilled !== true) continue
+    if (!settled.has(c.id) || started.has(c.id)) ids.add(c.id)
   }
   return ids
 }

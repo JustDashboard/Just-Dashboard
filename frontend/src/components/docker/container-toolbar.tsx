@@ -90,7 +90,7 @@ export function ContainerToolbar({
   connection: SocketState
   /**
    * The feed stopped (`useFeedDropped`): closed past its grace, or open and
-   * silent for three of its own beats, as a hung daemon leaves it.
+   * silent past its own pace, as a hung daemon leaves it.
    */
   stale?: boolean
   shown: number
@@ -153,7 +153,7 @@ export function ContainerToolbar({
             <Status
               tone="warning"
               label="Not updating"
-              title="The containers' live feed stopped. The list is the last it sent, and it is reconnecting."
+              title="The containers' live feed has stopped: its connection dropped, or Docker stopped answering. The list is the last it sent."
             />
           ) : (
             <StreamState connection={connection} />
