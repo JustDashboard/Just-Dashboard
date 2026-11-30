@@ -5,11 +5,10 @@ import { useSessionState } from "@/lib/view-state"
 import { Workspace } from "@/components/workspace/workspace"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { Box, Cross, Warning } from "@/components/icons"
+import { Box, Warning } from "@/components/icons"
 import { get } from "@/lib/api"
 import { dedupeEvents } from "@/lib/docker-events"
 import { plural } from "@/lib/format"
-import { cn } from "@/lib/utils"
 import type {
   Container,
   ContainerSparkline,
@@ -22,95 +21,78 @@ import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useMetrics } from "@/hooks/use-metrics"
 import { useConfirm } from "@/components/confirm-dialog"
-import { useNow } from "@/hooks/use-now"
+import { useProjects } from "@/hooks/use-projects"
 import { platformName } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
-import { StreamState } from "@/components/live-figure"
 import { Page, PageContext } from "@/components/page"
-import { SearchInput } from "@/components/search-input"
-import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
+import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Status } from "@/components/status-dot"
-import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyState, ErrorState } from "@/components/state"
 import { useInspectionOrder } from "@/components/procs/inspection-order"
 import { DockerIdentity, VerdictButton } from "@/components/docker/docker-identity"
-import { Definition } from "@/components/docker/explain"
-import { ContainerBand } from "@/components/docker/containers-band"
-import { ContainerRows } from "@/components/docker/containers-table"
 import { useContainerControl } from "@/components/docker/container-actions"
+import { useContainerChoice } from "@/components/docker/container-bulk"
+import { ContainerList } from "@/components/docker/container-list"
+import { ContainerToolbar, type ListView } from "@/components/docker/container-toolbar"
 import {
+  byEnvironment,
   CONTAINER_FILTER_KEYS,
   containerBucket,
   DEFAULT_CONTAINER_SORT,
   FIRST_DIR,
+  groupByOwner,
   matchingContainers,
   networkRates,
   oomKilledIds,
+  ownerOf,
+  ownersOf,
   recentEntries,
+  restartLoops,
   SORT_WORDS,
   sortContainers,
-  STANDALONE,
   type ContainerBucket,
+  type ContainerOwner,
   type ContainerSort,
   type NetRate,
   type SortKey,
 } from "@/components/docker/containers"
-import { hueFor, LANES } from "@/lib/hue"
 import { Button } from "@/components/ui/button"
 
 /**
- * What is running on this server, what it is using, and what just happened
- * to it.
+ * Every container on this server: what it is, who it belongs to, how it is,
+ * what it is using, and what can be done to it.
  *
  * The engine first, as the line every Docker page opens on (`DockerIdentity`):
  * Docker as its mark and version, the verdict beside its name (how many are
- * failing, which narrows the table to them, or that nothing is), the host it
+ * failing, which narrows the list to them, or that nothing is), the host it
  * runs on, the storage driver, how many containers are running and how many
  * of those a health check vouches for.
  *
- * Then `ContainerBand`: the containers using the most processor and memory as
- * spans of one bar the size of the machine, and Docker's own record of what
- * started, stopped, crashed or was killed for memory. It replaced the runtime
- * health bar (§15 pass 2 names the exit): running, failing, starting, paused
- * and stopped are the state chips in the table's head, which count *and*
- * narrow, the two that mean trouble in their tones and drawn only while there
- * is one; the health check counts are the identity line's fact and each row's
- * second line, where "no health check" is said out loud as it always was.
+ * Then the list, which is the page: no band over it and no frame round it
+ * (30 Nov 2026, at the operator's request: the band of bars went, and the
+ * table framed inside the sheet was a frame in a frame). Over it, what
+ * narrows it — a search, the state chips that count and narrow, the project a
+ * container belongs to, and the list cut into those projects or not. In it,
+ * each container as its project's mark or its image's product, its name, who
+ * it belongs to (a deployment by the project's name, not the `jd-e…` its
+ * containers are called; a compose project in its lane hue), its state with
+ * how long it has been in it, its processor with its last hour, its memory
+ * against its limit, its network, the first port it publishes and its verbs,
+ * fed by the containers socket every two seconds. The heading row holds to
+ * the top of the sheet as the page scrolls. It sorts by any heading, failing
+ * first by default, and holds its order under the pointer. A row opens the
+ * container's own page.
  *
- * Then the table, framed because it is one (§2): each container as its
- * image's product (§14), its compose project in that project's lane hue and a
- * press from being the only one listed, its state with how long it has been
- * in it — ticking — and its readings as figures beside short bars, fed by the
- * same socket every two seconds. It sorts by any heading, failing first by
- * default, and holds its order under the pointer. A container new since the
- * last frame rises into place. The row opens the container's own page.
- *
- * Last, the findings that are not about whether anything is up: posture,
- * exposure and configuration, grouped as the Docker overview groups them.
- * They stood over the list until 0.7.1; each row's issue count now says
- * which containers they are about, so the list comes first.
+ * From `xl` containers can be chosen and acted on together, from a bar at the
+ * foot of the page (`useContainerChoice`), which leaves the dashboard's own
+ * containers out of Stop, Restart and Remove.
  */
 
 type StateFilter = ContainerBucket
 
-/** The state chips, in the order they are asked about; the toned ones only while there is one. */
-const STATES: { value: StateFilter; label: string; tone?: "danger" | "warning" }[] = [
-  { value: "running", label: "Running" },
-  { value: "failing", label: "Failing", tone: "danger" },
-  { value: "starting", label: "Starting", tone: "warning" },
-  { value: "paused", label: "Paused" },
-  { value: "stopped", label: "Stopped" },
-]
+const FILTERS = new Set<string>(["running", "failing", "starting", "paused", "stopped"])
 
-const FILTERS = new Set<string>(STATES.map((s) => s.value))
-
-const DOT: Record<StateFilter, string> = {
-  running: "bg-success",
-  failing: "bg-destructive",
-  starting: "bg-warning",
-  paused: "bg-muted-foreground",
-  stopped: "bg-muted-foreground/50",
-}
+const VIEWS = new Set<string>(["list", "projects"])
 
 /** How much of Docker's event log the page holds for Recent. */
 const EVENTS_KEPT = 200
@@ -119,9 +101,11 @@ export default function ContainersPage() {
   const router = useRouter()
   const { can } = useAuth()
   const { confirm, dialog } = useConfirm()
-  const { host, snapshot } = useMetrics()
-  const now = useNow(15_000)
+  const { host } = useMetrics()
   const [containers, setContainers] = useState<Container[]>([])
+  // Whether a list has arrived at all. The socket opens a moment before it
+  // sends one, and "open" alone drew "Nothing running yet" over a full host.
+  const [received, setReceived] = useState(false)
   const [stats, setStats] = useState<Record<string, ContainerStats>>({})
   const [rates, setRates] = useState<Record<string, NetRate>>({})
   const [events, setEvents] = useState<DockerEvent[]>([])
@@ -131,6 +115,8 @@ export default function ContainersPage() {
   // A remembered "all" from before the chips were toggles is no filter.
   const filter = (FILTERS.has(remembered) ? remembered : "") as StateFilter | ""
   const [stack, setStack] = useSessionState<string>(CONTAINER_FILTER_KEYS.stack, "")
+  const [rememberedView, setView] = useSessionState<string>(CONTAINER_FILTER_KEYS.view, "list")
+  const view = (VIEWS.has(rememberedView) ? rememberedView : "list") as ListView
   const [sort, setSort] = useSessionState<ContainerSort>(
     CONTAINER_FILTER_KEYS.sort,
     DEFAULT_CONTAINER_SORT,
@@ -169,6 +155,7 @@ export default function ContainersPage() {
   const onMessage = useCallback((envelope: Envelope) => {
     if (envelope.type === "containers") {
       setContainers(envelope.data as Container[])
+      setReceived(true)
       setSocketError(undefined)
     } else if (envelope.type === "stats") {
       const rows = envelope.data as ContainerStats[]
@@ -189,15 +176,31 @@ export default function ContainersPage() {
     const batch = envelope.data as DockerEvent[]
     setEvents((previous) => dedupeEvents([...batch, ...previous]).slice(0, EVENTS_KEPT))
   }, [])
-  const eventStream = useSocket("/docker/events/stream", {
+  useSocket("/docker/events/stream", {
     query: { kinds: "container" },
     onMessage: onEvents,
   })
   const entries = useMemo(() => recentEntries(events), [events])
   const oomKilled = useMemo(() => oomKilledIds(entries), [entries])
+  const loops = useMemo(() => restartLoops(entries), [entries])
 
   // `refresh` is stable, so the verbs a row memoises stay stable with it.
-  const { pending, act } = useContainerControl(trends.refresh)
+  const { pending, act, actMany } = useContainerControl(trends.refresh)
+
+  // Who each container belongs to. A deployment's are labelled with its
+  // environment, and the fleet says which project that is; a reader Deploy
+  // refuses keeps the compose name or the environment's number.
+  const fleet = useProjects()
+  const environments = useMemo(() => byEnvironment(fleet), [fleet])
+  const owners = useMemo(
+    () => new Map(containers.map((c) => [c.id, ownerOf(c, environments)])),
+    [containers, environments],
+  )
+  const ownerFor = useCallback(
+    (c: Container): ContainerOwner => owners.get(c.id) ?? ownerOf(c, environments),
+    [owners, environments],
+  )
+  const nameOf = useCallback((c: Container) => ownerFor(c).name, [ownerFor])
 
   /**
    * Goes to one container, optionally straight at a tab. Its page walks the
@@ -243,28 +246,24 @@ export default function ContainersPage() {
     return out
   }, [containers, bucketOf])
 
-  const stacks = useMemo(() => {
-    const out = new Map<string, number>()
-    for (const c of containers) {
-      const key = c.composeStack || STANDALONE
-      out.set(key, (out.get(key) ?? 0) + 1)
-    }
-    // Projects by name, the containers no project owns last.
-    return [...out.entries()].sort(([a], [b]) =>
-      a === STANDALONE ? 1 : b === STANDALONE ? -1 : a.localeCompare(b),
-    )
-  }, [containers])
-  const stackFilter = stacks.some(([name]) => name === stack) ? stack : ""
+  const projects = useMemo(() => ownersOf(containers, ownerFor), [containers, ownerFor])
+  // A project that has gone since it was chosen is no filter.
+  const stackFilter = projects.some((each) => each.owner.key === stack) ? stack : ""
 
   const matching = useMemo(
     () =>
       sortContainers(
-        matchingContainers(containers, { query, state: filter, stack: stackFilter }, bucketOf),
+        matchingContainers(
+          containers,
+          { query, state: filter, stack: stackFilter },
+          bucketOf,
+          nameOf,
+        ),
         sort,
         stats,
         bucketOf,
       ),
-    [containers, query, filter, stackFilter, bucketOf, sort, stats],
+    [containers, query, filter, stackFilter, bucketOf, nameOf, sort, stats],
   )
 
   const inspection = useInspectionOrder(
@@ -274,10 +273,16 @@ export default function ContainersPage() {
   )
   const visible = inspection.rows
   // A filter change is a new list rather than arrivals into this one.
-  const listKey = [query, filter, stackFilter].join("\u0000")
+  const listKey = [query, filter, stackFilter, view].join("\u0000")
+  const groups = useMemo(
+    () => (view === "projects" ? groupByOwner(visible, ownerFor) : undefined),
+    [view, visible, ownerFor],
+  )
+  const choice = useContainerChoice({ containers, confirm, actMany })
 
   const toggleFilter = (next: StateFilter) => setFilter(filter === next ? "" : next)
   const toggleStack = (next: string) => setStack(stackFilter === next ? "" : next)
+  const chooseOwner = (next: string) => setStack(next)
   const chooseSort = (key: SortKey) =>
     setSort(
       sort.key === key
@@ -293,21 +298,28 @@ export default function ContainersPage() {
   const narrowed = query.trim().length > 0 || filter !== "" || stackFilter !== ""
   const running = containers.filter((c) => c.state === "running")
   const checked = running.filter((c) => c.health === "healthy").length
-  const projects = stacks.filter(([name]) => name !== STANDALONE).length
+  const owned = projects.filter((each) => each.owner.kind !== "standalone").length
   const version = info.data?.ServerVersion
-  const loaded = stream.state === "open" || containers.length > 0
+  const loaded = received
 
   return (
     <Workspace
       name="Docker"
       refresh={() => {
         trends.refresh()
-        trends.refresh()
         void get<Container[]>("/docker/containers/")
-          .then(setContainers)
+          .then((list) => {
+            setContainers(list)
+            setReceived(true)
+          })
           .catch(() => setSocketError("Could not refresh containers"))
       }}
       escape={() => {
+        // What is chosen lets go before any filter does.
+        if (choice.chosen && choice.chosen.size > 0) {
+          choice.clear()
+          return true
+        }
         if (query) {
           setQuery("")
           return true
@@ -356,9 +368,13 @@ export default function ContainersPage() {
             <>
               {info.data?.Driver && <Fact className="max-sm:hidden">{info.data.Driver}</Fact>}
               <Fact className="numeric">
-                {running.length} of {plural(containers.length, "container")} running
+                {loaded ? (
+                  `${running.length} of ${plural(containers.length, "container")} running`
+                ) : (
+                  <TextShimmer>Reading the containers…</TextShimmer>
+                )}
               </Fact>
-              {projects > 0 && <Fact className="numeric">{plural(projects, "stack")}</Fact>}
+              {owned > 0 && <Fact className="numeric">{plural(owned, "project")}</Fact>}
               {info.data && (
                 <Fact className="numeric max-sm:hidden">{plural(info.data.Images, "image")}</Fact>
               )}
@@ -374,166 +390,92 @@ export default function ContainersPage() {
           }
         />
 
-        <ContainerBand
-          containers={containers}
-          stats={stats}
-          snapshot={snapshot}
-          entries={entries}
-          listening={eventStream.state === "open"}
-          loaded={loaded}
-          now={now}
-          onOpen={open}
-        />
-
         {socketError && <ErrorState error={new Error(socketError)} />}
 
-        {/* Framed, because it is a table: the grid owns a scroll region and
-            the edge is what says so (§2). Everything above it stays plain. */}
-        <Panel
-          // Framed: a table: the frame is the edge of its scroll (§2).
-          framed
-        >
-          <PanelHeader
-            title={
-              <span className="inline-flex items-center gap-1.5">
-                Containers
-                <Definition name="container" />
-              </span>
-            }
-            count={containers.length}
-            // Until the chips fit beside it, Recent's head says Live for both.
-            actions={
-              <span className="hidden xl:inline-flex">
-                <StreamState connection={stream.state} />
-              </span>
-            }
-          >
-            <ChipStrip aria-label="State" className="mr-auto">
-              {STATES.map(({ value, label, tone }) => {
-                const count = counts[value]
-                if (value !== "running" && count === 0 && filter !== value) return null
-                return (
-                  <FilterChip
-                    key={value}
-                    selected={filter === value}
-                    onClick={() => toggleFilter(value)}
-                  >
-                    <span aria-hidden className={cn("size-1.5 rounded-full", DOT[value])} />
-                    {label}
-                    <ChipCount
-                      className={cn(
-                        tone === "danger" && "text-destructive opacity-100",
-                        tone === "warning" && "text-warning opacity-100",
-                      )}
-                    >
-                      {count}
-                    </ChipCount>
-                  </FilterChip>
+        {/* No frame and no title: the page is the list, and the identity line
+            above names it. The toolbar, the rows and the line under them are
+            one block, so they sit closer than the page's sections do. */}
+        <section aria-label="Every container" className="min-w-0 space-y-4">
+          <ContainerToolbar
+            query={query}
+            onQuery={setQuery}
+            counts={counts}
+            state={filter}
+            onState={toggleFilter}
+            owners={projects}
+            owner={stackFilter}
+            onOwner={chooseOwner}
+            view={view}
+            onView={setView}
+            connection={stream.state}
+            shown={visible.length}
+            total={containers.length}
+            loaded={loaded}
+            onClear={clearFilters}
+          />
+          {loaded && visible.length === 0 ? (
+            <EmptyState
+              icon={narrowed ? Warning : Box}
+              title={narrowed ? "Nothing matches those filters" : "Nothing running yet"}
+              description={
+                narrowed
+                  ? "Clear the filter, or look under a different state."
+                  : "A container is one application, packaged with everything it needs. Everything here is deployed from the Deploy pages."
+              }
+              className="my-4"
+              action={
+                narrowed ? (
+                  <Button size="sm" variant="outline" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
+                ) : (
+                  can("service.control") && (
+                    <Button size="sm" asChild>
+                      <Link href="/deploy">Open Deployments</Link>
+                    </Button>
+                  )
                 )
-              })}
-            </ChipStrip>
-          </PanelHeader>
-          <PanelToolbar>
-            <SearchInput
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Name, image or stack"
-              containerClassName="sm:w-64"
+              }
             />
-            {projects > 0 && (
-              <ChipStrip aria-label="Stack">
-                {stacks.map(([name, count]) => (
-                  <FilterChip
-                    key={name}
-                    selected={stackFilter === name}
-                    title={name === STANDALONE ? "Containers no compose project owns" : undefined}
-                    onClick={() => toggleStack(name)}
-                  >
-                    {name !== STANDALONE && (
-                      <span
-                        aria-hidden
-                        className="size-1.5 rounded-full"
-                        style={{ background: hueFor(name, LANES) }}
-                      />
-                    )}
-                    {name === STANDALONE ? "Standalone" : name}
-                    <ChipCount>{count}</ChipCount>
-                  </FilterChip>
-                ))}
-              </ChipStrip>
-            )}
-            {narrowed && (
-              <FilterChip
-                selected
-                className="ml-auto"
-                aria-label="Clear every filter"
-                onClick={clearFilters}
-              >
-                Clear
-                <Cross aria-hidden className="size-3" />
-              </FilterChip>
-            )}
-          </PanelToolbar>
+          ) : (
+            <ContainerList
+              key={listKey}
+              rows={visible}
+              groups={groups}
+              loading={!loaded}
+              sort={sort}
+              onSort={chooseSort}
+              stats={stats}
+              rates={rates}
+              trends={trendByName}
+              oomKilled={oomKilled}
+              loops={loops}
+              pending={pending}
+              confirm={confirm}
+              act={act}
+              onOpen={open}
+              onChanged={trends.refresh}
+              ownerOf={ownerFor}
+              onOwner={toggleStack}
+              chosen={choice.chosen}
+              onChoose={choice.choose}
+            />
+          )}
+          {loaded && visible.length > 0 && (
+            <p className="numeric flex flex-wrap gap-x-2 text-hint text-muted-foreground">
+              <span>{plural(visible.length, "container")} shown</span>
+              <span className="text-faint">·</span>
+              <span>
+                {SORT_WORDS[sort.key]}
+                {sort.key !== "state" && sort.dir !== FIRST_DIR[sort.key] && ", reversed"}
+              </span>
+              <span className="text-faint">·</span>
+              <span>readings every 2 seconds</span>
+            </p>
+          )}
+        </section>
 
-          <PanelBody flush>
-            {visible.length === 0 ? (
-              loaded && (
-                <EmptyState
-                  icon={narrowed ? Warning : Box}
-                  title={narrowed ? "Nothing matches those filters" : "Nothing running yet"}
-                  description={
-                    narrowed
-                      ? "Clear the filter, or look under a different state."
-                      : "A container is one application, packaged with everything it needs. Everything here is deployed from the Deploy pages."
-                  }
-                  className="my-4"
-                  action={
-                    narrowed ? (
-                      <Button size="sm" variant="outline" onClick={clearFilters}>
-                        Clear filters
-                      </Button>
-                    ) : (
-                      can("service.control") && (
-                        <Button size="sm" asChild>
-                          <Link href="/deploy">Open Deployments</Link>
-                        </Button>
-                      )
-                    )
-                  }
-                />
-              )
-            ) : (
-              <ContainerRows
-                key={listKey}
-                rows={visible}
-                sort={sort}
-                onSort={chooseSort}
-                stats={stats}
-                rates={rates}
-                trends={trendByName}
-                oomKilled={oomKilled}
-                pending={pending}
-                confirm={confirm}
-                act={act}
-                onOpen={open}
-                onChanged={trends.refresh}
-                onStack={(name) => toggleStack(name || STANDALONE)}
-              />
-            )}
-          </PanelBody>
-          <PanelFooter className="text-hint text-muted-foreground">
-            <span className="numeric">{plural(visible.length, "container")} shown</span>
-            <span className="text-faint">·</span>
-            <span>{SORT_WORDS[sort.key]}</span>
-            {sort.key !== "state" && sort.dir !== FIRST_DIR[sort.key] && <span>, reversed</span>}
-            <span className="text-faint">·</span>
-            <span>readings every 2 seconds</span>
-          </PanelFooter>
-        </Panel>
-
-        {/* Under the table rather than over it: each row already counts what
-            was found about it, and this is the reasoning behind the counts. */}
-
+        {choice.bar}
         {dialog}
       </Page>
     </Workspace>

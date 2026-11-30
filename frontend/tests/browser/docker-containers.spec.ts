@@ -1,0 +1,274 @@
+import { expect, test, type Page } from "@playwright/test"
+import { ALL, mockContainers } from "./docker-containers-fixture"
+import { risen } from "./risen"
+
+/**
+ * The Containers page as the list it is since 30 Nov 2026: no band over it
+ * and no frame round it, its heading held to the top of the sheet, each
+ * container named with who it belongs to, the list cut into those owners on
+ * request, and containers chosen and acted on together. The host is
+ * `docker-containers-fixture`'s.
+ */
+
+const rows = (page: Page) => page.locator("[role=row][data-workspace-item]")
+const row = (page: Page, name: string) => page.locator(`[role=row][data-workspace-name="${name}"]`)
+const bar = (page: Page) => page.getByRole("region", { name: "Chosen containers" })
+
+test("the page is the list: no band over it, no frame round it", async ({ page }) => {
+  await mockContainers(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/containers")
+
+  await expect(rows(page)).toHaveCount(ALL.length)
+  await expect(page.locator("[data-slot=bar-reading]")).toHaveCount(0)
+  await expect(page.locator("[data-slot=panel][data-framed]")).toHaveCount(0)
+  await expect(page.getByRole("table", { name: "Containers" })).toBeVisible()
+  for (const name of ["Container", "State", "CPU", "Memory", "Ports"]) {
+    await expect(page.getByRole("columnheader", { name, exact: true })).toBeVisible()
+  }
+  // Below 2xl there is no room for Network, so it is not a heading either.
+  await expect(page.getByRole("columnheader", { name: "Network" })).toBeHidden()
+})
+
+test("a deployment's containers are named by the project, not the digest they run", async ({
+  page,
+}) => {
+  await mockContainers(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/containers")
+
+  const single = row(page, "jd-e110-r7")
+  await expect(single).toContainText("status-page")
+  await expect(single).toContainText("release 7")
+  await expect(single).not.toContainText("sha256")
+  const web = row(page, "jd-e111-web-1")
+  await expect(web).toContainText("shop-stack")
+  await expect(web).toContainText("web")
+  await expect(web).toContainText("registry.gitlab.com/acme/shop:2.4.0")
+
+  // A search finds them by the project's name too.
+  await page.getByPlaceholder("Name, image or project").fill("shop-stack")
+  await expect(rows(page)).toHaveCount(2)
+})
+
+test("without the fleet, a deployment keeps its compose name or says its environment", async ({
+  page,
+}) => {
+  await mockContainers(page, { fleet: false })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/containers")
+
+  await expect(row(page, "jd-e110-r7")).toContainText("Environment 110")
+  await expect(row(page, "jd-e111-db-1")).toContainText("jd-e111")
+})
+
+test("the project menu narrows to one owner, and a row's owner does the same", async ({ page }) => {
+  await mockContainers(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/containers")
+
+  await page.getByRole("button", { name: "Project: every project" }).click()
+  const menu = page.getByRole("menu")
+  for (const head of ["Deployments", "Compose projects", "This dashboard", "No project"]) {
+    await expect(menu.getByRole("group", { name: head })).toBeVisible()
+  }
+  await expect(menu.getByRole("group", { name: "Deployments" })).toContainText("shop-stack")
+  await menu.getByRole("menuitemradio", { name: /^shop-stack/ }).click()
+  await expect(rows(page)).toHaveCount(2)
+  await expect(page.getByRole("button", { name: "Project: shop-stack" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
+
+  await page.getByRole("button", { name: "Clear every filter" }).click()
+  await expect(rows(page)).toHaveCount(ALL.length)
+  await row(page, "jd-e110-r7")
+    .getByRole("button", { name: "Only the status-page deployment" })
+    .click()
+  await expect(rows(page)).toHaveCount(1)
+})
+
+test("By project cuts the list into its owners, each heading its rows", async ({ page }) => {
+  await mockContainers(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/containers")
+
+  await page.getByRole("radio", { name: "By project" }).click()
+  const groups = page
+    .getByRole("table", { name: "Containers" })
+    .locator("[role=rowgroup][aria-label]")
+  // Deployments, then compose projects, the dashboard, and the rest, each by name.
+  await expect
+    .poll(() => groups.evaluateAll((all) => all.map((g) => g.getAttribute("aria-label"))))
+    .toEqual([
+      "shop-stack",
+      "status-page",
+      "automation",
+      "monitoring",
+      "shop",
+      "Just Dashboard",
+      "Standalone",
+    ])
+  // Uptime Kuma fails its health check; the worker was stopped, which is not trouble.
+  await expect(page.getByRole("rowgroup", { name: "monitoring" })).toContainText(
+    "4 of 4 containers running · 1 failing",
+  )
+  await expect(page.getByRole("rowgroup", { name: "shop", exact: true })).toContainText(
+    "4 of 5 containers running",
+  )
+  await expect(
+    page.getByRole("rowgroup", { name: "status-page" }).getByRole("link", { name: "status-page" }),
+  ).toHaveAttribute("href", "/deploy/10")
+  // The view is kept for the session.
+  await page.reload()
+  await expect(page.getByRole("radio", { name: "By project" })).toBeChecked()
+})
+
+test("chosen containers stop together, and the dashboard's own are left out", async ({ page }) => {
+  const mocks = await mockContainers(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/containers")
+  await expect(rows(page)).toHaveCount(ALL.length)
+
+  await page.getByRole("checkbox", { name: "Choose every container shown" }).click()
+  await expect(bar(page)).toContainText(`${ALL.length} containers chosen`)
+  await expect(bar(page)).toContainText("The dashboard's own container is skipped")
+  // Every row shows it is chosen.
+  await expect(row(page, "shop-web")).toHaveAttribute("aria-selected", "true")
+
+  const running = ALL.filter((c) => c.state === "running" && c.composeStack !== "just-dashboard")
+  const stop = bar(page).getByRole("button", {
+    name: `Stop ${running.length} containers`,
+    exact: true,
+  })
+  await stop.click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText(`Stop ${running.length} containers`)
+  await expect(dialog).toContainText("left out: just-dashboard-backend-1")
+  await dialog.getByRole("button", { name: `Stop ${running.length}` }).click()
+
+  await expect.poll(() => mocks.actions.length).toBe(running.length)
+  expect(mocks.actions).not.toContain("just-dashboard-backend-1/stop")
+  expect(mocks.actions).not.toContain("mailhog/stop")
+  // Nothing failed, so nothing stays chosen.
+  await expect(bar(page)).toHaveCount(0)
+})
+
+test("Start reaches only what is stopped, and asks nothing", async ({ page }) => {
+  const mocks = await mockContainers(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/containers")
+
+  await page.getByRole("checkbox", { name: "Choose mailhog" }).click()
+  await page.getByRole("checkbox", { name: "Choose shop-web" }).click()
+  await expect(bar(page)).toContainText("2 containers chosen")
+  await bar(page).getByRole("button", { name: "Start 1 container", exact: true }).click()
+  await expect.poll(() => mocks.actions).toEqual(["mailhog/start"])
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+})
+
+test("Remove reaches every chosen container but the dashboard's own", async ({ page }) => {
+  const mocks = await mockContainers(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/containers")
+
+  await page.getByRole("checkbox", { name: "Choose mailhog" }).click()
+  await page.getByRole("checkbox", { name: "Choose just-dashboard-backend-1" }).click()
+  await bar(page).getByRole("button", { name: "Remove 1 container", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("cannot be undone")
+  await dialog.getByRole("button", { name: "Remove 1" }).click()
+  await expect.poll(() => mocks.actions).toEqual(["mailhog/remove"])
+})
+
+test("Escape lets go of what is chosen before it lets go of a filter", async ({ page }) => {
+  await mockContainers(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/containers")
+
+  await page.getByPlaceholder("Name, image or project").fill("shop")
+  await page.getByRole("checkbox", { name: "Choose shop-web" }).click()
+  await expect(bar(page)).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(bar(page)).toHaveCount(0)
+  await expect(page.getByPlaceholder("Name, image or project")).toHaveValue("shop")
+})
+
+test("the heading holds to the top of the sheet as the list scrolls", async ({ page }) => {
+  await mockContainers(page)
+  await page.setViewportSize({ width: 1440, height: 640 })
+  await page.goto("/docker/containers")
+  await expect(rows(page)).toHaveCount(ALL.length)
+
+  const sheet = page.locator("[data-workspace-shell-scroll]")
+  await sheet.evaluate((el) => el.scrollTo({ top: el.scrollHeight }))
+  const heading = page.getByRole("columnheader", { name: "Container", exact: true })
+  const top = await sheet.evaluate((el) => el.getBoundingClientRect().top)
+  await expect.poll(async () => Math.round((await heading.boundingBox())!.y - top)).toBeLessThan(12)
+})
+
+for (const [width, height] of [
+  [1280, 900],
+  [1440, 900],
+  [1920, 1080],
+  [390, 844],
+]) {
+  test(`nothing runs past the list's edge at ${width}px`, async ({ page }) => {
+    await mockContainers(page)
+    await page.setViewportSize({ width, height })
+    await page.goto("/docker/containers")
+    await expect(page.locator("[data-workspace-item]")).toHaveCount(ALL.length)
+    await risen(page)
+
+    const overflow = await page.evaluate(() => {
+      const list = document.querySelector("[data-slot=container-list]")!.getBoundingClientRect()
+      const bad: string[] = []
+      for (const el of document.querySelectorAll<HTMLElement>(
+        "[data-slot=container-list] [data-workspace-item] *",
+      )) {
+        const box = el.getBoundingClientRect()
+        if (box.width === 0) continue
+        // The rows bleed 12px past the column for their hover wash.
+        if (box.right > list.right + 13 || box.left < list.left - 13) {
+          bad.push(`${el.tagName} ${el.textContent?.slice(0, 30)}`)
+        }
+      }
+      return {
+        bad: bad.slice(0, 5),
+        page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      }
+    })
+    expect(overflow.bad).toEqual([])
+    expect(overflow.page).toBeLessThanOrEqual(1)
+  })
+}
+
+test("a reader who cannot act on containers is offered nothing to choose", async ({ page }) => {
+  await mockContainers(page)
+  await page.route("**/api/v1/auth/session", (route) =>
+    route.fulfill({
+      json: {
+        authenticated: true,
+        needsTotp: false,
+        needsEnrollment: false,
+        require2fa: false,
+        capabilities: ["read"],
+        user: {
+          id: 2,
+          username: "reader",
+          role: "readonly",
+          totpEnabled: true,
+          disabled: false,
+          mustChangePassword: false,
+          lastLoginAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+        },
+      },
+    }),
+  )
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/containers")
+  await expect(rows(page)).toHaveCount(ALL.length)
+  await expect(page.getByRole("checkbox")).toHaveCount(0)
+  await expect(row(page, "shop-web").getByRole("button", { name: "Stop" })).toHaveCount(0)
+})

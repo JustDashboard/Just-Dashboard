@@ -4,7 +4,8 @@ A list of things you open, with its search, filters and one command. Reference: 
 `/deploy`, and `/docker/containers`.
 
 **Reference:** `components/deploy/projects-page.tsx` (cards) and
-`app/(dashboard)/docker/containers/page.tsx` (a table of readings whose rows open a page). The shot
+`app/(dashboard)/docker/containers/page.tsx` (a table of readings whose rows open a page, with no
+frame: the list is the page, its heading held to the sheet's top). The shot
 is [`docs/readme/deployments.png`](../../../readme/deployments.png). Its siblings are the database
 fleet, the proxy's Sites and Streams, Ports, Docker's stacks, images, volumes and networks,
 Services, PM2, Packages, System users and the Network devices.

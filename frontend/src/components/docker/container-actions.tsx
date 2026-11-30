@@ -17,6 +17,7 @@ import { notify } from "@/lib/toast"
 import { del, post } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
+import { plural } from "@/lib/format"
 import type { Container } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import type { ConfirmFn } from "@/components/docker/shared"
@@ -120,7 +121,58 @@ export function useContainerControl(onChanged?: () => void) {
     [onChanged],
   )
 
-  return { pending, act }
+  /**
+   * One verb over several containers, four at a time: every row says what is
+   * happening to it while it does, and one toast says how it went, where a
+   * toast a container was twenty toasts. Resolves with the ones that failed.
+   */
+  const actMany = useCallback(
+    async (containers: Container[], action: string, progressive: string) => {
+      setPending((p) => ({
+        ...p,
+        ...Object.fromEntries(containers.map((c) => [c.id, progressive])),
+      }))
+      const failed: { container: Container; error: unknown }[] = []
+      let next = 0
+      const worker = async () => {
+        while (next < containers.length) {
+          const container = containers[next++]
+          try {
+            if (action === "remove") {
+              await del(`/docker/containers/${container.id}`, { query: { force: true } })
+            } else {
+              await post(`/docker/containers/${container.id}/${action}`)
+            }
+          } catch (error) {
+            failed.push({ container, error })
+          } finally {
+            setPending((p) => {
+              const rest = { ...p }
+              delete rest[container.id]
+              return rest
+            })
+          }
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(4, containers.length) }, worker))
+      const done = containers.length - failed.length
+      const past = action === "remove" ? "removed" : (DONE[action] ?? `${action}ed`)
+      if (failed.length === 0) {
+        notify.success(`${plural(done, "container")} ${past}`)
+      } else {
+        notify.error(
+          `Could not ${action} ${failed.map((f) => f.container.name).join(", ")}` +
+            (done > 0 ? ` (${done} ${past})` : ""),
+          failed[0].error,
+        )
+      }
+      onChanged?.()
+      return failed
+    },
+    [onChanged],
+  )
+
+  return { pending, act, actMany }
 }
 
 /**

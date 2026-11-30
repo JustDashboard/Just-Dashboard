@@ -64,6 +64,7 @@ export function FloatingBar({
   width = "md",
   position = "viewport",
   label = "Save changes",
+  mark = true,
 }: {
   /** What there is to save: "3 unsaved changes". Shimmers while saving. */
   headline: string
@@ -76,6 +77,11 @@ export function FloatingBar({
   position?: "viewport" | "sticky"
   /** The region's name. */
   label?: string
+  /**
+   * The dot before the headline, which says something is unsaved. Off for a
+   * bar that is not about saving: what is chosen on a list is nothing pending.
+   */
+  mark?: boolean
 }) {
   const host = useFloatingBarHost()
   const [frame, setFrame] = useState<HTMLDivElement | null>(null)
@@ -111,7 +117,7 @@ export function FloatingBar({
             {state === "saved" ? (
               <CheckCircle aria-hidden className="size-4 shrink-0 text-success" />
             ) : (
-              <StatusDot tone="warning" />
+              mark && <StatusDot tone="warning" />
             )}
             {state === "saving" ? (
               <TextShimmer>{headline}</TextShimmer>
@@ -120,7 +126,12 @@ export function FloatingBar({
             )}
           </p>
           {note && (
-            <p className="mt-0.5 pl-4 text-xs text-muted-foreground max-sm:line-clamp-2 sm:truncate">
+            <p
+              className={cn(
+                "mt-0.5 text-xs text-muted-foreground max-sm:line-clamp-2 sm:truncate",
+                mark && "pl-4",
+              )}
+            >
               {note}
             </p>
           )}

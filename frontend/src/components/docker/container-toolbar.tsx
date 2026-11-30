@@ -1,0 +1,204 @@
+"use client"
+
+import { ChevronDown, Cross } from "@/components/icons"
+import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { StreamState } from "@/components/live-figure"
+import { SearchInput } from "@/components/search-input"
+import { Segments } from "@/components/segments"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import type { SocketState } from "@/hooks/use-socket"
+import { hueFor, LANES } from "@/lib/hue"
+import { cn } from "@/lib/utils"
+import type { ContainerBucket, ContainerOwner, OwnerKind } from "@/components/docker/containers"
+
+/** The state chips, in the order they are asked about; the toned ones only while there is one. */
+const STATES: { value: ContainerBucket; label: string; tone?: "danger" | "warning" }[] = [
+  { value: "running", label: "Running" },
+  { value: "failing", label: "Failing", tone: "danger" },
+  { value: "starting", label: "Starting", tone: "warning" },
+  { value: "paused", label: "Paused" },
+  { value: "stopped", label: "Stopped" },
+]
+
+const DOT: Record<ContainerBucket, string> = {
+  running: "bg-success",
+  failing: "bg-destructive",
+  starting: "bg-warning",
+  paused: "bg-muted-foreground",
+  stopped: "bg-faint",
+}
+
+export type ListView = "list" | "projects"
+
+const KIND_HEADS: { kind: OwnerKind; label: string }[] = [
+  { kind: "deployment", label: "Deployments" },
+  { kind: "stack", label: "Compose projects" },
+  { kind: "dashboard", label: "This dashboard" },
+  { kind: "standalone", label: "No project" },
+]
+
+/**
+ * What narrows the list, on the page's own ground above it: the search, the
+ * state chips that count and narrow, the project a container belongs to (a
+ * menu, because a server with twenty deployments had twenty chips), whether
+ * the list is cut into its projects, and, at the far end, whether the
+ * readings are live and how many of the containers are shown.
+ */
+export function ContainerToolbar({
+  query,
+  onQuery,
+  counts,
+  state,
+  onState,
+  owners,
+  owner,
+  onOwner,
+  view,
+  onView,
+  connection,
+  shown,
+  total,
+  loaded,
+  onClear,
+}: {
+  query: string
+  onQuery: (query: string) => void
+  counts: Record<ContainerBucket, number>
+  state: ContainerBucket | ""
+  onState: (state: ContainerBucket) => void
+  owners: { owner: ContainerOwner; count: number }[]
+  /** The chosen owner's key, or "" for every one. */
+  owner: string
+  onOwner: (key: string) => void
+  view: ListView
+  onView: (view: ListView) => void
+  connection: SocketState
+  shown: number
+  total: number
+  /** A list has arrived: until then no count is said, since none is known. */
+  loaded: boolean
+  onClear: () => void
+}) {
+  const narrowed = query.trim() !== "" || state !== "" || owner !== ""
+  const chosen = owners.find((each) => each.owner.key === owner)?.owner
+  return (
+    <div data-slot="container-toolbar" className="flex min-w-0 flex-wrap items-center gap-2">
+      <SearchInput
+        value={query}
+        onChange={(event) => onQuery(event.target.value)}
+        placeholder="Name, image or project"
+        containerClassName="w-full sm:w-60"
+      />
+      <ChipStrip aria-label="State">
+        {STATES.map(({ value, label, tone }) => {
+          const count = counts[value]
+          if (value !== "running" && count === 0 && state !== value) return null
+          return (
+            <FilterChip key={value} selected={state === value} onClick={() => onState(value)}>
+              <span aria-hidden className={cn("size-1.5 rounded-full", DOT[value])} />
+              {label}
+              {loaded && (
+                <ChipCount
+                  className={cn(
+                    tone === "danger" && "text-destructive opacity-100",
+                    tone === "warning" && "text-warning opacity-100",
+                  )}
+                >
+                  {count}
+                </ChipCount>
+              )}
+            </FilterChip>
+          )
+        })}
+      </ChipStrip>
+      {owners.length > 1 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <FilterChip
+              selected={owner !== ""}
+              aria-label={chosen ? `Project: ${chosen.name}` : "Project: every project"}
+            >
+              {chosen?.kind === "stack" && <Hue name={chosen.name} />}
+              <span className="max-w-40 truncate">{chosen ? chosen.name : "Every project"}</span>
+              <ChevronDown aria-hidden className="size-3" />
+            </FilterChip>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="min-w-56 overflow-y-auto">
+            <DropdownMenuRadioGroup value={owner} onValueChange={onOwner}>
+              <DropdownMenuRadioItem value="">
+                Every project
+                <span className="numeric ml-auto pl-4 text-hint text-muted-foreground">
+                  {total}
+                </span>
+              </DropdownMenuRadioItem>
+              {KIND_HEADS.map(({ kind, label }) => {
+                const ofKind = owners.filter((each) => each.owner.kind === kind)
+                if (ofKind.length === 0) return null
+                return (
+                  <div key={kind} role="group" aria-label={label}>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuLabel className="text-hint font-normal text-faint">
+                      {label}
+                    </DropdownMenuLabel>
+                    {ofKind.map((each) => (
+                      <DropdownMenuRadioItem key={each.owner.key} value={each.owner.key}>
+                        {each.owner.kind === "stack" && <Hue name={each.owner.name} />}
+                        <span className="truncate">{each.owner.name}</span>
+                        <span className="numeric ml-auto pl-4 text-hint text-muted-foreground">
+                          {each.count}
+                        </span>
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </div>
+                )
+              })}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      {narrowed && (
+        <FilterChip selected aria-label="Clear every filter" onClick={onClear}>
+          Clear
+          <Cross aria-hidden className="size-3" />
+        </FilterChip>
+      )}
+      <div className="ml-auto flex shrink-0 items-center gap-4">
+        <Segments
+          label="Show"
+          value={view}
+          onChange={onView}
+          options={[
+            { value: "list", label: "List" },
+            { value: "projects", label: "By project" },
+          ]}
+          className="max-md:hidden"
+        />
+        {loaded && (
+          <span className="numeric text-hint text-muted-foreground">
+            {narrowed ? `${shown} of ${total}` : total}
+          </span>
+        )}
+        <StreamState connection={connection} />
+      </div>
+    </div>
+  )
+}
+
+/** A compose project's lane hue, the swatch its rows and chips carry. */
+function Hue({ name }: { name: string }) {
+  return (
+    <span
+      aria-hidden
+      className="size-1.5 shrink-0 rounded-full"
+      style={{ background: hueFor(name, LANES) }}
+    />
+  )
+}

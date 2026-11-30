@@ -161,8 +161,8 @@ fact in the identity line (how many running containers a passing check vouches f
 second line, where "no health check" is still said out loud. The line opens on the engine as
 Services' opens on the host: Docker as its mark and version, the host with its distribution, the
 storage driver, the running count, the stacks and images, and at its right end the verdict — the
-failing count, a press of which narrows the table. Under it `components/docker/containers-band.tsx`
-answers what the bar never did, in bar readings (§10) that were rows under a `ShareBar` until 0.8.5:
+failing count, a press of which narrows the table. Under it `containers-band.tsx` (removed)
+answered what the bar never did, in bar readings (§10) that were rows under a `ShareBar` until 0.8.5:
 the five containers using the most processor and memory on Live's bar the size of the machine,
 its cap breathing and its figures gliding to each two-second frame of the container socket, and
 **Recent**, Docker's event log followed live as ticks on the last day — a restart loop one tick
@@ -177,6 +177,27 @@ hour and the network rate in the network section's colours from `2xl`, and each 
 its `LANES` hue as a chip and a press on any of its rows. A container new since the last frame
 rises. The findings list went under the table: each row's issue count says which containers it is
 about.
+
+**The band and the frame went on 30 Nov 2026** (0.9.2), at the operator's request, the same day the
+overview lost its band and picture: the bar readings over the list were to go (the band's component
+is leaving the product), and the table framed inside the sheet was a frame in a frame. The page is
+now the identity line and the list, which is the page: a toolbar on the page's ground, then a grid
+read as a table (`container-list.tsx`) whose heading row holds to the top of the sheet, every row on
+one column template edge to edge of the column, on hairlines, with no frame and no scroll region of
+its own (the Workspace keeps the place in the sheet's scroll). What the band said went where it is
+read: a restart loop is said on that container's row, in amber, where its state alone read as up
+and fine; the busiest containers are a sort by CPU or memory away; the day's events are the Events
+page's. Four things were added because the page was missing them. **Who a container belongs to**:
+a deployment's containers are named `jd-e<environment>-r<release>` on a digest, so a server with
+twenty deployments was twenty rows of `sha256:`; the row now names the project (from the fleet, by
+the environment its release labels the container with) with its mark and release, and the list can
+be narrowed to one project from a menu (twenty deployments were twenty chips) or **cut into its
+projects**, each heading its rows. **Choosing several**: from `xl` each row has a box, and a bar at
+the foot acts on what is chosen; the dashboard's own containers are left out of Stop, Restart and
+Remove there, because choosing everything and pressing Stop would stop the page doing it. **The
+processor in cores**, "idle" for nothing, as the overview says it, where thirty rows of "0.0%" were
+noise; in a tone only against a limit somebody set. The per-row bars beside each figure went (the
+operator's rule on bars that grow row to row), and memory says its limit or "no limit" under it.
 
 ## Packages (§15 pass 2)
 
@@ -375,7 +396,7 @@ socket, a press narrowing the table to that stack; and Recent, the daemon's last
 their codes, out-of-memory kills folded into the exit they caused and failed checks, each a tick on
 the last day with its time and its stack's name in that stack's lane hue on the line, opening the
 stack. The stacks themselves were one framed table of their containers
-(`stack-table.tsx`) until 0.8.7 — a stack was a group row with its containers as rows of readings
+(`stack-table.tsx` (removed)) until 0.8.7 — a stack was a group row with its containers as rows of readings
 under it, which grew by however many services it had; they are one-line cards now (`stack-row.tsx`,
 the paragraph on the Docker section in 0.8.7 below), and the containers are the stack's page. What
 follows describes that table as it was.

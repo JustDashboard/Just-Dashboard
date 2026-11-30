@@ -1,7 +1,8 @@
 import type { DotTone } from "@/components/status-dot"
-import { foldRestarts, type EventEntry } from "@/lib/docker-events"
-import type { Container, ContainerStats, DockerEvent } from "@/lib/types"
+import { foldRestarts, spanWords, type EventEntry } from "@/lib/docker-events"
+import type { Container, ContainerStats, DeploymentSummary, DockerEvent } from "@/lib/types"
 import { DELIBERATE_EXITS as DELIBERATE } from "@/components/docker/words"
+import { DASHBOARD_STACK } from "@/components/docker/stack-readings"
 
 /**
  * The containers page's reading of each container, kept apart from the page
@@ -173,6 +174,8 @@ export const CONTAINER_FILTER_KEYS = {
   state: "docker.containers.state.075",
   stack: "docker.containers.stack",
   sort: "docker.containers.sort",
+  /** The list as one, or cut into the projects its containers belong to. */
+  view: "docker.containers.view",
 } as const
 
 export const DEFAULT_CONTAINER_SORT: ContainerSort = { key: "state", dir: "asc" }
@@ -189,26 +192,190 @@ export const SORT_WORDS: Record<SortKey, string> = {
 }
 
 /**
- * The containers a search, a state chip and a stack chip leave, unordered:
- * the Containers table's own filter, which the rail beside a container's page
- * applies to the same remembered values.
+ * The containers a search, a state chip and a project leave, unordered: the
+ * Containers list's own filter, which the rail beside a container's page
+ * applies to the same remembered values. `stack` is an owner's key
+ * (`ownerKey`): a compose project's name, a deployment's, or `STANDALONE`.
+ * `nameOf` is what the list calls the owner, so a deployment is found by the
+ * project's name as well as by the `jd-e…` its containers are called.
  */
 export function matchingContainers(
   containers: Container[],
   { query, state, stack }: { query: string; state: ContainerBucket | ""; stack: string },
   bucketOf: (container: Container) => ContainerBucket,
+  nameOf?: (container: Container) => string,
 ): Container[] {
   const needle = query.trim().toLowerCase()
   return containers.filter((c) => {
     if (state && bucketOf(c) !== state) return false
-    if (stack && (c.composeStack || STANDALONE) !== stack) return false
+    if (stack && ownerKey(c) !== stack) return false
     if (!needle) return true
     return (
       c.name.toLowerCase().includes(needle) ||
       c.image.toLowerCase().includes(needle) ||
-      c.composeStack?.toLowerCase().includes(needle) === true
+      c.composeStack?.toLowerCase().includes(needle) === true ||
+      nameOf?.(c).toLowerCase().includes(needle) === true
     )
   })
+}
+
+/**
+ * The release a deployment stamped on a container: its environment, and the
+ * release number it ran. Undefined for a container the dashboard did not
+ * deploy, and for one whose labels were written by hand to look like it.
+ */
+export function deploymentOf(
+  container: Pick<Container, "labels">,
+): { environment: number; release?: number } | undefined {
+  const labels = container.labels ?? {}
+  if (labels["io.just-dashboard.managed"] !== "true") return undefined
+  const environment = Number(labels["io.just-dashboard.environment-id"])
+  if (!Number.isInteger(environment) || environment <= 0) return undefined
+  const release = Number(labels["io.just-dashboard.release-number"])
+  return { environment, release: Number.isInteger(release) && release > 0 ? release : undefined }
+}
+
+/**
+ * Who a container belongs to, which is what the list is filtered and grouped
+ * by: a deployment (by its environment, so a compose deployment's services
+ * and a single container's replicas are one), else its compose project, else
+ * nobody — started by hand.
+ */
+export function ownerKey(container: Pick<Container, "labels" | "composeStack">): string {
+  const deployment = deploymentOf(container)
+  if (deployment) return `deployment:${deployment.environment}`
+  return container.composeStack || STANDALONE
+}
+
+export type OwnerKind = "deployment" | "dashboard" | "stack" | "standalone"
+
+export type ContainerOwner = {
+  key: string
+  kind: OwnerKind
+  /** What the list calls it: the project's name, the compose project's, or Standalone. */
+  name: string
+  /** The deployment's summary, once the fleet has answered. */
+  project?: DeploymentSummary
+  stack?: string
+  environment?: number
+}
+
+/** Owners in the order the filter lists them and the groups stand. */
+export const OWNER_RANK: Record<OwnerKind, number> = {
+  deployment: 0,
+  stack: 1,
+  dashboard: 2,
+  standalone: 3,
+}
+
+/**
+ * The owner as the list draws it. A deployment the fleet does not list (a
+ * staging environment, or a reader Deploy refuses) keeps its compose
+ * project's name, or says which environment it is.
+ */
+export function ownerOf(
+  container: Pick<Container, "labels" | "composeStack">,
+  environments: ReadonlyMap<number, DeploymentSummary>,
+): ContainerOwner {
+  const key = ownerKey(container)
+  const deployment = deploymentOf(container)
+  if (deployment) {
+    const project = environments.get(deployment.environment)
+    return {
+      key,
+      kind: "deployment",
+      name: project?.name ?? container.composeStack ?? `Environment ${deployment.environment}`,
+      project,
+      stack: container.composeStack,
+      environment: deployment.environment,
+    }
+  }
+  if (container.composeStack === DASHBOARD_STACK) {
+    return { key, kind: "dashboard", name: "Just Dashboard", stack: container.composeStack }
+  }
+  if (container.composeStack) {
+    return { key, kind: "stack", name: container.composeStack, stack: container.composeStack }
+  }
+  return { key, kind: "standalone", name: "Standalone" }
+}
+
+/** The fleet's deployments by the environment their containers are labelled with. */
+export function byEnvironment(
+  fleet: ReadonlyMap<number, DeploymentSummary>,
+): Map<number, DeploymentSummary> {
+  return new Map([...fleet.values()].map((project) => [project.environmentId, project]))
+}
+
+/** Owners by kind, then by name, each with how many containers it has. */
+export function ownersOf(
+  containers: Container[],
+  owner: (container: Container) => ContainerOwner,
+): { owner: ContainerOwner; count: number }[] {
+  const found = new Map<string, { owner: ContainerOwner; count: number }>()
+  for (const c of containers) {
+    const each = owner(c)
+    const entry = found.get(each.key)
+    if (entry) entry.count++
+    else found.set(each.key, { owner: each, count: 1 })
+  }
+  return [...found.values()].sort(
+    (a, b) =>
+      OWNER_RANK[a.owner.kind] - OWNER_RANK[b.owner.kind] ||
+      a.owner.name.localeCompare(b.owner.name),
+  )
+}
+
+/**
+ * The list cut into its owners, in `ownersOf`'s order, each keeping the order
+ * the rows were given in, so a sort still sorts within a group.
+ */
+export function groupByOwner(
+  rows: Container[],
+  owner: (container: Container) => ContainerOwner,
+): { owner: ContainerOwner; rows: Container[] }[] {
+  const groups = new Map<string, { owner: ContainerOwner; rows: Container[] }>()
+  for (const c of rows) {
+    const each = owner(c)
+    const group = groups.get(each.key)
+    if (group) group.rows.push(c)
+    else groups.set(each.key, { owner: each, rows: [c] })
+  }
+  return [...groups.values()].sort(
+    (a, b) =>
+      OWNER_RANK[a.owner.kind] - OWNER_RANK[b.owner.kind] ||
+      a.owner.name.localeCompare(b.owner.name),
+  )
+}
+
+export type BulkAction = "start" | "stop" | "restart" | "remove"
+
+/**
+ * Which of the chosen containers an action applies to, and which it leaves
+ * out and why: Start only what is not running, Stop and Restart only what is,
+ * Remove anything. The dashboard's own containers are never in a bulk Stop,
+ * Restart or Remove — a select-all would otherwise take down the page that
+ * is doing the stopping — and keep their verbs on their own rows.
+ */
+export function bulkPlan(
+  chosen: Container[],
+  action: BulkAction,
+): { apply: Container[]; own: Container[] } {
+  const own: Container[] = []
+  const apply: Container[] = []
+  for (const c of chosen) {
+    const dashboard = c.composeStack === DASHBOARD_STACK
+    const running = c.state === "running" || c.state === "restarting"
+    if (action === "start") {
+      if (!running && c.state !== "paused") apply.push(c)
+      continue
+    }
+    if (dashboard) {
+      if (action === "remove" || running) own.push(c)
+      continue
+    }
+    if (action === "remove" || running) apply.push(c)
+  }
+  return { apply, own }
 }
 
 export type NetRate = { rx: number; tx: number }
@@ -304,4 +471,27 @@ export function oomKilledIds(entries: EventEntry[]): Set<string> {
     if (entry.kind === "loop" ? entry.oom : Boolean(entry.oom)) ids.add(id)
   }
   return ids
+}
+
+/**
+ * The containers that keep coming back, by id: each one's latest restart loop
+ * in the event log as words, "restarted ×4 in 3 min · exit 1". A container
+ * that is running again reads as up and fine on its state alone, which is the
+ * loop hiding behind its last good moment, so its row says this instead.
+ */
+export function restartLoops(entries: EventEntry[]): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const entry of entries) {
+    if (entry.kind !== "loop") continue
+    const id = entry.exit.id
+    if (!id || out.has(id)) continue
+    const why = entry.oom
+      ? "killed for memory"
+      : entry.exitCode && entry.exitCode !== "0"
+        ? `exit ${entry.exitCode}`
+        : undefined
+    const span = spanWords(Date.parse(entry.until) - Date.parse(entry.since))
+    out.set(id, [`restarted ×${entry.times} in ${span}`, why].filter(Boolean).join(" · "))
+  }
+  return out
 }

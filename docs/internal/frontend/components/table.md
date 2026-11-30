@@ -183,10 +183,12 @@ right edge — a table that arrives broken.
 networks lists are cards at every width (the stacks, containers, images and volumes lists were made tables of readings in 0.7.1 and after — §15 pass 2) — the argument
 `git/repo-card.tsx` made for checkouts, and §16's for anything you take: each row opens a page or a
 panel, so it carries the lit edge. The containers list was the first of them and went back to a
-table in 0.7.1 (§16 says where that leaves the line). `components/docker/containers-table.tsx` (the
-Containers page's; the overview's own copy went in 0.8.7 with the table it drew) keeps
-both halves of the paragraphs above: from `xl` a table of fixed columns, each heading naming and
-sorting its reading; below, the same readings beneath the name, nothing dropped. Which shape is drawn
+table in 0.7.1 (§16 says where that leaves the line). `components/docker/container-list.tsx` (the
+Containers page's since 0.9.2, where `containers-table.tsx` (removed) was; the overview's own copy
+went in 0.8.7 with the table it drew) keeps both halves of the paragraphs above: from `xl` a grid
+read as a table (`role="table"`) on one column template, each heading naming and sorting its
+reading, with no frame and its heading held to the sheet's top; below, the same readings beneath
+the name, nothing dropped. Which shape is drawn
 is chosen once (`useMediaQuery`) rather than by `hidden`/`xl:block` twins, because a reading that
 exists in a hidden copy is two answers to every query a test or a screen reader makes. The list around the cards is a plain panel — a frame around framed cards is two nested
 frames, which is the stacking this section refuses. System users took the same argument in 0.7.0:

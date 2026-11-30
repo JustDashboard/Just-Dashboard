@@ -58,7 +58,7 @@ test("the verdict opens the containers table narrowed to what is failing", async
     "aria-pressed",
     "true",
   )
-  await expect(page.getByRole("table").locator("tbody tr")).toHaveCount(2)
+  await expect(page.locator("[role=row][data-workspace-item]")).toHaveCount(2)
 })
 
 test("the section's title leads to the table of every container", async ({ page }) => {
@@ -72,7 +72,7 @@ test("the section's title leads to the table of every container", async ({ page 
   await expect(section.locator("[data-slot=panel-count]")).toHaveText("12")
   await section.getByRole("link", { name: "All containers" }).click()
   await expect(page).toHaveURL(/\/docker\/containers$/, NAVIGATION)
-  await expect(page.getByRole("table").locator("tbody tr")).toHaveCount(12)
+  await expect(page.locator("[role=row][data-workspace-item]")).toHaveCount(12)
 })
 
 test("the picture draws the projects and loose containers, the engine, and what it keeps", async ({

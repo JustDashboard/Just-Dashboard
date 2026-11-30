@@ -9,11 +9,13 @@ import type { Container, ContainerStats, DockerEvent } from "@/lib/types"
 import { useSearchParams } from "next/navigation"
 import { useSessionState } from "@/lib/view-state"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
+import { useProjects } from "@/hooks/use-projects"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
 import { StatusDot } from "@/components/status-dot"
 import { useInspectionOrder } from "@/components/procs/inspection-order"
 import { Rail, RailFigures, RailLine, RailName, RailRow } from "@/components/rail"
 import {
+  byEnvironment,
   CONTAINER_FILTER_KEYS,
   DEFAULT_CONTAINER_SORT,
   SORT_WORDS,
@@ -23,6 +25,8 @@ import {
   containerWord,
   exitCodeOf,
   matchingContainers,
+  ownerKey,
+  ownerOf,
   oomKilledIds,
   recentEntries,
   sortContainers,
@@ -73,17 +77,22 @@ export function useContainerRail() {
     [oomKilled],
   )
   const all = useMemo(() => containers ?? [], [containers])
-  // A stack that has gone since the chip was pressed is no filter.
-  const stackFilter = all.some((c) => (c.composeStack || STANDALONE) === stack) ? stack : ""
+  // The list's own owners, so the rail narrows and names a project as it does.
+  const fleet = useProjects()
+  const environments = useMemo(() => byEnvironment(fleet), [fleet])
+  const nameOf = useCallback((c: Container) => ownerOf(c, environments).name, [environments])
+  // A project that has gone since it was chosen is no filter.
+  const chosenOwner = all.find((c) => ownerKey(c) === stack)
+  const stackFilter = chosenOwner ? stack : ""
   const matching = useMemo(
     () =>
       sortContainers(
-        matchingContainers(all, { query, state, stack: stackFilter }, bucketOf),
+        matchingContainers(all, { query, state, stack: stackFilter }, bucketOf, nameOf),
         sort,
         stats,
         bucketOf,
       ),
-    [all, query, state, stackFilter, bucketOf, sort, stats],
+    [all, query, state, stackFilter, bucketOf, nameOf, sort, stats],
   )
   const inspection = useInspectionOrder(
     matching,
@@ -91,7 +100,14 @@ export function useContainerRail() {
     JSON.stringify([query, state, stackFilter, sort]),
   )
 
-  const narrowed = [state, stackFilter === STANDALONE ? "standalone" : stackFilter].filter(Boolean)
+  const narrowed = [
+    state,
+    stackFilter === STANDALONE
+      ? "standalone"
+      : chosenOwner
+        ? ownerOf(chosenOwner, environments).name
+        : "",
+  ].filter(Boolean)
   const caption = !containers
     ? "Reading the containers…"
     : narrowed.length > 0 || query.trim()

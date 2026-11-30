@@ -1695,7 +1695,7 @@ const HOLDING: Holding[] = [
   {
     path: "/docker/containers",
     mock: (page) => mockDockerHost(page),
-    part: "band",
+    part: "row",
     hold: DOCKER_READS,
   },
   { path: "/docker/stacks", mock: (page) => mockStacks(page), part: "band", hold: DOCKER_READS },
@@ -1754,7 +1754,8 @@ const placeOf = (page: Page, part: Holding["part"]) =>
     const selector =
       part === "band"
         ? "[data-slot=bar-reading]"
-        : "[data-slot=choice-list-skeleton] > li, [data-slot=choice-row]"
+        : // A list of cards, or the Containers list's rows and their ghosts.
+          "[data-slot=choice-list-skeleton] > li, [data-slot=choice-row], [data-slot=container-ghosts] > *, [data-slot=container-list] [data-workspace-item]"
     const el = [...document.querySelectorAll(selector)].find(
       (node) => node.getClientRects().length > 0,
     )
@@ -1781,6 +1782,7 @@ for (const [label, viewport] of [
       expect(loading, `${path} draws no ${part} while it loads`).not.toBeNull()
       release()
       await expect(page.locator("[data-slot=choice-list-skeleton]")).toHaveCount(0)
+      await expect(page.locator("[data-slot=container-ghosts]")).toHaveCount(0)
       await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined)
       await risen(page)
       expect(await placeOf(page, part), `${path}'s ${part} moved as its reads landed`).toEqual(

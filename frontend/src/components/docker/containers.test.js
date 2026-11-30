@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test"
 import {
+  bulkPlan,
+  byEnvironment,
   containerBucket,
+  deploymentOf,
+  groupByOwner,
+  ownerKey,
+  ownerOf,
+  ownersOf,
   containerWord,
   exitCodeOf,
   matchingContainers,
@@ -9,6 +16,7 @@ import {
   networkRates,
   oomKilledIds,
   recentEntries,
+  restartLoops,
   sortContainers,
 } from "./containers"
 import { exitWords } from "./words"
@@ -231,4 +239,133 @@ describe("matchingContainers", () => {
     expect(names({ query: "", state: "", stack: STANDALONE })).toEqual(["portainer"])
     expect(names({ query: "", state: "failing", stack: STANDALONE })).toEqual([])
   })
+})
+
+describe("owners", () => {
+  const deployed = (environment, over = {}) =>
+    container({
+      labels: {
+        "io.just-dashboard.managed": "true",
+        "io.just-dashboard.environment-id": String(environment),
+        "io.just-dashboard.release-number": "7",
+      },
+      ...over,
+    })
+  const fleet = new Map([[10, { id: 10, name: "status-page", environmentId: 110 }]])
+  const environments = byEnvironment(fleet)
+
+  test("a deployment's container is the deployment's, by its environment", () => {
+    expect(deploymentOf(deployed(110))).toEqual({ environment: 110, release: 7 })
+    expect(ownerKey(deployed(110))).toBe("deployment:110")
+    // A compose deployment's services are the deployment's too, not their compose project's.
+    expect(ownerKey(deployed(111, { composeStack: "jd-e111" }))).toBe("deployment:111")
+    const owner = ownerOf(deployed(110), environments)
+    expect(owner).toMatchObject({ kind: "deployment", name: "status-page", environment: 110 })
+    expect(owner.project.id).toBe(10)
+  })
+
+  test("labels without the managed mark, or a broken environment, are no deployment", () => {
+    expect(deploymentOf(container({ labels: { "io.just-dashboard.environment-id": "3" } }))).toBe(
+      undefined,
+    )
+    expect(
+      deploymentOf(
+        container({
+          labels: {
+            "io.just-dashboard.managed": "true",
+            "io.just-dashboard.environment-id": "x",
+          },
+        }),
+      ),
+    ).toBe(undefined)
+  })
+
+  test("a deployment the fleet does not list keeps its compose name or says its environment", () => {
+    expect(ownerOf(deployed(300, { composeStack: "jd-e300" }), environments).name).toBe("jd-e300")
+    expect(ownerOf(deployed(300), environments).name).toBe("Environment 300")
+  })
+
+  test("the dashboard, a compose project and the rest", () => {
+    const none = new Map()
+    expect(ownerOf(container({ composeStack: "just-dashboard" }), none)).toMatchObject({
+      kind: "dashboard",
+      name: "Just Dashboard",
+    })
+    expect(ownerOf(container({ composeStack: "shop" }), none)).toMatchObject({
+      kind: "stack",
+      key: "shop",
+    })
+    expect(ownerOf(container({}), none)).toMatchObject({ kind: "standalone", key: STANDALONE })
+  })
+
+  test("owners list deployments, then compose projects, the dashboard, and the rest, by name", () => {
+    const rows = [
+      container({ id: "1", name: "solo" }),
+      container({ id: "2", composeStack: "zeta" }),
+      container({ id: "3", composeStack: "just-dashboard" }),
+      deployed(110, { id: "4" }),
+      container({ id: "5", composeStack: "alpha" }),
+      container({ id: "6", composeStack: "alpha" }),
+    ]
+    const owner = (c) => ownerOf(c, environments)
+    expect(ownersOf(rows, owner).map((o) => [o.owner.name, o.count])).toEqual([
+      ["status-page", 1],
+      ["alpha", 2],
+      ["zeta", 1],
+      ["Just Dashboard", 1],
+      ["Standalone", 1],
+    ])
+    // A group keeps the order its rows were given in.
+    const groups = groupByOwner([rows[5], rows[0], rows[4]], owner)
+    expect(groups.map((g) => [g.owner.name, g.rows.map((c) => c.id)])).toEqual([
+      ["alpha", ["6", "5"]],
+      ["Standalone", ["1"]],
+    ])
+  })
+
+  test("a project's name finds its containers, and its key narrows to them", () => {
+    const rows = [deployed(110, { id: "4", name: "jd-e110-r7" }), container({ id: "5" })]
+    const nameOf = (c) => ownerOf(c, environments).name
+    const bucketOf = (c) => containerBucket(c)
+    const find = (filter) => matchingContainers(rows, filter, bucketOf, nameOf).map((c) => c.id)
+    expect(find({ query: "status", state: "", stack: "" })).toEqual(["4"])
+    expect(find({ query: "", state: "", stack: "deployment:110" })).toEqual(["4"])
+  })
+})
+
+describe("bulkPlan", () => {
+  const rows = [
+    container({ id: "up" }),
+    container({ id: "down", state: "exited", status: "Exited (0) 1 hour ago" }),
+    container({ id: "paused", state: "paused" }),
+    container({ id: "self", composeStack: "just-dashboard" }),
+  ]
+  const plan = (action) => {
+    const { apply, own } = bulkPlan(rows, action)
+    return [apply.map((c) => c.id), own.map((c) => c.id)]
+  }
+
+  test("start takes what is stopped; stop and restart what runs", () => {
+    expect(plan("start")).toEqual([["down"], []])
+    expect(plan("stop")).toEqual([["up"], ["self"]])
+    expect(plan("restart")).toEqual([["up"], ["self"]])
+  })
+
+  // A select-all must not take down the page doing the stopping.
+  test("the dashboard's own containers are never in a bulk stop or remove", () => {
+    expect(plan("remove")).toEqual([["up", "down", "paused"], ["self"]])
+  })
+})
+
+test("restartLoops words a container's latest loop by its id", () => {
+  const web = { id: "w".repeat(64), name: "web" }
+  const entries = recentEntries(
+    [0, 1, 2, 3].flatMap((i) => [
+      event(300 - i * 30, "die", { ...web, exitCode: "1" }),
+      event(299 - i * 30, "start", web),
+    ]),
+  )
+  const loops = restartLoops(entries)
+  expect(loops.get(web.id)).toMatch(/^restarted ×4 in \d+ (s|min) · exit 1$/)
+  expect(restartLoops(recentEntries([event(60, "start", web)])).size).toBe(0)
 })

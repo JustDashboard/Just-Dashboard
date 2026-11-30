@@ -697,8 +697,8 @@ From `xl` the accounts stand in a column beside it (`AccountRail`) with the list
 and order; Alt+↑ and Alt+↓ walk them and the view on screen goes along. A system account is read-only
 until `Allow changes` is pressed.
 
-**Implementation:** `components/system-users/account-page.tsx`, `account-rail.tsx`, `detail-shell.tsx`
-and the `account-*.tsx` views
+**Implementation:** `components/system-users/account-page.tsx`, `account-rail.tsx` and the
+`account-*.tsx` views
 
 ## `/system-users/new`
 
@@ -734,7 +734,7 @@ offered for one the system depends on, and deletion. Membership, name and number
 by the one floating bar whichever view the edit was made in. It was a sheet over the list until
 0.8.7.
 
-**Implementation:** `components/system-users/group-page.tsx`, `group-rail.tsx`, `detail-shell.tsx`
+**Implementation:** `components/system-users/group-page.tsx`, `group-rail.tsx`, `group-parts.tsx`
 
 ## `/system-users/defaults`
 
@@ -777,20 +777,35 @@ tester run on the page and draw no working bar.
   list, per-container issue badges, advisory Configuration cards and anomaly/failure suggestion panels
   were removed in 0.7.5. `container-configuration.tsx` retains reviewed manual replacement; Compose
   configuration remains owned by its stack. No page polls the deleted advisory endpoints.
-- The containers page (`app/(dashboard)/docker/containers/page.tsx`) is three parts under the engine's
-  identity line. `containers-band.tsx` draws the five containers using the most processor and memory
-  as spans of one bar the size of the host (a bar reading, `design-system.md` §10), figures gliding to
-  each two-second frame, and **Recent**: Docker's event log over `/docker/events/stream?kinds=container`
-  as ticks on the last day, a restart loop folded to one tick and an OOM kill said on the exit it
-  caused (`foldRestarts`).
-  `containers-table.tsx` is the table — sortable headings, a ticking uptime under each state, CPU and
-  memory as figures beside short bars (memory against its limit, amber past 85%), the processor's
-  hour and the network rate from `2xl`, the compose project in its `hueFor(…, LANES)` hue as a filter
-  — drawn down the row below `xl`. `containers.ts` (unit-tested) holds what the rows say: the five
-  buckets the state chips count (failing, starting, running, paused, stopped — failing being a restart
-  loop, a dead container, a failed health check, a crash exit or an exit the event log says the OOM
-  killer caused, since `docker stop` also leaves 137), the exit words, the sort, and the network rate
-  from two frames of Docker's cumulative counters.
+- The containers page (`app/(dashboard)/docker/containers/page.tsx`) is the engine's identity line
+  and then the list, with no band over it and no frame round it (since 0.9.2; the containers band
+  `containers-band.tsx` (removed) and the framed table `containers-table.tsx` (removed) went at the
+  operator's request). `container-toolbar.tsx` is what narrows it: the search (a container's name,
+  image, compose project or project name), the state chips, the project menu (deployments, compose
+  projects, the dashboard and containers with none, each with its count), List or By project, how
+  many are shown and whether the readings are live. `container-list.tsx` is the list: a grid read as
+  a table (`role="table"`, `row`, `columnheader` with `aria-sort`, `cell`) whose heading row holds
+  to the top of the sheet as the page scrolls, every row on one template — the container as its
+  project's mark (`ProjectMark`) or its image's product, its name (the row's keyboard stop), and who
+  it belongs to; its state with a ticking uptime, or its latest restart loop in amber; its processor
+  in cores ("idle" for nothing) over its last hour; its memory over its limit or "no limit"; its
+  network from `2xl`; its first published port; and its verbs. By project cuts it into its owners,
+  each heading its rows with a link to the deployment or stack and how many are running. Below `xl`
+  the same rows are drawn down, nothing dropped, and nothing is chosen. `container-bulk.tsx`
+  (`useContainerChoice`) is choosing from `xl`: a box on every row, one for everything shown and one
+  per group, and a `FloatingBar` while any are chosen with Start, Restart, Stop and Remove, each
+  saying how many it reaches; all but Start confirm with the names, the calls go four at a time
+  through `useContainerControl`'s `actMany` with one toast, and what failed stays chosen.
+  `containers.ts` (unit-tested) holds what the rows say: the five buckets the state chips count
+  (failing, starting, running, paused, stopped — failing being a restart loop, a dead container, a
+  failed health check, a crash exit or an exit the event log says the OOM killer caused, since
+  `docker stop` also leaves 137), the exit words, the sort, the network rate from two frames of
+  Docker's cumulative counters, who owns a container (`ownerKey`, `ownerOf`: a deployment by the
+  `io.just-dashboard.environment-id` its release stamps, named from the fleet; else its compose
+  project; the dashboard's own; or none), the owners in order and the list grouped by them, the
+  restart loops in words, and what a bulk verb reaches (`bulkPlan`, which leaves the dashboard's own
+  containers out of Stop, Restart and Remove). The rail beside a container's page reads the same
+  owners, so a project chosen on the list narrows it too.
 - `tabs.tsx` gives selection, hover and focus three different mechanisms. They had two: the accent
   outline meant both "this filter is on" and "the keyboard is here", so a keyboard user could not tell
   which filters were applied and tabbing looked like the selection moving.
