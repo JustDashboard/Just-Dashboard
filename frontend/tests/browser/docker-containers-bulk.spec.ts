@@ -542,7 +542,9 @@ test("the dashboard under a project of another name is still left out, and is no
   await expect(rows(page)).toHaveCount(containers.length)
 
   await expect(
-    row(page, "jd-prod-caddy-1").getByRole("button", { name: /only the Just Dashboard stack/ }),
+    row(page, "jd-prod-caddy-1").getByRole("button", {
+      name: /only the Just Dashboard containers/,
+    }),
   ).toBeVisible()
   // The facts count the server's projects: tools, not the dashboard.
   await expect(page.getByText("1 project", { exact: true })).toBeVisible()
@@ -564,7 +566,7 @@ test("the dashboard under a project of another name is still left out, and is no
 // dashboard, and to apply a change of its settings.
 for (const [role, name, words] of [
   ["updater", "just-dashboard-updater", "updater"],
-  ["reconfigure", "just-dashboard-reconfigure", "restart"],
+  ["reconfigure", "just-dashboard-reconfigure", "settings restart"],
 ]) {
   test(`the dashboard's ${words} is left out of the bulk verbs, and the bar says so`, async ({
     page,
@@ -591,6 +593,75 @@ for (const [role, name, words] of [
     await expect.poll(() => mocks.actions).toEqual(["web/stop"])
   })
 }
+
+// What the backend starts with Docker for its features, as it marks each one:
+// by its label alone where the name is made from something of the operator's.
+test("what the dashboard runs for its features is the dashboard's, and no bulk verb stops it", async ({
+  page,
+}) => {
+  const containers = [
+    box("web", 1),
+    box("just-dashboard-caddy-1", 2, {
+      image: "caddy:2-alpine",
+      composeStack: "just-dashboard",
+      composeService: "caddy",
+    }),
+    box("just-dashboard-ingress", 3, {
+      image: "caddy:2-alpine",
+      labels: { "com.just-dashboard.ingress": "true" },
+    }),
+    // By its name alone.
+    box("just-dashboard-tailnet", 4, { image: "caddy:2-alpine" }),
+    box("just-dashboard-cloudflared", 5, {
+      image: "cloudflare/cloudflared:2026.9.0",
+      labels: { "io.justdashboard.cloudflare-tunnel": "connector" },
+    }),
+    box("shop-db-pgbouncer", 6, {
+      image: "edoburu/pgbouncer:v1.24.1-p1",
+      labels: { "io.just-dashboard.database-pooler": "4" },
+    }),
+    // The operator's own, whatever it is called.
+    box("ledger-pgbouncer", 7, { image: "edoburu/pgbouncer:v1.24.1-p1" }),
+  ]
+  const mocks = await mockBulkHost(page, { containers })
+  await page.goto("/docker/containers")
+  await expect(rows(page)).toHaveCount(containers.length)
+
+  // Under the dashboard's owner, drawn as the dashboard.
+  const ingress = row(page, "just-dashboard-ingress")
+  await expect(ingress.locator("[data-slot=dashboard-mark]")).toBeVisible()
+  await expect(row(page, "ledger-pgbouncer").locator("[data-slot=dashboard-mark]")).toHaveCount(0)
+  await page.getByRole("radio", { name: "By project" }).click()
+  const group = page.getByRole("rowgroup", { name: "Just Dashboard" })
+  await expect(group).toContainText("5 of 5 containers running")
+  // Its page is its project's, though the ingress is of no project.
+  await expect(group.getByRole("link", { name: "Just Dashboard", exact: true })).toHaveAttribute(
+    "href",
+    "/docker/stacks/just-dashboard",
+  )
+  await expect(page.getByRole("rowgroup", { name: "Standalone" })).toContainText(
+    "2 of 2 containers running",
+  )
+  await ingress.getByRole("button", { name: /only the Just Dashboard containers/i }).click()
+  await expect(rows(page)).toHaveCount(5)
+  await page.getByRole("button", { name: "Project: Just Dashboard" }).click()
+  await page.getByRole("menuitemradio", { name: "Every project" }).click()
+  await expect(rows(page)).toHaveCount(containers.length)
+
+  await page.getByRole("checkbox", { name: "Choose every container shown" }).click()
+  await expect(bar(page)).toContainText(
+    "The dashboard's own container, its ingress, its tailnet gate and 2 more are skipped by Restart, Stop and Remove",
+  )
+  await bar(page).getByRole("button", { name: "Stop 2 containers", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("left out: just-dashboard-caddy-1, just-dashboard-ingress")
+  await dialog.getByRole("button", { name: "Stop 2" }).click()
+  await expect.poll(() => [...mocks.actions].sort()).toEqual(["ledger-pgbouncer/stop", "web/stop"])
+
+  // Its own row keeps its verbs.
+  await ingress.getByRole("button", { name: "Restart", exact: true }).click()
+  await expect.poll(() => mocks.actions.at(-1)).toBe("just-dashboard-ingress/restart")
+})
 
 test("a verb that reaches a deployment's containers names the deployment and points to its page", async ({
   page,

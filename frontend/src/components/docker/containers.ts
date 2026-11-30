@@ -1,6 +1,7 @@
 import type { DotTone } from "@/components/status-dot"
 import { foldRestarts, spanWords, type EventEntry } from "@/lib/docker-events"
 import type { Container, ContainerStats, DeploymentSummary, DockerEvent } from "@/lib/types"
+import { dashboardPart, type DashboardPart } from "@/components/docker/dashboard-parts"
 import { crashed, dockerDuration } from "@/components/docker/words"
 import { plural } from "@/lib/format"
 
@@ -198,26 +199,28 @@ export const SORT_WORDS: Record<SortKey, string> = {
  * The containers a search, a state chip and a project leave, unordered: the
  * Containers list's own filter, which the rail beside a container's page
  * applies to the same remembered values. `stack` is an owner's key
- * (`ownerKey`): a compose project's name, a deployment's, or `STANDALONE`.
- * `nameOf` is what the list calls the owner, so a deployment is found by the
- * project's name as well as by the `jd-e…` its containers are called.
+ * (`ownerKey`): a compose project's name, a deployment's, the dashboard's or
+ * `STANDALONE`. `ownerFor` is the list's own owners, so a deployment is found
+ * by the project's name as well as by the `jd-e…` its containers are called,
+ * and a dashboard under another project name is one owner here too.
  */
 export function matchingContainers(
   containers: Container[],
   { query, state, stack }: { query: string; state: ContainerBucket | ""; stack: string },
   bucketOf: (container: Container) => ContainerBucket,
-  nameOf?: (container: Container) => string,
+  ownerFor: (container: Container) => Pick<ContainerOwner, "key" | "name"> = unnamed,
 ): Container[] {
   const needle = query.trim().toLowerCase()
   return containers.filter((c) => {
     if (state && bucketOf(c) !== state) return false
-    if (stack && ownerKey(c) !== stack) return false
+    const owner = ownerFor(c)
+    if (stack && owner.key !== stack) return false
     if (!needle) return true
     return (
       c.name.toLowerCase().includes(needle) ||
       c.image.toLowerCase().includes(needle) ||
       c.composeStack?.toLowerCase().includes(needle) === true ||
-      nameOf?.(c).toLowerCase().includes(needle) === true
+      owner.name.toLowerCase().includes(needle)
     )
   })
 }
@@ -263,13 +266,49 @@ export function deploymentOf(
 /**
  * Who a container belongs to, which is what the list is filtered and grouped
  * by: a deployment (by its environment, so a compose deployment's services
- * and a single container's replicas are one), else its compose project, else
- * nobody — started by hand.
+ * and a single container's replicas are one), else the dashboard itself, else
+ * its compose project, else nobody — started by hand. Everything of the
+ * dashboard's is one owner, its project's services and what it starts beside
+ * them, whatever the project is called.
  */
-export function ownerKey(container: Pick<Container, "labels" | "name" | "composeStack">): string {
+export function ownerKey(
+  container: Pick<Container, "labels" | "name" | "composeStack">,
+  own: ReadonlySet<string> = SHIPPED_PROJECT,
+): string {
   const deployment = deploymentOf(container)
   if (deployment) return `deployment:${deployment.environment}`
+  if (isDashboards(container, own)) return DASHBOARD_STACK
   return container.composeStack || STANDALONE
+}
+
+/** The owner by its key alone, for a list that names none. */
+function unnamed(container: Container) {
+  return { key: ownerKey(container), name: "" }
+}
+
+/**
+ * Which of the containers the dashboard starts beside its own project this is
+ * (`dashboardPart`). A deployment's container is a deployment's, whatever
+ * label its image carries.
+ */
+function partOf(
+  container: Pick<Container, "labels" | "name" | "composeStack">,
+): DashboardPart | undefined {
+  return deploymentOf(container) ? undefined : dashboardPart(container)
+}
+
+/**
+ * Whether a container is the dashboard's own: a service of its compose
+ * project (`dashboardProjects`), or one it starts itself, to change itself or
+ * to run one of its features.
+ */
+export function isDashboards(
+  container: Pick<Container, "labels" | "name" | "composeStack">,
+  own: ReadonlySet<string> = SHIPPED_PROJECT,
+): boolean {
+  if (deploymentOf(container)) return false
+  if (container.composeStack !== undefined && own.has(container.composeStack)) return true
+  return dashboardPart(container) !== undefined
 }
 
 export type OwnerKind = "deployment" | "dashboard" | "stack" | "standalone"
@@ -401,7 +440,7 @@ export function ownerOf(
   environments: ReadonlyMap<number, DeploymentSummary>,
   { own = SHIPPED_PROJECT, others }: OwnerContext = {},
 ): ContainerOwner {
-  const key = ownerKey(container)
+  const key = ownerKey(container, own)
   const deployment = deploymentOf(container)
   if (deployment) {
     const production = environments.get(deployment.environment)
@@ -421,8 +460,10 @@ export function ownerOf(
       preview: isPreview(container) || undefined,
     }
   }
-  if (container.composeStack && own.has(container.composeStack)) {
-    return { key, kind: "dashboard", name: "Just Dashboard", stack: container.composeStack }
+  if (isDashboards(container, own)) {
+    // What the dashboard starts itself is of no project, so it has no page of its own to open.
+    const stack = own.has(container.composeStack ?? "") ? container.composeStack : undefined
+    return { key, kind: "dashboard", name: "Just Dashboard", stack }
   }
   if (container.composeStack) {
     return { key, kind: "stack", name: container.composeStack, stack: container.composeStack }
@@ -463,6 +504,16 @@ export function unnamedEnvironments(
   return [...ids].map(([id, preview]) => ({ id, preview })).sort((a, b) => a.id - b.id)
 }
 
+/**
+ * The owner a group is headed by, as its containers are read one after
+ * another: the dashboard's is the one whose project has a page, not the
+ * ingress or the updater that happens to come first.
+ */
+function headedBy(held: ContainerOwner, next: ContainerOwner): ContainerOwner {
+  if (held.kind !== "dashboard" || next.stack === undefined) return held
+  return held.stack === undefined || next.stack === DASHBOARD_STACK ? next : held
+}
+
 /** Owners by kind, then by name, each with how many containers it has. */
 export function ownersOf(
   containers: Container[],
@@ -472,8 +523,10 @@ export function ownersOf(
   for (const c of containers) {
     const each = owner(c)
     const entry = found.get(each.key)
-    if (entry) entry.count++
-    else found.set(each.key, { owner: each, count: 1 })
+    if (entry) {
+      entry.count++
+      entry.owner = headedBy(entry.owner, each)
+    } else found.set(each.key, { owner: each, count: 1 })
   }
   return [...found.values()].sort(
     (a, b) =>
@@ -494,8 +547,10 @@ export function groupByOwner(
   for (const c of rows) {
     const each = owner(c)
     const group = groups.get(each.key)
-    if (group) group.rows.push(c)
-    else groups.set(each.key, { owner: each, rows: [c] })
+    if (group) {
+      group.rows.push(c)
+      group.owner = headedBy(group.owner, each)
+    } else groups.set(each.key, { owner: each, rows: [c] })
   }
   return [...groups.values()].sort(
     (a, b) =>
@@ -517,51 +572,17 @@ export const BULK_DONE: Record<BulkAction, string> = {
   remove: "removed",
 }
 
-/** The label the backend starts the containers it runs beside itself with. */
-const SIBLING_ROLE = "com.just-dashboard.role"
-
-/**
- * Those containers by their role: each one's fixed name, and what the bar
- * calls it. The updater (`selfupdate/install.go`), the restart that applies a
- * change of settings (`selfcfg/apply.go`) and the uninstall's second half
- * (`uninstall/service.go`).
- */
-const SIBLINGS = new Map([
-  ["updater", { name: "just-dashboard-updater", words: "updater" }],
-  ["reconfigure", { name: "just-dashboard-reconfigure", words: "restart" }],
-  ["uninstall", { name: "just-dashboard-uninstall", words: "uninstall" }],
-])
-
-/**
- * Which of the containers the dashboard starts beside itself to change itself
- * this is, in the bar's words ("updater"), or `undefined`: plain containers
- * of no project, so nothing else here marks them as the dashboard's. Stopped
- * or removed mid-run, one leaves its update or its settings half applied, and
- * the rollback that would put them back is its own. Started again after a stop
- * like that, it runs its job again from the start, a second upgrade or
- * restart nobody asked for (one that finished, a failed one kept for its
- * logs, refuses at once). Either mark is enough: one a container claims
- * falsely only leaves it out of the bulk verbs.
- */
-export function dashboardSibling(container: Pick<Container, "name" | "labels">) {
-  const role = container.labels?.[SIBLING_ROLE]
-  const byRole = role === undefined ? undefined : SIBLINGS.get(role)
-  if (byRole) return byRole.words
-  for (const each of SIBLINGS.values()) if (each.name === container.name) return each.words
-  return undefined
-}
-
 /**
  * Which of the chosen containers an action applies to, and which it leaves
  * out and why: Start only what is stopped, Stop and Restart only what runs,
  * Remove anything. Docker refuses to start a container that is dead or being
  * removed, and to remove one twice, so those are not counted as reached only
- * to come back as failures. The dashboard's own containers
- * (`dashboardProjects`) are never in a bulk Stop, Restart or Remove — a
- * select-all would otherwise take down the page that is doing the stopping —
- * and keep their verbs on their own rows. What it starts beside itself
- * (`dashboardSibling`: its updater, its restart) is in no bulk verb at all,
- * Start included.
+ * to come back as failures. The dashboard's own containers (`isDashboards`)
+ * are never in a bulk Stop, Restart or Remove — a select-all would otherwise
+ * take down the page that is doing the stopping, or the ingress every
+ * deployment is reached through — and keep their verbs on their own rows. Its
+ * siblings (`dashboardPart`: its updater, its settings restart) are in no bulk
+ * verb at all, Start included.
  */
 export function bulkPlan(
   chosen: Container[],
@@ -571,56 +592,81 @@ export function bulkPlan(
   const left: Container[] = []
   const apply: Container[] = []
   for (const c of chosen) {
-    const sibling = dashboardSibling(c) !== undefined
-    const dashboard = sibling || (c.composeStack !== undefined && own.has(c.composeStack))
     const running = c.state === "running" || c.state === "restarting"
     if (action === "start") {
       if (running || ["paused", "dead", "removing"].includes(c.state)) continue
-      if (sibling) left.push(c)
+      if (partOf(c)?.sibling) left.push(c)
       else apply.push(c)
       continue
     }
     const reached = action === "remove" ? c.state !== "removing" : running
     if (!reached) continue
-    if (dashboard) left.push(c)
+    if (isDashboards(c, own)) left.push(c)
     else apply.push(c)
   }
   return { apply, own: left }
 }
 
+/** What the bar's verbs leave out: which verbs do, and what they leave. */
+export type Skipping = {
+  actions: BulkAction[]
+  /** The services of the dashboard's own project left out. */
+  services: number
+  /** What it starts beside them, in the bar's words, each with how many. */
+  parts: { words: string; count: number }[]
+}
+
 /**
  * Which of these verbs leave one of the dashboard's own containers out of
  * what is chosen, in the bar's order: what its note names, so it says
- * "skipped" only where something is; how many are left out, and which of
- * what it starts beside itself is one of them, in the bar's words.
+ * "skipped" only where something is; and what is left out, its project's
+ * services counted and the rest named ("ingress", "updater").
  */
 export function skippingVerbs(
   chosen: Container[],
   actions: readonly BulkAction[],
   own: ReadonlySet<string> = SHIPPED_PROJECT,
-): { actions: BulkAction[]; own: number; sibling: string | undefined } {
+): Skipping {
   const skipping = actions.filter((action) => bulkPlan(chosen, action, own).own.length > 0)
   const left = new Map(
     skipping.flatMap((action) => bulkPlan(chosen, action, own).own.map((c) => [c.id, c])),
   )
+  const parts = new Map<string, number>()
+  let services = 0
+  for (const c of left.values()) {
+    // A service of its project is that, whatever else it is called.
+    const part = own.has(c.composeStack ?? "") ? undefined : partOf(c)
+    if (part) parts.set(part.words, (parts.get(part.words) ?? 0) + 1)
+    else services++
+  }
   return {
     actions: skipping,
-    own: left.size,
-    sibling: [...left.values()].map(dashboardSibling).find((words) => words !== undefined),
+    services,
+    parts: [...parts].map(([words, count]) => ({ words, count })),
   }
 }
 
-/** The bar's note on what its verbs skip: `by` is the verbs, "Restart, Stop and Remove". */
-export function skippedWords(skipping: { own: number; sibling?: string }, by: string): string {
-  if (skipping.sibling) {
-    const others = skipping.own - 1
-    if (others === 0) return `The dashboard's ${skipping.sibling} is skipped by ${by}`
-    const which = others === 1 ? "container" : "containers"
-    return `The dashboard's own ${which} and its ${skipping.sibling} are skipped by ${by}`
-  }
-  return skipping.own === 1
-    ? `The dashboard's own container is skipped by ${by}`
-    : `The dashboard's own containers are skipped by ${by}`
+/**
+ * The bar's note on what its verbs skip: `by` is the verbs, "Restart, Stop and
+ * Remove". The first few are named and the rest counted, so a note of seven
+ * kinds stays a note.
+ */
+export function skippedWords({ services, parts }: Skipping, by: string): string {
+  const its = parts.map(({ words, count }) => (count === 1 ? words : plural(count, words)))
+  const left = [
+    ...(services > 0
+      ? [{ said: services === 1 ? "own container" : "own containers", count: services }]
+      : []),
+    ...parts.map(({ count }, i) => ({
+      said: services > 0 ? `its ${its[i]}` : its[i],
+      count,
+    })),
+  ]
+  const count = (some: typeof left) => some.reduce((sum, each) => sum + each.count, 0)
+  const rest = count(left.slice(NAMED))
+  const said = left.slice(0, NAMED).map((each) => each.said)
+  const named = rest > 0 ? `${said.join(", ")} and ${rest} more` : listWords(said)
+  return `The dashboard's ${named} ${count(left) === 1 ? "is" : "are"} skipped by ${by}`
 }
 
 /**

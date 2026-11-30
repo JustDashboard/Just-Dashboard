@@ -602,7 +602,8 @@ function Identity({
 
 const KIND_WORD = {
   deployment: "deployment",
-  dashboard: "stack",
+  // Its project's services and what it starts beside them.
+  dashboard: "containers",
   stack: "stack",
   standalone: "",
 } as const

@@ -824,24 +824,25 @@ tester run on the page and draw no working bar.
   `container-bulk.tsx` (`useContainerChoice`) is choosing from `xl`: a box on every row, one for
   everything shown and one per group, and a `FloatingBar` while any are chosen with Start, Restart,
   Stop and Remove, each saying how many it reaches, the same verbs in the palette's This page group,
-  and a note naming the verbs that skip the dashboard's own containers when one is chosen. A new
-  search, state or project lets go of the choice, so a verb never reaches a container the list has
-  stopped drawing; List or By project does not. All but Start confirm with the names, and Stop and
-  Remove also name the deployments among them, linked, since stopped at Docker's level a deployment
-  reads as down rather than stopped on purpose (its own page stops it and says so; a pull request's
-  preview, which that page cannot stop, is closed from its pull request). The calls go
-  through `useContainerControl`'s `actMany`, four at a time. Each spends the account's destructive
-  budget (`destrLim`: ten at once and one every two seconds after, shared with every tab and key), so
-  a 429 is waited out for the `Retry-After` it names, with some random on top, and sent again, for
-  up to five minutes a call; from the first refusal the rest go one at a time, until three calls in
-  a row go through unrefused (calls slow enough for the refill to keep up) and the four lanes open
-  again. A Stop over forty containers takes a minute or two, and the bar and the dialog say how
-  many have gone through ("12 of 40 stopped"); the bar's live words say only that the run started,
-  and the toast its end. While it runs the bar takes no second press and no Clear, the palette has
-  none of its verbs, and the page's Escape, in the search too, lets nothing go; a search or a
-  filter changed by hand while it runs is a new list, and lets go of the choice, its failures
-  included. One toast says how it went: the failures by name, three and then "and N more", with the
-  reason, or "for different reasons" and the first two.
+  and a note naming the verbs that skip the dashboard's own containers when one is chosen, and which
+  they are ("The dashboard's own containers, its ingress and its updater are skipped by Remove";
+  past three kinds the rest are counted). A new search, state or project lets go of the choice, so a
+  verb never reaches a container the list has stopped drawing; List or By project does not. All but
+  Start confirm with the names, and Stop and Remove also name the deployments among them, linked,
+  since stopped at Docker's level a deployment reads as down rather than stopped on purpose (its own
+  page stops it and says so; a pull request's preview, which that page cannot stop, is closed from
+  its pull request). The calls go through `useContainerControl`'s `actMany`, four at a time. Each
+  spends the account's destructive budget (`destrLim`: ten at once and one every two seconds after,
+  shared with every tab and key), so a 429 is waited out for the `Retry-After` it names, with some
+  random on top, and sent again, for up to five minutes a call; from the first refusal the rest go
+  one at a time, until three calls in a row go through unrefused (calls slow enough for the refill
+  to keep up) and the four lanes open again. A Stop over forty containers takes a minute or two, and
+  the bar and the dialog say how many have gone through ("12 of 40 stopped"); the bar's live words
+  say only that the run started, and the toast its end. While it runs the bar takes no second press
+  and no Clear, the palette has none of its verbs, and the page's Escape, in the search too, lets
+  nothing go; a search or a filter changed by hand while it runs is a new list, and lets go of the
+  choice, its failures included. One toast says how it went: the failures by name, three and then
+  "and N more", with the reason, or "for different reasons" and the first two.
   The run lets go of everything it was started on but what failed, which stays chosen to be tried
   again, including chosen containers its verb did not reach (Start over running and stopped ones),
   so a second verb is chosen for afresh; boxes ticked while it ran stay ticked. When the bar closes,
@@ -876,15 +877,36 @@ tester run on the page and draw no working bar.
   `backend` on the image `just-dashboard-backend` at any registry, tag or digest (the backend's
   `findSelf` rule, matched by the repository's name, since the deployment runtime tags every image
   it builds `just-dashboard/deployment-…`); a deployment's containers are never the dashboard's,
-  whatever they carry or run. The siblings the backend starts beside itself,
+  whatever they carry or run. Its own are also the containers the backend starts with Docker itself,
+  of no project (`dashboard-parts.ts`, unit-tested for each kind against the backend's source), told
+  by their label or their name, either enough. The siblings that change the dashboard,
   `just-dashboard-updater`, `just-dashboard-reconfigure` and `just-dashboard-uninstall` (labelled
-  `com.just-dashboard.role`, containers of no project), are in no bulk verb at all
-  (`dashboardSibling`): stopped or removed one leaves an update or a change of settings half
-  applied, and one stopped mid-run, started again, runs its job again from the start (a finished
-  one, a failed updater kept for its logs, refuses at once); the bar's note names it. A wrong guess
-  only leaves a project out of the bulk verbs. The identity line's project count leaves them out,
-  and the Stacks pages draw such a project as the dashboard too (`isDashboardStack`). Else a
-  container is its compose project's, or nobody's.
+  `com.just-dashboard.role`), are in no bulk verb at all: stopped or removed one leaves an update or
+  a change of settings half applied, and one stopped mid-run, started again, runs its job again from
+  the start (a finished one, a failed updater kept for its logs, refuses at once). What it runs for
+  its features is left out of Stop, Restart and Remove, and Start takes it:
+  - the ingress (`just-dashboard-ingress`, `com.just-dashboard.ingress=true`) and the tailnet gate
+    (`just-dashboard-tailnet`, `com.just-dashboard.tailnet-gate=true`);
+  - the Cloudflare connector (`just-dashboard-cloudflared`, `io.justdashboard.cloudflare-tunnel`);
+  - remote desktop's engine and stream (`just-dashboard-remote-desktop` and `-remote-stream`,
+    `io.justdashboard.remote-desktop=engine` and `=stream`);
+  - a DNS server it provisioned (`jd-dns-…`, `io.justdashboard.dns.owner`);
+  - a database's connection pooler, by `io.just-dashboard.database-pooler` alone (its name is the
+    database's with `-pgbouncer` after it, which anyone may call a container);
+  - the jobs, there while one runs or left by a dashboard that stopped in it: an image scan
+    (`jd-image-scan-…`, `io.just-dashboard.image-scan`), a build's planner (`jd-railpack-prepare-…`,
+    `io.just-dashboard.railpack`) and networked builder (`buildx_buildkit_jd-build-…`), a seed
+    helper (`io.just-dashboard.seed`), a backup's check (`jd-restore-<id>-…`,
+    `io.just-dashboard.restore-check`), an archive's helper (`io.just-dashboard.pitr.role=run`) and
+    a major upgrade's (`io.just-dashboard.database-upgrade`).
+
+  A database it provisioned, a point-in-time copy and a template's or a media stack's containers are
+  the operator's. All of the dashboard's is one owner, "Just Dashboard" (`isDashboards`; one key
+  whatever its project is called, the group's link its project's page), and the overview's cards
+  draw the dashboard's mark by the same rule. A wrong guess only leaves a container out of the bulk
+  verbs and draws it under the dashboard. The identity line's project count leaves them out, and the
+  Stacks pages draw its project as the dashboard too (`isDashboardStack`). Else a container is its
+  compose project's, or nobody's.
   `containers.ts` also holds the owners in order and the list grouped by them, the restart loops in
   words (`restartLoops`: said on a row only while the loop ended in the last ten minutes, and never
   for a loop of restarts sent through Docker, each exit within thirty seconds of its own `kill`,

@@ -28,7 +28,6 @@ import {
   deploymentOf,
   exitCodeOf,
   matchingContainers,
-  ownerKey,
   oomKilledIds,
   recentEntries,
   sortContainers,
@@ -101,19 +100,18 @@ export function useContainerRail() {
   const all = useMemo(() => containers ?? [], [containers])
   // The list's own owners, so the rail narrows and names a project as it does.
   const { ownerFor } = useContainerOwners(all)
-  const nameOf = useCallback((c: Container) => ownerFor(c).name, [ownerFor])
   // A project that has gone since it was chosen is no filter.
-  const chosenOwner = all.find((c) => ownerKey(c) === stack)
+  const chosenOwner = all.map(ownerFor).find((owner) => owner.key === stack)
   const stackFilter = chosenOwner ? stack : ""
   const matching = useMemo(
     () =>
       sortContainers(
-        matchingContainers(all, { query, state, stack: stackFilter }, bucketOf, nameOf),
+        matchingContainers(all, { query, state, stack: stackFilter }, bucketOf, ownerFor),
         sort,
         stats,
         bucketOf,
       ),
-    [all, query, state, stackFilter, bucketOf, nameOf, sort, stats],
+    [all, query, state, stackFilter, bucketOf, ownerFor, sort, stats],
   )
   const inspection = useInspectionOrder(
     matching,
@@ -123,7 +121,7 @@ export function useContainerRail() {
 
   const narrowed = [
     state,
-    stackFilter === STANDALONE ? "no project" : chosenOwner ? ownerFor(chosenOwner).name : "",
+    stackFilter === STANDALONE ? "no project" : chosenOwner ? chosenOwner.name : "",
   ].filter(Boolean)
   const caption = !containers
     ? "Reading the containers…"

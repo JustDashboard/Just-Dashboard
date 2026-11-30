@@ -262,7 +262,6 @@ export default function ContainersPage() {
   // Who each container belongs to: the deployment's project, the compose
   // project, the dashboard, or nobody (`useContainerOwners`, the rail's too).
   const { own, ownerFor } = useContainerOwners(containers)
-  const nameOf = useCallback((c: Container) => ownerFor(c).name, [ownerFor])
 
   /**
    * Goes to one container, optionally straight at a tab. Its page walks the
@@ -319,13 +318,13 @@ export default function ContainersPage() {
           containers,
           { query, state: filter, stack: stackFilter },
           bucketOf,
-          nameOf,
+          ownerFor,
         ),
         sort,
         stats,
         bucketOf,
       ),
-    [containers, query, filter, stackFilter, bucketOf, nameOf, sort, stats],
+    [containers, query, filter, stackFilter, bucketOf, ownerFor, sort, stats],
   )
 
   const inspection = useInspectionOrder(

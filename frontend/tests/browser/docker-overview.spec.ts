@@ -1097,6 +1097,20 @@ for (const width of [1280, 390]) {
   })
 }
 
+// The Containers page's reading of what is the dashboard's own, on the cards.
+test("a container the dashboard runs for a feature is drawn as the dashboard", async ({ page }) => {
+  const told = DOCKER_CONTAINERS.map((c) =>
+    c.name === "shop-db"
+      ? { ...c, composeStack: "", labels: { "com.just-dashboard.ingress": "true" } }
+      : c,
+  )
+  await mockDockerEngine(page, { containers: told })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker")
+  await expect(card(page, "shop-db").locator("[data-slot=dashboard-mark]")).toBeVisible()
+  await expect(card(page, "shop-worker").locator("[data-slot=dashboard-mark]")).toHaveCount(0)
+})
+
 // Every compose-installed client has the dashboard's own project: on a phone
 // its mark alone stands in the 36px box, where its mark and a product were
 // 52px and ran into the name.

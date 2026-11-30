@@ -213,20 +213,25 @@ because a miss there stops the page doing the stopping; never a deployment's, wh
 runtime tags `just-dashboard/deployment-…`. The siblings the backend starts beside the dashboard to
 change it, `just-dashboard-updater` and `just-dashboard-reconfigure` (and the uninstall's), are left
 out of every bulk verb, Start too: one stopped mid-run, started again, runs its job again from the
-start. Deployments' containers are not left out, since the operator may mean it, but Stop and
-Remove name them and point to the deployment's own page, which keeps the record of a stop (a
-preview's to its pull request, which closes it). A run lets go of everything it was started on but
-its failures, the containers its verb did not reach included, so a second verb is chosen for afresh
-(kept at the review of 30 Nov 2026; chaining Start then Stop on one choice is the operator's call).
-The choice is let go of when the search, state or project changes, and below `xl`, so a verb never
-reaches rows the list no longer draws as chosen; a filter changed by hand while a run goes is a new
-list too, and lets go of the run's failures with the rest (Escape alone holds them). A restart loop
-is said on its row only while it is recent and only when its restarts were not sent through Docker
-(each exit within thirty seconds of its own `kill`, whatever signal it sent, the backend's event
-store's 30 s window): the event log reaches back days on a quiet server, and two Restarts pressed in
-ten minutes fold into a loop as readily as two crashes. Docker does not say who asked, so a
-watchdog's restarts read as asked for too, and a stop that takes longer than thirty seconds (a
-database given a long grace) reads as a crash, as it does in the backend's record.
+start. What it runs for its features (the ingress every deployment is reached through, the tailnet
+gate, the Cloudflare connector, remote desktop, a DNS server, a pooler, its jobs) stood under
+Standalone, where an operator clearing out what they had started by hand stopped it too: it is the
+dashboard's now, under "Just Dashboard" and left out of Stop, Restart and Remove, with its own row's
+verbs as they were (`dashboard-parts.ts`). Deployments' containers are not left out, since the
+operator may mean it, but Stop and Remove name them and point to the deployment's own page, which
+keeps the record of a stop (a preview's to its pull request, which closes it). A run lets go of
+everything it was started on but its failures, the containers its verb did not reach included, so a
+second verb is chosen for afresh (kept at the review of 30 Nov 2026; chaining Start then Stop on one
+choice is the operator's call). The choice is let go of when the search, state or project changes,
+and below `xl`, so a verb never reaches rows the list no longer draws as chosen; a filter changed by
+hand while a run goes is a new list too, and lets go of the run's failures with the rest (Escape
+alone holds them). A restart loop is said on its row only while it is recent and only when its
+restarts were not sent through Docker (each exit within thirty seconds of its own `kill`, whatever
+signal it sent, the backend's event store's 30 s window): the event log reaches back days on a quiet
+server, and two Restarts pressed in ten minutes fold into a loop as readily as two crashes. Docker
+does not say who asked, so a watchdog's restarts read as asked for too, and a stop that takes longer
+than thirty seconds (a database given a long grace) reads as a crash, as it does in the backend's
+record.
 
 ## Packages (§15 pass 2)
 

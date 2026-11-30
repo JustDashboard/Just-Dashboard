@@ -9,7 +9,6 @@ import {
   deploymentOf,
   groupByOwner,
   isDashboardStack,
-  dashboardSibling,
   ownerKey,
   ownerOf,
   ownersOf,
@@ -516,9 +515,9 @@ describe("owners", () => {
 
   test("a project's name finds its containers, and its key narrows to them", () => {
     const rows = [deployed(110, { id: "4", name: "jd-e110-r7" }), container({ id: "5" })]
-    const nameOf = (c) => ownerOf(c, environments).name
+    const owner = (c) => ownerOf(c, environments)
     const bucketOf = (c) => containerBucket(c)
-    const find = (filter) => matchingContainers(rows, filter, bucketOf, nameOf).map((c) => c.id)
+    const find = (filter) => matchingContainers(rows, filter, bucketOf, owner).map((c) => c.id)
     expect(find({ query: "status", state: "", stack: "" })).toEqual(["4"])
     expect(find({ query: "", state: "", stack: "deployment:110" })).toEqual(["4"])
   })
@@ -565,8 +564,8 @@ describe("bulkPlan", () => {
     ]
     expect(skippingVerbs(running, ["start", "restart", "stop", "remove"])).toEqual({
       actions: ["restart", "stop", "remove"],
-      own: 1,
-      sibling: undefined,
+      services: 1,
+      parts: [],
     })
     // An operator offered only Start is skipped nothing, and Start reaches a stopped one.
     expect(skippingVerbs(running, ["start"]).actions).toEqual([])
@@ -599,19 +598,13 @@ describe("bulkPlan", () => {
     // Stopped mid-run, started again it would begin the upgrade over.
     const stopped = { ...updater, state: "exited", status: "Exited (137) 3 minutes ago" }
     expect(bulkPlan([stopped], "start")).toEqual({ apply: [], own: [stopped] })
-    // Either mark is enough.
-    expect(dashboardSibling({ name: "just-dashboard-updater" })).toBe("updater")
-    expect(dashboardSibling({ name: "x", labels: { "com.just-dashboard.role": "updater" } })).toBe(
-      "updater",
-    )
-    expect(dashboardSibling({ name: "updater", labels: {} })).toBeUndefined()
-    // A role it does not start is no mark, whatever the prototype holds.
-    expect(
-      dashboardSibling({ name: "x", labels: { "com.just-dashboard.role": "toString" } }),
-    ).toBeUndefined()
     // The bar's note says which.
     const alone = skippingVerbs([updater], ["start", "restart", "stop", "remove"])
-    expect(alone).toEqual({ actions: ["restart", "stop", "remove"], own: 1, sibling: "updater" })
+    expect(alone).toEqual({
+      actions: ["restart", "stop", "remove"],
+      services: 0,
+      parts: [{ words: "updater", count: 1 }],
+    })
     expect(skippedWords(alone, "Restart, Stop and Remove")).toBe(
       "The dashboard's updater is skipped by Restart, Stop and Remove",
     )
@@ -641,10 +634,8 @@ describe("bulkPlan", () => {
     }
     const stopped = { ...restart, state: "exited", status: "Exited (137) 1 minute ago" }
     expect(bulkPlan([stopped], "start").apply).toEqual([])
-    expect(dashboardSibling({ name: "just-dashboard-reconfigure" })).toBe("restart")
-    expect(dashboardSibling({ name: "just-dashboard-uninstall" })).toBe("uninstall")
     expect(skippedWords(skippingVerbs([restart], ["stop"]), "Stop")).toBe(
-      "The dashboard's restart is skipped by Stop",
+      "The dashboard's settings restart is skipped by Stop",
     )
   })
 })
