@@ -141,6 +141,12 @@ describe("serviceReadings", () => {
       events: [event(60 * SEC, "die", { id: "c-web", service: "web", exitCode: "137" })],
     })
     expect(stopped.word).toBe("Stopped")
+    // A log whose latest word is a start has not seen the exit yet.
+    const [behind] = read({
+      containers: [killed],
+      events: [event(300 * SEC, "start", { id: "c-web", service: "web" })],
+    })
+    expect(behind.word).toBe("Out of memory")
   })
 
   test("unhealthy and still starting are told apart from running", () => {

@@ -301,20 +301,28 @@ export function oomKilledIds(
 ): Set<string> {
   const ids = new Set<string>()
   const settled = new Set<string>()
+  // A start as the log's latest word beside a listing that says exited: the
+  // log has not seen that exit yet (the Stacks page polls its log every 15 s
+  // while the listing comes every 2), and Docker's flag is the only answer.
+  const started = new Set<string>()
   for (const entry of entries) {
     const event = entry.kind === "loop" ? entry.exit : entry.event
     const id = event.id
     if (!id || settled.has(id)) continue
     if (entry.kind === "event" && event.action !== "die") {
       // A start after the exit means the exit is no longer the latest word.
-      if (event.action === "start") settled.add(id)
+      if (event.action === "start") {
+        settled.add(id)
+        started.add(id)
+      }
       continue
     }
     settled.add(id)
     if (entry.kind === "loop" ? entry.oom : Boolean(entry.oom)) ids.add(id)
   }
   for (const c of containers) {
-    if (c.state === "exited" && c.oomKilled === true && !settled.has(c.id)) ids.add(c.id)
+    if (c.state !== "exited" || c.oomKilled !== true) continue
+    if (!settled.has(c.id) || started.has(c.id)) ids.add(c.id)
   }
   return ids
 }

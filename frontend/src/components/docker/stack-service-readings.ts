@@ -129,8 +129,8 @@ const LOOP_FRESH_MS = 15 * 60_000
 export function eventFacts(
   entries: EventEntry[],
   now: number,
-): Map<string, { oomKilled: boolean; loop?: RestartLoop }> {
-  const facts = new Map<string, { oomKilled: boolean; loop?: RestartLoop }>()
+): Map<string, { oomKilled: boolean; started?: boolean; loop?: RestartLoop }> {
+  const facts = new Map<string, { oomKilled: boolean; started?: boolean; loop?: RestartLoop }>()
   const fact = (id: string) => {
     const known = facts.get(id) ?? { oomKilled: false }
     facts.set(id, known)
@@ -163,7 +163,7 @@ export function eventFacts(
     // A start after the exit means the exit is no longer the latest word.
     if (event.action === "start") {
       settled.add(id)
-      fact(id)
+      fact(id).started = true
       continue
     }
     if (event.action !== "die") continue
@@ -301,9 +301,11 @@ export function serviceReadings({
       const code = exitCodeOf(status)
       const fact = containerId ? facts.get(containerId) : undefined
       // The log's word where it holds the exit, Docker's flag on the listing
-      // where it does not (a restart of the dashboard): `oomKilledIds`' rule.
+      // where it does not (a restart of the dashboard, or a log whose latest
+      // word is a start the listing has seen past): `oomKilledIds`' rule.
       const oomKilled =
-        state === "exited" && (fact ? fact.oomKilled : container?.oomKilled === true)
+        state === "exited" &&
+        (fact && !fact.started ? fact.oomKilled : container?.oomKilled === true)
       const loop = state === "running" && health !== "unhealthy" ? undefined : fact?.loop
       const up = state === "running"
       return {
