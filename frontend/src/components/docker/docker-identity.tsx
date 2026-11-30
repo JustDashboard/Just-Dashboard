@@ -110,9 +110,11 @@ export function DockerIdentity({
       facts={
         <>
           {page && <Fact>{version ? `Docker ${version}` : "Docker"}</Fact>}
-          {host?.hostname && serverFact(host, hostDetail, "max-lg:hidden")}
+          {/* Second in the line from `lg`, drawn last below it (`order`), so
+              the one line leaves it off before the page's own facts; one
+              element, so a reader finds the server once. */}
+          {host?.hostname && serverFact(host, hostDetail, "max-sm:hidden max-lg:order-last")}
           {facts}
-          {host?.hostname && serverFact(host, hostDetail, "max-sm:hidden lg:hidden")}
         </>
       }
       command={
@@ -132,7 +134,7 @@ export function DockerIdentity({
 /**
  * The server as a fact: its name, with what it is after it where the page
  * says so. A `Fact` itself rather than a component that draws one, so the
- * line reads it as a fact (`FactLine`) and a hidden one takes its dot with it.
+ * line reads it as a fact (`FactLine`) and its class reaches the fact's box.
  */
 function serverFact(
   host: { hostname?: string; platform?: string },
