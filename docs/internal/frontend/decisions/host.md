@@ -157,8 +157,7 @@ life: a runtime health bar and a list of findings over a column of grey cards, n
 moved but a dot. Its figures went where they are read. Running, failing, starting, paused and
 stopped are counted chips in the table's head — failing in its tone and starting in amber, each
 drawn only while there is one — beside Needs attention; the health-check counts the bar drew are a
-fact in the identity line from `lg` (how many running containers a passing check vouches for; at a
-tablet's width it wrapped the facts onto a new line as the list landed) and each row's
+fact in the identity line (how many running containers a passing check vouches for) and each row's
 second line, where "no health check" is still said out loud. The line opens on the engine as
 Services' opens on the host: Docker as its mark and version, the host with its distribution, the
 storage driver, the running count, the stacks and images, and at its right end the verdict — the

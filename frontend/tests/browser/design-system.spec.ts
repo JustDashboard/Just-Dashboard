@@ -1798,7 +1798,9 @@ for (const [label, viewport] of [
  * List / By project toggle and Live. Drawn only once the list had landed (the
  * toggle) or a key had narrowed it (the count), they wrapped the line and
  * moved the list down under the reader, so their room is held from the first
- * paint.
+ * paint. Measured from the toolbar's own top: the identity line over it still
+ * wraps its facts here as Docker's version and driver land, which is that
+ * line's to hold.
  */
 test("/docker/containers's toolbar and first row hold still at 820px, as the list lands and as a search narrows it", async ({
   page,
@@ -1813,14 +1815,20 @@ test("/docker/containers's toolbar and first row hold still at 820px, as the lis
   await expect(page.locator("[data-slot=sidebar-container]")).toBeVisible()
   const toolbar = page.locator("[data-slot=list-toolbar]")
   const height = () => toolbar.evaluate((el) => Math.round(el.getBoundingClientRect().height))
-  const loading = { toolbar: await height(), row: await placeOf(page, "row") }
+  // The first row (or the ghost standing for it), from the toolbar's top.
+  const below = async () => {
+    const row = await placeOf(page, "row")
+    const top = await toolbar.evaluate((el) => Math.round(el.getBoundingClientRect().top + scrollY))
+    return row && { offset: row.top - top, height: row.height }
+  }
+  const loading = { toolbar: await height(), row: await below() }
   expect(loading.row, "/docker/containers draws no row while it loads").not.toBeNull()
   release()
   await expect(page.locator("[data-slot=container-ghosts]")).toHaveCount(0)
   await expect(page.getByRole("radio", { name: "By project" })).toBeEnabled()
   await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined)
   await risen(page)
-  expect({ toolbar: await height(), row: await placeOf(page, "row") }).toEqual(loading)
+  expect({ toolbar: await height(), row: await below() }).toEqual(loading)
   await page.getByPlaceholder("Name, image or project").fill("shop")
   await expect(toolbar).toContainText(/\d+ of \d+ shown/)
   expect(await height(), "the toolbar grew a line as the search narrowed the list").toBe(
