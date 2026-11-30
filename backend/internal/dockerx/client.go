@@ -74,6 +74,10 @@ type Client struct {
 
 	// Which image store builds export into (build_export.go).
 	imageStore imageStoreReading
+
+	// Docker's OOM verdict for each stopped container that exited 137, kept
+	// until it next starts (oom_verdict.go).
+	oom oomVerdicts
 }
 
 // HostCapacity is the memory and CPU this server has, as Docker sees it.

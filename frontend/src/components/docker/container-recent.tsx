@@ -83,7 +83,9 @@ export function ContainerRecent({
       {feed.data && entries.length === 0 ? (
         <EmptyNote className="pt-3">
           Nothing has happened to it since the dashboard began listening
-          {feed.data.since && Number.isFinite(Date.parse(feed.data.since))
+          {/* As the Events page reads it: Go's zero time, a log that never
+              began, parses to a date long past and is no start. */}
+          {feed.data.since && Date.parse(feed.data.since) > 0
             ? `, ${listeningAgo(Date.parse(feed.data.since), now)}`
             : ""}
           .

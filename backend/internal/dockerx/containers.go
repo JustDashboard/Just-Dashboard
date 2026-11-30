@@ -69,14 +69,21 @@ type Container struct {
 	// simply did not look at.
 	Inspected bool `json:"inspected"`
 
-	// What the last run left behind, read from the same inspect. Not on the
-	// wire here: ContainerDetail already reports its own, and the listing's
-	// consumers have never been promised these. Restarts is the daemon's
-	// restart count; Exited is set only for a container that has stopped
-	// running, since a running container's exit code describes a previous run.
-	Restarts     int  `json:"-"`
-	Exited       *int `json:"-"`
-	WasOOMKilled bool `json:"-"`
+	// What the last run left behind, read from the same inspect. Restarts and
+	// Exited are not on the wire: ContainerDetail already reports its own, and
+	// the listing's consumers have never been promised them. Restarts is the
+	// daemon's restart count; Exited is set only for a container that has
+	// stopped running, since a running container's exit code describes a
+	// previous run.
+	Restarts int  `json:"-"`
+	Exited   *int `json:"-"`
+	// WasOOMKilled is Docker's own verdict that the kernel killed the stopped
+	// container for memory, on the wire as `oomKilled`. Every listing asks it
+	// of a container that exited 137, the one status `docker stop` and the OOM
+	// killer share, once per exit (oom_verdict.go); the last-run listing has
+	// it for every stopped container it inspects. The event log says the same
+	// until it forgets, and a restart of the dashboard forgets everything.
+	WasOOMKilled bool `json:"oomKilled,omitempty"`
 }
 
 func (c *Client) ListContainers(ctx context.Context, all bool) ([]Container, error) {
@@ -214,9 +221,18 @@ func (c *Client) listContainerSummaries(ctx context.Context, options container.L
 // name survives in the container's own config, which is what `Inspect`
 // already reports, so the listing takes it from there and the two agree.
 func (c *Client) enrichUptime(ctx context.Context, list []Container, inspectStopped bool) {
+	now := time.Now()
 	for i := range list {
 		unnamed := IsImageID(list[i].Image)
+		if list[i].State != "exited" {
+			c.forgetOOMVerdict(list[i].ID)
+		}
 		if list[i].State != "running" && !unnamed && !inspectStopped {
+			// A 137 alone is asked for Docker's verdict, from the cache once it
+			// has been: no other stopped container is inspected here.
+			if code, ok := exitStatusCode(list[i].Status); ok && code == 137 && list[i].State == "exited" {
+				list[i].WasOOMKilled = c.oomKilled(ctx, &list[i], now)
+			}
 			continue
 		}
 		insp, err := c.inspectContainer(ctx, list[i].ID)

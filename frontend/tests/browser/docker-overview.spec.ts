@@ -348,6 +348,35 @@ test("the head says it when the readings stop arriving, and the dots stop breath
   expect(said.slice(stale).filter((each) => each.head !== "Not updating")).toEqual([])
 })
 
+// And back: the first frame after a drop restarts the dots and takes the
+// words away, or a page that lost its socket once said *Not updating* for good.
+test("the head and the dots come back with the first frame after a drop", async ({ page }) => {
+  await mockDockerEngine(page)
+  let socket: WebSocketRoute | undefined
+  let backFrom = Infinity
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
+    // Refused a moment after each opens until the head has said it.
+    if (socket && Date.now() < backFrom) {
+      setTimeout(() => void ws.close(), 300)
+      return
+    }
+    socket = ws
+    ws.send(JSON.stringify({ type: "containers", data: DOCKER_CONTAINERS, ts: 0 }))
+    ws.send(JSON.stringify({ type: "stats", data: dockerStats(), ts: 0 }))
+  })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto("/docker")
+  const prometheus = card(page, "monitoring-prometheus")
+  await expect(prometheus.locator(".animate-breathe")).toHaveCount(1)
+  await socket!.close()
+  await expect(head(page, "Containers")).toHaveText("Not updating", { timeout: 10_000 })
+  await expect(cards(page).locator(".animate-breathe")).toHaveCount(0)
+  backFrom = Date.now()
+  // The backoff's next retry is at most a few seconds off here.
+  await expect(prometheus.locator(".animate-breathe")).toHaveCount(1, { timeout: 20_000 })
+  await expect(head(page, "Containers")).toContainText("cores")
+})
+
 // The order drawn while the readings are on their way is the names', and it
 // must not be held against them: here the names' order is the reverse of the
 // memory, each within a quarter of the next, so a held name order would keep
@@ -496,6 +525,43 @@ test("Activity says it when its events stop arriving", async ({ page }) => {
   expect(said.slice(stale).filter((each) => each !== "Not updating")).toEqual([])
   // What was read stays.
   await expect(activity(page).locator("[data-slot=row]")).toHaveCount(4)
+})
+
+// The other half. The backend opens every events stream with its buffered
+// past, `[]` where there is none (a dashboard a self-update has just restarted
+// has nothing to replay), and that empty frame is all that says the feed is
+// back: read as nothing, the head said *Not updating* for good after every
+// update of a quiet host.
+test("Activity's Not updating clears when its feed comes back with nothing to replay", async ({
+  page,
+}) => {
+  await mockDockerEngine(page)
+  let socket: WebSocketRoute | undefined
+  let quietFrom = Infinity
+  await page.routeWebSocket(/\/api\/v1\/docker\/events\/stream/, (ws) => {
+    if (!socket) {
+      socket = ws
+      ws.send(JSON.stringify({ type: "events", data: ENGINE_EVENTS, ts: 0 }))
+      return
+    }
+    // Refused a moment after each opens until the head has said it, then
+    // back, with an empty past.
+    if (Date.now() < quietFrom) {
+      setTimeout(() => void ws.close(), 300)
+      return
+    }
+    ws.send(JSON.stringify({ type: "events", data: [], ts: 0 }))
+  })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto("/docker")
+  await expect(head(page, "Activity")).toHaveText("4 containers changed in the last day")
+  await socket!.close()
+  await expect(head(page, "Activity")).toHaveText("Not updating", { timeout: 10_000 })
+  quietFrom = Date.now()
+  // The backoff's next retry is at most a few seconds off here.
+  await expect(head(page, "Activity")).toHaveText("4 containers changed in the last day", {
+    timeout: 20_000,
+  })
 })
 
 // The two notes with an action, on the narrowest phone and a finger's 32px

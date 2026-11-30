@@ -525,6 +525,9 @@ function useDropped(grace = 3_000) {
     return () => {
       gone.current = true
       clearTimeout(timer.current)
+      // A cleared timer's id left here would read as one still armed after a
+      // remount (a fast refresh), and no close would arm the grace again.
+      timer.current = undefined
     }
   }, [])
   return { dropped, flowing, alive, closed }

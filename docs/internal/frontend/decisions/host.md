@@ -307,9 +307,11 @@ feed is back. The compose cards' strip of services reads an exit by the same rul
 grey, a failure or the kernel's kill for memory (the event log's `oomKilledIds`) red, on the Stacks
 page too, which reads the containers' events alone (`kinds=container`) as the overview does. The
 event log is the only witness: once it has lost a kill (a restart of the dashboard or the daemon,
-the ring's eviction), a 137 reads as the stop it may not have been. The listing inspects only the
-running containers, so it cannot carry Docker's own `OOMKilled` without an inspect of every stopped
-one, which it does not do.
+the ring's eviction), a 137 reads as the stop it may not have been. The listing inspects the running
+containers, and a stopped one only where it names its image by id, so it carries no `OOMKilled` for
+a stopped container. Docker keeps that verdict until the container starts again, so reading it
+would take one inspect of each stopped container whose status says 137, kept until its next start;
+that is not done yet. A deployment's runtime, which inspects its own stopped containers, reads it.
 
 **Disk.** The picture's other half, the networks and the volumes, is a press away in the rail; the
 page no longer reads either list. A volume nothing mounts is named for every reader: the cleanup's
