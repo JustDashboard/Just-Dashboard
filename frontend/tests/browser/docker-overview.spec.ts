@@ -412,34 +412,92 @@ test("the head and the dots come back with the first frame after a drop", async 
 })
 
 // A Docker daemon that hangs blocks the listing behind the feed: the socket
-// stays open and sends nothing. Three beats of silence is a feed that stopped.
+// stays open and sends nothing. Three of its own beats of silence is a feed
+// that stopped.
 test("a feed that goes silent on an open socket reads as not updating", async ({ page }) => {
+  // When the head first says it, recorded by the page from its first paint on
+  // the wall clock this side reads too: under load the silence can run out
+  // before a test that waits to look attaches anything.
+  await page.addInitScript(() => {
+    const at = window as unknown as { staleAt?: number }
+    new MutationObserver(() => {
+      if (at.staleAt !== undefined) return
+      const head = document.querySelector("section[aria-label=Containers] [data-slot=panel-count]")
+      if (head?.textContent === "Not updating") at.staleAt = Date.now()
+    }).observe(document, { subtree: true, childList: true, characterData: true })
+  })
   await mockDockerEngine(page)
-  let sentAt = 0
+  let lastAt = 0
+  let beats = 0
   await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
-    // One frame, then nothing, and the socket left open.
-    ws.send(JSON.stringify({ type: "containers", data: DOCKER_CONTAINERS, ts: 0 }))
-    ws.send(JSON.stringify({ type: "stats", data: dockerStats(), ts: 0 }))
-    sentAt = Date.now()
+    // Four beats two seconds apart, as a healthy feed sends; then nothing, and
+    // the socket left open.
+    const send = () => {
+      ws.send(JSON.stringify({ type: "containers", data: DOCKER_CONTAINERS, ts: 0 }))
+      ws.send(JSON.stringify({ type: "stats", data: dockerStats(), ts: 0 }))
+      lastAt = Date.now()
+      beats += 1
+    }
+    send()
+    const timer = setInterval(() => {
+      if (beats >= 4) return clearInterval(timer)
+      send()
+    }, 2_000)
+    ws.onClose(() => clearInterval(timer))
   })
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto("/docker")
   const prometheus = card(page, "monitoring-prometheus")
   await expect(prometheus.locator(".animate-breathe")).toHaveCount(1)
-  // When the head first says it, on the wall clock this side reads too.
-  await page.getByRole("region", { name: "Containers" }).evaluate((region) => {
-    new MutationObserver(() => {
-      const said = region.querySelector("[data-slot=panel-count]")?.textContent
-      const at = window as unknown as { staleAt?: number }
-      if (said === "Not updating" && at.staleAt === undefined) at.staleAt = Date.now()
-    }).observe(region, { subtree: true, childList: true, characterData: true })
-  })
-  await expect(head(page, "Containers")).toHaveText("Not updating", { timeout: 15_000 })
-  // After three beats of silence, not at once; and the dots stop with it.
-  const staleAt = await page.evaluate(() => (window as unknown as { staleAt: number }).staleAt)
-  expect(staleAt - sentAt).toBeGreaterThan(5_000)
+  await expect(head(page, "Containers")).toHaveText("Not updating", { timeout: 30_000 })
+  const staleAt = await page.evaluate(() => (window as unknown as { staleAt?: number }).staleAt)
+  expect(staleAt, "the page recorded when the head first said it").toBeDefined()
+  expect(beats, "the feed beat four times before it went quiet").toBe(4)
+  // Three two-second gaps after the last frame (six seconds), not at once.
+  expect(staleAt! - lastAt).toBeGreaterThan(5_000)
   await expect(cards(page).locator(".animate-breathe")).toHaveCount(0)
   await expect(prometheus).toContainText("890.0 MB")
+})
+
+// A host with hundreds of running containers takes seconds a half-cycle:
+// its feed's silence is read against its own pace, so a slow, healthy feed
+// never says it stopped.
+test("a feed that beats slowly is not read as stopped", async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.addInitScript(() => {
+    const at = window as unknown as { staleAt?: number }
+    new MutationObserver(() => {
+      if (at.staleAt !== undefined) return
+      const head = document.querySelector("section[aria-label=Containers] [data-slot=panel-count]")
+      if (head?.textContent === "Not updating") at.staleAt = Date.now()
+    }).observe(document, { subtree: true, childList: true, characterData: true })
+  })
+  await mockDockerEngine(page)
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
+    // The list, then its readings seven seconds later, then the list again
+    // seven seconds after that: a cycle of fourteen.
+    let turn = 0
+    const send = () => {
+      const frame =
+        turn % 2 === 0
+          ? { type: "containers", data: DOCKER_CONTAINERS, ts: 0 }
+          : { type: "stats", data: dockerStats(), ts: 0 }
+      ws.send(JSON.stringify(frame))
+      turn += 1
+    }
+    send()
+    const timer = setInterval(send, 7_000)
+    ws.onClose(() => clearInterval(timer))
+  })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto("/docker")
+  await expect(card(page, "monitoring-prometheus")).toContainText("890.0 MB", { timeout: 15_000 })
+  await page.waitForTimeout(25_000)
+  expect(
+    await page.evaluate(() => (window as unknown as { staleAt?: number }).staleAt),
+    "a slow, healthy feed said it had stopped",
+  ).toBeUndefined()
+  await expect(card(page, "monitoring-prometheus").locator(".animate-breathe")).toHaveCount(1)
 })
 
 // The order drawn while the readings are on their way is the names', and it
@@ -524,6 +582,50 @@ test("a kill for memory reads red when the event log has lost it", async ({ page
     .locator("[data-slot=choice-row]")
     .filter({ hasText: "shop" })
   await expect(shop.getByRole("img", { name: /worker killed for memory/ })).toHaveCount(1)
+})
+
+// Docker's flag is any process the kernel killed in the run: a worker killed
+// an hour before, then docker stop's SIGKILL, is a 137 it marks. The event
+// log holds the stop, and its word wins.
+test("where the event log holds the exit, its word wins over Docker's flag", async ({ page }) => {
+  const told = DOCKER_CONTAINERS.map((c) =>
+    c.name === "shop-worker" ? { ...c, oomKilled: true } : c,
+  )
+  const worker = DOCKER_CONTAINERS.find((c) => c.name === "shop-worker")!
+  const at = (ago: number) => new Date(Date.now() - ago).toISOString()
+  const of = (action: string, ago: number, over: object = {}) => ({
+    time: at(ago),
+    type: "container",
+    action,
+    name: worker.name,
+    id: worker.id,
+    image: worker.image,
+    stack: "shop",
+    message: "",
+    level: "notice",
+    source: "daemon",
+    ...over,
+  })
+  await mockDockerEngine(page, {
+    containers: told,
+    events: [
+      of("die", 12 * 60_000, { exitCode: "137" }),
+      of("kill", 12 * 60_000 + 10_000),
+      of("oom", 60 * 60_000),
+    ],
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker")
+  const identity = page.locator("[data-slot='host-identity']")
+  // Uptime Kuma alone: the worker was stopped.
+  await expect(identity.getByText("1 container failing")).toBeVisible()
+  const rows = activity(page).locator("[data-slot=row]")
+  await expect(rows.filter({ hasText: "shop-worker" })).toContainText("stopped")
+  const shop = page
+    .getByRole("list", { name: "Compose projects" })
+    .locator("[data-slot=choice-row]")
+    .filter({ hasText: "shop" })
+  await expect(shop.getByRole("img", { name: /worker killed for memory/ })).toHaveCount(0)
 })
 
 test("without the verdict or the log, a 137 is the stop it may have been", async ({ page }) => {
