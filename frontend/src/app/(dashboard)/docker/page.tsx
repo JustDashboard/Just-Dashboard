@@ -126,8 +126,8 @@ export default function DockerOverviewPage() {
   // (its first attempt too) the head says they are not updating until a frame
   // comes again. A frame, not the open: an endpoint that accepts and closes
   // again opened on every retry, and the head flickered back to its figures,
-  // and the dots breathed, each time. An open socket with nothing on it for
-  // three of its own beats is a feed that stopped as well: a hung daemon.
+  // and the dots breathed, each time. An open socket gone quiet by the feed's
+  // own pace is a feed that stopped as well: a hung daemon.
   const figures = useDropped({ paced: true })
   const { alive: figuresArrived } = figures
   const onContainers = useCallback(

@@ -60,8 +60,8 @@ export function useContainerRail() {
   const [stats, setStats] = useState<Record<string, ContainerStats>>({})
   const [events, setEvents] = useState<DockerEvent[]>([])
   // Whether the feed is arriving, as the list and the overview read it: one
-  // closed past its grace, or open and silent for three of its own beats (a
-  // hung daemon), is said under the search, over rows that are its last frame.
+  // closed past its grace, or open and gone quiet by its own pace (a hung
+  // daemon), is said under the search, over rows that are its last frame.
   const feed = useFeedDropped({ paced: true })
   const { alive: frameArrived } = feed
   const onContainers = useCallback(

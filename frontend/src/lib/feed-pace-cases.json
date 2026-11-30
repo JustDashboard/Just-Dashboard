@@ -1,5 +1,5 @@
 {
-  "about": "One rule for when a beating feed has gone quiet: the overview's silence (frontend/src/lib/feed-pace.ts) and the containers feed's replay window (backend/internal/dockerx/feed.go). Both read these cases, so the two cannot drift apart.",
+  "about": "When a beating feed has gone quiet, in milliseconds: the overview's silence (feed-pace.ts) and the containers feed's replay window (backend/internal/dockerx/feed.go) are one rule, and both read these cases.",
   "floor": 6000,
   "ceiling": 30000,
   "kept": 6,
@@ -11,7 +11,12 @@
     { "why": "never over thirty", "gaps": [14000], "after": 30000 },
     { "why": "no gap known", "gaps": [], "after": 30000 },
     { "why": "frames sent together are not a beat", "gaps": [0, 30], "after": 30000 },
+    { "why": "a quarter second is the shortest beat", "gaps": [250], "after": 6000 },
+    { "why": "and just under it is none", "gaps": [249], "after": 30000 },
     { "why": "four-second gaps", "gaps": [4000, 4000], "after": 12000 }
   ],
-  "withGap": { "adds": [1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000], "keeps": [3000, 4000, 5000, 6000, 7000, 8000] }
+  "withGap": {
+    "adds": [1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000],
+    "keeps": [3000, 4000, 5000, 6000, 7000, 8000]
+  }
 }

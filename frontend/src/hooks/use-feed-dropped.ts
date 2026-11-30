@@ -12,11 +12,11 @@ import { silenceAfter, withGap } from "@/lib/feed-pace"
  * the socket's open and `closed` its close; all three keep their identity, so
  * they can sit in a socket's handlers.
  *
- * `paced` is for a feed that sends on a beat: no frame for three of its own
- * recent gaps (`silenceAfter`: never under six seconds nor over thirty) while
- * the socket is open is the feed stopped too, at once. A Docker daemon that
- * hangs blocks the listing behind the containers feed, the socket stays open
- * and its pings pass, and the dots breathed over figures from an hour before.
+ * `paced` is for a feed that sends on a beat: one gone quiet by its own pace
+ * (`silenceAfter`) while the socket is open is the feed stopped too, at once.
+ * A Docker daemon that hangs blocks the listing behind the containers feed,
+ * the socket stays open and its pings pass, and the dots breathed over figures
+ * from an hour before.
  *
  * The Docker overview, the Containers page and the rail beside a container
  * read the containers feed through it, so the three say alike when it stops.

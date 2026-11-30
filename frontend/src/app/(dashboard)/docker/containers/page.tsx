@@ -192,8 +192,8 @@ export default function ContainersPage() {
   }, [readList])
   // Whether the feed is arriving, as the overview reads it: the dots breathe
   // only once a frame has come since the socket last closed, and an open
-  // socket with nothing on it for three of its own beats (a hung daemon) is a
-  // feed that stopped, which the toolbar says.
+  // socket gone quiet by the feed's own pace (a hung daemon) is a feed that
+  // stopped, which the toolbar says.
   const feed = useFeedDropped({ paced: true })
   const { alive: frameArrived, opened: feedOpened, closed: feedClosed } = feed
   // The socket also closes when the page is left, and under React's
