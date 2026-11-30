@@ -154,9 +154,13 @@ export function StacksTab() {
   const stacks = useMemo(() => list.data ?? [], [list.data])
   const lines = useMemo(() => stackLines(stacks, containers, stats), [stacks, containers, stats])
   const changes = useMemo(() => stackChanges(feed.data?.events ?? []), [feed.data])
-  // The kills for memory the log knows of, so a service's strip reads its
-  // 137 as the overview's cards do: red for the kernel's, grey for a stop.
-  const oomKilled = useMemo(() => oomKilledIds(recentEntries(feed.data?.events ?? [])), [feed.data])
+  // The kills for memory the log knows of and Docker's own verdicts off the
+  // listing, so a service's strip reads its 137 as the overview's cards do:
+  // red for the kernel's, grey for a stop.
+  const oomKilled = useMemo(
+    () => oomKilledIds(recentEntries(feed.data?.events ?? []), containers),
+    [feed.data, containers],
+  )
 
   const counts = useMemo(() => {
     const bucket: Record<StackBucket, number> = {

@@ -54,6 +54,12 @@ import { Button } from "@/components/ui/button"
 /** How many of the newest container events the page reads; the socket carries the rest. */
 const EVENTS_READ = 200
 
+/**
+ * How often the containers feed sends while it is healthy (`dockerx` lists and
+ * samples every two seconds): three beats with no frame is a feed that stopped.
+ */
+const FEED_BEAT = 2_000
+
 /** What a sweep has to give back before the cleanup is offered. */
 const GIGABYTE = 1024 * 1024 * 1024
 
@@ -125,8 +131,9 @@ export default function DockerOverviewPage() {
   // (its first attempt too) the head says they are not updating until a frame
   // comes again. A frame, not the open: an endpoint that accepts and closes
   // again opened on every retry, and the head flickered back to its figures,
-  // and the dots breathed, each time.
-  const figures = useDropped()
+  // and the dots breathed, each time. An open socket with nothing on it for
+  // three beats is a feed that stopped as well: a hung daemon.
+  const figures = useDropped({ silence: 3 * FEED_BEAT })
   const { alive: figuresArrived } = figures
   const onContainers = useCallback(
     (envelope: Envelope) => {
@@ -146,6 +153,7 @@ export default function DockerOverviewPage() {
   )
   useSocket("/docker/containers/stream", {
     onMessage: onContainers,
+    onOpen: figures.opened,
     onClose: figures.closed,
   })
 
@@ -206,9 +214,13 @@ export default function DockerOverviewPage() {
   const changes = useMemo(() => recentChanges(events, now), [events, now])
   const exits = useMemo(() => lastExits(events), [events])
   // Which containers are failing is the Containers page's reading, with its
-  // event log telling a kill for memory from a stop: the verdict opens that
-  // page's table, and the two must count the same containers.
-  const oomKilled = useMemo(() => oomKilledIds(recentEntries(events)), [events])
+  // event log and Docker's own verdict on the listing telling a kill for
+  // memory from a stop: the verdict opens that page's table, and the two must
+  // count the same containers.
+  const oomKilled = useMemo(
+    () => oomKilledIds(recentEntries(events), containers),
+    [events, containers],
+  )
   const buckets = useMemo(
     () => new Map(containers.map((c) => [c.id, containerBucket(c, oomKilled.has(c.id))])),
     [containers, oomKilled],
@@ -492,27 +504,46 @@ export default function DockerOverviewPage() {
 
 /**
  * Whether a socket's feed is arriving. `flowing` is whether a frame has come
- * since the socket last closed, which is when a dot may breathe: an open alone
+ * since the feed last stopped, which is when a dot may breathe: an open alone
  * is not the feed. `dropped` is the feed declared stopped, once the socket has
  * been down for `grace` (a blip of a second does not flash *Not updating*).
- * `alive` is a frame, or wherever the caller knows the feed is back, and
- * `closed` the socket's close. Both keep their identity, so they can sit in a
- * socket's handlers.
+ * `alive` is a frame, or wherever the caller knows the feed is back, `opened`
+ * the socket's open and `closed` its close; all three keep their identity, so
+ * they can sit in a socket's handlers.
+ *
+ * `silence` is for a feed that sends on a beat: no frame for that long while
+ * the socket is open is the feed stopped too, at once. A Docker daemon that
+ * hangs blocks the listing behind the containers feed, the socket stays open
+ * and its pings pass, and the dots breathed over figures from an hour before.
  */
-function useDropped(grace = 3_000) {
+function useDropped({ grace = 3_000, silence }: { grace?: number; silence?: number } = {}) {
   const [dropped, setDropped] = useState(false)
   const [flowing, setFlowing] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const quiet = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   // The socket's own close at unmount arrives after this hook's cleanup, and
   // must not arm a timer for a page that has gone.
   const gone = useRef(false)
+  const listen = useCallback(() => {
+    clearTimeout(quiet.current)
+    quiet.current = undefined
+    if (silence === undefined || gone.current) return
+    quiet.current = setTimeout(() => {
+      quiet.current = undefined
+      setFlowing(false)
+      setDropped(true)
+    }, silence)
+  }, [silence])
   const alive = useCallback(() => {
     clearTimeout(timer.current)
     timer.current = undefined
     setDropped(false)
     setFlowing(true)
-  }, [])
+    listen()
+  }, [listen])
   const closed = useCallback(() => {
+    clearTimeout(quiet.current)
+    quiet.current = undefined
     setFlowing(false)
     if (timer.current || gone.current) return
     timer.current = setTimeout(() => {
@@ -525,12 +556,14 @@ function useDropped(grace = 3_000) {
     return () => {
       gone.current = true
       clearTimeout(timer.current)
+      clearTimeout(quiet.current)
       // A cleared timer's id left here would read as one still armed after a
       // remount (a fast refresh), and no close would arm the grace again.
       timer.current = undefined
+      quiet.current = undefined
     }
   }, [])
-  return { dropped, flowing, alive, closed }
+  return { dropped, flowing, alive, opened: listen, closed }
 }
 
 /**

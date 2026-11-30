@@ -57,7 +57,7 @@ export function containerBucket(container: Container, oomKilled = false): Contai
       if (container.health === "starting") return "starting"
       return "running"
     case "exited": {
-      if (oomKilled) return "failing"
+      if (oomKilled || container.oomKilled) return "failing"
       const code = exitCodeOf(container)
       return code !== undefined && !DELIBERATE.has(code) ? "failing" : "stopped"
     }
@@ -104,7 +104,7 @@ export function containerWord(container: Container, oomKilled = false): string {
     case "removing":
       return "Being removed"
     case "exited": {
-      if (oomKilled) return "Out of memory"
+      if (oomKilled || container.oomKilled) return "Out of memory"
       const code = exitCodeOf(container)
       if (code === undefined || code === 0) return "Stopped"
       return DELIBERATE.has(code) ? "Stopped" : "Crashed"
@@ -285,11 +285,19 @@ export function recentEntries(events: DockerEvent[]): EventEntry[] {
 }
 
 /**
- * The containers whose last exit the kernel's OOM killer caused, read from
- * the event log: the listing says 137, which `docker stop` also leaves.
+ * The containers whose last exit the kernel's OOM killer caused: from the
+ * event log, where a kill sits beside its exit, and from the listing, which
+ * carries Docker's own verdict for a container that exited 137 (`oomKilled`).
+ * The listing's status alone says 137, which `docker stop` also leaves; the
+ * log forgets a kill when the dashboard restarts, and Docker does not.
  */
-export function oomKilledIds(entries: EventEntry[]): Set<string> {
-  const ids = new Set<string>()
+export function oomKilledIds(
+  entries: EventEntry[],
+  containers: Pick<Container, "id" | "state" | "oomKilled">[] = [],
+): Set<string> {
+  const ids = new Set<string>(
+    containers.filter((c) => c.state === "exited" && c.oomKilled === true).map((c) => c.id),
+  )
   const settled = new Set<string>()
   for (const entry of entries) {
     const event = entry.kind === "loop" ? entry.exit : entry.event

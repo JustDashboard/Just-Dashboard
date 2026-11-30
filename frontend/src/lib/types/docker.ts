@@ -144,6 +144,13 @@ export type Container = {
   restartPolicy?: string
   privileged?: boolean
   inspected: boolean
+  /**
+   * Docker's own verdict that the kernel killed this stopped container for
+   * memory. The listing asks it of a container that exited 137, once per
+   * exit, and sends it only when true: the event log says the same until it
+   * forgets, and a restart of the dashboard forgets everything.
+   */
+  oomKilled?: boolean
 }
 
 export type ContainerDetail = Container & {

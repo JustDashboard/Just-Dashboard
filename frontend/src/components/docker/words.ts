@@ -10,6 +10,11 @@ import { duration } from "@/lib/format"
  * and "failing its check" on the stack's own services, and a die killed for
  * memory read "out of memory" in one and "killed for memory" in the other.
  * Every Docker page that says what happened says it from here.
+ *
+ * A state and an event keep their own words: a container the kernel killed
+ * is *Out of memory* (its state, on its card and in the tables), and what
+ * happened to it is "killed for memory" (the event, in Activity and on a
+ * stack's strip). Both stand on the overview side by side, on purpose.
  */
 
 /**

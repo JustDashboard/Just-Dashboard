@@ -70,6 +70,9 @@ describe("containerBucket", () => {
     expect(containerBucket(exited(137))).toBe("stopped")
     expect(containerBucket(exited(137), true)).toBe("failing")
     expect(containerBucket(exited(1))).toBe("failing")
+    // Docker's own verdict on the listing, which outlives the event log.
+    expect(containerBucket({ ...exited(137), oomKilled: true })).toBe("failing")
+    expect(containerWord({ ...exited(137), oomKilled: true })).toBe("Out of memory")
   })
 
   test("a health check still starting is starting, and the rest keep their state", () => {
@@ -154,6 +157,18 @@ describe("networkRates", () => {
 })
 
 describe("recentEntries and oomKilledIds", () => {
+  // A restart of the dashboard empties the log; Docker still knows.
+  test("takes Docker's verdict off the listing where the log has none", () => {
+    const killed = container({ id: "k", state: "exited", oomKilled: true })
+    const stopped = container({ id: "s", state: "exited" })
+    const running = container({ id: "r", oomKilled: true })
+    expect([...oomKilledIds([], [killed, stopped, running])]).toEqual(["k"])
+    // And the log's own kills beside them.
+    const fromLog = recentEntries([event(12, "oom"), event(12, "die", { exitCode: "137" })])
+    expect(oomKilledIds(fromLog, [killed]).has("d".repeat(64))).toBe(true)
+    expect(oomKilledIds(fromLog, [killed]).has("k")).toBe(true)
+  })
+
   test("drops the daemon answering questions and keeps what happened", () => {
     const entries = recentEntries([
       event(30, "exec_start: sh"),
