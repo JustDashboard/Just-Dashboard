@@ -9,7 +9,7 @@ A row you read: a mark, a title, a second line and a trailing state, one height 
 ## Purpose
 
 `RowList` and `Row` are the list of *a few things, each with a name and a state* that a reading page
-draws: the idle containers on Docker's overview, recent activity, a file's revisions, a check's
+draws: recent activity (the Overview's, the Docker overview's), a file's revisions, a check's
 findings. One list, one row, one hover. Before it each page drew its own padding, its own hover and
 its own idea of where the second line goes.
 

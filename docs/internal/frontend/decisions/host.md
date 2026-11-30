@@ -242,9 +242,9 @@ volumes it keeps, with the line as the state (red where a project has a failing 
 where one is partly up or a volume has nothing mounting it, dashed where a thing is stopped or
 never deployed, moving only where the thing runs). The section's title still counts the
 containers and links to their table, and the verdict opens that table narrowed to what is
-failing. A picture cannot know its height before its data, so it remembers the rows each side
-had (`docker.overview.picture.rows`) and waits at that size; the line, the band and the
-projects' cards are drawn waiting too, where the page used to be a loading panel until its
+failing. A picture cannot know its height before its data, so it remembered the rows each side
+had (`docker.overview.picture.rows`) and waited at that size; the line, the band and the
+projects' cards were drawn waiting too, where the page used to be a loading panel until its
 first list. **The stacks are one-line cards** (`stack-row.tsx`): a stack's services no longer
 unfold under its row, because a list whose rows grow by the number of services each has is not
 read down its columns. The card keeps a strip of the services' states, the state and how much
@@ -255,23 +255,47 @@ and the sums are the card's second line.
 **The band and the picture went on 30 Nov 2026** (0.9.2), at the operator's request: the two blocks
 between the line and the compose projects "look too much", and the band's component, `BarReading`,
 is to leave the product altogether, so nothing new is built on it. The compose projects and the
-cleanup under them were kept exactly as they were. In their place are two lists in the same voice,
+cleanup under them were kept as they were, but for the project cards' arrows (*No arrow on a
+card* in the standard). In their place are two lists in the same voice,
 side by side as the two under them are, so the page reads as things you open on the left and what
 happened to them on the right. **Containers** (`overview-containers.tsx`) names five as cards in the
 compose projects' shape: what is failing first, in its tone and with the word for how it fell over
 (*Out of memory*, *Unhealthy*, *Crashed*), then the running by the memory they hold, each with its
 state, how long it has been up, and its memory over its processor this second. Memory orders them,
 not the processor, whose reading jumps between frames, and the order holds until one clearly passes
-the one above (`settleOrder`). What the band's two heads said — what the containers hold together
-against the machine — is the section's count, "0.93 of 8 cores · 2.6 GB of 16 GB", beside the way
-to every container. **Activity** (`overview-activity.tsx`) is the band's Recent as the host
+the one above (`settleOrder`, which moved to `lib/settle-order.ts` so the cards do not depend on
+the band's model; `bar-reading-model.ts` re-exports it until `BarReading` goes). The order drawn
+while the readings are on their way is not held: the first frame sorts the cards, so the five are
+the busiest from the start (`heldOrder`). A card near its memory limit (85%) says how near in
+words, in amber, where the colour and a title alone said nothing on a phone. What the band's two
+heads said — what the containers hold together against the machine — is the section's count,
+"0.93 of 8 cores · 2.6 GB of 16 GB", against the engine's own size (`docker info`) before the
+dashboard's host's, beside the way to every container. The count keeps one line: it drops the
+machine's halves in a column under 28rem and the processor under 24rem (a phone), where wrapped it
+moved every card down when the readings landed, and it holds its place as a bone until they do;
+Activity's count drops its window on a phone for the same reason.
+The processor is said once a container has measured an interval, so a fresh feed is not "0.00
+cores". While the containers' socket is closed after the first read the dots stop breathing and the
+count reads *Not updating*. **Activity** (`overview-activity.tsx`) is the band's Recent as the host
 Overview's Recent activity reads: one row a container, its product, its name over its image, what
-it did as a dot and a word over how long ago, and a press that opens it where it is still there. The
-picture's other half, the networks and the volumes, is a press away in the rail, and a volume
-nothing mounts is still the cleanup's last line; the page no longer reads either list. D2 asks a
-reading page to open on a picture; the operator's decision is the exception for this page, and the
-four lists hold still while they load as every list does (their ghosts are the cards' and rows' own
-size).
+it did as a dot and a word over how long ago, and a press that opens it where it is still there.
+Its head counts containers ("4 containers changed in the last day", or *lately* when the read of
+the newest 200 events came back full and reaches back less than a day). A 137 is a crash only with
+an OOM kill beside it, as the Containers page reads one, and compose's temporary
+`<id>_<name>` create is dropped once its rename follows. A stopped card says its exit in Activity's
+words where the event log has it, so the same exit is not "12 minutes ago" beside "12m ago". A read
+that failed says so in Activity's place with Try again, not that nothing happened. The picture's
+other half, the networks and the volumes, is a press away in the rail; the page no longer reads
+either list. A volume nothing mounts is named for every reader: the cleanup's last line where the
+cleanup is drawn (an account with `destructive`, and a gigabyte of images and build cache to
+reclaim), and otherwise a line under the disk's bar with its count and size, with no control. D2
+asks a reading page to open on a picture; the operator's decision is the exception for this page,
+recorded in the standard's decisions. The pairs stand side by side from `xl` rather than `lg`: in
+the half of a 1024px screen a card kept one letter of its name. **Every list waits as many rows as
+it drew last time** (`docker.overview.containers.rows`, `.activity.rows`, `.projects.rows`, as the
+engine picture remembered its rows), and an empty list's note stands in one card's or row's box,
+which is what it waits as next time, so a host with two containers and a quiet day does not wait
+as five and five and then jump. The first visit on a browser waits as five, and moves once.
 
 **A rail beside a page that was laid out without one** (`docker/beside-rail.ts`). A container's
 and a stack's pages keep their list beside them from `xl`, as a process's does. Both were laid

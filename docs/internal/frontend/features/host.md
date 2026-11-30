@@ -143,16 +143,17 @@ The overview, Containers, Events and Stacks open on one line (`docker-identity.t
 laid out as a project's header): Docker's mark, "Docker" and its version, the page's verdict beside
 the name, the server as the first fact, and the page's one command at the far end (Open Deployments,
 Create stack, Events' window). The overview (`app/(dashboard)/docker/page.tsx`) reads: that line;
-then four lists, two to a row from `lg`: the containers worth naming as cards
+then four lists, two to a row from `xl`: the containers worth naming as cards
 (`overview-containers.tsx`), what is failing first and then the running by the memory they hold,
 five of them, each with its state, how long it has been up and its memory over its processor, the
 head saying what they hold together against the machine; beside them what happened to the containers
 lately (`overview-activity.tsx`), one row a container, newest first, opening the container where it
-is still there; then the compose projects as one-line cards beside the disk or the cleanup. Each Docker list page opens on `DockerIdentity page="…"` (the page's name
+is still there; then the compose projects as one-line cards beside the disk (with the volumes
+nothing mounts) or the cleanup. Each Docker list page opens on `DockerIdentity page="…"` (the page's name
 as the title, "Docker 29.x" as the first fact); the container and stack pages put one command and
 `⋯` on the identity line, and Image and Volume draw their picture inside their first view. The table of every container is `/docker/containers` only: the section's
 title links to it and the verdict opens it narrowed to what is failing. The page is drawn before
-anything is read, every list as its ghosts. Stacks (`stacks-tab.tsx`) lists each stack as a one-line card
+anything is read, every list as the ghosts of as many rows as it drew last time. Stacks (`stacks-tab.tsx`) lists each stack as a one-line card
 (`stack-row.tsx`): logos, name and directory, then a strip of its services' states, its state with
 how much of it is up, summed CPU and memory and published ports in columns that line up, Deploy for
 a stack that is down, an arrow and a menu (View, Files, Open shell); nothing expands in place, and a

@@ -82,6 +82,9 @@ There is no border and no ground.
 - `announce`: the word is said in a polite live region when it changes. A string names what the
   state belongs to ("Container state"). Only for the one subject of a page; see Accessibility.
 - `icon`: an icon in place of the dot, in `ICON_TONE`.
+- `truncate`: the word may end in an ellipsis where the status is narrower than it, with the whole
+  word as its title. For a slot of a fixed width beside a name the row must keep, as the Docker
+  overview's Activity rows cap their state at 176px. The dot always stands.
 - `className` and the other span props reach the element, which carries `data-slot="status"`.
 
 ```tsx
