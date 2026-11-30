@@ -164,6 +164,7 @@ export function ContainerPage() {
             caption={rail.caption}
             onOpen={open}
             bindings={rail.bindings}
+            ownerOf={rail.ownerOf}
           />
           <ContainerDetailPanel
             key={seed}

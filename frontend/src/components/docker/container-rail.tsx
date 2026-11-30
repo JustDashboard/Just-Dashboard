@@ -9,14 +9,12 @@ import type { Container, ContainerStats, DockerEvent } from "@/lib/types"
 import { useSearchParams } from "next/navigation"
 import { useSessionState } from "@/lib/view-state"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
-import { useProjects } from "@/hooks/use-projects"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
 import { StatusDot } from "@/components/status-dot"
 import { cores } from "@/components/procs/shared"
 import { useInspectionOrder } from "@/components/procs/inspection-order"
 import { Rail, RailFigures, RailLine, RailName, RailRow } from "@/components/rail"
 import {
-  byEnvironment,
   CONTAINER_FILTER_KEYS,
   DEFAULT_CONTAINER_SORT,
   SORT_WORDS,
@@ -28,7 +26,6 @@ import {
   exitCodeOf,
   matchingContainers,
   ownerKey,
-  ownerOf,
   oomKilledIds,
   recentEntries,
   sortContainers,
@@ -37,22 +34,12 @@ import {
   type ContainerSort,
 } from "@/components/docker/containers"
 import { exitWords, imageShortId, imageWords } from "@/components/docker/words"
+import { useContainerOwners } from "@/components/docker/use-container-owners"
 
 const BUCKETS = new Set<string>(["running", "failing", "starting", "paused", "stopped"])
 
 /** How much of Docker's event log the rail holds, to tell a kill for memory from a stop. */
 const EVENTS_KEPT = 200
-
-/**
- * Who each container belongs to, as the Containers list says it: a
- * deployment by its project's name from the fleet (one shared read), a
- * compose project by its own, the dashboard's, or nobody's.
- */
-function useOwnerOf() {
-  const fleet = useProjects()
-  const environments = useMemo(() => byEnvironment(fleet), [fleet])
-  return useCallback((c: Container) => ownerOf(c, environments), [environments])
-}
 
 /**
  * The Containers list, read for the rail beside one container: the search,
@@ -92,7 +79,7 @@ export function useContainerRail() {
   )
   const all = useMemo(() => containers ?? [], [containers])
   // The list's own owners, so the rail narrows and names a project as it does.
-  const ownerFor = useOwnerOf()
+  const { ownerFor } = useContainerOwners(all)
   const nameOf = useCallback((c: Container) => ownerFor(c).name, [ownerFor])
   // A project that has gone since it was chosen is no filter.
   const chosenOwner = all.find((c) => ownerKey(c) === stack)
@@ -138,6 +125,8 @@ export function useContainerRail() {
       setStack("")
     },
     caption,
+    /** Who each container belongs to, read off every container rather than the rows shown. */
+    ownerOf: ownerFor,
   }
 }
 
@@ -169,6 +158,7 @@ export function ContainerRail({
   caption,
   onOpen,
   bindings,
+  ownerOf,
   className,
 }: {
   rows: Container[]
@@ -186,10 +176,16 @@ export function ContainerRail({
   caption: string
   onOpen: (id: string) => void
   bindings: React.HTMLAttributes<HTMLElement>
+  /**
+   * Who a container belongs to, from `useContainerRail`: read off every
+   * container, so a search that hides the dashboard's backend still knows its
+   * project, and the lookups of staging and preview names are made once.
+   */
+  ownerOf: (container: Container) => ContainerOwner
   className?: string
 }) {
   const tab = useSearchParams().get("tab")
-  const ownerFor = useOwnerOf()
+  const ownerFor = ownerOf
   return (
     <Rail
       slot="container-rail"

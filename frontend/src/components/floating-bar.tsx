@@ -52,6 +52,10 @@ const WIDTHS = { md: "max-w-xl", lg: "max-w-2xl" } as const
  * width, wrapping and how the note was cut. The logic behind each stays its
  * own; this is what they look like.
  *
+ * It is also the bar of what is chosen on a list, which is nothing to save:
+ * the Containers page's (`docker/container-bulk.tsx`) draws it with
+ * `mark={false}`, its verbs as the commands and `onEscape` letting go.
+ *
  * `position="viewport"` (the default) floats over the content area, centred on
  * it; `sticky` holds to the foot of the column it is in, for a column that
  * shares the area with something beside it (a rail of siblings).

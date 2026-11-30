@@ -181,7 +181,7 @@ export const CONTAINER_FILTER_KEYS = {
 
 export const DEFAULT_CONTAINER_SORT: ContainerSort = { key: "state", dir: "asc" }
 
-/** The stack chip for the containers no compose project owns; brackets are not a project name. */
+/** The owner key of the containers nobody owns, the project menu's "No project"; brackets are not a project name. */
 export const STANDALONE = "(standalone)"
 
 /** The table's words for its order, which the rail's caption says too. */

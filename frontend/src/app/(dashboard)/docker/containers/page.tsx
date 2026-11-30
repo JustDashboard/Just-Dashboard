@@ -23,7 +23,6 @@ import { useNow } from "@/hooks/use-now"
 import { useBreakpoint } from "@/lib/breakpoints"
 import { useMetrics } from "@/hooks/use-metrics"
 import { useConfirm } from "@/components/confirm-dialog"
-import { useProjects } from "@/hooks/use-projects"
 import { platformName } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
 import { Page, PageContext } from "@/components/page"
@@ -36,26 +35,21 @@ import { useContainerControl } from "@/components/docker/container-actions"
 import { useContainerChoice } from "@/components/docker/container-bulk"
 import { ContainerList } from "@/components/docker/container-list"
 import { ContainerToolbar, type ListView } from "@/components/docker/container-toolbar"
-import { useOtherEnvironments } from "@/components/docker/use-other-environments"
+import { useContainerOwners } from "@/components/docker/use-container-owners"
 import {
-  byEnvironment,
   CONTAINER_FILTER_KEYS,
   containerBucket,
-  dashboardProjects,
   DEFAULT_CONTAINER_SORT,
   FIRST_DIR,
   groupByOwner,
   matchingContainers,
   networkRates,
   oomKilledIds,
-  ownerOf,
   ownersOf,
   recentEntries,
   restartLoops,
   sortContainers,
-  unnamedEnvironments,
   type ContainerBucket,
-  type ContainerOwner,
   type ContainerSort,
   type NetRate,
   type SortKey,
@@ -244,28 +238,9 @@ export default function ContainersPage() {
   // `refresh` is stable, so the verbs a row memoises stay stable with it.
   const { pending, act, actMany } = useContainerControl(trends.refresh)
 
-  // Who each container belongs to. A deployment's are labelled with its
-  // environment, and the fleet says which project's production that is; a
-  // staging or preview environment is looked up from its project; a reader
-  // Deploy refuses keeps the compose name or the environment's number. The
-  // dashboard's own are read from what runs it, whatever its project is
-  // called.
-  const fleet = useProjects()
-  const environments = useMemo(() => byEnvironment(fleet), [fleet])
-  const unnamed = useMemo(
-    () => unnamedEnvironments(containers, environments),
-    [containers, environments],
-  )
-  const others = useOtherEnvironments(unnamed, fleet)
-  const own = useMemo(() => dashboardProjects(containers), [containers])
-  const owners = useMemo(
-    () => new Map(containers.map((c) => [c.id, ownerOf(c, environments, { own, others })])),
-    [containers, environments, own, others],
-  )
-  const ownerFor = useCallback(
-    (c: Container): ContainerOwner => owners.get(c.id) ?? ownerOf(c, environments, { own, others }),
-    [owners, environments, own, others],
-  )
+  // Who each container belongs to: the deployment's project, the compose
+  // project, the dashboard, or nobody (`useContainerOwners`, the rail's too).
+  const { own, ownerFor } = useContainerOwners(containers)
   const nameOf = useCallback((c: Container) => ownerFor(c).name, [ownerFor])
 
   /**
@@ -338,11 +313,14 @@ export default function ContainersPage() {
     JSON.stringify([query, filter, stackFilter, sort]),
   )
   const visible = inspection.rows
+  // With one owner the toolbar offers no List / By project, so a remembered By
+  // project would be one group round everything with no way back.
+  const grouped = view === "projects" && projects.length > 1
   // A filter change is a new list rather than arrivals into this one.
-  const listKey = [query, filter, stackFilter, view].join("\u0000")
+  const listKey = [query, filter, stackFilter, grouped].join("\u0000")
   const groups = useMemo(
-    () => (view === "projects" ? groupByOwner(visible, ownerFor) : undefined),
-    [view, visible, ownerFor],
+    () => (grouped ? groupByOwner(visible, ownerFor) : undefined),
+    [grouped, visible, ownerFor],
   )
   // What is chosen is let go of when what is shown changes: a verb pressed
   // under "shop" would otherwise reach the twenty-five chosen under "Stopped".
@@ -473,8 +451,8 @@ export default function ContainersPage() {
         {loaded && socketError && <ErrorState error={new Error(socketError)} />}
 
         {/* No frame and no title: the page is the list, and the identity line
-            above names it. The toolbar, the rows and the line under them are
-            one block, so they sit closer than the page's sections do. */}
+            above names it. The toolbar and the rows are one block, so they sit
+            closer than the page's sections do. */}
         <section aria-label="Every container" className="min-w-0 space-y-4">
           <ContainerToolbar
             query={query}

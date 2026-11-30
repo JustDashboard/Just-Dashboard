@@ -804,13 +804,14 @@ function cpuAgainstLimit(container: Container, stat: ContainerStats) {
 
 /**
  * The processor in a line of words, "0.12 cores", and against a limit
- * "1.98 cores of 2 cores" as memory says "412 MB of 512 MB": the limit said,
- * so the tone is never all that tells the row is near it. An idle container
- * is near nothing, and says only that.
+ * "1.98 of 2 cores" as memory says "412 MB of 512 MB": the limit said, so the
+ * tone is never all that tells the row is near it. An idle container is near
+ * nothing, and says only that.
  */
 function cpuWords(percentOfOneCore: number, limit: number) {
   const used = cores(percentOfOneCore)
-  return limit > 0 && used !== "idle" ? `${used} of ${plural(limit, "core")}` : used
+  if (limit <= 0 || used === "idle") return used
+  return `${used.replace(/ cores?$/, "")} of ${plural(limit, "core")}`
 }
 
 /** The processor's ink: red at its limit, amber past 85% of it, quiet when idle. */

@@ -306,9 +306,7 @@ test("a CPU limit is said in words, not only in a colour", async ({ page }) => {
 
   await page.setViewportSize({ width: 390, height: 844 })
   const narrow = page.locator('[data-workspace-name="edge-proxy"]')
-  await expect(narrow.getByText("1.9 cores of 2 cores", { exact: true })).toHaveClass(
-    /text-warning/,
-  )
+  await expect(narrow.getByText("1.9 of 2 cores", { exact: true })).toHaveClass(/text-warning/)
 })
 
 for (const [width, height] of [
