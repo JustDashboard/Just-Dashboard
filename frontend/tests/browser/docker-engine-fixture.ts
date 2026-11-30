@@ -6,12 +6,21 @@ import { DOCKER_EVENTS, mockDockerHost, type DockerHost } from "./docker-fixture
  * notes it: a moment before the exit it caused. `docker-fixture` puts the two
  * two seconds apart, which the overview's Activity reads as one and the
  * Containers table as a stop — and the overview's verdict opens that table.
+ *
+ * Its death before that, a 137 too, was the kernel's as well, so an OOM kill
+ * stands beside it: a 137 alone is `docker stop`'s SIGKILL, which Activity
+ * reads as a stop. So the worker's line says it crashed twice in the hour.
  */
-export const ENGINE_EVENTS = DOCKER_EVENTS.map((event, index, all) =>
-  event.action === "oom"
-    ? { ...event, time: new Date(Date.parse(all[index - 1].time) - 300).toISOString() }
-    : event,
-)
+export const ENGINE_EVENTS = DOCKER_EVENTS.flatMap((event, index, all) => {
+  if (event.action === "oom") {
+    return [{ ...event, time: new Date(Date.parse(all[index - 1].time) - 300).toISOString() }]
+  }
+  if (event.action === "die" && event.name === "shop-worker" && index > 0) {
+    const oom = { ...all[1], time: new Date(Date.parse(event.time) - 300).toISOString() }
+    return [event, oom]
+  }
+  return [event]
+})
 
 /** `mockDockerHost` with the events the overview reads, the kill for memory where Docker puts it. */
 export async function mockDockerEngine(page: Page, host: DockerHost = {}) {

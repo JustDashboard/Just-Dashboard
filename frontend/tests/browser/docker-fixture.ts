@@ -159,8 +159,8 @@ const READINGS: Record<string, [number, number]> = {
 
 const HOST_MEMORY = 16 * GB
 
-export function dockerStats(jitter = 0) {
-  return Object.entries(READINGS).map(([name, [cpu, memory]], index) => {
+export function dockerStats(jitter = 0, readings: Record<string, [number, number]> = {}) {
+  return Object.entries({ ...READINGS, ...readings }).map(([name, [cpu, memory]], index) => {
     const c = byName(name)
     const limit = c.memoryLimit || HOST_MEMORY
     const wobble = jitter ? 1 + Math.sin(jitter + index) * 0.12 : 1
@@ -462,7 +462,8 @@ export const DOCKER_DISK = {
   definitions: [],
   images: { total: 23, active: 12, size: 6.4 * GB, reclaimable: 420 * MB },
   containers: { total: 12, active: 10, size: 220 * MB, reclaimable: 0 },
-  volumes: { total: 9, active: 7, size: 3.2 * GB, reclaimable: 0 },
+  // Two that nothing mounts: what the overview names on the disk's side.
+  volumes: { total: 9, active: 7, size: 3.2 * GB, reclaimable: 840 * MB },
   buildCache: { total: 14, active: 0, size: 410 * MB, reclaimable: 180 * MB },
 }
 
@@ -501,6 +502,12 @@ export type DockerHost = {
   events?: object[]
   /** Push a fresh stats frame this often, so figures can be seen to move. */
   tick?: number
+  /** What given containers use, by name, over `READINGS`: [CPU % of one core, memory]. */
+  readings?: Record<string, [number, number]>
+  /** The daemon's facts over `DOCKER_INFO`: a bigger machine, say. */
+  info?: object
+  /** What Docker holds on disk, over `DOCKER_DISK`. */
+  disk?: object
 }
 
 export type DockerMocks = {
@@ -528,13 +535,13 @@ export async function mockDockerHost(page: Page, host: DockerHost = {}): Promise
 
   await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
     ws.send(JSON.stringify({ type: "containers", data: containers, ts: 0 }))
-    ws.send(JSON.stringify({ type: "stats", data: dockerStats(), ts: 0 }))
+    ws.send(JSON.stringify({ type: "stats", data: dockerStats(0, host.readings), ts: 0 }))
     if (host.tick) {
       let frame = 0
       const timer = setInterval(() => {
         frame += 1
         try {
-          ws.send(JSON.stringify({ type: "stats", data: dockerStats(frame), ts: 0 }))
+          ws.send(JSON.stringify({ type: "stats", data: dockerStats(frame, host.readings), ts: 0 }))
         } catch {
           clearInterval(timer)
         }
@@ -599,7 +606,7 @@ export async function mockDockerHost(page: Page, host: DockerHost = {}): Promise
       case "/docker/ping":
         return json(route, { available: true, serverVersion: "29.2.0", apiVersion: "1.52" })
       case "/docker/info":
-        return json(route, DOCKER_INFO)
+        return json(route, { ...DOCKER_INFO, ...host.info })
       case "/docker/containers/":
         return json(route, containers)
       case "/docker/containers/stats/history":
@@ -609,7 +616,7 @@ export async function mockDockerHost(page: Page, host: DockerHost = {}): Promise
       case "/docker/stacks/":
         return json(route, host.stacks ?? DOCKER_STACKS)
       case "/docker/disk-usage":
-        return json(route, DOCKER_DISK)
+        return json(route, { ...DOCKER_DISK, ...host.disk })
       case "/docker/events":
         return json(route, {
           listening: true,

@@ -1,6 +1,6 @@
-import { expect, test, type Page } from "@playwright/test"
-import { DOCKER_CONTAINERS, DOCKER_STACKS } from "./docker-fixture"
-import { mockDockerEngine } from "./docker-engine-fixture"
+import { expect, test, type Page, type WebSocketRoute } from "@playwright/test"
+import { DOCKER_CONTAINERS, DOCKER_DISK, DOCKER_STACKS, dockerStats } from "./docker-fixture"
+import { ENGINE_EVENTS, mockDockerEngine } from "./docker-engine-fixture"
 import { risen } from "./risen"
 
 /**
@@ -30,10 +30,93 @@ const names = (page: Page) =>
 /** A press that leaves the page loads the next route's code first. */
 const NAVIGATION = { timeout: 15_000 }
 
+const MB = 1024 * 1024
+const GB = 1024 * MB
+
+const head = (page: Page, name: string) =>
+  page.getByRole("region", { name }).locator("[data-slot=panel-count]")
+
+/**
+ * The order once the first readings have landed: the list arrives before the
+ * socket's stats, and a read in between is the names' order.
+ */
+const settledNames = async (page: Page) => {
+  await expect(head(page, "Containers")).toContainText("cores")
+  return names(page)
+}
+
+/**
+ * Holds every read the overview's lists wait on (the containers, the projects,
+ * the events, and both sockets) until the returned function is called, so a
+ * reload can be measured waiting and landed.
+ */
+async function holdLists(page: Page, host: { containers: object[]; events: object[] }) {
+  let land!: () => void
+  const held = new Promise<void>((resolve) => (land = resolve))
+  for (const path of [
+    /\/api\/v1\/docker\/containers\/$/,
+    /\/api\/v1\/docker\/stacks\/$/,
+    /\/api\/v1\/docker\/events(\?|$)/,
+  ]) {
+    await page.route(path, async (route) => {
+      await held
+      await route.fallback()
+    })
+  }
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, async (socket) => {
+    await held
+    socket.send(JSON.stringify({ type: "containers", data: host.containers, ts: 0 }))
+    socket.send(JSON.stringify({ type: "stats", data: dockerStats(), ts: 0 }))
+  })
+  await page.routeWebSocket(/\/api\/v1\/docker\/events\/stream/, async (socket) => {
+    await held
+    socket.send(JSON.stringify({ type: "events", data: host.events, ts: 0 }))
+  })
+  return land
+}
+
+/** Where the identity line, the first card (or its ghost) and the two lower heads stand. */
+async function placeOf(page: Page) {
+  const boxes = [
+    page.locator("[data-slot='host-identity']"),
+    page
+      .getByRole("region", { name: "Containers" })
+      .locator("[data-slot=choice-list-skeleton] > li, [data-slot=choice-row]")
+      .first(),
+    page.getByRole("heading", { name: "Activity" }),
+    page.getByRole("heading", { name: /Compose projects/ }),
+  ]
+  const at = await Promise.all(boxes.map((l) => l.boundingBox()))
+  return at.map((box) => [box!.x, box!.y, box!.height])
+}
+
+const READ_ONLY = {
+  authenticated: true,
+  needsTotp: false,
+  needsEnrollment: false,
+  require2fa: false,
+  capabilities: ["read"],
+  user: {
+    id: 2,
+    username: "reader",
+    role: "readonly",
+    totpEnabled: true,
+    disabled: false,
+    mustChangePassword: false,
+    lastLoginAt: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
+  },
+}
+
+/** Images worth a sweep: two gigabytes reclaimable, past the cleanup's gigabyte. */
+const WORTH_A_SWEEP = { images: { ...DOCKER_DISK.images, reclaimable: 2 * GB } }
+
 test("the overview opens on the engine and its verdict, with no tiles, band, picture or table", async ({
   page,
 }) => {
   await mockDockerEngine(page)
+  const reads: string[] = []
+  page.on("request", (request) => reads.push(new URL(request.url()).pathname))
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker")
 
@@ -54,6 +137,9 @@ test("the overview opens on the engine and its verdict, with no tiles, band, pic
   await expect(page.locator("[data-slot='wire-flow']")).toHaveCount(0)
   // The table of every container is the Containers page's, not a second copy here.
   await expect(page.getByRole("table")).toHaveCount(0)
+  // The networks and the volumes are their own pages: the overview reads neither list.
+  await expect(page.getByRole("list", { name: "Compose projects" })).toBeVisible()
+  expect(reads.filter((path) => /\/api\/v1\/docker\/(networks|volumes)\//.test(path))).toEqual([])
 })
 
 // The operator, 30 Nov 2026: "remove the arrows on all of them … it's self
@@ -94,10 +180,17 @@ test("the containers' head says what they hold together and leads to every conta
 
   const section = page.getByRole("region", { name: "Containers" })
   await expect(section.getByRole("heading")).toContainText("Containers")
-  // Summed over the ten running, against the machine's eight cores and 16 GB.
-  await expect(section.locator("[data-slot=panel-count]")).toHaveText(
-    "0.93 of 8 cores · 2.6 GB of 16 GB",
-  )
+  // Summed over the ten running, against the engine's eight cores and 16 GB,
+  // which the half of a 1440px screen has room for on the head's line.
+  await expect(head(page, "Containers")).toHaveText("0.93 of 8 cores · 2.6 GB of 16 GB", {
+    useInnerText: true,
+  })
+  // Narrower, the machine's halves give way first, and then the processor.
+  await page.setViewportSize({ width: 440, height: 900 })
+  await expect(head(page, "Containers")).toHaveText("0.93 cores · 2.6 GB", { useInnerText: true })
+  await page.setViewportSize({ width: 390, height: 900 })
+  await expect(head(page, "Containers")).toHaveText("2.6 GB", { useInnerText: true })
+  await page.setViewportSize({ width: 1440, height: 900 })
   await section.getByRole("link", { name: "All containers" }).click()
   await expect(page).toHaveURL(/\/docker\/containers$/, NAVIGATION)
   await expect(page.getByRole("table").locator("tbody tr")).toHaveCount(12)
@@ -111,7 +204,7 @@ test("the containers lead with what is failing, then the busiest by memory, and 
   await page.goto("/docker")
 
   await expect(cards(page)).toHaveCount(5)
-  expect(await names(page)).toEqual([
+  expect(await settledNames(page)).toEqual([
     "Open monitoring-uptime-kuma",
     "Open shop-worker",
     "Open monitoring-prometheus",
@@ -123,7 +216,12 @@ test("the containers lead with what is failing, then the busiest by memory, and 
   await expect(card(page, "monitoring-uptime-kuma")).toContainText("for 6h")
   await expect(card(page, "monitoring-uptime-kuma")).not.toContainText("· unhealthy")
   await expect(card(page, "shop-worker")).toContainText("Out of memory")
-  await expect(card(page, "shop-worker")).toContainText("12 minutes ago")
+  // Its exit in the words Activity says it in, read off the event log.
+  await expect(card(page, "shop-worker")).toContainText(/\d+m ago/)
+  // A name cut short can be read whole.
+  await expect(
+    card(page, "monitoring-uptime-kuma").getByTitle("monitoring-uptime-kuma"),
+  ).toHaveCount(1)
   // Stopped by hand is not trouble, and five busier containers leave it out.
   await expect(card(page, "mailhog")).toHaveCount(0)
 
@@ -141,16 +239,59 @@ test("the containers lead with what is failing, then the busiest by memory, and 
 })
 
 test("the cards keep their order while the readings move", async ({ page }) => {
-  await mockDockerEngine(page, { tick: 200 })
+  // shop-db within about 1% of Prometheus: the fixture's memory wobble of 2%
+  // puts it above on the second frame, so a plain sort would swap the two.
+  await mockDockerEngine(page, { tick: 200, readings: { "shop-db": [9.2, 880 * MB] } })
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker")
   await expect(cards(page)).toHaveCount(5)
 
   // A dozen frames that each wobble a figure: nobody swaps places over a wobble.
-  const first = await names(page)
-  await page.waitForTimeout(2400)
-  expect(await names(page)).toEqual(first)
+  const first = await settledNames(page)
+  expect(first.slice(2, 4)).toEqual(["Open monitoring-prometheus", "Open shop-db"])
+  for (let at = 0; at < 24; at++) {
+    await page.waitForTimeout(100)
+    expect(await names(page)).toEqual(first)
+  }
 })
+
+test("the head says it when the readings stop arriving, and the dots stop breathing", async ({
+  page,
+}) => {
+  await mockDockerEngine(page)
+  let socket: WebSocketRoute | undefined
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
+    // The first connection carries the list and a frame; every one after is refused.
+    if (socket) return ws.close()
+    socket = ws
+    ws.send(JSON.stringify({ type: "containers", data: DOCKER_CONTAINERS, ts: 0 }))
+    ws.send(JSON.stringify({ type: "stats", data: dockerStats(), ts: 0 }))
+  })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto("/docker")
+  await expect(head(page, "Containers")).toContainText("cores")
+  const prometheus = card(page, "monitoring-prometheus")
+  await expect(prometheus.locator(".animate-breathe")).toHaveCount(1)
+
+  await socket!.close()
+  await expect(head(page, "Containers")).toHaveText("Not updating")
+  await expect(cards(page).locator(".animate-breathe")).toHaveCount(0)
+  // The last frame stays on the cards; it is the head that says it is old.
+  await expect(prometheus).toContainText("890.0 MB")
+})
+
+for (const width of [1440, 390]) {
+  test(`a container near its memory limit says so in words at ${width}px`, async ({ page }) => {
+    // 470 MB of shop-api's 512 MB.
+    await mockDockerEngine(page, { readings: { "shop-api": [38.4, 470 * MB] } })
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto("/docker")
+    const api = card(page, "shop-api")
+    await expect(api).toContainText("92% of its limit")
+    // Said where it is drawn at this width: under the state, or on the phone's line.
+    await expect(api.getByText("92% of its limit").filter({ visible: true })).toHaveCount(1)
+  })
+}
 
 test("Activity names the last thing each container did, and opens the ones still there", async ({
   page,
@@ -160,7 +301,10 @@ test("Activity names the last thing each container did, and opens the ones still
   await page.goto("/docker")
 
   const section = page.getByRole("region", { name: "Activity" })
-  await expect(section.locator("[data-slot=panel-count]")).toHaveText("4 changes in the last day")
+  // One row a container, so the head counts containers.
+  await expect(section.locator("[data-slot=panel-count]")).toHaveText(
+    "4 containers changed in the last day",
+  )
   const rows = activity(page).locator("[data-slot=row]")
   await expect(rows).toHaveCount(4)
   // An OOM kill and its exit are one line, and the crash before it is counted.
@@ -172,8 +316,36 @@ test("Activity names the last thing each container did, and opens the ones still
   // Two days ago is not recent.
   await expect(activity(page)).not.toContainText("mailhog")
 
+  // The exit reads one age on its row and on its card.
+  const age = await rows.nth(0).locator("time").innerText()
+  await expect(card(page, "shop-worker")).toContainText(age)
+
   await rows.nth(0).getByRole("link").click()
   await expect(page).toHaveURL(new RegExp(`/docker/containers/${id("shop-worker")}$`), NAVIGATION)
+})
+
+test("events that could not be read say so, not that nothing happened", async ({ page }) => {
+  await mockDockerEngine(page)
+  let failing = true
+  // Nothing down the socket either, or what it replays would be the answer.
+  await page.routeWebSocket(/\/api\/v1\/docker\/events\/stream/, () => {})
+  await page.route(/\/api\/v1\/docker\/events(\?|$)/, async (route) => {
+    if (!failing) return route.fallback()
+    await route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "internal", message: "docker: timeout" } }),
+    })
+  })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto("/docker")
+
+  const section = page.getByRole("region", { name: "Activity" })
+  await expect(section).toContainText("Docker's events could not be read.")
+  await expect(section).not.toContainText("Nothing has started")
+  failing = false
+  await section.getByRole("button", { name: "Try again" }).click()
+  await expect(activity(page).locator("[data-slot=row]")).toHaveCount(4)
 })
 
 test("an event that lands while the page is open joins Activity", async ({ page }) => {
@@ -230,48 +402,141 @@ for (const width of [1280, 390]) {
     page,
   }) => {
     await mockDockerEngine(page)
-    let land!: () => void
-    const held = new Promise<void>((resolve) => (land = resolve))
-    for (const path of ["containers/", "stacks/"]) {
-      await page.route(`**/api/v1/docker/${path}`, async (route) => {
-        await held
-        await route.fallback()
-      })
-    }
-    await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, async (socket) => {
-      await held
-      socket.send(JSON.stringify({ type: "containers", data: DOCKER_CONTAINERS, ts: 0 }))
-    })
     await page.setViewportSize({ width, height: 900 })
+    // A first visit, which each list remembers its length from.
     await page.goto("/docker")
+    await expect(cards(page)).toHaveCount(5)
+    await expect(activity(page).locator("[data-slot=row]")).toHaveCount(4)
+    await expect(page.getByRole("list", { name: "Compose projects" })).toBeVisible()
 
-    const identity = page.locator("[data-slot='host-identity']")
-    const first = page
-      .getByRole("region", { name: "Containers" })
-      .locator("[data-slot=choice-list-skeleton] > li, [data-slot=choice-row]")
-      .first()
-    const changes = page.getByRole("heading", { name: "Activity" })
-    const projects = page.getByRole("heading", { name: /Compose projects/ })
+    const land = await holdLists(page, { containers: DOCKER_CONTAINERS, events: ENGINE_EVENTS })
+    await page.reload()
     await expect(
       page.getByRole("region", { name: "Containers" }).locator("[data-slot=choice-list-skeleton]"),
     ).toBeVisible()
     await risen(page)
-    const place = async () => {
-      const at = await Promise.all([identity, first, changes, projects].map((l) => l.boundingBox()))
-      return at.map((box) => [box!.x, box!.y, box!.height])
-    }
-    const before = await place()
+    const before = await placeOf(page)
 
     land()
+    const identity = page.locator("[data-slot='host-identity']")
     await expect(identity.getByText("2 containers failing")).toBeVisible()
     await expect(cards(page)).toHaveCount(5)
+    await expect(activity(page).locator("[data-slot=row]")).toHaveCount(4)
     await expect(page.getByRole("list", { name: "Compose projects" })).toBeVisible()
+    await expect(head(page, "Containers")).toContainText("GB")
     await risen(page)
-    const after = await place()
-    // On a phone Activity stands between the containers and the projects,
-    // and how many changes it lists is not known while it waits.
-    const watched = width === 390 ? 3 : 4
-    expect(after.slice(0, watched)).toEqual(before.slice(0, watched))
+    // Every block, on a phone too, where Activity stands between the cards and the projects.
+    expect(await placeOf(page)).toEqual(before)
+  })
+
+  // The commonest client box: a couple of containers and a quiet day. Five
+  // ghosts each, landing as two cards and a sentence, moved the projects up.
+  test(`a small host's page holds still when it lands at ${width}px`, async ({ page }) => {
+    const two = DOCKER_CONTAINERS.filter((c) => c.name === "shop-web" || c.name === "portainer")
+    // Started by hand, with no compose project: each empty list is one card's or row's note.
+    await mockDockerEngine(page, { containers: two, events: [], stacks: [] })
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto("/docker")
+    await expect(cards(page)).toHaveCount(2)
+    const quiet = page.getByRole("region", { name: "Activity" })
+    await expect(quiet).toContainText("Nothing has started, stopped or failed in the last day.")
+
+    const land = await holdLists(page, { containers: two, events: [] })
+    await page.reload()
+    const ghosts = page
+      .getByRole("region", { name: "Containers" })
+      .locator("[data-slot=choice-list-skeleton] > li")
+    await expect(ghosts).toHaveCount(2)
+    await expect(quiet.locator("[data-slot=rows-skeleton] > li")).toHaveCount(1)
+    await risen(page)
+    const before = await placeOf(page)
+
+    land()
+    await expect(cards(page)).toHaveCount(2)
+    await expect(quiet).toContainText("Nothing has started, stopped or failed in the last day.")
+    const projects = page.locator("[data-slot=panel]").filter({
+      has: page.getByRole("heading", { name: /Compose projects/ }),
+    })
+    await expect(projects).toContainText("No compose projects on this server.")
+    await risen(page)
+    expect(await placeOf(page)).toEqual(before)
+    // The projects' note is a card's height, which is what it waits as next time.
+    const note = await projects.locator("[data-slot=empty-note]").boundingBox()
+    const one = await cards(page).first().boundingBox()
+    expect(note!.height).toBe(one!.height)
+  })
+}
+
+// A real server's figures are wider than the fixture's: on a phone the head
+// says the memory alone, so it stays one line and no card moves when they land.
+test("on a phone the containers' head keeps one line with a big machine's figures", async ({
+  page,
+}) => {
+  await mockDockerEngine(page, {
+    info: { NCPU: 64, MemTotal: 251 * GB },
+    readings: { "shop-db": [820, 96 * GB], "automation-n8n": [425, 27.4 * GB] },
+  })
+  let frame!: () => void
+  const framed = new Promise<void>((resolve) => (frame = resolve))
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, async (ws) => {
+    ws.send(JSON.stringify({ type: "containers", data: DOCKER_CONTAINERS, ts: 0 }))
+    await framed
+    ws.send(
+      JSON.stringify({
+        type: "stats",
+        data: dockerStats(0, { "shop-db": [820, 96 * GB], "automation-n8n": [425, 27.4 * GB] }),
+        ts: 0,
+      }),
+    )
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/docker")
+  await expect(cards(page)).toHaveCount(5)
+  await risen(page)
+  const section = page.getByRole("region", { name: "Containers" })
+  const header = section.locator("[data-slot=panel-header]")
+  const top = async () => (await cards(page).first().boundingBox())!.y
+  const waiting = { top: await top(), header: (await header.boundingBox())!.height }
+
+  frame()
+  await expect(head(page, "Containers")).toHaveText(/^\d+\.\d GB$/, { useInnerText: true })
+  await expect(head(page, "Containers")).toContainText("of 64 cores")
+  await risen(page)
+  expect({ top: await top(), header: (await header.boundingBox())!.height }).toEqual(waiting)
+  // One line: the head is no taller than the one beside it, whose count is short.
+  const activityHead = page
+    .getByRole("region", { name: "Activity" })
+    .locator("[data-slot=panel-header]")
+  expect((await header.boundingBox())!.height).toBe((await activityHead.boundingBox())!.height)
+})
+
+// Half of a 1024px screen left a card one letter of its name: the pairs stand
+// side by side from xl, and every name keeps room to be read.
+for (const width of [1024, 1152]) {
+  test(`every card keeps a readable name at ${width}px`, async ({ page }) => {
+    await mockDockerEngine(page)
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto("/docker")
+    await expect(cards(page)).toHaveCount(5)
+    const projects = page
+      .getByRole("list", { name: "Compose projects" })
+      .locator("[data-slot=choice-row]")
+    await expect(projects).toHaveCount(DOCKER_STACKS.length)
+    await risen(page)
+    const measure = (rows: ReturnType<typeof cards>) =>
+      rows.evaluateAll((all) =>
+        all.map((each) => {
+          const name = each.querySelector("a[aria-label^='Open ']")!.getBoundingClientRect()
+          return { name: name.width, height: each.getBoundingClientRect().height }
+        }),
+      )
+    const containerCards = await measure(cards(page))
+    const projectCards = await measure(projects)
+    for (const each of [...containerCards, ...projectCards]) {
+      expect(each.name).toBeGreaterThanOrEqual(80)
+    }
+    // One height, the containers' cards and the projects' alike.
+    expect(new Set([...containerCards, ...projectCards].map((each) => each.height)).size).toBe(1)
   })
 }
 
@@ -305,6 +570,17 @@ for (const width of [1280, 390]) {
     expect(new Set([...containerHeights, boxes[0].height]).size).toBe(1)
 
     const shop = projects.filter({ hasText: "shop" })
+    // Four products in a box of three tiles: two and the count, which ends
+    // before the name starts ("+1shop" was the count run into it).
+    const overlap = await shop.evaluate((row) => {
+      const name = row.querySelector("a[aria-label='Open shop']")!.getBoundingClientRect()
+      const lead = row.querySelector("[aria-hidden=true]")!.closest("span.flex.shrink-0")!
+      const ends = [...lead.querySelectorAll("*")]
+        .filter((el) => el.getClientRects().length > 0)
+        .map((el) => el.getBoundingClientRect().right)
+      return Math.max(...ends) - name.left
+    })
+    expect(overlap).toBeLessThanOrEqual(0)
     // The strip of its services' states is drawn where there is room for it.
     await expect(shop.getByRole("img", { name: /worker/ })).toHaveCount(width === 390 ? 0 : 1)
     await expect(shop).toContainText("Partially running")
@@ -334,28 +610,13 @@ test("on a phone each card keeps its state and nothing is cut off", async ({ pag
 })
 
 test("a read-only account sees no command it cannot use", async ({ page }) => {
-  await mockDockerEngine(page)
+  // With a sweep worth offering, so the cleanup's absence is the capability's doing.
+  await mockDockerEngine(page, { disk: WORTH_A_SWEEP })
   await page.route("**/api/v1/auth/session", (route) =>
     route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({
-        authenticated: true,
-        needsTotp: false,
-        needsEnrollment: false,
-        require2fa: false,
-        capabilities: ["read"],
-        user: {
-          id: 2,
-          username: "reader",
-          role: "readonly",
-          totpEnabled: true,
-          disabled: false,
-          mustChangePassword: false,
-          lastLoginAt: new Date().toISOString(),
-          createdAt: new Date().toISOString(),
-        },
-      }),
+      body: JSON.stringify(READ_ONLY),
     }),
   )
   await page.setViewportSize({ width: 1280, height: 900 })
@@ -363,21 +624,111 @@ test("a read-only account sees no command it cannot use", async ({ page }) => {
   await expect(cards(page)).toHaveCount(5)
 
   await expect(page.getByRole("link", { name: "Open Deployments" })).toHaveCount(0)
+  const disk = page
+    .locator("[data-slot=panel]")
+    .filter({ has: page.getByRole("heading", { name: "Disk" }) })
+  await expect(disk).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Docker cleanup" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: /Clean up|Reclaim/ })).toHaveCount(0)
+  await expect(disk).toContainText("could be reclaimed, by an administrator")
+  // A volume nothing mounts may be the only copy of something: every reader is told.
+  await expect(disk.locator("[data-unused-volumes]")).toHaveText(
+    "2 volumes are attached to nothing, 840.0 MB.",
+  )
+  await expect(disk.getByRole("link", { name: "2 volumes" })).toHaveAttribute(
+    "href",
+    "/docker/volumes",
+  )
   // Reading is still whole: the containers, what happened to them and the projects.
   await expect(page.getByRole("link", { name: "Open shop-db", exact: true })).toBeVisible()
   await expect(activity(page)).toBeVisible()
   await expect(page.getByRole("list", { name: "Compose projects" })).toBeVisible()
 })
 
+for (const width of [1280, 390]) {
+  test(`an administrator is offered the cleanup, its volumes named whole at ${width}px`, async ({
+    page,
+  }) => {
+    await mockDockerEngine(page, { disk: WORTH_A_SWEEP })
+    await page.route("**/api/v1/docker/cleanup/preview", (route) =>
+      route.fulfill({
+        json: {
+          categories: [
+            {
+              key: "unused-images",
+              label: "Unused images",
+              items: 6,
+              reclaimable: 2 * GB,
+              recommended: true,
+              destroys: false,
+              cost: "A rollback to one of them pulls it again",
+              examples: [],
+            },
+            {
+              key: "volumes",
+              label: "Volumes attached to nothing",
+              items: 2,
+              reclaimable: 840 * MB,
+              recommended: false,
+              destroys: true,
+              cost: "This destroys data permanently.",
+              examples: ["blog_db", "blog_content"],
+            },
+          ],
+        },
+      }),
+    )
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto("/docker")
+    const cleanup = page
+      .locator("[data-slot=panel]")
+      .filter({ has: page.getByRole("heading", { name: "Docker cleanup" }) })
+    await expect(cleanup).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Disk" })).toHaveCount(0)
+    const label = cleanup.locator("label[for='cleanup-volumes'] > span").first()
+    await expect(label).toHaveText("Volumes attached to nothing")
+    // The tag beside it gives way on a phone: its glyph, the words for a screen reader.
+    expect((await label.boundingBox())!.width).toBeGreaterThanOrEqual(80)
+    await expect(cleanup.locator("label[for='cleanup-volumes']")).toContainText("destroys data")
+  })
+}
+
 test("a server with nothing on it teaches rather than reports", async ({ page }) => {
   await mockDockerEngine(page, { containers: [], stacks: [] })
+  let land!: () => void
+  const held = new Promise<void>((resolve) => (land = resolve))
+  await page.route("**/api/v1/docker/stacks/", async (route) => {
+    await held
+    await route.fallback()
+  })
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto("/docker")
 
+  // No containers, and the projects not read yet: the cards wait, rather than
+  // saying there are none a moment before the page turns into the first run.
+  const section = page.getByRole("region", { name: "Containers" })
+  await expect(section.locator("[data-slot=choice-list-skeleton]")).toBeVisible()
+  await expect(section.locator("[data-slot=empty-note]")).toHaveCount(0)
+  land()
   await expect(page.getByText("Nothing is running on this server yet")).toBeVisible()
   await expect(page.getByText("Start from a template")).toBeVisible()
   await expect(page.getByRole("list", { name: "Containers" })).toHaveCount(0)
+})
+
+// Projects that are not up: no containers to name, and a note in one card's box.
+test("a host with projects and no containers says so in one card's place", async ({ page }) => {
+  await mockDockerEngine(page, { containers: [] })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto("/docker")
+  const section = page.getByRole("region", { name: "Containers" })
+  const note = section.locator("[data-slot=empty-note]")
+  await expect(note).toHaveText("No containers are on this server yet.")
+  const projects = page.getByRole("list", { name: "Compose projects" })
+  await expect(projects.locator("[data-slot=choice-row]")).toHaveCount(DOCKER_STACKS.length)
+  const card = await projects.locator("[data-slot=choice-row]").first().boundingBox()
+  expect((await note.boundingBox())!.height).toBe(card!.height)
+  // Nothing to sum: the head says nothing rather than a zero.
+  await expect(head(page, "Containers")).toHaveCount(0)
 })
 
 test("a host where nothing is failing says so", async ({ page }) => {
@@ -393,7 +744,7 @@ test("a host where nothing is failing says so", async ({ page }) => {
   await expect(identity.getByText("Nothing failing")).toBeVisible()
   await expect(identity.getByRole("button", { name: /failing/ })).toHaveCount(0)
   // Nothing in trouble: the busiest lead.
-  expect((await names(page))[0]).toBe("Open monitoring-prometheus")
+  expect((await settledNames(page))[0]).toBe("Open monitoring-prometheus")
 })
 
 test("containers that cannot be read leave the page on Docker's line with a way to try again", async ({
