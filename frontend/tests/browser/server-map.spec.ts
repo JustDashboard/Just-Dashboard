@@ -1656,9 +1656,19 @@ test("the canvas says the arrangement was kept, and says nothing for a slide", a
   await page.mouse.up()
   await expect(word).toHaveText("Saving")
   await expect(word).toHaveText("Saved")
-  // A slide while it says so is kept without a word, and leaves the word as it was.
+  // A slide while it says so is kept without a word: through the slide and the save of it,
+  // the canvas never says "Saving" (watched in the page, so a slow slide misses nothing).
+  await page.evaluate(() => {
+    const w = window as unknown as { said: string[] }
+    w.said = []
+    new MutationObserver(() =>
+      w.said.push(document.querySelector("[data-slot=map-saved]")?.textContent ?? ""),
+    ).observe(document.body, { subtree: true, childList: true, characterData: true })
+  })
   await slide(page)
-  await expect(word).toHaveText("Saved")
+  await page.waitForTimeout(1500)
+  const said = await page.evaluate(() => (window as unknown as { said: string[] }).said)
+  expect(said).not.toContain("Saving")
 
   // A change whose save is slow says "Saving" until that save lands, for
   // longer than the "Saved" before it was to stay.
