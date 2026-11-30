@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { fetchResponse, get, put } from "@/lib/api"
+import { mergePatchFrom } from "@/lib/merge-patch"
 import { notify } from "@/lib/toast"
 import { DEFAULT_DOCUMENT, boardLayout, decodeDocument, type MapDocument } from "@/lib/server-map"
 import type { MapLayoutResponse } from "@/lib/types"
@@ -21,7 +22,9 @@ import type { MapLayoutResponse } from "@/lib/types"
  * change still waiting, or on its way, when the page goes is sent on the way
  * out on a request the browser keeps alive, and once more should the browser
  * keep the page and show it again (back, forward), unless the save on its way
- * landed meanwhile.
+ * landed meanwhile. The browser refuses such a request over 64 KiB, so a part
+ * larger than that goes as a merge patch of what changed since the last save
+ * known to have landed.
  *
  * The databases map keeps its own arrangement in the same document, under
  * `boards.databases` (`boardLayout`), and every save sends only the canvas's
@@ -52,6 +55,8 @@ const SAVE_DELAY = 900
  */
 const LEFT_FOR = 10_000
 const PATH = "/map/layout"
+/** The most a request kept alive may carry: a browser refuses a larger one (the Fetch standard). */
+const KEEPALIVE_LIMIT = 64 * 1024
 /** The server map's part of the document is its top, written as `board=server`. */
 const SERVER_BOARD = "server"
 
@@ -83,6 +88,14 @@ export function useMapMemory(board?: string) {
   const trips = useRef(0)
   // Gone, and not yet shown again: a save that fails meanwhile was cut off.
   const away = useRef(false)
+  // This board's part as the server was last known to keep it: as read, or as
+  // the last save that landed sent it; `null` until read. With every
+  // arrangement sent since, which may or may not have landed (`unsure`, by
+  // the order they were sent in), it is what the patch sent as the page goes
+  // must turn into the arrangement waiting.
+  const kept = useRef<{ part: unknown } | null>(null)
+  const unsure = useRef<{ n: number; doc: MapDocument }[]>([])
+  const sent = useRef(0)
 
   useEffect(() => {
     let cancelled = false
@@ -94,6 +107,7 @@ export function useMapMemory(board?: string) {
       .then(() => get<MapLayoutResponse>(PATH))
       .then((res) => {
         if (cancelled) return
+        kept.current = { part: boardLayout(res?.layout ?? null, board) }
         setState({
           document: decodeDocument(boardLayout(res?.layout ?? null, board)),
           status: "saved",
@@ -122,6 +136,8 @@ export function useMapMemory(board?: string) {
     const trip = trips.current
     pending.current = null
     flying.current = doc
+    const n = (sent.current += 1)
+    unsure.current.push({ n, doc })
     setState((s) => ({ ...s, status: "saving" }))
     try {
       // Only this canvas's part: the server keeps every other as it stands.
@@ -130,6 +146,11 @@ export function useMapMemory(board?: string) {
         { layout: doc },
         { query: { board: board ?? SERVER_BOARD } },
       )
+      // Sent after whatever was sent before it had been answered, so it is
+      // what the server keeps now, short of what was sent as the page went
+      // while it flew.
+      kept.current = { part: doc }
+      unsure.current = unsure.current.filter((one) => one.n > n)
       flying.current = null
       failed.current = false
       // Kept for the page coming back as it went (`leave`), and carried by this.
@@ -219,17 +240,23 @@ export function useMapMemory(board?: string) {
       // the browser keeps and shows again to send once more (`back`); a save
       // on its way that lands meanwhile clears it.
       pending.current = doc
+      const request = goingRequest(doc, kept.current, unsure.current)
+      // Too large even as a patch (more than 64 KiB changed since the last
+      // save known to have landed), or never read: it waits for the page to
+      // be shown again.
+      if (!request) return
+      sent.current += 1
+      unsure.current.push({ n: sent.current, doc })
       // Sent at once on a request the browser keeps alive: the page may not be
       // there to wait for a save, nor for one already on its way, which can
       // then land after it. Whether it was kept is not heard.
       const answered = fetchResponse(
         PATH,
         {
-          method: "PUT",
+          ...request,
           keepalive: true,
           credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ layout: doc }),
         },
         { board: board ?? SERVER_BOARD },
       ).then(
@@ -263,4 +290,33 @@ export function useMapMemory(board?: string) {
   }, [flush, board])
 
   return { document, update, saved: state.said }
+}
+
+/** An arrangement as the server keeps it: JSON, without the members left `undefined`. */
+const plain = (value: unknown): unknown =>
+  value === undefined ? undefined : JSON.parse(JSON.stringify(value))
+
+const byteLength = (text: string) => new TextEncoder().encode(text).length
+
+/**
+ * What is sent as the page goes: this board's whole part when it fits a
+ * request kept alive; else a merge patch that turns whichever of the
+ * arrangements the server may hold (the last one known kept, and each sent
+ * since) into the one waiting, when that fits; else nothing. A part never
+ * read has no known base to patch.
+ */
+function goingRequest(
+  doc: MapDocument,
+  kept: { part: unknown } | null,
+  unsure: readonly { doc: MapDocument }[],
+): { method: "PUT" | "PATCH"; body: string } | null {
+  const whole = JSON.stringify({ layout: doc })
+  if (byteLength(whole) <= KEEPALIVE_LIMIT) return { method: "PUT", body: whole }
+  if (!kept) return null
+  const bases = [...new Set([kept.part, ...unsure.map((one) => one.doc)])].map(plain)
+  const patch = mergePatchFrom(bases, plain(doc))
+  // Every one of them is the arrangement waiting already.
+  if (patch === undefined) return null
+  const body = JSON.stringify({ patch })
+  return byteLength(body) <= KEEPALIVE_LIMIT ? { method: "PATCH", body } : null
 }

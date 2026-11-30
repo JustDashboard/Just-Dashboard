@@ -245,6 +245,12 @@ export function withLook(
  * in the document as it stands.
  */
 export function boardLayout(raw: unknown, board?: string): unknown {
-  if (!board) return raw
+  if (!board) {
+    if (!isRecord(raw) || !("boards" in raw)) return raw
+    // The other boards are not the server map's part, nor in what it sends.
+    const top = { ...raw }
+    delete top.boards
+    return top
+  }
   return isRecord(raw) && isRecord(raw.boards) ? raw.boards[board] : undefined
 }

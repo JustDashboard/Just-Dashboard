@@ -228,6 +228,9 @@ describe("the arrangement of each board", () => {
     const whole = { ...server, boards: { databases } }
     expect(decodeDocument(boardLayout(whole))).toEqual(server)
     expect(decodeDocument(boardLayout(whole, "databases"))).toEqual(databases)
+    // The server map's part is the top without the other boards.
+    expect(boardLayout(whole)).not.toHaveProperty("boards")
+    expect(boardLayout(whole)).toEqual(server)
   })
 
   test("a board nothing was kept for is laid out fresh", () => {

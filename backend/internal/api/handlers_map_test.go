@@ -237,6 +237,108 @@ func TestMapLayoutBoardWritesTogetherAreAllKept(t *testing.T) {
 	}
 }
 
+// A merge patch changes only what it names in the board it names: a place
+// set, a place removed by null, every number it did not touch kept exactly
+// as written, and the other boards as they were.
+func TestMapLayoutPatchChangesOnlyWhatItNames(t *testing.T) {
+	_, h := mapTestRouter(t)
+	read := func() string {
+		t.Helper()
+		return mapCall(t, h, http.MethodGet, "/map/layout", "", "").Body.String()
+	}
+	call := func(method, path, body string, want int) string {
+		t.Helper()
+		rec := mapCall(t, h, method, path, "", body)
+		if rec.Code != want {
+			t.Fatalf("%s %s %s = %d %s", method, path, body, rec.Code, rec.Body.String())
+		}
+		return rec.Body.String()
+	}
+	call(http.MethodPut, "/map/layout?board=server", `{"layout":{"version":2,"positions":{"a":{"x":0.1234567890123,"y":1},"b":{"x":2,"y":2}},"focus":"s"}}`, http.StatusOK)
+	call(http.MethodPut, "/map/layout?board=databases", `{"layout":{"version":2,"positions":{"d":{"x":5,"y":5}}}}`, http.StatusOK)
+
+	call(http.MethodPatch, "/map/layout?board=server", `{"patch":{"positions":{"b":{"x":3},"c":{"x":4,"y":4}},"focus":null}}`, http.StatusOK)
+	doc := read()
+	for _, want := range []string{`"a":{"x":0.1234567890123,"y":1}`, `"b":{"x":3,"y":2}`, `"c":{"x":4,"y":4}`, `"databases":{"version":2,"positions":{"d":{"x":5,"y":5}}}`} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("after the server map's patch, %s is missing from %s", want, doc)
+		}
+	}
+	if strings.Contains(doc, `"focus"`) {
+		t.Errorf("a member set to null was kept: %s", doc)
+	}
+
+	// The databases map's patch, on a part never written, makes it from nothing.
+	call(http.MethodPatch, "/map/layout?board=fleet", `{"patch":{"version":2,"frames":{"f":{"x":1,"y":1}}}}`, http.StatusOK)
+	call(http.MethodPatch, "/map/layout?board=databases", `{"patch":{"positions":{"d":null}}}`, http.StatusOK)
+	doc = read()
+	if !strings.Contains(doc, `"fleet":{"frames":{"f":{"x":1,"y":1}},"version":2}`) || !strings.Contains(doc, `"databases":{"positions":{},"version":2}`) {
+		t.Errorf("boards after their patches = %s", doc)
+	}
+	if !strings.Contains(doc, `"b":{"x":3,"y":2}`) {
+		t.Errorf("a board's patch changed the server map's part: %s", doc)
+	}
+
+	// Without a board, the patch is the whole document's.
+	call(http.MethodPatch, "/map/layout", `{"patch":{"boards":{"fleet":null},"version":3}}`, http.StatusOK)
+	doc = read()
+	if strings.Contains(doc, `"fleet"`) || !strings.Contains(doc, `"version":3`) || !strings.Contains(doc, `"databases"`) {
+		t.Errorf("after a whole-document patch = %s", doc)
+	}
+
+	// What a patch cannot be.
+	call(http.MethodPatch, "/map/layout?board=server", `{"patch":{"boards":null}}`, http.StatusBadRequest)
+	call(http.MethodPatch, "/map/layout?board=Bad", `{"patch":{}}`, http.StatusBadRequest)
+	for _, bad := range []string{`{"patch":[1]}`, `{"patch":null}`, `{"patch":"x"}`, `{}`} {
+		call(http.MethodPatch, "/map/layout?board=databases", bad, http.StatusBadRequest)
+	}
+	huge := `{"patch":{"note":"` + strings.Repeat("x", maxMapLayoutBytes) + `"}}`
+	call(http.MethodPatch, "/map/layout?board=databases", huge, http.StatusBadRequest)
+	half := `{"patch":{"note":"` + strings.Repeat("x", maxMapLayoutBytes/2+16) + `"}}`
+	call(http.MethodPatch, "/map/layout?board=databases", half, http.StatusOK)
+	call(http.MethodPatch, "/map/layout?board=server", half, http.StatusBadRequest)
+	var res struct {
+		Layout map[string]json.RawMessage `json:"layout"`
+	}
+	if err := json.Unmarshal([]byte(read()), &res); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := res.Layout["note"]; ok {
+		t.Error("a patch refused for the size it made the document was kept")
+	}
+	// An API key keeps no arrangement, by patch either.
+	if rec := mapCall(t, h, http.MethodPatch, "/map/layout?board=server", "key", `{"patch":{}}`); rec.Code != http.StatusForbidden {
+		t.Errorf("an API key patched an arrangement: %d", rec.Code)
+	}
+}
+
+func TestMergeMapPatchFollowsTheRFC(t *testing.T) {
+	// RFC 7396, appendix A.
+	for _, c := range []struct{ target, patch, want string }{
+		{`{"a":"b"}`, `{"a":"c"}`, `{"a":"c"}`},
+		{`{"a":"b"}`, `{"b":"c"}`, `{"a":"b","b":"c"}`},
+		{`{"a":"b"}`, `{"a":null}`, `{}`},
+		{`{"a":"b","b":"c"}`, `{"a":null}`, `{"b":"c"}`},
+		{`{"a":["b"]}`, `{"a":"c"}`, `{"a":"c"}`},
+		{`{"a":"c"}`, `{"a":["b"]}`, `{"a":["b"]}`},
+		{`{"a":{"b":"c"}}`, `{"a":{"b":"d","c":null}}`, `{"a":{"b":"d"}}`},
+		{`{"a":[{"b":"c"}]}`, `{"a":[1]}`, `{"a":[1]}`},
+		{`["a","b"]`, `["c","d"]`, `["c","d"]`},
+		{`{"a":"b"}`, `["c"]`, `["c"]`},
+		{`{"e":null}`, `{"a":1}`, `{"a":1,"e":null}`},
+		{`[1,2]`, `{"a":"b","c":null}`, `{"a":"b"}`},
+		{`{}`, `{"a":{"bb":{"ccc":null}}}`, `{"a":{"bb":{}}}`},
+	} {
+		got, err := marshalMapValue(mergeMapPatch(decodeMapValue([]byte(c.target)), decodeMapValue([]byte(c.patch))))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != c.want {
+			t.Errorf("%s patched by %s = %s, want %s", c.target, c.patch, got, c.want)
+		}
+	}
+}
+
 // The map answers on a server with none of its modules running — the test
 // server has no Docker, nginx or systemd — every kind it cannot read saying
 // so rather than drawing nothing.

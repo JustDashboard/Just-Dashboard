@@ -477,10 +477,11 @@ the [route table](../backend/databases.md#routes).
   role — the databases topology, the ports list's socket owners, the deployments' configuration — and
   a line goes only between two things the account is shown; a deployment's sealed variables are opened
   server-side only to read a typed `${{database.…}}` or `${{domain.…}}` reference's target, and no
-  value of one is sent. `GET`/`PUT`/`DELETE /map/layout` are the
+  value of one is sent. `GET`/`PUT`/`PATCH`/`DELETE /map/layout` are the
   account's own arrangement behind `RequireSession`, open to every role and audited
   (`map.layout.save`, `map.layout.reset`); a `PUT` naming a board (`?board=`) replaces that board's part
-  of the document in one transaction and keeps every other. See [the server map](../server-map.md#who-sees-what).
+  of the document in one transaction and keeps every other, and a `PATCH` applies a JSON merge patch
+  to it the same way. See [the server map](../server-map.md#who-sees-what).
 
 #### Redis: one route, any command
 

@@ -74,6 +74,7 @@ var ungatedMutations = map[ungatedReason][]string{
 		"POST /api/v1/tokens/mcp",
 		"PUT /api/v1/tokens/{id}/connections",
 		"PUT /api/v1/map/layout",
+		"PATCH /api/v1/map/layout",
 		"DELETE /api/v1/map/layout",
 		"PATCH /api/v1/assistant/chats/{chat}",
 		"DELETE /api/v1/assistant/chats/{chat}",

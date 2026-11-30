@@ -99,6 +99,46 @@ func (s *Server) handleMapLayoutPut(w http.ResponseWriter, r *http.Request) erro
 	return nil
 }
 
+type mapLayoutPatchRequest struct {
+	Patch json.RawMessage `json:"patch"`
+}
+
+// handleMapLayoutPatch changes the whole document, or with `?board=` one
+// board's part of it, by a JSON merge patch (RFC 7396): what it names is set,
+// what it sets to null is removed, and everything else is kept as stored. A
+// page that goes sends its change this way when the whole part would not fit
+// the browser's cap on a request kept alive (64 KiB): the patch carries only
+// what changed since the last save the page knows landed.
+func (s *Server) handleMapLayoutPatch(w http.ResponseWriter, r *http.Request) error {
+	p := httpx.MustPrincipal(r)
+	var req mapLayoutPatchRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		return err
+	}
+	patch := bytes.TrimSpace(req.Patch)
+	if len(patch) == 0 || patch[0] != '{' {
+		return httpx.BadRequest("patch must be a JSON object")
+	}
+	if len(patch) > maxMapLayoutBytes {
+		return httpx.BadRequest("patch is larger than %d KiB", maxMapLayoutBytes>>10)
+	}
+	board, _, err := mapLayoutBoard(r)
+	if err != nil {
+		return err
+	}
+	now := time.Now().Unix()
+	kept, err := s.changeMapLayout(r.Context(), p.UserID(), now, func(stored []byte) ([]byte, error) {
+		return patchedMapLayout(stored, board, patch)
+	})
+	if err != nil {
+		return err
+	}
+	httpx.SetAudit(r, "map.layout.save", mapLayoutTarget(board), nil)
+	at := time.Unix(now, 0).UTC()
+	httpx.JSON(w, http.StatusOK, mapLayoutResponse{Layout: kept, UpdatedAt: &at})
+	return nil
+}
+
 func (s *Server) handleMapLayoutDelete(w http.ResponseWriter, r *http.Request) error {
 	p := httpx.MustPrincipal(r)
 	if _, err := s.Store.DB.ExecContext(r.Context(),
@@ -207,6 +247,83 @@ func withMapBoard(stored []byte, board string, part json.RawMessage) ([]byte, er
 
 func marshalMapLayout(doc map[string]json.RawMessage) ([]byte, error) {
 	out, err := json.Marshal(doc)
+	if err != nil {
+		return nil, httpx.Internal(err)
+	}
+	return out, nil
+}
+
+// patchedMapLayout is the stored document with a merge patch applied to the
+// part `board` names: the whole document when it names none.
+func patchedMapLayout(stored []byte, board string, patch json.RawMessage) ([]byte, error) {
+	var target json.RawMessage
+	switch board {
+	case "":
+		target = stored
+	case mapServerBoard:
+		if _, ok := mapLayoutObject(patch)["boards"]; ok {
+			return nil, httpx.BadRequest("the server map's part has no boards: change each other board with its own name")
+		}
+		top := mapLayoutObject(stored)
+		delete(top, "boards")
+		raw, err := marshalMapLayout(top)
+		if err != nil {
+			return nil, err
+		}
+		target = raw
+	default:
+		target = mapLayoutObject(mapLayoutObject(stored)["boards"])[board]
+	}
+	applied, err := marshalMapValue(mergeMapPatch(decodeMapValue(target), decodeMapValue(patch)))
+	if err != nil {
+		return nil, err
+	}
+	if board == "" {
+		return applied, nil
+	}
+	return withMapBoard(stored, board, applied)
+}
+
+// mergeMapPatch is RFC 7396's MergePatch: an object patch sets each member it
+// names, removing those it sets to null, on the target read as an object (a
+// target that is none is taken as empty); anything else replaces the target.
+func mergeMapPatch(target, patch any) any {
+	members, ok := patch.(map[string]any)
+	if !ok {
+		return patch
+	}
+	out, ok := target.(map[string]any)
+	if !ok {
+		out = map[string]any{}
+	}
+	for name, value := range members {
+		if value == nil {
+			delete(out, name)
+			continue
+		}
+		out[name] = mergeMapPatch(out[name], value)
+	}
+	return out
+}
+
+// decodeMapValue reads JSON with its numbers kept as written, so a document
+// patched comes back with every place it did not touch exactly as it was.
+// Nothing (a part never written) is nil.
+func decodeMapValue(raw []byte) any {
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var v any
+	if dec.Decode(&v) != nil {
+		return nil
+	}
+	return v
+}
+
+func marshalMapValue(v any) ([]byte, error) {
+	out, err := json.Marshal(v)
 	if err != nil {
 		return nil, httpx.Internal(err)
 	}
