@@ -44,6 +44,7 @@ export function StackChoiceRow({
   deploying,
   onDeploy,
   matched,
+  arrow = true,
 }: {
   line: StackLine
   /** The processor, memory and port columns, and the row's verbs: the Stacks page's. */
@@ -53,6 +54,8 @@ export function StackChoiceRow({
   onDeploy?: (stack: string) => void
   /** The services a search matched, said in place of the directory. */
   matched?: string[]
+  /** The arrow at the card's end; the overview draws its cards without one. */
+  arrow?: boolean
 }) {
   const { stack } = line
   const href = `/docker/stacks/${encodeURIComponent(stack.name)}`
@@ -75,6 +78,7 @@ export function StackChoiceRow({
       verb={`Open ${stack.name}`}
       workspaceItem={{ id: `stack:${stack.name}`, name: stack.name }}
       busy={Boolean(deploying)}
+      arrow={arrow}
       leading={
         // A fixed box, so every name starts on one edge whether the stack is
         // one product or four.

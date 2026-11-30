@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test"
-import { crashed, exitOf, mergeEvents, recentChanges } from "./overview"
+import {
+  cardDetail,
+  containerOrder,
+  containerTotals,
+  crashed,
+  exitOf,
+  mergeEvents,
+  recentChanges,
+} from "./overview"
 
 const NOW = Date.UTC(2026, 9, 8, 12, 0, 0)
 const ago = (ms) => new Date(NOW - ms).toISOString()
@@ -108,4 +116,93 @@ test("mergeEvents keeps one copy of a replayed buffer, newest first", () => {
   const b = event(2 * MIN, "api", "die", { exitCode: "0" })
   const merged = mergeEvents([a, b], [b, event(10, "web", "start")])
   expect(merged.map((e) => e.name)).toEqual(["web", "api", "api"])
+})
+
+describe("containerOrder", () => {
+  const MB = 1024 * 1024
+  const row = (name, bucket, over) => ({
+    container: container({ id: name, name, ...over }),
+    bucket,
+  })
+  const reading = (mem, over) => ({ cpuPercent: 1, memUsage: mem * MB, ...over })
+
+  test("what is failing leads, then what is starting, the running by memory, the stopped last", () => {
+    const rows = [
+      row("web", "running"),
+      row("db", "running"),
+      row("mail", "stopped", { state: "exited" }),
+      row("worker", "failing", { state: "exited" }),
+      row("kuma", "starting"),
+      row("cache", "running"),
+      row("paused", "paused", { state: "paused" }),
+    ]
+    const stats = { web: reading(40), db: reading(600), cache: reading(48) }
+    expect(containerOrder(rows, stats, [])).toEqual([
+      "worker",
+      "kuma",
+      "db",
+      "cache",
+      "web",
+      "paused",
+      "mail",
+    ])
+  })
+
+  // A card that trades places with its neighbour over a few megabytes is a
+  // list that cannot be pointed at.
+  test("the running keep the order they were drawn in until one clearly passes", () => {
+    const rows = [row("a", "running"), row("b", "running")]
+    expect(containerOrder(rows, { a: reading(100), b: reading(110) }, ["a", "b"])).toEqual([
+      "a",
+      "b",
+    ])
+    expect(containerOrder(rows, { a: reading(100), b: reading(200) }, ["a", "b"])).toEqual([
+      "b",
+      "a",
+    ])
+  })
+
+  // Drawn waiting by name, the list must not keep that order once the
+  // readings say otherwise.
+  test("an order drawn before the readings is not held against them", () => {
+    const rows = [row("a", "running"), row("b", "running")]
+    expect(containerOrder(rows, { a: reading(100), b: reading(110) }, [])).toEqual(["b", "a"])
+    expect(containerOrder(rows, {}, [])).toEqual(["a", "b"])
+  })
+})
+
+test("containerTotals sums the running, and the processor only where it was measured", () => {
+  const MB = 1024 * 1024
+  const totals = containerTotals(
+    [
+      container({ id: "a" }),
+      container({ id: "b" }),
+      container({ id: "c", state: "exited" }),
+      container({ id: "d" }),
+    ],
+    {
+      a: { cpuPercent: 20, memUsage: 100 * MB },
+      b: { cpuPercent: 0, memUsage: 50 * MB, cpuReady: false },
+      c: { cpuPercent: 90, memUsage: 900 * MB },
+    },
+  )
+  expect(totals).toEqual({ cpu: 20, memory: 150 * MB, measured: 1 })
+})
+
+describe("cardDetail", () => {
+  test("a running container says how long and what vouches for it, once", () => {
+    const up = (over) => container({ uptimeSeconds: 3 * 86_400, inspected: true, ...over })
+    expect(cardDetail(up({ health: "healthy" }))).toBe("for 3d · healthy")
+    expect(cardDetail(up({}))).toBe("for 3d · no health check")
+    // The word on the card is Unhealthy already.
+    expect(cardDetail(up({ health: "unhealthy" }))).toBe("for 3d")
+  })
+
+  test("a stopped one says when, and the exit only where the word does not explain it", () => {
+    const exited = (code) =>
+      container({ state: "exited", status: `Exited (${code}) 12 minutes ago`, uptimeSeconds: 0 })
+    expect(cardDetail(exited(137), true)).toBe("12 minutes ago")
+    expect(cardDetail(exited(1))).toBe("exit 1 · 12 minutes ago")
+    expect(cardDetail(exited(0))).toBe("12 minutes ago")
+  })
 })

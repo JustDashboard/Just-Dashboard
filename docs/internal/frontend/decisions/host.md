@@ -215,7 +215,7 @@ still never called health, and a container's issues are counted beside its name.
 is the line's *3 of 4 projects up* and the projects' head, where each project's card now draws its
 services as one strip of their states. The line opens on Docker drawn as itself, its version,
 the host, the storage driver and cgroup version, and the images with what their layers hold
-(`GET /docker/info` and the disk read). Under it `components/docker/container-band.tsx` answers
+(`GET /docker/info` and the disk read). Under it `components/docker/container-band.tsx` (removed) answered
 what the tiles never did, in Services' shape, as bar readings (§10): the five containers using the
 most processor and memory on Live's bar the size of the machine, fed by the containers socket so
 every span eases and every figure glides with each frame, and a Recent block of the last thing that
@@ -236,7 +236,7 @@ weight, the page's verdict beside the name, the server as the first fact, the pa
 at the far end. The overview said "Docker 29.2.0", Containers and Events "Docker Engine 29.2.0"
 and Stacks the server's hostname, so one daemon had three names. **The overview's table of every
 container went**: it was the table `/docker/containers` draws, and under the band it answered
-the band's question a second time. In its place the engine is a picture (`engine-picture.tsx`,
+the band's question a second time. In its place the engine was a picture (`engine-picture.tsx` (removed),
 on `WireFlow`): compose projects and the containers started by hand, Docker, the networks and
 volumes it keeps, with the line as the state (red where a project has a failing container, amber
 where one is partly up or a volume has nothing mounting it, dashed where a thing is stopped or
@@ -251,6 +251,27 @@ read down its columns. The card keeps a strip of the services' states, the state
 of it is up, the two sums and the ports in fixed columns, Deploy in a box of one width so a
 row with it and a row without end on one edge, then the arrow and the menu. On a phone the state
 and the sums are the card's second line.
+
+**The band and the picture went on 30 Nov 2026** (0.9.2), at the operator's request: the two blocks
+between the line and the compose projects "look too much", and the band's component, `BarReading`,
+is to leave the product altogether, so nothing new is built on it. The compose projects and the
+cleanup under them were kept exactly as they were. In their place are two lists in the same voice,
+side by side as the two under them are, so the page reads as things you open on the left and what
+happened to them on the right. **Containers** (`overview-containers.tsx`) names five as cards in the
+compose projects' shape: what is failing first, in its tone and with the word for how it fell over
+(*Out of memory*, *Unhealthy*, *Crashed*), then the running by the memory they hold, each with its
+state, how long it has been up, and its memory over its processor this second. Memory orders them,
+not the processor, whose reading jumps between frames, and the order holds until one clearly passes
+the one above (`settleOrder`). What the band's two heads said — what the containers hold together
+against the machine — is the section's count, "0.93 of 8 cores · 2.6 GB of 16 GB", beside the way
+to every container. **Activity** (`overview-activity.tsx`) is the band's Recent as the host
+Overview's Recent activity reads: one row a container, its product, its name over its image, what
+it did as a dot and a word over how long ago, and a press that opens it where it is still there. The
+picture's other half, the networks and the volumes, is a press away in the rail, and a volume
+nothing mounts is still the cleanup's last line; the page no longer reads either list. D2 asks a
+reading page to open on a picture; the operator's decision is the exception for this page, and the
+four lists hold still while they load as every list does (their ghosts are the cards' and rows' own
+size).
 
 **A rail beside a page that was laid out without one** (`docker/beside-rail.ts`). A container's
 and a stack's pages keep their list beside them from `xl`, as a process's does. Both were laid
@@ -375,7 +396,7 @@ socket, a press narrowing the table to that stack; and Recent, the daemon's last
 their codes, out-of-memory kills folded into the exit they caused and failed checks, each a tick on
 the last day with its time and its stack's name in that stack's lane hue on the line, opening the
 stack. The stacks themselves were one framed table of their containers
-(`stack-table.tsx`) until 0.8.7 — a stack was a group row with its containers as rows of readings
+(`stack-table.tsx` (removed)) until 0.8.7 — a stack was a group row with its containers as rows of readings
 under it, which grew by however many services it had; they are one-line cards now (`stack-row.tsx`,
 the paragraph on the Docker section in 0.8.7 below), and the containers are the stack's page. What
 follows describes that table as it was.

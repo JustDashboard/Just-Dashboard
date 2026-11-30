@@ -81,11 +81,10 @@ A log lens's readings are `LensReadingLine` (`components/logs/lens-reading-line.
 then a meter or a trend, then at most one hint. `StatGrid` runs them with a hairline between and
 nothing around them.
 
-**Use when** the page is one of the sanctioned headline sets, and each tile carries a sparkline or
-a meter and its tone:
-
-- Metrics' five readings (processor, memory, load, network, disks);
-- the Docker overview's band of figures over its table.
+**Use when** the page is the sanctioned headline set, Metrics' five readings (processor, memory,
+load, network, disks), and each tile carries a sparkline or a meter and its tone. The Docker
+overview held one too until its tiles became facts on its identity line (2026-10-08); since 0.9.2 it
+draws neither tiles nor a band, only lists.
 
 A figure whose press narrows what is under it is a `StatButton` (the Logs insights, a project's
 audience). A log lens's counts are `LensReadingLine`s now, and Docker's Events draws a band

@@ -22,7 +22,7 @@ Ask what the reader opened the page for, then put each figure in the first place
 | A pair of label and value about the thing | a stacked list | `DetailList` |
 
 A `StatTile` stays only in a set read across as a table, each tile with a sparkline or a meter and
-its tone: Metrics' five readings and the Docker overview's band. A project's Overview has none
+its tone: Metrics' five readings. A project's Overview has none
 (the operator's rule: a real logo, a sentence, one coloured picture).
 
 ## How it is said

@@ -178,8 +178,8 @@ The passes, in order. Each one is a diff you can review on its own.
    where it goes and what now does the job it did, and say so in the page's doc comment, the way a
    surviving frame carries its sentence in pass 1.
 
-   A `StatTile` stays only where a run of figures is read as a table (Metrics' five readings, the
-   Docker overview's), and there each tile carries a sparkline or a strip and its tone: a `StatGrid`
+   A `StatTile` stays only where a run of figures is read as a table (Metrics' five readings), and
+   there each tile carries a sparkline or a strip and its tone: a `StatGrid`
    with hairlines between, nothing around, every tile the same inset. A tile that is a destination
    is a `Link` around the `StatTile` (`StatLink`, which drew that, went in 0.9.0 with no caller
    left), and the tile takes `className="h-full transition-colors group-hover:bg-row-hover"`. A tile whose figure is a question about what is under it — a

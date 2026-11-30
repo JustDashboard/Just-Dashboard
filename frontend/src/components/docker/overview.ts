@@ -1,5 +1,9 @@
-import type { Container, DockerEvent } from "@/lib/types"
+import type { Container, ContainerStats, DockerEvent } from "@/lib/types"
 import type { DotTone } from "@/components/status-dot"
+import { settleOrder } from "@/components/bar-reading-model"
+import { duration } from "@/lib/format"
+import { exitCodeOf, exitedWhen, type ContainerBucket } from "@/components/docker/containers"
+import { DELIBERATE_EXITS } from "@/components/docker/words"
 
 /**
  * The words the Docker overview reads the daemon's events in: the last thing
@@ -7,6 +11,92 @@ import type { DotTone } from "@/components/status-dot"
  * Containers page's reading (`containers.ts`), so the overview's verdict and
  * the table it opens count the same ones.
  */
+
+/** How many containers and changes the overview names; their pages have the rest. */
+export const NAMED = 5
+
+/**
+ * The order the overview names containers in: what is failing, then what is
+ * starting, then the running by the memory they hold, then the paused and the
+ * stopped, which fill the list only on a host with fewer running than it
+ * names. Memory rather than processor, because a processor reading jumps from
+ * frame to frame and the cards would trade places with it.
+ *
+ * `held` is the order the running were last drawn in, and they keep it until
+ * one clearly passes the one above (`settleOrder`), so a wobble moves no card.
+ * A container with no reading yet is not held: when the first frame lands the
+ * list is sorted by what it says, not by the names it was drawn in waiting.
+ */
+export function containerOrder(
+  rows: { container: Container; bucket: ContainerBucket }[],
+  stats: Record<string, ContainerStats>,
+  held: string[],
+): string[] {
+  const of = (bucket: ContainerBucket) =>
+    rows
+      .filter((row) => row.bucket === bucket)
+      .map((row) => row.container)
+      .sort((a, b) => a.name.localeCompare(b.name))
+  const ids = (list: Container[]) => list.map((c) => c.id)
+  const running = settleOrder(
+    held.filter((id) => stats[id]),
+    of("running").map((c) => ({ key: c.id, value: stats[c.id]?.memUsage ?? 0 })),
+  )
+  return [
+    ...ids(of("failing")),
+    ...ids(of("starting")),
+    ...running,
+    ...ids(of("paused")),
+    ...ids(of("stopped")),
+  ]
+}
+
+/**
+ * The line under a card's state word: how long a running container has been
+ * up and whether a check vouches for it, or when a stopped one stopped and
+ * with what. A health the word already says (*Unhealthy*, *Starting*) is not
+ * said twice, and an exit the word explains (*Out of memory*, or *Stopped* for a
+ * finish or a stop somebody asked for) keeps only when.
+ */
+export function cardDetail(
+  container: Pick<Container, "state" | "status" | "uptimeSeconds" | "health" | "inspected">,
+  oomKilled = false,
+): string {
+  if (container.state === "running") {
+    const parts: string[] = []
+    if (container.uptimeSeconds > 0) parts.push(`for ${duration(container.uptimeSeconds)}`)
+    if (container.health === "healthy") parts.push("healthy")
+    else if (!container.health && container.inspected) parts.push("no health check")
+    return parts.join(" · ")
+  }
+  if (container.state === "exited") {
+    const when = exitedWhen(container) ?? ""
+    const code = exitCodeOf(container)
+    if (oomKilled || code === undefined || DELIBERATE_EXITS.has(code)) return when
+    return [`exit ${code}`, when].filter(Boolean).join(" · ")
+  }
+  return container.status.replace(/^(Up|Created|Restarting|Paused|Dead)\s*/i, "").trim()
+}
+
+/**
+ * What the containers hold together, over the running ones with a reading: a
+ * processor figure only from those that have measured an interval, so the
+ * first frame after a start does not count as idle.
+ */
+export function containerTotals(containers: Container[], stats: Record<string, ContainerStats>) {
+  let cpu = 0
+  let memory = 0
+  let measured = 0
+  for (const c of containers) {
+    const stat = stats[c.id]
+    if (c.state !== "running" || !stat) continue
+    memory += stat.memUsage
+    if (stat.cpuReady === false) continue
+    cpu += stat.cpuPercent
+    measured += 1
+  }
+  return { cpu, memory, measured }
+}
 
 /** Docker's "Exited (137) 12 minutes ago", as its code and how long ago. */
 export function exitOf(container: Pick<Container, "state" | "status">) {

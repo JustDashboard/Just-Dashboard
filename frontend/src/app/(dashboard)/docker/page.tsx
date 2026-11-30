@@ -14,8 +14,6 @@ import type {
   DockerEvent,
   DockerEventFeed,
   DockerInfo,
-  DockerNetwork,
-  VolumeDetail,
 } from "@/lib/types"
 import { useSessionState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
@@ -34,15 +32,15 @@ import { EmptyState, ErrorState } from "@/components/state"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Workspace } from "@/components/workspace/workspace"
 import { CleanupPanel } from "@/components/docker/cleanup"
-import { ContainerBand } from "@/components/docker/container-band"
 import { DiskSummary } from "@/components/docker/disk-panel"
 import { DockerIdentity, VerdictButton } from "@/components/docker/docker-identity"
-import { EnginePicture } from "@/components/docker/engine-picture"
 import { Definition } from "@/components/docker/explain"
+import { ContainerActivity } from "@/components/docker/overview-activity"
+import { ContainerCards } from "@/components/docker/overview-containers"
 import { StackChoiceRow } from "@/components/docker/stack-row"
 import { stackLines } from "@/components/docker/stack-readings"
 import { containerBucket, oomKilledIds, recentEntries } from "@/components/docker/containers"
-import { mergeEvents, recentChanges } from "@/components/docker/overview"
+import { mergeEvents, recentChanges, type ContainerChange } from "@/components/docker/overview"
 import { Button } from "@/components/ui/button"
 
 /**
@@ -54,24 +52,26 @@ import { Button } from "@/components/ui/button"
  * containers are running, how many compose projects are up and how many
  * images it holds.
  *
- * Then `ContainerBand`: the containers using the most processor and memory as
- * spans of one bar the size of the machine, and the last thing that happened
- * to each container, live off the daemon's events.
+ * Then two lists side by side, and two more under them, so the page reads as
+ * things you open on the left and what happened to them on the right:
  *
- * Then the engine as a picture (`EnginePicture`): the compose projects and
- * the containers started by hand on one side of Docker, the networks and
- * volumes it keeps on the other, the failing ones lit. It replaced a table of
- * every container — the one `/docker/containers` draws, a press away from the
- * section's title and from the verdict, which opens that table narrowed to
- * what is failing. A second copy of the table answered "what is each
- * container using", which the band above and that page already do; the
- * picture answers what the engine holds and where the trouble is.
+ * - the containers worth naming as cards (`ContainerCards`): what is failing
+ *   first, then the running by the memory they hold, each with its state and
+ *   what it uses, the head saying what they take together and leading to the
+ *   table of every container;
+ * - what happened to them lately (`ContainerActivity`), one row a container,
+ *   live off the daemon's events;
+ * - the compose projects as cards that open them, beside what Docker keeps on
+ *   disk (or the cleanup, once there is a gigabyte worth reclaiming).
  *
- * Last, the compose projects as cards that open them, beside what Docker
- * keeps on disk (or the cleanup, once there is a gigabyte worth reclaiming).
+ * The first two replaced a band of bars (processor, memory, recent) and the
+ * engine drawn as a picture of projects, networks and volumes, which the
+ * operator found too much for this page (30 Nov 2026). The networks and the
+ * volumes are their own pages, a press away in the rail; a volume nothing
+ * mounts is still the cleanup's last line.
  *
- * The page has its shape before anything is read: the line, the band and the
- * picture are drawn waiting, so nothing moves when the answers land.
+ * The page has its shape before anything is read: the line and every list
+ * are drawn waiting, so nothing moves when the answers land.
  */
 export default function DockerOverviewPage() {
   const { can } = useAuth()
@@ -122,17 +122,6 @@ export default function DockerOverviewPage() {
     (signal) => get<ComposeStack[]>("/docker/stacks/", undefined, signal),
     60_000,
   )
-  // What the picture's other side is made of. Read rarely: a network or a
-  // volume appears with a deploy, and the containers socket says when one
-  // of those has happened.
-  const networks = usePoll<DockerNetwork[]>(
-    (signal) => get<DockerNetwork[]>("/docker/networks/", undefined, signal),
-    60_000,
-  )
-  const volumes = usePoll<VolumeDetail[]>(
-    (signal) => get<VolumeDetail[]>("/docker/volumes/", undefined, signal),
-    60_000,
-  )
   const disk = usePoll<DockerDiskUsage>(
     (signal) => get<DockerDiskUsage>("/docker/disk-usage", undefined, signal),
     120_000,
@@ -156,20 +145,19 @@ export default function DockerOverviewPage() {
   // page's table, and the two must count the same containers.
   const oomKilled = useMemo(() => oomKilledIds(recentEntries(events)), [events])
   const buckets = useMemo(
-    () => containers.map((c) => containerBucket(c, oomKilled.has(c.id))),
+    () => new Map(containers.map((c) => [c.id, containerBucket(c, oomKilled.has(c.id))])),
     [containers, oomKilled],
   )
 
-  const open = useCallback(
-    (id: string) => router.push(`/docker/containers/${encodeURIComponent(id)}`),
-    [router],
-  )
   // A change names a container by the name a redeploy keeps; the id it had
-  // may be gone, and Docker resolves the name to whichever has it now.
-  const openChange = useCallback(
-    (target: { id?: string; name: string }) =>
-      open(containers.find((c) => c.name === target.name)?.id ?? target.name),
-    [containers, open],
+  // may be gone, so the line opens whichever container has the name now, and
+  // a container that has gone altogether is a line that opens nothing.
+  const changeHref = useCallback(
+    (change: ContainerChange) => {
+      const current = containers.find((c) => c.name === change.name)
+      return current ? `/docker/containers/${encodeURIComponent(current.id)}` : undefined
+    },
+    [containers],
   )
   const openFailing = useCallback(() => {
     setContainersState("failing")
@@ -196,8 +184,8 @@ export default function DockerOverviewPage() {
     )
   }
 
-  const failing = buckets.filter((bucket) => bucket === "failing").length
-  const starting = buckets.filter((bucket) => bucket === "starting").length
+  const failing = [...buckets.values()].filter((bucket) => bucket === "failing").length
+  const starting = [...buckets.values()].filter((bucket) => bucket === "starting").length
   const running = containers.filter((c) => c.state === "running").length
   const active = detected.filter((s) => s.deployed)
   const reclaimable = disk.data
@@ -225,8 +213,6 @@ export default function DockerOverviewPage() {
       refresh={() => {
         list.refresh()
         stacks.refresh()
-        networks.refresh()
-        volumes.refresh()
         disk.refresh()
         feed.refresh()
       }}
@@ -297,47 +283,25 @@ export default function DockerOverviewPage() {
           }
         />
 
-        <ContainerBand
-          containers={containers}
-          stats={stats}
-          snapshot={snapshot}
-          hostCpus={info.data?.NCPU ?? 0}
-          hostMemory={info.data?.MemTotal ?? 0}
-          changes={changes}
-          listening={feed.data?.listening ?? true}
-          loaded={read}
-          eventsRead={settled(feed) || live.length > 0}
-          onOpen={openChange}
-        />
-
         {socketError && <ErrorState error={new Error(socketError)} />}
 
-        {/* Plain: a picture is a reading, and the frame is for the table it
-            replaced (§2). The title keeps the count and the way to that
-            table. */}
-        <Panel plain aria-label="What the engine holds">
-          <PanelHeader
-            title={
-              <span className="inline-flex items-center gap-1.5">
-                Containers
-                <Definition name="container" />
-              </span>
-            }
-            count={read && containers.length}
-            link={{ href: "/docker/containers", label: "All containers" }}
+        <div className="grid min-w-0 items-start gap-x-10 gap-y-8 lg:grid-cols-2">
+          <ContainerCards
+            containers={containers}
+            buckets={buckets}
+            oomKilled={oomKilled}
+            stats={stats}
+            read={read}
+            hostCores={snapshot?.cpu?.cores || info.data?.NCPU || 0}
+            hostMemory={snapshot?.memory?.total || info.data?.MemTotal || 0}
           />
-          <PanelBody className="pt-8 pb-0">
-            <EnginePicture
-              containers={containers}
-              stacks={detected}
-              networks={networks.data}
-              volumes={volumes.data}
-              oomKilled={oomKilled}
-              version={version}
-              loading={!read || !settled(stacks) || !settled(networks) || !settled(volumes)}
-            />
-          </PanelBody>
-        </Panel>
+          <ContainerActivity
+            changes={changes}
+            read={settled(feed) || live.length > 0}
+            listening={feed.data?.listening ?? true}
+            hrefOf={changeHref}
+          />
+        </div>
 
         <div className="grid min-w-0 items-start gap-x-10 gap-y-8 lg:grid-cols-2">
           <Panel plain>
@@ -361,12 +325,17 @@ export default function DockerOverviewPage() {
                 <EmptyState
                   icon={Layers}
                   title="No compose stacks"
-                  description="A stack is a directory with a compose file in it. Containers started by hand are in the picture above."
+                  description="A stack is a directory with a compose file in it. Containers started by hand are listed above."
                 />
               ) : (
                 <ChoiceList aria-label="Compose projects" className="animate-rise pt-3">
                   {lines.map((line) => (
-                    <StackChoiceRow key={line.stack.name} line={line} figures={false} />
+                    <StackChoiceRow
+                      key={line.stack.name}
+                      line={line}
+                      figures={false}
+                      arrow={false}
+                    />
                   ))}
                 </ChoiceList>
               )}

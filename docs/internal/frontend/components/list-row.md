@@ -38,6 +38,7 @@ and each line merely links to its detail, as an activity feed does.
 | Prop | Does |
 | --- | --- |
 | `href` | The row is a `Link`, the whole row the target; the arrow appears through `rowReveal` (always on touch) |
+| `arrow` | `false` leaves the revealed arrow out of a link row: the Docker overview's activity rows, at the operator's word (*No arrow on a card* in the [standard](../standard.md)) |
 | `onClick` | The row is a `<button>` spanning the row |
 | neither | The row is inert and takes no hover |
 | `current` | The one row open beside the list (a revision in the editor, the finding a link pointed at): `aria-current` (`page` on a link, `true` otherwise) and the selection ground `bg-accent` (§3). Never type `bg-accent` on a row by hand |
