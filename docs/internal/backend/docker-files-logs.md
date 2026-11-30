@@ -294,14 +294,15 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   carries it for a 137 alone. Docker sets the flag for any process the kernel killed in the run, a
   child's too, so the pages let the event log's word win where it holds the exit. It is asked once
   per exit and kept by id (`oom_verdict.go`) until the status says a later exit than the one kept,
-  the container is listed in another state, or ten minutes pass; a complete listing drops the
-  containers it no longer has, and past the bound (4096 standing 137s) the oldest exits are the ones
-  left out, so the cache never starts over. So the feed's two-second listing does not inspect it
-  every tick. The
-  event log knows the same until it forgets, and a restart of the dashboard forgets everything. The
-  uptime pass
-  also collects limits, health-check presence and restart policy from the inspect it was already making,
-  and marks the rows it did not inspect (`Inspected`) so the UI never renders an absence as an answer.
+  the container is listed in another state, or five to ten minutes pass (a share fixed by its id, so
+  the verdicts one listing asked do not all come due in one listing again); a read that fails keeps
+  the verdict of the exit it holds, never an earlier run's. A complete listing drops the containers
+  it no longer has, and past the bound (4096 standing 137s) the oldest exits are the ones left out,
+  so the cache never starts over. So the feed's two-second listing does not inspect it every tick.
+  The event log knows the same until it forgets, and a restart of the dashboard forgets everything.
+  The uptime pass also collects limits, health-check presence and restart policy from the inspect it
+  was already making, and marks the rows it did not inspect (`Inspected`) so the UI never renders an
+  absence as an answer.
   It also inspects any container, stopped or not, that the Engine lists by bare `sha256:…` id — which it
   does once the container's tag has moved on to a newer pull — and reports the name from the container's
   own config instead, as `Inspect` does. An id named no product, so every page drew such a container as
