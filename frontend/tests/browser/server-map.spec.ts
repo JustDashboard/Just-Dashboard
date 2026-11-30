@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import type { MapItem } from "@/lib/types"
-import { busyMap, freshMap, mockServerMap } from "./server-map-fixture"
+import { busyMap, freshMap, keptLayout, mockServerMap } from "./server-map-fixture"
 
 /**
  * The server map against a busy server — this dashboard, six deployments, two
@@ -1660,6 +1660,105 @@ test.describe("the save sent as the page goes", () => {
     expect((mock.saved.layout as { boards?: { databases?: unknown } }).boards?.databases).toEqual(
       databases,
     )
+  })
+
+  /**
+   * An arrangement over the 64 KiB a request kept alive may carry: three
+   * thousand frames given a colour, of systems this server does not have (a
+   * colour the page knows, or it drops them as it reads them).
+   */
+  function large() {
+    const sections: Record<string, { tint: string }> = {}
+    for (let i = 0; i < 3000; i++) sections[`system:gone:${i}`] = { tint: "green" }
+    const layout = { version: 2, positions: {}, frames: {}, sections }
+    expect(JSON.stringify({ layout }).length).toBeGreaterThan(64 * 1024)
+    return layout
+  }
+
+  /** Every request the page sends to keep its arrangement, with its body's size. */
+  function writes(page: Page) {
+    const out: { method: string; size: number; body: Record<string, unknown> }[] = []
+    page.on("request", (req) => {
+      if (!req.url().includes("/api/v1/map/layout") || req.method() === "GET") return
+      const text = req.postData() ?? ""
+      out.push({
+        method: req.method(),
+        size: new TextEncoder().encode(text).length,
+        body: JSON.parse(text),
+      })
+    })
+    return out
+  }
+
+  test("a large arrangement changed as the page goes is sent as a patch of the change", async ({
+    page,
+  }) => {
+    const before = large()
+    const mock = await open(page, "/map?system=system:stack:monitoring", { layout: before })
+    await still(page)
+    const sent = writes(page)
+    await dragThenLeave(page)
+    await expect.poll(() => mock.saved.patches).toBe(1)
+    // Its save was put off by the page going: the change went as a patch,
+    // small enough for the browser to send, and nothing else was sent.
+    expect(sent.map((one) => one.method)).toEqual(["PATCH"])
+    expect(sent[0].size).toBeLessThan(1024)
+    const patch = sent[0].body.patch as { positions: Record<string, { x: number }> }
+    expect(Object.keys(patch.positions)).toEqual([id])
+    const kept = mock.saved.layout as typeof before & {
+      positions: Record<string, { x: number }>
+    }
+    expect(kept.positions[id].x).toBe(patch.positions[id].x)
+    const gone = Object.keys(kept.sections).filter((s) => s.startsWith("system:gone:"))
+    expect(gone).toHaveLength(3000)
+    // Shown again, the whole part is sent once more, on a request of its own.
+    await show(page)
+    await expect.poll(() => mock.saved.puts).toBe(1)
+    await expect(word(page)).toHaveText("Saved")
+    expect((mock.saved.layout as typeof kept).positions[id].x).toBe(patch.positions[id].x)
+  })
+
+  test("the patch sent as a large page goes also undoes what a save still unanswered kept", async ({
+    page,
+  }) => {
+    const mock = await open(page, "/map?system=system:stack:monitoring", { layout: large() })
+    await still(page)
+    const sent = writes(page)
+    // Saves are kept as they come, and their answers held: the page cannot
+    // tell whether the move below landed.
+    let release!: () => void
+    const released = new Promise<void>((done) => (release = done))
+    await page.route("**/api/v1/map/layout*", async (route) => {
+      const request = route.request()
+      if (request.method() !== "PUT") return route.fallback()
+      const board = new URL(request.url()).searchParams.get("board")
+      mock.saved.layout = keptLayout(
+        mock.saved.layout,
+        board,
+        (request.postDataJSON() as { layout: unknown }).layout,
+      )
+      await released
+      return route.fulfill({ status: 200, contentType: "application/json", body: "{}" })
+    })
+    await drag(page, 60)
+    await expect.poll(() => sent.length).toBe(1)
+    expect(
+      Object.keys((mock.saved.layout as { positions: Record<string, unknown> }).positions),
+    ).toEqual([id])
+    // Tidied up, and the page goes before that save is answered: the tidy
+    // waits behind it.
+    await page.getByRole("button", { name: /Tidy up/ }).click()
+    await expect(word(page)).toHaveText("Saving")
+    await page.evaluate(() =>
+      window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })),
+    )
+    await expect.poll(() => mock.saved.patches).toBe(1)
+    expect(sent.map((one) => one.method)).toEqual(["PUT", "PATCH"])
+    expect(sent[1].size).toBeLessThan(1024)
+    // Patched over the move that landed unheard of, nothing is left placed.
+    const positions = (mock.saved.layout as { positions?: Record<string, unknown> }).positions
+    expect(Object.keys(positions ?? {})).toEqual([])
+    release()
   })
 })
 

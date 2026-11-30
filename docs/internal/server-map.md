@@ -410,13 +410,15 @@ route); what it answers is what that account's own pages would show it (`filterS
 
 ## The arrangement
 
-`GET`/`PUT`/`DELETE /map/layout` keep one JSON document per account in `map_layouts` (goes with the
+`GET`/`PUT`/`PATCH`/`DELETE /map/layout` keep one JSON document per account in `map_layouts` (goes with the
 account). They need a browser session (`RequireSession`): arranging your view of the server is open to
 every role and is no business of an API key. The server checks only that the body is a JSON object under
 512 KiB; `decodeDocument` reads it back defensively. `PUT` without `?board=` replaces the whole document;
 with it, the part that board owns (`server` for the top, any other lowercase name for `boards.<name>`),
 put in the stored document in one transaction with every other part kept, the whole still under 512 KiB.
-A server map's part that carries `boards` is refused. The page always writes a board's part. A save is debounced (900 ms) and sent one at a
+`PATCH` takes a JSON merge patch (RFC 7396: what it names is set, what it sets to null is removed)
+and applies it in the same way, to the part `?board=` names or to the whole document. A server map's part, or a
+patch of it, that carries `boards` is refused. The page always writes a board's part. A save is debounced (900 ms) and sent one at a
 time while the page is open: a change made while one is on its way waits for it, so an older
 arrangement never lands after a newer one. It is said by the canvas's save word and, when it fails, in
 a toast; a save that failed is carried by the next change, sent as the page goes, sent when the canvas
@@ -432,8 +434,13 @@ than that. It reads nothing again first: what another canvas arranged meanwhile 
 never sends. A save that fails while the page
 is away, or cut off by its going, says nothing, and is sent again only when the page comes back. What
 the page sends next, and what a canvas opened next in the same page reads, wait for that answer too. A browser caps
-such a request at 64 KiB, so an arrangement larger than that, changed in the second before the page
-closes, or a failed save still waiting then, may not be kept. Saves are audited as `map.layout.save` / `map.layout.reset`. The document (`version: 2`) holds
+such a request at 64 KiB, so a part larger than that is sent as a merge patch instead (`PATCH`,
+`goingRequest` in `memory.ts`): what changed since the last save the page knows landed, made good for
+that one and for every arrangement sent since whose answer it has not had, so it turns whichever the
+server holds into the one waiting (`mergePatchFrom` in `lib/merge-patch.ts`). A record emptied, as Tidy
+up empties the positions, is removed in one null, which `decodeDocument` reads as empty. Only a change
+of more than 64 KiB since then, or a part never read, is not sent as the page goes: it waits for the page
+to be shown again, and is lost to a page closed for good. Saves are audited as `map.layout.save` / `map.layout.reset`. The document (`version: 2`) holds
 the positions of the boxes dragged, by node id inside their system; the corners of the systems
 carried, by system id (`frames`, absent from a document saved before systems could be carried); what
 the reader made of each system's frame, by system id (`sections`: a `rect` against its corner, a
@@ -522,7 +529,9 @@ center's own copy of that picture went at the same time.
   the data directory, without the folder;
   `handlers_map_test.go`: the arrangement per account, refused to a key, each board's write keeping
   the other's in either order, the board names and parts refused, board writes arriving together all
-  kept, and the map on a server with nothing running; `proxysvc/ports_routes_test.go`: the sites and streams forwarding to a port;
+  kept, a merge patch changing only what it names (numbers it did not touch kept as written, a patch
+  of the server map's part carrying `boards` refused) and RFC 7396's own examples, and the map on a
+  server with nothing running; `proxysvc/ports_routes_test.go`: the sites and streams forwarding to a port;
   `store/schema_server_map_test.go`: the table on fresh and upgraded installs.
 - `api/map_live_test.go` (`JD_DEPLOY_LIVE=1`): a real daemon's running container wired to its
   volume and a container that exited 3 drawn as down; an application whose `DATABASE_URL` names a
@@ -555,7 +564,9 @@ center's own copy of that picture went at the same time.
   nothing read again on a page shown again and a change sent as it goes, the same with its save
   landed, a save starting while the page is away and failing saying nothing until it is shown again,
   and the other map's arrangement kept on a page shown again; two maps open side by side keeping each
-  other's arrangement, with only the server map's part sent;
+  other's arrangement, with only the server map's part sent; an arrangement over 64 KiB changed as
+  the page goes sent as a small patch, then whole once it is shown again, and that patch undoing what
+  a save still unanswered kept;
   *Saving* and *Saved* after a drag, no word for a slide, *Saving* held through a slow save, and
   *Not saved* for a failed one; the frame's head (the keyboard
   kept on its menu's button through a shape and a Reset, the chosen frame's edge apart from a
@@ -575,7 +586,10 @@ center's own copy of that picture went at the same time.
 - `lib/database-systems.test.js`: a diagram for each database holding only what it is wired to; its
   columns from readers to backups; what two databases share drawn in each; the server map's own
   systems unchanged by it; the topology's readers, sessions, broken links and could-reach lines; a
-  reading of the topology alone; the census line; and each board's part read from the document.
+  reading of the topology alone; the census line; and each board's part read from the document, the
+  server map's without the other boards. `lib/merge-patch.test.js`: a patch carrying only what
+  differs, good for several bases at once and for a part never written, nothing when nothing differs,
+  an emptied record removed in one null, and a large arrangement's change kept small.
   `tests/browser/database-control-center.spec.ts` (*the map*): the rail by engine, a diagram's
   columns and shapes, the inspector's link words, a diagram carried and kept under
   `boards.databases`, sent as that part alone and keeping what another tab kept of the server map's

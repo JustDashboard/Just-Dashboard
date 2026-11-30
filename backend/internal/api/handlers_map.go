@@ -34,7 +34,7 @@ import (
 // server, as `GET /tokens` decides. Nothing on the map changes the server; every box
 // links to the page that manages it, which keeps its own guards.
 //
-// `GET`/`PUT`/`DELETE /map/layout` keep how the account arranged its map. It
+// `GET`/`PUT`/`PATCH`/`DELETE /map/layout` keep how the account arranged its map. It
 // is the account's own and needs a browser session: arranging your view of
 // the server is open to every role, and is no business of an API key.
 func (s *Server) mountMapRoutes(r chi.Router) {
@@ -44,6 +44,7 @@ func (s *Server) mountMapRoutes(r chi.Router) {
 			r.Use(httpx.RequireSession)
 			r.Method(http.MethodGet, "/layout", s.handle(s.handleMapLayoutGet))
 			r.Method(http.MethodPut, "/layout", s.handle(s.handleMapLayoutPut))
+			r.Method(http.MethodPatch, "/layout", s.handle(s.handleMapLayoutPatch))
 			r.Method(http.MethodDelete, "/layout", s.handle(s.handleMapLayoutDelete))
 		})
 	})
