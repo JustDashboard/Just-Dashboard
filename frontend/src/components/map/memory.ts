@@ -47,7 +47,10 @@ export type SaveState = "saving" | "saved" | "failed" | null
 const SAVED_FOR = 2400
 
 const SAVE_DELAY = 900
-/** How long a page shown again waits for the answer to the save it sent as it went. */
+/**
+ * How long what is sent next waits for the answer to the save sent as the page
+ * went, should that answer never come.
+ */
 const UNHEARD_AFTER = 10_000
 const PATH = "/map/layout"
 
@@ -69,13 +72,12 @@ export function useMapMemory(board?: string) {
   const pending = useRef<MapDocument | null>(null)
   const flying = useRef<MapDocument | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const unheard = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const failed = useRef(false)
   // How many changes the reader has made: a save sent as the page went is
   // sent again on its return only if none was made since, or it would put an
   // older arrangement back over a newer one.
   const revision = useRef(0)
-  // The save sent as the page went, until its answer is heard.
+  // The save sent as the page went, until its answer is heard and acted on.
   const leaving = useRef<{ doc: MapDocument; revision: number } | null>(null)
   // The last document the server is known to hold from a save sent as the
   // page went: a save of the same one still on its way that then fails did
@@ -120,6 +122,7 @@ export function useMapMemory(board?: string) {
   const send = useCallback(async () => {
     const doc = pending.current
     if (!doc) return
+    const at = revision.current
     pending.current = null
     flying.current = doc
     setState((s) => ({ ...s, status: "saving" }))
@@ -145,12 +148,22 @@ export function useMapMemory(board?: string) {
       }))
     } catch (err) {
       flying.current = null
+      // Kept already, by the save sent as the page went: nothing was lost.
       if (kept.current === doc) {
-        setState((s) => ({ ...s, status: pending.current ? "unsaved" : "saved" }))
+        failed.current = false
+        const waiting = Boolean(pending.current)
+        setState((s) => ({
+          ...s,
+          status: waiting ? "unsaved" : "saved",
+          said:
+            s.said === "saving" || s.said === "failed" ? (waiting ? "saving" : "saved") : s.said,
+        }))
         return
       }
       // Still to be kept: carried by the next change, or sent as the page goes.
-      pending.current ??= doc
+      // A newer change, or the save sent as the page went, already carries it,
+      // and this older one must not be sent after that.
+      if (revision.current === at && !leaving.current) pending.current ??= doc
       setState((s) => ({ ...s, status: "failed", said: s.said === "saving" ? "failed" : s.said }))
       if (!failed.current) notify.error("The map's layout could not be saved", err)
       failed.current = true
@@ -224,17 +237,32 @@ export function useMapMemory(board?: string) {
       // Sent at once, not after a save already on its way: the page may not
       // be there to wait, though that older save can then land after it. Its
       // answer is heard only if the page is kept and shown again (back,
-      // forward): kept, it says so; refused, it is sent again (`back`).
-      void fetchResponse(PATH, {
+      // forward): kept, it says so; refused, it is sent again (`again`).
+      const answer = fetchResponse(PATH, {
         method: "PUT",
         keepalive: true,
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ layout: composeLayout(whole.current, board, doc) }),
       })
+      // On a page shown again, what it sends next goes after this answer, and
+      // a canvas opened next reads after it: a late answer never lands over a
+      // newer arrangement.
+      const heard = Promise.race([
+        answer.then(
+          () => undefined,
+          () => undefined,
+        ),
+        new Promise<void>((done) => setTimeout(done, UNHEARD_AFTER)),
+      ])
+      sending.current = sending.current.then(() => heard)
+      saving = heard
+      void answer
         .then((res) => {
           if (!res.ok) throw new Error(`HTTP ${res.status}`)
           kept.current = doc
+          // A save of the same arrangement that failed on its way lost nothing.
+          if (pending.current === doc) pending.current = null
           if (leaving.current !== left) return
           leaving.current = null
           failed.current = false
@@ -252,25 +280,12 @@ export function useMapMemory(board?: string) {
           again(left)
         })
     }
-    // Shown again with the answer to the save sent as it went still to come:
-    // that answer, refused, sends it again. Sent again now, an answer merely
-    // late would have it written twice, over whatever another tab or device
-    // arranged meanwhile. Never heard, the canvas says it is not known to be
-    // kept, and the next change sends it with its own.
+    // Shown again with the answer to the save sent as it went still to come,
+    // it waits for that answer (`leave`): sent again now, an answer merely late
+    // would have it written twice, over whatever another tab or device
+    // arranged meanwhile.
     const back = (e: PageTransitionEvent) => {
-      if (!e.persisted) return
-      const left = leaving.current
-      if (!left) {
-        if (pending.current) void flush()
-        return
-      }
-      clearTimeout(unheard.current)
-      unheard.current = setTimeout(() => {
-        if (leaving.current !== left) return
-        leaving.current = null
-        pending.current ??= left.doc
-        setState((s) => ({ ...s, status: "failed", said: s.said === "saving" ? "failed" : s.said }))
-      }, UNHEARD_AFTER)
+      if (e.persisted && !leaving.current && pending.current) void flush()
     }
     window.addEventListener("pagehide", leave)
     window.addEventListener("pageshow", back)
@@ -278,7 +293,6 @@ export function useMapMemory(board?: string) {
       window.removeEventListener("pagehide", leave)
       window.removeEventListener("pageshow", back)
       clearTimeout(timer.current)
-      clearTimeout(unheard.current)
       if (pending.current) void flush()
     }
   }, [flush, board])

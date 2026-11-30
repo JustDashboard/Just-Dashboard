@@ -1413,43 +1413,30 @@ test("a box or a system brought back to where it stood saves nothing", async ({ 
 
 test.describe("the save sent as the page goes", () => {
   const id = "system:stack:monitoring/volume:prom-data"
+  const word = (page: Page) => page.locator("[data-slot=map-saved]")
 
   /**
-   * Every save's place for the box, in the order sent; the first is held
-   * until `answer` is called, then refused or let through.
+   * Every save's place for the box, in the order sent. The saves numbered in
+   * `held` wait until `answer(n, refuse)` refuses them or lets them through.
    */
-  async function watchSaves(page: Page) {
+  async function holdSaves(page: Page, held: number[]) {
     const sent: (number | undefined)[] = []
-    let answer!: (refuse: boolean) => void
-    const answered = new Promise<boolean>((done) => (answer = done))
+    const answers = new Map<number, (refuse: boolean) => void>()
+    const gates = new Map<number, Promise<boolean>>()
+    for (const n of held) gates.set(n, new Promise((done) => answers.set(n, done)))
     await page.route("**/api/v1/map/layout", async (route) => {
       if (route.request().method() !== "PUT") return route.fallback()
       const body = route.request().postDataJSON() as {
         layout: { positions?: Record<string, { x: number }> }
       }
+      const n = sent.length
       sent.push(body.layout.positions?.[id]?.x)
-      if (sent.length === 1 && (await answered)) {
+      if (await gates.get(n)) {
         return route.fulfill({ status: 500, body: JSON.stringify({ error: "busy" }) })
       }
       await route.fallback()
     })
-    return { sent, answer }
-  }
-
-  /** Drags the box, and the page goes a moment after it is let go of, before its save. */
-  async function dragThenLeave(page: Page) {
-    await page.evaluate(() =>
-      window.addEventListener(
-        "pointerup",
-        () =>
-          setTimeout(
-            () => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })),
-            150,
-          ),
-        { once: true },
-      ),
-    )
-    await drag(page, 60)
+    return { sent, answer: (n: number, refuse: boolean) => answers.get(n)!(refuse) }
   }
 
   async function drag(page: Page, dx: number) {
@@ -1460,13 +1447,26 @@ test.describe("the save sent as the page goes", () => {
     await page.mouse.up()
   }
 
+  /** Drags the box, and the page goes the moment the change is made, before its save. */
+  async function dragThenLeave(page: Page) {
+    await page.evaluate(() => {
+      const o = new MutationObserver(() => {
+        if (document.querySelector("[data-slot=map-saved]")?.textContent !== "Saving") return
+        o.disconnect()
+        window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }))
+      })
+      o.observe(document.body, { subtree: true, childList: true, characterData: true })
+    })
+    await drag(page, 60)
+  }
+
   test("refused, it is sent again", async ({ page }) => {
     const mock = await open(page, "/map?system=system:stack:monitoring")
     await still(page)
-    const { sent, answer } = await watchSaves(page)
+    const { sent, answer } = await holdSaves(page, [0])
     await dragThenLeave(page)
     await expect.poll(() => sent.length).toBe(1)
-    answer(true)
+    answer(0, true)
     await expect
       .poll(() =>
         Object.keys((mock.saved.layout as { positions?: object } | null)?.positions ?? {}),
@@ -1474,21 +1474,21 @@ test.describe("the save sent as the page goes", () => {
       .toContain(id)
     expect(sent).toHaveLength(2)
     expect(sent[1]).toBe(sent[0])
-    await expect(page.locator("[data-slot=map-saved]")).toHaveText("Saved")
+    await expect(word(page)).toHaveText("Saved")
   })
 
   test("refused after a newer change, it is not sent over that one", async ({ page }) => {
     const mock = await open(page, "/map?system=system:stack:monitoring")
     await still(page)
-    const { sent, answer } = await watchSaves(page)
+    const { sent, answer } = await holdSaves(page, [0])
     await dragThenLeave(page)
     await expect.poll(() => sent.length).toBe(1)
-    // A change made after it, saved on its own.
+    // A change made after it, saved on its own once the answer to the first is heard.
     await drag(page, 40)
+    answer(0, true)
     await expect.poll(() => sent.length).toBe(2)
     const newer = sent[1]
     expect(newer).not.toBe(sent[0])
-    answer(true)
     await page.waitForTimeout(1500)
     // Nothing older was sent after the newer one, and the newer one is what is kept.
     expect(sent).toHaveLength(2)
@@ -1502,7 +1502,7 @@ test.describe("the save sent as the page goes", () => {
   }) => {
     await open(page, "/map?system=system:stack:monitoring")
     await still(page)
-    const { sent, answer } = await watchSaves(page)
+    const { sent, answer } = await holdSaves(page, [0])
     await dragThenLeave(page)
     await expect.poll(() => sent.length).toBe(1)
     await page.evaluate(() =>
@@ -1510,10 +1510,39 @@ test.describe("the save sent as the page goes", () => {
     )
     await page.waitForTimeout(1500)
     expect(sent).toHaveLength(1)
-    answer(false)
-    await expect(page.locator("[data-slot=map-saved]")).toHaveText("Saved")
+    answer(0, false)
+    await expect(word(page)).toHaveText("Saved")
     expect(sent).toHaveLength(1)
   })
+
+  for (const first of ["on its way", "sent as the page went"]) {
+    test(`kept as the page went, a save of it on its way that fails lost nothing (${first} answered first)`, async ({
+      page,
+    }) => {
+      await open(page, "/map?system=system:stack:monitoring")
+      await still(page)
+      const { sent, answer } = await holdSaves(page, [0, 1])
+      await drag(page, 60)
+      // Its save is on its way when the page goes, and is sent again as it goes.
+      await expect.poll(() => sent.length).toBe(1)
+      await page.evaluate(() =>
+        window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })),
+      )
+      await expect.poll(() => sent.length).toBe(2)
+      expect(sent[1]).toBe(sent[0])
+      if (first === "on its way") {
+        answer(0, true)
+        await expect(word(page)).toHaveText("Not saved")
+        answer(1, false)
+      } else {
+        answer(1, false)
+        answer(0, true)
+      }
+      await expect(word(page)).toHaveText("Saved")
+      await page.waitForTimeout(1500)
+      expect(sent).toHaveLength(2)
+    })
+  }
 })
 
 test("the canvas's letters still work from a button beside it", async ({ page }) => {

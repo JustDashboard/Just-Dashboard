@@ -181,11 +181,11 @@ grew over the one beside it, and a system carried onto another stayed there).
   beside it there as it was. A press of an arrow or a Move button is held to the same, along the
   line it was stepped on: stepped into another box it goes up to it, and the next press takes it
   past, never back. A drop, a step, a carry or a look that ends where it began changes nothing and
-  is not saved (a carry or a look that changes nothing is not handed on, and `update` drops a change
-  that changed nothing; a box let go of is moved by whole
-  pixels of the canvas from where it stood, so one brought back to a half-pixel atlas place is back
-  exactly there). A place worked
-  out against a fractional edge is not taken for over it (`overlaps` allows a hair).
+  is not saved: a carry put down where it was taken from is not handed on, and `update` drops a
+  change whose updater hands the document back unchanged. A box let go of is moved by whole pixels
+  of the canvas from where it stood, so one brought back to a half-pixel atlas place is back exactly
+  there. A place worked out against a fractional edge is not taken for over it (`overlaps` allows a
+  hair).
 - A stack's frame holds its containers and what hangs under them, as the atlas lays it out, and is
   redrawn round them only when one of them moved (`settle`): it was drawn round its containers
   alone, so a container's checkout hung out of it, and a box moved anywhere in the system, or kept
@@ -423,7 +423,8 @@ says nothing; an older one still on its way can land after it). A page the brows
 again (back, forward) hears how that went: kept, it says so; refused, it is sent again, unless the
 reader has changed something since, whose own save carries it. Shown again before the answer comes,
 it waits for it rather than sending it twice over what another tab or device arranged meanwhile, and
-not heard within ten seconds the canvas says *Not saved*, for the next change to carry. A browser caps
+what it sends next, and what a canvas opened next reads, waits for that answer too (ten seconds at
+most), so a late answer never lands over a newer arrangement. A browser caps
 such a request at 64 KiB, so an arrangement larger than that, changed in the second before the page
 closes, may not be kept. Saves are audited as `map.layout.save` / `map.layout.reset`. The document (`version: 2`) holds
 the positions of the boxes dragged, by node id inside their system; the corners of the systems
@@ -538,11 +539,11 @@ center's own copy of that picture went at the same time.
   sized from its left edge; folding letting go of the chosen box while a menu choice keeps it; Reset
   beside what stands at its place; the canvas's letters from a rail row; ArrowDown on the menu's
   button; Tidy up's Undo keeping a fold given since; a box or a system brought back to where it
-  stood saving nothing; a change sent as the page goes refused and sent again, refused after a newer
-change and not sent over it, and on a page shown again before its answer waited for rather than
-sent twice; *Saving* and *Saved*
-  after a drag, no word for a slide, *Saving* held through a slow save, and *Not saved* for a
-  failed one; the frame's head (the keyboard
+  stood saving nothing; a change sent as the page goes refused and sent again, refused after a
+  newer change and not sent over it, on a page shown again before its answer waited for rather
+  than sent twice, and kept while a save of it on its way failed, in either order, saying *Saved*;
+  *Saving* and *Saved* after a drag, no word for a slide, *Saving* held through a slow save, and
+  *Not saved* for a failed one; the frame's head (the keyboard
   kept on its menu's button through a shape and a Reset, the chosen frame's edge apart from a
   resting one's, a folded head fitting its 64px frame in every shape, a folder's top edges against
   the tab and the body, the menu's words, its buttons drawn at rest, the save word said aloud only
