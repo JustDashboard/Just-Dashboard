@@ -1424,7 +1424,7 @@ test.describe("the save sent as the page goes", () => {
     const answers = new Map<number, (refuse: boolean) => void>()
     const gates = new Map<number, Promise<boolean>>()
     for (const n of held) gates.set(n, new Promise((done) => answers.set(n, done)))
-    await page.route("**/api/v1/map/layout", async (route) => {
+    await page.route("**/api/v1/map/layout*", async (route) => {
       if (route.request().method() !== "PUT") return route.fallback()
       const body = route.request().postDataJSON() as {
         layout: { positions?: Record<string, { x: number }> }
@@ -1554,53 +1554,37 @@ test.describe("the save sent as the page goes", () => {
     expect(sent).toHaveLength(2)
   })
 
-  test("a page shown again reads the document, and sends nothing as it goes until it has", async ({
+  test("a page shown again reads nothing again, and sends what it changes as it goes", async ({
     page,
   }) => {
     await open(page, "/map?system=system:stack:monitoring")
     await still(page)
     const { sent } = await holdSaves(page, [])
-    // The read a page shown again makes, held.
     let reads = 0
-    let release!: () => void
-    const released = new Promise<void>((done) => (release = done))
-    await page.route("**/api/v1/map/layout", async (route) => {
-      if (route.request().method() !== "GET") return route.fallback()
-      reads++
-      await released
-      await route.fallback()
+    page.on("request", (req) => {
+      if (req.method() === "GET" && req.url().endsWith("/api/v1/map/layout")) reads++
     })
     await page.evaluate(() =>
       window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })),
     )
     await show(page)
-    await expect.poll(() => reads).toBe(1)
-    // A change, and the page goes again before that read lands: nothing is sent as it goes,
-    // since the document it would write may be out of date.
+    // Its own part is all it writes, so what another canvas arranged meanwhile
+    // needs no read first: a change, and the page goes, and it is sent as it goes.
     await drag(page, 60)
     await expect(word(page)).toHaveText("Saving")
     await page.evaluate(() =>
       window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })),
     )
-    await page.waitForTimeout(1500)
-    expect(sent).toHaveLength(0)
-    // Shown again and read, the change is sent.
-    release()
-    await show(page)
     await expect.poll(() => sent.length).toBe(1)
-    await expect(word(page)).toHaveText("Saved")
+    expect(reads).toBe(0)
   })
 
-  test("shown again with its save landed, the page reads the document, then sends as it goes", async ({
+  test("shown again with its save landed, the page sends what it changes as it goes", async ({
     page,
   }) => {
     await open(page, "/map?system=system:stack:monitoring")
     await still(page)
     const { sent, answer } = await holdSaves(page, [0])
-    let read = 0
-    page.on("response", (res) => {
-      if (res.request().method() === "GET" && res.url().endsWith("/api/v1/map/layout")) read++
-    })
     await drag(page, 60)
     await expect.poll(() => sent.length).toBe(1)
     await page.evaluate(() =>
@@ -1608,11 +1592,10 @@ test.describe("the save sent as the page goes", () => {
     )
     await expect.poll(() => sent.length).toBe(2)
     await show(page)
-    // The save that was on its way lands: nothing waits, and still the page reads again.
+    // The save that was on its way lands: nothing waits.
     answer(0, false)
     await expect(word(page)).toHaveText("Saved")
-    await expect.poll(() => read).toBe(1)
-    // Read, it can write again: a change, and the page goes, and it is sent as it goes.
+    // A change, and the page goes, and it is sent as it goes.
     await drag(page, 40)
     await expect(word(page)).toHaveText("Saving")
     await page.evaluate(() =>
@@ -1651,7 +1634,7 @@ test.describe("the save sent as the page goes", () => {
     await expect(word(page)).toHaveText("Saved")
   })
 
-  test("a page shown again reads the document before it writes, keeping the other map's arrangement", async ({
+  test("a page shown again keeps what the other map arranged while it was away", async ({
     page,
   }) => {
     const mock = await open(page, "/map?system=system:stack:monitoring")
@@ -1678,6 +1661,45 @@ test.describe("the save sent as the page goes", () => {
       databases,
     )
   })
+})
+
+test("two maps open side by side keep each other's arrangement", async ({ page }) => {
+  const databases = {
+    version: 2,
+    positions: { "system:db:1/db:1": { x: 1, y: 1 } },
+    frames: {},
+    sections: {},
+  }
+  const mock = await open(page, "/map?system=system:stack:monitoring")
+  await still(page)
+  const puts: { board: string | null; body: Record<string, unknown> }[] = []
+  page.on("request", (req) => {
+    if (req.method() !== "PUT" || !req.url().includes("/api/v1/map/layout")) return
+    const board = new URL(req.url()).searchParams.get("board")
+    puts.push({ board, body: (req.postDataJSON() as { layout: Record<string, unknown> }).layout })
+  })
+  // The databases map, open in another tab since before this one read the
+  // document, moves a box and keeps it.
+  mock.saved.layout = { ...(mock.saved.layout as object | null), boards: { databases } }
+  const id = "system:stack:monitoring/volume:prom-data"
+  const from = await at(page, id)
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(from.x + from.width / 2 + 60, from.y + from.height / 2, { steps: 5 })
+  await page.mouse.up()
+  await expect(page.locator("[data-slot=map-saved]")).toHaveText("Saved")
+  // The server map sent only its own part, and the other tab's move is kept.
+  expect(puts.length).toBeGreaterThan(0)
+  for (const put of puts) {
+    expect(put.board).toBe("server")
+    expect(put.body).not.toHaveProperty("boards")
+  }
+  const saved = mock.saved.layout as {
+    positions: Record<string, unknown>
+    boards: { databases: unknown }
+  }
+  expect(Object.keys(saved.positions)).toEqual([id])
+  expect(saved.boards.databases).toEqual(databases)
 })
 
 test("the canvas's letters still work from a button beside it", async ({ page }) => {
@@ -1742,7 +1764,7 @@ test("a save that fails says so on the canvas, and the next change is kept", asy
   await still(page)
   const word = page.locator("[data-slot=map-saved]")
   let fail = true
-  await page.route("**/api/v1/map/layout", async (route) => {
+  await page.route("**/api/v1/map/layout*", async (route) => {
     if (route.request().method() === "PUT" && fail) {
       return route.fulfill({ status: 500, body: JSON.stringify({ error: "disk full" }) })
     }
@@ -1836,7 +1858,7 @@ test("the canvas says the arrangement was kept, and says nothing for a slide", a
 
   // A change whose save is slow says "Saving" until that save lands, for
   // longer than the "Saved" before it was to stay.
-  await page.route("**/api/v1/map/layout", async (route) => {
+  await page.route("**/api/v1/map/layout*", async (route) => {
     if (route.request().method() === "PUT") await new Promise((done) => setTimeout(done, 4000))
     await route.fallback()
   })
@@ -2127,7 +2149,7 @@ test("the save word is said aloud only where it lands", async ({ page }) => {
   const word = page.locator("[data-slot=map-saved]")
   // The canvas's own polite region, beside the drawn word.
   const said = page.locator('[data-slot=server-map] > div > [aria-live="polite"]')
-  await page.route("**/api/v1/map/layout", async (route) => {
+  await page.route("**/api/v1/map/layout*", async (route) => {
     if (route.request().method() === "PUT") await new Promise((done) => setTimeout(done, 1500))
     await route.fallback()
   })

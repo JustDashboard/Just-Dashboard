@@ -240,21 +240,11 @@ export function withLook(
  * server map's at its top, as it always was, and each other board's under
  * `boards` by name — the databases map's under `boards.databases` — so that
  * arranging one never moves anything on another, and no table or route was
- * added for a second picture of the same server.
+ * added for a second picture of the same server. This is one board's part of
+ * it as read; a save sends only that part (`?board=`), and the server puts it
+ * in the document as it stands.
  */
 export function boardLayout(raw: unknown, board?: string): unknown {
   if (!board) return raw
   return isRecord(raw) && isRecord(raw.boards) ? raw.boards[board] : undefined
-}
-
-/** The whole document with one board's arrangement put in it, and every other kept. */
-export function composeLayout(
-  raw: unknown,
-  board: string | undefined,
-  doc: MapDocument,
-): Record<string, unknown> {
-  const base = isRecord(raw) ? raw : {}
-  const boards = isRecord(base.boards) ? base.boards : undefined
-  if (!board) return boards ? { ...doc, boards } : { ...doc }
-  return { ...base, boards: { ...boards, [board]: doc } }
 }

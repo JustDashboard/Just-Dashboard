@@ -1294,6 +1294,16 @@ test.describe("the map", () => {
     }
     const server = await open(page, "/databases/map?database=1", { layout: kept })
     const s = "system:db:1"
+    const boards: (string | null)[] = []
+    page.on("request", (req) => {
+      if (req.method() === "PUT" && req.url().includes("/api/v1/map/layout")) {
+        boards.push(new URL(req.url()).searchParams.get("board"))
+      }
+    })
+    // The server map, open in another tab, moves a box and keeps it after
+    // this page read the document.
+    const moved = { "system:project:1/db:1": { x: 30, y: 40 } }
+    server.keep({ ...kept, positions: moved })
     const was = await at(page, `frame:${s}`)
     const grip = (await frame(page, s).locator(".map-frame-grip").boundingBox())!
     await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
@@ -1313,8 +1323,14 @@ test.describe("the map", () => {
       boards: { databases: { frames: Record<string, unknown> } }
     }
     expect(Object.keys(layout.boards.databases.frames)).toEqual([s])
-    // The server map's own arrangement is where it was.
-    expect(layout.positions).toEqual(kept.positions)
+    // Only the databases map's part was sent, so the server map's arrangement
+    // is as the other tab kept it, not as this page read it.
+    expect(boards.length).toBeGreaterThan(0)
+    expect(boards.every((board) => board === "databases")).toBe(true)
+    for (const body of server.bodies("PUT /map/layout")) {
+      expect(body.layout).not.toHaveProperty("boards")
+    }
+    expect(layout.positions).toEqual(moved)
 
     await page.reload()
     await expect(frame(page, s)).toBeVisible()

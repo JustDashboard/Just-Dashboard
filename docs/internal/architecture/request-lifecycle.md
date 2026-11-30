@@ -479,7 +479,8 @@ the [route table](../backend/databases.md#routes).
   server-side only to read a typed `${{database.…}}` or `${{domain.…}}` reference's target, and no
   value of one is sent. `GET`/`PUT`/`DELETE /map/layout` are the
   account's own arrangement behind `RequireSession`, open to every role and audited
-  (`map.layout.save`, `map.layout.reset`). See [the server map](../server-map.md#who-sees-what).
+  (`map.layout.save`, `map.layout.reset`); a `PUT` naming a board (`?board=`) replaces that board's part
+  of the document in one transaction and keeps every other. See [the server map](../server-map.md#who-sees-what).
 
 #### Redis: one route, any command
 

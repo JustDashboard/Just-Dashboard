@@ -623,6 +623,22 @@ async function json(route: Route, body: unknown, status = 200) {
 }
 
 /**
+ * What `PUT /map/layout` keeps, as the server does: with `?board=`, that
+ * board's part put in the document as it stands (`server` for its top, which
+ * keeps `boards`), and without, the whole document.
+ */
+export function keptLayout(stored: unknown, board: string | null, part: unknown): unknown {
+  if (board === null) return part
+  const isObject = (v: unknown): v is Record<string, unknown> =>
+    typeof v === "object" && v !== null && !Array.isArray(v)
+  const doc = isObject(stored) ? stored : {}
+  if (board === "server") {
+    return isObject(doc.boards) ? { ...(part as object), boards: doc.boards } : part
+  }
+  return { ...doc, boards: { ...(isObject(doc.boards) ? doc.boards : {}), [board]: part } }
+}
+
+/**
  * The map's API, answered for one page: the reading and the account's saved
  * arrangement (kept in memory so a reload brings it back). Returns what the
  * page saved.
@@ -643,7 +659,9 @@ export async function mockServerMap(
     if (path === "/map/layout") {
       if (request.method() === "PUT") {
         saved.puts++
-        saved.layout = (request.postDataJSON() as { layout: unknown }).layout
+        const part = (request.postDataJSON() as { layout: unknown }).layout
+        const board = new URL(request.url()).searchParams.get("board")
+        saved.layout = keptLayout(saved.layout, board, part)
         return json(route, { layout: saved.layout, updatedAt: new Date().toISOString() })
       }
       if (request.method() === "DELETE") {
