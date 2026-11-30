@@ -658,8 +658,11 @@ test("what the dashboard runs for its features is the dashboard's, and no bulk v
   await dialog.getByRole("button", { name: "Stop 2" }).click()
   await expect.poll(() => [...mocks.actions].sort()).toEqual(["ledger-pgbouncer/stop", "web/stop"])
 
-  // Its own row keeps its verbs.
+  // Its own row keeps its verbs, confirmed as any container's.
+  await expect(dialog).toHaveCount(0)
   await ingress.getByRole("button", { name: "Restart", exact: true }).click()
+  await expect(dialog).toContainText("just-dashboard-ingress will be stopped and started again")
+  await dialog.getByRole("button", { name: "Restart", exact: true }).click()
   await expect.poll(() => mocks.actions.at(-1)).toBe("just-dashboard-ingress/restart")
 })
 
