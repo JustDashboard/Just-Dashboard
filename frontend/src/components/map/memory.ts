@@ -25,9 +25,10 @@ import type { MapLayoutResponse } from "@/lib/types"
  * Saving is debounced, one save at a time; the canvas says when the reader's
  * own change is kept (`SaveState`), and a failure says so in a toast too. A
  * change still waiting, or on its way, when the page goes is sent on the way
- * out on a request the browser keeps alive, and once more should the browser
- * keep the page and show it again (back, forward), unless the save on its way
- * landed meanwhile.
+ * out on a request the browser keeps alive (unless the document was never
+ * read, or not read again since the page last came back), and once more
+ * should the browser keep the page and show it again (back, forward), unless
+ * the save on its way landed meanwhile.
  *
  * The databases map keeps its own arrangement in the same document, under
  * `boards.databases` (`composeLayout`): each canvas writes the whole document
@@ -87,6 +88,8 @@ export function useMapMemory(board?: string) {
   // written. `shows` tells a read from before a later return from one after.
   const stale = useRef(false)
   const shows = useRef(0)
+  // Gone, and not yet shown again: a save that fails meanwhile was cut off.
+  const away = useRef(false)
   // The whole document as last read or written, which a save changes only
   // this board's part of; `undefined` until it has been read.
   const whole = useRef<unknown>(undefined)
@@ -142,7 +145,7 @@ export function useMapMemory(board?: string) {
       // Never read — the first read failed — or read before the page went
       // and came back: read it now, so the other canvases' arrangements are
       // kept rather than written over.
-      if (whole.current === undefined || stale.current) await readAgain()
+      while (whole.current === undefined || stale.current) await readAgain()
       const layout = composeLayout(whole.current, board, doc)
       await put<MapLayoutResponse>(PATH, { layout })
       whole.current = layout
@@ -165,9 +168,9 @@ export function useMapMemory(board?: string) {
       // the canvas is left, or when the page is shown again. A change made
       // since carries it, and this older one must not be sent after that.
       if (revision.current === at) pending.current ??= doc
-      // Cut off by the page going: no failure, and sent again when it comes
-      // back (`back`), not before.
-      if (trips.current !== trip) return
+      // Cut off by the page going, or failing while it is away: no failure,
+      // and sent again when it comes back (`back`), not before.
+      if (away.current || trips.current !== trip) return
       setState((s) => ({ ...s, status: "failed", said: s.said === "saving" ? "failed" : s.said }))
       if (!failed.current) notify.error("The map's layout could not be saved", err)
       failed.current = true
@@ -227,18 +230,20 @@ export function useMapMemory(board?: string) {
     const leave = () => {
       clearTimeout(timer.current)
       trips.current += 1
+      away.current = true
       const doc = pending.current ?? flying.current
+      if (!doc) return
+      // Whether or not it is sent now, the change stays waiting, for a page
+      // the browser keeps and shows again to send once more (`back`); a save
+      // on its way that lands meanwhile clears it.
+      pending.current = doc
       // Unread, the rest of the document is not known, and this would erase
       // it; read before the page last went and came back, it may be out of
       // date, and this would put back what another canvas arranged meanwhile.
-      // The change stays waiting, for the page if it is shown again.
-      if (!doc || whole.current === undefined || stale.current) return
+      if (whole.current === undefined || stale.current) return
       // Sent at once on a request the browser keeps alive: the page may not be
       // there to wait for a save, nor for one already on its way, which can
-      // then land after it. Whether it was kept is not heard: the change stays
-      // waiting, for a page the browser keeps and shows again to send once
-      // more (`back`).
-      pending.current = doc
+      // then land after it. Whether it was kept is not heard.
       const answered = fetchResponse(PATH, {
         method: "PUT",
         keepalive: true,
@@ -261,17 +266,15 @@ export function useMapMemory(board?: string) {
     // is the same arrangement again.
     const back = (e: PageTransitionEvent) => {
       if (!e.persisted) return
+      away.current = false
       shows.current += 1
       stale.current = true
-      if (pending.current) {
-        void flush()
-        return
-      }
-      // Read again now, so the page is not long without a document it can
-      // write, nor sends one as it goes.
+      // Read again once the request sent as it went is answered, so the page
+      // is not long without a document it can write; then what was waiting.
       const read = sending.current.then(() => readAgain().catch(() => undefined))
       sending.current = read
       saving = read
+      if (pending.current) void flush()
     }
     window.addEventListener("pagehide", leave)
     window.addEventListener("pageshow", back)

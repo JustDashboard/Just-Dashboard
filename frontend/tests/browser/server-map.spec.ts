@@ -1554,6 +1554,42 @@ test.describe("the save sent as the page goes", () => {
     expect(sent).toHaveLength(2)
   })
 
+  test("a page shown again reads the document, and sends nothing as it goes until it has", async ({
+    page,
+  }) => {
+    await open(page, "/map?system=system:stack:monitoring")
+    await still(page)
+    const { sent } = await holdSaves(page, [])
+    // The read a page shown again makes, held.
+    let reads = 0
+    let release!: () => void
+    const released = new Promise<void>((done) => (release = done))
+    await page.route("**/api/v1/map/layout", async (route) => {
+      if (route.request().method() !== "GET") return route.fallback()
+      reads++
+      await released
+      await route.fallback()
+    })
+    await page.evaluate(() =>
+      window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })),
+    )
+    await show(page)
+    await expect.poll(() => reads).toBe(1)
+    // A change, and the page goes again before that read lands: nothing is sent as it goes,
+    // since the document it would write may be out of date.
+    await drag(page, 60)
+    await page.evaluate(() =>
+      window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })),
+    )
+    await page.waitForTimeout(1500)
+    expect(sent).toHaveLength(0)
+    // Shown again and read, the change is sent.
+    release()
+    await show(page)
+    await expect.poll(() => sent.length).toBe(1)
+    await expect(word(page)).toHaveText("Saved")
+  })
+
   test("a page shown again reads the document before it writes, keeping the other map's arrangement", async ({
     page,
   }) => {
