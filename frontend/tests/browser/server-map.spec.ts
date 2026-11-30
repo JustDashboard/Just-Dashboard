@@ -1465,20 +1465,19 @@ test.describe("the save sent as the page goes", () => {
       window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })),
     )
 
-  test("shown again, what was waiting is sent once more, after the request sent as it went", async ({
-    page,
-  }) => {
+  test("shown again, what was waiting as it went is sent once more", async ({ page }) => {
     const mock = await open(page, "/map?system=system:stack:monitoring")
     await still(page)
     const { sent, answer } = await holdSaves(page, [0])
     await dragThenLeave(page)
     await expect.poll(() => sent.length).toBe(1)
-    // Shown again before that request is answered: it waits for the answer.
-    await show(page)
+    // Answered or not, nothing more is sent while the page is away: its own
+    // save was put off by the page going.
+    answer(0, true)
     await page.waitForTimeout(1500)
     expect(sent).toHaveLength(1)
-    // Refused, as far as the page knows nothing was kept: sent once more.
-    answer(0, true)
+    // Shown again, it is sent once more: what became of the other is not known.
+    await show(page)
     await expect.poll(() => sent.length).toBe(2)
     expect(sent[1]).toBe(sent[0])
     await expect(word(page)).toHaveText("Saved")

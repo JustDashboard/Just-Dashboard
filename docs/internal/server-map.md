@@ -416,16 +416,20 @@ every role and is no business of an API key. The server checks only that the bod
 512 KiB; `decodeDocument` reads it back defensively. A save is debounced (900 ms) and sent one at a
 time while the page is open: a change made while one is on its way waits for it, so an older
 arrangement never lands after a newer one. It is said by the canvas's save word and, when it fails, in
-a toast; a save that failed is carried by the next change, sent as the page goes, or sent when the
-page is shown again (unless a change made since carries it). A change still waiting, or still on its
-way, when the page goes is sent at once on a request the browser keeps alive, since the page may not be
-there to wait (an older save still on its way can then land after it). Whether that request was kept
-is not heard: the change stays waiting, and a page the browser keeps and shows again (back, forward)
-sends it once more, after that request has been answered (ten seconds at most), so the two do not
-land out of order; kept, it is the same arrangement again. What the page sends next, and what a canvas
-opened next reads, wait for that answer too. A browser caps
+a toast; a save that failed is carried by the next change, sent as the page goes, sent when the canvas
+is left inside the app, or sent when the page is shown again (unless a change made since carries it).
+Leaving the canvas inside the app sends what is waiting through the same queue. A change still
+waiting, or still on its way, when the page itself goes is sent at once on a request the browser keeps
+alive, since the page may not be there to wait (an older save still on its way can then land after
+it; an arrangement never read is not sent, since the rest of the document is not known). Whether that
+request was kept is not heard: the change stays waiting, and a page the browser keeps and shows again
+(back, forward) reads the document again, since another canvas may have changed it meanwhile, and
+sends the change once more after that request has been answered (ten seconds at most), so the two do
+not land out of order unless the answer takes longer than that. A save cut off by the page going says
+nothing and is sent again then. What the page sends next, and what a canvas opened next in the same
+page reads, wait for that answer too. A browser caps
 such a request at 64 KiB, so an arrangement larger than that, changed in the second before the page
-closes, may not be kept. Saves are audited as `map.layout.save` / `map.layout.reset`. The document (`version: 2`) holds
+closes, or a failed save still waiting then, may not be kept. Saves are audited as `map.layout.save` / `map.layout.reset`. The document (`version: 2`) holds
 the positions of the boxes dragged, by node id inside their system; the corners of the systems
 carried, by system id (`frames`, absent from a document saved before systems could be carried); what
 the reader made of each system's frame, by system id (`sections`: a `rect` against its corner, a
