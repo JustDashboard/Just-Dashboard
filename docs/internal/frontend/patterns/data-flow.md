@@ -327,7 +327,10 @@ are dated evidence, not proof of current attachment ownership.
   a save of the form beside it leaves the draft alone while its own save still restarts it. A
   dialog's fields are
   forgotten (`forgetSessionState`/`forgetMemoryState` by prefix) when it is closed by hand, never by
-  navigation; and `forgetWorkingState` empties both working stores on sign-out. `useQuerySelection`
+  navigation; and `forgetWorkingState` empties both working stores on sign-out, and when another
+  account signs in. A cache held for the tab outside React (the fleet's `useProjects`, the
+  Containers list's staging and preview names) subscribes with `onWorkingStateCleared`, so the
+  next account in the tab is never drawn what the last one was shown. `useQuerySelection`
   keeps a sheet's selection in the address bar and, per page and key, in the session store, so
   arriving on the rail's bare link puts the last selection back with `replaceState`. A database's
   layout does the same for the reader's place inside it — `?schema=&table=`, `?db=&collection=` — per

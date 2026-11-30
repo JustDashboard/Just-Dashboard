@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { createStore, usable } from "./view-state"
+import { WORKING_STATE_CLEARED, createStore, onWorkingStateCleared, usable } from "./view-state"
 
 function fakeStorage() {
   const map = new Map()
@@ -121,4 +121,15 @@ describe("whether a stored value still fits its slot", () => {
     expect(usable(null, "main")).toBe(true)
     expect(usable("x", undefined)).toBe(true)
   })
+})
+
+test("a tab-wide cache is forgotten when the working state is, and not after it unsubscribes", () => {
+  const tab = new EventTarget()
+  let forgotten = 0
+  const stop = onWorkingStateCleared(() => forgotten++, tab)
+  tab.dispatchEvent(new Event(WORKING_STATE_CLEARED))
+  expect(forgotten).toBe(1)
+  stop()
+  tab.dispatchEvent(new Event(WORKING_STATE_CLEARED))
+  expect(forgotten).toBe(1)
 })

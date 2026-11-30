@@ -1,9 +1,13 @@
 import { expect, test } from "bun:test"
 import {
+  createTabMemory,
+  forgetTab,
   noteAnswer,
   pairKey,
   planWalk,
   readTime,
+  RETRIES,
+  RETRY_MAX_MS,
   RETRY_MS,
   WALK_BURST,
   WALK_PAUSE_MS,
@@ -11,7 +15,7 @@ import {
 
 const project = (id) => ({ id, name: `p${id}`, environmentId: id + 100 })
 const fleet = [project(1), project(2), project(3)]
-const fresh = () => ({ answered: new Set(), failedAt: new Map() })
+const fresh = () => createTabMemory()
 const NOW = 1_000_000
 
 const shape = (reads) => reads.map((r) => `${r.project.id}/${r.read}/${r.ids.join("+")}`)
@@ -94,8 +98,8 @@ test("a read that failed on the way is not an answer: it is asked again once its
   ])
   // A refusal is the server's answer, and is not asked again.
   noteAnswer(memory, first, { transient: false }, NOW + RETRY_MS)
-  expect(memory.answered.has(pairKey(1, 120))).toBe(true)
-  expect(memory.failedAt.has(pairKey(1, 120))).toBe(false)
+  expect(memory.answered.has(pairKey(1, "environments", 120))).toBe(true)
+  expect(memory.failed.has(pairKey(1, "environments", 120))).toBe(false)
   expect(planWalk(wanted, fleet.slice(0, 1), memory, NOW + 2 * RETRY_MS).reads).toEqual([])
 })
 
@@ -103,8 +107,8 @@ test("an id a project's answer named is not marked as answered against it", () =
   const memory = fresh()
   const read = { project: fleet[1], read: "previews", ids: [121, 122] }
   noteAnswer(memory, read, { named: new Set([121]) }, NOW)
-  expect(memory.answered.has(pairKey(2, 121))).toBe(false)
-  expect(memory.answered.has(pairKey(2, 122))).toBe(true)
+  expect(memory.answered.has(pairKey(2, "previews", 121))).toBe(false)
+  expect(memory.answered.has(pairKey(2, "previews", 122))).toBe(true)
 })
 
 test("the reads go a burst at a time, a pause apart", () => {
@@ -115,4 +119,49 @@ test("the reads go a burst at a time, a pause apart", () => {
   // Well under the session's burst of 120, refilled at ten a second.
   expect(WALK_BURST).toBeLessThan(120 / 4)
   expect((WALK_BURST * 1000) / WALK_PAUSE_MS).toBeLessThan(10)
+})
+
+test("a read that keeps failing waits twice as long each time, then is not tried again in the tab", () => {
+  const memory = fresh()
+  const wanted = [{ id: 120, preview: false }]
+  const one = fleet.slice(0, 1)
+  let at = NOW
+  const waits = []
+  for (let failure = 1; failure <= RETRIES; failure++) {
+    const [read] = planWalk(wanted, one, memory, at).reads
+    expect(read).toBeDefined()
+    noteAnswer(memory, read, { transient: true }, at)
+    const { reads, wakeAt } = planWalk(wanted, one, memory, at)
+    expect(reads).toEqual([])
+    if (failure < RETRIES) {
+      waits.push(wakeAt - at)
+      at = wakeAt
+    } else {
+      // Given up: nothing to read and nothing to wake for.
+      expect(wakeAt).toBeUndefined()
+    }
+  }
+  expect(waits).toEqual(
+    [RETRY_MS, 2 * RETRY_MS, 4 * RETRY_MS, 8 * RETRY_MS].map((ms) => Math.min(ms, RETRY_MAX_MS)),
+  )
+  expect(planWalk(wanted, one, memory, at + 24 * 3_600_000).reads).toEqual([])
+})
+
+test("an id answered among environments is still looked for among previews once it says it is one", () => {
+  const memory = fresh()
+  const [read] = planWalk([{ id: 130, preview: false }], fleet.slice(0, 1), memory, NOW).reads
+  noteAnswer(memory, read, { named: new Set() }, NOW)
+  expect(
+    shape(planWalk([{ id: 130, preview: true }], fleet.slice(0, 1), memory, NOW).reads),
+  ).toEqual(["1/previews/130"])
+})
+
+test("signing out forgets the names and every answer", () => {
+  const memory = fresh()
+  memory.named.set(120, { projectId: 1, project: project(1), name: "Staging" })
+  const [read] = planWalk([{ id: 500, preview: false }], fleet.slice(0, 1), memory, NOW).reads
+  noteAnswer(memory, read, { named: new Set() }, NOW)
+  noteAnswer(memory, { ...read, ids: [501] }, { transient: true }, NOW)
+  forgetTab(memory)
+  expect(memory.named.size + memory.answered.size + memory.failed.size).toBe(0)
 })

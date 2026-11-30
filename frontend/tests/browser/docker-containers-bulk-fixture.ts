@@ -54,6 +54,8 @@ export type BulkHost = {
   /** Each project's environments and previews, by project id; any other has none. */
   environments?: Record<number, object[]>
   previews?: Record<number, object[]>
+  /** How many of a project's first reads of its environments answer 502, by project id. */
+  environmentsFail?: Record<number, number>
   /** The containers socket: a list (the default), an error before any, or a close before any. */
   socket?: "list" | "error" | "close"
   /** `GET /docker/containers/`'s answers in turn, by status; the last one repeats. */
@@ -156,6 +158,11 @@ export async function mockBulkHost(page: Page, host: BulkHost = {}): Promise<Bul
       /\/deploy\/(\d+)\/(environments|previews)$/,
     )!
     mocks.lookups.push({ path: `${id}/${kind}`, at: Date.now() })
+    const failing = host.environmentsFail?.[Number(id)] ?? 0
+    if (kind === "environments" && failing > 0) {
+      host.environmentsFail![Number(id)] = failing - 1
+      return json(route, 502, refusal("bad_gateway", "the dashboard is restarting"))
+    }
     const table = kind === "environments" ? host.environments : host.previews
     return json(route, 200, table?.[Number(id)] ?? [])
   })

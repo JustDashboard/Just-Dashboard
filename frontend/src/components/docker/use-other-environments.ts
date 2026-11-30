@@ -1,16 +1,18 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { get } from "@/lib/api"
 import { isTransient } from "@/lib/backoff"
 import type { DeploymentEnvironment, DeploymentPreview, DeploymentSummary } from "@/lib/types"
 import { readProjectsAgain } from "@/hooks/use-projects"
+import { onWorkingStateCleared } from "@/lib/view-state"
 import type { OtherEnvironment, UnnamedEnvironment } from "@/components/docker/containers"
 import {
+  createTabMemory,
+  forgetTab,
   noteAnswer,
   planWalk,
   readTime,
-  type WalkMemory,
   type WalkRead,
 } from "@/components/docker/environment-walk"
 
@@ -23,13 +25,19 @@ import {
  * which project is asked about which id, paced, and asked again when its read
  * failed). What is found is kept for the tab, since an environment never
  * changes project, and drawn with the project's summary as the fleet has it
- * now, so a renamed project is renamed here too. An id nobody names (a
- * project archived since, a reader Deploy refuses) keeps its compose
- * project's name.
+ * now, so a renamed project is renamed here too; once the fleet has
+ * answered, a name whose project it no longer holds is not drawn. An id
+ * nobody names (a project archived since, a reader Deploy refuses) keeps its
+ * compose project's name.
  */
-const named = new Map<number, { projectId: number; project: DeploymentSummary; name: string }>()
-const memory: WalkMemory = { answered: new Set(), failedAt: new Map() }
+const tab = createTabMemory()
+const named = tab.named
 const AT_ONCE = 2
+
+// Signing out keeps nothing of the account for the next one in the tab: the
+// names came from projects that account may not read, and what it was
+// refused is no answer for an account that may.
+onWorkingStateCleared(() => forgetTab(tab))
 
 export function useOtherEnvironments(
   wanted: UnnamedEnvironment[],
@@ -39,6 +47,9 @@ export function useOtherEnvironments(
   // Bumped when a walk names something, and when a failed read's minute is up.
   const [version, setVersion] = useState(0)
   const [wake, setWake] = useState(0)
+  // The ids last asked the fleet about: a wake or a fleet that arrived asks
+  // the projects, not the fleet, again.
+  const asked = useRef("")
   useEffect(() => {
     const ids = key
       .split(",")
@@ -47,17 +58,20 @@ export function useOtherEnvironments(
       .filter(({ id }) => !named.has(id))
     if (ids.length === 0) return
     // A deployment made in another tab is not in the fleet this page holds.
-    readProjectsAgain()
+    if (asked.current !== key) {
+      asked.current = key
+      readProjectsAgain()
+    }
     if (fleet.size === 0) return
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     const projects = [...fleet.values()]
     void (async () => {
-      const { reads } = planWalk(ids, projects, memory, Date.now())
+      const { reads } = planWalk(ids, projects, tab, Date.now())
       if (reads.length > 0 && (await walk(reads, controller.signal))) setVersion((v) => v + 1)
       if (controller.signal.aborted) return
       const rest = ids.filter(({ id }) => !named.has(id))
-      const { wakeAt } = planWalk(rest, projects, memory, Date.now())
+      const { wakeAt } = planWalk(rest, projects, tab, Date.now())
       if (wakeAt !== undefined) {
         timer = setTimeout(() => setWake((w) => w + 1), Math.max(0, wakeAt - Date.now()))
       }
@@ -71,7 +85,10 @@ export function useOtherEnvironments(
     void version
     const out = new Map<number, OtherEnvironment>()
     for (const [id, each] of named) {
-      out.set(id, { project: fleet.get(each.projectId) ?? each.project, name: each.name })
+      const project = fleet.get(each.projectId)
+      // Archived since, or not this account's to read.
+      if (!project && fleet.size > 0) continue
+      out.set(id, { project: project ?? each.project, name: each.name })
     }
     return out
   }, [version, fleet])
@@ -96,7 +113,7 @@ async function walk(reads: WalkRead[], signal: AbortSignal) {
       if (ids.length === 0) continue
       await sleep(readTime(sent++, start) - Date.now(), signal)
       if (signal.aborted) return
-      const asked = { ...read, ids }
+      const thisRead = { ...read, ids }
       const { project } = read
       try {
         const found = new Set<number>()
@@ -122,11 +139,11 @@ async function walk(reads: WalkRead[], signal: AbortSignal) {
             found.add(preview.environmentId)
           }
         }
-        noteAnswer(memory, asked, { named: found }, Date.now())
+        noteAnswer(tab, thisRead, { named: found }, Date.now())
       } catch (error) {
         // The page left: nothing was learnt, and the next visit asks again.
         if (signal.aborted) return
-        noteAnswer(memory, asked, { transient: isTransient(error) }, Date.now())
+        noteAnswer(tab, thisRead, { transient: isTransient(error) }, Date.now())
       }
     }
   }
