@@ -508,6 +508,10 @@ export type DockerHost = {
   info?: object
   /** What Docker holds on disk, over `DOCKER_DISK`. */
   disk?: object
+  /** When the backend's event log began, as `/docker/events` says: nine days ago unless given. */
+  since?: string
+  /** Whether the backend is listening to Docker's events: it is unless told otherwise. */
+  listening?: boolean
 }
 
 export type DockerMocks = {
@@ -619,8 +623,8 @@ export async function mockDockerHost(page: Page, host: DockerHost = {}): Promise
         return json(route, { ...DOCKER_DISK, ...host.disk })
       case "/docker/events":
         return json(route, {
-          listening: true,
-          since: iso(9 * DAY),
+          listening: host.listening ?? true,
+          since: host.since ?? iso(9 * DAY),
           buffered: events.length,
           events,
         })

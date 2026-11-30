@@ -35,6 +35,26 @@ const GB = 1024 * MB
 
 const head = (page: Page, name: string) =>
   page.getByRole("region", { name }).locator("[data-slot=panel-count]")
+/** The Containers head's figures as drawn: a screen reader hears one sentence instead. */
+const drawnFigures = (page: Page) => head(page, "Containers").locator("[data-head-figures]")
+
+/**
+ * How far a compose card's stack of logos runs past its own box (the 36px or
+ * 76px `w-9`), measuring the stack drawn at this width: the row holds the
+ * phone's and the wider one, and the phone's comes first, hidden from `sm`.
+ */
+const logoSpill = (row: ReturnType<Page["locator"]>) =>
+  row.evaluate((card) => {
+    const stack = [...card.querySelectorAll("[aria-hidden=true]")].find(
+      (el) => el.getClientRects().length > 0,
+    )
+    if (!stack) return Infinity
+    const box = stack.closest("span.w-9")!.getBoundingClientRect()
+    const ends = [stack, ...stack.querySelectorAll("*")]
+      .filter((el) => el.getClientRects().length > 0)
+      .map((el) => el.getBoundingClientRect().right)
+    return Math.max(...ends) - box.right
+  })
 
 /**
  * The order once the first readings have landed: the list arrives before the
@@ -182,14 +202,19 @@ test("the containers' head says what they hold together and leads to every conta
   await expect(section.getByRole("heading")).toContainText("Containers")
   // Summed over the ten running, against the engine's eight cores and 16 GB,
   // which the half of a 1440px screen has room for on the head's line.
-  await expect(head(page, "Containers")).toHaveText("0.93 of 8 cores · 2.6 GB of 16 GB", {
+  await expect(drawnFigures(page)).toHaveText("0.93 of 8 cores · 2.6 GB of 16 GB", {
     useInnerText: true,
   })
   // Narrower, the machine's halves give way first, and then the processor.
   await page.setViewportSize({ width: 440, height: 900 })
-  await expect(head(page, "Containers")).toHaveText("0.93 cores · 2.6 GB", { useInnerText: true })
+  await expect(drawnFigures(page)).toHaveText("0.93 cores · 2.6 GB", { useInnerText: true })
   await page.setViewportSize({ width: 390, height: 900 })
-  await expect(head(page, "Containers")).toHaveText("2.6 GB", { useInnerText: true })
+  await expect(drawnFigures(page)).toHaveText("2.6 GB", { useInnerText: true })
+  // A screen reader hears the whole of it at any width, once.
+  await expect(drawnFigures(page)).toHaveAttribute("aria-hidden", "true")
+  await expect(head(page, "Containers").locator(".sr-only")).toHaveText(
+    "0.93 of 8 cores and 2.6 GB of 16 GB, summed over the running containers with a reading",
+  )
   await page.setViewportSize({ width: 1440, height: 900 })
   await section.getByRole("link", { name: "All containers" }).click()
   await expect(page).toHaveURL(/\/docker\/containers$/, NAVIGATION)
@@ -274,10 +299,69 @@ test("the head says it when the readings stop arriving, and the dots stop breath
   await expect(prometheus.locator(".animate-breathe")).toHaveCount(1)
 
   await socket!.close()
-  await expect(head(page, "Containers")).toHaveText("Not updating")
+  // The dots stop at once; the words wait out a blip's few seconds.
   await expect(cards(page).locator(".animate-breathe")).toHaveCount(0)
+  await expect(head(page, "Containers")).toHaveText("Not updating", { timeout: 10_000 })
   // The last frame stays on the cards; it is the head that says it is old.
   await expect(prometheus).toContainText("890.0 MB")
+  // Each retry opens and is closed at once, which is not the feed back: only
+  // a frame is. Across several retries the head stays and no dot breathes.
+  for (let at = 0; at < 8; at++) {
+    await page.waitForTimeout(400)
+    await expect(head(page, "Containers")).toHaveText("Not updating", { timeout: 1 })
+    expect(await cards(page).locator(".animate-breathe").count()).toBe(0)
+  }
+})
+
+// The order drawn while the readings are on their way is the names', and it
+// must not be held against them: here the names' order is the reverse of the
+// memory, each within a quarter of the next, so a held name order would keep
+// the three smallest.
+test("the first readings sort the cards the list drew by name", async ({ page }) => {
+  const climbing = [
+    "automation-n8n",
+    "monitoring-grafana",
+    "monitoring-node-exporter",
+    "monitoring-prometheus",
+    "portainer",
+    "shop-api",
+    "shop-cache",
+    "shop-db",
+    "shop-web",
+  ]
+  const readings = Object.fromEntries(
+    climbing.map((name, i) => [name, [1, Math.round(100 * 1.1 ** i) * MB] as [number, number]]),
+  )
+  await mockDockerEngine(page)
+  let frame!: () => void
+  const framed = new Promise<void>((resolve) => (frame = resolve))
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, async (ws) => {
+    ws.send(JSON.stringify({ type: "containers", data: DOCKER_CONTAINERS, ts: 0 }))
+    await framed
+    ws.send(JSON.stringify({ type: "stats", data: dockerStats(0, readings), ts: 0 }))
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker")
+  // Drawn by name while the readings wait.
+  await expect
+    .poll(() => names(page))
+    .toEqual([
+      "Open monitoring-uptime-kuma",
+      "Open shop-worker",
+      "Open automation-n8n",
+      "Open monitoring-grafana",
+      "Open monitoring-node-exporter",
+    ])
+  frame()
+  await expect
+    .poll(() => names(page))
+    .toEqual([
+      "Open monitoring-uptime-kuma",
+      "Open shop-worker",
+      "Open shop-web",
+      "Open shop-db",
+      "Open shop-cache",
+    ])
 })
 
 for (const width of [1440, 390]) {
@@ -322,6 +406,61 @@ test("Activity names the last thing each container did, and opens the ones still
 
   await rows.nth(0).getByRole("link").click()
   await expect(page).toHaveURL(new RegExp(`/docker/containers/${id("shop-worker")}$`), NAVIGATION)
+})
+
+// The backend's log starts again with every restart of the dashboard, a
+// self-update overnight among them: an hour of it is not a quiet day.
+test("a quiet log younger than a day says since when it was listening", async ({ page }) => {
+  await mockDockerEngine(page, {
+    events: [],
+    since: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+  })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto("/docker")
+  const section = page.getByRole("region", { name: "Activity" })
+  await expect(section).toContainText(
+    /Nothing has started, stopped or failed since the dashboard began listening, (59m|1h) ago\./,
+  )
+  await expect(section).not.toContainText("in the last day")
+})
+
+test("Activity says it when its events stop arriving", async ({ page }) => {
+  await mockDockerEngine(page)
+  let socket: WebSocketRoute | undefined
+  await page.routeWebSocket(/\/api\/v1\/docker\/events\/stream/, (ws) => {
+    if (socket) return ws.close()
+    socket = ws
+    ws.send(JSON.stringify({ type: "events", data: ENGINE_EVENTS, ts: 0 }))
+  })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto("/docker")
+  await expect(head(page, "Activity")).toHaveText("4 containers changed in the last day")
+  await socket!.close()
+  await expect(head(page, "Activity")).toHaveText("Not updating", { timeout: 10_000 })
+  // What was read stays.
+  await expect(activity(page).locator("[data-slot=row]")).toHaveCount(4)
+})
+
+// The two notes with an action, on the narrowest phone and a finger's 32px
+// button: the words and the button stay inside the note's box.
+test.describe("on a 320px touch phone", () => {
+  test.use({ viewport: { width: 320, height: 700 }, hasTouch: true, isMobile: true })
+
+  test("a note that is not listening keeps its words and its way on inside its box", async ({
+    page,
+  }) => {
+    await mockDockerEngine(page, { events: [], listening: false })
+    await page.goto("/docker")
+    const note = page.getByRole("region", { name: "Activity" }).locator("[data-slot=empty-note]")
+    await expect(note).toContainText("The dashboard is not listening to Docker's events.")
+    await expect(note.getByRole("link", { name: "Events" })).toBeVisible()
+    const spill = await note.evaluate((box) => {
+      const outer = box.getBoundingClientRect()
+      const inner = [...box.querySelectorAll("*")].map((el) => el.getBoundingClientRect())
+      return Math.max(...inner.map((r) => r.bottom)) - outer.bottom
+    })
+    expect(spill).toBeLessThanOrEqual(0)
+  })
 })
 
 test("events that could not be read say so, not that nothing happened", async ({ page }) => {
@@ -499,7 +638,7 @@ test("on a phone the containers' head keeps one line with a big machine's figure
   const waiting = { top: await top(), header: (await header.boundingBox())!.height }
 
   frame()
-  await expect(head(page, "Containers")).toHaveText(/^\d+\.\d GB$/, { useInnerText: true })
+  await expect(drawnFigures(page)).toHaveText(/^\d+\.\d GB$/, { useInnerText: true })
   await expect(head(page, "Containers")).toContainText("of 64 cores")
   await risen(page)
   expect({ top: await top(), header: (await header.boundingBox())!.height }).toEqual(waiting)
@@ -512,7 +651,7 @@ test("on a phone the containers' head keeps one line with a big machine's figure
 
 // Half of a 1024px screen left a card one letter of its name: the pairs stand
 // side by side from xl, and every name keeps room to be read.
-for (const width of [1024, 1152]) {
+for (const width of [768, 1024, 1152, 1280]) {
   test(`every card keeps a readable name at ${width}px`, async ({ page }) => {
     await mockDockerEngine(page)
     await page.setViewportSize({ width, height: 900 })
@@ -571,29 +710,45 @@ for (const width of [1280, 390]) {
 
     const shop = projects.filter({ hasText: "shop" })
     // Four products in a box of three tiles: two and the count, inside the
-    // box ("+1shop" was the count run out of it into the name).
-    const spill = await shop.evaluate((row) => {
-      // The stack drawn at this width: the phone's and the wider one are both
-      // in the row, and the first in it is the phone's, hidden from `sm`.
-      const stack = [...row.querySelectorAll("[aria-hidden=true]")].find(
-        (el) => el.getClientRects().length > 0,
-      )
-      if (!stack) return Infinity
-      const box = stack.closest("span.w-9")!.getBoundingClientRect()
-      const ends = [stack, ...stack.querySelectorAll("*")]
-        .filter((el) => el.getClientRects().length > 0)
-        .map((el) => el.getBoundingClientRect().right)
-      return Math.max(...ends) - box.right
-    })
-    // Inside its box: three tiles and "+1" were 88px in 76.
-    expect(spill).toBeLessThanOrEqual(0)
-    // The strip of its services' states is drawn where there is room for it.
-    await expect(shop.getByRole("img", { name: /worker/ })).toHaveCount(width === 390 ? 0 : 1)
+    // box ("+1shop" was the count run out of it into the name; three tiles
+    // and "+1" were 88px in 76).
+    expect(await logoSpill(shop)).toBeLessThanOrEqual(0)
+    // The strip of its services' states is drawn where there is room for it,
+    // the worker red because the event log says the kernel killed it.
+    await expect(shop.getByRole("img", { name: /worker killed for memory/ })).toHaveCount(
+      width === 390 ? 0 : 1,
+    )
     await expect(shop).toContainText("Partially running")
     await shop.getByRole("link", { name: "Open shop" }).click()
     await expect(page).toHaveURL(/\/docker\/stacks\/shop$/, NAVIGATION)
   })
 }
+
+// Every compose-installed client has the dashboard's own project: on a phone
+// its mark alone stands in the 36px box, where its mark and a product were
+// 52px and ran into the name.
+test("on a phone the dashboard's own project keeps its mark inside its box", async ({ page }) => {
+  const own = {
+    ...DOCKER_STACKS[2],
+    name: "just-dashboard",
+    workingDir: "/opt/just-dashboard",
+    configFiles: ["/opt/just-dashboard/docker-compose.yml"],
+    services: [{ ...DOCKER_STACKS[2].services[0], name: "caddy", image: "caddy:2.10" }],
+    declared: ["caddy"],
+  }
+  await mockDockerEngine(page, { stacks: [...DOCKER_STACKS, own] })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/docker")
+  const projects = page
+    .getByRole("list", { name: "Compose projects" })
+    .locator("[data-slot=choice-row]")
+  await expect(projects).toHaveCount(DOCKER_STACKS.length + 1)
+  await risen(page)
+  for (const name of ["just-dashboard", "shop", "monitoring"]) {
+    const row = projects.filter({ has: page.getByRole("link", { name: `Open ${name}` }) })
+    expect(await logoSpill(row), name).toBeLessThanOrEqual(0)
+  }
+})
 
 test("on a phone each card keeps its state and nothing is cut off", async ({ page }) => {
   await mockDockerEngine(page)
@@ -636,7 +791,7 @@ test("a read-only account sees no command it cannot use", async ({ page }) => {
   await expect(disk).toBeVisible()
   await expect(page.getByRole("heading", { name: "Docker cleanup" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: /Clean up|Reclaim/ })).toHaveCount(0)
-  await expect(disk).toContainText("could be reclaimed, by an administrator")
+  await expect(disk).toContainText("An administrator could reclaim 2.2 GB of that.")
   // A volume nothing mounts may be the only copy of something: every reader is told.
   await expect(disk.locator("[data-unused-volumes]")).toHaveText(
     "2 volumes are attached to nothing, 840.0 MB.",
@@ -693,9 +848,25 @@ for (const width of [1280, 390]) {
     await expect(page.getByRole("heading", { name: "Disk" })).toHaveCount(0)
     const label = cleanup.locator("label[for='cleanup-volumes'] > span").first()
     await expect(label).toHaveText("Volumes attached to nothing")
-    // The tag beside it gives way on a phone: its glyph, the words for a screen reader.
     expect((await label.boundingBox())!.width).toBeGreaterThanOrEqual(80)
-    await expect(cleanup.locator("label[for='cleanup-volumes']")).toContainText("destroys data")
+    // "destroys data" in words at every width: beside the name from `sm`, and
+    // on a phone in the item count's column, which leaves the name its room.
+    const row = cleanup.locator("li").filter({ has: page.locator("#cleanup-volumes") })
+    await expect(row.getByText("destroys data").filter({ visible: true })).toHaveCount(1)
+    await expect(row.locator("label").getByText("destroys data")).toBeVisible({
+      visible: width !== 390,
+    })
+    // And on one line: every category's row is one height, less the hairline
+    // between rows.
+    const heights = await cleanup.locator("ul > li").evaluateAll((all) =>
+      all.map((each) => {
+        const style = getComputedStyle(each)
+        const rules = parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth)
+        return Math.round(each.getBoundingClientRect().height - rules)
+      }),
+    )
+    expect(heights).toHaveLength(2)
+    expect(new Set(heights).size).toBe(1)
   })
 }
 
