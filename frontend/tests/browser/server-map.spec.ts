@@ -1089,6 +1089,17 @@ test("a box let go of over another in its system stands beside it", async ({ pag
   const a = await at(page, id)
   const b = await at(page, `${s}/volume:grafana-storage`)
   expect(apart(a, b)).toBe(true)
+  // Moved, not sent back where it stood: beside the other, the 12px two boxes keep.
+  expect(Math.abs(a.x - from.x) + Math.abs(a.y - from.y)).toBeGreaterThan(20)
+  const zoom = (await view(page)).zoom
+  const between = Math.max(
+    b.x - (a.x + a.width),
+    a.x - (b.x + b.width),
+    b.y - (a.y + a.height),
+    a.y - (b.y + b.height),
+  )
+  expect(between / zoom).toBeGreaterThan(11)
+  expect(between / zoom).toBeLessThan(13)
 })
 
 test("a box dragged past its frame's edge grows it, and the system beside makes room", async ({
@@ -1458,6 +1469,7 @@ async function slide(page: Page) {
     )
   const free = (x: number, y: number) =>
     taken.every((r) => x < r.x || x > r.x + r.width || y < r.y || y > r.y + r.height)
+  const before = await view(page)
   for (let y = c.y + 60; y < c.y + c.height - 60; y += 20) {
     for (let x = c.x + 60; x < c.x + c.width - 60; x += 20) {
       if (!free(x, y) || !free(x - 60, y - 30)) continue
@@ -1465,6 +1477,8 @@ async function slide(page: Page) {
       await page.mouse.down()
       await page.mouse.move(x - 60, y - 30, { steps: 5 })
       await page.mouse.up()
+      // It slid: a drag that did nothing would say nothing too.
+      await expect.poll(async () => (await view(page)).x).not.toBe(before.x)
       return
     }
   }

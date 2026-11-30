@@ -1385,7 +1385,8 @@ export function settle(system: System, positions: Record<string, Point>): Settle
   const delta = new Map<string, Point>()
   let nodes = system.nodes.map((n) => {
     const p = positions[n.id]
-    if (!p) return n
+    // Kept where the atlas puts it is not moved: nothing about it is redrawn.
+    if (!p || (p.x === n.x && p.y === n.y)) return n
     delta.set(n.id, { x: p.x - n.x, y: p.y - n.y })
     return { ...n, x: p.x, y: p.y }
   })
@@ -1395,9 +1396,17 @@ export function settle(system: System, positions: Record<string, Point>): Settle
       return d ? { ...n, x: n.x + d.x, y: n.y + d.y } : n
     })
   }
+  // A stack's frame holds its containers and what hangs under them, as the
+  // atlas lays it out, and is redrawn only when one of those moved: drawn
+  // round its containers alone, a container's checkout was left hanging out
+  // of it, and a box moved anywhere in the system redrew every stack's.
+  const frameOf = new Map(nodes.map((n) => [n.id, n.frame]))
   const frames = system.frames.map((f) => {
-    const members = nodes.filter((n) => n.frame === f.itemId)
-    if (delta.size === 0 || members.length === 0) return f
+    const members = nodes.filter(
+      (n) => n.frame === f.itemId || (n.host !== undefined && frameOf.get(n.host) === f.itemId),
+    )
+    const moved = members.some((n) => delta.has(n.id) || (n.host && delta.has(n.host)))
+    if (!moved || members.length === 0) return f
     const minX = Math.min(...members.map((n) => n.x))
     const minY = Math.min(...members.map((n) => n.y))
     const maxX = Math.max(...members.map((n) => n.x + n.width))
@@ -1472,8 +1481,9 @@ export function clearDrop(
   const boxes = settled.nodes.filter((n) => !own.has(n.id))
   const frames = settled.frames.filter((f) => f.itemId !== home)
   const obstacles: Rect[] = [...boxes, ...frames]
-  // The frame it takes with it: round the stack's other containers and it.
-  const mates = node.frame ? boxes.filter((n) => n.frame === node.frame) : []
+  // The frame it takes with it (`settle`): round the stack's other containers,
+  // what hangs under them, and it with what hangs under it.
+  const mates = node.frame ? boxes.filter((n) => homeOf(n) === node.frame) : []
   const still =
     mates.length > 0 ? mates.reduce<Rect>((r, n) => union(r, n), rectOf(mates[0])) : null
   const frameRound = (r: Rect): Rect => {
@@ -1486,18 +1496,21 @@ export function clearDrop(
     }
   }
   // What its frame may not grow over: what is not the stack's, and is not
-  // already under the frame its other containers make on their own.
+  // already under the frame its other containers make on their own. What
+  // already stands closer to that frame than two boxes keep may stay as close.
+  const before = still && frameRound(still)
   const outside = node.frame
     ? [...boxes.filter((n) => homeOf(n) !== node.frame), ...frames].filter(
-        (o) => !still || !overlaps(frameRound(still), o),
+        (o) => !before || !overlaps(before, o),
       )
     : []
+  const near = new Set(outside.filter((o) => before && overlaps(before, o, BOX_ROOM)))
   const blocked = (dx: number, dy: number, gap: number) => {
     const moved = { ...rect, x: rect.x + dx, y: rect.y + dy }
     if (obstacles.some((o) => overlaps(moved, o, gap))) return true
     if (!node.frame) return false
-    const f = frameRound({ ...rectOf(node), x: node.x + dx, y: node.y + dy })
-    return outside.some((o) => overlaps(f, o, gap))
+    const f = frameRound(moved)
+    return outside.some((o) => overlaps(f, o, near.has(o) ? 0 : gap))
   }
   if (!blocked(0, 0, 0)) return { x: node.x, y: node.y }
 
@@ -1513,25 +1526,30 @@ export function clearDrop(
   if (node.frame) {
     const grown = { x: STACK.pad, top: STACK.head + STACK.pad, bottom: STACK.pad }
     for (const o of outside) {
-      dxs.push(o.x + o.width + BOX_ROOM + grown.x - node.x)
-      dxs.push(o.x - BOX_ROOM - grown.x - node.width - node.x)
-      dys.push(o.y + o.height + BOX_ROOM + grown.top - node.y)
-      dys.push(o.y - BOX_ROOM - grown.bottom - node.height - node.y)
+      dxs.push(o.x + o.width + BOX_ROOM + grown.x - rect.x)
+      dxs.push(o.x - BOX_ROOM - grown.x - rect.width - rect.x)
+      dys.push(o.y + o.height + BOX_ROOM + grown.top - rect.y)
+      dys.push(o.y - BOX_ROOM - grown.bottom - rect.height - rect.y)
     }
   }
-  const back = from && { x: from.x - node.x, y: from.y - node.y }
-  if (back) {
+  const back = { x: (from?.x ?? node.x) - node.x, y: (from?.y ?? node.y) - node.y }
+  if (from) {
     dxs.push(back.x)
     dys.push(back.y)
   }
-  const ahead = (d: number, way: number) => (way === 0 ? d === 0 : d * way > 0)
+  // Stepped along a line, it stays on it and goes on from where it stood:
+  // up to what it was stepped into, or past it, never back.
+  const ahead = (d: number, way: number, was: number) => (way === 0 ? d === 0 : (d - was) * way > 0)
   const move = nearestMove(
-    toward ? dxs.filter((d) => ahead(d, toward.x)) : dxs,
-    toward ? dys.filter((d) => ahead(d, toward.y)) : dys,
-    (dx, dy) => !blocked(dx, dy, BOX_ROOM),
+    toward ? dxs.filter((d) => ahead(d, toward.x, back.x)) : dxs,
+    toward ? dys.filter((d) => ahead(d, toward.y, back.y)) : dys,
+    // Where it stood before is as clear as it was then: it may be as close
+    // to what was beside it there as it was.
+    (dx, dy) =>
+      from && dx === back.x && dy === back.y ? !blocked(dx, dy, 0) : !blocked(dx, dy, BOX_ROOM),
   )
   if (move) return { x: node.x + move.x, y: node.y + move.y }
-  if (back) return from
+  if (from) return from
   const under = Math.max(...obstacles.map((o) => o.y + o.height)) + BOX_ROOM
   return { x: node.x, y: node.y + under - rect.y }
 }

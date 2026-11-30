@@ -344,7 +344,7 @@ export const SystemFrameNode = memo(function SystemFrameNode({
       data-shape={shape}
       data-folded={folded ? "" : undefined}
       data-chosen={data.chosen ? "" : undefined}
-      className="map-frame group pointer-events-none relative h-full w-full"
+      className="map-frame pointer-events-none relative h-full w-full"
     >
       <div
         className={cn(

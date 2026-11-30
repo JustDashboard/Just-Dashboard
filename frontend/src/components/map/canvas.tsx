@@ -84,9 +84,11 @@ const layers = (top: string | null, count: number) => (sid: string, index: numbe
 /**
  * A system frame's own node takes no pointer: only what it draws does, so
  * beside a folder's tab is open canvas. React Flow sets a node's pointer
- * events inline, over any stylesheet's.
+ * events inline, over any stylesheet's. The node is the `group` its head's
+ * quiet buttons brighten with (`DimActions`), so the keyboard on the frame
+ * itself, not only inside it, brightens them.
  */
-const FRAME_STYLE = { pointerEvents: "none" } as const
+const FRAME_NODE = { style: { pointerEvents: "none" }, className: "group" } as const
 
 const clampZoom = (z: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, z))
 
@@ -422,7 +424,7 @@ export function MapCanvas({
       out.push({
         id: `frame:${sid}`,
         type: "systemFrame",
-        style: FRAME_STYLE,
+        ...FRAME_NODE,
         position: { x: rect.x, y: rect.y },
         width: rect.width,
         height: rect.height,
@@ -655,16 +657,15 @@ export function MapCanvas({
 
   const onKey = (e: React.KeyboardEvent) => {
     const target = e.target as HTMLElement
-    // Answered inside already: ArrowDown on a frame's menu button opens it.
-    if (e.defaultPrevented) return
+    // Answered inside (ArrowDown opened a menu); Escape still lets go.
+    if (e.defaultPrevented && e.key !== "Escape") return
     // A key pressed in a menu a frame's head opened reaches here through the
     // portal, and is the menu's: Enter there chose an item, not the box.
     if (!e.currentTarget.contains(target)) return
     if (isTypingTarget(target) || target.closest(OWNER_SELECTOR)) return
     if (arrowKey(e)) return
-    // A button answers Enter and Space itself (a frame's fold, a rail row);
-    // the canvas's letters and Escape still reach the canvas from one.
-    if ((e.key === "Enter" || e.key === " ") && target.closest("button")) return
+    // A button or a link answers Enter and Space itself; letters still reach the canvas.
+    if ((e.key === "Enter" || e.key === " ") && target.closest("button, a")) return
     const keyedBox = target.closest<HTMLElement>(".react-flow__node")?.dataset.id
     if (e.key === "f") {
       if (focus) flyTo(focus)
@@ -1003,7 +1004,8 @@ function SaveWord({ state }: { state: SaveState }) {
  * What a frame's head changes, handed to it. A system folded with one of its
  * boxes chosen lets go of the box, which is no longer drawn: the arrows, Enter
  * and the inspector would otherwise act on a box nobody can see. The chosen
- * system is read through a ref, so choosing a box does not redraw every frame.
+ * system is read through a ref, so the actions every frame is handed stay one
+ * object while boxes are chosen.
  */
 function useFrameActions(
   actions: SectionActions,

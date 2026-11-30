@@ -174,10 +174,17 @@ grew over the one beside it, and a system carried onto another stayed there).
   containers or a box's satellites, so a box put back where it was fits there — with the satellites
   that follow it counted as part of it (`clearDrop`). Only a box let go of *on* another is moved: one
   put close beside another stays where it was put. A stack's container takes its stack's frame
-  with it, and that frame may not grow over what is not the stack's either; where no place will do,
-  the box goes back to where it stood. A press of an arrow or a Move button is held to the same, and
-  stepped into another box it goes on past it along the line it was stepped on, rather than back.
-  A place worked out against a fractional edge is not taken for over it (`overlaps` allows a hair).
+  with it, and that frame may not grow over what is not the stack's either (what already stands
+  closer to the frame than two boxes keep may stay as close); where no place will do, the box goes
+  back to where it stood, as close to what was beside it there as it was. A press of an arrow or a
+  Move button is held to the same, along the line it was stepped on: stepped into another box it
+  goes up to it, and the next press takes it past, never back. A drop or a step that ends where the
+  box stood changes nothing and is not saved (`update` drops a change that changed nothing). A place
+  worked out against a fractional edge is not taken for over it (`overlaps` allows a hair).
+- A stack's frame holds its containers and what hangs under them, as the atlas lays it out, and is
+  redrawn round them only when one of them moved (`settle`): it was drawn round its containers
+  alone, so a container's checkout hung out of it, and a box moved anywhere in the system, or kept
+  exactly where the atlas put it, redrew every stack's.
 - Frames keep 24px between them (`FRAME.room`), less than the atlas's 96, so systems can be put
   closer than the map puts them. Every frame stands where it was carried, or where the atlas puts
   it, unless one with more say is there; then at the nearest clear place (`makeRoom` in
@@ -398,9 +405,11 @@ route); what it answers is what that account's own pages would show it (`filterS
 account). They need a browser session (`RequireSession`): arranging your view of the server is open to
 every role and is no business of an API key. The server checks only that the body is a JSON object under
 512 KiB; `decodeDocument` reads it back defensively. A save is debounced (900 ms) and sent one at a
-time: a change made while one is on its way waits for it, so an older arrangement never lands after a
-newer one. It is said by the canvas's save word and, when it fails, in a toast; sent on the way out of
-the page on a request the browser keeps alive, and audited as `map.layout.save` / `map.layout.reset`. The document (`version: 2`) holds
+time while the page is open: a change made while one is on its way waits for it, so an older
+arrangement never lands after a newer one. It is said by the canvas's save word and, when it fails, in
+a toast. A change still waiting when the page goes is sent at once on a request the browser keeps
+alive, since the page may not be there to wait; a page the browser keeps and shows again (back,
+forward) hears how that went, says *Not saved* when it failed, and sends it again. Saves are audited as `map.layout.save` / `map.layout.reset`. The document (`version: 2`) holds
 the positions of the boxes dragged, by node id inside their system; the corners of the systems
 carried, by system id (`frames`, absent from a document saved before systems could be carried); what
 the reader made of each system's frame, by system id (`sections`: a `rect` against its corner, a
@@ -468,8 +477,10 @@ center's own copy of that picture went at the same time.
   a frame's size (the atlas's, the reader's, never under what is in it, its head alone folded) and
   each kind's look; a box let go of over another standing clear with what hangs under it, one close
   beside another left where it was put, a stack's container let go of a little over the next going
-  back to its place, its stack's frame never grown over what is not the stack's, and a box stepped
-  into another going on past it; the document decoder reading a version-1 document as fresh and a
+  back to its place, its stack's frame never grown over what is not the stack's (with a box standing
+  close by it changing nothing), a box stepped into another stopping against it and then going on
+  past it, and a stack's frame holding what hangs under its containers and redrawn only when one
+  of them moved; the document decoder reading a version-1 document as fresh and a
   frame's look defensively; Tidy up keeping looks and forgetting sizes. `lib/map-room.test.js`: the
   nearest clear place, its tie, a place beside a fractional edge, and nothing left over anything once
   room is made.

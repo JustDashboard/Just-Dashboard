@@ -117,7 +117,7 @@
       "LogWorkspace": 576
     },
     "src/components/map/canvas.tsx": {
-      "MapCanvas": 823
+      "MapCanvas": 822
     },
     "src/components/metrics/alerts-page.tsx": {
       "HostAlertsPage": 560

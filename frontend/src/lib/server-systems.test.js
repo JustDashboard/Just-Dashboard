@@ -741,27 +741,72 @@ describe("a box let go of over another", () => {
     }
   })
 
-  test("stepped into another, it goes on past it along the line it was stepped on", () => {
+  test("a stack's container lands as near with a box standing close by its stack's frame", () => {
+    const [system] = detectSystems(shop())
+    const [frame] = settle(system, {}).frames
+    const web = system.nodes.find((n) => n.itemId === "container:web")
+    const worker = system.nodes.find((n) => n.itemId === "container:worker")
+    const pg = system.nodes.find((n) => n.itemId === "container:pg")
+    const from = { x: worker.x, y: worker.y }
+    const drop = (base) => {
+      const positions = { ...base, [worker.id]: { x: worker.x + 30, y: web.y + 30 } }
+      return clearDrop(settle(system, positions), worker.id, positions, { from })
+    }
+    const alone = drop({})
+    expect(alone).not.toEqual(from)
+    // The reader put the database's container just over the stack's frame, closer than two
+    // boxes keep: the container let go of on the next still lands where it would have.
+    const near = { [pg.id]: { x: pg.x, y: frame.y - 5 - pg.height } }
+    expect(clearDrop(settle(system, near), pg.id, near)).toEqual(near[pg.id])
+    expect(drop(near)).toEqual(alone)
+  })
+
+  test("its stack's frame holds what hangs under its containers, and a box kept in place moves none", () => {
+    const map = shop()
+    // The worker's checkout hangs under it, inside the stack's frame.
+    map.links.push(link("container:worker", "repo:/srv/shop", "workdir"))
+    const [system] = detectSystems(map)
+    const worker = system.nodes.find((n) => n.itemId === "container:worker")
+    const hanging = system.nodes.filter((n) => n.host === worker.id)
+    expect(hanging.length).toBeGreaterThan(0)
+    const atlas = settle(system, {}).frames
+    // Kept where the atlas puts it: nothing about it is redrawn.
+    expect(settle(system, { [worker.id]: { x: worker.x, y: worker.y } }).frames).toEqual(atlas)
+    // Moved, its frame is drawn round it and what hangs under it.
+    const moved = settle(system, { [worker.id]: { x: worker.x + 40, y: worker.y } })
+    const [frame] = moved.frames
+    for (const n of moved.nodes.filter((n) => n.host === worker.id)) {
+      expect(frame.y + frame.height).toBeGreaterThanOrEqual(n.y + n.height)
+      expect(frame.x + frame.width).toBeGreaterThanOrEqual(n.x + n.width)
+    }
+  })
+
+  test("stepped into another, it stops against it, and the next step takes it past", () => {
     const [system] = detectSystems(shop())
     const db = system.nodes.find((n) => n.itemId === "db:1")
     const s0 = settle(system, {})
-    // The first box to the database's right on its row, if any; else make one by stepping into
-    // the box under it.
+    // The nearest box under the database, across from it.
     const below = s0.nodes
       .filter((n) => n.id !== db.id && n.y > db.y + db.height && n.x < db.x + db.width)
       .filter((n) => n.x + n.width > db.x)
       .sort((a, b) => a.y - b.y)[0]
     expect(below).toBeDefined()
-    // A step down that lands it over the box under it.
-    const stepped = { x: db.x, y: below.y - db.height + 8 }
-    const positions = { [db.id]: stepped }
-    const at = clearDrop(settle(system, positions), db.id, positions, {
-      from: { x: db.x, y: db.y },
-      toward: { x: 0, y: 1 },
-    })
-    expect(at.x).toBe(db.x)
-    expect(at.y).toBeGreaterThan(stepped.y)
-    const after = settle(system, { [db.id]: at })
+    const step = (from, by) => {
+      const positions = { [db.id]: { x: from.x, y: from.y + by } }
+      return clearDrop(settle(system, positions), db.id, positions, {
+        from,
+        toward: { x: 0, y: 1 },
+      })
+    }
+    const home = { x: db.x, y: db.y }
+    // A step that would land it over the box under it: it goes as far as it can.
+    const first = step(home, below.y - db.height - db.y + 8)
+    expect(first).toEqual({ x: db.x, y: below.y - 12 - db.height })
+    // From there, a step on takes it past, on the same line.
+    const second = step(first, 40)
+    expect(second.x).toBe(db.x)
+    expect(second.y).toBeGreaterThan(below.y)
+    const after = settle(system, { [db.id]: second })
     const placed = after.nodes.find((n) => n.id === db.id)
     for (const other of after.nodes.filter((n) => n.id !== db.id && n.host !== db.id)) {
       expect(overlaps(placed, other)).toBe(false)

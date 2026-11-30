@@ -64,7 +64,6 @@ export function useMapMemory(board?: string) {
      */
     said: SaveState
   }>({ document: null, status: "loading", said: null })
-  const landing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const pending = useRef<MapDocument | null>(null)
   const flying = useRef<MapDocument | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -131,13 +130,6 @@ export function useMapMemory(board?: string) {
         status: done ? "saved" : "unsaved",
         said: s.said === "saving" || s.said === "failed" ? (done ? "saved" : "saving") : s.said,
       }))
-      if (done) {
-        clearTimeout(landing.current)
-        landing.current = setTimeout(
-          () => setState((s) => (s.said === "saved" ? { ...s, said: null } : s)),
-          SAVED_FOR,
-        )
-      }
     } catch (err) {
       flying.current = null
       setState((s) => ({ ...s, status: "failed", said: s.said === "saving" ? "failed" : s.said }))
@@ -158,6 +150,9 @@ export function useMapMemory(board?: string) {
     setState((s) => {
       const base = s.document ?? DEFAULT_DOCUMENT
       const resolved = typeof next === "function" ? next(base) : { ...base, ...next }
+      // A change that changed nothing (a box let go of where it stood) is not
+      // a change: nothing is sent, and nothing is said.
+      if (resolved === base) return s
       pending.current = resolved
       // A slide of the canvas is kept without a word; a move, a size or a look is said.
       const arranged =
@@ -167,6 +162,18 @@ export function useMapMemory(board?: string) {
       return { ...s, document: resolved, status: "unsaved", said: arranged ? "saving" : s.said }
     })
   }, [])
+
+  // "Saved" stays a moment once it is said, and only then: a slide's save
+  // landing while it is said neither cuts it short nor keeps it longer.
+  const said = state.said
+  useEffect(() => {
+    if (said !== "saved") return
+    const t = setTimeout(
+      () => setState((s) => (s.said === "saved" ? { ...s, said: null } : s)),
+      SAVED_FOR,
+    )
+    return () => clearTimeout(t)
+  }, [said])
 
   // The debounce follows the document rather than being started inside the
   // state update: an updater may run twice.
@@ -185,22 +192,46 @@ export function useMapMemory(board?: string) {
       // Unread, the rest of the document is not known, and this would erase it.
       if (!doc || whole.current === undefined) return
       pending.current = null
-      // Nothing is left for this page to send: a page the browser keeps and
-      // shows again (back, forward) says nothing rather than "Saving" forever.
-      setState((s) => ({ ...s, status: "saved", said: null }))
+      // Sent at once, not after a save already on its way: the page may not
+      // be there to wait. What it says is known only if the page is kept and
+      // shown again (back, forward): kept, it says so; not kept, it is sent
+      // again when the page comes back.
       void fetchResponse(PATH, {
         method: "PUT",
         keepalive: true,
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ layout: composeLayout(whole.current, board, doc) }),
-      }).catch(() => undefined)
+      })
+        .then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`)
+          if (pending.current) return
+          setState((s) => ({
+            ...s,
+            status: "saved",
+            said: s.said === "saving" || s.said === "failed" ? "saved" : s.said,
+          }))
+        })
+        .catch(() => {
+          // Heard only on a page shown again: it says so, and sends it again.
+          pending.current ??= doc
+          setState((s) => ({
+            ...s,
+            status: "failed",
+            said: s.said === "saving" ? "failed" : s.said,
+          }))
+          void flush()
+        })
+    }
+    const back = (e: PageTransitionEvent) => {
+      if (e.persisted && pending.current) void flush()
     }
     window.addEventListener("pagehide", leave)
+    window.addEventListener("pageshow", back)
     return () => {
       window.removeEventListener("pagehide", leave)
+      window.removeEventListener("pageshow", back)
       clearTimeout(timer.current)
-      clearTimeout(landing.current)
       if (pending.current) void flush()
     }
   }, [flush, board])

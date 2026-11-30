@@ -344,14 +344,7 @@ export function useArrangement({
         handle.removeEventListener("pointerup", end)
         handle.removeEventListener("pointercancel", end)
         if (handle.hasPointerCapture(pointer)) handle.releasePointerCapture(pointer)
-        // What is saved is the size the last move asked for, grown round what
-        // is in it as it is drawn: worked out here rather than read back from
-        // the drawing, which may not have caught up with that move yet.
         const last = sizingRef.current
-        const p = placedRef.current.find((q) => q.system.id === sid)
-        const s = settled.get(sid)
-        const drawn =
-          last && p && s ? frameBox(p, s, { ...doc.sections[sid], rect: last.rect }) : undefined
         const corners = heldRef.current?.corners
         sizingRef.current = null
         heldRef.current = null
@@ -360,9 +353,18 @@ export function useArrangement({
         // Let go after a size, even one that ended where it began: not a click
         // on the frame.
         if (moved) carriedRef.current = true
-        // A size that ends where it began is no size of the reader's.
-        if (!moved || !drawn || !corners || sameRect(drawn, box)) return
+        if (!moved || !last || !corners) return
         update((d) => {
+          // What is saved is the size the last move asked for, grown round
+          // what is in it now: worked out from the document rather than read
+          // back from the drawing, which may not have caught up with that
+          // move, or with a reading that landed during it.
+          const p = placedRef.current.find((q) => q.system.id === sid)
+          if (!p) return d
+          const s = settle(p.system, d.positions)
+          const drawn = frameBox(p, s, { ...d.sections[sid], rect: last.rect })
+          // A size that ends where it began is no size of the reader's.
+          if (sameRect(drawn, frameBox(p, s, d.sections[sid]))) return d
           const next = { ...d, sections: withLook(d.sections, sid, { rect: drawn }) }
           return { ...next, frames: settleFrames(next, corners, sid) }
         })
@@ -372,7 +374,7 @@ export function useArrangement({
       handle.addEventListener("pointercancel", end)
       return true
     },
-    [store, update, hold, settleFrames, settled, doc.sections],
+    [store, update, hold, settleFrames],
   )
 
   /**
@@ -464,6 +466,8 @@ export function useArrangement({
           const at = clearDrop(settle(seat.system, positions), node.id, positions, {
             from: was && { x: was.x, y: was.y },
           })
+          // Back where it stood, nothing moved, and nothing is kept.
+          if (at && was && at.x === was.x && at.y === was.y) return d
           if (at) positions[node.id] = at
         }
         const next = { ...d, positions }
@@ -512,13 +516,16 @@ export function useArrangement({
         for (const [sid, look] of Object.entries(before.sections)) {
           if (look.rect) sections = withLook(sections, sid, { rect: look.rect })
         }
-        return { ...d, positions: before.positions, frames: before.frames, sections }
+        // Laid out again round what was made since (a fold opened, a size
+        // given), so nothing comes back over anything.
+        const next = { ...d, positions: before.positions, frames: before.frames, sections }
+        return { ...next, frames: settleFrames(next, next.frames) }
       })
     notify.success("Laid out again", {
       description: "Every system and every box is back where the map puts it.",
       action: { label: "Undo", onClick: undo },
     })
-  }, [doc.positions, doc.frames, doc.sections, update])
+  }, [doc.positions, doc.frames, doc.sections, update, settleFrames])
 
   /** Whether a system is drawn as its head alone. */
   const isFolded = useCallback((sid: string) => Boolean(looks[sid]?.folded), [looks])
@@ -545,22 +552,19 @@ export function useArrangement({
     update((d) => {
       const from = d.positions[subject] ?? { x: n.x, y: n.y }
       const positions = { ...d.positions, [subject]: moved(from, direction, shift) }
-      // Stepped into another, it goes on past it, as a drag would be let go of.
+      // Stepped into another, it goes up to it or on past it, as a drag would
+      // be let go of; where neither will do, it stays, and nothing is kept.
       const at = clearDrop(settle(seat.system, positions), subject, positions, {
         from,
         toward: direction,
       })
+      if (at && at.x === from.x && at.y === from.y) return d
       if (at) positions[subject] = at
       const next = { ...d, positions }
       return { ...next, frames: settleFrames(next, corners, seat.system.id) }
     })
   }
 
-  /**
-   * A system's frame made a step wider or narrower, taller or shorter, from
-   * its far corner: the inspector's Size buttons, the way to size one with a
-   * single pointer and no drag (WCAG 2.5.7), as Move is for carrying it.
-   */
   /** The frame a step of the Size buttons would draw, or none where it would draw the same. */
   const sizedBy = (sid: string, direction: Direction, shift: boolean) => {
     const box = arranged.get(sid)?.box
@@ -574,6 +578,11 @@ export function useArrangement({
     return sameRect(drawn, box) ? null : drawn
   }
 
+  /**
+   * A system's frame made a step wider or narrower, taller or shorter, from
+   * its far corner: the inspector's Size buttons, the way to size one with a
+   * single pointer and no drag (WCAG 2.5.7), as Move is for carrying it.
+   */
   const sizeBy = (sid: string, direction: Direction, shift: boolean) => {
     const drawn = sizedBy(sid, direction, shift)
     // Already as small as what is in it: nothing to size, and nothing to keep.
