@@ -736,8 +736,12 @@ the link and both switches on every use, and `httpx.RefuseHubSession` refuses it
 
 ## Container limits in `docker-compose.yml`
 
-Every service rotates its logs through the shared `x-logging` block (`json-file`, five files of 10 MB).
-The backend stays root and privileged, because managing the host is what it is for. The frontend and the
+Every service rotates its logs through the shared `x-logging` block (`json-file`, five files of 10 MB),
+and carries the shared `x-dashboard` label, `io.just-dashboard.role=dashboard`, which is how the
+Containers page knows the dashboard's own containers whatever the project is called or a tag has moved
+to, and leaves them out of its bulk Stop, Restart and Remove. It grants nothing: nothing else reads it,
+and a container that claims it falsely is only left out of those verbs. A change of label recreates the
+services on the next `up`, which an update does anyway. The backend stays root and privileged, because managing the host is what it is for. The frontend and the
 proxy run with `no-new-privileges` and every capability dropped, and the proxy keeps `NET_BIND_SERVICE`
 although it never binds below 1024: the `caddy` binary in its image carries that as a file capability, and
 the kernel refuses to exec such a binary without it, so the container restart-loops with

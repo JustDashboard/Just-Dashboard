@@ -54,8 +54,17 @@ export type ServiceLine = {
   health?: string
 }
 
-/** The compose project the dashboard itself runs as: `name:` in the shipped docker-compose.yml. */
+/**
+ * The compose project the dashboard itself runs as: `name:` in the shipped
+ * docker-compose.yml. A project of another name is the dashboard too when its
+ * containers say so (`dashboardProjects` in `containers.ts`).
+ */
 export const DASHBOARD_STACK = "just-dashboard"
+
+/** The containers a stack's services run as, where they exist. */
+export function stackContainers(line: Pick<StackLine, "lines">): Container[] {
+  return line.lines.flatMap((each) => (each.container ? [each.container] : []))
+}
 
 export type StackLine = {
   stack: ComposeStack

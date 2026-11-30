@@ -21,7 +21,8 @@ import type { ComposeStack } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { crashed } from "@/components/docker/overview"
 import { stackLabel, stackTone } from "@/components/docker/stack-state"
-import { DASHBOARD_STACK, type StackLine } from "@/components/docker/stack-readings"
+import { stackContainers, type StackLine } from "@/components/docker/stack-readings"
+import { isDashboardStack } from "@/components/docker/containers"
 
 /**
  * One compose stack as a card you open (`ChoiceRow`): what it is made of as
@@ -82,14 +83,14 @@ export function StackChoiceRow({
           <span className="sm:hidden">
             <ProductLogos
               ids={stackProducts(stack).slice(0, 1)}
-              lead={stackLead(stack)}
+              lead={stackLead(line)}
               ring="ring-choice-surface"
             />
           </span>
           <span className="max-sm:hidden">
             <ProductLogos
               ids={stackProducts(stack)}
-              lead={stackLead(stack)}
+              lead={stackLead(line)}
               ring="ring-choice-surface"
             />
           </span>
@@ -231,9 +232,13 @@ export function stackProducts(stack: ComposeStack) {
   return images.length > 0 ? imageProducts(images) : ["docker-compose"]
 }
 
-/** The dashboard's own stack is drawn as the dashboard: its images alone read as a Caddy. */
-function stackLead(stack: ComposeStack) {
-  return stack.name === DASHBOARD_STACK ? <DashboardMark /> : undefined
+/**
+ * The dashboard's own stack is drawn as the dashboard: its images alone read
+ * as a Caddy. Read off its containers as the Containers list reads them, so a
+ * dashboard run under another project name is the dashboard too.
+ */
+function stackLead(line: StackLine) {
+  return isDashboardStack(line.stack.name, stackContainers(line)) ? <DashboardMark /> : undefined
 }
 
 /** What the stack is beyond its state: a leftover it runs, or no file to act from. */

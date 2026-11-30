@@ -184,7 +184,7 @@ export const DEFAULT_CONTAINER_SORT: ContainerSort = { key: "state", dir: "asc" 
 /** The owner key of the containers nobody owns, the project menu's "No project"; brackets are not a project name. */
 export const STANDALONE = "(standalone)"
 
-/** The table's words for its order, which the rail's caption says too. */
+/** The list's order in words, for the rail's caption; the list says it with its heading's chevron. */
 export const SORT_WORDS: Record<SortKey, string> = {
   state: "failing first, then by name",
   name: "by name",
@@ -234,7 +234,12 @@ export function matchingContainers(
  * services, `jd-e110-run4-task1` for a release task, `jd-preview-e112-…` for
  * a preview's database. A label that names environment 110 on a container
  * called anything else is not taken at its word. A container named that way
- * by hand still passes; that is attribution, and grants nothing.
+ * by hand still passes; that is attribution, and grants nothing. The other
+ * way round, a single container renamed by hand (Rename, `docker rename`)
+ * loses its deployment and is listed as nobody's, outside its project's
+ * group; a compose deployment's services keep theirs through the compose
+ * project. The runtime's own renames, a replaced container parked as
+ * `<name>_jd_replaced_…`, keep the prefix.
  */
 export function deploymentOf(
   container: Pick<Container, "labels" | "name" | "composeStack">,
@@ -276,6 +281,11 @@ export type ContainerOwner = {
   project?: DeploymentSummary
   stack?: string
   environment?: number
+  /**
+   * A pull request's preview (`io.just-dashboard.preview`), which is opened
+   * and closed from its pull request rather than stopped from its page.
+   */
+  preview?: boolean
 }
 
 /** Owners in the order the filter lists them and the groups stand. */
@@ -293,21 +303,59 @@ export const OWNER_RANK: Record<OwnerKind, number> = {
  * `COMPOSE_PROJECT_NAME` and `docker compose -p` override that, and a second
  * dashboard on the same host has to be called something else. The backend
  * finds itself by the data directory it mounts, which the listing does not
- * carry; the rule it falls back on (`findSelf`) does: a compose service
- * called `backend` on an image whose name says `just-dashboard`, and its
- * project is the dashboard's. Both are read here, because missing one would
- * let a select-all Stop take down the page doing the stopping.
+ * carry. What the listing does carry is read here, any one of it enough,
+ * because missing the dashboard would let a select-all Stop take down the
+ * page doing the stopping:
+ *
+ * - the label the shipped compose file puts on each of its services,
+ *   `io.just-dashboard.role=dashboard`, which holds whatever the project is
+ *   called and whatever the image's tag has moved to since (between a
+ *   `docker compose pull` and the recreate, the running backend's image reads
+ *   as a bare `sha256:…`);
+ * - the rule the backend falls back on (`findSelf`): a compose service called
+ *   `backend` on the dashboard's backend image. The image is matched by its
+ *   repository's own name, not by "says `just-dashboard`": the deployment
+ *   runtime tags every image it builds `just-dashboard/deployment-<env>:…`,
+ *   so a deployment whose compose file has a `backend` service would
+ *   otherwise be the dashboard's.
+ *
+ * A deployment's containers are a deployment's, whatever they run or carry:
+ * an image's own `LABEL`s reach its containers, so a label is no proof the
+ * container is the dashboard's. That is safe the way it fails: a project
+ * taken for the dashboard's is only left out of the bulk verbs, never put
+ * into one.
  */
 export function dashboardProjects(
-  containers: Pick<Container, "image" | "labels" | "composeStack" | "composeService">[],
+  containers: Pick<Container, "image" | "labels" | "name" | "composeStack" | "composeService">[],
 ): Set<string> {
   const own = new Set<string>([DASHBOARD_STACK])
   for (const c of containers) {
+    if (deploymentOf(c)) continue
     const project = c.composeStack || c.labels?.["com.docker.compose.project"]
+    if (!project) continue
     const service = c.composeService || c.labels?.["com.docker.compose.service"]
-    if (project && service === "backend" && c.image.includes("just-dashboard")) own.add(project)
+    const labelled = c.labels?.[ROLE_LABEL] === "dashboard"
+    if (labelled || (service === "backend" && SELF_IMAGE.test(c.image))) own.add(project)
   }
   return own
+}
+
+/** The label docker-compose.yml puts on the dashboard's own services. */
+const ROLE_LABEL = "io.just-dashboard.role"
+
+/** The dashboard's backend image, from any registry, at any tag or digest. */
+const SELF_IMAGE = /(^|\/)just-dashboard-backend(:|@|$)/
+
+/**
+ * Whether a compose project is the dashboard's own, read off its containers
+ * as the Containers list reads it (`dashboardProjects`), so the Stacks pages
+ * draw a dashboard run under another name as the dashboard too.
+ */
+export function isDashboardStack(
+  name: string,
+  containers: Pick<Container, "image" | "labels" | "name" | "composeStack" | "composeService">[],
+): boolean {
+  return dashboardProjects(containers).has(name)
 }
 
 const SHIPPED_PROJECT: ReadonlySet<string> = new Set([DASHBOARD_STACK])
@@ -357,6 +405,7 @@ export function ownerOf(
       project,
       stack: container.composeStack,
       environment: deployment.environment,
+      preview: isPreview(container) || undefined,
     }
   }
   if (container.composeStack && own.has(container.composeStack)) {
@@ -375,20 +424,30 @@ export function byEnvironment(
   return new Map([...fleet.values()].map((project) => [project.environmentId, project]))
 }
 
+/** Whether the deployment runtime started this container for a pull request's preview. */
+function isPreview(container: Pick<Container, "labels">): boolean {
+  return container.labels?.["io.just-dashboard.preview"] === "true"
+}
+
+/** An environment still to be named, and whether its containers say it is a preview. */
+export type UnnamedEnvironment = { id: number; preview: boolean }
+
 /**
  * The environments the deployments' containers are labelled with that the
- * fleet does not name, which is what is still to be looked up.
+ * fleet does not name, which is what is still to be looked up: a preview's
+ * among a project's previews, any other among its environments.
  */
 export function unnamedEnvironments(
   containers: Pick<Container, "labels" | "name" | "composeStack">[],
   environments: ReadonlyMap<number, DeploymentSummary>,
-): number[] {
-  const ids = new Set<number>()
+): UnnamedEnvironment[] {
+  const ids = new Map<number, boolean>()
   for (const c of containers) {
     const environment = deploymentOf(c)?.environment
-    if (environment !== undefined && !environments.has(environment)) ids.add(environment)
+    if (environment === undefined || environments.has(environment)) continue
+    ids.set(environment, (ids.get(environment) ?? false) || isPreview(c))
   }
-  return [...ids].sort((a, b) => a - b)
+  return [...ids].map(([id, preview]) => ({ id, preview })).sort((a, b) => a.id - b.id)
 }
 
 /** Owners by kind, then by name, each with how many containers it has. */
@@ -492,6 +551,33 @@ export function skippingVerbs(
     skipping.flatMap((action) => bulkPlan(chosen, action, own).own.map((c) => c.id)),
   )
   return { actions: skipping, own: ids.size }
+}
+
+/**
+ * What stopping or removing a deployment's containers here does, and where
+ * it is done instead, for the confirmation: its own page stops a deployment
+ * and keeps that record, and a pull request's preview, which that page
+ * cannot stop, is closed from its pull request.
+ */
+export function deploymentAdvice(
+  action: "stop" | "remove",
+  owners: Pick<ContainerOwner, "preview">[],
+): string {
+  const previews = owners.filter((owner) => owner.preview).length
+  const instead =
+    previews === 0
+      ? action === "stop"
+        ? "its own page stops it and says so"
+        : "its own page stops it instead"
+      : previews === owners.length
+        ? "a preview is closed from its pull request instead"
+        : action === "stop"
+          ? "its own page stops it and says so, and a preview is closed from its pull request"
+          : "its own page stops it instead, and a preview is closed from its pull request"
+  const what = previews === owners.length ? "a preview" : "a deployment"
+  return action === "stop"
+    ? `Stopped here, ${what} reads as down rather than stopped on purpose; ${instead}.`
+    : `Removed here, ${what} has nothing running until it is deployed again; ${instead}.`
 }
 
 /** At most this many names in a toast before "and N more". */
@@ -630,19 +716,42 @@ export function oomKilledIds(entries: EventEntry[]): Set<string> {
 }
 
 /**
- * Whether every exit in a loop was asked for: each `die` came after a `kill`,
- * which is what `docker restart` and Stop send and what a container falling
- * over never does. Two Restarts pressed in the same ten minutes fold into a
- * loop as readily as two crashes, and are no alarm.
+ * The signals a stop sends: TERM, the KILL that follows it when the grace
+ * runs out, and the INT and QUIT that images name as their `STOPSIGNAL`
+ * (postgres, nginx), which `docker stop` and `docker restart` send instead.
+ * A `kill -s HUP` is a reload, and a USR1 a log reopened: neither stops
+ * anything. Docker names the signal by its number.
+ */
+const STOPPING = new Set(["2", "3", "9", "15", "INT", "QUIT", "KILL", "TERM"])
+
+/** A kill explains the exit that follows it this soon, as the backend's event store holds too. */
+const KILL_EXPLAINS_EXIT_MS = 30_000
+
+function stops(signal: string | undefined) {
+  // An event that does not say which signal is taken as the stop it most often is.
+  return signal === undefined || STOPPING.has(signal.toUpperCase().replace(/^SIG/, ""))
+}
+
+/**
+ * Whether every exit in a loop was asked for through Docker: each `die` came
+ * within thirty seconds of a `kill` that stops, which is what `docker
+ * restart`, `docker stop` and the row's Restart send and what a container
+ * falling over never does. Two Restarts pressed in the same ten minutes fold
+ * into a loop as readily as two crashes, and are no alarm. A watchdog that
+ * restarts a container through Docker (autoheal) reads the same, since
+ * Docker does not say who asked. The `stop` event comes after the exit it
+ * belongs to, so it explains nothing here.
  */
 function askedFor(loop: Extract<EventEntry, { kind: "loop" }>): boolean {
-  let killed = false
+  let killedAt: number | undefined
   // The loop keeps its events newest first.
   for (const event of [...loop.events].reverse()) {
-    if (event.action === "kill") killed = true
-    else if (event.action === "die") {
-      if (!killed) return false
-      killed = false
+    if (event.action === "kill") {
+      if (stops(event.signal)) killedAt = Date.parse(event.time)
+    } else if (event.action === "die") {
+      const at = Date.parse(event.time)
+      if (killedAt === undefined || at - killedAt > KILL_EXPLAINS_EXIT_MS) return false
+      killedAt = undefined
     }
   }
   return true

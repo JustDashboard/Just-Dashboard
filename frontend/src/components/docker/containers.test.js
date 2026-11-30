@@ -5,8 +5,10 @@ import {
   byEnvironment,
   containerBucket,
   dashboardProjects,
+  deploymentAdvice,
   deploymentOf,
   groupByOwner,
+  isDashboardStack,
   ownerKey,
   ownerOf,
   ownersOf,
@@ -305,12 +307,22 @@ describe("owners", () => {
   test("a deployment the fleet does not list keeps its compose name or says its environment", () => {
     expect(ownerOf(deployed(300, { composeStack: "jd-e300" }), environments).name).toBe("jd-e300")
     expect(ownerOf(deployed(300), environments).name).toBe("Environment 300")
+    const preview = (environment) =>
+      deployed(environment, {
+        labels: { ...deployed(environment).labels, "io.just-dashboard.preview": "true" },
+      })
     expect(
       unnamedEnvironments(
-        [deployed(300), deployed(110), deployed(301), deployed(300), container({})],
+        [deployed(300), deployed(110), preview(301), deployed(300), container({})],
         environments,
       ),
-    ).toEqual([300, 301])
+    ).toEqual([
+      { id: 300, preview: false },
+      { id: 301, preview: true },
+    ])
+    // A preview says so on its owner, which is closed from its pull request.
+    expect(ownerOf(preview(301), environments).preview).toBe(true)
+    expect(ownerOf(deployed(300), environments).preview).toBeUndefined()
   })
 
   test("staging and a preview are named by their project and which one they are", () => {
@@ -350,6 +362,53 @@ describe("owners", () => {
     ]
     const own = dashboardProjects(self)
     expect([...own].sort()).toEqual(["jd-prod", "just-dashboard", "second"])
+    // A deployment's own `backend` service runs an image the runtime tagged
+    // `just-dashboard/deployment-…`: it is that deployment's, not the dashboard's.
+    const shop = container({
+      id: "d",
+      name: "jd-e111-backend-1",
+      image: "just-dashboard/deployment-111:run-5-backend",
+      composeStack: "jd-e111",
+      composeService: "backend",
+      labels: { "io.just-dashboard.managed": "true", "io.just-dashboard.environment-id": "111" },
+    })
+    expect(dashboardProjects([shop]).has("jd-e111")).toBe(false)
+    // Nor is an image that only mentions the name.
+    const fork = container({
+      image: "acme/just-dashboard-fork:1",
+      composeStack: "fork",
+      composeService: "backend",
+    })
+    expect(dashboardProjects([fork]).has("fork")).toBe(false)
+    expect(bulkPlan([shop], "stop", dashboardProjects([shop])).apply.map((c) => c.id)).toEqual([
+      "d",
+    ])
+    // The shipped compose file's label says it whatever the project and the
+    // image are called: between a pull and the recreate the backend's image
+    // reads as a digest.
+    const pulled = container({
+      image: "sha256:5f1c2b9d8e7a",
+      composeStack: "jd-blue",
+      composeService: "backend",
+      labels: { "io.just-dashboard.role": "dashboard" },
+    })
+    const caddy = container({
+      image: "caddy:2-alpine",
+      composeStack: "jd-green",
+      composeService: "proxy",
+      labels: { "io.just-dashboard.role": "dashboard" },
+    })
+    expect([...dashboardProjects([pulled, caddy])].sort()).toEqual([
+      "jd-blue",
+      "jd-green",
+      "just-dashboard",
+    ])
+    // An image's own LABEL reaches its containers: on a deployment's it proves nothing.
+    const forged = { ...shop, labels: { ...shop.labels, "io.just-dashboard.role": "dashboard" } }
+    expect(dashboardProjects([forged]).has("jd-e111")).toBe(false)
+    expect(isDashboardStack("jd-blue", [pulled])).toBe(true)
+    expect(isDashboardStack("just-dashboard", [])).toBe(true)
+    expect(isDashboardStack("acme", [self[2]])).toBe(false)
     expect(ownerOf(self[1], new Map(), { own })).toMatchObject({ kind: "dashboard" })
     expect(ownerOf(self[2], new Map(), { own })).toMatchObject({ kind: "stack", name: "acme" })
     const plan = bulkPlan(self.slice(0, 3), "stop", own)
@@ -534,6 +593,11 @@ test("restartLoops says only a recent loop: two restarts pressed days ago are no
   expect(restartLoops(recentEntries([...crashed(360), ...crashed(60)]), NOW).get(web.id)).toBe(
     "restarted ×2 in 5 min · exit 143",
   )
+  // The same two crashes three days ago are not: the loop's age decides, not
+  // only who asked for it.
+  const stale = recentEntries([...crashed(days), ...crashed(days - 300)])
+  expect(stale.some((entry) => entry.kind === "loop")).toBe(true)
+  expect(restartLoops(stale, NOW).size).toBe(0)
 })
 
 test("restartLoops says nothing of restarts somebody asked for, even minutes ago", () => {
@@ -557,4 +621,40 @@ test("restartLoops says nothing of restarts somebody asked for, even minutes ago
       web.id,
     ),
   ).toMatch(/^restarted ×3 in \d+ min · exit 143$/)
+})
+
+test("restartLoops counts a kill as asked for only when it stops, and only just before the exit", () => {
+  const web = { id: "w".repeat(64), name: "web" }
+  // A kill that sent `signal`, and the exit `after` seconds later.
+  const cycle = (secondsAgo, signal, after = 0.4) => [
+    event(secondsAgo, "kill", { ...web, signal }),
+    event(secondsAgo - after, "die", { ...web, exitCode: "143" }),
+    event(secondsAgo - after - 0.4, "start", web),
+  ]
+  const said = (events) => restartLoops(recentEntries(events), NOW).get(web.id)
+  // TERM, KILL, and the INT and QUIT that postgres and nginx stop with, by number or by name.
+  for (const signal of ["15", "9", "2", "3", "SIGTERM", "KILL", "SIGQUIT"]) {
+    expect(said([...cycle(360, signal), ...cycle(60, signal)])).toBeUndefined()
+  }
+  // A HUP is a reload: the exit after it was nobody's doing.
+  expect(said([...cycle(360, "1"), ...cycle(60, "1")])).toMatch(/^restarted ×2 in/)
+  expect(said([...cycle(360, "SIGUSR1"), ...cycle(60, "15")])).toMatch(/^restarted ×2 in/)
+  // A stop explains the exit that follows within seconds, not one a minute on.
+  expect(said([...cycle(360, "15", 45), ...cycle(60, "15")])).toMatch(/^restarted ×2 in/)
+  expect(said([...cycle(360, "15", 25), ...cycle(60, "15", 25)])).toBeUndefined()
+})
+
+test("a deployment is stopped from its page, and a preview from its pull request", () => {
+  expect(deploymentAdvice("stop", [{}])).toBe(
+    "Stopped here, a deployment reads as down rather than stopped on purpose; its own page stops it and says so.",
+  )
+  expect(deploymentAdvice("remove", [{}])).toBe(
+    "Removed here, a deployment has nothing running until it is deployed again; its own page stops it instead.",
+  )
+  expect(deploymentAdvice("stop", [{ preview: true }])).toBe(
+    "Stopped here, a preview reads as down rather than stopped on purpose; a preview is closed from its pull request instead.",
+  )
+  expect(deploymentAdvice("remove", [{}, { preview: true }])).toContain(
+    "its own page stops it instead, and a preview is closed from its pull request.",
+  )
 })

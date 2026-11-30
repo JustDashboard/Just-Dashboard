@@ -1,96 +1,150 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { get } from "@/lib/api"
+import { isTransient } from "@/lib/backoff"
 import type { DeploymentEnvironment, DeploymentPreview, DeploymentSummary } from "@/lib/types"
 import { readProjectsAgain } from "@/hooks/use-projects"
-import type { OtherEnvironment } from "@/components/docker/containers"
+import type { OtherEnvironment, UnnamedEnvironment } from "@/components/docker/containers"
+import {
+  noteAnswer,
+  planWalk,
+  readTime,
+  type WalkMemory,
+  type WalkRead,
+} from "@/components/docker/environment-walk"
 
 /**
  * The deployments' environments the fleet does not name, by id.
  *
  * The fleet is each project's production. A staging environment's
  * containers, and each pull request's preview's, carry an environment id of
- * their own, and no read names an environment by its id alone: what there is
- * lists one project's environments (`/deploy/{id}/environments`, production
- * and staging) and its previews (`/deploy/{id}/previews`). So for the ids
- * still unnamed, the projects are asked in turn, two at a time, until every
- * one is named. What is found is kept for the tab, since an environment never
- * changes project; a project asked in the last minute is not asked again. An
- * id nobody names (a project archived since, a reader Deploy refuses) keeps
- * its compose project's name.
+ * their own, which is looked up from the projects (`environment-walk.ts`:
+ * which project is asked about which id, paced, and asked again when its read
+ * failed). What is found is kept for the tab, since an environment never
+ * changes project, and drawn with the project's summary as the fleet has it
+ * now, so a renamed project is renamed here too. An id nobody names (a
+ * project archived since, a reader Deploy refuses) keeps its compose
+ * project's name.
  */
-const named = new Map<number, OtherEnvironment>()
-const askedAt = new Map<number, number>()
-const ASKED_MS = 60_000
+const named = new Map<number, { projectId: number; project: DeploymentSummary; name: string }>()
+const memory: WalkMemory = { answered: new Set(), failedAt: new Map() }
 const AT_ONCE = 2
 
 export function useOtherEnvironments(
-  ids: number[],
+  wanted: UnnamedEnvironment[],
   fleet: ReadonlyMap<number, DeploymentSummary>,
 ): ReadonlyMap<number, OtherEnvironment> {
-  const key = ids.join(",")
-  const [found, setFound] = useState<ReadonlyMap<number, OtherEnvironment>>(() => new Map(named))
+  const key = wanted.map(({ id, preview }) => `${id}${preview ? "p" : ""}`).join(",")
+  // Bumped when a walk names something, and when a failed read's minute is up.
+  const [version, setVersion] = useState(0)
+  const [wake, setWake] = useState(0)
   useEffect(() => {
-    const wanted = key
+    const ids = key
       .split(",")
       .filter(Boolean)
-      .map(Number)
-      .filter((id) => !named.has(id))
-    if (wanted.length === 0) return
+      .map((each) => ({ id: Number.parseInt(each, 10), preview: each.endsWith("p") }))
+      .filter(({ id }) => !named.has(id))
+    if (ids.length === 0) return
     // A deployment made in another tab is not in the fleet this page holds.
     readProjectsAgain()
     if (fleet.size === 0) return
     const controller = new AbortController()
-    void lookUp(wanted, [...fleet.values()], controller.signal).then((any) => {
-      if (any && !controller.signal.aborted) setFound(new Map(named))
-    })
-    return () => controller.abort()
-  }, [key, fleet])
-  return found
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const projects = [...fleet.values()]
+    void (async () => {
+      const { reads } = planWalk(ids, projects, memory, Date.now())
+      if (reads.length > 0 && (await walk(reads, controller.signal))) setVersion((v) => v + 1)
+      if (controller.signal.aborted) return
+      const rest = ids.filter(({ id }) => !named.has(id))
+      const { wakeAt } = planWalk(rest, projects, memory, Date.now())
+      if (wakeAt !== undefined) {
+        timer = setTimeout(() => setWake((w) => w + 1), Math.max(0, wakeAt - Date.now()))
+      }
+    })()
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+    }
+  }, [key, fleet, wake])
+  return useMemo(() => {
+    void version
+    const out = new Map<number, OtherEnvironment>()
+    for (const [id, each] of named) {
+      out.set(id, { project: fleet.get(each.projectId) ?? each.project, name: each.name })
+    }
+    return out
+  }, [version, fleet])
 }
 
-/** Asks the projects for their other environments until `wanted` is named; whether any was. */
-async function lookUp(wanted: number[], projects: DeploymentSummary[], signal: AbortSignal) {
-  const missing = new Set(wanted)
-  const queue = projects.filter((p) => Date.now() - (askedAt.get(p.id) ?? 0) >= ASKED_MS)
+/** Makes the reads, `AT_ONCE` at a time and paced, until what they were for is named; whether any was. */
+async function walk(reads: WalkRead[], signal: AbortSignal) {
+  const missing = new Set(reads.flatMap((read) => read.ids))
+  const start = Date.now()
+  let sent = 0
+  let next = 0
   let any = false
   const remember = (id: number, project: DeploymentSummary, name: string) => {
-    named.set(id, { project, name })
+    named.set(id, { projectId: project.id, project, name })
     if (missing.delete(id)) any = true
   }
-  let next = 0
   const worker = async () => {
-    while (next < queue.length && missing.size > 0 && !signal.aborted) {
-      const project = queue[next++]
-      askedAt.set(project.id, Date.now())
+    while (next < reads.length && missing.size > 0 && !signal.aborted) {
+      const read = reads[next++]
+      // Named by an earlier read already, which a project's environments often are.
+      const ids = read.ids.filter((id) => missing.has(id))
+      if (ids.length === 0) continue
+      await sleep(readTime(sent++, start) - Date.now(), signal)
+      if (signal.aborted) return
+      const asked = { ...read, ids }
+      const { project } = read
       try {
-        const environments = await get<DeploymentEnvironment[]>(
-          `/deploy/${project.id}/environments`,
-          undefined,
-          signal,
-        )
-        for (const environment of environments) {
-          if (environment.id !== project.environmentId) {
+        const found = new Set<number>()
+        if (read.read === "environments") {
+          const environments = await get<DeploymentEnvironment[]>(
+            `/deploy/${project.id}/environments`,
+            undefined,
+            signal,
+          )
+          for (const environment of environments) {
+            if (environment.id === project.environmentId) continue
             remember(environment.id, project, environment.name)
+            found.add(environment.id)
+          }
+        } else {
+          const previews = await get<DeploymentPreview[]>(
+            `/deploy/${project.id}/previews`,
+            undefined,
+            signal,
+          )
+          for (const preview of previews) {
+            remember(preview.environmentId, project, `preview #${preview.number}`)
+            found.add(preview.environmentId)
           }
         }
-        if (missing.size === 0) return
-        const previews = await get<DeploymentPreview[]>(
-          `/deploy/${project.id}/previews`,
-          undefined,
-          signal,
-        )
-        for (const preview of previews) {
-          remember(preview.environmentId, project, `preview #${preview.number}`)
-        }
-      } catch {
-        // Refused, gone, or the page left: this project names nothing, and
-        // its containers keep the name they had.
-        if (signal.aborted) askedAt.delete(project.id)
+        noteAnswer(memory, asked, { named: found }, Date.now())
+      } catch (error) {
+        // The page left: nothing was learnt, and the next visit asks again.
+        if (signal.aborted) return
+        noteAnswer(memory, asked, { transient: isTransient(error) }, Date.now())
       }
     }
   }
   await Promise.all(Array.from({ length: AT_ONCE }, worker))
   return any
+}
+
+function sleep(ms: number, signal: AbortSignal) {
+  if (ms <= 0) return Promise.resolve()
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms)
+    signal.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer)
+        resolve()
+      },
+      { once: true },
+    )
+  })
 }
