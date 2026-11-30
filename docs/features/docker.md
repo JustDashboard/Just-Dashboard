@@ -16,7 +16,7 @@ Every container, stack, image, volume and network on the server, with what each 
 - Browse a volume's or a container's files in place
 - Where Docker does not answer, the page says which fault it is and fixes it in place: Start Docker for a stopped daemon, Install Docker where there is none
 
-<a href="../readme/docker.png"><img src="../readme/docker.png" alt="The Docker overview with the containers as cards, the failing ones first, beside their recent activity, then the Compose projects beside the disk"></a>
+<a href="../readme/docker.png"><img src="../readme/docker.png" alt="The Docker overview with the containers as cards, the failing ones first, beside their recent activity, then the Compose projects beside the disk and the volumes nothing mounts"></a>
 
 <p align="center"><sub><b>Docker overview</b> — what is failing, what is busiest and what just happened</sub></p>
 
