@@ -51,6 +51,12 @@ import {
 } from "@/components/docker/overview"
 import { Button } from "@/components/ui/button"
 
+/** How many of the newest container events the page reads; the socket carries the rest. */
+const EVENTS_READ = 200
+
+const selectCores = (state: MetricsState) => state.snapshot?.cpu?.cores ?? 0
+const selectMemory = (state: MetricsState) => state.snapshot?.memory?.total ?? 0
+
 /**
  * Is Docker okay right now, and what is it made of?
  *
@@ -87,12 +93,6 @@ import { Button } from "@/components/ui/button"
  * are drawn waiting, each list as many rows as it drew last time, so nothing
  * moves when the answers land.
  */
-/** How many of the newest container events the page reads; the socket carries the rest. */
-const EVENTS_READ = 200
-
-const selectCores = (state: MetricsState) => state.snapshot?.cpu?.cores ?? 0
-const selectMemory = (state: MetricsState) => state.snapshot?.memory?.total ?? 0
-
 export default function DockerOverviewPage() {
   const { can } = useAuth()
   const router = useRouter()
