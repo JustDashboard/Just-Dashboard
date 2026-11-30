@@ -78,16 +78,25 @@ export function useContainerChoice({
     })
   }, [])
   const clear = useCallback(() => setPicked(new Set()), [])
+  // The verb under way and how many it reaches: the bar says so and takes no
+  // second press until it is done, which a paced Stop over thirty can take a
+  // minute to be.
+  const [busy, setBusy] = useState<{ progressive: string; count: number }>()
 
   const chosenContainers = containers.filter((c) => chosen.has(c.id))
 
   const run = (verb: (typeof VERBS)[number]) => {
     const { apply, own } = bulkPlan(chosenContainers, verb.action)
-    if (apply.length === 0) return
+    if (apply.length === 0 || busy) return
     const go = async () => {
-      const failed = await actMany(apply, verb.action, verb.progressive)
-      // What failed stays chosen, so it can be tried again.
-      setPicked(new Set(failed.map((f) => f.container.id)))
+      setBusy({ progressive: verb.progressive, count: apply.length })
+      try {
+        const failed = await actMany(apply, verb.action, verb.progressive)
+        // What failed stays chosen, so it can be tried again.
+        setPicked(new Set(failed.map((f) => f.container.id)))
+      } finally {
+        setBusy(undefined)
+      }
     }
     if (verb.action === "start") {
       void go()
@@ -118,9 +127,14 @@ export function useContainerChoice({
     able && chosen.size > 0 ? (
       <FloatingBar
         label="Chosen containers"
-        headline={`${plural(chosen.size, "container")} chosen`}
+        headline={
+          busy
+            ? `${busy.progressive} ${plural(busy.count, "container")}…`
+            : `${plural(chosen.size, "container")} chosen`
+        }
+        state={busy ? "saving" : "dirty"}
         mark={false}
-        note={leftOutNote(chosenContainers)}
+        note={busy ? undefined : leftOutNote(chosenContainers)}
         width="lg"
         actions={
           <>
@@ -131,7 +145,7 @@ export function useContainerChoice({
                   key={verb.action}
                   size="sm"
                   variant="outline"
-                  disabled={reach === 0}
+                  disabled={reach === 0 || busy !== undefined}
                   aria-label={`${verb.label} ${plural(reach, "container")}`}
                   className={verb.action === "remove" ? "text-destructive" : undefined}
                   onClick={() => run(verb)}
@@ -141,7 +155,7 @@ export function useContainerChoice({
                 </Button>
               )
             })}
-            <Button size="sm" variant="ghost" onClick={clear}>
+            <Button size="sm" variant="ghost" disabled={busy !== undefined} onClick={clear}>
               Clear
             </Button>
           </>

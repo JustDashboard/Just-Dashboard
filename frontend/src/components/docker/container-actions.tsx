@@ -18,6 +18,7 @@ import { del, post } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
 import { plural } from "@/lib/format"
+import { askedToWait } from "@/lib/backoff"
 import type { Container } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import type { ConfirmFn } from "@/components/docker/shared"
@@ -83,6 +84,31 @@ const DONE: Record<string, string> = {
   kill: "killed",
 }
 
+/**
+ * How long one container in a bulk verb waits out the destructive budget
+ * before it is given up as failed, and the wait when a refusal names none.
+ * The backend lets an account ten destructive calls at once and one every two
+ * seconds after (`destrLim`), so a Stop over thirty containers is refused for
+ * twenty of them unless it is paced; paced, it takes about forty seconds.
+ */
+const BUDGET_PATIENCE_MS = 5 * 60_000
+const BUDGET_WAIT_MS = 2_000
+
+/** A call that waits whenever the limiter asks it to, until `BUDGET_PATIENCE_MS` is spent. */
+async function paced(call: () => Promise<unknown>) {
+  const until = Date.now() + BUDGET_PATIENCE_MS
+  for (;;) {
+    try {
+      return await call()
+    } catch (error) {
+      const status = (error as { status?: unknown } | null)?.status
+      if (status !== 429 || Date.now() >= until) throw error
+      const wait = Math.min(askedToWait(error) ?? BUDGET_WAIT_MS, until - Date.now())
+      await new Promise((resolve) => setTimeout(resolve, Math.max(wait, BUDGET_WAIT_MS / 4)))
+    }
+  }
+}
+
 /** Which container is mid-action, and what it is doing — see `useContainerControl`. */
 export type PendingMap = Record<string, string>
 
@@ -124,7 +150,9 @@ export function useContainerControl(onChanged?: () => void) {
   /**
    * One verb over several containers, four at a time: every row says what is
    * happening to it while it does, and one toast says how it went, where a
-   * toast a container was twenty toasts. Resolves with the ones that failed.
+   * toast a container was twenty toasts. A refusal from the destructive
+   * budget is waited out (`paced`) rather than counted as a failure. Resolves
+   * with the ones that failed.
    */
   const actMany = useCallback(
     async (containers: Container[], action: string, progressive: string) => {
@@ -138,11 +166,11 @@ export function useContainerControl(onChanged?: () => void) {
         while (next < containers.length) {
           const container = containers[next++]
           try {
-            if (action === "remove") {
-              await del(`/docker/containers/${container.id}`, { query: { force: true } })
-            } else {
-              await post(`/docker/containers/${container.id}/${action}`)
-            }
+            await paced(() =>
+              action === "remove"
+                ? del(`/docker/containers/${container.id}`, { query: { force: true } })
+                : post(`/docker/containers/${container.id}/${action}`),
+            )
           } catch (error) {
             failed.push({ container, error })
           } finally {
