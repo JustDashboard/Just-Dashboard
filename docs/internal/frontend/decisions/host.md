@@ -289,8 +289,8 @@ and prune makes cold), and its pace is the host's: hundreds of running container
 half-cycle. So an open socket that has gone quiet by the feed's own pace reads the same, at once: a
 Docker daemon that hangs blocks the listing behind it while the socket and its pings stay up, and
 the dots breathed over figures from an hour before. The rule for "gone quiet" is one on both sides of
-the socket, stated with the feed ([`docker-files-logs.md`](../../backend/docker-files-logs.md)): the
-feed hands a page that reconnects only frames the page would not call stale. The page keeps the pace
+the socket, stated with the feed ([`docker-files-logs.md`](../../backend/docker-files-logs.md)): once
+it has been quiet that long, the feed hands a page that reconnects nothing. The page keeps the pace
 across a reconnect, as it is the host's. The dots breathe only while frames arrive: they stop at a
 close or at that silence, and an open that brings no frame does not start them again.
 

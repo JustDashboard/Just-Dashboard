@@ -126,8 +126,8 @@ export default function DockerOverviewPage() {
   // (its first attempt too) the head says they are not updating until a frame
   // comes again. A frame, not the open: an endpoint that accepts and closes
   // again opened on every retry, and the head flickered back to its figures,
-  // and the dots breathed, each time. An open socket with nothing on it for
-  // three of its own beats is a feed that stopped as well: a hung daemon.
+  // and the dots breathed, each time. An open socket gone quiet by the feed's
+  // own pace is a feed that stopped as well: a hung daemon.
   const figures = useDropped({ paced: true })
   const { alive: figuresArrived } = figures
   const onContainers = useCallback(
@@ -506,11 +506,11 @@ export default function DockerOverviewPage() {
  * the socket's open and `closed` its close; all three keep their identity, so
  * they can sit in a socket's handlers.
  *
- * `paced` is for a feed that sends on a beat: no frame for three of its own
- * recent gaps (`silenceAfter`: never under six seconds nor over thirty) while
- * the socket is open is the feed stopped too, at once. A Docker daemon that
- * hangs blocks the listing behind the containers feed, the socket stays open
- * and its pings pass, and the dots breathed over figures from an hour before.
+ * `paced` is for a feed that sends on a beat: one gone quiet by its own pace
+ * (`silenceAfter`) while the socket is open is the feed stopped too, at once.
+ * A Docker daemon that hangs blocks the listing behind the containers feed,
+ * the socket stays open and its pings pass, and the dots breathed over figures
+ * from an hour before.
  */
 function useDropped({ grace = 3_000, paced = false }: { grace?: number; paced?: boolean } = {}) {
   const [dropped, setDropped] = useState(false)

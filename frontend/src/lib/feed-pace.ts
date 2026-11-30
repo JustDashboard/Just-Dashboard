@@ -13,9 +13,9 @@
  *
  * It is one rule with the containers feed's replay window
  * (`backend/internal/dockerx/feed.go`): the feed hands a page that reconnects
- * its latest frames only while this window says they are fresh, measured on
- * its own frames, so a page is never handed a pair it would call stale. The
- * two are held to the same cases (`dockerx/testdata/feed_pace.json`).
+ * its latest frames only until it has been quiet this long, measured on its
+ * own frames. One table holds the two to the same answers
+ * (`feed-pace-cases.json`).
  */
 export const SILENCE_FLOOR = 6_000
 export const SILENCE_CEILING = 30_000

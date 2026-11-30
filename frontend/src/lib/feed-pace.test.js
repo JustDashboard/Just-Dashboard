@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { readFileSync } from "node:fs"
-import { join } from "node:path"
+import cases from "./feed-pace-cases.json"
 import {
   GAPS_KEPT,
   SILENCE_CEILING,
@@ -10,26 +9,21 @@ import {
   withGap,
 } from "./feed-pace"
 
-// The cases the backend's replay window is held to as well
-// (`dockerx/feed_replay_test.go`): one rule on both sides of the socket.
-const CASES = JSON.parse(
-  readFileSync(
-    join(import.meta.dir, "../../../backend/internal/dockerx/testdata/feed_pace.json"),
-    "utf8",
-  ),
-)
-
+// The backend's replay window is the same rule (dockerx/feed.go), and
+// TestFeedPaceIsTheOverviewsRule reads this same table, so the feed and the
+// page never read one quiet feed two ways.
 test("the constants are the shared cases'", () => {
+  expect(cases.silenceAfter.length).toBeGreaterThanOrEqual(7)
   expect([SILENCE_FLOOR, SILENCE_CEILING, GAPS_KEPT, TOGETHER]).toEqual([
-    CASES.floor,
-    CASES.ceiling,
-    CASES.kept,
-    CASES.together,
+    cases.floor,
+    cases.ceiling,
+    cases.kept,
+    cases.together,
   ])
 })
 
 describe("silenceAfter", () => {
-  for (const each of CASES.silenceAfter) {
+  for (const each of cases.silenceAfter) {
     test(each.why, () => {
       expect(silenceAfter(each.gaps)).toBe(each.after)
     })
@@ -38,6 +32,6 @@ describe("silenceAfter", () => {
 
 test("withGap keeps the latest few", () => {
   let gaps = []
-  for (const gap of CASES.withGap.adds) gaps = withGap(gaps, gap)
-  expect(gaps).toEqual(CASES.withGap.keeps)
+  for (const gap of cases.withGap.adds) gaps = withGap(gaps, gap)
+  expect(gaps).toEqual(cases.withGap.keeps)
 })

@@ -69,11 +69,11 @@ func TestFeedKeepsTheGapsBetweenItsFrames(t *testing.T) {
 	}
 }
 
-// The feed and the overview read a quiet feed by one rule, held to the same
-// cases (testdata/feed_pace.json, which frontend/src/lib/feed-pace.test.js
-// reads too).
+// The feed and the overview read a quiet feed by one rule, and one table
+// holds both to the same answers; frontend/src/lib/feed-pace.test.js reads it
+// too.
 func TestFeedPaceIsTheOverviewsRule(t *testing.T) {
-	raw, err := os.ReadFile("testdata/feed_pace.json")
+	raw, err := os.ReadFile("../../../frontend/src/lib/feed-pace-cases.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,6 +90,9 @@ func TestFeedPaceIsTheOverviewsRule(t *testing.T) {
 	}
 	if err := json.Unmarshal(raw, &cases); err != nil {
 		t.Fatal(err)
+	}
+	if len(cases.SilenceAfter) < 7 {
+		t.Fatalf("only %d cases in the shared table", len(cases.SilenceAfter))
 	}
 	ms := func(v int64) time.Duration { return time.Duration(v) * time.Millisecond }
 	if ms(cases.Floor) != silenceFloor || ms(cases.Ceiling) != silenceCeiling ||

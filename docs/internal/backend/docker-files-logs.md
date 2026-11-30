@@ -12,17 +12,18 @@ stats in the existing envelopes. **When a beating feed has gone quiet** is one r
 the socket: three times the longest of its last six gaps between frames (a gap under 250 ms is
 frames sent together, not a beat), never under six seconds nor over thirty, and thirty before a beat
 is known. The overview says *Not updating* by it (`frontend/src/lib/feed-pace.ts`), and the feed hands
-a new viewer its latest frames only while they are fresh by it, measured on its own frames
-(`replayFresh`), so a page that reconnects during a daemon's hang is never handed a pair it would
-call stale; both are held to the same cases (`dockerx/testdata/feed_pace.json`). A slow viewer retains
-only the latest pair and cannot block collection. Its stats sample takes writable sizes only when the
-disk cache already has them (`WithCachedSizes`) and never waits for a walk: every start, stop, removal
-and prune forgets the cache, and the overview reads a feed silent for three of its own beats as
-stopped. No reader of the stream shows those sizes (the frontend's stats type has none, and Just Hub
-does not read the stream); the recorder and `GET /docker/containers/stats` keep waiting for them. The
-final unsubscribe cancels the sampler and drops the snapshot. Direct reads and mutation checks remain
-fresh. Read-only database discovery can separately opt into a request-scoped inventory/inspection
-snapshot; it never survives that request.
+a new viewer its latest frames only until it has been quiet that long, measured on its own frames
+(`replayFresh`): a page that reconnects later in a daemon's hang is handed nothing, and one that
+reconnects before then says *Not updating* that long after the pair it was handed. One table holds
+the two to the same answers (`frontend/src/lib/feed-pace-cases.json`). A slow viewer retains only the
+latest pair and cannot block collection. Its stats sample takes writable sizes only when the disk
+cache already has them (`WithCachedSizes`) and never waits for a walk: every start, stop, removal and
+prune forgets the cache, and the wait would read as a feed gone quiet. No reader of the stream shows
+those sizes (the frontend's stats type has none, and Just Hub does not read the stream); the recorder
+and `GET /docker/containers/stats` keep waiting for them. The final unsubscribe cancels the sampler
+and drops the snapshot. Direct reads and mutation checks remain fresh. Read-only database discovery
+can separately opt into a request-scoped inventory/inspection snapshot; it never survives that
+request.
 
 `dockerErr` (`api/handlers_docker.go`) turns a daemon error into a sentence, with the daemon's own text kept as
 `raw`. A daemon that is not reached at all is told apart by type before any text is read

@@ -31,9 +31,9 @@ type containerFeed struct {
 // six gaps between frames, a gap under a quarter second being frames sent
 // together rather than a beat, never under six seconds nor over thirty, and
 // the thirty before a beat is known. It is the overview's own rule for when
-// to say *Not updating* (`frontend/src/lib/feed-pace.ts`), so the pair the
-// feed hands a page that reconnects is never one that page would call
-// stale; both are held to the same cases (`testdata/feed_pace.json`). Three
+// to say *Not updating* (`frontend/src/lib/feed-pace.ts`), so once a feed has
+// been quiet that long its last pair is handed to nobody; one table holds the
+// two to the same answers (`frontend/src/lib/feed-pace-cases.json`). Three
 // whole cycles, as the window first was, were up to twice the page's.
 const (
 	silenceFloor   = 6 * time.Second
