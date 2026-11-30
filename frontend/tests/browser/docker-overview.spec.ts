@@ -1141,6 +1141,18 @@ test("on a phone each card keeps its state and nothing is cut off", async ({ pag
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   )
   expect(overflow).toBeLessThanOrEqual(1)
+  // The figure that ends the name's line stands as far in from the card's edge
+  // as the logos' column does from the other: the columns hidden on a phone
+  // leave no second margin.
+  for (const one of await cards(page).filter({ hasText: "MB" }).all()) {
+    const [edge, leading, figure] = await Promise.all([
+      one.boundingBox(),
+      one.locator("span.w-9").first().boundingBox(),
+      one.locator("span.numeric.ml-auto").boundingBox(),
+    ])
+    const inset = leading!.x - edge!.x
+    expect(edge!.x + edge!.width - (figure!.x + figure!.width)).toBeCloseTo(inset, 0)
+  }
 })
 
 test("a read-only account sees no command it cannot use", async ({ page }) => {
