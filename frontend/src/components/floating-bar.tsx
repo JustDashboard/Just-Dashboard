@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useSyncExternalStore } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { createPortal } from "react-dom"
 import { CheckCircle } from "@/components/icons"
 import { cn } from "@/lib/utils"
@@ -106,6 +106,17 @@ export function FloatingBar({
 }) {
   const host = useFloatingBarHost()
   const [frame, setFrame] = useState<HTMLDivElement | null>(null)
+  // A live region that arrives already holding its words is often not read:
+  // screen readers hear changes to a region they already know. So it is
+  // drawn empty, and its words are set a moment after, and on each change.
+  const status = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (announce === undefined) return
+    const timer = setTimeout(() => {
+      if (status.current) status.current.textContent = announce
+    }, 100)
+    return () => clearTimeout(timer)
+  }, [announce])
   // Over a pane page's bottom bar (order 0) when both are up, never on it.
   const id = useStackOccupant(frame, "bar", { order: 1 })
   const lift = useBottomStack().bars[id] ?? 0
@@ -139,11 +150,7 @@ export function FloatingBar({
           WIDTHS[width],
         )}
       >
-        {announce !== undefined && (
-          <span role="status" className="sr-only">
-            {announce}
-          </span>
-        )}
+        {announce !== undefined && <span ref={status} role="status" className="sr-only" />}
         {/* Keyed on what it is saying, so each change of state arrives
             (§11) rather than being repainted under the reader's eye. */}
         <div key={state} className="min-w-0 flex-[1_1_10rem] animate-rise">

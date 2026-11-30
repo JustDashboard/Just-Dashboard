@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { ALL, EDGE_IMAGE, mockContainers } from "./docker-containers-fixture"
+import { dockerStats } from "./docker-fixture"
 import { risen } from "./risen"
 
 /**
@@ -337,6 +338,30 @@ test("a CPU limit is said in words, not only in a colour", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const narrow = page.locator('[data-workspace-name="edge-proxy"]')
   await expect(narrow.getByText("1.9 of 2 cores", { exact: true })).toHaveClass(/text-warning/)
+})
+
+test("an idle container with a limit keeps its last hour, as a phone says only idle", async ({
+  page,
+}) => {
+  await mockContainers(page)
+  // Portainer held to two cores, and using next to none of them.
+  const limited = ALL.map((c) => (c.name === "portainer" ? { ...c, cpuLimit: 2 } : c))
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
+    ws.send(JSON.stringify({ type: "containers", data: limited, ts: 0 }))
+    ws.send(JSON.stringify({ type: "stats", data: dockerStats(), ts: 0 }))
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/containers")
+
+  const portainer = row(page, "portainer")
+  await expect(portainer.getByText("idle", { exact: true })).toBeVisible()
+  await expect(portainer.getByRole("img", { name: "CPU over the last hour" })).toBeVisible()
+  await expect(portainer.getByText(/^of \d/)).toHaveCount(0)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const narrow = page.locator('[data-workspace-name="portainer"]')
+  await expect(narrow.getByText("idle", { exact: true })).toBeVisible()
+  await expect(narrow).not.toContainText("of 2 cores")
 })
 
 for (const [width, height] of [

@@ -70,6 +70,7 @@ export function ContainerToolbar({
   shown,
   total,
   loaded,
+  failed,
   onClear,
 }: {
   query: string
@@ -88,6 +89,8 @@ export function ContainerToolbar({
   total: number
   /** A list has arrived: until then no count is said, since none is known. */
   loaded: boolean
+  /** No list will come (the socket and the read both failed): nothing waits for one. */
+  failed?: boolean
   onClear: () => void
 }) {
   const narrowed = query.trim() !== "" || state !== "" || owner !== ""
@@ -114,14 +117,15 @@ export function ContainerToolbar({
               Live, so Live stays where it was. */}
           <span
             aria-hidden={said ? undefined : true}
-            className="numeric text-hint text-muted-foreground max-sm:order-last sm:min-w-28 sm:text-right"
+            className="numeric text-hint text-muted-foreground max-sm:order-last sm:min-w-32 sm:text-right"
           >
             {said ? `${shown} of ${total} shown` : ""}
           </span>
           {/* Cut into projects only where there is more than one: one group
               round everything is the list with a heading over it. Before the
-              list it stands unpressable, so its room is there already. */}
-          {(!loaded || owners.length > 1) && (
+              list it stands unpressable, so its room is there already; not
+              beside a list that could not be read. */}
+          {((!loaded && !failed) || owners.length > 1) && (
             <Segments
               label="Show"
               value={view}

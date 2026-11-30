@@ -608,7 +608,7 @@ export function deploymentAdvice(
         ? "its own page stops it and says so"
         : "its own page stops it instead"
       : previews === owners.length
-        ? "a preview is closed from its pull request instead"
+        ? "it is closed from its pull request instead"
         : action === "stop"
           ? "its own page stops it and says so, and a preview is closed from its pull request"
           : "its own page stops it instead, and a preview is closed from its pull request"
@@ -753,29 +753,19 @@ export function oomKilledIds(entries: EventEntry[]): Set<string> {
   return ids
 }
 
-/**
- * The signals a stop sends: TERM, the KILL that follows it when the grace
- * runs out, and the INT and QUIT that images name as their `STOPSIGNAL`
- * (postgres, nginx), which `docker stop` and `docker restart` send instead.
- * A `kill -s HUP` is a reload, and a USR1 a log reopened: neither stops
- * anything. Docker names the signal by its number.
- */
-const STOPPING = new Set(["2", "3", "9", "15", "INT", "QUIT", "KILL", "TERM"])
-
 /** A kill explains the exit that follows it this soon, as the backend's event store holds too. */
 const KILL_EXPLAINS_EXIT_MS = 30_000
 
-function stops(signal: string | undefined) {
-  // An event that does not say which signal is taken as the stop it most often is.
-  return signal === undefined || STOPPING.has(signal.toUpperCase().replace(/^SIG/, ""))
-}
-
 /**
  * Whether every exit in a loop was asked for through Docker: each `die` came
- * within thirty seconds of a `kill` that stops, which is what `docker
- * restart`, `docker stop` and the row's Restart send and what a container
- * falling over never does. Two Restarts pressed in the same ten minutes fold
- * into a loop as readily as two crashes, and are no alarm. A watchdog that
+ * within thirty seconds of a `kill`, which is what `docker restart`, `docker
+ * stop` and the row's Restart send and what a container falling over never
+ * does. The signal is not read: a stop sends whatever the image names as its
+ * `STOPSIGNAL` (TERM, postgres's INT, nginx's QUIT, haproxy's USR1, httpd's
+ * WINCH), and a reload's HUP followed by a crash a minute later is still a
+ * crash, by the time alone; the backend's event store reads a `die` the same
+ * way (`noteRequest`). Two Restarts pressed in the same ten minutes fold into
+ * a loop as readily as two crashes, and are no alarm. A watchdog that
  * restarts a container through Docker (autoheal) reads the same, since
  * Docker does not say who asked. The `stop` event comes after the exit it
  * belongs to, so it explains nothing here.
@@ -784,9 +774,8 @@ function askedFor(loop: Extract<EventEntry, { kind: "loop" }>): boolean {
   let killedAt: number | undefined
   // The loop keeps its events newest first.
   for (const event of [...loop.events].reverse()) {
-    if (event.action === "kill") {
-      if (stops(event.signal)) killedAt = Date.parse(event.time)
-    } else if (event.action === "die") {
+    if (event.action === "kill") killedAt = Date.parse(event.time)
+    else if (event.action === "die") {
       const at = Date.parse(event.time)
       if (killedAt === undefined || at - killedAt > KILL_EXPLAINS_EXIT_MS) return false
       killedAt = undefined

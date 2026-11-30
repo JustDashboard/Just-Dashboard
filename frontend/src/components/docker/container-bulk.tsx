@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { FloatingBar } from "@/components/floating-bar"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/use-auth"
@@ -66,6 +66,9 @@ type HandBack = { ids: string[]; removed: boolean; verb?: BulkAction }
 
 /** How long a landing is watched for the list taking it away (a Remove's rows go with the next frame). */
 const SETTLE_MS = 10_000
+
+/** The watch `land` keeps on where it put the keyboard, for as long as the page is here. */
+type Watch = { live: boolean; stop?: () => void }
 
 /**
  * Choosing several containers and acting on them at once: the boxes in the
@@ -280,7 +283,13 @@ export function useContainerChoice({
               </Button>
             )
           })}
-          <Button size="sm" variant="ghost" disabled={busy !== undefined} onClick={letGo}>
+          <Button
+            size="sm"
+            variant="ghost"
+            data-verb="clear"
+            disabled={busy !== undefined}
+            onClick={letGo}
+          >
             Clear
           </Button>
         </>
@@ -335,6 +344,19 @@ function useHandBack(open: boolean, busy: boolean) {
   const handBackRef = useRef<HandBack | null>(null)
   const wasOpen = useRef(open)
   const wasBusy = useRef(busy)
+  // Ended as the page goes, in the commit that takes it away: a container
+  // opened from the list within the watch takes the list's landing with it,
+  // and the next page's first control is not this page's to focus. A passive
+  // effect's cleanup would come after the observer had already seen it go.
+  const watch = useRef<Watch>({ live: true })
+  useLayoutEffect(() => {
+    const current = watch.current
+    current.live = true
+    return () => {
+      current.live = false
+      current.stop?.()
+    }
+  }, [])
   useEffect(() => {
     const closed = wasOpen.current && !open
     const ended = wasBusy.current && !busy
@@ -343,7 +365,11 @@ function useHandBack(open: boolean, busy: boolean) {
     const back = handBackRef.current
     if (busy) return
     handBackRef.current = null
-    if ((closed || ended) && back) focusAfterDialog(() => land(back, performance.now() + SETTLE_MS))
+    if ((closed || ended) && back) {
+      focusAfterDialog(() => {
+        if (watch.current.live) land(back, performance.now() + SETTLE_MS, watch.current)
+      })
+    }
   }, [open, busy])
   return handBackRef
 }
@@ -354,25 +380,32 @@ function useHandBack(open: boolean, busy: boolean) {
  * that chooses everything, and when the socket's next frame takes the last
  * rows, the list and its box go and the empty state comes.
  */
-function land(back: HandBack, until: number) {
+function land(back: HandBack, until: number, watch: Watch) {
   const target = landingFor(back)
   if (!target) return
   target.focus()
+  watch.stop?.()
   const observer = new MutationObserver(() => {
     if (target.isConnected) return
     observer.disconnect()
     const active = document.activeElement
-    if (performance.now() < until && (active === null || active === document.body)) {
-      land({ ...back, verb: undefined }, until)
+    const lost = active === null || active === document.body
+    if (watch.live && performance.now() < until && lost) {
+      land({ ...back, verb: undefined }, until, watch)
     }
   })
   observer.observe(document.body, { childList: true, subtree: true })
-  setTimeout(() => observer.disconnect(), Math.max(0, until - performance.now()))
+  const timer = setTimeout(() => observer.disconnect(), Math.max(0, until - performance.now()))
+  watch.stop = () => {
+    observer.disconnect()
+    clearTimeout(timer)
+  }
 }
 
 /**
  * Where the keyboard goes: a run that left the bar up (something failed) to
- * its verb on the bar, to be tried again; else the first of the containers
+ * its verb on the bar, to be tried again, or to Clear where that verb now
+ * reaches nothing; else the first of the containers
  * that were chosen still on the page, by its name, or the box that chooses
  * every container (after a Remove, whose rows are about to go); and where the
  * list has gone, `fallbackLanding`.
@@ -380,9 +413,11 @@ function land(back: HandBack, until: number) {
 function landingFor({ ids, removed, verb }: HandBack): HTMLElement | null {
   const bar = document.querySelector("[data-slot=floating-bar]")
   if (bar && verb) {
+    // Its own verb if it still reaches something, else Clear: the first
+    // button still pressable could be Remove.
     const again =
       bar.querySelector<HTMLElement>(`button[data-verb="${verb}"]:not(:disabled)`) ??
-      bar.querySelector<HTMLElement>("button:not(:disabled)")
+      bar.querySelector<HTMLElement>('button[data-verb="clear"]:not(:disabled)')
     if (again) return again
   }
   const list = document.querySelector("[data-slot=container-list]")
@@ -447,7 +482,16 @@ function DeploymentsNote({
   of: number
   owners: ContainerOwner[]
 }) {
-  const which = owners.length === 1 ? "a deployment" : "deployments"
+  // A pull request's preview is no deployment to the reader, who knows it by its pull request.
+  const previews = owners.every((owner) => owner.preview)
+  const which =
+    owners.length === 1
+      ? previews
+        ? "a preview"
+        : "a deployment"
+      : previews
+        ? "previews"
+        : "deployments"
   const who =
     of === 1
       ? "It runs"

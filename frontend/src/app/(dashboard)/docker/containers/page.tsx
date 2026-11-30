@@ -373,14 +373,15 @@ export default function ContainersPage() {
         readList()
       }}
       escape={() => {
+        // A run under way holds what it was started on, and the search and
+        // filters whose change would let go of it: a cleared search is a new
+        // list, and the run's failures would not stay chosen.
+        if (choice.busy) return true
         // Escape in the search, with words in it, takes the words first.
         if (query && searchHasFocus()) {
           setQuery("")
           return true
         }
-        // A run under way holds what it was started on, and the filters
-        // whose change would let go of it.
-        if (choice.busy) return true
         // What is chosen lets go before any filter does.
         if (choice.chosen && choice.chosen.size > 0) {
           choice.clear()
@@ -484,6 +485,7 @@ export default function ContainersPage() {
             shown={visible.length}
             total={containers.length}
             loaded={loaded}
+            failed={failed}
             onClear={clearFilters}
           />
           {failed ? (

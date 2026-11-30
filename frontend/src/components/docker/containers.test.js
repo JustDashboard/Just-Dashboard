@@ -663,7 +663,7 @@ test("restartLoops says nothing of restarts somebody asked for, even minutes ago
   ).toMatch(/^restarted ×3 in \d+ min · exit 143$/)
 })
 
-test("restartLoops counts a kill as asked for only when it stops, and only just before the exit", () => {
+test("restartLoops counts a kill as asked for only just before the exit, whatever it sent", () => {
   const web = { id: "w".repeat(64), name: "web" }
   // A kill that sent `signal`, and the exit `after` seconds later.
   const cycle = (secondsAgo, signal, after = 0.4) => [
@@ -672,13 +672,13 @@ test("restartLoops counts a kill as asked for only when it stops, and only just 
     event(secondsAgo - after - 0.4, "start", web),
   ]
   const said = (events) => restartLoops(recentEntries(events), NOW).get(web.id)
-  // TERM, KILL, and the INT and QUIT that postgres and nginx stop with, by number or by name.
-  for (const signal of ["15", "9", "2", "3", "SIGTERM", "KILL", "SIGQUIT"]) {
+  // Whatever the image stops with: TERM, KILL, postgres's INT, nginx's QUIT,
+  // haproxy's USR1, httpd's WINCH, by number or by name, or nothing said.
+  for (const signal of ["15", "9", "2", "3", "10", "28", "SIGTERM", "KILL", "SIGQUIT", undefined]) {
     expect(said([...cycle(360, signal), ...cycle(60, signal)])).toBeUndefined()
   }
-  // A HUP is a reload: the exit after it was nobody's doing.
-  expect(said([...cycle(360, "1"), ...cycle(60, "1")])).toMatch(/^restarted ×2 in/)
-  expect(said([...cycle(360, "SIGUSR1"), ...cycle(60, "15")])).toMatch(/^restarted ×2 in/)
+  // A reload's HUP and a crash a minute after it: the crash was nobody's doing.
+  expect(said([...cycle(420, "1", 60), ...cycle(150, "1", 60)])).toMatch(/^restarted ×2 in/)
   // A stop explains the exit that follows within seconds, not one a minute on.
   expect(said([...cycle(360, "15", 45), ...cycle(60, "15")])).toMatch(/^restarted ×2 in/)
   expect(said([...cycle(360, "15", 25), ...cycle(60, "15", 25)])).toBeUndefined()
@@ -692,7 +692,7 @@ test("a deployment is stopped from its page, and a preview from its pull request
     "Removed here, a deployment has nothing running until it is deployed again; its own page stops it instead.",
   )
   expect(deploymentAdvice("stop", [{ preview: true }])).toBe(
-    "Stopped here, a preview reads as down rather than stopped on purpose; a preview is closed from its pull request instead.",
+    "Stopped here, a preview reads as down rather than stopped on purpose; it is closed from its pull request instead.",
   )
   expect(deploymentAdvice("remove", [{}, { preview: true }])).toContain(
     "its own page stops it instead, and a preview is closed from its pull request.",

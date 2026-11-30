@@ -1811,8 +1811,8 @@ for (const [label, viewport] of [
  * List / By project toggle and Live. Drawn only once the list had landed (the
  * toggle) or a key had narrowed it (the count), they wrapped the line and
  * moved the list down under the reader, so their room is held from the first
- * paint. Measured from the toolbar's own top, so this is the toolbar's alone;
- * the page's first row holding still at this width is the check above.
+ * paint. Measured from the sheet's top, now the identity line over the
+ * toolbar holds still too (one line, `DockerIdentity`).
  */
 test("/docker/containers's toolbar and first row hold still at 820px, as the list lands and as a search narrows it", async ({
   page,
@@ -1827,10 +1827,11 @@ test("/docker/containers's toolbar and first row hold still at 820px, as the lis
   await expect(page.locator("[data-slot=sidebar-container]")).toBeVisible()
   const toolbar = page.locator("[data-slot=list-toolbar]")
   const height = () => toolbar.evaluate((el) => Math.round(el.getBoundingClientRect().height))
-  // The first row (or the ghost standing for it), from the toolbar's top.
+  // The first row (or the ghost standing for it), from the sheet's top.
+  const sheet = page.locator("[data-slot=page]").first()
   const below = async () => {
     const row = await placeOf(page, "row")
-    const top = await toolbar.evaluate((el) => Math.round(el.getBoundingClientRect().top + scrollY))
+    const top = await sheet.evaluate((el) => Math.round(el.getBoundingClientRect().top + scrollY))
     return row && { offset: row.top - top, height: row.height }
   }
   const loading = { toolbar: await height(), row: await below() }

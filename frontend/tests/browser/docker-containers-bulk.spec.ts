@@ -83,6 +83,15 @@ test("Restart reaches what runs, lets go of the choice, and hands the keyboard t
   await expect(toasts(page)).toContainText("2 containers restarted")
   // The first of them in the list, rather than the top of the document.
   await expect(nameOf(page, "shop-api")).toBeFocused()
+
+  // Opened at once, the container's page is not handed this page's landing:
+  // its rail's search is the next page's first control, not the reader's.
+  await page.keyboard.press("Enter")
+  await expect(page).toHaveURL(/\/docker\/containers\/[0-9a-f]+/)
+  const rail = page.locator("[data-slot=container-rail]")
+  await expect(rail).toBeVisible()
+  await page.waitForTimeout(1_000)
+  await expect(rail.getByPlaceholder("Name, image or project")).not.toBeFocused()
 })
 
 test("Clear and Escape let go from the bar, and the keyboard lands on the list", async ({
@@ -185,20 +194,34 @@ test("a run holds the bar and the choice: no second press, no palette verbs, no 
   const mocks = await mockBulkHost(page, { containers, slowMs: 4_000 })
   await page.goto("/docker/containers")
   await expect(rows(page)).toHaveCount(containers.length)
+  // Words in the search that every row matches (the image), which a run must keep.
+  const search = page.getByPlaceholder("Name, image or project")
+  await search.fill("alpine")
+  await expect(rows(page)).toHaveCount(containers.length)
 
   for (const each of stopped) await choose(page, each.name).click()
+  // The bar is no live region of its own: one status says what is chosen.
+  const status = bar(page).locator("[role=status].sr-only")
+  await expect(bar(page)).not.toHaveAttribute("aria-live", /./)
+  await expect(status).toHaveText("6 containers chosen")
   await bar(page).getByRole("button", { name: "Start 6 containers", exact: true }).click()
   // Four go at once and each takes four seconds: the bar counts them through.
   for (const verb of ["Start", "Restart", "Stop", "Remove", "Clear"]) {
     await expect(bar(page).getByRole("button", { name: new RegExp(`^${verb}`) })).toBeDisabled()
   }
   await expect(bar(page)).toContainText("Starting 6 containers…")
+  await expect(status).toHaveText("Starting 6 containers…")
   // Ticked while it runs, and kept when it ends.
   await choose(page, "web").click()
   await expect(choose(page, "web")).toBeChecked()
   // Escape in the list lets nothing go while the run holds it.
   await nameOf(page, "web").focus()
   await page.keyboard.press("Escape")
+  await expect(choose(page, "job-1")).toBeChecked()
+  // Nor in the search: its words would be a new list, and let go of the run's choice.
+  await search.focus()
+  await page.keyboard.press("Escape")
+  await expect(search).toHaveValue("alpine")
   await expect(choose(page, "job-1")).toBeChecked()
   // The palette has no verb for what is chosen until it ends.
   await page.keyboard.press("ControlOrMeta+k")
@@ -210,10 +233,13 @@ test("a run holds the bar and the choice: no second press, no palette verbs, no 
   await page.keyboard.press("Escape")
   await expect(palette).toHaveCount(0)
   await expect(bar(page)).toContainText(/\d+ of 6 started/, { timeout: 15_000 })
+  // The count goes through on the bar, not to a screen reader at each step.
+  await expect(status).toHaveText("Starting 6 containers…")
 
   await expect.poll(() => mocks.actions.length, { timeout: 30_000 }).toBe(6)
   // What it was started on is let go of; what was ticked since stays.
   await expect(bar(page)).toContainText("1 container chosen")
+  await expect(status).toHaveText("1 container chosen")
   await expect(choose(page, "web")).toBeChecked()
   await expect(choose(page, "job-1")).not.toBeChecked()
 })
@@ -577,6 +603,31 @@ test("staging and a preview are named by their project, and a fleet that failed 
   await expect(row(page, "jd-e121-r1")).toContainText("shop-stack · preview #12")
 })
 
+test("a project whose read failed on the way is asked again a minute later, and names its staging", async ({
+  page,
+}) => {
+  await page.clock.install()
+  const created = new Date().toISOString()
+  const mocks = await mockBulkHost(page, {
+    containers: [...ALL, box("jd-e120-r3", 20, { labels: released(120, 3) })],
+    environments: {
+      10: [
+        { id: 110, name: "Production", slug: "production", kind: "production", createdAt: created },
+        { id: 120, name: "Staging", slug: "staging", kind: "staging", createdAt: created },
+      ],
+    },
+    environmentsFail: { 10: 1 },
+  })
+  await page.goto("/docker/containers")
+  await expect(rows(page)).toHaveCount(ALL.length + 1)
+  // Every project asked, status-page's read a 502: no name yet.
+  await expect.poll(() => mocks.lookups.length).toBe(showcaseFleet.length)
+  await expect(row(page, "jd-e120-r3")).toContainText("Environment 120")
+  await page.clock.runFor(60_000)
+  await expect(row(page, "jd-e120-r3")).toContainText("status-page · Staging")
+  expect(mocks.lookups.filter((each) => each.path === "10/environments")).toHaveLength(2)
+})
+
 test("below xl nothing is chosen: a choice made wider is let go of", async ({ page }) => {
   await mockBulkHost(page)
   await page.goto("/docker/containers")
@@ -632,6 +683,8 @@ test("a read that fails too is said in the list's place, with Try again, and not
   await expect(failure).toContainText("Could not read the containers")
   await expect(page.locator("[data-slot=container-list]")).toHaveCount(0)
   await expect(page.getByText("Reading the containers…")).toHaveCount(0)
+  // Nor a List / By project for a list that is not coming.
+  await expect(page.getByRole("radio", { name: "By project" })).toHaveCount(0)
 
   mocks.listing.splice(0, mocks.listing.length, 200)
   await failure.getByRole("button", { name: "Try again" }).click()
