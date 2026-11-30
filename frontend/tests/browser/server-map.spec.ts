@@ -600,7 +600,7 @@ test("a single pointer moves a box and a system from the inspector, one press at
   // frame, with everything in it.
   const was = await at(page, `frame:${s}`)
   await frame(page, s).locator(".map-frame-grip").click()
-  const group = inspector(page).locator("[data-slot=move-bar]")
+  const group = inspector(page).locator("[data-slot=move-bar][data-verb=move]")
   await expect(group).toHaveCount(1)
   await expect(inspector(page).getByRole("heading", { name: "prom-data" })).toHaveCount(0)
   await group.getByRole("button", { name: / left$/ }).click()
@@ -1007,7 +1007,7 @@ async function noFrameOverAnother(page: Page) {
 async function frameMenu(page: Page, system: string) {
   const head = frame(page, system).locator(".map-frame-grip")
   await head.hover()
-  await head.getByRole("button", { name: /'s frame$/ }).click()
+  await head.getByRole("button", { name: /^More actions for / }).click()
   return page.getByRole("menu")
 }
 
@@ -1289,7 +1289,7 @@ test("a frame's colour, outline and fold are chosen from its head and kept", asy
   await expect(look).toHaveAttribute("data-map-tint", "red")
 
   menu = await frameMenu(page, s)
-  await menu.getByRole("menuitem", { name: "Outline" }).hover()
+  await menu.getByRole("menuitem", { name: "Shape" }).hover()
   await page.getByRole("menuitemcheckbox", { name: "Window" }).click()
   await expect(look).toHaveAttribute("data-shape", "window")
 
@@ -1507,4 +1507,299 @@ test("the canvas says the arrangement was kept, and says nothing for a slide", a
   await expect(word).toHaveText("Saved", { timeout: 8000 })
   // Gone again a moment later.
   await expect(word).toHaveCount(0, { timeout: 6000 })
+})
+
+// The frame's head (review of #652).
+
+/** A colour as the page draws it, laid over `under` first when it is see-through. */
+async function drawn(page: Page, colour: string, under = "rgb(0, 0, 0)") {
+  return page.evaluate(
+    ([colour, under]) => {
+      const probe = document.createElement("canvas").getContext("2d")!
+      probe.fillStyle = under
+      probe.fillRect(0, 0, 1, 1)
+      probe.fillStyle = colour
+      probe.fillRect(0, 0, 1, 1)
+      return [...probe.getImageData(0, 0, 1, 1).data.slice(0, 3)]
+    },
+    [colour, under],
+  )
+}
+
+/** WCAG contrast between two drawn colours. */
+function ratio(a: number[], b: number[]) {
+  const lum = (rgb: number[]) => {
+    const [r, g, bl] = rgb.map((c) => {
+      const s = c / 255
+      return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl
+  }
+  const [x, y] = [lum(a), lum(b)]
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
+}
+
+test("the keyboard stays on a frame's menu through a shape and a Reset", async ({ page }) => {
+  // A folder's head was in a fragment and every other outline's in a box:
+  // choosing a shape drew the head anew and dropped the keyboard on the page.
+  await open(page, "/map?system=system:stack:monitoring")
+  await still(page)
+  const s = "system:stack:monitoring"
+  const look = frame(page, s).locator(".map-frame")
+  const more = frame(page, s).getByRole("button", { name: "More actions for monitoring" })
+  await more.focus()
+  await page.keyboard.press("Enter")
+  const menu = page.getByRole("menu")
+  await expect(menu).toBeVisible()
+  await page.keyboard.type("s")
+  await expect(menu.getByRole("menuitem", { name: "Shape" })).toBeFocused()
+  await page.keyboard.press("ArrowRight")
+  await expect(page.getByRole("menuitemcheckbox", { name: "Card" })).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(look).toHaveAttribute("data-shape", "card")
+  await expect(more).toBeFocused()
+
+  await page.keyboard.press("Enter")
+  await expect(menu).toBeVisible()
+  await page.keyboard.type("r")
+  await expect(menu.getByRole("menuitem", { name: "Reset" })).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(look).toHaveAttribute("data-shape", "folder")
+  await expect(more).toBeFocused()
+})
+
+test("the system being read stands out on its edge, and nothing in it moves", async ({ page }) => {
+  await open(page, "/map")
+  await page.getByRole("button", { name: "All", exact: true }).click()
+  await still(page)
+  // Two stacks, each a green folder: one chosen, one at rest.
+  const s = "system:stack:monitoring"
+  const other = "system:stack:data"
+  const head = frame(page, s).locator(".map-frame-head")
+  const inside = async () => {
+    const [h, f] = [(await head.boundingBox())!, await at(page, `frame:${s}`)]
+    return { x: h.x - f.x, y: h.y - f.y, width: h.width, height: h.height }
+  }
+  const before = await inside()
+  await frame(page, s).locator(".map-frame-grip").click()
+  await expect(frame(page, s).locator(".map-frame")).toHaveAttribute("data-chosen", "")
+  await expect(frame(page, other).locator(".map-frame")).not.toHaveAttribute("data-chosen", "")
+  const edge = (system: string) =>
+    frame(page, system)
+      .locator(".map-frame-box")
+      .first()
+      .evaluate((el) => ({
+        colour: getComputedStyle(el).borderTopColor,
+        shadow: getComputedStyle(el).boxShadow,
+        width: getComputedStyle(el).borderTopWidth,
+      }))
+  const ground = await frame(page, other)
+    .locator(".map-frame-ground")
+    .first()
+    .evaluate((el) => getComputedStyle(el).backgroundColor)
+  const [chosen, resting] = [await edge(s), await edge(other)]
+  const apart = ratio(
+    await drawn(page, chosen.colour, ground),
+    await drawn(page, resting.colour, ground),
+  )
+  // It was the pale --rule-brand: 1.0 to 1.3:1 against a coloured edge at rest.
+  expect(apart).toBeGreaterThan(3)
+  expect(chosen.shadow).not.toBe("none")
+  expect(resting.shadow).toBe("none")
+  // A ring outside the edge, not a wider edge: the head stands where it stood.
+  expect(chosen.width).toBe(resting.width)
+  const after = await inside()
+  for (const key of ["x", "y", "width", "height"] as const) {
+    expect(after[key]).toBeCloseTo(before[key], 0)
+  }
+})
+
+test("a folded head fits its 64px frame in every shape", async ({ page }) => {
+  await open(page, "/map?system=system:stack:monitoring")
+  await still(page)
+  const s = "system:stack:monitoring"
+  await frame(page, s).locator(".map-frame-grip").hover()
+  await page.getByRole("button", { name: "Fold monitoring" }).click()
+  await expect(frame(page, s).locator(".map-frame")).toHaveAttribute("data-folded", "")
+  for (const shape of ["Folder", "Card", "Window", "Outline"]) {
+    if (shape !== "Folder") {
+      const menu = await frameMenu(page, s)
+      await menu.getByRole("menuitem", { name: "Shape" }).hover()
+      await page.getByRole("menuitemcheckbox", { name: shape }).click()
+      await expect(frame(page, s).locator(".map-frame")).toHaveAttribute(
+        "data-shape",
+        shape.toLowerCase(),
+      )
+    }
+    await still(page)
+    const zoom = (await view(page)).zoom
+    const f = await at(page, `frame:${s}`)
+    const box = (await frame(page, s).locator(".map-frame-box").first().boundingBox())!
+    const head = (await frame(page, s).locator(".map-frame-head").boundingBox())!
+    // The drawn frame is the node, and the head is inside its edge: a folded
+    // folder's tab spilled 2px under it, a folded card's head was cut 2px short.
+    expect(Math.round(f.height / zoom), shape).toBe(64)
+    expect(Math.abs(box.y - f.y) / zoom, shape).toBeLessThan(0.5)
+    expect(Math.abs(box.height - f.height) / zoom, shape).toBeLessThan(0.5)
+    expect(head.y, shape).toBeGreaterThanOrEqual(box.y)
+    expect(head.y + head.height, shape).toBeLessThanOrEqual(box.y + box.height + 0.5)
+    expect(Math.abs(head.height / zoom - 62), shape).toBeLessThan(0.5)
+  }
+})
+
+test("a folder is sized from the edges it draws, not from the canvas beside its tab", async ({
+  page,
+}) => {
+  await open(page, "/map?system=system:stack:monitoring")
+  await still(page)
+  const s = "system:stack:monitoring"
+  const f = await at(page, `frame:${s}`)
+  const zoom = (await view(page)).zoom
+  const tab = (await frame(page, s).locator(".map-frame-tab").boundingBox())!
+  const grips = frame(page, s).locator(".map-frame-edge")
+  const grip = async (edge: string, nth = 0) =>
+    (await grips
+      .and(page.locator(`[data-edge="${edge}"]`))
+      .nth(nth)
+      .boundingBox())!
+  // The tab is narrower than the frame, so the body's top shows beside it.
+  expect(f.x + f.width - (tab.x + tab.width)).toBeGreaterThan(24 * zoom)
+  const bodyTop = tab.y + 63 * zoom
+  // The top along the tab, its corner the tab's corner.
+  const [top, beside] = [await grip("n", 0), await grip("n", 1)]
+  expect(top.x + top.width).toBeLessThanOrEqual(tab.x + tab.width)
+  expect(Math.abs(top.y + top.height / 2 - tab.y)).toBeLessThan(2)
+  const nw = await grip("nw")
+  expect(Math.abs(nw.y + 6 * zoom - tab.y)).toBeLessThan(2)
+  // The top right, the right and the top beside the tab are the body's.
+  const ne = await grip("ne")
+  expect(Math.abs(ne.y + 6 * zoom - bodyTop)).toBeLessThan(2)
+  expect(Math.abs(ne.x + ne.width - 6 * zoom - (f.x + f.width))).toBeLessThan(2)
+  const e = await grip("e")
+  expect(e.y).toBeGreaterThan(bodyTop)
+  expect(Math.abs(beside.y + beside.height / 2 - bodyTop)).toBeLessThan(2)
+  expect(Math.abs(beside.x - (tab.x + tab.width))).toBeLessThan(2)
+  // Nothing it draws, and no edge, is in the canvas over the body's top right.
+  const drawnThere = await page.evaluate(
+    ([x, y]) =>
+      Boolean(document.elementFromPoint(x, y)?.closest(".map-frame-edge, .map-frame-box")),
+    [f.x + f.width - 4, f.y + 8],
+  )
+  expect(drawnThere).toBe(false)
+})
+
+test("a frame's menu says one word a verb, and marks its kind's own colour and shape", async ({
+  page,
+}) => {
+  const mock = await open(page, "/map?system=system:stack:monitoring")
+  await still(page)
+  const s = "system:stack:monitoring"
+  let menu = await frameMenu(page, s)
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "Fold",
+    "Colour",
+    "Shape",
+    "Autosize",
+    "Reset",
+  ])
+  await menu.getByRole("menuitem", { name: "Colour" }).hover()
+  const colours = page.getByRole("menuitemcheckbox")
+  await expect(colours).toHaveText([
+    "Blue",
+    "Cyan",
+    "Green (default)",
+    "Violet",
+    "Pink",
+    "Amber",
+    "Red",
+    "Slate",
+  ])
+  await expect(page.getByRole("menuitemcheckbox", { name: "Green (default)" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  )
+  await page.getByRole("menuitemcheckbox", { name: "Red" }).click()
+  await expect
+    .poll(() => (mock.saved.layout as { sections?: Record<string, object> } | null)?.sections?.[s])
+    .toEqual({ tint: "red" })
+  // Its own colour again forgets the choice rather than writing green down.
+  menu = await frameMenu(page, s)
+  await menu.getByRole("menuitem", { name: "Colour" }).hover()
+  await page.getByRole("menuitemcheckbox", { name: "Green (default)" }).click()
+  await expect(frame(page, s).locator(".map-frame")).toHaveAttribute("data-map-tint", "green")
+  await expect
+    .poll(() => (mock.saved.layout as { sections?: Record<string, object> } | null)?.sections?.[s])
+    .toBeUndefined()
+
+  menu = await frameMenu(page, s)
+  await menu.getByRole("menuitem", { name: "Shape" }).hover()
+  await expect(page.getByRole("menuitemcheckbox")).toHaveText([
+    "Card",
+    "Folder (default)",
+    "Window",
+    "Outline",
+  ])
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("Escape")
+
+  // What nothing claims has no colour of its own: its list starts with none.
+  await page.goto("/map?system=system:loose")
+  await still(page)
+  menu = await frameMenu(page, "system:loose")
+  await menu.getByRole("menuitem", { name: "Colour" }).hover()
+  await expect(page.getByRole("menuitemcheckbox").first()).toHaveText("None (default)")
+  await expect(page.getByRole("menuitemcheckbox", { name: "None (default)" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  )
+  await expect(page.getByRole("menuitemcheckbox")).toHaveCount(9)
+})
+
+test("a frame's buttons are drawn at rest, quiet, and its drag hint is not over them", async ({
+  page,
+}) => {
+  await open(page, "/map?system=system:stack:monitoring")
+  await still(page)
+  const s = "system:stack:monitoring"
+  await page.mouse.move(0, 0)
+  const fold = frame(page, s).getByRole("button", { name: "Fold monitoring" })
+  // Hidden, they kept their width empty: now they are drawn, and only quiet.
+  await expect(fold).toBeVisible()
+  const glyph = () => fold.locator("svg").evaluate((el) => getComputedStyle(el).opacity)
+  await expect.poll(glyph).toBe("0.55")
+  await frame(page, s)
+    .locator(".map-frame-grip")
+    .hover({ position: { x: 40, y: 20 } })
+  await expect.poll(glyph).toBe("1")
+  // The hint is the head's, said where a drag carries it from.
+  const hint = frame(page, s).locator('[title="Drag to move this system"]')
+  await expect(hint).toHaveCount(1)
+  await expect(hint.getByRole("button")).toHaveCount(0)
+  await expect(frame(page, s).locator(".map-frame-grip")).not.toHaveAttribute("title")
+})
+
+test("the save word is said aloud only where it lands", async ({ page }) => {
+  await open(page, "/map?system=system:stack:monitoring")
+  await still(page)
+  const word = page.locator("[data-slot=map-saved]")
+  // The canvas's own polite region, beside the drawn word.
+  const said = page.locator('[data-slot=server-map] > div > [aria-live="polite"]')
+  await page.route("**/api/v1/map/layout", async (route) => {
+    if (route.request().method() === "PUT") await new Promise((done) => setTimeout(done, 1500))
+    await route.fallback()
+  })
+  const id = "system:stack:monitoring/volume:prom-data"
+  const from = await at(page, id)
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(from.x + from.width / 2 + 60, from.y + from.height / 2 + 30, { steps: 5 })
+  await page.mouse.up()
+  await expect(word).toHaveText("Saving")
+  await expect(word).not.toHaveAttribute("aria-hidden")
+  await expect(said).toHaveText("")
+  await expect(word).toHaveText("Saved", { timeout: 8000 })
+  await expect(said).toHaveText("Saved")
+  // Drawn and said would be read twice.
+  await expect(word).toHaveAttribute("aria-hidden", "true")
+  await expect(word).not.toHaveAttribute("title")
 })
