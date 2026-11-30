@@ -139,8 +139,9 @@ changes. Configure retains the administrator-reviewed replacement specification 
 containers and opens the owning Compose file for Compose containers. Automatic overview findings,
 issue badges, failure/anomaly suggestions and recommendation cards were removed in 0.7.5
 
-The overview, Containers, Events and Stacks open on one line (`docker-identity.tsx`, `IdentityHeader`
-laid out as a project's header): Docker's mark, "Docker" and its version, the page's verdict beside
+The overview, Containers, Stacks, Images, Volumes, Networks and Events open on one line
+(`docker-identity.tsx`, `IdentityHeader` laid out as a project's header): Docker's mark,
+"Docker" and its version, the page's verdict beside
 the name, the server as the first fact, and the page's one command at the far end (Open Deployments,
 Create stack, Events' window). The overview (`app/(dashboard)/docker/page.tsx`) reads: that line; the
 band of the busiest containers and what last happened to each; the engine as a picture
@@ -784,10 +785,11 @@ tester run on the page and draw no working bar.
   (a container's name, image, compose project or project name), and at the first line's end how
   many are shown while anything narrows them ("3 of 14 shown"; the identity line counts the rest),
   List or By project (only where there is more than one owner) and whether the readings are live,
-  the count's room held from `sm` and the toggle drawn unpressable before the list (and not beside
-  a list that could not be read), so the first line does not wrap under the list as it lands or
-  narrows (a server whose only owner is the dashboard loses the toggle once loaded, and between
-  about 800 and 940px its toolbar loses a line, once);
+  the count's room held from `sm` and the toggle drawn unpressable before the list where it had
+  more than one owner when it last landed (`docker.containers.owners.many`, the browser's; not
+  beside a list that could not be read), so the first line does not wrap under the list as it
+  lands or narrows (only the first visit in a browser can guess wrong, and between about 800 and
+  940px the toolbar then loses or gains a line, once);
   under it the state chips, the project menu (deployments, compose projects, the dashboard and
   containers with none, each with its count; a menu button with the chosen chip's face, not a
   toggle) and Clear (an action, not a pressed chip). Nothing under the list repeats the count, the
@@ -799,10 +801,10 @@ tester run on the page and draw no working bar.
   image's product, its name (the row's keyboard stop, `ROW_NAME`), and who it belongs to, or for a
   container of nobody's its image, as the short id `docker ps` prints where the image is only a
   digest; its state with a ticking uptime, or its latest restart loop in amber; its processor in
-  cores ("idle" for nothing)
-  over its last hour, or over "of 2 cores" where a limit is set and it is not idle (the limit said
-  at the figure's precision, "0.33" not "0.333"), amber past 85% of it and red at it; its memory
-  over its limit or "no limit"; its network from `2xl`; its first published port;
+  cores ("idle" for nothing) over its last hour, or over "of 2 cores" where a limit is set and it is
+  not idle (the limit said at the figure's precision, "0.33" not "0.333"), amber past 85% of it and
+  red at it; its memory over its limit or "no limit"; its network from `2xl`; its first published
+  port;
   and its verbs. A press anywhere in the box's column chooses the row, and a row's controls stop
   below the sticky heading when the keyboard reaches them going up. By project cuts it into its
   owners, each heading its rows with a link to the deployment or stack and how many are running,
@@ -833,8 +835,8 @@ tester run on the page and draw no working bar.
   and the toast its end. While it runs the bar takes no second press and no Clear, the palette has
   none of its verbs, and the page's Escape, in the search too, lets nothing go; a search or a
   filter changed by hand while it runs is a new list, and lets go of the choice, its failures
-  included. One toast says how it went: the failures by
-  name, three and then "and N more", with the reason, or "for different reasons" and the first two.
+  included. One toast says how it went: the failures by name, three and then "and N more", with the
+  reason, or "for different reasons" and the first two.
   The run lets go of everything it was started on but what failed, which stays chosen to be tried
   again, including chosen containers its verb did not reach (Start over running and stopped ones),
   so a second verb is chosen for afresh; boxes ticked while it ran stay ticked. When the bar closes,
@@ -867,24 +869,25 @@ tester run on the page and draw no working bar.
   `backend` on the image `just-dashboard-backend` at any registry, tag or digest (the backend's
   `findSelf` rule, matched by the repository's name, since the deployment runtime tags every image
   it builds `just-dashboard/deployment-…`); a deployment's containers are never the dashboard's,
-  whatever they carry or run. Its self-update sibling, `just-dashboard-updater` (labelled
-  `com.just-dashboard.role=updater`, a container of no project), is in no bulk verb at all
-  (`isDashboardUpdater`): stopped or removed it leaves an update half done, a failed one is kept
-  for its logs, and started again it updates again; the bar's note names it. A wrong guess only
-  leaves a project out of the bulk verbs. The identity line's project count leaves them out, and
-  the Stacks pages draw such a project as the dashboard too (`isDashboardStack`). Else a container
-  is its compose project's, or nobody's.
+  whatever they carry or run. The siblings the backend starts beside itself,
+  `just-dashboard-updater`, `just-dashboard-reconfigure` and `just-dashboard-uninstall` (labelled
+  `com.just-dashboard.role`, containers of no project), are in no bulk verb at all
+  (`dashboardSibling`): stopped or removed one leaves an update or a change of settings half
+  applied, and one stopped mid-run, started again, runs its job again from the start (a finished
+  one, a failed updater kept for its logs, refuses at once); the bar's note names it. A wrong guess
+  only leaves a project out of the bulk verbs. The identity line's project count leaves them out,
+  and the Stacks pages draw such a project as the dashboard too (`isDashboardStack`). Else a
+  container is its compose project's, or nobody's.
   `containers.ts` also holds the owners in order and the list grouped by them, the restart loops in
   words (`restartLoops`: said on a row only while the loop ended in the last ten minutes, and never
-  for a loop of restarts sent through Docker, each exit within thirty seconds of a `kill`,
-  whatever signal the image stops with, as the backend's event store reads it; a stop that takes
+  for a loop of restarts sent through Docker, each exit within thirty seconds of its own `kill`,
+  whatever signal the image stops with, the backend's event store's 30 s window; a stop that takes
   longer than that reads as a crash, there too), what a bulk verb reaches
   (`bulkPlan`: Start what is stopped but not dead or being removed, Stop and Restart what runs,
   Remove anything not already being removed, the dashboard's own left out of the last three and its
-  updater out of all four), and
-  the toast's words. The rail beside a container's page reads the same owners through the same hook
-  over every container, so it names and marks a project as the list does (staging and previews
-  included) and a project chosen on the list narrows it too.
+  siblings out of all four), and the toast's words. The rail beside a container's page reads the
+  same owners through the same hook over every container, so it names and marks a project as the
+  list does (staging and previews included) and a project chosen on the list narrows it too.
 - `tabs.tsx` gives selection, hover and focus three different mechanisms. They had two: the accent
   outline meant both "this filter is on" and "the keyboard is here", so a keyboard user could not tell
   which filters were applied and tabbing looked like the selection moving.
@@ -892,13 +895,18 @@ tester run on the page and draw no working bar.
 - `container-cells.tsx` holds the three cells that were saying something other than what they meant:
   memory against an explicit container limit, CPU with its denominator stated (Docker counts one core
   as 100%), and Docker's runtime state. The security finding underneath that state was removed.
-- `docker-identity.tsx` is the line the overview, Containers, Events and Stacks open on: Docker's
-  mark, "Docker" and its version, the page's verdict beside the name, the server as the first fact
-  and the page's one command, in `IdentityHeader`'s project layout. Its facts are one line at every
-  width (`oneLine`): Docker's version, driver and image count land after the list, and at a
-  tablet's width the last of them wrapped the line and moved the page down, so what has no room is
-  left off whole from the end, and a page writes its facts in the order they matter (Containers:
-  what runs, projects, images, health checks, the driver last).
+- `docker-identity.tsx` is the line the overview, Containers, Stacks, Images, Volumes, Networks and
+  Events open on: Docker's mark, "Docker" and its version, the page's verdict beside the name, the
+  server among the facts and the page's one command, in `IdentityHeader`'s project layout. Its
+  facts are one line at every width (`oneLine`): Docker's version, driver and image count land
+  after the list, and at a tablet's width the last of them wrapped the line and moved the page
+  down, so what has no room is left off whole from the end, a fact is never wrapped inside itself
+  (one wider than the line is cut at its end), and a page writes its facts in the order they
+  matter (Containers: Docker's version, what runs, projects, images, health checks, the driver
+  last). The server stands second from `lg`; below it, with the sidebar a column, a cloud host's
+  name took the room first and how many containers run was what went, so there it comes last and
+  is the first to go. The item pages (a container's, an image's and the rest) open on
+  `IdentityHeader` itself and keep their wrapping facts.
 - `container-band.tsx`, `engine-picture.tsx`, `engine-picture-model.ts` and `overview.ts` are the
   overview's. The band reads the containers socket, so its figures move with every frame.
   `engine-picture.tsx` draws what the engine holds on `components/wire/wire-flow.tsx`: compose projects and

@@ -210,9 +210,10 @@ alone, which a `-p` or a second dashboard on the host is not: they are also the 
 container the shipped compose file labels `io.just-dashboard.role=dashboard`, and of a `backend`
 service on the `just-dashboard-backend` image, the rule the backend falls back on to find itself,
 because a miss there stops the page doing the stopping; never a deployment's, whose images the
-runtime tags `just-dashboard/deployment-…`. The sibling the backend starts to update the dashboard,
-`just-dashboard-updater`, is left out of every bulk verb, Start too: started again it runs its
-update again. Deployments' containers are not left out, since the operator may mean it, but Stop and
+runtime tags `just-dashboard/deployment-…`. The siblings the backend starts beside the dashboard to
+change it, `just-dashboard-updater` and `just-dashboard-reconfigure` (and the uninstall's), are left
+out of every bulk verb, Start too: one stopped mid-run, started again, runs its job again from the
+start. Deployments' containers are not left out, since the operator may mean it, but Stop and
 Remove name them and point to the deployment's own page, which keeps the record of a stop (a
 preview's to its pull request, which closes it). A run lets go of everything it was started on but
 its failures, the containers its verb did not reach included, so a second verb is chosen for afresh
@@ -221,8 +222,8 @@ The choice is let go of when the search, state or project changes, and below `xl
 reaches rows the list no longer draws as chosen; a filter changed by hand while a run goes is a new
 list too, and lets go of the run's failures with the rest (Escape alone holds them). A restart loop
 is said on its row only while it is recent and only when its restarts were not sent through Docker
-(a `kill` within thirty seconds before each exit, whatever signal it sent, as the backend's event
-store reads a `die`): the event log reaches back days on a quiet server, and two Restarts pressed in
+(each exit within thirty seconds of its own `kill`, whatever signal it sent, the backend's event
+store's 30 s window): the event log reaches back days on a quiet server, and two Restarts pressed in
 ten minutes fold into a loop as readily as two crashes. Docker does not say who asked, so a
 watchdog's restarts read as asked for too, and a stop that takes longer than thirty seconds (a
 database given a long grace) reads as a crash, as it does in the backend's record.
@@ -286,7 +287,8 @@ at the far end. The overview said "Docker 29.2.0", Containers and Events "Docker
 and Stacks the server's hostname, so one daemon had three names. Its facts are one line at every
 width since 0.9.2 (the review of 30 Nov 2026): the version, driver and image count land after the
 list, and at a tablet's width the wrap they brought moved the page under the reader, so what has no
-room is left off from the end. **The overview's table of every
+room is left off from the end, and the server, second from `lg`, comes last below it: with the
+sidebar a column a cloud host's long name took the room first. **The overview's table of every
 container went**: it was the table `/docker/containers` draws, and under the band it answered
 the band's question a second time. In its place the engine is a picture (`engine-picture.tsx`,
 on `WireFlow`): compose projects and the containers started by hand, Docker, the networks and

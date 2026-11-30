@@ -740,7 +740,7 @@ Every service rotates its logs through the shared `x-logging` block (`json-file`
 MB), and carries the shared `x-dashboard` label, `io.just-dashboard.role=dashboard`, which is how
 the Containers page knows the dashboard's own containers whatever the project is called or a tag has
 moved to, and leaves them out of its bulk Stop, Restart and Remove; the Stacks pages read it too, to
-draw the project as the dashboard. It grants nothing: nothing else reads it, and a container that
+draw the project as the dashboard. It grants nothing: no other code reads it, and a container that
 claims it falsely is only left out of those verbs. A change of label recreates the services on the
 next `up`. An update recreates the backend and the frontend anyway; the proxy, whose pinned image
 and configuration did not change, is recreated once, by the release that brought the label. The

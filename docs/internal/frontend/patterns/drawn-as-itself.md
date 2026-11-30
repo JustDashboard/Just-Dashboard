@@ -195,8 +195,7 @@ three things across the product. Another section's payload names a project by it
 time, up to five times while anything still shows it; after that the next mark that mounts, or the
 next `readProjectsAgain`, asks again and starts the count over. It is the tab's
 (`hooks/fleet-store.ts`), and forgotten when its account signs out. Where the row draws its own
-tile,
-`ProjectMarkOf` draws `ProjectMark` over the tile it had before; where the tile belongs to the
+tile, `ProjectMarkOf` draws `ProjectMark` over the tile it had before; where the tile belongs to the
 picture — a `WireMark` with its state's tint, a 16px glyph inside a line, the palette's result mark
 — `ProjectFavicon` (or `ProductLogo`'s `favicon`) puts the icon in it, with the product or glyph it
 drew before wherever the project has no icon to serve. A site's application leads the engine's tile
