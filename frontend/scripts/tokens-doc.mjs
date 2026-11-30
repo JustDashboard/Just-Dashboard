@@ -161,6 +161,14 @@ const FAMILIES = [
   },
   {
     part: "Colour",
+    name: "Map frames",
+    match: /^--map-(tint|ground|head)$/,
+    use: "text",
+    page: "colour.md",
+    for: "A system's frame on the map: `--map-tint` is the tag hue the reader gave it, set by `[data-map-tint]`, and its ground (`--map-ground`), its head (`--map-head`, which keeps every ink at 4.5:1) and its edge are mixed from it.",
+  },
+  {
+    part: "Colour",
     name: "Documents",
     match: /^--doc-[a-z]+$/,
     use: "text",
@@ -368,8 +376,12 @@ function rowsOf(css) {
       .filter((d) => same(d.context, "@media (pointer: coarse)", ":root"))
       .map((d) => [d.name, d.value]),
   )
+  // A token set where an attribute says so, `[data-folder]` or a map frame inside
+  // `[data-slot="server-map"]`: every selector of the rule starts with one.
   const scoped = declarations.filter(
-    (d) => d.context.length === 1 && d.context[0].startsWith("[") && d.context[0].endsWith("]"),
+    (d) =>
+      d.context.length === 1 &&
+      d.context[0].split(",").every((selector) => selector.trim().startsWith("[")),
   )
   const theme = declarations.filter((d) => isTheme(d.context))
   const rootNames = new Set(root.map((d) => d.name))

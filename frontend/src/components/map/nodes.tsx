@@ -20,18 +20,12 @@ import {
 } from "@/components/icons"
 import { ProductLogo } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
-import { kindLabel } from "@/lib/server-map"
-import {
-  ROLE_LABEL,
-  SYSTEM_LABEL,
-  type Role,
-  type StackFrame,
-  type SystemKind,
-  type SystemNode,
-} from "@/lib/server-systems"
+import { kindLabel, type SectionTint } from "@/lib/server-map"
+import { ROLE_LABEL, type Role, type StackFrame, type SystemNode } from "@/lib/server-systems"
 import type { MapItem } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ItemMark, TONE_DOT } from "@/components/map/marks"
+import { SystemFrameNode } from "@/components/map/frame"
 
 /**
  * The shapes on the map, one for each kind of thing, so a reader tells a
@@ -61,18 +55,12 @@ export type FaceData = {
   sides: { in: boolean; out: boolean }
 }
 
-export type FrameData = {
-  kind: SystemKind
-  title: string
-  anchor: MapItem
-  anchorKind: string
-  census: string
-  chosen: boolean
-  /** On a phone, where nothing is carried: its head slides the canvas like any other ground. */
-  fixed: boolean
+export type StackData = {
+  frame: StackFrame
+  /** Its system's colour, so its opaque ground is a step of that system's. */
+  tint?: SectionTint | null
+  dimmed: boolean
 }
-
-export type StackData = { frame: StackFrame; dimmed: boolean }
 
 type FaceProps = NodeProps<Node<FaceData>>
 
@@ -710,65 +698,14 @@ function Gateway({
 // The frames.
 // ---------------------------------------------------------------------------
 
-/**
- * A system's frame: its mark, its name, what anchors it and what it holds.
- * The ground inside is a step up from the canvas's so one system reads as one
- * thing among the others, and its head is the handle the whole diagram is
- * carried by (the canvas picks it up from `map-frame-grip`) — `nopan` so
- * pressing it does not start a pan instead.
- */
-export const SystemFrameNode = memo(function SystemFrameNode({ data }: NodeProps<Node<FrameData>>) {
-  const loose = data.kind === "loose"
-  return (
-    <div
-      className={cn(
-        "map-frame relative h-full w-full rounded-[28px] border transition-[border-color,opacity]",
-        data.chosen ? "border-rule-brand" : "border-hairline",
-        loose && "border-dashed",
-      )}
-    >
-      <div
-        title={data.fixed ? undefined : "Drag to move this system"}
-        className={cn(
-          "nodrag flex h-16 items-center gap-3 rounded-t-[28px] border-b border-hairline px-6",
-          !data.fixed && "map-frame-grip nopan",
-        )}
-      >
-        {loose ? (
-          <span className="flex size-10 items-center justify-center rounded-lg border border-hairline bg-background">
-            <Layers className="size-4 text-muted-foreground" />
-          </span>
-        ) : (
-          <ItemMark item={data.anchor} kind={data.anchorKind} />
-        )}
-        <div className="min-w-0 flex-1">
-          <span className="map-name block truncate text-title font-semibold text-foreground">
-            {data.title}
-          </span>
-          <span className="block truncate text-hint text-muted-foreground">
-            {SYSTEM_LABEL[data.kind]}
-            {data.census && ` · ${data.census}`}
-          </span>
-        </div>
-        {!loose && (
-          <Status
-            tone={TONE_DOT[data.anchor.tone]}
-            label={data.anchor.state}
-            className="max-w-[40%] min-w-0 text-hint [&>span:last-child]:truncate"
-          />
-        )}
-      </div>
-    </div>
-  )
-})
-
 /** A Compose stack a deployment or this dashboard runs: the frame round its containers. */
 export const StackFrameNode = memo(function StackFrameNode({ data }: NodeProps<Node<StackData>>) {
   const { item } = data.frame
   return (
     <div
+      data-map-tint={data.tint ?? undefined}
       className={cn(
-        "h-full w-full rounded-xl border border-border bg-background/70 transition-opacity",
+        "map-stack h-full w-full rounded-xl border border-border transition-opacity",
         data.dimmed && "opacity-40",
       )}
     >

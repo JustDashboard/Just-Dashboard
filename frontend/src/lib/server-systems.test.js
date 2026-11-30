@@ -1,15 +1,22 @@
 import { describe, expect, test } from "bun:test"
 import {
   FACE_SIZE,
+  FRAME,
+  SECTION_MIN,
+  SYSTEM_LOOK,
+  clearDrop,
   containerRole,
   detectSystems,
+  frameBox,
   layoutAtlas,
+  lookOf,
   neighbours,
   settle,
   systemCensus,
   systemTitle,
 } from "./server-systems"
-import { DEFAULT_DOCUMENT, decodeDocument, isArranged } from "./server-map"
+import { overlaps } from "./map-room"
+import { DEFAULT_DOCUMENT, decodeDocument, isArranged, withLook, withoutSizes } from "./server-map"
 
 const item = (id, name, extra = {}) => ({
   id,
@@ -605,5 +612,312 @@ describe("the document", () => {
     expect(isArranged(doc)).toBe(true)
     // Saved before systems could be carried: none was.
     expect(decodeDocument({ version: 2, positions: {} }).frames).toEqual({})
+  })
+})
+
+describe("a system's frame", () => {
+  const shopSystem = () => {
+    const systems = detectSystems(shop())
+    const [placed] = layoutAtlas(systems)
+    return { system: systems[0], placed }
+  }
+
+  test("left alone, it is the atlas's size", () => {
+    const { system, placed } = shopSystem()
+    expect(frameBox(placed, settle(system, {}))).toEqual({
+      x: 0,
+      y: 0,
+      width: placed.width,
+      height: placed.height,
+    })
+  })
+
+  test("it is the size the reader gave it, but never smaller than what is in it", () => {
+    const { system, placed } = shopSystem()
+    const s = settle(system, {})
+    const wide = frameBox(placed, s, { rect: { x: -40, y: -20, width: 3000, height: 2000 } })
+    expect(wide).toEqual({ x: -40, y: -20, width: 3000, height: 2000 })
+    // Asked for less than its diagram: the diagram's size, whole.
+    const small = frameBox(placed, s, { rect: { x: 0, y: 0, width: 10, height: 10 } })
+    expect(small.width).toBe(system.width + FRAME.pad * 2)
+    expect(small.height).toBe(system.height + FRAME.head + FRAME.pad * 2)
+  })
+
+  test("a box dragged past its edge takes the frame with it", () => {
+    const { system, placed } = shopSystem()
+    const project = system.nodes.find((n) => n.itemId === "project:1")
+    const box = frameBox(placed, settle(system, { [project.id]: { x: -300, y: project.y } }))
+    expect(box.x).toBe(-300)
+    expect(box.x + box.width).toBeGreaterThanOrEqual(placed.width)
+  })
+
+  test("folded, it is its head alone, as wide as it was", () => {
+    const { system, placed } = shopSystem()
+    const box = frameBox(placed, settle(system, {}), { folded: true })
+    expect(box.height).toBe(FRAME.head)
+    expect(box.width).toBe(placed.width)
+  })
+
+  test("it is never drawn narrower than its head needs", () => {
+    const { system, placed } = shopSystem()
+    const box = frameBox({ ...placed, width: 40 }, { ...settle(system, {}), minX: 0, maxX: 10 })
+    expect(box.width).toBe(SECTION_MIN.width)
+  })
+
+  test("each kind has its own look until the reader gives it another", () => {
+    expect(lookOf("stack")).toEqual({ tint: "green", shape: "folder", folded: false })
+    expect(lookOf("pm2").shape).toBe("window")
+    expect(lookOf("loose")).toEqual({ tint: null, shape: "outline", folded: false })
+    expect(lookOf("project", { tint: "red", folded: true })).toEqual({
+      tint: "red",
+      shape: "card",
+      folded: true,
+    })
+    // No kind's own colour is one a status speaks in.
+    for (const look of Object.values(SYSTEM_LOOK)) expect(["red", "amber"]).not.toContain(look.tint)
+  })
+})
+
+describe("a box let go of over another", () => {
+  test("stands at the nearest place clear of every other box", () => {
+    const [system] = detectSystems(shop())
+    const project = system.nodes.find((n) => n.itemId === "project:1")
+    const db = system.nodes.find((n) => n.itemId === "db:1")
+    const positions = { [db.id]: { x: project.x + 10, y: project.y + 10 } }
+    const s = settle(system, positions)
+    const at = clearDrop(s, db.id, positions)
+    const placed = { ...db, ...at }
+    for (const other of s.nodes.filter((n) => n.id !== db.id)) {
+      expect(overlaps(placed, other)).toBe(false)
+    }
+  })
+
+  test("one already clear stays where it was put", () => {
+    const [system] = detectSystems(shop())
+    const db = system.nodes.find((n) => n.itemId === "db:1")
+    const positions = { [db.id]: { x: db.x, y: db.y + 2000 } }
+    expect(clearDrop(settle(system, positions), db.id, positions)).toEqual(positions[db.id])
+  })
+
+  test("one close beside another but over none stays where it was put", () => {
+    // A stack's containers are laid out closer than two boxes are kept once
+    // one is let go of: put back where it was, or a step along its line, it
+    // is not nudged off it.
+    const [system] = detectSystems(shop())
+    const web = system.nodes.find((n) => n.itemId === "container:web")
+    for (const at of [
+      { x: web.x, y: web.y },
+      { x: web.x + 8, y: web.y },
+    ]) {
+      const positions = { [web.id]: at }
+      expect(clearDrop(settle(system, positions), web.id, positions)).toEqual(at)
+    }
+  })
+
+  test("a stack's container let go of a little over the next goes back to its place", () => {
+    const [system] = detectSystems(shop())
+    const web = system.nodes.find((n) => n.itemId === "container:web")
+    const positions = { [web.id]: { x: web.x, y: web.y + 20 } }
+    const at = clearDrop(settle(system, positions), web.id, positions, {
+      from: { x: web.x, y: web.y },
+    })
+    expect(at).toEqual({ x: web.x, y: web.y })
+  })
+
+  test("its stack's frame, grown round it, is not drawn over what is not the stack's", () => {
+    const [system] = detectSystems(shop())
+    const web = system.nodes.find((n) => n.itemId === "container:web")
+    const db = system.nodes.find((n) => n.itemId === "db:1")
+    // Let go of just right of the database, far from the stack.
+    const positions = { [web.id]: { x: db.x + db.width + 4, y: db.y } }
+    const at = clearDrop(settle(system, positions), web.id, positions, {
+      from: { x: web.x, y: web.y },
+    })
+    const after = settle(system, { [web.id]: at })
+    const [frame] = after.frames
+    const members = new Set(after.nodes.filter((n) => n.frame === frame.itemId).map((n) => n.id))
+    for (const other of after.nodes.filter((n) => !members.has(n.id))) {
+      expect(overlaps(frame, other)).toBe(false)
+    }
+  })
+
+  test("a stack's container lands as near with a box standing close by its stack's frame", () => {
+    const [system] = detectSystems(shop())
+    const [frame] = settle(system, {}).frames
+    const web = system.nodes.find((n) => n.itemId === "container:web")
+    const worker = system.nodes.find((n) => n.itemId === "container:worker")
+    const pg = system.nodes.find((n) => n.itemId === "container:pg")
+    const from = { x: worker.x, y: worker.y }
+    const drop = (base) => {
+      const positions = { ...base, [worker.id]: { x: worker.x + 30, y: web.y + 30 } }
+      return clearDrop(settle(system, positions), worker.id, positions, { from })
+    }
+    const alone = drop({})
+    expect(alone).not.toEqual(from)
+    // The reader put the database's container just over the stack's frame, or just under it,
+    // closer than two boxes keep: the container let go of on the next still lands where it
+    // would have, on either side.
+    for (const y of [frame.y - 5 - pg.height, frame.y + frame.height + 5]) {
+      const near = { [pg.id]: { x: pg.x, y } }
+      expect(clearDrop(settle(system, near), pg.id, near)).toEqual(near[pg.id])
+      expect(drop(near)).toEqual(alone)
+    }
+  })
+
+  test("what hangs under a stack's container takes the stack's frame with it, over nothing", () => {
+    const map = shop()
+    map.links.push(link("container:worker", "repo:/srv/shop", "workdir"))
+    const [system] = detectSystems(map)
+    const worker = system.nodes.find((n) => n.itemId === "container:worker")
+    const checkout = system.nodes.find((n) => n.host === worker.id)
+    const s0 = settle(system, {})
+    const outside = s0.nodes.filter(
+      (n) => n.frame !== s0.frames[0].itemId && n.host !== worker.id && n.id !== worker.id,
+    )
+    // Let go of far off, beside each box that is not the stack's in turn.
+    for (const o of outside) {
+      const positions = { [checkout.id]: { x: o.x + o.width + 2, y: o.y } }
+      const at = clearDrop(settle(system, positions), checkout.id, positions, {
+        from: { x: checkout.x, y: checkout.y },
+      })
+      const after = settle(system, { [checkout.id]: at })
+      const [frame] = after.frames
+      for (const n of after.nodes.filter(
+        (n) => n.frame !== frame.itemId && n.host !== worker.id && n.id !== worker.id,
+      )) {
+        expect(overlaps(frame, n), `${o.itemId}: frame over ${n.itemId}`).toBe(false)
+      }
+    }
+  })
+
+  test("its stack's frame holds what hangs under its containers, and a box kept in place moves none", () => {
+    const map = shop()
+    // The worker's checkout hangs under it, inside the stack's frame.
+    map.links.push(link("container:worker", "repo:/srv/shop", "workdir"))
+    const [system] = detectSystems(map)
+    const worker = system.nodes.find((n) => n.itemId === "container:worker")
+    const hanging = system.nodes.filter((n) => n.host === worker.id)
+    expect(hanging.length).toBeGreaterThan(0)
+    const atlas = settle(system, {}).frames
+    // Kept where the atlas puts it: nothing about it is redrawn.
+    expect(settle(system, { [worker.id]: { x: worker.x, y: worker.y } }).frames).toEqual(atlas)
+    // Moved, its frame is drawn round it and what hangs under it.
+    const moved = settle(system, { [worker.id]: { x: worker.x + 40, y: worker.y } })
+    const [frame] = moved.frames
+    for (const n of moved.nodes.filter((n) => n.host === worker.id)) {
+      expect(frame.y + frame.height).toBeGreaterThanOrEqual(n.y + n.height)
+      expect(frame.x + frame.width).toBeGreaterThanOrEqual(n.x + n.width)
+    }
+  })
+
+  test("stepped into another, it stops against it, and the next step takes it past", () => {
+    const [system] = detectSystems(shop())
+    const db = system.nodes.find((n) => n.itemId === "db:1")
+    const s0 = settle(system, {})
+    // The nearest box under the database, across from it.
+    const below = s0.nodes
+      .filter((n) => n.id !== db.id && n.y > db.y + db.height && n.x < db.x + db.width)
+      .filter((n) => n.x + n.width > db.x)
+      .sort((a, b) => a.y - b.y)[0]
+    expect(below).toBeDefined()
+    const step = (from, by) => {
+      const positions = { [db.id]: { x: from.x, y: from.y + by } }
+      return clearDrop(settle(system, positions), db.id, positions, {
+        from,
+        toward: { x: 0, y: 1 },
+      })
+    }
+    const home = { x: db.x, y: db.y }
+    // A step that would land it over the box under it: it goes as far as it can.
+    const first = step(home, below.y - db.height - db.y + 8)
+    expect(first).toEqual({ x: db.x, y: below.y - 12 - db.height })
+    // From there, a step on takes it past, on the same line.
+    const second = step(first, 40)
+    expect(second.x).toBe(db.x)
+    expect(second.y).toBeGreaterThan(below.y)
+    const after = settle(system, { [db.id]: second })
+    const placed = after.nodes.find((n) => n.id === db.id)
+    for (const other of after.nodes.filter((n) => n.id !== db.id && n.host !== db.id)) {
+      expect(overlaps(placed, other)).toBe(false)
+    }
+  })
+
+  test("what hangs under it moves with it and is counted as part of it", () => {
+    const [system] = detectSystems(shop())
+    const project = system.nodes.find((n) => n.itemId === "project:1")
+    const repo = system.nodes.find((n) => n.itemId === "repo:/srv/shop")
+    const db = system.nodes.find((n) => n.itemId === "db:1")
+    // The deployment put so its checkout would land on the database.
+    const positions = {
+      [project.id]: { x: db.x + project.x - repo.x, y: db.y + project.y - repo.y },
+    }
+    const s = settle(system, positions)
+    const at = clearDrop(s, project.id, positions)
+    const after = settle(system, { [project.id]: at })
+    const checkout = after.nodes.find((n) => n.id === repo.id)
+    const moved = after.nodes.find((n) => n.id === project.id)
+    for (const other of after.nodes.filter((n) => n.id !== repo.id && n.id !== project.id)) {
+      expect(overlaps(checkout, other)).toBe(false)
+      expect(overlaps(moved, other)).toBe(false)
+    }
+  })
+})
+
+describe("a frame's look in the document", () => {
+  test("is read back defensively, keeping only what the canvas can use", () => {
+    const doc = decodeDocument({
+      version: 2,
+      positions: {},
+      sections: {
+        "system:project:1": {
+          rect: { x: -10, y: 0, width: 900, height: 600 },
+          tint: "red",
+          shape: "folder",
+          folded: true,
+        },
+        "system:stack:data": { tint: "beige", shape: "hexagon", rect: { x: 0, width: 4 } },
+        "system:pm2:bot": "nonsense",
+      },
+    })
+    expect(doc.sections).toEqual({
+      "system:project:1": {
+        rect: { x: -10, y: 0, width: 900, height: 600 },
+        tint: "red",
+        shape: "folder",
+        folded: true,
+      },
+    })
+    expect(isArranged(doc)).toBe(true)
+    // Saved before frames could be shaped: none was.
+    expect(decodeDocument({ version: 2, positions: {} }).sections).toEqual({})
+  })
+
+  test("a colour, an outline or a fold is not an arrangement Tidy up puts back", () => {
+    const doc = decodeDocument({
+      version: 2,
+      positions: {},
+      sections: { "system:project:1": { tint: "red", folded: true } },
+    })
+    expect(isArranged(doc)).toBe(false)
+  })
+
+  test("Tidy up forgets every size and keeps every look", () => {
+    expect(
+      withoutSizes({
+        a: { rect: { x: 0, y: 0, width: 1, height: 1 }, tint: "red" },
+        b: { rect: { x: 0, y: 0, width: 1, height: 1 } },
+      }),
+    ).toEqual({ a: { tint: "red" } })
+  })
+
+  test("a change to one look leaves the others, and a look with nothing left goes", () => {
+    const sections = { a: { tint: "red" }, b: { folded: true } }
+    expect(withLook(sections, "a", { shape: "window" })).toEqual({
+      a: { tint: "red", shape: "window" },
+      b: { folded: true },
+    })
+    expect(withLook(sections, "b", { folded: false })).toEqual({ a: { tint: "red" } })
+    expect(withLook(sections, "a", { tint: undefined })).toEqual({ b: { folded: true } })
+    expect(withLook(sections, "a", null)).toEqual({ b: { folded: true } })
   })
 })

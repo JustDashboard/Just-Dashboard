@@ -120,6 +120,7 @@ export function ServerMapPage() {
                 unread={unreadKinds(map.kinds, SYSTEM_KINDS)}
                 doc={memory.document!}
                 update={memory.update}
+                saved={memory.saved}
                 full={screen.full}
                 onFullscreen={screen.toggle}
                 initialSystem={asked}

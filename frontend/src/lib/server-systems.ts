@@ -1,4 +1,5 @@
-import type { Point } from "@/lib/server-map"
+import { besideMoves, nearestMove, overlaps, union, type Rect } from "@/lib/map-room"
+import type { Point, SectionLook, SectionShape, SectionTint } from "@/lib/server-map"
 import type { MapItem, MapLink, MapTone, ServerMap } from "@/lib/types"
 
 /**
@@ -54,6 +55,35 @@ export const SYSTEM_LABEL: Record<SystemKind, string> = {
   service: "Service",
   container: "Container",
   loose: "Not wired to anything",
+}
+
+/**
+ * How a system's frame is drawn until the reader gives it another look: each
+ * kind in its own colour and outline, so a deployment's frame is told from a
+ * stack's or a PM2 app's before its head is read. A stack is a folder of its
+ * containers, a process a terminal's window, and what nothing claims a dashed
+ * outline with no colour of its own. The hues are the tag ramp's without red
+ * or amber, which a status already speaks in.
+ */
+export const SYSTEM_LOOK: Record<SystemKind, { tint: SectionTint | null; shape: SectionShape }> = {
+  dashboard: { tint: "cyan", shape: "card" },
+  project: { tint: "blue", shape: "card" },
+  stack: { tint: "green", shape: "folder" },
+  pm2: { tint: "violet", shape: "window" },
+  service: { tint: "violet", shape: "window" },
+  container: { tint: "slate", shape: "card" },
+  database: { tint: "pink", shape: "card" },
+  loose: { tint: null, shape: "outline" },
+}
+
+/** A system's look: what the reader chose, and its kind's for the rest. */
+export function lookOf(kind: SystemKind, look?: SectionLook) {
+  const own = SYSTEM_LOOK[kind]
+  return {
+    tint: look?.tint ?? own.tint,
+    shape: look?.shape ?? own.shape,
+    folded: look?.folded ?? false,
+  }
 }
 
 /**
@@ -567,8 +597,21 @@ const ROLE_SIZE: Partial<Record<Role, { width: number; height: number }>> = {
   proxy: { width: 212, height: 76 },
 }
 
-/** The frame round a system and round a stack, and the gaps between what is in them. */
-export const FRAME = { head: 64, pad: 32, gap: 96 }
+/**
+ * The frame round a system and round a stack, and the gaps between what is in
+ * them. `room` is the least two frames the reader arranged keep between them:
+ * less than the atlas's `gap`, so systems can be put closer than the map puts
+ * them, never over one another.
+ */
+export const FRAME = { head: 64, pad: 32, gap: 96, room: 24 }
+/** The least a frame is drawn at: room for its head's mark, name, state and controls. */
+export const SECTION_MIN = { width: 320, height: FRAME.head + FRAME.pad * 2 }
+/**
+ * The least two boxes in one system keep between them once one let go of
+ * over another is moved: the closest the atlas itself lays two out (a stack's
+ * containers, a box's satellites), so a box put back where it was fits there.
+ */
+const BOX_ROOM = 12
 const STACK = { head: 40, pad: 14, gap: 12 }
 const COLUMN_GAP = 96
 const ROW_GAP = 24
@@ -1326,7 +1369,7 @@ export type Settled = {
 /**
  * A system with the boxes the reader dragged where they put them. A
  * satellite nobody moved follows the box it hangs under, and a stack's frame
- * is drawn round wherever its containers now are.
+ * is drawn round wherever its containers and what hangs under them now are.
  */
 export function settle(system: System, positions: Record<string, Point>): Settled {
   if (!system.nodes.some((n) => positions[n.id])) {
@@ -1342,7 +1385,8 @@ export function settle(system: System, positions: Record<string, Point>): Settle
   const delta = new Map<string, Point>()
   let nodes = system.nodes.map((n) => {
     const p = positions[n.id]
-    if (!p) return n
+    // Kept where the atlas puts it is not moved: nothing about it is redrawn.
+    if (!p || (p.x === n.x && p.y === n.y)) return n
     delta.set(n.id, { x: p.x - n.x, y: p.y - n.y })
     return { ...n, x: p.x, y: p.y }
   })
@@ -1352,9 +1396,17 @@ export function settle(system: System, positions: Record<string, Point>): Settle
       return d ? { ...n, x: n.x + d.x, y: n.y + d.y } : n
     })
   }
+  // A stack's frame holds its containers and what hangs under them, as the
+  // atlas lays it out, and is redrawn only when one of those moved: drawn
+  // round its containers alone, a container's checkout was left hanging out
+  // of it, and a box moved anywhere in the system redrew every stack's.
+  const frameOf = new Map(nodes.map((n) => [n.id, n.frame]))
   const frames = system.frames.map((f) => {
-    const members = nodes.filter((n) => n.frame === f.itemId)
-    if (delta.size === 0 || members.length === 0) return f
+    const members = nodes.filter(
+      (n) => n.frame === f.itemId || (n.host !== undefined && frameOf.get(n.host) === f.itemId),
+    )
+    const moved = members.some((n) => delta.has(n.id) || (n.host && delta.has(n.host)))
+    if (!moved || members.length === 0) return f
     const minX = Math.min(...members.map((n) => n.x))
     const minY = Math.min(...members.map((n) => n.y))
     const maxX = Math.max(...members.map((n) => n.x + n.width))
@@ -1376,4 +1428,135 @@ export function settle(system: System, positions: Record<string, Point>): Settle
     maxX: Math.max(system.width, ...rects.map((r) => r.x + r.width)),
     maxY: Math.max(system.height, ...rects.map((r) => r.y + r.height)),
   }
+}
+
+/**
+ * A system's frame against its corner: the size the reader gave it, else the
+ * atlas's, and never less than what is in it, so a box dragged past an edge
+ * still takes the frame with it. Folded, it is its head alone.
+ */
+export function frameBox(placed: Placed, settled: Settled, look?: SectionLook): Rect {
+  const hug = {
+    x: settled.minX,
+    y: settled.minY,
+    width: settled.maxX - settled.minX + FRAME.pad * 2,
+    height: settled.maxY - settled.minY + FRAME.head + FRAME.pad * 2,
+  }
+  const box = union(look?.rect ?? { x: 0, y: 0, width: placed.width, height: placed.height }, hug)
+  const width = Math.max(box.width, SECTION_MIN.width)
+  return look?.folded ? { x: box.x, y: box.y, width, height: FRAME.head } : { ...box, width }
+}
+
+const rectOf = (r: Rect): Rect => ({ x: r.x, y: r.y, width: r.width, height: r.height })
+
+/**
+ * Where a box let go of over another in its system stands instead: the
+ * nearest place clear of every other box and of any stack's frame it is not
+ * in, with the satellites that follow it counted as part of it. A stack's
+ * container, or what hangs under one, takes its stack's frame with it, which
+ * is drawn round them (`settle`), so that frame may not grow over what is not
+ * the stack's either.
+ *
+ * Its own place when it is over none of them: only a box let go of on
+ * another is moved, so one put close beside another stays put. `toward` is
+ * the way a press of an arrow or a Move button stepped it: then it stays on
+ * that line and goes up to what it was stepped into, or, from against it,
+ * past it, never back. `from` is where it stood before, which it goes back to
+ * when no place will do — a stack's frame cannot reach past a box outside it.
+ */
+export function clearDrop(
+  settled: Settled,
+  id: string,
+  positions: Record<string, Point>,
+  { from, toward }: { from?: Point; toward?: Point } = {},
+): Point | null {
+  const node = settled.nodes.find((n) => n.id === id)
+  if (!node) return null
+  const byId = new Map(settled.nodes.map((n) => [n.id, n]))
+  const homeOf = (n: SystemNode) => n.frame ?? (n.host ? byId.get(n.host)?.frame : undefined)
+  const group = settled.nodes.filter((n) => n.id === id || (n.host === id && !positions[n.id]))
+  const own = new Set(group.map((n) => n.id))
+  const rect = group.reduce<Rect>((r, n) => union(r, n), rectOf(node))
+  // A stack's frame is ground to what it holds and to what hangs under them.
+  const home = homeOf(node)
+  const boxes = settled.nodes.filter((n) => !own.has(n.id))
+  const frames = settled.frames.filter((f) => f.itemId !== home)
+  const obstacles: Rect[] = [...boxes, ...frames]
+  // The frame it takes with it (`settle`): round the stack's other containers,
+  // what hangs under them, and it with what hangs under it — a container's,
+  // or a checkout's that hangs under one.
+  const mates = home ? boxes.filter((n) => homeOf(n) === home) : []
+  const still =
+    mates.length > 0 ? mates.reduce<Rect>((r, n) => union(r, n), rectOf(mates[0])) : null
+  const frameRound = (r: Rect): Rect => {
+    const m = still ? union(still, r) : r
+    return {
+      x: m.x - STACK.pad,
+      y: m.y - STACK.head - STACK.pad,
+      width: m.width + STACK.pad * 2,
+      height: m.height + STACK.head + STACK.pad * 2,
+    }
+  }
+  // What its frame may not grow over: what is not the stack's, and is not
+  // already under the frame as it was drawn before (with it where it stood).
+  // What already stands closer to that frame than two boxes keep may stay as
+  // close, on whichever side.
+  const back = { x: (from?.x ?? node.x) - node.x, y: (from?.y ?? node.y) - node.y }
+  const before = !home
+    ? null
+    : from
+      ? frameRound({ ...rect, x: rect.x + back.x, y: rect.y + back.y })
+      : still && frameRound(still)
+  const outside = home
+    ? [...boxes.filter((n) => homeOf(n) !== home), ...frames].filter(
+        (o) => !before || !overlaps(before, o),
+      )
+    : []
+  const near = new Set(outside.filter((o) => before && overlaps(before, o, BOX_ROOM)))
+  const blocked = (dx: number, dy: number, gap: number) => {
+    const moved = { ...rect, x: rect.x + dx, y: rect.y + dy }
+    if (obstacles.some((o) => overlaps(moved, o, gap))) return true
+    if (!home) return false
+    const f = frameRound(moved)
+    return outside.some((o) => overlaps(f, o, near.has(o) ? 0 : gap))
+  }
+  if (!blocked(0, 0, 0)) return { x: node.x, y: node.y }
+
+  // The moves that put an edge of it, or of the frame it takes with it,
+  // against an edge of what is in the way; and the one back to where it was.
+  const dxs = [0]
+  const dys = [0]
+  for (const o of obstacles) {
+    const beside = besideMoves(rect, o, BOX_ROOM)
+    dxs.push(...beside.dxs)
+    dys.push(...beside.dys)
+  }
+  if (home) {
+    const grown = { x: STACK.pad, top: STACK.head + STACK.pad, bottom: STACK.pad }
+    for (const o of outside) {
+      dxs.push(o.x + o.width + BOX_ROOM + grown.x - rect.x)
+      dxs.push(o.x - BOX_ROOM - grown.x - rect.width - rect.x)
+      dys.push(o.y + o.height + BOX_ROOM + grown.top - rect.y)
+      dys.push(o.y - BOX_ROOM - grown.bottom - rect.height - rect.y)
+    }
+  }
+  if (from) {
+    dxs.push(back.x)
+    dys.push(back.y)
+  }
+  // Stepped along a line, it stays on it and goes on from where it stood:
+  // up to what it was stepped into, or past it, never back.
+  const ahead = (d: number, way: number, was: number) => (way === 0 ? d === 0 : (d - was) * way > 0)
+  const move = nearestMove(
+    toward ? dxs.filter((d) => ahead(d, toward.x, back.x)) : dxs,
+    toward ? dys.filter((d) => ahead(d, toward.y, back.y)) : dys,
+    // Where it stood before is as clear as it was then: it may be as close
+    // to what was beside it there as it was.
+    (dx, dy) =>
+      from && dx === back.x && dy === back.y ? !blocked(dx, dy, 0) : !blocked(dx, dy, BOX_ROOM),
+  )
+  if (move) return { x: node.x + move.x, y: node.y + move.y }
+  if (from) return from
+  const under = Math.max(...obstacles.map((o) => o.y + o.height)) + BOX_ROOM
+  return { x: node.x, y: node.y + under - rect.y }
 }

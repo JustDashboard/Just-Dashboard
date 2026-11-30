@@ -10,9 +10,10 @@ thing.
 The backend is `api/handlers_map.go` (the routes, the reads, the per-account filter),
 `api/map_sources.go` (the held answers), `api/map_build.go` (the pure join: the kinds and the lines a
 kind draws as it is read) and `api/map_links.go` (the lines between kinds, and one line per pair); the
-store holds `map_layouts`. The frontend is `app/(dashboard)/map/`, `components/map/`,
-`lib/server-systems.ts` (which systems there are, and where every box in one goes) and
-`lib/server-map.ts` (what each kind is called, and the arrangement's document).
+store holds `map_layouts`. The frontend is `app/(dashboard)/map/`, `components/map/` (a system's
+frame is `frame.tsx`), `lib/server-systems.ts` (which systems there are, and where every box in one
+goes), `lib/server-map.ts` (what each kind is called, and the arrangement's document) and
+`lib/map-room.ts` (what keeps two frames, or two boxes, from being drawn one over the other).
 
 The same canvas draws the databases map (`/databases/map`, [below](#the-databases-map)): one diagram
 for each database instead of each system.
@@ -109,6 +110,25 @@ where there is not. The same reading lays out the same diagram.
 - **The atlas** (`layoutAtlas`) puts every system's frame on one canvas, in rows that read in the
   rail's order, about one and a half times as wide as the square their areas make. A frame's head is
   the system's mark, name, kind, what it holds and its anchor's state.
+- **A frame is drawn as its kind** (`SYSTEM_LOOK`, `components/map/frame.tsx`), so a deployment's is
+  told from a stack's before its head is read: a deployment, this dashboard, a container or a
+  database on its own is a card with its head as a band; a Compose stack is a folder with its head
+  on a tab, never the frame's whole width, so the body's top shows beside it; a PM2 app or a service
+  is a window with three dots on its bar, in the line's ink rather than its colour, since they stand
+  on the line its state's dot does; what nothing claims is a dashed outline. Each kind has a colour
+  of the tag ramp without red or amber, which a status speaks in (blue for a deployment, cyan for
+  this dashboard, green for a stack, violet for a process, slate for a container, pink for a
+  database), as a wash on its head, its edge and, faintly, its ground. The head's wash is 12% of it
+  on the deepest ground (`--map-head`; the card without a colour): at 20% on the card a failing
+  system's state, in the red, measured 3.7:1, and `lib/utils.test.js` now holds every ink to 4.5:1
+  on every frame's head and ground in every colour. The ground is opaque: it was the card's at 42%
+  over the canvas, and where two frames met one was read through the other (29 Nov 2026). A stack's
+  frame inside it is a step back towards the canvas, opaque too. Its corners are the radius ladder's
+  (`rounded-xl` for a block, `rounded-lg` for a window).
+- **The system being read** wears the brand's blue on its edge, the chosen box's, with a pixel more
+  of it outside so nothing inside moves; it was the pale `--rule-brand`, as faint as a coloured
+  frame's resting edge. Under forced colours, which draw every edge in the text's colour and no
+  shadow, that edge is the system's `Highlight`, and a colour's swatch in the menu keeps its colour.
 
 ## Moving it
 
@@ -143,16 +163,104 @@ takes Safari's pinch, so the map and a database's Diagram answer one gesture the
 A box can be dragged where the reader wants it inside its system: the place is kept against the
 account, by node id and relative to its system (`system:project:1/db:3`), so a reading that adds a
 container lays that one out and moves nothing the reader put. A satellite nobody moved follows the box
-it hangs under, a stack's frame is drawn round wherever its containers are, and the system's frame
-grows round whatever left it (`settle`) without moving the frames beside it.
+it hangs under, a stack's frame is drawn round wherever its containers and what hangs under them
+are, and the system's frame
+grows round whatever left it (`settle`, `frameBox`).
+
+**Nothing is drawn over anything** (29 Nov 2026: a frame that grew round a box dragged out of it
+grew over the one beside it, and a system carried onto another stayed there).
+
+- A box let go of over another box of its system, or over a stack's frame it is not in, stands at the
+  nearest place clear of them, 12px apart — the closest the atlas itself lays two out, a stack's
+  containers or a box's satellites, so a box put back where it was fits there — with the satellites
+  that follow it counted as part of it (`clearDrop`). Only a box let go of *on* another is moved: one
+  put close beside another stays where it was put. A stack's container, or what hangs under one,
+  takes its stack's frame with it, and that frame may not grow over what is not the stack's either
+  (what already stands closer to the frame as it was drawn than two boxes keep, on any side, may
+  stay as close); where no place will do, the box goes back to where it stood, as close to what was
+  beside it there as it was. A press of an arrow or a Move button is held to the same, along the
+  line it was stepped on: stepped into another box it goes up to it, and the next press takes it
+  past, never back. A drop, a step, a carry or a look that ends where it began changes nothing and
+  is not saved: a carry put down where it was taken from is not handed on, and `update` drops a
+  change whose updater hands the document back unchanged. A box let go of is moved by whole pixels
+  of the canvas from where it stood, so one brought back to a half-pixel atlas place is back exactly
+  there. A place worked out against a fractional edge is not taken for over it (`overlaps` allows a
+  hair).
+- A stack's frame holds its containers and what hangs under them, as the atlas lays it out, and is
+  redrawn round them only when one of them moved (`settle`): it was drawn round its containers
+  alone, so a container's checkout hung out of it, and a box moved anywhere in the system, or kept
+  exactly where the atlas put it, redrew every stack's.
+- Frames keep 24px between them (`FRAME.room`), less than the atlas's 96, so systems can be put
+  closer than the map puts them. Every frame stands where it was carried, or where the atlas puts
+  it, unless one with more say is there; then at the nearest clear place (`makeRoom` in
+  `lib/map-room.ts`, a tie going on the way the atlas reads: right before under, under before over).
+  The system in the reader's hands has the most say — the one a box is being dragged in, or whose
+  frame is being sized, moved by the keys or unfolded — then the rail's order. So a frame grown by a
+  drag or a size pushes what it grows into out of its way as it grows, and lets it back as it
+  shrinks, measured from where everything stood when the reader took hold (`held`).
+- A system carried by its head goes over the rest while it is carried, every part of it (each
+  system is a layer of its own: its frame, its stacks, its lines, its boxes, `layer` in
+  `canvas.tsx`), and is put down at the nearest place clear of them: dropped on another system, it
+  lands beside it. The others do not move for a carry.
+- What moved to make room is written down with the change that moved it (`settleFrames`), so the
+  next visit draws the same picture. A reading that grows a system, or an arrangement saved before
+  this, is drawn clear the same way without being written until the reader next changes something.
 
 A whole system is carried by its frame's head (`map-frame-grip`, a grab cursor): the canvas picks it
 up on the press, moves it once the pointer has gone a few pixels — less is a click, which only makes
 it the system being read, without moving the camera — and saves the frame's corner by system id when
-it is put down. A system nobody carried keeps the place the atlas gives it.
+it is put down. A system nobody carried keeps the place the atlas gives it. The head takes no native
+drag: pressed on the system's logo, the browser took the press for a drag of the image and cancelled
+the pointer a few pixels into the carry, which put the system down there. A carried frame, and a
+frame being sized, follows the pointer as the view is at each move, so a pinch or a slide in the
+middle of one keeps it under the pointer.
 
-**Tidy up** forgets every box's position and every system's place (with *Undo* in its toast). It
-sits in the zoom controls and appears only once something has been moved.
+**A frame is the reader's to shape** (`MapDocument.sections`, by system id):
+
+- **Its size**, from any edge or corner (`map-frame-edge`; the bottom right corner is drawn while
+  the pointer is on the frame). A folder's are drawn against what it draws, not the node's box,
+  whose top right beside the tab is open canvas: its top is the tab's top and its top left the tab's
+  corner, and its top right, its right and the body's top beside the tab are the body's. It is never
+  drawn smaller than what is in it, nor narrower than its head needs (`SECTION_MIN`), so a box still
+  takes the frame with it past an edge. What is saved is the size drawn. *Autosize* in the head's
+  menu lets the size go (it was *Fit to contents*: three words, and the zoom bar's *Fit* is the
+  camera's). With a single pointer, the inspector's *Size* buttons make the system being read a step
+  wider, narrower, taller or shorter from its far corner (WCAG 2.5.7, as *Move* is for carrying it);
+  a way that would change nothing is held (`MoveBar can`, `aria-disabled`, so the keyboard stays on
+  it) and its tip says why.
+- **Its colour** and **its shape** (card, folder, window or outline), from the head's *Colour* and
+  *Shape*. Each list marks its kind's own *(default)*, and choosing that forgets the reader's choice
+  rather than writing the kind's down; what nothing claims has no colour of its own, so its list
+  starts with *None (default)*.
+- **A fold**: the chevron on the head (*Fold monitoring*, *Unfold monitoring* once folded, the verb
+  it does as the menu's says it), or *Fold* in its menu, draws the system as its head alone and
+  nothing in it — no box, no line. Folded, the head is the whole 64px frame, inside its edge. A box
+  chosen from the inspector in a folded system unfolds it.
+- **Reset**, in the menu, forgets its look, its size and where it was carried. It goes back to where
+  the atlas puts it, or, when the reader has put another system there since, beside that one, which
+  stays: a Reset pushes nothing the reader placed.
+- Folding a system with one of its boxes chosen lets go of the box, which is no longer drawn. A box
+  chosen on a phone in a folded system unfolds it on the phone alone (`opened`), since a phone
+  writes nothing.
+- A click in the head's menu, or on its buttons, is theirs: it does not also pick the system (the
+  click reaches the frame through the portal). ArrowDown on the menu's button opens the menu and is
+  not also a step of the canvas. A size whose release brings no click, or one that ends where it
+  began, is not taken for a click on the frame, and a size that ends where it began is not saved.
+
+The head's chevron and menu (*More actions for monitoring*) have a column of their own, so they are
+always drawn and quiet until the pointer or the keyboard is on the frame (`DimActions`); hidden,
+they kept their width empty. A phone shows neither, since a phone writes nothing. The head is held
+in the same element in every outline, so a shape chosen or a Reset pressed from the keyboard keeps
+the keyboard on the menu's button. *Drag to move this system* is said over the head's mark, name and
+state, not over its buttons, which have tips of their own. A key pressed in the menu is the menu's:
+the canvas no longer hears it through the portal, so Enter on an item does not open the chosen box's
+page.
+
+**Tidy up** forgets every box's position, every system's place and every frame's size (with *Undo*
+in its toast), and keeps each frame's colour, shape and fold, which are what the reader made of a
+system rather than where it stands. Its *Undo* gives back the places and the sizes and keeps a colour, a
+shape or a fold given since. It sits in the zoom controls and appears only once something has been
+moved or sized.
 
 ## What is on the canvas
 
@@ -160,6 +268,15 @@ Nothing runs over the canvas: no toolbar, no search, no minimap. On a desk the r
 of the frame, under the map's mark and its name (`MapBoard.rail.head`, which the databases map
 shares, so both maps' rails are headed level with the inspector's head), the zoom controls float at the bottom left (with *Fit*, *All* and *Tidy up*), and the
 inspector's toggle and full screen float at the top right. A failed save still says so in a toast.
+
+At the bottom right, once the reader moves, sizes, colours or folds something, one word says whether
+it is kept (`SaveWord`, `map-saved`): *Saving* while it is on its way, *Saved* for a moment once it
+has landed, *Not saved* when it did not. *Saving* stays until the save carrying the reader's last
+change lands, however soon after an earlier *Saved* it was made. Only *Saved* and *Not saved* are said aloud, once each
+time, in a polite region in the page from the first render; *Saving* on every pause of a drag was
+noise. A slide or a zoom of the canvas is kept too, without a word: it is not something the reader
+made. The arrangement was always kept against the account, and nothing said so, so a reader could
+not tell whether it was (29 Nov 2026).
 
 Below `lg` (1024 px) the map is the canvas alone, edge to edge, with no rail, inspector, zoom controls
 or full screen. It opens on the address's or last-read system, drawn across the phone's width, else
@@ -296,12 +413,31 @@ route); what it answers is what that account's own pages would show it (`filterS
 `GET`/`PUT`/`DELETE /map/layout` keep one JSON document per account in `map_layouts` (goes with the
 account). They need a browser session (`RequireSession`): arranging your view of the server is open to
 every role and is no business of an API key. The server checks only that the body is a JSON object under
-512 KiB; `decodeDocument` reads it back defensively. A save is debounced (900 ms), reported only when
-it fails (a toast), sent on the way out of the page on a request the browser
-keeps alive, and audited as `map.layout.save` / `map.layout.reset`. The document (`version: 2`) holds
+512 KiB; `decodeDocument` reads it back defensively. A save is debounced (900 ms) and sent one at a
+time while the page is open: a change made while one is on its way waits for it, so an older
+arrangement never lands after a newer one. It is said by the canvas's save word and, when it fails, in
+a toast; a save that failed is carried by the next change, sent as the page goes, sent when the canvas
+is left inside the app, or sent when the page is shown again (unless a change made since carries it).
+Leaving the canvas inside the app sends what is waiting through the same queue. A change still
+waiting, or still on its way, when the page itself goes is sent at once on a request the browser keeps
+alive, since the page may not be there to wait (an older save still on its way can then land after
+it). It is not sent when the arrangement was never read, since the rest of the document is not known,
+nor while a page shown again has not yet read it again, since it may be out of date. Sent or not, the
+change stays waiting (whether a request sent was kept is not heard), unless the save on its way lands
+meanwhile, and no save is started for it while the page is away. A page the browser keeps and shows
+again (back, forward) reads the document again once that request has been answered (ten seconds at
+most), since another canvas may have changed it, and sends the change once more after it, so the two
+do not land out of order unless the answer takes longer than that. A save that fails while the page
+is away, or cut off by its going, says nothing, and is sent again only when the page comes back. What
+the page sends next, and what a canvas opened next in the same page reads, wait for that answer too. A browser caps
+such a request at 64 KiB, so an arrangement larger than that, changed in the second before the page
+closes, or a failed save still waiting then, may not be kept. Saves are audited as `map.layout.save` / `map.layout.reset`. The document (`version: 2`) holds
 the positions of the boxes dragged, by node id inside their system; the corners of the systems
-carried, by system id (`frames`, absent from a document saved before systems could be carried); the
-system last read; and the view. A version-1 document — the mind map this replaced, whose positions
+carried, by system id (`frames`, absent from a document saved before systems could be carried); what
+the reader made of each system's frame, by system id (`sections`: a `rect` against its corner, a
+`tint`, a `shape`, `folded`, each left out until chosen, and the whole absent from a document saved
+before frames could be shaped); the system last read; and the view. `decodeDocument` keeps only a
+look the canvas can draw: an unknown colour or outline, or a size with no area, is dropped. A version-1 document — the mind map this replaced, whose positions
 placed shelves round the server — is read as a fresh arrangement. Nothing in the page calls `DELETE`
 any more; the route stays for the API it has always been.
 
@@ -359,8 +495,18 @@ center's own copy of that picture went at the same time.
   (its tailnet, address, stack and store); services drawn only when wired, a native database named by
   itself; what nothing claims as one system last, in rows by kind however much of it there is, with
   what a line joins kept together, and a few things on one row; absent and unread kinds drawing
-  nothing; the atlas's rows; dragging (a box, its satellites following, a stack's frame redrawn); neighbours; and
-  the document decoder reading a version-1 document as fresh.
+  nothing; the atlas's rows; dragging (a box, its satellites following, a stack's frame redrawn); neighbours;
+  a frame's size (the atlas's, the reader's, never under what is in it, its head alone folded) and
+  each kind's look; a box let go of over another standing clear with what hangs under it, one close
+  beside another left where it was put, a stack's container let go of a little over the next going
+  back to its place, its stack's frame never grown over what is not the stack's (with a box standing
+  close by it, above or below, changing nothing), what hangs under a stack's container taking the frame
+  with it over nothing, a box stepped into another stopping against it and then going on past it,
+  and a stack's frame holding what hangs under its containers and redrawn only when one of them
+  moved; the document decoder reading a version-1 document as fresh and a
+  frame's look defensively; Tidy up keeping looks and forgetting sizes. `lib/map-room.test.js`: the
+  nearest clear place, its tie, a place beside a fractional edge, and nothing left over anything once
+  room is made.
 - `api/map_build_test.go`: the joins, the measured states (exit codes, project states), unread and
   absent sources, worst-first capping, a box's facts and the per-role filter; `map_links_test.go`: every
   line between kinds in the table above, what must not be joined (a rule's disabled channel, an
@@ -386,7 +532,31 @@ center's own copy of that picture went at the same time.
   tidied away; a version-1 arrangement read as fresh; every word the same size far out; a trackpad's
   slide, its pinch and the zoom keys; a mouse sliding the canvas from inside a frame; the arrows sliding the canvas, moving a chosen box
   and a frame Enter picked (with its focus ring), and doing nothing from elsewhere on the page; a system carried
-  by its head with everything in it, not taken for a click, kept across a reload and tidied away; no
+  by its head with everything in it, not taken for a click, kept across a reload and tidied away; a
+  frame's ground opaque; a system carried onto another put down beside it, and still clear after a
+  reload; a box let go of over another standing beside it; a box dragged past its frame's foot
+  growing it with nothing left over anything; a frame sized by its corner, making room, kept across a
+  reload and tidied away; a frame's colour, shape and fold chosen from its head's menu, kept across
+  a reload, unfolded by choosing one of its boxes and forgotten by Reset; the inspector's *Size*
+  buttons; a carry that moves nothing else and lands the least room from what it was dropped on; a
+  box dragged past its frame's foot pushing what it grew into, the pushed places written down; a
+  frame grown and shrunk before it is let go giving every place back and writing nothing; a frame
+  sized from its left edge; folding letting go of the chosen box while a menu choice keeps it; Reset
+  beside what stands at its place; the canvas's letters from a rail row; ArrowDown on the menu's
+  button; Tidy up's Undo keeping a fold given since; a box or a system brought back to where it
+  stood saving nothing; on a page shown again, what was waiting as it went sent once more, a newer
+  change sent after the request sent as it went is answered, a save cut off as it went saying
+  nothing until then and sent once more, a save on its way landing after it went not sent again,
+  the document read on a page shown again with nothing sent as it goes until it has, read again
+  even with nothing waiting and then sent as it goes, a save starting while the page is away and
+  failing saying nothing until it is shown again, and the document read again before it writes,
+  keeping the other map's arrangement;
+  *Saving* and *Saved* after a drag, no word for a slide, *Saving* held through a slow save, and
+  *Not saved* for a failed one; the frame's head (the keyboard
+  kept on its menu's button through a shape and a Reset, the chosen frame's edge apart from a
+  resting one's, a folded head fitting its 64px frame in every shape, a folder's top edges against
+  the tab and the body, the menu's words, its buttons drawn at rest, the save word said aloud only
+  where it lands); no
   box's words running out of it with every name and state stretched; thirty checkouts nothing claims
   drawn in rows inside their frame, none over another; a fresh server's offer to deploy with
   what it is still reading; a crowded server opening on the dashboard's own system at a readable
@@ -394,7 +564,9 @@ center's own copy of that picture went at the same time.
   and the last focus kept over both; what Docker did not answer for as one line in the inspector
   (and floating once with the inspector away, and on a phone above the first system); and *On this
   server* as rows of one height that light a kind's boxes. `components/map/unread.test.js` covers
-  the lines' words. `/map` is one of `design-system.spec.ts`'s surfaces.
+  the lines' words. `/map` is one of `design-system.spec.ts`'s surfaces, and
+  `forced-colours.spec.ts` holds the system being read apart on its edge and a colour's swatch to
+  its colour under forced colours. `components/move-bar.test.js` covers the Size bar's held way.
 - `lib/database-systems.test.js`: a diagram for each database holding only what it is wired to; its
   columns from readers to backups; what two databases share drawn in each; the server map's own
   systems unchanged by it; the topology's readers, sessions, broken links and could-reach lines; a

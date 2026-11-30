@@ -74,14 +74,36 @@ const tokens = Object.fromEntries(
   [...root.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]),
 )
 
+/** A function's arguments, split at the commas that are not inside a bracket of their own. */
+function args(list) {
+  const out = []
+  let depth = 0
+  let from = 0
+  for (let i = 0; i < list.length; i++) {
+    if (list[i] === "(") depth++
+    else if (list[i] === ")") depth--
+    else if (list[i] === "," && depth === 0) {
+      out.push(list.slice(from, i).trim())
+      from = i + 1
+    }
+  }
+  return [...out, list.slice(from).trim()]
+}
+
 /**
- * A colour as OKLab, from an `oklch()`, a `#hex`, a `var()` or a `color-mix(in oklab …)`. A
- * translucent `oklch(… / a)`, as the lines are, is read as it lands on the page's ground.
+ * A colour as OKLab, from an `oklch()`, a `#hex`, a `var()` (with its fallback) or a
+ * `color-mix(in oklab …)`, nested or not. A translucent `oklch(… / a)`, as the lines are, is read
+ * as it lands on the page's ground. `scope` is the custom properties in force where it is drawn:
+ * the root's, or those with what an element sets on itself, as a map frame sets its colour.
  */
-function oklab(value) {
-  value = value.trim()
-  const ref = value.match(/^var\(--([a-z0-9-]+)\)$/)
-  if (ref) return oklab(tokens[ref[1]])
+function oklab(value, scope = tokens) {
+  value = value.trim().replace(/\s+/g, " ").replace(/\( /g, "(").replace(/ \)/g, ")")
+  const ref = value.match(/^var\(--([a-z0-9-]+)(?:, (.+))?\)$/)
+  if (ref) {
+    if (scope[ref[1]] !== undefined) return oklab(scope[ref[1]], scope)
+    if (ref[2] !== undefined) return oklab(ref[2], scope)
+    throw new Error(`--${ref[1]} is not set`)
+  }
   const alpha = value.match(/^oklch\(([0-9.]+ [0-9.]+ [0-9.]+) \/ ([0-9.]+)\)$/)
   if (alpha) {
     const a = Number(alpha[2])
@@ -96,12 +118,17 @@ function oklab(value) {
     return [L, C * Math.cos(rad), C * Math.sin(rad)]
   }
   if (value === "#000") return [0, 0, 0]
-  const mix = value.match(/^color-mix\(in oklab, (.+) ([0-9.]+)%, (.+?)(?: ([0-9.]+)%)?\)$/)
-  if (mix && mix[3] !== "transparent") {
-    const p = Number(mix[2]) / 100
-    const a = oklab(mix[1])
-    const b = oklab(mix[3])
-    return a.map((x, i) => x * p + b[i] * (1 - p))
+  const mix = value.match(/^color-mix\(in oklab, (.+)\)$/)
+  if (mix) {
+    const [a, b] = args(mix[1]).map((part) => {
+      const [, colour, share] = part.match(/^(.+?)(?: ([0-9.]+)%)?$/)
+      return { colour, share: share === undefined ? undefined : Number(share) / 100 }
+    })
+    if (b.colour !== "transparent") {
+      const p = a.share ?? (b.share === undefined ? 0.5 : 1 - b.share)
+      const [x, y] = [oklab(a.colour, scope), oklab(b.colour, scope)]
+      return x.map((v, i) => v * p + y[i] * (1 - p))
+    }
   }
   throw new Error(`cannot read the colour ${value}`)
 }
@@ -118,11 +145,43 @@ function luminance([L, a, b]) {
   return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
 }
 
-/** WCAG contrast between two tokens. */
+/** WCAG contrast between two colours, a token's name or a ground's value in its scope. */
 function contrast(ink, ground) {
-  const [x, y] = [luminance(oklab(`var(--${ink})`)), luminance(oklab(`var(--${ground})`))]
+  const colour = (c) => (typeof c === "string" ? oklab(`var(--${c})`) : oklab(c.value, c.scope))
+  const [x, y] = [luminance(colour(ink)), luminance(colour(ground))]
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
 }
+
+/*
+ * The map's frames are grounds too, set on the frame rather than the root: a
+ * system's head carries its name, its kind and its state (a failing one in the
+ * red), the frame's ground the names of its ports, and a stack's frame inside it
+ * its own head. Each in every colour a frame can be given, and in none; read from
+ * the stylesheet, so a retuned wash or a new colour is checked here.
+ */
+const MAP_TINTS = [...css.matchAll(/\[data-map-tint="([a-z]+)"\] \{\s*--map-tint: ([^;]+);/g)]
+const declared = (pattern) => [...css.matchAll(pattern)].map((m) => m[1])
+const MAP_GROUNDS = [
+  ...declared(/--map-head:\s*([^;]+);/g).map((value) => ["a frame's head", value]),
+  ...declared(/--map-ground:\s*([^;]+);/g).map((value) => ["a frame's ground", value]),
+  ...declared(/\.map-stack \{\s*background:\s*([^;]+);/g).map((value) => [
+    "a stack's frame",
+    value,
+  ]),
+].flatMap(([what, value]) =>
+  [["no colour"], ...MAP_TINTS.map(([, name, tint]) => [name, tint])]
+    // A rule that reads the colour without a fallback is one set where a colour is.
+    .filter(([, tint]) => tint || !/var\(--map-tint\)/.test(value))
+    .map(([name, tint]) => ({
+      name: `${what} in ${name}`,
+      value,
+      scope: {
+        ...tokens,
+        ...(tint && { "map-tint": tint }),
+        "map-ground": declared(/--map-ground:\s*([^;]+);/g)[0],
+      },
+    })),
+)
 
 describe("contrast, from the tokens", () => {
   // The selection ground is in the list: a selected rail row or ChoiceCard is
@@ -132,12 +191,14 @@ describe("contrast, from the tokens", () => {
   test("the faint ink, the red and the muted ink keep 4.5:1 on every text ground", () => {
     const low = []
     for (const ink of ["faint", "destructive", "muted-foreground"]) {
-      for (const ground of grounds) {
+      for (const ground of [...grounds, ...MAP_GROUNDS]) {
         const ratio = contrast(ink, ground)
-        if (ratio < 4.5) low.push(`${ink} on ${ground}: ${ratio.toFixed(2)}`)
+        if (ratio < 4.5) low.push(`${ink} on ${ground.name ?? ground}: ${ratio.toFixed(2)}`)
       }
     }
     expect(low).toEqual([])
+    // A frame's head, its ground and a stack's, each in the eight colours and in none.
+    expect(new Set(MAP_GROUNDS.map((g) => g.name)).size).toBe(27)
     expect(contrast("faint", "accent")).toBeGreaterThanOrEqual(4.5)
     expect(contrast("destructive", "accent")).toBeGreaterThanOrEqual(4.5)
     expect(contrast("faint", "background")).toBeGreaterThanOrEqual(4.5)

@@ -16,8 +16,10 @@ See what the server is doing right now, what it did this week, and what is about
 
 ## A map of the server
 
-- The server in the middle and everything it runs branching off it — projects, containers, databases, domains, backups, shells, accounts — wired together where the server knows they are
-- Arranged however you like, and remembered
+- Every system the server runs — each deployment, Compose stack, PM2 app and this dashboard — as its own diagram of what it is made of and wired to, where the server knows they are
+- Each system in a frame drawn as what it is: move it, size it from any edge, give it a colour or another shape, or fold it to its head
+- Nothing is drawn over anything: a system put down on another, or a box on another, lands beside it, and a frame that grows makes the one beside it move over
+- Arranged however you like, remembered against your account, and the map says when it is saved
 
 <a href="../readme/map.png"><img src="../readme/map.png" alt="The server map with a project selected, its containers, domains and databases wired together"></a>
 

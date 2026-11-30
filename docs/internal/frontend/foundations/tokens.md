@@ -271,6 +271,24 @@ A folder's colour; the back and the mark are mixed from it on `[data-folder]`. R
 | `--folder-back` | `color-mix(in oklab, var(--folder) 80%, #000)` |  | set on `[data-folder]` |
 | `--folder-mark` | `color-mix(in oklab, var(--folder) 64%, #000)` |  | set on `[data-folder]` |
 
+### Map frames
+
+A system's frame on the map: `--map-tint` is the tag hue the reader gave it, set by `[data-map-tint]`, and its ground (`--map-ground`), its head (`--map-head`, which keeps every ink at 4.5:1) and its edge are mixed from it. Rules: [`colour.md`](colour.md).
+
+| Token | Value | Utility | Note |
+| --- | --- | --- | --- |
+| `--map-tint` | `var(--tag-blue)` |  | set on `[data-map-tint="blue"]` |
+| `--map-tint` | `var(--tag-cyan)` |  | set on `[data-map-tint="cyan"]` |
+| `--map-tint` | `var(--tag-green)` |  | set on `[data-map-tint="green"]` |
+| `--map-tint` | `var(--tag-violet)` |  | set on `[data-map-tint="violet"]` |
+| `--map-tint` | `var(--tag-pink)` |  | set on `[data-map-tint="pink"]` |
+| `--map-tint` | `var(--tag-amber)` |  | set on `[data-map-tint="amber"]` |
+| `--map-tint` | `var(--tag-red)` |  | set on `[data-map-tint="red"]` |
+| `--map-tint` | `var(--tag-slate)` |  | set on `[data-map-tint="slate"]` |
+| `--map-ground` | `color-mix( in oklab, var(--map-tint, var(--card)) 6%, color-mix(in oklab, var(--card) 42%, var(--background)) )` |  | set on `[data-slot="server-map"] .map-frame, [data-slot="server-map"] .map-stack` |
+| `--map-head` | `var(--card)` |  | set on `[data-slot="server-map"] .map-frame` |
+| `--map-head` | `color-mix(in oklab, var(--map-tint) 12%, var(--ground))` |  | set on `[data-slot="server-map"] .map-frame[data-map-tint]` |
+
 ### Documents
 
 A file preview's page, fold, lines and label. Rules: [`colour.md`](colour.md).
@@ -437,7 +455,7 @@ Tailwind's own, written out because `lib/breakpoints.ts` mirrors them for script
 The stylesheet's own utilities: `focus-ring`, `focus-ring-within`, `focus-ring-inset`, `hit-area`, `transition-fill`, `glyph-inline`, `code-inline`, `pt-safe`, `pb-safe`, `pl-safe`, `pr-safe`, `px-safe`, `mb-safe`, `row-dim`, `flow-rule`, `checkerboard`. The component classes: `.eyebrow`, `.caps`, `.numeric`.
 The safe-area utilities pad by the device's insets ([`layout-phone.md`](layout-phone.md)).
 
-Classes one feature's markup carries: `.auth-art`, `.scroll-affordance`, `.monaco-host`, `.terminal-history`, `.agent-streaming`, `.agent-attention`.
+Classes one feature's markup carries: `.auth-art`, `.scroll-affordance`, `.monaco-host`, `.terminal-history`, `.map-swatch`, `.agent-streaming`, `.agent-attention`.
 
 ## Removed in 0.9.0
 
