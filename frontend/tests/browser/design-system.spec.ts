@@ -1842,6 +1842,19 @@ test("/docker/containers's toolbar and first row hold still at 820px, as the lis
   await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined)
   await risen(page)
   expect({ toolbar: await height(), row: await below() }).toEqual(loading)
+  // The identity line is one line here: the facts with no room are past its
+  // foot and left off for the keyboard and a screen reader too, and only those.
+  const facts = await page
+    .locator("[data-one-line]")
+    .first()
+    .evaluate((line) => {
+      const foot = line.getBoundingClientRect().bottom
+      return [...line.querySelectorAll<HTMLElement>("[data-slot=fact]")]
+        .filter((fact) => fact.getClientRects().length > 0)
+        .map((fact) => ({ inert: fact.inert, past: fact.getBoundingClientRect().top >= foot }))
+    })
+  expect(facts.some((fact) => fact.inert)).toBe(true)
+  expect(facts.every((fact) => fact.inert === fact.past)).toBe(true)
   await page.getByPlaceholder("Name, image or project").fill("shop")
   await expect(toolbar).toContainText(/\d+ of \d+ shown/)
   expect(await height(), "the toolbar grew a line as the search narrowed the list").toBe(

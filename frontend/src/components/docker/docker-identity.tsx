@@ -50,7 +50,11 @@ export function DockerTitle({ version }: { version?: string }) {
  * storage driver and the image count land after the list, and at a tablet's
  * width the last of them wrapped the line and moved the page down under the
  * reader. What has no room is left off whole from the end, so a page writes
- * its facts in the order they matter.
+ * its facts in the order they matter. The server, which every Docker page
+ * repeats, stands second from `lg`, where the line has room for it; below
+ * `lg`, with the sidebar a column, a cloud host's name took the room first and
+ * how many containers run was what went, so there it comes after the page's
+ * own facts and is the first to go.
  */
 export function DockerIdentity({
   page,
@@ -68,7 +72,10 @@ export function DockerIdentity({
   /** The page's name ("Containers"), as the title; Docker becomes the first fact. */
   page?: string
   version?: string
-  /** The server, drawn as a fact from `sm`; a phone keeps the line to the page's own. */
+  /**
+   * The server, drawn as a fact from `sm`: second from `lg`, after the page's
+   * own facts below it; a phone keeps the line to the page's own.
+   */
   host?: Pick<HostInfo, "hostname" | "platform"> | { hostname?: string; platform?: string }
   /** What the server is, after its name: its distribution, on the page that says it. */
   hostDetail?: string
@@ -103,13 +110,9 @@ export function DockerIdentity({
       facts={
         <>
           {page && <Fact>{version ? `Docker ${version}` : "Docker"}</Fact>}
-          {host?.hostname && (
-            <Fact product={platformProduct(host.platform)} className="max-sm:hidden">
-              {host.hostname}
-              {hostDetail && ` · ${hostDetail}`}
-            </Fact>
-          )}
+          {host?.hostname && serverFact(host, hostDetail, "max-lg:hidden")}
           {facts}
+          {host?.hostname && serverFact(host, hostDetail, "max-sm:hidden lg:hidden")}
         </>
       }
       command={
@@ -123,6 +126,24 @@ export function DockerIdentity({
       }
       menu={menu}
     />
+  )
+}
+
+/**
+ * The server as a fact: its name, with what it is after it where the page
+ * says so. A `Fact` itself rather than a component that draws one, so the
+ * line reads it as a fact (`FactLine`) and a hidden one takes its dot with it.
+ */
+function serverFact(
+  host: { hostname?: string; platform?: string },
+  detail: string | undefined,
+  className: string,
+) {
+  return (
+    <Fact product={platformProduct(host.platform)} className={className}>
+      {host.hostname}
+      {detail && ` · ${detail}`}
+    </Fact>
   )
 }
 

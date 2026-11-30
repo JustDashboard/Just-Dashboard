@@ -396,8 +396,10 @@ function ProjectLine({
         data-one-line={oneLine || undefined}
         className={cn(
           "col-span-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:col-span-1 sm:col-start-2",
+          // A fact wider than the line is cut at its end, as on a phone,
+          // rather than wrapping its own words under the clip.
           oneLine
-            ? "h-4 overflow-clip [overflow-clip-margin:2px] [&>[data-slot=fact-line]]:h-4"
+            ? "h-4 overflow-clip [overflow-clip-margin:2px] [&_[data-slot=fact]]:whitespace-nowrap [&>[data-slot=fact-line]]:h-4"
             : "max-sm:h-4 max-sm:overflow-clip max-sm:[overflow-clip-margin:2px] max-sm:[&>[data-slot=fact-line]]:h-4",
         )}
       >

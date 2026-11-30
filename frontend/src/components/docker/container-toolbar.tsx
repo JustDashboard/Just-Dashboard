@@ -71,6 +71,7 @@ export function ContainerToolbar({
   total,
   loaded,
   failed,
+  manyOwners = true,
   onClear,
 }: {
   query: string
@@ -91,6 +92,8 @@ export function ContainerToolbar({
   loaded: boolean
   /** No list will come (the socket and the read both failed): nothing waits for one. */
   failed?: boolean
+  /** More than one owner when the list last landed: the toggle's room is held only then. */
+  manyOwners?: boolean
   onClear: () => void
 }) {
   const narrowed = query.trim() !== "" || state !== "" || owner !== ""
@@ -111,10 +114,10 @@ export function ContainerToolbar({
               many there are, and a bare figure beside it was the same count
               again, with no noun for a screen reader. Its room is held from
               `sm` whether it is said or not, and the toggle's from the first
-              paint, so the first line is one width in every state and does
-              not wrap under the list when the list lands or a key narrows it
-              (a tablet's width, the sidebar open). On a phone it comes after
-              Live, so Live stays where it was. */}
+              paint where the list last had owners to cut it into, so the
+              first line does not wrap under the list when the list lands or
+              a key narrows it (a tablet's width, the sidebar open). On a
+              phone it comes after Live, so Live stays where it was. */}
           <span
             aria-hidden={said ? undefined : true}
             className="numeric text-hint text-muted-foreground max-sm:order-last sm:min-w-32 sm:text-right"
@@ -123,9 +126,10 @@ export function ContainerToolbar({
           </span>
           {/* Cut into projects only where there is more than one: one group
               round everything is the list with a heading over it. Before the
-              list it stands unpressable, so its room is there already; not
-              beside a list that could not be read. */}
-          {((!loaded && !failed) || owners.length > 1) && (
+              list it stands unpressable where the list had owners last time,
+              so its room is there already; not beside a list that could not
+              be read. */}
+          {((!loaded && !failed && manyOwners) || owners.length > 1) && (
             <Segments
               label="Show"
               value={view}

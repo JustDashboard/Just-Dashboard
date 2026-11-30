@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { useSessionState } from "@/lib/view-state"
+import { useSessionState, useViewState } from "@/lib/view-state"
 import { Workspace } from "@/components/workspace/workspace"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -364,6 +364,15 @@ export default function ContainersPage() {
   const loaded = received
   // Nothing to wait for: neither the socket nor the read over HTTP gave a list.
   const failed = !loaded && listError !== undefined
+  // Whether this server's list had more than one owner when it last landed, so
+  // the toolbar holds the List / By project room before the list only where it
+  // will be drawn: a server whose only owner is the dashboard lost a line of
+  // the toolbar under the reader as its list landed (as the overview remembers
+  // how many rows it drew, `useViewState`).
+  const [manyOwners, rememberManyOwners] = useViewState("docker.containers.owners.many", true)
+  useEffect(() => {
+    if (loaded && manyOwners !== projects.length > 1) rememberManyOwners(projects.length > 1)
+  }, [loaded, manyOwners, projects.length, rememberManyOwners])
 
   return (
     <Workspace
@@ -486,6 +495,7 @@ export default function ContainersPage() {
             total={containers.length}
             loaded={loaded}
             failed={failed}
+            manyOwners={manyOwners}
             onClear={clearFilters}
           />
           {failed ? (

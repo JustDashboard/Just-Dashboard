@@ -159,6 +159,31 @@ test("the palette reaches the verbs for what is chosen, and the keyboard comes b
   await expect(nameOf(page, "shop-api")).toBeFocused()
 })
 
+test("a run that fails where its verb now reaches nothing hands the keyboard to Clear", async ({
+  page,
+}) => {
+  const job = box("job", 1, { state: "exited", status: "Exited (0) 1 hour ago", uptimeSeconds: 0 })
+  const mocks = await mockBulkHost(page, {
+    containers: [job, box("web", 2)],
+    failing: ["job"],
+    slowMs: 1_500,
+  })
+  await page.goto("/docker/containers")
+  await expect(rows(page)).toHaveCount(2)
+  await choose(page, "job").click()
+  // From the palette, with the keyboard on nothing, so the run hands it back.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.press("ControlOrMeta+k")
+  const palette = page.getByRole("dialog", { name: "Command palette" })
+  await palette.getByRole("combobox", { name: "Search dashboard" }).fill("chosen")
+  await palette.getByRole("option", { name: /Start 1 chosen container/ }).click()
+  // Its Start fails, but it came up meanwhile: Start reaches nothing now.
+  mocks.send([{ ...job, state: "running", status: "Up 1 second" }, box("web", 2)])
+  await expect(toasts(page)).toContainText("Could not start job")
+  await expect(bar(page)).toContainText("1 container chosen")
+  await expect(bar(page).getByRole("button", { name: "Clear" })).toBeFocused()
+})
+
 test("a Remove that empties what is shown leaves the keyboard on the empty state, not the document", async ({
   page,
 }) => {
@@ -199,7 +224,29 @@ test("a run holds the bar and the choice: no second press, no palette verbs, no 
   await search.fill("alpine")
   await expect(rows(page)).toHaveCount(containers.length)
 
+  // The bar's status arrives empty, and its words after it: a live region
+  // that comes with its words is often not read.
+  await page.evaluate(() => {
+    const seen: { inserted?: string | null } = {}
+    ;(window as unknown as { statusSeen: typeof seen }).statusSeen = seen
+    new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (!(node instanceof HTMLElement) || seen.inserted !== undefined) continue
+          const status = node.matches("[role=status].sr-only")
+            ? node
+            : node.querySelector("[role=status].sr-only")
+          if (status) seen.inserted = status.textContent
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true })
+  })
   for (const each of stopped) await choose(page, each.name).click()
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { statusSeen: { inserted?: string } }).statusSeen.inserted,
+    ),
+  ).toBe("")
   // The bar is no live region of its own: one status says what is chosen.
   const status = bar(page).locator("[role=status].sr-only")
   await expect(bar(page)).not.toHaveAttribute("aria-live", /./)
@@ -513,31 +560,37 @@ test("the dashboard under a project of another name is still left out, and is no
   await expect.poll(() => [...mocks.actions].sort()).toEqual(["solo/stop", "tools-worker-1/stop"])
 })
 
-test("the dashboard's updater is left out of the bulk verbs, and the bar says so", async ({
-  page,
-}) => {
-  const containers = [
-    box("web", 1),
-    // How the backend starts it beside itself to update the dashboard.
-    box("just-dashboard-updater", 2, {
-      image: "just-dashboard-backend:latest",
-      labels: { "com.just-dashboard.role": "updater" },
-    }),
-  ]
-  const mocks = await mockBulkHost(page, { containers })
-  await page.goto("/docker/containers")
-  await expect(rows(page)).toHaveCount(2)
+// How the backend starts its siblings beside itself: to update the
+// dashboard, and to apply a change of its settings.
+for (const [role, name, words] of [
+  ["updater", "just-dashboard-updater", "updater"],
+  ["reconfigure", "just-dashboard-reconfigure", "restart"],
+]) {
+  test(`the dashboard's ${words} is left out of the bulk verbs, and the bar says so`, async ({
+    page,
+  }) => {
+    const containers = [
+      box("web", 1),
+      box(name, 2, {
+        image: "just-dashboard-backend:latest",
+        labels: { "com.just-dashboard.role": role },
+      }),
+    ]
+    const mocks = await mockBulkHost(page, { containers })
+    await page.goto("/docker/containers")
+    await expect(rows(page)).toHaveCount(2)
 
-  await page.getByRole("checkbox", { name: "Choose every container shown" }).click()
-  await expect(bar(page)).toContainText(
-    "The dashboard's updater is skipped by Restart, Stop and Remove",
-  )
-  await bar(page).getByRole("button", { name: "Stop 1 container", exact: true }).click()
-  const dialog = page.getByRole("dialog")
-  await expect(dialog).toContainText("left out: just-dashboard-updater")
-  await dialog.getByRole("button", { name: "Stop 1" }).click()
-  await expect.poll(() => mocks.actions).toEqual(["web/stop"])
-})
+    await page.getByRole("checkbox", { name: "Choose every container shown" }).click()
+    await expect(bar(page)).toContainText(
+      `The dashboard's ${words} is skipped by Restart, Stop and Remove`,
+    )
+    await bar(page).getByRole("button", { name: "Stop 1 container", exact: true }).click()
+    const dialog = page.getByRole("dialog")
+    await expect(dialog).toContainText(`left out: ${name}`)
+    await dialog.getByRole("button", { name: "Stop 1" }).click()
+    await expect.poll(() => mocks.actions).toEqual(["web/stop"])
+  })
+}
 
 test("a verb that reaches a deployment's containers names the deployment and points to its page", async ({
   page,
@@ -623,9 +676,42 @@ test("a project whose read failed on the way is asked again a minute later, and 
   // Every project asked, status-page's read a 502: no name yet.
   await expect.poll(() => mocks.lookups.length).toBe(showcaseFleet.length)
   await expect(row(page, "jd-e120-r3")).toContainText("Environment 120")
+  const fleetReads = mocks.fleetReads.length
   await page.clock.runFor(60_000)
   await expect(row(page, "jd-e120-r3")).toContainText("status-page · Staging")
   expect(mocks.lookups.filter((each) => each.path === "10/environments")).toHaveLength(2)
+  // The wake asked the project again, not the fleet: no id was new.
+  expect(mocks.fleetReads.length).toBe(fleetReads)
+})
+
+test("a staging name is not drawn once the fleet answers without its project", async ({ page }) => {
+  await page.clock.install()
+  const created = new Date().toISOString()
+  const projects = [...showcaseFleet]
+  const containers = [...ALL, box("jd-e120-r3", 20, { labels: released(120, 3) })]
+  const mocks = await mockBulkHost(page, {
+    containers,
+    projects,
+    environments: {
+      10: [
+        { id: 110, name: "Production", slug: "production", kind: "production", createdAt: created },
+        { id: 120, name: "Staging", slug: "staging", kind: "staging", createdAt: created },
+      ],
+    },
+  })
+  await page.goto("/docker/containers")
+  await expect(row(page, "jd-e120-r3")).toContainText("status-page · Staging")
+
+  // status-page is archived; a container nobody names comes up, and the
+  // fleet is asked again.
+  projects.splice(
+    projects.findIndex((each) => each.id === 10),
+    1,
+  )
+  await page.clock.runFor(11_000)
+  mocks.send([...containers, box("jd-e999-r1", 21, { labels: released(999, 1) })])
+  await expect(row(page, "jd-e110-r7")).toContainText("Environment 110")
+  await expect(row(page, "jd-e120-r3")).toContainText("Environment 120")
 })
 
 test("below xl nothing is chosen: a choice made wider is let go of", async ({ page }) => {
@@ -640,6 +726,21 @@ test("below xl nothing is chosen: a choice made wider is let go of", async ({ pa
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(choose(page, "shop-web")).not.toBeChecked()
   await expect(bar(page)).toHaveCount(0)
+})
+
+test("a server with one owner holds no room for List / By project once it is known", async ({
+  page,
+}) => {
+  const solo = [box("solo-a", 1), box("solo-b", 2)]
+  await mockBulkHost(page, { containers: solo })
+  await page.goto("/docker/containers")
+  await expect(rows(page)).toHaveCount(2)
+  await expect(page.getByRole("radio", { name: "By project" })).toHaveCount(0)
+  // Next time, before the list lands, the toggle is not drawn to go again.
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, () => {})
+  await page.reload()
+  await expect(page.locator("[data-slot=container-ghosts]")).toBeVisible()
+  await expect(page.getByRole("radio", { name: "By project" })).toHaveCount(0)
 })
 
 test("By project, remembered at a desk, is the plain list on a phone", async ({ page }) => {
