@@ -9,7 +9,7 @@ import {
   deploymentOf,
   groupByOwner,
   isDashboardStack,
-  isDashboardUpdater,
+  dashboardSibling,
   ownerKey,
   ownerOf,
   ownersOf,
@@ -508,7 +508,7 @@ describe("bulkPlan", () => {
     expect(skippingVerbs(running, ["start", "restart", "stop", "remove"])).toEqual({
       actions: ["restart", "stop", "remove"],
       own: 1,
-      updater: false,
+      sibling: undefined,
     })
     // An operator offered only Start is skipped nothing, and Start reaches a stopped one.
     expect(skippingVerbs(running, ["start"]).actions).toEqual([])
@@ -538,27 +538,55 @@ describe("bulkPlan", () => {
       expect(plan.apply.map((c) => c.id)).toEqual(["web"])
       expect(plan.own.map((c) => c.id)).toEqual(["up"])
     }
-    // A failed one is kept for its logs, and started again it updates again.
-    const failed = { ...updater, state: "exited", status: "Exited (1) 3 minutes ago" }
-    expect(bulkPlan([failed], "start")).toEqual({ apply: [], own: [failed] })
+    // Stopped mid-run, started again it would begin the upgrade over.
+    const stopped = { ...updater, state: "exited", status: "Exited (137) 3 minutes ago" }
+    expect(bulkPlan([stopped], "start")).toEqual({ apply: [], own: [stopped] })
     // Either mark is enough.
-    expect(isDashboardUpdater({ name: "just-dashboard-updater" })).toBe(true)
+    expect(dashboardSibling({ name: "just-dashboard-updater" })).toBe("updater")
+    expect(dashboardSibling({ name: "x", labels: { "com.just-dashboard.role": "updater" } })).toBe(
+      "updater",
+    )
+    expect(dashboardSibling({ name: "updater", labels: {} })).toBeUndefined()
+    // A role it does not start is no mark, whatever the prototype holds.
     expect(
-      isDashboardUpdater({ name: "x", labels: { "com.just-dashboard.role": "updater" } }),
-    ).toBe(true)
-    expect(isDashboardUpdater({ name: "updater", labels: {} })).toBe(false)
+      dashboardSibling({ name: "x", labels: { "com.just-dashboard.role": "toString" } }),
+    ).toBeUndefined()
     // The bar's note says which.
     const alone = skippingVerbs([updater], ["start", "restart", "stop", "remove"])
-    expect(alone).toEqual({ actions: ["restart", "stop", "remove"], own: 1, updater: true })
+    expect(alone).toEqual({ actions: ["restart", "stop", "remove"], own: 1, sibling: "updater" })
     expect(skippedWords(alone, "Restart, Stop and Remove")).toBe(
       "The dashboard's updater is skipped by Restart, Stop and Remove",
     )
     const self = container({ id: "self", composeStack: "just-dashboard" })
+    const proxy = container({ id: "proxy", composeStack: "just-dashboard" })
     expect(skippedWords(skippingVerbs([updater, self], ["stop"]), "Stop")).toBe(
+      "The dashboard's own container and its updater are skipped by Stop",
+    )
+    expect(skippedWords(skippingVerbs([updater, self, proxy], ["stop"]), "Stop")).toBe(
       "The dashboard's own containers and its updater are skipped by Stop",
     )
     expect(skippedWords(skippingVerbs([self], ["stop"]), "Stop")).toBe(
       "The dashboard's own container is skipped by Stop",
+    )
+  })
+
+  test("the restart that applies the dashboard's settings is left out as its updater is", () => {
+    const restart = container({
+      id: "re",
+      name: "just-dashboard-reconfigure",
+      image: "just-dashboard-backend:latest",
+      labels: { "com.just-dashboard.role": "reconfigure" },
+    })
+    const web = container({ id: "web" })
+    for (const action of ["restart", "stop", "remove"]) {
+      expect(bulkPlan([restart, web], action).apply.map((c) => c.id)).toEqual(["web"])
+    }
+    const stopped = { ...restart, state: "exited", status: "Exited (137) 1 minute ago" }
+    expect(bulkPlan([stopped], "start").apply).toEqual([])
+    expect(dashboardSibling({ name: "just-dashboard-reconfigure" })).toBe("restart")
+    expect(dashboardSibling({ name: "just-dashboard-uninstall" })).toBe("uninstall")
+    expect(skippedWords(skippingVerbs([restart], ["stop"]), "Stop")).toBe(
+      "The dashboard's restart is skipped by Stop",
     )
   })
 })

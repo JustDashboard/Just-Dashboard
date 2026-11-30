@@ -504,21 +504,38 @@ export const BULK_DONE: Record<BulkAction, string> = {
   remove: "removed",
 }
 
-/** The name and the label the backend starts its self-update sibling with (`selfupdate/install.go`). */
-const UPDATER_NAME = "just-dashboard-updater"
-const UPDATER_ROLE = "com.just-dashboard.role"
+/** The label the backend starts the containers it runs beside itself with. */
+const SIBLING_ROLE = "com.just-dashboard.role"
 
 /**
- * The container the dashboard starts beside itself to update itself
- * (`just-dashboard-updater`, labelled `com.just-dashboard.role=updater`): a
- * plain container of no project, so nothing else here marks it as the
- * dashboard's. Stopped or removed mid-run it leaves the update half done;
- * a failed one is kept for its logs, and started again it runs its update
- * again, an upgrade nobody asked for. Either mark is enough: one a container
- * claims falsely only leaves it out of the bulk verbs.
+ * Those containers by their role: each one's fixed name, and what the bar
+ * calls it. The updater (`selfupdate/install.go`), the restart that applies a
+ * change of settings (`selfcfg/apply.go`) and the uninstall's second half
+ * (`uninstall/service.go`).
  */
-export function isDashboardUpdater(container: Pick<Container, "name" | "labels">): boolean {
-  return container.labels?.[UPDATER_ROLE] === "updater" || container.name === UPDATER_NAME
+const SIBLINGS = new Map([
+  ["updater", { name: "just-dashboard-updater", words: "updater" }],
+  ["reconfigure", { name: "just-dashboard-reconfigure", words: "restart" }],
+  ["uninstall", { name: "just-dashboard-uninstall", words: "uninstall" }],
+])
+
+/**
+ * Which of the containers the dashboard starts beside itself to change itself
+ * this is, in the bar's words ("updater"), or `undefined`: plain containers
+ * of no project, so nothing else here marks them as the dashboard's. Stopped
+ * or removed mid-run, one leaves its update or its settings half applied, and
+ * the rollback that would put them back is its own. Started again after a stop
+ * like that, it runs its job again from the start, a second upgrade or
+ * restart nobody asked for (one that finished, a failed one kept for its
+ * logs, refuses at once). Either mark is enough: one a container claims
+ * falsely only leaves it out of the bulk verbs.
+ */
+export function dashboardSibling(container: Pick<Container, "name" | "labels">) {
+  const role = container.labels?.[SIBLING_ROLE]
+  const byRole = role === undefined ? undefined : SIBLINGS.get(role)
+  if (byRole) return byRole.words
+  for (const each of SIBLINGS.values()) if (each.name === container.name) return each.words
+  return undefined
 }
 
 /**
@@ -529,8 +546,9 @@ export function isDashboardUpdater(container: Pick<Container, "name" | "labels">
  * to come back as failures. The dashboard's own containers
  * (`dashboardProjects`) are never in a bulk Stop, Restart or Remove — a
  * select-all would otherwise take down the page that is doing the stopping —
- * and keep their verbs on their own rows. Its updater (`isDashboardUpdater`)
- * is in no bulk verb at all, Start included.
+ * and keep their verbs on their own rows. What it starts beside itself
+ * (`dashboardSibling`: its updater, its restart) is in no bulk verb at all,
+ * Start included.
  */
 export function bulkPlan(
   chosen: Container[],
@@ -540,12 +558,12 @@ export function bulkPlan(
   const left: Container[] = []
   const apply: Container[] = []
   for (const c of chosen) {
-    const updater = isDashboardUpdater(c)
-    const dashboard = updater || (c.composeStack !== undefined && own.has(c.composeStack))
+    const sibling = dashboardSibling(c) !== undefined
+    const dashboard = sibling || (c.composeStack !== undefined && own.has(c.composeStack))
     const running = c.state === "running" || c.state === "restarting"
     if (action === "start") {
       if (running || ["paused", "dead", "removing"].includes(c.state)) continue
-      if (updater) left.push(c)
+      if (sibling) left.push(c)
       else apply.push(c)
       continue
     }
@@ -560,14 +578,14 @@ export function bulkPlan(
 /**
  * Which of these verbs leave one of the dashboard's own containers out of
  * what is chosen, in the bar's order: what its note names, so it says
- * "skipped" only where something is; how many are left out, and whether its
- * updater is one of them.
+ * "skipped" only where something is; how many are left out, and which of
+ * what it starts beside itself is one of them, in the bar's words.
  */
 export function skippingVerbs(
   chosen: Container[],
   actions: readonly BulkAction[],
   own: ReadonlySet<string> = SHIPPED_PROJECT,
-): { actions: BulkAction[]; own: number; updater: boolean } {
+): { actions: BulkAction[]; own: number; sibling: string | undefined } {
   const skipping = actions.filter((action) => bulkPlan(chosen, action, own).own.length > 0)
   const left = new Map(
     skipping.flatMap((action) => bulkPlan(chosen, action, own).own.map((c) => [c.id, c])),
@@ -575,16 +593,17 @@ export function skippingVerbs(
   return {
     actions: skipping,
     own: left.size,
-    updater: [...left.values()].some(isDashboardUpdater),
+    sibling: [...left.values()].map(dashboardSibling).find((words) => words !== undefined),
   }
 }
 
 /** The bar's note on what its verbs skip: `by` is the verbs, "Restart, Stop and Remove". */
-export function skippedWords(skipping: { own: number; updater: boolean }, by: string): string {
-  if (skipping.updater) {
-    return skipping.own === 1
-      ? `The dashboard's updater is skipped by ${by}`
-      : `The dashboard's own containers and its updater are skipped by ${by}`
+export function skippedWords(skipping: { own: number; sibling?: string }, by: string): string {
+  if (skipping.sibling) {
+    const others = skipping.own - 1
+    if (others === 0) return `The dashboard's ${skipping.sibling} is skipped by ${by}`
+    const which = others === 1 ? "container" : "containers"
+    return `The dashboard's own ${which} and its ${skipping.sibling} are skipped by ${by}`
   }
   return skipping.own === 1
     ? `The dashboard's own container is skipped by ${by}`
@@ -763,8 +782,11 @@ const KILL_EXPLAINS_EXIT_MS = 30_000
  * does. The signal is not read: a stop sends whatever the image names as its
  * `STOPSIGNAL` (TERM, postgres's INT, nginx's QUIT, haproxy's USR1, httpd's
  * WINCH), and a reload's HUP followed by a crash a minute later is still a
- * crash, by the time alone; the backend's event store reads a `die` the same
- * way (`noteRequest`). Two Restarts pressed in the same ten minutes fold into
+ * crash, by the time alone. The backend's event store keeps the same 30 s
+ * window (`noteRequest`), though it lets one `kill` or `stop` explain every
+ * `die` inside it, where each `die` here needs a `kill` of its own: a restart
+ * whose new process crashes twenty seconds on is asked for there and a crash
+ * here. Two Restarts pressed in the same ten minutes fold into
  * a loop as readily as two crashes, and are no alarm. A watchdog that
  * restarts a container through Docker (autoheal) reads the same, since
  * Docker does not say who asked. The `stop` event comes after the exit it

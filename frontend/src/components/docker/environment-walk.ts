@@ -48,8 +48,11 @@ export type WalkMemory = {
 /** An environment a walk named: which project's, as the fleet had it then, and which of its environments. */
 export type NamedEnvironment = { projectId: number; project: DeploymentSummary; name: string }
 
-/** Everything a tab keeps between walks. */
-export type TabMemory = WalkMemory & { named: Map<number, NamedEnvironment> }
+/**
+ * Everything a tab keeps between walks, and which account's it is: `forgetTab`
+ * bumps `generation`, and a walk that began before it writes nothing after.
+ */
+export type TabMemory = WalkMemory & { named: Map<number, NamedEnvironment>; generation: number }
 
 /** Reads sent together before the walk waits. */
 export const WALK_BURST = 20
@@ -63,7 +66,7 @@ export const RETRY_MAX_MS = 15 * 60_000
 export const RETRIES = 5
 
 export function createTabMemory(): TabMemory {
-  return { named: new Map(), answered: new Set(), failed: new Map() }
+  return { named: new Map(), answered: new Set(), failed: new Map(), generation: 0 }
 }
 
 /** Drops what a tab learnt: the next account to sign in may read what this one could not, or not. */
@@ -71,6 +74,23 @@ export function forgetTab(tab: TabMemory) {
   tab.named.clear()
   tab.answered.clear()
   tab.failed.clear()
+  tab.generation += 1
+}
+
+/**
+ * Keeps a name a read found, unless the tab was forgotten since the walk
+ * began (`generation`): an answer asked for by the account that signed out
+ * is not the next one's. Whether it was kept.
+ */
+export function rememberName(
+  tab: TabMemory,
+  generation: number,
+  id: number,
+  named: NamedEnvironment,
+): boolean {
+  if (tab.generation !== generation) return false
+  tab.named.set(id, named)
+  return true
 }
 
 export function pairKey(project: number, read: WalkRead["read"], id: number) {
@@ -132,11 +152,14 @@ export function readTime(index: number, start: number) {
  * names nothing.
  */
 export function noteAnswer(
-  memory: WalkMemory,
+  memory: WalkMemory & { generation?: number },
   read: WalkRead,
   answer: { named: ReadonlySet<number> } | { transient: boolean },
   now: number,
+  generation = memory.generation,
 ) {
+  // Asked for by an account that has signed out since: no answer of this one's.
+  if (generation !== memory.generation) return
   for (const id of read.ids) {
     const key = pairKey(read.project.id, read.read, id)
     if ("transient" in answer && answer.transient) {

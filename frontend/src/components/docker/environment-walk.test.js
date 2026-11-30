@@ -6,6 +6,7 @@ import {
   pairKey,
   planWalk,
   readTime,
+  rememberName,
   RETRIES,
   RETRY_MAX_MS,
   RETRY_MS,
@@ -164,4 +165,27 @@ test("signing out forgets the names and every answer", () => {
   noteAnswer(memory, { ...read, ids: [501] }, { transient: true }, NOW)
   forgetTab(memory)
   expect(memory.named.size + memory.answered.size + memory.failed.size).toBe(0)
+})
+
+test("a walk that began before a sign-out writes nothing after it", () => {
+  const memory = fresh()
+  const generation = memory.generation
+  const [read] = planWalk([{ id: 500, preview: false }], fleet.slice(0, 1), memory, NOW).reads
+  forgetTab(memory)
+  expect(
+    rememberName(memory, generation, 120, { projectId: 1, project: project(1), name: "Staging" }),
+  ).toBe(false)
+  noteAnswer(memory, read, { named: new Set() }, NOW, generation)
+  noteAnswer(memory, read, { transient: true }, NOW, generation)
+  expect(memory.named.size + memory.answered.size + memory.failed.size).toBe(0)
+  // A walk of the account signed in now writes as before.
+  expect(
+    rememberName(memory, memory.generation, 120, {
+      projectId: 1,
+      project: project(1),
+      name: "Staging",
+    }),
+  ).toBe(true)
+  noteAnswer(memory, read, { named: new Set() }, NOW, memory.generation)
+  expect(memory.answered.size).toBe(1)
 })

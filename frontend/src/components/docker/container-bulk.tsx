@@ -549,8 +549,9 @@ function Names({ containers }: { containers: Container[] }) {
 /**
  * Said under the count while a verb on the bar leaves one of the dashboard's
  * own containers out, naming those verbs: a stopped one is skipped by Remove
- * alone, an operator offered Start only is skipped nothing, and the
- * dashboard's updater is skipped by Start too (`skippedWords`).
+ * alone, an operator offered Start only is skipped nothing, and what the
+ * dashboard starts beside itself (its updater, its restart) is skipped by
+ * Start too (`skippedWords`).
  */
 function leftOutNote(chosen: Container[], verbs: Verb[], own: ReadonlySet<string>) {
   const skipping = skippingVerbs(

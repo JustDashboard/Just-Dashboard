@@ -96,3 +96,20 @@ test("signing out forgets the fleet, drops the last account's answer, and asks a
   await settle()
   expect([...store.get().keys()]).toEqual([20])
 })
+
+test("a read the session's end refused is no answer: whoever signs in next reads at once", async () => {
+  const time = fakeTimers()
+  let asked = 0
+  const store = createFleetStore(() => {
+    asked++
+    return Promise.reject(Object.assign(new Error("unauthorized"), { status: 401 }))
+  }, time.timers)
+  store.subscribe(() => {})
+  await settle()
+  expect(asked).toBe(1)
+  // Not tried again by itself, and not held as fresh either.
+  expect(await time.next()).toBe(false)
+  store.subscribe(() => {})
+  await settle()
+  expect(asked).toBe(2)
+})

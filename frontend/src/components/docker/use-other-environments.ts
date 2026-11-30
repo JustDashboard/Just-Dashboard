@@ -12,6 +12,7 @@ import {
   forgetTab,
   noteAnswer,
   planWalk,
+  rememberName,
   readTime,
   type WalkRead,
 } from "@/components/docker/environment-walk"
@@ -32,6 +33,9 @@ import {
  */
 const tab = createTabMemory()
 const named = tab.named
+
+/** The tab's memory, for the test that holds its forgetting at sign-out. */
+export const otherEnvironmentsTab = tab
 const AT_ONCE = 2
 
 // Signing out keeps nothing of the account for the next one in the tab: the
@@ -101,8 +105,10 @@ async function walk(reads: WalkRead[], signal: AbortSignal) {
   let sent = 0
   let next = 0
   let any = false
+  // Whose walk this is: a sign-out while it runs leaves its answers unwritten.
+  const generation = tab.generation
   const remember = (id: number, project: DeploymentSummary, name: string) => {
-    named.set(id, { projectId: project.id, project, name })
+    if (!rememberName(tab, generation, id, { projectId: project.id, project, name })) return
     if (missing.delete(id)) any = true
   }
   const worker = async () => {
@@ -139,11 +145,14 @@ async function walk(reads: WalkRead[], signal: AbortSignal) {
             found.add(preview.environmentId)
           }
         }
-        noteAnswer(tab, thisRead, { named: found }, Date.now())
+        noteAnswer(tab, thisRead, { named: found }, Date.now(), generation)
       } catch (error) {
-        // The page left: nothing was learnt, and the next visit asks again.
-        if (signal.aborted) return
-        noteAnswer(tab, thisRead, { transient: isTransient(error) }, Date.now())
+        // The page left, or the session did (a sign-out racing the walk): nothing
+        // was learnt, and the next visit asks again. A 401 is no refusal of this
+        // project, and noted as one it hid the name from the same account signed
+        // in again.
+        if (signal.aborted || (error as { status?: unknown } | null)?.status === 401) return
+        noteAnswer(tab, thisRead, { transient: isTransient(error) }, Date.now(), generation)
       }
     }
   }

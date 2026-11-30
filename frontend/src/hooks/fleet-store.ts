@@ -56,6 +56,9 @@ export function createFleetStore(
     if (!again && failures >= RETRIES) failures = 0
     reading = true
     const asked = generation
+    // A 401 is the session gone (a sign-out racing the read `forget` sent),
+    // not this account's answer: the fleet stays unread for whoever signs in.
+    let signedOut = false
     fetchFleet()
       .then((deployments) => {
         if (asked !== generation) return
@@ -66,6 +69,7 @@ export function createFleetStore(
       // A reader without Deploy's read is refused, and every mark keeps the
       // product or glyph it draws without the fleet.
       .catch((error) => {
+        signedOut = (error as { status?: unknown } | null)?.status === 401
         if (asked !== generation || !isTransient(error) || retry !== undefined) return
         failures += 1
         if (failures > RETRIES) return
@@ -79,7 +83,7 @@ export function createFleetStore(
       })
       .finally(() => {
         if (asked !== generation) return
-        readAt = timers.now()
+        readAt = signedOut ? 0 : timers.now()
         reading = false
       })
   }
