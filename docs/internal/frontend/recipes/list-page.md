@@ -38,7 +38,10 @@ card list is a `Select` in its toolbar, not column heads (T4 was not adopted).
 4. **The toolbar** (`ListToolbar`): the search first, then the chips with their counts, the sort,
    and the list's own small actions. One order, and one layout on a phone.
 5. **The list**: cards in a `ChoiceList`, a `GroupRule` over each group where it is grouped, or a
-   framed table. Its count is in the section's head or on the All chip.
+   table: framed where it is one block among others, and with no frame where the list is the page,
+   its heading held to the sheet's top as the page scrolls (D7, `/docker/containers`). Its count is
+   in the section's head or on the All chip, or, where the identity line already counts them,
+   only "3 of 14 shown" while a filter narrows it.
 6. **Related lists** as titled sections under it, each a title and a hairline.
 
 ## Skeleton
