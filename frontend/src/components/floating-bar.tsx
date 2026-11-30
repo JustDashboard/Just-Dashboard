@@ -65,6 +65,7 @@ export function FloatingBar({
   position = "viewport",
   label = "Save changes",
   mark = true,
+  onEscape,
 }: {
   /** What there is to save: "3 unsaved changes". Shimmers while saving. */
   headline: string
@@ -82,6 +83,12 @@ export function FloatingBar({
    * bar that is not about saving: what is chosen on a list is nothing pending.
    */
   mark?: boolean
+  /**
+   * Escape with the keyboard on the bar. The bar is drawn outside the page's
+   * own element (in the content area, over the page), so a page's Escape
+   * never hears a key pressed here; a bar that can be let go of says how.
+   */
+  onEscape?: () => void
 }) {
   const host = useFloatingBarHost()
   const [frame, setFrame] = useState<HTMLDivElement | null>(null)
@@ -105,6 +112,14 @@ export function FloatingBar({
         role="region"
         aria-label={label}
         aria-live="polite"
+        onKeyDown={
+          onEscape &&
+          ((event) => {
+            if (event.key !== "Escape" || event.defaultPrevented) return
+            event.preventDefault()
+            onEscape()
+          })
+        }
         className={cn(
           "pointer-events-auto flex w-full animate-rise flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border-strong bg-popover py-2.5 pr-2.5 pl-4 text-popover-foreground shadow-lg",
           WIDTHS[width],

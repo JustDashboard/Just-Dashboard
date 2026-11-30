@@ -198,12 +198,12 @@ it covers anything else.
 - **`stackOffsets`** is the arithmetic and `watchOccupant` the measuring, both unit-tested in
   `components/dock.test.js`.
 
-`FloatingBar({ headline, note, state, actions, width, position, label, mark })`: `headline` is what
+`FloatingBar({ headline, note, state, actions, width, position, label, mark, onEscape })`: `headline` is what
 there is to save and shimmers while saving; `note` is what saving does, one line (two on a phone);
 `state` is `dirty`, `saving` or `saved`; `width` is `md`, or `lg` for a third command; `position` is
 `viewport` (over the content area, centred on it) or `sticky` (held to the foot of the column it is
 in, beside a rail); `mark={false}` drops the amber dot for a bar that is not about saving (the
-Containers page's chosen containers, `container-bulk.tsx`). `SaveKey` is the primary command's keycap. The logic of what to save stays with
+Containers page's chosen containers, `container-bulk.tsx`); `onEscape` is what Escape does with the keyboard on the bar, which is portalled outside the page's element and so out of reach of the page's own Escape. `SaveKey` is the primary command's keycap. The logic of what to save stays with
 each bar: `SaveBarProvider` (many forms, one Save; [`forms.md`](forms.md)) and `SiteSaveBar`.
 
 ## Full screen

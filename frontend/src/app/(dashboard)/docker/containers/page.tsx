@@ -19,6 +19,8 @@ import type {
 import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
+import { useNow } from "@/hooks/use-now"
+import { useBreakpoint } from "@/lib/breakpoints"
 import { useMetrics } from "@/hooks/use-metrics"
 import { useConfirm } from "@/components/confirm-dialog"
 import { useProjects } from "@/hooks/use-projects"
@@ -34,10 +36,12 @@ import { useContainerControl } from "@/components/docker/container-actions"
 import { useContainerChoice } from "@/components/docker/container-bulk"
 import { ContainerList } from "@/components/docker/container-list"
 import { ContainerToolbar, type ListView } from "@/components/docker/container-toolbar"
+import { useOtherEnvironments } from "@/components/docker/use-other-environments"
 import {
   byEnvironment,
   CONTAINER_FILTER_KEYS,
   containerBucket,
+  dashboardProjects,
   DEFAULT_CONTAINER_SORT,
   FIRST_DIR,
   groupByOwner,
@@ -50,6 +54,7 @@ import {
   restartLoops,
   SORT_WORDS,
   sortContainers,
+  unnamedEnvironments,
   type ContainerBucket,
   type ContainerOwner,
   type ContainerSort,
@@ -86,6 +91,12 @@ import { Button } from "@/components/ui/button"
  * From `xl` containers can be chosen and acted on together, from a bar at the
  * foot of the page (`useContainerChoice`), which leaves the dashboard's own
  * containers out of Stop, Restart and Remove.
+ *
+ * The socket sends the first list a moment after it opens. Where it fails
+ * before it has (a proxy that refuses the upgrade, a listing the daemon did
+ * not answer), the list is read once over HTTP instead, and where that fails
+ * too the page says so in the list's place with Try again, rather than
+ * drawing rows that wait for an answer that is not coming.
  */
 
 type StateFilter = ContainerBucket
@@ -110,13 +121,18 @@ export default function ContainersPage() {
   const [rates, setRates] = useState<Record<string, NetRate>>({})
   const [events, setEvents] = useState<DockerEvent[]>([])
   const [socketError, setSocketError] = useState<string>()
+  // The first list could not be had, from the socket or over HTTP.
+  const [listError, setListError] = useState<Error>()
   const [query, setQuery] = useSessionState(CONTAINER_FILTER_KEYS.query, "")
   const [remembered, setFilter] = useSessionState<string>(CONTAINER_FILTER_KEYS.state, "")
   // A remembered "all" from before the chips were toggles is no filter.
   const filter = (FILTERS.has(remembered) ? remembered : "") as StateFilter | ""
   const [stack, setStack] = useSessionState<string>(CONTAINER_FILTER_KEYS.stack, "")
   const [rememberedView, setView] = useSessionState<string>(CONTAINER_FILTER_KEYS.view, "list")
-  const view = (VIEWS.has(rememberedView) ? rememberedView : "list") as ListView
+  // Below `md` there is no control for it, so a By project remembered from a
+  // wider window is not a list cut into groups with no way back.
+  const roomy = useBreakpoint("md")
+  const view = (roomy && VIEWS.has(rememberedView) ? rememberedView : "list") as ListView
   const [sort, setSort] = useSessionState<ContainerSort>(
     CONTAINER_FILTER_KEYS.sort,
     DEFAULT_CONTAINER_SORT,
@@ -150,24 +166,64 @@ export default function ContainersPage() {
     300_000,
   )
 
-  // The frame before this one, which the network rates are a difference from.
-  const lastFrame = useRef<Record<string, ContainerStats>>({})
-  const onMessage = useCallback((envelope: Envelope) => {
-    if (envelope.type === "containers") {
-      setContainers(envelope.data as Container[])
-      setReceived(true)
-      setSocketError(undefined)
-    } else if (envelope.type === "stats") {
-      const rows = envelope.data as ContainerStats[]
-      const frame = Object.fromEntries(rows.map((r) => [r.id, r]))
-      setRates(networkRates(lastFrame.current, rows))
-      lastFrame.current = frame
-      setStats(frame)
-    } else if (envelope.type === "error") {
-      setSocketError(envelope.error)
+  // `received`, for the socket's handlers, which outlive the render they were made in.
+  const hasList = useRef(false)
+  // A list read over HTTP: by Refresh, or once when the socket fails first.
+  const readList = useCallback(() => {
+    void get<Container[]>("/docker/containers/")
+      .then((list) => {
+        hasList.current = true
+        setContainers(list)
+        setReceived(true)
+        setSocketError(undefined)
+        setListError(undefined)
+      })
+      .catch((error: unknown) => {
+        if (hasList.current) setSocketError("Could not refresh containers")
+        else setListError(error instanceof Error ? error : new Error(String(error)))
+      })
+  }, [])
+  // Whether the socket's failure has been answered by a read already. The
+  // socket also closes when the page is left, which is no failure: its close
+  // arrives after the page has gone.
+  const fellBack = useRef(false)
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+    return () => {
+      here.current = false
     }
   }, [])
-  const stream = useSocket("/docker/containers/stream", { onMessage })
+  const fallBack = useCallback(() => {
+    if (!here.current || hasList.current || fellBack.current) return
+    fellBack.current = true
+    readList()
+  }, [readList])
+
+  // The frame before this one, which the network rates are a difference from.
+  const lastFrame = useRef<Record<string, ContainerStats>>({})
+  const onMessage = useCallback(
+    (envelope: Envelope) => {
+      if (envelope.type === "containers") {
+        hasList.current = true
+        setContainers(envelope.data as Container[])
+        setReceived(true)
+        setSocketError(undefined)
+        setListError(undefined)
+      } else if (envelope.type === "stats") {
+        const rows = envelope.data as ContainerStats[]
+        const frame = Object.fromEntries(rows.map((r) => [r.id, r]))
+        setRates(networkRates(lastFrame.current, rows))
+        lastFrame.current = frame
+        setStats(frame)
+      } else if (envelope.type === "error") {
+        setSocketError(envelope.error)
+        fallBack()
+      }
+    },
+    [fallBack],
+  )
+  const stream = useSocket("/docker/containers/stream", { onMessage, onClose: fallBack })
 
   // The socket sends the buffered past on connect and then each event as it
   // happens, so Recent is live without a poll.
@@ -182,23 +238,34 @@ export default function ContainersPage() {
   })
   const entries = useMemo(() => recentEntries(events), [events])
   const oomKilled = useMemo(() => oomKilledIds(entries), [entries])
-  const loops = useMemo(() => restartLoops(entries), [entries])
+  // A loop is said on its row while it is recent, so it is read again as the minutes pass.
+  const minute = useNow(60_000)
+  const loops = useMemo(() => restartLoops(entries, minute), [entries, minute])
 
   // `refresh` is stable, so the verbs a row memoises stay stable with it.
   const { pending, act, actMany } = useContainerControl(trends.refresh)
 
   // Who each container belongs to. A deployment's are labelled with its
-  // environment, and the fleet says which project that is; a reader Deploy
-  // refuses keeps the compose name or the environment's number.
+  // environment, and the fleet says which project's production that is; a
+  // staging or preview environment is looked up from its project; a reader
+  // Deploy refuses keeps the compose name or the environment's number. The
+  // dashboard's own are read from what runs it, whatever its project is
+  // called.
   const fleet = useProjects()
   const environments = useMemo(() => byEnvironment(fleet), [fleet])
-  const owners = useMemo(
-    () => new Map(containers.map((c) => [c.id, ownerOf(c, environments)])),
+  const unnamed = useMemo(
+    () => unnamedEnvironments(containers, environments),
     [containers, environments],
   )
+  const others = useOtherEnvironments(unnamed, fleet)
+  const own = useMemo(() => dashboardProjects(containers), [containers])
+  const owners = useMemo(
+    () => new Map(containers.map((c) => [c.id, ownerOf(c, environments, { own, others })])),
+    [containers, environments, own, others],
+  )
   const ownerFor = useCallback(
-    (c: Container): ContainerOwner => owners.get(c.id) ?? ownerOf(c, environments),
-    [owners, environments],
+    (c: Container): ContainerOwner => owners.get(c.id) ?? ownerOf(c, environments, { own, others }),
+    [owners, environments, own, others],
   )
   const nameOf = useCallback((c: Container) => ownerFor(c).name, [ownerFor])
 
@@ -278,7 +345,16 @@ export default function ContainersPage() {
     () => (view === "projects" ? groupByOwner(visible, ownerFor) : undefined),
     [view, visible, ownerFor],
   )
-  const choice = useContainerChoice({ containers, confirm, actMany })
+  // What is chosen is let go of when what is shown changes: a verb pressed
+  // under "shop" would otherwise reach the twenty-five chosen under "Stopped".
+  const choice = useContainerChoice({
+    containers,
+    confirm,
+    actMany,
+    own,
+    ownerOf: ownerFor,
+    scope: JSON.stringify([query, filter, stackFilter]),
+  })
 
   const toggleFilter = (next: StateFilter) => setFilter(filter === next ? "" : next)
   const toggleStack = (next: string) => setStack(stackFilter === next ? "" : next)
@@ -298,21 +374,21 @@ export default function ContainersPage() {
   const narrowed = query.trim().length > 0 || filter !== "" || stackFilter !== ""
   const running = containers.filter((c) => c.state === "running")
   const checked = running.filter((c) => c.health === "healthy").length
-  const owned = projects.filter((each) => each.owner.kind !== "standalone").length
+  // The dashboard's own stack is not one of the server's projects.
+  const owned = projects.filter(
+    (each) => each.owner.kind === "deployment" || each.owner.kind === "stack",
+  ).length
   const version = info.data?.ServerVersion
   const loaded = received
+  // Nothing to wait for: neither the socket nor the read over HTTP gave a list.
+  const failed = !loaded && listError !== undefined
 
   return (
     <Workspace
       name="Docker"
       refresh={() => {
         trends.refresh()
-        void get<Container[]>("/docker/containers/")
-          .then((list) => {
-            setContainers(list)
-            setReceived(true)
-          })
-          .catch(() => setSocketError("Could not refresh containers"))
+        readList()
       }}
       escape={() => {
         // What is chosen lets go before any filter does.
@@ -341,6 +417,7 @@ export default function ContainersPage() {
           label: filter === "failing" ? "Show every container" : "Show failing containers",
           run: () => toggleFilter("failing"),
         },
+        ...choice.commands,
       ]}
     >
       <Page rise {...inspection.bindings}>
@@ -367,13 +444,15 @@ export default function ContainersPage() {
           facts={
             <>
               {info.data?.Driver && <Fact className="max-sm:hidden">{info.data.Driver}</Fact>}
-              <Fact className="numeric">
-                {loaded ? (
-                  `${running.length} of ${plural(containers.length, "container")} running`
-                ) : (
-                  <TextShimmer>Reading the containers…</TextShimmer>
-                )}
-              </Fact>
+              {!failed && (
+                <Fact className="numeric">
+                  {loaded ? (
+                    `${running.length} of ${plural(containers.length, "container")} running`
+                  ) : (
+                    <TextShimmer>Reading the containers…</TextShimmer>
+                  )}
+                </Fact>
+              )}
               {owned > 0 && <Fact className="numeric">{plural(owned, "project")}</Fact>}
               {info.data && (
                 <Fact className="numeric max-sm:hidden">{plural(info.data.Images, "image")}</Fact>
@@ -390,7 +469,9 @@ export default function ContainersPage() {
           }
         />
 
-        {socketError && <ErrorState error={new Error(socketError)} />}
+        {/* Before a list, a failing socket is answered by a read, and a read
+            that fails too is said in the list's place. */}
+        {loaded && socketError && <ErrorState error={new Error(socketError)} />}
 
         {/* No frame and no title: the page is the list, and the identity line
             above names it. The toolbar, the rows and the line under them are
@@ -413,7 +494,9 @@ export default function ContainersPage() {
             loaded={loaded}
             onClear={clearFilters}
           />
-          {loaded && visible.length === 0 ? (
+          {failed ? (
+            <ErrorState error={listError} what="the containers" onRetry={readList} />
+          ) : loaded && visible.length === 0 ? (
             <EmptyState
               icon={narrowed ? Warning : Box}
               title={narrowed ? "Nothing matches those filters" : "Nothing running yet"}

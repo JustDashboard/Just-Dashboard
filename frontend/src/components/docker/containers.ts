@@ -3,6 +3,7 @@ import { foldRestarts, spanWords, type EventEntry } from "@/lib/docker-events"
 import type { Container, ContainerStats, DeploymentSummary, DockerEvent } from "@/lib/types"
 import { DELIBERATE_EXITS as DELIBERATE } from "@/components/docker/words"
 import { DASHBOARD_STACK } from "@/components/docker/stack-readings"
+import { plural } from "@/lib/format"
 
 /**
  * The containers page's reading of each container, kept apart from the page
@@ -222,15 +223,32 @@ export function matchingContainers(
 /**
  * The release a deployment stamped on a container: its environment, and the
  * release number it ran. Undefined for a container the dashboard did not
- * deploy, and for one whose labels were written by hand to look like it.
+ * deploy.
+ *
+ * The labels alone do not settle it: a container inherits its image's
+ * `LABEL`s, so any image built with `io.just-dashboard.managed=true` would
+ * be drawn as somebody's deployment, with its mark and a link to it. What an
+ * image cannot choose is the name it runs under, and the deployment runtime
+ * names everything it starts after the environment: `jd-e110-r7` for a single
+ * container and its replicas, the compose project `jd-e111` for a stack's
+ * services, `jd-e110-run4-task1` for a release task, `jd-preview-e112-…` for
+ * a preview's database. A label that names environment 110 on a container
+ * called anything else is not taken at its word. A container named that way
+ * by hand still passes; that is attribution, and grants nothing.
  */
 export function deploymentOf(
-  container: Pick<Container, "labels">,
+  container: Pick<Container, "labels" | "name" | "composeStack">,
 ): { environment: number; release?: number } | undefined {
   const labels = container.labels ?? {}
   if (labels["io.just-dashboard.managed"] !== "true") return undefined
   const environment = Number(labels["io.just-dashboard.environment-id"])
   if (!Number.isInteger(environment) || environment <= 0) return undefined
+  const name = container.name ?? ""
+  const named =
+    container.composeStack === `jd-e${environment}` ||
+    name.startsWith(`jd-e${environment}-`) ||
+    name.startsWith(`jd-preview-e${environment}-`)
+  if (!named) return undefined
   const release = Number(labels["io.just-dashboard.release-number"])
   return { environment, release: Number.isInteger(release) && release > 0 ? release : undefined }
 }
@@ -241,7 +259,7 @@ export function deploymentOf(
  * and a single container's replicas are one), else its compose project, else
  * nobody — started by hand.
  */
-export function ownerKey(container: Pick<Container, "labels" | "composeStack">): string {
+export function ownerKey(container: Pick<Container, "labels" | "name" | "composeStack">): string {
   const deployment = deploymentOf(container)
   if (deployment) return `deployment:${deployment.environment}`
   return container.composeStack || STANDALONE
@@ -269,28 +287,79 @@ export const OWNER_RANK: Record<OwnerKind, number> = {
 }
 
 /**
- * The owner as the list draws it. A deployment the fleet does not list (a
- * staging environment, or a reader Deploy refuses) keeps its compose
- * project's name, or says which environment it is.
+ * The compose projects the dashboard itself runs as, among these containers.
+ *
+ * The shipped compose file names the project `just-dashboard`, but
+ * `COMPOSE_PROJECT_NAME` and `docker compose -p` override that, and a second
+ * dashboard on the same host has to be called something else. The backend
+ * finds itself by the data directory it mounts, which the listing does not
+ * carry; the rule it falls back on (`findSelf`) does: a compose service
+ * called `backend` on an image whose name says `just-dashboard`, and its
+ * project is the dashboard's. Both are read here, because missing one would
+ * let a select-all Stop take down the page doing the stopping.
+ */
+export function dashboardProjects(
+  containers: Pick<Container, "image" | "labels" | "composeStack" | "composeService">[],
+): Set<string> {
+  const own = new Set<string>([DASHBOARD_STACK])
+  for (const c of containers) {
+    const project = c.composeStack || c.labels?.["com.docker.compose.project"]
+    const service = c.composeService || c.labels?.["com.docker.compose.service"]
+    if (project && service === "backend" && c.image.includes("just-dashboard")) own.add(project)
+  }
+  return own
+}
+
+const SHIPPED_PROJECT: ReadonlySet<string> = new Set([DASHBOARD_STACK])
+
+/** A deployment's environment the fleet does not list: staging, or a pull request's preview. */
+export type OtherEnvironment = {
+  /** The project it belongs to, from the fleet. */
+  project: DeploymentSummary
+  /** How the list says which of the project's environments it is: "Staging", "preview #12". */
+  name: string
+}
+
+/** What `ownerOf` reads beyond the container: who the dashboard is, and the fleet's other environments. */
+export type OwnerContext = {
+  /** The dashboard's own compose projects (`dashboardProjects`). */
+  own?: ReadonlySet<string>
+  /** Environments that are not a project's production, by id. */
+  others?: ReadonlyMap<number, OtherEnvironment>
+}
+
+/**
+ * The owner as the list draws it. A deployment's production environment is
+ * the project's name; its staging or a preview the project's name and which
+ * one; an environment nobody could name (a reader Deploy refuses, a project
+ * since archived) keeps its compose project's name, or says which
+ * environment it is.
  */
 export function ownerOf(
-  container: Pick<Container, "labels" | "composeStack">,
+  container: Pick<Container, "labels" | "name" | "composeStack">,
   environments: ReadonlyMap<number, DeploymentSummary>,
+  { own = SHIPPED_PROJECT, others }: OwnerContext = {},
 ): ContainerOwner {
   const key = ownerKey(container)
   const deployment = deploymentOf(container)
   if (deployment) {
-    const project = environments.get(deployment.environment)
+    const production = environments.get(deployment.environment)
+    const other = production ? undefined : others?.get(deployment.environment)
+    const project = production ?? other?.project
     return {
       key,
       kind: "deployment",
-      name: project?.name ?? container.composeStack ?? `Environment ${deployment.environment}`,
+      name: production
+        ? production.name
+        : other
+          ? `${other.project.name} · ${other.name}`
+          : (container.composeStack ?? `Environment ${deployment.environment}`),
       project,
       stack: container.composeStack,
       environment: deployment.environment,
     }
   }
-  if (container.composeStack === DASHBOARD_STACK) {
+  if (container.composeStack && own.has(container.composeStack)) {
     return { key, kind: "dashboard", name: "Just Dashboard", stack: container.composeStack }
   }
   if (container.composeStack) {
@@ -304,6 +373,22 @@ export function byEnvironment(
   fleet: ReadonlyMap<number, DeploymentSummary>,
 ): Map<number, DeploymentSummary> {
   return new Map([...fleet.values()].map((project) => [project.environmentId, project]))
+}
+
+/**
+ * The environments the deployments' containers are labelled with that the
+ * fleet does not name, which is what is still to be looked up.
+ */
+export function unnamedEnvironments(
+  containers: Pick<Container, "labels" | "name" | "composeStack">[],
+  environments: ReadonlyMap<number, DeploymentSummary>,
+): number[] {
+  const ids = new Set<number>()
+  for (const c of containers) {
+    const environment = deploymentOf(c)?.environment
+    if (environment !== undefined && !environments.has(environment)) ids.add(environment)
+  }
+  return [...ids].sort((a, b) => a - b)
 }
 
 /** Owners by kind, then by name, each with how many containers it has. */
@@ -349,33 +434,104 @@ export function groupByOwner(
 
 export type BulkAction = "start" | "stop" | "restart" | "remove"
 
+/** The verbs in the order the bar offers them. */
+export const BULK_ACTIONS: readonly BulkAction[] = ["start", "restart", "stop", "remove"]
+
+/** Each verb as it is said once done, for the toast and the bar's count. */
+export const BULK_DONE: Record<BulkAction, string> = {
+  start: "started",
+  restart: "restarted",
+  stop: "stopped",
+  remove: "removed",
+}
+
 /**
  * Which of the chosen containers an action applies to, and which it leaves
- * out and why: Start only what is not running, Stop and Restart only what is,
- * Remove anything. The dashboard's own containers are never in a bulk Stop,
- * Restart or Remove — a select-all would otherwise take down the page that
- * is doing the stopping — and keep their verbs on their own rows.
+ * out and why: Start only what is stopped, Stop and Restart only what runs,
+ * Remove anything. Docker refuses to start a container that is dead or being
+ * removed, and to remove one twice, so those are not counted as reached only
+ * to come back as failures. The dashboard's own containers
+ * (`dashboardProjects`) are never in a bulk Stop, Restart or Remove — a
+ * select-all would otherwise take down the page that is doing the stopping —
+ * and keep their verbs on their own rows.
  */
 export function bulkPlan(
   chosen: Container[],
   action: BulkAction,
+  own: ReadonlySet<string> = SHIPPED_PROJECT,
 ): { apply: Container[]; own: Container[] } {
-  const own: Container[] = []
+  const left: Container[] = []
   const apply: Container[] = []
   for (const c of chosen) {
-    const dashboard = c.composeStack === DASHBOARD_STACK
+    const dashboard = c.composeStack !== undefined && own.has(c.composeStack)
     const running = c.state === "running" || c.state === "restarting"
     if (action === "start") {
-      if (!running && c.state !== "paused") apply.push(c)
+      if (!running && !["paused", "dead", "removing"].includes(c.state)) apply.push(c)
       continue
     }
-    if (dashboard) {
-      if (action === "remove" || running) own.push(c)
-      continue
-    }
-    if (action === "remove" || running) apply.push(c)
+    const reached = action === "remove" ? c.state !== "removing" : running
+    if (!reached) continue
+    if (dashboard) left.push(c)
+    else apply.push(c)
   }
-  return { apply, own }
+  return { apply, own: left }
+}
+
+/**
+ * Which of these verbs leave one of the dashboard's own containers out of
+ * what is chosen, in the bar's order: what its note names, so it says
+ * "skipped" only where something is.
+ */
+export function skippingVerbs(
+  chosen: Container[],
+  actions: readonly BulkAction[],
+  own: ReadonlySet<string> = SHIPPED_PROJECT,
+): { actions: BulkAction[]; own: number } {
+  const skipping = actions.filter((action) => bulkPlan(chosen, action, own).own.length > 0)
+  const ids = new Set(
+    skipping.flatMap((action) => bulkPlan(chosen, action, own).own.map((c) => c.id)),
+  )
+  return { actions: skipping, own: ids.size }
+}
+
+/** At most this many names in a toast before "and N more". */
+const NAMED = 3
+
+/** Names, the first few and how many more: "web, db, cache and 4 more". */
+export function someNames(names: string[], most = NAMED): string {
+  if (names.length <= most) return listWords(names)
+  return `${names.slice(0, most).join(", ")} and ${names.length - most} more`
+}
+
+/** "a", "a and b", "a, b and c". */
+export function listWords(words: string[]): string {
+  if (words.length <= 1) return words[0] ?? ""
+  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`
+}
+
+/**
+ * The one toast at the end of a bulk verb that did not all go through: which
+ * failed, by name, the first three and how many more; how many went through;
+ * and why — the reason when there is one, or that the reasons differ, with the
+ * first two of them.
+ */
+export function bulkFailureWords(
+  action: BulkAction,
+  failed: { name: string; reason: string }[],
+  done: number,
+): { title: string; description: string } {
+  const title =
+    `Could not ${action} ${someNames(failed.map((f) => f.name))}` +
+    (done > 0 ? ` (${done} ${BULK_DONE[action]})` : "")
+  const reasons = [...new Set(failed.map((f) => f.reason).filter(Boolean))]
+  if (reasons.length <= 1) return { title, description: reasons[0] ?? "" }
+  const rest = reasons.length - 2
+  return {
+    title,
+    description:
+      `For different reasons: ${reasons.slice(0, 2).join(" ")}` +
+      (rest > 0 ? ` And ${plural(rest, "other")}.` : ""),
+  }
 }
 
 export type NetRate = { rx: number; tx: number }
@@ -474,17 +630,48 @@ export function oomKilledIds(entries: EventEntry[]): Set<string> {
 }
 
 /**
+ * Whether every exit in a loop was asked for: each `die` came after a `kill`,
+ * which is what `docker restart` and Stop send and what a container falling
+ * over never does. Two Restarts pressed in the same ten minutes fold into a
+ * loop as readily as two crashes, and are no alarm.
+ */
+function askedFor(loop: Extract<EventEntry, { kind: "loop" }>): boolean {
+  let killed = false
+  // The loop keeps its events newest first.
+  for (const event of [...loop.events].reverse()) {
+    if (event.action === "kill") killed = true
+    else if (event.action === "die") {
+      if (!killed) return false
+      killed = false
+    }
+  }
+  return true
+}
+
+/** How long after its last restart a loop is still said on its container's row. */
+export const LOOP_SAID_MS = 10 * 60_000
+
+/**
  * The containers that keep coming back, by id: each one's latest restart loop
  * in the event log as words, "restarted ×4 in 3 min · exit 1". A container
  * that is running again reads as up and fine on its state alone, which is the
- * loop hiding behind its last good moment, so its row says this instead.
+ * loop hiding behind its last good moment, so its row says this instead —
+ * while the loop is recent. The event log holds the last two hundred events,
+ * which on a quiet server reach back days; said with no time, an old loop
+ * would stand in place of the uptime for as long as the log kept it. A loop
+ * of restarts somebody asked for (`askedFor`) is not said at all.
  */
-export function restartLoops(entries: EventEntry[]): Map<string, string> {
+export function restartLoops(entries: EventEntry[], now = Date.now()): Map<string, string> {
   const out = new Map<string, string>()
+  const seen = new Set<string>()
   for (const entry of entries) {
     if (entry.kind !== "loop") continue
     const id = entry.exit.id
-    if (!id || out.has(id)) continue
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    // The latest loop decides: an old one is no news, and neither is any before it.
+    if (now - Date.parse(entry.until) > LOOP_SAID_MS) continue
+    if (askedFor(entry)) continue
     const why = entry.oom
       ? "killed for memory"
       : entry.exitCode && entry.exitCode !== "0"

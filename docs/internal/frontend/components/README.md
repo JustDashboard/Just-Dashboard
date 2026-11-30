@@ -318,7 +318,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `useMetrics`, `useMetricsValue`, `useHost`, `useHostName`, `MetricsStream` | [Data and reads](../patterns/data-flow.md) | `hooks/use-metrics.ts` | The live metrics store, one value of it, the host's description and its name, and the stream that feeds it. | keep |
 | `useNearViewport` | [Data and reads](../patterns/data-flow.md) | `hooks/use-near-viewport.ts` | Whether a block is within reach of the screen, so a chart draws when it is about to be seen. | keep |
 | `usePoll`, `PollState` (type) | [Data and reads](../patterns/data-flow.md) | `hooks/use-poll.ts` | A read that asks again on an interval after each answer, shared between readers of one key. | keep |
-| `useProjects` | [Data and reads](../patterns/data-flow.md) | `hooks/use-projects.ts` | The fleet's project summaries by id. | keep |
+| `useProjects`, `readProjectsAgain` | [Data and reads](../patterns/data-flow.md) | `hooks/use-projects.ts` | The fleet's project summaries by id, and asking for them again when a page has met a deployment they do not list. | keep |
 | `useQuerySelection`, `openRepoPull`, `closeRepo`, `workspaceTab` | [Data and reads](../patterns/data-flow.md) | `hooks/use-query-selection.ts` | A selection held in the address, and the git workspace's own. | keep |
 | `useSelfConfig`, `configPhaseLabel` | [Data and reads](../patterns/data-flow.md) | `hooks/use-self-config.tsx` | The dashboard's own settings and the restart that applies a change, its phases in words. | keep |
 | `useSelfUninstall` | [Data and reads](../patterns/data-flow.md) | `hooks/use-self-uninstall.tsx` | Removing the dashboard, watched from the page it removes. | keep |

@@ -199,6 +199,21 @@ processor in cores**, "idle" for nothing, as the overview says it, where thirty 
 noise; in a tone only against a limit somebody set. The per-row bars beside each figure went (the
 operator's rule on bars that grow row to row), and memory says its limit or "no limit" under it.
 
+**The bulk verbs were held to a real server before 0.9.2 shipped** (30 Nov 2026, from the review of
+the Containers page). Each container is its own call through the account's destructive budget, ten at
+once and one every two seconds after, so a select-all Stop stopped ten and reported the rest as failed;
+the calls now wait out each refusal and go one at a time from the first, and the bar and the dialog
+count them through. One toast, not the dialog's "completed" beside it. The dashboard's own containers
+were the project called `just-dashboard` alone, which a `-p` or a second dashboard on the host is
+not: they are also the project of a `backend` service on a `just-dashboard` image, the rule the
+backend falls back on to find itself, because a miss there stops the page doing the stopping.
+Deployments' containers are not left out, since the operator may mean it, but Stop and Remove name
+them and point to the deployment's own page, which keeps the record of a stop. The choice is let go
+of when the search, state or project changes, and below `xl`, so a verb never reaches rows the list
+no longer draws as chosen. A restart loop is said on its row only while it is recent and only when
+something other than a person caused it: the event log reaches back days on a quiet server, and two
+Restarts pressed in ten minutes fold into a loop as readily as two crashes.
+
 ## Packages (§15 pass 2)
 
 Packages took the same exit in 0.7.1 at the operator's request. Installed is a fact in the

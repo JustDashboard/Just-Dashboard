@@ -790,22 +790,54 @@ tester run on the page and draw no working bar.
   it belongs to; its state with a ticking uptime, or its latest restart loop in amber; its processor
   in cores ("idle" for nothing) over its last hour; its memory over its limit or "no limit"; its
   network from `2xl`; its first published port; and its verbs. By project cuts it into its owners,
-  each heading its rows with a link to the deployment or stack and how many are running. Below `xl`
-  the same rows are drawn down, nothing dropped, and nothing is chosen. `container-bulk.tsx`
-  (`useContainerChoice`) is choosing from `xl`: a box on every row, one for everything shown and one
-  per group, and a `FloatingBar` while any are chosen with Start, Restart, Stop and Remove, each
-  saying how many it reaches; all but Start confirm with the names, the calls go four at a time
-  through `useContainerControl`'s `actMany` with one toast, and what failed stays chosen.
+  each heading its rows with a link to the deployment or stack and how many are running; below `md`,
+  where there is no control for it, the list is not cut whatever the tab remembers. Below `xl` the
+  same rows are drawn down, nothing dropped, and nothing is chosen: a choice made wider is let go of
+  when the window narrows. Before the first list, a socket that errors or closes is answered once
+  by `GET /docker/containers/`; where that fails too, `ErrorState` says "Could not read the
+  containers" in the list's place with Try again, and no ghost rows or "Reading the containers…"
+  wait under it. A Refresh that succeeds clears a standing socket error.
+  `container-bulk.tsx` (`useContainerChoice`) is choosing from `xl`: a box on every row, one for
+  everything shown and one per group, and a `FloatingBar` while any are chosen with Start, Restart,
+  Stop and Remove, each saying how many it reaches, the same verbs in the palette's This page group,
+  and a note naming the verbs that skip the dashboard's own containers when one is chosen. A new
+  search, state or project lets go of the choice, so a verb never reaches a container the list has
+  stopped drawing; List or By project does not. All but Start confirm with the names, and Stop and
+  Remove also name the deployments among them, linked, since stopped at Docker's level a deployment
+  reads as down rather than stopped on purpose (its own page stops it and says so). The calls go
+  through `useContainerControl`'s `actMany`, four at a time. Each spends the account's destructive
+  budget (`destrLim`: ten at once and one every two seconds after, shared with every tab and key), so
+  a 429 is waited out for the `Retry-After` it names, with some random on top, and sent again, for
+  up to five minutes a call; from the first refusal the rest go one at a time. A Stop over forty
+  containers takes a minute or two, and the bar and the dialog say how many have gone through ("12
+  of 40 stopped") and take no second press. One toast says how it went: the failures by
+  name, three and then "and N more", with the reason, or "for different reasons" and the first two.
+  The run lets go of what it was started on but what failed, which stays chosen to be tried again;
+  boxes ticked while it ran stay ticked. When the bar closes with the keyboard on it (a verb that
+  went through, Clear, Escape on the bar), the keyboard goes to the first chosen container still
+  listed, by its name, or after a Remove to the box that chooses everything shown.
   `containers.ts` (unit-tested) holds what the rows say: the five buckets the state chips count
   (failing, starting, running, paused, stopped — failing being a restart loop, a dead container, a
   failed health check, a crash exit or an exit the event log says the OOM killer caused, since
   `docker stop` also leaves 137), the exit words, the sort, the network rate from two frames of
-  Docker's cumulative counters, who owns a container (`ownerKey`, `ownerOf`: a deployment by the
-  `io.just-dashboard.environment-id` its release stamps, named from the fleet; else its compose
-  project; the dashboard's own; or none), the owners in order and the list grouped by them, the
-  restart loops in words, and what a bulk verb reaches (`bulkPlan`, which leaves the dashboard's own
-  containers out of Stop, Restart and Remove). The rail beside a container's page reads the same
-  owners, so a project chosen on the list narrows it too.
+  Docker's cumulative counters, and who owns a container (`ownerKey`, `ownerOf`). A deployment is
+  read from the `io.just-dashboard.environment-id` its release stamps, taken only on a container the
+  runtime named for that environment (`jd-e<id>-…`, the compose project `jd-e<id>`,
+  `jd-preview-e<id>-…`), because a container inherits its image's labels; production is named from
+  the fleet, and staging and previews by their project and which one they are, from
+  `/deploy/{id}/environments` and `/deploy/{id}/previews` read for the ids the fleet does not name
+  (`use-other-environments.ts`); a reader Deploy refuses keeps the compose name or "Environment N".
+  The dashboard's own are the compose project `just-dashboard`, or the project of a compose service
+  `backend` on an image whose name says `just-dashboard` (`dashboardProjects`, the backend's
+  `findSelf` rule), so a dashboard run under another project name is still recognised; the identity
+  line's project count leaves them out. Else a container is its compose project's, or nobody's.
+  `containers.ts` also holds the owners in order and the list grouped by them, the restart loops in
+  words (`restartLoops`: said on a row only while the loop ended in the last ten minutes, and never
+  for a loop of restarts somebody asked for, each exit after a `kill`), what a bulk verb reaches
+  (`bulkPlan`: Start what is stopped but not dead or being removed, Stop and Restart what runs,
+  Remove anything not already being removed, the dashboard's own left out of the last three), and
+  the toast's words. The rail beside a container's page reads the same owners, so a project chosen
+  on the list narrows it too.
 - `tabs.tsx` gives selection, hover and focus three different mechanisms. They had two: the accent
   outline meant both "this filter is on" and "the keyboard is here", so a keyboard user could not tell
   which filters were applied and tabbing looked like the selection moving.

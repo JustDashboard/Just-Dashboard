@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test"
 import {
+  bulkFailureWords,
   bulkPlan,
   byEnvironment,
   containerBucket,
+  dashboardProjects,
   deploymentOf,
   groupByOwner,
   ownerKey,
@@ -17,7 +19,10 @@ import {
   oomKilledIds,
   recentEntries,
   restartLoops,
+  skippingVerbs,
+  someNames,
   sortContainers,
+  unnamedEnvironments,
 } from "./containers"
 import { exitWords } from "./words"
 
@@ -244,6 +249,7 @@ describe("matchingContainers", () => {
 describe("owners", () => {
   const deployed = (environment, over = {}) =>
     container({
+      name: `jd-e${environment}-r7`,
       labels: {
         "io.just-dashboard.managed": "true",
         "io.just-dashboard.environment-id": String(environment),
@@ -262,6 +268,22 @@ describe("owners", () => {
     const owner = ownerOf(deployed(110), environments)
     expect(owner).toMatchObject({ kind: "deployment", name: "status-page", environment: 110 })
     expect(owner.project.id).toBe(10)
+  })
+
+  test("a label an image could carry is not taken without the name the runtime gives", () => {
+    // The labels of a third-party image, inherited by a container named anything.
+    expect(deploymentOf(deployed(110, { name: "status-clone" }))).toBe(undefined)
+    expect(ownerKey(deployed(110, { name: "status-clone" }))).toBe(STANDALONE)
+    // Another environment's name is not this one's.
+    expect(deploymentOf(deployed(110, { name: "jd-e1100-r7" }))).toBe(undefined)
+    // A compose deployment's services, a release task and a preview's database are.
+    expect(deploymentOf(deployed(111, { name: "x", composeStack: "jd-e111" }))?.environment).toBe(
+      111,
+    )
+    expect(deploymentOf(deployed(110, { name: "jd-e110-run4-task1" }))?.environment).toBe(110)
+    expect(deploymentOf(deployed(112, { name: "jd-preview-e112-branch3-db" }))?.environment).toBe(
+      112,
+    )
   })
 
   test("labels without the managed mark, or a broken environment, are no deployment", () => {
@@ -283,6 +305,56 @@ describe("owners", () => {
   test("a deployment the fleet does not list keeps its compose name or says its environment", () => {
     expect(ownerOf(deployed(300, { composeStack: "jd-e300" }), environments).name).toBe("jd-e300")
     expect(ownerOf(deployed(300), environments).name).toBe("Environment 300")
+    expect(
+      unnamedEnvironments(
+        [deployed(300), deployed(110), deployed(301), deployed(300), container({})],
+        environments,
+      ),
+    ).toEqual([300, 301])
+  })
+
+  test("staging and a preview are named by their project and which one they are", () => {
+    const project = fleet.get(10)
+    const others = new Map([
+      [120, { project, name: "Staging" }],
+      [121, { project, name: "preview #12" }],
+    ])
+    const staging = ownerOf(deployed(120), environments, { others })
+    expect(staging).toMatchObject({ kind: "deployment", name: "status-page · Staging" })
+    expect(staging.project.id).toBe(10)
+    expect(ownerOf(deployed(121), environments, { others }).name).toBe("status-page · preview #12")
+    // Its own key, so production and staging are two groups.
+    expect(staging.key).toBe("deployment:120")
+  })
+
+  test("the dashboard is whatever project its backend runs in", () => {
+    const self = [
+      container({
+        id: "b",
+        image: "just-dashboard-backend:latest",
+        composeStack: "jd-prod",
+        composeService: "backend",
+      }),
+      container({ id: "f", image: "just-dashboard-frontend:latest", composeStack: "jd-prod" }),
+      // A service named backend on somebody else's image is not it.
+      container({ id: "x", image: "acme/api:2", composeStack: "acme", composeService: "backend" }),
+      // The compose labels stand in where the listing gave no service.
+      container({
+        id: "s",
+        image: "ghcr.io/acme/just-dashboard-backend:0.9",
+        labels: {
+          "com.docker.compose.project": "second",
+          "com.docker.compose.service": "backend",
+        },
+      }),
+    ]
+    const own = dashboardProjects(self)
+    expect([...own].sort()).toEqual(["jd-prod", "just-dashboard", "second"])
+    expect(ownerOf(self[1], new Map(), { own })).toMatchObject({ kind: "dashboard" })
+    expect(ownerOf(self[2], new Map(), { own })).toMatchObject({ kind: "stack", name: "acme" })
+    const plan = bulkPlan(self.slice(0, 3), "stop", own)
+    expect(plan.apply.map((c) => c.id)).toEqual(["x"])
+    expect(plan.own.map((c) => c.id)).toEqual(["b", "f"])
   })
 
   test("the dashboard, a compose project and the rest", () => {
@@ -355,6 +427,77 @@ describe("bulkPlan", () => {
   test("the dashboard's own containers are never in a bulk stop or remove", () => {
     expect(plan("remove")).toEqual([["up", "down", "paused"], ["self"]])
   })
+
+  // Docker refuses these; counting them only sent calls that came back failed.
+  test("start leaves out what is dead or being removed, and remove what is being removed", () => {
+    const odd = [
+      container({ id: "dead", state: "dead", status: "Dead" }),
+      container({ id: "going", state: "removing", status: "Removal In Progress" }),
+      container({ id: "new", state: "created", status: "Created" }),
+    ]
+    expect(bulkPlan(odd, "start").apply.map((c) => c.id)).toEqual(["new"])
+    expect(bulkPlan(odd, "remove").apply.map((c) => c.id)).toEqual(["dead", "new"])
+  })
+
+  test("what skips the dashboard's own: only the verbs shown that leave one out", () => {
+    const running = [
+      container({ id: "a" }),
+      container({ id: "self", composeStack: "just-dashboard" }),
+    ]
+    expect(skippingVerbs(running, ["start", "restart", "stop", "remove"])).toEqual({
+      actions: ["restart", "stop", "remove"],
+      own: 1,
+    })
+    // An operator offered only Start is skipped nothing, and Start reaches a stopped one.
+    expect(skippingVerbs(running, ["start"]).actions).toEqual([])
+    const stopped = [
+      container({
+        id: "self",
+        composeStack: "just-dashboard",
+        state: "exited",
+        status: "Exited (0)",
+      }),
+    ]
+    expect(skippingVerbs(stopped, ["start", "restart", "stop", "remove"]).actions).toEqual([
+      "remove",
+    ])
+  })
+})
+
+describe("the toast after a bulk verb", () => {
+  test("names three and says how many more", () => {
+    expect(someNames(["a"])).toBe("a")
+    expect(someNames(["a", "b"])).toBe("a and b")
+    expect(someNames(["a", "b", "c"])).toBe("a, b and c")
+    expect(someNames(["a", "b", "c", "d", "e"])).toBe("a, b, c and 2 more")
+  })
+
+  test("gives the reason, or says the reasons differ", () => {
+    const one = bulkFailureWords(
+      "stop",
+      [
+        { name: "web", reason: "Not found." },
+        { name: "db", reason: "Not found." },
+      ],
+      12,
+    )
+    expect(one).toEqual({
+      title: "Could not stop web and db (12 stopped)",
+      description: "Not found.",
+    })
+    const many = bulkFailureWords(
+      "remove",
+      [
+        { name: "a", reason: "Not found." },
+        { name: "b", reason: "Conflict." },
+        { name: "c", reason: "Internal error." },
+        { name: "d", reason: "Not found." },
+      ],
+      0,
+    )
+    expect(many.title).toBe("Could not remove a, b, c and 1 more")
+    expect(many.description).toBe("For different reasons: Not found. Conflict. And 1 other.")
+  })
 })
 
 test("restartLoops words a container's latest loop by its id", () => {
@@ -365,7 +508,53 @@ test("restartLoops words a container's latest loop by its id", () => {
       event(299 - i * 30, "start", web),
     ]),
   )
-  const loops = restartLoops(entries)
+  const loops = restartLoops(entries, NOW)
   expect(loops.get(web.id)).toMatch(/^restarted ×4 in \d+ (s|min) · exit 1$/)
-  expect(restartLoops(recentEntries([event(60, "start", web)])).size).toBe(0)
+  expect(restartLoops(recentEntries([event(60, "start", web)]), NOW).size).toBe(0)
+})
+
+test("restartLoops says only a recent loop: two restarts pressed days ago are no news", () => {
+  const web = { id: "w".repeat(64), name: "web" }
+  // A `docker restart`: kill, die, (stop,) start, restart.
+  const pressed = (secondsAgo) => [
+    event(secondsAgo, "kill", web),
+    event(secondsAgo - 0.4, "die", { ...web, exitCode: "143" }),
+    event(secondsAgo - 0.8, "start", web),
+    event(secondsAgo - 0.9, "restart", web),
+  ]
+  const days = 3 * 86_400
+  const old = recentEntries([...pressed(days), ...pressed(days - 300)])
+  expect(old.some((entry) => entry.kind === "loop")).toBe(true)
+  expect(restartLoops(old, NOW).size).toBe(0)
+  // Two crashes minutes ago are still said.
+  const crashed = (secondsAgo) => [
+    event(secondsAgo, "die", { ...web, exitCode: "143" }),
+    event(secondsAgo - 0.8, "start", web),
+  ]
+  expect(restartLoops(recentEntries([...crashed(360), ...crashed(60)]), NOW).get(web.id)).toBe(
+    "restarted ×2 in 5 min · exit 143",
+  )
+})
+
+test("restartLoops says nothing of restarts somebody asked for, even minutes ago", () => {
+  const web = { id: "w".repeat(64), name: "web" }
+  const pressed = (secondsAgo) => [
+    event(secondsAgo, "kill", web),
+    event(secondsAgo - 0.4, "die", { ...web, exitCode: "143" }),
+    event(secondsAgo - 0.8, "start", web),
+    event(secondsAgo - 0.9, "restart", web),
+  ]
+  const crashed = (secondsAgo) => [
+    event(secondsAgo, "die", { ...web, exitCode: "143" }),
+    event(secondsAgo - 0.8, "start", web),
+  ]
+  const asked = recentEntries([...pressed(360), ...pressed(60)])
+  expect(asked.some((entry) => entry.kind === "loop")).toBe(true)
+  expect(restartLoops(asked, NOW).size).toBe(0)
+  // One exit nobody asked for among them is a loop again.
+  expect(
+    restartLoops(recentEntries([...pressed(360), ...crashed(200), ...pressed(60)]), NOW).get(
+      web.id,
+    ),
+  ).toMatch(/^restarted ×3 in \d+ min · exit 143$/)
 })

@@ -13,7 +13,7 @@ import {
   Terminal,
   Trash,
 } from "@/components/icons"
-import { notify } from "@/lib/toast"
+import { failureReason, notify } from "@/lib/toast"
 import { del, post } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
@@ -22,6 +22,7 @@ import { askedToWait } from "@/lib/backoff"
 import type { Container } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import type { ConfirmFn } from "@/components/docker/shared"
+import { BULK_DONE, bulkFailureWords, type BulkAction } from "@/components/docker/containers"
 import { DimActions, IconAction, RowActions } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
 import {
@@ -88,14 +89,20 @@ const DONE: Record<string, string> = {
  * How long one container in a bulk verb waits out the destructive budget
  * before it is given up as failed, and the wait when a refusal names none.
  * The backend lets an account ten destructive calls at once and one every two
- * seconds after (`destrLim`), so a Stop over thirty containers is refused for
- * twenty of them unless it is paced; paced, it takes about forty seconds.
+ * seconds after (`destrLim`, shared by every tab and key of that person), so
+ * a Stop over thirty containers is refused for twenty of them unless it is
+ * paced; paced, it takes about forty seconds.
  */
 const BUDGET_PATIENCE_MS = 5 * 60_000
 const BUDGET_WAIT_MS = 2_000
 
-/** A call that waits whenever the limiter asks it to, until `BUDGET_PATIENCE_MS` is spent. */
-async function paced(call: () => Promise<unknown>) {
+/**
+ * A call sent again while the destructive budget refuses it, after the wait
+ * the server named and a little more at random, so the calls still in flight
+ * do not all meet the same refill. The 429 comes before anything runs, so the
+ * same call is safe to send again. `onRefused` hears of each refusal.
+ */
+async function paced(call: () => Promise<unknown>, onRefused: () => void) {
   const until = Date.now() + BUDGET_PATIENCE_MS
   for (;;) {
     try {
@@ -103,11 +110,16 @@ async function paced(call: () => Promise<unknown>) {
     } catch (error) {
       const status = (error as { status?: unknown } | null)?.status
       if (status !== 429 || Date.now() >= until) throw error
-      const wait = Math.min(askedToWait(error) ?? BUDGET_WAIT_MS, until - Date.now())
-      await new Promise((resolve) => setTimeout(resolve, Math.max(wait, BUDGET_WAIT_MS / 4)))
+      onRefused()
+      const asked = askedToWait(error) ?? BUDGET_WAIT_MS
+      const wait = Math.min(Math.max(asked, BUDGET_WAIT_MS / 4), until - Date.now())
+      await new Promise((resolve) => setTimeout(resolve, wait + Math.random() * 500))
     }
   }
 }
+
+/** How a bulk verb is getting on: how many went through, of how many. */
+export type BulkProgress = { done: number; total: number }
 
 /** Which container is mid-action, and what it is doing — see `useContainerControl`. */
 export type PendingMap = Record<string, string>
@@ -149,28 +161,43 @@ export function useContainerControl(onChanged?: () => void) {
 
   /**
    * One verb over several containers, four at a time: every row says what is
-   * happening to it while it does, and one toast says how it went, where a
-   * toast a container was twenty toasts. A refusal from the destructive
-   * budget is waited out (`paced`) rather than counted as a failure. Resolves
-   * with the ones that failed.
+   * happening to it while it does, `onProgress` hears each one go through,
+   * and one toast says how it went, where a toast a container was twenty
+   * toasts. A refusal from the destructive budget is waited out (`paced`)
+   * rather than counted as a failure, and from the first one the rest go one
+   * at a time: four callers trading refusals on every refill finish no
+   * sooner than one. Resolves with the ones that failed.
    */
   const actMany = useCallback(
-    async (containers: Container[], action: string, progressive: string) => {
+    async (
+      containers: Container[],
+      action: BulkAction,
+      progressive: string,
+      onProgress?: (progress: BulkProgress) => void,
+    ) => {
       setPending((p) => ({
         ...p,
         ...Object.fromEntries(containers.map((c) => [c.id, progressive])),
       }))
       const failed: { container: Container; error: unknown }[] = []
       let next = 0
-      const worker = async () => {
-        while (next < containers.length) {
+      let done = 0
+      let refused = false
+      const worker = async (lane: number) => {
+        while (next < containers.length && (lane === 0 || !refused)) {
           const container = containers[next++]
           try {
-            await paced(() =>
-              action === "remove"
-                ? del(`/docker/containers/${container.id}`, { query: { force: true } })
-                : post(`/docker/containers/${container.id}/${action}`),
+            await paced(
+              () =>
+                action === "remove"
+                  ? del(`/docker/containers/${container.id}`, { query: { force: true } })
+                  : post(`/docker/containers/${container.id}/${action}`),
+              () => {
+                refused = true
+              },
             )
+            done++
+            onProgress?.({ done, total: containers.length })
           } catch (error) {
             failed.push({ container, error })
           } finally {
@@ -182,17 +209,18 @@ export function useContainerControl(onChanged?: () => void) {
           }
         }
       }
-      await Promise.all(Array.from({ length: Math.min(4, containers.length) }, worker))
-      const done = containers.length - failed.length
-      const past = action === "remove" ? "removed" : (DONE[action] ?? `${action}ed`)
+      await Promise.all(
+        Array.from({ length: Math.min(4, containers.length) }, (_, lane) => worker(lane)),
+      )
       if (failed.length === 0) {
-        notify.success(`${plural(done, "container")} ${past}`)
+        notify.success(`${plural(done, "container")} ${BULK_DONE[action]}`)
       } else {
-        notify.error(
-          `Could not ${action} ${failed.map((f) => f.container.name).join(", ")}` +
-            (done > 0 ? ` (${done} ${past})` : ""),
-          failed[0].error,
+        const words = bulkFailureWords(
+          action,
+          failed.map((f) => ({ name: f.container.name, reason: failureReason(f.error) })),
+          done,
         )
+        notify.error(words.title, undefined, { description: words.description || undefined })
       }
       onChanged?.()
       return failed
