@@ -652,6 +652,20 @@ test("what the dashboard runs for its features is the dashboard's, and no bulk v
   await expect(bar(page)).toContainText(
     "The dashboard's own container, its ingress, its tailnet gate and 2 more are skipped by Restart, Stop and Remove",
   )
+  // Whole, beside the four verbs: cut, it named neither what nor by which.
+  for (const width of [1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    const note = bar(page).getByText(/are skipped by/)
+    await expect(note).toBeVisible()
+    const cut = await note.evaluate(
+      (el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight,
+    )
+    expect(cut, `the note is whole at ${width}px`).toBe(false)
+    const box = (await bar(page).boundingBox())!
+    const verbs = (await bar(page).getByRole("button").last().boundingBox())!
+    expect(verbs.x + verbs.width).toBeLessThanOrEqual(box.x + box.width)
+    expect(verbs.y, "the verbs stay beside it").toBeLessThan(box.y + box.height / 2)
+  }
   await bar(page).getByRole("button", { name: "Stop 2 containers", exact: true }).click()
   const dialog = page.getByRole("dialog")
   await expect(dialog).toContainText("left out: just-dashboard-caddy-1, just-dashboard-ingress")

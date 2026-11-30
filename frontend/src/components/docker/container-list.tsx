@@ -555,7 +555,8 @@ function Identity({
                   onOwner(owner.key)
                 }}
                 className={cn(
-                  "inline-flex max-w-[60%] min-w-0 shrink-0 items-center gap-1 rounded-sm focus-ring hover:text-foreground",
+                  // Where the image gives way (below), its room is the owner's.
+                  "inline-flex max-w-[60%] min-w-0 shrink-0 items-center gap-1 rounded-sm focus-ring hover:text-foreground @max-xs:max-w-full @max-xs:shrink",
                   owner.kind === "deployment" && "text-foreground",
                 )}
               >

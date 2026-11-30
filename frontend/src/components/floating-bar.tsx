@@ -37,7 +37,7 @@ export function SaveKey({ hidden }: { hidden?: boolean }) {
   )
 }
 
-const WIDTHS = { md: "max-w-xl", lg: "max-w-2xl" } as const
+const WIDTHS = { md: "max-w-xl", lg: "max-w-2xl", xl: "max-w-3xl" } as const
 
 /**
  * The bar that floats at the foot of a settings page while there is something
@@ -65,6 +65,7 @@ const WIDTHS = { md: "max-w-xl", lg: "max-w-2xl" } as const
 export function FloatingBar({
   headline,
   note,
+  noteWraps = false,
   state = "dirty",
   actions,
   width = "md",
@@ -78,9 +79,15 @@ export function FloatingBar({
   headline: string
   /** What saving does, or why it cannot be done yet, in one line. */
   note?: React.ReactNode
+  /**
+   * Draws the whole note, on as many lines as it takes, where it says
+   * something the commands beside it do not: what they leave out. A save
+   * bar's is one line, cut at its end.
+   */
+  noteWraps?: boolean
   state?: "dirty" | "saving" | "saved"
   actions?: React.ReactNode
-  /** `lg` for a bar with three commands. */
+  /** `lg` for a bar with three commands, `xl` for more or for a note beside them. */
   width?: keyof typeof WIDTHS
   position?: "viewport" | "sticky"
   /** The region's name. */
@@ -169,7 +176,8 @@ export function FloatingBar({
           {note && (
             <p
               className={cn(
-                "mt-0.5 text-xs text-muted-foreground max-sm:line-clamp-2 sm:truncate",
+                "mt-0.5 text-xs text-muted-foreground",
+                !noteWraps && "max-sm:line-clamp-2 sm:truncate",
                 mark && "pl-4",
               )}
             >

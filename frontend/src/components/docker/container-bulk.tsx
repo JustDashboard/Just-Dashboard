@@ -261,7 +261,10 @@ export function useContainerChoice({
       }
       mark={false}
       note={busy ? undefined : leftOutNote(chosenContainers, verbs, own)}
-      width="lg"
+      // Whole: beside four verbs its first words were all that fitted, and the
+      // verbs it names were what was cut.
+      noteWraps
+      width="xl"
       onEscape={letGo}
       actions={
         <>

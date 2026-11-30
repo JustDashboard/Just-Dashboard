@@ -536,3 +536,23 @@ test("a container the kernel killed for memory says so from the listing when the
   // A 137 alone is docker stop's: the worker the fixture stopped reads Stopped.
   await expect(row(page, "shop-worker")).toContainText("Stopped")
 })
+
+// On a phone the image gives way to the owner, and its room is the owner's:
+// held to its share of the line, a name that would have fitted was cut.
+test("on a phone a container's owner takes the line the image leaves it", async ({ page }) => {
+  await mockContainers(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/docker/containers")
+  for (const [name, words] of [
+    ["monitoring-uptime-kuma", "monitoring/uptime-kuma"],
+    ["just-dashboard-backend-1", "Just Dashboard/backend"],
+  ]) {
+    const owner = page.locator(`[data-workspace-name="${name}"]`).getByText(words, { exact: true })
+    await expect(owner).toBeVisible()
+    expect(await owner.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+  }
+  // A deployment's release, or its service, still follows its project's name.
+  await expect(
+    page.locator('[data-workspace-name="jd-e110-r7"]').getByText("release 7", { exact: true }),
+  ).toBeInViewport()
+})
