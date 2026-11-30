@@ -133,7 +133,7 @@ dropped (0.9.1).
 | `aside` | the far end of a line with no state: a health verdict |
 | `bar` | the compact framed bar (Proxy overview) |
 | `foot` | the command on a row of its own, at the line's foot, wherever the line is narrower than 42rem from `sm` up: for a line beside a rail. On a phone the verbs keep the name's row |
-| `oneLine` | in the project layout, the facts one line at every width, as on a phone: what has no room is left off whole from the end, and no fact wraps inside itself (one wider than the line is cut at its end). For a line whose facts land at different moments, where a wrap that came with the last of them moved the page (the Docker section's list pages, `DockerIdentity`). Write the facts in the order they matter |
+| `oneLine` | in the project layout, the facts one line at every width, as on a phone: what has no room is left off whole from the end, and no fact wraps inside itself (one wider than the line is cut at its end). For a line whose facts land at different moments, where a wrap that came with the last of them moved the page (the Docker section's overview and list pages, `DockerIdentity`). Write the facts in the order they matter |
 | `label` | the landmark name ("About api"); set, the line is a region |
 | `slot` | the `data-slot`, default `host-identity`, for specs that know a header by another name |
 | `loading` | bones in the final boxes (below) |

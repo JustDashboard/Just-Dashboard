@@ -1,3 +1,4 @@
+import { isTransient } from "@/lib/backoff"
 import type { DeploymentSummary } from "@/lib/types"
 import type { UnnamedEnvironment } from "@/components/docker/containers"
 
@@ -142,6 +143,17 @@ export function planWalk(
 /** When the walk's `index`-th read may go, for a walk that began at `start`. */
 export function readTime(index: number, start: number) {
   return start + Math.floor(index / WALK_BURST) * WALK_PAUSE_MS
+}
+
+/**
+ * What a read that threw teaches (`noteAnswer`): nothing for a 401, which is
+ * the session gone (a sign-out racing the walk, a session that ran out), no
+ * refusal of this project, and noted as one it hid the name from the same
+ * account signed in again; else whether it failed on the way.
+ */
+export function failedAnswer(error: unknown): { transient: boolean } | undefined {
+  if ((error as { status?: unknown } | null)?.status === 401) return undefined
+  return { transient: isTransient(error) }
 }
 
 /**

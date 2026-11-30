@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import {
   createTabMemory,
+  failedAnswer,
   forgetTab,
   noteAnswer,
   pairKey,
@@ -188,4 +189,13 @@ test("a walk that began before a sign-out writes nothing after it", () => {
   ).toBe(true)
   noteAnswer(memory, read, { named: new Set() }, NOW, memory.generation)
   expect(memory.answered.size).toBe(1)
+})
+
+test("a read the session's end refused teaches nothing; a refusal or a failure on the way does", () => {
+  const refused = (status) => Object.assign(new Error("refused"), { status })
+  expect(failedAnswer(refused(401))).toBeUndefined()
+  expect(failedAnswer(refused(403))).toEqual({ transient: false })
+  expect(failedAnswer(refused(404))).toEqual({ transient: false })
+  expect(failedAnswer(refused(502))).toEqual({ transient: true })
+  expect(failedAnswer(new TypeError("Failed to fetch"))).toEqual({ transient: true })
 })

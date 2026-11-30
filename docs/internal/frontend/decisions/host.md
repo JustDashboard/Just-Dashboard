@@ -282,14 +282,14 @@ a container that appears rises (`useArrivals`), and one that changes state chang
 The Docker section's first pages took the deploy pages' shape in 0.8.7, and three things in the
 paragraphs here changed with it. **One line opens every Docker section page**
 (`docker/docker-identity.tsx`): Docker's mark, "Docker" with its version after it in a fact's
-weight, the page's verdict beside the name, the server as the first fact, the page's one command
+weight, the page's verdict beside the name, the server among the facts, the page's one command
 at the far end. The overview said "Docker 29.2.0", Containers and Events "Docker Engine 29.2.0"
 and Stacks the server's hostname, so one daemon had three names. Its facts are one line at every
 width since 0.9.2 (the review of 30 Nov 2026): the version, driver and image count land after the
 list, and at a tablet's width the wrap they brought moved the page under the reader, so what has no
-room is left off from the end, and the server, second from `lg`, comes last below it: with the
-sidebar a column a cloud host's long name took the room first. **The overview's table of every
-container went**: it was the table `/docker/containers` draws, and under the band it answered
+room is left off from the end, and the server, after the version from `lg` (first on the overview),
+is drawn last below it: a cloud host's long name took the room first. **The overview's table of
+every container went**: it was the table `/docker/containers` draws, and under the band it answered
 the band's question a second time. In its place the engine was a picture (`engine-picture.tsx` (removed),
 on `WireFlow`): compose projects and the containers started by hand, Docker, the networks and
 volumes it keeps, with the line as the state (red where a project has a failing container, amber

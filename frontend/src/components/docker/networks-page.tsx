@@ -308,6 +308,8 @@ export function Networks() {
           page="Networks"
           version={version}
           host={host?.hostname ? host : info.data?.Name ? { hostname: info.data.Name } : undefined}
+          // Nothing before the list: the line is one line whatever it holds
+          // (`oneLine`), and a fact that held it open drew a stray dot of its own.
           facts={
             list.data ? (
               <>
@@ -328,10 +330,7 @@ export function Networks() {
                   </Fact>
                 )}
               </>
-            ) : (
-              // Holds the line open, so the band under it does not move when the list lands.
-              <span aria-hidden>&nbsp;</span>
-            )
+            ) : undefined
           }
           state={
             // Not for a host that lists none: "every network in use" over

@@ -12,8 +12,10 @@ import type { DeploymentSummary } from "@/lib/types"
  * subscribes, waiting longer each time, up to `RETRIES` times; after that a
  * server that is down for longer is asked again by the next subscriber or
  * the next `readAgain`, which start the count again. A refusal is the
- * server's answer, and is not tried again. `forget` drops it all, an answer
- * still on its way included, when the tab's account signs out.
+ * server's answer, and is not tried again; a 401 is the session gone rather
+ * than an answer, not tried again and not held either, so the next
+ * subscriber asks. `forget` drops it all, an answer still on its way
+ * included, when the tab's account signs out.
  */
 export const FRESH_MS = 60_000
 /** The soonest `readAgain` asks once more. */

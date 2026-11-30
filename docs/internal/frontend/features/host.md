@@ -141,9 +141,10 @@ issue badges, failure/anomaly suggestions and recommendation cards were removed 
 
 The overview, Containers, Stacks, Images, Volumes, Networks and Events open on one line
 (`docker-identity.tsx`, `IdentityHeader` laid out as a project's header): Docker's mark, "Docker"
-and its version, the page's verdict beside the name, the server among the facts (second from `lg`,
-last below it, where it is the first the one line leaves off), and the page's one command at the
-far end (Open Deployments, Create stack, Events' window). The overview (`app/(dashboard)/docker/page.tsx`) reads: that line;
+and its version, the page's verdict beside the name, the server among the facts (after the version
+from `lg`, last below it, where it is the first the one line leaves off), and the page's one command
+at the far end (Open Deployments, Create stack, Events' window). The overview
+(`app/(dashboard)/docker/page.tsx`) reads: that line;
 then four lists, two to a row from `xl`: the containers worth naming as cards
 (`overview-containers.tsx`), what is failing first and then the running by the memory they hold,
 five of them, each with its state, how long it has been up and its memory over its processor, the
@@ -789,8 +790,8 @@ tester run on the page and draw no working bar.
   the count's room held from `sm` and the toggle drawn unpressable before the list where it had
   more than one owner when it last landed (`docker.containers.owners.many`, the browser's; not
   beside a list that could not be read), so the first line does not wrap under the list as it
-  lands or narrows (only the first visit in a browser can guess wrong, and between about 800 and
-  940px the toolbar then loses or gains a line, once);
+  lands or narrows (a browser's first visit guesses, and so does the first after a server gains or
+  loses its second owner: between about 800 and 940px the toolbar then moves a line, once);
   under it the state chips, the project menu (deployments, compose projects, the dashboard and
   containers with none, each with its count; a menu button with the chosen chip's face, not a
   toggle) and Clear (an action, not a pressed chip). Nothing under the list repeats the count, the
@@ -805,9 +806,8 @@ tester run on the page and draw no working bar.
   cores ("idle" for nothing) over its last hour, or over "of 2 cores" where a limit is set and it is
   not idle (the limit said at the figure's precision, "0.33" not "0.333"), amber past 85% of it and
   red at it; its memory over its limit or "no limit"; its network from `2xl`; its first published
-  port;
-  and its verbs. A press anywhere in the box's column chooses the row, and a row's controls stop
-  below the sticky heading when the keyboard reaches them going up. By project cuts it into its
+  port; and its verbs. A press anywhere in the box's column chooses the row, and a row's controls
+  stop below the sticky heading when the keyboard reaches them going up. By project cuts it into its
   owners, each heading its rows with a link to the deployment or stack and how many are running,
   in a row whose one cell spans the columns (`h2` sections below `xl`); with one owner, or below
   `md` where there is no control for it, the list is not cut whatever the tab remembers. Below `xl`
@@ -865,7 +865,9 @@ tester run on the page and draw no working bar.
   ids the fleet does not name (`use-other-environments.ts`, the walk in `environment-walk.ts`): two
   at a time, twenty and then a three-second pause, each project asked about an id once in the tab
   (an id every project has answered for is asked of nobody until a project the tab has not asked
-  joins the fleet), and a read that failed on the way asked again a minute later; a name found is
+  joins the fleet), and a read that failed on the way asked again a minute later, then two, four and
+  eight, and not again in the tab after five in a row; a read refused because the session ended (a
+  401) teaches nothing, and a sign-out ends the walk and forgets what it learnt; a name found is
   drawn with the project's summary as the fleet has it now. A reader Deploy refuses keeps the
   compose name or "Environment N". The dashboard's own (`dashboardProjects`) are the compose project
   `just-dashboard`, the project of any container labelled `io.just-dashboard.role=dashboard` (the
@@ -908,10 +910,13 @@ tester run on the page and draw no working bar.
   down, so what has no room is left off whole from the end, a fact is never wrapped inside itself
   (one wider than the line is cut at its end), and a page writes its facts in the order they
   matter (Containers: Docker's version, what runs, projects, images, health checks, the driver
-  last). The server stands second from `lg`; below it, with the sidebar a column, a cloud host's
-  name took the room first and how many containers run was what went, so there it comes last and
-  is the first to go. The item pages (a container's, an image's and the rest) open on
-  `IdentityHeader` itself and keep their wrapping facts.
+  last). The server stands after Docker's version from `lg` (first on the overview, which has no
+  version fact); below it, with the sidebar a column, a cloud host's name took the room first and
+  how many containers run was what went, so there it is drawn last (`order`) and is the first to
+  go, and keeps its dot where it is written first (`Fact`'s `dotted`). The item pages (a
+  container's, an image's and the rest) open on `IdentityHeader` itself and keep their wrapping
+  facts. Images, Volumes and Networks hold nothing in the facts before their list: the line is one
+  line whatever it holds, and a fact that held it open drew a stray dot.
 - `overview-containers.tsx`, `overview-activity.tsx` and `overview.ts` are the overview's. The
   containers' cards read the containers socket, so each card's memory and processor move with every
   frame; `overview.ts` (unit-tested) holds their order (what is failing, then what is starting, then

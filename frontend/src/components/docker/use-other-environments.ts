@@ -2,13 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { get } from "@/lib/api"
-import { isTransient } from "@/lib/backoff"
 import type { DeploymentEnvironment, DeploymentPreview, DeploymentSummary } from "@/lib/types"
 import { readProjectsAgain } from "@/hooks/use-projects"
 import { onWorkingStateCleared } from "@/lib/view-state"
 import type { OtherEnvironment, UnnamedEnvironment } from "@/components/docker/containers"
 import {
   createTabMemory,
+  failedAnswer,
   forgetTab,
   noteAnswer,
   planWalk,
@@ -112,13 +112,19 @@ async function walk(reads: WalkRead[], signal: AbortSignal) {
     if (missing.delete(id)) any = true
   }
   const worker = async () => {
-    while (next < reads.length && missing.size > 0 && !signal.aborted) {
+    // A sign-out while it runs ends it too: what it would ask is not the next account's.
+    while (
+      next < reads.length &&
+      missing.size > 0 &&
+      !signal.aborted &&
+      tab.generation === generation
+    ) {
       const read = reads[next++]
       // Named by an earlier read already, which a project's environments often are.
       const ids = read.ids.filter((id) => missing.has(id))
       if (ids.length === 0) continue
       await sleep(readTime(sent++, start) - Date.now(), signal)
-      if (signal.aborted) return
+      if (signal.aborted || tab.generation !== generation) return
       const thisRead = { ...read, ids }
       const { project } = read
       try {
@@ -147,12 +153,11 @@ async function walk(reads: WalkRead[], signal: AbortSignal) {
         }
         noteAnswer(tab, thisRead, { named: found }, Date.now(), generation)
       } catch (error) {
-        // The page left, or the session did (a sign-out racing the walk): nothing
-        // was learnt, and the next visit asks again. A 401 is no refusal of this
-        // project, and noted as one it hid the name from the same account signed
-        // in again.
-        if (signal.aborted || (error as { status?: unknown } | null)?.status === 401) return
-        noteAnswer(tab, thisRead, { transient: isTransient(error) }, Date.now(), generation)
+        // The page left, or the session did (`failedAnswer`): nothing was
+        // learnt, and the next visit asks again.
+        const answer = signal.aborted ? undefined : failedAnswer(error)
+        if (answer === undefined) return
+        noteAnswer(tab, thisRead, answer, Date.now(), generation)
       }
     }
   }
