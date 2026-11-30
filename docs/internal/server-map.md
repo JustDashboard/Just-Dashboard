@@ -170,8 +170,14 @@ grows round whatever left it (`settle`, `frameBox`).
 grew over the one beside it, and a system carried onto another stayed there).
 
 - A box let go of over another box of its system, or over a stack's frame it is not in, stands at the
-  nearest place clear of them, 16px apart, with the satellites that follow it counted as part of it
-  (`clearDrop`). A press of an arrow or a Move button is held to the same.
+  nearest place clear of them, 12px apart — the closest the atlas itself lays two out, a stack's
+  containers or a box's satellites, so a box put back where it was fits there — with the satellites
+  that follow it counted as part of it (`clearDrop`). Only a box let go of *on* another is moved: one
+  put close beside another stays where it was put. A stack's container takes its stack's frame
+  with it, and that frame may not grow over what is not the stack's either; where no place will do,
+  the box goes back to where it stood. A press of an arrow or a Move button is held to the same, and
+  stepped into another box it goes on past it along the line it was stepped on, rather than back.
+  A place worked out against a fractional edge is not taken for over it (`overlaps` allows a hair).
 - Frames keep 24px between them (`FRAME.room`), less than the atlas's 96, so systems can be put
   closer than the map puts them. Every frame stands where it was carried, or where the atlas puts
   it, unless one with more say is there; then at the nearest clear place (`makeRoom` in
@@ -214,7 +220,16 @@ it is put down. A system nobody carried keeps the place the atlas gives it.
   it does as the menu's says it), or *Fold* in its menu, draws the system as its head alone and
   nothing in it — no box, no line. Folded, the head is the whole 64px frame, inside its edge. A box
   chosen from the inspector in a folded system unfolds it.
-- **Reset**, in the menu, forgets its look, its size and where it was carried.
+- **Reset**, in the menu, forgets its look, its size and where it was carried. It goes back to where
+  the atlas puts it, or, when the reader has put another system there since, beside that one, which
+  stays: a Reset pushes nothing the reader placed.
+- Folding a system with one of its boxes chosen lets go of the box, which is no longer drawn. A box
+  chosen on a phone in a folded system unfolds it on the phone alone (`opened`), since a phone
+  writes nothing.
+- A click in the head's menu, or on its buttons, is theirs: it does not also pick the system (the
+  click reaches the frame through the portal). ArrowDown on the menu's button opens the menu and is
+  not also a step of the canvas. A size whose release brings no click, or one that ends where it
+  began, is not taken for a click on the frame, and a size that ends where it began is not saved.
 
 The head's chevron and menu (*More actions for monitoring*) have a column of their own, so they are
 always drawn and quiet until the pointer or the keyboard is on the frame (`DimActions`); hidden,
@@ -227,8 +242,9 @@ page.
 
 **Tidy up** forgets every box's position, every system's place and every frame's size (with *Undo*
 in its toast), and keeps each frame's colour, shape and fold, which are what the reader made of a
-system rather than where it stands. It sits in the zoom controls and appears only once something has
-been moved or sized.
+system rather than where it stands. Its *Undo* gives back the places and the sizes and keeps a colour, a
+shape or a fold given since. It sits in the zoom controls and appears only once something has been
+moved or sized.
 
 ## What is on the canvas
 
@@ -239,7 +255,8 @@ inspector's toggle and full screen float at the top right. A failed save still s
 
 At the bottom right, once the reader moves, sizes, colours or folds something, one word says whether
 it is kept (`SaveWord`, `map-saved`): *Saving* while it is on its way, *Saved* for a moment once it
-has landed, *Not saved* when it did not. Only *Saved* and *Not saved* are said aloud, once each
+has landed, *Not saved* when it did not. *Saving* stays until the save carrying the reader's last
+change lands, however soon after an earlier *Saved* it was made. Only *Saved* and *Not saved* are said aloud, once each
 time, in a polite region in the page from the first render; *Saving* on every pause of a drag was
 noise. A slide or a zoom of the canvas is kept too, without a word: it is not something the reader
 made. The arrangement was always kept against the account, and nothing said so, so a reader could
@@ -380,9 +397,10 @@ route); what it answers is what that account's own pages would show it (`filterS
 `GET`/`PUT`/`DELETE /map/layout` keep one JSON document per account in `map_layouts` (goes with the
 account). They need a browser session (`RequireSession`): arranging your view of the server is open to
 every role and is no business of an API key. The server checks only that the body is a JSON object under
-512 KiB; `decodeDocument` reads it back defensively. A save is debounced (900 ms), reported only when
-it fails (a toast), sent on the way out of the page on a request the browser
-keeps alive, and audited as `map.layout.save` / `map.layout.reset`. The document (`version: 2`) holds
+512 KiB; `decodeDocument` reads it back defensively. A save is debounced (900 ms) and sent one at a
+time: a change made while one is on its way waits for it, so an older arrangement never lands after a
+newer one. It is said by the canvas's save word and, when it fails, in a toast; sent on the way out of
+the page on a request the browser keeps alive, and audited as `map.layout.save` / `map.layout.reset`. The document (`version: 2`) holds
 the positions of the boxes dragged, by node id inside their system; the corners of the systems
 carried, by system id (`frames`, absent from a document saved before systems could be carried); what
 the reader made of each system's frame, by system id (`sections`: a `rect` against its corner, a
@@ -448,10 +466,13 @@ center's own copy of that picture went at the same time.
   what a line joins kept together, and a few things on one row; absent and unread kinds drawing
   nothing; the atlas's rows; dragging (a box, its satellites following, a stack's frame redrawn); neighbours;
   a frame's size (the atlas's, the reader's, never under what is in it, its head alone folded) and
-  each kind's look; a box let go of over another standing clear with what hangs under it; the
-  document decoder reading a version-1 document as fresh and a frame's look defensively; Tidy up
-  keeping looks and forgetting sizes. `lib/map-room.test.js`: the nearest clear place, its tie, and
-  nothing left over anything once room is made.
+  each kind's look; a box let go of over another standing clear with what hangs under it, one close
+  beside another left where it was put, a stack's container let go of a little over the next going
+  back to its place, its stack's frame never grown over what is not the stack's, and a box stepped
+  into another going on past it; the document decoder reading a version-1 document as fresh and a
+  frame's look defensively; Tidy up keeping looks and forgetting sizes. `lib/map-room.test.js`: the
+  nearest clear place, its tie, a place beside a fractional edge, and nothing left over anything once
+  room is made.
 - `api/map_build_test.go`: the joins, the measured states (exit codes, project states), unread and
   absent sources, worst-first capping, a box's facts and the per-role filter; `map_links_test.go`: every
   line between kinds in the table above, what must not be joined (a rule's disabled channel, an
@@ -483,7 +504,13 @@ center's own copy of that picture went at the same time.
   growing it with nothing left over anything; a frame sized by its corner, making room, kept across a
   reload and tidied away; a frame's colour, shape and fold chosen from its head's menu, kept across
   a reload, unfolded by choosing one of its boxes and forgotten by Reset; the inspector's *Size*
-  buttons; *Saving* and *Saved* after a drag and no word for a slide; the frame's head (the keyboard
+  buttons; a carry that moves nothing else and lands the least room from what it was dropped on; a
+  box dragged past its frame's foot pushing what it grew into, the pushed places written down; a
+  frame grown and shrunk before it is let go giving every place back and writing nothing; a frame
+  sized from its left edge; folding letting go of the chosen box while a menu choice keeps it; Reset
+  beside what stands at its place; the canvas's letters from a rail row; ArrowDown on the menu's
+  button; Tidy up's Undo keeping a colour given since; *Saving* and *Saved* after a drag, no word
+  for a slide, *Saving* held through a slow save, and *Not saved* for a failed one; the frame's head (the keyboard
   kept on its menu's button through a shape and a Reset, the chosen frame's edge apart from a
   resting one's, a folded head fitting its 64px frame in every shape, a folder's top edges against
   the tab and the body, the menu's words, its buttons drawn at rest, the save word said aloud only

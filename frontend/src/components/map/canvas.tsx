@@ -72,6 +72,22 @@ const FIT_PADDING = 0.06
 /** A system flown to fills the canvas, but a small one is not blown up past its own size. */
 const FLY = { padding: 0.04, maxZoom: 1 }
 
+/**
+ * One system over another only while it is carried, but then all of it: each
+ * system is a layer of its own — its frame, its stacks, its lines, its boxes,
+ * four steps — so a frame carried over another hides that one's boxes and
+ * lines rather than being read through. `top` is drawn over every other.
+ */
+const layers = (top: string | null, count: number) => (sid: string, index: number) =>
+  10 + (sid === top ? count : index) * 4
+
+/**
+ * A system frame's own node takes no pointer: only what it draws does, so
+ * beside a folder's tab is open canvas. React Flow sets a node's pointer
+ * events inline, over any stylesheet's.
+ */
+const FRAME_STYLE = { pointerEvents: "none" } as const
+
 const clampZoom = (z: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, z))
 
 /**
@@ -388,16 +404,9 @@ export function MapCanvas({
     flow,
   ])
 
-  // One system over another only while it is carried, but then all of it:
-  // each system is a layer of its own — its frame, its stacks, its lines,
-  // its boxes — so a frame carried over another hides that one's boxes and
-  // lines rather than being read through. The one in hand, or else the one
-  // being read, is the top layer.
+  // The one in hand, or else the one being read, is the top layer (`layers`).
   const top = carrying?.sid ?? sizing?.sid ?? held?.active ?? focus
-  const layer = useCallback(
-    (sid: string, index: number) => 10 + (sid === top ? placed.length : index) * 4,
-    [top, placed.length],
-  )
+  const layer = useMemo(() => layers(top, placed.length), [top, placed.length])
 
   const nodes = useMemo(() => {
     const out: Node[] = []
@@ -413,10 +422,7 @@ export function MapCanvas({
       out.push({
         id: `frame:${sid}`,
         type: "systemFrame",
-        // Only what a frame draws takes the pointer: beside a folder's tab is
-        // open canvas. React Flow sets the node's own pointer events inline,
-        // over any stylesheet's.
-        style: { pointerEvents: "none" },
+        style: FRAME_STYLE,
         position: { x: rect.x, y: rect.y },
         width: rect.width,
         height: rect.height,
@@ -566,24 +572,7 @@ export function MapCanvas({
     },
     [seats, isFolded, unfold],
   )
-
-  // What a frame's head changes, handed to it. A system folded with one of
-  // its boxes chosen lets go of the box, which is no longer drawn: the arrows,
-  // Enter and the inspector would otherwise act on a box nobody can see. Read
-  // through a ref, so choosing a box does not redraw every frame.
-  const chosenSystemRef = useRef<string | undefined>(undefined)
-  useEffect(() => {
-    chosenSystemRef.current = chosenSeat?.system.id
-  }, [chosenSeat])
-  const frameActions = useMemo<SectionActions>(
-    () => ({
-      look: (sid, change) => {
-        if (change?.folded && chosenSystemRef.current === sid) setChosen(null)
-        sectionActions.look(sid, change)
-      },
-    }),
-    [sectionActions],
-  )
+  const frameActions = useFrameActions(sectionActions, chosenSeat?.system.id, setChosen)
 
   // Every box of some kinds, wherever it is drawn: lit, and brought into
   // view together. A stack is its frame, which holds no box of its own kind.
@@ -666,17 +655,15 @@ export function MapCanvas({
 
   const onKey = (e: React.KeyboardEvent) => {
     const target = e.target as HTMLElement
-    // A key something inside has already answered: ArrowDown on a frame's
-    // menu button opens the menu, and is not a step of the canvas as well.
+    // Answered inside already: ArrowDown on a frame's menu button opens it.
     if (e.defaultPrevented) return
     // A key pressed in a menu a frame's head opened reaches here through the
     // portal, and is the menu's: Enter there chose an item, not the box.
     if (!e.currentTarget.contains(target)) return
     if (isTypingTarget(target) || target.closest(OWNER_SELECTOR)) return
     if (arrowKey(e)) return
-    // A button answers Enter and Space itself: a frame's fold or menu, a
-    // system in the rail. The canvas's letters and Escape still reach the
-    // canvas from one.
+    // A button answers Enter and Space itself (a frame's fold, a rail row);
+    // the canvas's letters and Escape still reach the canvas from one.
     if ((e.key === "Enter" || e.key === " ") && target.closest("button")) return
     const keyedBox = target.closest<HTMLElement>(".react-flow__node")?.dataset.id
     if (e.key === "f") {
@@ -746,8 +733,7 @@ export function MapCanvas({
           onFocus={noteKeyed}
           onPointerDownCapture={() => {
             framePickedRef.current = null
-            // A carry or a size whose release brought no click (a cancelled
-            // touch) leaves nothing behind to swallow the next one.
+            // A carry whose release brought no click must not swallow the next.
             carriedRef.current = false
           }}
           onPointerDown={bare ? undefined : (e) => void (resize(e) || carry(e))}
@@ -764,37 +750,22 @@ export function MapCanvas({
                 nodeTypes={nodeTypes}
                 edgeTypes={edgeTypes}
                 onNodeClick={(event, n) => {
-                  // A click in a menu a frame's head opened reaches the frame
-                  // through the portal, and so does one on its own controls:
-                  // those are theirs, not a pick of the system.
-                  const on = event.target as HTMLElement
-                  if (!on.closest(".react-flow__node")) return
-                  if (n.type === "systemFrame" && on.closest("button")) return
+                  if (!pressedOnIt(event, n)) return
                   if (n.type === "systemFrame") {
+                    const sid = n.id.slice("frame:".length)
                     // A phone only looks: where it last was stays the desk's to remember.
                     if (bare) {
-                      const sid = n.id.slice("frame:".length)
                       setChosen(null)
                       setFocus(sid)
                       setTapped(sid)
                     }
                     // Put down after a carry: not a click.
                     else if (carriedRef.current) carriedRef.current = false
-                    else focusOn(n.id.slice("frame:".length), false)
+                    else focusOn(sid, false)
                   } else if (n.type !== "stackFrame") choose(n.id)
                 }}
                 onNodeDoubleClick={(event, n) => {
-                  // Pressed twice on a frame's own controls, or in a menu it
-                  // opened: those are theirs, not a way to the system's page.
-                  const on = event.target as HTMLElement
-                  if (!on.closest(".react-flow__node") || on.closest("button, .map-frame-edge"))
-                    return
-                  if (n.type === "systemFrame") {
-                    const s = bySystem.get(n.id.slice("frame:".length))?.system
-                    if (s && s.kind !== "loose") router.push(s.anchor.href)
-                    return
-                  }
-                  const href = (n.data as Partial<FaceData>).node?.item.href
+                  const href = pressedOnIt(event, n, true) && hrefOf(n, bySystem)
                   if (href) router.push(href)
                 }}
                 onNodeDragStart={onNodeDragStart}
@@ -917,6 +888,7 @@ export function MapCanvas({
                 ? (direction) => sizeBy(focusSystem.id, direction, true)
                 : undefined
             }
+            canSize={focusSystem && ((direction) => canSize(focusSystem.id, direction))}
             onKinds={selectKinds}
             onChoose={(id) => {
               choose(id)
@@ -1025,6 +997,54 @@ function SaveWord({ state }: { state: SaveState }) {
       </span>
     </div>
   )
+}
+
+/**
+ * What a frame's head changes, handed to it. A system folded with one of its
+ * boxes chosen lets go of the box, which is no longer drawn: the arrows, Enter
+ * and the inspector would otherwise act on a box nobody can see. The chosen
+ * system is read through a ref, so choosing a box does not redraw every frame.
+ */
+function useFrameActions(
+  actions: SectionActions,
+  chosenSystem: string | undefined,
+  setChosen: (id: string | null) => void,
+) {
+  const chosenRef = useRef(chosenSystem)
+  useEffect(() => {
+    chosenRef.current = chosenSystem
+  }, [chosenSystem])
+  return useMemo<SectionActions>(
+    () => ({
+      look: (sid, change) => {
+        if (change?.folded && chosenRef.current === sid) setChosen(null)
+        actions.look(sid, change)
+      },
+    }),
+    [actions, setChosen],
+  )
+}
+
+/**
+ * Whether a press on a node was on what it draws. A click in a menu a frame's
+ * head opened reaches the frame through the portal, and so does one on its own
+ * controls (and, pressed twice, on an edge it is sized by): those are theirs,
+ * not a pick of the system nor a way to its page.
+ */
+function pressedOnIt(event: React.MouseEvent, n: Node, twice = false) {
+  const on = event.target as HTMLElement
+  if (!on.closest(".react-flow__node")) return false
+  if (twice) return !on.closest("button, .map-frame-edge")
+  return n.type !== "systemFrame" || !on.closest("button")
+}
+
+/** Where a node pressed twice goes: a box's page, a system's anchor's; nowhere for "Everything else". */
+function hrefOf(n: Node, bySystem: Map<string, { system: System }>) {
+  if (n.type === "systemFrame") {
+    const s = bySystem.get(n.id.slice("frame:".length))?.system
+    return s && s.kind !== "loose" ? s.anchor.href : undefined
+  }
+  return (n.data as Partial<FaceData>).node?.item.href
 }
 
 /** A server with nothing the map draws yet: the way to put the first thing on it. */

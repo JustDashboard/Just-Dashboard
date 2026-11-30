@@ -1122,6 +1122,8 @@ test("a frame grown and shrunk again before it is let go gives back the room it 
   const mock = await open(page, "/map")
   await page.getByRole("button", { name: "All", exact: true }).click()
   await still(page)
+  // All forgets the system last read, which is a save of its own.
+  await expect.poll(() => mock.saved.puts).toBe(1)
   const s = "system:stack:monitoring"
   const before = await frames(page)
   const corner = (await frame(page, s).locator('[data-edge="se"]').boundingBox())!
@@ -1146,7 +1148,7 @@ test("a frame grown and shrunk again before it is let go gives back the room it 
   }
   // A size that ends where it began is no size, and nothing is written.
   await page.waitForTimeout(1500)
-  expect(mock.saved.puts).toBe(0)
+  expect(mock.saved.puts).toBe(1)
 })
 
 test("a frame is sized from its left edge as well, its right edge staying put", async ({
@@ -1679,10 +1681,9 @@ test("a folder is sized from the edges it draws, not from the canvas beside its 
   expect(e.y).toBeGreaterThan(bodyTop)
   expect(Math.abs(beside.y + beside.height / 2 - bodyTop)).toBeLessThan(2)
   expect(Math.abs(beside.x - (tab.x + tab.width))).toBeLessThan(2)
-  // Nothing it draws, and no edge, is in the canvas over the body's top right.
+  // Beside the tab is open canvas: nothing of the frame takes the pointer there.
   const drawnThere = await page.evaluate(
-    ([x, y]) =>
-      Boolean(document.elementFromPoint(x, y)?.closest(".map-frame-edge, .map-frame-box")),
+    ([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest(".react-flow__node")),
     [f.x + f.width - 4, f.y + 8],
   )
   expect(drawnThere).toBe(false)
