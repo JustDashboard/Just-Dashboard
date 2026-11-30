@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { databaseCensus, databaseCensusLine, detectDatabaseSystems } from "./database-systems"
-import { boardLayout, composeLayout, decodeDocument, DEFAULT_DOCUMENT } from "./server-map"
+import { boardLayout, decodeDocument, DEFAULT_DOCUMENT } from "./server-map"
 import { detectSystems } from "./server-systems"
 
 const item = (id, name, extra = {}) => ({
@@ -225,19 +225,9 @@ describe("the arrangement of each board", () => {
   const databases = { ...DEFAULT_DOCUMENT, frames: { "system:db:1": { x: 5, y: 6 } } }
 
   test("the server map's is the document's top, the databases map's under boards", () => {
-    const whole = composeLayout(composeLayout(null, undefined, server), "databases", databases)
+    const whole = { ...server, boards: { databases } }
     expect(decodeDocument(boardLayout(whole))).toEqual(server)
     expect(decodeDocument(boardLayout(whole, "databases"))).toEqual(databases)
-  })
-
-  test("saving one keeps the other", () => {
-    const whole = composeLayout(null, "databases", databases)
-    const moved = { ...server, focus: "system:project:1" }
-    const after = composeLayout(whole, undefined, moved)
-    expect(decodeDocument(boardLayout(after, "databases"))).toEqual(databases)
-    expect(decodeDocument(boardLayout(after)).focus).toBe("system:project:1")
-    const again = composeLayout(after, "databases", DEFAULT_DOCUMENT)
-    expect(decodeDocument(boardLayout(again)).focus).toBe("system:project:1")
   })
 
   test("a board nothing was kept for is laid out fresh", () => {

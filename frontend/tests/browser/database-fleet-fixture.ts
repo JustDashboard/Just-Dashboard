@@ -10,6 +10,7 @@ import {
   type DatabaseMock,
   type MockConnection,
 } from "./database-fixture"
+import { keptLayout } from "./server-map-fixture"
 
 /**
  * The section-wide pages' API, mocked over the shell's fixture: the fleet
@@ -903,7 +904,7 @@ export async function mockFleet(page: Page, options: FleetMock = {}) {
       case "GET /map/layout":
         return { body: { layout } }
       case "PUT /map/layout":
-        layout = body.layout
+        layout = keptLayout(layout, url.searchParams.get("board"), body.layout)
         return { body: { layout, updatedAt: new Date().toISOString() } }
       case "GET /databases/inventory":
       case "POST /databases/inventory/scan":
@@ -1081,5 +1082,9 @@ export async function mockFleet(page: Page, options: FleetMock = {}) {
     inventory,
     /** The arrangement the page last saved. */
     layout: () => layout,
+    /** The arrangement as another tab kept it since the page read it. */
+    keep: (next: unknown) => {
+      layout = next
+    },
   }
 }

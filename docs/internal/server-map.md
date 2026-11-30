@@ -413,7 +413,10 @@ route); what it answers is what that account's own pages would show it (`filterS
 `GET`/`PUT`/`DELETE /map/layout` keep one JSON document per account in `map_layouts` (goes with the
 account). They need a browser session (`RequireSession`): arranging your view of the server is open to
 every role and is no business of an API key. The server checks only that the body is a JSON object under
-512 KiB; `decodeDocument` reads it back defensively. A save is debounced (900 ms) and sent one at a
+512 KiB; `decodeDocument` reads it back defensively. `PUT` without `?board=` replaces the whole document;
+with it, the part that board owns (`server` for the top, any other lowercase name for `boards.<name>`),
+put in the stored document in one transaction with every other part kept, the whole still under 512 KiB.
+A server map's part that carries `boards` is refused. The page always writes a board's part. A save is debounced (900 ms) and sent one at a
 time while the page is open: a change made while one is on its way waits for it, so an older
 arrangement never lands after a newer one. It is said by the canvas's save word and, when it fails, in
 a toast; a save that failed is carried by the next change, sent as the page goes, sent when the canvas
@@ -421,13 +424,12 @@ is left inside the app, or sent when the page is shown again (unless a change ma
 Leaving the canvas inside the app sends what is waiting through the same queue. A change still
 waiting, or still on its way, when the page itself goes is sent at once on a request the browser keeps
 alive, since the page may not be there to wait (an older save still on its way can then land after
-it). It is not sent when the arrangement was never read, since the rest of the document is not known,
-nor while a page shown again has not yet read it again, since it may be out of date. Sent or not, the
-change stays waiting (whether a request sent was kept is not heard), unless the save on its way lands
-meanwhile, and no save is started for it while the page is away. A page the browser keeps and shows
-again (back, forward) reads the document again once that request has been answered (ten seconds at
-most), since another canvas may have changed it, and sends the change once more after it, so the two
-do not land out of order unless the answer takes longer than that. A save that fails while the page
+it). Sent or not, the change stays waiting (whether a request sent was kept is not heard), unless the
+save on its way lands meanwhile, and no save is started for it while the page is away. A page the
+browser keeps and shows again (back, forward) sends the change once more once that request has been
+answered (ten seconds at most), so the two do not land out of order unless the answer takes longer
+than that. It reads nothing again first: what another canvas arranged meanwhile is in a part this one
+never sends. A save that fails while the page
 is away, or cut off by its going, says nothing, and is sent again only when the page comes back. What
 the page sends next, and what a canvas opened next in the same page reads, wait for that answer too. A browser caps
 such a request at 64 KiB, so an arrangement larger than that, changed in the second before the page
@@ -442,12 +444,14 @@ placed shelves round the server — is read as a fresh arrangement. Nothing in t
 any more; the route stays for the API it has always been.
 
 Another canvas's arrangement is kept in the same document under `boards.<name>` — the databases
-map's under `boards.databases` — in the same `version: 2` shape (`boardLayout`, `composeLayout`). Each
-canvas writes the whole document with only its own part changed, so the server map keeps `boards` as
-it read it and the databases map keeps the top. A page reads the document only after the save the
-page before it sent on its way out has landed, and a canvas that could not read it reads it again
-before its first save rather than writing the others over; the keep-alive save on leaving is skipped
-for a document never read. No table or route was added for a second picture of the same server.
+map's under `boards.databases` — in the same `version: 2` shape (`boardLayout`). Each canvas sends
+only its own part (`PUT /map/layout?board=server` or `?board=databases`), and the server puts it in the
+document as it is stored then, so `/map` and `/databases/map` open side by side, in two tabs or on two
+devices, never write back each other's part from what they read when they opened. Two canvases of the
+same board still keep whichever saved last. A page reads the document only after the saves the canvas
+before it queued, and what it sent on its way out, have landed, so it draws the arrangement just kept.
+A canvas that could not read the document starts fresh, and its first save replaces its own part
+only. No table was added for a second picture of the same server.
 
 ## The databases map
 
@@ -516,8 +520,9 @@ center's own copy of that picture went at the same time.
   `TestMapDrawsTheDashboardsAddressAndStore` and its tailnet table: this dashboard's address, the
   tailnet line only where its configuration puts it there, and its store in the container mounting
   the data directory, without the folder;
-  `handlers_map_test.go`: the arrangement per account, refused to a key, and the map on a server with
-  nothing running; `proxysvc/ports_routes_test.go`: the sites and streams forwarding to a port;
+  `handlers_map_test.go`: the arrangement per account, refused to a key, each board's write keeping
+  the other's in either order, the board names and parts refused, board writes arriving together all
+  kept, and the map on a server with nothing running; `proxysvc/ports_routes_test.go`: the sites and streams forwarding to a port;
   `store/schema_server_map_test.go`: the table on fresh and upgraded installs.
 - `api/map_live_test.go` (`JD_DEPLOY_LIVE=1`): a real daemon's running container wired to its
   volume and a container that exited 3 drawn as down; an application whose `DATABASE_URL` names a
@@ -547,10 +552,10 @@ center's own copy of that picture went at the same time.
   stood saving nothing; on a page shown again, what was waiting as it went sent once more, a newer
   change sent after the request sent as it went is answered, a save cut off as it went saying
   nothing until then and sent once more, a save on its way landing after it went not sent again,
-  the document read on a page shown again with nothing sent as it goes until it has, read again
-  even with nothing waiting and then sent as it goes, a save starting while the page is away and
-  failing saying nothing until it is shown again, and the document read again before it writes,
-  keeping the other map's arrangement;
+  nothing read again on a page shown again and a change sent as it goes, the same with its save
+  landed, a save starting while the page is away and failing saying nothing until it is shown again,
+  and the other map's arrangement kept on a page shown again; two maps open side by side keeping each
+  other's arrangement, with only the server map's part sent;
   *Saving* and *Saved* after a drag, no word for a slide, *Saving* held through a slow save, and
   *Not saved* for a failed one; the frame's head (the keyboard
   kept on its menu's button through a shape and a Reset, the chosen frame's edge apart from a
@@ -570,8 +575,9 @@ center's own copy of that picture went at the same time.
 - `lib/database-systems.test.js`: a diagram for each database holding only what it is wired to; its
   columns from readers to backups; what two databases share drawn in each; the server map's own
   systems unchanged by it; the topology's readers, sessions, broken links and could-reach lines; a
-  reading of the topology alone; the census line; and each board's part of the document kept when
-  the other is saved. `tests/browser/database-control-center.spec.ts` (*the map*): the rail by
-  engine, a diagram's columns and shapes, the inspector's link words, a diagram carried and kept under
-  `boards.databases` beside the server map's own arrangement, what could not be read, and a phone's
+  reading of the topology alone; the census line; and each board's part read from the document.
+  `tests/browser/database-control-center.spec.ts` (*the map*): the rail by engine, a diagram's
+  columns and shapes, the inspector's link words, a diagram carried and kept under
+  `boards.databases`, sent as that part alone and keeping what another tab kept of the server map's
+  arrangement meanwhile, what could not be read, and a phone's
   three panes with the server map's phone left as it was.
