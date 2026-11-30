@@ -210,6 +210,8 @@ describe("the dashboard's own containers", () => {
     expect(ownerOf(deployed, new Map()).kind).toBe("deployment")
     expect(isDashboards(deployed)).toBe(false)
     expect(bulkPlan([deployed], "stop")).toEqual({ apply: [deployed], own: [] })
+    const stopped = { ...deployed, state: "exited", status: "Exited (0) 1 hour ago" }
+    expect(bulkPlan([stopped], "start")).toEqual({ apply: [stopped], own: [] })
   })
 })
 
