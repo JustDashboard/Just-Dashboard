@@ -114,6 +114,26 @@ function arrange(
 const sameRect = (a: Rect, b: Rect) =>
   a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
 
+/**
+ * Where Reset puts a system: where the atlas puts it, its look and size
+ * forgotten, or beside whatever the reader has put there since, which stays.
+ */
+function resetCorner(p: Placed, positions: Record<string, Point>, others: Rect[]): Point {
+  const box = frameBox(p, settle(p.system, positions))
+  const home = atlasCorner(p)
+  const free = nearestFree({ ...box, x: home.x + box.x, y: home.y + box.y }, others, FRAME.room)
+  return { x: free.x - box.x, y: free.y - box.y }
+}
+
+/** Every frame's look with the sizes `before` had given back, and nothing else of it. */
+function withSizesOf(sections: Record<string, SectionLook>, before: Record<string, SectionLook>) {
+  let out = sections
+  for (const [sid, look] of Object.entries(before)) {
+    if (look.rect) out = withLook(out, sid, { rect: look.rect })
+  }
+  return out
+}
+
 /** A frame's size taken from one of its edges, never under the least a frame is drawn at. */
 function sized(from: Rect, edge: FrameEdge, dx: number, dy: number): Rect {
   let { x, y, width, height } = from
@@ -401,14 +421,7 @@ export function useArrangement({
           const p = placedRef.current.find((q) => q.system.id === sid)
           if (change === null && p) {
             delete frames[sid]
-            const box = frameBox(p, settle(p.system, d.positions))
-            const home = atlasCorner(p)
-            const free = nearestFree(
-              { ...box, x: home.x + box.x, y: home.y + box.y },
-              others,
-              FRAME.room,
-            )
-            corners[sid] = { x: free.x - box.x, y: free.y - box.y }
+            corners[sid] = resetCorner(p, d.positions, others)
           }
           const sections = withLook(d.sections, sid, change)
           // A colour, a shape or a fold it already has changes nothing.
@@ -528,10 +541,7 @@ export function useArrangement({
     // keeps a colour, an outline or a fold given since.
     const undo = () =>
       update((d) => {
-        let sections = d.sections
-        for (const [sid, look] of Object.entries(before.sections)) {
-          if (look.rect) sections = withLook(sections, sid, { rect: look.rect })
-        }
+        const sections = withSizesOf(d.sections, before.sections)
         // Laid out again round what was made since (a fold opened, a size
         // given), so nothing comes back over anything.
         const next = { ...d, positions: before.positions, frames: before.frames, sections }
