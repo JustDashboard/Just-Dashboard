@@ -1,8 +1,7 @@
 import type { DotTone } from "@/components/status-dot"
 import { foldRestarts, spanWords, type EventEntry } from "@/lib/docker-events"
 import type { Container, ContainerStats, DeploymentSummary, DockerEvent } from "@/lib/types"
-import { DELIBERATE_EXITS as DELIBERATE, dockerDuration } from "@/components/docker/words"
-import { DASHBOARD_STACK } from "@/components/docker/stack-readings"
+import { crashed, dockerDuration } from "@/components/docker/words"
 import { plural } from "@/lib/format"
 
 /**
@@ -27,12 +26,13 @@ export const BUCKET_RANK: Record<ContainerBucket, number> = {
   stopped: 4,
 }
 
-/**
- * The statuses a deliberate stop leaves behind. `docker stop` sends SIGTERM
- * (143) and, ten seconds later, SIGKILL (137); Ctrl-C on an attached
- * container is SIGINT (130). None of them says the container failed — 137
- * says so only when the kernel's OOM killer sent it, which the event log
- * knows and the listing does not.
+/*
+ * The statuses a deliberate stop leaves behind (`DELIBERATE_EXITS`, read
+ * through `crashed`): `docker stop` sends SIGTERM (143) and, ten seconds
+ * later, SIGKILL (137); Ctrl-C on an attached container is SIGINT (130). None
+ * of them says the container failed; 137 says so only when the kernel's OOM
+ * killer sent it, which the event log knows, and Docker's own flag on the
+ * listing where the log has lost the exit (`oomKilledIds`).
  */
 
 /** The status in Docker's "Exited (137) 2 hours ago", or undefined when it gave none. */
@@ -59,9 +59,11 @@ export function containerBucket(container: Container, oomKilled = false): Contai
       if (container.health === "starting") return "starting"
       return "running"
     case "exited": {
+      // The one rule every Docker page reads an exit by (`crashed`, as the
+      // overview's cards and Activity do): a stop's statuses are no failure.
       if (oomKilled) return "failing"
       const code = exitCodeOf(container)
-      return code !== undefined && !DELIBERATE.has(code) ? "failing" : "stopped"
+      return code !== undefined && crashed(code) ? "failing" : "stopped"
     }
     default:
       return "stopped"
@@ -108,8 +110,7 @@ export function containerWord(container: Container, oomKilled = false): string {
     case "exited": {
       if (oomKilled) return "Out of memory"
       const code = exitCodeOf(container)
-      if (code === undefined || code === 0) return "Stopped"
-      return DELIBERATE.has(code) ? "Stopped" : "Crashed"
+      return code !== undefined && crashed(code) ? "Crashed" : "Stopped"
     }
     default:
       return container.state
@@ -295,6 +296,17 @@ export const OWNER_RANK: Record<OwnerKind, number> = {
   dashboard: 2,
   standalone: 3,
 }
+
+/**
+ * The compose project the dashboard itself runs as: `name:` in the shipped
+ * docker-compose.yml. A project of another name is the dashboard too when its
+ * containers say so (`dashboardProjects`).
+ *
+ * Here rather than with the stacks' readings, which read `overview.ts`, which
+ * reads this file: a value of theirs used while this one loads is not there
+ * yet when the Stacks pages load first (`module-order.test.js`).
+ */
+export const DASHBOARD_STACK = "just-dashboard"
 
 /**
  * The compose projects the dashboard itself runs as, among these containers.

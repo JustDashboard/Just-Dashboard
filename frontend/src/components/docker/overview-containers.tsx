@@ -16,7 +16,12 @@ import { cn } from "@/lib/utils"
 import { useViewState } from "@/lib/view-state"
 import { ago } from "@/components/procs/units"
 import { cores, coresOf } from "@/components/procs/shared"
-import { bucketTone, containerWord, type ContainerBucket } from "@/components/docker/containers"
+import {
+  bucketTone,
+  containerWord,
+  DASHBOARD_STACK,
+  type ContainerBucket,
+} from "@/components/docker/containers"
 import { Definition } from "@/components/docker/explain"
 import {
   NAMED,
@@ -25,7 +30,6 @@ import {
   containerTotals,
   heldOrder,
 } from "@/components/docker/overview"
-import { DASHBOARD_STACK } from "@/components/docker/stack-readings"
 
 /** A container this close to its memory limit is said to be, in words beside the figure. */
 const NEAR_LIMIT = 85
