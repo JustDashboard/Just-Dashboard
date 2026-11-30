@@ -12,6 +12,7 @@ import { plural } from "@/lib/format"
 import { useViewState } from "@/lib/view-state"
 import { ago } from "@/components/procs/units"
 import { NAMED, type ContainerChange } from "@/components/docker/overview"
+import { listeningAgo } from "@/components/docker/words"
 
 /**
  * What happened to the containers lately, as the host Overview's Recent
@@ -64,7 +65,7 @@ export function ContainerActivity({
   // that is inside the day, as the container page says it.
   const reachWords =
     reach.since !== undefined
-      ? `since the dashboard began listening, ${ago(reach.since / 1000, Math.max(now, reach.since))}`
+      ? `since the dashboard began listening, ${listeningAgo(reach.since, now)}`
       : reach.span
   const waiting = !read && changes.length === 0
   const [rows, rememberRows] = useViewState("docker.overview.activity.rows", NAMED)
@@ -86,7 +87,7 @@ export function ContainerActivity({
             <Status
               tone="warning"
               label="Not updating"
-              title="Docker's events feed dropped. Nothing that happens now is listed until it reconnects."
+              title="The live feed of events dropped. Nothing that happens now is listed until it reconnects."
             />
           ) : (
             changes.length > 0 && (

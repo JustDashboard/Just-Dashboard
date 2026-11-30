@@ -1310,8 +1310,9 @@ export function ProductLogos({
   ring?: string
   /**
    * A box of a fixed width, as so many tiles: past that many, the last tile
-   * gives its place to the count, so the stack never runs out of its box.
-   * Without it three tiles are drawn and the count after them, which in a
+   * gives its place to the count, so the stack keeps to its box from two
+   * tiles up (at one, the count stands beside the one tile, as nothing can
+   * give way). Without it three tiles are drawn and the count after them, which in a
    * compose card's 76px box ran into the name ("+1shop"): three small tiles
    * and "+1" are 88px.
    */

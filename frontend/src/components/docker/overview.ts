@@ -158,7 +158,9 @@ export function crashed(container: Pick<Container, "state" | "status">) {
 const WORDS: Record<string, [string, DotTone]> = {
   start: ["started", "running"],
   restart: ["restarted", "warning"],
-  oom: ["ran out of memory", "danger"],
+  // An oom with no exit beside it: a process inside ran out, and the container
+  // may have lived on (`changeWords`' word).
+  oom: ["out of memory", "danger"],
   "health_status: unhealthy": ["failing its health check", "danger"],
   "health_status: healthy": ["healthy again", "running"],
   destroy: ["removed", "stopped"],
@@ -209,9 +211,17 @@ function dieFailed(code: number | undefined, oom: boolean) {
   return code !== undefined && !DELIBERATE_EXITS.has(code)
 }
 
+/**
+ * An exit the kernel caused, in `words.ts`' word for it (`exitWords`), which
+ * the compose strip and the stack pages say too: "ran out of memory" here
+ * beside "killed for memory" there was one kill worded twice. The card's
+ * *Out of memory* is a state, not this event, and keeps its word.
+ */
+const KILLED_FOR_MEMORY: [string, DotTone] = ["killed for memory", "danger"]
+
 function eventWords(event: DockerEvent, oom: boolean): [string, DotTone] | undefined {
   if (event.action === "die") {
-    if (oom) return WORDS.oom
+    if (oom) return KILLED_FOR_MEMORY
     const code = exitCodeOfEvent(event)
     if (!dieFailed(code, false)) return ["stopped", "stopped"]
     return [`exited ${code}`, "danger"]

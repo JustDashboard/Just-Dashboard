@@ -150,9 +150,9 @@ export default function DockerOverviewPage() {
   })
 
   const [live, setLive] = useState<DockerEvent[]>([])
-  // The events socket the same way, but cleared by its open too: it sends
-  // nothing on a quiet host, so waiting for a frame would say a healthy feed
-  // had stopped.
+  // The events socket the same way, cleared by a frame alone: the backend
+  // opens every stream with its buffered past, `[]` on a quiet host, so an
+  // open that is closed again before any frame is not the feed back.
   const changesFeed = useDropped()
   const { alive: changesArrived } = changesFeed
   const onEvents = useCallback(
@@ -165,7 +165,6 @@ export default function DockerOverviewPage() {
   )
   const eventStream = useSocket("/docker/events/stream", {
     onMessage: onEvents,
-    onOpen: changesFeed.alive,
     onClose: changesFeed.closed,
     query: { kinds: "container" },
   })
@@ -257,6 +256,7 @@ export default function DockerOverviewPage() {
   const reclaimable = disk.data
     ? disk.data.images.reclaimable + disk.data.buildCache.reclaimable
     : 0
+  const eventsFailed = !feed.data && feed.error !== undefined && live.length === 0
   const unusedVolumes = disk.data
     ? Math.max(0, disk.data.volumes.total - disk.data.volumes.active)
     : 0
@@ -377,10 +377,12 @@ export default function DockerOverviewPage() {
             changes={changes}
             read={settled(feed) || live.length > 0}
             // A failed read is not a quiet day.
-            failed={!feed.data && feed.error !== undefined && live.length === 0}
+            failed={eventsFailed}
             onRetry={feed.refresh}
             listening={feed.data ? feed.data.listening : eventStream.state === "open"}
-            stale={changesFeed.dropped}
+            // One warning for one outage: over the failed read's own note,
+            // "Not updating" stood over a list that never was.
+            stale={changesFeed.dropped && !eventsFailed}
             reach={activityWindow(feed.data, EVENTS_READ, now)}
             hrefOf={changeHref}
             now={now}

@@ -1,5 +1,6 @@
 import type { DotTone } from "@/components/status-dot"
 import type { DockerEvent } from "@/lib/types"
+import { duration } from "@/lib/format"
 
 /**
  * Docker's events and exits in words, written once.
@@ -28,6 +29,18 @@ export function dockerDuration(text: string): string {
     .trim()
     .replace(/^About (an?) /i, "$1 ")
     .replace(/^Less than/, "less than")
+}
+
+/**
+ * How long ago the dashboard began listening to Docker, for "since the
+ * dashboard began listening, 12m ago": "a moment ago" in its first seconds,
+ * where "just now" after the comma read as a slip. `since` and `now` are Unix
+ * milliseconds; a `since` a little ahead of `now` (two clocks) is a moment.
+ */
+export function listeningAgo(since: number, now: number): string {
+  const seconds = (now - since) / 1000
+  if (seconds < 45) return "a moment ago"
+  return `${duration(Math.max(60, Math.floor(seconds / 60) * 60))} ago`
 }
 
 /** Whether an exit was the program failing rather than being stopped. */

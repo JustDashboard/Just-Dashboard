@@ -9,12 +9,14 @@ import type { ContainerDetail, DockerEvent, DockerEventFeed } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
 import { useArrivals } from "@/hooks/use-arrivals"
+import { useNow } from "@/hooks/use-now"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { Panel, PanelHeader } from "@/components/panel"
 import { EmptyNote } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { EventMark, EventWho } from "@/components/docker/event-marks"
 import { containerProduct } from "@/components/product-logo"
+import { listeningAgo } from "@/components/docker/words"
 
 /** As many as the block shows; the Events view beside the logs has the rest. */
 const SHOWN = 6
@@ -60,6 +62,8 @@ export function ContainerRecent({
     [feed.data?.events, live],
   )
   const arrived = useArrivals(entries.map((entry) => entry.key))
+  // How long the dashboard has been listening, kept true while it is read.
+  const now = useNow(30_000)
   const product = containerProduct(detail)
 
   return (
@@ -79,7 +83,10 @@ export function ContainerRecent({
       {feed.data && entries.length === 0 ? (
         <EmptyNote className="pt-3">
           Nothing has happened to it since the dashboard began listening
-          {feed.data.since ? `, ${relativeTime(feed.data.since)}` : ""}.
+          {feed.data.since && Number.isFinite(Date.parse(feed.data.since))
+            ? `, ${listeningAgo(Date.parse(feed.data.since), now)}`
+            : ""}
+          .
         </EmptyNote>
       ) : (
         <ul className="divide-y divide-hairline" aria-label="Recent events">

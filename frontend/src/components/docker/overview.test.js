@@ -80,7 +80,7 @@ describe("recentChanges", () => {
       NOW,
     )
     expect(changes).toHaveLength(1)
-    expect(changes[0]).toMatchObject({ verb: "ran out of memory", tone: "danger" })
+    expect(changes[0]).toMatchObject({ verb: "killed for memory", tone: "danger" })
   })
 
   // "started" over a restart loop is the loop hiding behind its last good moment.
