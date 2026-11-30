@@ -623,6 +623,52 @@ async function json(route: Route, body: unknown, status = 200) {
 }
 
 /**
+ * What `PUT /map/layout` keeps, as the server does: with `?board=`, that
+ * board's part put in the document as it stands (`server` for its top, which
+ * keeps `boards`), and without, the whole document.
+ */
+export function keptLayout(stored: unknown, board: string | null, part: unknown): unknown {
+  if (board === null) return part
+  const doc = isObject(stored) ? stored : {}
+  if (board === "server") {
+    return isObject(doc.boards) ? { ...(part as object), boards: doc.boards } : part
+  }
+  return { ...doc, boards: { ...(isObject(doc.boards) ? doc.boards : {}), [board]: part } }
+}
+
+/**
+ * What `PATCH /map/layout` keeps, as the server does: the merge patch
+ * (RFC 7396) applied to that board's part, or to the whole document without
+ * `?board=`.
+ */
+export function patchedLayout(stored: unknown, board: string | null, patch: unknown): unknown {
+  if (board === null) return mergePatch(stored, patch)
+  const doc = isObject(stored) ? stored : {}
+  let part: unknown
+  if (board === "server") {
+    const top = { ...doc }
+    delete top.boards
+    part = top
+  } else {
+    part = isObject(doc.boards) ? doc.boards[board] : undefined
+  }
+  return keptLayout(stored, board, mergePatch(part, patch))
+}
+
+function mergePatch(target: unknown, patch: unknown): unknown {
+  if (!isObject(patch)) return patch
+  const out: Record<string, unknown> = isObject(target) ? { ...target } : {}
+  for (const [name, value] of Object.entries(patch)) {
+    if (value === null) delete out[name]
+    else out[name] = mergePatch(out[name], value)
+  }
+  return out
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v)
+
+/**
  * The map's API, answered for one page: the reading and the account's saved
  * arrangement (kept in memory so a reload brings it back). Returns what the
  * page saved.
@@ -631,7 +677,7 @@ export async function mockServerMap(
   page: Page,
   { map = busyMap, layout = null as unknown }: { map?: unknown; layout?: unknown } = {},
 ) {
-  const saved = { layout, puts: 0, deletes: 0 }
+  const saved = { layout, puts: 0, patches: 0, deletes: 0 }
   await page.routeWebSocket("**/api/v1/**", () => {})
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request()
@@ -643,7 +689,16 @@ export async function mockServerMap(
     if (path === "/map/layout") {
       if (request.method() === "PUT") {
         saved.puts++
-        saved.layout = (request.postDataJSON() as { layout: unknown }).layout
+        const part = (request.postDataJSON() as { layout: unknown }).layout
+        const board = new URL(request.url()).searchParams.get("board")
+        saved.layout = keptLayout(saved.layout, board, part)
+        return json(route, { layout: saved.layout, updatedAt: new Date().toISOString() })
+      }
+      if (request.method() === "PATCH") {
+        saved.patches++
+        const { patch } = request.postDataJSON() as { patch: unknown }
+        const board = new URL(request.url()).searchParams.get("board")
+        saved.layout = patchedLayout(saved.layout, board, patch)
         return json(route, { layout: saved.layout, updatedAt: new Date().toISOString() })
       }
       if (request.method() === "DELETE") {

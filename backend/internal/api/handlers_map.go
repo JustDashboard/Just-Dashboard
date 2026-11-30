@@ -1,10 +1,7 @@
 package api
 
 import (
-	"bytes"
 	"context"
-	"database/sql"
-	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -37,7 +34,7 @@ import (
 // server, as `GET /tokens` decides. Nothing on the map changes the server; every box
 // links to the page that manages it, which keeps its own guards.
 //
-// `GET`/`PUT`/`DELETE /map/layout` keep how the account arranged its map. It
+// `GET`/`PUT`/`PATCH`/`DELETE /map/layout` keep how the account arranged its map. It
 // is the account's own and needs a browser session: arranging your view of
 // the server is open to every role, and is no business of an API key.
 func (s *Server) mountMapRoutes(r chi.Router) {
@@ -47,6 +44,7 @@ func (s *Server) mountMapRoutes(r chi.Router) {
 			r.Use(httpx.RequireSession)
 			r.Method(http.MethodGet, "/layout", s.handle(s.handleMapLayoutGet))
 			r.Method(http.MethodPut, "/layout", s.handle(s.handleMapLayoutPut))
+			r.Method(http.MethodPatch, "/layout", s.handle(s.handleMapLayoutPatch))
 			r.Method(http.MethodDelete, "/layout", s.handle(s.handleMapLayoutDelete))
 		})
 	})
@@ -669,77 +667,4 @@ func filterServerMap(m mapResponse, p *httpx.Principal) mapResponse {
 	m.Kinds = kinds
 	m.Links = linksBetween(m.Links, kinds)
 	return m
-}
-
-// maxMapLayoutBytes caps an arrangement. A thousand boxes placed by hand is
-// about 60 KiB; the cap leaves room for that several times over.
-const maxMapLayoutBytes = 512 << 10
-
-type mapLayoutRequest struct {
-	Layout json.RawMessage `json:"layout"`
-}
-
-type mapLayoutResponse struct {
-	Layout    json.RawMessage `json:"layout"`
-	UpdatedAt *time.Time      `json:"updatedAt,omitempty"`
-}
-
-func (s *Server) handleMapLayoutGet(w http.ResponseWriter, r *http.Request) error {
-	httpx.SkipAudit(r)
-	p := httpx.MustPrincipal(r)
-	var (
-		raw     string
-		updated int64
-	)
-	err := s.Store.DB.QueryRowContext(r.Context(),
-		`SELECT layout, updated_at FROM map_layouts WHERE user_id = ?`, p.UserID()).Scan(&raw, &updated)
-	if err == sql.ErrNoRows {
-		httpx.JSON(w, http.StatusOK, mapLayoutResponse{Layout: json.RawMessage("null")})
-		return nil
-	}
-	if err != nil {
-		return httpx.Internal(err)
-	}
-	at := time.Unix(updated, 0).UTC()
-	httpx.JSON(w, http.StatusOK, mapLayoutResponse{Layout: json.RawMessage(raw), UpdatedAt: &at})
-	return nil
-}
-
-func (s *Server) handleMapLayoutPut(w http.ResponseWriter, r *http.Request) error {
-	p := httpx.MustPrincipal(r)
-	var req mapLayoutRequest
-	if err := httpx.DecodeJSON(r, &req); err != nil {
-		return err
-	}
-	layout := bytes.TrimSpace(req.Layout)
-	// A saved `null` or `[]` would come back as a document the page cannot
-	// read; the decoder proved the body is JSON, not the shape of this field.
-	if len(layout) == 0 || layout[0] != '{' {
-		return httpx.BadRequest("layout must be a JSON object")
-	}
-	if len(layout) > maxMapLayoutBytes {
-		return httpx.BadRequest("layout is larger than %d KiB", maxMapLayoutBytes>>10)
-	}
-	now := time.Now().Unix()
-	if _, err := s.Store.DB.ExecContext(r.Context(),
-		`INSERT INTO map_layouts(user_id, layout, updated_at) VALUES(?,?,?)
-		 ON CONFLICT(user_id) DO UPDATE SET layout = excluded.layout, updated_at = excluded.updated_at`,
-		p.UserID(), string(layout), now); err != nil {
-		return httpx.Internal(err)
-	}
-	httpx.SetAudit(r, "map.layout.save", "server map", nil)
-	at := time.Unix(now, 0).UTC()
-	httpx.JSON(w, http.StatusOK, mapLayoutResponse{Layout: layout, UpdatedAt: &at})
-	return nil
-}
-
-func (s *Server) handleMapLayoutDelete(w http.ResponseWriter, r *http.Request) error {
-	p := httpx.MustPrincipal(r)
-	if _, err := s.Store.DB.ExecContext(r.Context(),
-		`DELETE FROM map_layouts WHERE user_id = ?`, p.UserID()); err != nil {
-		return httpx.Internal(err)
-	}
-	httpx.SetAudit(r, "map.layout.reset", "server map", nil)
-	httpx.NoContent(w)
-	return nil
 }

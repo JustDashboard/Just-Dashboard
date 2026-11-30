@@ -21,9 +21,10 @@ never retries
 
 ## `/login`
 
-One card on arrival's ground: the form (password, TOTP challenge, enrolment where the install
-requires it, recovery codes, a forced password change that signs straight back in, and
-partial-session states) beside the product orbit from `lg`, a strip of it on a phone; the spine
+One card on plain Ground (`bg-ground`, as Just Hub's sign-in): the form (password, TOTP
+challenge, enrolment where the install requires it, recovery codes, a forced password change that
+signs straight back in, and partial-session states) beside the product orbit from `lg` (on
+`.auth-art`'s one soft pool of signal), a strip of it on a phone; the spine
 names only the steps the account has; *Forgot it?* gives the host's reset command; where the page's
 Permissions-Policy forbids passkeys, the reason in place of the passkey button; a signed-out browser
 the shell sent here carries the page it asked for as `?next=` and goes back to it once signed in, so

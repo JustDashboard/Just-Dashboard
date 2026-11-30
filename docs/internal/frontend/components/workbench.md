@@ -143,7 +143,15 @@ database's Diagram there for the focused table, and a drawing in Excalidraw's ow
 something is selected. A drawing's press is made of
 Excalidraw's own arrows (`nudgeSelection` in `boards/board-workspace.tsx`), the one move of its that
 carries a shape's text, a frame's contents and the arrows bound to it, none of which it exports. It is
-left out on a phone and where nothing may move (a locked layout, a drawing that can only be read).
+left out on a phone and where nothing may move (a locked layout, a drawing that can only be read). With
+`verb="Size"` the same four buttons size what is chosen from its far corner instead ("Make
+monitoring wider"; left is narrower, down is taller): both maps' inspector has that bar too (the
+server map and the databases map share the canvas, its frames, their head's menu and the save
+word), under Move, for the system it reads, whose frame its edges otherwise size by a drag. Both
+bars are one component, `data-slot="move-bar"`, told apart by `data-verb` (`move`, `size`). `can`
+holds a way that would change nothing, a frame already as narrow as what is in it: the button is
+`aria-disabled` rather than disabled, so the keyboard stays on it, and its tip says why ("It cannot
+get any narrower"); unit `move-bar.test.js`.
 Enter and Space on a Move button press it and go no further: the canvas round the bar hears its own
 keys, and took them (the map's Enter opened the chosen box's page, Excalidraw's opened the shape's
 text, and its Space was a held slide).
