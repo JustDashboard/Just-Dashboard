@@ -401,6 +401,44 @@ test("what is chosen is let go of when the search, the state or the project chan
   await expect(bar(page)).toHaveCount(0)
 })
 
+test("Escape in the search takes its words first, and the choice after", async ({ page }) => {
+  await mockBulkHost(page)
+  await page.goto("/docker/containers")
+  await expect(rows(page)).toHaveCount(ALL.length)
+
+  const search = page.getByPlaceholder("Name, image or project")
+  await search.fill("shop")
+  await choose(page, "shop-web").click()
+  await expect(bar(page)).toContainText("1 container chosen")
+  await search.focus()
+  await page.keyboard.press("Escape")
+  await expect(search).toHaveValue("")
+  // A new search is a new list, so the choice goes with the words.
+  await expect(bar(page)).toHaveCount(0)
+
+  await choose(page, "shop-web").click()
+  await nameOf(page, "shop-web").focus()
+  await page.keyboard.press("Escape")
+  await expect(bar(page)).toHaveCount(0)
+})
+
+test("a fleet that keeps failing is asked again five times, then waits for the next caller", async ({
+  page,
+}) => {
+  await page.clock.install()
+  const mocks = await mockBulkHost(page, { fleet: [502] })
+  await page.goto("/docker/containers")
+  await expect(rows(page)).toHaveCount(ALL.length)
+  // Ten minutes, a minute at a time: the waits double from five seconds to thirty.
+  for (let minute = 0; minute < 10; minute++) {
+    await page.clock.runFor(60_000)
+    await page.waitForTimeout(100)
+  }
+  // The first read and five more; without the cap, one every thirty seconds.
+  expect(mocks.fleetReads.length).toBeGreaterThanOrEqual(4)
+  expect(mocks.fleetReads.length).toBeLessThanOrEqual(7)
+})
+
 test("the dashboard under a project of another name is still left out, and is no project", async ({
   page,
 }) => {
