@@ -82,6 +82,12 @@ export type ListProps = {
   act: (c: Container, action: string, progressive: string, phrase?: string) => Promise<void>
   onOpen: (id: string, tab?: string) => void
   onChanged: () => void
+  /**
+   * The feed is arriving (`useFeedDropped`'s `flowing`): a running
+   * container's dot breathes only then, and stands still over the last frame
+   * once the feed has stopped.
+   */
+  live?: boolean
   /** Who each container belongs to, which its second line names. */
   ownerOf: (container: Container) => ContainerOwner
   /** Narrows the list to one owner. */
@@ -398,6 +404,7 @@ function WideRow({ container, columns, arrived, now, ...rest }: RowProps & { col
           now={now}
           oomKilled={rest.oomKilled.has(container.id)}
           loop={rest.loops.get(container.id)}
+          live={rest.live}
         />
       </div>
       <div role="cell" className="min-w-0">
@@ -452,6 +459,7 @@ function NarrowRow({ container, arrived, now, ...rest }: RowProps) {
             now={now}
             oomKilled={rest.oomKilled.has(container.id)}
             loop={rest.loops.get(container.id)}
+            live={rest.live}
             inline
           />
           {/* Always a line, so a stopped container's row is as tall as a
@@ -715,6 +723,7 @@ function State({
   now,
   oomKilled,
   loop,
+  live = true,
   inline,
 }: {
   container: Container
@@ -723,6 +732,8 @@ function State({
   oomKilled: boolean
   /** Its latest restart loop, said in place of how long it has been up. */
   loop?: string
+  /** The feed is arriving, so a running container's dot may breathe. */
+  live?: boolean
   inline?: boolean
 }) {
   const bucket = containerBucket(container, oomKilled)
@@ -784,7 +795,7 @@ function State({
     <span title={container.status} className="inline-flex">
       <Status
         tone={tone}
-        live={running && bucket === "running"}
+        live={live && running && bucket === "running"}
         label={moving ? <TextShimmer>{word}</TextShimmer> : word}
       />
     </span>

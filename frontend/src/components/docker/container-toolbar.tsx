@@ -3,6 +3,7 @@
 import { ChevronDown, Cross } from "@/components/icons"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { StreamState } from "@/components/live-figure"
+import { Status } from "@/components/status-dot"
 import { SearchInput } from "@/components/search-input"
 import { Segments } from "@/components/segments"
 import { ListToolbar } from "@/components/toolbar"
@@ -67,6 +68,7 @@ export function ContainerToolbar({
   view,
   onView,
   connection,
+  stale,
   shown,
   total,
   loaded,
@@ -86,6 +88,11 @@ export function ContainerToolbar({
   view: ListView
   onView: (view: ListView) => void
   connection: SocketState
+  /**
+   * The feed stopped (`useFeedDropped`): closed past its grace, or open and
+   * silent for three of its own beats, as a hung daemon leaves it.
+   */
+  stale?: boolean
   shown: number
   total: number
   /** A list has arrived: until then no count is said, since none is known. */
@@ -142,7 +149,15 @@ export function ContainerToolbar({
               className="max-md:hidden"
             />
           )}
-          <StreamState connection={connection} />
+          {stale ? (
+            <Status
+              tone="warning"
+              label="Not updating"
+              title="The containers' live feed stopped. The list is the last it sent, and it is reconnecting."
+            />
+          ) : (
+            <StreamState connection={connection} />
+          )}
         </div>
       }
       chips={

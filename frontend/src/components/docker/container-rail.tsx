@@ -9,6 +9,7 @@ import type { Container, ContainerStats, DockerEvent } from "@/lib/types"
 import { useSearchParams } from "next/navigation"
 import { useSessionState } from "@/lib/view-state"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
+import { useFeedDropped } from "@/hooks/use-feed-dropped"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
 import { ProjectMark } from "@/components/project-mark"
 import { DashboardMark } from "@/components/logo"
@@ -59,14 +60,29 @@ export function useContainerRail() {
   const [containers, setContainers] = useState<Container[]>()
   const [stats, setStats] = useState<Record<string, ContainerStats>>({})
   const [events, setEvents] = useState<DockerEvent[]>([])
-  const onContainers = useCallback((envelope: Envelope) => {
-    if (envelope.type === "containers") setContainers(envelope.data as Container[])
-    else if (envelope.type === "stats") {
-      const rows = envelope.data as ContainerStats[]
-      setStats(Object.fromEntries(rows.map((r) => [r.id, r])))
-    }
-  }, [])
-  useSocket("/docker/containers/stream", { onMessage: onContainers })
+  // Whether the feed is arriving, as the list and the overview read it: one
+  // closed past its grace, or open and silent for three of its own beats (a
+  // hung daemon), is said under the search, over rows that are its last frame.
+  const feed = useFeedDropped({ paced: true })
+  const { alive: frameArrived } = feed
+  const onContainers = useCallback(
+    (envelope: Envelope) => {
+      if (envelope.type === "containers") {
+        setContainers(envelope.data as Container[])
+        frameArrived()
+      } else if (envelope.type === "stats") {
+        const rows = envelope.data as ContainerStats[]
+        setStats(Object.fromEntries(rows.map((r) => [r.id, r])))
+        frameArrived()
+      }
+    },
+    [frameArrived],
+  )
+  useSocket("/docker/containers/stream", {
+    onMessage: onContainers,
+    onOpen: feed.opened,
+    onClose: feed.closed,
+  })
   const onEvents = useCallback((envelope: Envelope) => {
     if (envelope.type !== "events") return
     const batch = envelope.data as DockerEvent[]
@@ -130,6 +146,8 @@ export function useContainerRail() {
       setStack("")
     },
     caption,
+    /** The feed stopped after a list came: the rows are its last frame. */
+    stale: containers !== undefined && feed.dropped,
     /** Who each container belongs to, read off every container rather than the rows shown. */
     ownerOf: ownerFor,
   }
@@ -161,6 +179,7 @@ export function ContainerRail({
   filtered,
   onClearFilters,
   caption,
+  stale,
   onOpen,
   bindings,
   ownerOf,
@@ -179,6 +198,8 @@ export function ContainerRail({
   filtered: boolean
   onClearFilters: () => void
   caption: string
+  /** The feed stopped: the caption says the rows are not updating. */
+  stale?: boolean
   onOpen: (id: string) => void
   bindings: React.HTMLAttributes<HTMLElement>
   /**
@@ -215,7 +236,15 @@ export function ContainerRail({
       empty="No container matches."
       filtered={filtered}
       onClearFilters={onClearFilters}
-      caption={caption}
+      caption={
+        stale ? (
+          <>
+            {caption} · <span className="text-warning">not updating</span>
+          </>
+        ) : (
+          caption
+        )
+      }
       bindings={bindings}
       className={className}
     />

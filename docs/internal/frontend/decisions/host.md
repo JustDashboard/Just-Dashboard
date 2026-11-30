@@ -347,6 +347,9 @@ its pings stay up, and the dots breathed over figures from an hour before. The b
 that reconnects the feed's latest frames only while they are fresh by the same window, so a reconnect
 during a hang does not bring the old figures back. The dots breathe only while frames arrive: they
 stop at a close or at that silence, and an open that brings no frame does not start them again.
+The Containers page and the rail beside a container read the same feed by the same rule
+(`useFeedDropped`): the list's dots stand still and its toolbar says *Not updating* in place of
+Live, and the rail's caption says *not updating*.
 
 **Activity** (`overview-activity.tsx`) is the band's Recent as the host Overview's Recent activity
 reads: one row a container, its product, its name over its image, what it did as a dot and a word

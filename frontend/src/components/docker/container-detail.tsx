@@ -162,6 +162,7 @@ export function ContainerPage() {
             filtered={rail.filtered}
             onClearFilters={rail.clearFilters}
             caption={rail.caption}
+            stale={rail.stale}
             onOpen={open}
             bindings={rail.bindings}
             ownerOf={rail.ownerOf}

@@ -475,3 +475,64 @@ test("a reader who cannot act on containers is offered nothing to choose", async
   await expect(page.getByRole("checkbox")).toHaveCount(0)
   await expect(row(page, "shop-web").getByRole("button", { name: "Stop" })).toHaveCount(0)
 })
+
+// A Docker daemon that hangs blocks the listing behind the feed: the socket
+// stays open and sends nothing. As on the overview, three of the feed's own
+// beats of silence is a feed that stopped.
+test("a feed that goes silent on an open socket stops the dots and says not updating", async ({
+  page,
+}) => {
+  await mockContainers(page)
+  let beats = 0
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
+    // Four beats two seconds apart, as a healthy feed sends; then nothing,
+    // and the socket left open.
+    const send = () => {
+      ws.send(JSON.stringify({ type: "containers", data: ALL, ts: 0 }))
+      ws.send(JSON.stringify({ type: "stats", data: dockerStats(), ts: 0 }))
+      beats += 1
+    }
+    send()
+    const timer = setInterval(() => {
+      if (beats >= 4) return clearInterval(timer)
+      send()
+    }, 2_000)
+    ws.onClose(() => clearInterval(timer))
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/containers")
+
+  const toolbar = page.locator("[data-slot=list-toolbar]")
+  await expect(toolbar.getByText("Live", { exact: true })).toBeVisible()
+  await expect(row(page, "shop-web").locator(".animate-breathe")).toHaveCount(1)
+  await expect(toolbar.getByText("Not updating", { exact: true })).toBeVisible({ timeout: 30_000 })
+  expect(beats, "the feed beat four times before it went quiet").toBe(4)
+  await expect(rows(page).locator(".animate-breathe")).toHaveCount(0)
+  // The list stands as the feed last sent it.
+  await expect(rows(page)).toHaveCount(ALL.length)
+})
+
+// A restart of the dashboard empties the event log; Docker's own flag on the
+// listing still says the kernel killed it, where the log has lost the exit.
+test("a container the kernel killed for memory says so from the listing when the log has lost it", async ({
+  page,
+}) => {
+  await mockContainers(page)
+  const eaten = {
+    ...ALL.find((c) => c.name === "portainer")!,
+    id: "ea7e".padEnd(64, "0"),
+    name: "eater",
+    names: ["eater"],
+    state: "exited",
+    status: "Exited (137) 3 minutes ago",
+    oomKilled: true,
+  }
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
+    ws.send(JSON.stringify({ type: "containers", data: [...ALL, eaten], ts: 0 }))
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/containers")
+  await expect(row(page, "eater")).toContainText("Out of memory")
+  // A 137 alone is docker stop's: the worker the fixture stopped reads Stopped.
+  await expect(row(page, "shop-worker")).toContainText("Stopped")
+})

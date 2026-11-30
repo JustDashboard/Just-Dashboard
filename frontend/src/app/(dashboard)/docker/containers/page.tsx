@@ -17,6 +17,7 @@ import type {
   DockerEvent,
 } from "@/lib/types"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
+import { useFeedDropped } from "@/hooks/use-feed-dropped"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useNow } from "@/hooks/use-now"
@@ -189,13 +190,20 @@ export default function ContainersPage() {
     fellBack.current = true
     readList()
   }, [readList])
+  // Whether the feed is arriving, as the overview reads it: the dots breathe
+  // only once a frame has come since the socket last closed, and an open
+  // socket with nothing on it for three of its own beats (a hung daemon) is a
+  // feed that stopped, which the toolbar says.
+  const feed = useFeedDropped({ paced: true })
+  const { alive: frameArrived, opened: feedOpened, closed: feedClosed } = feed
   // The socket also closes when the page is left, and under React's
   // development double mount, which is no failure: the hook closed it itself.
   const onClose = useCallback(
     ({ byUs }: { byUs: boolean }) => {
+      feedClosed()
       if (!byUs) fallBack()
     },
-    [fallBack],
+    [fallBack, feedClosed],
   )
 
   // The frame before this one, which the network rates are a difference from.
@@ -208,20 +216,26 @@ export default function ContainersPage() {
         setReceived(true)
         setSocketError(undefined)
         setListError(undefined)
+        frameArrived()
       } else if (envelope.type === "stats") {
         const rows = envelope.data as ContainerStats[]
         const frame = Object.fromEntries(rows.map((r) => [r.id, r]))
         setRates(networkRates(lastFrame.current, rows))
         lastFrame.current = frame
         setStats(frame)
+        frameArrived()
       } else if (envelope.type === "error") {
         setSocketError(envelope.error)
         fallBack()
       }
     },
-    [fallBack],
+    [fallBack, frameArrived],
   )
-  const stream = useSocket("/docker/containers/stream", { onMessage, onClose })
+  const stream = useSocket("/docker/containers/stream", {
+    onMessage,
+    onOpen: feedOpened,
+    onClose,
+  })
 
   // The socket sends the buffered past on connect and then each event as it
   // happens, so Recent is live without a poll.
@@ -493,6 +507,7 @@ export default function ContainersPage() {
             view={view}
             onView={setView}
             connection={stream.state}
+            stale={loaded && feed.dropped}
             shown={visible.length}
             total={containers.length}
             loaded={loaded}
@@ -544,6 +559,7 @@ export default function ContainersPage() {
               act={act}
               onOpen={open}
               onChanged={trends.refresh}
+              live={feed.flowing}
               ownerOf={ownerFor}
               onOwner={toggleStack}
               chosen={choice.chosen}
