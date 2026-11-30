@@ -238,6 +238,21 @@ test("recent says what Docker did to the stacks, and a line opens its stack", as
   await expect(page).toHaveURL(/\/docker\/stacks\/monitoring$/, NAVIGATION)
 })
 
+// A 137 is docker stop's SIGKILL unless the event log says the kernel sent
+// it, as the overview's cards and Activity read it: the strip reads the same.
+test("a stack's strip draws a service killed for memory red, from the event log", async ({
+  page,
+}) => {
+  await mockStacks(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page)
+  const strip = stackRow(page, "monitoring").getByRole("img", { name: /alertmanager/ })
+  await expect(strip).toHaveAccessibleName(/alertmanager killed for memory/)
+  await expect(strip.locator("[title='alertmanager: killed for memory']")).toHaveClass(
+    /bg-destructive/,
+  )
+})
+
 test("the line and the band hold their place while the stacks are read", async ({ page }) => {
   await mockStacks(page)
   let land!: () => void

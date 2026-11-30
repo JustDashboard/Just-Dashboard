@@ -428,7 +428,7 @@ test("Activity names the last thing each container did, and opens the ones still
   await expect(rows).toHaveCount(4)
   // An OOM kill and its exit are one line, and the crash before it is counted.
   await expect(rows.nth(0)).toContainText("shop-worker")
-  await expect(rows.nth(0)).toContainText("ran out of memory · 2 crashes")
+  await expect(rows.nth(0)).toContainText("killed for memory · 2 crashes")
   // The fixture's clock was read when its worker loaded it, so the age is a pattern.
   await expect(rows.nth(0)).toContainText(/\d+m ago/)
   await expect(rows.nth(1)).toContainText("failing its health check")
@@ -463,15 +463,37 @@ test("Activity says it when its events stop arriving", async ({ page }) => {
   await mockDockerEngine(page)
   let socket: WebSocketRoute | undefined
   await page.routeWebSocket(/\/api\/v1\/docker\/events\/stream/, (ws) => {
-    if (socket) return ws.close()
+    // Every retry is accepted and closed a moment later without its first
+    // frame, as a proxy that drops upgraded connections does: an open alone
+    // is not the feed back.
+    if (socket) {
+      setTimeout(() => void ws.close(), 300)
+      return
+    }
     socket = ws
     ws.send(JSON.stringify({ type: "events", data: ENGINE_EVENTS, ts: 0 }))
   })
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto("/docker")
   await expect(head(page, "Activity")).toHaveText("4 containers changed in the last day")
+  // What the head says from here on, as it happens.
+  await page.getByRole("region", { name: "Activity" }).evaluate((region) => {
+    const log: string[] = []
+    Object.assign(window, { activitySaid: log })
+    new MutationObserver(() =>
+      log.push(region.querySelector("[data-slot=panel-count]")?.textContent ?? ""),
+    ).observe(region, { subtree: true, childList: true, characterData: true })
+  })
   await socket!.close()
   await expect(head(page, "Activity")).toHaveText("Not updating", { timeout: 10_000 })
+  // Through the retries that follow, once said it stays.
+  await page.waitForTimeout(5_000)
+  const said = await page.evaluate(
+    () => (window as unknown as { activitySaid: string[] }).activitySaid,
+  )
+  const stale = said.indexOf("Not updating")
+  expect(stale).toBeGreaterThanOrEqual(0)
+  expect(said.slice(stale).filter((each) => each !== "Not updating")).toEqual([])
   // What was read stays.
   await expect(activity(page).locator("[data-slot=row]")).toHaveCount(4)
 })
@@ -839,6 +861,26 @@ test("a read-only account sees no command it cannot use", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Open shop-db", exact: true })).toBeVisible()
   await expect(activity(page)).toBeVisible()
   await expect(page.getByRole("list", { name: "Compose projects" })).toBeVisible()
+})
+
+// The sentence counts images and build cache: a sweep the unused volumes
+// make worth it is not "not worth a sweep".
+test("the disk does not call a sweep not worth it over gigabytes of unused volumes", async ({
+  page,
+}) => {
+  await mockDockerEngine(page, {
+    disk: { volumes: { ...DOCKER_DISK.volumes, reclaimable: 3 * GB } },
+  })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto("/docker")
+  const disk = page
+    .locator("[data-slot=panel]")
+    .filter({ has: page.getByRole("heading", { name: "Disk" }) })
+  await expect(disk).toContainText("Only 600.0 MB of images and build cache could be reclaimed.")
+  await expect(disk).not.toContainText("not worth a sweep")
+  await expect(disk.locator("[data-unused-volumes]")).toHaveText(
+    "2 volumes are attached to nothing, 3.0 GB.",
+  )
 })
 
 for (const width of [1280, 390]) {
