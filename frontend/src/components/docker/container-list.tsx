@@ -107,7 +107,12 @@ const COLUMNS = {
     "xl:grid-cols-[minmax(0,1fr)_10.5rem_6.5rem_7rem_8.5rem_6.75rem] 2xl:grid-cols-[minmax(0,1fr)_11rem_7.5rem_7.5rem_7.5rem_9.5rem_6.75rem]",
 }
 
-const ROW = "grid min-h-14 items-center gap-x-3 border-b border-hairline py-2"
+/**
+ * 57px: the name's 24px line, the 16px one under it, the padding and the
+ * hairline. Said here so a ghost, which has no text to make it that tall,
+ * stands at a row's height.
+ */
+const ROW = "grid min-h-14.25 items-center gap-x-3 border-b border-hairline py-2"
 
 /**
  * The step a row's wash and fill reach past its words on both sides, as a
@@ -382,7 +387,7 @@ function WideRow({ container, columns, arrived, now, ...rest }: RowProps & { col
     >
       {rest.chosen && (
         // The whole cell presses the box, out over the row's padding and
-        // half the gap to the name: a box is 16px in a 56px row, and a near
+        // half the gap to the name: a box is 16px in a 57px row, and a near
         // miss opened the container and lost the choice.
         <div role="cell" className="-my-2 flex self-stretch">
           <label className="-mr-1.5 -ml-3 flex flex-1 cursor-pointer items-center pr-1.5 pl-3">
@@ -1003,7 +1008,7 @@ function WideGhosts({ columns, choosing }: { columns: string; choosing: boolean 
 /**
  * A narrow row's ghost, line for line: the name, who it belongs to, then the
  * state, the readings and the ports, each a bar in a box of that line's
- * height, so the first row lands where its ghost stood.
+ * height, so every row lands where its ghost stood.
  */
 function NarrowGhosts() {
   const line = (height: string, width: string) => (
@@ -1017,7 +1022,7 @@ function NarrowGhosts() {
         <li key={index} className={cn("flex gap-3 py-3", RUN_ROW)}>
           <Skeleton className="size-8 shrink-0 rounded-lg" />
           <span className="min-w-0 flex-1">
-            {line("h-5", width)}
+            {line("h-6", width)}
             {line("h-4", "w-40")}
             <span className="mt-1.5 block space-y-1.5">
               {line("h-5", "w-28")}

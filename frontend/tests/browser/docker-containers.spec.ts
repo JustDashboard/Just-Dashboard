@@ -556,3 +556,37 @@ test("on a phone a container's owner takes the line the image leaves it", async 
     page.locator('[data-workspace-name="jd-e110-r7"]').getByText("release 7", { exact: true }),
   ).toBeInViewport()
 })
+
+// The first row alone landed where its ghost stood: each ghost was a pixel
+// short of a row, and four below xl, so the rows under it moved down.
+for (const width of [1440, 820, 390]) {
+  test(`every ghost is a row's height at ${width}px`, async ({ page }) => {
+    await mockContainers(page)
+    await page.setViewportSize({ width, height: 900 })
+    let listing!: () => void
+    const held = new Promise<void>((resolve) => (listing = resolve))
+    await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, async (ws) => {
+      await held
+      ws.send(JSON.stringify({ type: "containers", data: ALL, ts: 0 }))
+      ws.send(JSON.stringify({ type: "stats", data: dockerStats(), ts: 0 }))
+    })
+    await page.goto("/docker/containers")
+    const ghosts = page.locator("[data-slot=container-ghosts] > *")
+    await expect(ghosts.first()).toBeVisible()
+    await risen(page)
+    const boxes = (all: Element[]) =>
+      all.map((el) => {
+        const { top, height } = el.getBoundingClientRect()
+        return { top, height }
+      })
+    const before = await ghosts.evaluateAll(boxes)
+    expect(before.length).toBeGreaterThan(4)
+    listing()
+    await expect(ghosts).toHaveCount(0)
+    await risen(page)
+    const after = await page
+      .locator("[data-slot=container-list] [data-workspace-item]")
+      .evaluateAll(boxes)
+    expect(after.slice(0, before.length)).toEqual(before)
+  })
+}
