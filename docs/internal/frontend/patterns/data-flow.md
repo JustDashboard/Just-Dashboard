@@ -296,7 +296,9 @@ are dated evidence, not proof of current attachment ownership.
 - `useSocket` — reconnect with backoff (these sockets ride a tunnel that drops routinely), handlers in a
   ref so a fresh closure does not rebuild the socket. The delay doubles from 1 s to a 15 s ceiling with
   half of each step random (`retryDelay`), and resets only after a connection has stayed open for 10 s:
-  an endpoint that accepts, reports an error and closes is not redialled every second.
+  an endpoint that accepts, reports an error and closes is not redialled every second. `onClose` is
+  told `{ byUs }`: true when the hook closed the socket itself (the page left, the path changed,
+  React's development double mount), which a page that answers a failed socket with a read ignores.
 - Persisted view/session values use individual Web Storage entries, so changing a small filter does not
   serialize unrelated editor drafts. Writes remain synchronous for reload persistence. Existing single
   documents migrate on first read, with restoration and the old persistence path if splitting exceeds
@@ -325,7 +327,10 @@ are dated evidence, not proof of current attachment ownership.
   a save of the form beside it leaves the draft alone while its own save still restarts it. A
   dialog's fields are
   forgotten (`forgetSessionState`/`forgetMemoryState` by prefix) when it is closed by hand, never by
-  navigation; and `forgetWorkingState` empties both working stores on sign-out. `useQuerySelection`
+  navigation; and `forgetWorkingState` empties both working stores on sign-out, and when another
+  account signs in. A cache held for the tab outside React (the fleet's `useProjects`, the
+  Containers list's staging and preview names) subscribes with `onWorkingStateCleared`, so the
+  next account in the tab is never drawn what the last one was shown. `useQuerySelection`
   keeps a sheet's selection in the address bar and, per page and key, in the session store, so
   arriving on the rail's bare link puts the last selection back with `replaceState`. A database's
   layout does the same for the reader's place inside it — `?schema=&table=`, `?db=&collection=` — per

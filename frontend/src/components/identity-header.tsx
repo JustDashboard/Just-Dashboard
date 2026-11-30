@@ -80,6 +80,15 @@ type IdentityHeaderProps = {
    * word wide.
    */
   foot?: boolean
+  /**
+   * In a project's layout, the facts one line at every width, as on a phone:
+   * a fact the line has no room for is left off whole, from the end, rather
+   * than wrapping the line onto a second row. For a line whose facts land at
+   * different moments (an engine's version and driver after its list), where
+   * a wrap that came with the last of them moved the page under the reader.
+   * The facts are then written in the order they matter.
+   */
+  oneLine?: boolean
   /** The line's landmark name ("About api"): set, the line is a `section`. */
   label?: string
   /** The `data-slot`, for a page whose specs know its header by another name. */
@@ -125,6 +134,7 @@ export function IdentityHeader({
   command,
   menu,
   foot,
+  oneLine,
   label,
   slot = "host-identity",
   loading,
@@ -160,6 +170,7 @@ export function IdentityHeader({
         menu={menu}
         aside={aside}
         foot={foot}
+        oneLine={oneLine}
         label={label}
         slot={slot}
         loading={loading}
@@ -272,7 +283,8 @@ function FactsBone() {
  * The row has a control's height and the facts a line's whatever is in
  * them, so a loading line is as tall as the line it becomes, and props that
  * once reserved a row for the verbs (`menu={false}`, `command` while
- * `loading`, `foot`) leave the height alone (D11).
+ * `loading`, `foot`) leave the height alone (D11). With `oneLine` the facts
+ * are the phone's one line at every width.
  */
 function ProjectLine({
   tile,
@@ -283,6 +295,7 @@ function ProjectLine({
   menu,
   aside,
   foot,
+  oneLine,
   label,
   slot,
   loading,
@@ -296,6 +309,7 @@ function ProjectLine({
   menu?: React.ReactNode
   aside?: React.ReactNode
   foot?: boolean
+  oneLine?: boolean
   label?: string
   slot: string
   loading?: boolean
@@ -307,7 +321,7 @@ function ProjectLine({
   const stateRef = useRef<HTMLDivElement>(null)
   const stateLeadsFacts = useStateLeadsFacts(nameRef, titleRef, stateRef)
   const factsRef = useRef<HTMLDivElement>(null)
-  useFactsLeftOff(factsRef)
+  useFactsLeftOff(factsRef, oneLine)
   const stateBox = state !== undefined && (
     <div
       ref={stateRef}
@@ -379,7 +393,15 @@ function ProjectLine({
           beside it and pull the state off the line's centre. */}
       <div
         ref={factsRef}
-        className="col-span-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground max-sm:h-4 max-sm:overflow-clip max-sm:[overflow-clip-margin:2px] sm:col-span-1 sm:col-start-2 max-sm:[&>[data-slot=fact-line]]:h-4"
+        data-one-line={oneLine || undefined}
+        className={cn(
+          "col-span-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:col-span-1 sm:col-start-2",
+          // A fact wider than the line is cut at its end, as on a phone,
+          // rather than wrapping its own words under the clip.
+          oneLine
+            ? "h-4 overflow-clip [overflow-clip-margin:2px] [&_[data-slot=fact]]:whitespace-nowrap [&>[data-slot=fact-line]]:h-4"
+            : "max-sm:h-4 max-sm:overflow-clip max-sm:[overflow-clip-margin:2px] max-sm:[&>[data-slot=fact-line]]:h-4",
+        )}
       >
         {stateLeadsFacts && stateBox}
         {facts}
@@ -467,9 +489,10 @@ function useStateLeadsFacts(
  * the ready computers, on a narrow phone). So a fact past the foot is `inert`:
  * left off for the keyboard and a screen reader as it is for the eye, and
  * back the moment the line has room for it. Off a phone nothing is clipped
- * and nothing is left off.
+ * and nothing is left off, unless the line is one line at every width
+ * (`oneLine`).
  */
-function useFactsLeftOff(boxRef: React.RefObject<HTMLDivElement | null>) {
+function useFactsLeftOff(boxRef: React.RefObject<HTMLDivElement | null>, always = false) {
   const phone = useIsPhone()
   const observer = useRef<ResizeObserver | null>(null)
   const watched = useRef(new WeakSet<Element>())
@@ -478,7 +501,7 @@ function useFactsLeftOff(boxRef: React.RefObject<HTMLDivElement | null>) {
     if (!box) return
     const foot = box.getBoundingClientRect().bottom
     for (const fact of factsOf(box)) {
-      const off = phone && fact.getBoundingClientRect().top >= foot
+      const off = (phone || always) && fact.getBoundingClientRect().top >= foot
       if (fact.inert !== off) fact.inert = off
       // A fact that grows or shrinks moves the ones after it across the
       // line's end without the line changing size. Each is watched once:
@@ -488,7 +511,7 @@ function useFactsLeftOff(boxRef: React.RefObject<HTMLDivElement | null>) {
         observer.current.observe(fact)
       }
     }
-  }, [boxRef, phone])
+  }, [boxRef, phone, always])
   // Every render: facts come and go without the line changing size.
   useLayoutEffect(measure)
   useEffect(() => {

@@ -4,7 +4,8 @@ A list of things you open, with its search, filters and one command. Reference: 
 `/deploy`, and `/docker/containers`.
 
 **Reference:** `components/deploy/projects-page.tsx` (cards) and
-`app/(dashboard)/docker/containers/page.tsx` (a table of readings whose rows open a page). The shot
+`app/(dashboard)/docker/containers/page.tsx` (a table of readings whose rows open a page, with no
+frame: the list is the page, its heading held to the sheet's top). The shot
 is [`docs/readme/deployments.png`](../../../readme/deployments.png). Its siblings are the database
 fleet, the proxy's Sites and Streams, Ports, Docker's stacks, images, volumes and networks,
 Services, PM2, Packages, System users and the Network devices.
@@ -34,10 +35,14 @@ card list is a `Select` in its toolbar, not column heads (T4 was not adopted).
 2. **What needs a look**, only when something does.
 3. **A picture**, where the list is of things wired together (routes, ports). Not for a plain
    inventory.
-4. **The toolbar** (`ListToolbar`): the search first, then the chips with their counts, the sort,
-   and the list's own small actions. One order, and one layout on a phone.
+4. **The toolbar** (`ListToolbar`): the search opens the first line, and the sort and the list's
+   own small actions close it; the chips with their counts take the line under it. One order, and
+   one layout on a phone (the search, then the sort and actions, then the chips as a strip).
 5. **The list**: cards in a `ChoiceList`, a `GroupRule` over each group where it is grouped, or a
-   framed table. Its count is in the section's head or on the All chip.
+   table: framed where it is one block among others, and with no frame where the list is the page,
+   its heading held to the sheet's top as the page scrolls (D7, `/docker/containers`). Its count is
+   in the section's head or on the All chip, or, where the identity line already counts them,
+   only "3 of 14 shown" while a filter narrows it.
 6. **Related lists** as titled sections under it, each a title and a hairline.
 
 ## Skeleton

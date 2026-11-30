@@ -82,8 +82,8 @@ import { Tabs, TabsContent } from "@/components/ui/tabs"
  * live table; what just happened to it and how it runs; and its ports and
  * networks as tables. Where each old figure went is in `design-system.md` §15.
  *
- * The Containers table stays beside it from `xl` (`ContainerRail`), as the
- * process table does beside a process: the table's own search, chips and
+ * The Containers list stays beside it from `xl` (`ContainerRail`), as the
+ * process table does beside a process: the list's own search, filters and
  * order, the container on screen filled, Alt+↑ and Alt+↓ to walk it with the
  * open view carried along. Until 0.8.7 the walk followed whatever list the
  * container had been opened from, which nothing on the page showed.
@@ -150,7 +150,7 @@ export function ContainerPage() {
       ]}
     >
       <Page fill className="gap-5 md:gap-5">
-        {/* The table stays beside the container from `xl`, as it does beside
+        {/* The list stays beside the container from `xl`, as it does beside
             a process and a service: the list holds still while a view
             scrolls. Narrower, the page is the one pane. */}
         <div className="flex min-h-0 min-w-0 flex-1 gap-6">
@@ -167,8 +167,10 @@ export function ContainerPage() {
             filtered={rail.filtered}
             onClearFilters={rail.clearFilters}
             caption={rail.caption}
+            stale={rail.stale}
             onOpen={open}
             bindings={rail.bindings}
+            ownerOf={rail.ownerOf}
           />
           <ContainerDetailPanel
             key={seed}

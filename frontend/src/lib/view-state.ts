@@ -300,5 +300,22 @@ export function forgetMemoryState(prefix: string) {
 export function forgetWorkingState() {
   session.forget("")
   memory.forget("")
-  if (typeof window !== "undefined") window.dispatchEvent(new Event("jd-working-state-cleared"))
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(WORKING_STATE_CLEARED))
+}
+
+/** The event `forgetWorkingState` sends, on sign-out and when another account signs in. */
+export const WORKING_STATE_CLEARED = "jd-working-state-cleared"
+
+/**
+ * Runs `forget` whenever the working state is let go of, for a cache held
+ * for the tab outside React (a module's map of what the last reads
+ * answered): the next account in the tab is never drawn what the last one
+ * was shown. Returns the unsubscribe.
+ */
+export function onWorkingStateCleared(
+  forget: () => void,
+  target: EventTarget | undefined = typeof window !== "undefined" ? window : undefined,
+): () => void {
+  target?.addEventListener(WORKING_STATE_CLEARED, forget)
+  return () => target?.removeEventListener(WORKING_STATE_CLEARED, forget)
 }

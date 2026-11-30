@@ -16,7 +16,13 @@ import { cn } from "@/lib/utils"
 import { useViewState } from "@/lib/view-state"
 import { ago } from "@/components/procs/units"
 import { cores, coresOf } from "@/components/procs/shared"
-import { bucketTone, containerWord, type ContainerBucket } from "@/components/docker/containers"
+import {
+  bucketTone,
+  containerWord,
+  dashboardProjects,
+  isDashboards,
+  type ContainerBucket,
+} from "@/components/docker/containers"
 import { Definition } from "@/components/docker/explain"
 import {
   NAMED,
@@ -25,7 +31,6 @@ import {
   containerTotals,
   heldOrder,
 } from "@/components/docker/overview"
-import { DASHBOARD_STACK } from "@/components/docker/stack-readings"
 
 /** A container this close to its memory limit is said to be, in words beside the figure. */
 const NEAR_LIMIT = 85
@@ -103,6 +108,8 @@ export function ContainerCards({
 
   const running = containers.some((c) => c.state === "running")
   const totals = containerTotals(containers, stats)
+  // The Containers page's reading of what is the dashboard's own.
+  const own = useMemo(() => dashboardProjects(containers), [containers])
   return (
     // A container of its own, so the head's figures are said as far as the
     // column it stands in has room for (`HeadFigures`).
@@ -147,6 +154,7 @@ export function ContainerCards({
               <ContainerCard
                 key={container.id}
                 container={container}
+                dashboards={isDashboards(container, own)}
                 bucket={buckets.get(container.id) ?? "stopped"}
                 oomKilled={oomKilled.has(container.id)}
                 stat={stats[container.id]}
@@ -235,6 +243,7 @@ function HeadFigures({
  */
 function ContainerCard({
   container,
+  dashboards,
   bucket,
   oomKilled,
   stat,
@@ -243,6 +252,8 @@ function ContainerCard({
   now,
 }: {
   container: Container
+  /** One of the dashboard's own, drawn as the dashboard. */
+  dashboards: boolean
   bucket: ContainerBucket
   oomKilled: boolean
   stat?: ContainerStats
@@ -280,8 +291,8 @@ function ContainerCard({
       leading={
         <span className="flex w-9 items-center">
           <ProductLogos
-            ids={container.composeStack === DASHBOARD_STACK ? [] : [containerProduct(container)]}
-            lead={container.composeStack === DASHBOARD_STACK ? <DashboardMark /> : undefined}
+            ids={dashboards ? [] : [containerProduct(container)]}
+            lead={dashboards ? <DashboardMark /> : undefined}
             ring="ring-choice-surface"
           />
         </span>

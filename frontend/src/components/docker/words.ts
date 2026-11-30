@@ -114,3 +114,49 @@ export function changeWords(
       return undefined
   }
 }
+
+/** An image reference as words: the digest Docker pins a release to says nothing. */
+export function imageWords(image: string): string | undefined {
+  if (/^sha256:/.test(image)) return undefined
+  return image.replace(/@sha256:[0-9a-f]+$/, "") || undefined
+}
+
+/**
+ * The id Docker prints for an image known only by its digest, the twelve
+ * characters `docker ps` shows. A container started by hand reports one once
+ * its tag has moved on (`docker run nginx`, then a later `docker pull nginx`),
+ * and with no project to name either it is the one thing that says what the
+ * container runs.
+ */
+export function imageShortId(image: string): string | undefined {
+  return /^sha256:([0-9a-f]{12})/.exec(image)?.[1]
+}
+
+/**
+ * A count of cores as a limit is said, at the precision `cores()` gives a
+ * figure, with no zero after the point: "2", "1.5", "0.33". `--cpus 0.333`
+ * is a real limit, and "0.333" beside a figure of "0.12" read as two
+ * different measures.
+ */
+export function coreCount(n: number): string {
+  const fixed = n >= 10 ? n.toFixed(0) : n >= 0.995 ? n.toFixed(1) : n.toFixed(2)
+  return fixed.includes(".") ? fixed.replace(/\.?0+$/, "") : fixed
+}
+
+/** A limit of cores in words: "2 cores", "1 core". */
+export function coresWords(limit: number): string {
+  const count = coreCount(limit)
+  return `${count} ${count === "1" ? "core" : "cores"}`
+}
+
+/**
+ * The processor in a line of words against its limit, "1.9 of 2 cores", as
+ * memory says "412 MB of 512 MB"; `used` is what `cores()` says of the
+ * figure. Without a limit, or idle, it is the figure alone: an idle
+ * container is near nothing.
+ */
+export function coresAgainst(used: string, limit: number): string {
+  if (limit <= 0 || used === "idle") return used
+  const figure = used.replace(/ cores?$/, "").replace(/\.0$/, "")
+  return `${figure} of ${coresWords(limit)}`
+}

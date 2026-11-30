@@ -11,8 +11,9 @@ Each cycle still reads Docker, including changes made outside the dashboard, and
 stats in the existing envelopes. **When a beating feed has gone quiet** is one rule on both sides of
 the socket: three times the longest of its last six gaps between frames (a gap under 250 ms is
 frames sent together, not a beat), never under six seconds nor over thirty, and thirty before a beat
-is known. The overview says *Not updating* by it (`frontend/src/lib/feed-pace.ts`), and the feed hands
-a new viewer its latest frames only until it has been quiet that long, measured on its own frames
+is known. The overview, the Containers page and a container's rail say *Not updating* by it
+(`frontend/src/lib/feed-pace.ts`, through `hooks/use-feed-dropped.ts`), and the feed hands a new
+viewer its latest frames only until it has been quiet that long, measured on its own frames
 (`replayFresh`): a page that reconnects later in a daemon's hang is handed nothing, and one that
 reconnects before then says *Not updating* that long after the pair it was handed. One table holds
 the two to the same answers (`frontend/src/lib/feed-pace-cases.json`). A slow viewer retains only the

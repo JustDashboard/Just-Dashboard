@@ -32,9 +32,10 @@ export function RowList({ className, ...props }: React.ComponentProps<"ul">) {
  * A plain panel's title sits on the page's own edge, so a row's text has to
  * start there too — but its hover wash still wants to extend a step past the
  * words on both sides, or it reads as a bar that begins exactly where the
- * text does. `Row` applies this itself; a row laid out by hand (the containers
- * list on a phone, a disk line, an event) takes the same three classes so it
- * lines up with the rows it sits between.
+ * text does. `Row` applies this itself; a row laid out by hand (a disk line,
+ * an event) takes the same three classes so it lines up with the rows it sits
+ * between. The Containers list is in no panel, so it takes the bleed always
+ * (`docker/container-list.tsx`).
  */
 export const ROW_BLEED =
   "group-data-[plain]/panel:-mx-3 group-data-[plain]/panel:rounded-md group-data-[plain]/panel:px-3"

@@ -15,11 +15,12 @@ import { cn } from "@/lib/utils"
 import { cores } from "@/components/procs/shared"
 import { ago } from "@/components/procs/units"
 import {
-  DASHBOARD_STACK,
+  stackContainers,
   stackLane,
   type StackChange,
   type StackLine,
 } from "@/components/docker/stack-readings"
+import { isDashboardStack } from "@/components/docker/containers"
 
 /** How many stacks each block names; the rest of the machine is one muted span. */
 const SHOWN = 5
@@ -266,7 +267,7 @@ function sum<T>(list: T[], value: (item: T) => number) {
 function StackGlyph({ line }: { line: StackLine }) {
   const images = line.stack.services.map((s) => s.image).filter(Boolean)
   const product = images.length > 0 ? imageProducts(images)[0] : "docker-compose"
-  return line.stack.name === DASHBOARD_STACK ? (
+  return isDashboardStack(line.stack.name, stackContainers(line)) ? (
     <LogoGlyph small className="h-3.5 w-auto text-brand" />
   ) : product ? (
     <ProductGlyph id={product} className="size-3.5" />

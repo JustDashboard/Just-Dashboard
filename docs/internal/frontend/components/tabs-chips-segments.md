@@ -159,6 +159,12 @@ is on the control face, and its close button sits beside the face.
 ## FilterChip, ChipStrip and ChipCount
 
 A chip narrows a list to a subset. It is a toggle button (`aria-pressed`), so several can be on.
+Two chips in a toolbar are not toggles, and say so. **Clear** (every filter at once) is an action:
+a `FilterChip` without `selected`, in the face every chip has at rest, so a reader hears no
+"pressed" and nobody sees a filter called Clear that is on. **A chip that opens a menu** of the
+choices (the Containers page's project) keeps the chosen face while one is chosen but passes
+`aria-pressed={undefined}`: it is a menu button (`aria-haspopup`, `aria-expanded`), and the choice
+is in its name ("Project: shop").
 
 **Anatomy.** 28px, squared (`rounded-md`), the hint size (12px), an edge at rest
 (`--input`) and, chosen, the chosen fill (`bg-chosen`) in place of the edge, the face a chosen segment

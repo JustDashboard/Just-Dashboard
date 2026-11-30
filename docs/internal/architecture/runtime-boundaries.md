@@ -736,12 +736,19 @@ the link and both switches on every use, and `httpx.RefuseHubSession` refuses it
 
 ## Container limits in `docker-compose.yml`
 
-Every service rotates its logs through the shared `x-logging` block (`json-file`, five files of 10 MB).
-The backend stays root and privileged, because managing the host is what it is for. The frontend and the
-proxy run with `no-new-privileges` and every capability dropped, and the proxy keeps `NET_BIND_SERVICE`
-although it never binds below 1024: the `caddy` binary in its image carries that as a file capability, and
-the kernel refuses to exec such a binary without it, so the container restart-loops with
-`caddy: Operation not permitted`. The proxy's healthcheck is `nc -z` on loopback, which it binds in every
-configuration. `up --wait` in the updater and the settings runner now waits for it as well, at the same
-30-second interval as the frontend's, so neither takes longer, and a proxy that never listens now fails
-that step instead of being found later.
+Every service rotates its logs through the shared `x-logging` block (`json-file`, five files of 10
+MB), and carries the shared `x-dashboard` label, `io.just-dashboard.role=dashboard`, which is how
+the Containers page knows the dashboard's own containers whatever the project is called or a tag has
+moved to, and leaves them out of its bulk Stop, Restart and Remove; the Stacks pages read it too, to
+draw the project as the dashboard. It grants nothing: no other code reads it, and a container that
+claims it falsely is only left out of those verbs. A change of label recreates the services on the
+next `up`. An update recreates the backend and the frontend anyway; the proxy, whose pinned image
+and configuration did not change, is recreated once, by the release that brought the label. The
+backend stays root and privileged, because managing the host is what it is for. The frontend and the
+proxy run with `no-new-privileges` and every capability dropped, and the proxy keeps
+`NET_BIND_SERVICE` although it never binds below 1024: the `caddy` binary in its image carries that
+as a file capability, and the kernel refuses to exec such a binary without it, so the container
+restart-loops with `caddy: Operation not permitted`. The proxy's healthcheck is `nc -z` on loopback,
+which it binds in every configuration. `up --wait` in the updater and the settings runner now waits
+for it as well, at the same 30-second interval as the frontend's, so neither takes longer, and a
+proxy that never listens now fails that step instead of being found later.

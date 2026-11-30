@@ -1695,7 +1695,7 @@ const HOLDING: Holding[] = [
   {
     path: "/docker/containers",
     mock: (page) => mockDockerHost(page),
-    part: "band",
+    part: "row",
     hold: DOCKER_READS,
   },
   { path: "/docker/stacks", mock: (page) => mockStacks(page), part: "band", hold: DOCKER_READS },
@@ -1754,7 +1754,8 @@ const placeOf = (page: Page, part: Holding["part"]) =>
     const selector =
       part === "band"
         ? "[data-slot=bar-reading]"
-        : "[data-slot=choice-list-skeleton] > li, [data-slot=choice-row]"
+        : // A list of cards, or the Containers list's rows and their ghosts.
+          "[data-slot=choice-list-skeleton] > li, [data-slot=choice-row], [data-slot=container-ghosts] > *, [data-slot=container-list] [data-workspace-item]"
     const el = [...document.querySelectorAll(selector)].find(
       (node) => node.getClientRects().length > 0,
     )
@@ -1763,24 +1764,38 @@ const placeOf = (page: Page, part: Holding["part"]) =>
     return { top: Math.round(box.top + scrollY), height: Math.round(box.height) }
   }, part)
 
+/**
+ * A tablet's width with the sidebar a column, for the pages whose identity
+ * line held more facts than one line there takes: Docker's version, driver
+ * and image count land after the list, and wrapped the line under the reader
+ * until the Docker line became one line that leaves facts off from the end.
+ */
+const TABLET_HOLDING = new Set(["/docker", "/docker/containers"])
+
 for (const [label, viewport] of [
   ["", { width: 1280, height: 800 }],
   [" on a phone", { width: 390, height: 844 }],
+  [" at 820px with the sidebar open", { width: 820, height: 1000 }],
 ] as const) {
+  const tablet = viewport.width === 820
   for (const { path, mock, part, hold, today } of HOLDING) {
+    if (tablet && !TABLET_HOLDING.has(path)) continue
     test(`${path}'s first ${part} stands where it lands${label}`, async ({ page }) => {
-      const failing = typeof today === "string" ? today : label ? today?.phone : today?.desk
+      const failing =
+        typeof today === "string" ? today : viewport.width < 640 ? today?.phone : today?.desk
       test.fail(Boolean(failing), failing)
       await page.setViewportSize(viewport)
       await mock(page)
       const release = await holdReads(page, hold)
       await page.goto(path)
       await expect(page.locator("[data-slot=page]").first()).toBeVisible()
+      if (tablet) await expect(page.locator("[data-slot=sidebar-container]")).toBeVisible()
       await risen(page)
       const loading = await placeOf(page, part)
       expect(loading, `${path} draws no ${part} while it loads`).not.toBeNull()
       release()
       await expect(page.locator("[data-slot=choice-list-skeleton]")).toHaveCount(0)
+      await expect(page.locator("[data-slot=container-ghosts]")).toHaveCount(0)
       await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined)
       await risen(page)
       expect(await placeOf(page, part), `${path}'s ${part} moved as its reads landed`).toEqual(
@@ -1789,6 +1804,63 @@ for (const [label, viewport] of [
     })
   }
 }
+
+/**
+ * At a tablet's width with the sidebar a column, the Containers toolbar's
+ * first line is as wide as the column can take: the search, the count, the
+ * List / By project toggle and Live. Drawn only once the list had landed (the
+ * toggle) or a key had narrowed it (the count), they wrapped the line and
+ * moved the list down under the reader, so their room is held from the first
+ * paint. Measured from the sheet's top, now the identity line over the
+ * toolbar holds still too (one line, `DockerIdentity`).
+ */
+test("/docker/containers's toolbar and first row hold still at 820px, as the list lands and as a search narrows it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 820, height: 1000 })
+  await mockDockerHost(page)
+  const release = await holdReads(page, DOCKER_READS)
+  await page.goto("/docker/containers")
+  await expect(page.locator("[data-slot=page]").first()).toBeVisible()
+  await risen(page)
+  // The sidebar is a column of the window here, not a drawer.
+  await expect(page.locator("[data-slot=sidebar-container]")).toBeVisible()
+  const toolbar = page.locator("[data-slot=list-toolbar]")
+  const height = () => toolbar.evaluate((el) => Math.round(el.getBoundingClientRect().height))
+  // The first row (or the ghost standing for it), from the sheet's top.
+  const sheet = page.locator("[data-slot=page]").first()
+  const below = async () => {
+    const row = await placeOf(page, "row")
+    const top = await sheet.evaluate((el) => Math.round(el.getBoundingClientRect().top + scrollY))
+    return row && { offset: row.top - top, height: row.height }
+  }
+  const loading = { toolbar: await height(), row: await below() }
+  expect(loading.row, "/docker/containers draws no row while it loads").not.toBeNull()
+  release()
+  await expect(page.locator("[data-slot=container-ghosts]")).toHaveCount(0)
+  await expect(page.getByRole("radio", { name: "By project" })).toBeEnabled()
+  await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined)
+  await risen(page)
+  expect({ toolbar: await height(), row: await below() }).toEqual(loading)
+  // The identity line is one line here: the facts with no room are past its
+  // foot and left off for the keyboard and a screen reader too, and only those.
+  const facts = await page
+    .locator("[data-one-line]")
+    .first()
+    .evaluate((line) => {
+      const foot = line.getBoundingClientRect().bottom
+      return [...line.querySelectorAll<HTMLElement>("[data-slot=fact]")]
+        .filter((fact) => fact.getClientRects().length > 0)
+        .map((fact) => ({ inert: fact.inert, past: fact.getBoundingClientRect().top >= foot }))
+    })
+  expect(facts.some((fact) => fact.inert)).toBe(true)
+  expect(facts.every((fact) => fact.inert === fact.past)).toBe(true)
+  await page.getByPlaceholder("Name, image or project").fill("shop")
+  await expect(toolbar).toContainText(/\d+ of \d+ shown/)
+  expect(await height(), "the toolbar grew a line as the search narrowed the list").toBe(
+    loading.toolbar,
+  )
+})
 
 /**
  * The sheet is the frame (0.9.1). From `md` up the shell lays every page on a

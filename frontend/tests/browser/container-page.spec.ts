@@ -5,8 +5,11 @@ import {
   RUNNER,
   STANDALONE,
   WORKER,
+  inventory,
   mockContainerPage,
 } from "./container-page-fixture"
+import { box, released } from "./docker-containers-bulk-fixture"
+import { showcaseFleet } from "./deploy-fixture"
 
 /**
  * One container's page after the 2026-10-08 overhaul, against n8n in a
@@ -301,10 +304,23 @@ test("the rail keeps the table's filters, and still names the container on scree
 
   await rail.getByRole("button", { name: "Clear filters" }).click()
   await expect(rows).toHaveCount(6)
-  await rail.getByPlaceholder("Name, image or stack").fill("kuma")
+  // Each row names whose it is as the list does: a compose project with its
+  // service, a container of nobody's by its image; its processor in cores.
+  const postgres = rail.getByRole("link", { name: "automations-postgres-1", exact: true })
+  await expect(postgres).toContainText("automations/postgres")
+  // In cores, with the word in the figure's title rather than beside it.
+  await expect(postgres).toContainText(/\d\.\d+|idle/)
+  await expect(
+    postgres.locator('[title$=" cores of processor"], [title="Processor idle"]'),
+  ).toHaveCount(1)
+  await expect(rail.getByRole("link", { name: "uptime-kuma", exact: true })).toContainText(
+    "louislam/uptime-kuma:1",
+  )
+  await expect(rail.getByRole("list", { name: "Containers to open" })).not.toContainText("%")
+  await rail.getByPlaceholder("Name, image or project").fill("kuma")
   await expect(rows).toHaveCount(2)
   await expect(rows.nth(1)).toHaveAttribute("aria-label", "uptime-kuma")
-  await rail.getByPlaceholder("Name, image or stack").fill("no-such-container")
+  await rail.getByPlaceholder("Name, image or project").fill("no-such-container")
   await expect(rows).toHaveCount(1)
 })
 
@@ -335,6 +351,97 @@ test("beside the rail at 1280 the overview's blocks stack rather than squeeze", 
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   )
   expect(overflow).toBeLessThanOrEqual(1)
+})
+
+test("the rail names a staging environment's container by its project, as the list does", async ({
+  page,
+}) => {
+  await mockContainerPage(page)
+  const created = new Date().toISOString()
+  const staging = box("jd-e120-r3", 40, { labels: released(120, 3) })
+  const production = box("jd-e110-r7", 41, { labels: released(110, 7) })
+  // Killed for memory, known by Docker's flag on the listing: the fixture's
+  // event log has nothing of it.
+  const eater = box("eater", 42, {
+    state: "exited",
+    status: "Exited (137) 3 minutes ago",
+    oomKilled: true,
+  })
+  // Over the page's own socket: its containers, and a release of a project's
+  // production and of its staging beside them.
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (socket) => {
+    socket.send(
+      JSON.stringify({ type: "containers", data: [...inventory, production, staging, eater] }),
+    )
+  })
+  await page.route(/\/api\/v1\/deploy\/\?view=fleet$/, (route) =>
+    route.fulfill({
+      json: {
+        deployments: showcaseFleet,
+        activeWork: [],
+        slots: { heavyUsed: 0, heavyCapacity: 1, lightUsed: 0, lightCapacity: 4 },
+      },
+    }),
+  )
+  await page.route(/\/api\/v1\/deploy\/(\d+)\/(environments|previews)$/, (route) => {
+    const [, id, kind] = new URL(route.request().url()).pathname.match(
+      /\/deploy\/(\d+)\/(environments|previews)$/,
+    )!
+    const staged =
+      id === "10" && kind === "environments"
+        ? [
+            {
+              id: 110,
+              name: "Production",
+              slug: "production",
+              kind: "production",
+              createdAt: created,
+            },
+            { id: 120, name: "Staging", slug: "staging", kind: "staging", createdAt: created },
+          ]
+        : []
+    return route.fulfill({ json: staged })
+  })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto(`/docker/containers/${N8N}?tab=overview`)
+
+  const rail = page.locator("[data-slot=container-rail]")
+  await expect(rail.getByRole("link", { name: "jd-e120-r3", exact: true })).toContainText(
+    "status-page · Staging",
+  )
+  // Production by the fleet's name, as the list says it.
+  await expect(rail.getByRole("link", { name: "jd-e110-r7", exact: true })).toContainText(
+    "status-page",
+  )
+  // The listing's verdict where the log has none, as the list reads it.
+  await expect(rail.getByRole("link", { name: "eater", exact: true })).toContainText(
+    "out of memory",
+  )
+})
+
+test("the rail says when the containers' feed stops", async ({ page }) => {
+  await mockContainerPage(page)
+  let beats = 0
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (socket) => {
+    // Four beats two seconds apart, then an open socket that sends nothing.
+    const send = () => {
+      socket.send(JSON.stringify({ type: "containers", data: inventory }))
+      beats += 1
+    }
+    send()
+    const timer = setInterval(() => {
+      if (beats >= 4) return clearInterval(timer)
+      send()
+    }, 2_000)
+    socket.onClose(() => clearInterval(timer))
+  })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto(`/docker/containers/${N8N}?tab=overview`)
+
+  const rail = page.locator("[data-slot=container-rail]")
+  await expect(rail.getByText("6 containers · failing first")).toBeVisible()
+  await expect(rail.getByText("not updating")).toBeVisible({ timeout: 30_000 })
+  expect(beats).toBe(4)
 })
 
 // The line reads its exit by the rail's set once the rail has its list, and

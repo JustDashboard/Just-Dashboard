@@ -14,7 +14,12 @@ type SocketOptions = {
   /** Called for every decoded frame. Kept in a ref so a changing handler does not reconnect. */
   onMessage?: (envelope: Envelope) => void
   onOpen?: () => void
-  onClose?: () => void
+  /**
+   * Called whenever the socket closes. `byUs` is true when this hook closed
+   * it itself (the page left, the path changed, React's development double
+   * mount), which is no failure to answer.
+   */
+  onClose?: (close: { byUs: boolean }) => void
   enabled?: boolean
   /**
    * Query parameters appended to the endpoint. A factory is evaluated for
@@ -99,7 +104,7 @@ export function useSocket(path: string, options: SocketOptions = {}) {
       ws.onerror = () => setState("error")
       ws.onclose = () => {
         socketRef.current = null
-        handlers.current.onClose?.()
+        handlers.current.onClose?.({ byUs: closedByUs })
         if (closedByUs) {
           setState("closed")
           return

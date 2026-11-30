@@ -323,6 +323,8 @@ export function VolumesPage() {
               </Button>
             )
           }
+          // Nothing before the list: the line is one line whatever it holds
+          // (`oneLine`), and a fact that held it open drew a stray dot of its own.
           facts={
             list.data ? (
               <>
@@ -339,10 +341,7 @@ export function VolumesPage() {
                   </Fact>
                 )}
               </>
-            ) : (
-              // Holds the line open, so the band under it does not move when the list lands.
-              <span aria-hidden>&nbsp;</span>
-            )
+            ) : undefined
           }
         />
 

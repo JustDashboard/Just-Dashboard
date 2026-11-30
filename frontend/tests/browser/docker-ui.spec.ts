@@ -657,8 +657,8 @@ test("a container's row is one Tab stop, its name, and Tab goes straight on to i
   await mockDocker(page)
   await page.goto("/docker/containers")
   // Running both, listed by name: db, then web.
-  const db = page.locator('tr[data-workspace-item="2222222222222222"]')
-  const web = page.locator('tr[data-workspace-item="1111111111111111"]')
+  const db = page.locator('[role=row][data-workspace-item="2222222222222222"]')
+  const web = page.locator('[role=row][data-workspace-item="1111111111111111"]')
   const name = web.getByRole("button", { name: "web", exact: true })
   await expect(name).toHaveAttribute("data-workspace-primary", "")
   await expect(web).not.toHaveAttribute("tabindex")
@@ -672,12 +672,14 @@ test("a container's row is one Tab stop, its name, and Tab goes straight on to i
       }
     })
 
-  // Back from the name is the row before's last control, not this row.
+  // Back from the name is the box that chooses the row, a control of its own,
+  // not the row.
   await name.focus()
   await page.keyboard.press("Shift+Tab")
   const back = await at()
-  expect(back.tag).not.toBe("TR")
-  expect(back.row).toBe("2222222222222222")
+  expect(back.name).toBe("Choose web")
+  expect(back.row).toBe("1111111111111111")
+  await expect(web).not.toBeFocused()
   await expect(db).not.toBeFocused()
   // And on from there is the name again, the row's one stop.
   await page.keyboard.press("Tab")
@@ -686,7 +688,7 @@ test("a container's row is one Tab stop, its name, and Tab goes straight on to i
   // On from the name is the row's next control, inside the row.
   await page.keyboard.press("Tab")
   const next = await at()
-  expect(next.tag).not.toBe("TR")
+  expect(next.tag).toBe("BUTTON")
   expect(next.row).toBe("1111111111111111")
   expect(next.name).not.toBe("web")
   await page.keyboard.press("Shift+Tab")
@@ -1404,14 +1406,15 @@ test("a container's row keeps every reading on a wide desktop", async ({ page })
   await page.goto("/docker/containers")
 
   for (const name of ["Container", "State", "CPU", "Memory", "Network", "Ports"]) {
-    await expect(page.getByRole("columnheader", { name })).toBeVisible()
+    await expect(page.getByRole("columnheader", { name, exact: true })).toBeVisible()
   }
   const web = page.getByRole("row").filter({ hasText: "nginx:alpine" })
   await expect(web.getByRole("button", { name: "web", exact: true })).toBeVisible()
   await expect(web.getByText("nginx:alpine")).toBeVisible()
   await expect(web.getByText("Running")).toBeVisible()
   await expect(web.getByText(/^up 2h/)).toBeVisible()
-  await expect(web.getByText("12.0%")).toBeVisible()
+  // Docker's 12% of one core, said as the overview says it.
+  await expect(web.getByText("0.12 cores")).toBeVisible()
   await expect(web.getByText(/100\.0 MB/)).toBeVisible()
   await expect(web.getByText("443 → 443")).toBeVisible()
   await expect(web.getByRole("button", { name: "Stop" })).toBeVisible()
@@ -1422,7 +1425,8 @@ test("a container's row keeps every reading on a wide desktop", async ({ page })
 
 /**
  * The table sorts by its headings, failing first until one is pressed, and a
- * figure's column puts the heaviest first.
+ * figure's column puts the heaviest first. The heading in use says so, in
+ * `aria-sort` and its chevron; no line under the list says it again.
  */
 test("the containers sort by a heading and say so", async ({ page }) => {
   await mockDocker(page)
@@ -1430,7 +1434,7 @@ test("the containers sort by a heading and say so", async ({ page }) => {
 
   const names = () =>
     page
-      .locator("tbody tr")
+      .locator("[role=row][data-workspace-item]")
       .evaluateAll((rows) => rows.map((r) => r.getAttribute("data-workspace-name")))
   await expect(page.getByRole("columnheader", { name: "State" })).toHaveAttribute(
     "aria-sort",
@@ -1444,7 +1448,13 @@ test("the containers sort by a heading and say so", async ({ page }) => {
     "descending",
   )
   await expect.poll(names).toEqual(["web", "db"])
-  await expect(page.getByText("by processor")).toBeVisible()
+  await expect(
+    page.getByRole("columnheader", { name: "CPU" }).locator("[data-sort-glyph]"),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("columnheader", { name: "State" }).locator("[data-sort-glyph]"),
+  ).toHaveCount(0)
+  await expect(page.getByText(/by processor|readings every/)).toHaveCount(0)
 })
 
 /**
@@ -1462,57 +1472,59 @@ test("a stack narrows the table from its chip or its row", async ({ page }) => {
   )
   await page.goto("/docker/containers")
 
+  const rows = page.locator("[role=row][data-workspace-item]")
   await page.getByRole("button", { name: "Only the shop stack" }).click()
-  await expect(page.getByRole("button", { name: /^shop/ })).toHaveAttribute("aria-pressed", "true")
-  await expect(page.locator("tbody tr")).toHaveCount(1)
+  const project = page.getByRole("button", { name: /^Project: / })
+  await expect(project).toHaveAccessibleName("Project: shop")
+  // Chosen in its face, but a menu button rather than a toggle.
+  await expect(project).toHaveAttribute("data-selected", "true")
+  await expect(project).not.toHaveAttribute("aria-pressed", /.*/)
+  await expect(rows).toHaveCount(1)
 
-  await page.getByRole("button", { name: /^Standalone/ }).click()
-  await expect(page.locator("tbody tr")).toHaveCount(1)
+  // The projects are a menu: a server with twenty deployments had twenty chips.
+  await project.click()
+  await page.getByRole("menuitemradio", { name: /^Standalone/ }).click()
+  await expect(rows).toHaveCount(1)
   await expect(page.getByRole("row").filter({ hasText: "postgres:16" })).toBeVisible()
 
   await page.keyboard.press("Escape")
-  await expect(page.locator("tbody tr")).toHaveCount(2)
+  await expect(rows).toHaveCount(2)
 })
 
-test("the band does not move when the first frame lands", async ({ page }) => {
+test("the list does not move when the first frame lands", async ({ page }) => {
   await mockDocker(page)
   let land!: () => void
   const held = new Promise<void>((resolve) => (land = resolve))
   await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, async (socket) => {
     await held
     socket.send(JSON.stringify({ type: "containers", data: containers }))
-    socket.send(
-      JSON.stringify({
-        type: "stats",
-        data: [{ id: containers[0].id, cpuPercent: 12, memUsage: 1e8, memLimit: 5e8, hostCpus: 8 }],
-      }),
-    )
   })
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker/containers")
 
-  const band = page.locator("[data-slot=container-band]")
-  const blocks = band.locator("[data-slot=bar-reading]")
-  await expect(blocks).toHaveCount(3)
-  const measure = () =>
-    blocks.evaluateAll((all) => all.map((block) => block.getBoundingClientRect().height))
+  // The rows wait at their own height under the heading, which stands where
+  // it will stand.
+  const heading = page.getByRole("columnheader", { name: "Container", exact: true })
+  await expect(page.locator("[data-slot=container-ghosts]")).toBeVisible()
   await risen(page)
-  const before = await measure()
-  expect(new Set(before).size).toBe(1)
+  const before = await heading.boundingBox()
 
   land()
-  const processor = page.getByLabel("Processor by container")
-  await expect(processor.getByRole("button", { name: `Open ${containers[0].name}` })).toBeVisible()
+  await expect(page.locator("[role=row][data-workspace-item]")).toHaveCount(2)
   await risen(page)
-  expect(await measure()).toEqual(before)
+  expect(await heading.boundingBox()).toEqual(before)
+  // No band over the list, and no frame round it.
+  await expect(page.locator("[data-slot=bar-reading]")).toHaveCount(0)
+  await expect(page.locator("[data-slot=panel][data-framed]")).toHaveCount(0)
 })
 
 /**
- * What happened lately is Docker's own event log, with a restart loop as one
- * line and a kill for memory said on the exit it caused — which also turns
- * that container's row from "stopped" into what it is.
+ * Docker's own event log, read into the rows: a restart loop is said on the
+ * container that keeps coming back, where its state alone reads as up and
+ * fine, and a kill for memory turns that container's row from "stopped" into
+ * what it is.
  */
-test("recent events fold a restart loop and name a kill for memory", async ({ page }) => {
+test("a restart loop and a kill for memory are said on their rows", async ({ page }) => {
   await mockDocker(page)
   const killed = {
     ...containers[1],
@@ -1552,11 +1564,8 @@ test("recent events fold a restart loop and name a kill for memory", async ({ pa
   )
   await page.goto("/docker/containers")
 
-  const recent = page.getByRole("region", { name: "Recent container events" })
-  const line = recent.locator("[data-slot=bar-reading-line]")
-  await expect(line).toContainText("killed for memory")
-  await recent.getByRole("button", { name: "Open web" }).hover()
-  await expect(line.getByText(/restarted ×4 in \d+ min · exit 1/)).toBeVisible()
+  const web = page.getByRole("row").filter({ hasText: "nginx:alpine" })
+  await expect(web.getByText(/restarted ×4 in \d+ (s|min) · exit 1/)).toBeVisible()
   const db = page.getByRole("row").filter({ hasText: "postgres:16" })
   await expect(db.getByText("Out of memory")).toBeVisible()
   await expect(page.getByRole("button", { name: /^Failing/ })).toContainText("1")
@@ -1990,7 +1999,7 @@ test("workspace: container name typing, adjacent details and Back retain list fo
   await page.locator("[data-workspace-item] [data-workspace-primary]").first().focus()
   // A row's place is its name (ROW_NAME), which is what the keyboard moves between.
   const web = page
-    .locator('tr[data-workspace-item="1111111111111111"]')
+    .locator('[role=row][data-workspace-item="1111111111111111"]')
     .getByRole("button", { name: "web", exact: true })
   await page.keyboard.press("w")
   await expect(web).toBeFocused()
@@ -2028,8 +2037,8 @@ test("workspace: Back restores a long container list's scroll and focused row", 
   const row = page.getByRole("button", { name: "web-50", exact: true })
   await row.scrollIntoViewIfNeeded()
   await row.focus()
-  // The table is a scroll region of its own (§2), so that is where the place is kept.
-  const shell = page.locator("[data-slot=table-container]:visible")
+  // The list scrolls with the page, so the sheet's scroll is where the place is kept.
+  const shell = page.locator("[data-workspace-shell-scroll]")
   const before = await shell.evaluate((element) => element.scrollTop)
   expect(before).toBeGreaterThan(1000)
   await page.keyboard.press("Enter")

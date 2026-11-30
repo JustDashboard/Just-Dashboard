@@ -191,8 +191,13 @@ job.
 **A project is drawn as itself wherever it appears, not only on Deploy's pages.** A database's
 reader was a cloud glyph and a site's application its container's image, so the one project read as
 three things across the product. Another section's payload names a project by its id alone, and
-`useProjects` reads the fleet once for every mark on the page. Where the row draws its own tile,
-`ProjectMarkOf` draws `ProjectMark` over the tile it had before; where the tile belongs to the
+`useProjects` reads the fleet once for every mark on the page, and a read that failed on the way
+(a 502 while the backend restarts, the rate limit) is asked again by itself, waiting longer each
+time, up to five times while anything still shows it; after that the next mark that mounts, or the
+next `readProjectsAgain`, asks again and starts the count over; a read refused because the
+session ended (a 401) is held as none, so the next to show it asks. It is the tab's
+(`hooks/fleet-store.ts`), and forgotten when its account signs out. Where the row draws its own
+tile, `ProjectMarkOf` draws `ProjectMark` over the tile it had before; where the tile belongs to the
 picture — a `WireMark` with its state's tint, a 16px glyph inside a line, the palette's result mark
 — `ProjectFavicon` (or `ProductLogo`'s `favicon`) puts the icon in it, with the product or glyph it
 drew before wherever the project has no icon to serve. A site's application leads the engine's tile

@@ -29,7 +29,9 @@ a body or two things meet.
 
 **Which blocks are framed.** A table, a `Pane`, a `Well`, a `Group`, and the danger zone. Everything
 else on a page is plain: a section is a title and a hairline (D6). A framed block that is none of
-these carries a comment saying why.
+these carries a comment saying why. A table that is the whole page (`/docker/containers`) is the
+exception: it draws no frame, because the sheet is its frame, and its heading holds to the sheet's
+top (D7, 30 Nov 2026).
 
 **Elevation.** Shadows are for what floats, and nothing else.
 
@@ -352,8 +354,12 @@ readings, findings and lists around it have none. Security's Logins is the shape
 against — since 0.8.7 one framed table, the login record, under a picture, a run of cards and a
 ranked list that have no frame, where it was three framed grids under an unframed `StatGrid`; the
 page reads as one table rather than as a stack of containers. A page on which the table is the
-only block is the easy case;
-a page on which everything is a table has a different problem than this rule.
+only block is the other case, and since 30 Nov 2026 it goes the other way: the table is the page,
+inside the sheet that already frames it, so it draws no frame of its own ("build it inside the
+page, not a frame in the page", D7). Its rows bleed past their words as a plain panel's do, and
+its heading holds to the top of the sheet, on the sheet's own ground, as the page scrolls
+(`docker/container-list.tsx`). A page on which everything is a table has a different problem than
+this rule.
 
 The flip is one word at the call site plus one on the bleed. A table inside a *plain* panel is bled
 out so its cells' own padding lines the first column up with the title; measured from a framed

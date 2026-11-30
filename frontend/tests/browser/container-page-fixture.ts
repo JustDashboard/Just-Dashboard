@@ -217,7 +217,7 @@ const standalone: Listed = {
   restartPolicy: "always",
 }
 
-const inventory = [...containers, standalone]
+export const inventory = [...containers, standalone]
 const baseInventory = inventory
 
 const ENV = [

@@ -3,14 +3,18 @@
 import { useCallback, useMemo, useState } from "react"
 import { Box } from "@/components/icons"
 import { dedupeEvents } from "@/lib/docker-events"
-import { bytes, percent, plural } from "@/lib/format"
+import { bytes, plural } from "@/lib/format"
 import { hueFor, LANES } from "@/lib/hue"
 import type { Container, ContainerStats, DockerEvent } from "@/lib/types"
 import { useSearchParams } from "next/navigation"
 import { useSessionState } from "@/lib/view-state"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
+import { useFeedDropped } from "@/hooks/use-feed-dropped"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
+import { ProjectMark } from "@/components/project-mark"
+import { DashboardMark } from "@/components/logo"
 import { StatusDot } from "@/components/status-dot"
+import { cores } from "@/components/procs/shared"
 import { useInspectionOrder } from "@/components/procs/inspection-order"
 import { Rail, RailFigures, RailLine, RailName, RailRow } from "@/components/rail"
 import {
@@ -21,15 +25,18 @@ import {
   bucketTone,
   containerBucket,
   containerWord,
+  deploymentOf,
   exitCodeOf,
   matchingContainers,
   oomKilledIds,
   recentEntries,
   sortContainers,
   type ContainerBucket,
+  type ContainerOwner,
   type ContainerSort,
 } from "@/components/docker/containers"
-import { exitWords } from "@/components/docker/words"
+import { exitWords, imageShortId, imageWords } from "@/components/docker/words"
+import { useContainerOwners } from "@/components/docker/use-container-owners"
 
 const BUCKETS = new Set<string>(["running", "failing", "starting", "paused", "stopped"])
 
@@ -37,10 +44,10 @@ const BUCKETS = new Set<string>(["running", "failing", "starting", "paused", "st
 const EVENTS_KEPT = 200
 
 /**
- * The Containers table's list, read for the rail beside one container: the
- * search, state chip, stack chip and order the table was left on (they are
- * its session's), fed by the socket the table reads, so a container that
- * fails while its neighbour is being read moves up this list too.
+ * The Containers list, read for the rail beside one container: the search,
+ * state chip, project and order the list was left on (they are its
+ * session's), fed by the socket the list reads, so a container that fails
+ * while its neighbour is being read moves up this list too.
  */
 export function useContainerRail() {
   const [query, setQuery] = useSessionState(CONTAINER_FILTER_KEYS.query, "")
@@ -52,14 +59,29 @@ export function useContainerRail() {
   const [containers, setContainers] = useState<Container[]>()
   const [stats, setStats] = useState<Record<string, ContainerStats>>({})
   const [events, setEvents] = useState<DockerEvent[]>([])
-  const onContainers = useCallback((envelope: Envelope) => {
-    if (envelope.type === "containers") setContainers(envelope.data as Container[])
-    else if (envelope.type === "stats") {
-      const rows = envelope.data as ContainerStats[]
-      setStats(Object.fromEntries(rows.map((r) => [r.id, r])))
-    }
-  }, [])
-  useSocket("/docker/containers/stream", { onMessage: onContainers })
+  // Whether the feed is arriving, as the list and the overview read it: one
+  // closed past its grace, or open and gone quiet by its own pace (a hung
+  // daemon), is said under the search, over rows that are its last frame.
+  const feed = useFeedDropped({ paced: true })
+  const { alive: frameArrived } = feed
+  const onContainers = useCallback(
+    (envelope: Envelope) => {
+      if (envelope.type === "containers") {
+        setContainers(envelope.data as Container[])
+        frameArrived()
+      } else if (envelope.type === "stats") {
+        const rows = envelope.data as ContainerStats[]
+        setStats(Object.fromEntries(rows.map((r) => [r.id, r])))
+        frameArrived()
+      }
+    },
+    [frameArrived],
+  )
+  useSocket("/docker/containers/stream", {
+    onMessage: onContainers,
+    onOpen: feed.opened,
+    onClose: feed.closed,
+  })
   const onEvents = useCallback((envelope: Envelope) => {
     if (envelope.type !== "events") return
     const batch = envelope.data as DockerEvent[]
@@ -76,17 +98,20 @@ export function useContainerRail() {
     [oomKilled],
   )
   const all = useMemo(() => containers ?? [], [containers])
-  // A stack that has gone since the chip was pressed is no filter.
-  const stackFilter = all.some((c) => (c.composeStack || STANDALONE) === stack) ? stack : ""
+  // The list's own owners, so the rail narrows and names a project as it does.
+  const { ownerFor } = useContainerOwners(all)
+  // A project that has gone since it was chosen is no filter.
+  const chosenOwner = all.map(ownerFor).find((owner) => owner.key === stack)
+  const stackFilter = chosenOwner ? stack : ""
   const matching = useMemo(
     () =>
       sortContainers(
-        matchingContainers(all, { query, state, stack: stackFilter }, bucketOf),
+        matchingContainers(all, { query, state, stack: stackFilter }, bucketOf, ownerFor),
         sort,
         stats,
         bucketOf,
       ),
-    [all, query, state, stackFilter, bucketOf, sort, stats],
+    [all, query, state, stackFilter, bucketOf, ownerFor, sort, stats],
   )
   const inspection = useInspectionOrder(
     matching,
@@ -94,7 +119,10 @@ export function useContainerRail() {
     JSON.stringify([query, state, stackFilter, sort]),
   )
 
-  const narrowed = [state, stackFilter === STANDALONE ? "standalone" : stackFilter].filter(Boolean)
+  const narrowed = [
+    state,
+    stackFilter === STANDALONE ? "no project" : chosenOwner ? chosenOwner.name : "",
+  ].filter(Boolean)
   const caption = !containers
     ? "Reading the containers…"
     : narrowed.length > 0 || query.trim()
@@ -116,15 +144,20 @@ export function useContainerRail() {
       setStack("")
     },
     caption,
+    /** The feed stopped after a list came: the rows are its last frame. */
+    stale: containers !== undefined && feed.dropped,
+    /** Who each container belongs to, read off every container rather than the rows shown. */
+    ownerOf: ownerFor,
   }
 }
 
 /**
- * The Containers table, folded into a column beside the container it opened:
- * its search, its chips and its order, so the next container to check is one
- * press away. Each row is the container as the product it runs with its state
- * as a dot in the logo's corner, its name, its project or how it stopped,
- * and, while it runs, its two readings; the one on screen is filled.
+ * The Containers list, folded into a column beside the container it opened:
+ * its search, its filters and its order, so the next container to check is
+ * one press away. Each row is the container as the product it runs with its
+ * state as a dot in the logo's corner, its name, who it belongs to (as the
+ * list names it) or how it stopped, and, while it runs, its processor in
+ * cores over its memory; the one on screen is filled.
  *
  * The column itself is the one every Docker item's page has (`item-rail.tsx`);
  * this file is where the list comes from, and the container's row. The rows
@@ -144,8 +177,10 @@ export function ContainerRail({
   filtered,
   onClearFilters,
   caption,
+  stale,
   onOpen,
   bindings,
+  ownerOf,
   className,
 }: {
   rows: Container[]
@@ -161,8 +196,16 @@ export function ContainerRail({
   filtered: boolean
   onClearFilters: () => void
   caption: string
+  /** The feed stopped: the caption says the rows are not updating. */
+  stale?: boolean
   onOpen: (id: string) => void
   bindings: React.HTMLAttributes<HTMLElement>
+  /**
+   * Who a container belongs to, from `useContainerRail`: read off every
+   * container, so a search that hides the dashboard's backend still knows its
+   * project, and the lookups of staging and preview names are made once.
+   */
+  ownerOf: (container: Container) => ContainerOwner
   className?: string
 }) {
   const tab = useSearchParams().get("tab")
@@ -170,7 +213,7 @@ export function ContainerRail({
     <Rail
       slot="container-rail"
       label="Containers"
-      search={{ placeholder: "Name, image or stack", query, onQuery }}
+      search={{ placeholder: "Name, image or project", query, onQuery }}
       rows={rows}
       keyOf={(row) => row.id}
       current={(row) => row.id === current || row.name === current}
@@ -178,6 +221,7 @@ export function ContainerRail({
       row={(row, on) => (
         <ContainerRow
           row={row}
+          owner={ownerOf(row)}
           current={on}
           stat={stats[row.id]}
           oom={oomKilled.has(row.id)}
@@ -190,7 +234,15 @@ export function ContainerRail({
       empty="No container matches."
       filtered={filtered}
       onClearFilters={onClearFilters}
-      caption={caption}
+      caption={
+        stale ? (
+          <>
+            {caption} · <span className="text-warning">not updating</span>
+          </>
+        ) : (
+          caption
+        )
+      }
       bindings={bindings}
       className={className}
     />
@@ -203,14 +255,19 @@ function containerHref(id: string, tab: string | null) {
   return tab ? `${path}?tab=${encodeURIComponent(tab)}` : path
 }
 
-/** How a container is doing, in the rail's few words: whose it is while it runs, why it is not when it does not. */
-function railLine(row: Container, oom: boolean): { text: string; color?: string; tone?: string } {
+/**
+ * How a container is doing, in the rail's few words: whose it is while it
+ * runs, named as the list names it (a deployment by its project and the
+ * service or release, a compose project in its lane hue with its service, a
+ * container of nobody's by its image), and why it is not when it does not.
+ */
+function railLine(
+  row: Container,
+  owner: ContainerOwner,
+  oom: boolean,
+): { text: string; color?: string; tone?: string } {
   const bucket = containerBucket(row, oom)
-  if (bucket === "running") {
-    return row.composeStack
-      ? { text: row.composeStack, color: hueFor(row.composeStack, LANES) }
-      : { text: row.image }
-  }
+  if (bucket === "running") return { text: ownerWords(row, owner), ...ownerInk(owner) }
   const word = containerWord(row, oom).toLowerCase()
   const exit = row.state === "exited" ? exitWords(exitCodeOf(row), oom) : undefined
   return {
@@ -219,8 +276,50 @@ function railLine(row: Container, oom: boolean): { text: string; color?: string;
   }
 }
 
+function ownerWords(row: Container, owner: ContainerOwner): string {
+  const service = row.composeService
+  if (owner.kind === "deployment") {
+    const release = deploymentOf(row)?.release
+    const after = service ?? (release ? `release ${release}` : undefined)
+    return after ? `${owner.name} · ${after}` : owner.name
+  }
+  if (owner.kind === "standalone") {
+    return imageWords(row.image) ?? imageShortId(row.image) ?? row.image
+  }
+  return service ? `${owner.name}/${service}` : owner.name
+}
+
+function ownerInk(owner: ContainerOwner): { color?: string } {
+  return owner.kind === "stack" ? { color: hueFor(owner.name, LANES) } : {}
+}
+
+/**
+ * The row's mark as the list draws it (`OwnerMark` there): a deployment's
+ * container as its project's own mark, the dashboard's as the dashboard, and
+ * the rest as their image's product, on the rail's smaller tile.
+ */
+function RowMark({ row, owner }: { row: Container; owner: ContainerOwner }) {
+  if (owner.project) {
+    return (
+      <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-hairline bg-background">
+        <ProjectMark deployment={owner.project} size="xs" />
+      </span>
+    )
+  }
+  if (owner.kind === "dashboard") return <DashboardMark className="size-7 rounded-md" />
+  return (
+    <ProductLogo
+      id={containerProduct(row)}
+      size="sm"
+      fallback={Box}
+      className="size-7 rounded-md [&_img]:size-4"
+    />
+  )
+}
+
 function ContainerRow({
   row,
+  owner,
   current,
   stat,
   oom,
@@ -228,13 +327,14 @@ function ContainerRow({
   onOpen,
 }: {
   row: Container
+  owner: ContainerOwner
   current: boolean
   stat?: ContainerStats
   oom: boolean
   href: string
   onOpen?: (id: string) => void
 }) {
-  const line = railLine(row, oom)
+  const line = railLine(row, owner, oom)
   const running = row.state === "running" && stat
   return (
     <RailRow
@@ -244,21 +344,17 @@ function ContainerRow({
       current={current}
       href={href}
       onOpen={onOpen && (() => onOpen(row.id))}
-      mark={
-        <ProductLogo
-          id={containerProduct(row)}
-          size="sm"
-          fallback={Box}
-          className="size-7 rounded-md [&_img]:size-4"
-        />
-      }
+      mark={<RowMark row={row} owner={owner} />}
       dot={<StatusDot tone={bucketTone(containerBucket(row, oom))} className="size-1.5" />}
       end={
-        // Plain: a share of one core is not an alarm for a container, which
-        // may be given several. The table tones it against its limit.
+        // Plain, and in cores as the list says it: a share of one core is not
+        // an alarm for a container, which may be given several. The list
+        // tones it against its limit. The figure goes without its word, which
+        // is in its title: "0.12 cores" is twice as wide as "12.0%" was, and
+        // in the rail's 288px every name gave up the difference.
         running && (
           <RailFigures
-            top={stat.cpuReady === false ? "—" : percent(stat.cpuPercent)}
+            top={stat.cpuReady === false ? "—" : <CoresFigure used={cores(stat.cpuPercent)} />}
             bottom={stat.memUsage ? bytes(stat.memUsage) : "—"}
           />
         )
@@ -270,4 +366,10 @@ function ContainerRow({
       </RailLine>
     </RailRow>
   )
+}
+
+/** A figure in cores without its word ("0.12"), which its title says; "idle" as it is. */
+function CoresFigure({ used }: { used: string }) {
+  if (used === "idle") return <span title="Processor idle">idle</span>
+  return <span title={`${used} of processor`}>{used.replace(/ cores?$/, "")}</span>
 }

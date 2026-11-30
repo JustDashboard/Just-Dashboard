@@ -84,7 +84,7 @@ eyebrow, a tag and a count are not headings. A card's name in a list is not a he
 | A fact the reader needs before acting | not announced unless asked: `live="status"`, or `live="alert"` for a danger | `Notice` |
 | A field's error | `role="alert"`, tied to the field | `Field` |
 | A rule a value has to meet, as it is met | polite, never an alert | `FieldChecks` |
-| The save bar's count | polite | `FloatingBar` |
+| The save bar's count | polite; a bar with `announce` says only that, not every count on it | `FloatingBar` |
 | A console's new lines | `role="log"`, polite | `ConsoleView` |
 | A finished action | a polite toast; a failure stays until dismissed | `notify` |
 | A dialog's work in flight | the name and the count, not the timer | `OperationProgress` |

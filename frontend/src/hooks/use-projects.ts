@@ -3,6 +3,8 @@
 import { useSyncExternalStore } from "react"
 import { get } from "@/lib/api"
 import type { DeploymentFleet, DeploymentSummary } from "@/lib/types"
+import { onWorkingStateCleared } from "@/lib/view-state"
+import { createFleetStore, EMPTY_FLEET } from "@/hooks/fleet-store"
 
 /**
  * The deployment fleet by project id, read once for every mark on the page.
@@ -12,47 +14,30 @@ import type { DeploymentFleet, DeploymentSummary } from "@/lib/types"
  * for the fleet once per row. One shared read is asked again only when a mark
  * mounts after it is a minute old: what it answers — the website and whether
  * a release serves it — changes with a deploy, not from second to second.
+ * How a failed read is tried again, and when, is `fleet-store.ts`'s.
+ *
+ * It is held for the tab, and the tab can change account: signing out, or
+ * another account signing in, forgets it (`onWorkingStateCleared`), so a
+ * reader refused the fleet is never drawn the last account's projects.
  */
-const FRESH_MS = 60_000
-const EMPTY = new Map<number, DeploymentSummary>()
+const store = createFleetStore(() =>
+  get<DeploymentFleet>("/deploy/", { view: "fleet" }).then((fleet) => fleet.deployments),
+)
+onWorkingStateCleared(store.forget)
 
-let projects = EMPTY
-let readAt = 0
-let reading = false
-const listeners = new Set<() => void>()
-
-function read() {
-  if (reading || Date.now() - readAt < FRESH_MS) return
-  reading = true
-  get<DeploymentFleet>("/deploy/", { view: "fleet" })
-    .then((fleet) => {
-      projects = new Map(fleet.deployments.map((deployment) => [deployment.id, deployment]))
-      listeners.forEach((listener) => listener())
-    })
-    // A reader without Deploy's read is refused, and every mark keeps the
-    // product or glyph it draws without the fleet.
-    .catch(() => undefined)
-    .finally(() => {
-      readAt = Date.now()
-      reading = false
-    })
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener)
-  read()
-  return () => {
-    listeners.delete(listener)
-  }
+/**
+ * Asks for the fleet again unless it was read in the last few seconds: for a
+ * page that has met a deployment the fleet it holds does not list, one made
+ * in another tab since.
+ */
+export function readProjectsAgain() {
+  store.readAgain()
 }
 
 const idle = () => () => {}
+const empty = () => EMPTY_FLEET
 
 /** The fleet's summaries by project id; `enabled` false asks for nothing. */
 export function useProjects(enabled = true): ReadonlyMap<number, DeploymentSummary> {
-  return useSyncExternalStore(
-    enabled ? subscribe : idle,
-    () => projects,
-    () => EMPTY,
-  )
+  return useSyncExternalStore(enabled ? store.subscribe : idle, store.get, empty)
 }

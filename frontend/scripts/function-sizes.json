@@ -90,7 +90,7 @@
       "VariablesBody": 874
     },
     "src/components/docker/networks-page.tsx": {
-      "Networks": 502
+      "Networks": 501
     },
     "src/components/docker/stack-detail.tsx": {
       "StackBody": 594
