@@ -210,7 +210,9 @@ beside it. The dashboard's own containers were the project called `just-dashboar
 compose file labels `io.just-dashboard.role=dashboard`, and of a `backend` service on the
 `just-dashboard-backend` image, the rule the backend falls back on to find itself, because a miss
 there stops the page doing the stopping; never a deployment's, whose images the runtime tags
-`just-dashboard/deployment-…`. Deployments' containers are not left out, since the operator may mean
+`just-dashboard/deployment-…`. The sibling the backend starts to update the dashboard,
+`just-dashboard-updater`, is left out of every bulk verb, Start too: started again it runs its
+update again. Deployments' containers are not left out, since the operator may mean
 it, but Stop and Remove name them and point to the deployment's own page, which keeps the record of a
 stop (a preview's to its pull request, which closes it). A run lets go of everything it was started
 on but its failures, the containers its verb did not reach included, so a second verb is chosen for
@@ -279,7 +281,10 @@ paragraphs here changed with it. **One line opens every Docker section page**
 (`docker/docker-identity.tsx`): Docker's mark, "Docker" with its version after it in a fact's
 weight, the page's verdict beside the name, the server as the first fact, the page's one command
 at the far end. The overview said "Docker 29.2.0", Containers and Events "Docker Engine 29.2.0"
-and Stacks the server's hostname, so one daemon had three names. **The overview's table of every
+and Stacks the server's hostname, so one daemon had three names. Its facts are one line at every
+width since 0.9.2 (the review of 30 Nov 2026): the version, driver and image count land after the
+list, and at a tablet's width the wrap they brought moved the page under the reader, so what has no
+room is left off from the end. **The overview's table of every
 container went**: it was the table `/docker/containers` draws, and under the band it answered
 the band's question a second time. In its place the engine is a picture (`engine-picture.tsx`,
 on `WireFlow`): compose projects and the containers started by hand, Docker, the networks and

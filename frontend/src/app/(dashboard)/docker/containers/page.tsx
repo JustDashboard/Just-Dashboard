@@ -63,8 +63,9 @@ import { Button } from "@/components/ui/button"
  * The engine first, as the line every Docker page opens on (`DockerIdentity`):
  * Docker as its mark and version, the verdict beside its name (how many are
  * failing, which narrows the list to them, or that nothing is), the host it
- * runs on, the storage driver, how many containers are running and how many
- * of those a health check vouches for.
+ * runs on, how many containers are running, the projects and images, how
+ * many of the running a health check vouches for, and the storage driver:
+ * one line, in that order, which a narrow window leaves off from the end.
  *
  * Then the list, which is the page: no band over it and no frame round it
  * (30 Nov 2026, at the operator's request: the band of bars went, and the
@@ -430,9 +431,10 @@ export default function ContainersPage() {
               <Status tone="running" label="Nothing failing" />
             ) : undefined
           }
+          // One line, left off from the end where it has no room
+          // (`DockerIdentity`): what runs first, the storage driver last.
           facts={
             <>
-              {info.data?.Driver && <Fact className="max-sm:hidden">{info.data.Driver}</Fact>}
               {!failed && (
                 <Fact className="numeric">
                   {loaded ? (
@@ -454,6 +456,7 @@ export default function ContainersPage() {
                   {checked} of {running.length} pass a health check
                 </Fact>
               )}
+              {info.data?.Driver && <Fact className="max-sm:hidden">{info.data.Driver}</Fact>}
             </>
           }
         />

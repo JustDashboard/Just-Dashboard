@@ -133,6 +133,7 @@ dropped (0.9.1).
 | `aside` | the far end of a line with no state: a health verdict |
 | `bar` | the compact framed bar (Proxy overview) |
 | `foot` | the command on a row of its own, at the line's foot, wherever the line is narrower than 42rem from `sm` up: for a line beside a rail. On a phone the verbs keep the name's row |
+| `oneLine` | in the project layout, the facts one line at every width, as on a phone: what has no room is left off whole from the end. For a line whose facts land at different moments, where a wrap that came with the last of them moved the page (the Docker pages, `DockerIdentity`). Write the facts in the order they matter |
 | `label` | the landmark name ("About api"); set, the line is a region |
 | `slot` | the `data-slot`, default `host-identity`, for specs that know a header by another name |
 | `loading` | bones in the final boxes (below) |
@@ -180,7 +181,7 @@ shape while it loads and nothing under the line moves when the words land (D11).
   the loaded one. `menu={false}`, `command` passed as `true`
   while `loading`, and `foot` still work; on a phone none of them adds a row.
 - Off a phone, facts wrap between facts, never inside one, and no dot is left at a line's end
-  (`FactLine`).
+  (`FactLine`), unless the line is `oneLine`, when they keep the phone's one line at every width.
 
 ## Accessibility
 

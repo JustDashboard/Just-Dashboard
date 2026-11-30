@@ -861,7 +861,10 @@ tester run on the page and draw no working bar.
   `backend` on the image `just-dashboard-backend` at any registry, tag or digest (the backend's
   `findSelf` rule, matched by the repository's name, since the deployment runtime tags every image
   it builds `just-dashboard/deployment-…`); a deployment's containers are never the dashboard's,
-  whatever they carry or run. A wrong guess only leaves a project out of the bulk verbs. The
+  whatever they carry or run. Its self-update sibling, `just-dashboard-updater` (labelled
+  `com.just-dashboard.role=updater`, a container of no project), is in no bulk verb at all
+  (`isDashboardUpdater`): stopped or removed it leaves an update half done, a failed one is kept
+  for its logs, and started again it updates again; the bar's note names it. A wrong guess only leaves a project out of the bulk verbs. The
   identity line's project count leaves them out, and the Stacks pages draw such a project as the
   dashboard too (`isDashboardStack`). Else a container is its compose project's, or nobody's.
   `containers.ts` also holds the owners in order and the list grouped by them, the restart loops in
@@ -869,7 +872,8 @@ tester run on the page and draw no working bar.
   for a loop of restarts sent through Docker, each exit within thirty seconds of a `kill` that
   stops: TERM, KILL, or the INT and QUIT an image's `STOPSIGNAL` names; a HUP is a reload), what a bulk verb reaches
   (`bulkPlan`: Start what is stopped but not dead or being removed, Stop and Restart what runs,
-  Remove anything not already being removed, the dashboard's own left out of the last three), and
+  Remove anything not already being removed, the dashboard's own left out of the last three and its
+  updater out of all four), and
   the toast's words. The rail beside a container's page reads the same owners through the same hook
   over every container, so it names and marks a project as the list does (staging and previews
   included) and a project chosen on the list narrows it too.
@@ -882,7 +886,11 @@ tester run on the page and draw no working bar.
   as 100%), and Docker's runtime state. The security finding underneath that state was removed.
 - `docker-identity.tsx` is the line the overview, Containers, Events and Stacks open on: Docker's
   mark, "Docker" and its version, the page's verdict beside the name, the server as the first fact
-  and the page's one command, in `IdentityHeader`'s project layout.
+  and the page's one command, in `IdentityHeader`'s project layout. Its facts are one line at every
+  width (`oneLine`): Docker's version, driver and image count land after the list, and at a
+  tablet's width the last of them wrapped the line and moved the page down, so what has no room is
+  left off whole from the end, and a page writes its facts in the order they matter (Containers:
+  what runs, projects, images, health checks, the driver last).
 - `container-band.tsx`, `engine-picture.tsx`, `engine-picture-model.ts` and `overview.ts` are the
   overview's. The band reads the containers socket, so its figures move with every frame.
   `engine-picture.tsx` draws what the engine holds on `components/wire/wire-flow.tsx`: compose projects and

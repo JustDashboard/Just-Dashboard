@@ -1764,19 +1764,32 @@ const placeOf = (page: Page, part: Holding["part"]) =>
     return { top: Math.round(box.top + scrollY), height: Math.round(box.height) }
   }, part)
 
+/**
+ * A tablet's width with the sidebar a column, for the pages whose identity
+ * line held more facts than one line there takes: Docker's version, driver
+ * and image count land after the list, and wrapped the line under the reader
+ * until the Docker line became one line that leaves facts off from the end.
+ */
+const TABLET_HOLDING = new Set(["/docker", "/docker/containers"])
+
 for (const [label, viewport] of [
   ["", { width: 1280, height: 800 }],
   [" on a phone", { width: 390, height: 844 }],
+  [" at 820px with the sidebar open", { width: 820, height: 1000 }],
 ] as const) {
+  const tablet = viewport.width === 820
   for (const { path, mock, part, hold, today } of HOLDING) {
+    if (tablet && !TABLET_HOLDING.has(path)) continue
     test(`${path}'s first ${part} stands where it lands${label}`, async ({ page }) => {
-      const failing = typeof today === "string" ? today : label ? today?.phone : today?.desk
+      const failing =
+        typeof today === "string" ? today : viewport.width < 640 ? today?.phone : today?.desk
       test.fail(Boolean(failing), failing)
       await page.setViewportSize(viewport)
       await mock(page)
       const release = await holdReads(page, hold)
       await page.goto(path)
       await expect(page.locator("[data-slot=page]").first()).toBeVisible()
+      if (tablet) await expect(page.locator("[data-slot=sidebar-container]")).toBeVisible()
       await risen(page)
       const loading = await placeOf(page, part)
       expect(loading, `${path} draws no ${part} while it loads`).not.toBeNull()
@@ -1798,9 +1811,8 @@ for (const [label, viewport] of [
  * List / By project toggle and Live. Drawn only once the list had landed (the
  * toggle) or a key had narrowed it (the count), they wrapped the line and
  * moved the list down under the reader, so their room is held from the first
- * paint. Measured from the toolbar's own top: the identity line over it still
- * wraps its facts here as Docker's version and driver land, which is that
- * line's to hold.
+ * paint. Measured from the toolbar's own top, so this is the toolbar's alone;
+ * the page's first row holding still at this width is the check above.
  */
 test("/docker/containers's toolbar and first row hold still at 820px, as the list lands and as a search narrows it", async ({
   page,

@@ -261,12 +261,8 @@ export default function DockerOverviewPage() {
               <TextShimmer>Reading the containers…</TextShimmer>
             ) : (
               <>
-                {info.data?.Driver && (
-                  <Fact className="max-sm:hidden">
-                    {info.data.Driver}
-                    {info.data.CgroupVersion && ` on cgroup v${info.data.CgroupVersion}`}
-                  </Fact>
-                )}
+                {/* One line, left off from the end where it has no room
+                    (`DockerIdentity`): what runs first, the driver last. */}
                 <Fact className="numeric">
                   {running} of {plural(containers.length, "container")} running
                 </Fact>
@@ -279,6 +275,12 @@ export default function DockerOverviewPage() {
                   <Fact className="numeric max-sm:hidden">
                     {plural(info.data.Images, "image")}
                     {disk.data && ` · ${bytes(disk.data.layersSize)}`}
+                  </Fact>
+                )}
+                {info.data?.Driver && (
+                  <Fact className="max-sm:hidden">
+                    {info.data.Driver}
+                    {info.data.CgroupVersion && ` on cgroup v${info.data.CgroupVersion}`}
                   </Fact>
                 )}
               </>

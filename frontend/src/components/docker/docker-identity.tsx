@@ -45,6 +45,12 @@ export function DockerTitle({ version }: { version?: string }) {
  *
  * It is one component so the rule is written once: the Overview, Containers,
  * Stacks, Images, Volumes, Networks and Events all open on it.
+ *
+ * Its facts are one line at every width (`oneLine`): Docker's version, the
+ * storage driver and the image count land after the list, and at a tablet's
+ * width the last of them wrapped the line and moved the page down under the
+ * reader. What has no room is left off whole from the end, so a page writes
+ * its facts in the order they matter.
  */
 export function DockerIdentity({
   page,
@@ -81,6 +87,7 @@ export function DockerIdentity({
   return (
     <IdentityHeader
       className={className}
+      oneLine
       mark="docker"
       fallback={fallback}
       title={page ?? <DockerTitle version={version} />}
