@@ -221,7 +221,8 @@ export function useMapMemory(board?: string) {
   const document = state.document
   const status = state.status
   useEffect(() => {
-    if (!document || status !== "unsaved" || !pending.current) return
+    // Away, what waits is sent when the page is shown again (`back`).
+    if (!document || status !== "unsaved" || !pending.current || away.current) return
     clearTimeout(timer.current)
     timer.current = setTimeout(() => void flush(), SAVE_DELAY)
   }, [document, status, flush])

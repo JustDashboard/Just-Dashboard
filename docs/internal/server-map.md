@@ -422,14 +422,14 @@ Leaving the canvas inside the app sends what is waiting through the same queue. 
 waiting, or still on its way, when the page itself goes is sent at once on a request the browser keeps
 alive, since the page may not be there to wait (an older save still on its way can then land after
 it). It is not sent when the arrangement was never read, since the rest of the document is not known,
-nor while a page shown again has not yet read it again, since it may be out of date. Whether that
-request was kept is not heard: the change stays waiting, unless the save on its way lands meanwhile,
-and a page the browser keeps and shows again (back, forward) reads the document again once that
-request has been answered (ten seconds at most), since another canvas may have changed it, and sends
-the change once more after it, so the two do not land out of order unless the answer takes longer
-than that. A save that fails while the page is away, or cut off by its going, says nothing, and is
-sent again only when the page comes back. What the page sends next, and what a canvas opened next in the same page reads, wait for that
-answer too. A browser caps
+nor while a page shown again has not yet read it again, since it may be out of date. Sent or not, the
+change stays waiting (whether a request sent was kept is not heard), unless the save on its way lands
+meanwhile, and no save is started for it while the page is away. A page the browser keeps and shows
+again (back, forward) reads the document again once that request has been answered (ten seconds at
+most), since another canvas may have changed it, and sends the change once more after it, so the two
+do not land out of order unless the answer takes longer than that. A save that fails while the page
+is away, or cut off by its going, says nothing, and is sent again only when the page comes back. What
+the page sends next, and what a canvas opened next in the same page reads, wait for that answer too. A browser caps
 such a request at 64 KiB, so an arrangement larger than that, changed in the second before the page
 closes, or a failed save still waiting then, may not be kept. Saves are audited as `map.layout.save` / `map.layout.reset`. The document (`version: 2`) holds
 the positions of the boxes dragged, by node id inside their system; the corners of the systems
@@ -547,7 +547,10 @@ center's own copy of that picture went at the same time.
   stood saving nothing; on a page shown again, what was waiting as it went sent once more, a newer
   change sent after the request sent as it went is answered, a save cut off as it went saying
   nothing until then and sent once more, a save on its way landing after it went not sent again,
-  and the document read again before it writes, keeping the other map's arrangement;
+  the document read on a page shown again with nothing sent as it goes until it has, read again
+  even with nothing waiting and then sent as it goes, a save starting while the page is away and
+  failing saying nothing until it is shown again, and the document read again before it writes,
+  keeping the other map's arrangement;
   *Saving* and *Saved* after a drag, no word for a slide, *Saving* held through a slow save, and
   *Not saved* for a failed one; the frame's head (the keyboard
   kept on its menu's button through a shape and a Reset, the chosen frame's edge apart from a

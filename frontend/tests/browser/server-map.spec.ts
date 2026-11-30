@@ -1578,6 +1578,7 @@ test.describe("the save sent as the page goes", () => {
     // A change, and the page goes again before that read lands: nothing is sent as it goes,
     // since the document it would write may be out of date.
     await drag(page, 60)
+    await expect(word(page)).toHaveText("Saving")
     await page.evaluate(() =>
       window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })),
     )
@@ -1587,6 +1588,66 @@ test.describe("the save sent as the page goes", () => {
     release()
     await show(page)
     await expect.poll(() => sent.length).toBe(1)
+    await expect(word(page)).toHaveText("Saved")
+  })
+
+  test("shown again with its save landed, the page reads the document, then sends as it goes", async ({
+    page,
+  }) => {
+    await open(page, "/map?system=system:stack:monitoring")
+    await still(page)
+    const { sent, answer } = await holdSaves(page, [0])
+    let read = 0
+    page.on("response", (res) => {
+      if (res.request().method() === "GET" && res.url().endsWith("/api/v1/map/layout")) read++
+    })
+    await drag(page, 60)
+    await expect.poll(() => sent.length).toBe(1)
+    await page.evaluate(() =>
+      window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })),
+    )
+    await expect.poll(() => sent.length).toBe(2)
+    await show(page)
+    // The save that was on its way lands: nothing waits, and still the page reads again.
+    answer(0, false)
+    await expect(word(page)).toHaveText("Saved")
+    await expect.poll(() => read).toBe(1)
+    // Read, it can write again: a change, and the page goes, and it is sent as it goes.
+    await drag(page, 40)
+    await expect(word(page)).toHaveText("Saving")
+    await page.evaluate(() =>
+      window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })),
+    )
+    await expect.poll(() => sent.length).toBeGreaterThanOrEqual(3)
+  })
+
+  test("a save that starts after the page went, and fails, says nothing until it is shown again", async ({
+    page,
+  }) => {
+    await open(page, "/map?system=system:stack:monitoring")
+    await still(page)
+    const { sent, answer } = await holdSaves(page, [0, 2])
+    // Refused when it comes: the save that starts once the page has gone.
+    answer(2, true)
+    await drag(page, 60)
+    await expect.poll(() => sent.length).toBe(1)
+    // A second change, whose save waits behind the first.
+    await drag(page, 40)
+    await page.waitForTimeout(1200)
+    expect(sent).toHaveLength(1)
+    await page.evaluate(() =>
+      window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })),
+    )
+    await expect.poll(() => sent.length).toBe(2)
+    // The first lands; the second starts while the page is away, and is refused.
+    answer(0, false)
+    await expect.poll(() => sent.length).toBe(3)
+    await page.waitForTimeout(500)
+    await expect(word(page)).toHaveText("Saving")
+    await expect(page.getByText("The map's layout could not be saved")).toHaveCount(0)
+    await show(page)
+    await expect.poll(() => sent.length).toBe(4)
+    expect(sent[3]).toBe(sent[2])
     await expect(word(page)).toHaveText("Saved")
   })
 
