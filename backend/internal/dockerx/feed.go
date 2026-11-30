@@ -20,33 +20,58 @@ type containerFeed struct {
 	cancel  context.CancelFunc
 	readers map[chan ContainerUpdate]struct{}
 	latest  []ContainerUpdate
-	// When the latest was published, and how long the cycle before it took
-	// from one inventory to the next: a new reader is handed the latest only
-	// while it is fresh for the feed's own pace (replayFresh).
-	latestAt  time.Time
-	inventory time.Time
-	cycle     time.Duration
+	// When the latest was published, and the gaps between the latest few
+	// frames: the feed's pace. A new reader is handed the latest only while
+	// it is fresh for that pace (replayFresh).
+	latestAt time.Time
+	gaps     []time.Duration
 }
 
-// The window a feed's latest frames stay worth replaying: three of its own
-// cycles, never under six seconds nor over thirty, which is how long the
-// overview lets a feed go quiet before it says the figures are not updating.
-// Before a cycle is known, the thirty.
+// When a beating feed has gone quiet: three times the longest of its last
+// six gaps between frames, a gap under a quarter second being frames sent
+// together rather than a beat, never under six seconds nor over thirty, and
+// the thirty before a beat is known. It is the overview's own rule for when
+// to say *Not updating* (`frontend/src/lib/feed-pace.ts`), so the pair the
+// feed hands a page that reconnects is never one that page would call
+// stale; both are held to the same cases (`testdata/feed_pace.json`). Three
+// whole cycles, as the window first was, were up to twice the page's.
 const (
-	replayFloor   = 6 * time.Second
-	replayCeiling = 30 * time.Second
+	silenceFloor   = 6 * time.Second
+	silenceCeiling = 30 * time.Second
+	paceGapsKept   = 6
+	paceTogether   = 250 * time.Millisecond
 )
+
+// silenceAfter is how long a feed with these recent gaps may go quiet.
+func silenceAfter(gaps []time.Duration) time.Duration {
+	var longest time.Duration
+	for _, gap := range gaps {
+		if gap >= paceTogether && gap > longest {
+			longest = gap
+		}
+	}
+	if longest == 0 {
+		return silenceCeiling
+	}
+	return min(max(3*longest, silenceFloor), silenceCeiling)
+}
+
+// withGap is the gaps with the one just measured, the oldest dropped past
+// paceGapsKept.
+func withGap(gaps []time.Duration, gap time.Duration) []time.Duration {
+	gaps = append(gaps, gap)
+	if len(gaps) > paceGapsKept {
+		gaps = gaps[len(gaps)-paceGapsKept:]
+	}
+	return gaps
+}
 
 // replayFresh says whether the latest frames are still the feed's word at
 // now. A daemon that hangs blocks the listing and nothing new is published,
 // and a page that reconnected was handed the pair from before the hang: the
 // dots breathed and the old figures stood until its own silence ran out.
 func (f *containerFeed) replayFresh(now time.Time) bool {
-	window := replayCeiling
-	if f.cycle > 0 {
-		window = min(max(3*f.cycle, replayFloor), replayCeiling)
-	}
-	return now.Sub(f.latestAt) <= window
+	return now.Sub(f.latestAt) <= silenceAfter(f.gaps)
 }
 
 // SubscribeContainers shares one sampler between the table's viewers. It stops
@@ -98,12 +123,11 @@ func (c *Client) publishContainers(f *containerFeed, update ContainerUpdate) {
 		return
 	}
 	now := time.Now()
+	if !f.latestAt.IsZero() {
+		f.gaps = withGap(f.gaps, now.Sub(f.latestAt))
+	}
 	if update.Kind == "containers" {
 		f.latest = nil
-		if !f.inventory.IsZero() {
-			f.cycle = now.Sub(f.inventory)
-		}
-		f.inventory = now
 	}
 	f.latestAt = now
 	if len(f.latest) == 2 {

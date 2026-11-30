@@ -286,13 +286,13 @@ the count reads *Not updating* until a frame arrives, not until the socket opens
 accepts and closes flickered back to the stale figures on every retry. The feed sends a frame every
 two seconds on a small host (its sample never waits for the disk-usage walk, which every start, stop
 and prune makes cold), and its pace is the host's: hundreds of running containers take seconds a
-half-cycle. So an open socket with no frame for three of the feed's own recent gaps (`silenceAfter`
-in `lib/feed-pace.ts`: never under six seconds nor over thirty, the thirty before a gap is known)
-reads the same, at once: a Docker daemon that hangs blocks the listing behind it while the socket and
-its pings stay up, and the dots breathed over figures from an hour before. The backend hands a page
-that reconnects the feed's latest frames only while they are fresh by the same window, so a reconnect
-during a hang does not bring the old figures back. The dots breathe only while frames arrive: they
-stop at a close or at that silence, and an open that brings no frame does not start them again.
+half-cycle. So an open socket that has gone quiet by the feed's own pace reads the same, at once: a
+Docker daemon that hangs blocks the listing behind it while the socket and its pings stay up, and
+the dots breathed over figures from an hour before. The rule for "gone quiet" is one on both sides of
+the socket, stated with the feed ([`docker-files-logs.md`](../../backend/docker-files-logs.md)): the
+feed hands a page that reconnects only frames the page would not call stale. The page keeps the pace
+across a reconnect, as it is the host's. The dots breathe only while frames arrive: they stop at a
+close or at that silence, and an open that brings no frame does not start them again.
 
 **Activity** (`overview-activity.tsx`) is the band's Recent as the host Overview's Recent activity
 reads: one row a container, its product, its name over its image, what it did as a dot and a word

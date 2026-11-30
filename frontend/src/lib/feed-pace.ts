@@ -8,9 +8,14 @@
  * and sampled in turn, take several seconds a half-cycle, and a fixed six
  * seconds flashed *Not updating* on every cycle of a healthy feed there. Until
  * a gap is known (a feed's first frames come as a pair, replayed at once) the
- * thirty, so a slow host's first cycle does not flash it either. The backend
- * replays its latest frames to a new reader by the same window
- * (`dockerx/feed.go`).
+ * thirty, so a slow host's first cycle does not flash it either; the gaps
+ * outlive a reconnect, as the pace is the host's.
+ *
+ * It is one rule with the containers feed's replay window
+ * (`backend/internal/dockerx/feed.go`): the feed hands a page that reconnects
+ * its latest frames only while this window says they are fresh, measured on
+ * its own frames, so a page is never handed a pair it would call stale. The
+ * two are held to the same cases (`dockerx/testdata/feed_pace.json`).
  */
 export const SILENCE_FLOOR = 6_000
 export const SILENCE_CEILING = 30_000
@@ -19,7 +24,7 @@ export const SILENCE_CEILING = 30_000
 export const GAPS_KEPT = 6
 
 /** Gaps shorter than this are frames sent together (a list and its readings replayed), not a beat. */
-const TOGETHER = 250
+export const TOGETHER = 250
 
 export function silenceAfter(gaps: readonly number[]): number {
   const beats = gaps.filter((gap) => gap >= TOGETHER)
