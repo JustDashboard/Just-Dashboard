@@ -1404,60 +1404,21 @@
  * `--control-active` on the neutral ones, nothing at all on the controls that
  * have no face. */
 
-/* The ground of arrival — sign-in, the first-run question and the splash
- * between them — and nowhere else. These are the only full-bleed screens in
- * the product and the first it shows, so they get colour the reading pages
- * deliberately do without: the signal blue from the top edge, the chart ramp's
- * blue from the lower left and its violet from the lower right. Not the brand:
- * it is a near-white blue, and a wash of it reads as grey. There was a line
- * grid under the washes too; it read as graph paper behind a form, and the
- * screen is livelier with the colour alone. `fixed` so a long first-run screen
- * scrolls over the light rather than carrying it away. */
-.auth-backdrop {
-  background-image:
-    radial-gradient(
-      55% 42% at 50% -6%,
-      color-mix(in oklab, var(--signal) 20%, transparent),
-      transparent 72%
-    ),
-    radial-gradient(
-      46% 52% at 0% 100%,
-      color-mix(in oklab, var(--chart-2) 18%, transparent),
-      transparent 72%
-    ),
-    radial-gradient(
-      42% 48% at 100% 96%,
-      color-mix(in oklab, var(--chart-4) 18%, transparent),
-      transparent 72%
-    );
-  background-attachment: fixed;
-}
-
-/* The picture half of the sign-in card: the same lights, closer and brighter,
- * with the signal pooled behind the server so the orbit stands on colour
- * rather than on the card. */
+/* The picture half of the sign-in card, and the one decorative gradient the
+ * arrival screens keep, as Just Hub's sign-in does: a single pool of signal,
+ * low and soft, behind the server the orbit leaves from, on the recessed
+ * Canvas step. The window around the card is plain Ground (`bg-ground`), the
+ * same ground the shell opens onto, so nothing changes colour between signing
+ * in and the first page. Sign-in, the first-run question and the splash used
+ * to stand on three coloured washes (blue from the top, blue and violet from
+ * the lower corners); the operator asked for the Hub's clean black instead. */
 .auth-art {
-  background-image:
-    radial-gradient(
-      42% 36% at 50% 36%,
-      color-mix(in oklab, var(--signal) 22%, transparent),
-      transparent 75%
-    ),
-    radial-gradient(
-      70% 55% at 100% 0%,
-      color-mix(in oklab, var(--chart-2) 20%, transparent),
-      transparent 70%
-    ),
-    radial-gradient(
-      65% 60% at 0% 100%,
-      color-mix(in oklab, var(--chart-4) 30%, transparent),
-      transparent 72%
-    ),
-    radial-gradient(
-      50% 45% at 100% 100%,
-      color-mix(in oklab, var(--chart-3) 14%, transparent),
-      transparent 72%
-    );
+  background-color: var(--canvas);
+  background-image: radial-gradient(
+    46% 40% at 50% 36%,
+    color-mix(in oklab, var(--signal) 11%, transparent),
+    transparent 100%
+  );
 }
 
 /* A table header is chrome, not data: it is opaque rather than a translucent

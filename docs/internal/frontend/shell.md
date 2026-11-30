@@ -269,7 +269,7 @@ are on purpose — wrapping them in "can I go here?" checks would make every mis
 sends an account whose session says `needsOnboarding` there from any address, after sign-in, two-factor
 and any forced password change; answering or skipping clears the flag server-side, and it is never
 asked again. It is a flow page (design system §16, `components/onboarding/welcome-flow.tsx`) of two
-screens, centred on arrival's ground (`.auth-backdrop`, design system §16), the one sign-in stands on:
+screens, centred on plain Ground (`bg-ground`, design system §16), the one sign-in stands on:
 
 1. **The question**: the purposes as big `ChoiceCard`s and nothing beside them — any number, each
    drawn as the three products it means (`PURPOSES[].products` in `lib/sidebar-sections.ts`) and its

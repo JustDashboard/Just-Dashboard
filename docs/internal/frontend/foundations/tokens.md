@@ -437,7 +437,7 @@ Tailwind's own, written out because `lib/breakpoints.ts` mirrors them for script
 The stylesheet's own utilities: `focus-ring`, `focus-ring-within`, `focus-ring-inset`, `hit-area`, `transition-fill`, `glyph-inline`, `code-inline`, `pt-safe`, `pb-safe`, `pl-safe`, `pr-safe`, `px-safe`, `mb-safe`, `row-dim`, `flow-rule`, `checkerboard`. The component classes: `.eyebrow`, `.caps`, `.numeric`.
 The safe-area utilities pad by the device's insets ([`layout-phone.md`](layout-phone.md)).
 
-Classes one feature's markup carries: `.auth-backdrop`, `.auth-art`, `.scroll-affordance`, `.monaco-host`, `.terminal-history`, `.agent-streaming`, `.agent-attention`.
+Classes one feature's markup carries: `.auth-art`, `.scroll-affordance`, `.monaco-host`, `.terminal-history`, `.agent-streaming`, `.agent-attention`.
 
 ## Removed in 0.9.0
 
