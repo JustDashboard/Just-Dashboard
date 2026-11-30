@@ -273,7 +273,7 @@ A folder's colour; the back and the mark are mixed from it on `[data-folder]`. R
 
 ### Map frames
 
-A system's frame on the map, set by `[data-map-tint]` to the tag hue the reader gave it; its head, edge and ground are mixed from it. Rules: [`colour.md`](colour.md).
+A system's frame on the map: `--map-tint` is the tag hue the reader gave it, set by `[data-map-tint]`, and its ground (`--map-ground`), its head (`--map-head`, which keeps every ink at 4.5:1) and its edge are mixed from it. Rules: [`colour.md`](colour.md).
 
 | Token | Value | Utility | Note |
 | --- | --- | --- | --- |
@@ -285,6 +285,9 @@ A system's frame on the map, set by `[data-map-tint]` to the tag hue the reader 
 | `--map-tint` | `var(--tag-amber)` |  | set on `[data-map-tint="amber"]` |
 | `--map-tint` | `var(--tag-red)` |  | set on `[data-map-tint="red"]` |
 | `--map-tint` | `var(--tag-slate)` |  | set on `[data-map-tint="slate"]` |
+| `--map-ground` | `color-mix( in oklab, var(--map-tint, var(--card)) 6%, color-mix(in oklab, var(--card) 42%, var(--background)) )` |  | set on `[data-slot="server-map"] .map-frame, [data-slot="server-map"] .map-stack` |
+| `--map-head` | `var(--card)` |  | set on `[data-slot="server-map"] .map-frame` |
+| `--map-head` | `color-mix(in oklab, var(--map-tint) 12%, var(--ground))` |  | set on `[data-slot="server-map"] .map-frame[data-map-tint]` |
 
 ### Documents
 

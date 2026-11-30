@@ -955,15 +955,21 @@ export function MapCanvas({
  * saved" when it did not. The arrangement was always kept against the
  * account, and nothing said so, so a reader could not tell (29 Nov 2026).
  * Bottom right, clear of the zoom bar, and gone when there is nothing to say.
+ *
+ * Only where it landed is said aloud, once each time, in a polite region that
+ * is in the page from the first render: "Saving" on every pause of a drag was
+ * noise. The drawn word is hidden from a screen reader while the region says
+ * the same, so it is not read twice.
  */
 function SaveWord({ state }: { state: SaveState }) {
+  const landed = state === "saved" ? "Saved" : state === "failed" ? "Not saved" : ""
   return (
-    <div aria-live="polite" className="pointer-events-none absolute right-3 bottom-3">
+    <div className="pointer-events-none absolute right-3 bottom-3">
       {state && (
         <span
           data-slot="map-saved"
           data-state={state}
-          title="Kept against your account, on every browser you sign in from"
+          aria-hidden={landed ? true : undefined}
           className={cn(
             FLOAT,
             "static gap-1.5 px-2 py-1 text-hint",
@@ -975,9 +981,12 @@ function SaveWord({ state }: { state: SaveState }) {
           ) : state === "failed" ? (
             <Warning aria-hidden className="size-3.5" />
           ) : null}
-          {state === "saving" ? "Saving" : state === "saved" ? "Saved" : "Not saved"}
+          {state === "saving" ? "Saving" : landed}
         </span>
       )}
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {landed}
+      </span>
     </div>
   )
 }

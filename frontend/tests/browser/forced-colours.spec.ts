@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import { mockFleet } from "./database-fleet-fixture"
 import { PG, mockLensLogs } from "./logs-lens-fixture"
 import { mockProxy } from "./proxy-fixtures"
+import { mockServerMap } from "./server-map-fixture"
 import { mockServices } from "./services-fixture"
 
 /**
@@ -166,4 +167,37 @@ test("under forced colours the shared ring is drawn only on what has the keyboar
   await expect(chip).toBeFocused()
   expect(await chip.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none")
   expect((await ringed()).filter((one) => one.shown)).toEqual([])
+})
+
+test("under forced colours the system being read keeps its mark, and a colour its swatch", async ({
+  page,
+}) => {
+  // Forced colours draw every edge in the text's colour and no shadow, so the
+  // brand's blue the chosen frame wears was gone, and every swatch was the page.
+  await page.setViewportSize({ width: 1600, height: 1000 })
+  await mockServerMap(page)
+  await page.goto("/map")
+  await page.getByRole("button", { name: "All", exact: true }).click()
+  const frame = (system: string) => page.locator(`.react-flow__node[data-id="frame:${system}"]`)
+  const s = "system:stack:monitoring"
+  await frame(s).locator(".map-frame-grip").click()
+  await expect(frame(s).locator(".map-frame")).toHaveAttribute("data-chosen", "")
+  const edge = (system: string) =>
+    frame(system)
+      .locator(".map-frame-box")
+      .first()
+      .evaluate((el) => getComputedStyle(el).borderTopColor)
+  expect(await edge(s)).not.toBe(await edge("system:stack:data"))
+
+  await frame(s).locator(".map-frame-grip").hover()
+  await frame(s).getByRole("button", { name: "More actions for monitoring" }).click()
+  await page.getByRole("menuitem", { name: "Colour" }).hover()
+  const swatch = (name: string) =>
+    page
+      .getByRole("menuitemcheckbox", { name })
+      .locator(".map-swatch")
+      .evaluate((el) => getComputedStyle(el).backgroundColor)
+  const [red, blue] = [await swatch("Red"), await swatch("Blue")]
+  expect(red).not.toBe(blue)
+  expect(red).not.toBe(await ground(page))
 })

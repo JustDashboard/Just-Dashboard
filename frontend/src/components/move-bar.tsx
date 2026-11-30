@@ -21,7 +21,13 @@ const MOVES: { direction: Direction; word: string; size: string; Glyph: typeof A
  * selection is. The caller says what is moved (`name`).
  *
  * `verb="Size"` is the same bar for a frame's size, from its far corner: an
- * arrow drags that corner, so left is narrower and down is taller.
+ * arrow drags that corner, so left is narrower and down is taller. Both are
+ * one component (`data-slot="move-bar"`), told apart by `data-verb`.
+ *
+ * `can` holds a button that would do nothing, a frame already as narrow as
+ * what is in it: pressed, it still saved. Held, it is `aria-disabled` rather
+ * than disabled, as a held verb in a menu is: a reader pressing it from the
+ * keyboard keeps the keyboard on it, and its tip says why.
  *
  * Enter and Space press a Move button and do nothing else. Each canvas hears
  * its keys on something round the bar, and took them for its own: on the
@@ -33,18 +39,22 @@ export function MoveBar({
   name,
   onMove,
   verb = "Move",
+  can,
   className,
 }: {
   name: string
   onMove: (direction: Direction) => void
   verb?: "Move" | "Size"
+  /** Whether a press that way would change anything; every way can, unless it says not. */
+  can?: (direction: Direction) => boolean
   className?: string
 }) {
   return (
     <div
       role="group"
       aria-label={`${verb} ${name}`}
-      data-slot={verb === "Size" ? "size-bar" : "move-bar"}
+      data-slot="move-bar"
+      data-verb={verb.toLowerCase()}
       className={cn("flex shrink-0 items-center gap-1", className)}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") event.stopPropagation()
@@ -53,17 +63,29 @@ export function MoveBar({
       <span aria-hidden className="mr-auto text-hint text-muted-foreground">
         {verb}
       </span>
-      {MOVES.map(({ direction, word, size, Glyph }) => (
-        <IconAction
-          key={word}
-          label={verb === "Size" ? `Make ${name} ${size}` : `Move ${name} ${word}`}
-          variant="outline"
-          size="icon-sm"
-          onClick={() => onMove(direction)}
-        >
-          <Glyph />
-        </IconAction>
-      ))}
+      {MOVES.map(({ direction, word, size, Glyph }) => {
+        const label = verb === "Size" ? `Make ${name} ${size}` : `Move ${name} ${word}`
+        const held = can ? !can(direction) : false
+        const why =
+          verb === "Size" ? `It cannot get any ${size}` : `It cannot go any further ${word}`
+        return (
+          <IconAction
+            key={word}
+            label={label}
+            tooltip={held ? why : undefined}
+            aria-disabled={held || undefined}
+            aria-description={held ? why : undefined}
+            variant="outline"
+            size="icon-sm"
+            className={cn(held && "cursor-not-allowed opacity-50")}
+            onClick={() => {
+              if (!held) onMove(direction)
+            }}
+          >
+            <Glyph />
+          </IconAction>
+        )
+      })}
     </div>
   )
 }

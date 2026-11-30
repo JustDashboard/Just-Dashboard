@@ -1762,24 +1762,41 @@
     color-mix(in oklab, var(--card) 42%, var(--background))
   );
 }
+/* A head without a colour is the card. One in a colour is a wash of it on the
+ * deepest ground: on the card at 20% it was lifted so far that a failing
+ * system's state, in the red, measured 3.7:1. At 12% on --ground every ink
+ * keeps 4.5:1 in every colour (lib/utils.test.js), and it is still a step up
+ * from the frame's ground. */
+[data-slot="server-map"] .map-frame {
+  --map-head: var(--card);
+}
+[data-slot="server-map"] .map-frame[data-map-tint] {
+  --map-head: color-mix(in oklab, var(--map-tint) 12%, var(--ground));
+}
 [data-slot="server-map"] .map-frame .map-frame-ground {
   background: var(--map-ground);
 }
 [data-slot="server-map"] .map-frame .map-frame-head-ground {
-  background: color-mix(in oklab, var(--map-tint, var(--card)) 20%, var(--card));
+  background: var(--map-head);
 }
 [data-slot="server-map"] .map-frame .map-frame-rule {
   border-color: color-mix(in oklab, var(--map-tint, var(--line)) 55%, var(--line));
 }
-[data-slot="server-map"] .map-frame[data-chosen] .map-frame-rule {
-  border-color: var(--rule-brand);
+/* The system being read: its edge in the brand's own blue, the chosen box's,
+ * and a pixel more of it outside, which moves nothing inside. It was the pale
+ * --rule-brand, as faint as a coloured frame's resting edge (1.0 to 1.3:1
+ * against it); the blue stands 4.4:1 or more from every colour's. */
+[data-slot="server-map"] .map-frame[data-chosen] .map-frame-box {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 1px var(--brand);
+}
+/* A folder's tab stands on its body: cut at its foot, its ring would have run
+ * across the body under it. The sides keep room for the edges it is sized by. */
+[data-slot="server-map"] .map-frame[data-chosen]:not([data-folded]) .map-frame-tab {
+  clip-path: inset(-0.375rem -0.375rem 0 -0.375rem);
 }
 [data-slot="server-map"] .map-stack {
   background: color-mix(in oklab, var(--background) 70%, var(--map-ground));
-}
-/* A window's three dots, in its colour. */
-[data-slot="server-map"] .map-frame-dot {
-  background: color-mix(in oklab, var(--map-tint, var(--muted-foreground)) 55%, var(--line));
 }
 /* A colour in the frame's menu, drawn as the frame would wear it. The menu is
  * in a portal, outside the canvas, so this is not scoped to it. */
@@ -1787,25 +1804,20 @@
   background: color-mix(in oklab, var(--map-tint, var(--card)) 70%, var(--card));
   border-color: color-mix(in oklab, var(--map-tint, var(--line)) 80%, var(--line));
 }
+/* Forced colours paint every edge in the text's colour and draw no shadow, so
+ * the system being read takes the system's selection on its edge, and a
+ * colour's swatch keeps the colour it names. */
+@media (forced-colors: active) {
+  [data-slot="server-map"] .map-frame[data-chosen] .map-frame-box {
+    border-color: Highlight;
+  }
+  .map-swatch {
+    forced-color-adjust: none;
+  }
+}
 /* A system's head is the handle its whole diagram is carried by. */
 [data-slot="server-map"] .map-frame-grip {
   cursor: grab;
-}
-/* The frame's own controls show with the pointer on it or the keyboard in
- * it, and stay while its menu is open; a touch screen always has them. */
-[data-slot="server-map"] .map-frame-controls {
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-[data-slot="server-map"] .react-flow__node:hover .map-frame-controls,
-[data-slot="server-map"] .react-flow__node:focus-within .map-frame-controls,
-[data-slot="server-map"] .map-frame-controls:has([data-state="open"]) {
-  opacity: 1;
-}
-@media (pointer: coarse) {
-  [data-slot="server-map"] .map-frame-controls {
-    opacity: 1;
-  }
 }
 /* Beside a folder's tab is open canvas: only what a frame draws takes the
  * pointer, so a drag there slides the canvas. */
@@ -1819,7 +1831,7 @@
   border-bottom: 2px solid var(--border-strong);
   border-bottom-right-radius: 4px;
   opacity: 0;
-  transition: opacity 120ms ease;
+  transition: opacity var(--duration-fast) var(--ease-standard);
 }
 [data-slot="server-map"] .react-flow__node:hover .map-frame-corner {
   opacity: 1;

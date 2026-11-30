@@ -116,5 +116,11 @@ Tinted surfaces come from the three tone tokens, never hand-mixed:
   lighter than the card it sits on, so a meter had a fill and no track and eight per-core bars could
   not be compared with each other.
 
+A colour the reader gives something is not a tone, so it has no tone token: a folder's
+(`[data-folder]`) and a system's frame on the maps (`[data-map-tint]`) are mixed in `globals.css`
+from the hue they were given, as named tokens (`--folder-*`, `--map-tint`, `--map-ground`,
+`--map-head`, listed in [`tokens.md`](tokens.md)). A frame's head keeps every ink at 4.5:1 in every
+colour, which `lib/utils.test.js` reads from those rules.
+
 Hover has exactly three answers: `bg-row-hover` for a table or list row, `bg-menu-hover` for a menu,
 select option or command row, and `bg-accent`/`bg-control-hover` for a control with a face.

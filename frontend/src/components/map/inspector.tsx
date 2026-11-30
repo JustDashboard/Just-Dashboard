@@ -59,6 +59,7 @@ export function MapInspector({
   onFrame,
   onMove,
   onSize,
+  canSize,
 }: {
   board: MapBoard
   systems: System[]
@@ -87,6 +88,8 @@ export function MapInspector({
    * cannot drag its edges. Only while a system and no box is shown.
    */
   onSize?: (direction: Direction) => void
+  /** Whether a Size press that way would change the frame: not past what is in it. */
+  canSize?: (direction: Direction) => boolean
 }) {
   const HeadGlyph = node ? KIND_GLYPH[node.kind] : system ? Layers : undefined
   const moving = node ? node.item.name : system ? systemTitle(system) : undefined
@@ -138,6 +141,7 @@ export function MapInspector({
           name={moving}
           onMove={onSize}
           verb="Size"
+          can={canSize}
           className="border-t border-hairline px-4 py-2"
         />
       )}

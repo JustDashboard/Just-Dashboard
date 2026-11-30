@@ -113,14 +113,22 @@ where there is not. The same reading lays out the same diagram.
 - **A frame is drawn as its kind** (`SYSTEM_LOOK`, `components/map/frame.tsx`), so a deployment's is
   told from a stack's before its head is read: a deployment, this dashboard, a container or a
   database on its own is a card with its head as a band; a Compose stack is a folder with its head
-  on a tab; a PM2 app or a service is a window with three dots on its bar; what nothing claims is a
-  dashed outline. Each kind has a colour of the tag ramp without red or amber, which a status speaks
-  in (blue for a deployment, cyan for this dashboard, green for a stack, violet for a process, slate
-  for a container, pink for a database), as a wash on its head, its edge and, faintly, its ground.
-  The ground is opaque: it was the card's at 42% over the canvas, and where two frames met one was
-  read through the other (29 Nov 2026). A stack's frame inside it is a step back towards the canvas,
-  opaque too. Its corners are the radius ladder's (`rounded-xl` for a block, `rounded-lg` for a
-  window).
+  on a tab, never the frame's whole width, so the body's top shows beside it; a PM2 app or a service
+  is a window with three dots on its bar, in the line's ink rather than its colour, since they stand
+  on the line its state's dot does; what nothing claims is a dashed outline. Each kind has a colour
+  of the tag ramp without red or amber, which a status speaks in (blue for a deployment, cyan for
+  this dashboard, green for a stack, violet for a process, slate for a container, pink for a
+  database), as a wash on its head, its edge and, faintly, its ground. The head's wash is 12% of it
+  on the deepest ground (`--map-head`; the card without a colour): at 20% on the card a failing
+  system's state, in the red, measured 3.7:1, and `lib/utils.test.js` now holds every ink to 4.5:1
+  on every frame's head and ground in every colour. The ground is opaque: it was the card's at 42%
+  over the canvas, and where two frames met one was read through the other (29 Nov 2026). A stack's
+  frame inside it is a step back towards the canvas, opaque too. Its corners are the radius ladder's
+  (`rounded-xl` for a block, `rounded-lg` for a window).
+- **The system being read** wears the brand's blue on its edge, the chosen box's, with a pixel more
+  of it outside so nothing inside moves; it was the pale `--rule-brand`, as faint as a coloured
+  frame's resting edge. Under forced colours, which draw every edge in the text's colour and no
+  shadow, that edge is the system's `Highlight`, and a colour's swatch in the menu keeps its colour.
 
 ## Moving it
 
@@ -187,25 +195,38 @@ it is put down. A system nobody carried keeps the place the atlas gives it.
 
 **A frame is the reader's to shape** (`MapDocument.sections`, by system id):
 
-- **Its size**, from any edge or corner (`map-frame-edge`; the bottom right corner is drawn while the
-  pointer is on the frame). It is never drawn smaller than what is in it, nor narrower than its head
-  needs (`SECTION_MIN`), so a box still takes the frame with it past an edge. What is saved is the
-  size drawn. *Fit to contents* in the head's menu lets the size go. With a single pointer, the
-  inspector's *Size* buttons make the system being read a step wider, narrower, taller or shorter
-  from its far corner (WCAG 2.5.7, as *Move* is for carrying it).
-- **Its colour** (one of the eight tag hues, or its kind's *Default*) and **its outline** (card,
-  folder, window or outline), from the head's menu.
-- **A fold**: the chevron on the head, or *Fold* in its menu, draws the system as its head alone and
-  nothing in it — no box, no line. A box chosen from the inspector in a folded system unfolds it.
+- **Its size**, from any edge or corner (`map-frame-edge`; the bottom right corner is drawn while
+  the pointer is on the frame). A folder's are drawn against what it draws, not the node's box,
+  whose top right beside the tab is open canvas: its top is the tab's top and its top left the tab's
+  corner, and its top right, its right and the body's top beside the tab are the body's. It is never
+  drawn smaller than what is in it, nor narrower than its head needs (`SECTION_MIN`), so a box still
+  takes the frame with it past an edge. What is saved is the size drawn. *Autosize* in the head's
+  menu lets the size go (it was *Fit to contents*: three words, and the zoom bar's *Fit* is the
+  camera's). With a single pointer, the inspector's *Size* buttons make the system being read a step
+  wider, narrower, taller or shorter from its far corner (WCAG 2.5.7, as *Move* is for carrying it);
+  a way that would change nothing is held (`MoveBar can`, `aria-disabled`, so the keyboard stays on
+  it) and its tip says why.
+- **Its colour** and **its shape** (card, folder, window or outline), from the head's *Colour* and
+  *Shape*. Each list marks its kind's own *(default)*, and choosing that forgets the reader's choice
+  rather than writing the kind's down; what nothing claims has no colour of its own, so its list
+  starts with *None (default)*.
+- **A fold**: the chevron on the head (*Fold monitoring*, *Unfold monitoring* once folded, the verb
+  it does as the menu's says it), or *Fold* in its menu, draws the system as its head alone and
+  nothing in it — no box, no line. Folded, the head is the whole 64px frame, inside its edge. A box
+  chosen from the inspector in a folded system unfolds it.
 - **Reset**, in the menu, forgets its look, its size and where it was carried.
 
-The head's chevron and menu show with the pointer on the frame or the keyboard in it, and always on
-a touch screen; a phone shows neither, since a phone writes nothing. A key pressed in the menu is the
-menu's: the canvas no longer hears it through the portal, so Enter on an item does not open the
-chosen box's page.
+The head's chevron and menu (*More actions for monitoring*) have a column of their own, so they are
+always drawn and quiet until the pointer or the keyboard is on the frame (`DimActions`); hidden,
+they kept their width empty. A phone shows neither, since a phone writes nothing. The head is held
+in the same element in every outline, so a shape chosen or a Reset pressed from the keyboard keeps
+the keyboard on the menu's button. *Drag to move this system* is said over the head's mark, name and
+state, not over its buttons, which have tips of their own. A key pressed in the menu is the menu's:
+the canvas no longer hears it through the portal, so Enter on an item does not open the chosen box's
+page.
 
 **Tidy up** forgets every box's position, every system's place and every frame's size (with *Undo*
-in its toast), and keeps each frame's colour, outline and fold, which are what the reader made of a
+in its toast), and keeps each frame's colour, shape and fold, which are what the reader made of a
 system rather than where it stands. It sits in the zoom controls and appears only once something has
 been moved or sized.
 
@@ -218,9 +239,11 @@ inspector's toggle and full screen float at the top right. A failed save still s
 
 At the bottom right, once the reader moves, sizes, colours or folds something, one word says whether
 it is kept (`SaveWord`, `map-saved`): *Saving* while it is on its way, *Saved* for a moment once it
-has landed, *Not saved* when it did not. A slide or a zoom of the canvas is kept too, without a word:
-it is not something the reader made. The arrangement was always kept against the account, and
-nothing said so, so a reader could not tell whether it was (29 Nov 2026).
+has landed, *Not saved* when it did not. Only *Saved* and *Not saved* are said aloud, once each
+time, in a polite region in the page from the first render; *Saving* on every pause of a drag was
+noise. A slide or a zoom of the canvas is kept too, without a word: it is not something the reader
+made. The arrangement was always kept against the account, and nothing said so, so a reader could
+not tell whether it was (29 Nov 2026).
 
 Below `lg` (1024 px) the map is the canvas alone, edge to edge, with no rail, inspector, zoom controls
 or full screen. It opens on the address's or last-read system, drawn across the phone's width, else
@@ -458,9 +481,13 @@ center's own copy of that picture went at the same time.
   frame's ground opaque; a system carried onto another put down beside it, and still clear after a
   reload; a box let go of over another standing beside it; a box dragged past its frame's foot
   growing it with nothing left over anything; a frame sized by its corner, making room, kept across a
-  reload and tidied away; a frame's colour, outline and fold chosen from its head's menu, kept across
+  reload and tidied away; a frame's colour, shape and fold chosen from its head's menu, kept across
   a reload, unfolded by choosing one of its boxes and forgotten by Reset; the inspector's *Size*
-  buttons; *Saving* and *Saved* after a drag and no word for a slide; no
+  buttons; *Saving* and *Saved* after a drag and no word for a slide; the frame's head (the keyboard
+  kept on its menu's button through a shape and a Reset, the chosen frame's edge apart from a
+  resting one's, a folded head fitting its 64px frame in every shape, a folder's top edges against
+  the tab and the body, the menu's words, its buttons drawn at rest, the save word said aloud only
+  where it lands); no
   box's words running out of it with every name and state stretched; thirty checkouts nothing claims
   drawn in rows inside their frame, none over another; a fresh server's offer to deploy with
   what it is still reading; a crowded server opening on the dashboard's own system at a readable
@@ -468,7 +495,9 @@ center's own copy of that picture went at the same time.
   and the last focus kept over both; what Docker did not answer for as one line in the inspector
   (and floating once with the inspector away, and on a phone above the first system); and *On this
   server* as rows of one height that light a kind's boxes. `components/map/unread.test.js` covers
-  the lines' words. `/map` is one of `design-system.spec.ts`'s surfaces.
+  the lines' words. `/map` is one of `design-system.spec.ts`'s surfaces, and
+  `forced-colours.spec.ts` holds the system being read apart on its edge and a colour's swatch to
+  its colour under forced colours. `components/move-bar.test.js` covers the Size bar's held way.
 - `lib/database-systems.test.js`: a diagram for each database holding only what it is wired to; its
   columns from readers to backups; what two databases share drawn in each; the server map's own
   systems unchanged by it; the topology's readers, sessions, broken links and could-reach lines; a
