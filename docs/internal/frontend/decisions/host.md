@@ -281,26 +281,35 @@ keeps one line: it drops the machine's halves in a column under 28rem and the pr
 (a phone), where wrapped it moved every card down when the readings landed, and it holds its place
 as a bone until they do. A screen reader hears the whole figure once, in a sentence, at any width.
 The processor is said once a container has measured an interval, so a fresh feed is not "0.00
-cores". Once the containers' socket has been down for three seconds (or its first attempt failed)
+cores". Once the containers' socket has been down for three seconds, its first attempt included,
 the count reads *Not updating* until a frame arrives, not until the socket opens: an endpoint that
 accepts and closes flickered back to the stale figures on every retry. The dots breathe only while
-frames arrive.
+frames arrive: they stop at the close, and an open that brings no frame does not start them again.
 
 **Activity** (`overview-activity.tsx`) is the band's Recent as the host Overview's Recent activity
 reads: one row a container, its product, its name over its image, what it did as a dot and a word
 over how long ago, and a press that opens it where it is still there. Its head counts containers
 ("4 containers changed in the last day"), and says *lately* where the read did not cover the day:
 the read of the newest 200 events came back full and reaches back less than a day, or the backend's
-log is younger than a day, because the dashboard restarted (a self-update overnight is one). Then
-the head's title and a quiet day's sentence say since when: "Nothing has started, stopped or failed
-since the dashboard began listening, 12m ago", as a container's page says it. On a phone the
-count drops its window so the head keeps one line. A 137 is a crash only with an OOM kill beside
-it, as the Containers page reads one, and compose's temporary `<id>_<name>` create is dropped once
-its rename follows. A read that failed says so in Activity's place with Try again, not that nothing
-happened, and once its events socket has been down for three seconds its count reads *Not
-updating*, until the socket opens or an event arrives. The compose cards' strip of services reads
-an exit by the same rule: a 137 stop is grey, a failure or the kernel's kill for memory (the event
-log's `oomKilledIds`) red, on the Stacks page too.
+log is younger than a day, because the dashboard restarted (a self-update overnight is one). Where
+the read reaches back to the log's start, the head's title and a quiet day's sentence say since
+when: "Nothing has started, stopped or failed since the dashboard began listening, 12m ago" ("a
+moment ago" in its first seconds), as a container's page says it; a full read whose oldest event
+came after it says only *lately*. On a phone the count drops its window so the head keeps one line.
+A 137 is a crash only with an OOM kill beside it, as the Containers page reads one, and the kill
+is "killed for memory", `words.ts`' word, which the strip and the stack pages say too (the card's
+*Out of memory* is a state, not the event). Compose's temporary `<id>_<name>` create is dropped
+once its rename follows. A read that failed says so in Activity's place with Try again, not that
+nothing happened, and *Not updating* does not stand over it. Once the events socket has been down
+for three seconds its count reads *Not updating* until a frame arrives: the backend opens every
+events stream with its buffered past, `[]` on a quiet host, so the page needs no open to know the
+feed is back. The compose cards' strip of services reads an exit by the same rule: a 137 stop is
+grey, a failure or the kernel's kill for memory (the event log's `oomKilledIds`) red, on the Stacks
+page too, which reads the containers' events alone (`kinds=container`) as the overview does. The
+event log is the only witness: once it has lost a kill (a restart of the dashboard or the daemon,
+the ring's eviction), a 137 reads as the stop it may not have been. The listing inspects only the
+running containers, so it cannot carry Docker's own `OOMKilled` without an inspect of every stopped
+one, which it does not do.
 
 **Disk.** The picture's other half, the networks and the volumes, is a press away in the rail; the
 page no longer reads either list. A volume nothing mounts is named for every reader: the cleanup's

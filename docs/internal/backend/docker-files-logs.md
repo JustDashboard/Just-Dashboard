@@ -173,7 +173,8 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   take `container=` and `stack=` (a name Docker would accept, and `stackProject`), refused with a 400
   before the upgrade; asked nothing they are the host's feed as before. The socket subscribes **before**
   it reads the buffered past, so an event recorded between the two is sent rather than lost — one
-  recorded in that instant arrives twice, and every reader drops the copy. `Event.Service` is the compose
+  recorded in that instant arrives twice, and every reader drops the copy. The past is sent even when
+  it is empty (`[]`): the first frame is how a page knows its stream is live again after a drop. `Event.Service` is the compose
   service (`db`, where the event's name is `shop-db-1`), which is what a stack's log calls a container.
   `Covers(t)` says whether the ring still holds everything since `t` — followed since before it and
   nothing that old overwritten — which is when a kill missing from it is evidence; the host alerts'
