@@ -1510,7 +1510,7 @@ test.describe("the save sent as the page goes", () => {
     await expect(word(page)).toHaveCount(0, { timeout: 6000 })
   })
 
-  test("a save that failed as the page went is sent once more when it is shown again", async ({
+  test("a save cut off as the page went says nothing, and is sent once more when it is shown again", async ({
     page,
   }) => {
     await open(page, "/map?system=system:stack:monitoring")
@@ -1524,13 +1524,62 @@ test.describe("the save sent as the page goes", () => {
     )
     await expect.poll(() => sent.length).toBe(2)
     expect(sent[1]).toBe(sent[0])
-    // The one on its way fails: the page cannot know the other was kept.
+    // The one on its way fails, cut off by the page going: no failure is said, and nothing is
+    // sent again while the page is away.
     answer(0, true)
-    await expect(word(page)).toHaveText("Not saved")
+    await page.waitForTimeout(1500)
+    await expect(word(page)).toHaveText("Saving")
+    await expect(page.getByText("The map's layout could not be saved")).toHaveCount(0)
+    expect(sent).toHaveLength(2)
     await show(page)
     await expect.poll(() => sent.length).toBe(3)
     expect(sent[2]).toBe(sent[0])
     await expect(word(page)).toHaveText("Saved")
+  })
+
+  test("a save on its way that lands after the page went is not sent again", async ({ page }) => {
+    await open(page, "/map?system=system:stack:monitoring")
+    await still(page)
+    const { sent, answer } = await holdSaves(page, [0])
+    await drag(page, 60)
+    await expect.poll(() => sent.length).toBe(1)
+    await page.evaluate(() =>
+      window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })),
+    )
+    await expect.poll(() => sent.length).toBe(2)
+    answer(0, false)
+    await expect(word(page)).toHaveText("Saved")
+    await show(page)
+    await page.waitForTimeout(1500)
+    expect(sent).toHaveLength(2)
+  })
+
+  test("a page shown again reads the document before it writes, keeping the other map's arrangement", async ({
+    page,
+  }) => {
+    const mock = await open(page, "/map?system=system:stack:monitoring")
+    await still(page)
+    const { sent, answer } = await holdSaves(page, [0])
+    await dragThenLeave(page)
+    await expect.poll(() => sent.length).toBe(1)
+    answer(0, false)
+    await expect
+      .poll(() => (mock.saved.layout as { positions?: object } | null)?.positions)
+      .toBeTruthy()
+    // While the page was away, the databases map was arranged in another tab.
+    const databases = {
+      version: 2,
+      positions: { "system:db:1/db:1": { x: 9, y: 9 } },
+      frames: {},
+      sections: {},
+    }
+    mock.saved.layout = { ...(mock.saved.layout as object), boards: { databases } }
+    await show(page)
+    await expect.poll(() => sent.length).toBe(2)
+    await expect(word(page)).toHaveText("Saved")
+    expect((mock.saved.layout as { boards?: { databases?: unknown } }).boards?.databases).toEqual(
+      databases,
+    )
   })
 })
 
