@@ -154,7 +154,9 @@ as the title, "Docker 29.x" as the first fact); the container and stack pages pu
 `⋯` on the identity line, and Image and Volume draw their picture inside their first view. The table of every container is `/docker/containers` only: the section's
 title links to it and the verdict opens it narrowed to what is failing. The page is drawn before
 anything is read, every list as the ghosts of as many rows as it drew last time. Stacks (`stacks-tab.tsx`) lists each stack as a one-line card
-(`stack-row.tsx`): logos, name and directory, then a strip of its services' states, its state with
+(`stack-row.tsx`): logos, name and directory, then a strip of its services' states
+(`serviceSegments`: an exit reads as the container cards read it, a 137 stop grey and the
+kernel's kill for memory red, from the event log), its state with
 how much of it is up, summed CPU and memory and published ports in columns that line up, Deploy for
 a stack that is down, an arrow and a menu (View, Files, Open shell); nothing expands in place, and a
 stack found by a service's name or image says which matched. A stack's page reads in a container
