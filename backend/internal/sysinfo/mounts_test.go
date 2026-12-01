@@ -232,9 +232,9 @@ func TestCollectedMountsAreTheHostsFilesystems(t *testing.T) {
 			t.Errorf("%s: %v", m.Mountpoint, err)
 			continue
 		}
-		if want := uint64(st.Blocks) * uint64(st.Bsize); m.Total != want {
+		if want := st.Blocks * uint64(st.Frsize); m.Total != want {
 			t.Errorf("%s reported as %d bytes; the host's filesystem there is %d", m.Mountpoint, m.Total, want)
 		}
-		t.Logf("%-12s %-10s %s %d bytes", m.Mountpoint, m.Device, m.FSType, m.Total)
+		t.Logf("%-12s %-10s %s %d bytes, remote %v", m.Mountpoint, m.Device, m.FSType, m.Total, m.Remote)
 	}
 }

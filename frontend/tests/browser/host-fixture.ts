@@ -85,6 +85,7 @@ export const snapshot = {
       device: "/dev/vda1",
       mountpoint: "/",
       fstype: "ext4",
+      remote: false,
       total: 80 * 1024 ** 3,
       used: 69.6 * 1024 ** 3,
       free: 10.4 * 1024 ** 3,
@@ -105,6 +106,7 @@ export const snapshot = {
       device: "/dev/vdb",
       mountpoint: "/srv",
       fstype: "xfs",
+      remote: false,
       total: 500 * 1024 ** 3,
       used: 120 * 1024 ** 3,
       free: 380 * 1024 ** 3,
@@ -191,6 +193,29 @@ export const snapshot = {
     { name: "k10temp_Tctl", tempC: 62, high: 95, critical: 100 },
     { name: "nvme_Composite", tempC: 41, high: 70, critical: 85 },
   ],
+}
+
+/** A storage box mounted over the network, with next to nothing on it yet. */
+export const storageBox = {
+  device: "storagebox:media",
+  mountpoint: "/mnt/storagebox",
+  fstype: "fuse.rclone",
+  remote: true,
+  total: 5 * 1024 ** 4,
+  used: 256 * 1024,
+  free: 5 * 1024 ** 4 - 256 * 1024,
+  usedPercent: 0,
+  inodesTotal: 1_000_000_000,
+  inodesUsed: 0,
+  readBytes: 0,
+  writeBytes: 0,
+  readRate: 0,
+  writeRate: 0,
+  readOps: 0,
+  writeOps: 0,
+  readLatencyMs: 0,
+  writeLatencyMs: 0,
+  busyPercent: 0,
 }
 
 /** An hour of 15-second buckets, quiet apart from one spike halfway through. */

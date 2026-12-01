@@ -17,11 +17,12 @@ import {
 import type { Tone } from "@/components/tone"
 import { Skeleton } from "@/components/ui/skeleton"
 import { CoreBars, HUE, LiveBytes, LiveFigure } from "@/components/live-figure"
+import { pickFilesystems } from "./filesystems"
 import { Filesystem } from "./storage"
 
 /**
- * Past this many the fullest are drawn and the rest are on /metrics: a host
- * with a dozen mounts would otherwise push the projects off the first screen.
+ * Past this many the rest are on /metrics: a host with a dozen mounts would
+ * otherwise push the projects off the first screen.
  */
 const SHOWN = 4
 
@@ -64,7 +65,7 @@ export function ResourceReadings({
   const mounts = snapshot.mounts
   const read = mounts.reduce((sum, m) => sum + m.readRate, 0)
   const write = mounts.reduce((sum, m) => sum + m.writeRate, 0)
-  const shown = fullest(mounts)
+  const shown = pickFilesystems(mounts, SHOWN)
 
   // `TileTrend` leaves out a line that never moves on a scale of its own, which
   // would otherwise fill the band and read as a full meter.
@@ -207,15 +208,6 @@ export function ResourceReadings({
       )}
     </div>
   )
-}
-
-/** The fullest few, in the order they are mounted. */
-function fullest(mounts: MountStats[]) {
-  if (mounts.length <= SHOWN) return mounts
-  return [...mounts]
-    .sort((a, b) => b.usedPercent - a.usedPercent)
-    .slice(0, SHOWN)
-    .sort((a, b) => a.mountpoint.localeCompare(b.mountpoint))
 }
 
 function Filesystems({

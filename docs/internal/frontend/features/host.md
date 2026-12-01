@@ -30,9 +30,10 @@ destination real links; a Resources section headed by an All metrics link, holdi
 readings as `ReadingLine`s, each a link to Metrics (CPU with a bar per core, memory, load, network
 and disk I/O: a glyph on the measurement's hue, which takes amber or red past its line, the reading
 as words, what it is made of under it, its last hour as a sparkline from `sm`, each figure gliding
-to every two-second frame; two to a row from `xl`) and then each real filesystem, up to four, as a
-capacity bar with its free space and total (one disk beside the disk I/O line, more two to a row
-under the lines). The page carries no `StatTile`. Until the socket's first frame the identity line
+to every two-second frame; two to a row from `xl`) and then each real filesystem, network shares
+included, up to four, as a capacity bar with its free space and total (one beside the disk I/O line,
+more two to a row under the lines; past four, those past their line, then the root, then the
+largest). The page carries no `StatTile`. Until the socket's first frame the identity line
 and the readings are bones at their heights and every block under them is already reading, so
 nothing moves when it lands. Then the Deployments section
 (up to six of the fleet's own project cards, three below `lg`, worst first, with each project's
@@ -62,8 +63,8 @@ alone
 
 **Implementation:** dashboard root page plus `components/overview/` (`shortcuts.tsx`,
 `workspace.tsx`, `data.tsx`, `resources.tsx`, `services.tsx` with `service-words.ts`,
-the unit-tested orders in `order.ts`, `activity.tsx` and `activity-event.ts`
-(unit-tested), `storage.tsx`, and the readings' figures in the shared `components/live-figure.tsx`,
+the unit-tested orders in `order.ts` and filesystems in `filesystems.ts`, `activity.tsx` and
+`activity-event.ts` (unit-tested), `storage.tsx`, and the readings' figures in the shared `components/live-figure.tsx`,
 `health-notice.tsx` with its unit-tested wording in `lib/dashboard-health.ts`),
 `components/section-link.tsx`, `components/identity-header.tsx`,
 `components/metrics/top-processes.tsx`,
@@ -217,7 +218,8 @@ the current resent share and median RTT, connection RTT and failed connections â
 â€” the host's real devices by default with Docker's veth pairs and bridges behind an Everything
 toggle, as on the Network section's Interfaces page, each its owner's mark and a bar of its in and
 out, two to a row on the page's own ground as the filesystems are), Storage (the Overview's
-filesystem rows with their scan beside capacity; disk throughput, operations, latency and inodes)
+filesystem rows, a disk's with its scan, beside capacity; disk throughput, operations, latency and
+inodes)
 and Saturation (pressure, its head the three stalls now, beside load, its head the processes it
 counts). Every series takes its measurement's hue; live and recorded windows, annotations, a
 synchronized cursor and pinned moments run across every chart, the pinned moment's strip holding at

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { fleet, mockOverview, selfUpdate } from "./overview-fixture"
-import { host, iso, json, now, snapshot, user } from "./host-fixture"
+import { host, iso, json, now, snapshot, storageBox, user } from "./host-fixture"
 import { risen } from "./risen"
 
 /**
@@ -432,6 +432,49 @@ test("every filesystem is a bar of its own after the readings", async ({ page })
   )
   expect(root?.y).toBe(srv?.y)
   expect(root?.width).toBe(srv?.width)
+})
+
+test("a storage box is a bar beside the disks, though it is nearly empty", async ({ page }) => {
+  // More mounts than the page has room for, and the box the emptiest of them.
+  const small = (mountpoint: string, total: number, usedPercent: number) => ({
+    ...snapshot.mounts[1],
+    mountpoint,
+    total,
+    usedPercent,
+  })
+  const frame = {
+    ...snapshot,
+    mounts: [
+      snapshot.mounts[0],
+      small("/boot", 1024 ** 3, 30),
+      small("/boot/efi", 100 * 1024 ** 2, 12),
+      storageBox,
+      snapshot.mounts[1],
+    ],
+  }
+  const release = await holdFrame(page, frame)
+  release()
+  await page.goto("/")
+  const band = page.locator("[data-slot=storage-band]")
+  const disks = band.getByRole("list", { name: "Filesystems" }).locator(":scope > li")
+  await expect(disks).toHaveCount(4)
+  await expect(band.getByRole("meter", { name: "/boot/efi used" })).toHaveCount(0)
+  await expect(page.locator("[data-slot=resources]")).toContainText("1 more on Metrics")
+
+  const box = disks.filter({ hasText: "/mnt/storagebox" })
+  await expect(box).toContainText("5.0 TB free")
+  await expect(box).toContainText("0% of 5.0 TB · storagebox:media")
+  // Named for the program that serves it, and with no figure of a device that
+  // this server does not have.
+  await expect(box.getByText("rclone", { exact: true })).toBeVisible()
+  await expect(box).not.toContainText("read")
+  await expect(disks.first()).toContainText("1.2 MB/s read · 3.4 MB/s write")
+
+  // A row is a row, with that figure or without.
+  const heights = await disks.evaluateAll((rows) =>
+    rows.map((row) => Math.round(row.getBoundingClientRect().height)),
+  )
+  expect(new Set(heights).size).toBe(1)
 })
 
 test("the projects are the fleet's cards, worst first", async ({ page }) => {

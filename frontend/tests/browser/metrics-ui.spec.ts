@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
-import { history, host, mockHost, snapshot } from "./host-fixture"
+import { history, host, mockHost, snapshot, storageBox } from "./host-fixture"
 import { risen } from "./risen"
 
 const recordWorkspace = process.env.JD_WORKSPACE_VIDEO === "1"
@@ -446,6 +446,28 @@ for (const size of [
     expect(await plots.count()).toBeGreaterThanOrEqual(drawn)
   })
 }
+
+test("a share is a filesystem of its own, with nothing to scan", async ({ page }) => {
+  await page.routeWebSocket("**/api/v1/system/stream**", (socket) => {
+    socket.send(JSON.stringify({ type: "host", data: host }))
+    socket.send(
+      JSON.stringify({
+        type: "metrics",
+        data: { ...snapshot, mounts: [...snapshot.mounts, storageBox] },
+      }),
+    )
+  })
+  await page.goto("/metrics")
+  const disks = page.getByRole("list", { name: "Filesystems" }).locator(":scope > li")
+  await expect(disks).toHaveCount(3)
+  const box = disks.filter({ hasText: "/mnt/storagebox" })
+  await expect(box).toContainText("5.0 TB free")
+  await expect(box).toContainText("0% of 5.0 TB · storagebox:media")
+  await expect(box).not.toContainText("read")
+  // A scan reads the whole of it, which here is over the network.
+  await expect(box.getByRole("button")).toHaveCount(0)
+  await expect(disks.getByRole("button", { name: "scan" })).toHaveCount(2)
+})
 
 test("a live figure in a chart's head does not redraw the chart under it", async ({ page }) => {
   let push: (data: unknown) => void = () => {}

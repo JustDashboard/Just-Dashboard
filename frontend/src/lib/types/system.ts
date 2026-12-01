@@ -292,6 +292,8 @@ export type MountStats = {
   device: string
   mountpoint: string
   fstype: string
+  /** A share another machine answers for: it has none of the I/O figures below. */
+  remote: boolean
   total: number
   used: number
   free: number
