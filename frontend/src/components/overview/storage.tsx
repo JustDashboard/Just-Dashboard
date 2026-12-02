@@ -5,6 +5,7 @@ import { bytes, percent, rate } from "@/lib/format"
 import type { MountStats } from "@/lib/types"
 import { Meter, utilisationTone } from "@/components/meter"
 import { Tag } from "@/components/tag"
+import { filesystemName } from "./filesystems"
 
 /**
  * One disk in the order the question is asked: which one and how much is
@@ -30,7 +31,7 @@ export function Filesystem({
       <div className="flex min-w-0 items-baseline justify-between gap-3">
         <span className="flex min-w-0 items-baseline gap-2">
           <span className="truncate text-body font-medium">{mount.mountpoint}</span>
-          <Tag>{mount.fstype}</Tag>
+          <Tag>{filesystemName(mount.fstype)}</Tag>
           {action}
         </span>
         <span className="numeric shrink-0 text-hint text-muted-foreground">
@@ -56,9 +57,12 @@ export function Filesystem({
         <span className="truncate">
           {percent(mount.usedPercent, 0)} of {bytes(mount.total)} · {mount.device}
         </span>
-        <span className="shrink-0">
-          {rate(mount.readRate)} read · {rate(mount.writeRate)} write
-        </span>
+        {/* A share has no device here to count: two zeros would say it is idle. */}
+        {!mount.remote && (
+          <span className="shrink-0">
+            {rate(mount.readRate)} read · {rate(mount.writeRate)} write
+          </span>
+        )}
       </div>
       {children}
     </li>

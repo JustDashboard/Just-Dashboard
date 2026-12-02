@@ -140,17 +140,24 @@ export function isWithin(path: string, dir: string): boolean {
 
 /**
  * The disk a path is on: the mount that holds it and is deepest, as `df` would
- * answer. Nothing while no frame has carried mounts yet, or for no path.
+ * answer. Nothing while no frame has carried mounts yet, or for no path. A
+ * share is listed once, at one of its mount points, and names the others in
+ * `alsoAt`: a folder under a bind of it is on it too, not on the disk the bind
+ * sits in.
  */
-export function mountOf<M extends { mountpoint: string }>(
+export function mountOf<M extends { mountpoint: string; alsoAt?: readonly string[] | null }>(
   mounts: readonly M[] | null | undefined,
   path: string | null | undefined,
 ): M | undefined {
   if (!path || !Array.isArray(mounts)) return undefined
   let best: M | undefined
+  let depth = -1
   for (const m of mounts) {
-    if (isWithin(path, m.mountpoint) && (!best || m.mountpoint.length > best.mountpoint.length)) {
-      best = m
+    for (const point of [m.mountpoint, ...(m.alsoAt ?? [])]) {
+      if (isWithin(path, point) && point.length > depth) {
+        best = m
+        depth = point.length
+      }
     }
   }
   return best

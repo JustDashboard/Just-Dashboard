@@ -29,6 +29,7 @@ See what the server is doing right now, what it did this week, and what is about
 
 - Metrics with seven days of history the backend records itself, and CSV export
 - Alerts when the CPU or memory stays high, a disk fills, a container goes down, a backup fails or a deployment's image has a fixable vulnerability a newer base would bring
+- Every disk and every network share (NFS, SMB, sshfs, rclone) with its free space, its history and the same alerts
 - A capacity forecast: when each disk fills at the rate it has been growing, and whose volumes grow fastest
 
 ## Processes and logs

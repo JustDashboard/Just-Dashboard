@@ -86,6 +86,23 @@ describe("paths", () => {
     expect(mountOf({}, "/srv")).toBeUndefined()
   })
 
+  test("a path under another mount point of a share is on the share", () => {
+    const root = { mountpoint: "/" }
+    const srv = { mountpoint: "/srv" }
+    const box = {
+      mountpoint: "/mnt/box",
+      alsoAt: ["/srv/films", "/var/lib/docker/volumes/b/_data"],
+    }
+    const mounts = [root, srv, box]
+    expect(mountOf(mounts, "/srv/films/2024")).toBe(box)
+    expect(mountOf(mounts, "/var/lib/docker/volumes/b/_data")).toBe(box)
+    expect(mountOf(mounts, "/srv/filmsy")).toBe(srv)
+    expect(mountOf(mounts, "/mnt/box/a")).toBe(box)
+    // A disk mounted deeper inside the bind is still the deeper one.
+    const deeper = { mountpoint: "/srv/films/cache" }
+    expect(mountOf([...mounts, deeper], "/srv/films/cache/x")).toBe(deeper)
+  })
+
   test("join and parent agree", () => {
     expect(joinPath("/", "a")).toBe("/a")
     expect(joinPath("/x/", "a")).toBe("/x/a")

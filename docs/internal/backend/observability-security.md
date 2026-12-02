@@ -23,7 +23,29 @@ since a tab was opened, and charts that start empty every visit cannot show last
   recorded at the root disk's size, and `/boot/efi` or a second disk at `/data` was absent. A filesystem
   that does not answer within two seconds (a detached volume, a dead network device) is left out of the
   sample; its one outstanding call is shared by every collector and is not repeated until the kernel
-  answers it, so a hung mount cannot stall the recorder or pile up threads.
+  answers it, so a hung mount cannot stall the recorder or pile up threads. Sizes are counted in
+  `f_frsize`, the unit statfs counts in (`usageFrom`), and not gopsutil's `f_bsize`: on a share the two
+  differ by whatever the far server says.
+- **Shares are filesystems too** (`sysinfo/remote_mounts.go`, `remote` on a mount). gopsutil's list is
+  what sits on a block device, so NFS, SMB, sshfs, rclone, CephFS, 9p and virtiofs mounts are read from
+  the same mount table beside it: the kernel's own by name (`remoteFS`), FUSE by exception
+  (`localFUSE`, and anything served from a path), since each FUSE program is a type of its own. A
+  filesystem mounted or bound in several places is one mount, where the most of it shows, and names up
+  to sixteen of the others in `alsoAt` (a bind of a folder in it, another Docker volume of the export),
+  so the Files page's footer (`mountOf` in `files/media.ts`) says the share's free space under them and
+  not the root disk's. Left out: a
+  share that says it has no size, which is what one only its owner may enter (a FUSE mount without
+  `allow_other`) answers root; a made-up size (an object store's 256 TiB or 1 PiB, EFS's 8 EiB); a
+  read-only FUSE image with nothing free; and a disk a share is mounted over, whose path answers for
+  the share. What a mount's source was signed in with is not sent (`shareName`): a URL's password
+  (`https://me:secret@host/`, or curlftpfs's `curlftpfs#me:secret@host` with no scheme), and the
+  settings of an rclone connection string (`:s3,secret_access_key=…:bucket` is `:s3:bucket`).
+- **A share's last answer is kept** (`mountProbe.last`), because it answers over the network and its
+  size changes slowly: ten seconds (`remoteFresh`) without asking again, then while a new one is waited
+  for a quarter of a second (`remotePatience`), and for five minutes (`remoteKeep`) when none comes.
+  Without it a share slower than two seconds now and then would leave the sample and come back, and
+  `disk_filling` would recover and fire again each time. One that fails (its program died, its server
+  refused) is gone at once. A disk is asked every time, as before.
 - Containers are sampled into `metric_container_samples`, keyed by **name, not id** — a compose redeploy
   replaces the container and seeing across the restart is the point. Docker being absent is logged once,
   not an error. `/docker/containers/stats/history` serves a sparkline per table row in one query.

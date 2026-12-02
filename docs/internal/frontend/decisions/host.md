@@ -785,12 +785,17 @@ drawn as Deployments' "All projects" is, beside a `Status live` that is the trut
 (*Live* while it is open, *Reconnecting…* while it is not, because the figures are then the last
 frame). The fifth tile — the fullest filesystem's free space over a thin meter — was the one figure
 in the row that fills rather than moves, and the one that could name only one disk, so storage is a
-band under the four (`components/overview/storage.tsx`): every real filesystem, up to the four
-fullest and two to a row from `lg`, as its name and free space over a wide bar over its size, device
+band under the four (`components/overview/storage.tsx`): every real filesystem, up to four
+and two to a row from `lg`, as its name and free space over a wide bar over its size, device
 and read and write, the free space in the bar's tone — beside a Disk I/O reading under Network, live
 and with its hour like the four, so the band keeps the tiles' columns. The hours now draw through
 `TileTrend`, which leaves out a line that never moves on a scale of its own; the page's own copy of
-it had drawn a steady network as a band filled to the top.
+it had drawn a steady network as a band filled to the top. Which four was the fullest until 0.9.2,
+when shares came in and a boot partition stood where a nearly empty 5 TB storage box did not: now one
+past its line comes first, then the root, then the largest (`pickFilesystems` in
+`overview/filesystems.ts`). A share's row says its size and where it is from and no read and write,
+which it has no device here to count, and on Metrics it has no scan, which would read the whole of it
+over the network.
 What made the four "alive" is the sanctioned motion and nothing new: each figure is a `NumberTicker`
 (`LiveFigure` in `components/live-figure.tsx`) that counts up once on arrival and then glides
 to each two-second frame, its unit held outside the count so 980 KB/s becoming 1.0 MB/s swaps

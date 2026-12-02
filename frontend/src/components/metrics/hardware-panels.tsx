@@ -340,7 +340,8 @@ export function MemoryPanel({
 /**
  * Every filesystem as the Overview draws its disks — name and free space, a
  * wide bar, what it is and what it is doing — with the scan that answers
- * "what is taking the space" beside the name.
+ * "what is taking the space" beside the name. A share has no scan: reading its
+ * tree is the whole of it over the network, and it is another machine's to say.
  */
 export function MountsPanel({ snapshot }: { snapshot: Snapshot }) {
   const [scanning, setScanning] = useState<string | null>(null)
@@ -390,15 +391,17 @@ export function MountsPanel({ snapshot }: { snapshot: Snapshot }) {
                   key={mount.mountpoint}
                   mount={mount}
                   action={
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      className="-my-1 text-muted-foreground"
-                      disabled={scanning !== null}
-                      onClick={() => scan(mount.mountpoint)}
-                    >
-                      {scanning === mount.mountpoint ? "scanning…" : "scan"}
-                    </Button>
+                    !mount.remote && (
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        className="-my-1 text-muted-foreground"
+                        disabled={scanning !== null}
+                        onClick={() => scan(mount.mountpoint)}
+                      >
+                        {scanning === mount.mountpoint ? "scanning…" : "scan"}
+                      </Button>
+                    )
                   }
                 >
                   {/* Inodes fill independently of bytes, so a volume the bar
