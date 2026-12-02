@@ -294,6 +294,12 @@ export type MountStats = {
   fstype: string
   /** A share another machine answers for: it has none of the I/O figures below. */
   remote: boolean
+  /**
+   * A share's other mount points (a bind of a folder in it, another Docker
+   * volume of the same export): it is listed once, and a path under one of
+   * these is on it too.
+   */
+  alsoAt?: string[]
   total: number
   used: number
   free: number

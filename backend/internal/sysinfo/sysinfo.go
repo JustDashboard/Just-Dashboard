@@ -93,17 +93,21 @@ type MountStats struct {
 	// Remote is a share: a filesystem another machine answers for (NFS, SMB,
 	// sshfs, rclone). No device of this server's is behind it, so it has none
 	// of the counters below, and reading a tree of it is network traffic.
-	Remote      bool    `json:"remote"`
-	Total       uint64  `json:"total"`
-	Used        uint64  `json:"used"`
-	Free        uint64  `json:"free"`
-	UsedPercent float64 `json:"usedPercent"`
-	InodesTotal uint64  `json:"inodesTotal"`
-	InodesUsed  uint64  `json:"inodesUsed"`
-	ReadBytes   uint64  `json:"readBytes"`
-	WriteBytes  uint64  `json:"writeBytes"`
-	ReadRate    float64 `json:"readRate"`
-	WriteRate   float64 `json:"writeRate"`
+	Remote bool `json:"remote"`
+	// AlsoAt are a share's other mount points: a bind of a folder in it, or
+	// another Docker volume of the same export. It is listed once, where the
+	// most of it shows, and a path under one of these is on it too.
+	AlsoAt      []string `json:"alsoAt,omitempty"`
+	Total       uint64   `json:"total"`
+	Used        uint64   `json:"used"`
+	Free        uint64   `json:"free"`
+	UsedPercent float64  `json:"usedPercent"`
+	InodesTotal uint64   `json:"inodesTotal"`
+	InodesUsed  uint64   `json:"inodesUsed"`
+	ReadBytes   uint64   `json:"readBytes"`
+	WriteBytes  uint64   `json:"writeBytes"`
+	ReadRate    float64  `json:"readRate"`
+	WriteRate   float64  `json:"writeRate"`
 
 	// Operations per second and the mean time each took. Bytes per second
 	// describes a bulk copy well and a database badly: a disk saturated by
@@ -433,11 +437,11 @@ func (c *Collector) mounts(ctx context.Context, elapsed float64) []MountStats {
 	out := make([]MountStats, 0, len(targets))
 	for _, s := range shares {
 		u, ok := usage[s.point]
-		if !ok || !measured(s, u) {
+		if !ok || !measured(s.mountEntry, u) {
 			continue
 		}
 		m := mountStats(shareName(s.source), s.point, s.fstype, u)
-		m.Remote = true
+		m.Remote, m.AlsoAt = true, s.alsoAt
 		out = append(out, m)
 	}
 	for _, p := range disks {

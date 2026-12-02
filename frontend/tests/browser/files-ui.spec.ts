@@ -7,7 +7,7 @@ import {
   type WebSocketRoute,
 } from "@playwright/test"
 import { createHash } from "node:crypto"
-import { snapshot as hostSnapshot } from "./host-fixture"
+import { snapshot as hostSnapshot, storageBox } from "./host-fixture"
 import { heldResponse, recordProgress } from "./progress-recording"
 import { risen } from "./risen"
 
@@ -2483,6 +2483,38 @@ test("a large folder draws the rows a click is about, and none for a reading of 
   await expect(page.getByText("2 items selected").first()).toBeVisible()
   await expect(row(9)).toHaveAttribute("data-state", "selected")
   await expect(row(11)).toHaveAttribute("data-state", "selected")
+})
+
+test("a folder on a share says the share's room, under a bind of a folder in it too", async ({
+  page,
+}) => {
+  // The box is listed once, at /mnt/storagebox, and bound into /srv as well.
+  const box = { ...storageBox, alsoAt: ["/srv/films"] }
+  await mockFiles(page)
+  await page.route("**/api/v1/files/list**", (route) => {
+    const path = new URL(route.request().url()).searchParams.get("path") ?? "/"
+    return json(route, { path, parent: "/", entries: [], roots: ["/"] })
+  })
+  await page.routeWebSocket("**/api/v1/system/stream**", (socket) => {
+    socket.send(
+      JSON.stringify({
+        type: "metrics",
+        data: {
+          ...hostSnapshot,
+          ts: new Date().toISOString(),
+          mounts: [...hostSnapshot.mounts, box],
+        },
+      }),
+    )
+  })
+
+  await page.goto(`/files?path=${encodeURIComponent("/mnt/storagebox/media")}`)
+  await expect(page.getByText("5.0 TB free on /mnt/storagebox")).toBeVisible()
+  // /srv is a disk of its own, and the bind in it is the box: not /srv's room.
+  await page.goto(`/files?path=${encodeURIComponent("/srv/films/2024")}`)
+  await expect(page.getByText("5.0 TB free on /mnt/storagebox")).toBeVisible()
+  await page.goto(`/files?path=${encodeURIComponent("/srv/filmsy")}`)
+  await expect(page.getByText("380.0 GB free on /srv")).toBeVisible()
 })
 
 /**

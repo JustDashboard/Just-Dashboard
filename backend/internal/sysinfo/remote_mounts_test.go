@@ -3,7 +3,9 @@ package sysinfo
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -98,6 +100,12 @@ func TestSharesAreReportedBesideTheDisks(t *testing.T) {
 	if box := got[5]; box.Used != 256<<10 || box.Free != 5*tib-256<<10 {
 		t.Errorf("the storage box = %+v, want 256 KiB used of 5 TiB", box)
 	}
+	// Where else each shows, so a folder there is known to be on it.
+	for i, also := range map[int][]string{5: {"/srv/films"}, 6: {"/var/lib/docker/volumes/b/_data"}, 1: nil, 0: nil} {
+		if !slices.Equal(got[i].AlsoAt, also) {
+			t.Errorf("%s is also at %q, want %q", got[i].Mountpoint, got[i].AlsoAt, also)
+		}
+	}
 	for _, point := range []string{"/var/lib/lxcfs", "/mnt/pool", "/etc/pve", "/srv/films", "/var/lib/docker/volumes/b/_data"} {
 		if asked[point] {
 			t.Errorf("%s was measured: it is no share of its own", point)
@@ -134,6 +142,25 @@ func TestAShareIsListedWhereTheMostOfItShows(t *testing.T) {
 	})
 	if len(shares) != 2 || shares[0].point != "/mnt/box" || shares[1].point != "/mnt/other" {
 		t.Fatalf("shares = %+v, want /mnt/box and /mnt/other", shares)
+	}
+	if also := shares[0].alsoAt; !slices.Equal(also, []string{"/srv/films", "/srv/shows"}) {
+		t.Fatalf("/mnt/box is also at %q, want the two binds of its folders", also)
+	}
+	if also := shares[1].alsoAt; len(also) != 0 {
+		t.Fatalf("/mnt/other is also at %q, want nowhere", also)
+	}
+}
+
+// A node that mounts one export once for each pod says a bounded number of
+// them, though the share is one row whatever the count.
+func TestAShareMountedManyTimesNamesABoundedFew(t *testing.T) {
+	table := make([]mountEntry, 0, 3*maxAlsoAt)
+	for i := range 3 * maxAlsoAt {
+		table = append(table, mountEntry{dev: "0:60", root: "/", point: fmt.Sprintf("/var/lib/kubelet/pods/%03d/nfs", i), fstype: "nfs4", source: "nas:/"})
+	}
+	shares := remoteMounts(table)
+	if len(shares) != 1 || len(shares[0].alsoAt) != maxAlsoAt {
+		t.Fatalf("shares = %d, the first also at %d places; want one, at %d", len(shares), len(shares[0].alsoAt), maxAlsoAt)
 	}
 }
 
@@ -208,6 +235,19 @@ func TestShareNameLeavesOutAPassword(t *testing.T) {
 		"https://me@dav.example/files":         "https://me@dav.example/files",
 		"https://me:secret@dav.example/files":  "https://me@dav.example/files",
 		"curlftpfs#ftp://me:s@crt@ftp.example": "curlftpfs#ftp://me@ftp.example",
+		// curlftpfs with no scheme: the program's name, a # and the host.
+		"curlftpfs#me:secret@ftp.example/": "curlftpfs#me@ftp.example/",
+		"sshfs#u123@box.example:/home":     "sshfs#u123@box.example:/home",
+		"//box/b#c":                        "//box/b#c",
+		// An rclone connection string: its settings hold the keys.
+		":s3,access_key_id=AKIA1,secret_access_key=s3cr3t:bucket/media": ":s3:bucket/media",
+		`:sftp,host=box.example,pass="a:b,c":media`:                     ":sftp:media",
+		"box,pass='it''s':media":                                        "box:media",
+		":webdav,url='https://me:secret@dav.example/'":                  ":webdav",
+		"box{a1b2c}:media":                                              "box{a1b2c}:media",
+		// CephFS's monitors are a list with commas, and no settings.
+		"10.0.0.1,10.0.0.2:/":           "10.0.0.1,10.0.0.2:/",
+		"10.0.0.1:6789,10.0.0.2:6789:/": "10.0.0.1:6789,10.0.0.2:6789:/",
 	} {
 		if got := shareName(source); got != want {
 			t.Errorf("shareName(%q) = %q, want %q", source, got, want)

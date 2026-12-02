@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/shirou/gopsutil/v4/common"
@@ -141,27 +142,50 @@ func hasOption(list, option string) bool {
 // unescapeMount undoes the octal escapes the kernel writes in this table.
 var unescapeMount = strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`, `\043`, "#").Replace
 
+// share is a filesystem another machine answers for, at the mount point where
+// the most of it shows.
+type share struct {
+	mountEntry
+	// alsoAt are the other mount points it shows at, so a folder under one of
+	// them is known to be on it: the Files page says this share's free space
+	// there, not the root disk's.
+	alsoAt []string
+}
+
+// maxAlsoAt bounds alsoAt, which travels in every frame: a Kubernetes node
+// mounts one NFS export once for each pod that uses it.
+const maxAlsoAt = 16
+
 // remoteMounts are the filesystems other machines answer for, one line each,
 // in the table's order. A filesystem mounted in several places, or bound from
 // one into another, is listed where the most of it shows: its space is one
 // figure however many ways in there are, and Docker alone gives every volume
 // of one NAS a mount of its own.
-func remoteMounts(table []mountEntry) []mountEntry {
+func remoteMounts(table []mountEntry) []share {
 	top := topmost(table)
 	at := map[string]int{}
-	var out []mountEntry
+	var out []share
 	for i, m := range table {
 		if top[m.point] != i || !m.remote() {
 			continue
 		}
-		if have, ok := at[m.dev]; ok {
-			if len(m.root) < len(out[have].root) {
-				out[have] = m
-			}
+		have, ok := at[m.dev]
+		if !ok {
+			at[m.dev] = len(out)
+			out = append(out, share{mountEntry: m})
 			continue
 		}
-		at[m.dev] = len(out)
-		out = append(out, m)
+		s := &out[have]
+		other := m.point
+		if len(m.root) < len(s.root) {
+			other, s.mountEntry = s.point, m
+		}
+		if len(s.alsoAt) < maxAlsoAt {
+			s.alsoAt = append(s.alsoAt, other)
+		}
+	}
+	for i := range out {
+		sort.Strings(out[i].alsoAt)
 	}
 	return out
 }
@@ -188,15 +212,22 @@ func hiddenByRemote(table []mountEntry) map[string]bool {
 	return out
 }
 
-// shareName is a mount's source as it can be shown: some are the URL they were
-// mounted with, sign-in and all (curlftpfs, some WebDAV clients), and every
-// account that can read the metrics reads this.
+// shareName is a mount's source as it can be shown: some are what they were
+// mounted with, sign-in and all, and every account that can read the metrics
+// reads this. A URL's password goes (curlftpfs, some WebDAV clients, with the
+// scheme or after the program's name and a #), and so do an rclone connection
+// string's settings, where its keys and passwords are written.
 func shareName(source string) string {
+	source = withoutSettings(source)
 	start := strings.Index(source, "://")
-	if start < 0 {
+	switch hash := strings.IndexByte(source, '#'); {
+	case start >= 0:
+		start += len("://")
+	case hash >= 0:
+		start = hash + 1
+	default:
 		return source
 	}
-	start += len("://")
 	authority := source[start:]
 	if end := strings.IndexByte(authority, '/'); end >= 0 {
 		authority = authority[:end]
@@ -210,6 +241,41 @@ func shareName(source string) string {
 		return source
 	}
 	return source[:start] + user + source[start+at:]
+}
+
+// withoutSettings is an rclone remote with the settings of a connection string
+// left out: ":sftp,host=box,pass=…:media" is ":sftp:media". They run from the
+// first comma of the remote's name to the colon that ends it, and a value with
+// a colon or comma in it is quoted. A comma with no "=" after it is a list of
+// another kind (CephFS's monitors) and stays.
+func withoutSettings(source string) string {
+	name := strings.TrimPrefix(source, ":")
+	end := strings.IndexAny(name, ",:")
+	if end < 0 || name[end] != ',' {
+		return source
+	}
+	end += len(source) - len(name)
+	var quote byte
+	for i := end; i < len(source); i++ {
+		switch c := source[i]; {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == ':':
+			if !strings.Contains(source[end:i], "=") {
+				return source
+			}
+			return source[:end] + source[i:]
+		}
+	}
+	// No colon after them, or a quote left open: the rest is all settings.
+	if strings.Contains(source[end:], "=") {
+		return source[:end]
+	}
+	return source
 }
 
 const (
