@@ -235,6 +235,21 @@ func TestKeyHoldersListOnlyPeoplesAccountsAndTheirFingerprints(t *testing.T) {
 	}
 }
 
+func TestAKeyHolderWhoseKeysCannotBeReadIsMarkedNotListedAsHavingNone(t *testing.T) {
+	s, home := holderHost(t, stockSSHD(), "")
+	// A directory where the keys file belongs cannot be read as one.
+	if err := os.MkdirAll(filepath.Join(home, ".ssh", "authorized_keys"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.KeyHolders(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Name != "root" || got[0].Unread || got[1].Name != "ion" || !got[1].Unread || got[1].Fingerprints != nil {
+		t.Fatalf("holders = %+v", got)
+	}
+}
+
 func TestAddingAHolderKeyIsIdempotentAndRefusesTheRest(t *testing.T) {
 	s, home := holderHost(t, stockSSHD(), "")
 	ctx := context.Background()
