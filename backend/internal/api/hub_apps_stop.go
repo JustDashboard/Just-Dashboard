@@ -245,7 +245,7 @@ const hubTransferKeySetting = "hub.apps.transfer-key"
 type hubTransferKey struct {
 	Identity  string    `json:"identity"`
 	Recipient string    `json:"recipient"`
-	CreatedAt time.Time `json:"createdAt"`
+	CreatedAt time.Time `json:"createdAt,omitzero"`
 }
 
 func (h *hubApps) TransferRecipient(ctx context.Context) (string, error) {
