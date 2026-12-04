@@ -1461,11 +1461,9 @@ would not keep is `refused` with `invalid` and the reason. Twenty taken ids are 
    The source is still checked first, so the draft opens where the page would be.
 5. **The source is checked and the preflight runs**, as the page runs it: the project takes the profile detection
    selects (a web app is checked as `web`, which allows its blue/green start), and the check runs **with no host
-   authority**. The hub
-   is not an administrator in a session of this server's own, so a plan that asks for host-equivalent access
-   (privileged, the host's network, the Docker socket, added capabilities, devices, GPUs, or a Compose service's
-   advanced options) is blocked here. This is
-   the same as for a deploy key. Then:
+   authority**. The hub is not an administrator in a session of this server's own, so a plan that asks for
+   host-equivalent access (privileged, the host's network, the Docker socket, added capabilities, devices, GPUs,
+   or a Compose service's advanced options) is blocked here, as it is for a deploy key. Then:
    - a check that could not run leaves the draft as `unchecked`, with the cause in the output;
    - a finding that blocks, or that asks for a decision, leaves it as `blocked`, with the finding's title in the
      output.
