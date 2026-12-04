@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"time"
-	"unicode/utf8"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/accountlink"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hublink"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
 )
 
 // backup.verify (hub-link-protocol.md 7.9.4): the hub link's restore test of a
@@ -145,7 +145,17 @@ func (h *hubBackupVerify) run(j *hublink.Job, test restoreTest, runID int64) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), h.limit)
 	defer cancel()
-	record, err := test.Run(ctx, func(phase string) { _ = j.Phase(ctx, phase) })
+	var record *backups.RestoreVerification
+	var err error
+	// A panic in the test fails this job rather than ending the dashboard
+	// and every other job with it.
+	if panicked := safego.Try(nil, "hub link restore test", func() error {
+		record, err = test.Run(ctx, func(phase string) { _ = j.Phase(ctx, phase) })
+		return nil
+	}); panicked != nil {
+		test.Release()
+		record, err = nil, panicked
+	}
 	if record == nil {
 		reason := ""
 		if errors.Is(err, backups.ErrRecoveryUnavailable) {
@@ -172,8 +182,10 @@ func settleVerifyJob(ctx context.Context, j *hublink.Job, record *backups.Restor
 		return
 	}
 	data := map[string]any{"state": state, "runId": runID, "bytes": record.Bytes, "entries": record.Entries}
-	// The page's sentence, within the text rule the spec gives it.
-	if d := record.Detail; d != "" && len(d) <= 200 && utf8.ValidString(d) {
+	// The page's sentence, held to the text rule the spec gives it: a long
+	// one is cut, and what the rule does not allow (a line break in an
+	// error's text) is taken out.
+	if d := hublink.VerifyDetail(record.Detail); d != "" {
 		data["detail"] = d
 	}
 	_ = j.Succeed(ctx, data)

@@ -1403,7 +1403,7 @@ Job `data` when it succeeded, at most 1 KiB:
 | `runId` | Integer, 1 to 2^53 − 1 | The run tested |
 | `bytes` | Integer, 0 to 2^53 − 1 | What the test restored, in bytes; 0 when it stopped before unpacking |
 | `entries` | Integer, 0 to 2^53 − 1 | The files and folders it restored |
-| `detail` | Optional. Text rule (5.3), 1–200 characters | The sentence the Backups page shows under the verdict |
+| `detail` | Optional. Text rule (5.3), 1–200 characters | The sentence the Backups page shows under the verdict. The dashboard takes out what the rule does not allow (a line break in an error's text) and cuts a longer sentence to 200 characters; a sentence with nothing left is absent |
 
 **`backupJobs` follows it.** The test's record is written before its job ends, and the end asks for a
 heartbeat, so the heartbeat that carries the job's end carries `backupJobs[].verifiedAt` and `verified` from

@@ -53,6 +53,13 @@ func backupVerifyKinds(h BackupVerifyHost) []Kind {
 	}}
 }
 
+// maxVerifyDetail is the longest detail a backup.verify job carries.
+const maxVerifyDetail = 200
+
+// VerifyDetail is the Backups page's sentence as the job's data may carry it:
+// the text rule of 5.3, cut to its length. "" when nothing of it is left.
+func VerifyDetail(s string) string { return fleetText(s, maxVerifyDetail) }
+
 // parseVerifyArgs is step 12 for {"jobId": int}: exactly that key, an integer from
 // 1 to 2^53 - 1.
 func parseVerifyArgs(a map[string]any) (any, error) {

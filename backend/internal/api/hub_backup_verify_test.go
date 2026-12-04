@@ -325,3 +325,55 @@ func TestOnlyTheHubLinkRunsBackupVerify(t *testing.T) {
 		t.Fatal("the hub link does not run backup.verify")
 	}
 }
+
+// scriptedTests admits one test that ends as its run says.
+type scriptedTests struct {
+	run      func() (*backups.RestoreVerification, error)
+	released int
+}
+
+func (s *scriptedTests) BeginRestoreTest(context.Context, int64, string) (restoreTest, error) {
+	return s, nil
+}
+
+func (s *scriptedTests) Run(context.Context, func(string)) (*backups.RestoreVerification, error) {
+	return s.run()
+}
+func (s *scriptedTests) Release()    { s.released++ }
+func (s *scriptedTests) Mark() int64 { return 0 }
+
+// What the job carries of the page's sentence keeps to the protocol's text
+// rule, and a test that panics fails its job instead of ending the dashboard.
+func TestAHubRestoreTestsDetailKeepsToTheTextRuleAndAPanicFailsTheJob(t *testing.T) {
+	f := newVerifyFixture(t)
+	ctx := t.Context()
+	tests := &scriptedTests{}
+	f.host.runner = tests
+
+	tests.run = func() (*backups.RestoreVerification, error) {
+		return &backups.RestoreVerification{RunID: f.run.ID, State: "failed",
+			Detail: "the check said:\nline two\x00 " + strings.Repeat("é", 300)}, nil
+	}
+	c := verifyCommand(1)
+	if err := f.host.StartRestoreTest(ctx, c, f.job.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.wait(t)
+	state, errText, data := jobRow(t, f.s.Store.DB, c.ID)
+	detail, _ := data["detail"].(string)
+	if state != hublink.JobSucceeded || errText != "" || data["state"] != "failed" ||
+		len([]rune(detail)) != 200 || !strings.HasPrefix(detail, "the check said:line two ééé") || strings.ContainsAny(detail, "\n\x00") {
+		t.Fatalf("job = %s %q %q", state, errText, detail)
+	}
+
+	tests.run = func() (*backups.RestoreVerification, error) { panic("the archive reader broke") }
+	c = verifyCommand(2)
+	if err := f.host.StartRestoreTest(ctx, c, f.job.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.wait(t)
+	state, errText, data = jobRow(t, f.s.Store.DB, c.ID)
+	if state != hublink.JobFailed || !strings.HasPrefix(errText, "the restore test could not run: ") || data != nil || tests.released == 0 {
+		t.Fatalf("a test that panicked = %s %q %v, released %d", state, errText, data, tests.released)
+	}
+}
