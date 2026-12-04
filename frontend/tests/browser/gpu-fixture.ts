@@ -59,6 +59,13 @@ export const gpuProcess = {
   manager: "systemd",
   managerName: "train.service",
   gpuMemory: (9_800 + 256) * MiB,
+  // Measured on the network too, so its page draws every reading it can.
+  fdReady: true,
+  ioReady: true,
+  netReady: true,
+  netRecvRate: 2048,
+  netSendRate: 1024,
+  netNamespace: "host",
 }
 
 function gpuHistory(from: number, to: number) {

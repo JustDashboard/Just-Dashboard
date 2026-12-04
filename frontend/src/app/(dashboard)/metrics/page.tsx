@@ -450,7 +450,7 @@ export default function MetricsPage() {
 
         <div className="grid items-start gap-8 lg:grid-cols-2 [&>*]:min-w-0">
           <NotableMoments rows={rows} events={events} cores={cores} onZoom={zoom} />
-          <TopProcesses />
+          <TopProcesses win={win} live={live} />
         </div>
 
         {recorded.error && <ErrorState error={recorded.error} />}

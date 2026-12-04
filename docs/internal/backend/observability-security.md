@@ -46,6 +46,33 @@ since a tab was opened, and charts that start empty every visit cannot show last
   Without it a share slower than two seconds now and then would leave the sample and come back, and
   `disk_filling` would recover and fire again each time. One that fails (its program died, its server
   refused) is gone at once. A disk is asked every time, as before.
+- **Workloads are recorded once a minute** (`metrics/workloads.go`), so "who was using the machine at
+  03:00" has an answer. The sampler (`Server.workloadSampler`) reads its own `procs.Table` — never the
+  inventory's, whose rates belong to whoever polls it — labels the rows with `labelProcesses` (PM2 and
+  containers, the same code the table uses) and groups them with `procs.Workloads`. A sample keeps the
+  union of the twelve heaviest by CPU, by memory, by disk and by network (network only where measured
+  and moving something), plus one `other:` row ("Everything else") holding what the rest summed to, in
+  `metric_workload_samples` (`procs`, `cpu_percent`, `mem_bytes` with shared pages counted once,
+  `disk_rate`, and `net_rx`/`net_tx` in bytes per second). A workload's network is written only when
+  its `netReady` is true and is NULL otherwise, which reads as *not measured*, never as zero; the rest's
+  is the sum of what was measured of it, NULL when none was. The sampler's table measures network over
+  the recorder's own minute (`procs.Table.MeasureNetworkOver`): readings up to two minutes apart are
+  differenced and a scan waits for its own socket read, where the pages' table keeps a thirty-second
+  bound and never waits. A connection opened during the minute is counted from zero; one that opened
+  and closed inside it is still missed, so a minute of many short connections reads low (see
+  [Network rates per process](processes-terminal-github.md#network-rates-per-process)). The extra
+  socket read costs about 150 ms wall and 180 ms of one core per minute. A workload's key and names are written once in
+  `metric_workload_ids`, capped (key 160, names 80 runes): **names only, never a command line, its
+  arguments or the environment**. The first read only primes the rates and is not written. Pruning
+  follows `JD_METRICS_RETENTION`; with it at `0` nothing is sampled and both reads answer
+  `recording: false`.
+- `GET /system/metrics/workloads` (`range` or `from`/`to`, `points`, `by` = `cpu|memory|disk|network`,
+  `limit` 1–24, default 8) ranks the workloads by their sum over the window, buckets each one's mean and
+  peak **in SQL**, and appends "Everything else" last (`other: true`), with the workloads not ranked
+  folded into it, so the layers stack to the recorded total. `GET /system/metrics/workloads/at`
+  (`at` repeated or comma-separated, unix seconds or RFC 3339, at most 50) answers each instant from
+  the nearest sample within five minutes, with that sample's own time (`ts`, null when none is near).
+  Both are reads behind the same session and capability as `/system/metrics/history`.
 - Containers are sampled into `metric_container_samples`, keyed by **name, not id** — a compose redeploy
   replaces the container and seeing across the restart is the point. Docker being absent is logged once,
   not an error. `/docker/containers/stats/history` serves a sparkline per table row in one query.
@@ -174,7 +201,8 @@ The recorder writes each card's utilisation, memory used and total and temperatu
 `/system/metrics/storage` does for mounts; with no GPU nothing is written and the route answers
 `gpus: []`. Power is live only. `GET /processes` and `GET /processes/{pid}` carry `gpuMemory`
 (`omitempty`, summed across cards) from the same shared reading (`procs.MarkGPUMemory`), never a
-command per process.
+command per process. It is marked on those two request paths after `labelProcesses`, not inside it:
+the workload recorder's sampler shares `labelProcesses`, and its workloads carry no GPU figure.
 
 Each of the snapshot's `net` rows carries a `kind`
 (`netsec.ClassifyInterface`: physical, tunnel, bridge, virtual) and they arrive in that order, so the

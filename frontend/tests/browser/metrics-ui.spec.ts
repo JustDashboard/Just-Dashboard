@@ -628,14 +628,34 @@ test("a card whose driver reads nothing is named and draws no empty chart", asyn
   )
 })
 
+// GPU memory is memory the process holds, so the Memory tile reads it rather
+// than a sixth tile: the five chart hues key the five readings apart, Network
+// among them, and a sixth could only repeat one.
 test("a process holding GPU memory reads it on its page", async ({ page }) => {
   await mockGpuHost(page)
-  await page.goto("/processes/2841")
-  const tile = page.locator("[data-slot=stat-tile]", { hasText: "GPU memory" })
-  await expect(tile).toBeVisible({ timeout: 20_000 })
-  await expect(tile).toContainText("9.8 GB")
   await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/processes/2841")
+  const tiles = page.locator("[data-slot=stat-tile]")
+  const memory = tiles.filter({ hasText: "Memory" })
+  await expect(memory).toContainText("9.8 GB on the GPU", { timeout: 20_000 })
+  await expect(tiles.filter({ hasText: "Network" })).toBeVisible()
+  await expect(tiles).toHaveCount(5)
+  const keys = await tiles.evaluateAll((all) =>
+    all.map((tile) => {
+      const dot = tile.querySelector<HTMLElement>("span[aria-hidden].rounded-full")
+      return dot ? getComputedStyle(dot).backgroundColor : null
+    }),
+  )
+  expect(keys).not.toContain(null)
+  expect(new Set(keys).size).toBe(5)
   await page.screenshot({ path: "test-results/process-gpu-memory.png" })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(memory).toContainText("9.8 GB on the GPU")
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  )
+  expect(overflow).toBe(false)
+  await page.screenshot({ path: "test-results/process-gpu-memory-phone.png" })
 })
 
 for (const [name, width, height] of [
@@ -665,3 +685,129 @@ for (const [name, width, height] of [
       .screenshot({ path: `test-results/metrics-gpu-${name}-whole.png` })
   })
 }
+
+/** The recorder's workloads, as `GET /system/metrics/workloads` and `/at` answer. */
+const WORKLOADS = [
+  { key: "pm2:api", manager: "pm2", name: "api", count: 4, cpu: 61.3, memory: 1073741824 },
+  {
+    key: "container:c13e58c8f7b4",
+    manager: "container",
+    name: "c13e58c8f7b4",
+    label: "postgres",
+    count: 18,
+    cpu: 9.1,
+    memory: 2147483648,
+  },
+]
+
+async function mockWorkloads(page: Page) {
+  await page.route(/\/api\/v1\/system\/metrics\/workloads\?/, (route) => {
+    const url = new URL(route.request().url())
+    const by = url.searchParams.get("by") === "memory" ? "memory" : "cpu"
+    const ranked = [...WORKLOADS].sort((a, b) => b[by] - a[by])
+    const ts = new Date().toISOString()
+    return route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        from: ts,
+        to: ts,
+        stepSeconds: 1800,
+        sampleIntervalSeconds: 60,
+        retentionSeconds: 604800,
+        earliest: ts,
+        recording: true,
+        by,
+        workloads: [
+          ...ranked.map((w) => ({
+            ...w,
+            mean: w[by] / 2,
+            peak: w[by],
+            points: [{ ts, value: w[by] / 2, peak: w[by] }],
+          })),
+          {
+            key: "other:",
+            manager: "other",
+            name: "Everything else",
+            other: true,
+            mean: 3,
+            peak: 4,
+            points: [{ ts, value: 3, peak: 4 }],
+          },
+        ],
+      }),
+    })
+  })
+  await page.route(/\/api\/v1\/system\/metrics\/workloads\/at\?/, (route) => {
+    const url = new URL(route.request().url())
+    const instants = (url.searchParams.get("at") ?? "").split(",").filter(Boolean)
+    return route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        recording: true,
+        sampleIntervalSeconds: 60,
+        by: url.searchParams.get("by") ?? "cpu",
+        moments: instants.map((at) => ({
+          at: new Date(Number(at) * 1000).toISOString(),
+          ts: new Date(Number(at) * 1000 - 20_000).toISOString(),
+          workloads: [
+            ...WORKLOADS.map((w) => ({
+              ...w,
+              cpuPercent: w.cpu,
+              diskRate: 0,
+              netRx: null,
+              netTx: null,
+            })),
+            {
+              key: "other:",
+              manager: "other",
+              name: "Everything else",
+              other: true,
+              count: 90,
+              cpuPercent: 99,
+              memory: 1,
+              diskRate: 0,
+              netRx: null,
+              netTx: null,
+            },
+          ],
+        })),
+      }),
+    })
+  })
+}
+
+// A moment's next question is "busy doing what?": the recorder answers it,
+// never with everything else, however heavy the rest was.
+test("each notable moment names the workload heaviest in it", async ({ page }) => {
+  await mockWorkloads(page)
+  await page.goto("/metrics")
+  const panel = page.locator("[data-slot=panel]", {
+    has: page.getByRole("heading", { name: "Notable moments" }),
+  })
+  await expect(panel.getByText("api heaviest")).toBeVisible({ timeout: 20_000 })
+  await expect(panel.getByText("Everything else heaviest")).toHaveCount(0)
+})
+
+// Top processes answers for what is on screen: the window's heaviest
+// workloads, then the pinned moment's, and the present only on Live.
+test("top processes answers for the window and for a pinned moment", async ({ page }) => {
+  await mockWorkloads(page)
+  await page.goto("/metrics")
+  const block = page.locator("[data-slot=panel]", {
+    has: page.getByRole("heading", { name: "Top processes" }),
+  })
+  const ranked = block.locator("[data-slot=rank-row]")
+  await expect(block.getByText("over the window")).toBeVisible({ timeout: 20_000 })
+  await expect(ranked).toHaveCount(2)
+  await expect(ranked.first()).toContainText("api")
+  await expect(ranked.first().getByRole("link")).toHaveAttribute("href", "/processes")
+  await block.getByRole("radio", { name: "Memory" }).click()
+  await expect(ranked.first()).toContainText("postgres")
+
+  const incident = page.getByRole("button", { name: /api deploy failed/ })
+  await incident.click()
+  await expect(block.getByText(/^at \d/)).toBeVisible()
+  await expect(ranked.first().getByRole("link")).toHaveAttribute("href", /^\/processes\?at=\d+$/)
+  await incident.click()
+  await expect(block.getByText("over the window")).toBeVisible()
+})

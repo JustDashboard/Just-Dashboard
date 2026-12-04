@@ -20,6 +20,8 @@ import { DimActions, IconAction } from "@/components/icon-action"
 import { MagnifyingGlassPlus } from "@/components/icons"
 import { eventColor, type ChartRowLike } from "@/components/metrics/metric-chart"
 import { HUE } from "@/components/live-figure"
+import { useWorkloadMoments } from "@/hooks/use-workloads"
+import { heaviestReading, resourceSpec, workloadName, type Resource } from "@/lib/metrics/workloads"
 import { cn } from "@/lib/utils"
 
 /**
@@ -87,6 +89,7 @@ export function NotableMoments({
   )
   const pinned = useSyncExternalStore(subscribeCrosshair, pinnedTs, noPin)
   const [hovered, setHovered] = useState<string | null>(null)
+  const heaviest = useHeaviestAt(incidents)
 
   const selected = (incident: Incident<Moment>) => pinned !== null && holds(incident, pinned, span)
 
@@ -165,6 +168,7 @@ export function NotableMoments({
               <IncidentRow
                 key={incident.id}
                 incident={incident}
+                heaviest={heaviest.get(incident.id)}
                 selected={selected(incident)}
                 hovered={hovered === incident.id}
                 multiDay={multiDay}
@@ -259,6 +263,7 @@ function Timeline({
 
 function IncidentRow({
   incident,
+  heaviest,
   selected,
   hovered,
   multiDay,
@@ -267,6 +272,8 @@ function IncidentRow({
   onPreview,
 }: {
   incident: Incident<Moment>
+  /** The workload heaviest in the lead's resource at that moment, as recorded. */
+  heaviest?: string
   selected: boolean
   hovered: boolean
   multiDay: boolean
@@ -306,6 +313,14 @@ function IncidentRow({
             <span className="flex min-w-0 items-center gap-2">
               <Key color={lead.color} />
               <span className="truncate text-body font-medium">{lead.title}</span>
+              {heaviest && (
+                <span
+                  className="min-w-0 shrink truncate text-hint text-muted-foreground"
+                  title={`${heaviest} was the heaviest workload then`}
+                >
+                  {heaviest} heaviest
+                </span>
+              )}
             </span>
             {rest.length === 0 ? (
               <span className="block truncate pl-4 text-hint text-muted-foreground">
@@ -336,6 +351,53 @@ function IncidentRow({
       </div>
     </li>
   )
+}
+
+/**
+ * Which resource a signal is about, for naming the workload heaviest in it.
+ * The network's signals name the workload heaviest by its recorded traffic
+ * where one was measured, and none otherwise: the heaviest by something else
+ * would be a guess. An event (a failed deploy, a reboot) names the busiest
+ * processor.
+ */
+const RESOURCE_OF: Record<string, Resource> = {
+  cpu: "cpu",
+  steal: "cpu",
+  load: "cpu",
+  "psi-cpu": "cpu",
+  mem: "memory",
+  "psi-mem": "memory",
+  swap: "memory",
+  await: "disk",
+  busy: "disk",
+  "psi-io": "disk",
+  rx: "network",
+  tx: "network",
+}
+
+/**
+ * The heaviest recorded workload at each incident, by its lead's resource:
+ * one read for every incident in the window, keyed by the incident.
+ */
+function useHeaviestAt(incidents: Incident<Moment>[]): Map<string, string> {
+  const read = useWorkloadMoments(
+    incidents.map((i) => i.ts),
+    "cpu",
+  )
+  return useMemo(() => {
+    const out = new Map<string, string>()
+    const bySecond = new Map(
+      (read.data?.moments ?? []).map((m) => [Math.floor(Date.parse(m.at) / 1000), m]),
+    )
+    for (const incident of incidents) {
+      const moment = bySecond.get(Math.floor(incident.ts / 1000))
+      const resource = incident.lead.id.startsWith("event-") ? "cpu" : RESOURCE_OF[incident.lead.id]
+      if (!moment || !resource) continue
+      const top = heaviestReading(moment.workloads, resourceSpec(resource))
+      if (top) out.set(incident.id, workloadName(top))
+    }
+    return out
+  }, [read.data, incidents])
 }
 
 /** The key the legends draw, in the colour of the chart the signal is on. */

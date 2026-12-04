@@ -203,11 +203,17 @@ core, memory, load, network and disk I/O — each figure gliding to every frame,
 colour, carrying the window on screen as its trend and, on a recorded range, a delta against the
 previous window; a notable-moments list that groups the peaks, stalls, failed deploys and reboots
 that arrived together into incidents — each led by its heaviest signal (an event outweighs any
-spike) with the rest as keyed signals beside it, the window drawn above them as a timeline of marks
-— where pressing an incident pins its instant on every chart (pressing again releases it), hovering
-one previews it as the charts' crosshair, and a zoom glyph narrows the charts to it and keeps the
-pin, beside top processes by CPU, memory or I/O as a `RankList`, each drawn as its product and
-opening its own page; then one section per
+spike) with the rest as keyed signals beside it and, where the recorder kept that minute, the
+workload heaviest in the lead's resource ("api heaviest"; one `/system/metrics/workloads/at` read
+for every incident, a network signal naming the workload heaviest by its recorded traffic where
+one was measured), the window
+drawn above them as a timeline of marks — where pressing an incident pins its instant on every chart
+(pressing again releases it), hovering one previews it as the charts' crosshair, and a zoom glyph
+narrows the charts to it and keeps the pin, beside top processes by CPU, memory or I/O as a
+`RankList` that answers for what is on screen: the processes now on Live (each opening its own
+page), the workloads heaviest over the window on a recorded range, and the workloads at the pinned
+moment while one is pinned (each opening Processes, at that moment), its head saying which; where
+nothing is recorded it stays on now; then one section per
 resource, each reading what it is now beside what it did: Processor (utilisation, total or broken
 down, beside every core as a column and the temperatures, a sensor carrying its vendor's mark),
 Memory (Allocation, a `BarReading` of what programs hold and what the cache holds on a track that is
@@ -464,17 +470,41 @@ it is one (`product-logo.tsx`: `processProduct`, `unitProduct`, `pm2Product`, `p
 a glyph where it is not. Live: the machine's identity line (its distribution as its mark, CPU, load,
 available memory and uptime as facts gliding to each socket frame, the process count, and the
 table's refresh cadence and row cap, Pause and the shortcuts at its right end), then who is using
-the machine (`procs/workloads.tsx`: the five heaviest workloads by processor and by memory — a
-supervisor's processes, or the copies of one program started by hand, summed over the whole host
-with shared pages counted once — as spans of one bar the size of the machine that ease to each poll,
-one of them on the line beneath it (a bar reading, design system §10) and a press narrowing the
-table to its workload), over the inventory table whose head counts running, sleeping, blocked and
-zombie as state chips beside the ranking as five chips (Automatic, which says why it chose, CPU,
-Memory, Disk I/O, Uptime), with owner chips (PM2 and Docker drawn with their marks), the accounts as
+the machine, over time (`procs/activity-picture.tsx`): one control picks the resource (Automatic,
+which names what it chose and why, CPU, Memory, Disk, and Network where the inventory's
+`netCoverage` is not `unavailable` and never Automatic's pick; `RESOURCES` in
+`lib/metrics/workloads.ts`) beside the range (Live, 1h, 24h, 7d,
+the Metrics page's `RangePicker`), and under it one stacked chart of the five heaviest workloads —
+a supervisor's processes, or the copies of one program started by hand, summed with shared pages
+counted once — with everything else as the last, muted layer, against the machine's size where it
+has one (cores, memory). Live opens on the fifteen minutes the recorder kept and carries on from the
+table's polls; with recording off it is the polls alone and one sentence says history is not kept.
+Network chosen, one sentence beside the control says what the figure covers (open TCP connections
+only, so short ones read low; a container measured at its network; `NETWORK_COVERS`), the server's
+reason for a missing reading in its title, and until the second socket reading the key says it is
+measuring the network's first interval.
+The key under the chart names each layer with a dot and its mean, and a press narrows the table to
+that workload (`group=`). The same choice ranks the table, so the picture and the order never
+disagree, and why Automatic chose is said once, beside the control (the table's footer keeps its
+count, and names the order only when it is longest-running first, the table's own order in its
+settings menu). The layers are edges over a faint tint (`stackStyle="edge"`), heaviest at the
+floor and everything else on top, on Live as on a range. A press on the
+chart pins a moment (the crosshair store Metrics uses, `?at=` in the address): the Metrics page's
+`MomentInspector` sits under the chart with "Back to now", and the table's place holds
+`procs/moment-workloads.tsx`, the workloads recorded nearest that moment under the head
+"Workloads" with a quiet "recorded 02:19:16" (the sample's time; the day only when it is not the
+pin's, since the strip above says the pin in full), the chosen resource's column at every width (Network only when some workload in that sample was
+measured, a null reading a dash titled "Not measured"), a name narrowing the live table and letting the moment go; the live table is
+not polled under the pin. The inventory table's head counts running, sleeping, blocked and zombie
+as state chips, with owner chips (PM2 and Docker drawn with their marks), the accounts as
 chips beside them (the three with the most processes, the rest behind one more chip, the one in
 force always drawn) and the chosen workload as a chip under it; fixed columns,
 so a long command line never pushes the readings or the row menu past the panel's edge, CPU and
-memory as a figure beside a short bar, a container owner by its name, a kernel thread, a zombie and
+memory as a figure beside a short bar, Disk I/O and Network as figures (the chosen resource's column
+at every width, the others from `2xl`; Network is received plus sent per second with the two
+directions in its title, `networkFigure`, and a row not measured is the dash, titled to say why —
+a process in a container's own network says its container's figure carries it — never `0 B/s`), a
+container owner by its name, a kernel thread, a zombie and
 an unreadable command line each saying which it is, and a process that started since the last poll
 rising into place; a row's verbs (open, terminate, kill, pause/resume, hang up, interrupt,
 SIGUSR1/SIGUSR2, open its supervisor, copy) in one menu, none of the signals offered to a kernel
@@ -492,7 +522,10 @@ only the menu; then the
 views as the view strip, `?tab=` in the address — **Overview** (`process-overview.tsx`:
 notices for an exit or a reused PID, a zombie, a kernel thread, a paused process, a binary or
 library an upgrade replaced, descriptors near their limit, deleted files held open and a waiting
-signal; four live readings over the recent windows; *Where it runs*, a wired picture of what
+signal; four live readings over the recent windows, and a fifth, Network (received plus sent, its
+trend the windows that measured it), once the server has measured the process (`showsNetwork`); memory a process holds on a GPU is
+read in the Memory tile's hint rather than as a sixth tile, which the five chart hues could not key
+apart; *Where it runs*, a wired picture of what
 supervises it and its parent on the left and what it started — copies of one program as one node —
 its listening sockets and its open files on the right, each node opening what it is; the command;
 who it runs as and how it is scheduled; and its memory as one strip and a list that does not grow),

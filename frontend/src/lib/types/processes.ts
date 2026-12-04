@@ -161,6 +161,20 @@ export type ProcessRow = {
   ioReadRate?: number
   ioWriteRate?: number
   ioReady?: boolean
+  /**
+   * Bytes per second over the process's own TCP connections, present only
+   * when `netReady`. A connection several processes share is on none of
+   * their rows; their workload carries it. TCP only: see `NetCoverage`.
+   */
+  netRecvRate?: number
+  netSendRate?: number
+  netReady?: boolean
+  /**
+   * "host" when the process is in the namespace the socket reading covers;
+   * "separate" when it is in another (a container's own network), which
+   * only its workload's figure reports. Absent when unreadable.
+   */
+  netNamespace?: "host" | "separate"
   fileDescriptors?: number
   fdReady?: boolean
   children?: number
@@ -184,6 +198,10 @@ export type ProcessSample = {
   rss: number
   read: number
   write: number
+  /** Network rates over the interval, meaningful only when `netReady`. */
+  netRecv?: number
+  netSend?: number
+  netReady?: boolean
 }
 
 /**
@@ -199,6 +217,16 @@ export type ProcessGroup = {
   cpuPercent: number
   memory: number
   ioRate: number
+  /**
+   * Bytes per second, present only when `netReady`. "sockets": the TCP
+   * connections its processes hold, shared ones included, so it can exceed
+   * the sum of its rows. "interfaces": a workload alone in its own network
+   * namespace, measured at that namespace's interfaces, every protocol.
+   */
+  netRecvRate?: number
+  netSendRate?: number
+  netReady?: boolean
+  netSource?: "sockets" | "interfaces"
   /** The group's heaviest process. */
   pid: number
 }
@@ -382,8 +410,37 @@ export type ProcessList = {
   users: ProcessFacet[]
   states: ProcessFacet[]
   managers: ProcessFacet[]
-  /** The heaviest workloads by CPU and by memory, over the whole host. */
+  /**
+   * The heaviest workloads by CPU, by memory, by disk and by network (those
+   * measured and moving anything), over the whole host.
+   */
   groups?: ProcessGroup[]
+  /** Every workload summed: what the groups and the rest add up to. */
+  totals?: ProcessGroup
+  /** What the network figures cover and, when they are missing, why. */
+  netCoverage?: NetCoverage
+}
+
+/**
+ * What the process table's network figures cover. TCP only: UDP and QUIC
+ * keep no per-socket byte counter. A connection that opens and closes
+ * between two readings is missed, so many short connections read low.
+ */
+export type NetCoverage = {
+  /** "pending" until two readings give an interval. */
+  status: "measured" | "pending" | "unavailable"
+  reason?: string
+  protocols: string[]
+  /** When the reading ended, and the interval it measured. */
+  at?: string
+  windowSeconds?: number
+  /** TCP connections the reading counted. */
+  sockets: number
+  /** Held by several processes of one workload: counted for the workload only. */
+  shared: number
+  /** Held by processes of different workloads: counted for nobody. */
+  unattributed: number
+  readMillis?: number
 }
 
 export type SystemdUnitDetail = {

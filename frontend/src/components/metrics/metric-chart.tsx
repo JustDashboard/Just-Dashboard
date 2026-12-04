@@ -158,6 +158,14 @@ type MetricChartProps = {
   showPeaks?: boolean
   /** True when the series stack into one 100% breakdown. */
   stacked?: boolean
+  /**
+   * How a stack is drawn. `solid` (the default) is blocks of each series'
+   * colour, where the block is the quantity read. `edge` is a line along each
+   * layer's top over a faint tint, for a stack that sits among other content
+   * and should be told apart by its edges rather than shout in solid colour
+   * (Processes' picture of workloads).
+   */
+  stackStyle?: "solid" | "edge"
   className?: string
   /** Horizontal lines marking where a value stops being acceptable. */
   thresholds?: { value: number; label: string; tone?: "warning" | "danger" }[]
@@ -210,7 +218,12 @@ export const MetricChart = memo(function MetricChart({ height = 190, ...chart }:
       tabIndex={0}
       role="group"
       data-slot="metric-chart"
-      aria-label={`${series.map((series) => series.label).join(", ")} chart. Click or press Enter to pin a moment; arrow keys inspect samples; Escape releases it.`}
+      aria-label={`${series
+        .map((series) => series.label)
+        .filter(Boolean)
+        .join(
+          ", ",
+        )} chart. Click or press Enter to pin a moment; arrow keys inspect samples; Escape releases it.`}
       className="relative w-full flex-1 focus-ring-inset"
       style={{ minHeight: height }}
       onKeyDown={(event) => {
@@ -279,6 +292,7 @@ const Plot = memo(function Plot({
   onZoom,
   showPeaks = true,
   stacked = false,
+  stackStyle = "solid",
   className,
   thresholds,
   yTicks,
@@ -504,9 +518,9 @@ const Plot = memo(function Plot({
               type="monotone"
               stackId={s.stack}
               stroke={s.color}
-              strokeWidth={stacked ? 0 : 1.5}
+              strokeWidth={stacked ? (stackStyle === "edge" ? 1.25 : 0) : 1.5}
               fill={stacked ? s.color : `url(#${fillId}-${s.key})`}
-              fillOpacity={stacked ? 0.78 : 1}
+              fillOpacity={stacked ? (stackStyle === "edge" ? 0.14 : 0.78) : 1}
               dot={false}
               isAnimationActive={false}
               connectNulls={false}

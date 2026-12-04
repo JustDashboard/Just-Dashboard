@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Cpu, Cross, Pause, Play, SettingsSliders } from "@/components/icons"
 import { useArrivals } from "@/hooks/use-arrivals"
@@ -50,8 +50,8 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { get } from "@/lib/api"
-import { bytes, duration, percent, plural, relativeTime } from "@/lib/format"
-import type { ProcessList, ProcessRow, Snapshot } from "@/lib/types"
+import { bytes, duration, percent, plural, rate, relativeTime } from "@/lib/format"
+import type { HostInfo, ProcessList, ProcessRow, Snapshot } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useSessionState, useViewState } from "@/lib/view-state"
 import { processHref } from "@/components/procs/process-facts"
@@ -71,11 +71,32 @@ import {
   processKey,
   processStateTone,
 } from "@/components/procs/shared"
-import { WorkloadBand } from "@/components/procs/workloads"
+import {
+  ActivityPicture,
+  parseActivityRange,
+  type ActivityRange,
+} from "@/components/procs/activity-picture"
+import { MomentWorkloads } from "@/components/procs/moment-workloads"
+import { usePinnedInstant } from "@/hooks/use-workloads"
+import { getCrosshair, unpinCrosshair } from "@/lib/metrics/crosshair"
+import {
+  LIVE_SPAN_MS,
+  networkFigure,
+  networkOffered,
+  parseResource,
+  pollPoint,
+  resourceOfSort,
+  resourceSpec,
+  type LivePoint,
+  type Resource,
+  type ResourceChoice,
+  type ResourceSpec,
+} from "@/lib/metrics/workloads"
 import { useInspectionOrder } from "@/components/procs/inspection-order"
 import { useDebounced } from "@/hooks/use-debounced"
 
-export type ProcessSort = "auto" | "cpu" | "memory" | "io" | "uptime"
+/** What the table is sorted by, as the inventory route names it. */
+export type ProcessSort = "cpu" | "memory" | "io" | "network" | "uptime"
 
 /**
  * Where the table keeps its question. The process page's rail reads the same
@@ -87,28 +108,57 @@ export const PROCESS_FILTER_KEYS = {
   state: "processes.live.state",
   manager: "processes.live.manager",
   group: "processes.live.group",
-  sort: "processes.table.sort.v2",
+  resource: "processes.live.resource",
+  order: "processes.table.order",
+  range: "processes.live.range",
   refresh: "processes.table.refresh",
 } as const
 
-/** The rankings as chips: a word on the chip, what it means on its tooltip. */
-const FOCUSES: { value: ProcessSort; label: string; title: string }[] = [
-  { value: "auto", label: "Automatic", title: "Ranks by what the host is short of" },
-  { value: "cpu", label: "CPU", title: "Highest CPU first" },
-  { value: "memory", label: "Memory", title: "Highest memory first" },
-  { value: "io", label: "Disk I/O", title: "Highest disk I/O first" },
-  { value: "uptime", label: "Uptime", title: "Longest-running first" },
-]
-
-const SORT_LABEL: Record<Exclude<ProcessSort, "auto">, string> = {
+export const SORT_LABEL: Record<ProcessSort, string> = {
   cpu: "highest CPU",
   memory: "highest memory",
   io: "highest disk I/O",
+  network: "highest network",
   uptime: "longest-running",
 }
 
+/**
+ * The one choice that decides both the picture and the table's order: a
+ * resource, or Automatic's pick from what the host is short of. Ordering by
+ * age is the table's own, from its settings menu, and leaves the picture on
+ * the resource. The process page's rail reads the same keys.
+ *
+ * Network is offered only where the server reads it (`list`, the last
+ * inventory: its coverage); a stored Network on a server that answers it is
+ * unavailable is Automatic, and Automatic never picks it.
+ */
+export function useProcessRanking(list?: Pick<ProcessList, "netCoverage">) {
+  const [stored, setChoice] = useViewState<ResourceChoice>(PROCESS_FILTER_KEYS.resource, "auto")
+  const [order, setOrder] = useViewState<"resource" | "uptime">(
+    PROCESS_FILTER_KEYS.order,
+    "resource",
+  )
+  const { snapshot } = useMetrics()
+  const parsed = parseResource(stored)
+  const offered = networkOffered(list, parsed)
+  const choice = parsed === "network" && !offered ? "auto" : parsed
+  const automatic = automaticFocus(snapshot)
+  const spec = resourceSpec(choice === "auto" ? resourceOfSort(automatic.sort) : choice)
+  const sort: ProcessSort = order === "uptime" ? "uptime" : spec.sort
+  return {
+    choice,
+    setChoice,
+    networkOffered: offered,
+    order,
+    setOrder,
+    spec,
+    reason: choice === "auto" ? automatic.reason : undefined,
+    sort,
+  }
+}
+
 export function automaticFocus(snapshot: Snapshot | undefined): {
-  sort: Exclude<ProcessSort, "auto">
+  sort: "cpu" | "memory" | "io"
   reason: string
 } {
   // Every field is optional here: a snapshot from an older backend lacks the
@@ -133,27 +183,27 @@ export function automaticFocus(snapshot: Snapshot | undefined): {
 }
 
 /**
- * Everything running on the host, who is using it, and which of it is heavy.
+ * Everything running on the host, who is using it, and which of it is heavy —
+ * now and at any moment the recorder kept.
  *
  * The machine first, as the identity line the Overview and Metrics open on —
  * its distribution drawn as itself, and its processor, load, memory and
  * uptime as facts that glide to each frame of the metrics socket — with the
- * table's own controls at its right end, where a line of two buttons used to
- * stand alone above it.
+ * table's own controls at its right end.
  *
- * Then who: `WorkloadBand`, the five heaviest workloads by processor and by
- * memory as spans of one bar the size of the machine. It replaced four tiles
- * (§15 pass 2 names the exit): the process count is a fact in the identity
- * line and the table's head; running, sleeping, blocked and zombie are the
- * state chips in that head, which count *and* narrow, the two that mean
- * trouble in their tone; unmanaged was already an owner chip; and the
- * supervised breakdown is the owner chips' counts.
+ * Then who, over time: `ActivityPicture`, the heaviest workloads stacked
+ * against the machine's size, with the one control that picks the resource
+ * and so the table's order too (it replaced the Processor / Memory band and
+ * the table's ranking chips; `BarReading` is retiring). Its key narrows the
+ * table to one workload. Pinning a moment on it puts who was heavy then in
+ * the table's place (`MomentWorkloads`), under the Metrics page's moment strip
+ * whose one press is back to now; the table stops polling meanwhile, so the
+ * present does not move under a reader looking at the past.
  *
- * Then the table, whose question is "which rows" — the focus control answers
- * it by what the host is short of rather than by a fixed column. Every row is
- * drawn as the product it is where it is one (§14), its CPU and memory as a
- * short bar beside the figure so a column of them is seen before it is read,
- * and a process that started since the last poll rises into place.
+ * Then the table, its rows in the chosen resource's order, that resource's
+ * column drawn at every width. Every row is drawn as the product it is where
+ * it is one (§14), and a process that started since the last poll rises into
+ * place.
  */
 export function LiveProcesses() {
   const [paused, setPaused] = useState(false)
@@ -171,13 +221,17 @@ export function LiveProcesses() {
   useEffect(() => {
     if (legacy && /^\d+$/.test(legacy)) router.replace(processHref(Number(legacy)))
   }, [legacy, router])
-  const [sort, setSort] = useViewState<ProcessSort>(PROCESS_FILTER_KEYS.sort, "auto")
+  // The last answer's coverage decides whether Network is offered; it is
+  // read before the poll that answers it, so it is kept from the last one.
+  const [coverage, setCoverage] = useState<Pick<ProcessList, "netCoverage">>()
+  const ranking = useProcessRanking(coverage)
+  const [range, setRange] = useViewState<ActivityRange>(PROCESS_FILTER_KEYS.range, "live")
+  const pinned = usePinnedInstant()
   const [limit, setLimit] = useViewState("processes.table.limit", 200)
   const [refreshSeconds, setRefreshSeconds] = useViewState(PROCESS_FILTER_KEYS.refresh, 4)
   const appliedQuery = useDebounced(query, 250)
   const { host, snapshot } = useMetrics()
-  const automatic = automaticFocus(snapshot)
-  const effectiveSort = sort === "auto" ? automatic.sort : sort
+  const effectiveSort = ranking.sort
   const processList = usePoll(
     async (signal) => ({
       ...(await get<ProcessList>(
@@ -193,9 +247,10 @@ export function LiveProcesses() {
         },
         signal,
       )),
-      focus: { sort: effectiveSort, reason: sort === "auto" ? automatic.reason : undefined },
+      focus: { sort: effectiveSort, reason: ranking.reason },
+      at: Date.now(),
     }),
-    paused ? 0 : refreshSeconds * 1000,
+    paused || pinned !== null ? 0 : refreshSeconds * 1000,
     [appliedQuery, user, state, manager, group],
   )
   // Ranking and row count describe the same inventory. Clearing it here
@@ -210,37 +265,35 @@ export function LiveProcesses() {
   const { pending, signal } = useProcessControl(processList.refresh)
 
   const data = processList.data
+  if (data && (!coverage || coverage.netCoverage?.status !== data.netCoverage?.status)) {
+    setCoverage({ netCoverage: data.netCoverage })
+  }
   // A filter change starts new arrival memory; a changed ranking does not.
   const listKey = [appliedQuery, user, state, manager, group].join("\u0000")
-  const inspection = useInspectionOrder(data?.processes ?? [], processKey, `${listKey}:${sort}`)
+  const inspection = useInspectionOrder(
+    data?.processes ?? [],
+    processKey,
+    `${listKey}:${effectiveSort}`,
+  )
   const rows = inspection.rows
   const refresh = () => {
     inspection.release()
     processList.refresh()
   }
+  const polls = useLivePolls(data, ranking.spec)
   const memTotal = snapshot?.memory?.total ?? 0
-  const facet = (list: ProcessList["states"] | undefined, value: string) =>
-    list?.find((f) => f.value === value)?.count ?? 0
   const known = !!(host && snapshot?.cpu && snapshot.memory)
-  // The workloads are the whole host's, whatever the table is filtered to, so
-  // the band holds its last answer while a new filter's first read is out
-  // rather than vanishing and counting up from nothing on every press.
-  const [held, setHeld] = useState<Pick<ProcessList, "groups" | "ratesReady">>()
-  if (data?.groups && data.groups !== held?.groups) {
-    setHeld({ groups: data.groups, ratesReady: data.ratesReady })
-  }
-  const chosenGroup = held?.groups?.find((g) => g.key === group)
-  const settings = (
-    <ProcessTableSettings
-      limit={limit}
-      setLimit={setLimit}
-      refreshSeconds={refreshSeconds}
-      setRefreshSeconds={setRefreshSeconds}
-    />
-  )
+  const chosenGroup = data?.groups?.find((g) => g.key === group)
   const controls = (
     <div className="flex flex-wrap items-center gap-1">
-      {settings}
+      <ProcessTableSettings
+        limit={limit}
+        setLimit={setLimit}
+        refreshSeconds={refreshSeconds}
+        setRefreshSeconds={setRefreshSeconds}
+        order={ranking.order}
+        setOrder={ranking.setOrder}
+      />
       <Button
         size="xs"
         variant="ghost"
@@ -261,6 +314,10 @@ export function LiveProcesses() {
       name="Processes"
       refresh={refresh}
       escape={() => {
+        if (getCrosshair().pinned) {
+          unpinCrosshair()
+          return true
+        }
         if (query) {
           setQuery("")
           return true
@@ -286,211 +343,260 @@ export function LiveProcesses() {
       <Page rise {...inspection.bindings}>
         <PageContext eyebrow="Processes" title="Live" />
 
-        {/* Held open before the metrics socket lands, so the band under it does
-            not move when it does. */}
+        {/* Held open before the metrics socket lands, so the picture under it
+            does not move when it does. */}
         <IdentityHeader
           mark={host && platformProduct(host.platform)}
           title={host?.hostname ?? <TextShimmer>Reading this host…</TextShimmer>}
-          facts={
-            known ? (
-              <>
-                <Fact product={platformProduct(host.platform)}>{platformName(host)}</Fact>
-                <Fact product={cpuProduct(host.cpuModel, host.kernelArch)} className="numeric">
-                  <LiveFigure value={snapshot.cpu.totalPercent} unit="%" /> CPU
-                </Fact>
-                <Fact className="numeric">
-                  load <LiveFigure value={snapshot.cpu.loadAvg1} decimals={2} />
-                </Fact>
-                <Fact className="numeric">
-                  <LiveBytes value={snapshot.memory.available} /> available
-                </Fact>
-                <Fact className="numeric">up {duration(snapshot.uptimeSeconds)}</Fact>
-                {data && (
-                  <Fact className="numeric">{plural(data.available, "process", "processes")}</Fact>
-                )}
-              </>
-            ) : (
-              <span>&nbsp;</span>
-            )
-          }
+          facts={known ? hostFacts(host, snapshot, data) : <span>&nbsp;</span>}
           aside={controls}
         />
 
-        <WorkloadBand
-          groups={held?.groups}
-          loading={!data && !processList.error}
+        <ActivityPicture
+          choice={ranking.choice}
+          onChoice={ranking.setChoice}
+          spec={ranking.spec}
+          reason={ranking.reason}
+          networkOffered={ranking.networkOffered}
+          coverage={data?.netCoverage}
+          range={parseActivityRange(range)}
+          onRange={setRange}
+          polls={polls}
+          pinned={pinned}
           snapshot={snapshot}
-          ratesReady={held?.ratesReady ?? false}
           selected={group}
           onSelect={setGroup}
         />
 
-        {/* Framed, because it is a table: the grid owns a scroll region and the
-          edge is what says so (§2). Everything above it stays plain. */}
-        <Panel>
-          <PanelHeader
-            actions={!known && controls}
-            title={
-              <>
-                Processes
-                {data && (
-                  <span className="numeric ml-2 text-body leading-none font-normal text-muted-foreground">
-                    {data.available}
+        {pinned !== null ? (
+          <MomentWorkloads
+            at={pinned}
+            spec={ranking.spec}
+            onOpen={(key) => {
+              setGroup(key)
+              unpinCrosshair()
+            }}
+          />
+        ) : (
+          /* Framed, because it is a table: the grid owns a scroll region and
+             the edge is what says so (§2). Everything above it stays plain. */
+          <Panel>
+            <PanelHeader
+              actions={!known && controls}
+              title={
+                <>
+                  Processes
+                  {data && (
+                    <span className="numeric ml-2 text-body leading-none font-normal text-muted-foreground">
+                      {data.available}
+                    </span>
+                  )}
+                </>
+              }
+            >
+              {data && <StateChips data={data} value={state} onChange={setState} />}
+            </PanelHeader>
+            <PanelToolbar>
+              <SearchInput
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Name, command, PID, user or owner"
+                containerClassName="sm:w-64"
+              />
+              <ChipStrip aria-label="Owner">
+                <FilterChip selected={manager === ""} onClick={() => setManager("")}>
+                  All <ChipCount>{data?.available ?? 0}</ChipCount>
+                </FilterChip>
+                {data?.managers.map((option) => (
+                  <FilterChip
+                    key={option.value}
+                    selected={manager === option.value}
+                    title={
+                      option.value === "unmanaged"
+                        ? "Started by nothing that would start it again: it does not survive a reboot"
+                        : undefined
+                    }
+                    onClick={() => setManager(manager === option.value ? "" : option.value)}
+                  >
+                    {option.label} <ChipCount>{option.count}</ChipCount>
+                  </FilterChip>
+                ))}
+                {group && (
+                  <FilterChip
+                    selected
+                    aria-label={`Showing ${chosenGroup ? groupName(chosenGroup) : groupLabel(group)}'s processes; press to show every workload`}
+                    onClick={() => setGroup("")}
+                  >
+                    {chosenGroup ? groupName(chosenGroup) : groupLabel(group)}
+                    <Cross aria-hidden className="size-3" />
+                  </FilterChip>
+                )}
+              </ChipStrip>
+              <UserChips users={data?.users ?? []} value={user} onChange={setUser} />
+            </PanelToolbar>
+            <PanelBody flush>
+              {processList.loading && !data && <LoadingPanel />}
+              {processList.error && !data && <ErrorState error={processList.error} />}
+              {data && (
+                <ProcessRows
+                  key={listKey}
+                  rows={rows}
+                  ratesReady={data.ratesReady}
+                  memTotal={memTotal}
+                  resource={ranking.spec.key}
+                  pending={pending}
+                  confirm={confirm}
+                  signal={signal}
+                  onOpen={(p) => openPid(p.pid)}
+                  onOpenPid={openPid}
+                />
+              )}
+              {data && data.processes.length === 0 && (
+                <EmptyState
+                  icon={Cpu}
+                  title="No processes match"
+                  description="Clear a filter or search for a different command, PID, user or owner."
+                  className="mt-4"
+                />
+              )}
+            </PanelBody>
+            {data && (
+              <PanelFooter className="text-hint text-muted-foreground">
+                <span className="numeric">
+                  {data.truncated
+                    ? `Showing the ${data.processes.length} heaviest of ${data.total} matching`
+                    : `${plural(data.total, "process", "processes")} matching`}
+                </span>
+                {/* The resource and why Automatic chose it are said once, beside
+                    the control above; only the order the control does not say
+                    is said here. */}
+                {data.focus.sort === "uptime" && (
+                  <>
+                    <span className="text-faint">·</span>
+                    <span>{SORT_LABEL.uptime} first</span>
+                  </>
+                )}
+                {(paused || inspection.held) && (
+                  <span role="status">
+                    {paused ? "Updates paused" : "Row order held while inspecting"}
                   </span>
                 )}
-              </>
-            }
-          >
-            {/* The states sit beside the title as what it counts and as
-              filters: Blocked and Zombie were two of the four tiles, and a
-              chip says the number and narrows the table to it. */}
-            {data && (
-              <ChipStrip aria-label="State" className="mr-auto">
-                {STATES.map(({ value, label, tone }) => {
-                  const count = facet(data.states, value)
-                  if (count === 0 && state !== value && value !== "running") return null
-                  return (
-                    <FilterChip
-                      key={value}
-                      selected={state === value}
-                      onClick={() => setState(state === value ? "" : value)}
-                    >
-                      <span
-                        aria-hidden
-                        className={cn(
-                          "size-1.5 rounded-full",
-                          tone === "danger"
-                            ? "bg-destructive"
-                            : tone === "warning"
-                              ? "bg-warning"
-                              : value === "running"
-                                ? "bg-success"
-                                : "bg-muted-foreground/50",
-                        )}
-                      />
-                      {label}
-                      <ChipCount
-                        className={cn(
-                          tone === "danger" && "text-destructive opacity-100",
-                          tone === "warning" && "text-warning opacity-100",
-                        )}
-                      >
-                        {count}
-                      </ChipCount>
-                    </FilterChip>
-                  )
-                })}
-              </ChipStrip>
+                {!data.ratesReady && (
+                  <>
+                    <span className="text-faint">·</span>
+                    <span>rates arrive with the second sample</span>
+                  </>
+                )}
+              </PanelFooter>
             )}
-            {/* Which rows the table holds, as chips on the title's line: the
-              ranking is part of what "Processes" lists. It was a select beside
-              a second select, the only two on a toolbar of chips. */}
-            <ChipStrip aria-label="Focus">
-              {FOCUSES.map(({ value, label, title }) => (
-                <FilterChip
-                  key={value}
-                  selected={sort === value}
-                  title={value === "auto" ? `${title}: now ${automatic.reason}` : title}
-                  onClick={() => setSort(value)}
-                >
-                  {label}
-                </FilterChip>
-              ))}
-            </ChipStrip>
-          </PanelHeader>
-          <PanelToolbar>
-            <SearchInput
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Name, command, PID, user or owner"
-              containerClassName="sm:w-64"
-            />
-            <ChipStrip aria-label="Owner">
-              <FilterChip selected={manager === ""} onClick={() => setManager("")}>
-                All <ChipCount>{data?.available ?? 0}</ChipCount>
-              </FilterChip>
-              {data?.managers.map((option) => (
-                <FilterChip
-                  key={option.value}
-                  selected={manager === option.value}
-                  title={
-                    option.value === "unmanaged"
-                      ? "Started by nothing that would start it again: it does not survive a reboot"
-                      : undefined
-                  }
-                  onClick={() => setManager(manager === option.value ? "" : option.value)}
-                >
-                  {option.label} <ChipCount>{option.count}</ChipCount>
-                </FilterChip>
-              ))}
-              {group && (
-                <FilterChip
-                  selected
-                  aria-label={`Showing ${chosenGroup ? groupName(chosenGroup) : groupLabel(group)}'s processes; press to show every workload`}
-                  onClick={() => setGroup("")}
-                >
-                  {chosenGroup ? groupName(chosenGroup) : groupLabel(group)}
-                  <Cross aria-hidden className="size-3" />
-                </FilterChip>
-              )}
-            </ChipStrip>
-            <UserChips users={data?.users ?? []} value={user} onChange={setUser} />
-          </PanelToolbar>
-          <PanelBody flush>
-            {processList.loading && !data && <LoadingPanel />}
-            {processList.error && !data && <ErrorState error={processList.error} />}
-            {data && (
-              <ProcessRows
-                key={listKey}
-                rows={rows}
-                ratesReady={data.ratesReady}
-                memTotal={memTotal}
-                pending={pending}
-                confirm={confirm}
-                signal={signal}
-                onOpen={(p) => openPid(p.pid)}
-                onOpenPid={openPid}
-              />
-            )}
-            {data && data.processes.length === 0 && (
-              <EmptyState
-                icon={Cpu}
-                title="No processes match"
-                description="Clear a filter or search for a different command, PID, user or owner."
-                className="mt-4"
-              />
-            )}
-          </PanelBody>
-          {data && (
-            <PanelFooter className="text-hint text-muted-foreground">
-              <span className="numeric">
-                {data.truncated
-                  ? `Showing the ${data.processes.length} heaviest of ${data.total} matching`
-                  : `${plural(data.total, "process", "processes")} matching`}
-              </span>
-              <span className="text-faint">·</span>
-              <span>
-                sorted by {SORT_LABEL[data.focus.sort]}
-                {data.focus.reason && ` because ${data.focus.reason}`}
-              </span>
-              {(paused || inspection.held) && (
-                <span role="status">
-                  {paused ? "Updates paused" : "Row order held while inspecting"}
-                </span>
-              )}
-              {!data.ratesReady && (
-                <>
-                  <span className="text-faint">·</span>
-                  <span>rates arrive with the second sample</span>
-                </>
-              )}
-            </PanelFooter>
-          )}
-        </Panel>
+          </Panel>
+        )}
 
         {dialog}
       </Page>
     </Workspace>
+  )
+}
+
+/**
+ * The table's polls as moments of the live picture, oldest first and within
+ * its span. Each poll is kept as it came, so changing the resource redraws
+ * the same moments in the other one rather than starting again.
+ */
+function useLivePolls(
+  data: (ProcessList & { at: number }) | undefined,
+  spec: ResourceSpec,
+): LivePoint[] {
+  const [kept, setKept] = useState<(ProcessList & { at: number })[]>([])
+  if (data && kept[kept.length - 1] !== data) {
+    const from = data.at - LIVE_SPAN_MS
+    setKept([...kept.filter((k) => k.at >= from && k.at < data.at), data])
+  }
+  return useMemo(() => kept.flatMap((k) => pollPoint(k, k.at, spec) ?? []), [kept, spec])
+}
+
+/** The machine's live facts on the identity line. */
+/**
+ * The machine's facts, as `Fact`s the identity line can see: called, not
+ * rendered as a component, because the line finds its facts among its direct
+ * children (`hasFacts`) and a wrapper hides them, which drew the lead fact's
+ * separator before the line.
+ */
+function hostFacts(
+  host: HostInfo | undefined,
+  snapshot: Snapshot | undefined,
+  data: ProcessList | undefined,
+) {
+  if (!host || !snapshot?.cpu || !snapshot.memory) return null
+  return (
+    <>
+      <Fact product={platformProduct(host.platform)}>{platformName(host)}</Fact>
+      <Fact product={cpuProduct(host.cpuModel, host.kernelArch)} className="numeric">
+        <LiveFigure value={snapshot.cpu.totalPercent} unit="%" /> CPU
+      </Fact>
+      <Fact className="numeric">
+        load <LiveFigure value={snapshot.cpu.loadAvg1} decimals={2} />
+      </Fact>
+      <Fact className="numeric">
+        <LiveBytes value={snapshot.memory.available} /> available
+      </Fact>
+      <Fact className="numeric">up {duration(snapshot.uptimeSeconds)}</Fact>
+      {data && <Fact className="numeric">{plural(data.available, "process", "processes")}</Fact>}
+    </>
+  )
+}
+
+/**
+ * The states beside the table's title as what it counts and as filters:
+ * Blocked and Zombie were two of the four tiles, and a chip says the number
+ * and narrows the table to it.
+ */
+function StateChips({
+  data,
+  value,
+  onChange,
+}: {
+  data: ProcessList
+  value: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <ChipStrip aria-label="State" className="mr-auto">
+      {STATES.map(({ value: option, label, tone }) => {
+        const count = data.states.find((f) => f.value === option)?.count ?? 0
+        if (count === 0 && value !== option && option !== "running") return null
+        return (
+          <FilterChip
+            key={option}
+            selected={value === option}
+            onClick={() => onChange(value === option ? "" : option)}
+          >
+            <span
+              aria-hidden
+              className={cn(
+                "size-1.5 rounded-full",
+                tone === "danger"
+                  ? "bg-destructive"
+                  : tone === "warning"
+                    ? "bg-warning"
+                    : option === "running"
+                      ? "bg-success"
+                      : "bg-muted-foreground/50",
+              )}
+            />
+            {label}
+            <ChipCount
+              className={cn(
+                tone === "danger" && "text-destructive opacity-100",
+                tone === "warning" && "text-warning opacity-100",
+              )}
+            >
+              {count}
+            </ChipCount>
+          </FilterChip>
+        )
+      })}
+    </ChipStrip>
   )
 }
 
@@ -517,6 +623,8 @@ function groupLabel(key: string) {
 type RowsProps = {
   rows: ProcessRow[]
   memTotal: number
+  /** The resource the table is ranked by: its column is drawn at every width. */
+  resource: Resource
   pending: PendingMap
   confirm: ConfirmFn
   signal: Parameters<typeof useProcessVerbs>[0]["signal"]
@@ -557,7 +665,22 @@ function ProcessRows({ rows, ratesReady, ...rest }: RowsProps & { ratesReady: bo
               <TableHead className="w-28">State</TableHead>
               <TableHead className="w-32 text-right">CPU</TableHead>
               <TableHead className="w-36 text-right">Memory</TableHead>
-              <TableHead className="hidden w-28 text-right 2xl:table-cell">Disk I/O</TableHead>
+              <TableHead
+                className={cn(
+                  "w-28 text-right",
+                  rest.resource !== "disk" && "hidden 2xl:table-cell",
+                )}
+              >
+                Disk I/O
+              </TableHead>
+              <TableHead
+                className={cn(
+                  "w-28 text-right",
+                  rest.resource !== "network" && "hidden 2xl:table-cell",
+                )}
+              >
+                Network
+              </TableHead>
               <TableHead className="hidden w-32 min-[1700px]:table-cell">Started</TableHead>
               <TableHead className="w-16">
                 <span className="sr-only">Actions</span>
@@ -598,6 +721,7 @@ function ProcessTableRow({
   heaviest,
   arrived,
   memTotal,
+  resource,
   pending,
   confirm,
   signal,
@@ -618,6 +742,7 @@ function ProcessTableRow({
   })
   const busy = pending[processKey(process)]
   const io = (process.ioReadRate ?? 0) + (process.ioWriteRate ?? 0)
+  const net = networkFigure(process)
   return (
     <TableRow
       data-workspace-item={processKey(process)}
@@ -660,8 +785,24 @@ function ProcessTableRow({
       <TableCell className="py-2">
         <MemoryReading process={process} heaviest={heaviest} memTotal={memTotal} />
       </TableCell>
-      <TableCell className="numeric hidden py-2 text-right font-mono text-muted-foreground 2xl:table-cell">
+      <TableCell
+        className={cn(
+          "numeric py-2 text-right font-mono",
+          resource === "disk" ? "text-foreground" : "hidden text-muted-foreground 2xl:table-cell",
+        )}
+      >
         {!ratesReady ? "—" : io > 0 ? `${bytes(io)}/s` : "—"}
+      </TableCell>
+      <TableCell
+        className={cn(
+          "numeric py-2 text-right font-mono",
+          resource === "network"
+            ? "text-foreground"
+            : "hidden text-muted-foreground 2xl:table-cell",
+        )}
+        title={net.title}
+      >
+        {net.text}
       </TableCell>
       <TableCell className="hidden truncate py-2 text-muted-foreground min-[1700px]:table-cell">
         {relativeTime(process.createTime)}
@@ -685,6 +826,7 @@ function ProcessNarrowRow({
   process,
   arrived,
   memTotal,
+  resource,
   pending,
   confirm,
   signal,
@@ -744,6 +886,12 @@ function ProcessNarrowRow({
             {bytes(process.rss)}
             {memTotal > 0 && ` · ${((process.rss / memTotal) * 100).toFixed(0)}%`}
           </span>
+          {resource === "disk" && (
+            <span className="numeric font-mono">
+              {rate((process.ioReadRate ?? 0) + (process.ioWriteRate ?? 0))} disk
+            </span>
+          )}
+          {resource === "network" && <NarrowNetwork process={process} />}
           <span className="min-w-0 truncate text-muted-foreground">
             {ownerName(process) || managerName(process.manager)}
             {process.username && ` · ${process.username}`}
@@ -752,6 +900,16 @@ function ProcessNarrowRow({
       </div>
       <VerbActions verbs={verbs} className="shrink-0" />
     </li>
+  )
+}
+
+/** A narrow row's network, its two directions in the title. */
+function NarrowNetwork({ process }: { process: ProcessRow }) {
+  const net = networkFigure(process)
+  return (
+    <span className="numeric font-mono" title={net.title}>
+      {net.total === null ? "— network" : `${rate(net.total)} network`}
+    </span>
   )
 }
 
@@ -932,11 +1090,15 @@ function ProcessTableSettings({
   setLimit,
   refreshSeconds,
   setRefreshSeconds,
+  order,
+  setOrder,
 }: {
   limit: number
   setLimit: (value: number) => void
   refreshSeconds: number
   setRefreshSeconds: (value: number) => void
+  order: "resource" | "uptime"
+  setOrder: (value: "resource" | "uptime") => void
 }) {
   return (
     <DropdownMenu>
@@ -947,6 +1109,17 @@ function ProcessTableSettings({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
+        {/* Age is the one order that is not a resource: the picture stays
+            on its resource, and the table lists the longest-running first. */}
+        <DropdownMenuLabel>Order</DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={order}
+          onValueChange={(value) => setOrder(value === "uptime" ? "uptime" : "resource")}
+        >
+          <DropdownMenuRadioItem value="resource">Heaviest first</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="uptime">Longest-running first</DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
         <DropdownMenuLabel>Refresh every</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={String(refreshSeconds)}
