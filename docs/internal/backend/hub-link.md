@@ -233,9 +233,9 @@ unchosen after a `?connect=` link ([feature map](../frontend/features/README.md)
 
 ## Protocol 2: what a hub may ask of this server
 
-Protocol 2 (protocol 7.3 to 7.10) is the foundation the kinds of hub 0.6 and 0.8 build on. This build registers
-**no** kind of its own: the machinery is proven with kinds only tests register (`Options.TestKinds`), and each
-kind arrives in the pull request that defines it.
+Protocol 2 (protocol 7.3 to 7.10) is the foundation the kinds of hub 0.6 and 0.8 build on. The machinery is
+proven with kinds only tests register (`Options.TestKinds`), and each kind arrives in the pull request that
+defines it: this build registers the kinds of hub 0.8 that are built (below, protocol 7.10).
 
 **The kind set is each link's own.** `accountlink.Options.Kinds` is the instance's own kinds beside the nine of
 7.1; the account link passes none, so `verify` refuses any other kind at step 10 whoever signed it
