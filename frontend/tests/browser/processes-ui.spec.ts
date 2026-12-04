@@ -195,6 +195,7 @@ const RECORDED = [
     cpu: 61.3,
     memory: 1073741824,
     disk: 1024,
+    network: 0,
   },
   {
     key: "container:c13e58c8f7b4",
@@ -205,6 +206,7 @@ const RECORDED = [
     cpu: 9.1,
     memory: 2147483648,
     disk: 4096,
+    network: 2_000_000,
   },
   {
     key: "systemd:nginx.service",
@@ -214,6 +216,7 @@ const RECORDED = [
     cpu: 2.4,
     memory: 46137344,
     disk: 0,
+    network: 5_000_000,
   },
   {
     key: "other:",
@@ -224,13 +227,14 @@ const RECORDED = [
     cpu: 7.4,
     memory: 1027604480,
     disk: 512,
+    network: 1000,
   },
 ] as const
 
 const RANGE_SECONDS: Record<string, number> = { "15m": 900, "1h": 3600, "24h": 86400, "7d": 604800 }
 
 function workloadHistory(url: URL) {
-  const by = (url.searchParams.get("by") || "cpu") as "cpu" | "memory" | "disk"
+  const by = (url.searchParams.get("by") || "cpu") as "cpu" | "memory" | "disk" | "network"
   const points = Number(url.searchParams.get("points") || 60)
   const to = url.searchParams.get("to") ? Number(url.searchParams.get("to")) * 1000 : Date.now()
   const from = url.searchParams.get("from")
@@ -270,7 +274,7 @@ function workloadHistory(url: URL) {
 }
 
 function workloadsAt(url: URL) {
-  const by = (url.searchParams.get("by") || "cpu") as "cpu" | "memory" | "disk"
+  const by = (url.searchParams.get("by") || "cpu") as "cpu" | "memory" | "disk" | "network"
   const instants = url.searchParams.getAll("at").flatMap((a) => a.split(","))
   const ranked = [...RECORDED].sort((a, b) =>
     "other" in a ? 1 : "other" in b ? -1 : b[by] - a[by],
@@ -292,8 +296,9 @@ function workloadsAt(url: URL) {
         cpuPercent: w.cpu,
         memory: w.memory,
         diskRate: w.disk,
-        netRx: null,
-        netTx: null,
+        // api's network was not measured then: a null, never a zero.
+        netRx: w.key === "pm2:api" ? null : w.network * 0.25,
+        netTx: w.key === "pm2:api" ? null : w.network * 0.75,
       })),
     })),
   }
@@ -2858,3 +2863,248 @@ test("adding a cron job waits for the existing tab and sends its revision", asyn
   expect(writes[0].content).toContain("/usr/local/bin/new-job")
   expect(writes[0].expectedRevision).toBe(guardedCrontab.revision)
 })
+
+/**
+ * The inventory where the server reads the network: node measured, nginx in
+ * a container's own network (its row not measured), postgres's workload
+ * measured at its interfaces.
+ */
+function networkInventory(status: "measured" | "pending" | "unavailable" = "measured") {
+  const measured = status === "measured"
+  return {
+    ...inventory,
+    processes: inventory.processes.map((p) =>
+      p.pid === 4021 && measured
+        ? { ...p, netReady: true, netRecvRate: 2048, netSendRate: 1024, netNamespace: "host" }
+        : p.pid === 812
+          ? { ...p, netReady: false, netNamespace: "separate" }
+          : { ...p, netReady: measured, netNamespace: "host" },
+    ),
+    groups: inventory.groups.map((g, i) =>
+      measured ? { ...g, netReady: true, netRecvRate: 1000 * (i + 1), netSendRate: 500 } : g,
+    ),
+    totals: { ...inventory.totals, netReady: measured, netRecvRate: 9000, netSendRate: 3000 },
+    netCoverage: {
+      status,
+      reason: status === "unavailable" ? "The socket read failed: ss not found" : undefined,
+      protocols: ["tcp"],
+      sockets: 40,
+      shared: 2,
+      unattributed: 1,
+      windowSeconds: measured ? 4 : undefined,
+    },
+  }
+}
+
+test("Network is offered where the server reads it, ranks the table and says what it covers", async ({
+  page,
+}) => {
+  await mockHost(page)
+  await page.route("**/api/v1/processes/inventory*", (route) => json(route, networkInventory()))
+  const asked: URLSearchParams[] = []
+  const drawn: URLSearchParams[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.pathname.endsWith("/processes/inventory")) asked.push(url.searchParams)
+    if (url.pathname.endsWith("/system/metrics/workloads")) drawn.push(url.searchParams)
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/processes")
+  const resource = page.locator("[aria-label='Resource']")
+  await expect(resource.getByRole("radio")).toHaveText([
+    "Automatic",
+    "CPU",
+    "Memory",
+    "Disk",
+    "Network",
+  ])
+  // Automatic never picks it.
+  await expect(page.getByText(/Disk, disk wait/)).toBeVisible()
+  const header = page.getByRole("columnheader", { name: "Network" })
+  await expect(header).toBeHidden()
+
+  await resource.getByRole("radio", { name: "Network" }).click()
+  await expect.poll(() => asked.at(-1)?.get("sort")).toBe("network")
+  await expect.poll(() => drawn.at(-1)?.get("by")).toBe("network")
+  // Said once, quietly, beside the control.
+  await expect(page.locator("[data-slot='network-covers']")).toHaveText(/Open TCP connections only/)
+  // The chosen resource's column at this width; nginx (heaviest recorded)
+  // leads the key.
+  await expect(header).toBeVisible()
+  const picture = page.locator("[data-slot='activity']")
+  await expect(picture.getByRole("button").first()).toContainText("nginx")
+
+  const node = page.getByRole("row", { name: /4021/ })
+  const nodeNet = node.locator("td[title^='Received']")
+  await expect(nodeNet).toHaveText("3.0 KB/s")
+  await expect(nodeNet).toHaveAttribute("title", "Received 2.0 KB/s · sent 1.0 KB/s")
+  // Not measured is the dash the other unmeasured figures use, and says why.
+  const nginxNet = page
+    .getByRole("row", { name: /812/ })
+    .locator('td[title*="container\'s figure carries it"]')
+  await expect(nginxNet).toHaveText("—")
+  // No row reads a measured zero it was never measured to be (the chart's
+  // axis may well start at zero).
+  await expect(page.locator("tbody td").filter({ hasText: /^0 B\/s$/ })).toHaveCount(0)
+})
+
+test("Network is not offered where the server cannot read it", async ({ page }) => {
+  await mockHost(page)
+  await page.route("**/api/v1/processes/inventory*", (route) =>
+    json(route, networkInventory("unavailable")),
+  )
+  await page.goto("/processes")
+  await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
+  await expect(page.locator("[aria-label='Resource']").getByRole("radio")).toHaveText([
+    "Automatic",
+    "CPU",
+    "Memory",
+    "Disk",
+  ])
+  await expect(page.getByRole("columnheader", { name: "Network" })).toHaveCount(0)
+})
+
+test("Network says it is measuring until the second reading", async ({ page }) => {
+  await mockHost(page)
+  await page.route("**/api/v1/processes/inventory*", (route) =>
+    json(route, networkInventory("pending")),
+  )
+  // Nothing recorded to open on: the picture is the polls alone.
+  await page.route(/\/api\/v1\/system\/metrics\/workloads\?/, (route) =>
+    json(route, {
+      ...workloadHistory(new URL(route.request().url())),
+      recording: false,
+      workloads: [],
+    }),
+  )
+  await page.goto("/processes")
+  await page.locator("[aria-label='Resource']").getByRole("radio", { name: "Network" }).click()
+  const picture = page.locator("[data-slot='activity']")
+  await expect(picture.getByText("Measuring the network's first interval…")).toBeVisible()
+  // No row reads a measured zero it was never measured to be (the chart's
+  // axis may well start at zero).
+  await expect(page.locator("tbody td").filter({ hasText: /^0 B\/s$/ })).toHaveCount(0)
+})
+
+test("a pinned moment shows Network where the recorder measured it", async ({ page }) => {
+  await mockHost(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const at = Math.floor(Date.now() / 1000) - 3 * 3600
+  await page.goto(`/processes?at=${at}`)
+  const moment = page.locator("[data-slot='moment-workloads']")
+  await expect(moment.getByRole("columnheader", { name: "Network" })).toBeVisible()
+  const api = moment.getByRole("row", { name: /^api/ })
+  await expect(api.getByRole("cell").last()).toHaveText("—")
+  await expect(api.getByRole("cell").last()).toHaveAttribute("title", "Not measured")
+})
+
+test("a process's page reads its network once the server has measured it", async ({ page }) => {
+  await mockHost(page)
+  const row = processes.find((p) => p.pid === 4021)!
+  const detail = (netReady: boolean) => ({
+    ...row,
+    fdReady: true,
+    ioReady: true,
+    listening: [],
+    ...DETAIL[4021],
+    netReady,
+    netRecvRate: netReady ? 2048 : 0,
+    netSendRate: netReady ? 1024 : 0,
+    netNamespace: "host",
+    history: history.map((h, i) => ({ ...h, netReady, netRecv: 1000 + i * 40, netSend: 500 })),
+  })
+  let measured = false
+  await page.route("**/api/v1/processes/4021", (route) => json(route, detail(measured)))
+  await page.goto("/processes/4021")
+  const tiles = page.locator("[data-slot='stat-tile']")
+  await expect(tiles.filter({ hasText: "Memory" })).toBeVisible()
+  // Never measured: no tile at all, rather than a zero.
+  await expect(tiles.filter({ hasText: "Network" })).toHaveCount(0)
+  // Every tile keys with a colour of its own, with Network drawn or not.
+  const keys = () =>
+    tiles.evaluateAll((all) =>
+      all.map((tile) => {
+        const dot = tile.querySelector<HTMLElement>("span[aria-hidden].rounded-full")
+        return dot ? getComputedStyle(dot).backgroundColor : null
+      }),
+    )
+  const without = await keys()
+  expect(without).toHaveLength(4)
+  expect(without).not.toContain(null)
+  expect(new Set(without).size).toBe(4)
+
+  measured = true
+  await page.reload()
+  const network = tiles.filter({ hasText: "Network" })
+  await expect(network).toContainText("3.0 KB/s")
+  await expect(network).toContainText("in 2.0 KB/s")
+  await expect(network).toContainText("out 1.0 KB/s")
+  const withNetwork = await keys()
+  expect(withNetwork).toHaveLength(5)
+  expect(withNetwork).not.toContain(null)
+  expect(new Set(withNetwork).size).toBe(5)
+  // The tiles that were there keep their colours.
+  expect(withNetwork.filter((c) => c !== withNetwork[3])).toEqual(without)
+})
+
+// Five tiles beside the rail are a fifth of the page each: a hint written as
+// one line ran out of room ("read 1.0 KB/s · write 2…"). Every word on the
+// row is held to its box with the heaviest figures a process shows.
+for (const [label, size] of [
+  ["beside the rail", { width: 1440, height: 900 }],
+  ["on a phone", { width: 390, height: 844 }],
+] as const) {
+  test(`a process's five readings are whole ${label}`, async ({ page }) => {
+    await page.setViewportSize(size)
+    await mockHost(page)
+    const row = processes.find((p) => p.pid === 4021)!
+    await page.route("**/api/v1/processes/4021", (route) =>
+      json(route, {
+        ...row,
+        fdReady: true,
+        ioReady: true,
+        listening: [],
+        ...DETAIL[4021],
+        cpuPercent: 312.4,
+        threads: 128,
+        rss: 1022 * 1024 * 1024,
+        vms: 812.4 * 1024 * 1024 * 1024,
+        swap: 999.8 * 1024 * 1024,
+        ioReadRate: 512.3 * 1024,
+        ioWriteRate: 845.7 * 1024 * 1024,
+        netReady: true,
+        netRecvRate: 812.4 * 1024 * 1024,
+        netSendRate: 640.1 * 1024,
+        netNamespace: "host",
+        fileDescriptors: 1019,
+        openFilesLimit: 1024,
+        connections: 512,
+        history: history.map((h) => ({ ...h, netReady: true, netRecv: 4096, netSend: 2048 })),
+      }),
+    )
+    await page.goto("/processes/4021")
+    const readings = page.getByTestId("process-readings")
+    await expect(readings.locator("[data-slot='stat-tile']")).toHaveCount(5)
+    await expect(readings).toContainText("845.7 MB/s")
+    await expect(readings).toContainText("in 812.4 MB/s")
+    // The figures count up as they land: measure them where they stop.
+    for (const figure of ["312.4%", "846.2", "813.0", "1,019"]) {
+      await expect(readings).toContainText(figure)
+    }
+    if (size.width === 1440) {
+      // The rail is beside it, so the row has the page's width less the rail's.
+      await expect(page.getByPlaceholder("Name, PID, user or owner")).toBeVisible()
+    }
+    const cut = await readings.evaluate((grid) =>
+      [...grid.querySelectorAll<HTMLElement>("[data-slot='stat-tile'] *")]
+        .filter((el) => el.scrollWidth > el.clientWidth + 0.5 && el.textContent?.trim())
+        .map((el) => el.textContent),
+    )
+    expect(cut).toEqual([])
+    // One height as a row.
+    const heights = await readings
+      .locator("[data-slot='stat-tile']")
+      .evaluateAll((tiles) => tiles.map((t) => Math.round(t.getBoundingClientRect().height)))
+    if (size.width === 1440) expect(new Set(heights).size).toBe(1)
+  })
+}

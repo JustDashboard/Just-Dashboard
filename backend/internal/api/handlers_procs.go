@@ -613,9 +613,10 @@ func (s *Server) labelProcesses(ctx context.Context, rows []procs.Process) {
 // workloadSampler reads the workloads for the metrics recorder from a process
 // table of the recorder's own: rates are differences between two reads, and
 // sharing the handlers' table would let a page's poll shorten the interval
-// the next recorded rate is measured over.
+// the next recorded rate is measured over. Its network is measured over the
+// recorder's minute rather than the pages' thirty seconds.
 func (s *Server) workloadSampler() metrics.WorkloadSampler {
-	table := procs.NewTable()
+	table := procs.NewTable().MeasureNetworkOver(metrics.WorkloadInterval)
 	return metrics.WorkloadSamplerFunc(func(ctx context.Context) ([]procs.ProcessGroup, error) {
 		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()

@@ -1,7 +1,6 @@
 package netflows
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/sockstat"
 )
 
 type DockerSources interface {
@@ -42,41 +42,9 @@ type verifiedSource struct {
 
 var ssArgs = []string{"-H", "-n", "-t", "-u", "-a", "-i", "-e", "-p", "-O"}
 
-type cappedOutput struct {
-	buffer    bytes.Buffer
-	cap       int
-	truncated bool
-}
-
-func (w *cappedOutput) Write(p []byte) (int, error) {
-	n := len(p)
-	remaining := w.cap - w.buffer.Len()
-	if n > remaining {
-		w.truncated = true
-		p = p[:remaining]
-	}
-	_, _ = w.buffer.Write(p)
-	return n, nil
-}
-func (w *cappedOutput) String() string { return w.buffer.String() }
-
+// readCommand is the shared bounded reader with this collector's output cap.
 func readCommand(ctx context.Context, cmd *exec.Cmd) (string, bool, error) {
-	out, stderr := &cappedOutput{cap: MaxOutputBytes}, &cappedOutput{cap: 4096}
-	cmd.Stdout, cmd.Stderr = out, stderr
-	_, err := hostexec.RunGroup(ctx, cmd, 75*time.Millisecond)
-	if err != nil {
-		return "", out.truncated, fmt.Errorf("native socket inventory failed: %w (%s)", err, clip(stderr.String(), 512))
-	}
-	data := out.String()
-	if out.truncated {
-		i := strings.LastIndexByte(data, '\n')
-		if i < 0 {
-			data = ""
-		} else {
-			data = data[:i+1]
-		}
-	}
-	return data, out.truncated, nil
+	return sockstat.ReadCommand(ctx, cmd, MaxOutputBytes)
 }
 
 func namespaceIdentity(file *os.File) string {
