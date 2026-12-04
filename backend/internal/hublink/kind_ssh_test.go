@@ -482,3 +482,110 @@ func TestTheSSHKindsAreTheHubLinksOnly(t *testing.T) {
 		t.Fatal("an account link runs the ssh kinds")
 	}
 }
+
+// p2SSH is the hub's reading of the ssh key (7.8.4), from the spec: an account
+// whose name breaks its rule is dropped, as is a fingerprint that breaks its
+// own; more is required.
+func p2SSH(v any) (map[string]any, bool) {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil, false
+	}
+	more, ok := p2Int(m["more"], 0, 1<<53-1)
+	users, uok := m["users"].([]any)
+	if !ok || !uok {
+		return nil, false
+	}
+	kept := []any{}
+	for _, x := range users {
+		u, ok := x.(map[string]any)
+		name, _ := u["name"].(string)
+		keys, kok := u["keys"].([]any)
+		if !ok || !kok || !linuxUserRule.MatchString(name) || len(kept) == maxSSHUsers {
+			continue
+		}
+		fps := []any{}
+		for _, k := range keys {
+			if s, ok := k.(string); ok && linuxusers.ValidFingerprint(s) && len(fps) < maxSSHKeys {
+				fps = append(fps, s)
+			}
+		}
+		kept = append(kept, map[string]any{"name": name, "keys": fps})
+	}
+	return map[string]any{"users": kept, "more": json.Number(fmt.Sprint(more))}, true
+}
+
+// The ssh vectors are what this dashboard sends and answers: the heartbeat
+// body whose stored form is itself, and the results of the two signed
+// commands, run through the connector.
+func TestTheSSHVectorsAreWhatThisDashboardSendsAndRuns(t *testing.T) {
+	v := loadP2Vectors(t)
+	var body p2Entry
+	for _, c := range v.Protocol2.HeartbeatBodies {
+		if c.Name == "the ssh key, as this dashboard sends it" {
+			body = c
+		}
+	}
+	var want map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(body.Body), &want); err != nil || body.Body != body.Stored {
+		t.Fatalf("the vector %q: %v", body.Name, err)
+	}
+	var fact SSHFact
+	if err := json.Unmarshal(want["ssh"], &fact); err != nil {
+		t.Fatal(err)
+	}
+	host := newFakeSSH()
+	host.set(func(f *fakeSSH) {
+		f.order, f.accounts = nil, map[string][]string{}
+		for _, u := range fact.Users {
+			f.order = append(f.order, u.Name)
+			f.accounts[u.Name] = slices.Clone(u.Keys)
+		}
+	})
+	e := newSSHEnv(t, host, func(o *Options) {
+		o.BackupJobs = func(context.Context) ([]BackupJobFact, error) { return nil, nil }
+	})
+	ctx := t.Context()
+	if _, err := e.svc.SetCapability(ctx, "ssh.keys", true, "ion"); err != nil {
+		t.Fatal(err)
+	}
+	st, _, _ := e.svc.Linked(ctx)
+	out := map[string]json.RawMessage{}
+	if err := e.svc.protocol2Extra(ctx, st, out); err != nil {
+		t.Fatal(err)
+	}
+	for k, raw := range want {
+		if string(out[k]) != string(raw) {
+			t.Errorf("%s = %s, want %s", k, out[k], raw)
+		}
+	}
+
+	// The signed commands, against an account that has the vector's key.
+	results := map[string]string{}
+	for _, c := range v.Protocol2.Results {
+		results[c.Name] = c.Body
+	}
+	e.svc.Start(ctx)
+	// The removal first, so the account does not have the key yet.
+	sigs := slices.Clone(v.Protocol2.CommandSignatures)
+	slices.Reverse(sigs)
+	for _, c := range sigs {
+		if !strings.HasPrefix(c.Kind, "ssh.key.") {
+			continue
+		}
+		e.hub.queueCommands(accountlink.Command{
+			ID: c.CommandID, Kind: c.Kind, Args: json.RawMessage(c.Args), IssuedBy: "owner", IssuedAt: c.ExpiresAt - 600,
+			ExpiresAt: c.ExpiresAt, Kid: c.Kid, Signature: c.Signature,
+		})
+		waitFor(t, "the result of "+c.CommandID, func() bool { _, ok := e.hub.result(c.CommandID); return ok })
+		res, _ := e.hub.result(c.CommandID)
+		name := map[string]string{"ssh.key.add": "ssh.key.add, added", "ssh.key.remove": "ssh.key.remove, not there"}[c.Kind]
+		var vec accountlink.CommandResult
+		if err := json.Unmarshal([]byte(results[name]), &vec); err != nil {
+			t.Fatal(err)
+		}
+		if res.Status != vec.Status || res.Output != vec.Output || string(res.Data) != string(vec.Data) {
+			t.Errorf("%s: %+v %s, want %+v %s", c.Kind, res, res.Data, vec, vec.Data)
+		}
+	}
+}
