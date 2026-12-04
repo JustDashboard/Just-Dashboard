@@ -2962,3 +2962,33 @@ test("a pinned moment shows Network where the recorder measured it", async ({ pa
   await expect(api.getByRole("cell").last()).toHaveText("—")
   await expect(api.getByRole("cell").last()).toHaveAttribute("title", "Not measured")
 })
+
+test("a process's page reads its network once the server has measured it", async ({ page }) => {
+  await mockHost(page)
+  const row = processes.find((p) => p.pid === 4021)!
+  const detail = (netReady: boolean) => ({
+    ...row,
+    fdReady: true,
+    ioReady: true,
+    listening: [],
+    ...DETAIL[4021],
+    netReady,
+    netRecvRate: netReady ? 2048 : 0,
+    netSendRate: netReady ? 1024 : 0,
+    netNamespace: "host",
+    history: history.map((h, i) => ({ ...h, netReady, netRecv: 1000 + i * 40, netSend: 500 })),
+  })
+  let measured = false
+  await page.route("**/api/v1/processes/4021", (route) => json(route, detail(measured)))
+  await page.goto("/processes/4021")
+  const tiles = page.locator("[data-slot='stat-tile']")
+  await expect(tiles.filter({ hasText: "Memory" })).toBeVisible()
+  // Never measured: no tile at all, rather than a zero.
+  await expect(tiles.filter({ hasText: "Network" })).toHaveCount(0)
+
+  measured = true
+  await page.reload()
+  const network = tiles.filter({ hasText: "Network" })
+  await expect(network).toContainText("3.0 KB/s")
+  await expect(network).toContainText("in 2.0 KB/s · out 1.0 KB/s")
+})

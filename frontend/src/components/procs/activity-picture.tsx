@@ -155,10 +155,11 @@ export function ActivityPicture({
           spec.key === "network" && (
             // Said once, where the figure is chosen: what counting per
             // connection can see. The reason a reading is missing, when
-            // the server gave one, is its title.
+            // the server gave one, is its title. It wraps on a phone rather
+            // than lose its second half, which is the part that warns.
             <span
               data-slot="network-covers"
-              className="min-w-0 truncate text-hint text-muted-foreground"
+              className="min-w-0 text-hint text-muted-foreground sm:truncate"
               title={coverage?.reason ?? NETWORK_COVERS}
             >
               {NETWORK_COVERS}
