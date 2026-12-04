@@ -1451,8 +1451,9 @@ terminal, which stops the day the stack does. It is `refused` with `unsafe` as w
 refuse it: when nobody could sign in over SSH and become root any more.
 
 **After either** the dashboard reads `ssh` again before it reports the result, whatever the outcome, so the heartbeat
-that follows (7.3) says where the key is now. The hub waits for that heartbeat, 2 minutes at most from sending, and
-then shows what the last `ssh` says.
+that follows (7.3) says where the key is now. That heartbeat keeps to the dashboard's 12 a minute, so after a burst
+of commands it can come up to a minute later. The hub waits for it, 2 minutes at most from sending, and then shows
+what the last `ssh` says.
 
 **Records.** Each command is audited `hub.command.ssh.key.add` or `hub.command.ssh.key.remove`, its target
 `<user> <fingerprint>`, whatever happened. A key the hub added or removed is also recorded as the Users page records

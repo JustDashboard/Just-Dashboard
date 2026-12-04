@@ -13,7 +13,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
 )
 
-// SSH keys everywhere (hub-link-protocol.md 7.9.2 and 7.8.4): ssh.key.add and
+// SSH keys everywhere (hub-link-protocol.md 7.9.2 and 7.8.5): ssh.key.add and
 // ssh.key.remove put one public key on, or take one off, one account a person
 // signs in to, and the ssh heartbeat key says by fingerprint which keys each
 // such account accepts, so the hub can say truthfully where a key is.
@@ -37,7 +37,7 @@ type SSHHost interface {
 	RemoveKey(ctx context.Context, c accountlink.CommandContext, user, fingerprint string) (removed bool, err error)
 }
 
-// The ssh key's limits (7.8.4).
+// The ssh key's limits (7.8.5).
 const (
 	maxSSHUsers = 20
 	maxSSHKeys  = 50
@@ -212,7 +212,7 @@ func sshReason(err error, user string) error {
 	return err
 }
 
-// sshKey is the ssh entry of keyRegistry (7.8.4): maintain scope, only while
+// sshKey is the ssh entry of keyRegistry (7.8.5): maintain scope, only while
 // ssh.keys is on, from the last reading. Absent until the first reading, after
 // one that failed, and on a host with no SSH server.
 func sshKey(f *SSHKeys) HeartbeatKey {
@@ -304,7 +304,7 @@ func (f *SSHKeys) refresh(ctx context.Context) {
 	f.store(f.now(), fact, err)
 }
 
-// keepSSH keeps what the rules of 7.8.4 allow: a name or a fingerprint that
+// keepSSH keeps what the rules of 7.8.5 allow: a name or a fingerprint that
 // breaks its rule is dropped, and past 20 accounts or 50 keys of one account
 // the rest is counted in more. Never nil.
 func keepSSH(holders []linuxusers.KeyHolder) *SSHFact {
