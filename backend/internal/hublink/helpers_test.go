@@ -90,9 +90,12 @@ type fakeHub struct {
 	key ed25519.PrivateKey
 	kid string
 
-	mu         sync.Mutex
-	now        time.Time
-	serverID   string
+	mu       sync.Mutex
+	now      time.Time
+	serverID string
+	// pollEpoch moves when the dashboard restarts (dropPolls): a command
+	// poll taken before is the old process's, and gets no command.
+	pollEpoch  int
 	label      string
 	requests   map[string]*hubRequest
 	servers    map[string]*hubServer
@@ -362,9 +365,10 @@ func (h *fakeHub) signed(w http.ResponseWriter, r *http.Request, body []byte, pa
 			hubError(w, 400, "bad_request")
 			return
 		}
+		epoch := h.pollEpoch
 		h.mu.Unlock()
 		deadline := time.Now().Add(150 * time.Millisecond)
-		for time.Now().Before(deadline) {
+		for time.Now().Before(deadline) && r.Context().Err() == nil {
 			h.mu.Lock()
 			n := len(h.queue)
 			h.mu.Unlock()
@@ -374,6 +378,12 @@ func (h *fakeHub) signed(w http.ResponseWriter, r *http.Request, body []byte, pa
 			time.Sleep(5 * time.Millisecond)
 		}
 		h.mu.Lock()
+		// A poll whose dashboard has gone must not take a command with it:
+		// the command would be written to nobody and never run.
+		if epoch != h.pollEpoch || r.Context().Err() != nil {
+			writeJSON(w, 200, map[string]any{"commands": []accountlink.Command{}})
+			return
+		}
 		out := h.queue
 		h.queue = nil
 		if out == nil {
@@ -510,6 +520,14 @@ func signCommand(t testing.TB, key ed25519.PrivateKey, kid, serverID, id, kind s
 }
 
 // queue puts commands on the long poll.
+// dropPolls leaves the command polls the hub still holds without a command:
+// they are a stopped dashboard's, which is no longer there to run one.
+func (h *fakeHub) dropPolls() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.pollEpoch++
+}
+
 func (h *fakeHub) queueCommands(cmds ...accountlink.Command) {
 	h.mu.Lock()
 	h.queue = append(h.queue, cmds...)
@@ -764,6 +782,7 @@ func (e *env) service(o Options) *Service {
 // with the env's options changed by opts.
 func (e *env) restart(opts ...envOption) *Service {
 	e.svc.Stop()
+	e.hub.dropPolls()
 	o := e.opts
 	for _, f := range opts {
 		f(&o)
