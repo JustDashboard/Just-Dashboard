@@ -15,14 +15,16 @@ import (
 	"filippo.io/age"
 	"filippo.io/age/armor"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/accountlink"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/backuppeers"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/blueprint"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hublink"
 )
 
-// backup.key.seal and project.restore on the dashboard's side, against the
-// real backup store and runner of two servers and the real deployment stores
+// backup.key.recipient, backup.key.seal and project.restore on the
+// dashboard's side, against the real backup store and runner of two servers,
+// the real folder a keeper keeps, and the real deployment stores
 // of the target, with Docker's volumes as directories and the deployment's
 // run as a fake that says how it ended.
 
@@ -85,9 +87,13 @@ type restoreFixture struct {
 	h         *hubApps
 	hub       *hublink.Service
 	volumes   *targetVolumes
+	keeper    *backuppeers.Keeper
 	kept      string
 	source    string
+	written   string
 	template  string
+	jobID     int64
+	notBefore int64
 	runState  deploy.RunState
 	runErr    error
 	done      chan struct{}
@@ -116,23 +122,86 @@ func shopTemplate(t *testing.T) string {
 	return string(raw)
 }
 
+// testAccounts is the host's accounts as the keeper sees them: each the
+// test's own user, so the folders it makes stay the test's.
+type testAccounts struct{}
+
+func (testAccounts) Lookup(string) (backuppeers.Account, bool, error) {
+	return backuppeers.Account{UID: os.Getuid(), GID: os.Getgid()}, true, nil
+}
+func (testAccounts) Ensure(context.Context, string, string, string) error { return nil }
+func (testAccounts) Lock(context.Context, string) error                   { return nil }
+func (testAccounts) Delete(context.Context, string) error                 { return nil }
+
+// testKeeper is s keeping backups for senders, laid out as Accept leaves a
+// sender's place, under s's own file root (a real server's roots hold its
+// peers folder); nothing reaches sshd or an account of this host.
+func testKeeper(t *testing.T, s *Server, senders ...string) *backuppeers.Keeper {
+	t.Helper()
+	k := &backuppeers.Keeper{
+		Root: filepath.Join(s.Cfg.FileRoots[0], "peers"), KeysDir: filepath.Join(s.Cfg.DataDir, "peer-keys"),
+		Settings: s.Store, Accounts: testAccounts{},
+		Chown: func(string, int, int) error { return nil },
+	}
+	var kept []map[string]string
+	for _, sender := range senders {
+		if err := os.MkdirAll(filepath.Join(k.Root, sender, "backups"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		kept = append(kept, map[string]string{"sender": sender, "user": "jdpeer-" + sender[:8], "key": "ssh-ed25519 AAAA"})
+	}
+	raw, _ := json.Marshal(kept)
+	if err := s.Store.SetSetting(t.Context(), "backup.peers.kept", string(raw)); err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
+
+// localLink is the sender's partner link to the keeper with the SFTP session
+// taken out: it reads and writes the keeper's folder for the sender as that
+// session would (backups/handover_test.go drives the real one).
+type localLink struct {
+	*backups.Store
+	chroot string
+}
+
+func (l localLink) HandOverKey(ctx context.Context, keeper string, seal func(string) ([]byte, error)) (string, error) {
+	jobs, err := l.PartnerJobs(ctx, keeper)
+	if err != nil {
+		return "", err
+	}
+	if len(jobs) == 0 {
+		return "", backups.ErrNotFound
+	}
+	raw, err := os.ReadFile(filepath.Join(l.chroot, "archive-recipient"))
+	if err != nil {
+		return "", backups.ErrNoRecipient
+	}
+	recipient := strings.TrimSuffix(string(raw), "\n")
+	sealed, err := seal(recipient)
+	if err != nil {
+		return "", err
+	}
+	return recipient, os.WriteFile(filepath.Join(l.chroot, "transfer", "archive-key.age"), sealed, 0o600)
+}
+
 func newRestoreFixture(t *testing.T) *restoreFixture {
 	t.Helper()
 	ctx := t.Context()
 	f := &restoreFixture{runState: deploy.RunSucceeded, done: make(chan struct{}, 8), template: shopTemplate(t)}
 
-	// The target: deployments, backups, and the hub link. What it reads and
-	// writes is under its own file root.
+	// The target: deployments, backups, the folder it keeps for the sender,
+	// and the hub link.
 	f.target, f.h = newHubAppsBench(t)
 	root := f.target.Cfg.FileRoots[0]
-	f.kept = filepath.Join(root, "peers", restoreSender, "backups")
+	f.keeper = testKeeper(t, f.target, restoreSender)
+	f.h.restore.keeper = f.keeper
+	f.kept = filepath.Join(f.keeper.Root, restoreSender, "backups")
 	f.volumes = &targetVolumes{root: filepath.Join(root, "volumes"), labels: map[string]map[string]string{}, users: map[string]int{}}
 	f.h.restore.volumes = f.volumes
 	f.h.restore.copies = filepath.Join(root, "hub-restores")
-	for _, dir := range []string{f.kept, f.volumes.root} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.MkdirAll(f.volumes.root, 0o755); err != nil {
+		t.Fatal(err)
 	}
 
 	// The sender: a volume with a known file, backed up encrypted to its
@@ -140,8 +209,8 @@ func newRestoreFixture(t *testing.T) *restoreFixture {
 	// keeps for it as the keeper's SFTP account lays it out.
 	f.sender = testServer(t)
 	f.source = filepath.Join(f.sender.Cfg.FileRoots[0], senderVolume, "_data")
-	written := filepath.Join(f.sender.Cfg.FileRoots[0], "partner")
-	for _, dir := range []string{f.source, written} {
+	f.written = filepath.Join(f.sender.Cfg.FileRoots[0], "partner")
+	for _, dir := range []string{f.source, f.written} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -151,28 +220,16 @@ func newRestoreFixture(t *testing.T) *restoreFixture {
 	}
 	f.sender.modules.backupRunner.WithVolumeProvisioner(senderVolumes{dir: f.source})
 	job, err := f.sender.modules.backupStore.Create(ctx, &backups.Job{Name: "Shop", Sources: []string{f.source}, Encrypt: true,
-		TargetKind: backups.TargetLocal, Target: backups.TargetConfig{Path: written}}, nil)
+		TargetKind: backups.TargetLocal, Target: backups.TargetConfig{Path: f.written}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if run, err := f.sender.modules.backupRunner.Execute(ctx, job.ID, "test"); err != nil || run.Status != backups.StatusSuccess {
-		t.Fatalf("backup = %+v, %v", run, err)
-	}
+	f.jobID = job.ID
+	// The sender's app stopped here: its backups from now on are final.
+	f.notBefore = time.Now().Unix()
+	f.backup(t)
 	f.senderKey, _ = f.sender.modules.backupStore.ArchiveRecipient(ctx)
-	entries, _ := os.ReadDir(written)
-	for _, e := range entries {
-		raw, err := os.ReadFile(filepath.Join(written, e.Name()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(f.kept, e.Name()), raw, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
 
-	f.h.restore.kept = func(_ context.Context, sender string) (string, bool, error) {
-		return f.kept, sender == restoreSender, nil
-	}
 	f.h.restore.waitRun = func(context.Context, int64) (deploy.RunState, error) { return f.runState, f.runErr }
 	f.h.restore.done = func() { f.done <- struct{}{} }
 	f.hub = hublink.New(hublink.Options{Store: f.target.Store, Sealer: f.target.Sealer, Audit: f.target.Audit, Version: "test", Apps: f.h})
@@ -180,29 +237,54 @@ func newRestoreFixture(t *testing.T) *restoreFixture {
 	return f
 }
 
-// seal is what the sender's backup.key.seal answers for the target's key.
-func (f *restoreFixture) seal(t *testing.T) string {
+// backup runs the sender's job once and carries what it wrote to the folder
+// the target keeps for the sender.
+func (f *restoreFixture) backup(t *testing.T) {
 	t.Helper()
-	recipient, err := f.h.TransferRecipient(t.Context())
-	if err != nil {
-		t.Fatal(err)
+	if run, err := f.sender.modules.backupRunner.Execute(t.Context(), f.jobID, "test"); err != nil || run.Status != backups.StatusSuccess {
+		t.Fatalf("backup = %+v, %v", run, err)
 	}
-	sender := senderHost(t, f.sender)
-	sealed, err := sender.SealArchiveKey(t.Context(), restoreCommand(90, hublink.KindBackupKeySeal, restoreSender),
-		hublink.SealArgs{Recipient: recipient, Peer: restoreTarget})
-	if err != nil {
-		t.Fatal(err)
+	entries, _ := os.ReadDir(f.written)
+	for _, e := range entries {
+		raw, err := os.ReadFile(filepath.Join(f.written, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(f.kept, e.Name()), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	return sealed
 }
 
-// senderHost is the sender's host with a partner job to the target.
-func senderHost(t *testing.T, s *Server) *hubApps {
+// sealedFile is where the sender's sealed key lands on the target.
+func (f *restoreFixture) sealedFile() string {
+	return filepath.Join(f.keeper.Root, restoreSender, "transfer", "archive-key.age")
+}
+
+// seal is the hub's order on the two servers: backup.key.recipient on the
+// target, then backup.key.seal on the sender.
+func (f *restoreFixture) seal(t *testing.T) {
 	t.Helper()
-	if _, err := s.Store.DB.Exec(`UPDATE backup_jobs SET peer = ?`, restoreTarget); err != nil {
+	if _, err := f.h.TransferRecipient(t.Context(), restoreCommand(89, hublink.KindBackupKeyRecipient, restoreTarget), restoreSender); err != nil {
 		t.Fatal(err)
 	}
-	return &hubApps{s: s, restore: s.restoreDeps()}
+	sender := senderHost(t, f)
+	if _, err := sender.SealArchiveKey(t.Context(), restoreCommand(90, hublink.KindBackupKeySeal, restoreSender),
+		hublink.SealArgs{Peer: restoreTarget}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// senderHost is the sender's host with a partner job to the target, whose
+// link reaches the folder the target keeps for it.
+func senderHost(t *testing.T, f *restoreFixture) *hubApps {
+	t.Helper()
+	if _, err := f.sender.Store.DB.Exec(`UPDATE backup_jobs SET peer = ?`, restoreTarget); err != nil {
+		t.Fatal(err)
+	}
+	d := f.sender.restoreDeps()
+	d.keys = localLink{Store: f.sender.modules.backupStore, chroot: filepath.Join(f.keeper.Root, restoreSender)}
+	return &hubApps{s: f.sender, restore: d}
 }
 
 func restoreCommand(n int, kind, server string) accountlink.CommandContext {
@@ -210,8 +292,8 @@ func restoreCommand(n int, kind, server string) accountlink.CommandContext {
 		Kind: kind, Actor: "hub:home", ServerID: server, Received: time.Now()}
 }
 
-func (f *restoreFixture) args(sealed string) hublink.RestoreArgs {
-	return hublink.RestoreArgs{Sender: restoreSender, Project: "shop", Template: f.template, Sealed: sealed}
+func (f *restoreFixture) args() hublink.RestoreArgs {
+	return hublink.RestoreArgs{Sender: restoreSender, JobID: f.jobID, NotBefore: f.notBefore, Template: f.template, Name: "shop"}
 }
 
 func (f *restoreFixture) wait(t *testing.T) {
@@ -227,13 +309,30 @@ func (f *restoreFixture) newVolume() string {
 	return deploy.BlueprintVolumeName("shop", "user-shop", "data")
 }
 
-func TestTheSealIsTheExportedKeySealedToTheRecipient(t *testing.T) {
+// sealTo is text sealed as the sender would, to the target's transfer key.
+func (f *restoreFixture) sealTo(t *testing.T, text string) []byte {
+	t.Helper()
+	recipient, err := f.h.TransferRecipient(t.Context(), restoreCommand(88, hublink.KindBackupKeyRecipient, restoreTarget), restoreSender)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, _ := age.ParseX25519Recipient(recipient)
+	var out bytes.Buffer
+	aw := armor.NewWriter(&out)
+	w, _ := age.Encrypt(aw, r)
+	_, _ = w.Write([]byte(text))
+	_ = w.Close()
+	_ = aw.Close()
+	return out.Bytes()
+}
+
+func TestTheSealIsTheArchiveKeySealedToTheRecipientTheKeeperNames(t *testing.T) {
 	ctx := t.Context()
 	f := newRestoreFixture(t)
-	identity, _ := age.GenerateX25519Identity()
 	sender := &hubApps{s: f.sender, restore: f.sender.restoreDeps()}
+	sender.restore.keys = localLink{Store: f.sender.modules.backupStore, chroot: filepath.Join(f.keeper.Root, restoreSender)}
 	c := restoreCommand(1, hublink.KindBackupKeySeal, restoreSender)
-	args := hublink.SealArgs{Recipient: identity.Recipient().String(), Peer: restoreTarget}
+	args := hublink.SealArgs{Peer: restoreTarget}
 
 	// No partner job writes to the peer yet: what the hub says is not enough.
 	_, err := sender.SealArchiveKey(ctx, c, args)
@@ -241,16 +340,42 @@ func TestTheSealIsTheExportedKeySealedToTheRecipient(t *testing.T) {
 	if _, err := f.sender.Store.DB.Exec(`UPDATE backup_jobs SET peer = ?`, restoreTarget); err != nil {
 		t.Fatal(err)
 	}
-	_, err = sender.SealArchiveKey(ctx, c, hublink.SealArgs{Recipient: args.Recipient, Peer: restoreSender})
+	_, err = sender.SealArchiveKey(ctx, c, hublink.SealArgs{Peer: restoreSender})
 	wantReason(t, err, accountlink.ReasonUnsafe)
-	_, err = sender.SealArchiveKey(ctx, c, hublink.SealArgs{Recipient: f.senderKey, Peer: restoreTarget})
-	wantReason(t, err, accountlink.ReasonInvalid)
+	// The keeper has named nothing yet.
+	_, err = sender.SealArchiveKey(ctx, c, args)
+	wantReason(t, err, accountlink.ReasonNotFound)
 
-	sealed, err := sender.SealArchiveKey(ctx, c, args)
+	// A keeper that names the sender's own key gets nothing.
+	recipient, err := f.h.TransferRecipient(ctx, restoreCommand(2, hublink.KindBackupKeyRecipient, restoreTarget), restoreSender)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := age.Decrypt(armor.NewReader(strings.NewReader(sealed)), identity)
+	named := filepath.Join(f.keeper.Root, restoreSender, "archive-recipient")
+	if err := os.WriteFile(named, []byte(f.senderKey+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err = sender.SealArchiveKey(ctx, c, args)
+	wantReason(t, err, accountlink.ReasonInvalid)
+	if _, err := os.Stat(f.sealedFile()); err == nil {
+		t.Fatal("a key went to a keeper naming the sender's own")
+	}
+
+	if err := os.WriteFile(named, []byte(recipient+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := sender.SealArchiveKey(ctx, c, args)
+	if err != nil || got != recipient {
+		t.Fatalf("seal = %q, %v", got, err)
+	}
+	// Only the target's transfer key opens what landed in its folder, and
+	// it is the file Export key… saves.
+	identity, err := f.h.transferIdentity(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed, _ := os.ReadFile(f.sealedFile())
+	r, err := age.Decrypt(armor.NewReader(bytes.NewReader(sealed)), identity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,15 +385,16 @@ func TestTheSealIsTheExportedKeySealedToTheRecipient(t *testing.T) {
 	if opened.String() != string(exported) {
 		t.Fatal("the sealed file is not the exported key")
 	}
-	// Nothing changed: no export recorded, and the key is in no audit entry.
+	// Nothing changed: no export recorded, and the key is in no audit entry,
+	// sealed or not.
 	if status, _ := f.sender.modules.backupStore.ArchiveKeyStatus(ctx); status.ExportedAt != nil {
 		t.Fatal("the seal recorded an export")
 	}
-	if n := countRows(t, f.sender, `SELECT COUNT(*) FROM audit_log WHERE detail LIKE '%AGE-SECRET-KEY%'`); n != 0 {
+	if n := countRows(t, f.sender, `SELECT COUNT(*) FROM audit_log WHERE detail LIKE '%AGE-SECRET-KEY%' OR detail LIKE '%BEGIN AGE%'`); n != 0 {
 		t.Fatal("the key is in the audit log")
 	}
 	if n := countRows(t, f.sender, `SELECT COUNT(*) FROM audit_log WHERE action = 'backup.key.export' AND actor = 'hub:home' AND detail LIKE ?`,
-		"%"+args.Recipient+"%"); n != 1 {
+		"%"+recipient+"%"); n != 1 {
 		t.Fatalf("%d key exports recorded with the recipient", n)
 	}
 
@@ -289,45 +415,82 @@ func TestTheSealIsTheExportedKeySealedToTheRecipient(t *testing.T) {
 	}
 }
 
+// The refusals before the job, in the hub's order, each before anything is
+// spent, kept or started.
 func TestARestoreRefusesBeforeItsJob(t *testing.T) {
 	ctx := t.Context()
 	f := newRestoreFixture(t)
 	c := restoreCommand(1, hublink.KindProjectRestore, restoreTarget)
-
-	a := f.args("-----BEGIN AGE ENCRYPTED FILE-----\n")
-	a.Sender = restoreTarget
-	wantReason(t, f.h.StartRestore(ctx, c, a), accountlink.ReasonUnsafe)
-	a.Sender = "9c0d3c1e-0000-4000-8000-000000000009"
-	wantReason(t, f.h.StartRestore(ctx, c, a), accountlink.ReasonNotFound)
-	// No transfer key yet.
-	wantReason(t, f.h.StartRestore(ctx, c, f.args("x")), accountlink.ReasonNotFound)
-
-	sealed := f.seal(t)
-	wantReason(t, f.h.StartRestore(ctx, c, f.args("-----BEGIN AGE ENCRYPTED FILE-----\nnope\n")), accountlink.ReasonInvalid)
-	// A sealed file holding two keys, or none.
-	recipient, _ := f.h.TransferRecipient(ctx)
-	r, _ := age.ParseX25519Recipient(recipient)
-	one, _ := age.GenerateX25519Identity()
-	two, _ := age.GenerateX25519Identity()
-	for _, text := range []string{one.String() + "\n" + two.String() + "\n", "hello\n"} {
-		var out bytes.Buffer
-		aw := armor.NewWriter(&out)
-		w, _ := age.Encrypt(aw, r)
-		_, _ = w.Write([]byte(text))
-		_ = w.Close()
-		_ = aw.Close()
-		wantReason(t, f.h.StartRestore(ctx, c, f.args(out.String())), accountlink.ReasonInvalid)
+	try := func(change func(*hublink.RestoreArgs), word string) {
+		t.Helper()
+		a := f.args()
+		change(&a)
+		wantReason(t, f.h.StartRestore(ctx, c, a), word)
 	}
-	bad := f.args(sealed)
-	bad.Template = `{"name":"x","version":"1.0.0","kind":"nothing"}`
-	wantReason(t, f.h.StartRestore(ctx, c, bad), accountlink.ReasonInvalid)
 
-	// A project of that name no restore made.
+	// 1. The sender: this server, or one it keeps nothing for.
+	try(func(a *hublink.RestoreArgs) { a.Sender = restoreTarget }, accountlink.ReasonUnsafe)
+	try(func(a *hublink.RestoreArgs) { a.Sender = "9c0d3c1e-0000-4000-8000-000000000009" }, accountlink.ReasonNotFound)
+	// 2. The name and the template, before the key: a name another made, a
+	// template that does not decode, one using a database of the sender's.
 	if _, err := f.h.DeployBlueprint(ctx, appsCommand("01JB0000000000000000000R01"),
-		hublink.BlueprintDeploy{Blueprint: "postgresql", Version: "1.0.0", Name: "shop", Inputs: map[string]string{"database": "shop"}}); err != nil {
+		hublink.BlueprintDeploy{Blueprint: "postgresql", Version: "1.0.0", Name: "taken", Inputs: map[string]string{"database": "taken"}}); err != nil {
 		t.Fatal(err)
 	}
-	wantReason(t, f.h.StartRestore(ctx, c, f.args(sealed)), accountlink.ReasonInvalid)
+	try(func(a *hublink.RestoreArgs) { a.Name = "taken" }, accountlink.ReasonInvalid)
+	try(func(a *hublink.RestoreArgs) { a.Template = `{"name":"x","version":"1.0.0","kind":"nothing"}` }, accountlink.ReasonInvalid)
+	linked := strings.Replace(f.template, `"inputs": [`, `"inputs": [{"name":"db","kind":"text","label":"DB","default":"${{database.7.url}}"},`, 1)
+	if linked == f.template {
+		t.Fatal("the template has no inputs to add to")
+	}
+	try(func(a *hublink.RestoreArgs) { a.Template = linked }, accountlink.ReasonInvalid)
+	// 3. The sealed key: not there yet, then not one this server opens.
+	try(func(*hublink.RestoreArgs) {}, accountlink.ReasonNotFound)
+	recipient, _ := f.h.TransferRecipient(ctx, restoreCommand(2, hublink.KindBackupKeyRecipient, restoreTarget), restoreSender)
+	if recipient == "" {
+		t.Fatal("no recipient")
+	}
+	one, _ := age.GenerateX25519Identity()
+	two, _ := age.GenerateX25519Identity()
+	for name, sealed := range map[string][]byte{
+		"garbage":  []byte("-----BEGIN AGE ENCRYPTED FILE-----\nnope\n"),
+		"two keys": f.sealTo(t, one.String()+"\n"+two.String()+"\n"),
+		"no key":   f.sealTo(t, "hello\n"),
+		"too big":  bytes.Repeat([]byte("x"), maxSealedKey+1),
+	} {
+		if err := os.WriteFile(f.sealedFile(), sealed, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.h.StartRestore(ctx, c, f.args()); accountlink.ReasonOf(err) != accountlink.ReasonInvalid {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// A link the sender's account put there is not followed.
+	_ = os.Remove(f.sealedFile())
+	if err := os.Symlink(filepath.Join(f.target.Cfg.DataDir, "vpsd.db"), f.sealedFile()); err != nil {
+		t.Fatal(err)
+	}
+	try(func(*hublink.RestoreArgs) {}, accountlink.ReasonInvalid)
+	_ = os.Remove(f.sealedFile())
+
+	// A key that opens, but no archive of that job begun at or after
+	// notBefore: the final backup has not arrived.
+	f.seal(t)
+	for _, change := range []func(*hublink.RestoreArgs){
+		func(a *hublink.RestoreArgs) { a.NotBefore = time.Now().Add(time.Hour).Unix() },
+		func(a *hublink.RestoreArgs) { a.JobID = f.jobID + 7 },
+	} {
+		a := f.args()
+		change(&a)
+		err := f.h.StartRestore(ctx, c, a)
+		wantReason(t, err, accountlink.ReasonNotFound)
+		if !strings.Contains(err.Error(), "The final backup has not arrived yet") {
+			t.Fatalf("not arrived = %v", err)
+		}
+	}
+	// A name taken refuses before a missing key, as the hub orders them.
+	_ = os.Remove(f.sealedFile())
+	try(func(a *hublink.RestoreArgs) { a.Name = "taken" }, accountlink.ReasonInvalid)
 
 	// Nothing was spent, kept or started.
 	if n := countRows(t, f.target, `SELECT COUNT(*) FROM hub_link_jobs`); n != 0 {
@@ -341,13 +504,13 @@ func TestARestoreRefusesBeforeItsJob(t *testing.T) {
 func TestARestoreMovesTheVolumeIntoTheNewProjectsOwn(t *testing.T) {
 	ctx := t.Context()
 	f := newRestoreFixture(t)
-	sealed := f.seal(t)
+	f.seal(t)
 	c := restoreCommand(2, hublink.KindProjectRestore, restoreTarget)
-	if err := f.h.StartRestore(ctx, c, f.args(sealed)); err != nil {
+	if err := f.h.StartRestore(ctx, c, f.args()); err != nil {
 		t.Fatal(err)
 	}
 	// A second restore while one runs is busy.
-	wantReason(t, f.h.StartRestore(ctx, restoreCommand(3, hublink.KindProjectRestore, restoreTarget), f.args(sealed)), accountlink.ReasonBusy)
+	wantReason(t, f.h.StartRestore(ctx, restoreCommand(3, hublink.KindProjectRestore, restoreTarget), f.args()), accountlink.ReasonBusy)
 	f.wait(t)
 	state, errText, data := jobRow(t, f.target.Store.DB, c.ID)
 	var projectID int64
@@ -355,7 +518,7 @@ func TestARestoreMovesTheVolumeIntoTheNewProjectsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	if state != hublink.JobSucceeded || data["state"] != "deployed" || data["project"] != "shop" ||
-		data["path"] != projectPath(projectID) || data["volumes"] != float64(1) || data["bytes"].(float64) <= 0 {
+		data["path"] != projectPath(projectID) || data["volumes"] != float64(1) || data["bytes"].(float64) <= 0 || len(data) != 5 {
 		t.Fatalf("job = %s %q %v", state, errText, data)
 	}
 
@@ -376,10 +539,19 @@ func TestARestoreMovesTheVolumeIntoTheNewProjectsOwn(t *testing.T) {
 		t.Fatalf("the project does not mount %s: %s", volume, mounts)
 	}
 
-	// The target kept a key of its own and holds the sender's to open with.
+	// The target kept a key of its own and holds the sender's to open with;
+	// the sealed file is gone from the sender's folder.
 	status, _ := f.target.modules.backupStore.ArchiveKeyStatus(ctx)
 	if !status.Exists || status.Recipient == f.senderKey || len(status.Imported) != 1 || status.Imported[0].Recipient != f.senderKey {
 		t.Fatalf("keys = %+v", status)
+	}
+	if _, err := os.Lstat(f.sealedFile()); !os.IsNotExist(err) {
+		t.Fatalf("the sealed file is still there: %v", err)
+	}
+	// The record names the project by its id.
+	records, _ := f.h.restoreRecords(ctx)
+	if r := records["shop"]; r.ProjectID != projectID || r.Sender != restoreSender || !r.Done || r.JobID != f.jobID {
+		t.Fatalf("record = %+v", r)
 	}
 	// The deployment was queued once, by the hub; the job's data says no key.
 	if n := countRows(t, f.target, `SELECT COUNT(*) FROM deploy_runs WHERE project_id = ? AND actor = 'hub:home'`, projectID); n != 1 {
@@ -404,7 +576,7 @@ func TestARestoreMovesTheVolumeIntoTheNewProjectsOwn(t *testing.T) {
 	}
 	f.volumes.users[volume] = 1
 	again := restoreCommand(4, hublink.KindProjectRestore, restoreTarget)
-	if err := f.h.StartRestore(ctx, again, f.args(sealed)); err != nil {
+	if err := f.h.StartRestore(ctx, again, f.args()); err != nil {
 		t.Fatal(err)
 	}
 	f.wait(t)
@@ -418,12 +590,34 @@ func TestARestoreMovesTheVolumeIntoTheNewProjectsOwn(t *testing.T) {
 	if n := countRows(t, f.target, `SELECT COUNT(*) FROM deploy_runs WHERE project_id = ?`, projectID); n != 1 {
 		t.Fatalf("%d runs after asking again", n)
 	}
+
+	// A later move from a newer backup into the project that has run since
+	// is refused: nothing is written over what the app wrote.
+	f.notBefore = time.Now().Unix() + 1
+	time.Sleep(time.Until(time.Unix(f.notBefore, 0)))
+	f.backup(t)
+	wantReason(t, f.h.StartRestore(ctx, restoreCommand(5, hublink.KindProjectRestore, restoreTarget), f.args()), accountlink.ReasonUnsafe)
+
+	// The record holds only while its project is the project of that name:
+	// as when the restored project was deleted and a person made another
+	// shop, which is never restored over.
+	if err := f.h.setRestoreRecord(ctx, "shop", func(r *hubRestoreRecord) { r.ProjectID = projectID + 100 }); err != nil {
+		t.Fatal(err)
+	}
+	wantReason(t, f.h.StartRestore(ctx, restoreCommand(6, hublink.KindProjectRestore, restoreTarget), f.args()), accountlink.ReasonInvalid)
+	// And a record that no longer holds is dropped once another is written.
+	if err := f.h.setRestoreRecord(ctx, "other", func(r *hubRestoreRecord) { r.Sender = restoreSender }); err != nil {
+		t.Fatal(err)
+	}
+	if records, _ := f.h.restoreRecords(ctx); len(records) != 1 {
+		t.Fatalf("records = %+v", records)
+	}
 }
 
 func TestARestoreNeverWritesAVolumeItDidNotMake(t *testing.T) {
 	ctx := t.Context()
 	f := newRestoreFixture(t)
-	sealed := f.seal(t)
+	f.seal(t)
 	volume := f.newVolume()
 	f.volumes.labels[volume] = map[string]string{}
 	if err := os.MkdirAll(f.volumes.dir(volume), 0o755); err != nil {
@@ -434,7 +628,7 @@ func TestARestoreNeverWritesAVolumeItDidNotMake(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := restoreCommand(5, hublink.KindProjectRestore, restoreTarget)
-	if err := f.h.StartRestore(ctx, c, f.args(sealed)); err != nil {
+	if err := f.h.StartRestore(ctx, c, f.args()); err != nil {
 		t.Fatal(err)
 	}
 	f.wait(t)
@@ -453,14 +647,14 @@ func TestARestoreNeverWritesAVolumeItDidNotMake(t *testing.T) {
 func TestARestoreWithNoBackupOfAVolumeFailsAsNotFound(t *testing.T) {
 	ctx := t.Context()
 	f := newRestoreFixture(t)
-	sealed := f.seal(t)
+	f.seal(t)
 	// The template's volume is another than the one the sender backs up.
 	var definition map[string]any
 	_ = json.Unmarshal([]byte(f.template), &definition)
 	vols := definition["volumes"].([]any)
 	vols[0].(map[string]any)["name"] = "elsewhere"
 	raw, _ := json.Marshal(definition)
-	a := f.args(sealed)
+	a := f.args()
 	a.Template = string(raw)
 	c := restoreCommand(6, hublink.KindProjectRestore, restoreTarget)
 	if err := f.h.StartRestore(ctx, c, a); err != nil {
@@ -469,7 +663,7 @@ func TestARestoreWithNoBackupOfAVolumeFailsAsNotFound(t *testing.T) {
 	f.wait(t)
 	state, errText, data := jobRow(t, f.target.Store.DB, c.ID)
 	if state != hublink.JobFailed || data["reason"] != accountlink.ReasonNotFound ||
-		!strings.Contains(errText, "importing: no backup of elsewhere has reached this server") {
+		!strings.Contains(errText, "importing: the final backup holds no copy of volume elsewhere") {
 		t.Fatalf("job = %s %q %v", state, errText, data)
 	}
 	// Nothing was made yet: no project, no volume.
@@ -483,11 +677,11 @@ func TestARestoreWithNoBackupOfAVolumeFailsAsNotFound(t *testing.T) {
 func TestARestoreGoesOnAfterARestartFromThePhaseItReached(t *testing.T) {
 	ctx := t.Context()
 	f := newRestoreFixture(t)
-	sealed := f.seal(t)
+	f.seal(t)
 	// The first run stops waiting for its deployment, as a restart would.
 	f.runErr = errors.New("the dashboard went away")
 	c := restoreCommand(7, hublink.KindProjectRestore, restoreTarget)
-	if err := f.h.StartRestore(ctx, c, f.args(sealed)); err != nil {
+	if err := f.h.StartRestore(ctx, c, f.args()); err != nil {
 		t.Fatal(err)
 	}
 	f.wait(t)
@@ -532,7 +726,7 @@ func TestARestoreGoesOnAfterARestartFromThePhaseItReached(t *testing.T) {
 
 	// One cut short before the key was imported fails, and says to ask again.
 	early := restoreCommand(9, hublink.KindProjectRestore, restoreTarget)
-	j, err = f.hub.StartJob(ctx, early, hublink.RestoreOpening, hubRestoreResume{Actor: "hub:home", Sender: restoreSender, Project: "shop", Template: f.template})
+	j, err = f.hub.StartJob(ctx, early, hublink.RestoreImporting, hubRestoreResume{Actor: "hub:home", Sender: restoreSender, Project: "shop", Template: f.template})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -546,14 +740,14 @@ func TestARestoreGoesOnAfterARestartFromThePhaseItReached(t *testing.T) {
 func TestARestoreOfATemplateWithASecretLeavesADraftWithItsVolumes(t *testing.T) {
 	ctx := t.Context()
 	f := newRestoreFixture(t)
-	sealed := f.seal(t)
+	f.seal(t)
 	var definition map[string]any
 	_ = json.Unmarshal([]byte(f.template), &definition)
 	definition["inputs"] = append(definition["inputs"].([]any), map[string]any{
 		"name": "api-key", "kind": "secret", "label": "API key", "required": true, "variable": "API_KEY",
 	})
 	raw, _ := json.Marshal(definition)
-	a := f.args(sealed)
+	a := f.args()
 	a.Template = string(raw)
 	c := restoreCommand(11, hublink.KindProjectRestore, restoreTarget)
 	if err := f.h.StartRestore(ctx, c, a); err != nil {
@@ -561,7 +755,7 @@ func TestARestoreOfATemplateWithASecretLeavesADraftWithItsVolumes(t *testing.T) 
 	}
 	f.wait(t)
 	state, errText, data := jobRow(t, f.target.Store.DB, c.ID)
-	if state != hublink.JobSucceeded || data["state"] != "draft" || data["why"] != hublink.DraftSecrets ||
+	if _, why := data["why"]; why || state != hublink.JobSucceeded || data["state"] != "draft" ||
 		!strings.HasPrefix(data["path"].(string), "/deploy/new?draft=") || data["volumes"] != float64(1) {
 		t.Fatalf("job = %s %q %v", state, errText, data)
 	}
@@ -570,6 +764,24 @@ func TestARestoreOfATemplateWithASecretLeavesADraftWithItsVolumes(t *testing.T) 
 	}
 	if n := countRows(t, f.target, `SELECT COUNT(*) FROM deploy_projects`) + countRows(t, f.target, `SELECT COUNT(*) FROM deploy_runs`); n != 0 {
 		t.Fatalf("%d projects and runs", n)
+	}
+	records, _ := f.h.restoreRecords(ctx)
+	if r := records["shop"]; r.Restored || r.ProjectID != 0 || r.DraftID == "" || !r.Done {
+		t.Fatalf("record = %+v", r)
+	}
+	// The person finished it: the project of that name is theirs now, and
+	// asking again is refused before anything is written to its volume.
+	marker := filepath.Join(f.volumes.dir(f.newVolume()), "written-since")
+	if err := os.WriteFile(marker, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.h.DeployBlueprint(ctx, appsCommand("01JB0000000000000000000R03"),
+		hublink.BlueprintDeploy{Blueprint: "postgresql", Version: "1.0.0", Name: "shop", Inputs: map[string]string{"database": "shop"}}); err != nil {
+		t.Fatal(err)
+	}
+	wantReason(t, f.h.StartRestore(ctx, restoreCommand(12, hublink.KindProjectRestore, restoreTarget), a), accountlink.ReasonInvalid)
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatal("the volume was written")
 	}
 }
 
@@ -580,10 +792,10 @@ func TestARestoreOfATemplateWithASecretLeavesADraftWithItsVolumes(t *testing.T) 
 func TestARestoreAskedAgainAfterItsDeploymentFailedOnlyDeploys(t *testing.T) {
 	ctx := t.Context()
 	f := newRestoreFixture(t)
-	sealed := f.seal(t)
+	f.seal(t)
 	f.runState = deploy.RunFailed
 	first := restoreCommand(2, hublink.KindProjectRestore, restoreTarget)
-	if err := f.h.StartRestore(ctx, first, f.args(sealed)); err != nil {
+	if err := f.h.StartRestore(ctx, first, f.args()); err != nil {
 		t.Fatal(err)
 	}
 	f.wait(t)
@@ -600,7 +812,7 @@ func TestARestoreAskedAgainAfterItsDeploymentFailedOnlyDeploys(t *testing.T) {
 
 	f.runState = deploy.RunSucceeded
 	again := restoreCommand(3, hublink.KindProjectRestore, restoreTarget)
-	if err := f.h.StartRestore(ctx, again, f.args(sealed)); err != nil {
+	if err := f.h.StartRestore(ctx, again, f.args()); err != nil {
 		t.Fatal(err)
 	}
 	f.wait(t)

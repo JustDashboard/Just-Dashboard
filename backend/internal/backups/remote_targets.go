@@ -183,8 +183,7 @@ func dialSFTP(ctx context.Context, job *Job, secrets *TargetSecrets, pin HostKey
 	if err != nil {
 		return nil, err
 	}
-	dialer := net.Dialer{Timeout: 30 * time.Second}
-	raw, err := dialer.DialContext(ctx, "tcp", address)
+	raw, err := sftpDial(ctx, address)
 	if err != nil {
 		return nil, fmt.Errorf("cannot reach %s: %w", address, err)
 	}

@@ -11,6 +11,7 @@ import (
 
 	"filippo.io/age"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/accountlink"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/backuppeers"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hublink"
 )
@@ -21,8 +22,14 @@ import (
 // There is no one stop for a whole project: the page stops one environment
 // at a time, as a stop run of that environment's live release. project.stop
 // asks for that run for every environment that is not a preview and has
-// something running, and remembers which it asked for, so project.start, its
-// undo, starts those and nothing a person had stopped themselves.
+// something running, waits until each has ended, and remembers which it
+// stopped, so project.start, its undo, starts those and nothing a person had
+// stopped themselves. Its result's finishedAt is then a time after which
+// nothing runs, which a move takes as the earliest backup it restores.
+
+// hubStopWait is how long project.stop and project.start wait for the stops
+// to end: inside the 10 minutes a command may take, with room to report.
+const hubStopWait = 8 * time.Minute
 
 // hubStoppedSetting is what project.stop remembers, by project id. It is not
 // a hub.link.* key, so an unlink leaves it: a project the hub stopped can
@@ -65,19 +72,36 @@ func (h *hubApps) saveStopped(ctx context.Context, memory map[string]hubStopped)
 }
 
 func (h *hubApps) StopProject(ctx context.Context, c accountlink.CommandContext, name string) (hublink.StopOutcome, error) {
+	out, pending, err := h.askStops(ctx, c, name)
+	if err != nil {
+		return out, err
+	}
+	// The answer comes when every stop has ended, waited for without the
+	// lock a restore's record also takes. Those that ended stay stopped and
+	// remembered whatever the others do: project.start puts them back.
+	if err := h.waitStops(ctx, name, pending); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+// askStops asks for the stop of every environment of the project that has
+// something running, and answers the stop runs still to wait for: those it
+// asked for and those an earlier ask left on their way.
+func (h *hubApps) askStops(ctx context.Context, c accountlink.CommandContext, name string) (hublink.StopOutcome, []hubStoppedEnvironment, error) {
 	p, err := h.project(ctx, name)
 	if err != nil {
-		return hublink.StopOutcome{}, err
+		return hublink.StopOutcome{}, nil, err
 	}
 	envs, err := h.environments(ctx, p.ID)
 	if err != nil {
-		return hublink.StopOutcome{}, err
+		return hublink.StopOutcome{}, nil, err
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	memory, err := h.stoppedMemory(ctx)
 	if err != nil {
-		return hublink.StopOutcome{}, err
+		return hublink.StopOutcome{}, nil, err
 	}
 	key := strconv.FormatInt(p.ID, 10)
 	mine := memory[key]
@@ -85,9 +109,11 @@ func (h *hubApps) StopProject(ctx context.Context, c accountlink.CommandContext,
 	// A stop the hub asked for that has not run yet is asked for already:
 	// asking again queues no second stop and spends nothing.
 	inFlight := map[int64]bool{}
+	var pending []hubStoppedEnvironment
 	for _, e := range mine.Environments {
 		if run, err := runs.Run(ctx, e.RunID); err == nil && !run.State.Terminal() {
 			inFlight[e.ID] = true
+			pending = append(pending, e)
 		}
 	}
 	var out hublink.StopOutcome
@@ -107,7 +133,7 @@ func (h *hubApps) StopProject(ctx context.Context, c accountlink.CommandContext,
 			continue
 		}
 		if err != nil {
-			return hublink.StopOutcome{}, err
+			return hublink.StopOutcome{}, nil, err
 		}
 		if target.BuildMethod == deploy.BuildLegacyCompose {
 			legacy++
@@ -119,7 +145,7 @@ func (h *hubApps) StopProject(ctx context.Context, c accountlink.CommandContext,
 		}
 		runtime, err := runs.RuntimeForRelease(ctx, target.LiveReleaseID)
 		if err != nil {
-			return hublink.StopOutcome{}, err
+			return hublink.StopOutcome{}, nil, err
 		}
 		if runtime.State == "stopped" {
 			out.Skipped++
@@ -127,15 +153,19 @@ func (h *hubApps) StopProject(ctx context.Context, c accountlink.CommandContext,
 		}
 		toStop = append(toStop, env)
 	}
+	// About one app, so invalid: not_supported would make the hub stop
+	// asking this server for any stop (protocol 7.10).
 	if len(toStop) == 0 && out.Stopped == 0 && legacy > 0 {
-		return hublink.StopOutcome{}, accountlink.RefuseWith(accountlink.ReasonNotSupported,
+		return hublink.StopOutcome{}, nil, accountlink.RefuseWith(accountlink.ReasonInvalid,
 			"%s is an older Compose deployment, which has no stop of its own; stop its stack on the Docker page", name)
 	}
-	if len(toStop) == 0 {
-		return out, nil
+	if len(toStop) == 0 && out.Stopped == 0 {
+		return out, nil, nil
 	}
-	if err := h.s.hubSpend(c); err != nil {
-		return hublink.StopOutcome{}, err
+	if len(toStop) > 0 {
+		if err := h.s.hubSpend(c); err != nil {
+			return hublink.StopOutcome{}, nil, err
+		}
 	}
 	var failed error
 	for _, env := range toStop {
@@ -149,8 +179,10 @@ func (h *hubApps) StopProject(ctx context.Context, c accountlink.CommandContext,
 			failed = fmt.Errorf("the stop of %s could not be asked for: %s", env.Name, deployRefusal(err))
 			break
 		}
+		stopped := hubStoppedEnvironment{ID: env.ID, RunID: run.ID, At: time.Now().Unix()}
 		mine.Environments = slices.DeleteFunc(mine.Environments, func(e hubStoppedEnvironment) bool { return e.ID == env.ID })
-		mine.Environments = append(mine.Environments, hubStoppedEnvironment{ID: env.ID, RunID: run.ID, At: time.Now().Unix()})
+		mine.Environments = append(mine.Environments, stopped)
+		pending = append(pending, stopped)
 		h.record(ctx, c, "deploy.run.request", strconv.FormatInt(run.ID, 10), map[string]any{
 			"deploymentId": p.ID, "environmentId": env.ID, "operation": deploy.OperationStop,
 		})
@@ -159,13 +191,28 @@ func (h *hubApps) StopProject(ctx context.Context, c accountlink.CommandContext,
 	if len(mine.Environments) > 0 {
 		memory[key] = mine
 		if err := h.saveStopped(ctx, memory); err != nil {
-			return out, errors.Join(failed, err)
+			return out, nil, errors.Join(failed, err)
 		}
 	}
-	if failed != nil {
-		return out, failed
+	return out, pending, failed
+}
+
+// waitStops waits until each stop run this command asked for, or found on
+// its way, has ended, and says which did not end stopped.
+func (h *hubApps) waitStops(ctx context.Context, name string, envs []hubStoppedEnvironment) error {
+	wait, cancel := context.WithTimeout(ctx, hubStopWait)
+	defer cancel()
+	for _, env := range envs {
+		state, err := h.restore.waitRun(wait, env.RunID)
+		if err != nil {
+			return fmt.Errorf("the stop of %s (run %d) has not ended after %s; it goes on, and project.start starts what it stopped once it has",
+				name, env.RunID, hubStopWait)
+		}
+		if state != deploy.RunSucceeded {
+			return fmt.Errorf("the stop of %s (run %d) ended %s; what was stopped stays stopped, and project.start starts it again", name, env.RunID, state)
+		}
 	}
-	return out, nil
+	return nil
 }
 
 func (h *hubApps) StartProject(ctx context.Context, c accountlink.CommandContext, name string) (int, error) {
@@ -173,25 +220,33 @@ func (h *hubApps) StartProject(ctx context.Context, c accountlink.CommandContext
 	if err != nil {
 		return 0, err
 	}
+	key := strconv.FormatInt(p.ID, 10)
+	runs := h.s.modules.deployRuns
+	// A stop still on its way would leave the start nothing to start, and then
+	// stop what the start was for. The hub sends the undo once and does not
+	// ask again on busy, so the start waits for the stop to end, without the
+	// lock a restore's record also takes.
+	if memory, err := h.stoppedMemory(ctx); err == nil {
+		wait, cancel := context.WithTimeout(ctx, hubStopWait)
+		defer cancel()
+		for _, env := range memory[key].Environments {
+			if run, err := runs.Run(ctx, env.RunID); err == nil && !run.State.Terminal() {
+				if _, err := h.restore.waitRun(wait, env.RunID); err != nil {
+					return 0, fmt.Errorf("the stop of %s that the hub asked for has not ended after %s (run %d); start it on its page once it has",
+						name, hubStopWait, run.ID)
+				}
+			}
+		}
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	memory, err := h.stoppedMemory(ctx)
 	if err != nil {
 		return 0, err
 	}
-	key := strconv.FormatInt(p.ID, 10)
 	mine, ok := memory[key]
 	if !ok || len(mine.Environments) == 0 {
 		return 0, nil
-	}
-	runs := h.s.modules.deployRuns
-	// A stop still on its way would leave the start nothing to start, and then
-	// stop what the start was for: the hub asks again once it has run.
-	for _, env := range mine.Environments {
-		if run, err := runs.Run(ctx, env.RunID); err == nil && !run.State.Terminal() {
-			return 0, accountlink.RefuseWith(accountlink.ReasonBusy,
-				"the stop of %s that the hub asked for has not finished yet (run %d is %s)", name, run.ID, run.State)
-		}
 	}
 	started := 0
 	var rest []hubStoppedEnvironment
@@ -248,10 +303,35 @@ type hubTransferKey struct {
 	CreatedAt time.Time `json:"createdAt,omitzero"`
 }
 
-func (h *hubApps) TransferRecipient(ctx context.Context) (string, error) {
+// TransferRecipient answers the transfer key's public half, after writing it
+// to sender's /archive-recipient in the folder this server keeps for it and
+// making /transfer there (backuppeers.Keeper.OfferTransfer).
+//
+// The hub's text answers this server's own archive key. A key of its own is
+// one age recipient on the wire all the same, and it is safer: the archive
+// key can leave this server (Export key…, or backup.key.seal of a move away
+// from it), and a sealed file waiting in /transfer must open with nothing
+// that has left.
+func (h *hubApps) TransferRecipient(ctx context.Context, _ accountlink.CommandContext, sender string) (string, error) {
+	keeper := h.restore.keeper
+	if keeper == nil {
+		return "", accountlink.RefuseWith(accountlink.ReasonNotFound, "this server keeps no backups for %s", sender)
+	}
+	// Nothing is made for a sender this server keeps nothing for.
+	if _, ok, err := keeper.Folder(ctx, sender); err != nil {
+		return "", err
+	} else if !ok {
+		return "", accountlink.RefuseWith(accountlink.ReasonNotFound, "this server keeps no backups for %s", sender)
+	}
 	k, err := h.transferKey(ctx, true)
 	if err != nil {
 		return "", err
+	}
+	if err := keeper.OfferTransfer(ctx, sender, k.Recipient); err != nil {
+		if errors.Is(err, backuppeers.ErrNotKept) {
+			return "", accountlink.RefuseWith(accountlink.ReasonNotFound, "this server keeps no backups for %s", sender)
+		}
+		return "", fmt.Errorf("the folder kept for %s could not be prepared: %w", sender, err)
 	}
 	return k.Recipient, nil
 }

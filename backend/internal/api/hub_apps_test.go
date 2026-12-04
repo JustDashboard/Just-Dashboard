@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -381,41 +382,29 @@ func TestStopAndStartAProjectStartOnlyWhatTheStopStopped(t *testing.T) {
 		VALUES(?, 'PR 4', 'pr-4', 'preview', 1, 'stop_first', 1, 0, 1, 1)`, projectID); err != nil {
 		t.Fatal(err)
 	}
+	// The stop runs as the engine would: waited for, it ends stopped.
+	waited := 0
+	h.restore.waitRun = func(_ context.Context, runID int64) (deploy.RunState, error) {
+		waited++
+		endStop(t, s, runID, production)
+		return deploy.RunSucceeded, nil
+	}
 
+	// The answer comes once the stop has ended.
 	out, err := h.StopProject(ctx, appsCommand("01JB0000000000000000000051"), "shop")
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || out.Stopped != 1 || out.Skipped != 0 || waited != 1 {
+		t.Fatalf("stop = %+v, %v, waited %d", out, err, waited)
 	}
-	if out.Stopped != 1 || out.Skipped != 0 {
-		t.Fatalf("stop = %+v", out)
-	}
-	var runID int64
 	var actor string
-	if err := s.Store.DB.QueryRow(`SELECT id, actor FROM deploy_runs WHERE environment_id = ? AND operation = 'stop'`, production).Scan(&runID, &actor); err != nil {
+	if err := s.Store.DB.QueryRow(`SELECT actor FROM deploy_runs WHERE environment_id = ? AND operation = 'stop'`, production).Scan(&actor); err != nil {
 		t.Fatal(err)
 	}
 	if actor != "hub:home" {
 		t.Fatalf("stop asked by %s", actor)
 	}
-	// Asked again before it has run, the stop is asked for already: no
-	// second stop run is queued.
-	if again, err := h.StopProject(ctx, appsCommand("01JB0000000000000000000058"), "shop"); err != nil || again.Stopped != 1 || again.Skipped != 0 {
-		t.Fatalf("stop asked again = %+v, %v", again, err)
-	}
-	if n := countRows(t, s, `SELECT COUNT(*) FROM deploy_runs WHERE environment_id = ? AND operation = 'stop'`, production); n != 1 {
-		t.Fatalf("%d stop runs", n)
-	}
-	// Until the stop has run, a start waits for it.
-	_, err = h.StartProject(ctx, appsCommand("01JB0000000000000000000052"), "shop")
-	wantReason(t, err, accountlink.ReasonBusy)
-
-	// The stop ran.
-	if _, err := s.Store.DB.Exec(`UPDATE deploy_runs SET state = 'succeeded' WHERE id = ?`, runID); err != nil {
-		t.Fatal(err)
-	}
-	seedStoppable(t, s, production, "stopped")
-	// Stopped again: nothing running, nothing spent, the memory kept.
-	if again, err := h.StopProject(ctx, appsCommand("01JB0000000000000000000053"), "shop"); err != nil || again.Stopped != 0 || again.Skipped != 1 {
+	// Stopped again: nothing running, nothing spent or waited for, the
+	// memory kept.
+	if again, err := h.StopProject(ctx, appsCommand("01JB0000000000000000000053"), "shop"); err != nil || again.Stopped != 0 || again.Skipped != 1 || waited != 1 {
 		t.Fatalf("stop again = %+v, %v", again, err)
 	}
 	started, err := h.StartProject(ctx, appsCommand("01JB0000000000000000000054"), "shop")
@@ -429,28 +418,87 @@ func TestStopAndStartAProjectStartOnlyWhatTheStopStopped(t *testing.T) {
 	if n, err := h.StartProject(ctx, appsCommand("01JB0000000000000000000055"), "shop"); err != nil || n != 0 {
 		t.Fatalf("start again = %d, %v", n, err)
 	}
-
-	// What a person stopped is not the hub's to start.
-	if n, err := h.StartProject(ctx, appsCommand("01JB0000000000000000000056"), "shop"); err != nil || n != 0 {
-		t.Fatalf("start of a person's stop = %d, %v", n, err)
-	}
 	_, err = h.StopProject(ctx, appsCommand("01JB0000000000000000000057"), "nope")
 	wantReason(t, err, accountlink.ReasonNotFound)
+}
+
+// endStop is a stop run ended as the engine ends one.
+func endStop(t *testing.T, s *Server, runID, environmentID int64) {
+	t.Helper()
+	if _, err := s.Store.DB.Exec(`UPDATE deploy_runs SET state = 'succeeded' WHERE id = ?`, runID); err != nil {
+		t.Fatal(err)
+	}
+	seedStoppable(t, s, environmentID, "stopped")
+}
+
+// A stop that has not ended in time fails, with no word the hub reads as
+// final; asked again it queues no second stop, and the start, the hub's undo,
+// waits for it rather than answering busy.
+func TestAStopThatHasNotEndedFailsAndTheStartWaitsForIt(t *testing.T) {
+	s, h := newHubAppsBench(t)
+	ctx := t.Context()
+	_, production := seedLiveImageDeployment(t, s, "x")
+	seedStoppable(t, s, production, "live")
+	h.restore.waitRun = func(context.Context, int64) (deploy.RunState, error) {
+		return deploy.RunRunning, context.DeadlineExceeded
+	}
+	for _, id := range []string{"01JB0000000000000000000061", "01JB0000000000000000000062"} {
+		out, err := h.StopProject(ctx, appsCommand(id), "shop")
+		if err == nil || accountlink.ReasonOf(err) != "" || !strings.Contains(err.Error(), "has not ended") || out.Stopped != 1 {
+			t.Fatalf("stop not ended = %+v, %v", out, err)
+		}
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM deploy_runs WHERE environment_id = ? AND operation = 'stop'`, production); n != 1 {
+		t.Fatalf("%d stop runs", n)
+	}
+	waited := 0
+	h.restore.waitRun = func(_ context.Context, runID int64) (deploy.RunState, error) {
+		waited++
+		endStop(t, s, runID, production)
+		return deploy.RunSucceeded, nil
+	}
+	started, err := h.StartProject(ctx, appsCommand("01JB0000000000000000000063"), "shop")
+	if err != nil || started != 1 || waited != 1 {
+		t.Fatalf("start = %d, %v, waited %d", started, err, waited)
+	}
+
+	// A stop that ended failed says so; what it stopped is still the hub's
+	// to start.
+	if _, err := s.Store.DB.Exec(`UPDATE deploy_runs SET state = 'succeeded'`); err != nil {
+		t.Fatal(err)
+	}
+	seedStoppable(t, s, production, "live")
+	h.restore.waitRun = func(context.Context, int64) (deploy.RunState, error) { return deploy.RunFailed, nil }
+	if _, err := h.StopProject(ctx, appsCommand("01JB0000000000000000000064"), "shop"); err == nil || !strings.Contains(err.Error(), "ended failed") {
+		t.Fatalf("failed stop = %v", err)
+	}
 }
 
 func TestTheTransferKeyIsMadeOnceAndOnlyItsPublicHalfLeaves(t *testing.T) {
 	s, h := newHubAppsBench(t)
 	ctx := t.Context()
-	first, err := h.TransferRecipient(ctx)
+	keeper := testKeeper(t, s, restoreSender)
+	h.restore.keeper = keeper
+	// A sender this server keeps nothing for: nothing is made.
+	_, err := h.TransferRecipient(ctx, appsCommand("01JB0000000000000000000070"), restoreTarget)
+	wantReason(t, err, accountlink.ReasonNotFound)
+	if _, ok, _ := s.Store.Setting(ctx, hubTransferKeySetting); ok {
+		t.Fatal("a key was made for a sender this server keeps nothing for")
+	}
+	first, err := h.TransferRecipient(ctx, appsCommand("01JB0000000000000000000071"), restoreSender)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := age.ParseX25519Recipient(first); err != nil {
 		t.Fatalf("%q is not an age recipient: %v", first, err)
 	}
-	second, err := h.TransferRecipient(ctx)
+	second, err := h.TransferRecipient(ctx, appsCommand("01JB0000000000000000000072"), restoreSender)
 	if err != nil || second != first {
 		t.Fatalf("second = %q, %v", second, err)
+	}
+	// The sender reads it from the top of the folder kept for it.
+	if raw, err := os.ReadFile(filepath.Join(keeper.Root, restoreSender, "archive-recipient")); err != nil || string(raw) != first+"\n" {
+		t.Fatalf("the sender's /archive-recipient = %q, %v", raw, err)
 	}
 	raw, _, err := s.Store.Setting(ctx, hubTransferKeySetting)
 	if err != nil || strings.Contains(raw, "AGE-SECRET-KEY") {

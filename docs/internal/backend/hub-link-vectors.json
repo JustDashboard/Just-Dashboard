@@ -2033,11 +2033,11 @@
         "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"db is created and its first deployment is queued\",\"data\":{\"path\":\"/deploy/7\",\"project\":\"db\",\"state\":\"deployed\"}}"
       },
       {
-        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"shop: 1 environment asked to stop, 1 environment with nothing running\",\"data\":{\"skipped\":1,\"stopped\":1}}",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"shop: 1 environment stopped, 1 environment with nothing running\",\"data\":{\"stopped\":1}}",
         "name": "project.stop",
-        "note": "7.10.3.",
+        "note": "7.10.3. Answered once every environment that was running has stopped; its finishedAt is the restore's notBefore.",
         "scope": "maintain",
-        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"shop: 1 environment asked to stop, 1 environment with nothing running\",\"data\":{\"skipped\":1,\"stopped\":1}}"
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"shop: 1 environment stopped, 1 environment with nothing running\",\"data\":{\"stopped\":1}}"
       },
       {
         "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"shop: 1 environment asked to start\",\"data\":{\"started\":1}}",
@@ -2047,11 +2047,11 @@
         "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"shop: 1 environment asked to start\",\"data\":{\"started\":1}}"
       },
       {
-        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"This server's key for receiving an archive key is ready\",\"data\":{\"recipient\":\"age1l4ruswkt3t5vxz4f88e9a7pxv9zyxernf7xsr2k5vfrgkp9th4esxcqjfc\"}}",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"The key an archive key is sealed to is in the folder this server keeps for 7a0d3c1e-0000-4000-8000-000000000003\",\"data\":{\"recipient\":\"age1l4ruswkt3t5vxz4f88e9a7pxv9zyxernf7xsr2k5vfrgkp9th4esxcqjfc\"}}",
         "name": "backup.key.recipient",
-        "note": "7.10.6. The public half only.",
+        "note": "7.10.6. The public half only, also written to /archive-recipient in the folder kept for the sender.",
         "scope": "maintain",
-        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"This server's key for receiving an archive key is ready\",\"data\":{\"recipient\":\"age1l4ruswkt3t5vxz4f88e9a7pxv9zyxernf7xsr2k5vfrgkp9th4esxcqjfc\"}}"
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"The key an archive key is sealed to is in the folder this server keeps for 7a0d3c1e-0000-4000-8000-000000000003\",\"data\":{\"recipient\":\"age1l4ruswkt3t5vxz4f88e9a7pxv9zyxernf7xsr2k5vfrgkp9th4esxcqjfc\"}}"
       },
       {
         "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"2 blueprints this server can deploy\",\"data\":{\"blueprints\":[{\"category\":\"database\",\"id\":\"postgresql\",\"name\":\"PostgreSQL\",\"version\":\"1.0.0\"},{\"category\":\"database\",\"id\":\"mongo-express\",\"name\":\"Mongo Express\",\"version\":\"1.0.0\"}]}}",
@@ -2075,17 +2075,17 @@
         "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"mongodb-url is a secret, which is typed on this server's own dashboard and never sent through the hub\",\"data\":{\"reason\":\"invalid\"}}"
       },
       {
-        "name": "backup.key.seal: the sealed archive key",
+        "name": "backup.key.seal: the recipient it sealed to",
         "scope": "maintain",
-        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"This server's archive key, sealed to the key named; only the server holding that key can open it\",\"data\":{\"sealed\":\"-----BEGIN AGE ENCRYPTED FILE-----\\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSB3VDBhcnhxam9XY2dzWnFp\\nZWFuVlFlQW91UzF0a3dwL2tzNXdYMU0xRjB3CkN0czZKZnhTckwxSGZPc2lUc0Jy\\nSjRtazBRUlB4NmUwZ2ErZkZqTkREQWMKLS0tIFZNRllJWm44T3FEMlBZT2tLajBI\\nMDVqNHVkTlhlNzJ5ZmpPazFPeEdxRGcKbPVYDkXIJf5bAnSS4VdxEsyGKDZHP5nN\\nUVvexDxkmc/rtMOnZFOwhJt7Fjsp6W0HDzbql6vsSw+Pjo7EfjRuyaV3SznuCT4Z\\n2XkLwo23s3yIUrlcwRRY/45TN8Syd1FTZpie/nti84p7/qqK4OVRcGdtCiSxVeRY\\nC4KmWQY9yZ6uYluc2PVrMmsXBwNsdNsA0fsUJA==\\n-----END AGE ENCRYPTED FILE-----\\n\"}}",
-        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"This server's archive key, sealed to the key named; only the server holding that key can open it\",\"data\":{\"sealed\":\"-----BEGIN AGE ENCRYPTED FILE-----\\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSB3VDBhcnhxam9XY2dzWnFp\\nZWFuVlFlQW91UzF0a3dwL2tzNXdYMU0xRjB3CkN0czZKZnhTckwxSGZPc2lUc0Jy\\nSjRtazBRUlB4NmUwZ2ErZkZqTkREQWMKLS0tIFZNRllJWm44T3FEMlBZT2tLajBI\\nMDVqNHVkTlhlNzJ5ZmpPazFPeEdxRGcKbPVYDkXIJf5bAnSS4VdxEsyGKDZHP5nN\\nUVvexDxkmc/rtMOnZFOwhJt7Fjsp6W0HDzbql6vsSw+Pjo7EfjRuyaV3SznuCT4Z\\n2XkLwo23s3yIUrlcwRRY/45TN8Syd1FTZpie/nti84p7/qqK4OVRcGdtCiSxVeRY\\nC4KmWQY9yZ6uYluc2PVrMmsXBwNsdNsA0fsUJA==\\n-----END AGE ENCRYPTED FILE-----\\n\"}}",
-        "note": "7.10.6. An armored age file of the Export key… file, encrypted to recipient; the hub cannot open it."
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"This server's archive key is with 7a0d3c1e-0000-4000-8000-000000000003, sealed to the key that server named; only it can open it\",\"data\":{\"recipient\":\"age1l4ruswkt3t5vxz4f88e9a7pxv9zyxernf7xsr2k5vfrgkp9th4esxcqjfc\"}}",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"This server's archive key is with 7a0d3c1e-0000-4000-8000-000000000003, sealed to the key that server named; only it can open it\",\"data\":{\"recipient\":\"age1l4ruswkt3t5vxz4f88e9a7pxv9zyxernf7xsr2k5vfrgkp9th4esxcqjfc\"}}",
+        "note": "7.10.6. The sealed file went to the keeper over this server's own partner link; the hub sees only the recipient, which it checks is the one backup.key.recipient answered."
       },
       {
         "name": "backup.key.seal to a server this one does not send its backups to",
         "scope": "maintain",
-        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"this server sends no backups to 7a0d3c1e-0000-4000-8000-000000000003; its archive key is sealed only to a server already keeping them\",\"data\":{\"reason\":\"not_found\"}}",
-        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"this server sends no backups to 7a0d3c1e-0000-4000-8000-000000000003; its archive key is sealed only to a server already keeping them\",\"data\":{\"reason\":\"not_found\"}}",
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"this server sends no backups to 7a0d3c1e-0000-4000-8000-000000000003; its archive key goes only to a server already keeping them\",\"data\":{\"reason\":\"not_found\"}}",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"this server sends no backups to 7a0d3c1e-0000-4000-8000-000000000003; its archive key goes only to a server already keeping them\",\"data\":{\"reason\":\"not_found\"}}",
         "note": "7.10.6. Decided from this server's own partner jobs, never from what the hub says."
       },
       {
@@ -2214,7 +2214,7 @@
         "scope": "observe",
         "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000A09\",\"kind\":\"project.restore\",\"state\":\"running\",\"startedAt\":1761350400,\"phase\":\"restoring\"}]}",
         "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000A09\",\"kind\":\"project.restore\",\"state\":\"running\",\"startedAt\":1761350400,\"phase\":\"restoring\"}]}",
-        "note": "7.10.7: opening, importing, defining, restoring, then deploying unless the project was left a draft."
+        "note": "7.10.7: importing, restoring, then deploying unless the project was left a draft."
       },
       {
         "name": "project.restore deployed",
@@ -2226,8 +2226,8 @@
       {
         "name": "project.restore left a draft with its data",
         "scope": "observe",
-        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000A09\",\"kind\":\"project.restore\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350520,\"data\":{\"bytes\":52431,\"path\":\"/deploy/new?draft=01JB0000000000000000000D02\",\"state\":\"draft\",\"volumes\":1,\"why\":\"secrets\"}}]}",
-        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000A09\",\"kind\":\"project.restore\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350520,\"data\":{\"bytes\":52431,\"path\":\"/deploy/new?draft=01JB0000000000000000000D02\",\"state\":\"draft\",\"volumes\":1,\"why\":\"secrets\"}}]}",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000A09\",\"kind\":\"project.restore\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350520,\"data\":{\"bytes\":52431,\"path\":\"/deploy/new?draft=01JB0000000000000000000D02\",\"state\":\"draft\",\"volumes\":1}}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000A09\",\"kind\":\"project.restore\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350520,\"data\":{\"bytes\":52431,\"path\":\"/deploy/new?draft=01JB0000000000000000000D02\",\"state\":\"draft\",\"volumes\":1}}]}",
         "note": "7.10.7: the volumes are restored under the names the draft's commit gives them; the owner finishes it on this server."
       },
       {
@@ -2520,20 +2520,20 @@
         "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002"
       },
       {
-        "args": "{}",
-        "argsSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-        "canonicalArgs": "{}",
+        "args": "{\"sender\":\"7a0d3c1e-0000-4000-8000-000000000003\"}",
+        "argsSha256": "aac9df47c1919addeeb0b5259d220903285dc0a93255af690f56624aa52eed04",
+        "canonicalArgs": "{\"sender\":\"7a0d3c1e-0000-4000-8000-000000000003\"}",
         "commandId": "01JB0000000000000000000A04",
         "expect": "valid",
         "expiresAt": 1761351000,
         "kid": "hub-2026-11",
         "kind": "backup.key.recipient",
         "name": "the args of backup.key.recipient",
-        "note": "7.10.6. Takes no arguments.",
+        "note": "7.10.6. sender is the server whose backups this one keeps; the recipient goes into the folder kept for it.",
         "scope": "maintain",
         "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
-        "signature": "5URNzrGMuZYBHRf6lFgZMCEEJAovw40dBbn8NQB5fmCAFrAWU3q5EgjJhhxHkhH75r/azrM/6kxuZ57XfoRWAg==",
-        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000A04\nbackup.key.recipient\n44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\n1761351000",
+        "signature": "n06iQvl2PzPFqblZgYPK6yfZbhuoUUt2LNZ10iFbWVN1SwiLU4VMTBKzIouOj5qJABArErjW14Z+H7+kgw9RDg==",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000A04\nbackup.key.recipient\naac9df47c1919addeeb0b5259d220903285dc0a93255af690f56624aa52eed04\n1761351000",
         "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
         "source": "hub-link",
         "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
@@ -2600,40 +2600,40 @@
         "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002"
       },
       {
-        "args": "{\"peer\":\"7a0d3c1e-0000-4000-8000-000000000003\",\"recipient\":\"age1l4ruswkt3t5vxz4f88e9a7pxv9zyxernf7xsr2k5vfrgkp9th4esxcqjfc\"}",
-        "argsSha256": "5798660e5d270bae8c40892fa1c647d03560db415f52c7be70ab7b76cfda84bf",
-        "canonicalArgs": "{\"peer\":\"7a0d3c1e-0000-4000-8000-000000000003\",\"recipient\":\"age1l4ruswkt3t5vxz4f88e9a7pxv9zyxernf7xsr2k5vfrgkp9th4esxcqjfc\"}",
+        "args": "{\"peer\":\"7a0d3c1e-0000-4000-8000-000000000003\"}",
+        "argsSha256": "34154f0b1f6f9dd7db48ae1877d85e29d9ab624dd7232e71363e233f1404f8c7",
+        "canonicalArgs": "{\"peer\":\"7a0d3c1e-0000-4000-8000-000000000003\"}",
         "commandId": "01JB0000000000000000000A08",
         "expect": "valid",
         "expiresAt": 1761351000,
         "kid": "hub-2026-11",
         "kind": "backup.key.seal",
         "name": "the args of backup.key.seal",
-        "note": "7.10.6. Specified, not yet built: until a build registers it, refused at step 10.",
+        "note": "7.10.6. peer is the keeper; its recipient is read from the keeper over the partner link, never from the hub.",
         "scope": "maintain",
         "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
-        "signature": "wy0iTqjZvLSIpwogYwL4Lnmaawg+Lbq5Higc7s9NwygVYI9gAQNVnzwKj+mgAlRjrupXunZdtGFifYSd9yECAA==",
-        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000A08\nbackup.key.seal\n5798660e5d270bae8c40892fa1c647d03560db415f52c7be70ab7b76cfda84bf\n1761351000",
+        "signature": "MprVK+4nZoF1wcUCqL82C12E0o2ab0MDWKAEK5petGrSI2Zg3yRCwaFACRrAL8G2wKcL0aMzkOH0YvaBG4biCA==",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000A08\nbackup.key.seal\n34154f0b1f6f9dd7db48ae1877d85e29d9ab624dd7232e71363e233f1404f8c7\n1761351000",
         "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
         "source": "hub-link",
         "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
         "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002"
       },
       {
-        "args": "{\"project\":\"shop\",\"sealed\":\"-----BEGIN AGE ENCRYPTED FILE-----\\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSB3VDBhcnhxam9XY2dzWnFp\\nZWFuVlFlQW91UzF0a3dwL2tzNXdYMU0xRjB3CkN0czZKZnhTckwxSGZPc2lUc0Jy\\nSjRtazBRUlB4NmUwZ2ErZkZqTkREQWMKLS0tIFZNRllJWm44T3FEMlBZT2tLajBI\\nMDVqNHVkTlhlNzJ5ZmpPazFPeEdxRGcKbPVYDkXIJf5bAnSS4VdxEsyGKDZHP5nN\\nUVvexDxkmc/rtMOnZFOwhJt7Fjsp6W0HDzbql6vsSw+Pjo7EfjRuyaV3SznuCT4Z\\n2XkLwo23s3yIUrlcwRRY/45TN8Syd1FTZpie/nti84p7/qqK4OVRcGdtCiSxVeRY\\nC4KmWQY9yZ6uYluc2PVrMmsXBwNsdNsA0fsUJA==\\n-----END AGE ENCRYPTED FILE-----\\n\",\"sender\":\"7a0d3c1e-0000-4000-8000-000000000003\",\"template\":\"{\\n  \\\"id\\\": \\\"user-shop\\\",\\n  \\\"version\\\": \\\"1.0.0\\\",\\n  \\\"name\\\": \\\"shop\\\",\\n  \\\"category\\\": \\\"http\\\",\\n  \\\"profile\\\": \\\"web\\\",\\n  \\\"description\\\": \\\"Copied from the project shop (Production) of another server by the hub.\\\",\\n  \\\"iconId\\\": \\\"globe\\\",\\n  \\\"docsUrl\\\": \\\"https://hub.docker.com/r/traefik/whoami\\\",\\n  \\\"access\\\": {\\n    \\\"kind\\\": \\\"open\\\",\\n    \\\"note\\\": \\\"This template was added on this dashboard, and it says nothing about how the application signs people in, so treat its address as open to whoever reaches it until you have checked.\\\"\\n  },\\n  \\\"provenance\\\": {\\n    \\\"maintainer\\\": \\\"hub:home\\\",\\n    \\\"license\\\": \\\"Licence not stated\\\",\\n    \\\"upstreamUrl\\\": \\\"https://hub.docker.com/r/traefik/whoami\\\",\\n    \\\"reviewedAt\\\": \\\"2026-12-04\\\",\\n    \\\"minimumDashboard\\\": \\\"0.9.1\\\"\\n  },\\n  \\\"image\\\": {\\n    \\\"reference\\\": \\\"traefik/whoami:v1.12.0\\\",\\n    \\\"tagPolicy\\\": \\\"pinned\\\",\\n    \\\"pullPolicy\\\": \\\"missing\\\"\\n  },\\n  \\\"inputs\\\": [\\n    {\\n      \\\"name\\\": \\\"domain\\\",\\n      \\\"kind\\\": \\\"domain\\\",\\n      \\\"label\\\": \\\"Public domain\\\",\\n      \\\"description\\\": \\\"The address the deployment answers at.\\\",\\n      \\\"required\\\": true\\n    },\\n    {\\n      \\\"name\\\": \\\"signing-key\\\",\\n      \\\"kind\\\": \\\"secret\\\",\\n      \\\"label\\\": \\\"SIGNING_KEY\\\",\\n      \\\"description\\\": \\\"Secret: asked for on the Variables screen. The deployment this template was saved from keeps its own value.\\\",\\n      \\\"required\\\": true,\\n      \\\"variable\\\": \\\"SIGNING_KEY\\\"\\n    },\\n    {\\n      \\\"name\\\": \\\"whoami-name\\\",\\n      \\\"kind\\\": \\\"text\\\",\\n      \\\"label\\\": \\\"WHOAMI_NAME\\\",\\n      \\\"default\\\": \\\"shop\\\",\\n      \\\"advanced\\\": true,\\n      \\\"variable\\\": \\\"WHOAMI_NAME\\\"\\n    }\\n  ],\\n  \\\"ports\\\": [\\n    {\\n      \\\"name\\\": \\\"http\\\",\\n      \\\"internal\\\": 80,\\n      \\\"protocol\\\": \\\"tcp\\\",\\n      \\\"purpose\\\": \\\"Answers at the domain, through the proxy\\\",\\n      \\\"exposure\\\": \\\"proxy\\\",\\n      \\\"primary\\\": true\\n    }\\n  ],\\n  \\\"resources\\\": {\\n    \\\"memoryMb\\\": 512,\\n    \\\"minMemoryMb\\\": 256\\n  },\\n  \\\"checks\\\": [\\n    {\\n      \\\"name\\\": \\\"home\\\",\\n      \\\"kind\\\": \\\"http\\\",\\n      \\\"phase\\\": \\\"readiness\\\",\\n      \\\"required\\\": true,\\n      \\\"path\\\": \\\"/\\\",\\n      \\\"timeoutSeconds\\\": 20\\n    }\\n  ],\\n  \\\"operations\\\": {\\n    \\\"startup\\\": [\\n      {\\n        \\\"kind\\\": \\\"set_variable\\\",\\n        \\\"name\\\": \\\"PUBLIC_URL\\\",\\n        \\\"value\\\": \\\"https://{{input.domain}}\\\"\\n      }\\n    ]\\n  },\\n  \\\"update\\\": {\\n    \\\"detector\\\": \\\"registry\\\"\\n  },\\n  \\\"security\\\": {},\\n  \\\"fixtures\\\": [\\n    {\\n      \\\"name\\\": \\\"default\\\",\\n      \\\"inputs\\\": {\\n        \\\"domain\\\": \\\"app.example.test\\\"\\n      },\\n      \\\"digest\\\": \\\"sha256:6db2a509002cacb213cf46ab52e69775ef513a3bbc6577273785035a39c68538\\\"\\n    }\\n  ]\\n}\"}",
-        "argsSha256": "e461dd7f4c9a97a9c8936ccb6fa53b6ca08cc8027c507983d72653fcef03db88",
-        "canonicalArgs": "{\"project\":\"shop\",\"sealed\":\"-----BEGIN AGE ENCRYPTED FILE-----\\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSB3VDBhcnhxam9XY2dzWnFp\\nZWFuVlFlQW91UzF0a3dwL2tzNXdYMU0xRjB3CkN0czZKZnhTckwxSGZPc2lUc0Jy\\nSjRtazBRUlB4NmUwZ2ErZkZqTkREQWMKLS0tIFZNRllJWm44T3FEMlBZT2tLajBI\\nMDVqNHVkTlhlNzJ5ZmpPazFPeEdxRGcKbPVYDkXIJf5bAnSS4VdxEsyGKDZHP5nN\\nUVvexDxkmc/rtMOnZFOwhJt7Fjsp6W0HDzbql6vsSw+Pjo7EfjRuyaV3SznuCT4Z\\n2XkLwo23s3yIUrlcwRRY/45TN8Syd1FTZpie/nti84p7/qqK4OVRcGdtCiSxVeRY\\nC4KmWQY9yZ6uYluc2PVrMmsXBwNsdNsA0fsUJA==\\n-----END AGE ENCRYPTED FILE-----\\n\",\"sender\":\"7a0d3c1e-0000-4000-8000-000000000003\",\"template\":\"{\\n  \\\"id\\\": \\\"user-shop\\\",\\n  \\\"version\\\": \\\"1.0.0\\\",\\n  \\\"name\\\": \\\"shop\\\",\\n  \\\"category\\\": \\\"http\\\",\\n  \\\"profile\\\": \\\"web\\\",\\n  \\\"description\\\": \\\"Copied from the project shop (Production) of another server by the hub.\\\",\\n  \\\"iconId\\\": \\\"globe\\\",\\n  \\\"docsUrl\\\": \\\"https://hub.docker.com/r/traefik/whoami\\\",\\n  \\\"access\\\": {\\n    \\\"kind\\\": \\\"open\\\",\\n    \\\"note\\\": \\\"This template was added on this dashboard, and it says nothing about how the application signs people in, so treat its address as open to whoever reaches it until you have checked.\\\"\\n  },\\n  \\\"provenance\\\": {\\n    \\\"maintainer\\\": \\\"hub:home\\\",\\n    \\\"license\\\": \\\"Licence not stated\\\",\\n    \\\"upstreamUrl\\\": \\\"https://hub.docker.com/r/traefik/whoami\\\",\\n    \\\"reviewedAt\\\": \\\"2026-12-04\\\",\\n    \\\"minimumDashboard\\\": \\\"0.9.1\\\"\\n  },\\n  \\\"image\\\": {\\n    \\\"reference\\\": \\\"traefik/whoami:v1.12.0\\\",\\n    \\\"tagPolicy\\\": \\\"pinned\\\",\\n    \\\"pullPolicy\\\": \\\"missing\\\"\\n  },\\n  \\\"inputs\\\": [\\n    {\\n      \\\"name\\\": \\\"domain\\\",\\n      \\\"kind\\\": \\\"domain\\\",\\n      \\\"label\\\": \\\"Public domain\\\",\\n      \\\"description\\\": \\\"The address the deployment answers at.\\\",\\n      \\\"required\\\": true\\n    },\\n    {\\n      \\\"name\\\": \\\"signing-key\\\",\\n      \\\"kind\\\": \\\"secret\\\",\\n      \\\"label\\\": \\\"SIGNING_KEY\\\",\\n      \\\"description\\\": \\\"Secret: asked for on the Variables screen. The deployment this template was saved from keeps its own value.\\\",\\n      \\\"required\\\": true,\\n      \\\"variable\\\": \\\"SIGNING_KEY\\\"\\n    },\\n    {\\n      \\\"name\\\": \\\"whoami-name\\\",\\n      \\\"kind\\\": \\\"text\\\",\\n      \\\"label\\\": \\\"WHOAMI_NAME\\\",\\n      \\\"default\\\": \\\"shop\\\",\\n      \\\"advanced\\\": true,\\n      \\\"variable\\\": \\\"WHOAMI_NAME\\\"\\n    }\\n  ],\\n  \\\"ports\\\": [\\n    {\\n      \\\"name\\\": \\\"http\\\",\\n      \\\"internal\\\": 80,\\n      \\\"protocol\\\": \\\"tcp\\\",\\n      \\\"purpose\\\": \\\"Answers at the domain, through the proxy\\\",\\n      \\\"exposure\\\": \\\"proxy\\\",\\n      \\\"primary\\\": true\\n    }\\n  ],\\n  \\\"resources\\\": {\\n    \\\"memoryMb\\\": 512,\\n    \\\"minMemoryMb\\\": 256\\n  },\\n  \\\"checks\\\": [\\n    {\\n      \\\"name\\\": \\\"home\\\",\\n      \\\"kind\\\": \\\"http\\\",\\n      \\\"phase\\\": \\\"readiness\\\",\\n      \\\"required\\\": true,\\n      \\\"path\\\": \\\"/\\\",\\n      \\\"timeoutSeconds\\\": 20\\n    }\\n  ],\\n  \\\"operations\\\": {\\n    \\\"startup\\\": [\\n      {\\n        \\\"kind\\\": \\\"set_variable\\\",\\n        \\\"name\\\": \\\"PUBLIC_URL\\\",\\n        \\\"value\\\": \\\"https://{{input.domain}}\\\"\\n      }\\n    ]\\n  },\\n  \\\"update\\\": {\\n    \\\"detector\\\": \\\"registry\\\"\\n  },\\n  \\\"security\\\": {},\\n  \\\"fixtures\\\": [\\n    {\\n      \\\"name\\\": \\\"default\\\",\\n      \\\"inputs\\\": {\\n        \\\"domain\\\": \\\"app.example.test\\\"\\n      },\\n      \\\"digest\\\": \\\"sha256:6db2a509002cacb213cf46ab52e69775ef513a3bbc6577273785035a39c68538\\\"\\n    }\\n  ]\\n}\"}",
+        "args": "{\"jobId\":4,\"name\":\"shop\",\"notBefore\":1761350100,\"sender\":\"7a0d3c1e-0000-4000-8000-000000000003\",\"template\":\"{\\n  \\\"id\\\": \\\"user-shop\\\",\\n  \\\"version\\\": \\\"1.0.0\\\",\\n  \\\"name\\\": \\\"shop\\\",\\n  \\\"category\\\": \\\"http\\\",\\n  \\\"profile\\\": \\\"web\\\",\\n  \\\"description\\\": \\\"Copied from the project shop (Production) of another server by the hub.\\\",\\n  \\\"iconId\\\": \\\"globe\\\",\\n  \\\"docsUrl\\\": \\\"https://hub.docker.com/r/traefik/whoami\\\",\\n  \\\"access\\\": {\\n    \\\"kind\\\": \\\"open\\\",\\n    \\\"note\\\": \\\"This template was added on this dashboard, and it says nothing about how the application signs people in, so treat its address as open to whoever reaches it until you have checked.\\\"\\n  },\\n  \\\"provenance\\\": {\\n    \\\"maintainer\\\": \\\"hub:home\\\",\\n    \\\"license\\\": \\\"Licence not stated\\\",\\n    \\\"upstreamUrl\\\": \\\"https://hub.docker.com/r/traefik/whoami\\\",\\n    \\\"reviewedAt\\\": \\\"2026-12-04\\\",\\n    \\\"minimumDashboard\\\": \\\"0.9.1\\\"\\n  },\\n  \\\"image\\\": {\\n    \\\"reference\\\": \\\"traefik/whoami:v1.12.0\\\",\\n    \\\"tagPolicy\\\": \\\"pinned\\\",\\n    \\\"pullPolicy\\\": \\\"missing\\\"\\n  },\\n  \\\"inputs\\\": [\\n    {\\n      \\\"name\\\": \\\"domain\\\",\\n      \\\"kind\\\": \\\"domain\\\",\\n      \\\"label\\\": \\\"Public domain\\\",\\n      \\\"description\\\": \\\"The address the deployment answers at.\\\",\\n      \\\"required\\\": true\\n    },\\n    {\\n      \\\"name\\\": \\\"signing-key\\\",\\n      \\\"kind\\\": \\\"secret\\\",\\n      \\\"label\\\": \\\"SIGNING_KEY\\\",\\n      \\\"description\\\": \\\"Secret: asked for on the Variables screen. The deployment this template was saved from keeps its own value.\\\",\\n      \\\"required\\\": true,\\n      \\\"variable\\\": \\\"SIGNING_KEY\\\"\\n    },\\n    {\\n      \\\"name\\\": \\\"whoami-name\\\",\\n      \\\"kind\\\": \\\"text\\\",\\n      \\\"label\\\": \\\"WHOAMI_NAME\\\",\\n      \\\"default\\\": \\\"shop\\\",\\n      \\\"advanced\\\": true,\\n      \\\"variable\\\": \\\"WHOAMI_NAME\\\"\\n    }\\n  ],\\n  \\\"ports\\\": [\\n    {\\n      \\\"name\\\": \\\"http\\\",\\n      \\\"internal\\\": 80,\\n      \\\"protocol\\\": \\\"tcp\\\",\\n      \\\"purpose\\\": \\\"Answers at the domain, through the proxy\\\",\\n      \\\"exposure\\\": \\\"proxy\\\",\\n      \\\"primary\\\": true\\n    }\\n  ],\\n  \\\"resources\\\": {\\n    \\\"memoryMb\\\": 512,\\n    \\\"minMemoryMb\\\": 256\\n  },\\n  \\\"checks\\\": [\\n    {\\n      \\\"name\\\": \\\"home\\\",\\n      \\\"kind\\\": \\\"http\\\",\\n      \\\"phase\\\": \\\"readiness\\\",\\n      \\\"required\\\": true,\\n      \\\"path\\\": \\\"/\\\",\\n      \\\"timeoutSeconds\\\": 20\\n    }\\n  ],\\n  \\\"operations\\\": {\\n    \\\"startup\\\": [\\n      {\\n        \\\"kind\\\": \\\"set_variable\\\",\\n        \\\"name\\\": \\\"PUBLIC_URL\\\",\\n        \\\"value\\\": \\\"https://{{input.domain}}\\\"\\n      }\\n    ]\\n  },\\n  \\\"update\\\": {\\n    \\\"detector\\\": \\\"registry\\\"\\n  },\\n  \\\"security\\\": {},\\n  \\\"fixtures\\\": [\\n    {\\n      \\\"name\\\": \\\"default\\\",\\n      \\\"inputs\\\": {\\n        \\\"domain\\\": \\\"app.example.test\\\"\\n      },\\n      \\\"digest\\\": \\\"sha256:6db2a509002cacb213cf46ab52e69775ef513a3bbc6577273785035a39c68538\\\"\\n    }\\n  ]\\n}\"}",
+        "argsSha256": "e895ef98f42d50eac172534da29be8a1e844255852d7788c898cbe7630f68458",
+        "canonicalArgs": "{\"jobId\":4,\"name\":\"shop\",\"notBefore\":1761350100,\"sender\":\"7a0d3c1e-0000-4000-8000-000000000003\",\"template\":\"{\\n  \\\"id\\\": \\\"user-shop\\\",\\n  \\\"version\\\": \\\"1.0.0\\\",\\n  \\\"name\\\": \\\"shop\\\",\\n  \\\"category\\\": \\\"http\\\",\\n  \\\"profile\\\": \\\"web\\\",\\n  \\\"description\\\": \\\"Copied from the project shop (Production) of another server by the hub.\\\",\\n  \\\"iconId\\\": \\\"globe\\\",\\n  \\\"docsUrl\\\": \\\"https://hub.docker.com/r/traefik/whoami\\\",\\n  \\\"access\\\": {\\n    \\\"kind\\\": \\\"open\\\",\\n    \\\"note\\\": \\\"This template was added on this dashboard, and it says nothing about how the application signs people in, so treat its address as open to whoever reaches it until you have checked.\\\"\\n  },\\n  \\\"provenance\\\": {\\n    \\\"maintainer\\\": \\\"hub:home\\\",\\n    \\\"license\\\": \\\"Licence not stated\\\",\\n    \\\"upstreamUrl\\\": \\\"https://hub.docker.com/r/traefik/whoami\\\",\\n    \\\"reviewedAt\\\": \\\"2026-12-04\\\",\\n    \\\"minimumDashboard\\\": \\\"0.9.1\\\"\\n  },\\n  \\\"image\\\": {\\n    \\\"reference\\\": \\\"traefik/whoami:v1.12.0\\\",\\n    \\\"tagPolicy\\\": \\\"pinned\\\",\\n    \\\"pullPolicy\\\": \\\"missing\\\"\\n  },\\n  \\\"inputs\\\": [\\n    {\\n      \\\"name\\\": \\\"domain\\\",\\n      \\\"kind\\\": \\\"domain\\\",\\n      \\\"label\\\": \\\"Public domain\\\",\\n      \\\"description\\\": \\\"The address the deployment answers at.\\\",\\n      \\\"required\\\": true\\n    },\\n    {\\n      \\\"name\\\": \\\"signing-key\\\",\\n      \\\"kind\\\": \\\"secret\\\",\\n      \\\"label\\\": \\\"SIGNING_KEY\\\",\\n      \\\"description\\\": \\\"Secret: asked for on the Variables screen. The deployment this template was saved from keeps its own value.\\\",\\n      \\\"required\\\": true,\\n      \\\"variable\\\": \\\"SIGNING_KEY\\\"\\n    },\\n    {\\n      \\\"name\\\": \\\"whoami-name\\\",\\n      \\\"kind\\\": \\\"text\\\",\\n      \\\"label\\\": \\\"WHOAMI_NAME\\\",\\n      \\\"default\\\": \\\"shop\\\",\\n      \\\"advanced\\\": true,\\n      \\\"variable\\\": \\\"WHOAMI_NAME\\\"\\n    }\\n  ],\\n  \\\"ports\\\": [\\n    {\\n      \\\"name\\\": \\\"http\\\",\\n      \\\"internal\\\": 80,\\n      \\\"protocol\\\": \\\"tcp\\\",\\n      \\\"purpose\\\": \\\"Answers at the domain, through the proxy\\\",\\n      \\\"exposure\\\": \\\"proxy\\\",\\n      \\\"primary\\\": true\\n    }\\n  ],\\n  \\\"resources\\\": {\\n    \\\"memoryMb\\\": 512,\\n    \\\"minMemoryMb\\\": 256\\n  },\\n  \\\"checks\\\": [\\n    {\\n      \\\"name\\\": \\\"home\\\",\\n      \\\"kind\\\": \\\"http\\\",\\n      \\\"phase\\\": \\\"readiness\\\",\\n      \\\"required\\\": true,\\n      \\\"path\\\": \\\"/\\\",\\n      \\\"timeoutSeconds\\\": 20\\n    }\\n  ],\\n  \\\"operations\\\": {\\n    \\\"startup\\\": [\\n      {\\n        \\\"kind\\\": \\\"set_variable\\\",\\n        \\\"name\\\": \\\"PUBLIC_URL\\\",\\n        \\\"value\\\": \\\"https://{{input.domain}}\\\"\\n      }\\n    ]\\n  },\\n  \\\"update\\\": {\\n    \\\"detector\\\": \\\"registry\\\"\\n  },\\n  \\\"security\\\": {},\\n  \\\"fixtures\\\": [\\n    {\\n      \\\"name\\\": \\\"default\\\",\\n      \\\"inputs\\\": {\\n        \\\"domain\\\": \\\"app.example.test\\\"\\n      },\\n      \\\"digest\\\": \\\"sha256:6db2a509002cacb213cf46ab52e69775ef513a3bbc6577273785035a39c68538\\\"\\n    }\\n  ]\\n}\"}",
         "commandId": "01JB0000000000000000000A09",
         "expect": "valid",
         "expiresAt": 1761351000,
         "kid": "hub-2026-11",
         "kind": "project.restore",
         "name": "the args of project.restore",
-        "note": "7.10.7. Specified, not yet built: until a build registers it, refused at step 10. sealed is what backup.key.seal answered; template what project.export did.",
+        "note": "7.10.7. jobId is the sender's partner job, notBefore the finishedAt of its project.stop, template what project.export answered.",
         "scope": "maintain",
         "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
-        "signature": "HU5cUoiOMy/P6heE81knhv+NTPwSak9uHwaNflyxYlY30G5WVZsRznpHHiAo1tGICvCje1ZDc19nE3FcwCPHCg==",
-        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000A09\nproject.restore\ne461dd7f4c9a97a9c8936ccb6fa53b6ca08cc8027c507983d72653fcef03db88\n1761351000",
+        "signature": "Inb/w3VUscWBJp33YjFZmv/648wEl+SCcup+8fVIbmfzbb3pAef0C5c1hRAycHdRnZCjXVmrO1grA8oO1sOYDA==",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000A09\nproject.restore\ne895ef98f42d50eac172534da29be8a1e844255852d7788c898cbe7630f68458\n1761351000",
         "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
         "source": "hub-link",
         "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",

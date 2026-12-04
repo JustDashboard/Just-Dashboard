@@ -77,9 +77,9 @@ func (f *fakeApps) DeployBlueprint(_ context.Context, c accountlink.CommandConte
 	return f.outcome, f.call("DeployBlueprint", c, d)
 }
 
-func (f *fakeApps) TransferRecipient(context.Context) (string, error) {
+func (f *fakeApps) TransferRecipient(_ context.Context, c accountlink.CommandContext, sender string) (string, error) {
 	return "age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq",
-		f.call("TransferRecipient", accountlink.CommandContext{})
+		f.call("TransferRecipient", c, sender)
 }
 
 func (f *fakeApps) SealArchiveKey(_ context.Context, c accountlink.CommandContext, a SealArgs) (string, error) {
@@ -155,7 +155,7 @@ func TestEveryAppsKindIsRefusedWhileItsCapabilityIsOff(t *testing.T) {
 		{"project.import", `{"template":"{}","name":"shop"}`, "Copy or move apps between this server and others"},
 		{"project.stop", `{"project":"shop"}`, "Copy or move apps between this server and others"},
 		{"project.start", `{"project":"shop"}`, "Copy or move apps between this server and others"},
-		{"backup.key.recipient", `{}`, "Copy or move apps between this server and others"},
+		{"backup.key.recipient", `{"sender":"` + sealPeer + `"}`, "Copy or move apps between this server and others"},
 		{"blueprint.list", `{}`, "Deploy apps from the catalogue"},
 		{"blueprint.get", `{"id":"postgresql"}`, "Deploy apps from the catalogue"},
 		{"deploy.blueprint", `{"blueprint":"postgresql","inputs":{},"name":"db","version":"1.0.0"}`, "Deploy apps from the catalogue"},
@@ -201,11 +201,11 @@ func TestTheAppsKindsAnswerTheirData(t *testing.T) {
 		{"project.import", `{"name":"shop","template":` + quote(template) + `}`,
 			`{"path":"/deploy/new?draft=d-1","state":"draft","why":"secrets"}`,
 			"Left as a draft to finish on this server: a secret has to be typed on this server"},
-		{"project.stop", `{"project":"shop"}`, `{"skipped":1,"stopped":2}`,
-			"shop: 2 environments asked to stop, 1 environment with nothing running"},
+		{"project.stop", `{"project":"shop"}`, `{"stopped":2}`,
+			"shop: 2 environments stopped, 1 environment with nothing running"},
 		{"project.start", `{"project":"shop"}`, `{"started":2}`, "shop: 2 environments asked to start"},
-		{"backup.key.recipient", `{}`, `{"recipient":"age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq"}`,
-			"This server's key for receiving an archive key is ready"},
+		{"backup.key.recipient", `{"sender":"` + sealPeer + `"}`, `{"recipient":"age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq"}`,
+			"The key an archive key is sealed to is in the folder this server keeps for " + sealPeer},
 		{"blueprint.list", `{}`,
 			`{"blueprints":[{"category":"database","id":"postgresql","name":"PostgreSQL","version":"1.0.0"},` +
 				`{"category":"tool","id":"uptime-kuma","name":"Uptime Kuma","version":"1.2.0"}]}`,
@@ -235,7 +235,7 @@ func TestTheAppsKindsAnswerTheirData(t *testing.T) {
 	// Who asked reaches the dashboard as hub:<name>, and the audit names the
 	// thing each kind works on.
 	for _, call := range f.called() {
-		if call.Actor != "hub:hub" && call.Method != "Blueprints" && call.Method != "Blueprint" && call.Method != "TransferRecipient" {
+		if call.Actor != "hub:hub" && call.Method != "Blueprints" && call.Method != "Blueprint" {
 			t.Errorf("%s ran as %q", call.Method, call.Actor)
 		}
 	}
@@ -246,6 +246,7 @@ func TestTheAppsKindsAnswerTheirData(t *testing.T) {
 	for kind, want := range map[string]string{
 		"project.export": "shop/Production", "project.import": "shop", "project.stop": "shop",
 		"project.start": "shop", "blueprint.get": "postgresql", "deploy.blueprint": "db",
+		"backup.key.recipient": sealPeer,
 	} {
 		if targets["hub.command."+kind] != want {
 			t.Errorf("audit target of %s = %q, want %q", kind, targets["hub.command."+kind], want)
@@ -286,7 +287,9 @@ func TestTheAppsKindsTakeExactlyTheirArguments(t *testing.T) {
 		{"project.import", `{"template":"{}","name":"shop/../x"}`},
 		{"project.stop", `{"project":1}`},
 		{"project.start", `{}`},
-		{"backup.key.recipient", `{"x":1}`},
+		{"backup.key.recipient", `{}`},
+		{"backup.key.recipient", `{"sender":"../etc"}`},
+		{"backup.key.recipient", `{"sender":"` + sealPeer + `","x":1}`},
 		{"blueprint.list", `{"all":true}`},
 		{"blueprint.get", `{"id":"Postgres"}`},
 		{"deploy.blueprint", `{"blueprint":"postgresql","version":"1.0","name":"db","inputs":{}}`},
@@ -324,7 +327,7 @@ func TestTheAppsKindsNeedTheirScope(t *testing.T) {
 	for i, kind := range []string{"project.import", "project.stop", "project.start", "backup.key.recipient", "deploy.blueprint"} {
 		args := map[string]string{
 			"project.import": `{"template":"{}","name":"shop"}`, "project.stop": `{"project":"shop"}`,
-			"project.start": `{"project":"shop"}`, "backup.key.recipient": `{}`,
+			"project.start": `{"project":"shop"}`, "backup.key.recipient": `{"sender":"` + sealPeer + `"}`,
 			"deploy.blueprint": `{"blueprint":"postgresql","inputs":{},"name":"db","version":"1.0.0"}`,
 		}[kind]
 		res := send(t, e, ulid(i+1), kind, args)
@@ -446,8 +449,11 @@ func TestTheAppsVectorsAreArgumentsThisBuildAccepts(t *testing.T) {
 		if !ok || k.Capability == "" {
 			continue
 		}
+		// As step 12 reads them: numbers as written.
+		dec := json.NewDecoder(strings.NewReader(c.Args))
+		dec.UseNumber()
 		var args map[string]any
-		if err := json.Unmarshal([]byte(c.Args), &args); err != nil {
+		if err := dec.Decode(&args); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := k.Parse(args); err != nil {

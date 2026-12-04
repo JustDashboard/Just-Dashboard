@@ -2,64 +2,66 @@ package hublink
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"regexp"
-	"strings"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/accountlink"
 )
 
-// backup.key.seal and project.restore (hub-link-protocol.md 7.10.6, 7.10.7):
-// moving an app with its data from a sender to a server that already keeps
-// the sender's backups (7.9.3). The source seals its archive key to the key
-// the target answered for backup.key.recipient; the target opens it, adopts
-// the archives from the folder it keeps for the sender, opens the project
-// from the template, restores its volumes into the volumes the new project
-// mounts, and deploys it. The hub carries the sealed key and never the key.
+// backup.key.recipient, backup.key.seal and project.restore
+// (hub-link-protocol.md 7.10.6, 7.10.7): moving an app with its data from a
+// sender to a server that already keeps the sender's backups (7.9.3). The
+// target answers the public half of a key it keeps and writes it into the
+// folder it keeps for the sender; the source reads it from there over its own
+// partner link, seals its archive key to it and writes the sealed file back
+// over that link. The archive key is in no command, result or heartbeat, not
+// even sealed: the hub carries a public recipient, and names none.
 
 // The kinds' names.
 const (
-	KindBackupKeySeal  = "backup.key.seal"
-	KindProjectRestore = "project.restore"
+	KindBackupKeyRecipient = "backup.key.recipient"
+	KindBackupKeySeal      = "backup.key.seal"
+	KindProjectRestore     = "project.restore"
 )
 
-// The phases of a project.restore job, in order (7.10.7). A template holds
-// no database connection of the Databases owner, so there is no databases
-// phase: a single-container app's data is its volumes.
+// The phases of a project.restore job, in order (7.10.7): the hub's words.
 const (
-	RestoreOpening   = "opening"
 	RestoreImporting = "importing"
-	RestoreDefining  = "defining"
 	RestoreRestoring = "restoring"
 	RestoreDeploying = "deploying"
 )
 
-// maxSealedArg is the most an armored age file of one archive key takes
-// (7.10): the key is a few lines, its armor a few more.
-const maxSealedArg = 8 << 10
+// maxUnixSeconds is the most notBefore may say: 2^53 − 1, as every integer of
+// the protocol.
+const maxUnixSeconds = 1<<53 - 1
 
-const sealedArmorHeader = "-----BEGIN AGE ENCRYPTED FILE-----"
-
-// An age X25519 recipient, in the Bech32 alphabet.
-var recipientArgPattern = regexp.MustCompile(`^age1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}$`)
-
-// RestoreArgs is project.restore's arguments.
+// RestoreArgs is project.restore's arguments: the sender whose backups this
+// server keeps, its partner job whose archive is restored, the time before
+// which no run of it is taken (the source's clock, when its app was stopped),
+// the template, and the name the project takes here.
 type RestoreArgs struct {
-	Sender, Project, Template, Sealed string
+	Sender    string
+	JobID     int64
+	NotBefore int64
+	Template  string
+	Name      string
 }
 
-// SealArgs is backup.key.seal's arguments.
+// SealArgs is backup.key.seal's arguments: the keeper the key goes to.
 type SealArgs struct {
-	Recipient, Peer string
+	Peer string
 }
 
-// RestoreHost is the part of AppsHost these two kinds run on
-// (api/hub_apps_restore.go).
+// RestoreHost is the part of AppsHost these kinds run on
+// (api/hub_apps_stop.go, api/hub_apps_restore.go).
 type RestoreHost interface {
-	// SealArchiveKey answers this server's archive key, the file "Export
-	// key…" saves, encrypted to recipient as an armored age file, after the
-	// refusals of 7.10.6. It changes nothing.
+	// TransferRecipient is the public half of the key this server opens a
+	// sealed archive key with, made once, after it wrote it into the folder
+	// it keeps for sender and made the place the sealed file goes.
+	TransferRecipient(ctx context.Context, c accountlink.CommandContext, sender string) (string, error)
+	// SealArchiveKey reads the recipient from keeper a.Peer over this
+	// server's partner link to it, encrypts this server's archive key to it
+	// and writes the sealed file there, answering the recipient. It spends
+	// the destructive budget.
 	SealArchiveKey(ctx context.Context, c accountlink.CommandContext, a SealArgs) (string, error)
 	// StartRestore refuses what 7.10.7 refuses before a job, spends the
 	// destructive budget, records the job of command c and runs it, detached
@@ -70,33 +72,48 @@ type RestoreHost interface {
 	ResumeRestore(ctx context.Context, j *Job) error
 }
 
-// restoreKinds are backup.key.seal and project.restore over h.
+// restoreKinds are backup.key.recipient, backup.key.seal and project.restore
+// over h.
 func restoreKinds(h RestoreHost) []Kind {
 	return []Kind{
 		{Kind: accountlink.Kind{
-			Name: KindBackupKeySeal, Scope: accountlink.ScopeMaintain, Capability: CapabilityAppsTransfer,
-			Parse: parseKeySeal, Target: func(v any) string { return v.(SealArgs).Peer },
+			Name: KindBackupKeyRecipient, Scope: accountlink.ScopeMaintain, Capability: CapabilityAppsTransfer,
+			Parse: parseKeyRecipient, Target: func(v any) string { return v.(string) },
 			Run: func(ctx context.Context, c accountlink.CommandContext, v any) (accountlink.Answer, error) {
-				sealed, err := h.SealArchiveKey(ctx, c, v.(SealArgs))
+				r, err := h.TransferRecipient(ctx, c, v.(string))
 				if err != nil {
 					return accountlink.Answer{}, err
 				}
 				return accountlink.Answer{
-					Output: "This server's archive key, sealed to the key named; only the server holding that key can open it",
-					Data:   map[string]any{"sealed": sealed},
+					Output: "The key an archive key is sealed to is in the folder this server keeps for " + v.(string),
+					Data:   map[string]any{"recipient": r},
+				}, nil
+			},
+		}},
+		{Kind: accountlink.Kind{
+			Name: KindBackupKeySeal, Scope: accountlink.ScopeMaintain, Capability: CapabilityAppsTransfer,
+			Parse: parseKeySeal, Target: func(v any) string { return v.(SealArgs).Peer },
+			Run: func(ctx context.Context, c accountlink.CommandContext, v any) (accountlink.Answer, error) {
+				r, err := h.SealArchiveKey(ctx, c, v.(SealArgs))
+				if err != nil {
+					return accountlink.Answer{}, err
+				}
+				return accountlink.Answer{
+					Output: "This server's archive key is with " + v.(SealArgs).Peer + ", sealed to the key that server named; only it can open it",
+					Data:   map[string]any{"recipient": r},
 				}, nil
 			},
 		}},
 		{
 			Kind: accountlink.Kind{
 				Name: KindProjectRestore, Scope: accountlink.ScopeMaintain, Capability: CapabilityAppsTransfer,
-				Parse: parseProjectRestore, Target: func(v any) string { return v.(RestoreArgs).Project },
+				Parse: parseProjectRestore, Target: func(v any) string { return v.(RestoreArgs).Name },
 				Run: func(ctx context.Context, c accountlink.CommandContext, v any) (accountlink.Answer, error) {
 					a := v.(RestoreArgs)
 					if err := h.StartRestore(ctx, c, a); err != nil {
 						return accountlink.Answer{}, err
 					}
-					return JobStarted(fmt.Sprintf("restoring %s from the backups this server keeps for %s", a.Project, a.Sender)), nil
+					return JobStarted(fmt.Sprintf("restoring %s from the backups this server keeps for %s", a.Name, a.Sender)), nil
 				},
 			},
 			Resume: h.ResumeRestore,
@@ -104,23 +121,26 @@ func restoreKinds(h RestoreHost) []Kind {
 	}
 }
 
+func parseKeyRecipient(a map[string]any) (any, error) {
+	if err := onlyArgs(a, "sender"); err != nil {
+		return nil, err
+	}
+	return stringArg(a, "sender", serverIDPattern)
+}
+
 func parseKeySeal(a map[string]any) (any, error) {
-	if err := onlyArgs(a, "recipient", "peer"); err != nil {
+	if err := onlyArgs(a, "peer"); err != nil {
 		return nil, err
 	}
-	var s SealArgs
-	var err error
-	if s.Recipient, err = stringArg(a, "recipient", recipientArgPattern); err != nil {
+	peer, err := stringArg(a, "peer", serverIDPattern)
+	if err != nil {
 		return nil, err
 	}
-	if s.Peer, err = stringArg(a, "peer", serverIDPattern); err != nil {
-		return nil, err
-	}
-	return s, nil
+	return SealArgs{Peer: peer}, nil
 }
 
 func parseProjectRestore(a map[string]any) (any, error) {
-	if err := onlyArgs(a, "sender", "project", "template", "sealed"); err != nil {
+	if err := onlyArgs(a, "sender", "jobId", "notBefore", "template", "name"); err != nil {
 		return nil, err
 	}
 	var r RestoreArgs
@@ -128,21 +148,17 @@ func parseProjectRestore(a map[string]any) (any, error) {
 	if r.Sender, err = stringArg(a, "sender", serverIDPattern); err != nil {
 		return nil, err
 	}
-	if r.Project, err = stringArg(a, "project", projectArgPattern); err != nil {
+	if r.JobID, err = intArg(a, "jobId", 1, 1<<53-1); err != nil {
 		return nil, err
 	}
-	t, err := parseProjectImport(map[string]any{"template": a["template"], "name": r.Project})
+	if r.NotBefore, err = intArg(a, "notBefore", 1, maxUnixSeconds); err != nil {
+		return nil, err
+	}
+	t, err := parseProjectImport(map[string]any{"template": a["template"], "name": a["name"]})
 	if err != nil {
 		return nil, err
 	}
-	r.Template = t.(projectImportArgs).Template
-	sealed, ok := a["sealed"].(string)
-	if !ok || len(sealed) > maxSealedArg || !strings.HasPrefix(strings.TrimLeft(sealed, " \t\r\n"), sealedArmorHeader) {
-		return nil, fmt.Errorf("sealed must be an armored age file of at most %d bytes", maxSealedArg)
-	}
-	if strings.ContainsRune(sealed, 0) {
-		return nil, errors.New("sealed must be an armored age file")
-	}
-	r.Sealed = sealed
+	imported := t.(projectImportArgs)
+	r.Template, r.Name = imported.Template, imported.Name
 	return r, nil
 }

@@ -44,6 +44,9 @@ const (
 	maxInputValue     = 4096
 	maxInputsBytes    = 16 << 10
 	maxEnvironmentArg = 64
+	// maxEnvironmentsCount is the most project.stop and project.start
+	// count, the hub's range for both (protocol 7.10.3).
+	maxEnvironmentsCount = 8
 )
 
 var (
@@ -68,8 +71,9 @@ type AppsHost interface {
 	// a project named name from it (7.10.2).
 	ImportProject(ctx context.Context, c accountlink.CommandContext, template, name string) (AppOutcome, error)
 	// StopProject stops every environment of a project that is not a
-	// preview and has something running, and remembers which it stopped.
-	// It spends the destructive budget when it stops one.
+	// preview and has something running, waits until each has stopped, and
+	// remembers which it stopped. It spends the destructive budget when it
+	// stops one.
 	StopProject(ctx context.Context, c accountlink.CommandContext, project string) (StopOutcome, error)
 	// StartProject starts what StopProject remembered and forgets it,
 	// answering how many it started.
@@ -82,11 +86,8 @@ type AppsHost interface {
 	// DeployBlueprint opens a project from a built-in (7.10.5). It spends
 	// the destructive budget first.
 	DeployBlueprint(ctx context.Context, c accountlink.CommandContext, d BlueprintDeploy) (AppOutcome, error)
-	// TransferRecipient is the public half of the key this server opens a
-	// sealed archive key with, made once.
-	TransferRecipient(ctx context.Context) (string, error)
-	// RestoreHost runs backup.key.seal and project.restore
-	// (kind_apps_restore.go).
+	// RestoreHost runs backup.key.recipient, backup.key.seal and
+	// project.restore (kind_apps_restore.go).
 	RestoreHost
 }
 
@@ -119,8 +120,8 @@ const (
 	DraftUnchecked = "unchecked"
 )
 
-// StopOutcome is what project.stop did: the environments it asked to stop,
-// and those it found with nothing running.
+// StopOutcome is what project.stop did: the environments it stopped, and
+// those it found with nothing running (said in the output, not the data).
 type StopOutcome struct {
 	Stopped, Skipped int
 }
@@ -197,9 +198,9 @@ func appsKinds(h AppsHost) []Kind {
 					return accountlink.Answer{}, err
 				}
 				return accountlink.Answer{
-					Output: fmt.Sprintf("%s: %s asked to stop, %s with nothing running", v.(string),
+					Output: fmt.Sprintf("%s: %s stopped, %s with nothing running", v.(string),
 						environments(out.Stopped), environments(out.Skipped)),
-					Data: map[string]any{"stopped": out.Stopped, "skipped": out.Skipped},
+					Data: map[string]any{"stopped": min(out.Stopped, maxEnvironmentsCount)},
 				}, nil
 			},
 		}},
@@ -213,20 +214,8 @@ func appsKinds(h AppsHost) []Kind {
 				}
 				return accountlink.Answer{
 					Output: fmt.Sprintf("%s: %s asked to start", v.(string), environments(n)),
-					Data:   map[string]any{"started": n},
+					Data:   map[string]any{"started": min(n, maxEnvironmentsCount)},
 				}, nil
-			},
-		}},
-		{Kind: accountlink.Kind{
-			Name: "backup.key.recipient", Scope: accountlink.ScopeMaintain, Capability: CapabilityAppsTransfer,
-			Parse: parseNoArgs,
-			Run: func(ctx context.Context, _ accountlink.CommandContext, _ any) (accountlink.Answer, error) {
-				r, err := h.TransferRecipient(ctx)
-				if err != nil {
-					return accountlink.Answer{}, err
-				}
-				return accountlink.Answer{Output: "This server's key for receiving an archive key is ready",
-					Data: map[string]any{"recipient": r}}, nil
 			},
 		}},
 		{Kind: accountlink.Kind{

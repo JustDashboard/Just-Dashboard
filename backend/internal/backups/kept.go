@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 )
 
 // What the hub link's project.restore (hub-link-protocol.md 7.10.7) reads of
@@ -86,4 +87,25 @@ func (r *Runner) RestoreSourcesInto(ctx context.Context, runID int64, roots map[
 		res.Destination, res.Targets = "", targets
 	}
 	return res, err
+}
+
+// OriginRun is the job of the server that took the archive and when its run
+// began: by the archive's own manifest once this server opened it, else by
+// the manifest beside it, else by its name.
+func (a CatalogueArchive) OriginRun() (jobID int64, started time.Time) {
+	if a.manifest != nil && a.manifest.Origin != nil {
+		return a.manifest.Origin.JobID, a.manifest.Origin.StartedAt
+	}
+	started = a.origin.StartedAt
+	if started.IsZero() && a.StartedAt != nil {
+		started = *a.StartedAt
+	}
+	return a.origin.JobID, started
+}
+
+// Finished says whether the archive was written whole: its manifest is
+// beside it and holds it to its size and origin, whether or not this server
+// holds the key that opens it yet.
+func (a CatalogueArchive) Finished() bool {
+	return a.Manifest == "sidecar" && (a.Openable || a.NeedsKey)
 }
