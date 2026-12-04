@@ -258,6 +258,14 @@ func (h *hubPeers) PeerRemove(ctx context.Context, c accountlink.CommandContext,
 		return removed, nil
 	}
 	store := h.s.modules.backupStore
+	// Every job first, then any: a refusal for one that is running leaves
+	// the pairing whole, so the hub does not go on to remove the keeper's
+	// half from under jobs that still write to it.
+	if busy, err := store.PartnerBusy(ctx, peer); err != nil {
+		return false, err
+	} else if busy != "" {
+		return false, accountlink.RefuseWith(accountlink.ReasonBusy, "job %s is running; try again when it has finished", busy)
+	}
 	jobs, err := store.PartnerJobs(ctx, peer)
 	if err != nil {
 		return false, err

@@ -593,6 +593,54 @@ func TestTheSharedKeysFitTheirBudget(t *testing.T) {
 	}
 }
 
+func TestBackupJobsCutPartnerJobsLastAndCountWhatIsPastTheBound(t *testing.T) {
+	var in []BackupJobFact
+	for i := 1; i <= 130; i++ {
+		f := BackupJobFact{ID: int64(i), Target: "local"}
+		if i > 120 {
+			// Partner jobs are made last, so they sit at the end of the list.
+			f.Target, f.Peer, f.SourceJobID = "sftp", "7a0d3c1e-0000-4000-8000-000000000002", int64(i-120)
+		}
+		in = append(in, f)
+	}
+	kept := keepBackupJobs(in)
+	if len(kept) != 130 {
+		t.Fatalf("kept %d of 130 valid jobs before the bound", len(kept))
+	}
+	v, cut := boundBackupJobs(kept)
+	bounded := v.([]BackupJobFact)
+	if cut != 30 || len(bounded) != maxBackupJobs {
+		t.Fatalf("bound = %d entries, %d counted", len(bounded), cut)
+	}
+	partners := func(l []BackupJobFact) (n int) {
+		for _, f := range l {
+			if f.Peer != "" {
+				n++
+			}
+		}
+		return n
+	}
+	if partners(bounded) != 10 || bounded[0].ID != 1 || bounded[89].ID != 90 || bounded[90].ID != 121 {
+		t.Fatalf("the bound cut a partner job or changed the order: %d partners, ids %d %d %d",
+			partners(bounded), bounded[0].ID, bounded[89].ID, bounded[90].ID)
+	}
+	for len(bounded) > 0 {
+		before := partners(bounded)
+		v, n := halveBackupJobs(bounded)
+		next := v.([]BackupJobFact)
+		if n == 0 || len(next)+n != len(bounded) {
+			t.Fatalf("halving %d gave %d and counted %d", len(bounded), len(next), n)
+		}
+		if plain := len(bounded) - before; partners(next) != before && n <= plain {
+			t.Fatalf("halving %d cut a partner job while %d plain ones were left", len(bounded), plain)
+		}
+		bounded = next
+	}
+	if v, n := boundBackupJobs(kept[:100]); n != 0 || len(v.([]BackupJobFact)) != 100 {
+		t.Fatal("a list at the bound was cut")
+	}
+}
+
 func TestHalvingJobsNeverCutsARunningOne(t *testing.T) {
 	in := []wireJob{{CommandID: "a", State: JobRunning}, {CommandID: "b", State: JobSucceeded}, {CommandID: "c", State: JobFailed}, {CommandID: "d", State: JobSucceeded}}
 	v, n := halveJobs(in)
