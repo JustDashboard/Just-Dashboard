@@ -128,6 +128,9 @@ type restorePlan struct {
 	// bounded restore does: data moved into a new volume is read by the
 	// same user inside the same image.
 	owners bool
+	// dirsOnly says every root's target is a directory, so a root entry
+	// that is anything else ends the restore.
+	dirsOnly bool
 }
 
 // place returns the directory and relative name an entry restores as, or
@@ -230,8 +233,17 @@ func extractArchiveBounded(ctx context.Context, archive ArchiveFile, dest string
 			continue
 		}
 		if name == "." && plan.roots != nil {
-			// A source can be a single file. Restore that root entry through
-			// the normal extraction path instead of counting it without data.
+			// A root entry is the source itself: a directory (above), or a
+			// single file, restored through the normal extraction path. Any
+			// other kind, a link above all, would replace the target and have
+			// the entries after it written wherever it points.
+			switch {
+			case plan.dirsOnly:
+				return res, fmt.Errorf("the archive's %s is not a directory; nothing more was restored from it", hdr.Name)
+			case hdr.Typeflag != tar.TypeReg:
+				res.Skipped = append(res.Skipped, hdr.Name)
+				continue
+			}
 			base, name = filepath.Dir(base), filepath.Base(base)
 		}
 		target, err := safepath.Join(base, name)

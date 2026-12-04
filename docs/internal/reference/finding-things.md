@@ -43,6 +43,7 @@ the route every other feature takes.
 | Browser specs | `frontend/tests/browser/backups-ui.spec.ts` | Also `backup-import.spec.ts` and three more `backup-*.spec.ts`, against `workbench-fixture.ts` and `backup-import-fixture.ts` |
 | Internal document | [`../backend/git-backups-users.md`](../backend/git-backups-users.md#backups) | Scheduling, destinations, encryption, restore, import |
 | Backup partners | `backend/internal/backuppeers/`, `backups/partner.go`, `netsec/sshd_peers.go`, `hublink/kind_backup_peers.go`, `api/hub_backup_peers.go`, `frontend/src/components/backups/kept-peers.tsx` | The hub's `backup.peer.*` kinds (protocol 7.9.3): the sender's key, the keeper's SFTP-only accounts and their sshd drop-in, the partner job's tailnet and encryption rules, and *Kept for other servers* |
+| Moving an app with its data | `backend/internal/hublink/kind_apps_restore.go`, `api/hub_apps_restore.go`, `api/hub_apps_stop.go`, `backups/handover.go`, `backuppeers/transfer.go` | The hub's `backup.key.recipient`, `backup.key.seal`, `project.stop`, `project.start` and `project.restore` (protocol 7.10.3, 7.10.6, 7.10.7): the archive key handed over the partner link, and the restore from the final backup |
 | Public document | [`../../features/security-backups.md`](../../features/security-backups.md) | What an operator is told it does |
 
 Two things Backups does not show. A feature with logic worth sharing has a module in `lib/`, such as

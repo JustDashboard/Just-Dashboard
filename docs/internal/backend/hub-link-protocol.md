@@ -1218,7 +1218,7 @@ assistant. Each switch carries an honest sentence: what someone who took over th
 | `ssh.keys` | Add and remove SSH keys of this server's users | Add a key of its own to an account, root included: **a shell on the server**. The strongest of these, and its switch says so |
 | `backups.partner` | Keep this server's backups on another server, and keep another server's here | Point a copy of a job at another machine on the tailnet. The copy is encrypted with a key that never leaves the server, so it gets ciphertext on a machine already inside the owner's network |
 | `backups.verify` | Test that backups restore | Start a restore test, which takes disk and time |
-| `apps.transfer` | Copy or move apps between this server and others | Ask for the archive key sealed to another server: with `backups.partner` also on, this server's backups, readable. Restore an app here from the backups this server keeps for another, which starts it |
+| `apps.transfer` | Copy or move apps between this server and others | Stop and start an app. Have this server's archive key handed, encrypted, to a server it already sends its backups to, over their own link: with `backups.partner` also on and a machine of its own on the tailnet, this server's backups, readable. Restore an app here from the backups this server keeps for another, which starts it |
 | `apps.deploy` | Deploy apps from the catalogue | Start any app of the catalogue this dashboard carries |
 
 The table is closed and its words are the code's (`hublink/capabilities.go`); the switch's words are what a
@@ -1842,8 +1842,9 @@ run, one a restart cut short).
 Copying, moving and deploying apps: issue #668, built in `hublink/kind_apps.go` (the wire) and
 `api/hub_apps.go`, `api/hub_apps_stop.go` (the work, on the deployment code the pages use). What may travel is
 fixed: **no secret passes through the hub**. A template leaves with its secret values left out, each one a secret
-input that a person types on the receiving server's own dashboard. The only keys that travel are public halves,
-and an archive key travels only sealed to a key that never leaves its server.
+input that a person types on the receiving server's own dashboard. The only keys that pass through the hub are
+public halves. An archive key never does, not even sealed: a move hands it from one server to the other over the
+partner link they already back up over (7.10.6).
 
 | Kind | Capability | Scope | Budget | Long | Data | Built |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1852,7 +1853,7 @@ and an archive key travels only sealed to a key that never leaves its server.
 | `project.stop` | `apps.transfer` | maintain | when it stops one | no | 8 KiB | yes |
 | `project.start` | `apps.transfer` | maintain | no | no | 8 KiB | yes |
 | `backup.key.recipient` | `apps.transfer` | maintain | no | no | 8 KiB | yes |
-| `backup.key.seal` | `apps.transfer` | maintain | no | no | 8 KiB | yes |
+| `backup.key.seal` | `apps.transfer` | maintain | yes | no | 8 KiB | yes |
 | `project.restore` | `apps.transfer` | maintain | yes | yes | job, 1 KiB | yes |
 | `blueprint.list` | `apps.deploy` | operate | no | no | 48 KiB | yes |
 | `blueprint.get` | `apps.deploy` | operate | no | no | 48 KiB | yes |
@@ -1869,9 +1870,9 @@ and nothing runs:
 | A blueprint's id (`id`, `blueprint`) and an input's name | `^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$` |
 | `version` | `^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}$` |
 | `inputs` | An object of at most 64 strings: each key an input's name, each value at most 4096 bytes with no NUL, keys and values together at most 16 KiB. `{}` takes every default |
-| `recipient` | An age X25519 recipient, `^age1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}$` |
 | `peer`, `sender` | A server id, `^[0-9A-Za-z][0-9A-Za-z-]{7,63}$` |
-| `sealed` | An armored age file (`-----BEGIN AGE ENCRYPTED FILE-----`), at most 8 KiB |
+| `jobId` | A backup job's id on the server that named it, an integer 1 to 2^53 − 1 |
+| `notBefore` | Unix seconds, an integer 1 to 2^53 − 1 |
 
 **Common rules.**
 
@@ -1995,35 +1996,49 @@ It **remembers** each environment it asked to stop, with the stop run's id. The 
 `settings['hub.apps.stopped']`, keyed by project id. It is not a `hub.link.*` key, so an unlink and a new link
 keep it: a project the hub stopped can still be started again.
 
-An environment whose stop the hub asked for and which has not run yet is counted in `stopped` and not asked
-for again. The destructive budget is spent once, and only when a new stop is asked for. Nothing to stop is `succeeded`
-with `stopped` 0. An older Compose deployment has no stop run. A project that has only those is `refused` with
-`not_supported` ("stop its stack on the Docker page"). Others are passed over.
+**The answer comes once every stop has ended.** The command waits for each stop run it asked for, and for any the
+hub asked for earlier that is still on its way, up to 8 minutes: inside the 10 minutes a command may take (7.3),
+with room to report. So the result's `finishedAt` is a time after which nothing of the project runs here, and a
+move passes it to `project.restore` as `notBefore` (7.10.7).
+
+- Every stop ended stopped: `succeeded`.
+- One ended otherwise: `failed`, "the stop of … ended failed". What did stop stays stopped and remembered, and
+  `project.start` puts it back.
+- One still running after 8 minutes: `failed` with no reason word ("has not ended after 8m0s; it goes on"). The
+  stop is not cancelled and stays remembered: asking again queues no second stop and waits for it again, and
+  `project.start` waits for it before it starts anything.
+
+An environment whose stop the hub asked for and which has not ended yet is counted in `stopped` and not asked for
+again. The destructive budget is spent once, and only when a new stop is asked for. Nothing to stop is
+`succeeded` with `stopped` 0. An older Compose deployment has no stop run. A project that has only those is
+`refused` with `invalid` ("stop its stack on the Docker page"): the hub reads `not_supported` as the whole server
+being unable to stop any app, so a refusal about one app is `invalid`. Others are passed over.
 
 `project.start` **starts only what the stop remembered**. An environment a person stopped is left alone. So is
 one started again since: its start is refused as not stopped, and is passed over. Then the memory of those
 environments is forgotten.
 
 - Nothing remembered is `succeeded` with `started` 0, so asking again does nothing.
-- A remembered stop run that has not finished is `refused` with `busy`, because a start queued behind it would
-  have nothing to start. The hub asks again once it has run.
+- A remembered stop run that has not ended is waited for, up to 8 minutes, and then the start goes on: a start
+  queued behind it would have nothing to start. The hub sends the undo once and does not ask again, so the start
+  is never `busy`. A stop still running after 8 minutes fails the start ("start it on its page once it has").
 - An environment whose start could not be queued stays remembered, with every one after it, and the result is
   `failed`.
 
 It spends nothing, because starting is the undo.
 
 ```json
-{ "stopped": 2, "skipped": 1 }
+{ "stopped": 2 }
 { "started": 2 }
 ```
 
 | Field | Meaning |
 | --- | --- |
-| `stopped` | Environments whose stop was asked for |
-| `skipped` | Environments with nothing to stop: none live, no build plan, or already stopped |
-| `started` | Environments whose start was asked for |
+| `stopped` | Environments this ask stopped, or found stopping on an earlier ask of the hub's, 0 to 8. One already stopped is not counted |
+| `started` | Environments whose start was asked for, 0 to 8 |
 
-Each count is queued, not finished. The runs are the project's, and its page shows them.
+A count above 8 (a project with more environments that are not previews) is written as 8, the most the hub
+takes; `output` says the true count. The start runs are queued, not finished, and the project's page shows them.
 
 #### 7.10.4 `blueprint.list` and `blueprint.get`
 
@@ -2092,121 +2107,173 @@ Asking again answers the same project or draft (7.10.2 steps 1 and 2), and spend
 
 #### 7.10.6 `backup.key.recipient` and `backup.key.seal`
 
-Moving an app with its data (7.10.7) needs the source's archive key on the target, and the hub must never be able
-to read it. So the target makes a key of its own to receive it, and the source seals its archive key to that key.
+Moving an app with its data (7.10.7) needs the source's archive key on the target, and the hub must never carry it,
+not even encrypted. The two servers already share a link: the source's partner job writes to an SFTP-only account
+on the target (7.9.3), signed in with the source's own key, to the host key pinned when the pair was made, at an
+address checked to be on the tailnet. The key travels over that link. The hub names the two servers and compares
+one public recipient, and that is all it sees.
 
-**`backup.key.recipient`** (on the target, `{}`). On the first ask it makes an age X25519 key pair. The private
-half is sealed with the master key, as the archive key is, and kept in `settings['hub.apps.transfer-key']`. It
-never leaves, is never shown, and is not this server's archive key. Every later ask answers the same public half:
+**`backup.key.recipient`** (on the target, `{"sender": id}`). In order:
+
+1. This server keeps no backups for `sender` (there is no folder 7.9.3 made for it): `refused` with `not_found`,
+   and nothing is made.
+2. On the first ask it makes an age X25519 key pair, the **transfer key**. The private half is sealed with the
+   master key, as the archive key is, and kept in `settings['hub.apps.transfer-key']`. It never leaves, is never
+   shown, and is not this server's archive key.
+3. At the top of the sender's chroot (`<peers root>/<sender>`, root's, mode 0755) it writes `/archive-recipient`:
+   the recipient and a newline, owned by root, mode 0644, written under a temporary name and renamed. The
+   sender's account reads it and can neither change nor replace it, since the folder it is in is root's.
+4. Beside `/backups` it makes `/transfer`, owned by the sender's account, mode 0700. It removes
+   `/transfer/archive-key.age` (and a `.partial` of it) that an earlier move left, a link without what it names.
 
 ```json
 { "recipient": "age1…" }
 ```
 
-It is built. An unlink keeps the key, which holds nothing until something is sealed to it.
+Every later ask answers the same recipient and lays the same out again. An unlink keeps the key, which opens
+nothing until something is sealed to it.
 
-**`backup.key.seal`** (on the source, `{"recipient": "age1…", "peer": id}`). It answers this server's archive
-key, encrypted to `recipient`, as an armored age file:
-
-```json
-{ "sealed": "-----BEGIN AGE ENCRYPTED FILE-----\n…\n-----END AGE ENCRYPTED FILE-----\n" }
-```
-
-What is sealed is exactly the file "Export key…" saves on the Backups page, read without recording an export
-(the Backups page's "exported" date stays what a person did). The rules, in order:
+**`backup.key.seal`** (on the source, `{"peer": id}`). It hands this server's archive key to keeper `peer` and to
+nobody else. In order:
 
 1. `peer` is this server's own id: `refused` with `unsafe`.
-2. This server has no partner job writing to `peer` (a job `backup.peer.connect` made, listed in
-   `backupJobs[].peer`): `refused` with `not_found`. "Only a peer this server already sends its backups to" is
-   the check the proposal fixed. The archives the key opens are already on that peer.
+2. No partner job of this server writes to `peer` (a job `backup.peer.connect` made, listed in
+   `backupJobs[].peer`): `refused` with `not_found`. The archives the key opens are already on that peer.
 3. This server has no archive key yet, because it has never encrypted a backup: `refused` with `not_found`.
-4. `recipient` is this server's own archive recipient: `refused` with `invalid`.
+4. It opens the SFTP session of its oldest partner job to `peer` exactly as that job's run does: its own key, the
+   host key pinned at pairing and no other (one that changed fails it), and the address checked to be a tailnet
+   one when it is dialled.
+5. It reads `/archive-recipient`, checked with `Lstat` first. A file that is not there is `failed` with
+   `not_found` ("ask the keeper for backup.key.recipient first"). One that is not a regular file of at most
+   1 KiB holding exactly one age X25519 recipient on one line is `failed` with `invalid`. A recipient that is this
+   server's own archive recipient, or its own transfer key's, is `failed` with `invalid`. Nothing is written.
+6. It spends the destructive budget. Then it encrypts, with age to that recipient and armored, the file "Export
+   key…" saves on the Backups page, read without recording an export (the page's "exported" date stays what a
+   person did). It writes it to `/transfer/archive-key.age.partial` and renames that over
+   `/transfer/archive-key.age`, so the keeper never reads half a file.
 
-It changes nothing and spends nothing. It is audited as `backup.key.export`, with this server's archive recipient
-as the target and `peer` and the recipient (`sealedTo`) in the detail, and each ask seals afresh. The plain key
-file is held in memory only while it is encrypted, and is cleared after.
+```json
+{ "recipient": "age1…" }
+```
 
-The hub cannot tell whose `recipient` it carries. Someone who took over the hub could name a key of its own. That
-is why the switch of `apps.transfer` says that, with `backups.partner` also on, it reaches this server's backups,
-readable (7.5).
+The answer is the recipient it encrypted to; the hub goes on only when it equals what the target's
+`backup.key.recipient` answered. The seal is audited as `backup.key.export`, beside a person's key exports, with
+this server's archive recipient as the target and `peer` and the recipient (`sealedTo`) in the detail. Each ask
+seals afresh. Nothing of the key, plain or sealed, is in a result, a job, a log or an audit entry, and nothing is
+stored on the source. The plain key file is held in memory only while it is encrypted, and is cleared after.
+
+**What it still lets a hub do.** The hub names no recipient, so the most it can cause is this server's archive key
+reaching a machine this server already sends its backups to, readable by that machine only. A taken-over hub that
+also has `backups.partner` here and a machine of its own on the owner's tailnet could first make that machine a
+keeper (7.9.3), then have the key sent to it. The switch of `apps.transfer` says so (7.5).
+
+**Where this differs from the hub's text.** The hub's protocol 2 has the target answer the public half of its own
+archive key. This server answers its transfer key instead. On the wire it is the same, one age X25519 recipient
+that stays the same while the key does, and it is safer: this server's archive key can leave it (Export key…, or a
+`backup.key.seal` when an app moves away from here), and a sealed file waiting in `/transfer` must open with
+nothing that has left. The hub's text also has the target make its own archive key here when it has none; this
+server makes it in the restore, right before it imports the sender's (7.10.7), which keeps the same promise that
+the imported key never becomes this server's own.
 
 #### 7.10.7 `project.restore` (long)
 
-On the target: `{"sender": id, "project": name, "template": "<JSON>", "sealed": "<armored age file>"}`.
+On the target: `{"sender": id, "jobId": int, "notBefore": int, "template": "<JSON>", "name": name}`.
 
-It moves a project with its data from a sender whose backups this server already keeps (the folder 7.9.3 makes):
+It moves a project with its data from a sender whose backups this server already keeps (the folder 7.9.3 makes).
+In the hub's order the sender has stopped the app (`project.stop`, 7.10.3) and then run its partner job once more,
+so the archive restored here holds everything the app wrote:
 
-- `sealed` is what the sender's `backup.key.seal` answered for this server's `backup.key.recipient`;
+- `jobId` is that partner job's id **on the sender**, as the archive's own record names it;
+- `notBefore` is unix seconds, the `finishedAt` of the sender's `project.stop`: no archive whose run began before
+  it is restored;
 - `template` is what the sender's `project.export` answered;
-- `project` is the name it takes here.
+- `name` is the name the project takes here.
 
-It spends the destructive budget. One restore runs at a time (`busy`). The job's limit is 3 hours.
+The archive key comes the other way: the sender's `backup.key.seal` left it in `/transfer/archive-key.age` of the
+sender's folder here, sealed to this server's transfer key (7.10.6).
 
-**Before the job starts**, the command is refused in these cases:
+It spends the destructive budget. One restore runs at a time. The job's limit is 3 hours.
+
+**Before the job starts**, the command is refused in this order:
 
 | Case | Word |
 | --- | --- |
-| This server has no backups or no Docker | `not_supported` |
+| This server has no backups or no Docker, or cannot keep another server's backups | `not_supported` |
 | `sender` is this server | `unsafe` |
 | This server keeps no backups for `sender` | `not_found` |
-| This server has no transfer key: "ask it for backup.key.recipient first" | `not_found` |
-| `sealed` does not open with the transfer key, or does not hold exactly one archive key | `invalid` |
-| `template` is refused as 7.10.2 refuses one, or is a Compose template | `invalid` |
-| A project named `project` exists that an earlier restore of this sender did not make | `invalid` |
+| A project named `name` exists that this sender's restore did not make (the record, below, does not hold it) | `invalid` |
+| `template` is refused as 7.10.2 refuses one, is a Compose template, or uses a database of the sender's Databases page (`${{database.…}}`) | `invalid` |
+| No sealed key in `/transfer`, and no key held here opens the final backup: "ask the sender for backup.key.seal" | `not_found` |
+| The sealed key is not a regular file of at most 8 KiB (a link, a pipe, a folder), does not open with the transfer key, does not hold exactly one archive key, or holds one that does not open the final backup | `invalid` |
+| No finished archive of job `jobId` whose run began at or after `notBefore`: "The final backup has not arrived yet" | `not_found` |
 | A restore is running | `busy` |
 
-The opened key is checked here and dropped; the job opens `sealed` again in its first phase. Otherwise the result is
-`succeeded` with `{"job": true}`, and the work goes on as a job (7.7). Its phases are these words, in order:
+- **The sealed key is read once**, without following a link and without waiting on a pipe. `/transfer` is checked
+  with `Lstat`; the file is opened with `O_NOFOLLOW` and `O_NONBLOCK`, checked with `fstat` to be a regular file
+  of at most 8 KiB, and read no further than its size. The sender's account owns `/transfer` and could leave
+  anything there. The opened key is checked and dropped; the job opens what was read again in its first phase.
+- **The final backup** is the newest archive in the folder kept for `sender` that is finished and whose own record
+  names a run of job `jobId` begun at or after `notBefore`. Before the job that record is the archive's sidecar,
+  which is in the clear; the job opens the archive's manifest and checks it again. An archive with no sidecar is
+  not finished, as on the Backups page.
+- No sealed key is needed when a key held here already opens the final backup: an earlier ask imported it and
+  deleted the file.
 
-1. **`opening`**.
+Otherwise the result is `succeeded` with `{"job": true}`, and the work goes on as a job (7.7). Its phases are the
+hub's words, in order:
+
+1. **`importing`**.
    - The target makes sure it has an archive key of its own first (as a backup job would). Then it imports the
      opened key with `ImportArchiveKey`, as a key that opens archives, never as this server's own. A key imported
      onto a server with none becomes its own, so this order matters, and an import that would still have become
-     its own fails the job with `unsafe`.
-   - The opened key is held only in memory until `ImportArchiveKey` seals it with the master key. It is never
-     written in the clear, logged, or put in an error, the job's data or its resume state.
-   - The key stays, so the archives stay readable here. Backups lists it as imported. Audited as
-     `backup.key.import`.
-2. **`importing`**.
+     its own fails the job with `unsafe`. The opened key is held only in memory until `ImportArchiveKey` seals it
+     with the master key. It is never written in the clear, logged, or put in an error, the job's data or its
+     resume state. Audited as `backup.key.import`. Then `/transfer/archive-key.age` is deleted from the sender's
+     folder.
    - The kept folder is read as a local destination: every name is checked with `Lstat`, opened with
      `O_NOFOLLOW` and `O_NONBLOCK`, and read only if it is a regular file, no further than its size when opened.
      A link or a pipe the sender's account left there is neither followed nor read.
-   - For each volume the template writes to (its volumes that are not read-only), the newest archive that opens
-     here and holds the sender's volume for it is chosen. The sender's volume is found by its name,
+   - The final backup must open here, and its manifest must name job `jobId` and a run begun at or after
+     `notBefore`; otherwise the job fails with `not_found`. For each volume the template writes to (its volumes
+     that are not read-only), the archive's root holding the sender's volume is found by its name,
      `<project slug>-<16 hex>-<template volume>` (7.10.1). Two that could be it are told apart by the slug of the
-     template's id; still two fails the job with `invalid`, since a guess could restore another app's data.
-   - A volume with no such archive fails the job with `not_found`: "no backup of … has reached this server; run
-     the sender's partner job first". Nothing is changed yet.
-   - `Runner.Import` adopts the chosen archives with the sender as their origin and keeps a copy of each in
+     template's id; still two fails the job with `invalid`, since a guess could restore another app's data. A
+     volume the archive does not hold fails the job with `not_found` ("the final backup holds no copy of volume
+     …"), with nothing changed yet.
+   - `Runner.Import` adopts the archive with the sender as its origin and keeps a copy in
      `<data dir>/hub-restores/<sender>`, owned by the dashboard. The restore reads only that copy, never the
      folder the sender's account can still write. An archive adopted by an earlier attempt is reused. Imported
-     archives are the sender's record, listed apart from this server's own (7.8.2). Audited as `backup.import`.
-3. **`defining`**. The restore records first, in `settings['hub.apps.restores']`, that this sender's restore owns
-   `project`. Then the template is kept as 7.10.2 keeps one, and a draft is opened and checked as it describes.
-   - The draft is **committed without its first deployment**, so the project exists and its volumes have their
-     names: the volume the committed plan mounts at the template volume's path, which is
-     `<project slug>-<16 hex>-<template volume>` for a project opened from a template.
-   - If a person must finish it (a secret, or a blocking finding), the draft stays a draft. Its volumes are still
-     restored in the next phase, under the names the draft's commit gives them while it keeps the name `project`,
-     so the owner's commit deploys it with its data. The job ends `succeeded` with `state` `draft`. Asking again
-     after the owner deployed it fails with `unsafe`, since its volumes are in use: nothing is left to restore.
-4. **`restoring`**. Each volume is restored **into the volume the new project mounts at the same path**.
-   - It is never restored "in place" under the sender's name, and never into a path an archive's manifest
-     names: the archive's root for that volume is extracted into the volume's directory and nowhere else, with
-     the owners the archive recorded.
+     archives are the sender's record, listed apart from this server's own (7.8.2). Audited as `backup.import`,
+     with the number of database dumps it holds in the detail.
+2. **`restoring`**.
+   - The restore records first that this sender's restore owns `name` (the record, below). Then the template is
+     kept as 7.10.2 keeps one, and a draft is opened and checked as it describes. The draft is **committed without
+     its first deployment**, so the project exists and its volumes have their names (the volume the committed
+     plan mounts at the template volume's path, `<project slug>-<16 hex>-<template volume>` for a project opened
+     from a template), and the record names that project by its id. If a person must finish it (a secret, or a
+     blocking finding), it stays a draft. Its volumes are still restored, under the names the draft's commit
+     gives them while it keeps the name, so the owner's commit deploys it with its data.
+   - Each volume is restored **into the volume the new project mounts at the same path**. It is never restored
+     "in place" under the sender's name, and never into a path an archive's manifest names: the archive's root
+     for that volume is extracted into the volume's directory and nowhere else, with the owners the archive
+     recorded.
    - A volume that does not exist is made with two labels, `io.just-dashboard.hub-restore.sender` and
      `io.just-dashboard.hub-restore.project`, before a byte is written.
    - A volume that exists without both labels for this sender and this project fails the job with `unsafe`, even
-     an empty one, and nothing is written to it. One with them, which an earlier attempt of this restore made, is
-     emptied and written again, unless a container mounts it, which fails the job with `unsafe` too.
+     an empty one, and nothing is written to it. One with them, which an earlier ask of this restore made, is
+     emptied and written again only while the record still holds `name`, its project (if one is committed) has
+     never had a deployment run of any kind, and no container mounts it. Otherwise the job fails with `unsafe`
+     and nothing is written.
    - Audited as `backup.restore`, one entry per volume.
-5. **`deploying`** (not for a draft). Unless the environment already has a live release, the first deployment is
+3. **`deploying`** (not for a draft). Unless the environment already has a live release, the first deployment is
    queued under `hub-<command id>` and audited as `deploy.run.request`. The job waits up to 30 minutes for it to
    end; any end but success fails the job, with the project and its restored data in place.
 
-A database connection of the Databases owner is not part of a template, so a restore has no `databases` phase: a
-single-container app's data, a database's included, is its volumes. A dump the chosen archives also hold is counted
-in `dumps` and not restored; the owner restores it from the Backups page into a database they choose.
+**A database that is not the app's own** is not moved. A template that uses a connection of the sender's
+Databases page is refused before the job: a dump restores into a connection that must exist here, with
+credentials only its owner types. A database that runs as one of the app's own containers keeps its files in a
+volume and moves with it, whole, because the sender was stopped before its final backup. A dump the archive also
+holds is not restored; the owner restores it from the Backups page into a database they choose.
 
 Two limits follow from moving files and never a secret:
 
@@ -2219,38 +2286,61 @@ Two limits follow from moving files and never a secret:
   A server whose roots leave one of them out fails `importing` or `restoring` with "path is outside the permitted
   roots".
 
-Job data, at most 1 KiB:
+Job data, at most 1 KiB, with `volumes` 0 to 1000 and `bytes` 0 to 2^53 − 1. A draft names no `project`, since
+none exists yet:
 
 ```json
 { "state": "deployed", "project": "shop", "path": "/deploy/9", "volumes": 2, "bytes": 52431 }
-{ "state": "draft", "path": "/deploy/new?draft=…", "why": "secrets", "volumes": 1, "bytes": 4096, "dumps": 1 }
+{ "state": "draft", "path": "/deploy/new?draft=…", "volumes": 1, "bytes": 4096 }
 ```
 
-**A half-finished restore** leaves only what is safe to keep, and goes on from where it stopped:
+**The record.** `settings['hub.apps.restores']` keeps, by name: the sender, the command, the ask's `jobId` and
+`notBefore`, the id of the project it committed (0 while there is none) or of the draft it left, the archive its
+volumes were written from, whether they were (never set for a draft), how many bytes, and the answer once it
+ended. A record **holds** only while what it names still carries the name: the live project named `name` is the
+project of that id, or, with no project id, no project has that name. A record that no longer holds is dropped the
+next time the setting is written, and so is one that made no project and leaves no waiting draft, after 7 days.
+
+**Asking again** never loses data an app has written:
 
 - After a restart, the job goes on from the phase it reached (7.7). One cut short before the key was imported
-  fails with "ask for the restore again", since the sealed key is never kept.
-- Asking again (after a failure) spends again and runs every phase again, each a no-op where it is done: the key
-  and the imported archives stay, a project this restore made is found again (7.10.2 step 1), and a deployment
-  already live is not queued twice. A volume it made is written again only while its project's volumes were never
-  all written: once they were, `hub.apps.restores` says so and a later ask goes straight to `deploying`, since the
-  app may have run on them (a deployment that failed after starting its container, say). A draft's volumes are
-  written again on each ask, as its project does not exist yet.
-- Asking again once it ended `deployed` answers a job that succeeds at once with the same data, spends nothing
-  and changes nothing.
+  fails with "ask for the restore again"; the sealed file is still in `/transfer`.
+- The same ask (`sender`, `jobId`, `notBefore` and `name`) once it ended answers a job that succeeds at once with
+  the same data, spends nothing and changes nothing, while its project, or its draft, is still there.
+- After a failure, an ask spends again and runs each phase again, each a no-op where it is done: the key and the
+  adopted archive stay, the project the record names is found again (7.10.2 step 1), a waiting draft is the same
+  draft, and a deployment already live is not queued twice. The volumes the failed ask made are written again
+  only while its project has never had a deployment run. Once it has (a deployment that started its container and
+  then failed, say), the same ask goes straight to `deploying`, and an ask whose final backup is a newer one is
+  `refused` with `unsafe`: "delete shop on this server to restore it from the newer backup".
+- A draft a person committed, or a project a person made under the name after the restore's project was deleted,
+  is not the record's: the ask is `refused` with `invalid` and nothing is written.
+
+**Left behind when it fails halfway**, and said in the job's `error`: the sender's archive key (Backups lists it
+among imported keys), the adopted backup, the draft or the project, and the volumes it made. Nothing of it runs
+unless the deployment itself started, and nothing on the sender is touched.
 
 A failed job carries its phase in `error` (`restoring: volume … is already on this server and this restore did not
 make it; nothing was written to it`) and `data.reason` where one fits:
 
-- `unsafe` for a volume that holds someone else's data or is in use;
-- `not_found` for a backup that has not arrived;
-- `invalid` for archives that cannot be told apart or adopted.
+- `unsafe` for a volume that holds someone else's data, that an app may have written, or that is in use;
+- `not_found` for a backup that has not arrived, or that holds no copy of a volume;
+- `invalid` for archives that cannot be told apart or adopted, or a key that does not open them.
 
-Nothing on the sender changes: it keeps running until the owner stops it, which the hub does with
-`project.stop` once the target is live, and can undo with `project.start`.
+**The domain** is the owner's own step on the target: the project's domain and its DNS record. No kind here
+changes DNS.
 
-**The domain** is the owner's own step on the target: the project's domain and its DNS record. The hub shows it
-last, with a link to the project's page. No kind here changes DNS.
+**Where this differs from the hub's text.**
+
+- The sealed key opens with this server's transfer key, not its archive key (7.10.6).
+- The hub's text has a second ask first delete the volumes and the draft that a failed one made. Here nothing is
+  deleted. A volume the failed ask made is emptied and written again only while its project has never run, a
+  project it committed is reused, and a waiting draft is the same draft. The second ask still starts from what the
+  backup holds, which is what the hub's rule is for, and nothing an app may have written is ever written over.
+  A second ask whose template differs from the failed one's, for a project the failed one committed, fails the job
+  with `invalid` (7.10.2 step 1).
+- The hub's text refuses any project named `name`. Here a project this sender's restore made, which the record
+  still holds, is not refused, so an ask after a failure can go on.
 
 ## 8. The dashboard side
 
@@ -2530,7 +2620,7 @@ an unlink and a new link keep them:
 | Key | Holds |
 | --- | --- |
 | `hub.apps.stopped` | What `project.stop` asked to stop, by project id: each environment and its stop run, so `project.start` undoes only that (7.10.3). Not secret |
-| `hub.apps.restores` | Which sender's `project.restore` owns each project name, by name: the sender, the command, whether its volumes were written and how many bytes, whether it ended, and its answer (7.10.7). Not secret |
+| `hub.apps.restores` | Which sender's `project.restore` owns each project name, by name: the sender, the command, the ask's `jobId` and `notBefore`, the project's id or the draft's, the archive, whether its volumes were written and how many bytes, and its answer once it ended (7.10.7). Not secret |
 | `hub.apps.transfer-key` | The key `backup.key.recipient` answers the public half of (7.10.6): the age identity sealed with `auth.Sealer`, its recipient, when it was made |
 
 The commands table, added by the normal additive migration (`store/hub_link_schema.go`, invariant 8 in

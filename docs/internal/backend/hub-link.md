@@ -323,20 +323,30 @@ which calls what the deployment and backup pages call.
 - A draft it leaves belongs to the oldest active administrator, with `owner_username` `hub:<hub name>`. That is
   also how a repeated command finds it.
 - `project.stop` and `project.start` queue the page's stop and start runs per environment. What the hub stopped
-  is remembered in `hub.apps.stopped`.
+  is remembered in `hub.apps.stopped`. The stop answers once its runs have ended (`waitStops`, through the
+  restore's `waitRun`, up to `hubStopWait`), and the start waits for a remembered stop still running rather than
+  answering `busy`.
 - `backup.key.recipient` keeps an age identity sealed in `hub.apps.transfer-key`, whose `transferIdentity` is what
-  `project.restore` opens a sealed key with.
-- `backup.key.seal` encrypts `backups.Store.ArchiveKeyFile` (the "Export key…" file, read without recording an
-  export) to the recipient, only for a peer in `Store.Peers`, the partner jobs this server sends to.
+  `project.restore` opens a sealed key with, and lays out the sender's chroot through
+  `backuppeers.Keeper.OfferTransfer` (`backuppeers/transfer.go`): a root-owned `/archive-recipient` and a
+  `/transfer` the sender's account writes.
+- `backup.key.seal` runs `backups.Store.HandOverKey` (`backups/handover.go`) for a peer in `Store.Peers`: the
+  SFTP session of the oldest partner job to that keeper (`dialSFTP`, pinned host key, tailnet address), the
+  recipient read from `/archive-recipient`, and the sealed `backups.Store.ArchiveKeyFile` (the "Export key…"
+  file, read without recording an export) written to `/transfer/archive-key.age` by a rename. The callback refuses
+  this server's own recipients and spends the budget before the key leaves. The answer is the recipient only.
 - `project.restore` is a job with `Resume`; its state (`hubRestoreResume`, never a key) records how far it got.
-  `opening` calls `EnsureArchiveKey` before `ImportArchiveKey`, so the sender's key only opens archives.
-  `importing` reads the kept folder (`Server.KeptFolder`) through `Runner.KeptArchives` and adopts with
-  `Runner.Import` and a `CopyTo` under `<data dir>/hub-restores/<sender>`. `defining` calls `openApp` with
-  `NoDeploy`, which commits without queueing and answers the project in `Opened`. `restoring` writes each archive
-  root into a volume it made with the `io.just-dashboard.hub-restore.*` labels through
-  `Runner.RestoreSourcesInto`, which takes directories from the caller, never from the manifest. `deploying`
-  queues under `hub-<command id>` and waits. Which sender owns each restored project name is in
-  `hub.apps.restores`.
+  The command reads the sealed file once through `Keeper.SealedKey` (`O_NOFOLLOW|O_NONBLOCK`, `fstat`, 8 KiB) and
+  picks the final archive with `finalArchive` (`CatalogueArchive.OriginRun` and `Finished`, from the sidecar).
+  `importing` calls `EnsureArchiveKey` before `ImportArchiveKey`, so the sender's key only opens archives, then
+  `Keeper.DropSealedKey`; it reads the kept folder (`Keeper.Folder`) through `Runner.KeptArchives`, checks the
+  opened manifest's origin again, and adopts with `Runner.Import` and a `CopyTo` under
+  `<data dir>/hub-restores/<sender>`. `restoring` calls `openApp` with `NoDeploy`, which commits without
+  queueing and answers the project in `Opened`, then writes each archive root into a volume it made with the
+  `io.just-dashboard.hub-restore.*` labels through `Runner.RestoreSourcesInto`, which takes directories from the
+  caller, never from the manifest. `mayRewrite` lets a labelled volume be written again only while the record
+  holds and its project has no deployment run. `deploying` queues under `hub-<command id>` and waits. Which
+  sender owns each restored project name, by the project's id, is in `hub.apps.restores`.
 - The local destination reader (`backups/destination.go`) opens with `O_NOFOLLOW|O_NONBLOCK` after an `Lstat`
   and reads regular files only, no further than their size when opened: the kept folder is written by the
   sender's own account.
@@ -627,7 +637,11 @@ against `TestStandInHub` (pull request of #664); a real host reboot needs a test
 The kinds of hub 0.8 are in `hublink/kind_apps_test.go` (arguments, data, scope, capability, refusals, the
 catalogue's size against 48 KiB, the vectors' arguments), `accountlink/kinds_apps_test.go` (refused on the account
 link) and `api/hub_apps_test.go` (a blueprint committed and deployed, a draft for a secret, export and import
-without a secret or domain leaking, stop and start, the transfer key).
+without a secret or domain leaking, stop and start, a stop that has not ended, the transfer key). The move is in
+`hublink/kind_apps_restore_test.go` (its arguments and data), `api/hub_apps_restore_test.go` (the seal and the
+restore between two servers' real backup stores, a real kept folder, in the hub's order),
+`backuppeers/transfer_test.go` (the sender's chroot, a sealed file that is a link, a pipe or too large) and
+`backups/handover_test.go` (the hand-over over SFTP to an in-memory keeper, and a changed host key).
 
 ```bash
 scripts/test-changed.sh origin/patch/0.8.5

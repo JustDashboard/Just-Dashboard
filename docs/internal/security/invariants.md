@@ -559,10 +559,17 @@ A change that weakens any of these has to say so explicitly.
     key that would leave an account no other way in over SSH (protocol 7.9.2). No secret passes
     through the hub: results and heartbeat keys carry public keys, fingerprints, addresses, names and counts,
     and an app's definition with every secret value left out (protocol 7.10), never a secret value. An archive
-    key crosses only sealed with age to a recipient another server made (`backup.key.seal`, protocol 7.10.6),
-    for a peer this server's own partner jobs already write to; the receiving `project.restore` opens it in
-    memory, imports it only after making its own key so it can never become this server's own, and writes only
-    into volumes it made with its `io.just-dashboard.hub-restore.*` labels (7.10.7). Of those kinds,
+    key never passes through the hub, not even sealed: `backup.key.seal` (protocol 7.10.6) takes only a keeper's
+    id, which must be a peer this server's own partner jobs already write to, reads the recipient from that keeper
+    over the partner job's own SFTP link (its own key, the pinned host key, a tailnet address), refuses this
+    server's own recipients, spends the destructive budget and writes the sealed file back over that link; its
+    answer is the recipient alone. The keeper's recipient file is root's at the top of the sender's chroot, so the
+    sender's account cannot change it, and the sealed file it receives in `/transfer` is read once without
+    following a link, only as a regular file of at most 8 KiB. The receiving `project.restore` opens it in memory,
+    imports it only after making its own key so it can never become this server's own, restores only an archive
+    of the job the hub names whose run began after the sender stopped the app, and writes only into volumes it
+    made with its `io.just-dashboard.hub-restore.*` labels, emptying one again only while its project has never
+    had a deployment run (7.10.7). Of those kinds,
     `packages.upgrade` runs the Packages page's own upgrade command and `host.reboot` asks the host's systemd
     through `hostexec` with the fixed argv `systemctl reboot` (`hostpower`, the dashboard's only reboot); each takes
     one boolean, so nothing from the hub reaches a command line, and each spends the destructive budget. A secret

@@ -196,7 +196,10 @@ current Debian and Ubuntu do.
 
 - copy a deployment's definition from one server to another, as **Save as template** would;
 - stop and start a project, stopping every environment that is not a preview. A start undoes only what the
-  hub's stop stopped, never what you stopped yourself.
+  hub's stop stopped, never what you stopped yourself;
+- move an app with its data to a server that keeps this one's backups (below). This gives that server this
+  server's backup key, so with backup partners also on, someone who took over the hub and had a machine on your
+  tailnet could make it a keeper and then read this server's backups. The switch says so.
 
 *Deploy apps from the catalogue* lets the hub list the catalogue this version carries and open a project
 from it.
@@ -214,17 +217,20 @@ Everything the hub makes is in the audit log as `hub:<hub name>`: the template i
 and its runs.
 
 **Moving an app with its data.** When this server already keeps another's backups (backup partners, above), the
-hub can move one of that server's apps here with its data. The other server seals its backup key to a key this
-server made for receiving it, so the hub carries only ciphertext. This server then keeps that key under
-**Backups** as an imported key, next to its own (made first if it had none), adopts the other server's newest
-backups of the app's volumes with a copy of its own, opens the project from the app's definition, writes each
-volume's backup into the new project's own volume, and deploys it. It writes only into volumes it made for this
+hub can move one of that server's apps here with its data. This server puts a public key of its own in the
+folder it keeps for the other server; the other server encrypts its backup key to it and leaves the result in that
+same folder, over the link its backups already use. The hub never carries the key, not even encrypted. The hub
+then stops the app on the other server and has it run its backup once more, so nothing the app writes is left
+behind. This server keeps the other server's key under **Backups** as an imported key, next to its own (made
+first if it had none), adopts that last backup with a copy of its own, opens the project from the app's
+definition, writes each volume's backup into the new project's own volume, and deploys it. It writes only into volumes it made for this
 move, never into one that was already here, and never under the other server's volume names. A database the
 other server's **Databases** page backs up is not moved: restore its dump from **Backups** into a database you
 choose. A database app moved this way keeps the other server's accounts and passwords, which travel inside its
 files, while this server generates a new password for it: set the account's password here to the one in the
-project's variables before an app connects to it. An app that needs a secret waits as an unfinished setup with its data already in place. The other server
-keeps running until the hub stops it, and the domain is yours to point at the new server.
+project's variables before an app connects to it. An app that needs a secret waits as an unfinished setup with its data already in place. The app stays
+stopped on the other server; if the move cannot finish, the hub starts it there again. The domain is yours to
+point at the new server.
 
 Disconnect from Settings, with `sudo ./scripts/manage.sh hub disconnect`, or by removing the server in the hub.
 Disconnecting clears the link here and tells the hub; if the hub cannot be reached the link is cleared anyway,

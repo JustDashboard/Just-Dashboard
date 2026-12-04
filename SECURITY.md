@@ -175,13 +175,18 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   account. The sending server writes only to an address on your tailnet, with the keeper's host key pinned
   from the start, and its partner jobs are always encrypted with its own backup key, which cannot be turned
   off for them: the keeper holds archives it cannot read. The sending key never leaves the server that made it.
-- Moving an app with its data (*Copy or move apps between this server and others*) lets the hub ask a server
-  for its backup key **sealed to a key another server made**, only for a keeper it already sends its backups
-  to. The hub cannot tell whose key it names, so with backup partners also on, someone who took over the hub
-  could read that server's backups, and the switch says so. The receiving server opens the sealed key only in
-  memory, keeps it sealed with its master key as a key that opens archives (after making its own, so it never
-  becomes its own), reads the kept folder without following a link or opening anything but a regular file, and
-  restores only into volumes it made and labelled for that move.
+- Moving an app with its data (*Copy or move apps between this server and others*) lets the hub have a server
+  hand its backup key to **a keeper it already sends its backups to**, and to no other. The key never passes
+  through the hub, not even encrypted: the server reads the key to encrypt to from the keeper itself, over the
+  link its backups already use (its own key, the keeper's host key pinned at pairing, an address on your
+  tailnet), and writes the encrypted key back over that link. The hub names no key. Someone who took over the
+  hub, with backup partners also on and a machine of their own on your tailnet, could first make that machine a
+  keeper and then have the key sent there, which would let them read that server's backups; the switch says
+  so. Each hand-over spends the destructive budget and is in the audit log beside the key exports. The
+  receiving server reads the encrypted key once, without following a link, opens it only in memory, keeps it
+  sealed with its master key as a key that opens archives (after making its own, so it never becomes its own),
+  restores only a backup made after the app was stopped on the other server, and writes only into volumes it
+  made and labelled for that move, never again once the app has run on them.
 - Hub sign-in is the one thing that comes in the other way, and it is off unless the operator sets
   `JD_HUB_SIGNIN=true`. Then the hub may open this server for an account that chose "Let Just Hub sign
   me in" (with its password and code), through one credential: a single-use ticket the hub signs with
