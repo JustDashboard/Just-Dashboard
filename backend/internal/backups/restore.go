@@ -206,7 +206,7 @@ func (f *pathFilter) wants(name string) bool {
 var maxRestoreEntries = 200000
 
 func extractArchiveBounded(ctx context.Context, archive ArchiveFile, dest string, runID int64, maxBytes int64, plan restorePlan) (*RestoreResult, error) {
-	tr, release, err := archive.entries()
+	tr, release, err := archive.entriesWhile(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -329,7 +329,7 @@ func (r *Runner) ListArchive(ctx context.Context, runID int64, limit int) ([]Arc
 		return nil, err
 	}
 	defer cleanup()
-	tr, release, err := archive.entries()
+	tr, release, err := archive.entriesWhile(ctx)
 	if err != nil {
 		return nil, err
 	}

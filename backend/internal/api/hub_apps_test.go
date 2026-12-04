@@ -737,3 +737,48 @@ func TestTheTemplateKeptHereNamesNoVolumeOfTheServerItCameFrom(t *testing.T) {
 		t.Fatalf("%d templates after importing twice", n)
 	}
 }
+
+// A move of an app that keeps no data ends in project.import, which takes a
+// Compose template as a copy does: only an app that keeps data is held to
+// what a restore takes.
+func TestAMoveOfAnAppThatKeepsNothingIsNotHeldToTheRestoresRule(t *testing.T) {
+	ctx := t.Context()
+	compose, err := blueprint.Get("activepieces")
+	if err != nil || !compose.IsCompose() {
+		t.Fatalf("activepieces = %v, %v", compose, err)
+	}
+	raw, err := json.Marshal(compose)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refusal := func(mounts []deploy.RuntimeMount) error {
+		s, h := newHubAppsBench(t)
+		seedLiveImageDeploymentMounting(t, s, "x", mounts)
+		p, err := h.project(ctx, "shop")
+		if err != nil {
+			t.Fatal(err)
+		}
+		envs, err := h.environments(ctx, p.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h.moveRefusal(ctx, p, *environmentNamed(envs, "Production"), compose, string(raw))
+	}
+	if err := refusal([]deploy.RuntimeMount{}); err != nil {
+		t.Fatalf("a Compose app that keeps nothing = %v", err)
+	}
+	wantReason(t, refusal([]deploy.RuntimeMount{{Source: "shop-1a2b3c4d-data", Target: "/data", Ownership: deploy.OwnershipManaged}}),
+		accountlink.ReasonInvalid)
+	// A database of the Databases page stops either.
+	s, h := newHubAppsBench(t)
+	seedLiveImageDeployment(t, s, "x")
+	p, err := h.project(ctx, "shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	envs, err := h.environments(ctx, p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantReason(t, h.moveRefusal(ctx, p, *environmentNamed(envs, "Production"), compose, string(raw)+`${{database.7.url}}`), accountlink.ReasonInvalid)
+}

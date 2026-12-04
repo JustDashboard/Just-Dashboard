@@ -586,15 +586,18 @@ func (h *hubApps) keptArchives(ctx context.Context, sender string) ([]backups.Ca
 	return archives, dest, nil
 }
 
-// RestorableVolumes is the rule project.restore holds a template to before it
+// restorableVolumes is the rule project.restore holds a template to before it
 // starts, and so the one an app's own export must pass for the app to be
 // moved with its data: the template's volumes a restore writes, those a
 // deployment writes to, or a refusal. A Compose template names its volumes
 // per service, which a restore does not map, and is refused. A volume that
 // names the sender's volume it holds (From, which project.export sets) must
-// name one of the moved project's own: its slug and a dash first, the shape
-// every name this dashboard gives a project's volume has.
-func RestorableVolumes(definition *blueprint.Blueprint) ([]blueprint.Volume, error) {
+// name one that begins with the moved project's slug and a dash, the shape
+// every name this dashboard gives a project's volume has. That keeps an
+// honest hub's move of one app from another app's data; it is a rule about
+// the name the template gives itself, not a proof of whose the volume is
+// (7.10.7).
+func restorableVolumes(definition *blueprint.Blueprint) ([]blueprint.Volume, error) {
 	if definition.IsCompose() {
 		return nil, accountlink.RefuseWith(accountlink.ReasonInvalid,
 			"%s is a Compose template; the hub restores the volumes of a single-container app only", definition.ID)
@@ -607,7 +610,7 @@ func RestorableVolumes(definition *blueprint.Blueprint) ([]blueprint.Volume, err
 		}
 		if v.From != "" && !namedFor(v.From, slugs) {
 			return nil, accountlink.RefuseWith(accountlink.ReasonInvalid,
-				"volume %s of %s holds the data of %s, which is not named for %s; a restore takes only the moved app's own volumes",
+				"volume %s of %s holds the data of %s, which is not named for %s; a restore takes only volumes named for the moved app. A project renamed since its volumes were made is moved under the name it had then",
 				v.Name, definition.Name, v.From, definition.Name)
 		}
 		out = append(out, v)
@@ -681,14 +684,19 @@ func namedForRestore(plan *deploy.StoredExecutionPlan, definition *blueprint.Blu
 const linkedDatabase = "${{database."
 
 // movableTemplate is what a restore refuses of a template whichever server
-// is asked: the rule of RestorableVolumes, and a database of the sender's
+// is asked: the rule of restorableVolumes, and a database of the sender's
 // Databases page. project.restore holds the template it is sent to it, and
-// project.export with keepDomain (a move) holds its own answer to it, so a
-// move that could not end stops before the app is stopped.
+// project.export with keepDomain (a move) holds its own answer to it when the
+// app keeps data, so a move that could not end stops before the app is
+// stopped.
 func movableTemplate(definition *blueprint.Blueprint, raw string) error {
-	if _, err := RestorableVolumes(definition); err != nil {
+	if _, err := restorableVolumes(definition); err != nil {
 		return err
 	}
+	return noLinkedDatabase(definition, raw)
+}
+
+func noLinkedDatabase(definition *blueprint.Blueprint, raw string) error {
 	if strings.Contains(raw, linkedDatabase) {
 		return accountlink.RefuseWith(accountlink.ReasonInvalid,
 			"%s uses a database of the sender's Databases page, which a move does not carry; move the database first, then copy the app", definition.Name)
@@ -732,7 +740,8 @@ func (h *hubApps) StartRestore(ctx context.Context, c accountlink.CommandContext
 	}
 	if projectID != 0 && !holds {
 		return accountlink.RefuseWith(accountlink.ReasonInvalid,
-			"a project named %s is already on this server and no restore from %s made it; choose another name", a.Name, a.Sender)
+			"a project named %s is already on this server and no restore from %s is known to have made it; choose another name, or delete it there if an earlier restore left it unfinished",
+			a.Name, a.Sender)
 	}
 	definition, err := decodeHubTemplate(a.Template)
 	if err != nil {
@@ -1107,7 +1116,7 @@ func (h *hubApps) restoreArchives(ctx context.Context, c accountlink.CommandCont
 		return failRestore(accountlink.ReasonNotFound,
 			"The final backup has not arrived yet: the archive's own record names job %d, begun %s", job, started.UTC().Format(time.RFC3339))
 	}
-	volumes, err := RestorableVolumes(definition)
+	volumes, err := restorableVolumes(definition)
 	if err != nil {
 		return err
 	}
@@ -1164,7 +1173,7 @@ func (h *hubApps) restoreArchives(ctx context.Context, c accountlink.CommandCont
 
 // holdingIn is the root of archive that holds the sender's copy of the
 // definition's volume v: the root whose volume is the one v names as its
-// sender's (From), which RestorableVolumes held to the moved project's slug.
+// sender's (From), which restorableVolumes held to the moved project's slug.
 // A template that names none is matched by the name a template's project
 // gives a volume, "<slug>-<16 hex>-<name>", with the moved project's slug. A
 // root of another app is never taken, whatever else the archive holds; two
@@ -1233,34 +1242,53 @@ func (h *hubApps) restoreDefine(ctx context.Context, c accountlink.CommandContex
 		return failRestore(accountlink.ReasonInvalid,
 			"a project named %s was made on this server while the restore ran, and no restore made it; nothing was written to it", st.Project)
 	}
-	id, err := h.placeTemplate(ctx, c, definition)
-	if err != nil {
-		return err
-	}
-	definition.ID = id
-	var opened openedApp
-	out, err := h.openApp(ctx, c, appRequest{
-		Name: st.Project, Definition: definition, Why: needsPerson(definition, nil), NoDeploy: true, Opened: &opened,
-		Source: deploy.DraftSourceConfig{
-			Kind: deploy.BlueprintSourceKind(definition), Mode: deploy.SourceModeBlueprint,
-			BlueprintID: id, BlueprintVersion: definition.Version,
-		},
-	})
-	if err != nil {
-		return err
-	}
-	if ok, err := ours(opened.ProjectID); err != nil {
-		return err
-	} else if !ok {
-		return failRestore(accountlink.ReasonInvalid,
-			"a project named %s was made on this server while the restore ran, and no restore made it; nothing was written to it", st.Project)
-	}
-	st.Draft, st.DraftID = nil, ""
-	if !out.Deployed {
-		st.Draft = &hublink.AppOutcome{Path: out.Path, Why: out.Why}
-		st.DraftID = strings.TrimPrefix(out.Path, draftPath(""))
+	var id string
+	if live != 0 && live == named {
+		// The record names this project: an earlier ask of this restore
+		// opened it. A person may have changed its values or its template's
+		// version since, so it is taken by its id, not by asking whether it
+		// is still the same ask.
+		runs := h.s.modules.deployRuns
+		env, revision, err := runs.ProductionEnvironment(ctx, live)
+		if err != nil {
+			return err
+		}
+		source, err := runs.SourceConfiguration(ctx, env, revision)
+		if err != nil {
+			return err
+		}
+		id = source.BlueprintID
+		st.Draft, st.DraftID = nil, ""
+		st.ProjectID, st.EnvironmentID = live, env
 	} else {
-		st.ProjectID, st.EnvironmentID = opened.ProjectID, opened.EnvironmentID
+		if id, err = h.placeTemplate(ctx, c, definition); err != nil {
+			return err
+		}
+		definition.ID = id
+		var opened openedApp
+		out, err := h.openApp(ctx, c, appRequest{
+			Name: st.Project, Definition: definition, Why: needsPerson(definition, nil), NoDeploy: true, Opened: &opened,
+			Source: deploy.DraftSourceConfig{
+				Kind: deploy.BlueprintSourceKind(definition), Mode: deploy.SourceModeBlueprint,
+				BlueprintID: id, BlueprintVersion: definition.Version,
+			},
+		})
+		if err != nil {
+			return err
+		}
+		if ok, err := ours(opened.ProjectID); err != nil {
+			return err
+		} else if !ok {
+			return failRestore(accountlink.ReasonInvalid,
+				"a project named %s was made on this server while the restore ran, and no restore made it; nothing was written to it", st.Project)
+		}
+		st.Draft, st.DraftID = nil, ""
+		if !out.Deployed {
+			st.Draft = &hublink.AppOutcome{Path: out.Path, Why: out.Why}
+			st.DraftID = strings.TrimPrefix(out.Path, draftPath(""))
+		} else {
+			st.ProjectID, st.EnvironmentID = opened.ProjectID, opened.EnvironmentID
+		}
 	}
 	if err := h.setRestoreRecord(ctx, st.Project, func(r *hubRestoreRecord) {
 		r.ProjectID, r.DraftID = st.ProjectID, st.DraftID
@@ -1367,8 +1395,16 @@ func (h *hubApps) restoreVolumes(ctx context.Context, c accountlink.CommandConte
 		}
 		found[i], exists[i] = vol, ok
 		switch {
-		case ok && (vol.Labels[restoreLabelSender] != st.Sender || vol.Labels[restoreLabelProject] != st.Project || vol.Labels[restoreLabelFor] != owner):
+		case ok && (vol.Labels[restoreLabelSender] != st.Sender || vol.Labels[restoreLabelProject] != st.Project):
 			return failRestore(accountlink.ReasonUnsafe, "volume %s is already on this server and this restore did not make it; nothing was written to it", v.Volume)
+		case ok && vol.Labels[restoreLabelFor] != owner:
+			// An earlier restore of this name made it, for a project or a
+			// draft that is no longer the one this restore opened. Whether an
+			// app wrote to it since cannot be known, so it is a person's to
+			// remove.
+			return failRestore(accountlink.ReasonUnsafe,
+				"volume %s was made by an earlier restore of %s, for a project or a draft that is gone; nothing was written to it. Remove the volume on this server's Docker page, then ask again",
+				v.Volume, st.Project)
 		case ok && !rewritable:
 			return failRestore(accountlink.ReasonUnsafe,
 				"volume %s holds data an app may have written since a restore made it; nothing was written to it", v.Volume)

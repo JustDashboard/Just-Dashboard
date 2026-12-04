@@ -1218,7 +1218,7 @@ assistant. Each switch carries an honest sentence: what someone who took over th
 | `ssh.keys` | Add and remove SSH keys of this server's users | Add a key of its own to an account, root included: **a shell on the server**. The strongest of these, and its switch says so |
 | `backups.partner` | Keep this server's backups on another server, and keep another server's here | Point a copy of a job at another machine on the tailnet. The copy is encrypted with a key that never leaves the server, so it gets ciphertext on a machine already inside the owner's network |
 | `backups.verify` | Test that backups restore | Start a restore test, which takes disk and time |
-| `apps.transfer` | Copy or move apps between this server and others | Stop and start an app. Import an app's definition here, which runs the images the definition names, chosen by the hub. Have this server's archive key handed, encrypted, to a server it already sends its backups to, over their own link: with `backups.partner` also on and a machine of its own on the tailnet, this server's backups, readable. Restore an app here from the backups this server keeps for another, which starts it. Which app's data a restore takes is the hub's word (the template names it) and the app it runs in is the hub's choice of image, so with the switch on at both ends, any app's data that one server backs up to the other can be restored on the other into a container of the hub's choosing |
+| `apps.transfer` | Copy or move apps between this server and others | Stop and start an app. Import an app's definition here, which runs the images the definition names, chosen by the hub. Have this server's archive key handed, encrypted, to a server it already sends its backups to, over their own link: with `backups.partner` also on and a machine of its own on the tailnet, this server's backups, readable. Restore an app here from the backups this server keeps for another, which starts it. Which app's data a restore takes is the hub's word (the template names it) and the app it runs in is the hub's choice of image, so with the switch on at both ends, any volume that one server backs up to the other can be restored on the other into a container of the hub's choosing |
 | `apps.deploy` | Deploy apps from the catalogue | Start any app of the catalogue this dashboard carries |
 
 The table is closed and its words are the code's (`hublink/capabilities.go`); the switch's words are what a
@@ -1469,7 +1469,10 @@ name. The key is read again at once when a deployment run ends, when a project i
 kinds of 7.10 that can change it, whatever they answered: `project.import`, `deploy.blueprint`, `project.stop`,
 `project.start` and `project.restore` (the others only read, or touch no project). That reading runs in the
 background, never holding the command's result or the commands after it, and a heartbeat is asked for when it
-lands. One reading runs at a time: a change during one has exactly one more reading follow it. A reading that
+lands. One reading runs at a time: a change during one has exactly one more reading follow it, so what a command
+changed is in a heartbeat once the reading under way and one more have landed. A reading is given 2 minutes; one
+that has not come back after 4 is given up, another may start in its place, and whatever the first answers later
+is dropped. A reading that
 could not be taken leaves the key out ("not known") rather than sending an older list as current; a catalogue
 that could not be read leaves only `catalogue` out.
 
@@ -1480,7 +1483,8 @@ data". `copy` other than `ok` would stop a copy that works, no `jobs` would ask 
 exists, and `linked` would name a database it does not use. So the key does not misstate the app to stop a move.
 The move of such an app stops at its first step instead: `project.export` with `keepDomain` true refuses what the
 restore would refuse of its template (7.10.1), before anything is stopped. A wire change would be needed to say it
-in the key.
+in the key. An app listed with `data` `none` is not held to the restore's rule: the hub ends its move in
+`project.import`, which takes a Compose template as a copy does.
 
 ### 7.9 The kinds of hub 0.6
 
@@ -2000,7 +2004,8 @@ often as it is asked.
 | The environment has never gone live: "… has never gone live; a template is made from the plan a running release was deployed with" | `invalid` |
 | A deployment built from git, a local folder or Compose from git, or one using what a template cannot carry (privileged mode, the host's network, devices, host folders, several Compose files), with the page's own sentence | `invalid` |
 | More than 200 secret inputs | `invalid` |
-| `keepDomain` is true (a move) and the template is one `project.restore` refuses whichever server is asked (7.10.7): a Compose template, one that uses a database of this server's Databases page, or one with a volume that is not named for the project. A copy's export (`keepDomain` false) of the same app is answered | `invalid` |
+| `keepDomain` is true (a move), the app keeps data (`apps.list[].data` is not `none`, 7.8.6), and the template is one `project.restore` refuses whichever server is asked (7.10.7): a Compose template, or one with a volume that is not named for the project. A project renamed since its volumes were made is in the last case: "… is moved under the name it had then". A copy's export (`keepDomain` false) of the same app is answered | `invalid` |
+| `keepDomain` is true and the template uses a database of this server's Databases page, whatever the app keeps: a move does not carry it | `invalid` |
 | The data would be over 48 KiB: "the template of … is N KiB once encoded, and at most 48 KiB travels through the hub; copy it with the Templates pages of the two dashboards". A user template may be up to 256 KiB here, so a person copies one that large | `too_large` |
 
 `apps.list[].copy` (7.8.6) says each of these ahead, from the same code, so a hub does not offer what would be
@@ -2016,7 +2021,8 @@ prefix gets one, and a template with no id takes one from its name. If a templat
 with the same definition, it is used as it is. If one is here with a different definition, the import is kept
 under the first free id of `<id>-2` to `<id>-20`. An owner's template is never changed. A template this server
 would not keep is `refused` with `invalid` and the reason. Twenty taken ids are also `invalid`. The template kept
-here carries no volume's `from` (7.10.1): that names a volume of the server it was exported on, and the kept
+here carries no volume's `from` (7.10.1), as one imported on the Templates page carries none: that names a volume
+of the server it was exported on, and the kept
 template is this server's own.
 
 **The project.** The following steps are shared with `deploy.blueprint` (7.10.5), and are tried in this order:
@@ -2046,8 +2052,9 @@ template is this server's own.
    authority**. The hub is not an administrator in a session of this server's own, so a plan that asks for
    host-equivalent access (privileged, the host's network, the Docker socket, added capabilities, devices, GPUs,
    or a Compose service's advanced options) is blocked here, as it is for a deploy key. Nor does the hub give a
-   project a domain that is this dashboard's own name (or a wildcard over it), or one another project's plan on
-   this server names, served yet or not: the preflight's own check reads only the domains the host's proxy already
+   project a domain that is this dashboard's own name (or a wildcard over it), or one that the plan as it stands
+   now, or the live release, of another project on this server names, served yet or not (a domain only an older
+   release named is free): the preflight's own check reads only the domains the host's proxy already
    serves, and a person decides on this server whether an app answers on such a name. Then:
    - a check that could not run leaves the draft as `unchecked`, with the cause in the output;
    - a finding that blocks, or that asks for a decision, or a domain held as above, leaves it as `blocked`,
@@ -2142,7 +2149,9 @@ being unable to stop any app, so a refusal about one app is `invalid`. Others ar
 `project.start` **starts only what the stop remembered**, and only while the hub's stop is still the last thing
 that happened to the environment. An environment a person stopped is left alone. So is one anything ran on after
 the hub's stop run (a deployment, a start, a stop, a restart), whoever asked for it, even if it is stopped again
-now: it is the person's, not the hub's to undo. A schedule's summary run starts nothing and does not count. One
+now: it is the person's, not the hub's to undo. A run counts once a worker took it up, or if it ended well; one
+that was queued and then cancelled or refused before it began changed nothing and does not count. A schedule's
+summary run starts nothing and does not count either. One
 started again since is passed over too: its start is refused as not stopped. Then the memory of those
 environments is forgotten.
 
@@ -2373,7 +2382,7 @@ It spends the destructive budget. One restore runs at a time. The job's limit is
 | This server has no backups or no Docker, or cannot keep another server's backups | `not_supported` |
 | `sender` is this server | `unsafe` |
 | This server keeps no backups for `sender` | `not_found` |
-| A project named `name` exists that this sender's restore did not make (the record, below, does not hold it) | `invalid` |
+| A project named `name` exists that this sender's restore is not known to have made (the record, below, does not hold it): "choose another name, or delete it there if an earlier restore left it unfinished" | `invalid` |
 | `template` is refused as 7.10.2 refuses one, is a Compose template, uses a database of the sender's Databases page (`${{database.…}}`), or names as a volume's `from` a volume whose name does not begin with the moved project's slug and a dash | `invalid` |
 | No sealed key in `/transfer`, and no key held here opens the final backup: "ask the sender for backup.key.seal" | `not_found` |
 | The sealed key is not a regular file of at most 8 KiB (a link, a pipe, a folder), does not open with the transfer key, does not hold exactly one archive key, or holds one that does not open the final backup | `invalid` |
@@ -2383,10 +2392,11 @@ It spends the destructive budget. One restore runs at a time. The job's limit is
 
 - **What a restore refuses of a template, a move's export refuses first.** A Compose template names its volumes
   per service, which a restore does not map. The rule is `movableTemplate` (`api/hub_apps_restore.go`:
-  `RestorableVolumes`, and no database of the sender's Databases page). The sender's `project.export` with
-  `keepDomain` true holds its own answer to it (7.10.1), so in the hub's order such a move stops before the app is
-  stopped and its final backup taken. This server holds the template it is sent to the same rule, since it is the
-  hub's word what was exported.
+  `restorableVolumes`, and no database of the sender's Databases page). The sender's `project.export` with
+  `keepDomain` true holds its own answer to it when the app keeps data (7.10.1, `moveRefusal`), so in the hub's
+  order such a move stops before the app is stopped and its final backup taken. This server holds the template it
+  is sent to the same rule, since it is the hub's word what was exported. The slug in a `from` is the one the
+  project had when its volumes were made: a project renamed since is refused by this rule, at its export.
 - **The sealed key is read once**, without following a link and without waiting on a pipe. `/transfer` is checked
   with `Lstat`; the file is opened with `O_NOFOLLOW` and `O_NONBLOCK`, checked with `fstat` to be a regular file
   of at most 8 KiB with one name (a hard link is refused), and read no further than its size. The sender's account owns `/transfer` and could leave
@@ -2450,7 +2460,9 @@ hub's words, in order:
 2. **`restoring`**.
    - The restore records first that this sender's restore owns `name` (the record, below). A project of that name
      that the record did not already name, and that was not committed from a draft the hub opened since the job
-     began, is someone else's: the job fails with `invalid`, and it is never adopted nor written to. Then the
+     began, is someone else's: the job fails with `invalid`, and it is never adopted nor written to. A project
+     the record already names is taken by its id, whatever a person changed of its values or its template's
+     version since, and nothing more is opened. Otherwise the
      template is kept as 7.10.2 keeps one, and a draft is opened and checked as it describes. The draft is **committed without
      its first deployment**, so the project exists and its volumes have their names (the volume the committed
      plan mounts at the template volume's path, `<project slug>-<16 hex>-<template volume>` for a project opened
@@ -2467,7 +2479,9 @@ hub's words, in order:
      the archive's other roots: the room the volumes' filesystem has less 256 MiB, and the inodes it has free less
      a twentieth of all it has (on a filesystem that keeps no count of inodes, one entry for each 4 KiB of that
      room). The Backups page's bound of 200,000 entries is not this one: a volume of a mail or photo app holds
-     more.
+     more. Passing over an entry the restore does not want reads all of it, whatever size the archive gives
+     it, so the archive is read only while the job's context lasts: the job's time limit, and its cancelling,
+     hold inside one entry too.
    - Every volume is checked before any is made or emptied. A volume that does not exist is made, before a byte
      is written, only while the restore may write it (as below), with three labels:
      `io.just-dashboard.hub-restore.sender`, `io.just-dashboard.hub-restore.project` (the name), and
@@ -2476,7 +2490,9 @@ hub's words, in order:
    - A volume that exists without all three labels, the last naming the very project or draft the record now
      names, fails the job with `unsafe`, even an empty one, and nothing is written to it. So a volume a person kept
      when deleting a restored project is never written by a later restore of the same name, whose project is
-     another. One with them, which an earlier ask of this restore made, is emptied and written again only while
+     another. One that an earlier restore of this name from this sender made for a project or a draft that is gone
+     (a draft a person discarded, say) says so and how to go on: "Remove the volume on this server's Docker page,
+     then ask again"; whether an app wrote to it since cannot be known here. One with them, which an earlier ask of this restore made, is emptied and written again only while
      the record still holds `name`, its project (if one is committed) has never had a deployment run of any kind,
      and no container mounts it. Otherwise the job fails with `unsafe` and nothing is written.
    - Audited as `backup.restore`, one entry naming the volumes written, with the bytes and entries.
@@ -2525,13 +2541,15 @@ next time the setting is written, and so is one that made no project and leaves 
 - The same ask (`sender`, `jobId`, `notBefore` and `name`) once it ended answers a job that succeeds at once with
   the same data, spends nothing and changes nothing, while its project, or its draft, is still there.
 - After a failure, an ask spends again and runs each phase again, each a no-op where it is done: the key and the
-  adopted archive stay, the project the record names is found again (7.10.2 step 1), a waiting draft is the same
+  adopted archive stay, the project the record names is taken again by its id, a waiting draft is the same
   draft, and a deployment already live is not queued twice. The volumes the failed ask made are written again
   only while its project has never had a deployment run. Once it has (a deployment that started its container and
   then failed, say), the same ask goes straight to `deploying`, and an ask whose final backup is a newer one is
   `refused` with `unsafe`: "delete shop on this server to restore it from the newer backup".
 - A draft a person committed, or a project a person made under the name after the restore's project was deleted,
-  is not the record's: the ask is `refused` with `invalid` and nothing is written.
+  is not the record's: the ask is `refused` with `invalid` and nothing is written. The same answer meets a project
+  the job committed but could not record before it was cut short: nothing tells it from a person's, so the owner
+  deletes it and the ask is sent again.
 
 **Left behind when it fails halfway**, and said in the job's `error`: the sender's archive key (Backups lists it
 among imported keys), the adopted backup, the draft or the project, and the volumes it made. Nothing of it runs
@@ -2552,8 +2570,10 @@ changes DNS.
 
 **What the hub decides.** The template is the hub's word. Which app's data is restored is what its name and its
 volumes' `from` say, and the app it runs in is its image. The slug rule above keeps an honest hub's move of one app
-from taking another's volume; it cannot hold a hub that writes the template itself. With `apps.transfer` on at both
-ends, whoever controls the hub can have any app's data that the sender backs up to this server restored here, into
+from taking another's volume; it is a rule about the names a template gives itself, not a proof of whose a volume
+is, and cannot hold a hub that writes the template itself. `notBefore` is the hub's word as well: this server
+cannot know when the sender's app stopped. With `apps.transfer` on at both
+ends, whoever controls the hub can have any volume that the sender backs up to this server restored here, into
 a container of their choosing, deployed at once (`state` `deployed`). The switch says so (7.5). Closing that would
 take a restore that commits and never deploys, which the hub's move is not built on.
 
@@ -2564,8 +2584,8 @@ take a restore that commits and never deploys, which the hub's move is not built
   deleted. A volume the failed ask made is emptied and written again only while its project has never run, a
   project it committed is reused, and a waiting draft is the same draft. The second ask still starts from what the
   backup holds, which is what the hub's rule is for, and nothing an app may have written is ever written over.
-  A second ask whose template differs from the failed one's, for a project the failed one committed, fails the job
-  with `invalid` (7.10.2 step 1).
+  A second ask for a project the failed one committed takes that project as it is: the template sent again is
+  checked, and not applied a second time.
 - The hub's text refuses any project named `name`. Here a project this sender's restore made, which the record
   still holds, is not refused, so an ask after a failure can go on.
 

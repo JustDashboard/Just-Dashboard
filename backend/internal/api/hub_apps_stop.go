@@ -303,12 +303,15 @@ func (h *hubApps) StartProject(ctx context.Context, c accountlink.CommandContext
 
 // ranSinceStop reports whether anything ran on the environment after the
 // stop the hub asked for: a run of any operation but a schedule's summary,
-// whoever asked for it. The hub's stop is then no longer the last thing that
-// happened to it.
+// whoever asked for it, that a worker took up or that ended well. The hub's
+// stop is then no longer the last thing that happened to it. A run that was
+// queued and cancelled or refused before it began changed nothing, and the
+// undo still starts what the hub stopped.
 func (h *hubApps) ranSinceStop(ctx context.Context, env hubStoppedEnvironment) (bool, error) {
 	var n int
 	err := h.s.Store.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM deploy_runs
-		WHERE environment_id = ? AND id > ? AND operation != ?`, env.ID, env.RunID, string(deploy.OperationScheduled)).Scan(&n)
+		WHERE environment_id = ? AND id > ? AND operation != ? AND (claimed_at != 0 OR state = ?)`,
+		env.ID, env.RunID, string(deploy.OperationScheduled), string(deploy.RunSucceeded)).Scan(&n)
 	return n > 0, err
 }
 

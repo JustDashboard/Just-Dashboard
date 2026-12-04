@@ -63,7 +63,13 @@ func TestTheHubsStartLeavesAnEnvironmentAPersonRanSince(t *testing.T) {
 		VALUES(?, ?, 1, 'succeeded', 'succeeded', ?, 'schedule', 'scheduler:1')`, projectID, production, string(deploy.OperationScheduled)); err != nil {
 		t.Fatal(err)
 	}
+	// Nor is a run that was queued and cancelled before a worker took it up:
+	// nothing ran, and the app the hub stopped is still the hub's to start.
+	if _, err := s.Store.DB.Exec(`INSERT INTO deploy_runs(project_id, environment_id, started_at, status, state, operation, trigger, actor)
+		VALUES(?, ?, 1, 'cancelled', 'cancelled', 'deploy', 'push', 'webhook')`, projectID, production); err != nil {
+		t.Fatal(err)
+	}
 	if started, err := h.StartProject(ctx, appsCommand("01JB0000000000000000000074"), "shop"); err != nil || started != 1 {
-		t.Fatalf("start after a schedule's summary = %d, %v", started, err)
+		t.Fatalf("start after a schedule's summary and a run that never began = %d, %v", started, err)
 	}
 }

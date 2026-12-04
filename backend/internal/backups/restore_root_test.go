@@ -4,8 +4,10 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -83,5 +85,43 @@ func TestARootEntryThatIsALinkWritesNothingAboveTheTarget(t *testing.T) {
 				t.Fatalf("the target is no longer a directory: %v %v", info.Mode(), err)
 			}
 		})
+	}
+}
+
+// endingContext ends once its Err has been asked a number of times: a time
+// limit that runs out while one entry is being passed over.
+type endingContext struct {
+	context.Context
+	left *int
+}
+
+func (c endingContext) Err() error {
+	if *c.left <= 0 {
+		return context.Canceled
+	}
+	*c.left--
+	return nil
+}
+
+// Passing over an entry a restore does not want reads all of it. A restore's
+// time limit holds inside that one entry too: the archive is read only while
+// the context lasts, not only between entries.
+func TestARestoreStopsWithItsContextInsideAnEntryItPassesOver(t *testing.T) {
+	archive := craftedArchive(t,
+		craftedEntry{name: "source-0001/", kind: tar.TypeDir},
+		craftedEntry{name: "source-0001/kept", kind: tar.TypeReg, body: "kept"},
+		// 64 MiB that the plan does not restore, a few kilobytes once
+		// compressed: many reads of the file for one entry.
+		craftedEntry{name: "source-0002/passed-over", kind: tar.TypeReg, body: strings.Repeat("\x00", 64<<20)},
+	)
+	target := filepath.Join(t.TempDir(), "volume")
+	if err := os.Mkdir(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	left := 8
+	_, err := extractArchiveBounded(endingContext{context.Background(), &left}, ArchiveFile{Path: archive}, target, 1, 1<<30,
+		restorePlan{roots: map[string]string{"source-0001": target}, dirsOnly: true})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("the restore went on past its context inside an entry it passes over: %v", err)
 	}
 }

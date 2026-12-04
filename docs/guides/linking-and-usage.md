@@ -202,7 +202,7 @@ current Debian and Ubuntu do.
   server's backup key, so with backup partners also on, someone who took over the hub and had a machine on your
   tailnet could make it a keeper and then read this server's backups. Which app's data the move restores, and the
   image it runs in, are the hub's to say, so with the switch on at both servers, someone who took over the hub
-  could have any app's data one backs up to the other restored there, in a container of their choosing. The
+  could have any volume one backs up to the other restored there, in a container of their choosing. The
   switch says so. An app made from Compose is copied but not moved with its data.
 
 *Deploy apps from the catalogue* lets the hub list the catalogue this version carries, with the templates saved
@@ -237,7 +237,8 @@ first if it had none), adopts that last backup with a copy of its own, opens the
 definition, writes each volume's backup into the new project's own volume, and deploys it. It writes only into volumes it made for this
 move, never into one that was already here, and never under the other server's volume names. An app made from a
 Compose file is not moved with its data: the hub still lists it as movable, and the move stops at its first step,
-before the app is stopped on its own server. A database the
+before the app is stopped on its own server. So does the move of a project renamed since its volumes were made,
+whose volumes still carry its first name. A Compose app that keeps no data is moved as it is copied. A database the
 other server's **Databases** page backs up is not moved: restore its dump from **Backups** into a database you
 choose. A database app moved this way keeps the other server's accounts and passwords, which travel inside its
 files, while this server generates a new password for it: set the account's password here to the one in the

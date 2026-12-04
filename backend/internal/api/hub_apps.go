@@ -248,14 +248,37 @@ func (h *hubApps) ExportProject(ctx context.Context, c accountlink.CommandContex
 		return hublink.ProjectTemplate{}, err
 	}
 	if keepDomain {
-		// keepDomain is a move, which ends in project.restore on another
-		// server. What that would refuse of this template is refused here,
-		// before the hub stops the app and takes its final backup.
-		if err := movableTemplate(definition, string(raw)); err != nil {
+		// keepDomain is a move. What its last step on the other server
+		// would refuse of this template is refused here, before the hub
+		// stops the app and takes its final backup.
+		if err := h.moveRefusal(ctx, p, *env, definition, string(raw)); err != nil {
 			return hublink.ProjectTemplate{}, err
 		}
 	}
 	return hublink.ProjectTemplate{Template: string(raw), Secrets: secretInputs(definition)}, nil
+}
+
+// moveRefusal is why a move of this export could not end, nil when it can. A
+// move of an app that keeps data ends in project.restore, which holds the
+// template to movableTemplate. One that keeps none ends in project.import,
+// which takes a Compose template as a copy does, so only a database of this
+// server's Databases page stands in its way. What the app keeps is what the
+// apps key says of it (7.8.6), which is what the hub chooses the last step by.
+func (h *hubApps) moveRefusal(ctx context.Context, p *deploy.Project, env hubAppEnvironment, definition *blueprint.Blueprint, raw string) error {
+	_, release, err := h.environmentState(ctx, p.ID, env.ID)
+	if err != nil {
+		return err
+	}
+	if release != 0 {
+		r, err := h.appRelease(ctx, p, env, release, &hubAppsReading{h: h})
+		if err != nil {
+			return err
+		}
+		if r.data == hublink.DataNone {
+			return noLinkedDatabase(definition, raw)
+		}
+	}
+	return movableTemplate(definition, raw)
 }
 
 func secretInputs(definition *blueprint.Blueprint) int {
@@ -574,6 +597,7 @@ func (h *hubApps) domainHeld(ctx context.Context, configuration *deploy.PlanConf
 			JOIN deploy_environments e ON e.id = d.environment_id
 			JOIN deploy_projects p ON p.id = e.project_id
 			WHERE d.kind = 'domain' AND lower(d.resource_id) = ? AND e.archived_at = 0 AND p.archived_at = 0
+			  AND (d.release_id = 0 OR d.release_id = e.live_release_id)
 			LIMIT 1`, name).Scan(&project)
 		switch {
 		case err == nil:

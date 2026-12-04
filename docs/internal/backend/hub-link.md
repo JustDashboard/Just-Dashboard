@@ -326,7 +326,7 @@ which calls what the deployment and backup pages call.
   before the budget is spent.
 - `openApp` follows the page's steps: `Create`, `Save` of intent and source, `Analyze`, `SaveDetection`,
   `PreflightDraftWithSource` with no host authority, `SavePreflight`, `domainHeld` (the dashboard's own name, or a
-  domain in another project's plan, leaves the draft blocked), `Commit`, then `blueprintSchedules` and
+  domain in another project's current plan or live release, leaves the draft blocked), `Commit`, then `blueprintSchedules` and
   `registerStackAs` (the page's own, split from their handlers), then the first deploy run.
 - A draft it leaves belongs to the oldest active administrator, with `owner_username` `hub:<hub name>`. That is
   also how a repeated command finds it.
@@ -334,7 +334,8 @@ which calls what the deployment and backup pages call.
   is remembered in `hub.apps.stopped`. The stop answers once its runs have ended (`waitStops`, through the
   restore's `waitRun`, up to `hubStopWait`), and the start waits for a remembered stop still running rather than
   answering `busy`. The start passes over an environment any run but a schedule's summary touched after the
-  hub's stop run (`ranSinceStop`).
+  hub's stop run (`ranSinceStop`: a run a worker took up, or one that ended well; a queued run cancelled before
+  it began does not count).
 - `backup.key.recipient` keeps an age identity sealed in `hub.apps.transfer-key`, whose `transferIdentity` is what
   `project.restore` opens a sealed key with, and lays out the sender's chroot through
   `backuppeers.Keeper.OfferTransfer` (`backuppeers/transfer.go`): a root-owned `/archive-recipient` and a
@@ -356,19 +357,23 @@ which calls what the deployment and backup pages call.
   that folder, with its copy), and otherwise adopts with `Runner.Import` and a `CopyTo` under
   `<data dir>/hub-restores/<sender>`. `project.export` names each written volume's sender volume in the
   template (`blueprint.Volume.From`, set by `namedForRestore` from the plan's mounts and cleared by
-  `TemplateFromPlan` for a saved template and by `placeTemplate` for the template a copy or a move keeps here).
-  `movableTemplate` (`RestorableVolumes`, and no database of the Databases page) is the rule a template is held to
-  before the job, and the rule a move's own export (`ExportProject` with `keepDomain`) is held to on the sender,
-  so a move that could not end stops before the stop. `RestorableVolumes` refuses Compose and asks that each
+  `TemplateFromPlan` for a saved template, by `placeTemplate` for the template a copy or a move keeps here and by
+  `ImportTemplate` for one imported on the Templates page).
+  `movableTemplate` (`restorableVolumes`, and no database of the Databases page) is the rule a template is held to
+  before the job, and the rule a move's own export (`ExportProject` with `keepDomain`) is held to on the sender
+  when the app keeps data (`moveRefusal`: an app whose `data` is `none` ends in `project.import`, so only
+  `noLinkedDatabase` applies), so a move that could not end stops before the stop. `restorableVolumes` refuses Compose and asks that each
   `From` begins with the moved project's slug (`deploy.VolumeSlug` of the template's name, or the template id's)
   and a dash, and `holdingIn` takes the archive root whose volume is that `From`, or, for a
   template without one, `senderVolumeName`'s shape with that slug. `restoring` calls `openApp` with `NoDeploy`,
   which commits without queueing and answers the project in `Opened`; `restoreDefine` refuses a project the record
-  did not name unless `madeByHub` (committed from the hub's draft since the job began). It then writes every
+  did not name unless `madeByHub` (committed from the hub's draft since the job began), and takes one the record
+  names by its id without opening anything, so an ask after a person changed its values still only deploys. It then writes every
   archive root in one `Runner.RestoreSourcesInto` call into volumes it made with the
   `io.just-dashboard.hub-restore.*` labels, `.for` naming the record's project or draft (`restoreOwner`);
-  `RestoreSourcesInto` takes directories from the caller, never from the manifest, and bounds what it writes by
-  room and free inodes (`entriesRoom`). `mayRewrite` lets a labelled volume be made or written again only while
+  `RestoreSourcesInto` takes directories from the caller, never from the manifest, bounds what it writes by
+  room and free inodes (`entriesRoom`), and reads the archive only while its context lasts
+  (`ArchiveFile.entriesWhile`), so an entry it passes over cannot outlast the job's limit. `mayRewrite` lets a labelled volume be made or written again only while
   the record names that project or draft, holds, and its project has no deployment run. `deploying` queues under `hub-<command id>` and waits. Which
   sender owns each restored project name, by the project's id, is in `hub.apps.restores`.
 - The `apps` heartbeat key (protocol 7.8.6) is `hublink/apps_key.go`, read like `ssh` off the heartbeat's path,
@@ -380,7 +385,8 @@ which calls what the deployment and backup pages call.
   panics, is an `AppFact` with `Unread`, counted in `more`. The engine observer `hubAppsRuns`, `deploy.create`,
   `deploy.archive` and the kinds in `readsAgain` (`refreshAfter`) have it read again in the background
   (`appsReport.changed`, one reading at a time, one more after a change during it), and a heartbeat is asked for
-  when that lands.
+  when that lands. A reading under way for `readGivenUp` (twice its time limit) is given up: `begin` starts
+  another run of readings and `readLoop` drops what the first answers by its `turn`.
 - The local destination reader (`backups/destination.go`) opens with `O_NOFOLLOW|O_NONBLOCK` after an `Lstat`
   and reads regular files only, no further than their size when opened: the kept folder is written by the
   sender's own account. A `Destination` with `Foreign` (the kept folder) also refuses a file with more than one

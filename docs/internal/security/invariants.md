@@ -567,7 +567,8 @@ A change that weakens any of these has to say so explicitly.
     sender's account cannot change it, and the sealed file it receives in `/transfer` is read once without
     following a link, only as a regular file of at most 8 KiB. The receiving `project.restore` opens it in memory,
     imports it only after making its own key so it can never become this server's own, restores only an
-    encrypted archive of the job the hub names whose run began after the sender stopped the app, and only the
+    encrypted archive of the job the hub names whose run began after the time the hub says the sender stopped the
+    app, and only the
     roots whose volume the template names (or, for an older template, whose name has its shape), each held to the
     moved project's own slug, reads the kept folder's files only as regular files with one name, from a copy
     proven against its manifest, and writes only into volumes it made with its `io.just-dashboard.hub-restore.*`
@@ -575,7 +576,7 @@ A change that weakens any of these has to say so explicitly.
     the filesystem's room less 256 MiB and its free inodes less a twentieth, emptying one again only while its
     project has never had a deployment run, and never adopting a project of the name its record did not name
     (7.10.7). The slug is the template's word and the template is the hub's, as is the image a copied or restored
-    app runs: with `apps.transfer` on at both servers the hub decides which app's backed-up data a restore takes
+    app runs: with `apps.transfer` on at both servers the hub decides which backed-up volume a restore takes
     and what runs on it, and the switch says so (7.5). A run adopted from a kept folder is never restored in place from the Backups page. Of those kinds,
     `packages.upgrade` runs the Packages page's own upgrade command and `host.reboot` asks the host's systemd
     through `hostexec` with the fixed argv `systemctl reboot` (`hostpower`, the dashboard's only reboot); each takes

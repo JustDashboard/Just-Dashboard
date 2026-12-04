@@ -335,11 +335,19 @@ func (a authenticated) Read(p []byte) (int, error) {
 
 // entries opens the archive's tar stream. The release closes it.
 func (a ArchiveFile) entries() (*tar.Reader, func(), error) {
+	return a.entriesWhile(context.Background())
+}
+
+// entriesWhile is entries, read only while ctx lasts. Passing over an entry
+// a restore does not want reads all of it, and what an archive says an
+// entry's size is has no bound: the reader under the decompression stops
+// when ctx ends, so a restore's own time limit holds inside one entry too.
+func (a ArchiveFile) entriesWhile(ctx context.Context) (*tar.Reader, func(), error) {
 	raw, err := a.Open()
 	if err != nil {
 		return nil, nil, err
 	}
-	gz, err := gzip.NewReader(raw)
+	gz, err := gzip.NewReader(whileReader{ctx: ctx, r: raw})
 	if err != nil {
 		raw.Close()
 		return nil, nil, err
@@ -348,6 +356,19 @@ func (a ArchiveFile) entries() (*tar.Reader, func(), error) {
 		gz.Close()
 		raw.Close()
 	}, nil
+}
+
+// whileReader reads r until ctx ends.
+type whileReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (w whileReader) Read(p []byte) (int, error) {
+	if err := w.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return w.r.Read(p)
 }
 
 // archiveFile pairs a verified artifact with the key its manifest says it was

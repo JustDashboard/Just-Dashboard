@@ -64,7 +64,7 @@ var capabilityTable = []Capability{
 			"restore an app here from the backups this server keeps for another, which starts it. A move gives " +
 			"this server's backup key, encrypted, to a server it already sends its backups to, over their own " +
 			"link; the hub never holds it. Which app's data a restore takes, and the image it runs in, are the " +
-			"hub's to say: with this switch on there too, someone who took over the hub could have any app's data " +
+			"hub's to say: with this switch on there too, someone who took over the hub could have any volume " +
 			"this server backs up to it restored there, in a container of their choosing. With backup partners " +
 			"also on, someone who took over the hub and has a machine on your tailnet could make it a keeper and " +
 			"then read this server's backups.",

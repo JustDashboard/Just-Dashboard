@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -458,5 +459,65 @@ func TestTheBlueprintVectorsAreWhatThisDashboardAnswers(t *testing.T) {
 	}
 	if got, _ := accountlink.EncodeData(b.Data, 64<<10); b.Output != get.Output || !strings.Contains(c.Body, `"data":`+string(got)+`}`) {
 		t.Fatalf("blueprint.get writes %s: %s", b.Output, got)
+	}
+}
+
+// stuckApps answers its first reading only when it is let go, and every
+// later one at once.
+type stuckApps struct {
+	fakeApps
+	n     atomic.Int32
+	stuck chan struct{}
+}
+
+func (s *stuckApps) Apps(context.Context) ([]AppFact, error) {
+	if s.n.Add(1) == 1 {
+		<-s.stuck
+		return []AppFact{{Name: "old", Copy: CopyOK, Data: DataNone}}, nil
+	}
+	return []AppFact{{Name: "new", Copy: CopyOK, Data: DataNone}}, nil
+}
+
+// A reading that has not come back long after its time limit is given up:
+// the next change is read by another, and what the first answers when it
+// does come back is dropped.
+func TestAReadingThatNeverComesBackIsGivenUp(t *testing.T) {
+	host := &stuckApps{stuck: make(chan struct{})}
+	a := newAppsReport(host, func() {})
+	var clock atomic.Int64
+	start := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	a.now = func() time.Time { return start.Add(time.Duration(clock.Load())) }
+	done := make(chan struct{}, 4)
+	a.spawn = func(fn func()) { go func() { fn(); done <- struct{}{} }() }
+	listed := func() string {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if a.last == nil || len(a.last.value.List) != 1 {
+			return ""
+		}
+		return a.last.value.List[0].Name
+	}
+
+	a.changed()
+	waitFor(t, "the first reading to begin", func() bool { return host.n.Load() == 1 })
+	// Within its time, a change waits for it.
+	clock.Store(int64(readGivenUp - time.Second))
+	a.changed()
+	if host.n.Load() != 1 {
+		t.Fatal("a second reading began while the first was within its time")
+	}
+	clock.Store(int64(readGivenUp))
+	a.changed()
+	<-done
+	if got := listed(); got != "new" {
+		t.Fatalf("after the first was given up the key lists %q", got)
+	}
+	close(host.stuck)
+	<-done
+	a.mu.Lock()
+	reading := a.reading
+	a.mu.Unlock()
+	if got := listed(); got != "new" || reading {
+		t.Fatalf("the reading that was given up answered: lists %q, reading %v", got, reading)
 	}
 }

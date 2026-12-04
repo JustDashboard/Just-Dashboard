@@ -926,15 +926,15 @@ func TestARestoreTakesOnlyTheMovedAppsOwnVolume(t *testing.T) {
 	}
 	// And a name that is not the moved project's is refused before a job.
 	definition.Volumes = []blueprint.Volume{{Name: "data", Target: "/data", Purpose: "Data", Data: true, Backup: true, From: "blog-1a2b3c4d-data"}}
-	if _, err := RestorableVolumes(&definition); accountlink.ReasonOf(err) != accountlink.ReasonInvalid {
+	if _, err := restorableVolumes(&definition); accountlink.ReasonOf(err) != accountlink.ReasonInvalid {
 		t.Fatalf("another app's volume named = %v", err)
 	}
 	definition.Volumes[0].From = "shopping-1a2b3c4d-data"
-	if _, err := RestorableVolumes(&definition); accountlink.ReasonOf(err) != accountlink.ReasonInvalid {
+	if _, err := restorableVolumes(&definition); accountlink.ReasonOf(err) != accountlink.ReasonInvalid {
 		t.Fatalf("a volume of a project whose name begins the same = %v", err)
 	}
 	definition.Volumes[0].From = "shop-1a2b3c4d-data"
-	if volumes, err := RestorableVolumes(&definition); err != nil || len(volumes) != 1 {
+	if volumes, err := restorableVolumes(&definition); err != nil || len(volumes) != 1 {
 		t.Fatalf("its own = %v %v", volumes, err)
 	}
 }
@@ -1168,7 +1168,7 @@ func TestAnExportNamesTheVolumeEachTemplateVolumeHolds(t *testing.T) {
 	if err != nil || decoded.Volumes[0].From != "shop-1a2b3c4d-data" {
 		t.Fatalf("the answered template = %v, %v", decoded, err)
 	}
-	if volumes, err := RestorableVolumes(decoded); err != nil || len(volumes) != 1 {
+	if volumes, err := restorableVolumes(decoded); err != nil || len(volumes) != 1 {
 		t.Fatalf("restorable = %v, %v", volumes, err)
 	}
 }
@@ -1208,7 +1208,9 @@ func TestARestoreNeverEmptiesTheVolumesOfAProjectItMadeBefore(t *testing.T) {
 	}
 	f.wait(t)
 	state, errText, data := jobRow(t, f.target.Store.DB, c.ID)
-	if state != hublink.JobFailed || data["reason"] != accountlink.ReasonUnsafe {
+	// And the job says what stands in the way and what a person can do.
+	if state != hublink.JobFailed || data["reason"] != accountlink.ReasonUnsafe ||
+		!strings.Contains(errText, "an earlier restore of shop") || !strings.Contains(errText, "Remove the volume") {
 		t.Fatalf("again = %s %q %v", state, errText, data)
 	}
 	if _, err := os.Stat(marker); err != nil {
@@ -1259,5 +1261,56 @@ func TestARestoreRefusesAProjectAPersonMadeWhileItRan(t *testing.T) {
 	err = f.h.restoreVolumes(ctx, restoreCommand(53, hublink.KindProjectRestore, restoreTarget), st)
 	if failedWith(err) != accountlink.ReasonUnsafe || len(f.volumes.created) != 0 {
 		t.Fatalf("restoring into it = %v, made %v", err, f.volumes.created)
+	}
+}
+
+// A restore asked again finds the project its record names by id, not by
+// asking whether it is still the same definition: one whose version a person
+// has changed since, or that is sent again as another version, is still the
+// project this restore made, and the ask only deploys it.
+func TestARestoreAskedAgainTakesItsProjectEvenWhenItsDefinitionChanged(t *testing.T) {
+	ctx := t.Context()
+	f := newRestoreFixture(t)
+	f.seal(t)
+	f.runState = deploy.RunFailed
+	first := restoreCommand(60, hublink.KindProjectRestore, restoreTarget)
+	if err := f.h.StartRestore(ctx, first, f.args()); err != nil {
+		t.Fatal(err)
+	}
+	f.wait(t)
+	if state, errText, _ := jobRow(t, f.target.Store.DB, first.ID); state != hublink.JobFailed || !strings.HasPrefix(errText, "deploying: ") {
+		t.Fatalf("first = %s %q", state, errText)
+	}
+	f.volumes.users[f.newVolume()] = 1
+
+	var definition map[string]any
+	if err := json.Unmarshal([]byte(f.template), &definition); err != nil {
+		t.Fatal(err)
+	}
+	if definition["version"] == "9.9.9" {
+		t.Fatal("the fixture's template is already that version")
+	}
+	definition["version"] = "9.9.9"
+	changed, err := json.Marshal(definition)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.runState = deploy.RunSucceeded
+	args := f.args()
+	args.Template = string(changed)
+	again := restoreCommand(61, hublink.KindProjectRestore, restoreTarget)
+	if err := f.h.StartRestore(ctx, again, args); err != nil {
+		t.Fatal(err)
+	}
+	f.wait(t)
+	state, errText, data := jobRow(t, f.target.Store.DB, again.ID)
+	if state != hublink.JobSucceeded || data["state"] != "deployed" {
+		t.Fatalf("again = %s %q %v", state, errText, data)
+	}
+	if n := countRows(t, f.target, `SELECT COUNT(*) FROM deploy_projects WHERE name = 'shop'`); n != 1 {
+		t.Fatalf("%d projects named shop", n)
+	}
+	if n := countRows(t, f.target, `SELECT COUNT(*) FROM audit_log WHERE action = 'backup.restore'`); n != 1 {
+		t.Fatalf("%d restores into the volume", n)
 	}
 }

@@ -123,6 +123,28 @@ type appsReport struct {
 	// reading is true while a reading runs; again asks for one more after
 	// it, and kickAfter for a heartbeat once that one lands.
 	reading, again, kickAfter bool
+	// began is when the reading under way started, and turn which run of
+	// readings it belongs to: one that has not come back long after its
+	// time limit is given up, and whatever it answers later is dropped.
+	began time.Time
+	turn  uint64
+}
+
+// readGivenUp is how long a reading may be under way before another may
+// start in its place: twice the time a reading is given, so only a call
+// that does not heed its context is ever given up.
+const readGivenUp = 2 * readTimeout
+
+// begin marks a run of readings as started, unless one is under way that
+// has not been given up. With a.mu held.
+func (a *appsReport) begin(now time.Time) (uint64, bool) {
+	if a.reading && now.Sub(a.began) < readGivenUp {
+		return 0, false
+	}
+	a.reading, a.again, a.kickAfter = true, false, false
+	a.began = now
+	a.turn++
+	return a.turn, true
 }
 
 func newAppsReport(h AppsHost, kick func()) *appsReport {
@@ -197,31 +219,39 @@ func (a *appsReport) refreshAfter(run func(context.Context, accountlink.CommandC
 // under way began before the change, so exactly one more follows it.
 func (a *appsReport) changed() {
 	a.mu.Lock()
-	if a.reading {
+	turn, start := a.begin(a.now())
+	if !start {
 		a.again, a.kickAfter = true, true
 		a.mu.Unlock()
 		return
 	}
-	a.reading = true
 	a.mu.Unlock()
-	a.spawn(func() { a.readLoop(true) })
+	a.spawn(func() { a.readLoop(true, turn) })
 }
 
 // readLoop takes readings until no change arrived during the last one, and
 // asks for a heartbeat after each one that was asked to say a change.
-func (a *appsReport) readLoop(kick bool) {
+func (a *appsReport) readLoop(kick bool, turn uint64) {
 	for {
 		at := a.now()
 		ctx, cancel := context.WithTimeout(context.Background(), readTimeout)
 		r, err := a.read(ctx)
 		cancel()
 		a.mu.Lock()
+		if a.turn != turn {
+			// Given up for another run of readings, which is the one that
+			// says what is true now.
+			a.mu.Unlock()
+			return
+		}
 		a.store(at, r, err)
 		again := a.again
 		next := a.kickAfter
 		a.again, a.kickAfter = false, false
 		if !again {
 			a.reading = false
+		} else {
+			a.began = a.now()
 		}
 		a.mu.Unlock()
 		if kick {
@@ -252,13 +282,14 @@ func (a *appsReport) get() (appsReading, bool) {
 	a.mu.Lock()
 	due := a.at.IsZero() || now.Before(a.at) || now.Sub(a.at) >= appsEvery ||
 		(a.failed && now.Sub(a.at) >= readRetry)
-	start := due && !a.reading
-	if start {
-		a.reading = true
+	var turn uint64
+	start := false
+	if due {
+		turn, start = a.begin(now)
 	}
 	a.mu.Unlock()
 	if start {
-		a.spawn(func() { a.readLoop(false) })
+		a.spawn(func() { a.readLoop(false, turn) })
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
