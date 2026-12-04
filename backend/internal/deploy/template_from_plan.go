@@ -103,6 +103,11 @@ func templateFromDefinition(source DraftSourceConfig, meta blueprint.TemplateMet
 		return nil, err
 	}
 	copied.ID, copied.Retired = meta.ID, ""
+	// A definition a move brought here names the volumes of the server it
+	// came from; a template saved from it is this deployment's.
+	for index := range copied.Volumes {
+		copied.Volumes[index].From = ""
+	}
 	if strings.TrimSpace(meta.Name) != "" {
 		copied.Name = strings.TrimSpace(meta.Name)
 	}

@@ -338,25 +338,35 @@ which calls what the deployment and backup pages call.
 - `backup.key.recipient` keeps an age identity sealed in `hub.apps.transfer-key`, whose `transferIdentity` is what
   `project.restore` opens a sealed key with, and lays out the sender's chroot through
   `backuppeers.Keeper.OfferTransfer` (`backuppeers/transfer.go`): a root-owned `/archive-recipient` and a
-  `/transfer` the sender's account writes.
+  `/transfer` the sender's account writes. `Keeper.Remove` without a purge retires both (`retireTransfer`): the
+  recipient file and the sealed file go, and `/transfer` goes or becomes root's 0700. Nothing the account built
+  in `/transfer` is descended into (`dropSealed` only unlinks).
 - `backup.key.seal` runs `backups.Store.HandOverKey` (`backups/handover.go`) for a peer in `Store.Peers`: the
   SFTP session of the oldest partner job to that keeper (`dialSFTP`, pinned host key, tailnet address), the
   recipient read from `/archive-recipient`, and the sealed `backups.Store.ArchiveKeyFile` (the "Export key…"
   file, read without recording an export) written to `/transfer/archive-key.age` by a rename. The callback refuses
   this server's own recipients and spends the budget before the key leaves. The answer is the recipient only.
 - `project.restore` is a job with `Resume`; its state (`hubRestoreResume`, never a key) records how far it got.
-  The command reads the sealed file once through `Keeper.SealedKey` (`O_NOFOLLOW|O_NONBLOCK`, `fstat`, 8 KiB) and
+  The command reads the sealed file once through `Keeper.SealedKey` (`O_NOFOLLOW|O_NONBLOCK`, `fstat`, 8 KiB, one
+  link) and
   picks the final archive with `finalArchive` (`CatalogueArchive.OriginRun` and `Finished`, from the sidecar).
   `importing` calls `EnsureArchiveKey` before `ImportArchiveKey`, so the sender's key only opens archives, then
   `Keeper.DropSealedKey`; it reads the kept folder (`Keeper.Folder`) through `Runner.KeptArchives`, checks the
   opened manifest's origin again, reuses an earlier adoption only through `Runner.AdoptedRun` (that archive of
   that folder, with its copy), and otherwise adopts with `Runner.Import` and a `CopyTo` under
-  `<data dir>/hub-restores/<sender>`. `holdingIn` takes only an archive root whose volume carries the moved
-  project's slug (`deploy.VolumeSlug` of the template's name, or the template id's). `restoring` calls `openApp` with `NoDeploy`, which commits without
-  queueing and answers the project in `Opened`, then writes each archive root into a volume it made with the
-  `io.just-dashboard.hub-restore.*` labels through `Runner.RestoreSourcesInto`, which takes directories from the
-  caller, never from the manifest. `mayRewrite` lets a labelled volume be written again only while the record
-  holds and its project has no deployment run. `deploying` queues under `hub-<command id>` and waits. Which
+  `<data dir>/hub-restores/<sender>`. `project.export` names each written volume's sender volume in the
+  template (`blueprint.Volume.From`, set by `namedForRestore` from the plan's mounts and cleared by
+  `TemplateFromPlan` for a saved template). `RestorableVolumes` is the rule a template is held to before the job
+  (no Compose; each `From` begins with the moved project's slug, `deploy.VolumeSlug` of the template's name or the
+  template id's, and a dash), and `holdingIn` takes the archive root whose volume is that `From`, or, for a
+  template without one, `senderVolumeName`'s shape with that slug. `restoring` calls `openApp` with `NoDeploy`,
+  which commits without queueing and answers the project in `Opened`; `restoreDefine` refuses a project the record
+  did not name unless `madeByHub` (committed from the hub's draft since the job began). It then writes every
+  archive root in one `Runner.RestoreSourcesInto` call into volumes it made with the
+  `io.just-dashboard.hub-restore.*` labels, `.for` naming the record's project or draft (`restoreOwner`);
+  `RestoreSourcesInto` takes directories from the caller, never from the manifest, and bounds what it writes by
+  room and free inodes (`entriesRoom`). `mayRewrite` lets a labelled volume be made or written again only while
+  the record names that project or draft, holds, and its project has no deployment run. `deploying` queues under `hub-<command id>` and waits. Which
   sender owns each restored project name, by the project's id, is in `hub.apps.restores`.
 - The `apps` heartbeat key (protocol 7.8.6) is `hublink/apps_key.go`, read like `ssh` off the heartbeat's path,
   from `hubApps.Apps` in `api/hub_apps_key.go`. Per live release it keeps `copy` (from `exportTemplate`), `data`
@@ -373,7 +383,8 @@ which calls what the deployment and backup pages call.
   sender's own account. A `Destination` with `Foreign` (the kept folder) also refuses a file with more than one
   link; an ordinary destination keeps hard links some tools make. Listings read the directory in pieces
   (`maxListedEntries`) and at most `maxCatalogueSidecarBytes` of manifests. `RestoreSourcesInto` refuses an
-  archive root that is not a directory and is bounded by `freeSpace` less `restoreReserve`;
+  archive root that is not a directory and is bounded, counting only the entries it writes, by `freeSpace` less
+  `restoreReserve` and by `freeInodes` less a twentieth (`entriesRoom`), not by `maxRestoreEntries`;
   `Runner.WithKeptFolders(backuppeers.DefaultRoot)` makes the Backups page refuse an in-place restore of a run
   adopted from a kept folder (`ErrKeptInPlace`).
 

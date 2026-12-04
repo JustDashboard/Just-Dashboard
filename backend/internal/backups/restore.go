@@ -134,6 +134,9 @@ type restorePlan struct {
 	// dirsOnly says every root's target is a directory, so a root entry
 	// that is anything else ends the restore.
 	dirsOnly bool
+	// maxEntries is the most entries a bounded restore writes; 0 is
+	// maxRestoreEntries.
+	maxEntries int
 }
 
 // place returns the directory and relative name an entry restores as, or
@@ -198,8 +201,8 @@ func (f *pathFilter) wants(name string) bool {
 	return false
 }
 
-// maxRestoreEntries is the most entries a bounded restore reads of an
-// archive. A variable so a test can reach it.
+// maxRestoreEntries is the most entries a bounded restore writes unless its
+// plan says otherwise. A variable so a test can reach it.
 var maxRestoreEntries = 200000
 
 func extractArchiveBounded(ctx context.Context, archive ArchiveFile, dest string, runID int64, maxBytes int64, plan restorePlan) (*RestoreResult, error) {
@@ -210,7 +213,13 @@ func extractArchiveBounded(ctx context.Context, archive ArchiveFile, dest string
 	defer release()
 
 	res := &RestoreResult{RunID: runID, Destination: dest, Skipped: []string{}}
-	seen := 0
+	limit := plan.maxEntries
+	if limit <= 0 {
+		limit = maxRestoreEntries
+	}
+	// Only what the plan writes counts against the bounds: an archive root
+	// it leaves in the archive takes no room and no entry.
+	placed := 0
 	for {
 		if ctx.Err() != nil {
 			return res, ctx.Err()
@@ -222,13 +231,13 @@ func extractArchiveBounded(ctx context.Context, archive ArchiveFile, dest string
 		if err != nil {
 			return res, err
 		}
-		seen++
-		if maxBytes > 0 && (seen > maxRestoreEntries || hdr.Size > maxBytes-res.Bytes) {
-			return res, errors.New("restore extraction exceeds its configured limit")
-		}
 		base, name, wanted := plan.place(dest, hdr.Name)
 		if !wanted {
 			continue
+		}
+		placed++
+		if maxBytes > 0 && (placed > limit || hdr.Size > maxBytes-res.Bytes) {
+			return res, errors.New("restore extraction exceeds its configured limit")
 		}
 		if name == "." && hdr.Typeflag == tar.TypeDir {
 			// Keep the chosen directory's mode, but create a missing source

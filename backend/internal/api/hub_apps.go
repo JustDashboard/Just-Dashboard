@@ -168,7 +168,7 @@ func (h *hubApps) exportTemplate(ctx context.Context, p *deploy.Project, env hub
 			return nil, nil, err
 		}
 	}
-	return definition, raw, nil
+	return namedForRestore(plan, definition, raw)
 }
 
 // keepTheDomain gives the template's domain inputs, as their default, the

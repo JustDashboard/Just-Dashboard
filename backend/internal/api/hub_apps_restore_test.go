@@ -38,11 +38,11 @@ const (
 )
 
 // senderVolumes tells the sender's backup that its source is a volume.
-type senderVolumes struct{ dir string }
+type senderVolumes struct{ dir, name string }
 
 func (v senderVolumes) VolumeAt(_ context.Context, path string) (backups.LocalVolume, bool, error) {
 	if filepath.Clean(path) == v.dir {
-		return backups.LocalVolume{Name: senderVolume, Mountpoint: v.dir}, true, nil
+		return backups.LocalVolume{Name: v.name, Mountpoint: v.dir}, true, nil
 	}
 	return backups.LocalVolume{}, false, nil
 }
@@ -189,6 +189,12 @@ func (l localLink) HandOverKey(ctx context.Context, keeper string, seal func(str
 
 func newRestoreFixture(t *testing.T) *restoreFixture {
 	t.Helper()
+	return newRestoreFixtureOf(t, senderVolume)
+}
+
+// newRestoreFixtureOf is the fixture with the sender's volume named volume.
+func newRestoreFixtureOf(t *testing.T, volume string) *restoreFixture {
+	t.Helper()
 	ctx := t.Context()
 	f := &restoreFixture{runState: deploy.RunSucceeded, done: make(chan struct{}, 8), template: shopTemplate(t)}
 
@@ -210,7 +216,7 @@ func newRestoreFixture(t *testing.T) *restoreFixture {
 	// partner job's destination, which arrives in the folder the target
 	// keeps for it as the keeper's SFTP account lays it out.
 	f.sender = testServer(t)
-	f.source = filepath.Join(f.sender.Cfg.FileRoots[0], senderVolume, "_data")
+	f.source = filepath.Join(f.sender.Cfg.FileRoots[0], volume, "_data")
 	f.written = filepath.Join(f.sender.Cfg.FileRoots[0], "partner")
 	for _, dir := range []string{f.source, f.written} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -220,7 +226,7 @@ func newRestoreFixture(t *testing.T) *restoreFixture {
 	if err := os.WriteFile(filepath.Join(f.source, "PG_VERSION"), []byte("17\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	f.sender.modules.backupRunner.WithVolumeProvisioner(senderVolumes{dir: f.source})
+	f.sender.modules.backupRunner.WithVolumeProvisioner(senderVolumes{dir: f.source, name: volume})
 	job, err := f.sender.modules.backupStore.Create(ctx, &backups.Job{Name: "Shop", Sources: []string{f.source}, Encrypt: true,
 		TargetKind: backups.TargetLocal, Target: backups.TargetConfig{Path: f.written}}, nil)
 	if err != nil {
@@ -892,14 +898,44 @@ func TestARestoreTakesOnlyTheMovedAppsOwnVolume(t *testing.T) {
 	shop := volume("shop-fedcba9876543210-data", "source-0002")
 	other := volume("shop-0000000000000001-data", "source-0003")
 
-	if _, err := holdingIn(backups.CatalogueArchive{Sources: []backups.ManifestSource{blog}}, "data", &definition); failedWith(err) != accountlink.ReasonNotFound {
+	data := blueprint.Volume{Name: "data"}
+	if _, err := holdingIn(backups.CatalogueArchive{Sources: []backups.ManifestSource{blog}}, data, &definition); failedWith(err) != accountlink.ReasonNotFound {
 		t.Fatalf("another app's volume alone = %v", err)
 	}
-	if root, err := holdingIn(backups.CatalogueArchive{Sources: []backups.ManifestSource{blog, shop}}, "data", &definition); err != nil || root != "source-0002" {
+	if root, err := holdingIn(backups.CatalogueArchive{Sources: []backups.ManifestSource{blog, shop}}, data, &definition); err != nil || root != "source-0002" {
 		t.Fatalf("beside another app's = %q %v", root, err)
 	}
-	if _, err := holdingIn(backups.CatalogueArchive{Sources: []backups.ManifestSource{shop, other}}, "data", &definition); failedWith(err) != accountlink.ReasonInvalid {
+	if _, err := holdingIn(backups.CatalogueArchive{Sources: []backups.ManifestSource{shop, other}}, data, &definition); failedWith(err) != accountlink.ReasonInvalid {
 		t.Fatalf("two of the app's own = %v", err)
+	}
+
+	// A template that names the sender's volume is matched by that name
+	// alone, whatever its shape (the New project page's has 8 hex), and
+	// only once.
+	page := volume("shop-1a2b3c4d-data", "source-0004")
+	named := blueprint.Volume{Name: "data", From: "shop-1a2b3c4d-data"}
+	if root, err := holdingIn(backups.CatalogueArchive{Sources: []backups.ManifestSource{blog, shop, page}}, named, &definition); err != nil || root != "source-0004" {
+		t.Fatalf("by the sender's name = %q %v", root, err)
+	}
+	if _, err := holdingIn(backups.CatalogueArchive{Sources: []backups.ManifestSource{shop}}, named, &definition); failedWith(err) != accountlink.ReasonNotFound {
+		t.Fatalf("the sender's volume missing = %v", err)
+	}
+	twice := volume("shop-1a2b3c4d-data", "source-0005")
+	if _, err := holdingIn(backups.CatalogueArchive{Sources: []backups.ManifestSource{page, twice}}, named, &definition); failedWith(err) != accountlink.ReasonInvalid {
+		t.Fatalf("the sender's volume twice = %v", err)
+	}
+	// And a name that is not the moved project's is refused before a job.
+	definition.Volumes = []blueprint.Volume{{Name: "data", Target: "/data", Purpose: "Data", Data: true, Backup: true, From: "blog-1a2b3c4d-data"}}
+	if _, err := RestorableVolumes(&definition); accountlink.ReasonOf(err) != accountlink.ReasonInvalid {
+		t.Fatalf("another app's volume named = %v", err)
+	}
+	definition.Volumes[0].From = "shopping-1a2b3c4d-data"
+	if _, err := RestorableVolumes(&definition); accountlink.ReasonOf(err) != accountlink.ReasonInvalid {
+		t.Fatalf("a volume of a project whose name begins the same = %v", err)
+	}
+	definition.Volumes[0].From = "shop-1a2b3c4d-data"
+	if volumes, err := RestorableVolumes(&definition); err != nil || len(volumes) != 1 {
+		t.Fatalf("its own = %v %v", volumes, err)
 	}
 }
 
@@ -1041,5 +1077,187 @@ func TestAnUnreadableRestoreRecordIsNeverWrittenOver(t *testing.T) {
 	}
 	if raw, _, _ := f.target.Store.Setting(ctx, hubRestoresSetting); raw != `{"shop":` {
 		t.Fatalf("record = %q", raw)
+	}
+}
+
+// templateFrom is the fixture's template with its data volume naming the
+// sender's volume, as project.export answers it now.
+func templateFrom(t *testing.T, template, volume string) string {
+	t.Helper()
+	definition, err := blueprint.DecodeUserTemplate([]byte(template))
+	if err != nil {
+		t.Fatal(err)
+	}
+	definition.Volumes[0].From = volume
+	raw, err := blueprint.PrepareUserTemplate(definition)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+// An app made from an image on the New project page names its volume with
+// 8 hex digits, which no template's project does. Its export names that
+// volume, and the restore finds it by the name; a template that names none
+// is matched as before and finds nothing, with nothing made.
+func TestARestoreFindsTheVolumeItsTemplateNamesWhateverItsShape(t *testing.T) {
+	ctx := t.Context()
+	const pageVolume = "shop-1a2b3c4d-data"
+
+	old := newRestoreFixtureOf(t, pageVolume)
+	old.seal(t)
+	c := restoreCommand(40, hublink.KindProjectRestore, restoreTarget)
+	if err := old.h.StartRestore(ctx, c, old.args()); err != nil {
+		t.Fatal(err)
+	}
+	old.wait(t)
+	if state, errText, _ := jobRow(t, old.target.Store.DB, c.ID); state != hublink.JobFailed || !strings.Contains(errText, "holds no copy of volume data") {
+		t.Fatalf("an older template = %s %q", state, errText)
+	}
+	if len(old.volumes.created) != 0 {
+		t.Fatalf("volumes made = %v", old.volumes.created)
+	}
+
+	f := newRestoreFixtureOf(t, pageVolume)
+	f.template = templateFrom(t, f.template, pageVolume)
+	f.seal(t)
+	c = restoreCommand(41, hublink.KindProjectRestore, restoreTarget)
+	if err := f.h.StartRestore(ctx, c, f.args()); err != nil {
+		t.Fatal(err)
+	}
+	f.wait(t)
+	if state, errText, data := jobRow(t, f.target.Store.DB, c.ID); state != hublink.JobSucceeded || data["volumes"] != float64(1) {
+		t.Fatalf("job = %s %q %v", state, errText, data)
+	}
+	if got, err := os.ReadFile(filepath.Join(f.volumes.dir(f.newVolume()), "PG_VERSION")); err != nil || string(got) != "17\n" {
+		t.Fatalf("restored = %q, %v", got, err)
+	}
+}
+
+// project.export names, for each volume a deployment writes to, the volume
+// the release mounts at its path; a read-only one, and a template saved from
+// a definition a move brought, name none.
+func TestAnExportNamesTheVolumeEachTemplateVolumeHolds(t *testing.T) {
+	definition, err := blueprint.FromImage(blueprint.ImageTemplate{
+		TemplateMeta: blueprint.TemplateMeta{ID: "user-shop", Name: "shop", Description: "A shop.", Maintainer: "test", ReviewedAt: "2026-12-04"},
+		Image:        "nginx:1.27", Port: 80,
+		Volumes: []blueprint.Volume{
+			{Name: "data", Target: "/data", Purpose: "Orders", Data: true, Backup: true},
+			{Name: "config", Target: "/etc/shop", Purpose: "Settings", ReadOnly: true},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := blueprint.PrepareUserTemplate(definition)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := &deploy.StoredExecutionPlan{Runtime: deploy.RuntimePlanConfig{Mounts: []deploy.RuntimeMount{
+		{Source: "shop-1a2b3c4d-data", Target: "/data/", Ownership: deploy.OwnershipManaged},
+		{Source: "shop-1a2b3c4d-shop", Target: "/etc/shop", ReadOnly: true, Ownership: deploy.OwnershipManaged},
+	}}}
+	named, out, err := namedForRestore(plan, definition, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if named.Volumes[0].From != "shop-1a2b3c4d-data" || named.Volumes[1].From != "" {
+		t.Fatalf("volumes = %+v", named.Volumes)
+	}
+	decoded, err := blueprint.DecodeUserTemplate(out)
+	if err != nil || decoded.Volumes[0].From != "shop-1a2b3c4d-data" {
+		t.Fatalf("the answered template = %v, %v", decoded, err)
+	}
+	if volumes, err := RestorableVolumes(decoded); err != nil || len(volumes) != 1 {
+		t.Fatalf("restorable = %v, %v", volumes, err)
+	}
+}
+
+// A restored project a person deleted while keeping its volumes: the same
+// name restored again makes another project whose volumes have the same
+// names, and the volumes the app wrote to are never emptied, since they carry
+// the earlier project's label and not the new one's.
+func TestARestoreNeverEmptiesTheVolumesOfAProjectItMadeBefore(t *testing.T) {
+	ctx := t.Context()
+	f := newRestoreFixture(t)
+	f.seal(t)
+	c := restoreCommand(50, hublink.KindProjectRestore, restoreTarget)
+	if err := f.h.StartRestore(ctx, c, f.args()); err != nil {
+		t.Fatal(err)
+	}
+	f.wait(t)
+	if state, errText, _ := jobRow(t, f.target.Store.DB, c.ID); state != hublink.JobSucceeded {
+		t.Fatalf("first = %s %q", state, errText)
+	}
+	volume := f.newVolume()
+	if f.volumes.labels[volume][restoreLabelFor] == "" {
+		t.Fatalf("labels = %v", f.volumes.labels[volume])
+	}
+	// The app ran for a month; then the project was deleted, its volumes
+	// kept.
+	marker := filepath.Join(f.volumes.dir(volume), "a-month-of-orders")
+	if err := os.WriteFile(marker, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.target.Store.DB.Exec(`UPDATE deploy_projects SET archived_at = ? WHERE name = 'shop'`, time.Now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+	c = restoreCommand(51, hublink.KindProjectRestore, restoreTarget)
+	if err := f.h.StartRestore(ctx, c, f.args()); err != nil {
+		t.Fatal(err)
+	}
+	f.wait(t)
+	state, errText, data := jobRow(t, f.target.Store.DB, c.ID)
+	if state != hublink.JobFailed || data["reason"] != accountlink.ReasonUnsafe {
+		t.Fatalf("again = %s %q %v", state, errText, data)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatal("the volumes of the project made before were emptied")
+	}
+}
+
+// A project a person made under the name while the restore ran is refused,
+// never adopted: the record does not name it and no hub command made it.
+func TestARestoreRefusesAProjectAPersonMadeWhileItRan(t *testing.T) {
+	ctx := t.Context()
+	f := newRestoreFixture(t)
+	definition, err := decodeHubTemplate(f.template)
+	if err != nil {
+		t.Fatal(err)
+	}
+	person := accountlink.CommandContext{ID: "person-1", Actor: "admin", Received: time.Now()}
+	started := time.Now().Add(-time.Second)
+	id, err := f.h.placeTemplate(ctx, person, definition)
+	if err != nil {
+		t.Fatal(err)
+	}
+	definition.ID = id
+	var opened openedApp
+	if _, err := f.h.openApp(ctx, person, appRequest{Name: "shop", Definition: definition, NoDeploy: true, Opened: &opened,
+		Source: deploy.DraftSourceConfig{Kind: deploy.BlueprintSourceKind(definition), Mode: deploy.SourceModeBlueprint,
+			BlueprintID: id, BlueprintVersion: definition.Version}}); err != nil || opened.ProjectID == 0 {
+		t.Fatalf("the person's project = %+v, %v", opened, err)
+	}
+
+	again, err := decodeHubTemplate(f.template)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := &hubRestoreResume{Actor: "hub:home", Sender: restoreSender, Project: "shop", Template: f.template,
+		JobID: f.jobID, NotBefore: f.notBefore, Volumes: []hubRestoreVolume{{Name: "data", Target: "/var/lib/postgresql/data"}}}
+	err = f.h.restoreDefine(ctx, restoreCommand(52, hublink.KindProjectRestore, restoreTarget), st, again, started)
+	if failedWith(err) != accountlink.ReasonInvalid {
+		t.Fatalf("the person's project was taken: %v (%+v)", err, st)
+	}
+	if records, _ := f.h.restoreRecords(ctx); records["shop"].ProjectID != 0 {
+		t.Fatalf("the record names the person's project: %+v", records["shop"])
+	}
+
+	// And a volume is not even made once the record does not name what the
+	// restore opened.
+	st.ProjectID, st.Volumes[0].Volume = opened.ProjectID, f.newVolume()
+	err = f.h.restoreVolumes(ctx, restoreCommand(53, hublink.KindProjectRestore, restoreTarget), st)
+	if failedWith(err) != accountlink.ReasonUnsafe || len(f.volumes.created) != 0 {
+		t.Fatalf("restoring into it = %v, made %v", err, f.volumes.created)
 	}
 }

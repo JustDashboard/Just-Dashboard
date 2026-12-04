@@ -5379,6 +5379,9 @@
           "data": {
             "type": "boolean"
           },
+          "from": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },

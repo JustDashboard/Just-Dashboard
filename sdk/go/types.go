@@ -5793,6 +5793,7 @@ type Visitor struct {
 type Volume struct {
 	Backup   bool   `json:"backup,omitempty"`
 	Data     bool   `json:"data,omitempty"`
+	From     string `json:"from,omitempty"`
 	Name     string `json:"name,omitempty"`
 	Purpose  string `json:"purpose,omitempty"`
 	ReadOnly bool   `json:"readOnly,omitempty"`

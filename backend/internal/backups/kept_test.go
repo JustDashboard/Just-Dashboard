@@ -2,6 +2,7 @@ package backups
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -283,15 +284,96 @@ func TestRestoreSourcesIntoStopsAtTheRoomItHas(t *testing.T) {
 	}
 	freeSpace = free
 
+	// Its entries are bounded by the inodes the filesystem has free, less a
+	// twentieth of them, not by the Backups page's count: the source holds
+	// four entries (its folder, etc, etc/app.conf and notes.txt).
+	inodes := freeInodes
+	t.Cleanup(func() { freeInodes = inodes })
+	freeInodes = func(string) (int64, int64, error) { return 1000/20 + 3, 1000, nil }
+	if _, err := restore(); err == nil || !strings.Contains(err.Error(), "exceeds its configured limit") {
+		t.Fatalf("too few inodes = %v", err)
+	}
+	freeInodes = func(string) (int64, int64, error) { return 1000 / 20, 1000, nil }
+	if _, err := restore(); err == nil || !strings.Contains(err.Error(), "not inodes") {
+		t.Fatalf("no inodes = %v", err)
+	}
+	// A filesystem that keeps no count of inodes is bounded by one entry
+	// for each 4 KiB of room.
+	freeInodes = func(string) (int64, int64, error) { return 0, 0, nil }
+	freeSpace = func(string) (int64, error) { return restoreReserve + 3*4096, nil }
+	if _, err := restore(); err == nil || !strings.Contains(err.Error(), "exceeds its configured limit") {
+		t.Fatalf("too little room for the entries = %v", err)
+	}
+	freeSpace = func(string) (int64, error) { return restoreReserve + 4*4096, nil }
+	if _, err := restore(); err != nil {
+		t.Fatalf("room for the entries = %v", err)
+	}
+	freeSpace, freeInodes = free, inodes
+
 	entries := maxRestoreEntries
 	t.Cleanup(func() { maxRestoreEntries = entries })
 	maxRestoreEntries = 2
-	if _, err := restore(); err == nil || !strings.Contains(err.Error(), "exceeds its configured limit") {
-		t.Fatalf("too many entries = %v", err)
-	}
-	maxRestoreEntries = entries
 	if _, err := restore(); err != nil {
-		t.Fatalf("with room = %v", err)
+		t.Fatalf("the Backups page's bound held a restore into a volume: %v", err)
+	}
+}
+
+// What a restore into a volume leaves in the archive counts against none of
+// its bounds: a small source restores beside a large one, and beside one of
+// many entries, and both are taken in one pass over the archive.
+func TestRestoreSourcesIntoCountsOnlyWhatItWrites(t *testing.T) {
+	ctx := t.Context()
+	sender, target := newServer(t, "c9"), newServer(t, "d9")
+	small, large, kept, copies := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(small, "PG_VERSION"), []byte("17"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(large, "blob"), make([]byte, 64<<10), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 40 {
+		if err := os.WriteFile(filepath.Join(large, fmt.Sprintf("f%02d", i)), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := sender.run(t, sender.job(t, "App", []string{small, large}, kept, false))
+	with, err := target.runner.Import(ctx, ImportRequest{Destination: dirDestination(kept), Keys: []string{run.Artifact}, CopyTo: copies})
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := map[string]string{}
+	for _, s := range run.Manifest.Sources {
+		if s.Path == small {
+			roots[s.ArchivePath] = t.TempDir()
+		}
+	}
+	free, inodes := freeSpace, freeInodes
+	t.Cleanup(func() { freeSpace, freeInodes = free, inodes })
+	freeSpace = func(string) (int64, error) { return restoreReserve + 4<<10, nil }
+	freeInodes = func(string) (int64, int64, error) { return 1000/20 + 2, 1000, nil }
+	res, err := target.runner.RestoreSourcesInto(ctx, with.Runs[0].ID, roots)
+	if err != nil || res.Entries != 2 || res.Bytes != 2 {
+		t.Fatalf("restore = %+v, %v", res, err)
+	}
+
+	// Both roots at once, with room for both: one pass writes each where
+	// it is told.
+	freeSpace, freeInodes = free, inodes
+	for _, s := range run.Manifest.Sources {
+		roots[s.ArchivePath] = t.TempDir()
+	}
+	res, err = target.runner.RestoreSourcesInto(ctx, with.Runs[0].ID, roots)
+	if err != nil || res.Entries != 2+42 || len(res.Targets) != 2 {
+		t.Fatalf("restore of both = %+v, %v", res, err)
+	}
+	for _, s := range run.Manifest.Sources {
+		name := "blob"
+		if s.Path == small {
+			name = "PG_VERSION"
+		}
+		if _, err := os.Stat(filepath.Join(roots[s.ArchivePath], name)); err != nil {
+			t.Fatalf("%s not restored into its own: %v", name, err)
+		}
 	}
 }
 
