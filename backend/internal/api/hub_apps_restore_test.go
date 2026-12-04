@@ -461,6 +461,8 @@ func TestARestoreRefusesBeforeItsJob(t *testing.T) {
 		"two keys": f.sealTo(t, one.String()+"\n"+two.String()+"\n"),
 		"no key":   f.sealTo(t, "hello\n"),
 		"too big":  bytes.Repeat([]byte("x"), maxSealedKey+1),
+		// One key, but not the one the final backup was sealed to.
+		"another key": f.sealTo(t, one.String()+"\n"),
 	} {
 		if err := os.WriteFile(f.sealedFile(), sealed, 0o600); err != nil {
 			t.Fatal(err)
