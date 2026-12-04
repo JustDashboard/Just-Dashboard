@@ -80,7 +80,7 @@ const (
 // capabilityGrant is who turned one on, and when.
 type capabilityGrant struct {
 	By string    `json:"by"`
-	At time.Time `json:"at"`
+	At time.Time `json:"at,omitzero"`
 }
 
 // capabilityState is what keyCapabilities holds: the switches that are on,
