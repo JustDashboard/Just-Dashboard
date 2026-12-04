@@ -1472,7 +1472,7 @@ background, never holding the command's result or the commands after it, and a h
 lands. One reading runs at a time: a change during one has exactly one more reading follow it, so what a command
 changed is in a heartbeat once the reading under way and one more have landed. A reading is given 2 minutes; one
 that has not come back after 4 is given up, another may start in its place, and whatever the first answers later
-is dropped. A reading that
+is dropped; a heartbeat a change asked for while it waited on the first is asked for when the other lands. A reading that
 could not be taken leaves the key out ("not known") rather than sending an older list as current; a catalogue
 that could not be read leaves only `catalogue` out.
 
@@ -2052,9 +2052,9 @@ template is this server's own.
    authority**. The hub is not an administrator in a session of this server's own, so a plan that asks for
    host-equivalent access (privileged, the host's network, the Docker socket, added capabilities, devices, GPUs,
    or a Compose service's advanced options) is blocked here, as it is for a deploy key. Nor does the hub give a
-   project a domain that is this dashboard's own name (or a wildcard over it), or one that the plan as it stands
-   now, or the live release, of another project on this server names, served yet or not (a domain only an older
-   release named is free): the preflight's own check reads only the domains the host's proxy already
+   project a domain that is this dashboard's own name (or a wildcard over it), or one that the plan of another
+   project on this server names as it stands now, served yet or not (a domain taken out of a plan is free once
+   the proxy no longer serves it): the preflight's own check reads only the domains the host's proxy already
    serves, and a person decides on this server whether an app answers on such a name. Then:
    - a check that could not run leaves the draft as `unchecked`, with the cause in the output;
    - a finding that blocks, or that asks for a decision, or a domain held as above, leaves it as `blocked`,
@@ -2382,7 +2382,7 @@ It spends the destructive budget. One restore runs at a time. The job's limit is
 | This server has no backups or no Docker, or cannot keep another server's backups | `not_supported` |
 | `sender` is this server | `unsafe` |
 | This server keeps no backups for `sender` | `not_found` |
-| A project named `name` exists that this sender's restore is not known to have made (the record, below, does not hold it): "choose another name, or delete it there if an earlier restore left it unfinished" | `invalid` |
+| A project named `name` exists that this sender's restore is not known to have made (the record, below, does not hold it): "choose another name, or delete it on this server if an earlier restore left it unfinished" | `invalid` |
 | `template` is refused as 7.10.2 refuses one, is a Compose template, uses a database of the sender's Databases page (`${{database.…}}`), or names as a volume's `from` a volume whose name does not begin with the moved project's slug and a dash | `invalid` |
 | No sealed key in `/transfer`, and no key held here opens the final backup: "ask the sender for backup.key.seal" | `not_found` |
 | The sealed key is not a regular file of at most 8 KiB (a link, a pipe, a folder), does not open with the transfer key, does not hold exactly one archive key, or holds one that does not open the final backup | `invalid` |
@@ -2462,7 +2462,9 @@ hub's words, in order:
      that the record did not already name, and that was not committed from a draft the hub opened since the job
      began, is someone else's: the job fails with `invalid`, and it is never adopted nor written to. A project
      the record already names is taken by its id, whatever a person changed of its values or its template's
-     version since, and nothing more is opened. Otherwise the
+     version since, and nothing more is opened. If its volumes are not written yet and it mounts nothing where a
+     volume of the template belongs, the job fails with `invalid` and writes nothing ("… no longer mounts a volume
+     at …"), rather than restore data beside the app. Otherwise the
      template is kept as 7.10.2 keeps one, and a draft is opened and checked as it describes. The draft is **committed without
      its first deployment**, so the project exists and its volumes have their names (the volume the committed
      plan mounts at the template volume's path, `<project slug>-<16 hex>-<template volume>` for a project opened
@@ -2490,9 +2492,11 @@ hub's words, in order:
    - A volume that exists without all three labels, the last naming the very project or draft the record now
      names, fails the job with `unsafe`, even an empty one, and nothing is written to it. So a volume a person kept
      when deleting a restored project is never written by a later restore of the same name, whose project is
-     another. One that an earlier restore of this name from this sender made for a project or a draft that is gone
-     (a draft a person discarded, say) says so and how to go on: "Remove the volume on this server's Docker page,
-     then ask again"; whether an app wrote to it since cannot be known here. One with them, which an earlier ask of this restore made, is emptied and written again only while
+     another. One that an earlier restore of this name from this sender made, for a project or a draft that is
+     not the one this restore opened (a draft a person discarded, a project deleted with its volumes kept, or one
+     renamed and still running), says so and leaves the choice to a person, since whether an app wrote to it
+     cannot be known here: "Choose another name, or, if the volume is no longer needed, remove it on this server's
+     Docker page and ask again". While a container mounts it, only another name is offered. One with them, which an earlier ask of this restore made, is emptied and written again only while
      the record still holds `name`, its project (if one is committed) has never had a deployment run of any kind,
      and no container mounts it. Otherwise the job fails with `unsafe` and nothing is written.
    - Audited as `backup.restore`, one entry naming the volumes written, with the bytes and entries.
@@ -2560,8 +2564,8 @@ make it; nothing was written to it`) and `data.reason` where one fits:
 
 - `unsafe` for a volume that holds someone else's data, that an app may have written, or that is in use;
 - `not_found` for a backup that has not arrived, or that holds no copy of a volume;
-- `invalid` for archives that cannot be told apart or adopted, a key that does not open them, or a project
-  someone made under the name while the restore ran;
+- `invalid` for archives that cannot be told apart or adopted, a key that does not open them, a project
+  someone made under the name while the restore ran, or a project that no longer mounts a volume of the template;
 - no word when this server already holds the 64 imported archive keys it keeps ("the sender's archive key could
   not be kept: this server already holds 64 imported backup keys").
 

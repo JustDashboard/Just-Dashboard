@@ -1210,8 +1210,19 @@ func TestARestoreNeverEmptiesTheVolumesOfAProjectItMadeBefore(t *testing.T) {
 	state, errText, data := jobRow(t, f.target.Store.DB, c.ID)
 	// And the job says what stands in the way and what a person can do.
 	if state != hublink.JobFailed || data["reason"] != accountlink.ReasonUnsafe ||
-		!strings.Contains(errText, "an earlier restore of shop") || !strings.Contains(errText, "Remove the volume") {
+		!strings.Contains(errText, "an earlier restore of shop") || !strings.Contains(errText, "Choose another name, or, if the volume is no longer needed, remove it") {
 		t.Fatalf("again = %s %q %v", state, errText, data)
+	}
+	// While a container still mounts it, removing it is not offered.
+	f.volumes.users[volume] = 1
+	c = restoreCommand(52, hublink.KindProjectRestore, restoreTarget)
+	if err := f.h.StartRestore(ctx, c, f.args()); err != nil {
+		t.Fatal(err)
+	}
+	f.wait(t)
+	if state, errText, data := jobRow(t, f.target.Store.DB, c.ID); state != hublink.JobFailed || data["reason"] != accountlink.ReasonUnsafe ||
+		!strings.Contains(errText, "a container mounts it") || strings.Contains(errText, "remove it") {
+		t.Fatalf("mounted = %s %q %v", state, errText, data)
 	}
 	if _, err := os.Stat(marker); err != nil {
 		t.Fatal("the volumes of the project made before were emptied")
@@ -1312,5 +1323,65 @@ func TestARestoreAskedAgainTakesItsProjectEvenWhenItsDefinitionChanged(t *testin
 	}
 	if n := countRows(t, f.target, `SELECT COUNT(*) FROM audit_log WHERE action = 'backup.restore'`); n != 1 {
 		t.Fatalf("%d restores into the volume", n)
+	}
+}
+
+// A restore asked again takes its project as it is now. Where that project
+// mounts nothing at the place a volume belongs, the volume is not written
+// somewhere the app never reads: the job says so and makes nothing.
+func TestARestoreAskedAgainWritesNoVolumeItsProjectDoesNotMount(t *testing.T) {
+	ctx := t.Context()
+	f := newRestoreFixture(t)
+	f.seal(t)
+	// A volume of the name is in the way, so the first ask commits its
+	// project and stops before writing anything.
+	f.volumes.labels[f.newVolume()] = map[string]string{}
+	first := restoreCommand(70, hublink.KindProjectRestore, restoreTarget)
+	if err := f.h.StartRestore(ctx, first, f.args()); err != nil {
+		t.Fatal(err)
+	}
+	f.wait(t)
+	if state, errText, _ := jobRow(t, f.target.Store.DB, first.ID); state != hublink.JobFailed || !strings.HasPrefix(errText, "restoring: ") {
+		t.Fatalf("first = %s %q", state, errText)
+	}
+	if n := countRows(t, f.target, `SELECT COUNT(*) FROM deploy_projects WHERE name = 'shop'`); n != 1 {
+		t.Fatalf("%d projects named shop", n)
+	}
+	f.volumes.mu.Lock()
+	delete(f.volumes.labels, f.newVolume())
+	f.volumes.mu.Unlock()
+
+	var definition map[string]any
+	if err := json.Unmarshal([]byte(f.template), &definition); err != nil {
+		t.Fatal(err)
+	}
+	definition["volumes"].([]any)[0].(map[string]any)["target"] = "/srv/elsewhere"
+	moved, err := json.Marshal(definition)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := f.args()
+	args.Template = string(moved)
+	again := restoreCommand(71, hublink.KindProjectRestore, restoreTarget)
+	if err := f.h.StartRestore(ctx, again, args); err != nil {
+		t.Fatal(err)
+	}
+	f.wait(t)
+	state, errText, data := jobRow(t, f.target.Store.DB, again.ID)
+	if state != hublink.JobFailed || data["reason"] != accountlink.ReasonInvalid ||
+		!strings.Contains(errText, "shop no longer mounts a volume at /srv/elsewhere") {
+		t.Fatalf("again = %s %q %v", state, errText, data)
+	}
+	if len(f.volumes.created) != 0 {
+		t.Fatalf("volumes made: %v", f.volumes.created)
+	}
+	// The template it was made from still restores into what it mounts.
+	last := restoreCommand(72, hublink.KindProjectRestore, restoreTarget)
+	if err := f.h.StartRestore(ctx, last, f.args()); err != nil {
+		t.Fatal(err)
+	}
+	f.wait(t)
+	if state, errText, data := jobRow(t, f.target.Store.DB, last.ID); state != hublink.JobSucceeded || data["state"] != "deployed" {
+		t.Fatalf("last = %s %q %v", state, errText, data)
 	}
 }

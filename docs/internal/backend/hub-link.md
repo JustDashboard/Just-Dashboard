@@ -326,7 +326,7 @@ which calls what the deployment and backup pages call.
   before the budget is spent.
 - `openApp` follows the page's steps: `Create`, `Save` of intent and source, `Analyze`, `SaveDetection`,
   `PreflightDraftWithSource` with no host authority, `SavePreflight`, `domainHeld` (the dashboard's own name, or a
-  domain in another project's current plan or live release, leaves the draft blocked), `Commit`, then `blueprintSchedules` and
+  domain in another project's plan as it stands, leaves the draft blocked), `Commit`, then `blueprintSchedules` and
   `registerStackAs` (the page's own, split from their handlers), then the first deploy run.
 - A draft it leaves belongs to the oldest active administrator, with `owner_username` `hub:<hub name>`. That is
   also how a repeated command finds it.
@@ -368,7 +368,8 @@ which calls what the deployment and backup pages call.
   template without one, `senderVolumeName`'s shape with that slug. `restoring` calls `openApp` with `NoDeploy`,
   which commits without queueing and answers the project in `Opened`; `restoreDefine` refuses a project the record
   did not name unless `madeByHub` (committed from the hub's draft since the job began), and takes one the record
-  names by its id without opening anything, so an ask after a person changed its values still only deploys. It then writes every
+  names by its id without opening anything, so an ask after a person changed its values still only deploys; a
+  volume of the template that project does not mount fails the job before anything is written. It then writes every
   archive root in one `Runner.RestoreSourcesInto` call into volumes it made with the
   `io.just-dashboard.hub-restore.*` labels, `.for` naming the record's project or draft (`restoreOwner`);
   `RestoreSourcesInto` takes directories from the caller, never from the manifest, bounds what it writes by
@@ -386,7 +387,8 @@ which calls what the deployment and backup pages call.
   `deploy.archive` and the kinds in `readsAgain` (`refreshAfter`) have it read again in the background
   (`appsReport.changed`, one reading at a time, one more after a change during it), and a heartbeat is asked for
   when that lands. A reading under way for `readGivenUp` (twice its time limit) is given up: `begin` starts
-  another run of readings and `readLoop` drops what the first answers by its `turn`.
+  another run of readings (which owes the heartbeat a waiting change asked for) and `readLoop` drops what the
+  first answers by its `turn`.
 - The local destination reader (`backups/destination.go`) opens with `O_NOFOLLOW|O_NONBLOCK` after an `Lstat`
   and reads regular files only, no further than their size when opened: the kept folder is written by the
   sender's own account. A `Destination` with `Foreign` (the kept folder) also refuses a file with more than one

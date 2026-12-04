@@ -136,15 +136,18 @@ type appsReport struct {
 const readGivenUp = 2 * readTimeout
 
 // begin marks a run of readings as started, unless one is under way that
-// has not been given up. With a.mu held.
-func (a *appsReport) begin(now time.Time) (uint64, bool) {
+// has not been given up. owed is whether a change was waiting on the reading
+// it gives up: the heartbeat that change asked for is the new run's to ask
+// for. With a.mu held.
+func (a *appsReport) begin(now time.Time) (turn uint64, owed, ok bool) {
 	if a.reading && now.Sub(a.began) < readGivenUp {
-		return 0, false
+		return 0, false, false
 	}
+	owed = a.reading && a.kickAfter
 	a.reading, a.again, a.kickAfter = true, false, false
 	a.began = now
 	a.turn++
-	return a.turn, true
+	return a.turn, owed, true
 }
 
 func newAppsReport(h AppsHost, kick func()) *appsReport {
@@ -219,7 +222,7 @@ func (a *appsReport) refreshAfter(run func(context.Context, accountlink.CommandC
 // under way began before the change, so exactly one more follows it.
 func (a *appsReport) changed() {
 	a.mu.Lock()
-	turn, start := a.begin(a.now())
+	turn, _, start := a.begin(a.now())
 	if !start {
 		a.again, a.kickAfter = true, true
 		a.mu.Unlock()
@@ -283,13 +286,13 @@ func (a *appsReport) get() (appsReading, bool) {
 	due := a.at.IsZero() || now.Before(a.at) || now.Sub(a.at) >= appsEvery ||
 		(a.failed && now.Sub(a.at) >= readRetry)
 	var turn uint64
-	start := false
+	owed, start := false, false
 	if due {
-		turn, start = a.begin(now)
+		turn, owed, start = a.begin(now)
 	}
 	a.mu.Unlock()
 	if start {
-		a.spawn(func() { a.readLoop(false, turn) })
+		a.spawn(func() { a.readLoop(owed, turn) })
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()

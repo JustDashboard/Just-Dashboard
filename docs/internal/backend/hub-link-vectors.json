@@ -2161,8 +2161,8 @@
       {
         "name": "project.restore of a name another made",
         "scope": "maintain",
-        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"a project named shop is already on this server and no restore from 7a0d3c1e-0000-4000-8000-000000000003 is known to have made it; choose another name, or delete it there if an earlier restore left it unfinished\",\"data\":{\"reason\":\"invalid\"}}",
-        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"a project named shop is already on this server and no restore from 7a0d3c1e-0000-4000-8000-000000000003 is known to have made it; choose another name, or delete it there if an earlier restore left it unfinished\",\"data\":{\"reason\":\"invalid\"}}",
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"a project named shop is already on this server and no restore from 7a0d3c1e-0000-4000-8000-000000000003 is known to have made it; choose another name, or delete it on this server if an earlier restore left it unfinished\",\"data\":{\"reason\":\"invalid\"}}",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"a project named shop is already on this server and no restore from 7a0d3c1e-0000-4000-8000-000000000003 is known to have made it; choose another name, or delete it on this server if an earlier restore left it unfinished\",\"data\":{\"reason\":\"invalid\"}}",
         "note": "7.10.7. Refused before the job; a project of that name is never restored over."
       }
     ],

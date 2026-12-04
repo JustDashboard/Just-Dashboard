@@ -135,14 +135,4 @@ func TestTheHubTakesNeitherTheDashboardsNameNorAnotherProjectsDomain(t *testing.
 	if err != nil || why != "" {
 		t.Fatalf("a free domain: %q, %v", why, err)
 	}
-	// A domain only an earlier release of a project answered on is no longer
-	// that project's.
-	if _, err := s.Store.DB.Exec(`INSERT INTO deploy_dependencies(environment_id, release_id, kind, ownership, resource_kind, resource_id, config_json, created_at)
-		SELECT id, live_release_id + 1000, 'domain', 'managed', 'proxy_site', 'former.example.com', '{}', 1 FROM deploy_environments LIMIT 1`); err != nil {
-		t.Fatal(err)
-	}
-	why, err = h.domainHeld(ctx, &deploy.PlanConfiguration{Domains: []deploy.PlannedDomain{{Hostname: "former.example.com"}}})
-	if err != nil || why != "" {
-		t.Fatalf("a domain a project gave up: %q, %v", why, err)
-	}
 }

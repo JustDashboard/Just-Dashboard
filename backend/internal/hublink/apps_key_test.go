@@ -478,6 +478,38 @@ func (s *stuckApps) Apps(context.Context) ([]AppFact, error) {
 	return []AppFact{{Name: "new", Copy: CopyOK, Data: DataNone}}, nil
 }
 
+// A change that waited on a reading which never came back still gets its
+// heartbeat, when it is a heartbeat's own reading that takes the place of
+// the one given up.
+func TestAChangeThatWaitedOnAReadingGivenUpStillGetsItsHeartbeat(t *testing.T) {
+	host := &stuckApps{stuck: make(chan struct{})}
+	defer close(host.stuck)
+	var kicks atomic.Int32
+	a := newAppsReport(host, func() { kicks.Add(1) })
+	var clock atomic.Int64
+	start := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	a.now = func() time.Time { return start.Add(time.Duration(clock.Load())) }
+	done := make(chan struct{}, 4)
+	a.spawn = func(fn func()) { go func() { fn(); done <- struct{}{} }() }
+
+	a.get()
+	waitFor(t, "the first reading to begin", func() bool { return host.n.Load() == 1 })
+	a.changed()
+	clock.Store(int64(readGivenUp))
+	a.get()
+	<-done
+	if got := kicks.Load(); got != 1 {
+		t.Fatalf("%d heartbeats were asked for after the reading that took its place", got)
+	}
+	// With no change waiting, a heartbeat's own reading asks for none.
+	clock.Store(int64(readGivenUp + 2*appsEvery))
+	a.get()
+	<-done
+	if got := kicks.Load(); got != 1 {
+		t.Fatalf("a reading no change asked for asked for a heartbeat: %d", got)
+	}
+}
+
 // A reading that has not come back long after its time limit is given up:
 // the next change is read by another, and what the first answers when it
 // does come back is dropped.

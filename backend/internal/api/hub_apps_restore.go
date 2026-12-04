@@ -740,7 +740,7 @@ func (h *hubApps) StartRestore(ctx context.Context, c accountlink.CommandContext
 	}
 	if projectID != 0 && !holds {
 		return accountlink.RefuseWith(accountlink.ReasonInvalid,
-			"a project named %s is already on this server and no restore from %s is known to have made it; choose another name, or delete it there if an earlier restore left it unfinished",
+			"a project named %s is already on this server and no restore from %s is known to have made it; choose another name, or delete it on this server if an earlier restore left it unfinished",
 			a.Name, a.Sender)
 	}
 	definition, err := decodeHubTemplate(a.Template)
@@ -1243,7 +1243,8 @@ func (h *hubApps) restoreDefine(ctx context.Context, c accountlink.CommandContex
 			"a project named %s was made on this server while the restore ran, and no restore made it; nothing was written to it", st.Project)
 	}
 	var id string
-	if live != 0 && live == named {
+	taken := live != 0 && live == named
+	if taken {
 		// The record names this project: an earlier ask of this restore
 		// opened it. A person may have changed its values or its template's
 		// version since, so it is taken by its id, not by asking whether it
@@ -1302,7 +1303,17 @@ func (h *hubApps) restoreDefine(ctx context.Context, c accountlink.CommandContex
 	for i := range st.Volumes {
 		v := &st.Volumes[i]
 		v.Volume = deploy.BlueprintVolumeName(st.Project, id, v.Name)
-		if source, ok := mounts[v.Target]; ok && source != v.Volume {
+		source, mounted := mounts[v.Target]
+		if taken && !st.Restored && !mounted {
+			// The project was taken as it is now, and it mounts nothing
+			// where this volume belongs: written anywhere else, the data
+			// would sit beside the app and the answer would still say
+			// restored.
+			return failRestore(accountlink.ReasonInvalid,
+				"%s no longer mounts a volume at %s, where the moved app keeps %s; nothing was written. Delete %s on this server to restore it again, or choose another name",
+				st.Project, v.Target, v.Name, st.Project)
+		}
+		if mounted && source != v.Volume {
 			// The committed plan is what the deployment mounts.
 			v.Volume = source
 		}
@@ -1397,13 +1408,18 @@ func (h *hubApps) restoreVolumes(ctx context.Context, c accountlink.CommandConte
 		switch {
 		case ok && (vol.Labels[restoreLabelSender] != st.Sender || vol.Labels[restoreLabelProject] != st.Project):
 			return failRestore(accountlink.ReasonUnsafe, "volume %s is already on this server and this restore did not make it; nothing was written to it", v.Volume)
+		case ok && vol.Labels[restoreLabelFor] != owner && vol.Users > 0:
+			return failRestore(accountlink.ReasonUnsafe,
+				"volume %s was made by an earlier restore of %s and a container mounts it; nothing was written to it. Choose another name",
+				v.Volume, st.Project)
 		case ok && vol.Labels[restoreLabelFor] != owner:
 			// An earlier restore of this name made it, for a project or a
-			// draft that is no longer the one this restore opened. Whether an
-			// app wrote to it since cannot be known, so it is a person's to
-			// remove.
+			// draft that is not the one this restore opened: one deleted or
+			// discarded since, or one renamed and still there. Whether an app
+			// wrote to it cannot be known, so what becomes of it is a
+			// person's choice.
 			return failRestore(accountlink.ReasonUnsafe,
-				"volume %s was made by an earlier restore of %s, for a project or a draft that is gone; nothing was written to it. Remove the volume on this server's Docker page, then ask again",
+				"volume %s was made by an earlier restore of %s and may hold what its app wrote since; nothing was written to it. Choose another name, or, if the volume is no longer needed, remove it on this server's Docker page and ask again",
 				v.Volume, st.Project)
 		case ok && !rewritable:
 			return failRestore(accountlink.ReasonUnsafe,

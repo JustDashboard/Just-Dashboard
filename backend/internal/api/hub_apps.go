@@ -597,7 +597,6 @@ func (h *hubApps) domainHeld(ctx context.Context, configuration *deploy.PlanConf
 			JOIN deploy_environments e ON e.id = d.environment_id
 			JOIN deploy_projects p ON p.id = e.project_id
 			WHERE d.kind = 'domain' AND lower(d.resource_id) = ? AND e.archived_at = 0 AND p.archived_at = 0
-			  AND (d.release_id = 0 OR d.release_id = e.live_release_id)
 			LIMIT 1`, name).Scan(&project)
 		switch {
 		case err == nil:
