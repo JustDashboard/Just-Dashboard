@@ -134,7 +134,13 @@ marks. A VPS usually reports no sensors, and the UI shows none rather than a col
 **Graphics processors** (`sysinfo/gpu.go`) ride on the snapshot as `gpus` and `gpuProcesses`, both
 `omitempty`, so a host without a GPU sends exactly the frame it always did. The reading is made by one
 shared reader (`sysinfo.ReadGPUs`) and kept for five seconds, thirty after a failure: every live
-socket has its own collector, and none of them runs a command per tick. Where it comes from:
+socket has its own collector, and none of them runs a command per tick. A stale reading is refreshed
+on a goroutine of its own, under its own deadline (two `nvidia-smi` calls and the sysfs reads, at most
+fifteen seconds), one refresh at a time; the caller that found it stale, like every other, waits at
+most 400 ms for it and otherwise takes the previous reading. A wedged driver therefore costs the
+process list, a live tick or the recorder's sample 400 ms, never the command's timeout, and a socket
+that closes mid-read does not cancel the reading everyone shares. On a host without `nvidia-smi` the
+reading is sysfs alone and lands well inside the wait. Where it comes from:
 
 - **Which cards count** is decided by driver, from `/sys/class/drm/card*/device/driver` (gopsutil's
   `HOST_SYS` rule): `nvidia`, `nouveau`, `amdgpu`, `radeon`, `i915` and `xe`, an allowlist. A KVM
@@ -145,8 +151,12 @@ socket has its own collector, and none of them runs a command per tick. Where it
 - **NVIDIA**: `nvidia-smi --query-gpu=index,uuid,name,pci.bus_id,utilization.gpu,memory.used,
   memory.total,temperature.gpu,power.draw,power.limit --format=csv,noheader,nounits` and
   `--query-compute-apps=pid,used_memory,gpu_uuid`, through `hostexec.Command` with an explicit argv
-  and a five-second timeout. The binary is looked up once per process; a host without it never runs
-  it. A field that reads `[N/A]` or `[Not Supported]` is null (not measured), never zero. When the
+  and a five-second timeout per call. A binary once found stays found (`nvidiaLookup`). One not found
+  is looked for again every three minutes only while the host has an NVIDIA display device (a DRM card
+  the `nvidia` driver holds, or any PCI device of vendor `0x10de` in class `0x03`, which is how a
+  headless card or one whose driver is not installed yet shows), so a driver installed after the
+  dashboard started is found without a restart; a host with no NVIDIA card looks once in its life and
+  never runs the binary. A field that reads `[N/A]` or `[Not Supported]` is null (not measured), never zero. When the
   command fails or hangs, the NVIDIA cards sysfs lists are still reported, by name with nothing
   measured, and the page shows them rather than an error. A process's name is read from
   `/proc/<pid>/comm`. The id is the card's UUID.

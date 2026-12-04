@@ -262,8 +262,11 @@ func TestReaderSharesOneReading(t *testing.T) {
 func TestReaderKeepsAFailedReadingLonger(t *testing.T) {
 	r := &gpuReader{src: gpuSource{nvidiaSMI: smiFrom(t, "", "", errors.New("timed out"))}}
 	r.read(context.Background())
-	if r.keep != gpuRetry {
-		t.Errorf("keep = %v, want %v after a failure", r.keep, gpuRetry)
+	r.mu.Lock()
+	keep := r.keep
+	r.mu.Unlock()
+	if keep != gpuRetry {
+		t.Errorf("keep = %v, want %v after a failure", keep, gpuRetry)
 	}
 }
 
@@ -276,5 +279,192 @@ func TestPCIIDsName(t *testing.T) {
 	}
 	if got := pciIDsName(path, "10de", "1482"); got != "" {
 		t.Errorf("a subsystem line matched: %q", got)
+	}
+}
+
+// A wedged driver hangs nvidia-smi for its whole timeout. Every caller, the
+// one that found the reading stale included, gets the previous reading within
+// the wait; one refresh runs however many ask; and what it reads is served
+// once it lands.
+func TestReaderDoesNotWaitOnAWedgedDriver(t *testing.T) {
+	release := make(chan struct{})
+	var calls atomic.Int32
+	r := &gpuReader{wait: 50 * time.Millisecond, src: gpuSource{
+		nvidiaSMI: func(_ context.Context, args ...string) ([]byte, error) {
+			if strings.HasPrefix(args[0], "--query-compute-apps") {
+				return nil, nil
+			}
+			calls.Add(1)
+			<-release
+			return fixture(t, "two.csv"), nil
+		},
+	}}
+	previous := GPUReading{Devices: []GPU{{ID: "GPU-previous"}}}
+	r.last, r.at, r.keep = previous, time.Now().Add(-time.Minute), gpuFresh
+
+	errs := make(chan string, 8)
+	for range 8 {
+		go func() {
+			start := time.Now()
+			got := r.read(context.Background())
+			if took := time.Since(start); took > 500*time.Millisecond {
+				errs <- "a caller waited " + took.String()
+				return
+			}
+			if len(got.Devices) != 1 || got.Devices[0].ID != "GPU-previous" {
+				errs <- "a caller did not get the previous reading"
+				return
+			}
+			errs <- ""
+		}()
+	}
+	for range 8 {
+		if msg := <-errs; msg != "" {
+			t.Error(msg)
+		}
+	}
+	if n := calls.Load(); n != 1 {
+		t.Errorf("%d refreshes ran, want one", n)
+	}
+
+	close(release)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		r.mu.Lock()
+		landed := r.inflight == nil
+		r.mu.Unlock()
+		if landed || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := r.read(context.Background()); len(got.Devices) != 2 {
+		t.Errorf("after the refresh landed got %+v, want its two cards", got.Devices)
+	}
+	if n := calls.Load(); n != 1 {
+		t.Errorf("the landed reading was not served from the cache: %d refreshes", n)
+	}
+}
+
+// A host without nvidia-smi is sysfs alone, which answers at once: the first
+// caller gets the cards, not an empty reading.
+func TestReaderAnswersAtOnceWithoutNvidia(t *testing.T) {
+	r := &gpuReader{wait: time.Second, src: gpuSource{sysRoot: sysAt("gpu-sys-amd")}}
+	start := time.Now()
+	got := r.read(context.Background())
+	if len(got.Devices) != 1 {
+		t.Fatalf("got %+v, want the AMD card on the first read", got)
+	}
+	if took := time.Since(start); took > 500*time.Millisecond {
+		t.Errorf("took %v", took)
+	}
+}
+
+// A caller whose request has gone says nothing about the host: it returns at
+// once with what was there, and the refresh it started still lands.
+func TestCancelledCallerDoesNotCancelTheRefresh(t *testing.T) {
+	release := make(chan struct{})
+	r := &gpuReader{wait: time.Minute, src: gpuSource{
+		nvidiaSMI: func(ctx context.Context, args ...string) ([]byte, error) {
+			if strings.HasPrefix(args[0], "--query-compute-apps") {
+				return nil, nil
+			}
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+			return fixture(t, "one.csv"), nil
+		},
+	}}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	start := time.Now()
+	if got := r.read(ctx); len(got.Devices) != 0 {
+		t.Errorf("got %+v, want the empty previous reading", got)
+	}
+	if took := time.Since(start); took > 500*time.Millisecond {
+		t.Errorf("a cancelled caller waited %v", took)
+	}
+	close(release)
+	if got := r.read(context.Background()); len(got.Devices) != 1 {
+		t.Errorf("the refresh did not land: %+v", got)
+	}
+}
+
+func TestNvidiaLookupKeepsAFoundBinary(t *testing.T) {
+	looks := 0
+	l := &nvidiaLookup{look: func() bool { looks++; return true }}
+	for range 3 {
+		if !l.available(func() bool { return false }) {
+			t.Fatal("not available")
+		}
+	}
+	if looks != 1 {
+		t.Errorf("looked %d times, want once", looks)
+	}
+}
+
+// A host without an NVIDIA card looks once in its life.
+func TestNvidiaLookupWithoutACardLooksOnce(t *testing.T) {
+	looks := 0
+	l := &nvidiaLookup{look: func() bool { looks++; return false }}
+	l.available(func() bool { return false })
+	l.mu.Lock()
+	l.checked = time.Now().Add(-time.Hour)
+	l.mu.Unlock()
+	for range 3 {
+		if l.available(func() bool { return false }) {
+			t.Fatal("available without a binary")
+		}
+	}
+	if looks != 1 {
+		t.Errorf("looked %d times, want once", looks)
+	}
+}
+
+// A card with the driver installed after the dashboard started is found on
+// the next look, which comes at a slow pace and not every read.
+func TestNvidiaLookupFindsALateDriver(t *testing.T) {
+	installed := false
+	looks := 0
+	l := &nvidiaLookup{look: func() bool { looks++; return installed }}
+	card := func() bool { return true }
+	if l.available(card) {
+		t.Fatal("found before it was installed")
+	}
+	installed = true
+	if l.available(card) || looks != 1 {
+		t.Fatalf("looked again within the relook period: %d looks", looks)
+	}
+	l.mu.Lock()
+	l.checked = time.Now().Add(-nvidiaRelook - time.Second)
+	l.mu.Unlock()
+	if !l.available(card) || looks != 2 {
+		t.Errorf("not found on the slow relook: %d looks", looks)
+	}
+}
+
+func TestNvidiaHardwareFromPCI(t *testing.T) {
+	root := t.TempDir()
+	dev := func(name, vendor, class string) {
+		if err := os.MkdirAll(filepath.Join(root, "bus", "pci", "devices", name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		write(t, filepath.Join(root, "bus", "pci", "devices", name, "vendor"), vendor+"\n")
+		write(t, filepath.Join(root, "bus", "pci", "devices", name, "class"), class+"\n")
+	}
+	dev("0000:00:00.0", "0x8086", "0x060000")
+	dev("0000:00:1f.6", "0x10de", "0x040300") // an NVIDIA card's audio function
+	src := gpuSource{sysRoot: func() string { return root }}
+	if src.nvidiaHardware(nil) {
+		t.Error("a host without an NVIDIA display device read as having one")
+	}
+	dev("0000:17:00.0", "0x10de", "0x030200")
+	if !src.nvidiaHardware(nil) {
+		t.Error("a headless NVIDIA card with no driver was not seen")
+	}
+	if !(gpuSource{}).nvidiaHardware([]GPU{{Vendor: "nvidia"}}) {
+		t.Error("a DRM card the nvidia driver holds was not seen")
 	}
 }

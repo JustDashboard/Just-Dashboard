@@ -117,6 +117,22 @@ const gpuFresh = 5 * time.Second
 // one per tick.
 const gpuRetry = 30 * time.Second
 
+// gpuWait is how long a caller waits for a refresh it found stale before it
+// takes the previous reading instead. sysfs answers in microseconds and a
+// healthy nvidia-smi with the persistence daemon in well under this, so on a
+// working host the caller gets the new reading; a wedged driver costs a live
+// tick or a request this much and no more.
+const gpuWait = 400 * time.Millisecond
+
+// gpuRefreshTimeout bounds a whole refresh: two nvidia-smi calls at
+// nvidiaTimeout each, and the sysfs reads around them.
+const gpuRefreshTimeout = 2*nvidiaTimeout + 5*time.Second
+
+// nvidiaRelook is how often the binary is looked for again on a host where it
+// was missing but an NVIDIA card is plugged in: the driver installed after the
+// dashboard started is found within this, without a restart.
+const nvidiaRelook = 3 * time.Minute
+
 const mib = 1 << 20
 
 // gpuSource is how a reading is made, so the tests can give the reader a
@@ -124,6 +140,10 @@ const mib = 1 << 20
 type gpuSource struct {
 	// sysRoot is /sys as this process sees it.
 	sysRoot func() string
+	// nvidiaFound says whether nvidia-smi can be run. hardware reports
+	// whether the host has an NVIDIA display device, which is what decides
+	// whether a missing binary is worth looking for again. Nil means it can.
+	nvidiaFound func(hardware func() bool) bool
 	// nvidiaSMI runs nvidia-smi with the given arguments, or reports that
 	// there is none.
 	nvidiaSMI func(ctx context.Context, args ...string) ([]byte, error)
@@ -139,17 +159,22 @@ var errNoNvidiaSMI = errors.New("nvidia-smi not installed")
 // gpuReader shares one reading between every caller.
 type gpuReader struct {
 	src gpuSource
+	// wait is gpuWait; the tests shorten it.
+	wait time.Duration
 
-	mu         sync.Mutex
-	last       GPUReading
-	at         time.Time
-	keep       time.Duration
-	refreshing bool
+	mu   sync.Mutex
+	last GPUReading
+	at   time.Time
+	keep time.Duration
+	// inflight is closed when the refresh under way finishes; nil when none
+	// is running, so there is never more than one.
+	inflight chan struct{}
 }
 
 // hostGPUs is the reader every Collector and handler shares.
-var hostGPUs = &gpuReader{src: gpuSource{
-	sysRoot: hostSysRoot, nvidiaSMI: runNvidiaSMI, pciNames: hostPCIName, procName: hostProcName,
+var hostGPUs = &gpuReader{wait: gpuWait, src: gpuSource{
+	sysRoot: hostSysRoot, nvidiaFound: hostNvidia.available, nvidiaSMI: runNvidiaSMI,
+	pciNames: hostPCIName, procName: hostProcName,
 }}
 
 // hostProcName reads /proc/<pid>/comm in the host's /proc, the one the
@@ -161,9 +186,16 @@ func hostProcName(ctx context.Context, pid int32) string {
 // ReadGPUs is the host's GPUs, from a reading at most a few seconds old.
 func ReadGPUs(ctx context.Context) GPUReading { return hostGPUs.read(ctx) }
 
-// read serves the cached reading while it is fresh. When it is stale, one
-// caller makes the next reading while the others keep the previous one, so a
-// slow nvidia-smi never holds up a live tick that is not its own.
+// read serves the cached reading while it is fresh. When it is stale it
+// starts one refresh, unless one is already running, and waits for it at most
+// the reader's wait before handing back the previous reading.
+//
+// The refresh runs on its own goroutine under its own deadline, never on the
+// caller's: a driver that hangs nvidia-smi for its whole timeout costs the
+// process list, a live tick or the recorder's sample the short wait and no
+// more, and a socket that closes mid-read does not cancel a reading every
+// other caller is about to share. A cancelled caller says nothing about the
+// host: it takes what was there, and the refresh it started still lands.
 func (r *gpuReader) read(ctx context.Context) GPUReading {
 	r.mu.Lock()
 	if !r.at.IsZero() && time.Since(r.at) < r.keep {
@@ -171,28 +203,44 @@ func (r *gpuReader) read(ctx context.Context) GPUReading {
 		r.mu.Unlock()
 		return out
 	}
-	if r.refreshing {
-		out := r.last
-		r.mu.Unlock()
-		return out
+	done := r.inflight
+	if done == nil {
+		done = make(chan struct{})
+		r.inflight = done
+		go r.refresh(done)
 	}
-	r.refreshing = true
 	r.mu.Unlock()
 
+	wait := r.wait
+	if wait <= 0 {
+		wait = gpuWait
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-done:
+	case <-timer.C:
+	case <-ctx.Done():
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.last
+}
+
+// refresh makes one reading and stores it for every caller.
+func (r *gpuReader) refresh(done chan struct{}) {
+	ctx, cancel := context.WithTimeout(context.Background(), gpuRefreshTimeout)
+	defer cancel()
 	reading, failed := r.src.read(ctx)
 
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.refreshing = false
-	// A cancelled caller says nothing about the host; keep what was there.
-	if ctx.Err() != nil {
-		return r.last
-	}
 	r.last, r.at, r.keep = reading, time.Now(), gpuFresh
 	if failed {
 		r.keep = gpuRetry
 	}
-	return reading
+	r.inflight = nil
+	r.mu.Unlock()
+	close(done)
 }
 
 // read makes one reading: the cards sysfs lists, with nvidia-smi's figures
@@ -203,7 +251,7 @@ func (s gpuSource) read(ctx context.Context) (GPUReading, bool) {
 	var reading GPUReading
 	failed := false
 
-	nvidia, procs, err := s.nvidiaReading(ctx)
+	nvidia, procs, err := s.nvidiaReading(ctx, cards)
 	if err != nil && !errors.Is(err, errNoNvidiaSMI) {
 		failed = true
 	}
@@ -228,8 +276,11 @@ func (s gpuSource) read(ctx context.Context) (GPUReading, bool) {
 
 // nvidiaReading asks nvidia-smi for every card and for the processes on them.
 // A process list that fails costs the processes and not the cards.
-func (s gpuSource) nvidiaReading(ctx context.Context) ([]GPU, []GPUProcess, error) {
+func (s gpuSource) nvidiaReading(ctx context.Context, cards []GPU) ([]GPU, []GPUProcess, error) {
 	if s.nvidiaSMI == nil {
+		return nil, nil, errNoNvidiaSMI
+	}
+	if s.nvidiaFound != nil && !s.nvidiaFound(func() bool { return s.nvidiaHardware(cards) }) {
 		return nil, nil, errNoNvidiaSMI
 	}
 	out, err := s.nvidiaSMI(ctx, "--query-gpu="+nvidiaGPUFields, "--format=csv,noheader,nounits")
@@ -537,20 +588,69 @@ func hostSysRoot() string {
 	return "/sys"
 }
 
-var (
-	nvidiaOnce  sync.Once
-	nvidiaFound bool
-)
+// nvidiaLookup remembers whether nvidia-smi is installed.
+//
+// A binary once found stays found. One not found is looked for once, and
+// again every nvidiaRelook only while the host has an NVIDIA display device:
+// that is the server whose driver is installed after the dashboard started,
+// and it gets its figures without a restart. A host with no NVIDIA card looks
+// once in its life, since the lookup crosses into the host's namespaces and
+// there is nothing to find.
+type nvidiaLookup struct {
+	look func() bool
+
+	mu      sync.Mutex
+	found   bool
+	checked time.Time
+}
+
+var hostNvidia = &nvidiaLookup{look: func() bool { return hostexec.Available("nvidia-smi") }}
+
+func (l *nvidiaLookup) available(hardware func() bool) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.found {
+		return true
+	}
+	if !l.checked.IsZero() && (time.Since(l.checked) < nvidiaRelook || !hardware()) {
+		return false
+	}
+	l.checked = time.Now()
+	l.found = l.look()
+	return l.found
+}
+
+// nvidiaHardware reports an NVIDIA display device: a DRM card the nvidia
+// driver holds, or any PCI device of NVIDIA's (vendor 0x10de) in the display
+// class (0x03xxxx), which is how a headless card with no DRM node, or one
+// whose driver is not installed yet, shows.
+func (s gpuSource) nvidiaHardware(cards []GPU) bool {
+	for _, c := range cards {
+		if c.Vendor == "nvidia" {
+			return true
+		}
+	}
+	if s.sysRoot == nil {
+		return false
+	}
+	devices := filepath.Join(s.sysRoot(), "bus", "pci", "devices")
+	entries, err := os.ReadDir(devices)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		dev := filepath.Join(devices, e.Name())
+		if readTrim(filepath.Join(dev, "vendor")) == "0x10de" &&
+			strings.HasPrefix(readTrim(filepath.Join(dev, "class")), "0x03") {
+			return true
+		}
+	}
+	return false
+}
 
 // runNvidiaSMI runs nvidia-smi locally or on the host, with an explicit argv
-// and a timeout. The binary is looked up once: a host without it never runs
-// it, and the lookup itself crosses into the host's namespaces, which is not
-// worth doing every few seconds to learn that nothing was installed.
+// and a timeout. Whether it is there at all is nvidiaLookup's question.
 func runNvidiaSMI(ctx context.Context, args ...string) ([]byte, error) {
-	nvidiaOnce.Do(func() { nvidiaFound = hostexec.Available("nvidia-smi") })
-	if !nvidiaFound {
-		return nil, errNoNvidiaSMI
-	}
 	ctx, cancel := context.WithTimeout(ctx, nvidiaTimeout)
 	defer cancel()
 	return hostexec.Command(ctx, "nvidia-smi", args...).Output()
