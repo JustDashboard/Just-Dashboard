@@ -356,9 +356,12 @@ which calls what the deployment and backup pages call.
   that folder, with its copy), and otherwise adopts with `Runner.Import` and a `CopyTo` under
   `<data dir>/hub-restores/<sender>`. `project.export` names each written volume's sender volume in the
   template (`blueprint.Volume.From`, set by `namedForRestore` from the plan's mounts and cleared by
-  `TemplateFromPlan` for a saved template). `RestorableVolumes` is the rule a template is held to before the job
-  (no Compose; each `From` begins with the moved project's slug, `deploy.VolumeSlug` of the template's name or the
-  template id's, and a dash), and `holdingIn` takes the archive root whose volume is that `From`, or, for a
+  `TemplateFromPlan` for a saved template and by `placeTemplate` for the template a copy or a move keeps here).
+  `movableTemplate` (`RestorableVolumes`, and no database of the Databases page) is the rule a template is held to
+  before the job, and the rule a move's own export (`ExportProject` with `keepDomain`) is held to on the sender,
+  so a move that could not end stops before the stop. `RestorableVolumes` refuses Compose and asks that each
+  `From` begins with the moved project's slug (`deploy.VolumeSlug` of the template's name, or the template id's)
+  and a dash, and `holdingIn` takes the archive root whose volume is that `From`, or, for a
   template without one, `senderVolumeName`'s shape with that slug. `restoring` calls `openApp` with `NoDeploy`,
   which commits without queueing and answers the project in `Opened`; `restoreDefine` refuses a project the record
   did not name unless `madeByHub` (committed from the hub's draft since the job began). It then writes every

@@ -236,8 +236,8 @@ behind. This server keeps the other server's key under **Backups** as an importe
 first if it had none), adopts that last backup with a copy of its own, opens the project from the app's
 definition, writes each volume's backup into the new project's own volume, and deploys it. It writes only into volumes it made for this
 move, never into one that was already here, and never under the other server's volume names. An app made from a
-Compose file is not moved with its data: the hub still lists it as movable, the move stops before anything is
-restored here, and the hub starts it on its own server again. A database the
+Compose file is not moved with its data: the hub still lists it as movable, and the move stops at its first step,
+before the app is stopped on its own server. A database the
 other server's **Databases** page backs up is not moved: restore its dump from **Backups** into a database you
 choose. A database app moved this way keeps the other server's accounts and passwords, which travel inside its
 files, while this server generates a new password for it: set the account's password here to the one in the

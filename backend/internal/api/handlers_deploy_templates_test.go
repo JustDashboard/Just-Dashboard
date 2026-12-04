@@ -219,6 +219,13 @@ func TestTemplateRoutesRefuseWhatTheCatalogueRefuses(t *testing.T) {
 // and a domain, whose live release is the run that froze them.
 func seedLiveImageDeployment(t *testing.T, s *Server, secret string) (int64, int64) {
 	t.Helper()
+	return seedLiveImageDeploymentMounting(t, s, secret, []deploy.RuntimeMount{})
+}
+
+// seedLiveImageDeploymentMounting is seedLiveImageDeployment with the volumes
+// its release mounts: a plan's revision cannot be changed once it is stored.
+func seedLiveImageDeploymentMounting(t *testing.T, s *Server, secret string, mounts []deploy.RuntimeMount) (int64, int64) {
+	t.Helper()
 	ctx := t.Context()
 	exec := func(query string, args ...any) int64 {
 		t.Helper()
@@ -238,7 +245,7 @@ func seedLiveImageDeployment(t *testing.T, s *Server, secret string) (int64, int
 	build, _ := json.Marshal(deploy.BuildPlanConfig{Method: deploy.BuildImage, Secrets: []deploy.BuildSecretConfig{}, ReleaseTasks: []deploy.ReleaseTaskConfig{}})
 	runtime, _ := json.Marshal(deploy.RuntimePlanConfig{
 		Image: "traefik/whoami:v1.12.0", InternalPort: 80, BindAddress: "127.0.0.1", Strategy: deploy.StrategyStopFirst,
-		Command: []string{}, Capabilities: []string{}, Devices: []string{}, Mounts: []deploy.RuntimeMount{},
+		Command: []string{}, Capabilities: []string{}, Devices: []string{}, Mounts: mounts,
 	})
 	exec(`INSERT INTO deploy_sources(environment_id, revision, kind, config_json, identity_json, digest, created_at)
 		VALUES(?, 1, 'image', ?, '{"kind":"image"}', 'sha256:seed', ?)`, environment, string(source), now)

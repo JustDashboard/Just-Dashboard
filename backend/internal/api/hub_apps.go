@@ -247,6 +247,14 @@ func (h *hubApps) ExportProject(ctx context.Context, c accountlink.CommandContex
 		}
 		return hublink.ProjectTemplate{}, err
 	}
+	if keepDomain {
+		// keepDomain is a move, which ends in project.restore on another
+		// server. What that would refuse of this template is refused here,
+		// before the hub stops the app and takes its final backup.
+		if err := movableTemplate(definition, string(raw)); err != nil {
+			return hublink.ProjectTemplate{}, err
+		}
+	}
 	return hublink.ProjectTemplate{Template: string(raw), Secrets: secretInputs(definition)}, nil
 }
 
@@ -322,6 +330,13 @@ const maxTemplateSuffix = 20
 // when that one is the same definition, else a new one under the first id
 // that is free. An owner's template is never changed.
 func (h *hubApps) placeTemplate(ctx context.Context, c accountlink.CommandContext, definition *blueprint.Blueprint) (string, error) {
+	// From names a volume of the server the template was exported on, for
+	// a restore to find its data by. The definition kept and opened here is
+	// this server's, and a template downloaded from its Templates page must
+	// not carry another server's volume names.
+	for i := range definition.Volumes {
+		definition.Volumes[i].From = ""
+	}
 	base := definition.ID
 	for n := 1; n <= maxTemplateSuffix; n++ {
 		id := base

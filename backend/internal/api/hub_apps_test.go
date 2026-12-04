@@ -664,3 +664,76 @@ func TestTheAppsFactsSayWhatAnExportWouldAnswer(t *testing.T) {
 		t.Fatalf("after archiving = %+v, %v", facts, err)
 	}
 }
+
+// A move's export (keepDomain) is held to what project.restore would refuse of
+// its template on the other server, so a move that could not end stops before
+// the app is stopped and its final backup taken. A copy's export is not.
+func TestAMovesExportRefusesWhatTheRestoreWouldRefuse(t *testing.T) {
+	ctx := t.Context()
+	mounting := func(volume string) []deploy.RuntimeMount {
+		return []deploy.RuntimeMount{{Source: volume, Target: "/data", Ownership: deploy.OwnershipManaged}}
+	}
+	// The release mounts a volume that is not named for the project: one a
+	// restore would not take as the moved app's own.
+	s, h := newHubAppsBench(t)
+	seedLiveImageDeploymentMounting(t, s, "the-shops-own-signing-key-value", mounting("blog-1a2b3c4d-data"))
+	copied, err := h.ExportProject(ctx, appsCommand("01JB0000000000000000000051"), "shop", "Production", false)
+	if err != nil || !strings.Contains(copied.Template, "blog-1a2b3c4d-data") {
+		t.Fatalf("a copy's export = %+v, %v", copied, err)
+	}
+	_, err = h.ExportProject(ctx, appsCommand("01JB0000000000000000000052"), "shop", "Production", true)
+	wantReason(t, err, accountlink.ReasonInvalid)
+	if !strings.Contains(err.Error(), "blog-1a2b3c4d-data") {
+		t.Fatalf("err = %v", err)
+	}
+	// Named for the project, the same export is a move's.
+	s, h = newHubAppsBench(t)
+	seedLiveImageDeploymentMounting(t, s, "the-shops-own-signing-key-value", mounting("shop-1a2b3c4d-data"))
+	moved, err := h.ExportProject(ctx, appsCommand("01JB0000000000000000000053"), "shop", "Production", true)
+	if err != nil || !strings.Contains(moved.Template, "shop-1a2b3c4d-data") {
+		t.Fatalf("a move's export = %+v, %v", moved, err)
+	}
+
+	// A database of the sender's Databases page is the other thing a restore
+	// refuses of a template.
+	definition, err := decodeHubTemplate(moved.Template)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := movableTemplate(definition, moved.Template); err != nil {
+		t.Fatalf("a template of the project's own volumes = %v", err)
+	}
+	wantReason(t, movableTemplate(definition, moved.Template+`${{database.7.url}}`), accountlink.ReasonInvalid)
+}
+
+// The template a copy or a move keeps on this server names no volume of the
+// server it came from: a file downloaded from the Templates page is this
+// server's own.
+func TestTheTemplateKeptHereNamesNoVolumeOfTheServerItCameFrom(t *testing.T) {
+	s, h := newHubAppsBench(t)
+	ctx := t.Context()
+	seedLiveImageDeploymentMounting(t, s, "the-shops-own-signing-key-value",
+		[]deploy.RuntimeMount{{Source: "shop-1a2b3c4d-data", Target: "/data", Ownership: deploy.OwnershipManaged}})
+	exported, err := h.ExportProject(ctx, appsCommand("01JB0000000000000000000054"), "shop", "Production", false)
+	if err != nil || !strings.Contains(exported.Template, "shop-1a2b3c4d-data") {
+		t.Fatalf("export = %+v, %v", exported, err)
+	}
+	other, oh := newHubAppsBench(t)
+	if _, err := oh.ImportProject(ctx, appsCommand("01JB0000000000000000000055"), exported.Template, "shop"); err != nil {
+		t.Fatal(err)
+	}
+	var stored string
+	if err := other.Store.DB.QueryRow(`SELECT definition_json FROM deploy_templates WHERE slug = 'user-shop'`).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(stored, "shop-1a2b3c4d-data") || strings.Contains(stored, `"from"`) {
+		t.Fatalf("the kept template names the sender's volume: %s", stored)
+	}
+	// Asked again it is the same template, not a second one.
+	if _, err := oh.ImportProject(ctx, appsCommand("01JB0000000000000000000056"), exported.Template, "shop"); err != nil {
+		t.Fatal(err)
+	}
+	if n := countRows(t, other, `SELECT COUNT(*) FROM deploy_templates`); n != 1 {
+		t.Fatalf("%d templates after importing twice", n)
+	}
+}

@@ -680,6 +680,22 @@ func namedForRestore(plan *deploy.StoredExecutionPlan, definition *blueprint.Blu
 // so an app that uses one is not moved (7.10.7).
 const linkedDatabase = "${{database."
 
+// movableTemplate is what a restore refuses of a template whichever server
+// is asked: the rule of RestorableVolumes, and a database of the sender's
+// Databases page. project.restore holds the template it is sent to it, and
+// project.export with keepDomain (a move) holds its own answer to it, so a
+// move that could not end stops before the app is stopped.
+func movableTemplate(definition *blueprint.Blueprint, raw string) error {
+	if _, err := RestorableVolumes(definition); err != nil {
+		return err
+	}
+	if strings.Contains(raw, linkedDatabase) {
+		return accountlink.RefuseWith(accountlink.ReasonInvalid,
+			"%s uses a database of the sender's Databases page, which a move does not carry; move the database first, then copy the app", definition.Name)
+	}
+	return nil
+}
+
 // ----- project.restore (7.10.7): the command -----
 
 // StartRestore refuses what 7.10.7 refuses before a job, in the hub's order,
@@ -722,12 +738,8 @@ func (h *hubApps) StartRestore(ctx context.Context, c accountlink.CommandContext
 	if err != nil {
 		return err
 	}
-	if _, err := RestorableVolumes(definition); err != nil {
+	if err := movableTemplate(definition, a.Template); err != nil {
 		return err
-	}
-	if strings.Contains(a.Template, linkedDatabase) {
-		return accountlink.RefuseWith(accountlink.ReasonInvalid,
-			"%s uses a database of the sender's Databases page, which a move does not carry; move the database first, then copy the app", a.Name)
 	}
 
 	jobs := d.jobs()

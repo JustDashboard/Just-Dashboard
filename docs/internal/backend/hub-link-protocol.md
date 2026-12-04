@@ -1477,9 +1477,9 @@ that could not be read leaves only `catalogue` out.
 app whose production keeps volumes is still listed with `copy` `ok`, `data` `volumes` and the jobs that cover it,
 which a hub reads as movable with its data: no value of these three says "it can be copied, but not moved with its
 data". `copy` other than `ok` would stop a copy that works, no `jobs` would ask the owner to pair a backup that
-exists, and `linked` would name a database it does not use. So the key does not misstate the app to stop a move;
-the move of such an app is refused by `project.restore` before anything is restored, after the stop and the final
-backup, and the hub's undo (`project.start`) runs it again on its server. A wire change would be needed to say it
+exists, and `linked` would name a database it does not use. So the key does not misstate the app to stop a move.
+The move of such an app stops at its first step instead: `project.export` with `keepDomain` true refuses what the
+restore would refuse of its template (7.10.1), before anything is stopped. A wire change would be needed to say it
 in the key.
 
 ### 7.9 The kinds of hub 0.6
@@ -2000,10 +2000,11 @@ often as it is asked.
 | The environment has never gone live: "… has never gone live; a template is made from the plan a running release was deployed with" | `invalid` |
 | A deployment built from git, a local folder or Compose from git, or one using what a template cannot carry (privileged mode, the host's network, devices, host folders, several Compose files), with the page's own sentence | `invalid` |
 | More than 200 secret inputs | `invalid` |
+| `keepDomain` is true (a move) and the template is one `project.restore` refuses whichever server is asked (7.10.7): a Compose template, one that uses a database of this server's Databases page, or one with a volume that is not named for the project. A copy's export (`keepDomain` false) of the same app is answered | `invalid` |
 | The data would be over 48 KiB: "the template of … is N KiB once encoded, and at most 48 KiB travels through the hub; copy it with the Templates pages of the two dashboards". A user template may be up to 256 KiB here, so a person copies one that large | `too_large` |
 
 `apps.list[].copy` (7.8.6) says each of these ahead, from the same code, so a hub does not offer what would be
-refused.
+refused. The one exception is the move's own row: the key has no value for "copied, but not moved" (7.8.6).
 
 #### 7.10.2 `project.import`, and what it shares with `deploy.blueprint`
 
@@ -2014,7 +2015,9 @@ called `name` from it, the way New project's "From a template" does.
 prefix gets one, and a template with no id takes one from its name. If a template with that id is already here
 with the same definition, it is used as it is. If one is here with a different definition, the import is kept
 under the first free id of `<id>-2` to `<id>-20`. An owner's template is never changed. A template this server
-would not keep is `refused` with `invalid` and the reason. Twenty taken ids are also `invalid`.
+would not keep is `refused` with `invalid` and the reason. Twenty taken ids are also `invalid`. The template kept
+here carries no volume's `from` (7.10.1): that names a volume of the server it was exported on, and the kept
+template is this server's own.
 
 **The project.** The following steps are shared with `deploy.blueprint` (7.10.5), and are tried in this order:
 
@@ -2378,10 +2381,12 @@ It spends the destructive budget. One restore runs at a time. The job's limit is
 | The final backup is not encrypted; or, with a sealed key, it is sealed to another key than that one; or, without one, it is sealed to this server's own archive key | `invalid` |
 | A restore is running | `busy` |
 
-- **A Compose app is refused only here**, at the restore, which in the hub's order comes after the sender's app was
-  stopped and its final backup taken: its template names its volumes per service, which a restore does not map.
-  The rule is `RestorableVolumes` (`api/hub_apps_restore.go`), which the `apps` key (7.8.6) can hold an app's
-  export to beforehand.
+- **What a restore refuses of a template, a move's export refuses first.** A Compose template names its volumes
+  per service, which a restore does not map. The rule is `movableTemplate` (`api/hub_apps_restore.go`:
+  `RestorableVolumes`, and no database of the sender's Databases page). The sender's `project.export` with
+  `keepDomain` true holds its own answer to it (7.10.1), so in the hub's order such a move stops before the app is
+  stopped and its final backup taken. This server holds the template it is sent to the same rule, since it is the
+  hub's word what was exported.
 - **The sealed key is read once**, without following a link and without waiting on a pipe. `/transfer` is checked
   with `Lstat`; the file is opened with `O_NOFOLLOW` and `O_NONBLOCK`, checked with `fstat` to be a regular file
   of at most 8 KiB with one name (a hard link is refused), and read no further than its size. The sender's account owns `/transfer` and could leave
