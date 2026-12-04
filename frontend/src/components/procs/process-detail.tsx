@@ -171,7 +171,14 @@ export function ProcessReadings({
                 label="Resident memory over the last minutes"
               />
             }
-            hint={`${bytes(row.vms)} virtual${row.swap ? ` · ${bytes(row.swap)} swapped` : ""}`}
+            hint={
+              <HintLines
+                lines={[
+                  `${bytes(row.vms)} virtual`,
+                  row.swap ? `${bytes(row.swap)} swapped` : null,
+                ]}
+              />
+            }
           />
           <StatTile
             label={
@@ -189,9 +196,16 @@ export function ProcessReadings({
               />
             }
             hint={
-              row.ioReady
-                ? `read ${bytes(row.ioReadRate ?? 0)}/s · write ${bytes(row.ioWriteRate ?? 0)}/s`
-                : "measuring"
+              row.ioReady ? (
+                <HintLines
+                  lines={[
+                    `read ${bytes(row.ioReadRate ?? 0)}/s`,
+                    `write ${bytes(row.ioWriteRate ?? 0)}/s`,
+                  ]}
+                />
+              ) : (
+                "measuring"
+              )
             }
           />
           {network && (
@@ -217,9 +231,16 @@ export function ProcessReadings({
                 />
               }
               hint={
-                row.netReady
-                  ? `in ${bytes(row.netRecvRate ?? 0)}/s · out ${bytes(row.netSendRate ?? 0)}/s`
-                  : "measuring"
+                row.netReady ? (
+                  <HintLines
+                    lines={[
+                      `in ${bytes(row.netRecvRate ?? 0)}/s`,
+                      `out ${bytes(row.netSendRate ?? 0)}/s`,
+                    ]}
+                  />
+                ) : (
+                  "measuring"
+                )
               }
             />
           )}
@@ -253,16 +274,37 @@ export function ProcessReadings({
             meter={fdShare}
             meterLabel="Open files against the limit"
             hint={
-              row.fdReady === false
-                ? "not readable as this account"
-                : row.connections
-                  ? plural(row.connections, "open connection")
-                  : "no open connections"
+              row.fdReady === false ? (
+                <HintLines lines={["not readable", "as this account"]} />
+              ) : row.connections ? (
+                plural(row.connections, "connection")
+              ) : (
+                "no connections"
+              )
             }
           />
         </>
       )}
     </StatGrid>
+  )
+}
+
+/**
+ * A tile's hint as lines of their own, each whole. With Network the row is
+ * five tiles, a fifth of the page beside the rail: one line held "read 1.0
+ * KB/s · write 2…", and a figure cut off is a figure the reader cannot have.
+ * One figure to a line fits at every width the row is drawn at; the grid
+ * keeps the row one height, so a tile with one line sits beside one with two.
+ */
+function HintLines({ lines }: { lines: (string | null)[] }) {
+  return lines.flatMap((line) =>
+    line
+      ? [
+          <span key={line} className="block truncate">
+            {line}
+          </span>,
+        ]
+      : [],
   )
 }
 
