@@ -380,8 +380,10 @@ export type ProcessList = {
   users: ProcessFacet[]
   states: ProcessFacet[]
   managers: ProcessFacet[]
-  /** The heaviest workloads by CPU and by memory, over the whole host. */
+  /** The heaviest workloads by CPU, by memory and by disk, over the whole host. */
   groups?: ProcessGroup[]
+  /** Every workload summed: what the groups and the rest add up to. */
+  totals?: ProcessGroup
 }
 
 export type SystemdUnitDetail = {

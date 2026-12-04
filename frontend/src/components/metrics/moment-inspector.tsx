@@ -19,7 +19,14 @@ import { Button } from "@/components/ui/button"
  * sentence that stood here ("Click a chart to pin a moment") was a caption on
  * every visit, and how to pin one is in the page's shortcuts.
  */
-export function MomentInspector({ samples }: { samples: { ts: number }[] }) {
+export function MomentInspector({
+  samples,
+  release = "Release moment",
+}: {
+  samples: { ts: number }[]
+  /** The words on the press that lets the moment go: "Back to now" where the moment replaced the present. */
+  release?: string
+}) {
   const moment = useSyncExternalStore(subscribeCrosshair, getCrosshair, getServerCrosshair)
   if (!moment.pinned || moment.ts === null) return null
   const at = samples.reduce(
@@ -61,7 +68,7 @@ export function MomentInspector({ samples }: { samples: { ts: number }[] }) {
         <Link href={`/logs?${query}`}>Logs around this moment</Link>
       </Button>
       <Button size="xs" variant="ghost" onClick={unpinCrosshair}>
-        Release moment
+        {release}
       </Button>
     </div>
   )
