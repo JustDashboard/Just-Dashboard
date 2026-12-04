@@ -1291,10 +1291,15 @@ not be read is absent ("not known"); an empty list says "none".
 
 `jobs`, `backupJobs`, `backupPeers` and `ssh` together stay under 16 KiB, measured as the sum of their encoded
 values. While they are over it, the longest in bytes that can still be cut is halved: a list keeps its first half
-(each is in order of what matters most), and `jobs` keeps every running job and the newer half of the finished
-ones. What was cut is said by a count in a key of its own, sent only when something was: `jobsMore`,
+(each is in order of what matters most), `jobs` keeps every running job and the newer half of the finished
+ones, and `backupJobs` gives up its jobs without a `peer` first, from the end, and a partner's job only when
+nothing else is left. What was cut is said by a count in a key of its own, sent only when something was: `jobsMore`,
 `backupJobsMore`, `backupPeersMore` (an integer, 1 or more). `ssh` counts its own cut in `ssh.more`. The other keys
 of protocol 2 are never cut. Like the fleet fields they come out of the snapshot's room (5.2).
+
+**A count above 0 says the list is not whole.** A hub must not read an entry that is missing from a list as a
+thing that is gone while that list's count is sent: a job absent from `backupJobs` with `backupJobsMore` 3 may be
+one of the three.
 
 #### 7.8.2 `backupJobs`
 
@@ -1310,7 +1315,7 @@ stays as it is. Same jobs, in the same order, joined by `id`. Sent from operate 
 
 | Field | Rule | Meaning |
 | --- | --- | --- |
-| `[]` | At most 100. An element that fails a rule is dropped | |
+| `[]` | At most 100. An element that fails a rule is dropped. Jobs past 100 are cut as the budget cuts (7.8.1: those without a `peer` first) and counted in `backupJobsMore` | |
 | `id` | Integer, 1 to 2^53 − 1 | The job's id, as in `backups.list[].id` |
 | `target` | `local`, `s3`, `b2`, `sftp` or `rclone` | Where it writes |
 | `encrypted` | Boolean | Its archives are encrypted with this server's archive key |
