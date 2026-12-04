@@ -44,6 +44,10 @@ type HeartbeatKey struct {
 	// something was: "backupJobsMore". Empty when the value counts it itself,
 	// as ssh does with its own more.
 	More string
+	// Bound, when set beside Halve, cuts the value to its list's own bound
+	// before the budget is measured, and says how many entries went: they
+	// are counted in More with what the budget cuts.
+	Bound func(v any) (any, int)
 }
 
 // keyRegistry is every key of protocol 2 this build sends, in the order the
@@ -99,7 +103,11 @@ func (s *Service) protocol2Extra(ctx context.Context, st accountlink.State, out 
 			continue
 		}
 		if k.Halve != nil {
-			pool = append(pool, &shared{key: k, v: v})
+			p := &shared{key: k, v: v}
+			if k.Bound != nil {
+				p.v, p.cut = k.Bound(v)
+			}
+			pool = append(pool, p)
 			continue
 		}
 		raw, err := json.Marshal(v)

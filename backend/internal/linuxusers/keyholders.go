@@ -176,12 +176,15 @@ func keyHolder(u User) bool {
 type KeyHolder struct {
 	Name         string
 	Fingerprints []string
+	// Unread says its keys could not be read: it has no Fingerprints, which
+	// must not be taken to mean it has no keys.
+	Unread bool
 }
 
 // KeyHolders is root and every account a person signs in to, root first and
 // then by name, each with its keys' fingerprints in file order, once each. An
-// account whose keys cannot be read is left out rather than reported as having
-// none. ErrNoSSHServer on a host without an SSH server.
+// account whose keys cannot be read is marked Unread rather than reported as
+// having none. ErrNoSSHServer on a host without an SSH server.
 func (s *Service) KeyHolders(ctx context.Context) ([]KeyHolder, error) {
 	if !s.sshPolicy(ctx, "").Installed {
 		return nil, ErrNoSSHServer
@@ -199,6 +202,7 @@ func (s *Service) KeyHolders(ctx context.Context) ([]KeyHolder, error) {
 		seen[u.Username] = true
 		keys, _, err := s.ListKeys(u.Username)
 		if err != nil {
+			out = append(out, KeyHolder{Name: u.Username, Unread: true})
 			continue
 		}
 		h := KeyHolder{Name: u.Username, Fingerprints: []string{}}

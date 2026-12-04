@@ -264,12 +264,15 @@ func TestTheKeepersNameIsTheHubsFleetName(t *testing.T) {
 		{"serverId": vectorServerID, "name": "box", "state": "online", "version": "0.8.5", "self": true},
 		{"serverId": peerSender, "name": "keeper-box", "state": "online", "version": "0.8.5", "self": false},
 	})
-	if err := e.svc.Sync(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if name, ok := e.svc.ServerName(t.Context(), peerSender); !ok || name != "keeper-box" {
-		t.Fatalf("name = %q %v", name, ok)
-	}
+	// A manual heartbeat gives way to one the loop has in flight, whose reply
+	// may have been written before the fleet was set: ask until one carries it.
+	waitFor(t, "a reply that names the keeper", func() bool {
+		if err := e.svc.Sync(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		name, ok := e.svc.ServerName(t.Context(), peerSender)
+		return ok && name == "keeper-box"
+	})
 }
 
 // The dashboard's writer sends the vectors' backupPeers and backupJobs bytes

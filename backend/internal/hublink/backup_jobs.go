@@ -46,7 +46,7 @@ var (
 func backupJobsKey(src func(context.Context) ([]BackupJobFact, error)) HeartbeatKey {
 	return HeartbeatKey{
 		Name: "backupJobs", Scope: accountlink.ScopeOperate, More: "backupJobsMore",
-		Halve: halveList[BackupJobFact],
+		Halve: halveBackupJobs, Bound: boundBackupJobs,
 		Read: func(ctx context.Context, _ accountlink.State) (any, bool, error) {
 			if src == nil {
 				return nil, false, nil
@@ -62,13 +62,11 @@ func backupJobsKey(src func(context.Context) ([]BackupJobFact, error)) Heartbeat
 
 // keepBackupJobs keeps what the rules of 7.8.2 allow: an entry that breaks one
 // is left out whole, and an optional field that breaks its own is dropped.
-// Never nil, and at most 100.
+// Never nil. The key bounds it to 100 (boundBackupJobs), so what is past
+// that is counted and not silently gone.
 func keepBackupJobs(in []BackupJobFact) []BackupJobFact {
 	out := []BackupJobFact{}
 	for _, f := range in {
-		if len(out) == maxBackupJobs {
-			break
-		}
 		if f.ID < 1 || f.ID > 1<<53-1 || !slices.Contains(backupTargets, f.Target) {
 			continue
 		}
@@ -87,4 +85,51 @@ func keepBackupJobs(in []BackupJobFact) []BackupJobFact {
 		out = append(out, f)
 	}
 	return out
+}
+
+// trimBackupJobs cuts l to keep entries. Jobs that write to no partner go
+// first, from the end, and a partner's job only when nothing else is left: a
+// hub that stops seeing a partner job cannot tell a cut from a pair that
+// broke. What stays keeps its order.
+func trimBackupJobs(l []BackupJobFact, keep int) []BackupJobFact {
+	drop := len(l) - keep
+	if drop <= 0 {
+		return l
+	}
+	gone := make([]bool, len(l))
+	for _, partners := range []bool{false, true} {
+		for i := len(l) - 1; i >= 0 && drop > 0; i-- {
+			if !gone[i] && (partners || l[i].Peer == "") {
+				gone[i] = true
+				drop--
+			}
+		}
+	}
+	out := make([]BackupJobFact, 0, keep)
+	for i, f := range l {
+		if !gone[i] {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// halveBackupJobs is the key's Halve: half the entries go, as trimBackupJobs
+// chooses them.
+func halveBackupJobs(v any) (any, int) {
+	l := v.([]BackupJobFact)
+	if len(l) == 0 {
+		return l, 0
+	}
+	keep := len(l) / 2
+	return trimBackupJobs(l, keep), len(l) - keep
+}
+
+// boundBackupJobs is the key's Bound: at most 100 entries, the rest counted.
+func boundBackupJobs(v any) (any, int) {
+	l := v.([]BackupJobFact)
+	if len(l) <= maxBackupJobs {
+		return l, 0
+	}
+	return trimBackupJobs(l, maxBackupJobs), len(l) - maxBackupJobs
 }
