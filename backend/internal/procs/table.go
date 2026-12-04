@@ -163,6 +163,19 @@ type processScan struct {
 	err     error
 }
 
+// MeasureNetworkOver makes the table measure network over its own scans'
+// interval, for a caller that scans on a cadence of its own rather than when
+// a page polls: the metrics recorder, once a minute, asks what moved during
+// that minute. Readings up to twice the interval apart are differenced (one
+// late tick still measures, over the longer window it then spans), and a
+// scan waits for its own socket read, which the read's deadline bounds. The
+// pages' table keeps its thirty-second bound and never waits.
+func (t *Table) MeasureNetworkOver(interval time.Duration) *Table {
+	t.net.maxWindow, t.net.wait = 2*interval, true
+	t.ifaces.maxWindow = 2 * interval
+	return t
+}
+
 func NewTable() *Table {
 	return &Table{samples: map[int32]ioSample{}, now: time.Now, net: newNetSampler(), ifaces: newIfaceSampler()}
 }
@@ -270,7 +283,7 @@ func (t *Table) snapshot(ctx context.Context) ([]Process, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	nc := &netContext{reading: network.collect(), hostNS: processNamespace(1)}
+	nc := &netContext{reading: network.collect(ctx), hostNS: processNamespace(1)}
 	nc.ifaces = t.ifaces.measure(out, nc.hostNS)
 	for i := range out {
 		nc.apply(&out[i])
@@ -790,7 +803,7 @@ func (t *Table) Detail(ctx context.Context, pid int32) (*Process, error) {
 	}
 	row.State = processState(row.Status)
 	row.netNS = processNamespace(pid)
-	(&netContext{reading: network.collect(), hostNS: processNamespace(1)}).apply(row)
+	(&netContext{reading: network.collect(ctx), hostNS: processNamespace(1)}).apply(row)
 	t.mu.Lock()
 	sample := applyProcessRates(row, t.samples[row.PID], t.now())
 	t.samples[row.PID] = sample

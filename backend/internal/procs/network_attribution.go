@@ -188,9 +188,11 @@ func netWorkloads(rows []Process) (map[string]groupNet, NetCoverage) {
 // process it is read through) rather than by asking the daemon for every
 // container on every poll. Loopback is left out, as Docker leaves it out.
 type ifaceSampler struct {
-	mu   sync.Mutex
-	now  func() time.Time
-	prev map[string]ifaceBase
+	// maxWindow is netSampler's, for the same reason.
+	maxWindow time.Duration
+	mu        sync.Mutex
+	now       func() time.Time
+	prev      map[string]ifaceBase
 	// devRead reads one process's view of /proc/net/dev; tests replace it.
 	devRead func(pid int32) (recv, send uint64, ok bool)
 }
@@ -207,7 +209,7 @@ type ifaceRate struct {
 }
 
 func newIfaceSampler() *ifaceSampler {
-	return &ifaceSampler{now: time.Now, prev: map[string]ifaceBase{}, devRead: readNetDev}
+	return &ifaceSampler{now: time.Now, maxWindow: netMaxWindow, prev: map[string]ifaceBase{}, devRead: readNetDev}
 }
 
 // measure reads each separate namespace once, through its oldest process.
@@ -251,7 +253,7 @@ func (s *ifaceSampler) measure(rows []Process, hostNS string) map[string]ifaceRa
 		old, seen := s.prev[rd.key]
 		elapsed := now.Sub(old.at)
 		switch {
-		case !seen || elapsed > netMaxWindow || rd.recv < old.recv || rd.send < old.send:
+		case !seen || elapsed > s.maxWindow || rd.recv < old.recv || rd.send < old.send:
 		case elapsed < minRateWindow:
 			// Too soon to measure: say what the last full window measured
 			// and keep its start, as the CPU and disk rates do.

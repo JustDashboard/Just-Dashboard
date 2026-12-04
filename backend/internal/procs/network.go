@@ -50,9 +50,11 @@ const (
 	// reader whose own read has not finished: it is still a measured window,
 	// only an older one, and the coverage says when it ended.
 	netStale = 10 * time.Second
-	// netMaxWindow bounds the interval two readings are differenced over.
-	// Past it nobody was polling, and a socket opened in that time would be
-	// counted from zero over minutes and called the rate now.
+	// netMaxWindow bounds the interval two readings are differenced over,
+	// for a table the pages poll. Past it nobody was polling, and a socket
+	// opened in that time would be counted from zero over minutes and called
+	// the rate now. A table that scans on a cadence of its own sets its own
+	// bound (MeasureNetworkOver).
 	netMaxWindow   = 30 * time.Second
 	netReadTimeout = 2 * time.Second
 	// netMaxOutput keeps about nine thousand sockets. A host with more is
@@ -138,6 +140,11 @@ type socketRead func(ctx context.Context) (out string, capped bool, ns string, e
 type netSampler struct {
 	read socketRead
 	now  func() time.Time
+	// maxWindow is the longest interval two readings are differenced over,
+	// and wait makes a scan wait for its own reading (bounded by the read's
+	// deadline) rather than take the last one.
+	maxWindow time.Duration
+	wait      bool
 
 	mu     sync.Mutex
 	last   *netReading
@@ -151,7 +158,7 @@ type netSampler struct {
 }
 
 func newNetSampler() *netSampler {
-	return &netSampler{read: readHostSockets, now: time.Now}
+	return &netSampler{read: readHostSockets, now: time.Now, maxWindow: netMaxWindow}
 }
 
 // pending is a reading a scan started and will collect when its own walk
@@ -190,10 +197,19 @@ func (s *netSampler) start() pendingNet {
 	return pendingNet{s: s, flight: s.flight, last: s.last}
 }
 
-// collect is the reading to report now. It never waits: a read still
-// running leaves the scan with the last one, if that is recent, and the
-// running one answers the next scan.
-func (p pendingNet) collect() *netReading {
+// collect is the reading to report now. For the pages it never waits: a
+// read still running leaves the scan with the last one, if that is recent,
+// and the running one answers the next scan. A sampler that waits (the
+// recorder's) takes its own reading, or none if ctx ends first.
+func (p pendingNet) collect(ctx context.Context) *netReading {
+	if p.flight != nil && p.s.wait {
+		select {
+		case <-p.flight.done:
+			return p.flight.reading
+		case <-ctx.Done():
+			return nil
+		}
+	}
 	if p.flight != nil {
 		select {
 		case <-p.flight.done:
@@ -244,7 +260,7 @@ func (s *netSampler) take(ctx context.Context) *netReading {
 	s.mu.Unlock()
 	r.sockets = len(sockets)
 	window := at.Sub(prevAt)
-	if prev == nil || prevNS != ns || window < minRateWindow || window > netMaxWindow {
+	if prev == nil || prevNS != ns || window < minRateWindow || window > s.maxWindow {
 		r.status = netPending
 		return r
 	}

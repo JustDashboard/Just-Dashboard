@@ -122,15 +122,23 @@ func (r *Recorder) recordWorkloads(ctx context.Context, at time.Time) {
 	}
 }
 
-// pickWorkloads is the union of the heaviest each by CPU, by memory and by
-// disk, in that order, and the sum of every other workload. A measure adds
-// only workloads that use some of it: on an idle disk the twelve "heaviest"
-// would be twelve arbitrary zeroes.
+// pickWorkloads is the union of the heaviest each by CPU, by memory, by disk
+// and by network, in that order, and the sum of every other workload. A
+// measure adds only workloads that use some of it: on an idle disk the twelve
+// "heaviest" would be twelve arbitrary zeroes. Network counts only where it
+// was measured; an unmeasured workload uses none of it as far as the pick
+// knows, and is written with no network rather than a zero.
 func pickWorkloads(groups []procs.ProcessGroup, each int) ([]procs.ProcessGroup, procs.ProcessGroup) {
 	measures := []func(procs.ProcessGroup) float64{
 		func(g procs.ProcessGroup) float64 { return g.CPUPercent },
 		func(g procs.ProcessGroup) float64 { return float64(g.Memory) },
 		func(g procs.ProcessGroup) float64 { return float64(g.IORate) },
+		func(g procs.ProcessGroup) float64 {
+			if !g.NetReady {
+				return 0
+			}
+			return float64(g.NetRecvRate + g.NetSendRate)
+		},
 	}
 	seen := map[string]bool{}
 	var chosen []procs.ProcessGroup
@@ -163,6 +171,13 @@ func pickWorkloads(groups []procs.ProcessGroup, each int) ([]procs.ProcessGroup,
 		rest.CPUPercent += g.CPUPercent
 		rest.Memory += g.Memory
 		rest.IORate += g.IORate
+		// The rest's network is what was measured of it; it is not
+		// measured only when none of it was.
+		if g.NetReady {
+			rest.NetRecvRate += g.NetRecvRate
+			rest.NetSendRate += g.NetSendRate
+			rest.NetReady = true
+		}
 	}
 	rest.CPUPercent = round2(rest.CPUPercent)
 	return chosen, rest
@@ -177,13 +192,15 @@ func (r *Recorder) writeWorkloads(ctx context.Context, at time.Time, chosen []pr
 	}
 	defer tx.Rollback()
 	stmt, err := tx.PrepareContext(ctx, `
-		INSERT INTO metric_workload_samples (ts, workload, procs, cpu_percent, mem_bytes, disk_rate)
-		VALUES (?,?,?,?,?,?)
+		INSERT INTO metric_workload_samples (ts, workload, procs, cpu_percent, mem_bytes, disk_rate, net_rx, net_tx)
+		VALUES (?,?,?,?,?,?,?,?)
 		ON CONFLICT(workload, ts) DO UPDATE SET
 		  procs       = excluded.procs,
 		  cpu_percent = excluded.cpu_percent,
 		  mem_bytes   = excluded.mem_bytes,
-		  disk_rate   = excluded.disk_rate`)
+		  disk_rate   = excluded.disk_rate,
+		  net_rx      = excluded.net_rx,
+		  net_tx      = excluded.net_tx`)
 	if err != nil {
 		return err
 	}
@@ -197,7 +214,13 @@ func (r *Recorder) writeWorkloads(ctx context.Context, at time.Time, chosen []pr
 		if err != nil {
 			return err
 		}
-		if _, err := stmt.ExecContext(ctx, ts, id, g.Count, g.CPUPercent, int64(g.Memory), float64(g.IORate)); err != nil {
+		// NULL is "not measured", which a zero would not say.
+		var rx, tx sql.NullFloat64
+		if g.NetReady {
+			rx = sql.NullFloat64{Float64: float64(g.NetRecvRate), Valid: true}
+			tx = sql.NullFloat64{Float64: float64(g.NetSendRate), Valid: true}
+		}
+		if _, err := stmt.ExecContext(ctx, ts, id, g.Count, g.CPUPercent, int64(g.Memory), float64(g.IORate), rx, tx); err != nil {
 			return err
 		}
 	}

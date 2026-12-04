@@ -66,7 +66,7 @@ type clock struct{ at time.Time }
 func (c *clock) now() time.Time { return c.at }
 
 func testSampler(src *fakeSockets, c *clock) *netSampler {
-	return &netSampler{read: src.read, now: c.now}
+	return &netSampler{read: src.read, now: c.now, maxWindow: netMaxWindow}
 }
 
 // reading takes one reading through the shared path and waits for it, as a
@@ -78,7 +78,7 @@ func reading(t *testing.T, s *netSampler) *netReading {
 		t.Fatal("expected a new reading to start")
 	}
 	<-p.flight.done
-	return p.collect()
+	return p.collect(context.Background())
 }
 
 func TestParseSocketsReadsCountersHoldersAndIdentity(t *testing.T) {
@@ -204,6 +204,10 @@ func TestNetworkRatesFromTwoReadings(t *testing.T) {
 	if g := byKey["systemd:db.service"]; g.NetReady {
 		t.Fatalf("db group=%+v measured with an unmeasured member", g)
 	}
+	// Totals sum the measured workloads, as the recorder's rest does.
+	if tot := list.Totals; !tot.NetReady || tot.NetRecvRate != app.NetRecvRate+nginx.NetRecvRate {
+		t.Fatalf("totals=%+v", tot)
+	}
 	cov := list.NetCoverage
 	if cov.Status != netMeasured || cov.Shared != 1 || cov.Unattributed != 1 || cov.WindowSeconds != 4 || len(cov.Protocols) != 1 || cov.Protocols[0] != "tcp" {
 		t.Fatalf("coverage=%+v", cov)
@@ -297,7 +301,7 @@ func TestNetworkSlowReadNeverHoldsTheTableAndIsShared(t *testing.T) {
 		t.Fatal("concurrent readers did not share one reading")
 	}
 	done := make(chan *netReading)
-	go func() { done <- first.collect() }()
+	go func() { done <- first.collect(context.Background()) }()
 	select {
 	case r := <-done:
 		if r != nil {
@@ -317,7 +321,7 @@ func TestNetworkSlowReadNeverHoldsTheTableAndIsShared(t *testing.T) {
 	c.at = c.at.Add(netReuse)
 	src.block = make(chan struct{})
 	later := s.start()
-	if later.flight == nil || later.collect() == nil {
+	if later.flight == nil || later.collect(context.Background()) == nil {
 		t.Fatal("expected a new read with the recent one standing in")
 	}
 	close(src.block)
@@ -328,7 +332,7 @@ func TestContainerWorkloadIsMeasuredAtItsInterfaces(t *testing.T) {
 	at := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
 	c := &clock{at: at}
 	counters := map[int32][2]uint64{50: {1000, 2000}, 60: {0, 0}}
-	ifs := &ifaceSampler{now: c.now, prev: map[string]ifaceBase{}, devRead: func(pid int32) (uint64, uint64, bool) {
+	ifs := &ifaceSampler{now: c.now, maxWindow: netMaxWindow, prev: map[string]ifaceBase{}, devRead: func(pid int32) (uint64, uint64, bool) {
 		v, ok := counters[pid]
 		return v[0], v[1], ok
 	}}
@@ -410,5 +414,41 @@ func TestHistoryCarriesNetworkOnlyWhenMeasured(t *testing.T) {
 	b, _ := json.Marshal(sample.history[1])
 	if strings.Contains(string(b), "net") {
 		t.Fatalf("unmeasured point carries network: %s", b)
+	}
+}
+
+// The recorder scans once a minute and asks what moved in it: its table
+// waits for its own reading and differences readings a minute apart, which
+// a page's table refuses as too old to call now.
+func TestRecorderTableMeasuresOverItsOwnInterval(t *testing.T) {
+	c := &clock{at: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)}
+	src := &fakeSockets{ns: "4:1", out: ssLine("10.0.0.1:5000", "a1", 1000, 1000, owner("app", 10, 3))}
+	pages := testSampler(src, c)
+	recorder := testSampler(src, c)
+	recorder.maxWindow, recorder.wait = 2*time.Minute, true
+	reading(t, pages)
+	if r := recorder.start().collect(t.Context()); r == nil || r.status != netPending {
+		t.Fatalf("the recorder did not wait for its first reading: %+v", r)
+	}
+	c.at = c.at.Add(time.Minute)
+	src.out = ssLine("10.0.0.1:5000", "a1", 7000, 13000, owner("app", 10, 3)) +
+		ssLine("10.0.0.1:5001", "a2", 600, 600, owner("app", 10, 4))
+	if r := reading(t, pages); r.status != netPending {
+		t.Fatalf("a page's table measured a minute-old baseline: %+v", r)
+	}
+	r := recorder.start().collect(t.Context())
+	if r == nil || r.status != netMeasured || r.window != time.Minute {
+		t.Fatalf("recorder reading=%+v", r)
+	}
+	if got := r.byPID[10]; got != (byteCounts{recv: 12600, send: 6600}) {
+		t.Fatalf("recorded bytes=%+v, want the minute's including a connection opened in it", got)
+	}
+	// Waiting ends with the caller.
+	slow := testSampler(&fakeSockets{ns: "4:1", block: make(chan struct{})}, c)
+	slow.wait = true
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if r := slow.start().collect(ctx); r != nil {
+		t.Fatalf("a cancelled wait returned %+v", r)
 	}
 }
