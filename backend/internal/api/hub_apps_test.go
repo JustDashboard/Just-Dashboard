@@ -129,6 +129,30 @@ func TestDeployBlueprintCommitsAndQueuesTheFirstDeployment(t *testing.T) {
 	reasonOf(t, err, accountlink.ReasonInvalid)
 }
 
+// A web app is checked as the page checks it: with the profile detection
+// selected, so the strategy a web blueprint asks for is not refused as a
+// service's would be. Found by the end-to-end proof, where whoami stopped at
+// "Blue/green activation is not eligible".
+func TestDeployBlueprintChecksAWebAppAsTheWebProfile(t *testing.T) {
+	s, h := newHubAppsBench(t)
+	out, err := h.DeployBlueprint(t.Context(), hubCommand("01JB0000000000000000000004"),
+		hublink.BlueprintDeploy{Blueprint: "whoami", Version: mustVersion(t, "whoami"), Name: "who", Inputs: map[string]string{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !out.Deployed {
+		t.Fatalf("whoami was left as a draft: %+v", out)
+	}
+	var profile string
+	if err := s.Store.DB.QueryRow(`SELECT json_extract(data_json, '$.intent.profile') FROM deploy_drafts
+		WHERE committed_project_id = (SELECT id FROM deploy_projects WHERE name = 'who')`).Scan(&profile); err != nil {
+		t.Fatal(err)
+	}
+	if profile != "web" {
+		t.Fatalf("checked as %s", profile)
+	}
+}
+
 func mustVersion(t *testing.T, id string) string {
 	t.Helper()
 	b, err := blueprint.Get(id)
@@ -224,6 +248,9 @@ func TestExportAndImportCarryATemplateAndNeverItsSecret(t *testing.T) {
 	bySlug, err := h.ExportProject(ctx, hubCommand("01JB0000000000000000000032"), "shop", "production")
 	if err != nil || bySlug != exported {
 		t.Fatalf("by slug = %+v, %v", bySlug, err)
+	}
+	if byCase, err := h.ExportProject(ctx, hubCommand("01JB0000000000000000000039"), "shop", "PRODUCTION"); err != nil || byCase != exported {
+		t.Fatalf("by the name in another case = %+v, %v", byCase, err)
 	}
 	if n := countRows(t, s, `SELECT COUNT(*) FROM deploy_templates`); n != 0 {
 		t.Fatalf("an export stored %d templates", n)

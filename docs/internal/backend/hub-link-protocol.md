@@ -1376,7 +1376,7 @@ and nothing runs:
 | Value | Rule |
 | --- | --- |
 | A project's name (`project`, `name`) | `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, as the deployment pages name a project |
-| `environment` | The text rule (5.3), 1–64 characters, no space at either end. An environment's name, or failing that its slug |
+| `environment` | The text rule (5.3), 1–64 characters, no space at either end. An environment's name, failing that its slug, failing that a name that differs only in case (a committed project's first environment is named `production`) |
 | `template` | A string of 2 to 49 152 bytes holding a JSON object: what `project.export` answered, passed on unchanged |
 | A blueprint's id (`id`, `blueprint`) and an input's name | `^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$` |
 | `version` | `^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}$` |
@@ -1459,7 +1459,9 @@ would not keep is `refused` with `invalid` and the reason. Twenty taken ids are 
    - `inputs`: a required input has no value and no default.
 
    The source is still checked first, so the draft opens where the page would be.
-5. **The source is checked and the preflight runs**, as the page runs it, **with no host authority**. The hub
+5. **The source is checked and the preflight runs**, as the page runs it: the project takes the profile detection
+   selects (a web app is checked as `web`, which allows its blue/green start), and the check runs **with no host
+   authority**. The hub
    is not an administrator in a session of this server's own, so a plan that asks for host-equivalent access
    (privileged, the host's network, the Docker socket, added capabilities, devices, GPUs, or a Compose service's
    advanced options) is blocked here. This is

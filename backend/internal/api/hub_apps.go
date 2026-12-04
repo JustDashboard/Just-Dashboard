@@ -125,6 +125,13 @@ func (h *hubApps) ExportProject(ctx context.Context, c accountlink.CommandContex
 			env = &envs[i]
 		}
 	}
+	// A committed project's first environment is named "production", which a
+	// hub shows as Production: the name in another case is the same one.
+	for i := range envs {
+		if env == nil && strings.EqualFold(envs[i].Name, environment) {
+			env = &envs[i]
+		}
+	}
 	if env == nil {
 		return hublink.ProjectTemplate{}, accountlink.RefuseWith(accountlink.ReasonNotFound,
 			"%s has no environment named %s", name, environment)
@@ -358,6 +365,18 @@ func (h *hubApps) openApp(ctx context.Context, c accountlink.CommandContext, req
 	if draft, err = planning.SaveDetection(ctx, draft.ID, owner, true, draft.Revision, detection); err != nil {
 		return left(unchecked, err)
 	}
+	// The page takes the selected candidate's profile once detection names
+	// one (draft.ts, detectAndResolve); the preflight reads it, so a web app
+	// checked as a service would be refused a strategy the page allows.
+	if candidate := selectedCandidate(&detection); candidate != nil && candidate.Profile != draft.Data.Intent.Profile {
+		intent := *draft.Data.Intent
+		intent.Profile = candidate.Profile
+		if draft, err = planning.Save(ctx, draft.ID, owner, true, deploy.DraftSaveRequest{
+			Revision: draft.Revision, Step: deploy.DraftIntent, Intent: &intent,
+		}); err != nil {
+			return left(unchecked, err)
+		}
+	}
 	if req.Why != "" {
 		return left(req.Why)
 	}
@@ -564,4 +583,17 @@ func (h *hubApps) DeployBlueprint(ctx context.Context, c accountlink.CommandCont
 			BlueprintID: b.ID, BlueprintVersion: b.Version, BlueprintInputs: d.Inputs,
 		},
 	})
+}
+
+// selectedCandidate is the candidate detection selected, or its first.
+func selectedCandidate(d *deploy.DetectionResult) *deploy.DetectedCandidate {
+	if d == nil || len(d.Candidates) == 0 {
+		return nil
+	}
+	for i := range d.Candidates {
+		if d.Candidates[i].ID == d.SelectedID {
+			return &d.Candidates[i]
+		}
+	}
+	return &d.Candidates[0]
 }
