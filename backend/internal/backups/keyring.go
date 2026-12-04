@@ -56,6 +56,10 @@ func (e *KeyError) Error() string {
 
 func (e *KeyError) Unwrap() error { return e.err }
 
+// ErrKeyringFull is an import refused because this server already holds as
+// many imported keys as it keeps.
+var ErrKeyringFull = errors.New("this server already holds 64 imported backup keys, the most it keeps")
+
 // keyringMu serialises imports, which read the list, add to it and write it.
 var keyringMu sync.Mutex
 
@@ -199,7 +203,7 @@ func (s *Store) ImportArchiveKey(ctx context.Context, text string) (*ImportedKey
 		}
 	}
 	if len(imported) >= 64 {
-		return nil, errors.New("this server already holds 64 imported backup keys")
+		return nil, ErrKeyringFull
 	}
 	imported = append(imported, importedArchiveKey{Identity: sealed, Recipient: recipient, ImportedAt: now})
 	if _, err := s.st.DB.ExecContext(ctx, `INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,

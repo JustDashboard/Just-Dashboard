@@ -47,6 +47,9 @@ type Runner struct {
 	volumes    VolumeProvisioner
 	// importMu keeps two imports of one archive from both adopting it.
 	importMu sync.Mutex
+	// keptRoot is where this server keeps its backup partners' folders
+	// (WithKeptFolders).
+	keptRoot string
 }
 
 func NewRunner(store *Store, stageDir string, log *slog.Logger) *Runner {

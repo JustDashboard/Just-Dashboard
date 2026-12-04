@@ -523,6 +523,21 @@ func blueprintDomainTemplate(definition *blueprint.Blueprint, variable string) (
 // blueprintVolumePrefix keeps one deployment's volumes recognisable on a host
 // running several copies of the same blueprint.
 func blueprintVolumePrefix(name, blueprintID string) string {
+	slug := VolumeSlug(name)
+	if slug == "" {
+		slug = blueprintID
+		if len(slug) > 40 {
+			slug = strings.Trim(slug[:40], "-")
+		}
+	}
+	hash := sha256.Sum256([]byte(name + "\x00" + blueprintID))
+	return fmt.Sprintf("%s-%x", slug, hash[:8])
+}
+
+// VolumeSlug is the part of a managed volume's name that a project named name
+// gives it, before its hash; empty when the name has no letter or digit. The
+// hub link's project.restore finds the sender's volume in an archive by it.
+func VolumeSlug(name string) string {
 	slug := strings.Map(func(r rune) rune {
 		switch {
 		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
@@ -539,14 +554,10 @@ func blueprintVolumePrefix(name, blueprintID string) string {
 	for strings.Contains(slug, "--") {
 		slug = strings.ReplaceAll(slug, "--", "-")
 	}
-	if slug == "" {
-		slug = blueprintID
-	}
 	if len(slug) > 40 {
 		slug = strings.Trim(slug[:40], "-")
 	}
-	hash := sha256.Sum256([]byte(name + "\x00" + blueprintID))
-	return fmt.Sprintf("%s-%x", slug, hash[:8])
+	return slug
 }
 
 // BlueprintSchedules translates a blueprint's automation presets into the

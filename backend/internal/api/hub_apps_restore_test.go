@@ -19,6 +19,8 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/blueprint"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/files"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hublink"
 )
 
@@ -437,6 +439,8 @@ func TestARestoreRefusesBeforeItsJob(t *testing.T) {
 		hublink.BlueprintDeploy{Blueprint: "postgresql", Version: "1.0.0", Name: "taken", Inputs: map[string]string{"database": "taken"}}); err != nil {
 		t.Fatal(err)
 	}
+	// From here on a single spend would empty the budget.
+	f.target.destrLim = httpx.NewLimiter(1, 1)
 	try(func(a *hublink.RestoreArgs) { a.Name = "taken" }, accountlink.ReasonInvalid)
 	try(func(a *hublink.RestoreArgs) { a.Template = `{"name":"x","version":"1.0.0","kind":"nothing"}` }, accountlink.ReasonInvalid)
 	linked := strings.Replace(f.template, `"inputs": [`, `"inputs": [{"name":"db","kind":"text","label":"DB","default":"${{database.7.url}}"},`, 1)
@@ -492,7 +496,24 @@ func TestARestoreRefusesBeforeItsJob(t *testing.T) {
 	_ = os.Remove(f.sealedFile())
 	try(func(a *hublink.RestoreArgs) { a.Name = "taken" }, accountlink.ReasonInvalid)
 
+	// A final backup that is not encrypted is not one a partner job wrote:
+	// the job here writes one only once it is no partner job.
+	f.seal(t)
+	if _, err := f.sender.Store.DB.Exec(`UPDATE backup_jobs SET encrypt = 0, peer = '' WHERE id = ?`, f.jobID); err != nil {
+		t.Fatal(err)
+	}
+	// Begun in a later second than the encrypted one, so it is the newest.
+	time.Sleep(time.Until(time.Unix(time.Now().Unix()+1, 0)))
+	f.backup(t)
+	err := f.h.StartRestore(ctx, c, f.args())
+	if wantReason(t, err, accountlink.ReasonInvalid); !strings.Contains(err.Error(), "not encrypted") {
+		t.Fatalf("a plain final backup = %v", err)
+	}
+
 	// Nothing was spent, kept or started.
+	if err := f.target.allowDestructive("hub:home"); err != nil {
+		t.Fatalf("a refusal spent the budget: %v", err)
+	}
 	if n := countRows(t, f.target, `SELECT COUNT(*) FROM hub_link_jobs`); n != 0 {
 		t.Fatalf("%d jobs", n)
 	}
@@ -769,6 +790,28 @@ func TestARestoreOfATemplateWithASecretLeavesADraftWithItsVolumes(t *testing.T) 
 	if r := records["shop"]; r.Restored || r.ProjectID != 0 || r.DraftID == "" || !r.Done {
 		t.Fatalf("record = %+v", r)
 	}
+	// Asked again on a server whose file roots leave the volumes out: the
+	// volume this restore made is held to the roots before it is emptied.
+	kept := filepath.Join(f.volumes.dir(f.newVolume()), "kept-while-refused")
+	if err := os.WriteFile(kept, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	resolve := f.h.restore.resolve
+	f.h.restore.resolve = files.New([]string{f.keeper.Root}).Resolve
+	again := a
+	again.NotBefore--
+	c = restoreCommand(13, hublink.KindProjectRestore, restoreTarget)
+	if err := f.h.StartRestore(ctx, c, again); err != nil {
+		t.Fatal(err)
+	}
+	f.wait(t)
+	if state, errText, _ := jobRow(t, f.target.Store.DB, c.ID); state != hublink.JobFailed || !strings.Contains(errText, "outside") {
+		t.Fatalf("narrow roots = %s %q", state, errText)
+	}
+	if _, err := os.Stat(kept); err != nil {
+		t.Fatal("the volume was emptied before its path was held to the file roots")
+	}
+	f.h.restore.resolve = resolve
 	// The person finished it: the project of that name is theirs now, and
 	// asking again is refused before anything is written to its volume.
 	marker := filepath.Join(f.volumes.dir(f.newVolume()), "written-since")
@@ -829,5 +872,172 @@ func TestARestoreAskedAgainAfterItsDeploymentFailedOnlyDeploys(t *testing.T) {
 	if n := countRows(t, f.target, `SELECT COUNT(*) FROM deploy_runs WHERE idempotency_key IN (?, ?)`,
 		"hub-"+first.ID, "hub-"+again.ID); n != 2 {
 		t.Fatalf("%d deployments queued", n)
+	}
+}
+
+// An archive of the sender's that holds another app's volume of the same name
+// is never restored into the moved app: the volume carries the moved
+// project's own slug, or the restore finds nothing.
+func TestARestoreTakesOnlyTheMovedAppsOwnVolume(t *testing.T) {
+	var definition blueprint.Blueprint
+	if err := json.Unmarshal([]byte(shopTemplate(t)), &definition); err != nil {
+		t.Fatal(err)
+	}
+	volume := func(name, root string) backups.ManifestSource {
+		return backups.ManifestSource{Kind: backups.SourceVolume, Volume: name, ArchivePath: root}
+	}
+	blog := volume("blog-0123456789abcdef-data", "source-0001")
+	shop := volume("shop-fedcba9876543210-data", "source-0002")
+	other := volume("shop-0000000000000001-data", "source-0003")
+
+	if _, err := holdingIn(backups.CatalogueArchive{Sources: []backups.ManifestSource{blog}}, "data", &definition); failedWith(err) != accountlink.ReasonNotFound {
+		t.Fatalf("another app's volume alone = %v", err)
+	}
+	if root, err := holdingIn(backups.CatalogueArchive{Sources: []backups.ManifestSource{blog, shop}}, "data", &definition); err != nil || root != "source-0002" {
+		t.Fatalf("beside another app's = %q %v", root, err)
+	}
+	if _, err := holdingIn(backups.CatalogueArchive{Sources: []backups.ManifestSource{shop, other}}, "data", &definition); failedWith(err) != accountlink.ReasonInvalid {
+		t.Fatalf("two of the app's own = %v", err)
+	}
+}
+
+// failedWith is the word a phase failed with.
+func failedWith(err error) string {
+	var f *restoreFailure
+	if errors.As(err, &f) {
+		return f.reason
+	}
+	return accountlink.ReasonOf(err)
+}
+
+// The final backup was imported earlier on the Backups page, without a copy
+// on this server: the restore does not read it from the folder the sender
+// writes, and says how to go on.
+func TestARestoreOfAnArchiveImportedWithoutACopySaysWhatToRemove(t *testing.T) {
+	ctx := t.Context()
+	f := newRestoreFixture(t)
+	f.seal(t)
+	store := f.target.modules.backupStore
+	if _, err := store.EnsureArchiveKey(ctx); err != nil {
+		t.Fatal(err)
+	}
+	_, file, err := f.sender.modules.backupStore.ArchiveKeyFile(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ImportArchiveKey(ctx, string(file)); err != nil {
+		t.Fatal(err)
+	}
+	dest := backups.Destination{Kind: backups.TargetLocal, Target: backups.TargetConfig{Path: f.kept}}
+	if result, err := f.target.modules.backupRunner.Import(ctx, backups.ImportRequest{Destination: dest, OriginID: senderInstall(t, f), OriginJobID: f.jobID}); err != nil || len(result.Runs) != 1 {
+		t.Fatalf("import = %+v, %v", result, err)
+	}
+	c := restoreCommand(7, hublink.KindProjectRestore, restoreTarget)
+	if err := f.h.StartRestore(ctx, c, f.args()); err != nil {
+		t.Fatal(err)
+	}
+	f.wait(t)
+	state, errText, data := jobRow(t, f.target.Store.DB, c.ID)
+	if state != hublink.JobFailed || data["reason"] != accountlink.ReasonInvalid ||
+		!strings.HasPrefix(errText, "importing: ") || !strings.Contains(errText, "remove that imported backup on the Backups page") {
+		t.Fatalf("job = %s %q %v", state, errText, data)
+	}
+	if n := countRows(t, f.target, `SELECT COUNT(*) FROM deploy_projects`); n != 0 || len(f.volumes.created) != 0 {
+		t.Fatalf("%d projects, volumes %v", n, f.volumes.created)
+	}
+}
+
+func senderInstall(t *testing.T, f *restoreFixture) string {
+	t.Helper()
+	id, err := f.sender.modules.backupStore.InstallID(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// Two asks at once: one restore starts, the other is busy, and only the one
+// that started spent the budget.
+func TestARestoreRefusedAsBusySpendsNothing(t *testing.T) {
+	ctx := t.Context()
+	f := newRestoreFixture(t)
+	f.seal(t)
+	f.target.destrLim = httpx.NewLimiter(1, 2)
+	start := make(chan struct{})
+	errs := make(chan error, 2)
+	for n := 11; n <= 12; n++ {
+		go func() {
+			<-start
+			errs <- f.h.StartRestore(ctx, restoreCommand(n, hublink.KindProjectRestore, restoreTarget), f.args())
+		}()
+	}
+	close(start)
+	var started, busy int
+	for range 2 {
+		switch err := <-errs; {
+		case err == nil:
+			started++
+		case accountlink.ReasonOf(err) == accountlink.ReasonBusy:
+			busy++
+		default:
+			t.Fatalf("an ask = %v", err)
+		}
+	}
+	if started != 1 || busy != 1 {
+		t.Fatalf("%d started, %d busy", started, busy)
+	}
+	f.wait(t)
+	if err := f.target.allowDestructive("hub:home"); err != nil {
+		t.Fatalf("the busy ask spent the budget: %v", err)
+	}
+}
+
+// A keyring already full fails the restore in those words, not as a key that
+// does not open.
+func TestARestoreOnAFullKeyringSaysSo(t *testing.T) {
+	ctx := t.Context()
+	f := newRestoreFixture(t)
+	f.seal(t)
+	store := f.target.modules.backupStore
+	if _, err := store.EnsureArchiveKey(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for range 64 {
+		key, _ := age.GenerateX25519Identity()
+		if _, err := store.ImportArchiveKey(ctx, key.String()+"\n"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := restoreCommand(8, hublink.KindProjectRestore, restoreTarget)
+	if err := f.h.StartRestore(ctx, c, f.args()); err != nil {
+		t.Fatal(err)
+	}
+	f.wait(t)
+	state, errText, data := jobRow(t, f.target.Store.DB, c.ID)
+	if state != hublink.JobFailed || data["reason"] != nil || !strings.Contains(errText, "already holds 64 imported backup keys") {
+		t.Fatalf("job = %s %q %v", state, errText, data)
+	}
+	if _, err := os.Stat(f.sealedFile()); err != nil {
+		t.Fatalf("the sealed key was removed though it was not kept: %v", err)
+	}
+}
+
+// A record of restores that cannot be read stops a restore and is never
+// written over.
+func TestAnUnreadableRestoreRecordIsNeverWrittenOver(t *testing.T) {
+	ctx := t.Context()
+	f := newRestoreFixture(t)
+	f.seal(t)
+	if err := f.target.Store.SetSetting(ctx, hubRestoresSetting, `{"shop":`); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.h.StartRestore(ctx, restoreCommand(14, hublink.KindProjectRestore, restoreTarget), f.args()); err == nil {
+		t.Fatal("a restore started on a record it could not read")
+	}
+	if err := f.h.setRestoreRecord(ctx, "other", func(*hubRestoreRecord) {}); err == nil {
+		t.Fatal("the record was written over")
+	}
+	if raw, _, _ := f.target.Store.Setting(ctx, hubRestoresSetting); raw != `{"shop":` {
+		t.Fatalf("record = %q", raw)
 	}
 }

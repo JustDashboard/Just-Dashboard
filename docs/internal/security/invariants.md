@@ -566,10 +566,13 @@ A change that weakens any of these has to say so explicitly.
     answer is the recipient alone. The keeper's recipient file is root's at the top of the sender's chroot, so the
     sender's account cannot change it, and the sealed file it receives in `/transfer` is read once without
     following a link, only as a regular file of at most 8 KiB. The receiving `project.restore` opens it in memory,
-    imports it only after making its own key so it can never become this server's own, restores only an archive
-    of the job the hub names whose run began after the sender stopped the app, and writes only into volumes it
-    made with its `io.just-dashboard.hub-restore.*` labels, emptying one again only while its project has never
-    had a deployment run (7.10.7). Of those kinds,
+    imports it only after making its own key so it can never become this server's own, restores only an
+    encrypted archive of the job the hub names whose run began after the sender stopped the app, and only the
+    roots whose volume carries the moved project's own slug, reads the kept folder's files only as regular files
+    with one name, from a copy proven against its manifest, and writes only into volumes it made with its
+    `io.just-dashboard.hub-restore.*` labels, each from an archive root that is a directory, within the
+    filesystem's room less 256 MiB, emptying one again only while its project has never had a deployment run
+    (7.10.7). A run adopted from a kept folder is never restored in place from the Backups page. Of those kinds,
     `packages.upgrade` runs the Packages page's own upgrade command and `host.reboot` asks the host's systemd
     through `hostexec` with the fixed argv `systemctl reboot` (`hostpower`, the dashboard's only reboot); each takes
     one boolean, so nothing from the hub reaches a command line, and each spends the destructive budget. A secret

@@ -340,8 +340,10 @@ which calls what the deployment and backup pages call.
   picks the final archive with `finalArchive` (`CatalogueArchive.OriginRun` and `Finished`, from the sidecar).
   `importing` calls `EnsureArchiveKey` before `ImportArchiveKey`, so the sender's key only opens archives, then
   `Keeper.DropSealedKey`; it reads the kept folder (`Keeper.Folder`) through `Runner.KeptArchives`, checks the
-  opened manifest's origin again, and adopts with `Runner.Import` and a `CopyTo` under
-  `<data dir>/hub-restores/<sender>`. `restoring` calls `openApp` with `NoDeploy`, which commits without
+  opened manifest's origin again, reuses an earlier adoption only through `Runner.AdoptedRun` (that archive of
+  that folder, with its copy), and otherwise adopts with `Runner.Import` and a `CopyTo` under
+  `<data dir>/hub-restores/<sender>`. `holdingIn` takes only an archive root whose volume carries the moved
+  project's slug (`deploy.VolumeSlug` of the template's name, or the template id's). `restoring` calls `openApp` with `NoDeploy`, which commits without
   queueing and answers the project in `Opened`, then writes each archive root into a volume it made with the
   `io.just-dashboard.hub-restore.*` labels through `Runner.RestoreSourcesInto`, which takes directories from the
   caller, never from the manifest. `mayRewrite` lets a labelled volume be written again only while the record
@@ -349,7 +351,12 @@ which calls what the deployment and backup pages call.
   sender owns each restored project name, by the project's id, is in `hub.apps.restores`.
 - The local destination reader (`backups/destination.go`) opens with `O_NOFOLLOW|O_NONBLOCK` after an `Lstat`
   and reads regular files only, no further than their size when opened: the kept folder is written by the
-  sender's own account.
+  sender's own account. A `Destination` with `Foreign` (the kept folder) also refuses a file with more than one
+  link; an ordinary destination keeps hard links some tools make. Listings read the directory in pieces
+  (`maxListedEntries`) and at most `maxCatalogueSidecarBytes` of manifests. `RestoreSourcesInto` refuses an
+  archive root that is not a directory and is bounded by `freeSpace` less `restoreReserve`;
+  `Runner.WithKeptFolders(backuppeers.DefaultRoot)` makes the Backups page refuse an in-place restore of a run
+  adopted from a kept folder (`ErrKeptInPlace`).
 
 ### Adding a kind
 

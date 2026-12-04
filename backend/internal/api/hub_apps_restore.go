@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"filippo.io/age"
@@ -151,6 +152,7 @@ type restoreKeys interface {
 type restoreArchives interface {
 	KeptArchives(ctx context.Context, dest backups.Destination) ([]backups.CatalogueArchive, error)
 	Import(ctx context.Context, req backups.ImportRequest) (*backups.ImportResult, error)
+	AdoptedRun(ctx context.Context, dest backups.Destination, archive backups.CatalogueArchive) (int64, error)
 	RestoreSourcesInto(ctx context.Context, runID int64, roots map[string]string) (*backups.RestoreResult, error)
 }
 
@@ -194,6 +196,9 @@ type hubRestoreDeps struct {
 	// copies is where an adopted archive's copy is kept, one folder per
 	// sender, owned by the dashboard.
 	copies string
+	// resolve holds a path to the file roots, as every backup path is held:
+	// a volume's folder is resolved before anything in it is removed.
+	resolve func(path string) (string, error)
 	// waitRun waits for a deployment run to end and answers its state.
 	waitRun func(ctx context.Context, runID int64) (deploy.RunState, error)
 	// done, when set, hears each job end. Tests only.
@@ -220,6 +225,9 @@ func (s *Server) restoreDeps() hubRestoreDeps {
 	}
 	if s.modules.docker != nil {
 		d.volumes = dockerRestoreVolumes{s.modules.docker}
+	}
+	if s.modules.files != nil {
+		d.resolve = s.modules.files.Resolve
 	}
 	return d
 }
@@ -386,8 +394,10 @@ func (h *hubApps) restoreRecords(ctx context.Context) (map[string]hubRestoreReco
 	if err != nil || !ok {
 		return out, err
 	}
-	if json.Unmarshal([]byte(raw), &out) != nil {
-		return map[string]hubRestoreRecord{}, nil
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		// Read as empty, the next write would drop every record, and with
+		// them what keeps a person's project from being written over.
+		return nil, fmt.Errorf("the record of the hub's restores (%s) could not be read: %w", hubRestoresSetting, err)
 	}
 	return out, nil
 }
@@ -551,7 +561,7 @@ func (h *hubApps) keptArchives(ctx context.Context, sender string) ([]backups.Ca
 	if !ok {
 		return nil, backups.Destination{}, failRestore(accountlink.ReasonNotFound, "this server no longer keeps backups for %s", sender)
 	}
-	dest := backups.Destination{Kind: backups.TargetLocal, Target: backups.TargetConfig{Path: folder}}
+	dest := backups.Destination{Kind: backups.TargetLocal, Target: backups.TargetConfig{Path: folder}, Foreign: true}
 	archives, err := h.restore.archives.KeptArchives(ctx, dest)
 	if err != nil {
 		return nil, dest, fmt.Errorf("the backups kept for %s could not be read: %w", sender, err)
@@ -587,7 +597,7 @@ const linkedDatabase = "${{database."
 // then starts it.
 func (h *hubApps) StartRestore(ctx context.Context, c accountlink.CommandContext, a hublink.RestoreArgs) error {
 	d := h.restore
-	if d.keys == nil || d.archives == nil || d.volumes == nil || d.keeper == nil || d.jobs == nil || d.jobs() == nil {
+	if d.keys == nil || d.archives == nil || d.volumes == nil || d.keeper == nil || d.resolve == nil || d.jobs == nil || d.jobs() == nil {
 		return accountlink.RefuseWith(accountlink.ReasonNotSupported, "this server cannot restore a project: it has no backups or no Docker")
 	}
 	if a.Sender == c.ServerID {
@@ -635,11 +645,7 @@ func (h *hubApps) StartRestore(ctx context.Context, c accountlink.CommandContext
 	sameAsk := holds && record.JobID == a.JobID && record.NotBefore == a.NotBefore
 	// Asked again once it finished: the same answer, and nothing done twice.
 	if sameAsk && record.Done && h.doneStillHolds(ctx, record) {
-		if j, ok := jobs.RunningJob(ctx, c.Kind); ok {
-			return accountlink.RefuseWith(accountlink.ReasonBusy, "a project is already being restored here, since %s",
-				j.StartedAt.UTC().Format(time.RFC3339))
-		}
-		j, err := jobs.StartJob(ctx, c, "", nil)
+		j, err := startRestoreJob(ctx, jobs, c, nil, "", nil)
 		if err != nil {
 			return err
 		}
@@ -665,6 +671,10 @@ func (h *hubApps) StartRestore(ctx context.Context, c accountlink.CommandContext
 		}
 		sealedFor = key.Recipient().String()
 	}
+	own, err := d.keys.ArchiveRecipient(ctx)
+	if err != nil {
+		return err
+	}
 	archives, _, err := h.keptArchives(ctx, a.Sender)
 	if err != nil {
 		return err
@@ -676,13 +686,20 @@ func (h *hubApps) StartRestore(ctx context.Context, c accountlink.CommandContext
 			"the sender's archive key has not arrived in its /transfer folder; ask the sender for backup.key.seal")
 	case !ok:
 		return accountlink.RefuseWith(accountlink.ReasonNotFound, "The final backup has not arrived yet")
-	case sealed != nil && !final.Openable && final.Recipient != sealedFor:
+	case final.Recipient == "":
+		// A partner job always encrypts with the sender's archive key
+		// (7.9.3): a plain archive is not one the sender's dashboard wrote.
+		return accountlink.RefuseWith(accountlink.ReasonInvalid,
+			"the final backup is not encrypted, and a partner job's backups always are; it is not restored")
+	case sealed != nil && final.Recipient != sealedFor:
 		return accountlink.RefuseWith(accountlink.ReasonInvalid,
 			"the archive key the sender sealed does not open its final backup; ask the sender for backup.key.seal again")
+	case sealed == nil && final.Recipient == own:
+		return accountlink.RefuseWith(accountlink.ReasonInvalid,
+			"the final backup is sealed to this server's own archive key, not the sender's; it is not restored")
 	}
 	if j, ok := jobs.RunningJob(ctx, c.Kind); ok {
-		return accountlink.RefuseWith(accountlink.ReasonBusy, "a project is already being restored here, since %s",
-			j.StartedAt.UTC().Format(time.RFC3339))
+		return restoreBusy(j)
 	}
 
 	state := &hubRestoreResume{Actor: c.Actor, Sender: a.Sender, Project: a.Name, Template: a.Template,
@@ -704,15 +721,37 @@ func (h *hubApps) StartRestore(ctx context.Context, c accountlink.CommandContext
 			state.Restored, state.Bytes = true, record.Bytes
 		}
 	}
-	if err := h.s.hubSpend(c); err != nil {
-		return err
-	}
-	j, err := jobs.StartJob(ctx, c, hublink.RestoreImporting, state)
+	j, err := startRestoreJob(ctx, jobs, c, func() error { return h.s.hubSpend(c) }, hublink.RestoreImporting, state)
 	if err != nil {
 		return err
 	}
 	go h.runRestore(j, state, sealed)
 	return nil
+}
+
+// restoreStarting holds the check that no restore runs, the spend and the
+// start together, so an ask refused as busy has spent nothing.
+var restoreStarting sync.Mutex
+
+// startRestoreJob starts the job unless one runs, spending first when spend
+// is set.
+func startRestoreJob(ctx context.Context, jobs restoreJobs, c accountlink.CommandContext, spend func() error, phase string, state any) (*hublink.Job, error) {
+	restoreStarting.Lock()
+	defer restoreStarting.Unlock()
+	if j, ok := jobs.RunningJob(ctx, c.Kind); ok {
+		return nil, restoreBusy(j)
+	}
+	if spend != nil {
+		if err := spend(); err != nil {
+			return nil, err
+		}
+	}
+	return jobs.StartJob(ctx, c, phase, state)
+}
+
+func restoreBusy(j *hublink.Job) error {
+	return accountlink.RefuseWith(accountlink.ReasonBusy, "a project is already being restored here, since %s",
+		j.StartedAt.UTC().Format(time.RFC3339))
 }
 
 // doneStillHolds says whether a finished restore's answer is still true: its
@@ -915,8 +954,12 @@ func (h *hubApps) restoreKey(ctx context.Context, c accountlink.CommandContext, 
 	if err != nil {
 		return err
 	}
+	// The opened key is a string from here on, which nothing can clear: it
+	// stays only in memory, and in no error, log or state.
 	result, err := keys.ImportArchiveKey(ctx, text)
-	text = ""
+	if errors.Is(err, backups.ErrKeyringFull) {
+		return failRestore("", "the sender's archive key could not be kept: %v", err)
+	}
 	if err != nil {
 		return failRestore(accountlink.ReasonInvalid, "the sender's archive key could not be kept")
 	}
@@ -950,6 +993,9 @@ func (h *hubApps) restoreArchives(ctx context.Context, c accountlink.CommandCont
 		return failRestore(accountlink.ReasonNotFound, "the final backup %s is no longer in the folder kept for %s", st.Archive, st.Sender)
 	}
 	archive := archives[i]
+	if archive.Recipient == "" {
+		return failRestore(accountlink.ReasonInvalid, "the final backup is not encrypted, and a partner job's backups always are; it is not restored")
+	}
 	if !archive.Openable {
 		return failRestore(accountlink.ReasonInvalid, "the final backup does not open with the sender's archive key: %s", archive.Problem)
 	}
@@ -961,73 +1007,84 @@ func (h *hubApps) restoreArchives(ctx context.Context, c accountlink.CommandCont
 	if err != nil {
 		return err
 	}
-	slug := strings.TrimPrefix(definition.ID, blueprint.UserPrefix)
 	st.Volumes = nil
 	for _, v := range volumes {
-		root, err := holdingIn(archive, v.Name, slug)
+		root, err := holdingIn(archive, v.Name, definition)
 		if err != nil {
 			return err
 		}
-		st.Volumes = append(st.Volumes, hubRestoreVolume{Name: v.Name, Target: v.Target, Root: root, Run: archive.ImportedRun})
+		st.Volumes = append(st.Volumes, hubRestoreVolume{Name: v.Name, Target: v.Target, Root: root})
 	}
-	if archive.ImportedRun == 0 {
+	// An archive adopted by an earlier ask is reused only when it is that
+	// archive of this folder, with its copy here.
+	run, err := h.restore.archives.AdoptedRun(ctx, dest, archive)
+	if errors.Is(err, backups.ErrNotAdopted) {
+		return failRestore(accountlink.ReasonInvalid,
+			"the final backup's record names run %d, which this server imported from elsewhere or without a copy; remove that imported backup on the Backups page, then ask again",
+			archive.ImportedRun)
+	}
+	if err != nil {
+		return err
+	}
+	if run == 0 {
+		// Import resolves the copies' folder through the file roots before it
+		// makes it.
 		copies := filepath.Join(h.restore.copies, st.Sender)
-		if err := os.MkdirAll(copies, 0o700); err != nil {
-			return err
-		}
 		result, err := h.restore.archives.Import(ctx, backups.ImportRequest{Destination: dest, Keys: []string{archive.Key}, CopyTo: copies})
 		if err != nil {
 			return failRestore(accountlink.ReasonInvalid, "the sender's final backup could not be adopted: %v", err)
 		}
-		var run int64
 		for _, r := range result.Runs {
-			if r.Artifact == archive.Key || run == 0 {
+			if r.Artifact == archive.Key {
 				run = r.ID
 			}
 		}
 		if run == 0 {
-			return failRestore(accountlink.ReasonInvalid, "the sender's final backup could not be adopted")
-		}
-		for i := range st.Volumes {
-			st.Volumes[i].Run = run
+			why := "it was not imported"
+			for _, skip := range result.Skipped {
+				if skip.Key == archive.Key {
+					why = skip.Reason
+				}
+			}
+			return failRestore(accountlink.ReasonInvalid, "the sender's final backup could not be adopted: %s", why)
 		}
 		h.record(ctx, c, "backup.import", result.Destination, map[string]any{
 			"sender": st.Sender, "runs": len(result.Runs), "dumps": len(archive.DatabaseDumps),
 		})
 	}
+	for i := range st.Volumes {
+		st.Volumes[i].Run = run
+	}
 	return nil
 }
 
 // holdingIn is the root of archive that holds the sender's volume for the
-// definition's volume name: one whose name ends in "-<16 hex>-<name>". Two
-// that could be it are told apart by the project's slug the template id
-// carries; still two is refused, since a guess could restore another app's
-// data.
-func holdingIn(archive backups.CatalogueArchive, name, slug string) (string, error) {
+// definition's volume name: one named "<slug>-<16 hex>-<name>", where slug is
+// what the moved project's name gives a volume (the template carries that
+// name, and its id is made from it). A root of another app is never taken,
+// whatever else the archive holds; two that could be it are refused, since a
+// guess could restore another app's data.
+func holdingIn(archive backups.CatalogueArchive, name string, definition *blueprint.Blueprint) (string, error) {
+	slugs := map[string]bool{}
+	for _, slug := range []string{deploy.VolumeSlug(definition.Name), strings.TrimPrefix(definition.ID, blueprint.UserPrefix)} {
+		if slug != "" {
+			slugs[slug] = true
+		}
+	}
 	var match []backups.ManifestSource
 	for _, s := range archive.Sources {
 		volume, ok := s.SourceVolume()
 		if !ok {
 			continue
 		}
-		if m := senderVolumeName.FindStringSubmatch(volume); m != nil && m[2] == name {
+		if m := senderVolumeName.FindStringSubmatch(volume); m != nil && m[2] == name && slugs[m[1]] {
 			match = append(match, s)
 		}
-	}
-	if len(match) > 1 {
-		kept := match[:0]
-		for _, s := range match {
-			volume, _ := s.SourceVolume()
-			if m := senderVolumeName.FindStringSubmatch(volume); m != nil && m[1] == slug {
-				kept = append(kept, s)
-			}
-		}
-		match = kept
 	}
 	switch len(match) {
 	case 0:
 		return "", failRestore(accountlink.ReasonNotFound,
-			"the final backup holds no copy of volume %s; the sender's partner job does not cover it", name)
+			"the final backup holds no copy of volume %s of %s; the sender's partner job does not cover it", name, definition.Name)
 	case 1:
 		return match[0].ArchivePath, nil
 	}
@@ -1175,12 +1232,21 @@ func (h *hubApps) restoreVolumes(ctx context.Context, c accountlink.CommandConte
 				"volume %s holds data an app may have written since a restore made it; nothing was written to it", v.Volume)
 		case vol.Users > 0:
 			return failRestore(accountlink.ReasonUnsafe, "volume %s is mounted by a container; stop the project before restoring into it", v.Volume)
-		default:
-			if err := emptyDir(mountpoint); err != nil {
+		}
+		// Held to the file roots before anything in it is removed.
+		resolved, err := d.resolve(mountpoint)
+		if err != nil {
+			return fmt.Errorf("volume %s: %w", v.Volume, err)
+		}
+		if resolved == "/" {
+			return fmt.Errorf("volume %s is mounted at /; nothing is restored there", v.Volume)
+		}
+		if exists {
+			if err := emptyDir(resolved); err != nil {
 				return fmt.Errorf("volume %s could not be emptied: %w", v.Volume, err)
 			}
 		}
-		res, err := d.archives.RestoreSourcesInto(ctx, v.Run, map[string]string{v.Root: mountpoint})
+		res, err := d.archives.RestoreSourcesInto(ctx, v.Run, map[string]string{v.Root: resolved})
 		if err != nil {
 			return fmt.Errorf("%s could not be restored into volume %s: %w", v.Name, v.Volume, err)
 		}

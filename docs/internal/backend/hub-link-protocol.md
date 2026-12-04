@@ -1994,7 +1994,8 @@ Its idempotency key is `hub-<command id>-<environment id>`.
 
 It **remembers** each environment it asked to stop, with the stop run's id. The memory is kept in
 `settings['hub.apps.stopped']`, keyed by project id. It is not a `hub.link.*` key, so an unlink and a new link
-keep it: a project the hub stopped can still be started again.
+keep it: a project the hub stopped can still be started again. A memory that cannot be read fails both kinds and
+is never written over.
 
 **The answer comes once every stop has ended.** The command waits for each stop run it asked for, and for any the
 hub asked for earlier that is still on its way, up to 8 minutes: inside the 10 minutes a command may take (7.3),
@@ -2160,7 +2161,9 @@ The answer is the recipient it encrypted to; the hub goes on only when it equals
 `backup.key.recipient` answered. The seal is audited as `backup.key.export`, beside a person's key exports, with
 this server's archive recipient as the target and `peer` and the recipient (`sealedTo`) in the detail. Each ask
 seals afresh. Nothing of the key, plain or sealed, is in a result, a job, a log or an audit entry, and nothing is
-stored on the source. The plain key file is held in memory only while it is encrypted, and is cleared after.
+stored on the source. The plain key file is held only in memory, while it is encrypted, and the buffer it was read
+into is cleared after. That is not a promise that no copy is left in memory: the key is unsealed from the database
+as a string, which the runtime does not let the dashboard clear, so a copy can stay until that memory is reused.
 
 **What it still lets a hub do.** The hub names no recipient, so the most it can cause is this server's archive key
 reaching a machine this server already sends its backups to, readable by that machine only. A taken-over hub that
@@ -2206,6 +2209,7 @@ It spends the destructive budget. One restore runs at a time. The job's limit is
 | No sealed key in `/transfer`, and no key held here opens the final backup: "ask the sender for backup.key.seal" | `not_found` |
 | The sealed key is not a regular file of at most 8 KiB (a link, a pipe, a folder), does not open with the transfer key, does not hold exactly one archive key, or holds one that does not open the final backup | `invalid` |
 | No finished archive of job `jobId` whose run began at or after `notBefore`: "The final backup has not arrived yet" | `not_found` |
+| The final backup is not encrypted; or, with a sealed key, it is sealed to another key than that one; or, without one, it is sealed to this server's own archive key | `invalid` |
 | A restore is running | `busy` |
 
 - **The sealed key is read once**, without following a link and without waiting on a pipe. `/transfer` is checked
@@ -2218,6 +2222,11 @@ It spends the destructive budget. One restore runs at a time. The job's limit is
   not finished, as on the Backups page.
 - No sealed key is needed when a key held here already opens the final backup: an earlier ask imported it and
   deleted the file.
+- **A plain archive is never restored.** A partner job always encrypts with the sender's archive key (7.9.3), so
+  an archive in the clear, or one sealed to a key other than the one the sender handed over, is not one the
+  sender's dashboard wrote.
+- The check that no restore runs, the spend and the start of the job happen together: an ask refused as `busy`
+  has spent nothing.
 
 Otherwise the result is `succeeded` with `{"job": true}`, and the work goes on as a job (7.7). Its phases are the
 hub's words, in order:
@@ -2231,20 +2240,29 @@ hub's words, in order:
      resume state. Audited as `backup.key.import`. Then `/transfer/archive-key.age` is deleted from the sender's
      folder.
    - The kept folder is read as a local destination: every name is checked with `Lstat`, opened with
-     `O_NOFOLLOW` and `O_NONBLOCK`, and read only if it is a regular file, no further than its size when opened.
-     A link or a pipe the sender's account left there is neither followed nor read.
+     `O_NOFOLLOW` and `O_NONBLOCK`, and read only if it is a regular file with no other name on this host (a
+     hard link), no further than its size when opened. A link, a pipe or a hard link the sender's account left
+     there is neither followed nor read. The folder is listed in pieces, at most 100,000 names of any kind, and
+     one listing reads at most 128 MiB of manifests in all, newest archive first; an archive past that is listed
+     without its manifest and is not finished.
    - The final backup must open here, and its manifest must name job `jobId` and a run begun at or after
      `notBefore`; otherwise the job fails with `not_found`. For each volume the template writes to (its volumes
      that are not read-only), the archive's root holding the sender's volume is found by its name,
-     `<project slug>-<16 hex>-<template volume>` (7.10.1). Two that could be it are told apart by the slug of the
-     template's id; still two fails the job with `invalid`, since a guess could restore another app's data. A
-     volume the archive does not hold fails the job with `not_found` ("the final backup holds no copy of volume
-     …"), with nothing changed yet.
+     `<project slug>-<16 hex>-<template volume>` (7.10.1), whose slug must be the moved project's: the one its
+     name gives a volume (the template carries the name `project.export` gave it), or the template id's. A root
+     of another app is never taken, whatever else the archive holds. A volume the archive does not hold so fails
+     the job with `not_found` ("the final backup holds no copy of volume …"), with nothing changed yet; two that
+     could be it fail it with `invalid`, since a guess could restore another app's data.
    - `Runner.Import` adopts the archive with the sender as its origin and keeps a copy in
      `<data dir>/hub-restores/<sender>`, owned by the dashboard. The restore reads only that copy, never the
-     folder the sender's account can still write. An archive adopted by an earlier attempt is reused. Imported
-     archives are the sender's record, listed apart from this server's own (7.8.2). Audited as `backup.import`,
-     with the number of database dumps it holds in the detail.
+     folder the sender's account can still write. An archive adopted by an earlier attempt is reused only when
+     the run it made is that archive of this folder, with its copy here that still proves its digest. An archive
+     whose record names a run imported from elsewhere, or one imported on the Backups page without a copy, fails
+     the job with `invalid`: "remove that imported backup on the Backups page, then ask again". A copy an import
+     left before its run was recorded is replaced. Imported archives are the sender's record, listed apart from
+     this server's own (7.8.2), and the Backups page never restores one in place: its manifest, which names the
+     paths, is the sender's word. Audited as `backup.import`, with the number of database dumps it holds in the
+     detail.
 2. **`restoring`**.
    - The restore records first that this sender's restore owns `name` (the record, below). Then the template is
      kept as 7.10.2 keeps one, and a draft is opened and checked as it describes. The draft is **committed without
@@ -2256,7 +2274,10 @@ hub's words, in order:
    - Each volume is restored **into the volume the new project mounts at the same path**. It is never restored
      "in place" under the sender's name, and never into a path an archive's manifest names: the archive's root
      for that volume is extracted into the volume's directory and nowhere else, with the owners the archive
-     recorded.
+     recorded. That root must be a directory: a root of any other kind, a link above all, fails the job and
+     nothing is written through it. Nothing is written through a link at the volume's directory either. The
+     volume's directory is held to the file roots before anything in it is removed. The extraction stops at the
+     room the volume's filesystem has less 256 MiB, and at 200,000 entries.
    - A volume that does not exist is made with two labels, `io.just-dashboard.hub-restore.sender` and
      `io.just-dashboard.hub-restore.project`, before a byte is written.
    - A volume that exists without both labels for this sender and this project fails the job with `unsafe`, even
@@ -2294,7 +2315,9 @@ none exists yet:
 { "state": "draft", "path": "/deploy/new?draft=…", "volumes": 1, "bytes": 4096 }
 ```
 
-**The record.** `settings['hub.apps.restores']` keeps, by name: the sender, the command, the ask's `jobId` and
+**The record.** A record that cannot be read stops every restore with an error and is never written over, since
+read as empty it would lose what keeps a person's project from being written over. `settings['hub.apps.restores']`
+keeps, by name: the sender, the command, the ask's `jobId` and
 `notBefore`, the id of the project it committed (0 while there is none) or of the draft it left, the archive its
 volumes were written from, whether they were (never set for a draft), how many bytes, and the answer once it
 ended. A record **holds** only while what it names still carries the name: the live project named `name` is the
@@ -2325,7 +2348,9 @@ make it; nothing was written to it`) and `data.reason` where one fits:
 
 - `unsafe` for a volume that holds someone else's data, that an app may have written, or that is in use;
 - `not_found` for a backup that has not arrived, or that holds no copy of a volume;
-- `invalid` for archives that cannot be told apart or adopted, or a key that does not open them.
+- `invalid` for archives that cannot be told apart or adopted, or a key that does not open them;
+- no word when this server already holds the 64 imported archive keys it keeps ("the sender's archive key could
+  not be kept: this server already holds 64 imported backup keys").
 
 **The domain** is the owner's own step on the target: the project's domain and its DNS record. No kind here
 changes DNS.

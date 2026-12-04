@@ -183,3 +183,264 @@ func TestRestoreSourcesIntoWritesOnlyWhereItIsTold(t *testing.T) {
 		t.Fatal("a file was taken as the directory to restore into")
 	}
 }
+
+// A run imported earlier is reused for a kept folder's archive only when it
+// is that archive of that folder, with its copy here: an archive elsewhere
+// whose record names the same run, or a run imported without a copy, is not.
+func TestAnAdoptedRunIsReusedOnlyForTheSameArchiveOfTheSameFolder(t *testing.T) {
+	ctx := t.Context()
+	sender, target := newServer(t, "c4"), newServer(t, "d4")
+	source, kept, elsewhere, copies := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	writeTree(t, source, "the sender's data")
+	run := sender.run(t, sender.job(t, "App", []string{source}, kept, false))
+	result, err := target.runner.Import(ctx, ImportRequest{Destination: dirDestination(kept), Keys: []string{run.Artifact}, CopyTo: copies})
+	if err != nil || len(result.Runs) != 1 {
+		t.Fatalf("import = %+v, %v", result, err)
+	}
+	adopted := result.Runs[0].ID
+
+	listed := func(dir string) CatalogueArchive {
+		t.Helper()
+		archives, err := target.runner.KeptArchives(ctx, dirDestination(dir))
+		if err != nil || len(archives) != 1 {
+			t.Fatalf("archives in %s = %+v, %v", dir, archives, err)
+		}
+		return archives[0]
+	}
+	if got, err := target.runner.AdoptedRun(ctx, dirDestination(kept), listed(kept)); err != nil || got != adopted {
+		t.Fatalf("the same archive = %d, %v", got, err)
+	}
+
+	// The same archive and record, in a folder another server writes.
+	for _, name := range []string{filepath.Base(run.Artifact), filepath.Base(run.Artifact) + sidecarSuffix} {
+		raw, err := os.ReadFile(filepath.Join(kept, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(elsewhere, name), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	spoofed := listed(elsewhere)
+	if spoofed.ImportedRun != adopted {
+		t.Fatalf("the record names run %d", spoofed.ImportedRun)
+	}
+	if _, err := target.runner.AdoptedRun(ctx, dirDestination(elsewhere), spoofed); !errors.Is(err, ErrNotAdopted) {
+		t.Fatalf("an archive of another folder = %v", err)
+	}
+	renamed := listed(kept)
+	renamed.Key += ".other"
+	if _, err := target.runner.AdoptedRun(ctx, dirDestination(kept), renamed); !errors.Is(err, ErrNotAdopted) {
+		t.Fatalf("another archive naming the run = %v", err)
+	}
+
+	// Imported from the Backups page, without a copy.
+	bare := newServer(t, "e4")
+	if _, err := bare.runner.Import(ctx, ImportRequest{Destination: dirDestination(kept), Keys: []string{run.Artifact}}); err != nil {
+		t.Fatal(err)
+	}
+	archives, _ := bare.runner.KeptArchives(ctx, dirDestination(kept))
+	if len(archives) != 1 {
+		t.Fatalf("archives = %+v", archives)
+	}
+	if _, err := bare.runner.AdoptedRun(ctx, dirDestination(kept), archives[0]); !errors.Is(err, ErrNotAdopted) {
+		t.Fatalf("a run without a copy = %v", err)
+	}
+}
+
+// A restore into a volume is bounded by the room its filesystem has less the
+// reserve, and by the entries a bounded restore reads.
+func TestRestoreSourcesIntoStopsAtTheRoomItHas(t *testing.T) {
+	ctx := t.Context()
+	sender, target := newServer(t, "c5"), newServer(t, "d5")
+	source, kept, copies := t.TempDir(), t.TempDir(), t.TempDir()
+	writeTree(t, source, strings.Repeat("rows ", 1000))
+	run := sender.run(t, sender.job(t, "App", []string{source}, kept, false))
+	root := run.Manifest.Sources[0].ArchivePath
+	with, err := target.runner.Import(ctx, ImportRequest{Destination: dirDestination(kept), Keys: []string{run.Artifact}, CopyTo: copies})
+	if err != nil {
+		t.Fatal(err)
+	}
+	restore := func() (string, error) {
+		into := t.TempDir()
+		_, err := target.runner.RestoreSourcesInto(ctx, with.Runs[0].ID, map[string]string{root: into})
+		return into, err
+	}
+	free := freeSpace
+	t.Cleanup(func() { freeSpace = free })
+
+	freeSpace = func(string) (int64, error) { return restoreReserve - 1, nil }
+	if _, err := restore(); err == nil || !strings.Contains(err.Error(), "not room") {
+		t.Fatalf("no room = %v", err)
+	}
+	freeSpace = func(string) (int64, error) { return restoreReserve + 100, nil }
+	into, err := restore()
+	if err == nil || !strings.Contains(err.Error(), "exceeds its configured limit") {
+		t.Fatalf("too little room = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(into, "notes.txt")); !os.IsNotExist(err) {
+		t.Fatalf("a file beyond the room was written: %v", err)
+	}
+	freeSpace = free
+
+	entries := maxRestoreEntries
+	t.Cleanup(func() { maxRestoreEntries = entries })
+	maxRestoreEntries = 2
+	if _, err := restore(); err == nil || !strings.Contains(err.Error(), "exceeds its configured limit") {
+		t.Fatalf("too many entries = %v", err)
+	}
+	maxRestoreEntries = entries
+	if _, err := restore(); err != nil {
+		t.Fatalf("with room = %v", err)
+	}
+}
+
+// One listing reads no more manifests in all than its bound: past it, an
+// archive is listed without its manifest, and is not one a restore takes.
+func TestAListingReadsManifestsOnlyUpToItsBound(t *testing.T) {
+	ctx := t.Context()
+	sender, target := newServer(t, "c6"), newServer(t, "d6")
+	source, kept := t.TempDir(), t.TempDir()
+	writeTree(t, source, "rows")
+	job := sender.job(t, "App", []string{source}, kept, false)
+	sender.run(t, job)
+	sender.run(t, job)
+
+	bound := maxCatalogueSidecarBytes
+	t.Cleanup(func() { maxCatalogueSidecarBytes = bound })
+	maxCatalogueSidecarBytes = 1
+	archives, err := target.runner.KeptArchives(ctx, dirDestination(kept))
+	if err != nil || len(archives) != 2 {
+		t.Fatalf("archives = %+v, %v", archives, err)
+	}
+	read, skipped := 0, 0
+	for _, a := range archives {
+		switch {
+		case a.Manifest == "sidecar":
+			read++
+		case a.Manifest == "unreadable" && strings.Contains(a.Problem, "not read") && !a.Finished():
+			skipped++
+		}
+	}
+	if read != 1 || skipped != 1 {
+		t.Fatalf("%d read, %d skipped: %+v", read, skipped, archives)
+	}
+	maxCatalogueSidecarBytes = bound
+	if archives, _ := target.runner.KeptArchives(ctx, dirDestination(kept)); len(archives) != 2 || archives[0].Manifest != "sidecar" || archives[1].Manifest != "sidecar" {
+		t.Fatalf("within the bound = %+v", archives)
+	}
+}
+
+// A copy an import left before its run was recorded is replaced by the next
+// import; a copy a run points at never is.
+func TestAnImportReplacesACopyNoRunPointsAt(t *testing.T) {
+	ctx := t.Context()
+	sender, target := newServer(t, "c7"), newServer(t, "d7")
+	source, kept, copies := t.TempDir(), t.TempDir(), t.TempDir()
+	writeTree(t, source, "rows")
+	run := sender.run(t, sender.job(t, "App", []string{source}, kept, false))
+	left := filepath.Join(copies, filepath.Base(run.Artifact))
+	if err := os.WriteFile(left, []byte("half a copy"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := target.runner.Import(ctx, ImportRequest{Destination: dirDestination(kept), Keys: []string{run.Artifact}, CopyTo: copies})
+	if err != nil || len(result.Runs) != 1 || result.Runs[0].LocalCopy != left {
+		t.Fatalf("import = %+v, %v", result, err)
+	}
+	want, _ := os.ReadFile(filepath.Join(kept, filepath.Base(run.Artifact)))
+	if got, _ := os.ReadFile(left); string(got) != string(want) {
+		t.Fatal("the copy is not the archive")
+	}
+	if err := target.store.dropUnclaimedCopy(ctx, left); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(left); err != nil {
+		t.Fatal("a copy a run points at was removed")
+	}
+}
+
+// In a folder another account writes, an archive with another name on this
+// host is not read; an ordinary destination still reads one.
+func TestAHardLinkedArchiveIsReadOnlyFromAnOrdinaryDestination(t *testing.T) {
+	ctx := t.Context()
+	sender, target, other := newServer(t, "c8"), newServer(t, "d8"), newServer(t, "e8")
+	source, kept := t.TempDir(), t.TempDir()
+	writeTree(t, source, "rows")
+	run := sender.run(t, sender.job(t, "App", []string{source}, kept, false))
+	if err := os.Link(filepath.Join(kept, filepath.Base(run.Artifact)), filepath.Join(t.TempDir(), "elsewhere")); err != nil {
+		t.Skipf("no hard links here: %v", err)
+	}
+	foreign := dirDestination(kept)
+	foreign.Foreign = true
+	result, err := target.runner.Import(ctx, ImportRequest{Destination: foreign, Keys: []string{run.Artifact}, CopyTo: t.TempDir()})
+	if err == nil && len(result.Runs) != 0 {
+		t.Fatalf("a hard-linked archive was imported from a kept folder: %+v", result)
+	}
+	if err == nil && (len(result.Skipped) != 1 || !strings.Contains(result.Skipped[0].Reason, "hard links")) {
+		t.Fatalf("skipped = %+v", result.Skipped)
+	}
+	if result, err := other.runner.Import(ctx, ImportRequest{Destination: dirDestination(kept), Keys: []string{run.Artifact}}); err != nil || len(result.Runs) != 1 {
+		t.Fatalf("an ordinary destination = %+v, %v", result, err)
+	}
+}
+
+// A listing reads a directory in pieces and stops at its bound, whatever
+// kind of names fill it.
+func TestAListingStopsAtItsBoundOfNames(t *testing.T) {
+	dir := t.TempDir()
+	for i := range 20 {
+		if err := os.Symlink("/nowhere", filepath.Join(dir, "link-"+strings.Repeat("x", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reader := &localDestination{dir: dir, store: newServer(t, "f8").store}
+	if _, truncated, err := reader.list(t.Context()); err != nil || truncated {
+		t.Fatalf("within the bound = %v %v", truncated, err)
+	}
+	bound := maxListedEntries
+	t.Cleanup(func() { maxListedEntries = bound })
+	maxListedEntries = 5
+	if objects, truncated, err := reader.list(t.Context()); err != nil || !truncated || len(objects) != 0 {
+		t.Fatalf("past the bound = %v %v %v", objects, truncated, err)
+	}
+}
+
+// A run adopted from a folder kept for a backup partner is never restored in
+// place, where its manifest's paths would be written; one imported from an
+// ordinary destination still plans one.
+func TestARunAdoptedFromAKeptFolderIsNeverRestoredInPlace(t *testing.T) {
+	ctx := t.Context()
+	sender, target := newServer(t, "c9"), newServer(t, "d9")
+	peers := t.TempDir()
+	kept, ordinary := filepath.Join(peers, "9c0d3c1e-0000-4000-8000-000000000001", "backups"), t.TempDir()
+	if err := os.MkdirAll(kept, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	source := t.TempDir()
+	writeTree(t, source, "rows")
+	run := sender.run(t, sender.job(t, "App", []string{source}, kept, false))
+	other := sender.run(t, sender.job(t, "Other", []string{source}, ordinary, false))
+	target.runner.WithKeptFolders(peers)
+
+	adopted, err := target.runner.Import(ctx, ImportRequest{Destination: dirDestination(kept), Keys: []string{run.Artifact}, CopyTo: t.TempDir()})
+	if err != nil || len(adopted.Runs) != 1 {
+		t.Fatalf("import = %+v, %v", adopted, err)
+	}
+	if _, err := target.runner.PlanRestoreInPlace(ctx, adopted.Runs[0].ID); !errors.Is(err, ErrKeptInPlace) {
+		t.Fatalf("plan = %v", err)
+	}
+	if _, err := target.runner.RestoreInPlace(ctx, adopted.Runs[0].ID); !errors.Is(err, ErrKeptInPlace) {
+		t.Fatalf("restore in place = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(source, "notes.txt")); err != nil {
+		t.Fatal(err)
+	}
+
+	imported, err := target.runner.Import(ctx, ImportRequest{Destination: dirDestination(ordinary), Keys: []string{other.Artifact}})
+	if err != nil || len(imported.Runs) != 1 {
+		t.Fatalf("import = %+v, %v", imported, err)
+	}
+	if _, err := target.runner.PlanRestoreInPlace(ctx, imported.Runs[0].ID); errors.Is(err, ErrKeptInPlace) {
+		t.Fatalf("an ordinary destination's run = %v", err)
+	}
+}

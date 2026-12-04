@@ -80,6 +80,9 @@ func (r *Runner) RestoreInPlace(ctx context.Context, runID int64, opts ...Restor
 		return nil, err
 	}
 	defer cleanup()
+	if err := r.refuseKeptInPlace(ctx, run); err != nil {
+		return nil, err
+	}
 	if run.Manifest == nil || !run.Manifest.Complete {
 		return nil, errors.New("this archive has no manifest, so its files cannot be put back where they came from; restore it into a directory instead")
 	}
@@ -195,6 +198,10 @@ func (f *pathFilter) wants(name string) bool {
 	return false
 }
 
+// maxRestoreEntries is the most entries a bounded restore reads of an
+// archive. A variable so a test can reach it.
+var maxRestoreEntries = 200000
+
 func extractArchiveBounded(ctx context.Context, archive ArchiveFile, dest string, runID int64, maxBytes int64, plan restorePlan) (*RestoreResult, error) {
 	tr, release, err := archive.entries()
 	if err != nil {
@@ -216,7 +223,7 @@ func extractArchiveBounded(ctx context.Context, archive ArchiveFile, dest string
 			return res, err
 		}
 		seen++
-		if maxBytes > 0 && (seen > 200000 || hdr.Size > maxBytes-res.Bytes) {
+		if maxBytes > 0 && (seen > maxRestoreEntries || hdr.Size > maxBytes-res.Bytes) {
 			return res, errors.New("restore extraction exceeds its configured limit")
 		}
 		base, name, wanted := plan.place(dest, hdr.Name)

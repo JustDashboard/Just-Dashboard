@@ -509,3 +509,25 @@ func TestTheTransferKeyIsMadeOnceAndOnlyItsPublicHalfLeaves(t *testing.T) {
 		t.Fatalf("identity = %v, %v", identity, err)
 	}
 }
+
+// What the stops remember that cannot be read stops both kinds, and is never
+// written over: a stop the hub asked for stays one project.start can undo.
+func TestAnUnreadableStopMemoryIsNeverWrittenOver(t *testing.T) {
+	s, h := newHubAppsBench(t)
+	ctx := t.Context()
+	_, production := seedLiveImageDeployment(t, s, "x")
+	seedStoppable(t, s, production, "live")
+	h.restore.waitRun = func(context.Context, int64) (deploy.RunState, error) { return deploy.RunSucceeded, nil }
+	if err := s.Store.SetSetting(ctx, hubStoppedSetting, `{"1":`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.StopProject(ctx, appsCommand("01JB0000000000000000000058"), "shop"); err == nil {
+		t.Fatal("a stop went on with a memory it could not read")
+	}
+	if _, err := h.StartProject(ctx, appsCommand("01JB0000000000000000000059"), "shop"); err == nil {
+		t.Fatal("a start went on with a memory it could not read")
+	}
+	if raw, _, _ := s.Store.Setting(ctx, hubStoppedSetting); raw != `{"1":` {
+		t.Fatalf("memory = %q", raw)
+	}
+}

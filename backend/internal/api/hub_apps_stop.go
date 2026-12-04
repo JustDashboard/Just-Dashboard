@@ -58,7 +58,9 @@ func (h *hubApps) stoppedMemory(ctx context.Context) (map[string]hubStopped, err
 		return out, nil
 	}
 	if err := json.Unmarshal([]byte(raw), &out); err != nil {
-		return map[string]hubStopped{}, nil
+		// Read as empty, the next write would forget every stop the hub
+		// asked for, which project.start could then never undo.
+		return nil, fmt.Errorf("what the hub's stops remember (%s) could not be read: %w", hubStoppedSetting, err)
 	}
 	return out, nil
 }

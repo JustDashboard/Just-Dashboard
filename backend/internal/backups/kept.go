@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
 	"time"
 )
 
@@ -26,6 +29,7 @@ func (r *Runner) KeptArchives(ctx context.Context, dest Destination) ([]Catalogu
 	if dest.Kind != TargetLocal {
 		return nil, errors.New("a kept folder is a directory on this server")
 	}
+	dest.Foreign = true
 	if err := r.store.prepareDestination(&dest); err != nil {
 		return nil, err
 	}
@@ -77,16 +81,115 @@ func (r *Runner) RestoreSourcesInto(ctx context.Context, runID int64, roots map[
 		plan.roots[root] = resolved
 		targets = append(targets, resolved)
 	}
+	// Bounded by the space the targets' filesystems have, less the reserve
+	// every bounded restore leaves: an archive that expands without end
+	// stops there, and so does one of more entries than a restore reads.
+	var room int64
+	for _, target := range targets {
+		free, err := freeSpace(target)
+		if err != nil {
+			return nil, err
+		}
+		if free -= restoreReserve; room == 0 || free < room {
+			room = free
+		}
+	}
+	if room <= 0 {
+		return nil, fmt.Errorf("there is not room to restore into %s and leave 256 MiB free", strings.Join(targets, ", "))
+	}
 	_, archive, cleanup, err := r.localArtifact(ctx, runID)
 	if err != nil {
 		return nil, err
 	}
 	defer cleanup()
-	res, err := extractArchiveBounded(ctx, archive, "", runID, 0, plan)
+	res, err := extractArchiveBounded(ctx, archive, "", runID, room, plan)
 	if res != nil {
 		res.Destination, res.Targets = "", targets
 	}
 	return res, err
+}
+
+// ErrNotAdopted is an archive whose own record names a run this server has
+// already imported, where that run is not this archive of this folder with a
+// copy here that proves it.
+var ErrNotAdopted = errors.New("the archive names a run imported here that is not this archive of this folder")
+
+// AdoptedRun is the run an earlier import made of archive from dest, a kept
+// folder, once it is shown to be that very archive: a run of an imported job
+// whose destination is dest, whose artifact is archive's key, with a copy on
+// this server that still proves its digest. An archive whose record names a
+// run imported from elsewhere, or one imported without a copy, is
+// ErrNotAdopted, and nothing is read from it.
+func (r *Runner) AdoptedRun(ctx context.Context, dest Destination, archive CatalogueArchive) (int64, error) {
+	if archive.ImportedRun == 0 {
+		return 0, nil
+	}
+	if dest.Kind != TargetLocal {
+		return 0, errors.New("a kept folder is a directory on this server")
+	}
+	if err := r.store.prepareDestination(&dest); err != nil {
+		return 0, err
+	}
+	run, err := r.store.Run(ctx, archive.ImportedRun)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %v", ErrNotAdopted, err)
+	}
+	if !run.Imported || run.Artifact != archive.Key {
+		return 0, ErrNotAdopted
+	}
+	job, err := r.store.Get(ctx, run.JobID)
+	if err != nil || !job.Imported || job.TargetKind != TargetLocal || !sameDestination(TargetLocal, job.Target, dest.Target) {
+		return 0, ErrNotAdopted
+	}
+	if _, ok := r.localCopy(ctx, run); !ok {
+		return 0, fmt.Errorf("%w: run %d has no copy on this server that proves its digest", ErrNotAdopted, run.ID)
+	}
+	return run.ID, nil
+}
+
+// ErrKeptInPlace is a restore in place of a run imported from a folder this
+// server keeps for a backup partner.
+var ErrKeptInPlace = errors.New("this backup was adopted from the folder this server keeps for another server, which that server's account writes, so the paths its manifest names are not restored on this host; restore it into a directory instead")
+
+// WithKeptFolders names where this server keeps its backup partners'
+// folders: a run imported from one is never restored in place, since its
+// manifest, which names the paths, is the partner's word.
+func (r *Runner) WithKeptFolders(root string) *Runner {
+	r.keptRoot = filepath.Clean(root)
+	return r
+}
+
+// refuseKeptInPlace is ErrKeptInPlace for a run imported from a kept folder.
+func (r *Runner) refuseKeptInPlace(ctx context.Context, run *Run) error {
+	if r.keptRoot == "" || !run.Imported {
+		return nil
+	}
+	job, err := r.store.Get(ctx, run.JobID)
+	if err != nil {
+		return err
+	}
+	if job.TargetKind != TargetLocal {
+		return nil
+	}
+	rel, err := filepath.Rel(r.keptRoot, filepath.Clean(job.Target.Path))
+	if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return ErrKeptInPlace
+	}
+	return nil
+}
+
+// restoreReserve is what a bounded restore leaves free on the filesystem it
+// writes to.
+const restoreReserve = 256 << 20
+
+// freeSpace is what a directory's filesystem has free for this process. A
+// variable so a test can stand in for a full disk.
+var freeSpace = func(dir string) (int64, error) {
+	var fs syscall.Statfs_t
+	if err := syscall.Statfs(dir, &fs); err != nil {
+		return 0, err
+	}
+	return int64(min(fs.Bavail*uint64(fs.Bsize), 1<<62)), nil
 }
 
 // OriginRun is the job of the server that took the archive and when its run
