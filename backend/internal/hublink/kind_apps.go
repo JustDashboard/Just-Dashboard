@@ -103,8 +103,9 @@ type AppOutcome struct {
 	Project  string
 	// Path is the page on this dashboard: the project's, or the draft's.
 	Path string
-	// Why is the draft's reason, one of the Draft* words.
-	Why string
+	// Why is the draft's reason, one of the Draft* words, and Detail the
+	// sentence that says it for a person (output only, never data).
+	Why, Detail string
 }
 
 // Why a draft was left for a person (7.10.2).
@@ -443,6 +444,9 @@ func outcomeAnswer(o AppOutcome) accountlink.Answer {
 		DraftBlocked:   "its checks need a person's decision",
 		DraftUnchecked: "its source could not be checked",
 	}[o.Why]
+	if o.Detail != "" {
+		why += " (" + o.Detail + ")"
+	}
 	return accountlink.Answer{
 		Output: "Left as a draft to finish on this server: " + why,
 		Data:   map[string]any{"state": "draft", "path": o.Path, "why": o.Why},

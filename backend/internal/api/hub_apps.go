@@ -13,6 +13,7 @@ import (
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/accountlink"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/audit"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/blueprint"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hublink"
@@ -27,6 +28,8 @@ import (
 // hubApps is the hub link's AppsHost.
 type hubApps struct {
 	s *Server
+	// observer is preflight's view of the host: the page's own.
+	observer deploy.PreflightObserver
 	// mu holds the read-change-write of what project.stop remembers.
 	mu sync.Mutex
 }
@@ -37,7 +40,11 @@ func (s *Server) hubAppsHost() hublink.AppsHost {
 	if m.deployPlanning == nil || m.deployRuns == nil || m.deployStore == nil || m.deploySources == nil {
 		return nil
 	}
-	return &hubApps{s: s}
+	h := &hubApps{s: s}
+	if m.deployPreflight != nil {
+		h.observer = m.deployPreflight
+	}
+	return h
 }
 
 // hubAppEnvironment is one environment of a project, as these kinds read it.
@@ -271,10 +278,21 @@ type appRequest struct {
 	Why        string
 }
 
-// hubDraftOwner is the owner id of a draft the hub left: none of the
-// accounts, so the page lists it to nobody's resume list, and an
-// administrator opens it by its path.
-const hubDraftOwner = 0
+// draftOwner is the account a draft the hub leaves belongs to: the oldest
+// administrator that is not disabled, whose New project page then offers it
+// among its unfinished setups. Any administrator opens it by its path. The
+// draft's maker is recorded as the hub (owner_username), which is also how a
+// command asked again finds the draft it left.
+func (h *hubApps) draftOwner(ctx context.Context) (int64, error) {
+	var id int64
+	err := h.s.Store.DB.QueryRowContext(ctx,
+		`SELECT id FROM users WHERE role = ? AND disabled = 0 ORDER BY id LIMIT 1`, string(auth.RoleAdmin)).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, accountlink.RefuseWith(accountlink.ReasonNotSupported,
+			"this server has no administrator to leave a draft to; add one first")
+	}
+	return id, err
+}
 
 func draftPath(id string) string { return "/deploy/new?draft=" + id }
 
@@ -288,7 +306,11 @@ func (h *hubApps) openApp(ctx context.Context, c accountlink.CommandContext, req
 		return out, err
 	}
 	planning := h.s.modules.deployPlanning
-	draft, err := planning.Create(ctx, hubDraftOwner, c.Actor)
+	owner, err := h.draftOwner(ctx)
+	if err != nil {
+		return hublink.AppOutcome{}, err
+	}
+	draft, err := planning.Create(ctx, owner, c.Actor)
 	if err != nil {
 		return hublink.AppOutcome{}, err
 	}
@@ -300,54 +322,64 @@ func (h *hubApps) openApp(ctx context.Context, c accountlink.CommandContext, req
 	case req.Definition.IsCompose():
 		profile = deploy.ProfileCompose
 	}
-	draft, err = planning.Save(ctx, draft.ID, hubDraftOwner, true, deploy.DraftSaveRequest{
+	draft, err = planning.Save(ctx, draft.ID, owner, true, deploy.DraftSaveRequest{
 		Revision: draft.Revision, Step: deploy.DraftIntent,
 		Intent: &deploy.DraftIntentConfig{Name: req.Name, Profile: profile},
 	})
 	if err == nil {
 		source := req.Source
-		draft, err = planning.Save(ctx, draft.ID, hubDraftOwner, true, deploy.DraftSaveRequest{
+		draft, err = planning.Save(ctx, draft.ID, owner, true, deploy.DraftSaveRequest{
 			Revision: draft.Revision, Step: deploy.DraftSource, Source: &source,
 		})
 	}
 	if err != nil {
 		// A name or source the page would refuse is the command's to fix,
 		// so no half-made draft is left behind for it.
-		_ = planning.Discard(ctx, draft.ID, hubDraftOwner, true)
+		_ = planning.Discard(ctx, draft.ID, owner, true)
 		return hublink.AppOutcome{}, accountlink.RefuseWith(accountlink.ReasonInvalid, "%s", deployRefusal(err))
 	}
-	left := func(why string) (hublink.AppOutcome, error) {
-		return hublink.AppOutcome{Path: draftPath(draft.ID), Why: why}, nil
+	left := func(why string, cause ...error) (hublink.AppOutcome, error) {
+		out := hublink.AppOutcome{Path: draftPath(draft.ID), Why: why}
+		if len(cause) > 0 && cause[0] != nil {
+			out.Detail = deployRefusal(cause[0])
+		}
+		return out, nil
+	}
+	// What a person must fill is the reason when there is one: a source
+	// that cannot be checked without it is checked again once they have.
+	unchecked := hublink.DraftUnchecked
+	if req.Why != "" {
+		unchecked = req.Why
 	}
 	detection, err := h.s.modules.deploySources.Analyze(ctx, *draft.Data.Source)
 	if err != nil {
-		return left(hublink.DraftUnchecked)
+		return left(unchecked, err)
 	}
-	if draft, err = planning.SaveDetection(ctx, draft.ID, hubDraftOwner, true, draft.Revision, detection); err != nil {
-		return left(hublink.DraftUnchecked)
+	if draft, err = planning.SaveDetection(ctx, draft.ID, owner, true, draft.Revision, detection); err != nil {
+		return left(unchecked, err)
 	}
 	if req.Why != "" {
 		return left(req.Why)
 	}
 	// The hub holds no host authority: a plan that asks for it is blocked here
 	// as it is for a deploy key, and waits for the owner.
-	preflight, err := deploy.PreflightDraftWithSource(ctx, draft, h.s.modules.deployPreflight, h.s.deploymentSourceInspector(), false)
+	preflight, err := deploy.PreflightDraftWithSource(ctx, draft, h.observer, h.s.deploymentSourceInspector(), false)
 	if err != nil {
-		return left(hublink.DraftUnchecked)
+		return left(hublink.DraftUnchecked, err)
 	}
-	if draft, err = planning.SavePreflight(ctx, draft.ID, hubDraftOwner, true, draft.Revision, preflight); err != nil {
-		return left(hublink.DraftUnchecked)
+	if draft, err = planning.SavePreflight(ctx, draft.ID, owner, true, draft.Revision, preflight); err != nil {
+		return left(hublink.DraftUnchecked, err)
 	}
 	acknowledged := []string{}
 	for _, f := range preflight.Findings {
 		switch f.Severity {
 		case deploy.PreflightBlocked, deploy.PreflightDecision:
-			return left(hublink.DraftBlocked)
+			return left(hublink.DraftBlocked, errors.New(f.Title))
 		case deploy.PreflightWarning:
 			acknowledged = append(acknowledged, f.Code)
 		}
 	}
-	result, err := planning.Commit(ctx, draft.ID, hubDraftOwner, true,
+	result, err := planning.Commit(ctx, draft.ID, owner, true,
 		deploy.DraftCommitRequest{Revision: draft.Revision, AcknowledgedWarnings: acknowledged})
 	if errors.Is(err, deploy.ErrPreflightBlocked) {
 		return left(hublink.DraftBlocked)
@@ -400,8 +432,8 @@ func (h *hubApps) alreadyOpened(ctx context.Context, c accountlink.CommandContex
 		return hublink.AppOutcome{}, true, err
 	}
 	rows, err := h.s.Store.DB.QueryContext(ctx, `SELECT id, data_json FROM deploy_drafts
-		WHERE owner_user_id = ? AND owner_username = ? AND committed_project_id = 0 AND expires_at > ?
-		ORDER BY created_at DESC`, hubDraftOwner, c.Actor, time.Now().Unix())
+		WHERE owner_username = ? AND key_id = 0 AND committed_project_id = 0 AND expires_at > ?
+		ORDER BY created_at DESC`, c.Actor, time.Now().Unix())
 	if err != nil {
 		return hublink.AppOutcome{}, true, err
 	}

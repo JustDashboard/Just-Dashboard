@@ -1,0 +1,428 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"filippo.io/age"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/accountlink"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/blueprint"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hublink"
+)
+
+// The kinds of hub 0.8 on the dashboard's side (hub-link-protocol.md 7.10):
+// drafts, commits and runs made through the deployment code the pages run,
+// with a registry and a host that are fakes. Nothing here touches Docker.
+
+type hubAppsObserver struct{}
+
+func (hubAppsObserver) Observe(context.Context, deploy.ObservationRequest) (deploy.HostObservation, error) {
+	return deploy.HostObservation{
+		Facilities: map[string]deploy.FacilityObservation{"docker": {Available: true}},
+		Paths:      []deploy.PathObservation{}, Ports: []deploy.PortObservation{},
+	}, nil
+}
+
+// newHubAppsBench is a server with deployments wired to a fake registry and
+// host, and the hub's host over it.
+func newHubAppsBench(t *testing.T) (*Server, *hubApps) {
+	t.Helper()
+	s := testServer(t)
+	docker := &fakePlanningDocker{image: &dockerx.DistributionImage{Digest: "sha256:" + strings.Repeat("7", 64), Platforms: []string{"linux/amd64"}}}
+	roots := []string{t.TempDir()}
+	s.modules.deployPlanning = deploy.NewPlanningStore(s.Store, s.Sealer, roots)
+	s.modules.deploySources = deploy.NewHostSourceAnalyzer(nil, nil, filepath.Join(s.Cfg.DataDir, "hub-apps-cache"), docker, s.modules.deployPlanning)
+	if s.modules.deployRuns == nil {
+		s.modules.deployRuns = deploy.NewOrchestrationStore(s.Store)
+	}
+	if s.modules.deployStore == nil {
+		s.modules.deployStore = deploy.NewStore(s.Store, s.Sealer, roots)
+	}
+	// The administrator a draft the hub leaves belongs to.
+	if _, err := s.Auth.CreateUser(t.Context(), "owner", "Correct-Horse-Battery-9", auth.RoleAdmin, false); err != nil {
+		t.Fatal(err)
+	}
+	// A queue nobody runs: Notify finds no engine waiting and moves on.
+	s.modules.deployEngine = &deploy.Engine{}
+	host := s.hubAppsHost()
+	if host == nil {
+		t.Fatal("no host with deployments wired")
+	}
+	h := host.(*hubApps)
+	h.observer = hubAppsObserver{}
+	return s, h
+}
+
+func hubCommand(id string) accountlink.CommandContext {
+	return accountlink.CommandContext{ID: id, Actor: "hub:home", ServerID: "7a0d3c1e-0000-4000-8000-000000000001", Received: time.Now()}
+}
+
+func reasonOf(t *testing.T, err error, word string) {
+	t.Helper()
+	if err == nil || accountlink.ReasonOf(err) != word {
+		t.Fatalf("err = %v (%q), want the reason %s", err, accountlink.ReasonOf(err), word)
+	}
+}
+
+func countRows(t *testing.T, s *Server, query string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := s.Store.DB.QueryRow(query, args...).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestDeployBlueprintCommitsAndQueuesTheFirstDeployment(t *testing.T) {
+	s, h := newHubAppsBench(t)
+	ctx := t.Context()
+	d := hublink.BlueprintDeploy{Blueprint: "postgresql", Version: "1.0.0", Name: "shop-db", Inputs: map[string]string{"database": "shop"}}
+	out, err := h.DeployBlueprint(ctx, hubCommand("01JB0000000000000000000001"), d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var projectID int64
+	if err := s.Store.DB.QueryRow(`SELECT id FROM deploy_projects WHERE name = 'shop-db'`).Scan(&projectID); err != nil {
+		t.Fatal(err)
+	}
+	if !out.Deployed || out.Project != "shop-db" || out.Path != projectPath(projectID) {
+		t.Fatalf("outcome = %+v", out)
+	}
+	var operation, actor, trigger string
+	if err := s.Store.DB.QueryRow(`SELECT operation, actor, trigger FROM deploy_runs WHERE project_id = ?`, projectID).
+		Scan(&operation, &actor, &trigger); err != nil {
+		t.Fatal(err)
+	}
+	if operation != "deploy" || actor != "hub:home" || trigger != "manual" {
+		t.Fatalf("run = %s by %s (%s)", operation, actor, trigger)
+	}
+	// Recorded as the page records them, with the hub as who did it.
+	for _, action := range []string{"deploy.draft.create", "deploy.create", "deploy.run.request"} {
+		if n := countRows(t, s, `SELECT COUNT(*) FROM audit_log WHERE action = ? AND actor = 'hub:home' AND success = 1`, action); n != 1 {
+			t.Errorf("%d %s entries by the hub", n, action)
+		}
+	}
+	// The generated secret exists on this server; nothing secret was asked.
+	if n := countRows(t, s, `SELECT COUNT(*) FROM deploy_variable_revisions v JOIN deploy_environments e ON e.id = v.environment_id
+		WHERE e.project_id = ? AND v.key = 'POSTGRES_PASSWORD' AND v.sensitivity = 'secret'`, projectID); n != 1 {
+		t.Fatalf("generated password rows = %d", n)
+	}
+
+	// The same command again answers the same and makes nothing.
+	again, err := h.DeployBlueprint(ctx, hubCommand("01JB0000000000000000000002"), d)
+	if err != nil || again != out {
+		t.Fatalf("again = %+v, %v", again, err)
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM deploy_runs WHERE project_id = ?`, projectID); n != 1 {
+		t.Fatalf("%d runs after asking twice", n)
+	}
+	// A name another blueprint holds is not taken over.
+	_, err = h.DeployBlueprint(ctx, hubCommand("01JB0000000000000000000003"),
+		hublink.BlueprintDeploy{Blueprint: "redis", Version: mustVersion(t, "redis"), Name: "shop-db", Inputs: map[string]string{}})
+	reasonOf(t, err, accountlink.ReasonInvalid)
+}
+
+func mustVersion(t *testing.T, id string) string {
+	t.Helper()
+	b, err := blueprint.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b.Version
+}
+
+func TestDeployBlueprintWithASecretLeavesADraftForThePerson(t *testing.T) {
+	s, h := newHubAppsBench(t)
+	ctx := t.Context()
+	d := hublink.BlueprintDeploy{Blueprint: "mongo-express", Version: "1.0.0", Name: "mongo-ui", Inputs: map[string]string{}}
+	out, err := h.DeployBlueprint(ctx, hubCommand("01JB0000000000000000000011"), d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Deployed || out.Why != hublink.DraftSecrets || !strings.HasPrefix(out.Path, "/deploy/new?draft=") {
+		t.Fatalf("outcome = %+v", out)
+	}
+	id := strings.TrimPrefix(out.Path, "/deploy/new?draft=")
+	draft, err := s.modules.deployPlanning.Get(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if draft.OwnerUserID <= 0 || draft.OwnerUsername != "hub:home" || draft.Data.Intent == nil || draft.Data.Intent.Name != "mongo-ui" ||
+		draft.Data.Detection == nil || draft.CommittedProjectID != 0 {
+		t.Fatalf("draft = %+v", draft)
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM deploy_projects`); n != 0 {
+		t.Fatalf("%d projects made with a secret unfilled", n)
+	}
+	// Asked again, the same draft.
+	again, err := h.DeployBlueprint(ctx, hubCommand("01JB0000000000000000000012"), d)
+	if err != nil || again.Path != out.Path || again.Why != out.Why || again.Deployed {
+		t.Fatalf("again = %+v, %v", again, err)
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM deploy_drafts`); n != 1 {
+		t.Fatalf("%d drafts after asking twice", n)
+	}
+}
+
+func TestDeployBlueprintRefusals(t *testing.T) {
+	s, h := newHubAppsBench(t)
+	ctx := t.Context()
+	cases := []struct {
+		d    hublink.BlueprintDeploy
+		word string
+		has  string
+	}{
+		{hublink.BlueprintDeploy{Blueprint: "no-such-thing", Version: "1.0.0", Name: "x", Inputs: map[string]string{}}, accountlink.ReasonNotFound, "has no blueprint"},
+		{hublink.BlueprintDeploy{Blueprint: "user-shop", Version: "1.0.0", Name: "x", Inputs: map[string]string{}}, accountlink.ReasonNotFound, "has no blueprint"},
+		{hublink.BlueprintDeploy{Blueprint: "postgresql", Version: "9.9.9", Name: "x", Inputs: map[string]string{}}, accountlink.ReasonNotFound, "carries postgresql 1.0.0"},
+		{hublink.BlueprintDeploy{Blueprint: "postgresql", Version: "1.0.0", Name: "x", Inputs: map[string]string{"nope": "1"}}, accountlink.ReasonInvalid, "not an input"},
+		{hublink.BlueprintDeploy{Blueprint: "mongo-express", Version: "1.0.0", Name: "x", Inputs: map[string]string{"mongodb-url": "mongodb://u:p@h"}}, accountlink.ReasonInvalid, "never sent through the hub"},
+		{hublink.BlueprintDeploy{Blueprint: "postgresql", Version: "1.0.0", Name: "x", Inputs: map[string]string{"database": "  "}}, accountlink.ReasonInvalid, "required"},
+	}
+	for _, tc := range cases {
+		_, err := h.DeployBlueprint(ctx, hubCommand("01JB0000000000000000000021"), tc.d)
+		reasonOf(t, err, tc.word)
+		if !strings.Contains(err.Error(), tc.has) {
+			t.Errorf("%+v: %v", tc.d, err)
+		}
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM deploy_drafts`); n != 0 {
+		t.Fatalf("a refused command left %d drafts", n)
+	}
+	// The budget is spent before anything is made, and a spent one is said.
+	for i := 0; i < 100; i++ {
+		if err := s.allowDestructive("hub:home"); err != nil {
+			break
+		}
+	}
+	_, err := h.DeployBlueprint(ctx, hubCommand("01JB0000000000000000000022"),
+		hublink.BlueprintDeploy{Blueprint: "postgresql", Version: "1.0.0", Name: "y", Inputs: map[string]string{}})
+	reasonOf(t, err, accountlink.ReasonBudget)
+}
+
+func TestExportAndImportCarryATemplateAndNeverItsSecret(t *testing.T) {
+	s, h := newHubAppsBench(t)
+	ctx := t.Context()
+	const secret = "the-shops-own-signing-key-value"
+	project, environment := seedLiveImageDeployment(t, s, secret)
+
+	exported, err := h.ExportProject(ctx, hubCommand("01JB0000000000000000000031"), "shop", "Production")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(exported.Template, secret) || strings.Contains(exported.Template, "shop.example.com") || exported.Secrets != 1 {
+		t.Fatalf("export = %+v", exported)
+	}
+	// By slug as well; the same answer.
+	bySlug, err := h.ExportProject(ctx, hubCommand("01JB0000000000000000000032"), "shop", "production")
+	if err != nil || bySlug != exported {
+		t.Fatalf("by slug = %+v, %v", bySlug, err)
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM deploy_templates`); n != 0 {
+		t.Fatalf("an export stored %d templates", n)
+	}
+	_, err = h.ExportProject(ctx, hubCommand("01JB0000000000000000000033"), "nope", "Production")
+	reasonOf(t, err, accountlink.ReasonNotFound)
+	_, err = h.ExportProject(ctx, hubCommand("01JB0000000000000000000034"), "shop", "Staging")
+	reasonOf(t, err, accountlink.ReasonNotFound)
+	if _, err := s.Store.DB.Exec(`UPDATE deploy_environments SET live_release_id = 0 WHERE id = ?`, environment); err != nil {
+		t.Fatal(err)
+	}
+	_, err = h.ExportProject(ctx, hubCommand("01JB0000000000000000000035"), "shop", "Production")
+	reasonOf(t, err, accountlink.ReasonNotFound)
+	_ = project
+
+	// On the other server: kept as a template, and a draft for the secret.
+	other, oh := newHubAppsBench(t)
+	out, err := oh.ImportProject(ctx, hubCommand("01JB0000000000000000000036"), exported.Template, "shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Deployed || out.Why != hublink.DraftSecrets || !strings.HasPrefix(out.Path, "/deploy/new?draft=") {
+		t.Fatalf("import = %+v", out)
+	}
+	var slug, source string
+	if err := other.Store.DB.QueryRow(`SELECT slug, source FROM deploy_templates`).Scan(&slug, &source); err != nil {
+		t.Fatal(err)
+	}
+	if slug != "user-shop" || source != string(deploy.TemplateImported) {
+		t.Fatalf("template %s from %s", slug, source)
+	}
+	if n := countRows(t, other, `SELECT COUNT(*) FROM audit_log WHERE action = 'deploy.template.import' AND actor = 'hub:home'`); n != 1 {
+		t.Fatalf("%d template imports recorded", n)
+	}
+	again, err := oh.ImportProject(ctx, hubCommand("01JB0000000000000000000037"), exported.Template, "shop")
+	if err != nil || again.Path != out.Path || again.Why != out.Why || again.Deployed {
+		t.Fatalf("again = %+v, %v", again, err)
+	}
+	if n := countRows(t, other, `SELECT COUNT(*) FROM deploy_templates`); n != 1 {
+		t.Fatalf("%d templates after importing twice", n)
+	}
+	// A different template under the same id is kept beside the owner's,
+	// which is never changed.
+	var changed map[string]any
+	_ = json.Unmarshal([]byte(exported.Template), &changed)
+	changed["description"] = "Another shop"
+	raw, _ := json.Marshal(changed)
+	if _, err := oh.ImportProject(ctx, hubCommand("01JB0000000000000000000038"), string(raw), "shop-two"); err != nil {
+		t.Fatal(err)
+	}
+	if n := countRows(t, other, `SELECT COUNT(*) FROM deploy_templates WHERE slug IN ('user-shop', 'user-shop-2')`); n != 2 {
+		t.Fatalf("%d templates after a different one", n)
+	}
+	_, err = oh.ImportProject(ctx, hubCommand("01JB0000000000000000000039"), `{"name":"x","version":"1.0.0","kind":"nothing"}`, "x")
+	reasonOf(t, err, accountlink.ReasonInvalid)
+}
+
+func TestExportRefusesWhatATemplateCannotCarry(t *testing.T) {
+	s, h := newHubAppsBench(t)
+	ctx := t.Context()
+	exec := func(query string, args ...any) int64 {
+		t.Helper()
+		result, err := s.Store.DB.ExecContext(ctx, query, args...)
+		if err != nil {
+			t.Fatalf("%v: %s", err, query)
+		}
+		id, _ := result.LastInsertId()
+		return id
+	}
+	// A deployment built from its source on this server.
+	project := exec(`INSERT INTO deploy_projects(name, profile, repo_path, branch, compose_file, hook_secret, hook_id, enabled, created_at, updated_at)
+		VALUES('site', 'web', '/srv/site', 'main', 'compose.yml', '', 'site-hook', 1, 1, 1)`)
+	environment := exec(`INSERT INTO deploy_environments(project_id, name, slug, kind, desired_revision, strategy, expected_downtime, protected, created_at, updated_at)
+		VALUES(?, 'Production', 'production', 'production', 1, 'stop_first', 1, 1, 1, 1)`, project)
+	source, _ := json.Marshal(deploy.DraftSourceConfig{Kind: deploy.SourceGit, Mode: deploy.SourceModeGitURL, URL: "https://github.com/acme/site.git", Ref: "main"})
+	build, _ := json.Marshal(deploy.BuildPlanConfig{Method: deploy.BuildDockerfile, Secrets: []deploy.BuildSecretConfig{}, ReleaseTasks: []deploy.ReleaseTaskConfig{}})
+	runtime, _ := json.Marshal(deploy.RuntimePlanConfig{InternalPort: 80, BindAddress: "127.0.0.1", Strategy: deploy.StrategyStopFirst,
+		Command: []string{}, Capabilities: []string{}, Devices: []string{}, Mounts: []deploy.RuntimeMount{}})
+	exec(`INSERT INTO deploy_sources(environment_id, revision, kind, config_json, identity_json, digest, created_at)
+		VALUES(?, 1, 'git', ?, '{"kind":"git"}', 'sha256:seed', 1)`, environment, string(source))
+	exec(`INSERT INTO deploy_build_plans(environment_id, revision, method, config_json, evidence_json, preview, digest, created_at)
+		VALUES(?, 1, 'dockerfile', ?, '{"candidates":[],"gitRequirements":{}}', '{}', 'sha256:build', 1)`, environment, string(build))
+	exec(`INSERT INTO deploy_runtime_plans(environment_id, revision, config_json, preview, digest, created_at)
+		VALUES(?, 1, ?, '{}', 'sha256:runtime', 1)`, environment, string(runtime))
+	run, _, err := s.modules.deployRuns.Enqueue(ctx, deploy.RunRequest{
+		ProjectID: project, EnvironmentID: environment, Operation: deploy.OperationDeploy, Trigger: deploy.TriggerManual,
+		Actor: "admin", RequestDigest: "git-site", PlanRevision: 1, SlotClass: deploy.SlotHeavy,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := exec(`INSERT INTO deploy_releases(project_id, environment_id, release_number, run_id, state, created_at, activated_at)
+		VALUES(?, ?, 1, ?, 'live', 1, 1)`, project, environment, run.ID)
+	exec(`UPDATE deploy_environments SET live_release_id = ? WHERE id = ?`, release, environment)
+
+	_, err = h.ExportProject(ctx, hubCommand("01JB0000000000000000000041"), "site", "Production")
+	reasonOf(t, err, accountlink.ReasonNotSupported)
+	if !strings.Contains(err.Error(), "builds from its source on this server") {
+		t.Fatalf("err = %v", err)
+	}
+	// A preview is never copied.
+	exec(`INSERT INTO deploy_environments(project_id, name, slug, kind, desired_revision, strategy, expected_downtime, protected, created_at, updated_at)
+		VALUES(?, 'PR 4', 'pr-4', 'preview', 1, 'stop_first', 1, 0, 1, 1)`, project)
+	_, err = h.ExportProject(ctx, hubCommand("01JB0000000000000000000042"), "site", "pr-4")
+	reasonOf(t, err, accountlink.ReasonInvalid)
+}
+
+// seedStoppable gives the live release of an environment a runtime in state.
+func seedStoppable(t *testing.T, s *Server, environmentID int64, state string) {
+	t.Helper()
+	var release int64
+	if err := s.Store.DB.QueryRow(`SELECT live_release_id FROM deploy_environments WHERE id = ?`, environmentID).Scan(&release); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Store.DB.Exec(`INSERT INTO deploy_release_runtimes(release_id, environment_id, kind, runtime_id, state, created_at, updated_at)
+		VALUES(?, ?, 'container', 'c-1', ?, 1, 1) ON CONFLICT(release_id) DO UPDATE SET state = excluded.state`, release, environmentID, state); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStopAndStartAProjectStartOnlyWhatTheStopStopped(t *testing.T) {
+	s, h := newHubAppsBench(t)
+	ctx := t.Context()
+	projectID, production := seedLiveImageDeployment(t, s, "x")
+	seedStoppable(t, s, production, "live")
+	// A preview is never stopped.
+	if _, err := s.Store.DB.Exec(`INSERT INTO deploy_environments(project_id, name, slug, kind, desired_revision, strategy, expected_downtime, protected, created_at, updated_at)
+		VALUES(?, 'PR 4', 'pr-4', 'preview', 1, 'stop_first', 1, 0, 1, 1)`, projectID); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := h.StopProject(ctx, hubCommand("01JB0000000000000000000051"), "shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Stopped != 1 || out.Skipped != 0 {
+		t.Fatalf("stop = %+v", out)
+	}
+	var runID int64
+	var actor string
+	if err := s.Store.DB.QueryRow(`SELECT id, actor FROM deploy_runs WHERE environment_id = ? AND operation = 'stop'`, production).Scan(&runID, &actor); err != nil {
+		t.Fatal(err)
+	}
+	if actor != "hub:home" {
+		t.Fatalf("stop asked by %s", actor)
+	}
+	// Until the stop has run, a start waits for it.
+	_, err = h.StartProject(ctx, hubCommand("01JB0000000000000000000052"), "shop")
+	reasonOf(t, err, accountlink.ReasonBusy)
+
+	// The stop ran.
+	if _, err := s.Store.DB.Exec(`UPDATE deploy_runs SET state = 'succeeded' WHERE id = ?`, runID); err != nil {
+		t.Fatal(err)
+	}
+	seedStoppable(t, s, production, "stopped")
+	// Stopped again: nothing running, nothing spent, the memory kept.
+	if again, err := h.StopProject(ctx, hubCommand("01JB0000000000000000000053"), "shop"); err != nil || again.Stopped != 0 || again.Skipped != 1 {
+		t.Fatalf("stop again = %+v, %v", again, err)
+	}
+	started, err := h.StartProject(ctx, hubCommand("01JB0000000000000000000054"), "shop")
+	if err != nil || started != 1 {
+		t.Fatalf("start = %d, %v", started, err)
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM deploy_runs WHERE environment_id = ? AND operation = 'start' AND actor = 'hub:home'`, production); n != 1 {
+		t.Fatalf("%d start runs", n)
+	}
+	// Started once: the memory is gone, and the next start starts nothing.
+	if n, err := h.StartProject(ctx, hubCommand("01JB0000000000000000000055"), "shop"); err != nil || n != 0 {
+		t.Fatalf("start again = %d, %v", n, err)
+	}
+
+	// What a person stopped is not the hub's to start.
+	if n, err := h.StartProject(ctx, hubCommand("01JB0000000000000000000056"), "shop"); err != nil || n != 0 {
+		t.Fatalf("start of a person's stop = %d, %v", n, err)
+	}
+	_, err = h.StopProject(ctx, hubCommand("01JB0000000000000000000057"), "nope")
+	reasonOf(t, err, accountlink.ReasonNotFound)
+}
+
+func TestTheTransferKeyIsMadeOnceAndOnlyItsPublicHalfLeaves(t *testing.T) {
+	s, h := newHubAppsBench(t)
+	ctx := t.Context()
+	first, err := h.TransferRecipient(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := age.ParseX25519Recipient(first); err != nil {
+		t.Fatalf("%q is not an age recipient: %v", first, err)
+	}
+	second, err := h.TransferRecipient(ctx)
+	if err != nil || second != first {
+		t.Fatalf("second = %q, %v", second, err)
+	}
+	raw, _, err := s.Store.Setting(ctx, hubTransferKeySetting)
+	if err != nil || strings.Contains(raw, "AGE-SECRET-KEY") {
+		t.Fatalf("the private half is kept readable: %s", raw)
+	}
+	identity, err := h.transferIdentity(ctx)
+	if err != nil || identity.Recipient().String() != first {
+		t.Fatalf("identity = %v, %v", identity, err)
+	}
+}
