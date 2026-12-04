@@ -39,11 +39,14 @@ type Host struct {
 	// Stat is the kernel's /proc/stat, which holds the boot time. A
 	// container reads the host kernel's, since there is one kernel.
 	Stat string
+	// BootIDFile is the kernel's name for this boot, a new random one each
+	// time it comes up: /proc/sys/kernel/random/boot_id.
+	BootIDFile string
 }
 
 // New is the host as the dashboard reaches it.
 func New() Host {
-	return Host{Command: hostexec.CommandOnHost, Stat: "/proc/stat"}
+	return Host{Command: hostexec.CommandOnHost, Stat: "/proc/stat", BootIDFile: "/proc/sys/kernel/random/boot_id"}
 }
 
 // Supported is nil when the host can be asked to reboot: systemd is its
@@ -84,6 +87,22 @@ func (h Host) BootTime() (time.Time, error) {
 		return time.Time{}, err
 	}
 	return parseBootTime(raw)
+}
+
+// BootID is the kernel's name for this boot, or "" when it cannot be read. It
+// tells one boot from the next whatever the clock says: the boot time is the
+// wall clock less the uptime, so it moves when the clock is set, which a host
+// without a battery-backed clock does on every boot.
+func (h Host) BootID() string {
+	raw, err := os.ReadFile(h.BootIDFile)
+	if err != nil {
+		return ""
+	}
+	id := strings.TrimSpace(string(raw))
+	if len(id) != 36 || strings.Trim(id, "0123456789abcdef-") != "" {
+		return ""
+	}
+	return id
 }
 
 func parseBootTime(raw []byte) (time.Time, error) {

@@ -16,6 +16,11 @@ import (
 // holds the reboot back a minute at most; the outbox sends it after the boot.
 // After the boot, Resume ends the job: succeeded with bootedAt when the host
 // came up after the job began, failed when only the dashboard restarted.
+//
+// The wait is also when the owner can still say no: a reboot whose switch was
+// turned off, or whose link ended, before it was asked for is not asked for.
+// And a reboot is never asked for while packages are being upgraded, which
+// would leave them half installed.
 
 // rebootTiming is how long each step of the order may take. Tests shorten it.
 type rebootTiming struct {
@@ -40,9 +45,26 @@ var rebootTimes = rebootTiming{
 }
 
 // rebootResume is what a host.reboot job keeps: when the reboot was asked
-// for, in unix seconds, 0 before.
+// for, in unix seconds, 0 before, and the kernel's name for the boot the job
+// began under ("" when the host does not say).
 type rebootResume struct {
-	AskedAt int64 `json:"askedAt"`
+	AskedAt int64  `json:"askedAt"`
+	BootID  string `json:"bootId,omitempty"`
+}
+
+// upgrading is the refusal for a reboot while packages are being upgraded,
+// by the hub's own job or by one a person started.
+func (p *patch) upgrading(ctx context.Context) error {
+	if j, ok := p.svc.RunningJob(ctx, KindPackagesUpgrade); ok {
+		return accountlink.RefuseWith(accountlink.ReasonBusy,
+			"packages are being upgraded here, since %s; a reboot now would leave them half installed",
+			j.StartedAt.UTC().Format(time.RFC3339))
+	}
+	if by, running := p.host.UpgradeRunning(ctx); running {
+		return accountlink.RefuseWith(accountlink.ReasonBusy,
+			"an upgrade %s started is running here; a reboot now would leave packages half installed", by)
+	}
+	return nil
 }
 
 func (p *patch) runReboot(ctx context.Context, c accountlink.CommandContext, v any) (accountlink.Answer, error) {
@@ -65,15 +87,19 @@ func (p *patch) runReboot(ctx context.Context, c accountlink.CommandContext, v a
 	if err := p.busy(ctx, c.Kind); err != nil {
 		return accountlink.Answer{}, err
 	}
+	if err := p.upgrading(ctx); err != nil {
+		return accountlink.Answer{}, err
+	}
 	if err := p.host.Spend(c); err != nil {
 		return accountlink.Answer{}, err
 	}
-	j, err := p.svc.StartJob(ctx, c, "rebooting", rebootResume{})
+	keep := rebootResume{BootID: p.host.BootID()}
+	j, err := p.svc.StartJob(ctx, c, "rebooting", keep)
 	if err != nil {
 		return accountlink.Answer{}, err
 	}
 	go func() {
-		if err := safego.Try(nil, "hub link reboot", func() error { p.rebootInTurn(j); return nil }); err != nil {
+		if err := safego.Try(nil, "hub link reboot", func() error { p.rebootInTurn(j, keep); return nil }); err != nil {
 			_ = j.Fail(context.Background(), "", "the reboot was not asked for: %v", err)
 		}
 	}()
@@ -81,7 +107,7 @@ func (p *patch) runReboot(ctx context.Context, c accountlink.CommandContext, v a
 }
 
 // rebootInTurn waits for the order of 7.9.1 and then asks for the reboot.
-func (p *patch) rebootInTurn(j *Job) {
+func (p *patch) rebootInTurn(j *Job, keep rebootResume) {
 	ctx := context.Background()
 	t := rebootTimes
 	until := func(deadline time.Time, done func() bool) bool {
@@ -110,7 +136,20 @@ func (p *patch) rebootInTurn(j *Job) {
 			time.Sleep(wait)
 		}
 	}
-	if err := j.SetResume(ctx, rebootResume{AskedAt: p.svc.now().Unix()}); err != nil {
+	// What was true when the command was taken is checked again now, up to
+	// a minute later: the owner may have turned the switch off or ended the
+	// link, and an upgrade may have begun on the Packages page.
+	if on, err := p.svc.On(ctx, "reboot"); err != nil || !on {
+		_ = j.Fail(ctx, accountlink.ReasonCapabilityOff,
+			"the reboot was turned off on this server before it was asked for, so the server stays up")
+		return
+	}
+	if err := p.upgrading(ctx); err != nil {
+		_ = j.Fail(ctx, accountlink.ReasonBusy, "the server stays up: %v", err)
+		return
+	}
+	keep.AskedAt = p.svc.now().Unix()
+	if err := j.SetResume(ctx, keep); err != nil {
 		_ = j.Fail(ctx, "", "the reboot was not asked for: %v", err)
 		return
 	}
@@ -132,7 +171,15 @@ func (p *patch) resumeReboot(ctx context.Context, j *Job) error {
 	if err != nil {
 		return err
 	}
-	if booted.Unix() > j.StartedAt.Unix() {
+	var keep rebootResume
+	_, _ = j.ResumeState(&keep)
+	// The kernel's name for the boot decides where both are known: the boot
+	// time is the wall clock less the uptime, and moves with the clock.
+	rebooted := booted.Unix() > j.StartedAt.Unix()
+	if now := p.host.BootID(); now != "" && keep.BootID != "" {
+		rebooted = now != keep.BootID
+	}
+	if rebooted {
 		if err := j.Succeed(ctx, map[string]any{"bootedAt": booted.Unix()}); err != nil {
 			return err
 		}
@@ -145,8 +192,6 @@ func (p *patch) resumeReboot(ctx context.Context, j *Job) error {
 		}()
 		return nil
 	}
-	var keep rebootResume
-	_, _ = j.ResumeState(&keep)
 	up := booted.UTC().Format(time.RFC3339)
 	if keep.AskedAt == 0 {
 		return j.Fail(ctx, "", "the dashboard restarted before it asked for the reboot, so the server did not reboot (up since %s)", up)

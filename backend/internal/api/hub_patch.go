@@ -38,6 +38,7 @@ type power interface {
 	Supported(ctx context.Context) error
 	Reboot(ctx context.Context) error
 	BootTime() (time.Time, error)
+	BootID() string
 }
 
 // hubPatchHost is the host, or nil without the Packages page's service.
@@ -65,21 +66,25 @@ func (h *hubPatch) PlanUpgrade(ctx context.Context, securityOnly bool) (hublink.
 		return hublink.UpgradePlan{}, accountlink.RefuseWith(accountlink.ReasonNotSupported,
 			"this server has no package manager the dashboard knows")
 	}
-	if err != nil {
-		return hublink.UpgradePlan{}, fmt.Errorf("the pending packages could not be read: %w", err)
-	}
-	if rep.Error != "" {
+	if err != nil || rep.Error != "" {
+		// A running upgrade holds the package manager's lock, which is one
+		// reason the listing fails: that is busy, the answer 7.9.1 puts first.
+		if by, running := h.UpgradeRunning(ctx); running {
+			return hublink.UpgradePlan{}, accountlink.RefuseWith(accountlink.ReasonBusy,
+				"an upgrade %s started is already running here", by)
+		}
+		if err != nil {
+			return hublink.UpgradePlan{}, fmt.Errorf("the pending packages could not be read: %w", err)
+		}
 		return hublink.UpgradePlan{}, fmt.Errorf("the pending packages could not be read: %s", rep.Error)
 	}
 	if securityOnly && !rep.SecurityFiltering {
 		return hublink.UpgradePlan{}, accountlink.RefuseWith(accountlink.ReasonNotSupported,
 			"%s cannot tell a security update from any other, so it cannot upgrade only those", rep.Manager)
 	}
-	for _, j := range h.jobs.List() {
-		if j.Kind == "updates.apply" && j.Status == jobs.StatusRunning {
-			return hublink.UpgradePlan{}, accountlink.RefuseWith(accountlink.ReasonBusy,
-				"an upgrade %s started is already running here", j.StartedBy)
-		}
+	if by, running := h.UpgradeRunning(ctx); running {
+		return hublink.UpgradePlan{}, accountlink.RefuseWith(accountlink.ReasonBusy,
+			"an upgrade %s started is already running here", by)
 	}
 	name, args, env, err := h.command(ctx, securityOnly)
 	if errors.Is(err, updates.ErrNotSupported) {
@@ -96,6 +101,17 @@ func (h *hubPatch) PlanUpgrade(ctx context.Context, securityOnly bool) (hublink.
 		}
 	}
 	return hublink.UpgradePlan{SecurityOnly: securityOnly, Name: name, Args: args, Env: env, Before: before}, nil
+}
+
+// UpgradeRunning is whether the Packages page's upgrade job runs now, a
+// person's or the hub's, and who started it.
+func (h *hubPatch) UpgradeRunning(context.Context) (string, bool) {
+	for _, j := range h.jobs.List() {
+		if j.Kind == "updates.apply" && j.Status == jobs.StatusRunning {
+			return j.StartedBy, true
+		}
+	}
+	return "", false
 }
 
 func (h *hubPatch) StartUpgrade(plan hublink.UpgradePlan, actor string) string {
@@ -158,3 +174,5 @@ func (h *hubPatch) RebootRequired(ctx context.Context) (bool, error) {
 func (h *hubPatch) Reboot(ctx context.Context) error { return h.power.Reboot(ctx) }
 
 func (h *hubPatch) BootTime() (time.Time, error) { return h.power.BootTime() }
+
+func (h *hubPatch) BootID() string { return h.power.BootID() }

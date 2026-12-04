@@ -1403,7 +1403,9 @@ host commands with that argv and nothing from the command). In order:
 2. With `ifRequired` true and no reboot waiting now (`os.updates.rebootRequired`, read at that moment):
    `succeeded` with `data` `{"job": false, "rebooted": false}`. Nothing is done and the budget is not spent; the
    same command again answers the same.
-3. `refused`, `busy`: a reboot job is already running.
+3. `refused`, `busy`: a reboot job is already running; or packages are being upgraded, by the hub's job or by an
+   upgrade a person started on the Packages page. A reboot in the middle of an upgrade leaves packages half
+   installed, so the hub sends `host.reboot` only after its `packages.upgrade` job has ended.
 4. `failed`, `budget`: the destructive budget is spent.
 5. `succeeded` with `data` `{"job": true}`.
 
@@ -1417,13 +1419,26 @@ A reboot ends the process that would report it, so the order is fixed:
 4. At least 5 seconds after it saw the result taken, the reboot is asked for.
 
 A result that cannot be delivered holds the reboot back at most 60 seconds from the job's start: the reboot is
-then asked for anyway, and the result outbox (7.3.3) delivers the result after the boot. If `systemctl reboot`
+then asked for anyway, and the result outbox (7.3.3) delivers the result after the boot.
+
+The wait is also when the owner can still say no. Right before it asks, the dashboard checks again what it checked
+when it took the command, and the job is `failed`, the server staying up, with `data.reason`
+
+- `capability_off` when `reboot` was turned off on the server, or the link ended, in the meantime;
+- `busy` when an upgrade of packages has begun in the meantime.
+
+If `systemctl reboot`
 fails, the job is `failed` with "the reboot could not be asked for, and the server stays up: …" and the host
 stays up. If the dashboard is still running 10 minutes after asking, the job is `failed` with "the server was
 asked to reboot … ago and is still up".
 
-After the boot, before its first heartbeat, the dashboard settles the job by the host's boot time (`btime` in
-`/proc/stat`, unix seconds) against the job's `startedAt`:
+After the boot, before its first heartbeat, the dashboard settles the job by whether the host came up since the job
+began. It keeps the kernel's name for the boot the job began under (`/proc/sys/kernel/random/boot_id`, a new one
+each boot) and compares it with the name now; only on a host that gives no such name does it compare the boot
+time (`btime` in `/proc/stat`, unix seconds) with the job's `startedAt`. The boot time is the wall clock less the
+uptime, so it moves when the clock is set, as it is on every boot of a host with no battery-backed clock: that is
+why the name decides, and why `bootedAt` may be earlier than the job's `startedAt` on such a host until its clock
+is right.
 
 - **Booted after the job began**: `succeeded` with `data` `{"bootedAt": int}`, the boot time. The first heartbeat
   lists it, and its `sentAt` is not before the job's `finishedAt`. That first heartbeat carries no `os` (a new

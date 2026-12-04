@@ -167,7 +167,9 @@ With *Install system updates on this server* on, the hub's upgrade is the **Pack
 page shows it running and in its history as started by `hub:<hub name>`, and it carries on if the dashboard
 restarts. With *Reboot this server* on, the hub may restart the machine, usually only when an upgrade left a
 reboot waiting; the dashboard asks the server's systemd to reboot a few seconds after telling the hub, and says
-so in the hub once it is back. A server whose dashboard cannot ask systemd for a reboot tells the hub it cannot.
+so in the hub once it is back. It does not reboot while packages are being upgraded, and turning the switch off
+in those few seconds stops the reboot. A server whose dashboard cannot ask systemd for a reboot tells the hub it
+cannot.
 
 Disconnect from Settings, with `sudo ./scripts/manage.sh hub disconnect`, or by removing the server in the hub.
 Disconnecting clears the link here and tells the hub; if the hub cannot be reached the link is cleared anyway,

@@ -44,6 +44,10 @@ type fakePatch struct {
 	boot        time.Time
 	bootErr     error
 	pendingRead int
+	// upgradeBy is who started the upgrade running on the host now, "" for
+	// none; bootID names the boot.
+	upgradeBy string
+	bootID    string
 }
 
 func newFakePatch() *fakePatch {
@@ -119,6 +123,24 @@ func (f *fakePatch) Reboot(context.Context) error {
 }
 
 func (f *fakePatch) BootTime() (time.Time, error) { return f.boot, f.bootErr }
+
+func (f *fakePatch) BootID() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.bootID
+}
+
+func (f *fakePatch) UpgradeRunning(context.Context) (string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.upgradeBy, f.upgradeBy != ""
+}
+
+func (f *fakePatch) setUpgradeBy(by string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.upgradeBy = by
+}
 
 func (f *fakePatch) reboots() []time.Time {
 	f.mu.Lock()
@@ -690,6 +712,122 @@ func TestAfterTheBootTheJobSucceedsOnlyIfTheHostReallyRebooted(t *testing.T) {
 			}
 			if len(f2.reboots()) != 0 {
 				t.Fatal("rebooted again after the boot")
+			}
+		})
+	}
+}
+
+// The boot time is the wall clock less the uptime, so a clock that was set
+// moves it. Where the kernel names its boots, the name decides.
+func TestTheBootsNameDecidesOverItsTime(t *testing.T) {
+	const before, after = "5f0c9d6e-2f0e-4a57-9d0b-0f3a8a1c2b3d", "9a1b7c3e-6d2f-4c1a-8e5b-7f6d5c4b3a29"
+	for _, tc := range []struct {
+		name  string
+		id    string
+		boot  time.Duration // from the job's start
+		state string
+	}{
+		{name: "rebooted, and the clock went back", id: after, boot: -time.Hour, state: JobSucceeded},
+		{name: "the same boot, and the clock went forward", id: before, boot: time.Hour, state: JobFailed},
+		{name: "a host that names no boot goes by the time", id: "", boot: time.Hour, state: JobSucceeded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakePatch()
+			e, _ := newPatchEnv(t, f, accountlink.ScopeMaintain)
+			c := accountlink.CommandContext{ID: ulid(1), Kind: KindHostReboot, ServerID: vectorServerID}
+			j, err := e.svc.StartJob(t.Context(), c, "rebooting", rebootResume{BootID: before})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := j.SetResume(t.Context(), rebootResume{AskedAt: e.clock().Unix(), BootID: before}); err != nil {
+				t.Fatal(err)
+			}
+			f2 := newFakePatch()
+			f2.boot, f2.bootID = j.StartedAt.Add(tc.boot), tc.id
+			e.restart(func(o *Options) { o.Patch = f2 })
+			e.svc.Start(t.Context())
+			end := waitJob(t, e, KindHostReboot, tc.state)
+			if tc.state == JobSucceeded && string(end.Data) != fmt.Sprintf(`{"bootedAt":%d}`, f2.boot.Unix()) {
+				t.Fatalf("data = %s", end.Data)
+			}
+			if tc.state == JobFailed && !strings.Contains(end.Error, "was asked to reboot but did not") {
+				t.Fatalf("error = %q", end.Error)
+			}
+		})
+	}
+}
+
+// A reboot in the middle of an upgrade leaves packages half installed, so it
+// is refused while one runs, the hub's or a person's, and nothing is spent.
+func TestARebootIsRefusedWhilePackagesAreUpgraded(t *testing.T) {
+	f := newFakePatch()
+	e, _ := newPatchEnv(t, f, accountlink.ScopeMaintain)
+	e.svc.Start(t.Context())
+
+	f.setUpgradeBy("ion")
+	res := send(t, e, ulid(1), KindHostReboot, `{"ifRequired":false}`)
+	if res.Status != "refused" || string(res.Data) != `{"reason":"busy"}` || !strings.Contains(res.Error, "an upgrade ion started is running here") {
+		t.Fatalf("while a person's upgrade runs = %+v (%s)", res, res.Data)
+	}
+	f.setUpgradeBy("")
+
+	if res := send(t, e, ulid(2), KindPackagesUpgrade, `{"securityOnly":false}`); res.Status != "succeeded" {
+		t.Fatalf("upgrade = %+v", res)
+	}
+	spent := len(f.spentBy())
+	res = send(t, e, ulid(3), KindHostReboot, `{"ifRequired":false}`)
+	if res.Status != "refused" || string(res.Data) != `{"reason":"busy"}` || !strings.Contains(res.Error, "packages are being upgraded here") {
+		t.Fatalf("while the hub's upgrade runs = %+v (%s)", res, res.Data)
+	}
+	if len(f.reboots()) != 0 || len(f.spentBy()) != spent {
+		t.Fatal("a refused reboot reached the host or spent the budget")
+	}
+	f.done <- nil
+	waitJob(t, e, KindPackagesUpgrade, JobSucceeded)
+	if res := send(t, e, ulid(4), KindHostReboot, `{"ifRequired":false}`); res.Status != "succeeded" || string(res.Data) != `{"job":true}` {
+		t.Fatalf("after the upgrade = %+v (%s)", res, res.Data)
+	}
+}
+
+// The wait before the reboot is when the owner can still say no: a switch
+// turned off, or an upgrade begun, before the reboot is asked for stops it.
+func TestWhatChangedDuringTheWaitStopsTheReboot(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(t *testing.T, e *env, f *fakePatch)
+		reason string
+		errHas string
+	}{
+		{
+			name: "the switch was turned off",
+			change: func(t *testing.T, e *env, _ *fakePatch) {
+				if _, err := e.svc.SetCapability(t.Context(), "reboot", false, "ion"); err != nil {
+					t.Fatal(err)
+				}
+			},
+			reason: `{"reason":"capability_off"}`, errHas: "was turned off on this server before it was asked for",
+		},
+		{
+			name:   "an upgrade began",
+			change: func(_ *testing.T, _ *env, f *fakePatch) { f.setUpgradeBy("ion") },
+			reason: `{"reason":"busy"}`, errHas: "an upgrade ion started is running here",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fastReboot(t, rebootTiming{resultWait: 5 * time.Second, settle: 400 * time.Millisecond, beatWait: 50 * time.Millisecond, poll: 10 * time.Millisecond, stillUp: time.Hour})
+			f := newFakePatch()
+			e, _ := newPatchEnv(t, f, accountlink.ScopeMaintain)
+			e.svc.Start(t.Context())
+			if res := send(t, e, ulid(1), KindHostReboot, `{"ifRequired":false}`); res.Status != "succeeded" || string(res.Data) != `{"job":true}` {
+				t.Fatalf("result = %+v (%s)", res, res.Data)
+			}
+			tc.change(t, e, f)
+			end := waitJob(t, e, KindHostReboot, JobFailed)
+			if string(end.Data) != tc.reason || !strings.Contains(end.Error, tc.errHas) {
+				t.Fatalf("job = %+v (%s)", end, end.Data)
+			}
+			if len(f.reboots()) != 0 {
+				t.Fatal("the server was rebooted all the same")
 			}
 		})
 	}

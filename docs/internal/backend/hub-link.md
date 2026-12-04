@@ -84,7 +84,7 @@ The hooks the hub link uses:
 | `keys.go` | Protocol 2's heartbeat keys (7.8): `HeartbeatKey`, `keyRegistry` (one line per key), the shared 16 KiB budget |
 | `backup_jobs.go` | `backupJobs` (7.8.2): `BackupJobFact` and its rules; the facts come from `Options.BackupJobs` |
 | `kind_patch.go` | `packages.upgrade` (7.9.1): `PatchHost`, the plan, the job that follows the Packages page's job and re-attaches after a restart, `refreshOSUpdates` |
-| `kind_reboot.go` | `host.reboot` (7.9.1): the order before the reboot (`rebootInTurn`), and the settling after the boot by the host's boot time |
+| `kind_reboot.go` | `host.reboot` (7.9.1): the order before the reboot (`rebootInTurn`), and the checks right before it, and the settling after the boot by the boot's name |
 | `hubstub/` | A signature-less stand-in hub for the `api` and `admin` tests |
 | `standin_live_test.go` | `TestStandInHub`: the tests' signing hub served to a real dashboard process for end-to-end runs in a throwaway container, with a control API; skipped unless `JD_HUB_STANDIN_ADDR` and `JD_HUB_STANDIN_CONTROL` are set |
 
@@ -278,10 +278,14 @@ it finished carries what is left. After a restart `Resume` follows the same job 
 has taken back from its detached unit before the hub link starts; a job the manager does not have (one that ran
 as a child of the process that ended) fails. `host.reboot` uses `hostpower` (`backend/internal/hostpower`), the
 dashboard's only reboot and the one a page should share: `Supported` (systemd is the host's init and
-`systemctl` answers, as `hostexec.CommandOnHost` reaches them), `Reboot` (`systemctl reboot`) and `BootTime`
-(`btime` of `/proc/stat`). `rebootInTurn` waits for `ResultSent`, for a heartbeat whose `LastHeartbeatAt` is after
-it saw the result taken, and 5 seconds, each bounded (`rebootTimes`), keeps `askedAt`, then asks; `resumeReboot`
-compares the boot time with the job's start.
+`systemctl` answers, as `hostexec.CommandOnHost` reaches them), `Reboot` (`systemctl reboot`), `BootTime`
+(`btime` of `/proc/stat`) and `BootID` (the kernel's `boot_id`). A reboot is refused `busy` while packages are
+being upgraded (`upgrading`: the hub's job, or `PatchHost.UpgradeRunning` for a person's). `rebootInTurn` waits
+for `ResultSent`, for a heartbeat whose `LastHeartbeatAt` is after it saw the result taken, and 5 seconds, each
+bounded (`rebootTimes`); it then checks again that `reboot` is still on for this link and that no upgrade has
+begun, failing the job instead of rebooting when either changed, keeps `askedAt`, and asks. `resumeReboot`
+compares the boot's name with the one the job began under, and the boot time with the job's start only on a host
+that names no boot: the boot time moves when the clock is set.
 
 ### Adding a kind
 

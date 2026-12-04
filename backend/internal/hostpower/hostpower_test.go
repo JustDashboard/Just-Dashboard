@@ -92,3 +92,26 @@ func TestTheRealBootTimeReads(t *testing.T) {
 		t.Fatalf("boot time %v", got)
 	}
 }
+
+func TestBootIDIsTheKernelsNameForThisBoot(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "boot_id")
+	h := Host{BootIDFile: file}
+	if got := h.BootID(); got != "" {
+		t.Fatalf("no file = %q", got)
+	}
+	for text, want := range map[string]string{
+		"5f0c9d6e-2f0e-4a57-9d0b-0f3a8a1c2b3d\n": "5f0c9d6e-2f0e-4a57-9d0b-0f3a8a1c2b3d",
+		"not an id\n":                            "",
+		"":                                       "",
+	} {
+		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := h.BootID(); got != want {
+			t.Errorf("%q = %q, want %q", text, got, want)
+		}
+	}
+	if _, err := os.Stat("/proc/sys/kernel/random/boot_id"); err == nil && New().BootID() == "" {
+		t.Error("this kernel names its boot, and it was not read")
+	}
+}

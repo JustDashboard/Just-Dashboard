@@ -43,6 +43,9 @@ type PatchHost interface {
 	// when it did not, ErrUpgradeGone when there is no such job (it ran
 	// under a process that is gone and was not detached).
 	WaitUpgrade(ctx context.Context, id string) error
+	// UpgradeRunning is whether an upgrade runs on the host now, the hub's
+	// or one a person started on the Packages page, and who started it.
+	UpgradeRunning(ctx context.Context) (by string, running bool)
 	// Pending is the packages waiting for an upgrade now, by name with the
 	// version installed, and whether a reboot is waiting.
 	Pending(ctx context.Context) (map[string]string, bool, error)
@@ -57,6 +60,9 @@ type PatchHost interface {
 	Reboot(ctx context.Context) error
 	// BootTime is when the host last came up.
 	BootTime() (time.Time, error)
+	// BootID names this boot of the host, a new name each boot, or "" when
+	// the host does not say.
+	BootID() string
 }
 
 // UpgradePlan is an upgrade PlanUpgrade found can start.

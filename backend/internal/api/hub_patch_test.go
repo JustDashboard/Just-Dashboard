@@ -22,11 +22,13 @@ type fakePower struct {
 	supported error
 	rebooted  int
 	boot      time.Time
+	bootID    string
 }
 
 func (p *fakePower) Supported(context.Context) error { return p.supported }
 func (p *fakePower) Reboot(context.Context) error    { p.rebooted++; return nil }
 func (p *fakePower) BootTime() (time.Time, error)    { return p.boot, nil }
+func (p *fakePower) BootID() string                  { return p.bootID }
 
 func aptReport() *updates.Report {
 	return &updates.Report{
@@ -111,7 +113,26 @@ func TestHubPatchIsBusyWhileAPersonsUpgradeRuns(t *testing.T) {
 	if accountlink.ReasonOf(err) != accountlink.ReasonBusy || !strings.Contains(err.Error(), "ion started") {
 		t.Fatalf("while ion's runs = %v", err)
 	}
+	if by, running := h.UpgradeRunning(t.Context()); !running || by != "ion" {
+		t.Fatalf("running = %q %v", by, running)
+	}
+	// A listing that fails while one runs is busy too, the answer 7.9.1
+	// puts before a listing that could not be read.
+	h.check = func(context.Context) (*updates.Report, error) { return nil, errors.New("could not get lock") }
+	if _, err := h.PlanUpgrade(t.Context(), false); accountlink.ReasonOf(err) != accountlink.ReasonBusy {
+		t.Fatalf("a failed listing while ion's runs = %v", err)
+	}
 	close(release)
+	waitUntil := time.Now().Add(5 * time.Second)
+	for time.Now().Before(waitUntil) {
+		if _, running := h.UpgradeRunning(t.Context()); !running {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if _, err := h.PlanUpgrade(t.Context(), false); err == nil || accountlink.ReasonOf(err) != "" {
+		t.Fatalf("a failed listing with none running = %v", err)
+	}
 }
 
 // The hub's upgrade is the Packages page's job, started by the hub.
@@ -160,9 +181,9 @@ func TestHubPatchRebootIsHostpowers(t *testing.T) {
 	if need, err := h.RebootRequired(t.Context()); !need || err != nil {
 		t.Fatalf("required = %v %v", need, err)
 	}
-	pw.boot = time.Unix(1764850000, 0)
-	if got, _ := h.BootTime(); !got.Equal(pw.boot) {
-		t.Fatalf("boot = %v", got)
+	pw.boot, pw.bootID = time.Unix(1764850000, 0), "5f0c9d6e-2f0e-4a57-9d0b-0f3a8a1c2b3d"
+	if got, _ := h.BootTime(); !got.Equal(pw.boot) || h.BootID() != pw.bootID {
+		t.Fatalf("boot = %v %q", got, h.BootID())
 	}
 	if err := h.Reboot(t.Context()); err != nil || pw.rebooted != 1 {
 		t.Fatalf("reboot = %v, asked %d", err, pw.rebooted)
