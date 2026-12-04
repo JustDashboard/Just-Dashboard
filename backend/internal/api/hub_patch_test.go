@@ -1,0 +1,201 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/accountlink"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostpower"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hublink"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/jobs"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/updates"
+)
+
+// The host of packages.upgrade and host.reboot over stand-ins for the
+// Packages page's service and the machine: nothing here upgrades or reboots.
+
+type fakePower struct {
+	supported error
+	rebooted  int
+	boot      time.Time
+	bootID    string
+}
+
+func (p *fakePower) Supported(context.Context) error { return p.supported }
+func (p *fakePower) Reboot(context.Context) error    { p.rebooted++; return nil }
+func (p *fakePower) BootTime() (time.Time, error)    { return p.boot, nil }
+func (p *fakePower) BootID() string                  { return p.bootID }
+
+func aptReport() *updates.Report {
+	return &updates.Report{
+		Available: true, Manager: "apt", SecurityFiltering: true, RebootRequired: true,
+		Packages: []updates.Package{
+			{Name: "openssl", Current: "3.0.13-1", Candidate: "3.0.13-2", Security: true},
+			{Name: "curl", Current: "8.5.0-2", Candidate: "8.5.0-3"},
+		},
+	}
+}
+
+func newHubPatch(t *testing.T, rep func() (*updates.Report, error), run jobs.Runner) (*hubPatch, *jobs.Manager, *fakePower) {
+	t.Helper()
+	m := jobs.New(slog.New(slog.DiscardHandler))
+	pw := &fakePower{}
+	return &hubPatch{
+		spend: func(string) error { return nil },
+		check: func(context.Context) (*updates.Report, error) { return rep() },
+		command: func(_ context.Context, securityOnly bool) (string, []string, []string, error) {
+			if securityOnly {
+				return "apt-get", []string{"install", "openssl=3.0.13-2"}, nil, nil
+			}
+			return "apt-get", []string{"upgrade"}, nil, nil
+		},
+		jobs: m, run: func(string, []string, []string) jobs.Runner { return run }, waitEvery: 5 * time.Millisecond,
+		power: pw, rebootRequired: func(context.Context) bool { return true },
+	}, m, pw
+}
+
+func TestHubPatchPlansWhatThePackagesPageWouldUpgrade(t *testing.T) {
+	h, _, _ := newHubPatch(t, func() (*updates.Report, error) { return aptReport(), nil }, nil)
+	all, err := h.PlanUpgrade(t.Context(), false)
+	if err != nil || len(all.Before) != 2 || all.Name != "apt-get" || strings.Join(all.Args, " ") != "upgrade" {
+		t.Fatalf("every package = %+v %v", all, err)
+	}
+	sec, err := h.PlanUpgrade(t.Context(), true)
+	if err != nil || len(sec.Before) != 1 || sec.Before["openssl"] != "3.0.13-1" || !sec.SecurityOnly {
+		t.Fatalf("security only = %+v %v", sec, err)
+	}
+}
+
+func TestHubPatchRefusesWithTheProtocolsWords(t *testing.T) {
+	cases := []struct {
+		name string
+		rep  func() (*updates.Report, error)
+		sec  bool
+		want string
+	}{
+		{"no package manager", func() (*updates.Report, error) { return &updates.Report{}, updates.ErrNotSupported }, false, accountlink.ReasonNotSupported},
+		{"security on apk", func() (*updates.Report, error) {
+			return &updates.Report{Available: true, Manager: "apk"}, nil
+		}, true, accountlink.ReasonNotSupported},
+	}
+	for _, tc := range cases {
+		h, _, _ := newHubPatch(t, tc.rep, nil)
+		_, err := h.PlanUpgrade(t.Context(), tc.sec)
+		if accountlink.ReasonOf(err) != tc.want {
+			t.Errorf("%s = %v (%q)", tc.name, err, accountlink.ReasonOf(err))
+		}
+	}
+	// apk upgrades every package; only security-only is refused.
+	h, _, _ := newHubPatch(t, cases[1].rep, nil)
+	if _, err := h.PlanUpgrade(t.Context(), false); err != nil {
+		t.Fatalf("every package on apk = %v", err)
+	}
+	// A listing that failed is a failure with no word.
+	h, _, _ = newHubPatch(t, func() (*updates.Report, error) {
+		return &updates.Report{Available: true, Error: "E: Could not get lock"}, nil
+	}, nil)
+	if _, err := h.PlanUpgrade(t.Context(), false); err == nil || accountlink.ReasonOf(err) != "" {
+		t.Fatalf("failed listing = %v", err)
+	}
+}
+
+func TestHubPatchIsBusyWhileAPersonsUpgradeRuns(t *testing.T) {
+	release := make(chan struct{})
+	h, m, _ := newHubPatch(t, func() (*updates.Report, error) { return aptReport(), nil }, nil)
+	spec := packageUpgradeSpec("apt-get", false)
+	spec.StartedBy = "ion"
+	m.Start(spec, func(context.Context, jobs.Emitter) error { <-release; return nil })
+	_, err := h.PlanUpgrade(t.Context(), false)
+	if accountlink.ReasonOf(err) != accountlink.ReasonBusy || !strings.Contains(err.Error(), "ion started") {
+		t.Fatalf("while ion's runs = %v", err)
+	}
+	if by, running := h.UpgradeRunning(t.Context()); !running || by != "ion" {
+		t.Fatalf("running = %q %v", by, running)
+	}
+	// A listing that fails while one runs is busy too, the answer 7.9.1
+	// puts before a listing that could not be read.
+	h.check = func(context.Context) (*updates.Report, error) { return nil, errors.New("could not get lock") }
+	if _, err := h.PlanUpgrade(t.Context(), false); accountlink.ReasonOf(err) != accountlink.ReasonBusy {
+		t.Fatalf("a failed listing while ion's runs = %v", err)
+	}
+	close(release)
+	waitUntil := time.Now().Add(5 * time.Second)
+	for time.Now().Before(waitUntil) {
+		if _, running := h.UpgradeRunning(t.Context()); !running {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if _, err := h.PlanUpgrade(t.Context(), false); err == nil || accountlink.ReasonOf(err) != "" {
+		t.Fatalf("a failed listing with none running = %v", err)
+	}
+}
+
+// The hub's upgrade is the Packages page's job, started by the hub.
+func TestHubPatchStartsThePackagesPagesJobAndWaitsForIt(t *testing.T) {
+	finish := make(chan error, 1)
+	h, m, _ := newHubPatch(t, func() (*updates.Report, error) { return aptReport(), nil },
+		func(context.Context, jobs.Emitter) error { return <-finish })
+	plan, err := h.PlanUpgrade(t.Context(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := h.StartUpgrade(plan, "hub:hub")
+	j, _, ok := m.Get(id)
+	if !ok || j.Kind != "updates.apply" || j.StartedBy != "hub:hub" || j.Title != "Installing security updates with apt-get" ||
+		j.Capability != packageUpgradeSpec("apt-get", true).Capability {
+		t.Fatalf("job = %+v", j)
+	}
+	finish <- nil
+	if err := h.WaitUpgrade(t.Context(), id); err != nil {
+		t.Fatalf("wait = %v", err)
+	}
+
+	id = h.StartUpgrade(plan, "hub:hub")
+	finish <- errors.New("apt-get exited 100")
+	if err := h.WaitUpgrade(t.Context(), id); err == nil || err.Error() != "apt-get exited 100" {
+		t.Fatalf("failed wait = %v", err)
+	}
+	if err := h.WaitUpgrade(t.Context(), "nothing"); !errors.Is(err, hublink.ErrUpgradeGone) {
+		t.Fatalf("no such job = %v", err)
+	}
+	pending, reboot, err := h.Pending(t.Context())
+	if err != nil || !reboot || pending["curl"] != "8.5.0-2" || len(pending) != 2 {
+		t.Fatalf("pending = %v %v %v", pending, reboot, err)
+	}
+}
+
+func TestHubPatchRebootIsHostpowers(t *testing.T) {
+	h, _, pw := newHubPatch(t, func() (*updates.Report, error) { return aptReport(), nil }, nil)
+	if err := h.RebootSupported(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	pw.supported = errors.Join(hostpower.ErrNotSupported, errors.New("systemd is not its service manager"))
+	if err := h.RebootSupported(t.Context()); accountlink.ReasonOf(err) != accountlink.ReasonNotSupported {
+		t.Fatalf("unsupported = %v", err)
+	}
+	if need, err := h.RebootRequired(t.Context()); !need || err != nil {
+		t.Fatalf("required = %v %v", need, err)
+	}
+	pw.boot, pw.bootID = time.Unix(1764850000, 0), "5f0c9d6e-2f0e-4a57-9d0b-0f3a8a1c2b3d"
+	if got, _ := h.BootTime(); !got.Equal(pw.boot) || h.BootID() != pw.bootID {
+		t.Fatalf("boot = %v %q", got, h.BootID())
+	}
+	if err := h.Reboot(t.Context()); err != nil || pw.rebooted != 1 {
+		t.Fatalf("reboot = %v, asked %d", err, pw.rebooted)
+	}
+}
+
+func TestHubPatchSpendsUnderTheHubsActor(t *testing.T) {
+	h, _, _ := newHubPatch(t, func() (*updates.Report, error) { return aptReport(), nil }, nil)
+	var by string
+	h.spend = func(actor string) error { by = actor; return errors.New("too many destructive actions") }
+	err := h.Spend(accountlink.CommandContext{Actor: "hub:hub"})
+	if by != "hub:hub" || accountlink.ReasonOf(err) != accountlink.ReasonBudget {
+		t.Fatalf("spent by %q: %v", by, err)
+	}
+}

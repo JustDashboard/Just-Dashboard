@@ -136,6 +136,10 @@ type Options struct {
 	BackupJobs func(ctx context.Context) ([]BackupJobFact, error)
 	// The hosts of the kinds of protocol 2 go here, one field per feature
 	// (kinds.go).
+	// SSH is ssh.key.add, ssh.key.remove and the ssh key (kind_ssh.go).
+	SSH *SSHKeys
+	// Patch runs packages.upgrade and host.reboot (kind_patch.go).
+	Patch        PatchHost
 	BackupVerify BackupVerifyHost // backup.verify (kind_backup_verify.go)
 
 	// TestKinds are kinds a test registers beside the build's own. Tests
@@ -211,7 +215,7 @@ func New(o Options) *Service {
 		s.now = func() time.Time { return time.Now().UTC() }
 	}
 	s.fleet = newFleet(o.Fleet, s.now)
-	s.kinds = registry(o)
+	s.kinds = s.registry(o)
 	s.keys = s.keyRegistry(o)
 	s.dial = newDialer(s.tailnet, s.testOrigin)
 	s.dial.gate = s.dialGate

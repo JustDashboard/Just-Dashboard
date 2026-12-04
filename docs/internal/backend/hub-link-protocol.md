@@ -1078,8 +1078,8 @@ a kind it is refused at step 10 like any unknown kind, and its capability is not
 
 | Kind | Capability | Scope | Long | Defined in |
 | --- | --- | --- | --- | --- |
-| `packages.upgrade`, `host.reboot` | `packages`, `reboot` | maintain | yes | 7.9, by a later pull request (#664) |
-| `ssh.key.add`, `ssh.key.remove` | `ssh.keys` | maintain | no | 7.9, by a later pull request (#665) |
+| `packages.upgrade`, `host.reboot` | `packages`, `reboot` | maintain | yes | 7.9.1 |
+| `ssh.key.add`, `ssh.key.remove` | `ssh.keys` | maintain | no | 7.9.2 |
 | `backup.peer.offer`, `backup.peer.accept`, `backup.peer.connect`, `backup.peer.remove` | `backups.partner` | maintain | no | 7.9, by a later pull request (#666) |
 | `backup.verify` | `backups.verify` | operate | yes | 7.9.4 |
 | The kinds that copy, move and deploy apps | `apps.transfer`, `apps.deploy` | operate or maintain | some | 7.10, by a later pull request (#668) |
@@ -1285,7 +1285,7 @@ not be read is absent ("not known"); an empty list says "none".
 | `jobs` | every | Always; `[]` with none | 7.8.3 |
 | `backupJobs` | operate | Always; `[]` with none | 7.8.2 |
 | `backupPeers` | operate | While `backups.partner` is on | Added with its kinds (7.9) |
-| `ssh` | maintain | While `ssh.keys` is on | Added with its kinds (7.9) |
+| `ssh` | maintain | While `ssh.keys` is on, on a host with an SSH server | 7.8.5 |
 
 #### 7.8.1 The shared budget
 
@@ -1347,10 +1347,237 @@ another server's record and is never listed, as in `backups.list[]`.
 | `error` | Optional. Text rule, 1–1000 characters | Why it failed |
 | `data` | Optional. An object, at most 1 KiB, the values of 7.3.1, typed per kind | Its result. A failed job may carry `data.reason` (7.3.2) |
 
+#### 7.8.5 `ssh`
+
+Which keys each account a person signs in to accepts, by fingerprint, so the hub can say truthfully where a key is
+(7.9.2). Fingerprints and user names only: never a key's text, comment or options. Sent at maintain while `ssh.keys`
+is on. Absent while it is off, on a host with no SSH server, before the first reading and after one that failed:
+the hub reads that as "not known".
+
+```json
+"ssh": {
+  "users": [
+    { "name": "root", "keys": ["SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E"] },
+    { "name": "deploy", "keys": [] }
+  ],
+  "more": 0
+}
+```
+
+| Field | Rule | Meaning |
+| --- | --- | --- |
+| `users` | At most 20. An element that fails a rule is dropped | `root` first, then by name every account that is not a system account (a UID of 1000 or more, other than 65534) and has a login shell (not `nologin` or `false`), never one of the dashboard's own (7.9.2). An account whose keys cannot be read is left out rather than listed as having none |
+| `users[].name` | `^[a-z_][a-z0-9_-]{0,31}$` | |
+| `users[].keys` | At most 50 strings matching `^SHA256:[A-Za-z0-9+/]{43}$`; one that fails is dropped | The fingerprints of the keys in its `~/.ssh/authorized_keys`, the file the Users page writes, in file order, each once, as `ssh-keygen -lf` prints them; `[]` for none. A key in another file sshd reads (`authorized_keys2`, an `AuthorizedKeysFile` elsewhere) or from an `AuthorizedKeysCommand` is not listed: the hub can neither add to those nor remove from them |
+| `more` | Integer, 0 to 2^53 − 1. Required: without it the key is dropped | What was left out to fit: one for each account left out, and one for each key left out of an account that is listed |
+
+**Reading.** Off the heartbeat's path: a heartbeat sends the last reading and, once that is a minute old (two
+minutes after one that failed), starts the next in the background. `ssh.key.add` and `ssh.key.remove` read it again
+before their result, whatever the outcome, and a reading still under way from before is then dropped as older; the
+heartbeat that follows every result (7.3) carries it.
+
+**Cutting.** Past 20 accounts, or 50 keys of one account, the rest is counted in `more`. In the shared budget
+(7.8.1) whole accounts go before any key: each cut takes the last half of the accounts, so `root` stays longest,
+and only when one account is left, the last half of its keys. A key cut from a listed account reads to the hub as
+"not there"; an account cut reads as "not known", and with `more` above 0 the hub sends a command for an account it
+does not see and relies on `not_found`.
+
 ### 7.9 The kinds of hub 0.6
 
 Defined by the pull requests of issues #664 to #667, each in a subsection of its own here, with its heartbeat key
 in 7.8 where it has one. Until then none is registered, and 7.1's table says which is whose.
+
+#### 7.9.1 `packages.upgrade` and `host.reboot`
+
+What the hub's "Patch in turn" sends to one server at a time: upgrade its packages, reboot it if that is waiting,
+wait for it to come back, then go to the next. Both are long kinds (7.7) of scope `maintain`, each behind its own
+capability, and both spend the destructive budget under `hub:<hub name>`.
+
+| Kind | `args` | Scope | Capability | Long | Spends |
+| --- | --- | --- | --- | --- | --- |
+| `packages.upgrade` | `{"securityOnly": bool}` | maintain | `packages` | yes | yes |
+| `host.reboot` | `{"ifRequired": bool}` | maintain | `reboot` | yes | yes |
+
+Each takes exactly its one key, a boolean; anything else is `refused` with `invalid` at step 12. Audited as
+`hub.command.packages.upgrade` (target `every package` or `security updates`) and `hub.command.host.reboot` (target
+`now` or `if required`).
+
+**`packages.upgrade`** runs what the Packages page's Upgrade runs: the command `updates.UpgradeCommand` gives,
+as the same `updates.apply` job, detached into a unit of the host's systemd, with the hub (`hub:<hub name>`) as
+the one who started it, so the Packages page shows it as it shows one a person started. In order:
+
+1. `refused`, `not_supported`: the host has no package manager the dashboard knows; or `securityOnly` is true on
+   one that cannot tell a security update from any other (`pacman`, `apk`). An upgrade of every package is still
+   done there.
+2. `refused`, `busy`: an upgrade is already running, the hub's or one a person started on the Packages page.
+3. `failed`: the pending packages could not be listed, or the security-only plan could not be made.
+4. `failed`, `budget`: the destructive budget is spent.
+5. `succeeded` with `data` `{"job": true}`, and the job runs with `phase` `upgrading`.
+
+The job ends `succeeded` with `data` `{"upgraded": int, "rebootRequired": bool}`, or `failed` with the upgrade's
+own error (the last lines of its transcript say more, on the Packages page). `upgraded` counts the packages that
+were pending when it started (only the security ones for `securityOnly`) and are no longer pending, or are
+pending from another installed version: the packages that changed. `rebootRequired` is read after the upgrade.
+Before the job is marked finished the dashboard reads `os.updates` (5.4) again, without waiting for its six
+hours, so the heartbeat that first lists the job as finished already carries what is left. Nothing pending is
+not a refusal: the job ends with `upgraded` 0.
+
+A restart of the dashboard does not end it: the detached unit carries on, the dashboard takes the job back under
+its id when it starts, and the hub's job follows it to its end. On a host whose systemd the dashboard cannot
+hand the command to, the upgrade runs under the dashboard's own process, and a restart ends it: the job is then
+`failed` with "the dashboard restarted while this ran, and the upgrade did not carry on without it". A reboot of
+the host in the middle ends it as well, as the Packages page says. The hub's time limit for the job is 2 hours,
+the Packages page's own.
+
+**`host.reboot`** asks the host's systemd to reboot (`systemctl reboot`, run on the host through the dashboard's
+host commands with that argv and nothing from the command). In order:
+
+1. `refused`, `not_supported`: the dashboard cannot ask for a reboot here: systemd is not the host's service
+   manager as the dashboard sees it (which is also the case for a dashboard container that does not share the
+   host's PID namespace), or `systemctl` does not answer.
+2. With `ifRequired` true and no reboot waiting now (`os.updates.rebootRequired`, read at that moment):
+   `succeeded` with `data` `{"job": false, "rebooted": false}`. Nothing is done and the budget is not spent; the
+   same command again answers the same.
+3. `refused`, `busy`: a reboot job is already running; or packages are being upgraded, by the hub's job or by an
+   upgrade a person started on the Packages page. A reboot in the middle of an upgrade leaves packages half
+   installed, so the hub sends `host.reboot` only after its `packages.upgrade` job has ended.
+4. `failed`, `budget`: the destructive budget is spent.
+5. `succeeded` with `data` `{"job": true}`.
+
+A reboot ends the process that would report it, so the order is fixed:
+
+1. The job is written, `running` with `phase` `rebooting`, before the result.
+2. The result `{"job": true}` is reported.
+3. Once the dashboard sees that the hub has taken the result, it asks for a heartbeat at once and waits for a
+   heartbeat that ended after that moment, which lists the job `running` with `phase` `rebooting` (it waits at
+   most 30 seconds for one).
+4. At least 5 seconds after it saw the result taken, the reboot is asked for.
+
+A result that cannot be delivered holds the reboot back at most 60 seconds from the job's start: the reboot is
+then asked for anyway, and the result outbox (7.3.3) delivers the result after the boot.
+
+The wait is also when the owner can still say no. Right before it asks, the dashboard checks again what it checked
+when it took the command, and the job is `failed`, the server staying up, with `data.reason`
+
+- `capability_off` when `reboot` was turned off on the server, or the link ended, in the meantime;
+- `busy` when an upgrade of packages has begun in the meantime.
+
+If `systemctl reboot`
+fails, the job is `failed` with "the reboot could not be asked for, and the server stays up: …" and the host
+stays up. If the dashboard is still running 10 minutes after asking, the job is `failed` with "the server was
+asked to reboot … ago and is still up".
+
+After the boot, before its first heartbeat, the dashboard settles the job by whether the host came up since the job
+began. It keeps the kernel's name for the boot the job began under (`/proc/sys/kernel/random/boot_id`, a new one
+each boot) and compares it with the name now; only on a host that gives no such name does it compare the boot
+time (`btime` in `/proc/stat`, unix seconds) with the job's `startedAt`. The boot time is the wall clock less the
+uptime, so it moves when the clock is set, as it is on every boot of a host with no battery-backed clock: that is
+why the name decides, and why `bootedAt` may be earlier than the job's `startedAt` on such a host until its clock
+is right.
+
+- **Booted after the job began**: `succeeded` with `data` `{"bootedAt": int}`, the boot time. The first heartbeat
+  lists it, and its `sentAt` is not before the job's `finishedAt`. That first heartbeat carries no `os` (a new
+  process has not read the packages yet, so the reboot that is no longer waiting is not reported as waiting);
+  the dashboard reads `os.updates` at once and sends another heartbeat with it.
+- **Booted before the job began**, so only the dashboard restarted: `failed`, with "the dashboard restarted before
+  it asked for the reboot, so the server did not reboot (up since …)", or, when it had asked, "the server was
+  asked to reboot but did not: it has been up since …". It is never asked again by itself; the hub may send a
+  new command.
+
+The hub's time limit is 15 minutes from the result to a heartbeat that lists the job as finished.
+
+#### 7.9.2 `ssh.key.add` and `ssh.key.remove`
+
+For "SSH keys everywhere" (#665): the owner keeps their public keys in the hub and puts one on every server, or
+takes it off everywhere, at once. A key is a shell, root included, which is why `ssh.keys` is the strongest
+capability (7.5) and why the rules below are exact.
+
+| Kind | `args` | Scope | Capability | Long | Spends |
+| --- | --- | --- | --- | --- | --- |
+| `ssh.key.add` | `{"user": name, "key": line}` | maintain | `ssh.keys` | no | no |
+| `ssh.key.remove` | `{"user": name, "fingerprint": fp}` | maintain | `ssh.keys` | no | yes |
+
+**Values (step 12).** Exactly those keys, each a string. `name` matches `^[a-z_][a-z0-9_-]{0,31}$`; `fp` matches
+`^SHA256:[A-Za-z0-9+/]{43}$`. `line` is one public key line:
+
+- one line of 1 to 1024 characters, valid UTF-8, with no character in Cc, Cf, Zl or Zp (no CR, LF, NUL or tab,
+  no bidirectional control);
+- `<type> <base64>` or `<type> <base64> <comment>`, one space apart, nothing before the type and no space at either
+  end. A line that starts with anything but its type, an options field (`command="…"`, `restrict`, `from="…"`) among
+  them, is `invalid`;
+- the type is one of `ssh-ed25519`, `ecdsa-sha2-nistp256`, `ecdsa-sha2-nistp384`, `ecdsa-sha2-nistp521`, `ssh-rsa`:
+  no DSA, no security-key type (`sk-…`) and no certificate (`…-cert-v01@openssh.com`);
+- the base64 is standard and padded, and decodes to a key of exactly the type written with nothing after it, in the
+  form `ssh-keygen` writes (the key read back encodes to the same bytes). An `ssh-rsa` key has at least 3072 bits;
+- the comment, if there is one, is 1 to 128 characters.
+
+The dashboard reads the key with the SSH library it reads `authorized_keys` with (`golang.org/x/crypto/ssh`) rather
+than by hand, compares the type the key reports with the one written, and reads the whole line once more in
+sshd's format, which must give one key, no options and the same comment. The same check runs at step 12 and again
+right before the write (`linuxusers.ParseStrictKey`). A line that fails is `refused` with `invalid`.
+
+**Whose keys.** `user` must be one the `ssh` key lists (7.8.5): `root` (the account of that name with UID 0), or an
+account with a UID of 1000 or more, other than 65534, and a login shell. The dashboard's own accounts are refused
+as if they did not exist: every name that starts `jdpeer-` (a backup partner's account), and the account the
+dashboard runs as unless that is `root` (the shipped stack runs as root, which its owner may manage from the hub
+like any account). Any other name, one that does not exist included, is `refused` with `not_found`. A host with no
+SSH server is `refused` with `not_supported`.
+
+**`ssh.key.add`** writes `<type> <base64>` and the comment, if any, at the end of the account's
+`~/.ssh/authorized_keys`, through the Users page's own writer (`linuxusers.AddKey`), never with an option. A key the
+account already has there (the same fingerprint on any line, whatever that line's options or comment) is
+`succeeded` and nothing is written. Result `data`: `{"added": bool, "fingerprint": fp}`, the fingerprint of the key.
+
+**`ssh.key.remove`** takes every line with that fingerprint out of `~/.ssh/authorized_keys` and keeps every other
+line, comments included (`linuxusers.RemoveKey`, under the lock `RevokeKey` takes). A key the account does not have
+there is `succeeded` with `{"removed": false}`. Every command that passes step 12 spends one of the destructive
+budget first, as the Users page's DELETE does whatever its outcome; a spent budget is `failed` with `budget`. It
+does not end a session the key already has open: that is the Users page's End session. Result `data`:
+`{"removed": bool}`.
+
+**Another way in.** Removing is `refused` with `unsafe` when, once every line of that key is gone, the account would
+have no other way in over SSH: the hub must never be how an owner is locked out. Erring toward refusing, another way
+in is only
+
+- a password: one is set (not locked, not empty), sshd's configuration as it resolves for that account
+  (`sshd -T -C user=<name>,host=localhost,addr=127.0.0.1`) has `PasswordAuthentication yes`, and for `root`
+  `PermitRootLogin yes`; or
+- another key: one of another fingerprint, with no options at all (a forced command or a `from=` limit is not a way
+  in for everyone) and not weak (DSA, or RSA under 2048 bits), in a file sshd reads for that account: the files its
+  `AuthorizedKeysFile` names as sshd reports it, and no other. `~/.ssh/authorized_keys2` counts only where that
+  names it, which OpenSSH's own default does and several distributions' shipped configuration does not. It counts
+  while `PubkeyAuthentication` is on for the account, PAM is on or its password is not locked, and for `root`
+  `PermitRootLogin` is `yes` or `prohibit-password`.
+
+Neither counts when sshd would not report its configuration, or when sshd refuses the account outright: it has
+expired, its password's age rules have closed it, it has no login shell, `AllowUsers`, `DenyUsers`, `AllowGroups`
+or `DenyGroups` leave it out, or it is `root` with `PermitRootLogin no`. A key sshd would fetch with an
+`AuthorizedKeysCommand` or from a file the dashboard cannot read is not counted, and nor is the dashboard's own
+terminal, which stops the day the stack does. It is `refused` with `unsafe` as well when the Users page itself would
+refuse it: when nobody could sign in over SSH and become root any more.
+
+**After either** the dashboard reads `ssh` again before it reports the result, whatever the outcome, so the heartbeat
+that follows (7.3) says where the key is now. That heartbeat keeps to the dashboard's 12 a minute, so after a burst
+of commands it can come up to a minute later. The hub waits for it, 2 minutes at most from sending, and then shows
+what the last `ssh` says.
+
+**Records.** Each command is audited `hub.command.ssh.key.add` or `hub.command.ssh.key.remove`, its target
+`<user> <fingerprint>`, whatever happened. A key the hub added or removed is also recorded as the Users page records
+a person's change, `system.user.sshkey.add` or `system.user.sshkey.remove` with the account as the target, by
+`hub:<hub name>` and with the command's id, so the account's activity shows it; the key itself is on the Users page
+like any other.
+
+**Not a route.** These are signed commands, checked as 7.2 checks every command. The Users page's key routes stay
+refused to a hub sign-in session (9.9).
+
+```json
+{ "status": "succeeded", "startedAt": 1761350400, "finishedAt": 1761350401,
+  "output": "Added the key SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E to deploy",
+  "data": { "added": true, "fingerprint": "SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E" } }
+{ "status": "refused", "startedAt": 1761350400, "finishedAt": 1761350401,
+  "error": "this is the account's only way in: deploy would have no other key and no password SSH accepts. Give it another key or a password first, on this server's Users page",
+  "data": { "reason": "unsafe" } }
+```
 
 #### 7.9.4 `backup.verify`
 

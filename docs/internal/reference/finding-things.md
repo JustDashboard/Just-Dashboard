@@ -194,7 +194,7 @@ segment under `/api/v1`.
 | Settings → Configuration | `dashboard/configuration/` | `config/` | `/dashboard` → `handlers_selfconfig.go`, `handlers_uninstall.go` | `selfcfg`, `uninstall`, `stackports` | `dashboard-ui.spec.ts` | [`platform.md`](../backend/platform.md) |
 | Settings → Connect | `dashboard/link/` | `account-link/` | `/dashboard/link` → `handlers_accountlink.go` | `accountlink` | `account-link.spec.ts`, `app-domain-link.spec.ts` | [`account-link.md`](../backend/account-link.md) |
 | Settings → Connect → just-dashboard.com address | `dashboard/link/` | `account-link/` | `/dashboard/link/domain` → `handlers_appdomain.go`; `/deploy/app-domain` | `appdomain`, `accountlink/domain.go`, `proxysvc/app_domain*.go` | `app-domain-link.spec.ts`, `app-domain-deploy.spec.ts` | [`app-domains.md`](../backend/app-domains.md) |
-| Settings → Hub | `dashboard/hub/` | `hub-link/` | `/dashboard/hub` → `handlers_hublink.go`, `handlers_hubsignin.go`, `hub_kinds.go`, `hub_backup_verify.go` | `hublink` | `hub-link.spec.ts`, `hub-signin.spec.ts` | [`hub-link.md`](../backend/hub-link.md) |
+| Settings → Hub | `dashboard/hub/` | `hub-link/` | `/dashboard/hub` → `handlers_hublink.go`, `handlers_hubsignin.go`, `hub_kinds.go`, `hub_ssh.go`, `hub_patch.go`, `hub_backup_verify.go` | `hublink`, `hostpower` | `hub-link.spec.ts`, `hub-signin.spec.ts` | [`hub-link.md`](../backend/hub-link.md) |
 | **Account** (footer menu) | | | | | | |
 | Profile, Security, Sessions, Workspace, Users | `account/` | `account/` | `/account`, `/auth`, `/dashboard-users` → mounted in `routes.go`; `handlers_auth.go`, `handlers_account.go`, `handlers_passkeys.go` | `auth` | `account-ui.spec.ts`, `account-passkeys.spec.ts` | [`runtime-boundaries.md`](../architecture/runtime-boundaries.md) |
 | API keys | `account/keys/` | `account/` | `/tokens` → mounted in `routes.go`; `handlers_auth.go`, `handlers_tokens.go`, `handlers_mcp_keys.go`, `deploy_keys.go` | `auth` | `api-keys.spec.ts` | [`invariants.md`](../security/invariants.md) |
@@ -328,7 +328,7 @@ Read [`../security/invariants.md`](../security/invariants.md) before changing an
 | CSRF | `RequireCSRF` in `backend/internal/httpx/csrf.go` | The groups in `api/routes.go` a session cookie reaches; the stream bridge asks for a same-site Origin instead |
 | Audit | `AuditMutations` in `backend/internal/httpx/auditmw.go`; rows in `backend/internal/audit/audit.go` | Each group in `api/routes.go` that takes changes; the handler names the action with `httpx.SetAudit` |
 | Client paths | `Resolve` and `ResolveEntry` in `backend/internal/files/files.go`; archives in `backend/internal/safepath/` | Every handler that takes a path |
-| Host commands | `Command` and `CommandOnHost` in `backend/internal/hostexec/hostexec.go` | Feature packages, with explicit argv |
+| Host commands | `Command` and `CommandOnHost` in `backend/internal/hostexec/hostexec.go`; the host's reboot and boot time in `backend/internal/hostpower/` | Feature packages, with explicit argv |
 | Deploy keys | `deployKeyGate` and `deployKeyRoutes` in `api/deploy_keys.go` | The feature group in `api/routes.go` |
 | Hub sessions | `RefuseHubSession` in `httpx/authmw.go` | On each credential and link route |
 | Schema | `addedColumns` in `backend/internal/store/store.go` | `Open` applies it at boot |

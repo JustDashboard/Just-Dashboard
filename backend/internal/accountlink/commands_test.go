@@ -539,6 +539,7 @@ func TestAProtocol2KindIsNotOneTheAccountLinkRuns(t *testing.T) {
 		{"packages.upgrade", map[string]any{}},
 		{"server.reboot", map[string]any{}},
 		{"ssh.key.add", map[string]any{"user": "root", "key": "ssh-ed25519 AAAA"}},
+		{"ssh.key.remove", map[string]any{"user": "root", "fingerprint": "SHA256:" + strings.Repeat("A", 43)}},
 		{"backup.verify", map[string]any{"jobId": 3}},
 		{"app.deploy", map[string]any{"template": "uptime-kuma"}},
 	} {
