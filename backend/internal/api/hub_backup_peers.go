@@ -357,6 +357,9 @@ func (s *Server) handleBackupPeerRemove(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		return err
 	}
+	// Named before the work, so a removal that fails half-way is in the
+	// audit trail as a failed one, not under the route's bare name.
+	httpx.SetAudit(r, "backup.peer.remove", sender, map[string]any{"purge": purge})
 	removed, err := p.keeper.Remove(r.Context(), sender, purge)
 	if err != nil {
 		return httpx.Refused(err)
@@ -364,7 +367,6 @@ func (s *Server) handleBackupPeerRemove(w http.ResponseWriter, r *http.Request) 
 	if !removed {
 		return httpx.ErrNotFound
 	}
-	httpx.SetAudit(r, "backup.peer.remove", sender, map[string]any{"purge": purge})
 	httpx.NoContent(w)
 	return nil
 }

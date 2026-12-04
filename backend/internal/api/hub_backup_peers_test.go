@@ -68,10 +68,11 @@ func (a *peersAccounts) Delete(_ context.Context, name string) error {
 func withTestPeers(t *testing.T, s *Server) *hubPeers {
 	t.Helper()
 	s.peersOnce.Do(func() {})
+	dir := t.TempDir()
 	s.modules.peers = &hubPeers{
 		s: s,
 		keeper: &backuppeers.Keeper{
-			Root: filepath.Join(t.TempDir(), "peers"), Settings: s.Store, SSHD: peersSSHD{},
+			Root: filepath.Join(dir, "peers"), KeysDir: filepath.Join(dir, "keys"), Settings: s.Store, SSHD: peersSSHD{},
 			Accounts: &peersAccounts{users: map[string]backuppeers.Account{}},
 			Address:  func(context.Context) (netip.Addr, error) { return netip.MustParseAddr("100.101.1.2"), nil },
 			Chown:    func(string, int, int) error { return nil },
@@ -152,8 +153,21 @@ func TestAKeeperMakesAPlaceAuditedAsTheHub(t *testing.T) {
 	if response := admin.do(http.MethodDelete, "/api/v1/backups/peers/"+peersSender+"?purge=true", "", nil); response.Code != http.StatusNotFound {
 		t.Fatalf("remove again: %d %s", response.Code, response.Body.String())
 	}
-	if rows := peerAuditRows(t, s, "backup.peer.remove"); len(rows) != 1 || rows[0].Target != peersSender {
-		t.Fatalf("remove audit = %+v", rows)
+	// Both tries are in the trail under the removal's own name: the one that
+	// removed it, and the one that found nothing.
+	done, missed := 0, 0
+	for _, row := range peerAuditRows(t, s, "backup.peer.remove") {
+		switch {
+		case row.Target != peersSender:
+			t.Fatalf("remove audit names %q", row.Target)
+		case row.Success:
+			done++
+		default:
+			missed++
+		}
+	}
+	if done != 1 || missed != 1 {
+		t.Fatalf("remove audit: %d succeeded, %d failed", done, missed)
 	}
 	if _, ok, _ := s.KeptFolder(ctx, peersSender); ok {
 		t.Fatal("the purged folder is still kept")
