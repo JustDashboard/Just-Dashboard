@@ -1,0 +1,203 @@
+import { describe, expect, test } from "bun:test"
+import {
+  coresWord,
+  heaviestReading,
+  liveStack,
+  liveWindow,
+  LIVE_SPAN_MS,
+  parseResource,
+  pollPoint,
+  rankReadings,
+  recordedStack,
+  resourceOfSort,
+  resourceSpec,
+  RESOURCES,
+  seriesPoints,
+  workloadName,
+} from "./workloads"
+
+const track = (key, values, extra = {}) => ({
+  key,
+  manager: key.split(":")[0],
+  name: key.split(":")[1],
+  mean: values.reduce((a, b) => a + (b ?? 0), 0) / values.length,
+  peak: Math.max(...values.map((v) => v ?? 0)),
+  points: values.map((value, i) => ({
+    ts: new Date(i * 60_000).toISOString(),
+    value,
+    peak: value,
+  })),
+  ...extra,
+})
+
+const series = (workloads) => ({ recording: true, by: "cpu", workloads })
+
+describe("the resources", () => {
+  test("each names its measure, its sort and its column, and Automatic is the default", () => {
+    expect(RESOURCES.map((r) => r.key)).toEqual(["cpu", "memory", "disk"])
+    expect(resourceSpec("disk").sort).toBe("io")
+    expect(resourceOfSort("io")).toBe("disk")
+    expect(parseResource("memory")).toBe("memory")
+    expect(parseResource("uptime")).toBe("auto")
+    expect(parseResource(undefined)).toBe("auto")
+  })
+
+  test("the machine's size is drawn for CPU and memory, not for a disk", () => {
+    const snapshot = { cpu: { cores: 8 }, memory: { total: 16 * 2 ** 30 } }
+    expect(resourceSpec("cpu").capacity(snapshot)).toEqual({ value: 800, label: "8 cores" })
+    expect(resourceSpec("memory").capacity(snapshot)?.value).toBe(16 * 2 ** 30)
+    expect(resourceSpec("disk").capacity(snapshot)).toBeUndefined()
+    expect(resourceSpec("cpu").capacity(undefined)).toBeUndefined()
+  })
+
+  test("CPU sums read as cores", () => {
+    expect(coresWord(240)).toBe("2.4 cores")
+    expect(coresWord(35)).toBe("0.35 cores")
+    expect(coresWord(100)).toBe("1.0 core")
+    expect(coresWord(0.2)).toBe("idle")
+  })
+})
+
+describe("the recorded picture", () => {
+  test("the ranked workloads are layers in order and the rest is last, summing to the machine", () => {
+    const { rows, layers } = recordedStack(
+      series([
+        track("name:build", [300, 100]),
+        track("systemd:db.service", [20, 40]),
+        track("other:", [10, 5], { other: true, manager: "other", name: "Everything else" }),
+      ]),
+    )
+    expect(layers.map((l) => [l.id, l.key])).toEqual([
+      ["w0", "name:build"],
+      ["w1", "systemd:db.service"],
+      ["rest", "other:"],
+    ])
+    expect(rows).toEqual([
+      { ts: 0, w0: 300, w1: 20, rest: 10 },
+      { ts: 60_000, w0: 100, w1: 40, rest: 5 },
+    ])
+  })
+
+  test("workloads past the shown layers fold into the rest", () => {
+    const { rows, layers } = recordedStack(
+      series([track("name:a", [5]), track("name:b", [3]), track("other:", [1], { other: true })]),
+      1,
+    )
+    expect(layers.map((l) => l.id)).toEqual(["w0", "rest"])
+    expect(rows[0]).toEqual({ ts: 0, w0: 5, rest: 4 })
+    expect(layers[1].mean).toBe(4)
+  })
+
+  test("an unmeasured resource stays null, never zero", () => {
+    const { rows, layers } = recordedStack(
+      series([{ ...track("other:", [null]), other: true, mean: null }]),
+    )
+    expect(rows[0].rest).toBeNull()
+    expect(layers[0].mean).toBeNull()
+  })
+})
+
+describe("the live picture", () => {
+  const cpu = resourceSpec("cpu")
+  const poll = (ts, groups, total) =>
+    pollPoint(
+      {
+        ratesReady: true,
+        groups: groups.map(([key, cpuPercent]) => ({
+          key,
+          manager: "unmanaged",
+          name: key,
+          count: 1,
+          cpuPercent,
+          memory: 0,
+          ioRate: 0,
+          pid: 1,
+        })),
+        totals: { cpuPercent: total, memory: 0, ioRate: 0 },
+      },
+      ts,
+      cpu,
+    )
+
+  test("a poll before the second sample is no reading of CPU, but is one of memory", () => {
+    const list = { ratesReady: false, groups: [], totals: { cpuPercent: 0, memory: 5, ioRate: 0 } }
+    expect(pollPoint(list, 1, cpu)).toBeNull()
+    expect(pollPoint(list, 1, resourceSpec("memory"))?.total).toBe(5)
+  })
+
+  test("the heaviest over the window are the layers, and the rest is the total minus them", () => {
+    const { rows, layers } = liveStack(
+      [
+        poll(
+          0,
+          [
+            ["a", 50],
+            ["b", 10],
+          ],
+          70,
+        ),
+        poll(1, [["b", 90]], 100),
+      ],
+      1,
+    )
+    expect(layers.map((l) => [l.key, l.mean])).toEqual([
+      ["b", 50],
+      ["other:", 35],
+    ])
+    expect(rows).toEqual([
+      { ts: 0, w0: 10, rest: 60 },
+      { ts: 1, w0: 90, rest: 10 },
+    ])
+  })
+
+  test("a recorded seed opens the picture and the polls continue it within the span", () => {
+    const seed = seriesPoints(
+      series([track("name:a", [10, 20]), track("other:", [5, 5], { other: true })]),
+    )
+    expect(seed.map((p) => [p.ts, p.values["name:a"], p.total])).toEqual([
+      [0, 10, 15],
+      [60_000, 20, 25],
+    ])
+    const late = poll(LIVE_SPAN_MS + 60_001, [["a", 1]], 1)
+    const early = poll(30_000, [["a", 1]], 1)
+    const window = liveWindow(seed, [early, late])
+    expect(window.map((p) => p.ts)).toEqual([LIVE_SPAN_MS + 60_001])
+    expect(liveWindow(seed, [early]).map((p) => p.ts)).toEqual([0, 60_000])
+  })
+})
+
+describe("a recorded moment", () => {
+  const reading = (key, cpuPercent, memory, other = false) => ({
+    key,
+    manager: "systemd",
+    name: `${key}.service`,
+    other,
+    count: 1,
+    cpuPercent,
+    memory,
+    diskRate: 0,
+    netRx: null,
+    netTx: null,
+  })
+  const moment = [reading("rest", 400, 9e9, true), reading("db", 10, 6e9), reading("web", 80, 1e9)]
+
+  test("the heaviest is by the resource asked, never the rest", () => {
+    expect(heaviestReading(moment, resourceSpec("cpu"))?.key).toBe("web")
+    expect(heaviestReading(moment, resourceSpec("memory"))?.key).toBe("db")
+    expect(heaviestReading(moment, resourceSpec("disk"))).toBeUndefined()
+  })
+
+  test("ranked by the resource with the rest last", () => {
+    expect(rankReadings(moment, resourceSpec("memory")).map((w) => w.key)).toEqual([
+      "db",
+      "web",
+      "rest",
+    ])
+  })
+
+  test("names as the reader knows them", () => {
+    expect(workloadName({ manager: "systemd", name: "nginx.service" })).toBe("nginx")
+    expect(workloadName({ manager: "container", name: "3f9a1c0b7d2e", label: "api" })).toBe("api")
+    expect(workloadName({ manager: "unmanaged", name: "chrome" })).toBe("chrome")
+  })
+})

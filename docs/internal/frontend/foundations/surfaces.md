@@ -197,7 +197,7 @@ taking a frame:
   protects the databases, fleet, picture and found servers, a database's home, its Performance, Advisor, Search
   and Generate — each a title, a toolbar
   and a hairline, with every database, found server, generator and search hit on them a lit card,
-  and every block on the four Processes pages — the live table under its band of workloads, the
+  and every block on the four Processes pages — the live table under its picture of workloads over time, the
   PM2 applications under their band of what PM2 takes of the machine, the systemd units
   under their band of busy services and recent changes, and the cron jobs, timers and
   system cron files on Scheduled, each a title, a toolbar and a hairline, Scheduled's

@@ -413,10 +413,14 @@ type ProcessList struct {
 	Users     []ProcessFacet `json:"users"`
 	States    []ProcessFacet `json:"states"`
 	Managers  []ProcessFacet `json:"managers"`
-	// Groups are the workloads heaviest by CPU or by memory, over the whole
-	// snapshot like the facets, so narrowing the table never narrows them.
-	Groups     []ProcessGroup `json:"groups"`
-	RatesReady bool           `json:"ratesReady"`
+	// Groups are the workloads heaviest by CPU, by memory, by disk or by
+	// network, over the whole snapshot like the facets, so narrowing the
+	// table never narrows them.
+	Groups []ProcessGroup `json:"groups"`
+	// Totals is every workload summed, so a picture of the groups can draw
+	// the rest as one layer that means what the recorder's rest means.
+	Totals     ProcessGroup `json:"totals"`
+	RatesReady bool         `json:"ratesReady"`
 	// NetCoverage says what the network figures cover and, when they are
 	// missing, why.
 	NetCoverage NetCoverage `json:"netCoverage"`
@@ -433,9 +437,10 @@ func Select(rows []Process, opts ListOptions) ProcessList {
 		Managers: facets(rows, func(p Process) (string, string) {
 			return p.Manager, managerLabel(p.Manager)
 		}),
-		Groups: groups(rows, groupsShown),
 	}
-	_, result.NetCoverage = netWorkloads(rows)
+	network, coverage := netWorkloads(rows)
+	result.NetCoverage = coverage
+	result.Groups, result.Totals = groups(rows, groupsShown, network)
 	for _, p := range rows {
 		if p.ioRateReady {
 			result.RatesReady = true
@@ -511,10 +516,87 @@ func program(name string) string {
 }
 
 // groupsShown is how many workloads each measure contributes: the heaviest
-// by CPU, by memory and by network, which are seldom the same list.
+// by CPU, by memory, by disk and by network, which are seldom the same list.
 const groupsShown = 8
 
-func groups(rows []Process, each int) []ProcessGroup {
+func groups(rows []Process, each int, network map[string]groupNet) ([]ProcessGroup, ProcessGroup) {
+	all := workloads(rows, network)
+	totals := ProcessGroup{Key: "total:", Manager: "total", Name: "Every workload"}
+	for _, g := range all {
+		totals.Count += g.Count
+		totals.CPUPercent += g.CPUPercent
+		totals.Memory += g.Memory
+		totals.IORate += g.IORate
+		// The same rule as the recorder's rest: the measured workloads
+		// summed, and not measured only when none of them was.
+		if g.NetReady {
+			totals.NetRecvRate += g.NetRecvRate
+			totals.NetSendRate += g.NetSendRate
+			totals.NetReady = true
+		}
+	}
+	totals.CPUPercent = round2(totals.CPUPercent)
+	byMemory := slices.Clone(all)
+	sort.Slice(byMemory, func(i, j int) bool {
+		if byMemory[i].Memory != byMemory[j].Memory {
+			return byMemory[i].Memory > byMemory[j].Memory
+		}
+		return byMemory[i].Key < byMemory[j].Key
+	})
+	// Only what reads or writes at all: on an idle disk the heaviest eight
+	// would be eight arbitrary zeroes.
+	byIO := make([]ProcessGroup, 0, len(all))
+	for _, g := range all {
+		if g.IORate > 0 {
+			byIO = append(byIO, g)
+		}
+	}
+	sort.Slice(byIO, func(i, j int) bool {
+		if byIO[i].IORate != byIO[j].IORate {
+			return byIO[i].IORate > byIO[j].IORate
+		}
+		return byIO[i].Key < byIO[j].Key
+	})
+	byNetwork := HeaviestByNetwork(all)
+	out := make([]ProcessGroup, 0, 4*each)
+	seen := map[string]bool{}
+	for _, list := range [][]ProcessGroup{all[:min(each, len(all))], byMemory[:min(each, len(byMemory))], byIO[:min(each, len(byIO))], byNetwork[:min(each, len(byNetwork))]} {
+		for _, g := range list {
+			if !seen[g.Key] {
+				seen[g.Key] = true
+				out = append(out, g)
+			}
+		}
+	}
+	return out, totals
+}
+
+// Workloads is every group of a snapshot, heaviest by CPU first. The rows
+// must already carry what the API overlays on a snapshot (MarkPM2 and the
+// container names), or a PM2 application is grouped as its program and a
+// container is labelled by its id.
+func Workloads(rows []Process) []ProcessGroup {
+	network, _ := netWorkloads(rows)
+	return workloads(rows, network)
+}
+
+// HeaviestByNetwork is the workloads whose network was measured and moved
+// anything, heaviest first: on a quiet network the heaviest eight would be
+// eight arbitrary zeroes, and an unmeasured one is not a zero at all.
+func HeaviestByNetwork(all []ProcessGroup) []ProcessGroup {
+	out := slices.DeleteFunc(slices.Clone(all), func(g ProcessGroup) bool {
+		return !g.NetReady || g.NetRecvRate+g.NetSendRate == 0
+	})
+	sort.Slice(out, func(i, j int) bool {
+		if ni, nj := out[i].NetRecvRate+out[i].NetSendRate, out[j].NetRecvRate+out[j].NetSendRate; ni != nj {
+			return ni > nj
+		}
+		return out[i].Key < out[j].Key
+	})
+	return out
+}
+
+func workloads(rows []Process, network map[string]groupNet) []ProcessGroup {
 	type acc struct {
 		group     ProcessGroup
 		private   uint64
@@ -552,7 +634,6 @@ func groups(rows []Process, each int) []ProcessGroup {
 			a.heaviest, a.hasLeader = p, true
 		}
 	}
-	network, _ := netWorkloads(rows)
 	all := make([]ProcessGroup, 0, len(byKey))
 	for key, a := range byKey {
 		a.group.Memory = a.private + a.shared
@@ -563,24 +644,6 @@ func groups(rows []Process, each int) []ProcessGroup {
 		}
 		all = append(all, a.group)
 	}
-	// Only workloads that moved something: eight idle ones would add rows
-	// to the list without answering "what is using the network".
-	byNetwork := slices.DeleteFunc(slices.Clone(all), func(g ProcessGroup) bool {
-		return !g.NetReady || g.NetRecvRate+g.NetSendRate == 0
-	})
-	sort.Slice(byNetwork, func(i, j int) bool {
-		if ni, nj := byNetwork[i].NetRecvRate+byNetwork[i].NetSendRate, byNetwork[j].NetRecvRate+byNetwork[j].NetSendRate; ni != nj {
-			return ni > nj
-		}
-		return byNetwork[i].Key < byNetwork[j].Key
-	})
-	byMemory := slices.Clone(all)
-	sort.Slice(byMemory, func(i, j int) bool {
-		if byMemory[i].Memory != byMemory[j].Memory {
-			return byMemory[i].Memory > byMemory[j].Memory
-		}
-		return byMemory[i].Key < byMemory[j].Key
-	})
 	sort.Slice(all, func(i, j int) bool {
 		if all[i].CPUPercent != all[j].CPUPercent {
 			return all[i].CPUPercent > all[j].CPUPercent
@@ -590,17 +653,7 @@ func groups(rows []Process, each int) []ProcessGroup {
 		}
 		return all[i].Key < all[j].Key
 	})
-	out := make([]ProcessGroup, 0, 3*each)
-	seen := map[string]bool{}
-	for _, list := range [][]ProcessGroup{all[:min(each, len(all))], byMemory[:min(each, len(byMemory))], byNetwork[:min(each, len(byNetwork))]} {
-		for _, g := range list {
-			if !seen[g.Key] {
-				seen[g.Key] = true
-				out = append(out, g)
-			}
-		}
-	}
-	return out
+	return all
 }
 
 func facets(rows []Process, value func(Process) (string, string)) []ProcessFacet {

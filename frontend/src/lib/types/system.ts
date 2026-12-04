@@ -288,6 +288,58 @@ export type MetricsHistory = {
   points: MetricsHistoryPoint[]
 }
 
+/** A resource the workload history ranks and draws by. */
+export type WorkloadMeasure = "cpu" | "memory" | "disk" | "network"
+
+/** A recorded workload's names: never a command line. */
+export type WorkloadName = {
+  key: string
+  manager: string
+  name: string
+  label?: string
+  /** Everything not recorded or not ranked on its own. */
+  other?: boolean
+}
+
+/**
+ * `GET /system/metrics/workloads` — the heaviest workloads over a window by
+ * one measure, heaviest first, everything else last. A bucket's value is its
+ * mean over every sample in it, so a bucket's layers sum to the machine; null
+ * where the measure was not taken.
+ */
+export type WorkloadSeries = Omit<MetricsHistory, "points"> & {
+  recording: boolean
+  by: WorkloadMeasure
+  workloads: (WorkloadName & {
+    mean: number | null
+    peak: number | null
+    points: { ts: string; value: number | null; peak: number | null }[]
+  })[]
+}
+
+/** One workload in one recorded sample. */
+export type WorkloadReading = WorkloadName & {
+  count: number
+  cpuPercent: number
+  memory: number
+  diskRate: number
+  netRx: number | null
+  netTx: number | null
+}
+
+/** `GET /system/metrics/workloads/at` — the nearest sample to each moment asked. */
+export type WorkloadMoments = {
+  recording: boolean
+  sampleIntervalSeconds: number
+  by: WorkloadMeasure
+  moments: {
+    at: string
+    /** The sample's own time; null when none lies within reach. */
+    ts: string | null
+    workloads: WorkloadReading[]
+  }[]
+}
+
 export type MountStats = {
   device: string
   mountpoint: string

@@ -43,10 +43,17 @@ socket-activated service's port.
   being the first word of the name because Chrome and Node rewrite theirs to the whole argv — each with
   its count, summed CPU and disk rates, its heaviest PID, and memory as each process's private pages
   plus the largest shared figure among them, so twenty Postgres backends do not count their shared
-  buffers twenty times. The heaviest eight by CPU, eight by memory and eight by network (only those
-  measured and moving anything) are returned, over the whole snapshot like the facets; `group=<key>`
-  filters the rows to one. `sort=network` orders the rows by bytes received plus sent per second; see
-  [Network rates per process](#network-rates-per-process).
+  buffers twenty times. The heaviest eight by CPU, eight by memory, eight by disk (only those
+  reading any) and eight by network (only those measured and moving anything) are returned, over the
+  whole snapshot like the facets, with `totals` (key `total:`) summing every workload the same way, so
+  a picture of the heaviest can draw the rest as what the total leaves; its network is the measured
+  workloads summed, absent only when none was measured. `group=<key>` filters the rows to one.
+  `sort=network` orders the rows by bytes received plus sent per second; see
+  [Network rates per process](#network-rates-per-process). `procs.Workloads` returns every group of a
+  snapshot for the workload recorder (below).
+- **Who a row belongs to is one function**, `labelProcesses` in `handlers_procs.go`: the PM2 mark and
+  the container's name. The inventory, a process's detail and the workload recorder's sampler all call
+  it, so a workload recorded overnight is keyed and named as the live table keys and names it.
 - Concurrent inventory readers share a scan already in progress. Each receives its own row slice for
   sorting and PM2 enrichment, and canceling one reader does not cancel the others. The last reader's
   departure cancels collection; completed scans are not cached, so the next refresh starts fresh.

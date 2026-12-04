@@ -409,10 +409,12 @@ export type ProcessList = {
   states: ProcessFacet[]
   managers: ProcessFacet[]
   /**
-   * The heaviest workloads by CPU, by memory and by network (those that
-   * moved anything), over the whole host.
+   * The heaviest workloads by CPU, by memory, by disk and by network (those
+   * measured and moving anything), over the whole host.
    */
   groups?: ProcessGroup[]
+  /** Every workload summed: what the groups and the rest add up to. */
+  totals?: ProcessGroup
   /** What the network figures cover and, when they are missing, why. */
   netCoverage?: NetCoverage
 }

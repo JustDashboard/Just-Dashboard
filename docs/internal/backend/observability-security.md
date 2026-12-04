@@ -46,6 +46,25 @@ since a tab was opened, and charts that start empty every visit cannot show last
   Without it a share slower than two seconds now and then would leave the sample and come back, and
   `disk_filling` would recover and fire again each time. One that fails (its program died, its server
   refused) is gone at once. A disk is asked every time, as before.
+- **Workloads are recorded once a minute** (`metrics/workloads.go`), so "who was using the machine at
+  03:00" has an answer. The sampler (`Server.workloadSampler`) reads its own `procs.Table` — never the
+  inventory's, whose rates belong to whoever polls it — labels the rows with `labelProcesses` (PM2 and
+  containers, the same code the table uses) and groups them with `procs.Workloads`. A sample keeps the
+  union of the twelve heaviest by CPU, by memory and by disk, plus one `other:` row ("Everything else")
+  holding what the rest summed to, in `metric_workload_samples` (`procs`, `cpu_percent`, `mem_bytes`
+  with shared pages counted once, `disk_rate`; `net_rx`/`net_tx` are columns left NULL, and NULL reads
+  as *not measured*, never as zero). A workload's key and names are written once in
+  `metric_workload_ids`, capped (key 160, names 80 runes): **names only, never a command line, its
+  arguments or the environment**. The first read only primes the rates and is not written. Pruning
+  follows `JD_METRICS_RETENTION`; with it at `0` nothing is sampled and both reads answer
+  `recording: false`.
+- `GET /system/metrics/workloads` (`range` or `from`/`to`, `points`, `by` = `cpu|memory|disk|network`,
+  `limit` 1–24, default 8) ranks the workloads by their sum over the window, buckets each one's mean and
+  peak **in SQL**, and appends "Everything else" last (`other: true`), with the workloads not ranked
+  folded into it, so the layers stack to the recorded total. `GET /system/metrics/workloads/at`
+  (`at` repeated or comma-separated, unix seconds or RFC 3339, at most 50) answers each instant from
+  the nearest sample within five minutes, with that sample's own time (`ts`, null when none is near).
+  Both are reads behind the same session and capability as `/system/metrics/history`.
 - Containers are sampled into `metric_container_samples`, keyed by **name, not id** — a compose redeploy
   replaces the container and seeing across the restart is the point. Docker being absent is logged once,
   not an error. `/docker/containers/stats/history` serves a sparkline per table row in one query.
