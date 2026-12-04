@@ -190,6 +190,23 @@ func (s *Store) PartnerJobs(ctx context.Context, keeper string) ([]*Job, error) 
 	return out, nil
 }
 
+// PartnerBusy names a partner job writing to keeper that cannot be deleted
+// now, because a run of it or a restore test of one of its runs is under way
+// (Delete's own rule), and "" when every one can. A pairing is taken apart
+// only when all of its jobs can go, so a refusal changes nothing.
+func (s *Store) PartnerBusy(ctx context.Context, keeper string) (string, error) {
+	var name string
+	err := s.st.DB.QueryRowContext(ctx, `SELECT j.name FROM backup_jobs j WHERE j.peer = ? AND (
+ EXISTS (SELECT 1 FROM backup_runs WHERE job_id = j.id AND status = 'running')
+ OR EXISTS (SELECT 1 FROM backup_restore_tests t JOIN backup_runs r ON r.id = t.run_id
+  WHERE r.job_id = j.id AND t.state IN ('running','cleanup_failed')))
+ ORDER BY j.id LIMIT 1`, keeper).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return name, err
+}
+
 // Peers are the keepers this server's partner jobs write to, each once, in
 // the order they were first paired. A lane that moves an app (hub 0.8) asks
 // it which servers already hold this server's backups.
