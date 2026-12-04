@@ -44,6 +44,7 @@ func (s *Service) registry(o Options) []Kind {
 	var out []Kind
 	// Kinds of hub 0.6 (protocol 7.9) and hub 0.8 (7.10) are added here,
 	// one line each, as their pull requests bring them.
+	out = append(out, sshKinds(o.SSH)...)
 	out = append(out, s.patchKinds(o.Patch)...)
 	out = append(out, o.TestKinds...)
 	return out

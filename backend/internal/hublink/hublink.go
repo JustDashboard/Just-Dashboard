@@ -136,6 +136,8 @@ type Options struct {
 	BackupJobs func(ctx context.Context) ([]BackupJobFact, error)
 	// The hosts of the kinds of protocol 2 go here, one field per feature
 	// (kinds.go).
+	// SSH is ssh.key.add, ssh.key.remove and the ssh key (kind_ssh.go).
+	SSH *SSHKeys
 	// Patch runs packages.upgrade and host.reboot (kind_patch.go).
 	Patch PatchHost
 
