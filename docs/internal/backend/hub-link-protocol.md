@@ -1218,7 +1218,7 @@ assistant. Each switch carries an honest sentence: what someone who took over th
 | `ssh.keys` | Add and remove SSH keys of this server's users | Add a key of its own to an account, root included: **a shell on the server**. The strongest of these, and its switch says so |
 | `backups.partner` | Keep this server's backups on another server, and keep another server's here | Point a copy of a job at another machine on the tailnet. The copy is encrypted with a key that never leaves the server, so it gets ciphertext on a machine already inside the owner's network |
 | `backups.verify` | Test that backups restore | Start a restore test, which takes disk and time |
-| `apps.transfer` | Copy or move apps between this server and others | Ask for the archive key sealed to another server: with `backups.partner` also on, this server's backups, readable |
+| `apps.transfer` | Copy or move apps between this server and others | Ask for the archive key sealed to another server: with `backups.partner` also on, this server's backups, readable. Restore an app here from the backups this server keeps for another, which starts it |
 | `apps.deploy` | Deploy apps from the catalogue | Start any app of the catalogue this dashboard carries |
 
 The table is closed and its words are the code's (`hublink/capabilities.go`); the switch's words are what a

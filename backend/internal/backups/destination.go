@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -118,27 +119,43 @@ func (d *localDestination) list(ctx context.Context) ([]remoteObject, bool, erro
 }
 
 // open reads a listed file through the file service again, and only a
-// regular file: a link swapped in after the listing is not followed.
-func (d *localDestination) open(key string) (*os.File, error) {
+// regular file. A directory can be written by someone else (a backup
+// partner's account writes the folder this server keeps for it, 7.9.3 of the
+// hub link's protocol), who can swap a link or a pipe in after the listing:
+// the file is opened without following a link and without blocking, and what
+// was opened must itself be a regular file.
+func (d *localDestination) open(key string) (*os.File, os.FileInfo, error) {
 	if filepath.Dir(key) != filepath.Clean(d.dir) {
-		return nil, errors.New("the archive is not in the destination directory")
+		return nil, nil, errors.New("the archive is not in the destination directory")
 	}
 	resolved, err := d.store.paths.ResolveEntry(key)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	info, err := os.Lstat(resolved)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, errors.New("the archive is not a regular file")
+		return nil, nil, errors.New("the archive is not a regular file")
 	}
-	return os.Open(resolved)
+	f, err := os.OpenFile(resolved, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	opened, err := f.Stat()
+	if err == nil && !opened.Mode().IsRegular() {
+		err = errors.New("the archive is not a regular file")
+	}
+	if err != nil {
+		f.Close()
+		return nil, nil, err
+	}
+	return f, opened, nil
 }
 
 func (d *localDestination) read(_ context.Context, key string, limit int64) ([]byte, error) {
-	f, err := d.open(key)
+	f, _, err := d.open(key)
 	if err != nil {
 		return nil, err
 	}
@@ -146,13 +163,16 @@ func (d *localDestination) read(_ context.Context, key string, limit int64) ([]b
 	return readLimited(f, limit)
 }
 
+// fetch reads at most what the file held when it was opened, so one that
+// keeps growing while it is read cannot hold the reader or fill a copy; the
+// digest decides whether what was read is the archive.
 func (d *localDestination) fetch(ctx context.Context, key string, out io.Writer) (int64, error) {
-	f, err := d.open(key)
+	f, info, err := d.open(key)
 	if err != nil {
 		return 0, err
 	}
 	defer f.Close()
-	return io.Copy(out, &recoveryContextReader{ctx: ctx, reader: f})
+	return io.Copy(out, &recoveryContextReader{ctx: ctx, reader: io.LimitReader(f, info.Size())})
 }
 
 func (d *localDestination) close() {}

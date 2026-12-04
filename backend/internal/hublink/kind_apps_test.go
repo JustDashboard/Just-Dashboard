@@ -33,6 +33,7 @@ type fakeApps struct {
 	started  int
 	list     []BlueprintEntry
 	info     BlueprintInfo
+	sealed   string
 }
 
 func (f *fakeApps) call(method string, c accountlink.CommandContext, args ...any) error {
@@ -81,6 +82,18 @@ func (f *fakeApps) TransferRecipient(context.Context) (string, error) {
 		f.call("TransferRecipient", accountlink.CommandContext{})
 }
 
+func (f *fakeApps) SealArchiveKey(_ context.Context, c accountlink.CommandContext, a SealArgs) (string, error) {
+	return f.sealed, f.call("SealArchiveKey", c, a)
+}
+
+func (f *fakeApps) StartRestore(_ context.Context, c accountlink.CommandContext, a RestoreArgs) error {
+	return f.call("StartRestore", c, a)
+}
+
+func (f *fakeApps) ResumeRestore(_ context.Context, j *Job) error {
+	return f.call("ResumeRestore", accountlink.CommandContext{ID: j.ID})
+}
+
 // newAppsEnv is a hub link whose build runs the kinds of hub 0.8 on f, linked
 // at scope with both capabilities on.
 func newAppsEnv(t *testing.T, f *fakeApps, scope accountlink.Scope) *env {
@@ -105,7 +118,8 @@ func TestTheAppsKindsAreOfferedOnlyWithAHost(t *testing.T) {
 		"project.export": {"operate", CapabilityAppsTransfer}, "project.import": {"maintain", CapabilityAppsTransfer},
 		"project.stop": {"maintain", CapabilityAppsTransfer}, "project.start": {"maintain", CapabilityAppsTransfer},
 		"backup.key.recipient": {"maintain", CapabilityAppsTransfer},
-		"blueprint.list":       {"operate", CapabilityAppsDeploy}, "blueprint.get": {"operate", CapabilityAppsDeploy},
+		"backup.key.seal":      {"maintain", CapabilityAppsTransfer}, "project.restore": {"maintain", CapabilityAppsTransfer},
+		"blueprint.list": {"operate", CapabilityAppsDeploy}, "blueprint.get": {"operate", CapabilityAppsDeploy},
 		"deploy.blueprint": {"maintain", CapabilityAppsDeploy},
 	}
 	if len(kinds) != len(want) {
@@ -120,8 +134,8 @@ func TestTheAppsKindsAreOfferedOnlyWithAHost(t *testing.T) {
 		if k.LargeData != large {
 			t.Errorf("%s: LargeData = %v", k.Name, k.LargeData)
 		}
-		if k.Resume != nil {
-			t.Errorf("%s is not a long kind", k.Name)
+		if long := k.Name == KindProjectRestore; (k.Resume != nil) != long {
+			t.Errorf("%s: Resume set = %v, long = %v", k.Name, k.Resume != nil, long)
 		}
 	}
 	e := newEnv(t, func(o *Options) { o.Apps = &fakeApps{} })
@@ -420,8 +434,7 @@ func TestTheCatalogueFitsTheRoomOfItsKinds(t *testing.T) {
 }
 
 // Every signed command of 7.10 in the vectors takes arguments this build's own
-// step 12 accepts, so a hub built against the vectors is not refused; the two
-// kinds specified ahead of their build are not registered yet.
+// step 12 accepts, so a hub built against the vectors is not refused.
 func TestTheAppsVectorsAreArgumentsThisBuildAccepts(t *testing.T) {
 	kinds := map[string]Kind{}
 	for _, k := range (&Service{}).registry(Options{Apps: &fakeApps{}}) {
@@ -429,14 +442,6 @@ func TestTheAppsVectorsAreArgumentsThisBuildAccepts(t *testing.T) {
 	}
 	seen := 0
 	for _, c := range loadP2Vectors(t).Protocol2.CommandSignatures {
-		switch c.Kind {
-		case "backup.key.seal", "project.restore":
-			if _, ok := kinds[c.Kind]; ok {
-				t.Errorf("%s is registered; its vector's note says it is not built yet", c.Kind)
-			}
-			seen++
-			continue
-		}
 		k, ok := kinds[c.Kind]
 		if !ok || k.Capability == "" {
 			continue

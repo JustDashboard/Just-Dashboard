@@ -124,6 +124,10 @@ type restorePlan struct {
 	// roots maps an archive root (source-0001) to its original file or
 	// directory. Nil means every entry restores under one destination.
 	roots map[string]string
+	// owners keeps each entry's owner when the restore runs as root, as a
+	// bounded restore does: data moved into a new volume is read by the
+	// same user inside the same image.
+	owners bool
 }
 
 // place returns the directory and relative name an entry restores as, or
@@ -242,7 +246,7 @@ func extractArchiveBounded(ctx context.Context, archive ArchiveFile, dest string
 			if err := safepath.Mkdir(target, os.FileMode(hdr.Mode).Perm()); err != nil {
 				return res, err
 			}
-			if maxBytes > 0 && os.Geteuid() == 0 {
+			if (maxBytes > 0 || plan.owners) && os.Geteuid() == 0 {
 				if err := os.Chown(target, hdr.Uid, hdr.Gid); err != nil {
 					return res, err
 				}
@@ -273,7 +277,7 @@ func extractArchiveBounded(ctx context.Context, archive ArchiveFile, dest string
 				return res, err
 			}
 			n, err := io.Copy(out, &recoveryContextReader{ctx: ctx, reader: tr})
-			if err == nil && maxBytes > 0 && os.Geteuid() == 0 {
+			if err == nil && (maxBytes > 0 || plan.owners) && os.Geteuid() == 0 {
 				err = out.Chown(hdr.Uid, hdr.Gid)
 			}
 			err = errors.Join(err, out.Close())

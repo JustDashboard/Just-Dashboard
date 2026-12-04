@@ -85,6 +85,9 @@ type AppsHost interface {
 	// TransferRecipient is the public half of the key this server opens a
 	// sealed archive key with, made once.
 	TransferRecipient(ctx context.Context) (string, error)
+	// RestoreHost runs backup.key.seal and project.restore
+	// (kind_apps_restore.go).
+	RestoreHost
 }
 
 // ProjectTemplate is an exported definition: its stored JSON, and how many
@@ -160,7 +163,7 @@ func appsKinds(h AppsHost) []Kind {
 	if h == nil {
 		return nil
 	}
-	return []Kind{
+	kinds := []Kind{
 		{Kind: accountlink.Kind{
 			Name: "project.export", Scope: accountlink.ScopeOperate, Capability: CapabilityAppsTransfer,
 			Parse: parseProjectExport, LargeData: true, Target: exportTarget,
@@ -260,6 +263,7 @@ func appsKinds(h AppsHost) []Kind {
 			},
 		}},
 	}
+	return append(kinds, restoreKinds(h)...)
 }
 
 func environments(n int) string {

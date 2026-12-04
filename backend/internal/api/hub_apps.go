@@ -30,8 +30,12 @@ type hubApps struct {
 	s *Server
 	// observer is preflight's view of the host: the page's own.
 	observer deploy.PreflightObserver
-	// mu holds the read-change-write of what project.stop remembers.
+	// mu holds the read-change-write of what project.stop remembers, and of
+	// what project.restore records.
 	mu sync.Mutex
+	// restore is what backup.key.seal and project.restore run on beside the
+	// deployment code (hub_apps_restore.go).
+	restore hubRestoreDeps
 }
 
 // hubAppsHost is the host, or none on a build without deployments.
@@ -40,7 +44,7 @@ func (s *Server) hubAppsHost() hublink.AppsHost {
 	if m.deployPlanning == nil || m.deployRuns == nil || m.deployStore == nil || m.deploySources == nil {
 		return nil
 	}
-	h := &hubApps{s: s}
+	h := &hubApps{s: s, restore: s.restoreDeps()}
 	if m.deployPreflight != nil {
 		h.observer = m.deployPreflight
 	}
@@ -199,15 +203,9 @@ func needsPerson(definition *blueprint.Blueprint, values map[string]string) stri
 // ----- project.import (7.10.2) -----
 
 func (h *hubApps) ImportProject(ctx context.Context, c accountlink.CommandContext, template, name string) (hublink.AppOutcome, error) {
-	definition, err := blueprint.DecodeUserTemplate([]byte(template))
+	definition, err := decodeHubTemplate(template)
 	if err != nil {
-		return hublink.AppOutcome{}, accountlink.RefuseWith(accountlink.ReasonInvalid, "the template is not one this server can keep: %s",
-			deploy.TemplateRefusal(fmt.Errorf("%w: %v", deploy.ErrInvalidTemplate, err)))
-	}
-	if definition.ID == "" {
-		if definition.ID, err = blueprint.UserID(definition.Name); err != nil {
-			return hublink.AppOutcome{}, accountlink.RefuseWith(accountlink.ReasonInvalid, "the template has no id and its name makes none")
-		}
+		return hublink.AppOutcome{}, err
 	}
 	id, err := h.placeTemplate(ctx, c, definition)
 	if err != nil {
@@ -221,6 +219,23 @@ func (h *hubApps) ImportProject(ctx context.Context, c accountlink.CommandContex
 			BlueprintID: id, BlueprintVersion: definition.Version,
 		},
 	})
+}
+
+// decodeHubTemplate reads a template as the Templates page's import does, and
+// gives one with no id the id its name makes; one this server would not keep
+// is refused with invalid.
+func decodeHubTemplate(template string) (*blueprint.Blueprint, error) {
+	definition, err := blueprint.DecodeUserTemplate([]byte(template))
+	if err != nil {
+		return nil, accountlink.RefuseWith(accountlink.ReasonInvalid, "the template is not one this server can keep: %s",
+			deploy.TemplateRefusal(fmt.Errorf("%w: %v", deploy.ErrInvalidTemplate, err)))
+	}
+	if definition.ID == "" {
+		if definition.ID, err = blueprint.UserID(definition.Name); err != nil {
+			return nil, accountlink.RefuseWith(accountlink.ReasonInvalid, "the template has no id and its name makes none")
+		}
+	}
+	return definition, nil
 }
 
 // maxTemplateSuffix bounds the names tried for an imported template whose id
@@ -283,6 +298,16 @@ type appRequest struct {
 	Definition *blueprint.Blueprint
 	Source     deploy.DraftSourceConfig
 	Why        string
+	// NoDeploy commits without queueing the first deployment, and Opened,
+	// when set, hears the project it made or found: project.restore writes
+	// the new project's volumes before anything starts on them.
+	NoDeploy bool
+	Opened   *openedApp
+}
+
+// openedApp is the committed project an appRequest made or found.
+type openedApp struct {
+	ProjectID, EnvironmentID int64
 }
 
 // draftOwner is the account a draft the hub leaves belongs to: the oldest
@@ -413,6 +438,12 @@ func (h *hubApps) openApp(ctx context.Context, c accountlink.CommandContext, req
 		"created": result.Created, "blueprintSchedules": scheduled, "acknowledgedWarnings": acknowledged,
 	})
 	out := hublink.AppOutcome{Deployed: true, Project: req.Name, Path: projectPath(result.ProjectID)}
+	if req.Opened != nil {
+		*req.Opened = openedApp{ProjectID: result.ProjectID, EnvironmentID: result.EnvironmentID}
+	}
+	if req.NoDeploy {
+		return out, nil
+	}
 	project, err := h.s.modules.deployStore.Get(ctx, result.ProjectID)
 	if err != nil {
 		return out, err
@@ -442,6 +473,9 @@ func (h *hubApps) alreadyOpened(ctx context.Context, c accountlink.CommandContex
 		if env, revision, err := runs.ProductionEnvironment(ctx, projectID); err == nil {
 			if source, err := runs.SourceConfiguration(ctx, env, revision); err == nil &&
 				source.Mode == deploy.SourceModeBlueprint && source.BlueprintID == req.Source.BlueprintID {
+				if req.Opened != nil {
+					*req.Opened = openedApp{ProjectID: projectID, EnvironmentID: env}
+				}
 				return hublink.AppOutcome{Deployed: true, Project: req.Name, Path: projectPath(projectID)}, true, nil
 			}
 		}

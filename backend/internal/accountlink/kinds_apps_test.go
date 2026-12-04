@@ -19,6 +19,8 @@ func TestTheAppsKindsAreNotOnesTheAccountLinkRuns(t *testing.T) {
 		{"project.import", map[string]any{"template": "{}", "name": "shop"}},
 		{"project.stop", map[string]any{"project": "shop"}},
 		{"backup.key.recipient", map[string]any{}},
+		{"backup.key.seal", map[string]any{"recipient": "age1l4ruswkt3t5vxz4f88e9a7pxv9zyxernf7xsr2k5vfrgkp9th4esxcqjfc", "peer": "7a0d3c1e-0000-4000-8000-000000000003"}},
+		{"project.restore", map[string]any{"sender": "7a0d3c1e-0000-4000-8000-000000000003", "project": "shop", "template": "{}", "sealed": "-----BEGIN AGE ENCRYPTED FILE-----\n"}},
 		{"deploy.blueprint", map[string]any{"blueprint": "postgresql", "version": "1.0.0", "name": "db", "inputs": map[string]any{}}},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {

@@ -743,3 +743,11 @@ func containsString(values []string, target string) bool {
 	}
 	return false
 }
+
+// BlueprintVolumeName is the Docker volume a project named name, deployed from
+// the blueprint or template blueprintID, mounts for the definition's volume
+// volume: the name the plan gives it when the project is committed. The hub
+// link's project.restore restores into it before the first deployment.
+func BlueprintVolumeName(name, blueprintID, volume string) string {
+	return blueprintVolumePrefix(name, blueprintID) + "-" + volume
+}
