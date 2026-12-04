@@ -612,8 +612,18 @@ func (l *nvidiaLookup) available(hardware func() bool) bool {
 	if l.found {
 		return true
 	}
-	if !l.checked.IsZero() && (time.Since(l.checked) < nvidiaRelook || !hardware()) {
-		return false
+	if !l.checked.IsZero() {
+		if time.Since(l.checked) < nvidiaRelook {
+			return false
+		}
+		// The hardware question waits out the same interval as the lookup:
+		// a host without an NVIDIA card scans its PCI devices once every
+		// nvidiaRelook at most, rather than on every refresh, and never
+		// looks for the binary again.
+		l.checked = time.Now()
+		if !hardware() {
+			return false
+		}
 	}
 	l.checked = time.Now()
 	l.found = l.look()

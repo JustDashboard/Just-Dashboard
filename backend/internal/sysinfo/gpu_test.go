@@ -468,3 +468,31 @@ func TestNvidiaHardwareFromPCI(t *testing.T) {
 		t.Error("a DRM card the nvidia driver holds was not seen")
 	}
 }
+
+// Without NVIDIA hardware the PCI scan waits out the relook interval too: it
+// runs at most once per interval, however often the reading refreshes.
+func TestNvidiaLookupAsksAboutHardwareAtTheSlowPace(t *testing.T) {
+	looks, scans := 0, 0
+	l := &nvidiaLookup{look: func() bool { looks++; return false }}
+	hardware := func() bool { scans++; return false }
+	l.available(hardware)
+	age := func() {
+		l.mu.Lock()
+		l.checked = time.Now().Add(-nvidiaRelook - time.Second)
+		l.mu.Unlock()
+	}
+	age()
+	for range 20 {
+		l.available(hardware)
+	}
+	if scans != 1 {
+		t.Errorf("scanned %d times in one interval, want once", scans)
+	}
+	age()
+	for range 20 {
+		l.available(hardware)
+	}
+	if scans != 2 || looks != 1 {
+		t.Errorf("scans = %d, looks = %d; want 2 scans over two intervals and the one lookup", scans, looks)
+	}
+}
