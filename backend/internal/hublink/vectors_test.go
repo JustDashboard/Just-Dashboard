@@ -411,6 +411,9 @@ func p2Stored(t *testing.T, body string) string {
 	if l, ok := in["backupPeers"].([]any); ok {
 		out["backupPeers"] = p2BackupPeers(l)
 	}
+	if kept, ok := p2Apps(in["apps"]); ok {
+		out["apps"] = kept
+	}
 	for _, more := range []string{"jobsMore", "backupJobsMore", "backupPeersMore"} {
 		if _, ok := p2Int(in[more], 1, 1<<53-1); ok {
 			out[more] = in[more]

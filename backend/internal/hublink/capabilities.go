@@ -67,8 +67,8 @@ var capabilityTable = []Capability{
 	},
 	{
 		Name: "apps.deploy", Words: "Deploy apps from the catalogue",
-		Honest: "The hub may start any app of the catalogue this dashboard carries. A secret it asks for is " +
-			"still typed only here.",
+		Honest: "The hub may start any app of the catalogue this dashboard carries, or of a template saved on " +
+			"this server. A secret it asks for is still typed only here.",
 	},
 }
 

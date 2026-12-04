@@ -210,6 +210,7 @@ func TestDeployBlueprintRefusals(t *testing.T) {
 		{hublink.BlueprintDeploy{Blueprint: "postgresql", Version: "1.0.0", Name: "x", Inputs: map[string]string{"nope": "1"}}, accountlink.ReasonInvalid, "not an input"},
 		{hublink.BlueprintDeploy{Blueprint: "mongo-express", Version: "1.0.0", Name: "x", Inputs: map[string]string{"mongodb-url": "mongodb://u:p@h"}}, accountlink.ReasonInvalid, "never sent through the hub"},
 		{hublink.BlueprintDeploy{Blueprint: "postgresql", Version: "1.0.0", Name: "x", Inputs: map[string]string{"database": "  "}}, accountlink.ReasonInvalid, "required"},
+		{hublink.BlueprintDeploy{Blueprint: "wallabag", Version: mustVersion(t, "wallabag"), Name: "x", Inputs: map[string]string{}}, accountlink.ReasonUnsafe, "not offered to the hub"},
 	}
 	for _, tc := range cases {
 		_, err := h.DeployBlueprint(ctx, appsCommand("01JB0000000000000000000021"), tc.d)
@@ -238,7 +239,7 @@ func TestExportAndImportCarryATemplateAndNeverItsSecret(t *testing.T) {
 	const secret = "the-shops-own-signing-key-value"
 	project, environment := seedLiveImageDeployment(t, s, secret)
 
-	exported, err := h.ExportProject(ctx, appsCommand("01JB0000000000000000000031"), "shop", "Production")
+	exported, err := h.ExportProject(ctx, appsCommand("01JB0000000000000000000031"), "shop", "Production", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,25 +247,46 @@ func TestExportAndImportCarryATemplateAndNeverItsSecret(t *testing.T) {
 		t.Fatalf("export = %+v", exported)
 	}
 	// By slug as well; the same answer.
-	bySlug, err := h.ExportProject(ctx, appsCommand("01JB0000000000000000000032"), "shop", "production")
+	bySlug, err := h.ExportProject(ctx, appsCommand("01JB0000000000000000000032"), "shop", "production", false)
 	if err != nil || bySlug != exported {
 		t.Fatalf("by slug = %+v, %v", bySlug, err)
 	}
-	if byCase, err := h.ExportProject(ctx, appsCommand("01JB0000000000000000000039"), "shop", "PRODUCTION"); err != nil || byCase != exported {
+	if byCase, err := h.ExportProject(ctx, appsCommand("01JB0000000000000000000039"), "shop", "PRODUCTION", false); err != nil || byCase != exported {
 		t.Fatalf("by the name in another case = %+v, %v", byCase, err)
 	}
 	if n := countRows(t, s, `SELECT COUNT(*) FROM deploy_templates`); n != 0 {
 		t.Fatalf("an export stored %d templates", n)
 	}
-	_, err = h.ExportProject(ctx, appsCommand("01JB0000000000000000000033"), "nope", "Production")
+	// keepDomain gives the domain input the domain it answers on now.
+	moved, err := h.ExportProject(ctx, appsCommand("01JB000000000000000000003A"), "shop", "Production", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kept blueprint.Blueprint
+	if err := json.Unmarshal([]byte(moved.Template), &kept); err != nil {
+		t.Fatal(err)
+	}
+	domainDefault := ""
+	for _, in := range kept.Inputs {
+		if in.Kind == blueprint.InputDomain {
+			domainDefault = in.Default
+		}
+	}
+	if domainDefault != "shop.example.com" || strings.Contains(moved.Template, secret) || moved.Secrets != 1 {
+		t.Fatalf("with keepDomain the domain input defaults to %q", domainDefault)
+	}
+	_, err = h.ExportProject(ctx, appsCommand("01JB0000000000000000000033"), "nope", "Production", false)
 	wantReason(t, err, accountlink.ReasonNotFound)
-	_, err = h.ExportProject(ctx, appsCommand("01JB0000000000000000000034"), "shop", "Staging")
+	_, err = h.ExportProject(ctx, appsCommand("01JB0000000000000000000034"), "shop", "Staging", false)
 	wantReason(t, err, accountlink.ReasonNotFound)
 	if _, err := s.Store.DB.Exec(`UPDATE deploy_environments SET live_release_id = 0 WHERE id = ?`, environment); err != nil {
 		t.Fatal(err)
 	}
-	_, err = h.ExportProject(ctx, appsCommand("01JB0000000000000000000035"), "shop", "Production")
-	wantReason(t, err, accountlink.ReasonNotFound)
+	_, err = h.ExportProject(ctx, appsCommand("01JB0000000000000000000035"), "shop", "Production", false)
+	wantReason(t, err, accountlink.ReasonInvalid)
+	if !strings.Contains(err.Error(), "never gone live") {
+		t.Fatalf("err = %v", err)
+	}
 	_ = project
 
 	// On the other server: kept as a template, and a draft for the secret.
@@ -347,16 +369,16 @@ func TestExportRefusesWhatATemplateCannotCarry(t *testing.T) {
 		VALUES(?, ?, 1, ?, 'live', 1, 1)`, project, environment, run.ID)
 	exec(`UPDATE deploy_environments SET live_release_id = ? WHERE id = ?`, release, environment)
 
-	_, err = h.ExportProject(ctx, appsCommand("01JB0000000000000000000041"), "site", "Production")
-	wantReason(t, err, accountlink.ReasonNotSupported)
+	_, err = h.ExportProject(ctx, appsCommand("01JB0000000000000000000041"), "site", "Production", false)
+	wantReason(t, err, accountlink.ReasonInvalid)
 	if !strings.Contains(err.Error(), "builds from its source on this server") {
 		t.Fatalf("err = %v", err)
 	}
 	// A preview is never copied.
 	exec(`INSERT INTO deploy_environments(project_id, name, slug, kind, desired_revision, strategy, expected_downtime, protected, created_at, updated_at)
 		VALUES(?, 'PR 4', 'pr-4', 'preview', 1, 'stop_first', 1, 0, 1, 1)`, project)
-	_, err = h.ExportProject(ctx, appsCommand("01JB0000000000000000000042"), "site", "pr-4")
-	wantReason(t, err, accountlink.ReasonInvalid)
+	_, err = h.ExportProject(ctx, appsCommand("01JB0000000000000000000042"), "site", "pr-4", false)
+	wantReason(t, err, accountlink.ReasonNotFound)
 }
 
 // seedStoppable gives the live release of an environment a runtime in state.
@@ -529,5 +551,116 @@ func TestAnUnreadableStopMemoryIsNeverWrittenOver(t *testing.T) {
 	}
 	if raw, _, _ := s.Store.Setting(ctx, hubStoppedSetting); raw != `{"1":` {
 		t.Fatalf("memory = %q", raw)
+	}
+}
+
+// Asked again, deploy.blueprint answers what it answered and spends nothing:
+// a hub that lost the result can ask with the budget spent.
+func TestDeployBlueprintAskedAgainSpendsNothing(t *testing.T) {
+	s, h := newHubAppsBench(t)
+	ctx := t.Context()
+	d := hublink.BlueprintDeploy{Blueprint: "postgresql", Version: "1.0.0", Name: "shop-db", Inputs: map[string]string{}}
+	out, err := h.DeployBlueprint(ctx, appsCommand("01JB0000000000000000000051"), d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 100; i++ {
+		if err := s.allowDestructive("hub:home"); err != nil {
+			break
+		}
+	}
+	again, err := h.DeployBlueprint(ctx, appsCommand("01JB0000000000000000000052"), d)
+	if err != nil || again != out {
+		t.Fatalf("again with the budget spent = %+v, %v", again, err)
+	}
+}
+
+// The list offers the server's own templates beside the built-ins, and
+// leaves out what deploy.blueprint would refuse as unsafe.
+func TestTheCatalogueOffersTheServersTemplates(t *testing.T) {
+	s, h := newHubAppsBench(t)
+	ctx := t.Context()
+	seedLiveImageDeployment(t, s, "a-secret-value-of-the-shop")
+	exported, err := h.ExportProject(ctx, appsCommand("01JB0000000000000000000061"), "shop", "Production", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, oh := newHubAppsBench(t)
+	if _, err := oh.ImportProject(ctx, appsCommand("01JB0000000000000000000062"), exported.Template, "shop"); err != nil {
+		t.Fatal(err)
+	}
+	list, err := oh.Blueprints(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var user, wallabag, postgres *hublink.BlueprintEntry
+	for i := range list {
+		switch list[i].ID {
+		case "user-shop":
+			user = &list[i]
+		case "wallabag":
+			wallabag = &list[i]
+		case "postgresql":
+			postgres = &list[i]
+		}
+	}
+	if user == nil || user.Origin != hublink.OriginUser || user.Name != "shop" || wallabag != nil ||
+		postgres == nil || postgres.Origin != hublink.OriginBuiltin || postgres.MemoryMB <= 0 {
+		t.Fatalf("user %+v, wallabag %+v, postgresql %+v", user, wallabag, postgres)
+	}
+	info, err := oh.Blueprint(ctx, "user-shop")
+	if err != nil || info.ID != "user-shop" || info.Category == "" {
+		t.Fatalf("blueprint.get of the template = %+v, %v", info, err)
+	}
+	for _, in := range info.Inputs {
+		if in.Kind == "secret" && (in.Default != "" || in.Pattern != "" || in.Minimum != nil) {
+			t.Fatalf("a secret input carries %+v", in)
+		}
+	}
+	_, err = oh.Blueprint(ctx, "wallabag")
+	wantReason(t, err, accountlink.ReasonNotFound)
+}
+
+// The apps key's facts: each project, production first, with what an export
+// would answer and what production keeps.
+func TestTheAppsFactsSayWhatAnExportWouldAnswer(t *testing.T) {
+	s, h := newHubAppsBench(t)
+	ctx := t.Context()
+	seedLiveImageDeployment(t, s, "a-secret-value-of-the-shop")
+	if _, err := s.Store.DB.Exec(`INSERT INTO deploy_projects(name, profile, repo_path, branch, compose_file, hook_secret, hook_id, enabled, created_at, updated_at)
+		VALUES('empty', 'web', '/srv/empty', 'main', 'compose.yml', '', 'empty-hook', 1, 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	facts, err := h.Apps(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(facts) != 2 || facts[0].Name != "empty" || facts[1].Name != "shop" {
+		t.Fatalf("facts = %+v", facts)
+	}
+	if f := facts[0]; f.Copy != hublink.CopyNoRelease || f.Data != hublink.DataNone || len(f.Environments) != 0 {
+		t.Fatalf("empty = %+v", f)
+	}
+	shop := facts[1]
+	if shop.Copy != hublink.CopyOK || shop.Data != hublink.DataNone || len(shop.Jobs) != 0 ||
+		len(shop.Environments) != 1 || shop.Environments[0] != (hublink.AppEnvironment{Name: "Production", Kind: "production", State: "live"}) ||
+		len(shop.Domains) != 1 || shop.Domains[0] != "shop.example.com" {
+		t.Fatalf("shop = %+v", shop)
+	}
+	// copy is what project.export answers: stopped, it is still ok, and the
+	// state says stopped.
+	var environment int64
+	_ = s.Store.DB.QueryRow(`SELECT id FROM deploy_environments WHERE name = 'Production'`).Scan(&environment)
+	seedStoppable(t, s, environment, "stopped")
+	facts, err = h.Apps(ctx)
+	if err != nil || facts[1].Environments[0].State != hublink.EnvStopped || facts[1].Copy != hublink.CopyOK {
+		t.Fatalf("stopped shop = %+v, %v", facts, err)
+	}
+	// Archived projects are not listed.
+	if _, err := s.Store.DB.Exec(`UPDATE deploy_projects SET archived_at = 1 WHERE name = 'empty'`); err != nil {
+		t.Fatal(err)
+	}
+	if facts, err = h.Apps(ctx); err != nil || len(facts) != 1 {
+		t.Fatalf("after archiving = %+v, %v", facts, err)
 	}
 }

@@ -31,11 +31,8 @@ func TemplateFromPlan(plan *StoredExecutionPlan, plain map[string]string, meta b
 		return nil, err
 	}
 	domain := ""
-	for _, candidate := range domains {
-		if candidate.RedirectTo == "" {
-			domain = strings.ToLower(strings.TrimSpace(candidate.Hostname))
-			break
-		}
+	if served := answeringHostnames(domains); len(served) > 0 {
+		domain = served[0]
 	}
 	source := plan.SourceConfig
 	switch {
@@ -45,11 +42,46 @@ func TemplateFromPlan(plan *StoredExecutionPlan, plain map[string]string, meta b
 		return templateFromImage(plan, plain, meta, checks, domain)
 	case source.Mode == SourceModeComposePaste || source.Mode == SourceModeComposeUpload:
 		return templateFromCompose(plan, plain, meta, domain)
-	case source.Kind == SourceGit || source.Kind == SourceLocal || source.Mode == SourceModeComposeGit || source.Mode == SourceModeComposeLocal:
+	case BuildsFromSource(source):
 		return nil, fmt.Errorf("%w: this deployment builds from its source on this server, and a template runs published images; push the image to a registry and deploy that", ErrInvalidTemplate)
 	default:
 		return nil, fmt.Errorf("%w: a deployment from %s cannot be saved as a template", ErrInvalidTemplate, source.Mode)
 	}
+}
+
+// PlanDomains are the hostnames a frozen plan answers on, lowercased and in
+// the plan's order, without those that only redirect: the first is the one a
+// template made from the plan turns into its domain input.
+func PlanDomains(plan *StoredExecutionPlan) ([]string, error) {
+	if plan == nil {
+		return nil, nil
+	}
+	_, _, domains, err := decodeStoredPlanInputs(plan)
+	if err != nil {
+		return nil, err
+	}
+	return answeringHostnames(domains), nil
+}
+
+func answeringHostnames(domains []PlannedDomain) []string {
+	var out []string
+	for _, candidate := range domains {
+		if candidate.RedirectTo == "" {
+			out = append(out, strings.ToLower(strings.TrimSpace(candidate.Hostname)))
+		}
+	}
+	return out
+}
+
+// BuildsFromSource reports whether a deployment of source builds from its
+// source on this server (git, a local folder, Compose from either), which no
+// template can carry: it runs published images.
+func BuildsFromSource(source DraftSourceConfig) bool {
+	if source.Mode == SourceModeBlueprint || source.Mode == SourceModeImageReference ||
+		source.Mode == SourceModeComposePaste || source.Mode == SourceModeComposeUpload {
+		return false
+	}
+	return source.Kind == SourceGit || source.Kind == SourceLocal || source.Mode == SourceModeComposeGit || source.Mode == SourceModeComposeLocal
 }
 
 // templateFromDefinition is a deployment of a template saved as a template of

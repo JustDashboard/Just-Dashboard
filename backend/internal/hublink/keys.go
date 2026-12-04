@@ -69,6 +69,8 @@ func (s *Service) keyRegistry(o Options) []HeartbeatKey {
 		backupJobsKey(o.BackupJobs),
 		sshKey(o.SSH),
 		backupPeersKey(o.BackupPeers),
+		// apps (#668) has a bound of its own and is never in the budget.
+		s.appsKey(),
 		// ssh (#665) and backupPeers (#666) are added here, one line each.
 	}
 }
