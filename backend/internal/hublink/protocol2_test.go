@@ -265,6 +265,38 @@ func TestUnlinkingTurnsEveryCapabilityOff(t *testing.T) {
 }
 
 // The hub removing the server ends its link too, and the capabilities with it.
+// A switch is turned on for one link. Should the stored link ever be another
+// one while the switches were left behind, by a path that did not clear them,
+// none of them counts: nothing is reported and the kind is refused.
+func TestACapabilityCountsOnlyForTheLinkItWasTurnedOnFor(t *testing.T) {
+	e := newProtocol2Env(t)
+	e.link(accountlink.ScopeMaintain)
+	if _, err := e.svc.SetCapability(t.Context(), "packages", true, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if on, err := e.svc.On(t.Context(), "packages"); err != nil || !on {
+		t.Fatalf("on = %v, %v", on, err)
+	}
+	// The stored link becomes another server's, with the switches untouched.
+	var raw string
+	if err := e.st.DB.QueryRow(`SELECT value FROM settings WHERE key = 'hub.link.state'`).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	other := strings.Replace(raw, vectorServerID, "7a0d3c1e-0000-4000-8000-000000000009", 1)
+	if other == raw {
+		t.Fatal("the stored link does not name the vectors' server")
+	}
+	if _, err := e.st.DB.Exec(`UPDATE settings SET value = ? WHERE key = 'hub.link.state'`, other); err != nil {
+		t.Fatal(err)
+	}
+	if on, err := e.svc.On(t.Context(), "packages"); err != nil || on {
+		t.Fatalf("a switch of another link counts: on = %v, %v", on, err)
+	}
+	if on, err := e.svc.CapabilitiesOn(t.Context()); err != nil || len(on) != 0 {
+		t.Fatalf("capabilities reported for another link: %v, %v", on, err)
+	}
+}
+
 func TestARemovalInTheHubTurnsEveryCapabilityOff(t *testing.T) {
 	e := newProtocol2Env(t)
 	e.link(accountlink.ScopeMaintain)
@@ -450,6 +482,36 @@ func TestAResultSurvivesARestartBeforeTheHubTookIt(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if got := e.hub.resultTries(ulid(1)); got != tries {
 		t.Fatalf("a result the hub took was sent again: %d, then %d", tries, got)
+	}
+}
+
+// A result the hub refuses for what it is (400 bad_request) is set aside:
+// it is not sent again, it does not count as taken, and the results after it
+// still reach the hub (protocol 7.3.3).
+func TestAResultTheHubRefusesDoesNotHoldBackTheNext(t *testing.T) {
+	e := newEnv(t)
+	e.link(accountlink.ScopeMaintain)
+	e.hub.refuseResultOf(ulid(1))
+	e.svc.Start(t.Context())
+	e.hub.command(ulid(1), "snapshot.now", `{}`, e.clock().Add(10*time.Minute))
+	waitFor(t, "the refused result to be tried", func() bool { return e.hub.resultTries(ulid(1)) > 0 })
+	e.hub.command(ulid(2), "snapshot.now", `{}`, e.clock().Add(10*time.Minute))
+	waitFor(t, "the next result", func() bool { _, ok := e.hub.result(ulid(2)); return ok })
+	if _, ok := e.hub.result(ulid(1)); ok {
+		t.Fatal("the hub took the result it refused")
+	}
+	if e.svc.ResultSent(t.Context(), ulid(1)) {
+		t.Fatal("a result the hub refused counts as taken")
+	}
+	var reported int64
+	if err := e.st.DB.QueryRow(`SELECT reported_at FROM hub_link_commands WHERE id = ?`, ulid(1)).Scan(&reported); err != nil || reported != -1 {
+		t.Fatalf("reported_at = %d, %v; want the refused mark", reported, err)
+	}
+	tries := e.hub.resultTries(ulid(1))
+	e.hub.command(ulid(3), "snapshot.now", `{}`, e.clock().Add(10*time.Minute))
+	waitFor(t, "a third result", func() bool { _, ok := e.hub.result(ulid(3)); return ok })
+	if got := e.hub.resultTries(ulid(1)); got != tries {
+		t.Fatalf("the refused result was sent again: %d, then %d", tries, got)
 	}
 }
 

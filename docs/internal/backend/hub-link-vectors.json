@@ -14,7 +14,8 @@
     "signedString and signature are always exactly what the signer key signed. When altered is absent, payloadSegment is base64url(payloadJson), signedString is signedPrefix + kid + \\n + payloadSegment, and ticket is v1.<kid>.<payloadSegment>.<signature>. When altered is set, the ticket was changed after signing as it names (payload_swapped, fifth_part, padded_segment, std_alphabet_signature), payloadSegment is the segment the ticket carries, and those identities need not hold.",
     "payload is null when the JSON text cannot be an object (a repeated key); payloadJson is then the exact text that was encoded.",
     "hubEncoded is true when payloadJson is laid out as Just Hub's encoder writes it: compact, each key once, in the order of the section 9.4 table, next left out when absent. The hub's signer must reproduce ticket byte for byte for every case with expect ok and hubEncoded true.",
-    "Amended 2026-11-05 (hub-link-errata.md HL-7 and HL-23): every payload carries tsLogin and tsNode, so every ticket signature changed, and 25 cases were added. Checked by two independent implementations of 9.7 steps 3 to 11 (Go with json.Decoder.Token, and TypeScript)."
+    "Amended 2026-11-05 (hub-link-errata.md HL-7 and HL-23): every payload carries tsLogin and tsNode, so every ticket signature changed, and 25 cases were added. Checked by two independent implementations of 9.7 steps 3 to 11 (Go with json.Decoder.Token, and TypeScript).",
+    "A heartbeatBodies case is one POST /heartbeat body, as the exact text sent, and stored: what a hub keeps of it after section 5.3, compared as JSON (key order and whitespace do not matter). scope is the body's server.scope. Added 2026-12-04 for the fleet fields of section 5.4; the server section of every case passes its rules, so none of it is replaced."
   ],
   "keys": [
     {
@@ -466,6 +467,231 @@
       "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002",
       "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
       "expect": "refused"
+    }
+  ],
+  "heartbeatBodies": [
+    {
+      "name": "fleet fields at operate",
+      "note": "All four keys, each within its rule. The hub stores every one as sent.",
+      "scope": "operate",
+      "body": "{\"protocol\":1,\"sentAt\":1761350400,\"server\":{\"name\":\"web-1\",\"version\":\"0.9.1\",\"updateAvailable\":false,\"updateBreaking\":false,\"scope\":\"operate\",\"uptimeSeconds\":86400},\"os\":{\"updates\":{\"pending\":7,\"security\":2,\"rebootRequired\":true,\"checkedAt\":1761350340}},\"signins\":{\"successes\":4,\"failures\":2,\"lastFailureAt\":1761350280},\"certificates\":[{\"name\":\"shop.example.com\",\"daysLeft\":12,\"issuer\":\"R11\"}],\"imageScans\":[{\"deployment\":\"shop\",\"environment\":\"production\",\"critical\":1,\"high\":3,\"scannedAt\":1761346800}]}",
+      "stored": {
+        "protocol": 1,
+        "sentAt": 1761350400,
+        "server": {
+          "name": "web-1",
+          "version": "0.9.1",
+          "updateAvailable": false,
+          "updateBreaking": false,
+          "scope": "operate",
+          "uptimeSeconds": 86400
+        },
+        "os": {
+          "updates": {
+            "pending": 7,
+            "security": 2,
+            "rebootRequired": true,
+            "checkedAt": 1761350340
+          }
+        },
+        "signins": {
+          "successes": 4,
+          "failures": 2,
+          "lastFailureAt": 1761350280
+        },
+        "certificates": [
+          {
+            "name": "shop.example.com",
+            "daysLeft": 12,
+            "issuer": "R11"
+          }
+        ],
+        "imageScans": [
+          {
+            "deployment": "shop",
+            "environment": "production",
+            "critical": 1,
+            "high": 3,
+            "scannedAt": 1761346800
+          }
+        ]
+      }
+    },
+    {
+      "name": "fleet fields at observe",
+      "note": "The same body from a server whose scope is observe, which never sends the two lists. A body that carries them anyway loses both whole; os and signins are sent at every scope and stay.",
+      "scope": "observe",
+      "body": "{\"protocol\":1,\"sentAt\":1761350400,\"server\":{\"name\":\"web-1\",\"version\":\"0.9.1\",\"updateAvailable\":false,\"updateBreaking\":false,\"scope\":\"observe\",\"uptimeSeconds\":86400},\"os\":{\"updates\":{\"pending\":7,\"security\":2,\"rebootRequired\":true,\"checkedAt\":1761350340}},\"signins\":{\"successes\":4,\"failures\":2,\"lastFailureAt\":1761350280},\"certificates\":[{\"name\":\"shop.example.com\",\"daysLeft\":12,\"issuer\":\"R11\"}],\"imageScans\":[{\"deployment\":\"shop\",\"environment\":\"production\",\"critical\":1,\"high\":3,\"scannedAt\":1761346800}]}",
+      "stored": {
+        "protocol": 1,
+        "sentAt": 1761350400,
+        "server": {
+          "name": "web-1",
+          "version": "0.9.1",
+          "updateAvailable": false,
+          "updateBreaking": false,
+          "scope": "observe",
+          "uptimeSeconds": 86400
+        },
+        "os": {
+          "updates": {
+            "pending": 7,
+            "security": 2,
+            "rebootRequired": true,
+            "checkedAt": 1761350340
+          }
+        },
+        "signins": {
+          "successes": 4,
+          "failures": 2,
+          "lastFailureAt": 1761350280
+        }
+      }
+    },
+    {
+      "name": "fleet lists with failing elements",
+      "note": "An element that fails a rule for a required field is dropped whole and the rest of its list stays, in the order sent: a name of 254 characters, daysLeft of 100001, a name that is not a string, an element that is not an object; a negative count, scannedAt of 0, a missing environment, a line feed in a name. issuer is optional, so one of 129 characters goes alone and its certificate stays. A field no rule names is dropped from its element.",
+      "scope": "operate",
+      "body": "{\"protocol\":1,\"sentAt\":1761350400,\"server\":{\"name\":\"web-1\",\"version\":\"0.9.1\",\"updateAvailable\":false,\"updateBreaking\":false,\"scope\":\"operate\",\"uptimeSeconds\":86400},\"certificates\":[{\"name\":\"shop.example.com\",\"daysLeft\":12,\"issuer\":\"R11\"},{\"name\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\",\"daysLeft\":30},{\"name\":\"far.example.com\",\"daysLeft\":100001},{\"name\":\"api.example.com\",\"daysLeft\":40,\"issuer\":\"IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII\"},{\"name\":7,\"daysLeft\":30},\"shop.example.com\",{\"name\":\"old.example.com\",\"daysLeft\":-3,\"serial\":\"01\"}],\"imageScans\":[{\"deployment\":\"shop\",\"environment\":\"production\",\"critical\":1,\"high\":3,\"scannedAt\":1761346800},{\"deployment\":\"blog\",\"environment\":\"production\",\"critical\":-1,\"high\":3,\"scannedAt\":1761346800},{\"deployment\":\"docs\",\"environment\":\"production\",\"critical\":1,\"high\":3,\"scannedAt\":0},{\"deployment\":\"wiki\",\"critical\":0,\"high\":0,\"scannedAt\":1761346800},{\"deployment\":\"two\\nlines\",\"environment\":\"production\",\"critical\":1,\"high\":3,\"scannedAt\":1761346800},{\"deployment\":\"mail\",\"environment\":\"production\",\"critical\":0,\"high\":0,\"scannedAt\":1761346800,\"image\":\"mail:1\"}]}",
+      "stored": {
+        "protocol": 1,
+        "sentAt": 1761350400,
+        "server": {
+          "name": "web-1",
+          "version": "0.9.1",
+          "updateAvailable": false,
+          "updateBreaking": false,
+          "scope": "operate",
+          "uptimeSeconds": 86400
+        },
+        "certificates": [
+          {
+            "name": "shop.example.com",
+            "daysLeft": 12,
+            "issuer": "R11"
+          },
+          {
+            "name": "api.example.com",
+            "daysLeft": 40
+          },
+          {
+            "name": "old.example.com",
+            "daysLeft": -3
+          }
+        ],
+        "imageScans": [
+          {
+            "deployment": "shop",
+            "environment": "production",
+            "critical": 1,
+            "high": 3,
+            "scannedAt": 1761346800
+          },
+          {
+            "deployment": "mail",
+            "environment": "production",
+            "critical": 0,
+            "high": 0,
+            "scannedAt": 1761346800
+          }
+        ]
+      }
+    },
+    {
+      "name": "os.updates without security",
+      "note": "A package manager that cannot tell a security update from any other (Alpine, Arch) sends no security, and a server with no refused sign-in in 30 days sends no lastFailureAt. Absent is not 0: the hub stores neither.",
+      "scope": "observe",
+      "body": "{\"protocol\":1,\"sentAt\":1761350400,\"server\":{\"name\":\"web-1\",\"version\":\"0.9.1\",\"updateAvailable\":false,\"updateBreaking\":false,\"scope\":\"observe\",\"uptimeSeconds\":86400},\"os\":{\"updates\":{\"pending\":3,\"rebootRequired\":false,\"checkedAt\":1761350400}},\"signins\":{\"successes\":1,\"failures\":0}}",
+      "stored": {
+        "protocol": 1,
+        "sentAt": 1761350400,
+        "server": {
+          "name": "web-1",
+          "version": "0.9.1",
+          "updateAvailable": false,
+          "updateBreaking": false,
+          "scope": "observe",
+          "uptimeSeconds": 86400
+        },
+        "os": {
+          "updates": {
+            "pending": 3,
+            "rebootRequired": false,
+            "checkedAt": 1761350400
+          }
+        },
+        "signins": {
+          "successes": 1,
+          "failures": 0
+        }
+      }
+    },
+    {
+      "name": "optional fleet fields that fail",
+      "note": "security and lastFailureAt are optional, so one that fails its rule goes alone and the object around it stays. A field no rule names is dropped.",
+      "scope": "observe",
+      "body": "{\"protocol\":1,\"sentAt\":1761350400,\"server\":{\"name\":\"web-1\",\"version\":\"0.9.1\",\"updateAvailable\":false,\"updateBreaking\":false,\"scope\":\"observe\",\"uptimeSeconds\":86400},\"os\":{\"updates\":{\"pending\":3,\"security\":-1,\"rebootRequired\":false,\"checkedAt\":1761350400,\"manager\":\"apt\"}},\"signins\":{\"successes\":1,\"failures\":0,\"lastFailureAt\":0}}",
+      "stored": {
+        "protocol": 1,
+        "sentAt": 1761350400,
+        "server": {
+          "name": "web-1",
+          "version": "0.9.1",
+          "updateAvailable": false,
+          "updateBreaking": false,
+          "scope": "observe",
+          "uptimeSeconds": 86400
+        },
+        "os": {
+          "updates": {
+            "pending": 3,
+            "rebootRequired": false,
+            "checkedAt": 1761350400
+          }
+        },
+        "signins": {
+          "successes": 1,
+          "failures": 0
+        }
+      }
+    },
+    {
+      "name": "fleet fields that fail whole",
+      "note": "os.updates without checkedAt lacks a required field and is dropped whole, and an os left with nothing is not kept. signins with a negative count is dropped whole. A list that is not an array is dropped, which says \"not known\", never \"none\".",
+      "scope": "operate",
+      "body": "{\"protocol\":1,\"sentAt\":1761350400,\"server\":{\"name\":\"web-1\",\"version\":\"0.9.1\",\"updateAvailable\":false,\"updateBreaking\":false,\"scope\":\"operate\",\"uptimeSeconds\":86400},\"os\":{\"updates\":{\"pending\":7,\"rebootRequired\":true}},\"signins\":{\"successes\":4,\"failures\":-2},\"certificates\":{\"name\":\"shop.example.com\",\"daysLeft\":12},\"imageScans\":null}",
+      "stored": {
+        "protocol": 1,
+        "sentAt": 1761350400,
+        "server": {
+          "name": "web-1",
+          "version": "0.9.1",
+          "updateAvailable": false,
+          "updateBreaking": false,
+          "scope": "operate",
+          "uptimeSeconds": 86400
+        }
+      }
+    },
+    {
+      "name": "empty fleet lists",
+      "note": "An empty list says \"none\", which is known: the hub stores it as an empty list, not as absent.",
+      "scope": "operate",
+      "body": "{\"protocol\":1,\"sentAt\":1761350400,\"server\":{\"name\":\"web-1\",\"version\":\"0.9.1\",\"updateAvailable\":false,\"updateBreaking\":false,\"scope\":\"operate\",\"uptimeSeconds\":86400},\"certificates\":[],\"imageScans\":[]}",
+      "stored": {
+        "protocol": 1,
+        "sentAt": 1761350400,
+        "server": {
+          "name": "web-1",
+          "version": "0.9.1",
+          "updateAvailable": false,
+          "updateBreaking": false,
+          "scope": "operate",
+          "uptimeSeconds": 86400
+        },
+        "certificates": [],
+        "imageScans": []
+      }
     }
   ],
   "signInTicketContext": {
