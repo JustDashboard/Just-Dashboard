@@ -558,7 +558,11 @@ A change that weakens any of these has to say so explicitly.
     account it runs as), writes a public key line held to exact rules with no options, and refuses to remove a
     key that would leave an account no other way in over SSH (protocol 7.9.2). No secret passes
     through the hub: results and heartbeat keys carry public keys, fingerprints, addresses, names and counts,
-    and an app's definition with every secret value left out (protocol 7.10), never a secret value. Of those kinds,
+    and an app's definition with every secret value left out (protocol 7.10), never a secret value. An archive
+    key crosses only sealed with age to a recipient another server made (`backup.key.seal`, protocol 7.10.6),
+    for a peer this server's own partner jobs already write to; the receiving `project.restore` opens it in
+    memory, imports it only after making its own key so it can never become this server's own, and writes only
+    into volumes it made with its `io.just-dashboard.hub-restore.*` labels (7.10.7). Of those kinds,
     `packages.upgrade` runs the Packages page's own upgrade command and `host.reboot` asks the host's systemd
     through `hostexec` with the fixed argv `systemctl reboot` (`hostpower`, the dashboard's only reboot); each takes
     one boolean, so nothing from the hub reaches a command line, and each spends the destructive budget. A secret

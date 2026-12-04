@@ -310,8 +310,9 @@ start), it fails the job.
 
 ### The kinds of hub 0.8
 
-`kind_apps.go` is the wire of protocol 7.10. The work is in `api/hub_apps.go` and `api/hub_apps_stop.go`: the host
-`hubApps`, set when the deployment modules are, which calls what the deployment pages call.
+`kind_apps.go` and `kind_apps_restore.go` are the wire of protocol 7.10. The work is in `api/hub_apps.go`,
+`api/hub_apps_stop.go` and `api/hub_apps_restore.go`: the host `hubApps`, set when the deployment modules are,
+which calls what the deployment and backup pages call.
 
 - `project.export` uses `DeploymentTemplate`.
 - `project.import` uses `ImportTemplate` and then `openApp`.
@@ -324,9 +325,21 @@ start), it fails the job.
 - `project.stop` and `project.start` queue the page's stop and start runs per environment. What the hub stopped
   is remembered in `hub.apps.stopped`.
 - `backup.key.recipient` keeps an age identity sealed in `hub.apps.transfer-key`, whose `transferIdentity` is what
-  `project.restore` will open a sealed key with.
-
-`backup.key.seal` and `project.restore` are specified (7.10.6, 7.10.7) and wait for the partner records of #666.
+  `project.restore` opens a sealed key with.
+- `backup.key.seal` encrypts `backups.Store.ArchiveKeyFile` (the "Export key…" file, read without recording an
+  export) to the recipient, only for a peer in `Store.Peers`, the partner jobs this server sends to.
+- `project.restore` is a job with `Resume`; its state (`hubRestoreResume`, never a key) records how far it got.
+  `opening` calls `EnsureArchiveKey` before `ImportArchiveKey`, so the sender's key only opens archives.
+  `importing` reads the kept folder (`Server.KeptFolder`) through `Runner.KeptArchives` and adopts with
+  `Runner.Import` and a `CopyTo` under `<data dir>/hub-restores/<sender>`. `defining` calls `openApp` with
+  `NoDeploy`, which commits without queueing and answers the project in `Opened`. `restoring` writes each archive
+  root into a volume it made with the `io.just-dashboard.hub-restore.*` labels through
+  `Runner.RestoreSourcesInto`, which takes directories from the caller, never from the manifest. `deploying`
+  queues under `hub-<command id>` and waits. Which sender owns each restored project name is in
+  `hub.apps.restores`.
+- The local destination reader (`backups/destination.go`) opens with `O_NOFOLLOW|O_NONBLOCK` after an `Lstat`
+  and reads regular files only, no further than their size when opened: the kept folder is written by the
+  sender's own account.
 
 ### Adding a kind
 

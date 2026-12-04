@@ -211,8 +211,18 @@ Secrets never travel through the hub:
   Docker socket, added capabilities, devices or GPUs). Such a plan waits for you in the same way.
 
 Everything the hub makes is in the audit log as `hub:<hub name>`: the template it kept, the draft, the project
-and its runs. Moving an app with its data, from backups this server keeps for another, comes with a later
-version.
+and its runs.
+
+**Moving an app with its data.** When this server already keeps another's backups (backup partners, above), the
+hub can move one of that server's apps here with its data. The other server seals its backup key to a key this
+server made for receiving it, so the hub carries only ciphertext. This server then keeps that key under
+**Backups** as an imported key, next to its own (made first if it had none), adopts the other server's newest
+backups of the app's volumes with a copy of its own, opens the project from the app's definition, writes each
+volume's backup into the new project's own volume, and deploys it. It writes only into volumes it made for this
+move, never into one that was already here, and never under the other server's volume names. A database the
+other server's **Databases** page backs up is not moved: restore its dump from **Backups** into a database you
+choose. An app that needs a secret waits as an unfinished setup with its data already in place. The other server
+keeps running until the hub stops it, and the domain is yours to point at the new server.
 
 Disconnect from Settings, with `sudo ./scripts/manage.sh hub disconnect`, or by removing the server in the hub.
 Disconnecting clears the link here and tells the hub; if the hub cannot be reached the link is cleared anyway,

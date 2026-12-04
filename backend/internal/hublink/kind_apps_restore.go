@@ -24,14 +24,15 @@ const (
 	KindProjectRestore = "project.restore"
 )
 
-// The phases of a project.restore job, in order (7.10.7).
+// The phases of a project.restore job, in order (7.10.7). A template holds
+// no database connection of the Databases owner, so there is no databases
+// phase: a single-container app's data is its volumes.
 const (
 	RestoreOpening   = "opening"
 	RestoreImporting = "importing"
 	RestoreDefining  = "defining"
 	RestoreRestoring = "restoring"
 	RestoreDeploying = "deploying"
-	RestoreDatabases = "databases"
 )
 
 // maxSealedArg is the most an armored age file of one archive key takes

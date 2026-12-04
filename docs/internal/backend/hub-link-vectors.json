@@ -2073,6 +2073,41 @@
         "note": "7.10.5. Refused before anything is made or spent.",
         "scope": "maintain",
         "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"mongodb-url is a secret, which is typed on this server's own dashboard and never sent through the hub\",\"data\":{\"reason\":\"invalid\"}}"
+      },
+      {
+        "name": "backup.key.seal: the sealed archive key",
+        "scope": "maintain",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"This server's archive key, sealed to the key named; only the server holding that key can open it\",\"data\":{\"sealed\":\"-----BEGIN AGE ENCRYPTED FILE-----\\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSB3VDBhcnhxam9XY2dzWnFp\\nZWFuVlFlQW91UzF0a3dwL2tzNXdYMU0xRjB3CkN0czZKZnhTckwxSGZPc2lUc0Jy\\nSjRtazBRUlB4NmUwZ2ErZkZqTkREQWMKLS0tIFZNRllJWm44T3FEMlBZT2tLajBI\\nMDVqNHVkTlhlNzJ5ZmpPazFPeEdxRGcKbPVYDkXIJf5bAnSS4VdxEsyGKDZHP5nN\\nUVvexDxkmc/rtMOnZFOwhJt7Fjsp6W0HDzbql6vsSw+Pjo7EfjRuyaV3SznuCT4Z\\n2XkLwo23s3yIUrlcwRRY/45TN8Syd1FTZpie/nti84p7/qqK4OVRcGdtCiSxVeRY\\nC4KmWQY9yZ6uYluc2PVrMmsXBwNsdNsA0fsUJA==\\n-----END AGE ENCRYPTED FILE-----\\n\"}}",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"This server's archive key, sealed to the key named; only the server holding that key can open it\",\"data\":{\"sealed\":\"-----BEGIN AGE ENCRYPTED FILE-----\\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSB3VDBhcnhxam9XY2dzWnFp\\nZWFuVlFlQW91UzF0a3dwL2tzNXdYMU0xRjB3CkN0czZKZnhTckwxSGZPc2lUc0Jy\\nSjRtazBRUlB4NmUwZ2ErZkZqTkREQWMKLS0tIFZNRllJWm44T3FEMlBZT2tLajBI\\nMDVqNHVkTlhlNzJ5ZmpPazFPeEdxRGcKbPVYDkXIJf5bAnSS4VdxEsyGKDZHP5nN\\nUVvexDxkmc/rtMOnZFOwhJt7Fjsp6W0HDzbql6vsSw+Pjo7EfjRuyaV3SznuCT4Z\\n2XkLwo23s3yIUrlcwRRY/45TN8Syd1FTZpie/nti84p7/qqK4OVRcGdtCiSxVeRY\\nC4KmWQY9yZ6uYluc2PVrMmsXBwNsdNsA0fsUJA==\\n-----END AGE ENCRYPTED FILE-----\\n\"}}",
+        "note": "7.10.6. An armored age file of the Export key… file, encrypted to recipient; the hub cannot open it."
+      },
+      {
+        "name": "backup.key.seal to a server this one does not send its backups to",
+        "scope": "maintain",
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"this server sends no backups to 7a0d3c1e-0000-4000-8000-000000000003; its archive key is sealed only to a server already keeping them\",\"data\":{\"reason\":\"not_found\"}}",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"this server sends no backups to 7a0d3c1e-0000-4000-8000-000000000003; its archive key is sealed only to a server already keeping them\",\"data\":{\"reason\":\"not_found\"}}",
+        "note": "7.10.6. Decided from this server's own partner jobs, never from what the hub says."
+      },
+      {
+        "name": "project.restore started",
+        "scope": "maintain",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"restoring shop from the backups this server keeps for 7a0d3c1e-0000-4000-8000-000000000003\",\"data\":{\"job\":true}}",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"restoring shop from the backups this server keeps for 7a0d3c1e-0000-4000-8000-000000000003\",\"data\":{\"job\":true}}",
+        "note": "7.10.7. Every check before the job passed and the destructive budget is spent; the jobs key says how it goes."
+      },
+      {
+        "name": "project.restore while another runs",
+        "scope": "maintain",
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"a project is already being restored here, since 2025-10-25T00:00:00Z\",\"data\":{\"reason\":\"busy\"}}",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"a project is already being restored here, since 2025-10-25T00:00:00Z\",\"data\":{\"reason\":\"busy\"}}",
+        "note": "7.10.7. Nothing is spent."
+      },
+      {
+        "name": "project.restore of a name another made",
+        "scope": "maintain",
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"a project named shop is already on this server and no restore from 7a0d3c1e-0000-4000-8000-000000000003 made it; choose another name\",\"data\":{\"reason\":\"invalid\"}}",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"a project named shop is already on this server and no restore from 7a0d3c1e-0000-4000-8000-000000000003 made it; choose another name\",\"data\":{\"reason\":\"invalid\"}}",
+        "note": "7.10.7. Refused before the job; a project of that name is never restored over."
       }
     ],
     "jobs": [
@@ -2173,6 +2208,34 @@
         "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000050\",\"kind\":\"backup.verify\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350460,\"error\":\"the dashboard restarted while the restore test ran; the Backups page shows it as interrupted\"}]}",
         "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000050\",\"kind\":\"backup.verify\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350460,\"error\":\"the dashboard restarted while the restore test ran; the Backups page shows it as interrupted\"}]}",
         "note": "7.9.4: the backups code never resumes a test; the Backups page records it as failed and interrupted."
+      },
+      {
+        "name": "project.restore restoring",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000A09\",\"kind\":\"project.restore\",\"state\":\"running\",\"startedAt\":1761350400,\"phase\":\"restoring\"}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000A09\",\"kind\":\"project.restore\",\"state\":\"running\",\"startedAt\":1761350400,\"phase\":\"restoring\"}]}",
+        "note": "7.10.7: opening, importing, defining, restoring, then deploying unless the project was left a draft."
+      },
+      {
+        "name": "project.restore deployed",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000A09\",\"kind\":\"project.restore\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350700,\"data\":{\"bytes\":52431,\"path\":\"/deploy/9\",\"project\":\"shop\",\"state\":\"deployed\",\"volumes\":1}}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000A09\",\"kind\":\"project.restore\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350700,\"data\":{\"bytes\":52431,\"path\":\"/deploy/9\",\"project\":\"shop\",\"state\":\"deployed\",\"volumes\":1}}]}",
+        "note": "7.10.7: bytes is what was written into the new project's volumes; asking again answers the same data."
+      },
+      {
+        "name": "project.restore left a draft with its data",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000A09\",\"kind\":\"project.restore\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350520,\"data\":{\"bytes\":52431,\"path\":\"/deploy/new?draft=01JB0000000000000000000D02\",\"state\":\"draft\",\"volumes\":1,\"why\":\"secrets\"}}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000A09\",\"kind\":\"project.restore\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350520,\"data\":{\"bytes\":52431,\"path\":\"/deploy/new?draft=01JB0000000000000000000D02\",\"state\":\"draft\",\"volumes\":1,\"why\":\"secrets\"}}]}",
+        "note": "7.10.7: the volumes are restored under the names the draft's commit gives them; the owner finishes it on this server."
+      },
+      {
+        "name": "project.restore into a volume it did not make",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000A09\",\"kind\":\"project.restore\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350520,\"error\":\"restoring: volume shop-1c0ffee0d15ea5e0-data is already on this server and this restore did not make it; nothing was written to it\",\"data\":{\"reason\":\"unsafe\"}}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000A09\",\"kind\":\"project.restore\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350520,\"error\":\"restoring: volume shop-1c0ffee0d15ea5e0-data is already on this server and this restore did not make it; nothing was written to it\",\"data\":{\"reason\":\"unsafe\"}}]}",
+        "note": "7.10.7: error starts with the phase; a volume without the restore's labels is never written, even an empty one."
       }
     ],
     "commandSignatures": [
