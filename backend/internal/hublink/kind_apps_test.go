@@ -418,3 +418,42 @@ func TestTheCatalogueFitsTheRoomOfItsKinds(t *testing.T) {
 	}
 	t.Logf("blueprint.list: %d blueprints in %d bytes; the largest blueprint.get is %s, %d bytes", len(list), n, largestID, largest)
 }
+
+// Every signed command of 7.10 in the vectors takes arguments this build's own
+// step 12 accepts, so a hub built against the vectors is not refused; the two
+// kinds specified ahead of their build are not registered yet.
+func TestTheAppsVectorsAreArgumentsThisBuildAccepts(t *testing.T) {
+	kinds := map[string]Kind{}
+	for _, k := range registry(Options{Apps: &fakeApps{}}) {
+		kinds[k.Name] = k
+	}
+	seen := 0
+	for _, c := range loadP2Vectors(t).Protocol2.CommandSignatures {
+		switch c.Kind {
+		case "backup.key.seal", "project.restore":
+			if _, ok := kinds[c.Kind]; ok {
+				t.Errorf("%s is registered; its vector's note says it is not built yet", c.Kind)
+			}
+			seen++
+			continue
+		}
+		k, ok := kinds[c.Kind]
+		if !ok || k.Capability == "" {
+			continue
+		}
+		var args map[string]any
+		if err := json.Unmarshal([]byte(c.Args), &args); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := k.Parse(args); err != nil {
+			t.Errorf("%s: the vector's args are refused: %v", c.Name, err)
+		}
+		if string(k.Scope) != c.Scope {
+			t.Errorf("%s: scope %s, the vector says %s", c.Name, k.Scope, c.Scope)
+		}
+		seen++
+	}
+	if seen != 10 {
+		t.Fatalf("%d commands of 7.10 in the vectors, want 10", seen)
+	}
+}

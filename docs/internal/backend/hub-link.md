@@ -83,6 +83,7 @@ The hooks the hub link uses:
 | `jobs.go` | Jobs (7.7): `StartJob`, `Job.Phase`, `Succeed`, `Fail`, `ResumeState`/`SetResume`, settling at start, the heartbeat's `jobs` |
 | `keys.go` | Protocol 2's heartbeat keys (7.8): `HeartbeatKey`, `keyRegistry` (one line per key), the shared 16 KiB budget |
 | `backup_jobs.go` | `backupJobs` (7.8.2): `BackupJobFact` and its rules; the facts come from `Options.BackupJobs` |
+| `kind_apps.go` | The kinds of hub 0.8 (7.10): `AppsHost`, their arguments, their `data`, the 48 KiB checks; the host is `Options.Apps` |
 | `hubstub/` | A signature-less stand-in hub for the `api` and `admin` tests |
 
 Outside the package: `api/handlers_hublink.go` (routes, construction), `api/hub_kinds.go` (what protocol 2's kinds
@@ -261,6 +262,26 @@ undoes what was done. The route is in `agentExcludedRoutes`, so the assistant ne
 `Run` calls `StartJob` (which refuses `busy`) and answers `JobStarted(output)`; its work then calls `Phase`, and
 `Succeed` or `Fail`, each of which asks for a heartbeat. `Start` settles running jobs once per process before the
 engine starts: the kind's `Resume` if it has one, else failed with "the dashboard restarted while this ran".
+
+### The kinds of hub 0.8
+
+`kind_apps.go` is the wire of protocol 7.10. The work is in `api/hub_apps.go` and `api/hub_apps_stop.go`: the host
+`hubApps`, set when the deployment modules are, which calls what the deployment pages call.
+
+- `project.export` uses `DeploymentTemplate`.
+- `project.import` uses `ImportTemplate` and then `openApp`.
+- `deploy.blueprint` uses `openApp` from a built-in.
+- `openApp` follows the page's steps: `Create`, `Save` of intent and source, `Analyze`, `SaveDetection`,
+  `PreflightDraftWithSource` with no host authority, `SavePreflight`, `Commit`, then `blueprintSchedules` and
+  `registerStackAs` (the page's own, split from their handlers), then the first deploy run.
+- A draft it leaves belongs to the oldest active administrator, with `owner_username` `hub:<hub name>`. That is
+  also how a repeated command finds it.
+- `project.stop` and `project.start` queue the page's stop and start runs per environment. What the hub stopped
+  is remembered in `hub.apps.stopped`.
+- `backup.key.recipient` keeps an age identity sealed in `hub.apps.transfer-key`, whose `transferIdentity` is what
+  `project.restore` will open a sealed key with.
+
+`backup.key.seal` and `project.restore` are specified (7.10.6, 7.10.7) and wait for the partner records of #666.
 
 ### Adding a kind
 
@@ -526,7 +547,11 @@ heartbeat, off after an unlink and after a removal in the hub, the reasons, argu
 carrying `data`, the heartbeat's new keys and their budget, a job through its states, `busy`, settling at start, and
 a result that outlives a process which ended before the hub took it), `accountlink/commands_test.go` (a correctly
 signed kind of protocol 2 refused on the account link), `api/hub_kinds_test.go` (the capability route's roles, codes,
-audit and the status) and the `protocol2` part of the vectors test. `hub-link.spec.ts` draws the switches.
+audit and the status) and the `protocol2` part of the vectors test. The kinds of hub 0.8 are in
+`hublink/kind_apps_test.go` (arguments, data, scope, capability, refusals, the catalogue's size against 48 KiB,
+the vectors' arguments), `accountlink/kinds_apps_test.go` (refused on the account link) and `api/hub_apps_test.go`
+(a blueprint committed and deployed, a draft for a secret, export and import without a secret or domain leaking,
+stop and start, the transfer key). `hub-link.spec.ts` draws the switches.
 
 ```bash
 scripts/test-changed.sh origin/patch/0.8.5

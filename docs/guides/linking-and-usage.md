@@ -163,6 +163,30 @@ disconnecting the hub turns every switch off. The section lists only what this d
 and is not shown while it supports none. From `operate` up the hub also sees, for each backup job, where it
 writes, whether it is encrypted, how big its newest backup is and how its last restore test went.
 
+**Copying and deploying apps from the hub.**
+
+*Copy or move apps between this server and others* lets the hub:
+
+- copy a deployment's definition from one server to another, as **Save as template** would;
+- stop and start a project, stopping every environment that is not a preview. A start undoes only what the
+  hub's stop stopped, never what you stopped yourself.
+
+*Deploy apps from the catalogue* lets the hub list the catalogue this version carries and open a project
+from it.
+
+Secrets never travel through the hub:
+
+- A copied definition leaves its secret values behind, and the hub can never send a secret value.
+- When something only a person can give is missing (a secret, a required value, or a check that needs your
+  decision), the project is not deployed. It waits as an unfinished setup on this server's **New project**
+  page, under its oldest administrator, and the hub links to it. You finish it here.
+- A project the hub opens never gets host-equivalent access (a privileged container, the host's network, the
+  Docker socket, added capabilities, devices or GPUs). Such a plan waits for you in the same way.
+
+Everything the hub makes is in the audit log as `hub:<hub name>`: the template it kept, the draft, the project
+and its runs. Moving an app with its data, from backups this server keeps for another, comes with a later
+version.
+
 Disconnect from Settings, with `sudo ./scripts/manage.sh hub disconnect`, or by removing the server in the hub.
 Disconnecting clears the link here and tells the hub; if the hub cannot be reached the link is cleared anyway,
 Settings says the hub was not told, and the hub lists the server until you remove it there. The server keeps its

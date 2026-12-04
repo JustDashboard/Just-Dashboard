@@ -370,6 +370,14 @@ func TestStopAndStartAProjectStartOnlyWhatTheStopStopped(t *testing.T) {
 	if actor != "hub:home" {
 		t.Fatalf("stop asked by %s", actor)
 	}
+	// Asked again before it has run, the stop is asked for already: no
+	// second stop run is queued.
+	if again, err := h.StopProject(ctx, hubCommand("01JB0000000000000000000058"), "shop"); err != nil || again.Stopped != 1 || again.Skipped != 0 {
+		t.Fatalf("stop asked again = %+v, %v", again, err)
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM deploy_runs WHERE environment_id = ? AND operation = 'stop'`, production); n != 1 {
+		t.Fatalf("%d stop runs", n)
+	}
 	// Until the stop has run, a start waits for it.
 	_, err = h.StartProject(ctx, hubCommand("01JB0000000000000000000052"), "shop")
 	reasonOf(t, err, accountlink.ReasonBusy)

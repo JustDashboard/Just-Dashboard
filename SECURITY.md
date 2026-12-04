@@ -156,8 +156,12 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   next request and never undoes what was done; disconnecting the hub turns them all off. A hub asks only
   for what a server's dashboard version supports, and only what is on; just-dashboard.com can never ask
   for any of it. Nothing secret passes through the hub: public keys, fingerprints, addresses, names and
-  counts, never a secret value. With a hub connected at `operate` or above, it also sees each backup job's
-  target, whether it is encrypted, the size of its newest backup and its last restore test.
+  counts, never a secret value. An app copied through it travels with every secret value left out. An app
+  the hub opens with a secret to fill, or with a check that needs a decision, waits as a draft for a person
+  on this server. A deployment the hub starts never gets host-equivalent access (privileged, the host's
+  network, the Docker socket, added capabilities, devices or GPUs). With a hub connected at `operate` or
+  above, it also sees each backup job's target, whether it is encrypted, the size of its newest backup and
+  its last restore test.
 - Hub sign-in is the one thing that comes in the other way, and it is off unless the operator sets
   `JD_HUB_SIGNIN=true`. Then the hub may open this server for an account that chose "Let Just Hub sign
   me in" (with its password and code), through one credential: a single-use ticket the hub signs with

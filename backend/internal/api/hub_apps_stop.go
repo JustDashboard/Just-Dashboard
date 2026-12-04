@@ -73,12 +73,32 @@ func (h *hubApps) StopProject(ctx context.Context, c accountlink.CommandContext,
 	if err != nil {
 		return hublink.StopOutcome{}, err
 	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	memory, err := h.stoppedMemory(ctx)
+	if err != nil {
+		return hublink.StopOutcome{}, err
+	}
+	key := strconv.FormatInt(p.ID, 10)
+	mine := memory[key]
 	runs := h.s.modules.deployRuns
+	// A stop the hub asked for that has not run yet is asked for already:
+	// asking again queues no second stop and spends nothing.
+	inFlight := map[int64]bool{}
+	for _, e := range mine.Environments {
+		if run, err := runs.Run(ctx, e.RunID); err == nil && !run.State.Terminal() {
+			inFlight[e.ID] = true
+		}
+	}
 	var out hublink.StopOutcome
 	var toStop []hubAppEnvironment
 	legacy := 0
 	for _, env := range envs {
 		if env.Kind == deploy.EnvironmentPreview {
+			continue
+		}
+		if inFlight[env.ID] {
+			out.Stopped++
 			continue
 		}
 		target, err := runs.EnvironmentExecutionTarget(ctx, p.ID, env.ID)
@@ -107,7 +127,7 @@ func (h *hubApps) StopProject(ctx context.Context, c accountlink.CommandContext,
 		}
 		toStop = append(toStop, env)
 	}
-	if len(toStop) == 0 && legacy > 0 {
+	if len(toStop) == 0 && out.Stopped == 0 && legacy > 0 {
 		return hublink.StopOutcome{}, accountlink.RefuseWith(accountlink.ReasonNotSupported,
 			"%s is an older Compose deployment, which has no stop of its own; stop its stack on the Docker page", name)
 	}
@@ -117,14 +137,6 @@ func (h *hubApps) StopProject(ctx context.Context, c accountlink.CommandContext,
 	if err := h.s.hubSpend(c); err != nil {
 		return hublink.StopOutcome{}, err
 	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	memory, err := h.stoppedMemory(ctx)
-	if err != nil {
-		return hublink.StopOutcome{}, err
-	}
-	key := strconv.FormatInt(p.ID, 10)
-	mine := memory[key]
 	var failed error
 	for _, env := range toStop {
 		run, err := h.s.enqueueNormalizedDeploymentAtSource(ctx, p, env.ID, deploy.OperationStop, 0,
