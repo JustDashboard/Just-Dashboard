@@ -1444,9 +1444,11 @@ in is only
   (`sshd -T -C user=<name>,host=localhost,addr=127.0.0.1`) has `PasswordAuthentication yes`, and for `root`
   `PermitRootLogin yes`; or
 - another key: one of another fingerprint, with no options at all (a forced command or a `from=` limit is not a way
-  in for everyone) and not weak (DSA, or RSA under 2048 bits), in a file sshd reads for that account (its
-  `AuthorizedKeysFile`, `~/.ssh/authorized_keys2` among them by default), while `PubkeyAuthentication` is on for it,
-  PAM is on or its password is not locked, and for `root` `PermitRootLogin` is `yes` or `prohibit-password`.
+  in for everyone) and not weak (DSA, or RSA under 2048 bits), in a file sshd reads for that account: the files its
+  `AuthorizedKeysFile` names as sshd reports it, and no other. `~/.ssh/authorized_keys2` counts only where that
+  names it, which OpenSSH's own default does and several distributions' shipped configuration does not. It counts
+  while `PubkeyAuthentication` is on for the account, PAM is on or its password is not locked, and for `root`
+  `PermitRootLogin` is `yes` or `prohibit-password`.
 
 Neither counts when sshd would not report its configuration, or when sshd refuses the account outright: it has
 expired, its password's age rules have closed it, it has no login shell, `AllowUsers`, `DenyUsers`, `AllowGroups`
