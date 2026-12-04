@@ -230,11 +230,7 @@ export function ProcessReadings({
             }
           />
           {gpu !== undefined && (
-            <StatTile
-              label="GPU memory"
-              value={<LiveBytes value={gpu} />}
-              hint="on the GPU"
-            />
+            <StatTile label="GPU memory" value={<LiveBytes value={gpu} />} hint="on the GPU" />
           )}
         </>
       )}
