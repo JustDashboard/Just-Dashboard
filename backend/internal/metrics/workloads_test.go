@@ -68,7 +68,11 @@ func recordMoments(t *testing.T, r *Recorder, base time.Time, moments ...[]procs
 func TestWorkloadRangeRanksStacksAndSumsToTheMachine(t *testing.T) {
 	r := workloadRecorder(t, 24*time.Hour)
 	ctx := context.Background()
-	base := time.Now().Add(-30 * time.Minute).Truncate(time.Minute)
+	// Buckets are cut on the epoch, so the three samples start on an edge of
+	// the one-point bucket; from the minute alone they straddled one as often
+	// as the clock put an edge inside their three minutes.
+	step := int64(bucketFor(11*time.Minute, 1, time.Minute) / time.Second)
+	base := time.Unix(time.Now().Add(-30*time.Minute).Unix()/step*step, 0)
 	recordMoments(t, r, base,
 		[]procs.ProcessGroup{group("name:build", 300, 1<<30, 0), group("systemd:db.service", 20, 6<<30, 0), group("name:cron", 10, 1<<20, 0)},
 		[]procs.ProcessGroup{group("name:build", 100, 1<<30, 0), group("systemd:db.service", 20, 6<<30, 0), group("name:cron", 30, 1<<20, 0)},
