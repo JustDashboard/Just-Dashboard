@@ -161,7 +161,10 @@ amounts to giving the hub a shell, and says so. The hub asks only for what is on
 Turning a switch off stops the next request and never undoes what was already done (keys it added stay), and
 disconnecting the hub turns every switch off. The section lists only what this dashboard version supports,
 and is not shown while it supports none. From `operate` up the hub also sees, for each backup job, where it
-writes, whether it is encrypted, how big its newest backup is and how its last restore test went.
+writes, whether it is encrypted, how big its newest backup is and how its last restore test went. A restore test
+the hub asks for is the one **Verify restore** runs on the job's newest successful backup, and the run shows it
+as *Started by Just Hub*. It needs a recovery check on the job, and while another restore test runs here the hub
+is told the server is busy.
 
 Disconnect from Settings, with `sudo ./scripts/manage.sh hub disconnect`, or by removing the server in the hub.
 Disconnecting clears the link here and tells the hub; if the hub cannot be reached the link is cleared anyway,

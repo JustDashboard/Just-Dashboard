@@ -136,6 +136,7 @@ type Options struct {
 	BackupJobs func(ctx context.Context) ([]BackupJobFact, error)
 	// The hosts of the kinds of protocol 2 go here, one field per feature
 	// (kinds.go).
+	BackupVerify BackupVerifyHost // backup.verify (kind_backup_verify.go)
 
 	// TestKinds are kinds a test registers beside the build's own. Tests
 	// only: the dashboard never sets it.

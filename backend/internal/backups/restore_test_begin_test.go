@@ -1,0 +1,120 @@
+package backups
+
+import (
+	"errors"
+	"slices"
+	"testing"
+)
+
+// A restore test is admitted before it runs, so a caller that must answer
+// first (the hub link's backup.verify) learns of one already running, whoever
+// started it; and its record says who started it.
+func TestARestoreTestIsAdmittedBeforeItRunsAndSaysWhoStartedIt(t *testing.T) {
+	s, runner, job, run, _, _ := recoveryFixture(t)
+	ctx := t.Context()
+
+	held, err := runner.BeginRestoreTest(ctx, run.ID, RestoreHubLink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Admitted and not yet run, it already holds the one place: a person's
+	// test, the automatic one after a run, and another admission all wait.
+	if _, err := runner.VerifyRestoreBy(ctx, run.ID, RestoreManual); !errors.Is(err, ErrAlreadyRunning) {
+		t.Fatalf("a person's test beside an admitted one = %v", err)
+	}
+	if _, err := runner.BeginRestoreTest(ctx, run.ID, RestoreHubLink); !errors.Is(err, ErrAlreadyRunning) {
+		t.Fatalf("a second admission = %v", err)
+	}
+	var phases []string
+	record, err := held.Run(ctx, func(p string) { phases = append(phases, p) })
+	if err != nil || record.State != "passed" || record.Trigger != RestoreHubLink || !record.Matches(run, job.Recovery) {
+		t.Fatalf("hub test = %+v %v", record, err)
+	}
+	if !slices.Equal(phases, []string{"restoring", "checking"}) {
+		t.Fatalf("phases = %v", phases)
+	}
+	// Running released it, once: Release after Run does nothing more.
+	held.Release()
+	manual, err := runner.VerifyRestoreBy(ctx, run.ID, RestoreManual)
+	if err != nil || manual.Trigger != RestoreManual {
+		t.Fatalf("a person's test after it = %+v %v", manual, err)
+	}
+	// A test admitted and let go never ran and wrote nothing.
+	unused, err := runner.BeginRestoreTest(ctx, run.ID, RestoreHubLink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unused.After != manual.ID {
+		t.Fatalf("after = %d, want the newest test %d", unused.After, manual.ID)
+	}
+	unused.Release()
+	unused.Release()
+
+	// The record the Backups page reads says who started it.
+	loaded, err := s.Run(ctx, run.ID)
+	if err != nil || loaded.RestoreVerification == nil || loaded.RestoreVerification.Trigger != RestoreManual {
+		t.Fatalf("run = %+v %v", loaded, err)
+	}
+
+	// RestoreTestAfter finds a test by its run, its starter and its place.
+	found, err := s.RestoreTestAfter(ctx, run.ID, 0, RestoreHubLink)
+	if err != nil || found == nil || found.ID != record.ID || found.State != "passed" {
+		t.Fatalf("hub test after 0 = %+v %v", found, err)
+	}
+	if found, err := s.RestoreTestAfter(ctx, run.ID, record.ID, RestoreHubLink); err != nil || found != nil {
+		t.Fatalf("hub test after itself = %+v %v", found, err)
+	}
+	if found, err := s.RestoreTestAfter(ctx, run.ID+1, 0, RestoreHubLink); err != nil || found != nil {
+		t.Fatalf("another run = %+v %v", found, err)
+	}
+}
+
+// A test a restart cut short is ended at the next start as failed, and says
+// it was interrupted, so a caller can tell it from a backup that failed.
+func TestAnInterruptedRestoreTestSaysSo(t *testing.T) {
+	s, runner, _, run, _, _ := recoveryFixture(t)
+	ctx := t.Context()
+	record, err := runner.VerifyRestoreBy(ctx, run.ID, RestoreHubLink)
+	if err != nil || record.Interrupted {
+		t.Fatalf("a test that ended = %+v %v", record, err)
+	}
+	if _, err := s.st.DB.Exec(`UPDATE backup_restore_tests SET state='running' WHERE id=?`, record.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := runner.RecoverRestoreChecks(ctx); err != nil {
+		t.Fatal(err)
+	}
+	found, err := s.RestoreTestAfter(ctx, run.ID, 0, RestoreHubLink)
+	if err != nil || found == nil || found.State != "failed" || !found.Interrupted || found.Trigger != RestoreHubLink {
+		t.Fatalf("after the restart = %+v %v", found, err)
+	}
+}
+
+// The run a restore test examines when none is named is the newest that
+// succeeded: a newer failure has nothing to restore and does not hide it.
+func TestTheNewestSuccessfulRunSkipsFailures(t *testing.T) {
+	s, _, job, run, _, _ := recoveryFixture(t)
+	ctx := t.Context()
+	newest, err := s.NewestSuccessfulRun(ctx, job.ID)
+	if err != nil || newest.ID != run.ID {
+		t.Fatalf("newest = %+v %v", newest, err)
+	}
+	failed, err := s.StartRun(ctx, job.ID, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishRun(ctx, failed, StatusFailed, "", 0, "it broke"); err != nil {
+		t.Fatal(err)
+	}
+	if newest, err := s.NewestSuccessfulRun(ctx, job.ID); err != nil || newest.ID != run.ID {
+		t.Fatalf("after a failure = %+v %v", newest, err)
+	}
+	other, err := s.Create(ctx, &Job{Name: "empty", Sources: []string{t.TempDir()}, TargetKind: TargetLocal,
+		Target: TargetConfig{Path: t.TempDir()}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.NewestSuccessfulRun(ctx, other.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a job with no run = %v", err)
+	}
+}

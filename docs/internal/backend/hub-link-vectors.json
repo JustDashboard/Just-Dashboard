@@ -1644,6 +1644,34 @@
         "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"restarted shop-web\"}",
         "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"restarted shop-web\"}",
         "note": "A kind of protocol 1 never carries data."
+      },
+      {
+        "name": "backup.verify started",
+        "scope": "operate",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"a restore test of backup job 3 started\",\"data\":{\"job\":true}}",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"a restore test of backup job 3 started\",\"data\":{\"job\":true}}",
+        "note": "7.9.4: the test runs as a job; the jobs key says how it went."
+      },
+      {
+        "name": "backup.verify on a job with no recovery plan",
+        "scope": "operate",
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"backup job 4 has no recovery check to test its restores with; add one on the Backups page\",\"data\":{\"reason\":\"not_supported\"}}",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"backup job 4 has no recovery check to test its restores with; add one on the Backups page\",\"data\":{\"reason\":\"not_supported\"}}",
+        "note": "7.9.4: backupJobs[].recovery is false for this job. No job is made."
+      },
+      {
+        "name": "backup.verify on a job with no successful run",
+        "scope": "operate",
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"backup job 5 has no successful run to test\",\"data\":{\"reason\":\"not_found\"}}",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"backup job 5 has no successful run to test\",\"data\":{\"reason\":\"not_found\"}}",
+        "note": "7.9.4: also a job that does not exist, or one imported from another server."
+      },
+      {
+        "name": "backup.verify while a restore test runs",
+        "scope": "operate",
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"a restore test is already running here\",\"data\":{\"reason\":\"busy\"}}",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"a restore test is already running here\",\"data\":{\"reason\":\"busy\"}}",
+        "note": "7.9.4: whoever started the running test, a person on the Backups page included."
       }
     ],
     "jobs": [
@@ -1681,6 +1709,41 @@
         "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000039\",\"kind\":\"packages.upgrade\",\"state\":\"succeeded\",\"startedAt\":1761350400}]}",
         "stored": "{\"jobs\":[]}",
         "note": "finishedAt is required unless running: the element is dropped."
+      },
+      {
+        "name": "backup.verify checking",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000046\",\"kind\":\"backup.verify\",\"state\":\"running\",\"startedAt\":1761350400,\"phase\":\"checking\"}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000046\",\"kind\":\"backup.verify\",\"state\":\"running\",\"startedAt\":1761350400,\"phase\":\"checking\"}]}",
+        "note": "7.9.4: restoring while the archive is copied and unpacked, checking while the recovery image runs."
+      },
+      {
+        "name": "backup.verify passed",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000047\",\"kind\":\"backup.verify\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350520,\"data\":{\"bytes\":52428800,\"detail\":\"the application verified the restored canary and temporary resources were removed\",\"entries\":1204,\"runId\":118,\"state\":\"passed\"}}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000047\",\"kind\":\"backup.verify\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350520,\"data\":{\"bytes\":52428800,\"detail\":\"the application verified the restored canary and temporary resources were removed\",\"entries\":1204,\"runId\":118,\"state\":\"passed\"}}]}",
+        "note": "7.9.4: bytes and entries are what the test restored; detail is the Backups page's sentence."
+      },
+      {
+        "name": "backup.verify: the backup failed its test",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000048\",\"kind\":\"backup.verify\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350460,\"data\":{\"bytes\":0,\"detail\":\"the backup artifact changed or could not be read\",\"entries\":0,\"runId\":118,\"state\":\"failed\"}}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000048\",\"kind\":\"backup.verify\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350460,\"data\":{\"bytes\":0,\"detail\":\"the backup artifact changed or could not be read\",\"entries\":0,\"runId\":118,\"state\":\"failed\"}}]}",
+        "note": "7.9.4: a test that ran and did not pass is the job's success. The command did its work; the backup is what failed."
+      },
+      {
+        "name": "backup.verify that could not run",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000049\",\"kind\":\"backup.verify\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"the restore test could not run: restore verification needs a complete, unfiltered archive manifest\"}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000049\",\"kind\":\"backup.verify\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"the restore test could not run: restore verification needs a complete, unfiltered archive manifest\"}]}",
+        "note": "7.9.4: a failed job, not a verdict on the backup."
+      },
+      {
+        "name": "backup.verify cut short by a restart",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000050\",\"kind\":\"backup.verify\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350460,\"error\":\"the dashboard restarted while the restore test ran; the Backups page shows it as interrupted\"}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000050\",\"kind\":\"backup.verify\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350460,\"error\":\"the dashboard restarted while the restore test ran; the Backups page shows it as interrupted\"}]}",
+        "note": "7.9.4: the backups code never resumes a test; the Backups page records it as failed and interrupted."
       }
     ],
     "commandSignatures": [
@@ -1703,6 +1766,26 @@
         "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
         "expect": "valid",
         "note": "Section 7.2 is unchanged: kind, arguments and expiry are signed the same way. A dashboard with no kind of this name refuses it at step 10, as any unknown kind; the account link always does."
+      },
+      {
+        "name": "backup.verify at operate, with its canonical args",
+        "source": "hub-link",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "commandId": "01JB0000000000000000000045",
+        "kind": "backup.verify",
+        "scope": "operate",
+        "args": "{ \"jobId\" : 12 }",
+        "canonicalArgs": "{\"jobId\":12}",
+        "argsSha256": "56f3e67f91c42bfe5ee6ffea6c2f8a7257a6317da9943d073b20356bc018811e",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000045\nbackup.verify\n56f3e67f91c42bfe5ee6ffea6c2f8a7257a6317da9943d073b20356bc018811e\n1761351000",
+        "signature": "hCFTwS59YpSRYhrBOvrEhu08qqJp463kXXcn0kblNAzcu1StKQ8CTRLMw2pySF50w6DCD+RR/ekUo9XAVXQmCQ==",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "expect": "valid",
+        "note": "7.9.4: the hub signs the canonical form; a dashboard that runs backup.verify takes it at operate and up, with backups.verify on."
       }
     ]
   }
