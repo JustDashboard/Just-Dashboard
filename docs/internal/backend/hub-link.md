@@ -255,7 +255,9 @@ heartbeat and poll loops with their backoff. `closeInterrupted` stores the "rest
 Rows written before the columns existed have no `result` and are never sent.
 
 **Capabilities** (`capabilities.go`, 7.5) are kept in `hub.link.capabilities`, written in a transaction that first
-checks a link is stored, so a switch is never turned on for a link that has just ended. A capability is offered only
+checks a link is stored, so a switch is never turned on for a link that has just ended. The value names the link
+the switches were turned on for (`serverId`), and they count only while that link is the one stored: whatever
+path a link ended or changed by, a switch never carries over to another hub. A capability is offered only
 when a registered kind names it. Settings → Hub draws one switch per offered capability (`CapabilitiesPanel`, the
 design system's `OptionRow`) with its words and its honest sentence, and says once that turning one off never
 undoes what was done. The route is in `agentExcludedRoutes`, so the assistant never turns one on.
@@ -586,7 +588,10 @@ sending no poll and no heartbeat, a sync that finds no machine succeeding with t
 Connect saying to try again later. `status_test.go` pins the words an idle link's status carries, which the Settings
 page reads, its `idle` for every reader and in the session, and `heartbeatSeconds` clamped as the loop clamps it. The
 vectors test reads `hub-link-vectors.json` and runs every key, canonical-JSON, rejected-args, request and command case
-and the hello bodies against the dashboard's own code, the hub-link command cases through the real connector. The URL
+and the hello bodies against the dashboard's own code, the hub-link command cases through the real connector.
+`heartbeat_vectors_test.go` holds the file's `heartbeatBodies`: each `stored` follows from the rules of 5.3 as the
+test writes them for the four fleet fields, and the fleet fields a linked dashboard sends at `operate` and at
+`observe` are the ones those bodies carry. The URL
 rule, the test origin, `tailscale status` parsing and the dialer have table tests. The `api` tests cover the routes and
 their role rules through the HTTP stack, `check` with tailscaled answering and not, `sync` answering `200` with the
 reason when no machine holds the hub's address and `409 hub_url_refused` once another machine holds its name (the
