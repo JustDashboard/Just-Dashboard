@@ -161,7 +161,7 @@ func (r *Runner) Execute(ctx context.Context, jobID int64, trigger string) (*Run
 	}
 	if status == StatusSuccess {
 		if job.Recovery != nil && job.Recovery.Automatic {
-			if _, verifyErr := r.VerifyRestore(ctx, runID); verifyErr != nil {
+			if _, verifyErr := r.VerifyRestoreBy(ctx, runID, RestoreAutomatic); verifyErr != nil {
 				r.log.Warn("backup recovery check failed", "job", job.Name, "run", runID)
 			}
 		}

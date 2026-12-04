@@ -405,6 +405,9 @@ func p2Stored(t *testing.T, body string) string {
 			out["backupJobs"] = keepBackupJobs(facts)
 		}
 	}
+	if kept, ok := p2SSH(in["ssh"]); ok {
+		out["ssh"] = kept
+	}
 	if l, ok := in["backupPeers"].([]any); ok {
 		out["backupPeers"] = p2BackupPeers(l)
 	}

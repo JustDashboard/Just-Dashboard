@@ -157,11 +157,26 @@ testing that backups restore, or copying, moving and deploying apps. Each is a s
 do here** on **Settings → Hub**, off until you turn it on, and only an administrator signed in to this dashboard
 can turn it on: not an API key, not a session the hub signed you into, not the assistant. Under each switch is
 what someone who took over the hub could do with it on; *Add and remove SSH keys of this server's users*
-amounts to giving the hub a shell, and says so. The hub asks only for what is on, and the scope still applies.
+amounts to giving the hub a shell, and says so. With it on, the hub can put one of your public keys on `root` or
+on any account people sign in to (never a system account, one without a login shell, or one the dashboard keeps
+for itself), take one off, and see which keys each of those accounts has, by fingerprint only. It cannot take off
+a key that is an account's last way in over SSH, and every key it adds or removes shows on **Users** and in that
+account's activity, by the hub. The hub asks only for what is on, and the scope still applies.
 Turning a switch off stops the next request and never undoes what was already done (keys it added stay), and
 disconnecting the hub turns every switch off. The section lists only what this dashboard version supports,
 and is not shown while it supports none. From `operate` up the hub also sees, for each backup job, where it
-writes, whether it is encrypted, how big its newest backup is and how its last restore test went.
+writes, whether it is encrypted, how big its newest backup is and how its last restore test went. A restore test
+the hub asks for is the one **Verify restore** runs on the job's newest successful backup, and the run shows it
+as *Started by Just Hub*. It needs a recovery check on the job, and while another restore test runs here the hub
+is told the server is busy.
+
+With *Install system updates on this server* on, the hub's upgrade is the **Packages** page's own Upgrade: the
+page shows it running and in its history as started by `hub:<hub name>`, and it carries on if the dashboard
+restarts. With *Reboot this server* on, the hub may restart the machine, usually only when an upgrade left a
+reboot waiting; the dashboard asks the server's systemd to reboot a few seconds after telling the hub, and says
+so in the hub once it is back. It does not reboot while packages are being upgraded, and turning the switch off
+in those few seconds stops the reboot. A server whose dashboard cannot ask systemd for a reboot tells the hub it
+cannot.
 
 **Backup partners.** With *Keep this server's backups on another server, and keep another server's here* on
 for both servers, the hub can pair them. The keeper makes an account named `jdpeer-` and the first 8 characters

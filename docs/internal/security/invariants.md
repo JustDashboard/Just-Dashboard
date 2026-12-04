@@ -553,9 +553,16 @@ A change that weakens any of these has to say so explicitly.
     (protocol 7.5). Each is off on every server until an administrator turns it on in a browser session of
     this dashboard (never an API key, a hub sign-in session or the assistant), audited `hub.capability.on` and
     `hub.capability.off`; a kind of protocol 2 whose capability is off is refused before its arguments are
-    read; turning one off never undoes what was done, and unlinking turns every one off. No secret passes
+    read; turning one off never undoes what was done, and unlinking turns every one off. `ssh.keys` reaches only
+    `root` and accounts with a login shell and a UID of 1000 or more, never the dashboard's own (`jdpeer-*`, the
+    account it runs as), writes a public key line held to exact rules with no options, and refuses to remove a
+    key that would leave an account no other way in over SSH (protocol 7.9.2). No secret passes
     through the hub: results and heartbeat keys carry public keys, fingerprints, addresses, names and counts,
-    never a secret value. **Backup partners** (`backups.partner`, protocol 7.9.3) are the one way the hub makes an
+    never a secret value. Of those kinds, `packages.upgrade` runs the Packages page's own upgrade command and
+    `host.reboot` asks the host's systemd through `hostexec` with the fixed argv `systemctl reboot`
+    (`hostpower`, the dashboard's only reboot); each takes one boolean, so nothing from the hub reaches a command
+    line, and each spends the destructive budget. **Backup partners**
+    (`backups.partner`, protocol 7.9.3) are the one way the hub makes an
     account on a server: `jdpeer-…`, a system account with no password, no shell and one key with `restrict`,
     held by its own `Match User` block (in a drop-in of its own, tested with `sshd -t` and `sshd -T` and put
     back on failure) to `internal-sftp` inside a root-owned chroot, with every forward, tunnel and TTY off; the

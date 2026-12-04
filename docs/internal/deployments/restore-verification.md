@@ -33,6 +33,14 @@ archives is verified the same way, against the recovery check its job carried wh
 taken (the import takes it from the archive's manifest, validated), reading the archive from the
 destination it was imported from ([importing](../backend/git-backups-users.md#importing-what-a-destination-holds)).
 
+One restore test runs at a time on a server, whoever starts it. Its record keeps who did (`trigger`:
+`manual` from **Verify restore**, `automatic` after a run, `deployment` for a restore policy, `hub_link` for
+Just Hub), and the run shows it as **Started by**. A linked Just Hub with **Test that backups restore** on asks
+for one with the hub link's `backup.verify`, which tests the job's newest successful run through this same code,
+under a 2-hour limit rather than the page's request time
+([hub link protocol 7.9.4](../backend/hub-link-protocol.md)). A test a restart cut short is recorded as failed
+and `interrupted`; it is never resumed.
+
 Deployments with **Require restore evidence** first check coverage and artifact integrity, then
 reuse a matching successful check or execute the job's configured checker. Missing configuration,
 corruption, incompatible schema, wrong canary, command failure or incomplete cleanup blocks activation.

@@ -1835,6 +1835,27 @@
         "note": "jobs, backupJobs, backupPeers and ssh share 16 KiB; the longest is halved until they fit, and its More key counts what went. A running job is never cut."
       },
       {
+        "name": "the ssh key, as this dashboard sends it",
+        "scope": "maintain",
+        "body": "{\"protocolVersions\":[1,2],\"capabilities\":[\"ssh.keys\"],\"jobs\":[],\"backupJobs\":[],\"ssh\":{\"users\":[{\"name\":\"root\",\"keys\":[\"SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\"]},{\"name\":\"deploy\",\"keys\":[]}],\"more\":0}}",
+        "stored": "{\"protocolVersions\":[1,2],\"capabilities\":[\"ssh.keys\"],\"jobs\":[],\"backupJobs\":[],\"ssh\":{\"users\":[{\"name\":\"root\",\"keys\":[\"SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\"]},{\"name\":\"deploy\",\"keys\":[]}],\"more\":0}}",
+        "note": "Section 7.8.4. Sent at maintain while ssh.keys is on, and absent on a host with no SSH server. root first, then each account a person signs in to by name, each with the SHA256 fingerprints of the keys in its ~/.ssh/authorized_keys, once each; an empty list says the account has none. Never a key's text, comment or options."
+      },
+      {
+        "name": "the ssh key with failing elements",
+        "scope": "maintain",
+        "body": "{\"protocolVersions\":[1,2],\"capabilities\":[\"ssh.keys\"],\"jobs\":[],\"ssh\":{\"users\":[{\"name\":\"root\",\"keys\":[\"SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\",\"MD5:16:27:ac:a5:76:28:2d:36:63:1b:56:4d:eb:df:a6:48\",\"SHA256:short\"]},{\"name\":\"Deploy\",\"keys\":[]},{\"name\":\"deploy\",\"keys\":[]}],\"more\":2}}",
+        "stored": "{\"protocolVersions\":[1,2],\"capabilities\":[\"ssh.keys\"],\"jobs\":[],\"ssh\":{\"users\":[{\"name\":\"root\",\"keys\":[\"SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\"]},{\"name\":\"deploy\",\"keys\":[]}],\"more\":2}}",
+        "note": "A fingerprint that is not SHA256 in ssh-keygen's form is dropped from its account; an account whose name breaks the rule is dropped whole. more counts what the dashboard left out to fit: one for each account, and one for each key of an account that is listed."
+      },
+      {
+        "name": "the ssh key without more",
+        "scope": "maintain",
+        "body": "{\"protocolVersions\":[1,2],\"capabilities\":[\"ssh.keys\"],\"jobs\":[],\"ssh\":{\"users\":[{\"name\":\"root\",\"keys\":[]}]}}",
+        "stored": "{\"protocolVersions\":[1,2],\"capabilities\":[\"ssh.keys\"],\"jobs\":[]}",
+        "note": "more is required: without it the key is dropped, and the hub reads the server's keys as not known."
+      },
+      {
         "name": "a keeper and a sender, with backups.partner on",
         "scope": "operate",
         "body": "{\"protocolVersions\":[1,2],\"capabilities\":[\"backups.partner\"],\"jobs\":[],\"backupJobs\":[{\"id\":3,\"target\":\"sftp\",\"encrypted\":true,\"recovery\":true},{\"id\":5,\"target\":\"sftp\",\"encrypted\":true,\"recovery\":false,\"peer\":\"5b1f9a20-0000-4000-8000-000000000001\",\"sourceJobId\":3}],\"backupPeers\":[{\"sender\":\"5b1f9a20-0000-4000-8000-000000000001\",\"user\":\"jdpeer-5b1f9a20\",\"bytes\":16106127360,\"files\":42,\"lastWriteAt\":1761349000}]}",
@@ -1884,6 +1905,76 @@
         "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"restarted shop-web\"}",
         "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"restarted shop-web\"}",
         "note": "A kind of protocol 1 never carries data."
+      },
+      {
+        "name": "ssh.key.add, added",
+        "scope": "maintain",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"Added the key SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E to deploy\",\"data\":{\"added\":true,\"fingerprint\":\"SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\"}}",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"Added the key SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E to deploy\",\"data\":{\"added\":true,\"fingerprint\":\"SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\"}}",
+        "note": "Section 7.9.2. The fingerprint of the key as the dashboard wrote it, which the next heartbeat's ssh lists."
+      },
+      {
+        "name": "ssh.key.add, already there",
+        "scope": "maintain",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"deploy already has the key SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\",\"data\":{\"added\":false,\"fingerprint\":\"SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\"}}",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"deploy already has the key SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\",\"data\":{\"added\":false,\"fingerprint\":\"SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\"}}",
+        "note": "The same command again, or a key the account already had: succeeded, and nothing was written."
+      },
+      {
+        "name": "ssh.key.remove, not there",
+        "scope": "maintain",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"deploy does not have the key SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\",\"data\":{\"removed\":false}}",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"deploy does not have the key SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\",\"data\":{\"removed\":false}}",
+        "note": "A key the account does not have is succeeded with removed false."
+      },
+      {
+        "name": "ssh.key.remove, the account's only way in",
+        "scope": "maintain",
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"this is the account's only way in: deploy would have no other key and no password SSH accepts. Give it another key or a password first, on this server's Users page\",\"data\":{\"reason\":\"unsafe\"}}",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"this is the account's only way in: deploy would have no other key and no password SSH accepts. Give it another key or a password first, on this server's Users page\",\"data\":{\"reason\":\"unsafe\"}}",
+        "note": "The hub is never how an owner is locked out: what counts as another way in is in 7.9.2."
+      },
+      {
+        "name": "host.reboot with nothing waiting",
+        "scope": "maintain",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"no reboot is waiting, so the server was not rebooted\",\"data\":{\"job\":false,\"rebooted\":false}}",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"no reboot is waiting, so the server was not rebooted\",\"data\":{\"job\":false,\"rebooted\":false}}",
+        "note": "ifRequired true while os.updates.rebootRequired is false: no job, nothing done (7.9.1)."
+      },
+      {
+        "name": "packages.upgrade security-only where it cannot tell",
+        "scope": "maintain",
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"apk cannot tell a security update from any other, so it cannot upgrade only those\",\"data\":{\"reason\":\"not_supported\"}}",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"apk cannot tell a security update from any other, so it cannot upgrade only those\",\"data\":{\"reason\":\"not_supported\"}}",
+        "note": "securityOnly true on apk or pacman (7.9.1)."
+      },
+      {
+        "name": "backup.verify started",
+        "scope": "operate",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"a restore test of backup job 3 started\",\"data\":{\"job\":true}}",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"a restore test of backup job 3 started\",\"data\":{\"job\":true}}",
+        "note": "7.9.4: the test runs as a job; the jobs key says how it went."
+      },
+      {
+        "name": "backup.verify on a job with no recovery plan",
+        "scope": "operate",
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"backup job 4 has no recovery check to test its restores with; add one on the Backups page\",\"data\":{\"reason\":\"not_supported\"}}",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"backup job 4 has no recovery check to test its restores with; add one on the Backups page\",\"data\":{\"reason\":\"not_supported\"}}",
+        "note": "7.9.4: backupJobs[].recovery is false for this job. No job is made."
+      },
+      {
+        "name": "backup.verify on a job with no successful run",
+        "scope": "operate",
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"backup job 5 has no successful run to test\",\"data\":{\"reason\":\"not_found\"}}",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"backup job 5 has no successful run to test\",\"data\":{\"reason\":\"not_found\"}}",
+        "note": "7.9.4: also a job that does not exist, or one imported from another server."
+      },
+      {
+        "name": "backup.verify while a restore test runs",
+        "scope": "operate",
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"a restore test is already running here\",\"data\":{\"reason\":\"busy\"}}",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"a restore test is already running here\",\"data\":{\"reason\":\"busy\"}}",
+        "note": "7.9.4: whoever started the running test, a person on the Backups page included."
       },
       {
         "name": "backup.peer.offer: the public half of the sending key",
@@ -1956,6 +2047,69 @@
         "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000039\",\"kind\":\"packages.upgrade\",\"state\":\"succeeded\",\"startedAt\":1761350400}]}",
         "stored": "{\"jobs\":[]}",
         "note": "finishedAt is required unless running: the element is dropped."
+      },
+      {
+        "name": "packages.upgrade running",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB000000000000000000P064\",\"kind\":\"packages.upgrade\",\"state\":\"running\",\"startedAt\":1761350400,\"phase\":\"upgrading\"}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB000000000000000000P064\",\"kind\":\"packages.upgrade\",\"state\":\"running\",\"startedAt\":1761350400,\"phase\":\"upgrading\"}]}",
+        "note": "7.9.1: the Packages page's upgrade under way."
+      },
+      {
+        "name": "host.reboot before the reboot",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB000000000000000000R064\",\"kind\":\"host.reboot\",\"state\":\"running\",\"startedAt\":1761350400,\"phase\":\"rebooting\"}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB000000000000000000R064\",\"kind\":\"host.reboot\",\"state\":\"running\",\"startedAt\":1761350400,\"phase\":\"rebooting\"}]}",
+        "note": "7.9.1: the heartbeat sent after the result was taken and before the reboot is asked for."
+      },
+      {
+        "name": "host.reboot after the boot",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB000000000000000000R064\",\"kind\":\"host.reboot\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350472,\"data\":{\"bootedAt\":1761350440}}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB000000000000000000R064\",\"kind\":\"host.reboot\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350472,\"data\":{\"bootedAt\":1761350440}}]}",
+        "note": "7.9.1: the first heartbeat after the boot. bootedAt is after startedAt; finishedAt is when the dashboard came back."
+      },
+      {
+        "name": "host.reboot when only the dashboard restarted",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB000000000000000000R064\",\"kind\":\"host.reboot\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350430,\"error\":\"the dashboard restarted before it asked for the reboot, so the server did not reboot (up since 2025-10-20T08:00:00Z)\"}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB000000000000000000R064\",\"kind\":\"host.reboot\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350430,\"error\":\"the dashboard restarted before it asked for the reboot, so the server did not reboot (up since 2025-10-20T08:00:00Z)\"}]}",
+        "note": "7.9.1: the host's boot time is before the job's start."
+      },
+      {
+        "name": "backup.verify checking",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000046\",\"kind\":\"backup.verify\",\"state\":\"running\",\"startedAt\":1761350400,\"phase\":\"checking\"}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000046\",\"kind\":\"backup.verify\",\"state\":\"running\",\"startedAt\":1761350400,\"phase\":\"checking\"}]}",
+        "note": "7.9.4: restoring while the archive is copied and unpacked, checking while the recovery image runs."
+      },
+      {
+        "name": "backup.verify passed",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000047\",\"kind\":\"backup.verify\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350520,\"data\":{\"bytes\":52428800,\"detail\":\"the application verified the restored canary and temporary resources were removed\",\"entries\":1204,\"runId\":118,\"state\":\"passed\"}}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000047\",\"kind\":\"backup.verify\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350520,\"data\":{\"bytes\":52428800,\"detail\":\"the application verified the restored canary and temporary resources were removed\",\"entries\":1204,\"runId\":118,\"state\":\"passed\"}}]}",
+        "note": "7.9.4: bytes and entries are what the test restored; detail is the Backups page's sentence."
+      },
+      {
+        "name": "backup.verify: the backup failed its test",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000048\",\"kind\":\"backup.verify\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350460,\"data\":{\"bytes\":0,\"detail\":\"the backup artifact changed or could not be read\",\"entries\":0,\"runId\":118,\"state\":\"failed\"}}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000048\",\"kind\":\"backup.verify\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350460,\"data\":{\"bytes\":0,\"detail\":\"the backup artifact changed or could not be read\",\"entries\":0,\"runId\":118,\"state\":\"failed\"}}]}",
+        "note": "7.9.4: a test that ran and did not pass is the job's success. The command did its work; the backup is what failed."
+      },
+      {
+        "name": "backup.verify that could not run",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000049\",\"kind\":\"backup.verify\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"the restore test could not run: restore verification needs a complete, unfiltered archive manifest\"}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000049\",\"kind\":\"backup.verify\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"the restore test could not run: restore verification needs a complete, unfiltered archive manifest\"}]}",
+        "note": "7.9.4: a failed job, not a verdict on the backup."
+      },
+      {
+        "name": "backup.verify cut short by a restart",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000050\",\"kind\":\"backup.verify\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350460,\"error\":\"the dashboard restarted while the restore test ran; the Backups page shows it as interrupted\"}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000050\",\"kind\":\"backup.verify\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350460,\"error\":\"the dashboard restarted while the restore test ran; the Backups page shows it as interrupted\"}]}",
+        "note": "7.9.4: the backups code never resumes a test; the Backups page records it as failed and interrupted."
       }
     ],
     "commandSignatures": [
@@ -1978,6 +2132,106 @@
         "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
         "expect": "valid",
         "note": "Section 7.2 is unchanged: kind, arguments and expiry are signed the same way. A dashboard with no kind of this name refuses it at step 10, as any unknown kind; the account link always does."
+      },
+      {
+        "name": "ssh.key.add, signed as every kind is",
+        "source": "hub-link",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "commandId": "01JB0000000000000000000050",
+        "kind": "ssh.key.add",
+        "scope": "maintain",
+        "args": "{\"key\":\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINBKsjJ0K7SrOhNovUYV5ObQIkq3GgFrr4UgozLJd4c3 owner@laptop\",\"user\":\"deploy\"}",
+        "canonicalArgs": "{\"key\":\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINBKsjJ0K7SrOhNovUYV5ObQIkq3GgFrr4UgozLJd4c3 owner@laptop\",\"user\":\"deploy\"}",
+        "argsSha256": "40527c80a10d729fdfbe33dbb4d2b169a58810c326dd30c6377dad79505f00d7",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000050\nssh.key.add\n40527c80a10d729fdfbe33dbb4d2b169a58810c326dd30c6377dad79505f00d7\n1761351000",
+        "signature": "h0t3SwVQFbEpN8TPGNUSVqc5hwLOrUBRcnI1PvGokI9Tm9K+kDDpi+6oSy+Q7MFc+tkB8CPXnBlCM3knv2b2Cw==",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "expect": "valid",
+        "note": "Section 7.9.2. key is the normal form of a public key line: its type, its base64 and its comment, one space apart, never an option."
+      },
+      {
+        "name": "ssh.key.remove, signed as every kind is",
+        "source": "hub-link",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "commandId": "01JB0000000000000000000051",
+        "kind": "ssh.key.remove",
+        "scope": "maintain",
+        "args": "{\"fingerprint\":\"SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\",\"user\":\"deploy\"}",
+        "canonicalArgs": "{\"fingerprint\":\"SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\",\"user\":\"deploy\"}",
+        "argsSha256": "0486c93c05062db1cd7cbc08ba3efbcf17848787a8619ac65205b1af991d354b",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000051\nssh.key.remove\n0486c93c05062db1cd7cbc08ba3efbcf17848787a8619ac65205b1af991d354b\n1761351000",
+        "signature": "AqrsRB4lzhgoDlTgD37+pkIUWh4M8r52RCx4QaxgeOTpg8CfjGw/fZ7/1UtmIe6KX6qwnHxTwbPEwELF2PE9BQ==",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "expect": "valid",
+        "note": "Section 7.9.2. One command per account that lists the key; the fingerprint as the ssh key lists it."
+      },
+      {
+        "name": "packages.upgrade is signed as every kind is",
+        "source": "hub-link",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "commandId": "01JB000000000000000000P064",
+        "kind": "packages.upgrade",
+        "scope": "maintain",
+        "args": "{\"securityOnly\":true}",
+        "canonicalArgs": "{\"securityOnly\":true}",
+        "argsSha256": "75c39779fcd4010b6d1eceed968938f5ce59482a29dd97a0df6a2f904ce662af",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB000000000000000000P064\npackages.upgrade\n75c39779fcd4010b6d1eceed968938f5ce59482a29dd97a0df6a2f904ce662af\n1761351000",
+        "signature": "Bm261/4fzGXzpLlnyXX7ufx6zbMrJH/hhM0jmjjdFJqmfrnExHD1hcC0ByGf0PvtDI0o8M/Q/okEr0IRvt3VDQ==",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "expect": "valid",
+        "note": "packages.upgrade's command (7.9.1), with its canonical args."
+      },
+      {
+        "name": "host.reboot is signed as every kind is",
+        "source": "hub-link",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "commandId": "01JB000000000000000000R064",
+        "kind": "host.reboot",
+        "scope": "maintain",
+        "args": "{\"ifRequired\":true}",
+        "canonicalArgs": "{\"ifRequired\":true}",
+        "argsSha256": "88a083a7966ee5447a2ededccb8a281f1e6ed58b5880bb97562f2d681d15b85f",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB000000000000000000R064\nhost.reboot\n88a083a7966ee5447a2ededccb8a281f1e6ed58b5880bb97562f2d681d15b85f\n1761351000",
+        "signature": "Z7G6kw8tM36HLC4WLsYh20/Y6oYaFDkbIQTB3NdwD6T9nJJGaKYzLItCpGU4YRvuHZysAj+nS6JprXxEAIrSBA==",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "expect": "valid",
+        "note": "host.reboot's command (7.9.1), with its canonical args."
+      },
+      {
+        "name": "backup.verify at operate, with its canonical args",
+        "source": "hub-link",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "commandId": "01JB0000000000000000000045",
+        "kind": "backup.verify",
+        "scope": "operate",
+        "args": "{ \"jobId\" : 12 }",
+        "canonicalArgs": "{\"jobId\":12}",
+        "argsSha256": "56f3e67f91c42bfe5ee6ffea6c2f8a7257a6317da9943d073b20356bc018811e",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000045\nbackup.verify\n56f3e67f91c42bfe5ee6ffea6c2f8a7257a6317da9943d073b20356bc018811e\n1761351000",
+        "signature": "hCFTwS59YpSRYhrBOvrEhu08qqJp463kXXcn0kblNAzcu1StKQ8CTRLMw2pySF50w6DCD+RR/ekUo9XAVXQmCQ==",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "expect": "valid",
+        "note": "7.9.4: the hub signs the canonical form; a dashboard that runs backup.verify takes it at operate and up, with backups.verify on."
       },
       {
         "name": "backup.peer.offer is signed as every kind is",

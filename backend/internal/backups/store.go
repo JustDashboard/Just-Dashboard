@@ -507,6 +507,24 @@ func (s *Store) LastRun(ctx context.Context, jobID int64) (*Run, error) {
 	return r, err
 }
 
+// NewestSuccessfulRun is the newest run of jobID that succeeded and kept an
+// artifact: the one a restore test examines when none is named, and the one
+// whose size the hub link reports. A failed run has nothing to restore, so a
+// newer failure does not hide it. ErrNotFound when there is none.
+func (s *Store) NewestSuccessfulRun(ctx context.Context, jobID int64) (*Run, error) {
+	var id int64
+	err := s.st.DB.QueryRowContext(ctx,
+		`SELECT id FROM backup_runs WHERE job_id = ? AND status = ? AND artifact != '' ORDER BY started_at DESC, id DESC LIMIT 1`,
+		jobID, string(StatusSuccess)).Scan(&id)
+	if err == sql.ErrNoRows {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.Run(ctx, id)
+}
+
 func (s *Store) Run(ctx context.Context, runID int64) (*Run, error) {
 	row := s.st.DB.QueryRowContext(ctx, `SELECT `+runCols+` FROM backup_runs WHERE id = ?`, runID)
 	r, err := scanRun(row)

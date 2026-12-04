@@ -136,7 +136,7 @@ func (s *Server) handleBackupVerifyRestore(w http.ResponseWriter, r *http.Reques
 	httpx.SetAudit(r, "backup.restore.verify", strconv.FormatInt(runID, 10), nil)
 	ctx, cancel := timeoutCtx(r, 10*time.Minute)
 	defer cancel()
-	record, err := s.modules.backupRunner.VerifyRestore(ctx, runID)
+	record, err := s.modules.backupRunner.VerifyRestoreBy(ctx, runID, backups.RestoreManual)
 	if err != nil {
 		if record != nil {
 			return httpx.Err(http.StatusBadGateway, "restore_verification_failed", record.Detail)

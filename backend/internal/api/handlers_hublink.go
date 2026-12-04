@@ -50,6 +50,10 @@ func (s *Server) initHubLink() {
 		// Protocol 2's backupJobs (7.8.2), and the hosts of its kinds, one
 		// line per feature (hub_kinds.go).
 		BackupJobs: s.hubBackupJobs(),
+		SSH:        s.hubSSH(),
+		Patch:      s.hubPatchHost(),
+
+		BackupVerify: s.hubBackupVerifyHost(),
 		// Backup partners (7.9.3, hub_backup_peers.go).
 		BackupPeers: s.hubBackupPeers(),
 	})
