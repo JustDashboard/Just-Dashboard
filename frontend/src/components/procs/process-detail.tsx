@@ -226,9 +226,10 @@ export function ProcessReadings({
           <StatTile
             label={
               <>
-                {/* The network's hue is the network's: with no trend of
-                    its own, the open files have no line to key. */}
-                {!network && <SeriesKey color={HUE.net} />}
+                {/* The one chart hue the row's other readings leave free
+                    (the machine's load is not on it), so the tile keys as its
+                    neighbours do whether or not Network is drawn beside it. */}
+                <SeriesKey color={HUE.load} />
                 Open files
               </>
             }

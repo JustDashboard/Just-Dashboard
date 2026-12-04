@@ -3020,10 +3020,28 @@ test("a process's page reads its network once the server has measured it", async
   await expect(tiles.filter({ hasText: "Memory" })).toBeVisible()
   // Never measured: no tile at all, rather than a zero.
   await expect(tiles.filter({ hasText: "Network" })).toHaveCount(0)
+  // Every tile keys with a colour of its own, with Network drawn or not.
+  const keys = () =>
+    tiles.evaluateAll((all) =>
+      all.map((tile) => {
+        const dot = tile.querySelector<HTMLElement>("span[aria-hidden].rounded-full")
+        return dot ? getComputedStyle(dot).backgroundColor : null
+      }),
+    )
+  const without = await keys()
+  expect(without).toHaveLength(4)
+  expect(without).not.toContain(null)
+  expect(new Set(without).size).toBe(4)
 
   measured = true
   await page.reload()
   const network = tiles.filter({ hasText: "Network" })
   await expect(network).toContainText("3.0 KB/s")
   await expect(network).toContainText("in 2.0 KB/s · out 1.0 KB/s")
+  const withNetwork = await keys()
+  expect(withNetwork).toHaveLength(5)
+  expect(withNetwork).not.toContain(null)
+  expect(new Set(withNetwork).size).toBe(5)
+  // The tiles that were there keep their colours.
+  expect(withNetwork.filter((c) => c !== withNetwork[3])).toEqual(without)
 })
