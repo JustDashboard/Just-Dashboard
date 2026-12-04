@@ -165,7 +165,7 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   every secret value left out. An app the hub opens with a secret to fill, or with a check that needs a
   decision, waits as a draft for a person on this server. A deployment the hub starts never gets
   host-equivalent access (privileged, the host's network, the Docker socket, added capabilities, devices or
-  GPUs). With a hub connected at `operate` or above, it also sees each backup job's target, whether it is
+  GPUs), nor this dashboard's own address or a domain another project here uses, without a person. With a hub connected at `operate` or above, it also sees each backup job's target, whether it is
   encrypted, the size of its newest backup and its last restore test.
 - Backup partners (*Keep this server's backups on another server*) let a hub pair two of your servers. The
   server that keeps the backups makes one account per sender, `jdpeer-…`, with no password, no shell and

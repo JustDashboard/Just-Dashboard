@@ -581,8 +581,9 @@ A change that weakens any of these has to say so explicitly.
     through `hostexec` with the fixed argv `systemctl reboot` (`hostpower`, the dashboard's only reboot); each takes
     one boolean, so nothing from the hub reaches a command line, and each spends the destructive budget. A secret
     input is refused in a command's arguments, and a project that needs one is left as a draft for a person on this
-    server. A deployment the hub opens is preflighted without host authority, as a deploy key's is. **Backup
-    partners** (`backups.partner`, protocol 7.9.3) are the one way the hub makes an account on a server: `jdpeer-…`,
+    server. A deployment the hub opens is preflighted without host authority, as a deploy key's is, and takes
+    neither this dashboard's own name nor a domain another project's plan names without a person (protocol
+    7.10.2). **Backup partners** (`backups.partner`, protocol 7.9.3) are the one way the hub makes an account on a server: `jdpeer-…`,
     a system account with no password, no shell and one key with `restrict`, held by its own `Match User` block (in
     a drop-in of its own, tested with `sshd -t` and `sshd -T` and put back on failure) to `internal-sftp` inside a
     root-owned chroot, with every forward, tunnel and TTY off; the System users page refuses every write to it. A
