@@ -898,6 +898,7 @@ them), Cf (format: the bidirectional controls among them), Zl or Zp.
 | `imageScans[]` | At most 100. An element that fails a rule is dropped |
 | `imageScans[].deployment`, `.environment` | Text rule, 1–128 characters |
 | `certificates`, `imageScans` in a body whose `server.scope` is `observe` | Dropped whole |
+| `os` | Kept only with its `updates`: an `os` whose `updates` was dropped is not stored |
 
 **Endpoint rule.** `access.endpoint` is kept only if it is an `https` origin (no user name or password, no path
 other than `/`, no query, no fragment, at most 255 characters) whose host equals the node name WhoIs gives for
@@ -2293,6 +2294,7 @@ exact. Both implementations must carry these in their unit tests.
 | `rejectedArgs` | Each `input` must be refused before canonicalisation |
 | `requestSignatures` | Build `signedString` from method, path, body, time and sequence; sign with `seedHex`; compare with `signature`. The hub side verifies `signature` against `publicKey` |
 | `commandSignatures` | Canonicalise `args`, build `signedString`, sign with `signerSeedHex`, compare. Then verify as the dashboard does, over `verifyServerId` with `verifyPublicKey`: `expect` is `valid` or `refused` |
+| `heartbeatBodies` | Decode `body`, the exact text of one `POST /heartbeat`, by the rules of 5.3; what the hub stores must equal `stored`, compared as JSON. `scope` is the body's `server.scope`. The cases are the fleet fields of 5.4: all four at `operate`; the same body at `observe`, where both lists are dropped whole; list elements that fail a rule and are dropped while the rest stay; `os.updates` without `security`; optional fields that fail and go alone; fields that fail whole; and empty lists, which are stored as empty. The dashboard's side checks that the fleet fields it sends are the ones these bodies carry |
 | `signInTicketContext`, `signInTickets` | Redeem `ticket` against the context (pinned kid and key, hub origin, `serverId`) at `now`, from the case's `client` or else the context's `client` (an address and tailscaled's WhoIs answer for it), through steps 3 to 11 of 9.7; the result must be `expect`, and an accepted ticket's step 10 must record `deviceCheck`. Where a case has `secondRedeem`, redeeming the same ticket again from the context's client must give it (`ticket_used` after a success; `ok` after a `wrong_device`, which spends nothing). `payload` is `null` where the JSON text has a repeated key. A case with `altered` had its ticket changed after signing (a swapped payload, a fifth part, a padded segment, a signature in the standard alphabet), so the identities `ticket = v1.<kid>.<payloadSegment>.<signature>` and `payloadSegment = base64url(payloadJson)` hold only where `altered` is absent. The hub's signer must reproduce `ticket` for every `ok` case with `hubEncoded: true` (compact JSON, keys in the order of the 9.4 table). Steps 1, 2 and 12 to 14 need a real dashboard and are not in the file |
 | `helloBodies` | The three exact hello bodies |
 | `protocol2` | Protocol 2's vectors, under one key so every key above stays byte for byte. Its lists `heartbeatBodies`, `results` and `jobs` hold entries `{name, scope, body, stored, note}`: `body` is the exact bytes sent (only protocol 2's keys, for a heartbeat), `stored` what the hub keeps after dropping what fails a rule of 7.3.1, 7.4, 7.5 or 7.8. Where `body` equals `stored` the dashboard writes exactly those bytes, and its tests check it. `commandSignatures` has the shape of the top-level list: a kind of protocol 2 is signed as every kind is, and a build that does not run it refuses it at step 10. The pull requests that add kinds and keys add their own entries to these lists |
@@ -2334,6 +2336,10 @@ boundary, the JSON rules of 9.4, the ticket shape, and the device check. They we
 implementations of 9.7 steps 3 to 11, one in Go that scans the payload with `json.Decoder.Token` and one in
 TypeScript, since the dashboard has no ticket code yet. A Go decoder that decodes the payload into a struct
 fails three of them (a key in another case, a repeated key, `next: null`), which is what they are for.
+
+The heartbeat bodies were added on 2026-12-04 for the fleet fields. Each `stored` was checked against two readings
+of 5.3: the dashboard's test, which holds the rules of the four fields as this text states them, and Just Hub
+0.5's own decoder.
 
 ## 13. Changing this protocol
 
