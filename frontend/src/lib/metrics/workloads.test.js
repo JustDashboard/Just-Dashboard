@@ -201,3 +201,53 @@ describe("a recorded moment", () => {
     expect(workloadName({ manager: "unmanaged", name: "chrome" })).toBe("chrome")
   })
 })
+
+// One order everywhere: the heaviest is the floor of the stack, everything
+// else its top, and the key reads in that order. A chart stacks its series in
+// the order they are given, and each row is written in the same order.
+describe("the order a stack is drawn in", () => {
+  const order = (stack) => ({
+    layers: stack.layers.map((l) => l.id),
+    names: stack.layers.map((l) => (l.other ? "rest" : l.key)),
+    row: Object.keys(stack.rows[0]).filter((k) => k !== "ts"),
+  })
+
+  test("a recorded range draws the heaviest first and the rest last", () => {
+    const stack = recordedStack(
+      series([
+        track("pm2:api", [10, 10]),
+        track("other:", [3, 3], { other: true, name: "Everything else" }),
+        track("container:db", [40, 40]),
+      ]),
+    )
+    // The server's ranking is kept: it ranks over the window.
+    expect(order(stack)).toEqual({
+      layers: ["w0", "w1", "rest"],
+      names: ["pm2:api", "container:db", "rest"],
+      row: ["w0", "w1", "rest"],
+    })
+  })
+
+  test("live draws the heaviest first and the rest last, whatever order the moments list them in", () => {
+    const point = (ts, values, total) => ({
+      ts,
+      values,
+      total,
+      names: Object.fromEntries(
+        Object.keys(values).map((key) => [
+          key,
+          { key, manager: key.split(":")[0], name: key.split(":")[1] },
+        ]),
+      ),
+    })
+    const stack = liveStack([
+      point(1, { "pm2:api": 10, "container:db": 40 }, 60),
+      point(2, { "container:db": 42, "pm2:api": 9 }, 60),
+    ])
+    expect(order(stack)).toEqual({
+      layers: ["w0", "w1", "rest"],
+      names: ["container:db", "pm2:api", "rest"],
+      row: ["w0", "w1", "rest"],
+    })
+  })
+})

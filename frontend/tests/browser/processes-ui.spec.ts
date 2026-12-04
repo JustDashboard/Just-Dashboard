@@ -967,6 +967,13 @@ test("the live table reads the host and every process verb is a word", async ({ 
   await expect(identity).toContainText("srv-1")
   await expect(identity).toContainText("Ubuntu 24.04")
   await expect(identity).toContainText("143 processes")
+  // The facts are the line's own, so its first opens without a dot: written
+  // inside a component of their own, the line could not see them as facts
+  // and drew the lead's separator before the distribution.
+  const facts = identity.locator("[data-slot=fact-line] [data-slot=fact]")
+  await expect(facts.first()).toContainText("Ubuntu 24.04")
+  await expect(facts.first().locator(":scope > span[aria-hidden]")).toHaveCount(0)
+  await expect(facts.nth(1).locator(":scope > span[aria-hidden]")).toHaveCount(1)
   await expect(identity.getByRole("button", { name: /Every 4s/ })).toBeVisible()
   await expect(identity.getByRole("button", { name: "Pause updates" })).toBeVisible()
   await expect(page.locator("[data-slot='page-context']")).toHaveCount(0)
@@ -1092,8 +1099,9 @@ test("one resource control ranks the picture and the table, and the users are ch
   await resource.getByRole("radio", { name: "Memory" }).click()
   await expect.poll(() => asked.at(-1)?.get("sort")).toBe("memory")
   await expect.poll(() => drawn.at(-1)?.get("by")).toBe("memory")
-  await expect(page.getByText(/sorted by highest memory/)).toBeVisible()
+  // Said once, beside the control: the table's footer keeps its count.
   await expect(picture.getByText(/holding work up/)).toHaveCount(0)
+  await expect(page.getByText(/sorted by/)).toHaveCount(0)
   // The key follows the resource: postgres is the heaviest memory.
   await expect(picture.getByRole("button").first()).toContainText("postgres")
 
@@ -1105,7 +1113,7 @@ test("one resource control ranks the picture and the table, and the users are ch
     .click()
   await page.getByRole("menuitemradio", { name: "Longest-running first" }).click()
   await expect.poll(() => asked.at(-1)?.get("sort")).toBe("uptime")
-  await expect(page.getByText(/sorted by longest-running/)).toBeVisible()
+  await expect(page.getByText("longest-running first", { exact: true })).toBeVisible()
   expect(drawn.at(-1)?.get("by")).toBe("memory")
 
   // Each account with its count; a second press lets it go.
@@ -1134,12 +1142,32 @@ test("the picture opens on recorded minutes and a range reads the record", async
   await expect(picture.getByRole("listitem").last()).toContainText("Everything else")
   await expect(picture.getByRole("listitem").last().getByRole("button")).toHaveCount(0)
 
+  // The heaviest is the floor and everything else the top, on Live as on a
+  // range: Live mounts on the rest alone before its seed lands, and the chart
+  // kept that first order.
+  await expect.poll(() => restOnTop(page)).toBe(true)
+
   await picture.getByRole("radio", { name: "24h", exact: true }).click()
   await expect.poll(() => drawn.at(-1)?.get("range")).toBe("24h")
   await expect(picture.locator(".recharts-area").first()).toBeVisible()
+  await expect.poll(() => restOnTop(page)).toBe(true)
   // The table under it is still now.
   await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
 })
+
+/** Whether the rest's layer is drawn above every other layer of the picture. */
+async function restOnTop(page: Page) {
+  return page.locator("[data-slot='activity']").evaluate((root) => {
+    // An empty slot (fewer workloads than layers) draws a path with no box.
+    const areas = Array.from(root.querySelectorAll<SVGPathElement>(".recharts-area-area")).filter(
+      (a) => a.getBoundingClientRect().height > 0,
+    )
+    const rest = areas.find((a) => a.getAttribute("fill") === "var(--faint)")
+    if (!rest || areas.length < 2) return false
+    const top = (a: SVGPathElement) => a.getBoundingClientRect().top
+    return areas.every((a) => a === rest || top(rest) <= top(a))
+  })
+}
 
 // With recording off there is no past to pick: Live alone, and one sentence.
 test("with recording off the picture is Live and says history is not kept", async ({ page }) => {
@@ -1170,7 +1198,12 @@ test("a pinned moment shows the recorded workloads in the table's place", async 
   const at = Math.floor(Date.now() / 1000) - 3 * 3600
   await page.goto(`/processes?at=${at}`)
   const moment = page.locator("[data-slot='moment-workloads']")
-  await expect(moment.getByRole("heading", { name: /^Workloads at / })).toBeVisible()
+  // The head names the table and, quietly, when its sample was taken; the
+  // strip above it is the one that says the pinned instant in full.
+  await expect(moment.getByRole("heading", { name: "Workloads", exact: true })).toBeVisible()
+  await expect(
+    moment.getByText(/^recorded (\d\d:\d\d:\d\d|[A-Z][a-z]{2} \d+, \d\d:\d\d)$/),
+  ).toBeVisible()
   await expect(moment.getByRole("row")).toHaveCount(5)
   await expect(moment.getByRole("row").last()).toContainText("Everything else")
   await expect(page.getByRole("row", { name: /kworker/ })).toHaveCount(0)
@@ -2392,7 +2425,8 @@ test("automatic focus retains the table, scroll and readings while its next rank
   })
   await page.setViewportSize({ width: 1720, height: 1000 })
   await page.goto("/processes")
-  await expect(page.getByText(/sorted by highest disk I\/O/)).toBeVisible()
+  const why = page.locator("[data-slot='activity']")
+  await expect(why.getByText("Disk, disk wait is holding work up")).toBeVisible()
   await expect.poll(() => stream).toBeTruthy()
   const table = page.locator("[data-slot=table-container]:visible")
   const node = (await table.elementHandle())!
@@ -2419,9 +2453,11 @@ test("automatic focus retains the table, scroll and readings while its next rank
   await expect.poll(() => release).toBeTruthy()
   expect(await node.evaluate((element) => element.isConnected)).toBe(true)
   expect(await table.evaluate((element) => element.scrollTop)).toBe(scroll)
-  await expect(page.getByText(/sorted by highest disk I\/O/)).toBeVisible()
+  await expect(why.getByText("Memory, available memory is tight")).toBeVisible()
+  const landed = page.waitForResponse((response) => response.url().includes("sort=memory"))
   release!()
-  await expect(page.getByText(/sorted by highest memory/)).toBeVisible()
+  await landed
+  await risen(page)
   expect(await node.evaluate((element) => element.isConnected)).toBe(true)
   expect(await table.evaluate((element) => element.scrollTop)).toBe(scroll)
 })

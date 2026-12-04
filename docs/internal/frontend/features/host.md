@@ -475,11 +475,15 @@ has one (cores, memory). Live opens on the fifteen minutes the recorder kept and
 table's polls; with recording off it is the polls alone and one sentence says history is not kept.
 The key under the chart names each layer with a dot and its mean, and a press narrows the table to
 that workload (`group=`). The same choice ranks the table, so the picture and the order never
-disagree; longest-running first is the table's own order, in its settings menu. A press on the
+disagree, and why Automatic chose is said once, beside the control (the table's footer keeps its
+count, and names the order only when it is longest-running first, the table's own order in its
+settings menu). The layers are edges over a faint tint (`stackStyle="edge"`), heaviest at the
+floor and everything else on top, on Live as on a range. A press on the
 chart pins a moment (the crosshair store Metrics uses, `?at=` in the address): the Metrics page's
 `MomentInspector` sits under the chart with "Back to now", and the table's place holds
-`procs/moment-workloads.tsx`, the workloads recorded nearest that moment, the chosen resource's
-column at every width, a name narrowing the live table and letting the moment go; the live table is
+`procs/moment-workloads.tsx`, the workloads recorded nearest that moment under the head
+"Workloads" with a quiet "recorded 02:19:16" (the sample's time; the day only when it is not the
+pin's, since the strip above says the pin in full), the chosen resource's column at every width, a name narrowing the live table and letting the moment go; the live table is
 not polled under the pin. The inventory table's head counts running, sleeping, blocked and zombie
 as state chips, with owner chips (PM2 and Docker drawn with their marks), the accounts as
 chips beside them (the three with the most processes, the rest behind one more chip, the one in

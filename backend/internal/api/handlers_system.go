@@ -111,7 +111,7 @@ func (s *Server) handleWorkloadHistory(w http.ResponseWriter, r *http.Request) e
 	}
 	by, err := metrics.ParseWorkloadMeasure(r.URL.Query().Get("by"))
 	if err != nil {
-		return httpx.BadRequest("%v", err)
+		return httpx.BadRequest("by: %v", err)
 	}
 	limit := min(max(atoiDefault(r.URL.Query().Get("limit"), 8), 1), 24)
 	series, err := s.modules.metrics.WorkloadRange(r.Context(), from, to, points, limit, by)
@@ -129,7 +129,7 @@ func (s *Server) handleWorkloadsAt(w http.ResponseWriter, r *http.Request) error
 	q := r.URL.Query()
 	by, err := metrics.ParseWorkloadMeasure(q.Get("by"))
 	if err != nil {
-		return httpx.BadRequest("%v", err)
+		return httpx.BadRequest("by: %v", err)
 	}
 	var instants []time.Time
 	for _, v := range q["at"] {

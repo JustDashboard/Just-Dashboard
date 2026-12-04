@@ -17,7 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { useWorkloadMoments } from "@/hooks/use-workloads"
-import { timestamp } from "@/lib/format"
+import { clockAt, dayMinuteAt } from "@/lib/format"
 import { rankReadings, RESOURCES, workloadName, type ResourceSpec } from "@/lib/metrics/workloads"
 import type { ProcessGroup, WorkloadReading } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -47,10 +47,17 @@ export function MomentWorkloads({
   const read = useWorkloadMoments([at], spec.measure)
   const moment = read.data?.moments[0]
   const recording = read.data?.recording ?? true
-  const sampled = moment?.ts ? timestamp(moment.ts) : null
+  const sampled = moment?.ts ? Date.parse(moment.ts) : null
   return (
     <Panel data-slot="moment-workloads">
-      <PanelHeader title={sampled ? `Workloads at ${sampled}` : "Workloads at this moment"} />
+      {/* The strip above says the pinned instant; this says when the sample
+          the table reads was taken, which is the nearest one and can be a
+          few seconds off. Two full timestamps side by side read as a
+          mistake, so this is the time alone where the day is the pin's. */}
+      <PanelHeader
+        title="Workloads"
+        count={sampled === null ? undefined : `recorded ${recordedAt(sampled, at)}`}
+      />
       <PanelBody flush>
         {read.loading && !read.data ? (
           <LoadingPanel />
@@ -157,4 +164,11 @@ function MomentTable({
       </TableBody>
     </Table>
   )
+}
+
+/** The sample's time: the clock alone on the pin's day, else the day with it. */
+function recordedAt(sampled: number, pinned: number): string {
+  return new Date(sampled).toDateString() === new Date(pinned).toDateString()
+    ? clockAt(sampled)
+    : dayMinuteAt(sampled)
 }

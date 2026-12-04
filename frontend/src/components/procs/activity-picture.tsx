@@ -11,11 +11,15 @@ import type { WindowControls } from "@/hooks/use-metrics-window"
 import { useWorkloadHistory, type WorkloadWindow } from "@/hooks/use-workloads"
 import { RANGES, type RangeKey } from "@/lib/metrics/range"
 import {
+  LAYER_COLORS,
   liveStack,
   liveWindow,
+  REST_COLOR,
+  REST_KEY,
   RESOURCES,
   recordedStack,
   seriesPoints,
+  SHOWN_LAYERS,
   workloadName,
   type Layer,
   type LivePoint,
@@ -29,6 +33,12 @@ import { cn } from "@/lib/utils"
 /** The windows the Processes page offers: the Metrics page's, less its 6h. */
 export type ActivityRange = "live" | "1h" | "24h" | "7d"
 export const ACTIVITY_RANGES = RANGES.filter((r) => r.key !== "6h")
+
+/** The chart's series, heaviest first and the rest last, whatever is drawn yet. */
+const STACK_SLOTS = [
+  ...LAYER_COLORS.slice(0, SHOWN_LAYERS).map((color, i) => ({ id: `w${i}`, color })),
+  { id: REST_KEY, color: REST_COLOR },
+]
 
 /** What each window asks the recorder for; Live asks for the minutes it opens on. */
 const WINDOWS: Record<ActivityRange, WorkloadWindow> = {
@@ -103,12 +113,20 @@ export function ActivityPicture({
 
   const capacity = spec.capacity(snapshot)
   const { chartSeries, config } = useMemo(() => {
-    const chartSeries: Series[] = stack.layers.map((layer) => ({
-      key: layer.id,
-      label: layer.other ? layer.name : workloadName(layer),
-      color: layer.color,
-      stack: "workloads",
-    }))
+    // Every slot from the first render, in stack order. Recharts stacks its
+    // areas in the order they first mounted, not the order they are written:
+    // Live mounts on the rest alone before its seed lands, and the rest then
+    // stayed the floor. An empty slot draws nothing; the key lists layers.
+    const byId = new Map(stack.layers.map((layer) => [layer.id, layer]))
+    const chartSeries: Series[] = STACK_SLOTS.map((slot) => {
+      const layer = byId.get(slot.id)
+      return {
+        key: slot.id,
+        label: layer ? (layer.other ? layer.name : workloadName(layer)) : "",
+        color: layer?.color ?? slot.color,
+        stack: "workloads",
+      }
+    })
     const config: ChartConfig = Object.fromEntries(
       chartSeries.map((s) => [s.key, { label: s.label, color: s.color }]),
     )
@@ -161,6 +179,7 @@ export function ActivityPicture({
         config={config}
         height={180}
         stacked
+        stackStyle="edge"
         showPeaks={false}
         format={spec.format}
         axisFormat={spec.axisFormat}
