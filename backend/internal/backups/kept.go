@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -83,8 +84,12 @@ func (r *Runner) RestoreSourcesInto(ctx context.Context, runID int64, roots map[
 	}
 	// Bounded by the space the targets' filesystems have, less the reserve
 	// every bounded restore leaves: an archive that expands without end
-	// stops there, and so does one of more entries than a restore reads.
+	// stops there. Its entries are bounded by the inodes they would take,
+	// less a twentieth of the filesystem's own: a volume of a mail or photo
+	// app holds far more files than the Backups page's bound, and what it
+	// may not do is leave the host with no inode to make a file with.
 	var room int64
+	entries := int64(-1)
 	for _, target := range targets {
 		free, err := freeSpace(target)
 		if err != nil {
@@ -93,10 +98,21 @@ func (r *Runner) RestoreSourcesInto(ctx context.Context, runID int64, roots map[
 		if free -= restoreReserve; room == 0 || free < room {
 			room = free
 		}
+		n, err := entriesRoom(target, free)
+		if err != nil {
+			return nil, err
+		}
+		if entries < 0 || n < entries {
+			entries = n
+		}
 	}
 	if room <= 0 {
 		return nil, fmt.Errorf("there is not room to restore into %s and leave 256 MiB free", strings.Join(targets, ", "))
 	}
+	if entries <= 0 {
+		return nil, fmt.Errorf("there are not inodes free to restore into %s and leave a twentieth of them", strings.Join(targets, ", "))
+	}
+	plan.maxEntries = int(min(entries, int64(math.MaxInt32)))
 	_, archive, cleanup, err := r.localArtifact(ctx, runID)
 	if err != nil {
 		return nil, err
@@ -181,6 +197,32 @@ func (r *Runner) refuseKeptInPlace(ctx context.Context, run *Run) error {
 // restoreReserve is what a bounded restore leaves free on the filesystem it
 // writes to.
 const restoreReserve = 256 << 20
+
+// entriesRoom is how many entries a restore into dir may write: the inodes
+// its filesystem has free less a twentieth of all it has, or, on one that
+// keeps no count of inodes (btrfs), one entry for each 4 KiB of room, since
+// each takes at least that much of what is left.
+func entriesRoom(dir string, room int64) (int64, error) {
+	free, total, err := freeInodes(dir)
+	if err != nil {
+		return 0, err
+	}
+	if total == 0 {
+		return room / 4096, nil
+	}
+	return free - total/20, nil
+}
+
+// freeInodes is the inodes a directory's filesystem has free and has in all;
+// both 0 on one that keeps no count. A variable so a test can stand in for a
+// filesystem short of them.
+var freeInodes = func(dir string) (free, total int64, err error) {
+	var fs syscall.Statfs_t
+	if err := syscall.Statfs(dir, &fs); err != nil {
+		return 0, 0, err
+	}
+	return int64(min(fs.Ffree, 1<<62)), int64(min(fs.Files, 1<<62)), nil
+}
 
 // freeSpace is what a directory's filesystem has free for this process. A
 // variable so a test can stand in for a full disk.

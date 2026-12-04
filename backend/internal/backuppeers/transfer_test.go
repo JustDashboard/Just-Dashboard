@@ -122,6 +122,18 @@ func TestTheSealedKeyIsReadOnlyAsARegularFileWithinItsBound(t *testing.T) {
 	if _, _, err := e.k.SealedKey(ctx, senderA, 64); !errors.Is(err, ErrSealedKeyFile) {
 		t.Fatalf("folder = %v", err)
 	}
+	// Dropping it descends into nothing the account built: the folder stays,
+	// and is still refused; an empty one goes.
+	if err := e.k.DropSealedKey(ctx, senderA); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(file, "inside")); err != nil {
+		t.Fatalf("the drop descended into the account's folder: %v", err)
+	}
+	if _, _, err := e.k.SealedKey(ctx, senderA, 64); !errors.Is(err, ErrSealedKeyFile) {
+		t.Fatalf("folder after a drop = %v", err)
+	}
+	_ = os.Remove(filepath.Join(file, "inside"))
 	if err := e.k.DropSealedKey(ctx, senderA); err != nil {
 		t.Fatal(err)
 	}
@@ -131,8 +143,65 @@ func TestTheSealedKeyIsReadOnlyAsARegularFileWithinItsBound(t *testing.T) {
 	if got, _ := os.ReadFile(host); string(got) != "host" {
 		t.Fatal("a file of the host was touched")
 	}
+	// A file with a second name, a hard link the account made, is not read.
+	if err := os.WriteFile(file, []byte("sealed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(file, filepath.Join(filepath.Dir(file), "second-name")); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _, err := e.k.SealedKey(ctx, senderA, 64); !errors.Is(err, ErrSealedKeyFile) || raw != nil {
+		t.Fatalf("hard link = %q %v", raw, err)
+	}
 	// A sender id that is no id reads nothing.
 	if raw, ok, err := e.k.SealedKey(ctx, "../etc", 64); raw != nil || ok || err != nil {
 		t.Fatalf("bad sender = %q %v %v", raw, ok, err)
+	}
+}
+
+// A sender removed without its folder: /archive-recipient goes, and
+// /transfer goes, or, holding what the account left, becomes root's with no
+// access for anyone else, so a later account with the same uid reaches
+// nothing in it.
+func TestRemoveRetiresTheTransferFolderOfARemovedSender(t *testing.T) {
+	e := newKeeperEnv(t)
+	ctx := t.Context()
+	for _, s := range []string{senderA, senderB} {
+		if _, err := e.k.Accept(ctx, own, s, newKey(t)); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.k.OfferTransfer(ctx, s, transferRecipient); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(e.k.Root, s, "transfer", "archive-key.age"), []byte("sealed"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// senderB's account left a tree of its own beside the sealed file.
+	left := filepath.Join(e.k.Root, senderB, "transfer", "left", "deep")
+	if err := os.MkdirAll(left, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{senderA, senderB} {
+		if _, err := e.k.Remove(ctx, s, false); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Lstat(filepath.Join(e.k.Root, s, "archive-recipient")); !os.IsNotExist(err) {
+			t.Fatalf("%s: the recipient file stayed: %v", s, err)
+		}
+		if _, err := os.Lstat(filepath.Join(e.k.Root, s, "transfer", "archive-key.age")); !os.IsNotExist(err) {
+			t.Fatalf("%s: the sealed file stayed: %v", s, err)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(e.k.Root, senderA, "transfer")); !os.IsNotExist(err) {
+		t.Fatalf("an empty transfer folder stayed: %v", err)
+	}
+	transfer := filepath.Join(e.k.Root, senderB, "transfer")
+	st, err := os.Lstat(transfer)
+	if err != nil || !st.IsDir() || st.Mode().Perm() != 0o700 || e.owners[transfer] != [2]int{0, 0} {
+		t.Fatalf("transfer = %v %v, owner %v", st, err, e.owners[transfer])
+	}
+	if _, err := os.Lstat(left); err != nil {
+		t.Fatalf("the account's tree was descended into: %v", err)
 	}
 }

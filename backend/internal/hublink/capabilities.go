@@ -59,11 +59,15 @@ var capabilityTable = []Capability{
 	},
 	{
 		Name: "apps.transfer", Words: "Copy or move apps between this server and others",
-		Honest: "The hub may copy an app's definition, without its secret values, to and from this server, stop " +
-			"and start an app, and restore an app here from the backups this server keeps for another. A move " +
-			"gives this server's backup key, encrypted, to a server it already sends its backups to, over their " +
-			"own link; the hub never holds it. With backup partners also on, someone who took over the hub and " +
-			"has a machine on your tailnet could make it a keeper and then read this server's backups.",
+		Honest: "The hub may copy an app's definition, without its secret values, to and from this server, and an " +
+			"app it copies here runs the images the hub's definition names. It may stop and start an app, and " +
+			"restore an app here from the backups this server keeps for another, which starts it. A move gives " +
+			"this server's backup key, encrypted, to a server it already sends its backups to, over their own " +
+			"link; the hub never holds it. Which app's data a restore takes, and the image it runs in, are the " +
+			"hub's to say: with this switch on there too, someone who took over the hub could have any app's data " +
+			"this server backs up to it restored there, in a container of their choosing. With backup partners " +
+			"also on, someone who took over the hub and has a machine on your tailnet could make it a keeper and " +
+			"then read this server's backups.",
 	},
 	{
 		Name: "apps.deploy", Words: "Deploy apps from the catalogue",

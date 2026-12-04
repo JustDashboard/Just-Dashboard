@@ -185,10 +185,13 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   so. Each hand-over spends the destructive budget and is in the audit log beside the key exports. The
   receiving server reads the encrypted key once, without following a link, opens it only in memory, keeps it
   sealed with its master key as a key that opens archives (after making its own, so it never becomes its own),
-  restores only an encrypted backup made after the app was stopped on the other server, and only that app's own
-  volumes from it, and writes only into volumes it made and labelled for that move, never again once the app has
-  run on them. A backup adopted this way is never restored in place from the Backups page, since the paths it
-  names are the other server's word.
+  restores only an encrypted backup made after the app was stopped on the other server, and writes only into
+  volumes it made and labelled for the very project that move made, never again once the app has run on them. A
+  backup adopted this way is never restored in place from the Backups page, since the paths it names are the other
+  server's word. Which app's volumes a restore takes from that backup, and the image the restored app runs, are the
+  hub's word: the definition it hands over names them, and running a copied definition runs the images it names.
+  With the switch on at both servers, someone who took over the hub could have any app's data that one backs up to
+  the other restored on the other, in a container of their choosing, and deployed at once; the switch says so.
 - Hub sign-in is the one thing that comes in the other way, and it is off unless the operator sets
   `JD_HUB_SIGNIN=true`. Then the hub may open this server for an account that chose "Let Just Hub sign
   me in" (with its password and code), through one credential: a single-use ticket the hub signs with

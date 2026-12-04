@@ -118,7 +118,9 @@ func (k *Keeper) SealedKey(_ context.Context, sender string, limit int64) (raw [
 	if err != nil {
 		return nil, false, err
 	}
-	if !st.Mode().IsRegular() || st.Size() > limit {
+	// A second name would be a hard link the account made to a file of
+	// this host it cannot read itself; the sealed file has one name.
+	if sys, ok := st.Sys().(*syscall.Stat_t); !st.Mode().IsRegular() || st.Size() > limit || !ok || sys.Nlink != 1 {
 		return nil, false, ErrSealedKeyFile
 	}
 	raw, err = io.ReadAll(io.LimitReader(f, st.Size()))
@@ -128,8 +130,9 @@ func (k *Keeper) SealedKey(_ context.Context, sender string, limit int64) (raw [
 	return raw, true, nil
 }
 
-// DropSealedKey removes sender's /transfer/archive-key.age, whatever it is,
-// following no link: once the key is imported, or when a new move begins.
+// DropSealedKey removes sender's /transfer/archive-key.age, following no link
+// and descending into nothing: once the key is imported, or when a new move
+// begins.
 func (k *Keeper) DropSealedKey(_ context.Context, sender string) error {
 	if !SenderIDRule.MatchString(sender) {
 		return nil
@@ -139,17 +142,53 @@ func (k *Keeper) DropSealedKey(_ context.Context, sender string) error {
 	return k.dropSealed(sender)
 }
 
+// dropSealed removes the sealed file and its .partial: a file or a link (not
+// what it points to) is unlinked, and an empty folder removed. A folder the
+// account built in their place, which may hold a tree of any depth, is left as
+// it is: SealedKey refuses it, and only that account's own seal is held up.
 func (k *Keeper) dropSealed(sender string) error {
 	dir := k.inChroot(sender, TransferDir)
 	if st, err := os.Lstat(dir); err != nil || !st.IsDir() {
 		return nil
 	}
 	for _, name := range []string{SealedKeyFile, SealedKeyFile + ".partial"} {
-		// RemoveAll removes a link and not what it points to, and a folder
-		// the account made in its place with all it holds.
-		if err := os.RemoveAll(k.inChroot(sender, name)); err != nil {
+		err := os.Remove(k.inChroot(sender, name))
+		if err != nil && !os.IsNotExist(err) && !errors.Is(err, syscall.ENOTEMPTY) && !errors.Is(err, syscall.EEXIST) {
 			return err
 		}
 	}
 	return nil
+}
+
+// retireTransfer is what Remove does with a removed sender's /transfer and
+// /archive-recipient when its folder is kept: the recipient file goes, the
+// sealed file goes, and /transfer goes when nothing else is in it, or else
+// becomes root's with no access for anyone else, so a later account given the
+// same uid reaches nothing the old one left. Nothing the account built is
+// descended into.
+func (k *Keeper) retireTransfer(sender string) error {
+	if err := os.Remove(k.inChroot(sender, RecipientFile)); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	dir := k.inChroot(sender, TransferDir)
+	st, err := os.Lstat(dir)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !st.IsDir() {
+		return os.Remove(dir)
+	}
+	if err := k.dropSealed(sender); err != nil {
+		return err
+	}
+	if err := os.Remove(dir); err == nil || os.IsNotExist(err) {
+		return nil
+	}
+	if err := k.chown(dir, 0, 0); err != nil {
+		return err
+	}
+	return os.Chmod(dir, 0o700)
 }

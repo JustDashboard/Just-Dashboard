@@ -194,12 +194,16 @@ current Debian and Ubuntu do.
 
 *Copy or move apps between this server and others* lets the hub:
 
-- copy a deployment's definition from one server to another, as **Save as template** would;
+- copy a deployment's definition from one server to another, as **Save as template** would. The copy runs the
+  images its definition names, and the definition comes through the hub;
 - stop and start a project, stopping every environment that is not a preview. A start undoes only what the
   hub's stop stopped, never what you stopped yourself;
 - move an app with its data to a server that keeps this one's backups (below). This gives that server this
   server's backup key, so with backup partners also on, someone who took over the hub and had a machine on your
-  tailnet could make it a keeper and then read this server's backups. The switch says so.
+  tailnet could make it a keeper and then read this server's backups. Which app's data the move restores, and the
+  image it runs in, are the hub's to say, so with the switch on at both servers, someone who took over the hub
+  could have any app's data one backs up to the other restored there, in a container of their choosing. The
+  switch says so. An app made from Compose is copied but not moved with its data.
 
 *Deploy apps from the catalogue* lets the hub list the catalogue this version carries, with the templates saved
 on this server's **Templates** page, and open a project from one. Blueprints that run privileged or on the host's
