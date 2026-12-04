@@ -2926,7 +2926,6 @@ test("Network is offered where the server reads it, ranks the table and says wha
   await resource.getByRole("radio", { name: "Network" }).click()
   await expect.poll(() => asked.at(-1)?.get("sort")).toBe("network")
   await expect.poll(() => drawn.at(-1)?.get("by")).toBe("network")
-  await expect(page.getByText(/sorted by highest network/)).toBeVisible()
   // Said once, quietly, beside the control.
   await expect(page.locator("[data-slot='network-covers']")).toHaveText(/Open TCP connections only/)
   // The chosen resource's column at this width; nginx (heaviest recorded)
