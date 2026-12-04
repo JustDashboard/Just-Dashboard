@@ -569,10 +569,12 @@ func (h *hubApps) keptArchives(ctx context.Context, sender string) ([]backups.Ca
 	return archives, dest, nil
 }
 
-// restoredVolumes are the template's volumes a restore writes: those a
-// deployment writes to. A Compose template names its volumes per service,
-// which a restore does not map, and is refused.
-func restoredVolumes(definition *blueprint.Blueprint) ([]blueprint.Volume, error) {
+// RestorableVolumes is the rule project.restore holds a template to before it
+// starts, and so the one an app's own export must pass for the app to be
+// moved with its data: the template's volumes a restore writes, those a
+// deployment writes to, or a refusal. A Compose template names its volumes
+// per service, which a restore does not map, and is refused.
+func RestorableVolumes(definition *blueprint.Blueprint) ([]blueprint.Volume, error) {
 	if definition.IsCompose() {
 		return nil, accountlink.RefuseWith(accountlink.ReasonInvalid,
 			"%s is a Compose template; the hub restores the volumes of a single-container app only", definition.ID)
@@ -633,7 +635,7 @@ func (h *hubApps) StartRestore(ctx context.Context, c accountlink.CommandContext
 	if err != nil {
 		return err
 	}
-	if _, err := restoredVolumes(definition); err != nil {
+	if _, err := RestorableVolumes(definition); err != nil {
 		return err
 	}
 	if strings.Contains(a.Template, linkedDatabase) {
@@ -1003,7 +1005,7 @@ func (h *hubApps) restoreArchives(ctx context.Context, c accountlink.CommandCont
 		return failRestore(accountlink.ReasonNotFound,
 			"The final backup has not arrived yet: the archive's own record names job %d, begun %s", job, started.UTC().Format(time.RFC3339))
 	}
-	volumes, err := restoredVolumes(definition)
+	volumes, err := RestorableVolumes(definition)
 	if err != nil {
 		return err
 	}
