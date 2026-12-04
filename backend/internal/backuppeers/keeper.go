@@ -109,8 +109,8 @@ type record struct {
 	User   string `json:"user"`
 	// Key is the sender's public key, "<type> <base64>".
 	Key     string    `json:"key"`
-	Since   time.Time `json:"since"`
-	Updated time.Time `json:"updated"`
+	Since   time.Time `json:"since,omitzero"`
+	Updated time.Time `json:"updated,omitzero"`
 }
 
 // Keeper makes and removes senders' places on this host.

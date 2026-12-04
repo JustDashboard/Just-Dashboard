@@ -1423,7 +1423,10 @@ Every later offer answers the same key. Result `data`: `{"publicKey": line}`, wi
   the dashboard's data directory, which only root may enter.
 - **A folder only that account can write**: the chroot `/var/lib/just-dashboard/peers/<sender>` is root's and
   0755, as sshd requires of every component of a `ChrootDirectory`, and inside it `backups` is the account's
-  and 0700. No component may be a link; one that is makes the accept fail.
+  and 0700. No component may be a link; one that is makes the accept fail. Inside `backups` the account can
+  make links of its own, which point anywhere on the host outside its session: everything the dashboard does
+  there as root (the size it reports, giving the folder to root, a purge) goes through links without
+  following them, and so must anything that later reads the archives from it.
 - **An sshd rule**, one `Match User` block per account in a drop-in of its own,
   `/etc/ssh/sshd_config.d/99-just-dashboard-peers.conf`:
 

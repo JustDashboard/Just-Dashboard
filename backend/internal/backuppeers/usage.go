@@ -22,7 +22,7 @@ const UsageEvery = 10 * time.Minute
 type Kept struct {
 	Sender string    `json:"sender"`
 	User   string    `json:"user"`
-	Since  time.Time `json:"since"`
+	Since  time.Time `json:"since,omitzero"`
 	// Known is false until the folder has been walked once.
 	Known bool  `json:"known"`
 	Bytes int64 `json:"bytes"`
