@@ -572,3 +572,50 @@ func TestARestoreOfATemplateWithASecretLeavesADraftWithItsVolumes(t *testing.T) 
 		t.Fatalf("%d projects and runs", n)
 	}
 }
+
+// A restore whose deployment did not go live leaves its project with the data
+// written. The app may have run on it since (here its failed candidate still
+// mounts the volume): asking again deploys again and never writes the volume
+// a second time.
+func TestARestoreAskedAgainAfterItsDeploymentFailedOnlyDeploys(t *testing.T) {
+	ctx := t.Context()
+	f := newRestoreFixture(t)
+	sealed := f.seal(t)
+	f.runState = deploy.RunFailed
+	first := restoreCommand(2, hublink.KindProjectRestore, restoreTarget)
+	if err := f.h.StartRestore(ctx, first, f.args(sealed)); err != nil {
+		t.Fatal(err)
+	}
+	f.wait(t)
+	state, errText, _ := jobRow(t, f.target.Store.DB, first.ID)
+	if state != hublink.JobFailed || !strings.HasPrefix(errText, "deploying: ") {
+		t.Fatalf("first = %s %q", state, errText)
+	}
+	volume := f.newVolume()
+	marker := filepath.Join(f.volumes.dir(volume), "written-since")
+	if err := os.WriteFile(marker, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.volumes.users[volume] = 1
+
+	f.runState = deploy.RunSucceeded
+	again := restoreCommand(3, hublink.KindProjectRestore, restoreTarget)
+	if err := f.h.StartRestore(ctx, again, f.args(sealed)); err != nil {
+		t.Fatal(err)
+	}
+	f.wait(t)
+	state, errText, data := jobRow(t, f.target.Store.DB, again.ID)
+	if state != hublink.JobSucceeded || data["state"] != "deployed" || data["bytes"].(float64) <= 0 {
+		t.Fatalf("again = %s %q %v", state, errText, data)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatal("asking again wrote the volume over what the app wrote")
+	}
+	if n := countRows(t, f.target, `SELECT COUNT(*) FROM audit_log WHERE action = 'backup.restore'`); n != 1 {
+		t.Fatalf("%d restores into the volume", n)
+	}
+	if n := countRows(t, f.target, `SELECT COUNT(*) FROM deploy_runs WHERE idempotency_key IN (?, ?)`,
+		"hub-"+first.ID, "hub-"+again.ID); n != 2 {
+		t.Fatalf("%d deployments queued", n)
+	}
+}

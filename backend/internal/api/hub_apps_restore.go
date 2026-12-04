@@ -46,8 +46,9 @@ const (
 
 // hubRestoresSetting remembers, by project name, which sender's restore made
 // a project here and what it answered: a project of that name another sender
-// or a person made is never written to, and one a restore finished is
-// answered again rather than restored over.
+// or a person made is never written to, one whose volumes a restore wrote is
+// not written again (the app may have written since), and one a restore
+// finished is answered again rather than restored over.
 const hubRestoresSetting = "hub.apps.restores"
 
 // The labels a volume a restore makes carries: only a volume with both, for
@@ -63,10 +64,13 @@ const maxOpenedKey = 16 << 10
 
 // hubRestoreRecord is one project's line in hubRestoresSetting.
 type hubRestoreRecord struct {
-	Sender  string         `json:"sender"`
-	Command string         `json:"command"`
-	Done    bool           `json:"done,omitempty"`
-	Data    map[string]any `json:"data,omitempty"`
+	Sender  string `json:"sender"`
+	Command string `json:"command"`
+	// Restored says the project's volumes were written, and Bytes how much.
+	Restored bool           `json:"restored,omitempty"`
+	Bytes    int64          `json:"bytes,omitempty"`
+	Done     bool           `json:"done,omitempty"`
+	Data     map[string]any `json:"data,omitempty"`
 }
 
 // hubRestoreVolume is one volume the restore writes: the template's volume,
@@ -426,6 +430,11 @@ func (h *hubApps) StartRestore(ctx context.Context, c accountlink.CommandContext
 		return err
 	}
 	state := &hubRestoreResume{Actor: c.Actor, Sender: a.Sender, Project: a.Project, Template: a.Template}
+	if exists && record.Restored {
+		// An earlier ask wrote the volumes and its deployment did not go
+		// live. The app may have run on them since: this ask deploys only.
+		state.Restored, state.Bytes = true, record.Bytes
+	}
 	j, err := jobs.StartJob(ctx, c, hublink.RestoreOpening, state)
 	if err != nil {
 		return err
@@ -541,6 +550,15 @@ func (h *hubApps) restorePhases(ctx context.Context, j *hublink.Job, c accountli
 		if err := keep(); err != nil {
 			return nil, err
 		}
+		if st.Draft == nil {
+			// A draft's project does not exist yet, so its volumes are
+			// written again until a person commits it.
+			if err := h.setRestoreRecord(ctx, st.Project, func(r *hubRestoreRecord) {
+				r.Restored, r.Bytes = true, st.Bytes
+			}); err != nil {
+				return nil, err
+			}
+		}
 	}
 	data := map[string]any{"volumes": len(st.Volumes), "bytes": st.Bytes}
 	if st.Dumps > 0 {
@@ -557,6 +575,7 @@ func (h *hubApps) restorePhases(ctx context.Context, j *hublink.Job, c accountli
 	}
 	err = h.setRestoreRecord(ctx, st.Project, func(r *hubRestoreRecord) {
 		r.Sender, r.Command, r.Done, r.Data = st.Sender, c.ID, st.Draft == nil, data
+		r.Restored, r.Bytes = st.Restored && st.Draft == nil, st.Bytes
 	})
 	return data, err
 }
@@ -700,7 +719,8 @@ func newestHolding(archives []backups.CatalogueArchive, name, slug string) (back
 		if len(match) > 1 {
 			kept := match[:0]
 			for _, s := range match {
-				if m := senderVolumeName.FindStringSubmatch(s.Volume); m != nil && m[1] == slug {
+				volume, _ := s.SourceVolume()
+				if m := senderVolumeName.FindStringSubmatch(volume); m != nil && m[1] == slug {
 					kept = append(kept, s)
 				}
 			}
@@ -726,7 +746,7 @@ func newestHolding(archives []backups.CatalogueArchive, name, slug string) (back
 // for a person. Either way the volumes it will mount are named.
 func (h *hubApps) restoreDefine(ctx context.Context, c accountlink.CommandContext, st *hubRestoreResume, definition *blueprint.Blueprint) error {
 	if err := h.setRestoreRecord(ctx, st.Project, func(r *hubRestoreRecord) {
-		*r = hubRestoreRecord{Sender: st.Sender, Command: c.ID}
+		*r = hubRestoreRecord{Sender: st.Sender, Command: c.ID, Restored: st.Restored, Bytes: st.Bytes}
 	}); err != nil {
 		return err
 	}

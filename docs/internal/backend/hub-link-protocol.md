@@ -2201,6 +2201,17 @@ A database connection of the Databases owner is not part of a template, so a res
 single-container app's data, a database's included, is its volumes. A dump the chosen archives also hold is counted
 in `dumps` and not restored; the owner restores it from the Backups page into a database they choose.
 
+Two limits follow from moving files and never a secret:
+
+- **A database's own accounts move with its files.** A database template's generated password is generated anew
+  on the target (7.10.2), but the restored data directory still holds the sender's accounts and their passwords,
+  so the target's variable does not open it over the network. The owner sets the account's password on the target
+  to the variable's value (or the variable to the sender's) before an app connects with it.
+- **The paths are the Backups page's.** The kept folder, `<data dir>/hub-restores` and Docker's volume directories
+  are read and written through the same permitted roots as every backup path (`JD_FILE_ROOTS`, `/` by default).
+  A server whose roots leave one of them out fails `importing` or `restoring` with "path is outside the permitted
+  roots".
+
 Job data, at most 1 KiB:
 
 ```json
@@ -2213,8 +2224,11 @@ Job data, at most 1 KiB:
 - After a restart, the job goes on from the phase it reached (7.7). One cut short before the key was imported
   fails with "ask for the restore again", since the sealed key is never kept.
 - Asking again (after a failure) spends again and runs every phase again, each a no-op where it is done: the key
-  and the imported archives stay, a project this restore made is found again (7.10.2 step 1), a volume it made is
-  written again, and a deployment already live is not queued twice.
+  and the imported archives stay, a project this restore made is found again (7.10.2 step 1), and a deployment
+  already live is not queued twice. A volume it made is written again only while its project's volumes were never
+  all written: once they were, `hub.apps.restores` says so and a later ask goes straight to `deploying`, since the
+  app may have run on them (a deployment that failed after starting its container, say). A draft's volumes are
+  written again on each ask, as its project does not exist yet.
 - Asking again once it ended `deployed` answers a job that succeeds at once with the same data, spends nothing
   and changes nothing.
 
@@ -2509,7 +2523,7 @@ an unlink and a new link keep them:
 | Key | Holds |
 | --- | --- |
 | `hub.apps.stopped` | What `project.stop` asked to stop, by project id: each environment and its stop run, so `project.start` undoes only that (7.10.3). Not secret |
-| `hub.apps.restores` | Which sender's `project.restore` owns each project name, by name: the sender, the command, whether it ended, and its answer (7.10.7). Not secret |
+| `hub.apps.restores` | Which sender's `project.restore` owns each project name, by name: the sender, the command, whether its volumes were written and how many bytes, whether it ended, and its answer (7.10.7). Not secret |
 | `hub.apps.transfer-key` | The key `backup.key.recipient` answers the public half of (7.10.6): the age identity sealed with `auth.Sealer`, its recipient, when it was made |
 
 The commands table, added by the normal additive migration (`store/hub_link_schema.go`, invariant 8 in

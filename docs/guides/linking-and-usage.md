@@ -221,7 +221,9 @@ backups of the app's volumes with a copy of its own, opens the project from the 
 volume's backup into the new project's own volume, and deploys it. It writes only into volumes it made for this
 move, never into one that was already here, and never under the other server's volume names. A database the
 other server's **Databases** page backs up is not moved: restore its dump from **Backups** into a database you
-choose. An app that needs a secret waits as an unfinished setup with its data already in place. The other server
+choose. A database app moved this way keeps the other server's accounts and passwords, which travel inside its
+files, while this server generates a new password for it: set the account's password here to the one in the
+project's variables before an app connects to it. An app that needs a secret waits as an unfinished setup with its data already in place. The other server
 keeps running until the hub stops it, and the domain is yours to point at the new server.
 
 Disconnect from Settings, with `sudo ./scripts/manage.sh hub disconnect`, or by removing the server in the hub.
