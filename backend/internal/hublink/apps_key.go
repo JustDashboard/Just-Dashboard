@@ -20,9 +20,12 @@ import (
 // apps.deploy is.
 //
 // Like the ssh key it is read off the heartbeat's path: a heartbeat sends the
-// last reading and starts the next once that is a minute old. Every kind of
-// hub 0.8 reads it again before its result, and AppsChanged reads it at once
-// and asks for a heartbeat when a project changes on the dashboard's side.
+// last reading and starts the next once that is a minute old. A kind of hub
+// 0.8 that can change what the key says, and AppsChanged (a deployment run
+// ended, a project was made or archived), have it read again at once in the
+// background, and a heartbeat asked for when that reading lands. One reading
+// runs at a time: a change that arrives during one has exactly one more
+// follow it.
 
 // The bounds of the key (7.8.6).
 const (
@@ -70,6 +73,9 @@ type AppFact struct {
 	Copy, Data   string
 	Jobs         []int64
 	Domains      []string
+	// Unread is a project that could not be read: never listed, counted in
+	// more, so one project does not cost the hub the whole list.
+	Unread bool
 }
 
 // AppEnvironment is one environment of an app.
@@ -110,14 +116,13 @@ type appsReport struct {
 	// kick asks the link for a heartbeat now.
 	kick func()
 
-	mu      sync.Mutex
-	last    *appsReading
-	at      time.Time
-	failed  bool
-	reading bool
-	// gen counts readings taken out of turn; a background reading started
-	// before one is older than it and is dropped.
-	gen uint64
+	mu     sync.Mutex
+	last   *appsReading
+	at     time.Time
+	failed bool
+	// reading is true while a reading runs; again asks for one more after
+	// it, and kickAfter for a heartbeat once that one lands.
+	reading, again, kickAfter bool
 }
 
 func newAppsReport(h AppsHost, kick func()) *appsReport {
@@ -157,51 +162,76 @@ func (s *Service) appsKey() HeartbeatKey {
 	}
 }
 
-// AppsChanged reads the apps key again now and asks for a heartbeat once it
-// has: a deployment run ended, or a project was made, stopped, started or
+// AppsChanged has the apps key read again now and a heartbeat asked for once
+// it has: a deployment run ended, or a project was made, stopped, started or
 // removed. It returns at once.
 func (s *Service) AppsChanged() {
 	if s == nil || s.apps == nil {
 		return
 	}
-	a := s.apps
-	a.mu.Lock()
-	a.gen++
-	gen := a.gen
-	a.mu.Unlock()
-	a.spawn(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), readTimeout)
-		defer cancel()
-		r, err := a.read(ctx)
-		a.mu.Lock()
-		if a.gen != gen {
-			a.mu.Unlock()
-			return
-		}
-		a.store(a.now(), r, err)
-		a.mu.Unlock()
-		a.kick()
-	})
+	s.apps.changed()
 }
 
-// refreshAfter runs a kind and then reads the key again, whatever the
-// command answered, so the heartbeat that follows its result carries it.
+// readsAgain are the kinds of hub 0.8 after which the key is read again: the
+// ones that can change what it says (a project, its state, or a template the
+// catalogue lists). blueprint.list, blueprint.get and project.export only
+// read, and the two backup.key kinds touch no project.
+var readsAgain = map[string]bool{
+	"project.import": true, "project.stop": true, "project.start": true, "deploy.blueprint": true,
+	"project.restore": true,
+}
+
+// refreshAfter runs a kind that can change the key, and then has it read
+// again in the background, whatever the command answered: the result goes
+// out at once, and the heartbeat asked for when the reading lands says what
+// the command changed.
 func (a *appsReport) refreshAfter(run func(context.Context, accountlink.CommandContext, any) (accountlink.Answer, error)) func(context.Context, accountlink.CommandContext, any) (accountlink.Answer, error) {
 	return func(ctx context.Context, c accountlink.CommandContext, v any) (accountlink.Answer, error) {
 		answer, err := run(ctx, c, v)
-		a.refresh(ctx)
+		a.changed()
 		return answer, err
 	}
 }
 
-func (a *appsReport) refresh(ctx context.Context) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), readTimeout)
-	defer cancel()
-	r, err := a.read(ctx)
+// changed asks for a reading now, followed by a heartbeat. A reading already
+// under way began before the change, so exactly one more follows it.
+func (a *appsReport) changed() {
 	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.gen++
-	a.store(a.now(), r, err)
+	if a.reading {
+		a.again, a.kickAfter = true, true
+		a.mu.Unlock()
+		return
+	}
+	a.reading = true
+	a.mu.Unlock()
+	a.spawn(func() { a.readLoop(true) })
+}
+
+// readLoop takes readings until no change arrived during the last one, and
+// asks for a heartbeat after each one that was asked to say a change.
+func (a *appsReport) readLoop(kick bool) {
+	for {
+		at := a.now()
+		ctx, cancel := context.WithTimeout(context.Background(), readTimeout)
+		r, err := a.read(ctx)
+		cancel()
+		a.mu.Lock()
+		a.store(at, r, err)
+		again := a.again
+		next := a.kickAfter
+		a.again, a.kickAfter = false, false
+		if !again {
+			a.reading = false
+		}
+		a.mu.Unlock()
+		if kick {
+			a.kick()
+		}
+		if !again {
+			return
+		}
+		kick = next
+	}
 }
 
 func (a *appsReport) store(at time.Time, r *appsReading, err error) {
@@ -216,7 +246,7 @@ func (a *appsReport) store(at time.Time, r *appsReading, err error) {
 }
 
 // get returns the last reading, and starts the next in the background when it
-// is due.
+// is due and none is under way.
 func (a *appsReport) get() (appsReading, bool) {
 	now := a.now()
 	a.mu.Lock()
@@ -226,21 +256,9 @@ func (a *appsReport) get() (appsReading, bool) {
 	if start {
 		a.reading = true
 	}
-	gen := a.gen
 	a.mu.Unlock()
 	if start {
-		a.spawn(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), readTimeout)
-			defer cancel()
-			r, err := a.read(ctx)
-			a.mu.Lock()
-			defer a.mu.Unlock()
-			a.reading = false
-			if a.gen != gen {
-				return
-			}
-			a.store(now, r, err)
-		})
+		a.spawn(func() { a.readLoop(false) })
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -305,7 +323,7 @@ func keepApps(facts []AppFact) appsValue {
 }
 
 func keepApp(f AppFact) (appEntry, bool) {
-	if !projectArgPattern.MatchString(f.Name) {
+	if f.Unread || !projectArgPattern.MatchString(f.Name) {
 		return appEntry{}, false
 	}
 	switch f.Copy {

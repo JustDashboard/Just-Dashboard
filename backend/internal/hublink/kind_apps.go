@@ -199,9 +199,9 @@ type BlueprintDeploy struct {
 }
 
 // appsKinds are the kinds of hub 0.8 this build runs; none without a host.
-// It also makes the apps heartbeat key's reading (apps_key.go), which every
-// one of them takes again before its result: the heartbeat that follows the
-// result then says what the command changed.
+// It also makes the apps heartbeat key's reading (apps_key.go), which each of
+// them that can change the key has taken again after it, with a heartbeat
+// when that reading lands.
 func (s *Service) appsKinds(h AppsHost) []Kind {
 	if h == nil {
 		return nil
@@ -298,7 +298,9 @@ func (s *Service) appsKinds(h AppsHost) []Kind {
 	}
 	kinds = append(kinds, restoreKinds(h)...)
 	for i := range kinds {
-		kinds[i].Run = s.apps.refreshAfter(kinds[i].Run)
+		if readsAgain[kinds[i].Name] {
+			kinds[i].Run = s.apps.refreshAfter(kinds[i].Run)
+		}
 	}
 	return kinds
 }

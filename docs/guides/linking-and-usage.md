@@ -202,8 +202,10 @@ current Debian and Ubuntu do.
   tailnet could make it a keeper and then read this server's backups. The switch says so.
 
 *Deploy apps from the catalogue* lets the hub list the catalogue this version carries, with the templates saved
-on this server's **Templates** page, and open a project from one. Blueprints that run privileged or on the host's
-network are never offered.
+on this server's **Templates** page, and open a project from one. Blueprints that need host-equivalent access
+(privileged, the host's network, the Docker socket, added capabilities, devices or GPUs) are never offered. The hub
+never gives a project this dashboard's own address or a domain another project here uses: such a project waits for
+you as an unfinished setup.
 
 While either switch is on, each report to the hub lists this server's projects: their names, environments and
 domains, whether each could be copied, what data it keeps and which backup jobs cover it. Never a variable or a
@@ -229,12 +231,17 @@ then stops the app on the other server and has it run its backup once more, so n
 behind. This server keeps the other server's key under **Backups** as an imported key, next to its own (made
 first if it had none), adopts that last backup with a copy of its own, opens the project from the app's
 definition, writes each volume's backup into the new project's own volume, and deploys it. It writes only into volumes it made for this
-move, never into one that was already here, and never under the other server's volume names. A database the
+move, never into one that was already here, and never under the other server's volume names. An app made from a
+Compose file is not moved with its data: the hub still lists it as movable, the move stops before anything is
+restored here, and the hub starts it on its own server again. A database the
 other server's **Databases** page backs up is not moved: restore its dump from **Backups** into a database you
 choose. A database app moved this way keeps the other server's accounts and passwords, which travel inside its
 files, while this server generates a new password for it: set the account's password here to the one in the
 project's variables before an app connects to it. An app that needs a secret waits as an unfinished setup with its data already in place. The app stays
-stopped on the other server; if the move cannot finish, the hub starts it there again. The domain is yours to
+stopped on the other server; if the move cannot finish, the hub starts it there again. Nothing holds it stopped
+meanwhile: a push, a schedule or a person can run it again, and what it writes after the final backup is not
+moved, so leave it alone until the move ends. If anyone ran it after the hub stopped it, the hub's undo leaves it
+as they left it. The domain is yours to
 point at the new server.
 
 Disconnect from Settings, with `sudo ./scripts/manage.sh hub disconnect`, or by removing the server in the hub.

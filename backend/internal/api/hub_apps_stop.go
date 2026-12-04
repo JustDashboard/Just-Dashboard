@@ -254,7 +254,16 @@ func (h *hubApps) StartProject(ctx context.Context, c accountlink.CommandContext
 	var rest []hubStoppedEnvironment
 	var failed error
 	for i, env := range mine.Environments {
-		target, err := runs.EnvironmentExecutionTarget(ctx, p.ID, env.ID)
+		since, err := h.ranSinceStop(ctx, env)
+		if err == nil && since {
+			// Someone ran it after the hub's stop: started it, stopped it
+			// again, deployed it. It is theirs now, and the undo leaves it.
+			continue
+		}
+		var target *deploy.EnvironmentExecutionTarget
+		if err == nil {
+			target, err = runs.EnvironmentExecutionTarget(ctx, p.ID, env.ID)
+		}
 		if errors.Is(err, deploy.ErrEnvironmentNotFound) {
 			continue
 		}
@@ -290,6 +299,17 @@ func (h *hubApps) StartProject(ctx context.Context, c accountlink.CommandContext
 		return started, errors.Join(failed, err)
 	}
 	return started, failed
+}
+
+// ranSinceStop reports whether anything ran on the environment after the
+// stop the hub asked for: a run of any operation but a schedule's summary,
+// whoever asked for it. The hub's stop is then no longer the last thing that
+// happened to it.
+func (h *hubApps) ranSinceStop(ctx context.Context, env hubStoppedEnvironment) (bool, error) {
+	var n int
+	err := h.s.Store.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM deploy_runs
+		WHERE environment_id = ? AND id > ? AND operation != ?`, env.ID, env.RunID, string(deploy.OperationScheduled)).Scan(&n)
+	return n > 0, err
 }
 
 // ----- backup.key.recipient (7.10.6) -----

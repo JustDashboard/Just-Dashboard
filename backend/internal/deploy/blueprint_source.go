@@ -244,6 +244,29 @@ func (c DraftSourceConfig) WithTemplateDocuments() (DraftSourceConfig, error) {
 	return c, nil
 }
 
+// BlueprintRequiresHostAuthority reports whether a blueprint's plan, rendered
+// with inputs, asks for host-equivalent access (RequiresHostAuthority). A
+// blueprint that does not render is reported as asking for it: what cannot be
+// checked is not offered as safe.
+func BlueprintRequiresHostAuthority(definition *blueprint.Blueprint, inputs map[string]string) bool {
+	source := DraftSourceConfig{
+		Kind: BlueprintSourceKind(definition), Mode: SourceModeBlueprint,
+		BlueprintID: definition.ID, BlueprintVersion: definition.Version, BlueprintInputs: inputs,
+	}
+	if blueprint.IsUserID(definition.ID) {
+		raw, err := json.Marshal(definition)
+		if err != nil {
+			return true
+		}
+		source.BlueprintDefinition = raw
+	}
+	plan, err := RenderBlueprintPlan(source, "hub")
+	if err != nil {
+		return true
+	}
+	return RequiresHostAuthority(plan.Configuration.Runtime, plan.Detection.Compose)
+}
+
 func blueprintWorkloadProfile(profile blueprint.Profile) WorkloadProfile {
 	switch profile {
 	case blueprint.ProfileWeb, blueprint.ProfileTool:

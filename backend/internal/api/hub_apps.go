@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,6 +18,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/blueprint"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hublink"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/proxysvc"
 )
 
 // The kinds of hub 0.8 on this side (hub-link-protocol.md 7.10): what
@@ -487,6 +489,11 @@ func (h *hubApps) openApp(ctx context.Context, c accountlink.CommandContext, req
 	if draft, err = planning.SavePreflight(ctx, draft.ID, owner, true, draft.Revision, preflight); err != nil {
 		return left(hublink.DraftUnchecked, err)
 	}
+	if why, err := h.domainHeld(ctx, draft.Data.Configuration); err != nil {
+		return left(hublink.DraftUnchecked, err)
+	} else if why != "" {
+		return left(hublink.DraftBlocked, errors.New(why))
+	}
 	acknowledged := []string{}
 	for _, f := range preflight.Findings {
 		switch f.Severity {
@@ -532,10 +539,43 @@ func (h *hubApps) openApp(ctx context.Context, c accountlink.CommandContext, req
 	return out, nil
 }
 
+// domainHeld is why a plan the hub opens may not take one of its domains
+// without a person: the name this dashboard is reached by, which the
+// preflight's claims (the host proxy's sites) do not hold, or a domain
+// another project's plan names and does not serve yet. Empty when neither.
+func (h *hubApps) domainHeld(ctx context.Context, configuration *deploy.PlanConfiguration) (string, error) {
+	if configuration == nil {
+		return "", nil
+	}
+	own := proxysvc.DashboardHost(h.s.Cfg.Site)
+	for _, d := range configuration.Domains {
+		name := strings.ToLower(strings.TrimSuffix(d.Hostname, "."))
+		if own != "" && (name == own || (strings.HasPrefix(name, "*.") && strings.Count(own, ".") == strings.Count(name, ".") &&
+			strings.HasSuffix(own, name[1:]))) {
+			return name + " is the name this dashboard is reached by; a person decides on this server whether an app answers on it", nil
+		}
+		var project string
+		err := h.s.Store.DB.QueryRowContext(ctx, `SELECT p.name FROM deploy_dependencies d
+			JOIN deploy_environments e ON e.id = d.environment_id
+			JOIN deploy_projects p ON p.id = e.project_id
+			WHERE d.kind = 'domain' AND lower(d.resource_id) = ? AND e.archived_at = 0 AND p.archived_at = 0
+			LIMIT 1`, name).Scan(&project)
+		switch {
+		case err == nil:
+			return name + " is a domain of the project " + project + " on this server", nil
+		case !errors.Is(err, sql.ErrNoRows):
+			return "", err
+		}
+	}
+	return "", nil
+}
+
 // alreadyOpened answers a command that asks again for what it already got: a
-// project of that name made from the same template or blueprint, or a draft
-// the hub left for it that nobody has finished. A project of that name made
-// from something else is refused.
+// project of that name made from the same template or blueprint, version and
+// inputs, or a draft the hub left for it that nobody has finished. A project
+// of that name made otherwise is refused. A draft of that name made with
+// other inputs is not this ask: a corrected deploy.blueprint after a draft
+// that blocked opens a new one.
 func (h *hubApps) alreadyOpened(ctx context.Context, c accountlink.CommandContext, req appRequest) (hublink.AppOutcome, bool, error) {
 	var projectID int64
 	err := h.s.Store.DB.QueryRowContext(ctx,
@@ -544,8 +584,7 @@ func (h *hubApps) alreadyOpened(ctx context.Context, c accountlink.CommandContex
 	case err == nil:
 		runs := h.s.modules.deployRuns
 		if env, revision, err := runs.ProductionEnvironment(ctx, projectID); err == nil {
-			if source, err := runs.SourceConfiguration(ctx, env, revision); err == nil &&
-				source.Mode == deploy.SourceModeBlueprint && source.BlueprintID == req.Source.BlueprintID {
+			if source, err := runs.SourceConfiguration(ctx, env, revision); err == nil && sameAsk(source, req) {
 				if req.Opened != nil {
 					*req.Opened = openedApp{ProjectID: projectID, EnvironmentID: env}
 				}
@@ -573,7 +612,7 @@ func (h *hubApps) alreadyOpened(ctx context.Context, c accountlink.CommandContex
 		if json.Unmarshal([]byte(raw), &data) != nil || data.Intent == nil || data.Source == nil {
 			continue
 		}
-		if data.Intent.Name != req.Name || data.Source.BlueprintID != req.Source.BlueprintID {
+		if data.Intent.Name != req.Name || !sameAsk(*data.Source, req) {
 			continue
 		}
 		why := req.Why
@@ -586,6 +625,35 @@ func (h *hubApps) alreadyOpened(ctx context.Context, c accountlink.CommandContex
 		return hublink.AppOutcome{Path: draftPath(id), Why: why}, true, nil
 	}
 	return hublink.AppOutcome{}, false, rows.Err()
+}
+
+// sameAsk reports whether a saved source is what req asks for: the same
+// blueprint or template, version and inputs. A secret input is typed on this
+// server and never sent through the hub, so it is not compared: a draft a
+// person finished is still the hub's ask.
+func sameAsk(saved deploy.DraftSourceConfig, req appRequest) bool {
+	if saved.Mode != deploy.SourceModeBlueprint || saved.BlueprintID != req.Source.BlueprintID ||
+		saved.BlueprintVersion != req.Source.BlueprintVersion {
+		return false
+	}
+	secret := map[string]bool{}
+	if req.Definition != nil {
+		for _, in := range req.Definition.Inputs {
+			if in.Kind == blueprint.InputSecret {
+				secret[in.Name] = true
+			}
+		}
+	}
+	sent := func(inputs map[string]string) map[string]string {
+		out := map[string]string{}
+		for name, value := range inputs {
+			if !secret[name] {
+				out[name] = value
+			}
+		}
+		return out
+	}
+	return maps.Equal(sent(saved.BlueprintInputs), sent(req.Source.BlueprintInputs))
 }
 
 // deployRefusal is the sentence the deployment code gave, without the word
@@ -628,14 +696,45 @@ func blueprintMemory(b *blueprint.Blueprint) int64 {
 }
 
 // offered reports whether the hub may deploy b: this server can, it is not
-// retired, it asks for neither privileged mode nor the host's network, and
-// the list can carry it.
-// The list, blueprint.get and deploy.blueprint all hold a blueprint to it.
+// retired, it asks for neither privileged mode nor the host's network, the
+// list can carry it, and its plan is one the preflight lets through without
+// host authority, which the hub never has. The list, blueprint.get and
+// deploy.blueprint all hold a blueprint to it.
 func offered(b *blueprint.Blueprint) bool {
 	if ok, _ := blueprint.DeploymentSupport(b); !ok || b.Retired != "" || b.Security.Privileged || b.Security.HostNetwork {
 		return false
 	}
-	return hublink.Listable(hubEntry(b))
+	return hublink.Listable(hubEntry(b)) && withoutHostAuthority(b)
+}
+
+// builtinAuthority keeps withoutHostAuthority's answer for each built-in, by
+// id and version: what this binary ships does not change while it runs.
+var builtinAuthority sync.Map
+
+// withoutHostAuthority reports whether some render of b the blueprint itself
+// vouches for (its fixtures) passes the preflight's test of host authority,
+// so deploying it is not always blocked for the hub. One whose every render
+// would be blocked is not offered; deploy.blueprint holds the inputs it is
+// sent to the same test before anything is spent.
+func withoutHostAuthority(b *blueprint.Blueprint) bool {
+	key := b.ID + "@" + b.Version
+	builtin := !blueprint.IsUserID(b.ID)
+	if builtin {
+		if v, ok := builtinAuthority.Load(key); ok {
+			return v.(bool)
+		}
+	}
+	ok := false
+	for _, fixture := range b.Fixtures {
+		if !deploy.BlueprintRequiresHostAuthority(b, fixture.Inputs) {
+			ok = true
+			break
+		}
+	}
+	if builtin {
+		builtinAuthority.Store(key, ok)
+	}
+	return ok
 }
 
 // catalogue is every blueprint the hub may be offered: the built-ins this
@@ -745,7 +844,7 @@ func (h *hubApps) DeployBlueprint(ctx context.Context, c accountlink.CommandCont
 	}
 	if !ok {
 		return hublink.AppOutcome{}, accountlink.RefuseWith(accountlink.ReasonUnsafe,
-			"%s is not offered to the hub: it runs privileged or on the host's network, or this server cannot run it; deploy it on this server's own New project page", b.ID)
+			"%s is not offered to the hub: it asks for access to the host (privileged mode, the host's network, the Docker socket, capabilities or devices), or this server cannot run it; deploy it on this server's own New project page", b.ID)
 	}
 	if b.Version != d.Version {
 		return hublink.AppOutcome{}, accountlink.RefuseWith(accountlink.ReasonNotFound,
@@ -770,6 +869,12 @@ func (h *hubApps) DeployBlueprint(ctx context.Context, c accountlink.CommandCont
 	if _, err := blueprint.Render(b, d.Inputs); err != nil {
 		return hublink.AppOutcome{}, accountlink.RefuseWith(accountlink.ReasonInvalid, "%s",
 			strings.TrimPrefix(err.Error(), blueprint.ErrInvalidInput.Error()+": "))
+	}
+	// With these inputs the preflight would block it for the hub: refused
+	// before a budget is spent or a draft left that only blocks.
+	if deploy.BlueprintRequiresHostAuthority(b, d.Inputs) {
+		return hublink.AppOutcome{}, accountlink.RefuseWith(accountlink.ReasonUnsafe,
+			"%s with these inputs asks for access to the host, which the hub never has; deploy it on this server's own New project page", b.ID)
 	}
 	req := appRequest{
 		Name: d.Name, Definition: b, Why: needsPerson(b, d.Inputs),

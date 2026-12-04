@@ -319,17 +319,22 @@ which calls what the deployment and backup pages call.
 - `project.import` uses `ImportTemplate` and then `openApp`.
 - `blueprint.list`, `blueprint.get` and `deploy.blueprint` read the built-ins and the server's own templates
   through `ResolveTemplate`; `offered` is the one test of what the hub may see and deploy (the list's rules,
-  `hublink.Listable`, and nothing privileged or on the host's network). A repeated `deploy.blueprint` is found
-  (`alreadyOpened`) before the budget is spent.
+  `hublink.Listable`, nothing privileged or on the host's network, and `withoutHostAuthority`: some fixture renders
+  to a plan `deploy.RequiresHostAuthority`, the preflight's own test, lets through). `deploy.blueprint` holds the
+  inputs it is sent to the same test (`deploy.BlueprintRequiresHostAuthority`) before anything is spent. A
+  repeated command is found (`alreadyOpened`, with `sameAsk`: the same blueprint, version and non-secret inputs)
+  before the budget is spent.
 - `openApp` follows the page's steps: `Create`, `Save` of intent and source, `Analyze`, `SaveDetection`,
-  `PreflightDraftWithSource` with no host authority, `SavePreflight`, `Commit`, then `blueprintSchedules` and
+  `PreflightDraftWithSource` with no host authority, `SavePreflight`, `domainHeld` (the dashboard's own name, or a
+  domain in another project's plan, leaves the draft blocked), `Commit`, then `blueprintSchedules` and
   `registerStackAs` (the page's own, split from their handlers), then the first deploy run.
 - A draft it leaves belongs to the oldest active administrator, with `owner_username` `hub:<hub name>`. That is
   also how a repeated command finds it.
 - `project.stop` and `project.start` queue the page's stop and start runs per environment. What the hub stopped
   is remembered in `hub.apps.stopped`. The stop answers once its runs have ended (`waitStops`, through the
   restore's `waitRun`, up to `hubStopWait`), and the start waits for a remembered stop still running rather than
-  answering `busy`.
+  answering `busy`. The start passes over an environment any run but a schedule's summary touched after the
+  hub's stop run (`ranSinceStop`).
 - `backup.key.recipient` keeps an age identity sealed in `hub.apps.transfer-key`, whose `transferIdentity` is what
   `project.restore` opens a sealed key with, and lays out the sender's chroot through
   `backuppeers.Keeper.OfferTransfer` (`backuppeers/transfer.go`): a root-owned `/archive-recipient` and a
@@ -356,8 +361,13 @@ which calls what the deployment and backup pages call.
 - The `apps` heartbeat key (protocol 7.8.6) is `hublink/apps_key.go`, read like `ssh` off the heartbeat's path,
   from `hubApps.Apps` in `api/hub_apps_key.go`. Per live release it keeps `copy` (from `exportTemplate`), `data`
   (`deploy.PlanStorage`, the backup gate's own reading of the plan, with a Compose release's mounts by its
-  release label) and `domains`; `jobs` asks `deploymentBackupGate.coverage` per job at every reading. The engine
-  observer `hubAppsRuns`, `deploy.create`, `deploy.archive` and every kind of 7.10 (`refreshAfter`) read it again.
+  release label) and `domains`; `jobs` asks `deploymentBackupGate.coverage` per job at every reading. A reading
+  (`hubAppsReading`) lists the containers once and the jobs once (`backupJobs`, imported ones left out), and its
+  gate (`remembering`) checks each job's paths and inspects each volume once. A project that cannot be read, or
+  panics, is an `AppFact` with `Unread`, counted in `more`. The engine observer `hubAppsRuns`, `deploy.create`,
+  `deploy.archive` and the kinds in `readsAgain` (`refreshAfter`) have it read again in the background
+  (`appsReport.changed`, one reading at a time, one more after a change during it), and a heartbeat is asked for
+  when that lands.
 - The local destination reader (`backups/destination.go`) opens with `O_NOFOLLOW|O_NONBLOCK` after an `Lstat`
   and reads regular files only, no further than their size when opened: the kept folder is written by the
   sender's own account. A `Destination` with `Foreign` (the kept folder) also refuses a file with more than one
@@ -653,7 +663,11 @@ against `TestStandInHub` (pull request of #664); a real host reboot needs a test
 The kinds of hub 0.8 are in `hublink/kind_apps_test.go` (arguments, data, scope, capability, refusals, the
 catalogue's size against 48 KiB, the vectors' arguments), `accountlink/kinds_apps_test.go` (refused on the account
 link) and `api/hub_apps_test.go` (a blueprint committed and deployed, a draft for a secret, export and import
-without a secret or domain leaking, stop and start, a stop that has not ended, the transfer key). The move is in
+without a secret or domain leaking, stop and start, a stop that has not ended, the transfer key),
+`api/hub_apps_catalogue_test.go` (nothing offered that the preflight always blocks, asked again with other inputs,
+a domain that is the dashboard's or another project's), `api/hub_apps_stop_test.go` (a start after a person ran
+the environment) and `api/hub_apps_key_test.go` (one reading of 300 apps and 50 jobs inspects each volume and
+checks each job once, no imported job, an unreadable project). The move is in
 `hublink/kind_apps_restore_test.go` (its arguments and data), `api/hub_apps_restore_test.go` (the seal and the
 restore between two servers' real backup stores, a real kept folder, in the hub's order),
 `backuppeers/transfer_test.go` (the sender's chroot, a sealed file that is a link, a pipe or too large) and

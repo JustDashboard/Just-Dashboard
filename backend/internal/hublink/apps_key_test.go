@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -262,30 +263,136 @@ func TestTheAppsKeyIsSentWhileEitherSwitchIsOnAndAtOperate(t *testing.T) {
 	}
 }
 
-// Every kind of hub 0.8 reads the key again before its result, so the
-// heartbeat that follows says what it changed.
-func TestAnAppsKindReadsTheKeyAgainBeforeItsResult(t *testing.T) {
+// A kind that can change the key has it read again after its result, in the
+// background, with a heartbeat asked for when that reading lands; a kind that
+// only reads leaves it as it is.
+func TestAnAppsKindThatChangesTheKeyHasItReadAgain(t *testing.T) {
 	f := &fakeApps{outcome: AppOutcome{Deployed: true, Project: "db", Path: "/deploy/7"}}
 	e := newAppsEnv(t, f, accountlink.ScopeMaintain)
+	kicks := 0
+	e.svc.apps.mu.Lock()
+	kick := e.svc.apps.kick
+	e.svc.apps.kick = func() { e.svc.apps.mu.Lock(); kicks++; e.svc.apps.mu.Unlock(); kick() }
+	e.svc.apps.mu.Unlock()
+	kicked := func() int { e.svc.apps.mu.Lock(); defer e.svc.apps.mu.Unlock(); return kicks }
+	listed := func(n int) func() bool {
+		return func() bool {
+			e.svc.apps.mu.Lock()
+			defer e.svc.apps.mu.Unlock()
+			return e.svc.apps.last != nil && len(e.svc.apps.last.value.List) == n && !e.svc.apps.reading
+		}
+	}
 	f.mu.Lock()
 	f.apps = []AppFact{{Name: "db", Copy: CopyNoRelease, Data: DataNone}}
 	f.mu.Unlock()
-	res := send(t, e, ulid(1), "deploy.blueprint", `{"blueprint":"postgresql","inputs":{},"name":"db","version":"1.0.0"}`)
-	if res.Status != "succeeded" {
+	if res := send(t, e, ulid(1), "deploy.blueprint", `{"blueprint":"postgresql","inputs":{},"name":"db","version":"1.0.0"}`); res.Status != "succeeded" {
 		t.Fatalf("deploy = %+v", res)
 	}
-	r, ok := e.svc.apps.get()
-	if !ok || len(r.value.List) != 1 || r.value.List[0].Name != "db" {
-		t.Fatalf("after the command the key reads %+v (%v)", r.value, ok)
-	}
-	// AppsChanged reads it again and asks for a heartbeat.
+	waitFor(t, "the reading after deploy.blueprint", listed(1))
+	waitFor(t, "the heartbeat after it", func() bool { return kicked() >= 1 })
+
+	// blueprint.list only reads: no reading follows it.
+	before := kicked()
 	f.mu.Lock()
 	f.apps = nil
 	f.mu.Unlock()
+	if res := send(t, e, ulid(2), "blueprint.list", `{}`); res.Status != "succeeded" {
+		t.Fatalf("list = %+v", res)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if !listed(1)() || kicked() != before {
+		t.Fatalf("blueprint.list read the key again (%d kicks)", kicked()-before)
+	}
+	// AppsChanged reads it again and asks for a heartbeat.
 	e.svc.AppsChanged()
-	waitFor(t, "the reading after AppsChanged", func() bool { r, ok := e.svc.apps.get(); return ok && len(r.value.List) == 0 })
+	waitFor(t, "the reading after AppsChanged", listed(0))
+	waitFor(t, "its heartbeat", func() bool { return kicked() > before })
 	var nilService *Service
 	nilService.AppsChanged()
+}
+
+// Exactly the kinds that can change a project or the catalogue read again:
+// a kind named here that is not registered would be a refresh that never
+// happens.
+func TestTheKindsThatReadTheKeyAgainAreTheOnesThatChangeIt(t *testing.T) {
+	names := map[string]bool{}
+	for _, k := range (&Service{}).registry(Options{Apps: &fakeApps{}}) {
+		names[k.Name] = true
+	}
+	for name := range readsAgain {
+		if !names[name] {
+			t.Fatalf("%s reads the key again and is not a kind", name)
+		}
+	}
+	for _, name := range []string{"blueprint.list", "blueprint.get", "project.export", "backup.key.recipient", "backup.key.seal"} {
+		if readsAgain[name] {
+			t.Fatalf("%s reads the key again, and changes nothing it says", name)
+		}
+	}
+}
+
+// slowApps holds each reading until it is let go, and counts them.
+type slowApps struct {
+	fakeApps
+	readings chan struct{}
+	release  chan struct{}
+}
+
+func (s *slowApps) Apps(ctx context.Context) ([]AppFact, error) {
+	s.readings <- struct{}{}
+	<-s.release
+	return s.fakeApps.Apps(ctx)
+}
+
+// One reading runs at a time: changes that arrive during one have exactly one
+// more follow it, and each reading asked to say a change asks for a heartbeat.
+func TestAReadingIsSingleFlightAndAChangeDuringItReadsOnceMore(t *testing.T) {
+	host := &slowApps{readings: make(chan struct{}, 10), release: make(chan struct{})}
+	var mu sync.Mutex
+	kicks := 0
+	a := newAppsReport(host, func() { mu.Lock(); kicks++; mu.Unlock() })
+	kicked := func() int { mu.Lock(); defer mu.Unlock(); return kicks }
+	done := make(chan struct{}, 10)
+	a.spawn = func(fn func()) { go func() { fn(); done <- struct{}{} }() }
+
+	a.changed()
+	<-host.readings
+	for range 5 {
+		a.changed()
+		a.get()
+	}
+	host.release <- struct{}{}
+	<-host.readings
+	host.release <- struct{}{}
+	<-done
+	select {
+	case <-host.readings:
+		t.Fatal("a third reading followed two")
+	case <-time.After(50 * time.Millisecond):
+	}
+	a.mu.Lock()
+	reading := a.reading
+	a.at = time.Time{}
+	a.mu.Unlock()
+	if kicked() != 2 || reading {
+		t.Fatalf("%d heartbeats asked for, reading %v", kicked(), reading)
+	}
+	// A heartbeat's own reading asks for none.
+	a.get()
+	<-host.readings
+	host.release <- struct{}{}
+	<-done
+	if kicked() != 2 {
+		t.Fatalf("the heartbeat's reading asked for a heartbeat (%d)", kicked())
+	}
+}
+
+// A project that could not be read is left out and counted, not the list.
+func TestAnUnreadAppIsCountedInMore(t *testing.T) {
+	v := keepApps([]AppFact{{Name: "a", Copy: CopyOK, Data: DataNone}, {Name: "b", Unread: true}, {Name: "c", Copy: CopyOK, Data: DataNone}})
+	if len(v.List) != 2 || v.More != 1 || v.List[0].Name != "a" || v.List[1].Name != "c" {
+		t.Fatalf("kept %+v", v)
+	}
 }
 
 // A catalogue hash is the canonical JSON of what blueprint.list answers, so

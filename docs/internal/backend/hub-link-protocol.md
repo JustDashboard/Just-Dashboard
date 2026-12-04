@@ -1444,9 +1444,9 @@ at operate while `apps.transfer` or `apps.deploy` is on; `catalogue` only while 
 | `…environments[].state` | `live`, `stopped` or `none` | `live`: its live release runs (or sleeps until a request wakes it). `stopped`: its runtime was stopped. `none`: it has no live release |
 | `list[].copy` | `ok`, `no_release`, `source`, `settings` or `too_large` | What `project.export` of the first production environment would answer now, worked out by the same code (7.10.1): `ok`; `no_release`, never gone live; `source`, it builds from its source here; `settings`, it uses something a template cannot carry; `too_large`, its template does not fit in 48 KiB |
 | `list[].data` | `none`, `volumes` or `linked` | What production keeps, as the deploy backup gate reads its plan. `linked`: it writes to a database connection that is not one of its own containers. `volumes`: volumes or host folders of its own, and also a Compose release whose containers are not there to read, or a plan the gate could not read (never called covered). `none`: nothing |
-| `list[].jobs` | Optional. At most 8 integers, 1 to 2^53 − 1 | The backup jobs that each cover every persistent source and every linked database production writes to, by the gate's own test of "covered". Absent with `data` `none`, when no job does, and when the volumes are not known. A partner job (7.9.3) is listed when it covers, beside the job it copies |
+| `list[].jobs` | Optional. At most 8 integers, 1 to 2^53 − 1 | The backup jobs that each cover every persistent source and every linked database production writes to, by the gate's own test of "covered", among the jobs `backupJobs` lists and `backup.run` takes: an imported job (another server's record) is never one. Absent with `data` `none`, when no job does, and when the volumes are not known. A partner job (7.9.3) is listed when it covers, beside the job it copies |
 | `list[].domains` | Optional. At most 4 DNS names in lower case, each at most 253 characters | The hostnames production's release plan answers on, redirects left out, in the plan's order |
-| `more` | Integer, 0 to 2^53 − 1. Always present | Projects left out: past 100, cut to fit, or one whose facts would fail a rule above |
+| `more` | Integer, 0 to 2^53 − 1. Always present | Projects left out: past 100, cut to fit, one whose facts would fail a rule above, or one that could not be read |
 | `catalogue` | Optional. 16 lower-case hex characters | The first 16 hex characters of the SHA-256 of the canonical JSON (3.3: keys sorted, arrays in their order) of the `data` `blueprint.list` would answer now (7.10.4) |
 
 The dashboard never sends what the hub would drop. A list element that would fail a rule is left out and counted
@@ -1460,12 +1460,27 @@ budget (7.8.1). A hub drops an `apps` over 8 KiB, or one without `list` or `more
 **Reading.** Off the heartbeat's path, as `ssh` is (7.8.5): a heartbeat sends the last reading and starts the
 next once that is a minute old (two minutes after one that failed). What production's live release gives
 (`copy`, `data`, the volumes it writes, `domains`) is worked out once per release and kept until another release
-is live; which jobs cover it is read again every time, since a job can change without a release. A Compose
-release whose containers were not found is not kept, so it is read again. The key is read again at once, and a
-heartbeat asked for, when a deployment run ends, when a project is made or archived, and after every kind of 7.10
-whatever it answered, before its result goes out. A reading that could not be taken leaves the key out ("not
-known") rather than sending an older list as current; a catalogue that could not be read leaves only `catalogue`
-out.
+is live; which jobs cover it is read again every time, since a job can change without a release. That costs one
+listing of the jobs and of the containers per reading, each job's paths checked once and each volume inspected
+once, however many projects and jobs there are. A Compose release whose containers were not found is not kept, so
+it is read again. A project that cannot be read (its release or plan unreadable, or a fault while reading it) is
+left out and counted in `more`, and the others are still sent; the dashboard's log says so once per reading, by
+name. The key is read again at once when a deployment run ends, when a project is made or archived, and after the
+kinds of 7.10 that can change it, whatever they answered: `project.import`, `deploy.blueprint`, `project.stop`,
+`project.start` and `project.restore` (the others only read, or touch no project). That reading runs in the
+background, never holding the command's result or the commands after it, and a heartbeat is asked for when it
+lands. One reading runs at a time: a change during one has exactly one more reading follow it. A reading that
+could not be taken leaves the key out ("not known") rather than sending an older list as current; a catalogue
+that could not be read leaves only `catalogue` out.
+
+**What the key cannot say.** `project.restore` restores a single-container app's volumes only (7.10.7). A Compose
+app whose production keeps volumes is still listed with `copy` `ok`, `data` `volumes` and the jobs that cover it,
+which a hub reads as movable with its data: no value of these three says "it can be copied, but not moved with its
+data". `copy` other than `ok` would stop a copy that works, no `jobs` would ask the owner to pair a backup that
+exists, and `linked` would name a database it does not use. So the key does not misstate the app to stop a move;
+the move of such an app is refused by `project.restore` before anything is restored, after the stop and the final
+backup, and the hub's undo (`project.start`) runs it again on its server. A wire change would be needed to say it
+in the key.
 
 ### 7.9 The kinds of hub 0.6
 
@@ -2001,11 +2016,12 @@ would not keep is `refused` with `invalid` and the reason. Twenty taken ids are 
 **The project.** The following steps are shared with `deploy.blueprint` (7.10.5), and are tried in this order:
 
 1. **A project named `name` exists.** If its Production environment was made from the same template (or
-   blueprint), the answer is the same `deployed` as before. Otherwise it is `refused` with `invalid`: "a
-   project named … is already on this server; choose another name".
-2. **An unfinished draft for it exists.** The draft was left by this same hub, has the same name and the same
-   template (or blueprint), is not committed and is not expired. The answer is that draft again. A draft lives
-   30 days, as every draft does.
+   blueprint), version and inputs, the answer is the same `deployed` as before. Otherwise it is `refused` with
+   `invalid`: "a project named … is already on this server; choose another name".
+2. **An unfinished draft for it exists.** The draft was left by this same hub, has the same name, the same
+   template (or blueprint), version and inputs, is not committed and is not expired. The answer is that draft
+   again. A draft lives 30 days, as every draft does. A draft of that name with other inputs is not this ask, and
+   the steps go on: a hub that corrects a value after a draft that blocked gets a new draft.
 3. **A new draft is made.** It belongs to this server's oldest administrator who is not disabled, so it is
    offered among that person's unfinished setups. Any administrator opens it by its path. Its maker is recorded
    as `hub:<hub name>`. No administrator is `not_supported`. A hub's protocol says such a draft belongs to no
@@ -2023,10 +2039,13 @@ would not keep is `refused` with `invalid` and the reason. Twenty taken ids are 
    selects (a web app is checked as `web`, which allows its blue/green start), and the check runs **with no host
    authority**. The hub is not an administrator in a session of this server's own, so a plan that asks for
    host-equivalent access (privileged, the host's network, the Docker socket, added capabilities, devices, GPUs,
-   or a Compose service's advanced options) is blocked here, as it is for a deploy key. Then:
+   or a Compose service's advanced options) is blocked here, as it is for a deploy key. Nor does the hub give a
+   project a domain that is this dashboard's own name (or a wildcard over it), or one another project's plan on
+   this server names, served yet or not: the preflight's own check reads only the domains the host's proxy already
+   serves, and a person decides on this server whether an app answers on such a name. Then:
    - a check that could not run leaves the draft as `unchecked`, with the cause in the output;
-   - a finding that blocks, or that asks for a decision, leaves it as `blocked`, with the finding's title in the
-     output.
+   - a finding that blocks, or that asks for a decision, or a domain held as above, leaves it as `blocked`,
+     with the finding's title or the domain's reason in the output.
 6. **The draft is committed.** Its warnings are acknowledged in the hub's name. Its schedules and stack are made
    as the page makes them. Its first deployment is queued under the idempotency key `hub-<command id>`.
    **Committed** means the project exists and its deployment is queued. How the deployment goes is the
@@ -2048,11 +2067,20 @@ Why a draft waits (a secret to type, a required value with no default, a check t
 decision, a source that could not be checked, in that order) is said in `output` for a person; `data` carries
 only what a hub reads.
 
-**Asking again** is matched by `name` and the template's id (or the blueprint's): steps 1 and 2. A hub's
-protocol keeps the template's SHA-256 on the draft and the project instead. The answer is the same for the same
-template; a different template under the same id was kept under another id (above) and so does not match.
+**Asking again** is matched by `name`, the template's id (or the blueprint's), its version and the inputs sent:
+steps 1 and 2. Secret inputs are not compared, since they are typed here and never sent: a draft a person has
+finished typing them into is still the hub's ask. A hub's protocol keeps the template's SHA-256 on the draft and
+the project instead. The answer is the same for the same template; a different template under the same id was
+kept under another id (above) and so does not match.
 
 An import never deploys by itself while a secret is unfilled or a preflight finding blocks.
+
+**An import spends nothing; `deploy.blueprint` spends the destructive budget.** An import starts a copy of an app
+a person already runs: the hub's protocol sends a template only from `project.export` of another of the owner's
+servers. This server cannot tell where a template came from, so it holds an import to the same checks as
+`deploy.blueprint` (no secret, no host authority, no held domain, the preflight), but what it starts was chosen by
+a person where it runs now. `deploy.blueprint` starts a new app with values the hub chose, and that is what the
+budget bounds.
 
 #### 7.10.3 `project.stop` and `project.start`
 
@@ -2077,8 +2105,20 @@ is never written over.
 
 **The answer comes once every stop has ended.** The command waits for each stop run it asked for, and for any the
 hub asked for earlier that is still on its way, up to 8 minutes: inside the 10 minutes a command may take (7.3),
-with room to report. So the result's `finishedAt` is a time after which nothing of the project runs here, and a
-move passes it to `project.restore` as `notBefore` (7.10.7).
+with room to report. The result's `finishedAt` is a time by which every stop this kind asked for, or found on its
+way, had ended, and a move passes it to `project.restore` as `notBefore` (7.10.7). It proves no more than that:
+
+- previews, and an older Compose deployment (which has no stop run), are passed over and keep running;
+- nothing here holds a stopped environment stopped. A push or a webhook, a schedule's deploy or restart step, a
+  person's Deploy or Start, MCP or the API can run it again before the final backup, as they can any stopped
+  environment. Only the Git watcher passes a stopped environment over. A move's final backup is then of an app
+  that ran again after `finishedAt`.
+
+The dashboard runs a hub's commands one at a time: it takes the next only once one has its result. So while a
+stop waits, up to 8 minutes, the hub's other commands to this server wait behind it. Answering earlier would let
+other commands run between the stop and its end, which running them one at a time exists to rule out, so the wait
+stays inside the command. The `apps` key's reading after it runs in the background (7.8.6) and adds nothing to the
+wait.
 
 - Every stop ended stopped: `succeeded`.
 - One ended otherwise: `failed`, "the stop of … ended failed". What did stop stays stopped and remembered, and
@@ -2093,8 +2133,11 @@ again. The destructive budget is spent once, and only when a new stop is asked f
 `refused` with `invalid` ("stop its stack on the Docker page"): the hub reads `not_supported` as the whole server
 being unable to stop any app, so a refusal about one app is `invalid`. Others are passed over.
 
-`project.start` **starts only what the stop remembered**. An environment a person stopped is left alone. So is
-one started again since: its start is refused as not stopped, and is passed over. Then the memory of those
+`project.start` **starts only what the stop remembered**, and only while the hub's stop is still the last thing
+that happened to the environment. An environment a person stopped is left alone. So is one anything ran on after
+the hub's stop run (a deployment, a start, a stop, a restart), whoever asked for it, even if it is stopped again
+now: it is the person's, not the hub's to undo. A schedule's summary run starts nothing and does not count. One
+started again since is passed over too: its start is refused as not stopped. Then the memory of those
 environments is forgotten.
 
 - Nothing remembered is `succeeded` with `started` 0, so asking again does nothing.
@@ -2134,7 +2177,7 @@ version carries and the server's own templates (a `user-` id, `origin` `user`), 
 
 | Field | Rule | Meaning |
 | --- | --- | --- |
-| `blueprints` | At most 400, by id | Left out: one this host cannot run (the page's "deployment supported" is false), a retired one, one that is privileged or uses the host's network, a template with a problem the Templates page shows, and one whose summary would fail a rule below |
+| `blueprints` | At most 400, by id | Left out: one this host cannot run (the page's "deployment supported" is false), a retired one, one that is privileged or uses the host's network, one whose every render the blueprint vouches for (its render fixtures, which every built-in and template carries) the preflight would block for the hub (it asks for host authority: the Docker socket, added capabilities, devices or GPUs, or a Compose service's advanced options), a template with a problem the Templates page shows, and one whose summary would fail a rule below |
 | `…id` | A blueprint's id (7.10) | |
 | `…name` | The text rule, 1–80 characters | |
 | `…version` | `version` (7.10) | |
@@ -2143,7 +2186,8 @@ version carries and the server's own templates (a `user-` id, `origin` `user`), 
 | `…memoryMb` | Optional. Integer, 1 to 2^31 − 1 | The memory it asks for: its own, or the sum of its services'. Absent when it does not say |
 | `more` | Integer, 0 to 2^53 − 1. Always present | Blueprints left out past 400, or cut from the end, an eighth at a time, to fit in 48 KiB. The output says "N more on its own New project page" |
 
-The catalogue of 0.9.2 holds 164 blueprints, of which 159 are offered; their list is about 17 KiB, a little over a
+The catalogue of 0.9.2 holds 164 blueprints, of which 159 are not retired and 157 are offered (two mount the
+Docker socket); their list is about 17 KiB, a little over a
 third of the 48 KiB. A test
 (`TestTheCatalogueFitsTheRoomOfItsKinds`) fails the build if the list grows past three quarters. `apps.catalogue`
 (7.8.6) is a hash of this answer, so servers with the same catalogue say so without being asked.
@@ -2198,8 +2242,8 @@ list, a built-in or one of the server's own templates, as New project does.
 Before anything is made or spent, each of these is checked in turn:
 
 1. The blueprint exists (`not_found` otherwise). One that `blueprint.list` leaves out (privileged, on the host's
-   network, retired, or one this host cannot run) is `refused` with `unsafe`: "… is not offered to the hub; deploy
-   it on this server's own New project page".
+   network, needing host access in every render it vouches for, retired, or one this host cannot run) is `refused`
+   with `unsafe`: "… is not offered to the hub; deploy it on this server's own New project page".
 2. `version` is the one this server carries. Otherwise the kind is `refused` with `not_found`: "The catalogue
    changed: this server carries … 1.1.0, not 1.0.0; ask blueprint.list again". A hub with an older list sees
    this, never a different app.
@@ -2208,9 +2252,12 @@ Before anything is made or spent, each of these is checked in turn:
    typed on this server's own dashboard and never sent through the hub".
 5. The values meet the blueprint's own rules (a number in range, a choice offered, a text matching its pattern,
    a domain that is one), so the definition renders with them (`invalid`, naming the input, otherwise).
+6. The plan these values render to does not ask for host authority, by the preflight's own test (step 5 of
+   7.10.2). A value can turn it on where a blueprint offers the choice, so this is checked for the values sent:
+   `refused` with `unsafe` otherwise, before the budget is spent or a draft is made.
 
 Then, if this same command was answered before (7.10.2 steps 1 and 2: a project of that name made from this
-blueprint, or this hub's unfinished draft of it), the same answer is given again **and nothing is spent**: a hub
+blueprint, version and inputs, or this hub's unfinished draft of it), the same answer is given again **and nothing is spent**: a hub
 that lost a result can ask again with its budget spent. Otherwise it spends the destructive budget, and opens the
 project as 7.10.2 does from step 3, with the same data. A secret input a person must type leaves a `draft`.
 
