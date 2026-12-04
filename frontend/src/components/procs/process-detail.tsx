@@ -18,6 +18,7 @@ import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { OOM_PRESETS, oomWords } from "@/components/procs/process-facts"
 import { cpuTone, processStateTone, uncontrollable } from "@/components/procs/shared"
+import { networkTrend, showsNetwork } from "@/lib/metrics/workloads"
 
 /** An open process reads its live figures this often: they are the point of opening it. */
 const DETAIL_POLL = 2000
@@ -115,12 +116,13 @@ export function ProcessReadings({
       ? (row.fileDescriptors / row.openFilesLimit) * 100
       : undefined
   const io = (row.ioReadRate ?? 0) + (row.ioWriteRate ?? 0)
+  const network = kind !== "kernel" && showsNetwork(row)
   const waiting = <span className="text-muted-foreground">—</span>
   return (
     // A kernel thread has its CPU and nothing else: one tile the width of four
     // read as a broken grid.
     <StatGrid
-      columns={kind === "kernel" ? 2 : 4}
+      columns={kind === "kernel" ? 2 : network ? 5 : 4}
       dense
       data-testid="process-readings"
       className={kind === "kernel" ? "max-w-2xl" : undefined}
@@ -192,10 +194,41 @@ export function ProcessReadings({
                 : "measuring"
             }
           />
+          {network && (
+            <StatTile
+              label={
+                <>
+                  <SeriesKey color={HUE.net} />
+                  Network
+                </>
+              }
+              value={
+                row.netReady ? (
+                  <LiveBytes value={(row.netRecvRate ?? 0) + (row.netSendRate ?? 0)} suffix="/s" />
+                ) : (
+                  waiting
+                )
+              }
+              trend={
+                <TileTrend
+                  values={networkTrend(row.history)}
+                  color={HUE.net}
+                  label="Network over the last minutes"
+                />
+              }
+              hint={
+                row.netReady
+                  ? `in ${bytes(row.netRecvRate ?? 0)}/s · out ${bytes(row.netSendRate ?? 0)}/s`
+                  : "measuring"
+              }
+            />
+          )}
           <StatTile
             label={
               <>
-                <SeriesKey color={HUE.net} />
+                {/* The network's hue is the network's: with no trend of
+                    its own, the open files have no line to key. */}
+                {!network && <SeriesKey color={HUE.net} />}
                 Open files
               </>
             }

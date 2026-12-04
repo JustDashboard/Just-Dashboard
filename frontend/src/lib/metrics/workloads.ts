@@ -2,6 +2,8 @@ import { bytes, rate } from "@/lib/format"
 import type {
   ProcessGroup,
   ProcessList,
+  ProcessRow,
+  ProcessSample,
   Snapshot,
   WorkloadMeasure,
   WorkloadName,
@@ -20,7 +22,7 @@ import type {
  */
 
 /** The resources the picture and the table's ranking can be about. */
-export type Resource = "cpu" | "memory" | "disk"
+export type Resource = "cpu" | "memory" | "disk" | "network"
 
 /** What the reader picked: a resource, or the one the host is short of. */
 export type ResourceChoice = "auto" | Resource
@@ -32,10 +34,21 @@ export type ResourceSpec = {
   /** What the workload history is asked to rank by. */
   measure: WorkloadMeasure
   /** What the process table is asked to sort by. */
-  sort: "cpu" | "memory" | "io"
+  sort: ResourceSort
   /** The table's column whose header names it. */
   column: string
-  ofGroup: (group: Pick<ProcessGroup, "cpuPercent" | "memory" | "ioRate">) => number
+  ofGroup: (
+    group: Pick<
+      ProcessGroup,
+      "cpuPercent" | "memory" | "ioRate" | "netRecvRate" | "netSendRate" | "netReady"
+    >,
+  ) => number
+  /**
+   * Whether a poll measured this resource at all. A rate needs a second
+   * sample; network needs the socket reading too. Before it a poll is no
+   * moment of the picture rather than an idle one.
+   */
+  measured: (list: Pick<ProcessList, "ratesReady" | "netCoverage">) => boolean
   ofReading: (reading: WorkloadReading) => number | null
   format: (value: number) => string
   /** A shorter form for the chart's axis. */
@@ -44,10 +57,12 @@ export type ResourceSpec = {
   capacity: (snapshot: Snapshot | undefined) => { value: number; label: string } | undefined
 }
 
-/**
- * The resources in the order the control lists them. Adding one (the network,
- * once the recorder measures it per workload) is one entry here.
- */
+/** The process table's orders that are resources. */
+export type ResourceSort = "cpu" | "memory" | "io" | "network"
+
+const rated = (list: Pick<ProcessList, "ratesReady">) => list.ratesReady
+
+/** The resources in the order the control lists them. Adding one is one entry here. */
 export const RESOURCES: ResourceSpec[] = [
   {
     key: "cpu",
@@ -57,6 +72,7 @@ export const RESOURCES: ResourceSpec[] = [
     column: "CPU",
     ofGroup: (g) => g.cpuPercent,
     ofReading: (w) => w.cpuPercent,
+    measured: rated,
     format: coresWord,
     axisFormat: (v) => trimmed(v / 100),
     capacity: (snapshot) => {
@@ -74,6 +90,7 @@ export const RESOURCES: ResourceSpec[] = [
     column: "Memory",
     ofGroup: (g) => g.memory,
     ofReading: (w) => w.memory,
+    measured: () => true,
     format: (v) => bytes(v),
     axisFormat: (v) => bytes(v, 0),
     capacity: (snapshot) => {
@@ -89,13 +106,98 @@ export const RESOURCES: ResourceSpec[] = [
     column: "Disk I/O",
     ofGroup: (g) => g.ioRate,
     ofReading: (w) => w.diskRate,
+    measured: rated,
     format: (v) => rate(v),
     axisFormat: (v) => rate(v),
     // A disk's ceiling is not one number: a sequential read and a random
     // write reach different ones, so no line is drawn for it.
     capacity: () => undefined,
   },
+  {
+    key: "network",
+    label: "Network",
+    measure: "network",
+    sort: "network",
+    column: "Network",
+    // An unmeasured workload adds nothing here; the totals it is drawn
+    // against carry only the measured ones too, so the rest stays honest.
+    ofGroup: (g) => (g.netReady ? (g.netRecvRate ?? 0) + (g.netSendRate ?? 0) : 0),
+    ofReading: (w) => (w.netRx === null || w.netTx === null ? null : w.netRx + w.netTx),
+    measured: (list) => list.netCoverage?.status === "measured",
+    format: (v) => rate(v),
+    axisFormat: (v) => rate(v),
+    // A link's speed is not what the machine can move end to end.
+    capacity: () => undefined,
+  },
 ]
+
+/** The resources a page may offer: network only where the server reads it. */
+export function offeredResources(networkOffered: boolean): ResourceSpec[] {
+  return networkOffered ? RESOURCES : RESOURCES.filter((r) => r.key !== "network")
+}
+
+/**
+ * Whether the network can be offered, from the inventory's coverage. Before
+ * the first answer it is offered only if the reader had chosen it, so a
+ * stored choice does not drop to Automatic and back, and a server without it
+ * never shows the word; an answer that says it is unavailable, or carries no
+ * coverage (an older server), takes it away.
+ */
+export function networkOffered(
+  list: Pick<ProcessList, "netCoverage"> | undefined,
+  choice: ResourceChoice,
+): boolean {
+  if (!list) return choice === "network"
+  return !!list.netCoverage && list.netCoverage.status !== "unavailable"
+}
+
+/**
+ * What the network figure covers, said once where Network is chosen: the
+ * limits of counting per connection, not a warning.
+ */
+export const NETWORK_COVERS =
+  "Open TCP connections only, so short ones read low; a container is measured at its network."
+
+/**
+ * Whether a process's page shows its network: once it has been measured,
+ * now or in its recent history, so the reading does not come and go with a
+ * read that missed one window. A process the readings cannot reach (in a
+ * container's own network, or not readable) never shows it.
+ */
+export function showsNetwork(
+  p: Pick<ProcessRow, "netReady"> & { history?: Pick<ProcessSample, "netReady">[] },
+): boolean {
+  return !!p.netReady || !!p.history?.some((h) => h.netReady)
+}
+
+/** A process's measured network over its history: the windows that measured it, and no others. */
+export function networkTrend(history: ProcessSample[] | undefined): number[] {
+  return (history ?? []).flatMap((h) => (h.netReady ? [(h.netRecv ?? 0) + (h.netSend ?? 0)] : []))
+}
+
+/** A process's network as one figure, and both directions where it was measured. */
+export function networkFigure(
+  p: Pick<ProcessRow, "netReady" | "netRecvRate" | "netSendRate" | "netNamespace">,
+): { text: string; title: string; total: number | null } {
+  if (!p.netReady) {
+    return {
+      text: "—",
+      total: null,
+      title:
+        p.netNamespace === "separate"
+          ? "In its container's own network: the container's figure carries it"
+          : "Not measured",
+    }
+  }
+  const recv = p.netRecvRate ?? 0
+  const send = p.netSendRate ?? 0
+  const total = recv + send
+  return {
+    text: total > 0 ? rate(total) : "—",
+    total,
+    title: `Received ${rate(recv)} · sent ${rate(send)}`,
+  }
+}
 
 export function resourceSpec(key: Resource): ResourceSpec {
   return RESOURCES.find((r) => r.key === key) ?? RESOURCES[0]
@@ -109,7 +211,7 @@ export function parseResource(value: unknown): ResourceChoice {
 }
 
 /** The resource the table sorts by, as the table's sort names it. */
-export function resourceOfSort(sort: "cpu" | "memory" | "io"): Resource {
+export function resourceOfSort(sort: ResourceSort): Resource {
   return RESOURCES.find((r) => r.sort === sort)?.key ?? "cpu"
 }
 
@@ -216,12 +318,12 @@ export type LivePoint = {
  * rather than drawn as an idle machine.
  */
 export function pollPoint(
-  list: Pick<ProcessList, "groups" | "totals" | "ratesReady">,
+  list: Pick<ProcessList, "groups" | "totals" | "ratesReady" | "netCoverage">,
   ts: number,
   spec: ResourceSpec,
 ): LivePoint | null {
   if (!list.groups || !list.totals) return null
-  if (spec.key !== "memory" && !list.ratesReady) return null
+  if (!spec.measured(list)) return null
   const values: Record<string, number> = {}
   const names: Record<string, WorkloadName> = {}
   for (const g of list.groups) {
@@ -334,6 +436,16 @@ export function heaviestReading(
     }
   }
   return best
+}
+
+/**
+ * The columns a recorded moment's table draws: every resource, network only
+ * when it is the one chosen or some workload in the sample has it measured.
+ */
+export function momentColumns(readings: WorkloadReading[], spec: ResourceSpec): ResourceSpec[] {
+  const network =
+    spec.key === "network" || readings.some((w) => w.netRx !== null && w.netTx !== null)
+  return RESOURCES.filter((r) => r.key !== "network" || network)
 }
 
 /** A recorded moment's workloads ranked by one resource, the rest last. */

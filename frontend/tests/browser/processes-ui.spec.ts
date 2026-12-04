@@ -195,6 +195,7 @@ const RECORDED = [
     cpu: 61.3,
     memory: 1073741824,
     disk: 1024,
+    network: 0,
   },
   {
     key: "container:c13e58c8f7b4",
@@ -205,6 +206,7 @@ const RECORDED = [
     cpu: 9.1,
     memory: 2147483648,
     disk: 4096,
+    network: 2_000_000,
   },
   {
     key: "systemd:nginx.service",
@@ -214,6 +216,7 @@ const RECORDED = [
     cpu: 2.4,
     memory: 46137344,
     disk: 0,
+    network: 5_000_000,
   },
   {
     key: "other:",
@@ -224,13 +227,14 @@ const RECORDED = [
     cpu: 7.4,
     memory: 1027604480,
     disk: 512,
+    network: 1000,
   },
 ] as const
 
 const RANGE_SECONDS: Record<string, number> = { "15m": 900, "1h": 3600, "24h": 86400, "7d": 604800 }
 
 function workloadHistory(url: URL) {
-  const by = (url.searchParams.get("by") || "cpu") as "cpu" | "memory" | "disk"
+  const by = (url.searchParams.get("by") || "cpu") as "cpu" | "memory" | "disk" | "network"
   const points = Number(url.searchParams.get("points") || 60)
   const to = url.searchParams.get("to") ? Number(url.searchParams.get("to")) * 1000 : Date.now()
   const from = url.searchParams.get("from")
@@ -270,7 +274,7 @@ function workloadHistory(url: URL) {
 }
 
 function workloadsAt(url: URL) {
-  const by = (url.searchParams.get("by") || "cpu") as "cpu" | "memory" | "disk"
+  const by = (url.searchParams.get("by") || "cpu") as "cpu" | "memory" | "disk" | "network"
   const instants = url.searchParams.getAll("at").flatMap((a) => a.split(","))
   const ranked = [...RECORDED].sort((a, b) =>
     "other" in a ? 1 : "other" in b ? -1 : b[by] - a[by],
@@ -292,8 +296,9 @@ function workloadsAt(url: URL) {
         cpuPercent: w.cpu,
         memory: w.memory,
         diskRate: w.disk,
-        netRx: null,
-        netTx: null,
+        // api's network was not measured then: a null, never a zero.
+        netRx: w.key === "pm2:api" ? null : w.network * 0.25,
+        netTx: w.key === "pm2:api" ? null : w.network * 0.75,
       })),
     })),
   }
@@ -2821,4 +2826,139 @@ test("adding a cron job waits for the existing tab and sends its revision", asyn
   expect(writes[0].content).toContain(guardedCrontab.raw)
   expect(writes[0].content).toContain("/usr/local/bin/new-job")
   expect(writes[0].expectedRevision).toBe(guardedCrontab.revision)
+})
+
+/**
+ * The inventory where the server reads the network: node measured, nginx in
+ * a container's own network (its row not measured), postgres's workload
+ * measured at its interfaces.
+ */
+function networkInventory(status: "measured" | "pending" | "unavailable" = "measured") {
+  const measured = status === "measured"
+  return {
+    ...inventory,
+    processes: inventory.processes.map((p) =>
+      p.pid === 4021 && measured
+        ? { ...p, netReady: true, netRecvRate: 2048, netSendRate: 1024, netNamespace: "host" }
+        : p.pid === 812
+          ? { ...p, netReady: false, netNamespace: "separate" }
+          : { ...p, netReady: measured, netNamespace: "host" },
+    ),
+    groups: inventory.groups.map((g, i) =>
+      measured ? { ...g, netReady: true, netRecvRate: 1000 * (i + 1), netSendRate: 500 } : g,
+    ),
+    totals: { ...inventory.totals, netReady: measured, netRecvRate: 9000, netSendRate: 3000 },
+    netCoverage: {
+      status,
+      reason: status === "unavailable" ? "The socket read failed: ss not found" : undefined,
+      protocols: ["tcp"],
+      sockets: 40,
+      shared: 2,
+      unattributed: 1,
+      windowSeconds: measured ? 4 : undefined,
+    },
+  }
+}
+
+test("Network is offered where the server reads it, ranks the table and says what it covers", async ({
+  page,
+}) => {
+  await mockHost(page)
+  await page.route("**/api/v1/processes/inventory*", (route) => json(route, networkInventory()))
+  const asked: URLSearchParams[] = []
+  const drawn: URLSearchParams[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.pathname.endsWith("/processes/inventory")) asked.push(url.searchParams)
+    if (url.pathname.endsWith("/system/metrics/workloads")) drawn.push(url.searchParams)
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/processes")
+  const resource = page.locator("[aria-label='Resource']")
+  await expect(resource.getByRole("radio")).toHaveText([
+    "Automatic",
+    "CPU",
+    "Memory",
+    "Disk",
+    "Network",
+  ])
+  // Automatic never picks it.
+  await expect(page.getByText(/Disk, disk wait/)).toBeVisible()
+  const header = page.getByRole("columnheader", { name: "Network" })
+  await expect(header).toBeHidden()
+
+  await resource.getByRole("radio", { name: "Network" }).click()
+  await expect.poll(() => asked.at(-1)?.get("sort")).toBe("network")
+  await expect.poll(() => drawn.at(-1)?.get("by")).toBe("network")
+  await expect(page.getByText(/sorted by highest network/)).toBeVisible()
+  // Said once, quietly, beside the control.
+  await expect(page.locator("[data-slot='network-covers']")).toHaveText(/Open TCP connections only/)
+  // The chosen resource's column at this width; nginx (heaviest recorded)
+  // leads the key.
+  await expect(header).toBeVisible()
+  const picture = page.locator("[data-slot='activity']")
+  await expect(picture.getByRole("button").first()).toContainText("nginx")
+
+  const node = page.getByRole("row", { name: /4021/ })
+  const nodeNet = node.locator("td[title^='Received']")
+  await expect(nodeNet).toHaveText("3.0 KB/s")
+  await expect(nodeNet).toHaveAttribute("title", "Received 2.0 KB/s · sent 1.0 KB/s")
+  // Not measured is the dash the other unmeasured figures use, and says why.
+  const nginxNet = page
+    .getByRole("row", { name: /812/ })
+    .locator('td[title*="container\'s figure carries it"]')
+  await expect(nginxNet).toHaveText("—")
+  // No row reads a measured zero it was never measured to be (the chart's
+  // axis may well start at zero).
+  await expect(page.locator("tbody td").filter({ hasText: /^0 B\/s$/ })).toHaveCount(0)
+})
+
+test("Network is not offered where the server cannot read it", async ({ page }) => {
+  await mockHost(page)
+  await page.route("**/api/v1/processes/inventory*", (route) =>
+    json(route, networkInventory("unavailable")),
+  )
+  await page.goto("/processes")
+  await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
+  await expect(page.locator("[aria-label='Resource']").getByRole("radio")).toHaveText([
+    "Automatic",
+    "CPU",
+    "Memory",
+    "Disk",
+  ])
+  await expect(page.getByRole("columnheader", { name: "Network" })).toHaveCount(0)
+})
+
+test("Network says it is measuring until the second reading", async ({ page }) => {
+  await mockHost(page)
+  await page.route("**/api/v1/processes/inventory*", (route) =>
+    json(route, networkInventory("pending")),
+  )
+  // Nothing recorded to open on: the picture is the polls alone.
+  await page.route(/\/api\/v1\/system\/metrics\/workloads\?/, (route) =>
+    json(route, {
+      ...workloadHistory(new URL(route.request().url())),
+      recording: false,
+      workloads: [],
+    }),
+  )
+  await page.goto("/processes")
+  await page.locator("[aria-label='Resource']").getByRole("radio", { name: "Network" }).click()
+  const picture = page.locator("[data-slot='activity']")
+  await expect(picture.getByText("Measuring the network's first interval…")).toBeVisible()
+  // No row reads a measured zero it was never measured to be (the chart's
+  // axis may well start at zero).
+  await expect(page.locator("tbody td").filter({ hasText: /^0 B\/s$/ })).toHaveCount(0)
+})
+
+test("a pinned moment shows Network where the recorder measured it", async ({ page }) => {
+  await mockHost(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const at = Math.floor(Date.now() / 1000) - 3 * 3600
+  await page.goto(`/processes?at=${at}`)
+  const moment = page.locator("[data-slot='moment-workloads']")
+  await expect(moment.getByRole("columnheader", { name: "Network" })).toBeVisible()
+  const api = moment.getByRole("row", { name: /^api/ })
+  await expect(api.getByRole("cell").last()).toHaveText("—")
+  await expect(api.getByRole("cell").last()).toHaveAttribute("title", "Not measured")
 })

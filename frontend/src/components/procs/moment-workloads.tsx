@@ -17,8 +17,13 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { useWorkloadMoments } from "@/hooks/use-workloads"
-import { timestamp } from "@/lib/format"
-import { rankReadings, RESOURCES, workloadName, type ResourceSpec } from "@/lib/metrics/workloads"
+import { rate, timestamp } from "@/lib/format"
+import {
+  momentColumns,
+  rankReadings,
+  workloadName,
+  type ResourceSpec,
+} from "@/lib/metrics/workloads"
 import type { ProcessGroup, WorkloadReading } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { groupProduct } from "@/components/procs/shared"
@@ -94,13 +99,15 @@ function MomentTable({
   // The chosen resource's column at every width; the others from `sm`.
   const shown = (key: ResourceSpec["key"]) =>
     key === spec.key ? "table-cell" : "hidden sm:table-cell"
+  // Network only where the sample measured some workload's.
+  const columns = momentColumns(readings, spec)
   return (
     <Table className="table-fixed" containerClassName="max-h-rail">
       <TableHeader className={stickyTableHeader}>
         <TableRow>
           <TableHead>Workload</TableHead>
           <TableHead className="hidden w-28 text-right md:table-cell">Processes</TableHead>
-          {RESOURCES.map((r) => (
+          {columns.map((r) => (
             <TableHead key={r.key} className={cn("w-28 text-right", shown(r.key))}>
               {r.column}
             </TableHead>
@@ -136,7 +143,7 @@ function MomentTable({
               <TableCell className="numeric hidden py-2 text-right text-muted-foreground md:table-cell">
                 {w.count}
               </TableCell>
-              {RESOURCES.map((r) => {
+              {columns.map((r) => {
                 const value = r.ofReading(w)
                 return (
                   <TableCell
@@ -146,6 +153,13 @@ function MomentTable({
                       shown(r.key),
                       r.key === spec.key ? "text-foreground" : "text-muted-foreground",
                     )}
+                    title={
+                      r.key === "network"
+                        ? w.netRx === null || w.netTx === null
+                          ? "Not measured"
+                          : `Received ${rate(w.netRx)} · sent ${rate(w.netTx)}`
+                        : undefined
+                    }
                   >
                     {value === null ? "—" : r.format(value)}
                   </TableCell>

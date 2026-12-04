@@ -13,7 +13,8 @@ import { RANGES, type RangeKey } from "@/lib/metrics/range"
 import {
   liveStack,
   liveWindow,
-  RESOURCES,
+  NETWORK_COVERS,
+  offeredResources,
   recordedStack,
   seriesPoints,
   workloadName,
@@ -23,7 +24,7 @@ import {
   type ResourceSpec,
   type Stack,
 } from "@/lib/metrics/workloads"
-import type { Snapshot } from "@/lib/types"
+import type { NetCoverage, Snapshot } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 /** The windows the Processes page offers: the Metrics page's, less its 6h. */
@@ -68,6 +69,8 @@ export function ActivityPicture({
   onChoice,
   spec,
   reason,
+  networkOffered,
+  coverage,
   range,
   onRange,
   polls,
@@ -82,6 +85,10 @@ export function ActivityPicture({
   spec: ResourceSpec
   /** Why Automatic chose it; absent when the reader chose. */
   reason?: string
+  /** Whether the server reads the network, so the control may offer it. */
+  networkOffered: boolean
+  /** What the live network figures cover, from the last poll. */
+  coverage?: NetCoverage
   range: ActivityRange
   onRange: (range: ActivityRange) => void
   /** The table's polls as moments of the live picture, oldest first. */
@@ -137,13 +144,26 @@ export function ActivityPicture({
           onChange={onChoice}
           options={[
             { value: "auto", label: "Automatic" },
-            ...RESOURCES.map((r) => ({ value: r.key, label: r.label })),
+            ...offeredResources(networkOffered).map((r) => ({ value: r.key, label: r.label })),
           ]}
         />
-        {reason && (
+        {reason ? (
           <span className="min-w-0 truncate text-hint text-muted-foreground" title={reason}>
             {spec.label}, {reason}
           </span>
+        ) : (
+          spec.key === "network" && (
+            // Said once, where the figure is chosen: what counting per
+            // connection can see. The reason a reading is missing, when
+            // the server gave one, is its title.
+            <span
+              data-slot="network-covers"
+              className="min-w-0 truncate text-hint text-muted-foreground"
+              title={coverage?.reason ?? NETWORK_COVERS}
+            >
+              {NETWORK_COVERS}
+            </span>
+          )
         )}
         <span className="ml-auto">
           {recording ? (
@@ -179,7 +199,11 @@ export function ActivityPicture({
             "The workload history could not be read."
           ) : stack.rows.length === 0 ? (
             live ? (
-              "Measuring the first interval…"
+              spec.key === "network" ? (
+                "Measuring the network's first interval…"
+              ) : (
+                "Measuring the first interval…"
+              )
             ) : (
               "Nothing was recorded in this window."
             )

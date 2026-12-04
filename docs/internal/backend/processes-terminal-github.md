@@ -718,6 +718,11 @@ changes it.
   closes between two readings is missed, and the bytes one moves after the last reading before it
   closes are lost, so a server of many short connections reads low. Loopback connections count at
   both ends.
+- **The recorder's window.** The bound is the table's, not the package's: the pages' table differences
+  readings at most thirty seconds apart and never waits for one, so minutes-old bytes are never called
+  "now"; the metrics recorder's table (`MeasureNetworkOver(WorkloadInterval)`) differences readings up
+  to two minutes apart and waits for its own read (bounded by its two-second deadline), because its
+  question is what moved during the minute. Its interface baselines take the same bound.
 - **Cost.** One reading answers every reader for three seconds (`netReuse`), so the table's two-second
   poll takes a new one every other poll; concurrent scans and an open sheet's detail share it. A scan
   starts the read beside its `/proc` walk and collects it afterwards without waiting: a read still
