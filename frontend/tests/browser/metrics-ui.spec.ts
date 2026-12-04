@@ -638,6 +638,7 @@ test("a process holding GPU memory reads it on its page", async ({ page }) => {
   const tiles = page.locator("[data-slot=stat-tile]")
   const memory = tiles.filter({ hasText: "Memory" })
   await expect(memory).toContainText("9.8 GB on the GPU", { timeout: 20_000 })
+  await expect(memory).toContainText("412.0 MB swapped")
   await expect(tiles.filter({ hasText: "Network" })).toBeVisible()
   await expect(tiles).toHaveCount(5)
   const keys = await tiles.evaluateAll((all) =>

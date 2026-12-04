@@ -59,6 +59,8 @@ export const gpuProcess = {
   manager: "systemd",
   managerName: "train.service",
   gpuMemory: (9_800 + 256) * MiB,
+  // Swapped too, so its Memory tile carries all three lines.
+  swap: 412 * MiB,
   // Measured on the network too, so its page draws every reading it can.
   fdReady: true,
   ioReady: true,
