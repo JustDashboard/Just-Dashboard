@@ -3037,7 +3037,8 @@ test("a process's page reads its network once the server has measured it", async
   await page.reload()
   const network = tiles.filter({ hasText: "Network" })
   await expect(network).toContainText("3.0 KB/s")
-  await expect(network).toContainText("in 2.0 KB/s · out 1.0 KB/s")
+  await expect(network).toContainText("in 2.0 KB/s")
+  await expect(network).toContainText("out 1.0 KB/s")
   const withNetwork = await keys()
   expect(withNetwork).toHaveLength(5)
   expect(withNetwork).not.toContain(null)
@@ -3045,3 +3046,75 @@ test("a process's page reads its network once the server has measured it", async
   // The tiles that were there keep their colours.
   expect(withNetwork.filter((c) => c !== withNetwork[3])).toEqual(without)
 })
+
+// Five tiles beside the rail are a fifth of the page each: a hint written as
+// one line ran out of room ("read 1.0 KB/s · write 2…"). Every word on the
+// row is held to its box with the heaviest figures a process shows.
+// A process holding GPU memory reads it as the Memory tile's first line, so
+// that tile has three under its figure: still whole, still one row's height.
+for (const [label, size, gpuMemory] of [
+  ["beside the rail", { width: 1440, height: 900 }, 0],
+  ["on a phone", { width: 390, height: 844 }, 0],
+  ["beside the rail holding GPU memory", { width: 1440, height: 900 }, 23.9 * 1024 ** 3],
+  ["on a phone holding GPU memory", { width: 390, height: 844 }, 23.9 * 1024 ** 3],
+] as const) {
+  test(`a process's five readings are whole ${label}`, async ({ page }) => {
+    await page.setViewportSize(size)
+    await mockHost(page)
+    const row = processes.find((p) => p.pid === 4021)!
+    await page.route("**/api/v1/processes/4021", (route) =>
+      json(route, {
+        ...row,
+        fdReady: true,
+        ioReady: true,
+        listening: [],
+        ...DETAIL[4021],
+        cpuPercent: 312.4,
+        threads: 128,
+        rss: 1022 * 1024 * 1024,
+        vms: 812.4 * 1024 * 1024 * 1024,
+        swap: 999.8 * 1024 * 1024,
+        ioReadRate: 512.3 * 1024,
+        ioWriteRate: 845.7 * 1024 * 1024,
+        netReady: true,
+        netRecvRate: 812.4 * 1024 * 1024,
+        netSendRate: 640.1 * 1024,
+        netNamespace: "host",
+        fileDescriptors: 1019,
+        openFilesLimit: 1024,
+        connections: 512,
+        history: history.map((h) => ({ ...h, netReady: true, netRecv: 4096, netSend: 2048 })),
+        ...(gpuMemory ? { gpuMemory } : {}),
+      }),
+    )
+    await page.goto("/processes/4021")
+    const readings = page.getByTestId("process-readings")
+    const memory = readings.locator("[data-slot='stat-tile']", { hasText: "Memory" })
+    await expect(memory).toContainText("812.4 GB virtual")
+    await expect(memory).toContainText("999.8 MB swapped")
+    if (gpuMemory) await expect(memory).toContainText("23.9 GB on the GPU")
+    else await expect(memory).not.toContainText("GPU")
+    await expect(readings.locator("[data-slot='stat-tile']")).toHaveCount(5)
+    await expect(readings).toContainText("845.7 MB/s")
+    await expect(readings).toContainText("in 812.4 MB/s")
+    // The figures count up as they land: measure them where they stop.
+    for (const figure of ["312.4%", "846.2", "813.0", "1,019"]) {
+      await expect(readings).toContainText(figure)
+    }
+    if (size.width === 1440) {
+      // The rail is beside it, so the row has the page's width less the rail's.
+      await expect(page.getByPlaceholder("Name, PID, user or owner")).toBeVisible()
+    }
+    const cut = await readings.evaluate((grid) =>
+      [...grid.querySelectorAll<HTMLElement>("[data-slot='stat-tile'] *")]
+        .filter((el) => el.scrollWidth > el.clientWidth + 0.5 && el.textContent?.trim())
+        .map((el) => el.textContent),
+    )
+    expect(cut).toEqual([])
+    // One height as a row.
+    const heights = await readings
+      .locator("[data-slot='stat-tile']")
+      .evaluateAll((tiles) => tiles.map((t) => Math.round(t.getBoundingClientRect().height)))
+    if (size.width === 1440) expect(new Set(heights).size).toBe(1)
+  })
+}

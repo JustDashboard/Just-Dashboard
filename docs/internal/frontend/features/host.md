@@ -523,9 +523,11 @@ views as the view strip, `?tab=` in the address — **Overview** (`process-overv
 notices for an exit or a reused PID, a zombie, a kernel thread, a paused process, a binary or
 library an upgrade replaced, descriptors near their limit, deleted files held open and a waiting
 signal; four live readings over the recent windows, and a fifth, Network (received plus sent, its
-trend the windows that measured it), once the server has measured the process (`showsNetwork`); memory a process holds on a GPU is
-read in the Memory tile's hint rather than as a sixth tile, which the five chart hues could not key
-apart; *Where it runs*, a wired picture of what
+trend the windows that measured it), once the server has measured the process (`showsNetwork`),
+each hint one figure to a line (`HintLines`: read and write, in and out, virtual and swapped) so a
+fifth of the row beside the rail holds every figure whole; memory a process holds on a GPU is the
+Memory tile's first line ("23.9 GB on the GPU", only where it holds some) rather than a sixth tile,
+which the five chart hues could not key apart; *Where it runs*, a wired picture of what
 supervises it and its parent on the left and what it started — copies of one program as one node —
 its listening sockets and its open files on the right, each node opening what it is; the command;
 who it runs as and how it is scheduled; and its memory as one strip and a list that does not grow),
