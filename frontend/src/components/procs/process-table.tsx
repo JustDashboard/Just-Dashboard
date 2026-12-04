@@ -51,7 +51,7 @@ import {
 } from "@/components/ui/table"
 import { get } from "@/lib/api"
 import { bytes, duration, percent, plural, rate, relativeTime } from "@/lib/format"
-import type { ProcessList, ProcessRow, Snapshot } from "@/lib/types"
+import type { HostInfo, ProcessList, ProcessRow, Snapshot } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useSessionState, useViewState } from "@/lib/view-state"
 import { processHref } from "@/components/procs/process-facts"
@@ -348,7 +348,7 @@ export function LiveProcesses() {
         <IdentityHeader
           mark={host && platformProduct(host.platform)}
           title={host?.hostname ?? <TextShimmer>Reading this host…</TextShimmer>}
-          facts={known ? <HostFacts data={data} /> : <span>&nbsp;</span>}
+          facts={known ? hostFacts(host, snapshot, data) : <span>&nbsp;</span>}
           aside={controls}
         />
 
@@ -467,13 +467,15 @@ export function LiveProcesses() {
                     ? `Showing the ${data.processes.length} heaviest of ${data.total} matching`
                     : `${plural(data.total, "process", "processes")} matching`}
                 </span>
-                <span className="text-faint">·</span>
-                <span>
-                  sorted by {SORT_LABEL[data.focus.sort]}
-                  {data.focus.sort !== "uptime" &&
-                    data.focus.reason &&
-                    ` because ${data.focus.reason}`}
-                </span>
+                {/* The resource and why Automatic chose it are said once, beside
+                    the control above; only the order the control does not say
+                    is said here. */}
+                {data.focus.sort === "uptime" && (
+                  <>
+                    <span className="text-faint">·</span>
+                    <span>{SORT_LABEL.uptime} first</span>
+                  </>
+                )}
                 {(paused || inspection.held) && (
                   <span role="status">
                     {paused ? "Updates paused" : "Row order held while inspecting"}
@@ -514,8 +516,17 @@ function useLivePolls(
 }
 
 /** The machine's live facts on the identity line. */
-function HostFacts({ data }: { data: ProcessList | undefined }) {
-  const { host, snapshot } = useMetrics()
+/**
+ * The machine's facts, as `Fact`s the identity line can see: called, not
+ * rendered as a component, because the line finds its facts among its direct
+ * children (`hasFacts`) and a wrapper hides them, which drew the lead fact's
+ * separator before the line.
+ */
+function hostFacts(
+  host: HostInfo | undefined,
+  snapshot: Snapshot | undefined,
+  data: ProcessList | undefined,
+) {
   if (!host || !snapshot?.cpu || !snapshot.memory) return null
   return (
     <>

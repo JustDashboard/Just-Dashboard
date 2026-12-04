@@ -279,6 +279,13 @@ rather than assembling its own recharts tree — adding a measurement should mea
   hands a chart **one array per reading, not one per render**: rows built in the render body redraw
   every chart on every frame of the socket. Opening Metrics drew eleven recharts trees in one
   blocked stretch and redrew them every two seconds; it now draws the first screen's.
+- **A stack is solid blocks unless it says otherwise.** `stacked` draws each series as a block of its
+  colour, where the block is the quantity read (Metrics' CPU breakdown). `stackStyle="edge"` draws a
+  line along each layer's top over a faint tint instead, for a stack that sits above other content
+  and should not be the loudest thing on the page (Processes' workloads). Recharts stacks areas in
+  the order they **first mounted**, not the order they are written, so a stack whose layers arrive
+  later passes every slot from its first render (`STACK_SLOTS` in `procs/activity-picture.tsx`)
+  rather than remounting: a `MetricChart` releases the pinned moment when it unmounts.
 - **A scale fitted a little above a limit splits into unround steps** (143 / 286 / 429 MB), so
   `yTicks` on `MetricChart` and `ChartPanel` names the ticks. A container's memory chart is scaled to
   its limit and ticks at the limit's quarters, so the top tick names the limit — on Docker's

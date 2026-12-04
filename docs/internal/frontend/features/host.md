@@ -12,14 +12,14 @@ with the free space or the store's own error; a background task that panicked in
 is a warning `Notice` naming the worst one and counting the rest. For an administrator, until one
 answers, the [usage count](../../backend/usage-ping.md)'s one question comes first, with the report
 printed in it. Then the machine's identity line, laid out as a project's header (its distribution,
-processor and hypervisor drawn as their marks, kernel, uptime, processes; *Online* while the socket
-is open, and *Restart needed* beside it while the packages owe one; **Open terminal** as its command
-for an account that has the terminal, and behind `⋯` *Update to …* (the sidebar notice's dialog,
-while there is a version an administrator can take), *Update N packages*, *Rename this server* (an
+processor and hypervisor drawn as their marks, kernel, uptime, processes; _Online_ while the socket
+is open, and _Restart needed_ beside it while the packages owe one; **Open terminal** as its command
+for an account that has the terminal, and behind `⋯` _Update to …_ (the sidebar notice's dialog,
+while there is a version an administrator can take), _Update N packages_, _Rename this server_ (an
 administrator's: the shared `PromptDialog` opened on the name the machine has, the rules of
 `lib/server-name.ts` under the field, one line saying the tailnet name stays where there is one, a
 refusal kept in the dialog with the host's words, and the machine's line and every page's title
-following once the host has taken the name) and *Restart the dashboard*,
+following once the host has taken the name) and _Restart the dashboard_,
 which goes to Configuration where the restart is confirmed and followed: there is no route that
 restarts the machine); Shortcuts — the four things a visit starts, as lit cards
 two by two and four across once the content is 42rem wide, each counting what it adds to and ending
@@ -50,13 +50,13 @@ hours of recorded events (shared audit
 product marks, coloured source names, common action labels with literal targets, explicit outcomes,
 exact/elapsed times and an administrator-only link to the full audit log); and one `ChoiceRow` per
 module, two to a line from `lg`, each the product it is, one sentence and a state (unit-tested in
-`service-words.ts`: *9 containers running, 2 stopped*) — Docker (with the products its running
+`service-words.ts`: _9 containers running, 2 stopped_) — Docker (with the products its running
 containers are), proxy certificates (amber while one is late to renew, red once one expired),
 security exposure, package updates and reboot state, System services (a failed unit leads the
 sentence, in red), Git (its checkouts, what is uncommitted or behind, and the forges they push to),
 Remote Desktop (its computers drawn as their systems and how many are open, for administrators) and
-the dashboard's own version. A row is one height in every state: a bone while its read is out, *Not
-on this server* for a module that is absent, *Its reading did not arrive* for a read that failed.
+the dashboard's own version. A row is one height in every state: a bone while its read is out, _Not
+on this server_ for a module that is absent, _Its reading did not arrive_ for a read that failed.
 Each block, row and shortcut — with the read behind it — is left out for a
 section the account keeps out of its sidebar, and two blocks that share a row take the whole of it
 alone
@@ -76,7 +76,7 @@ the unit-tested orders in `order.ts` and filesystems in `filesystems.ts`, `activ
 The server map (Server → Map, beside the Overview and, like it, never hidden): every system the
 server runs drawn as its own diagram — this dashboard (its tailnet, address, stack, store and
 backup), each deployment, each Compose stack nobody deployed, each PM2 app, a service something is
-wired to, a container or a database on its own, and *Everything else* (what nothing claims, in rows
+wired to, a container or a database on its own, and _Everything else_ (what nothing claims, in rows
 by kind) — found from the links the server knows and laid out left to right: where traffic arrives,
 the thing itself, what it runs, what that keeps, what backs it up. Every kind is its own shape (the
 deployment a large card, a domain rounded like a trigger, a database a cylinder, a volume a disk, a
@@ -88,11 +88,11 @@ inspector names each line; boxes drag and stay where they were put, and a whole 
 its head, per account (the arrows move what Enter or a click picked, and the inspector's four Move
 buttons move the chosen box, or else the system it reads, for a pointer that cannot drag); the canvas moves like a whiteboard's (two fingers slide it, a pinch zooms, a
 mouse drags open ground) and nothing on it changes size but by the zoom. No bar runs over the
-canvas. Below `lg` it is the canvas alone, and a tap floats one *Open* button to the box's page.
+canvas. Below `lg` it is the canvas alone, and a tap floats one _Open_ button to the box's page.
 Read-only: every box opens its own page. With no place left behind and every system at once too
 small to read, it opens on the dashboard's own system; what a source did not answer for is one
 line per cause in the inspector ("Docker is not answering: containers, stacks and volumes not
-drawn", **Open Docker**); and the inspector's *On this server* is a row per kind that lights that
+drawn", **Open Docker**); and the inspector's _On this server_ is a row per kind that lights that
 kind's boxes
 
 **Implementation:** `app/(dashboard)/map/`, `components/map/`, `lib/server-systems.ts` and
@@ -246,8 +246,8 @@ The host's Alerts (administrators; under Monitoring beside Metrics, whose identi
 with the firing count): the proxy Alerts page's layout over the machine's own readings — CPU,
 memory, filesystems, Docker's containers and backups wired through this server to the channels told
 — under an identity line laid out as a project's header: what the rules are doing now as its state
-(*N firing*, *N holding*, *Watching*, *No rules*), how many are on, how many channels they tell and
-when they were last checked as its facts, **Add rule** as its command and *Check now* behind `⋯`.
+(_N firing_, _N holding_, _Watching_, _No rules_), how many are on, how many channels they tell and
+when they were last checked as its facts, **Add rule** as its command and _Check now_ behind `⋯`.
 Then what fires or holds with its mute, the rules as rows of one height that open their form in a
 sheet (each kind's line and minutes checked against the server's ranges before it is sent), a rule
 that cannot be judged saying why on its own line, and beside them what was told lately and a test
@@ -481,13 +481,17 @@ reason for a missing reading in its title, and until the second socket reading t
 measuring the network's first interval.
 The key under the chart names each layer with a dot and its mean, and a press narrows the table to
 that workload (`group=`). The same choice ranks the table, so the picture and the order never
-disagree; longest-running first is the table's own order, in its settings menu. A press on the
+disagree, and why Automatic chose is said once, beside the control (the table's footer keeps its
+count, and names the order only when it is longest-running first, the table's own order in its
+settings menu). The layers are edges over a faint tint (`stackStyle="edge"`), heaviest at the
+floor and everything else on top, on Live as on a range. A press on the
 chart pins a moment (the crosshair store Metrics uses, `?at=` in the address): the Metrics page's
 `MomentInspector` sits under the chart with "Back to now", and the table's place holds
-`procs/moment-workloads.tsx`, the workloads recorded nearest that moment, the chosen resource's
-column at every width (Network only when some workload in that sample was measured, a null reading
-a dash titled "Not measured"), a name narrowing the live table and letting the moment go; the live
-table is not polled under the pin. The inventory table's head counts running, sleeping, blocked and zombie
+`procs/moment-workloads.tsx`, the workloads recorded nearest that moment under the head
+"Workloads" with a quiet "recorded 02:19:16" (the sample's time; the day only when it is not the
+pin's, since the strip above says the pin in full), the chosen resource's column at every width (Network only when some workload in that sample was
+measured, a null reading a dash titled "Not measured"), a name narrowing the live table and letting the moment go; the live table is
+not polled under the pin. The inventory table's head counts running, sleeping, blocked and zombie
 as state chips, with owner chips (PM2 and Docker drawn with their marks), the accounts as
 chips beside them (the three with the most processes, the rest behind one more chip, the one in
 force always drawn) and the chosen workload as a chip under it; fixed columns,
@@ -514,7 +518,7 @@ only the menu; then the
 views as the view strip, `?tab=` in the address — **Overview** (`process-overview.tsx`:
 notices for an exit or a reused PID, a zombie, a kernel thread, a paused process, a binary or
 library an upgrade replaced, descriptors near their limit, deleted files held open and a waiting
-signal; four live readings over the recent windows; *Where it runs*, a wired picture of what
+signal; four live readings over the recent windows; _Where it runs_, a wired picture of what
 supervises it and its parent on the left and what it started — copies of one program as one node —
 its listening sockets and its open files on the right, each node opening what it is; the command;
 who it runs as and how it is scheduled; and its memory as one strip and a list that does not grow),
@@ -522,7 +526,7 @@ who it runs as and how it is scheduled; and its memory as one strip and a list t
 **Environment** (the container's table, credentials hidden), **Limits and privileges** (its cgroup's
 limits, every rlimit, capabilities, seccomp, and the signals it handles, ignores and holds),
 **Control** (`process-views.tsx`: its supervisor's own verbs — the unit's, the PM2 application's or
-the container's — every signal with what it will do to *this* process from its signal masks and a
+the container's — every signal with what it will do to _this_ process from its signal masks and a
 switch to send it to its children too, the priority stepper and the out-of-memory bias as five
 presets) and **Logs** (its supervisor's log through the service logs) — and it stops reading and
 says so when the process exits or its PID is reused; below `xl` the page is the one pane and scrolls
@@ -539,7 +543,7 @@ it go), state chips (online, stopped, errored) in the table's head that count an
 table of every instance — crashing applications first, each drawn as its interpreter, its uptime
 ticking, CPU and memory as figures in aligned columns (memory over the limit PM2 restarts it at,
 where it has one; the short meter each row had is gone, since a meter a row is a bar a row and the
-band over the list is where they are compared), its restart count rising when it moves with the unstable ones in red, *not saved*
+band over the list is where they are compared), its restart count rising when it moves with the unstable ones in red, _not saved_
 where the saved list lacks it, fixed columns from `xl` with the mode folded into the name line below
 `2xl`, every row one height — with start/reload/restart/stop inline and logs, scale, reset counters,
 flush, delete behind the menu; a row opens the application's own page. The line and the band are
@@ -554,10 +558,10 @@ along; the identity line (the application as its interpreter, its name and state
 or cluster of n, restarts and unstable restarts, uptime ticking) with one command — Start where a
 worker is down, otherwise Reload — and the rest in a menu; then the views as the view strip,
 `?tab=` in the address — **Overview** (`pm2-app-overview.tsx`: notices where PM2 gave up, where
-some workers are down and where a reboot would not bring it back; *Where it runs*, the process
+some workers are down and where a reboot would not bring it back; _Where it runs_, the process
 page's wired picture with the account's daemon and its boot hook on the left and each worker as a
-process, the port they answer on, the log and the working directory on the right; *What it
-takes*, four reading lines — CPU and memory summed over its workers from the process table's read of
+process, the port they answer on, the log and the working directory on the right; _What it
+takes_, four reading lines — CPU and memory summed over its workers from the process table's read of
 each PID, memory against the limit PM2 restarts a worker at, disk rates and restarts — that hold
 their place while it is not running; the command; how PM2 runs it; and whether it comes back
 after a reboot), **Instances** (a cluster only: each worker a one-line card that opens its
@@ -596,8 +600,8 @@ freeze or thaw, enable/disable, mask or unmask, reload unit files when this one 
 main process, its unit file and copy; then the views as the view strip, `?tab=` in the address
 — **Overview** (`service-overview.tsx`: a failure, a restart loop, a mask, a unit file changed on
 disk with Reload unit files, a frozen cgroup, a skipped condition and memory at its ceiling as
-Notices; four live readings over the unit's recent windows, or its last run's counters; *Where it
-runs*, the wired picture the process page draws (`wiring-picture.tsx`, shared): what starts it — a
+Notices; four live readings over the unit's recent windows, or its last run's counters; _Where it
+runs_, the wired picture the process page draws (`wiring-picture.tsx`, shared): what starts it — a
 timer or socket, the units it needs with a down one in red, the targets that want it — on the left,
 and its main process, its other processes by program, what it listens on and where it writes on the
 right, every node opening what it is; every command systemd runs for it, from ExecCondition to
@@ -668,7 +672,7 @@ container without `/run/systemd`), the Services list, a unit's page and Schedule
 one screen (`procs/no-systemd.tsx` over `MissingThing`): the systemd logo, why, **Open Processes**
 and the mount to copy. A unit's page is that screen whole, with no rail, whether the list answered
 `available: false` or the unit's read answered `systemd_not_running`, and systemctl's own refusal
-is behind *What the server said*; on Scheduled it is one block under Timers and the cron jobs
+is behind _What the server said_; on Scheduled it is one block under Timers and the cron jobs
 above it are drawn as usual
 
 **Implementation:** processes layout and pages, `components/procs/` (`process-page.tsx`,
@@ -846,7 +850,7 @@ tester run on the page and draw no working bar.
   "Could not read the containers" in the list's place with Try again, and no ghost rows or "Reading
   the containers…" wait under it. A Refresh that succeeds clears a standing socket error. Once a
   list has come the feed is read as the overview reads it (`useFeedDropped`): a running row's dot
-  breathes only while frames arrive, and the toolbar says *Not updating* in place of Live once the
+  breathes only while frames arrive, and the toolbar says _Not updating_ in place of Live once the
   socket has been down a moment, or open and silent past the feed's own pace (`lib/feed-pace.ts`);
   the rail's caption says it too.
   `container-bulk.tsx` (`useContainerChoice`) is choosing from `xl`: a box on every row, one for
@@ -895,8 +899,7 @@ tester run on the page and draw no working bar.
   at a time, twenty and then a three-second pause, each project asked about an id once in the tab
   (an id every project has answered for is asked of nobody until a project the tab has not asked
   joins the fleet), and a read that failed on the way asked again a minute later, then two, four and
-  eight, and not again in the tab after five in a row; a read refused because the session ended (a
-  401) teaches nothing, and a sign-out ends the walk and forgets what it learnt; a name found is
+  eight, and not again in the tab after five in a row; a read refused because the session ended (a 401) teaches nothing, and a sign-out ends the walk and forgets what it learnt; a name found is
   drawn with the project's summary as the fleet has it now. A reader Deploy refuses keeps the
   compose name or "Environment N". The dashboard's own (`dashboardProjects`) are the compose project
   `just-dashboard`, the project of any container labelled `io.just-dashboard.role=dashboard` (the
@@ -945,6 +948,7 @@ tester run on the page and draw no working bar.
   siblings out of all four), and the toast's words. The rail beside a container's page reads the
   same owners through the same hook over every container, so it names and marks a project as the
   list does (staging and previews included) and a project chosen on the list narrows it too.
+
 - `tabs.tsx` gives selection, hover and focus three different mechanisms. They had two: the accent
   outline meant both "this filter is on" and "the keyboard is here", so a keyboard user could not tell
   which filters were applied and tabbing looked like the selection moving.
@@ -972,7 +976,7 @@ tester run on the page and draw no working bar.
   frame; `overview.ts` (unit-tested) holds their order (what is failing, then what is starting, then
   the running by memory, kept across frames until one clearly passes the one above, through
   `settleOrder`), what they hold together, and the line under each card's state word, which does not
-  say twice what the word says. A container is *failing* as `containers.ts` reads it for the
+  say twice what the word says. A container is _failing_ as `containers.ts` reads it for the
   Containers page, with the event log telling a kill for memory from a stop, so the overview's verdict,
   its cards and the table the verdict opens count the same containers. `overview.ts` also holds
   Activity's words: Docker's events one line per container, a stop's kill, die and stop as one stop
@@ -983,7 +987,7 @@ tester run on the page and draw no working bar.
 - `cleanup.tsx` and `stack-preview.tsx` are the two "before you press it" panels: what each category of
   removable object costs, and what a compose deploy is expected to change — including the sentence about
   volumes, stated whether or not any are affected. The preview opens on that decision as one sentence
-  (*Deploy will recreate 2 services and create 1*) over a bar of the stack's services, each in the
+  (_Deploy will recreate 2 services and create 1_) over a bar of the stack's services, each in the
   colour of what happens to it, and lists them as a framed table, most consequential first: the change,
   why (the keys that changed as tags over the server's reason), the image and the tag it moves to, and
   what the service is doing now — a running service about to be recreated says it goes down while it
@@ -1005,6 +1009,7 @@ eight headings. It started here and now holds product-wide — the prop is gone 
 `Modal`, `SidePanel` and `Section`, and the title sits at `text-title` instead
 (`docs/internal/frontend/design-system.md` §14). The `?` stays: it is the one mark on those headers
 that does something.
+
 - The Images page is `app/(dashboard)/docker/images/page.tsx` over `image-band.tsx`, `image-table.tsx`
   and `image-pull.tsx`, with the pure parts — a reference split as a registry reads
   it, one registry answer per image, the table's filters and order, a pull's stream folded by layer,
@@ -1052,7 +1057,7 @@ that does something.
 - `stack-detail.tsx` is a stack as the application it is. It opens on the stack's identity line — its
   services' products, the compose file, the directory and its checkout (uncommitted changes, how far
   behind, a link to the Git page), how many services run and how many ports it publishes — with the
-  verdict at its end (*1 service failing*, *1 not created*, *All 5 running*), which narrows the table
+  verdict at its end (_1 service failing_, _1 not created_, _All 5 running_), which narrows the table
   to those services. Its Services view is a framed table of every service (`stack-services-table.tsx`)
   fed by the containers socket: the service as its image's product,
   its state read with the event log (out of memory, crashed or stopped by the exit status, a restart
@@ -1070,10 +1075,10 @@ that does something.
   - the compose file (`stack-compose.tsx`), editable in place with an outline beside it — each section
     and the names under it a press from their line, each service with its live state — a state that
     says whether the screen is the disk and whether compose took it, a status line that says where the
-    cursor is in the stack's terms (*services · api*), Ctrl+S, and a review of an unsaved edit as a diff
+    cursor is in the stack's terms (_services · api_), Ctrl+S, and a review of an unsaved edit as a diff
     against the file on disk. An edit survives a look at another view (kept in memory, never written
     down: a compose file holds passwords). Validation jumps to the line compose names, and saving says
-    it is *not* deploying and offers the preview and Deploy;
+    it is _not_ deploying and offers the preview and Deploy;
   - the stack's directory (`stack-files.tsx`), read first as what compose takes from it: the compose
     file, the root `.env`, each build context, bind mount and env file the services name, with the
     services that read each in their lanes, git's word for any change, and a path that is missing said
@@ -1084,7 +1089,7 @@ that does something.
     in the colour of the compose file that was live through it, over the records as a rail (the backup
     job's runs' shape) and the one picked read whole — who did what from which commit, whether its
     images are still here, how its file differs from the one on disk now, the digests running just
-    before, and *Edit from this version*, which puts that file in the editor unsaved;
+    before, and _Edit from this version_, which puts that file in the editor unsaved;
   - its logs as one source (`stack-logs.tsx`, `stack:<name>`: every container merged by time, each line
     under its service in that service's hue, the stack's readings over it, and an Events view of what
     Docker did to the project), under a strip of the services writing into it — each with its state,
@@ -1130,8 +1135,8 @@ that does something.
   socket, the recorded hour, and "Not running" rather than a socket waiting forever. Pause and Export
   CSV are the Metrics page's, and a pinned moment holds its inspector over the charts. **Storage**
   (`container-storage-tab.tsx`) is the file manager's workbench: one frame around a rail of the mounts
-  — each the path *inside* the container, drawn as its kind in that kind's hue (a database's volume as
-  its engine, Docker's socket in red) with where it really lives under it, a tmpfs marked *not kept* —
+  — each the path _inside_ the container, drawn as its kind in that kind's hue (a database's volume as
+  its engine, Docker's socket in red) with where it really lives under it, a tmpfs marked _not kept_ —
   and beside it the picked mount open in `files/inline-browser.tsx`, flush, at the tab's height; the
   rail's foot counts how many mounts outlive the container, and the writable-layer investigator stays
   under the frame. With more than one to look in, the rows are the switch; a tmpfs row never is.
