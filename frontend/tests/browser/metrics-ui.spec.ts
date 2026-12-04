@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { history, host, mockHost, snapshot, storageBox } from "./host-fixture"
 import { risen } from "./risen"
+import { gpus, mockGpuHost } from "./gpu-fixture"
 
 const recordWorkspace = process.env.JD_WORKSPACE_VIDEO === "1"
 test.use({ video: recordWorkspace ? "on" : "off" })
@@ -501,6 +502,190 @@ test("a live figure in a chart's head does not redraw the chart under it", async
   await expect(head.getByText("313", { exact: true })).toBeVisible()
   expect(await page.evaluate(() => (window as unknown as { measured: number }).measured)).toBe(0)
 })
+
+/*
+ * Graphics. Most servers have no GPU, and the page there is exactly what it
+ * was: no section, no tile, no request for a record that cannot exist. With
+ * two cards it has a sixth reading and a section in the shape of the
+ * processor's: utilisation, memory and temperature over the window, one line
+ * per card, the cards by name and the processes on them by memory.
+ */
+test("a server without a GPU has no Graphics anywhere and asks for none", async ({ page }) => {
+  const asked: string[] = []
+  page.on("request", (req) => {
+    if (req.url().includes("/metrics/gpus")) asked.push(req.url())
+  })
+  await page.goto("/metrics")
+  await expect(page.getByText("CPU 97%", { exact: true })).toBeVisible({ timeout: 20_000 })
+  await expect(page.locator(".recharts-cartesian-grid").first()).toBeAttached({ timeout: 20_000 })
+  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(5)
+  await expect(page.getByRole("heading", { name: "Graphics" })).toHaveCount(0)
+  await expect(page.getByTestId("graphics")).toHaveCount(0)
+  await expect(page.getByText(/\bGPU\b/)).toHaveCount(0)
+  expect(asked).toEqual([])
+
+  const download = page.waitForEvent("download")
+  await page.getByRole("button", { name: "Export CSV" }).click()
+  const text = await (await (await download).createReadStream()).toArray().then((c) => c.join(""))
+  expect(text.split("\n")[0]).not.toContain("gpu")
+})
+
+test("two GPUs are a reading and a section of their own", async ({ page }) => {
+  await mockGpuHost(page)
+  await page.goto("/metrics")
+  await expect(page.getByText("CPU 97%", { exact: true })).toBeVisible({ timeout: 20_000 })
+
+  // Six readings, as two rows of three.
+  const tiles = page.locator("[data-slot=stat-tile]")
+  await expect(tiles).toHaveCount(6)
+  const tile = tiles.filter({ hasText: "GPU" })
+  await expect(tile).toContainText("64%")
+  await expect(tile).toContainText("2 GPUs")
+  await expect(page.getByRole("img", { name: "GPU over the last hour" })).toBeVisible()
+
+  const section = page.getByTestId("graphics")
+  await expect(page.getByRole("heading", { name: "Graphics" })).toBeVisible()
+  await expect(section.getByRole("heading", { name: "GPU utilisation" })).toBeVisible()
+  await expect(section.getByRole("heading", { name: "GPU memory" })).toBeVisible()
+  await expect(section.getByRole("heading", { name: "GPU temperature" })).toBeVisible()
+  // One line per card on each chart, the two cards of one model numbered.
+  await expect(section.getByText("NVIDIA A10 1").first()).toBeVisible()
+  await expect(section.getByText("NVIDIA A10 2").first()).toBeVisible()
+
+  // The cards by name and address, with their power.
+  const cards = page.locator("[data-slot=panel]", {
+    has: page.getByRole("heading", { name: "Cards" }),
+  })
+  await expect(cards.locator("[data-slot=rank-row]")).toHaveCount(2)
+  await expect(cards.locator("[data-slot=rank-row]").first()).toContainText("0000:17:00.0")
+  await expect(cards.locator("[data-slot=rank-value]").first()).toHaveText("118 of 150 W")
+
+  // The processes on them, largest first, one row each however many cards it
+  // is on, and each the way to its page. Every row is one height.
+  const onGpu = page.locator("[data-slot=panel]", {
+    has: page.getByRole("heading", { name: "On the GPU" }),
+  })
+  const ranked = onGpu.locator("[data-slot=rank-row]")
+  await expect(ranked).toHaveCount(2)
+  await expect(ranked.first()).toContainText("python3")
+  await expect(ranked.first().locator("[data-slot=rank-value]")).toHaveText("9.8 GB")
+  await expect(ranked.first().getByRole("link", { name: "Open python3" })).toHaveAttribute(
+    "href",
+    "/processes/2841",
+  )
+  const heights = await ranked.evaluateAll((rows) =>
+    rows.map((r) => Math.round(r.getBoundingClientRect().height)),
+  )
+  expect(new Set(heights).size).toBe(1)
+
+  // The export carries each card beside the host's figures.
+  const download = page.waitForEvent("download")
+  await page.getByRole("button", { name: "Export CSV" }).click()
+  const text = await (await (await download).createReadStream()).toArray().then((c) => c.join(""))
+  const header = text.split("\n")[0]
+  expect(header).toContain("gpu NVIDIA A10 1 busy %")
+  expect(header).toContain("gpu NVIDIA A10 2 temperature C")
+  const first = text.split("\n")[1].split(",")
+  const col = header.split(",").indexOf("gpu NVIDIA A10 1 busy %")
+  expect(first[col]).not.toBe("")
+
+  // Nothing draws a frame and nothing scrolls sideways.
+  expect(await framedBlocks(page), "a framed block").toEqual([])
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  )
+  expect(overflow).toBe(false)
+})
+
+test("a card whose driver reads nothing is named and draws no empty chart", async ({ page }) => {
+  const intel = {
+    ...gpus[0],
+    id: "0000:00:02.0",
+    name: "Alder Lake-S GT1 [UHD Graphics 730]",
+    vendor: "intel",
+    driver: "i915",
+    pciAddress: "0000:00:02.0",
+    utilizationPercent: null,
+    memoryUsed: null,
+    memoryTotal: null,
+    tempC: null,
+    powerW: null,
+    powerLimitW: null,
+  }
+  await page.routeWebSocket("**/api/v1/system/stream**", (socket) => {
+    socket.send(JSON.stringify({ type: "host", data: host }))
+    socket.send(JSON.stringify({ type: "metrics", data: { ...snapshot, gpus: [intel] } }))
+  })
+  await page.goto("/metrics")
+  const section = page.getByTestId("graphics")
+  await expect(section).toBeVisible({ timeout: 20_000 })
+  await expect(section.locator("[data-slot=rank-row]")).toHaveText(/UHD Graphics 730.*not measured/)
+  await expect(
+    section.getByRole("heading", { name: /GPU (utilisation|memory|temperature)/ }),
+  ).toHaveCount(0)
+  await expect(page.locator("[data-slot=stat-tile]", { hasText: "GPU" })).toContainText(
+    "not measured",
+  )
+})
+
+// GPU memory is memory the process holds, so the Memory tile reads it rather
+// than a sixth tile: the five chart hues key the five readings apart, Network
+// among them, and a sixth could only repeat one.
+test("a process holding GPU memory reads it on its page", async ({ page }) => {
+  await mockGpuHost(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/processes/2841")
+  const tiles = page.locator("[data-slot=stat-tile]")
+  const memory = tiles.filter({ hasText: "Memory" })
+  await expect(memory).toContainText("9.8 GB on the GPU", { timeout: 20_000 })
+  await expect(memory).toContainText("412.0 MB swapped")
+  await expect(tiles.filter({ hasText: "Network" })).toBeVisible()
+  await expect(tiles).toHaveCount(5)
+  const keys = await tiles.evaluateAll((all) =>
+    all.map((tile) => {
+      const dot = tile.querySelector<HTMLElement>("span[aria-hidden].rounded-full")
+      return dot ? getComputedStyle(dot).backgroundColor : null
+    }),
+  )
+  expect(keys).not.toContain(null)
+  expect(new Set(keys).size).toBe(5)
+  await page.screenshot({ path: "test-results/process-gpu-memory.png" })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(memory).toContainText("9.8 GB on the GPU")
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  )
+  expect(overflow).toBe(false)
+  await page.screenshot({ path: "test-results/process-gpu-memory-phone.png" })
+})
+
+for (const [name, width, height] of [
+  ["desk", 1440, 900],
+  ["phone", 390, 844],
+] as const) {
+  test(`graphics looks right on a ${name}`, async ({ page }) => {
+    await mockGpuHost(page)
+    await page.setViewportSize({ width, height })
+    await page.goto("/metrics")
+    await expect(page.getByTestId("graphics")).toBeVisible({ timeout: 20_000 })
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    )
+    expect(overflow).toBe(false)
+    await page.screenshot({ path: `test-results/metrics-gpu-${name}.png` })
+    await page.getByRole("heading", { name: "Graphics" }).scrollIntoViewIfNeeded()
+    // A chart draws once it is on screen.
+    await expect(
+      page.getByTestId("graphics").locator(".recharts-cartesian-grid").first(),
+    ).toBeAttached({
+      timeout: 20_000,
+    })
+    await page.screenshot({ path: `test-results/metrics-gpu-${name}-section.png`, fullPage: false })
+    await page
+      .getByTestId("graphics")
+      .screenshot({ path: `test-results/metrics-gpu-${name}-whole.png` })
+  })
+}
 
 /** The recorder's workloads, as `GET /system/metrics/workloads` and `/at` answer. */
 const WORKLOADS = [

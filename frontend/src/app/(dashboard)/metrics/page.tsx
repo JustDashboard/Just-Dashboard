@@ -26,7 +26,6 @@ import {
   type MetricsWindow,
   type StorageSeriesMeta,
 } from "@/lib/metrics/range"
-import { rowsToCsv } from "@/lib/metrics/export"
 import {
   formatDelta,
   relativeChange,
@@ -48,6 +47,13 @@ import { getCrosshair, unpinCrosshair } from "@/lib/metrics/crosshair"
 import { NotableMoments } from "@/components/metrics/notable-moments"
 import { TopProcesses } from "@/components/metrics/top-processes"
 import { CapacityForecastSection } from "@/components/metrics/capacity-forecast"
+import {
+  GraphicsSection,
+  GraphicsTile,
+  metricsCsv,
+  useGraphics,
+  type Graphics,
+} from "@/components/metrics/graphics-section"
 import { TileTrend } from "@/components/sparkline"
 import {
   InterfacesPanel,
@@ -275,6 +281,7 @@ export default function MetricsPage() {
   } | null>(null)
   if (frozen && frozen.live !== live) setFrozen(null)
   const paused = live && frozen !== null
+  const graphics = useGraphics(win, live, history, snapshot?.gpus, snapshot?.gpuProcesses, paused)
 
   const rows = paused ? frozen.rows : live ? liveChartRows : recordedChartRows
   const storage = paused ? frozen.storage : live ? liveStorage : recordedStorageRows
@@ -325,7 +332,7 @@ export default function MetricsPage() {
     const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")
     saveText(
       `${host.hostname}-metrics-${windowLabel(win)}-${stamp}.csv`,
-      rowsToCsv(rows),
+      metricsCsv(rows, graphics),
       "text/csv",
     )
   }
@@ -437,6 +444,7 @@ export default function MetricsPage() {
             priorLabel={prior ? rangeSpec(win.key).label : null}
             trends={trends}
             over={span.over}
+            graphics={graphics}
           />
         </Section>
 
@@ -496,6 +504,14 @@ export default function MetricsPage() {
             />
           </div>
         </Section>
+
+        <GraphicsSection
+          graphics={graphics}
+          events={events}
+          onZoom={zoom}
+          showPeaks={showPeaks}
+          note={note}
+        />
 
         <Section title="Network">
           <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
@@ -802,6 +818,7 @@ function Readings({
   priorLabel,
   trends,
   over,
+  graphics,
 }: {
   snapshot: Snapshot
   cores: number
@@ -811,6 +828,8 @@ function Readings({
   trends: Trends
   /** The window as the trends' names say it: "the last hour". */
   over: string
+  /** The GPUs; a host without one has none, and its row keeps its five. */
+  graphics: Graphics
 }) {
   const modes = snapshot.cpu.modes
   const rx = snapshot.net.reduce((sum, n) => sum + n.recvRate, 0)
@@ -842,7 +861,9 @@ function Readings({
   const diskTrend = trend(trends.disk, "Disk I/O", HUE.disk)
 
   return (
-    <StatGrid columns={5}>
+    // A sixth tile would sit alone on a row of five, so a host with a GPU
+    // reads its six as two rows of three.
+    <StatGrid columns={graphics.cards.length > 0 ? 3 : 5}>
       <StatTile
         label={
           <>
@@ -942,6 +963,7 @@ function Readings({
           />
         }
       />
+      {graphics.cards.length > 0 && <GraphicsTile graphics={graphics} over={over} />}
     </StatGrid>
   )
 }

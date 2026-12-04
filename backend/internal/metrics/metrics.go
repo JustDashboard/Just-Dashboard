@@ -545,6 +545,9 @@ func (r *Recorder) sample(ctx context.Context) error {
 	if err := r.recordMounts(ctx, snap.TS, snap.Mounts); err != nil && ctx.Err() == nil {
 		r.log.Warn("filesystem metrics write failed", "error", err)
 	}
+	if err := r.recordGPUs(ctx, snap.TS, snap.GPUs); err != nil && ctx.Err() == nil {
+		r.log.Warn("gpu metrics write failed", "error", err)
+	}
 	// Containers are recorded against the host sample's timestamp rather than
 	// each container's own read time, so a row of them lines up in a query
 	// instead of scattering across a few hundred milliseconds.
@@ -991,6 +994,9 @@ func (r *Recorder) prune(ctx context.Context) error {
 		return err
 	}
 	if _, err := r.samples().ExecContext(ctx, `DELETE FROM metric_volume_samples WHERE ts < ?`, cutoff); err != nil {
+		return err
+	}
+	if _, err := r.samples().ExecContext(ctx, `DELETE FROM metric_gpu_samples WHERE ts < ?`, cutoff); err != nil {
 		return err
 	}
 	if _, err := r.samples().ExecContext(ctx, `DELETE FROM metric_mount_samples WHERE ts < ?`, cutoff); err != nil {

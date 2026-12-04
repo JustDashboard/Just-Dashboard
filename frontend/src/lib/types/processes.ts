@@ -149,6 +149,8 @@ export type ProcessRow = {
   memoryReady?: boolean
   /** Resident memory backed by files and shared mappings. */
   shared?: number
+  /** Memory it holds on graphics processors; absent where it holds none. */
+  gpuMemory?: number
   threads: number
   nice: number
   createTime: string

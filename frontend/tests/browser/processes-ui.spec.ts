@@ -3050,9 +3050,13 @@ test("a process's page reads its network once the server has measured it", async
 // Five tiles beside the rail are a fifth of the page each: a hint written as
 // one line ran out of room ("read 1.0 KB/s · write 2…"). Every word on the
 // row is held to its box with the heaviest figures a process shows.
-for (const [label, size] of [
-  ["beside the rail", { width: 1440, height: 900 }],
-  ["on a phone", { width: 390, height: 844 }],
+// A process holding GPU memory reads it as the Memory tile's first line, so
+// that tile has three under its figure: still whole, still one row's height.
+for (const [label, size, gpuMemory] of [
+  ["beside the rail", { width: 1440, height: 900 }, 0],
+  ["on a phone", { width: 390, height: 844 }, 0],
+  ["beside the rail holding GPU memory", { width: 1440, height: 900 }, 23.9 * 1024 ** 3],
+  ["on a phone holding GPU memory", { width: 390, height: 844 }, 23.9 * 1024 ** 3],
 ] as const) {
   test(`a process's five readings are whole ${label}`, async ({ page }) => {
     await page.setViewportSize(size)
@@ -3080,10 +3084,16 @@ for (const [label, size] of [
         openFilesLimit: 1024,
         connections: 512,
         history: history.map((h) => ({ ...h, netReady: true, netRecv: 4096, netSend: 2048 })),
+        ...(gpuMemory ? { gpuMemory } : {}),
       }),
     )
     await page.goto("/processes/4021")
     const readings = page.getByTestId("process-readings")
+    const memory = readings.locator("[data-slot='stat-tile']", { hasText: "Memory" })
+    await expect(memory).toContainText("812.4 GB virtual")
+    await expect(memory).toContainText("999.8 MB swapped")
+    if (gpuMemory) await expect(memory).toContainText("23.9 GB on the GPU")
+    else await expect(memory).not.toContainText("GPU")
     await expect(readings.locator("[data-slot='stat-tile']")).toHaveCount(5)
     await expect(readings).toContainText("845.7 MB/s")
     await expect(readings).toContainText("in 812.4 MB/s")

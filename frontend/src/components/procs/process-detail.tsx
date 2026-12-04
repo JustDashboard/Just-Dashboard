@@ -117,6 +117,10 @@ export function ProcessReadings({
       : undefined
   const io = (row.ioReadRate ?? 0) + (row.ioWriteRate ?? 0)
   const network = kind !== "kernel" && showsNetwork(row)
+  // Memory a process holds on a graphics processor is memory it holds: it is
+  // read in the Memory tile rather than as a sixth tile, which the five chart
+  // hues could not key apart from its neighbours.
+  const gpu = (row.gpuMemory ?? 0) > 0 ? row.gpuMemory : undefined
   const waiting = <span className="text-muted-foreground">—</span>
   return (
     // A kernel thread has its CPU and nothing else: one tile the width of four
@@ -174,6 +178,7 @@ export function ProcessReadings({
             hint={
               <HintLines
                 lines={[
+                  gpu !== undefined ? `${bytes(gpu)} on the GPU` : null,
                   `${bytes(row.vms)} virtual`,
                   row.swap ? `${bytes(row.swap)} swapped` : null,
                 ]}

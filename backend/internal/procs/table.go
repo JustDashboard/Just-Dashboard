@@ -68,6 +68,10 @@ type Process struct {
 	// ManagerLabel is the supervisor as its owner names it where the
 	// cgroup does not: a container's name for the id its cgroup carries.
 	ManagerLabel string `json:"managerLabel,omitempty"`
+	// GPUMemory is what the process holds on graphics processors, summed
+	// across cards, from the reading the metrics share (sysinfo.ReadGPUs).
+	// Absent on a host without a GPU and for every process holding none.
+	GPUMemory uint64 `json:"gpuMemory,omitempty"`
 	// Detail-only readings. A snapshot leaves them empty: reading every
 	// process's sockets and limits on each poll would cost more than the
 	// table itself, and the table asks "what is heavy", not "what is on 3000".
@@ -1130,3 +1134,15 @@ func (t *Table) Signal(ctx context.Context, pid int32, sig string) error {
 }
 
 func round2(f float64) float64 { return float64(int64(f*100+0.5)) / 100 }
+
+// MarkGPUMemory sets each process's GPU memory from a map of PID to bytes.
+// The map comes from one reading shared by every caller, so a page of a
+// thousand processes costs no more GPU reads than a page of one.
+func MarkGPUMemory(rows []Process, byPID map[int32]uint64) {
+	if len(byPID) == 0 {
+		return
+	}
+	for i := range rows {
+		rows[i].GPUMemory = byPID[rows[i].PID]
+	}
+}
