@@ -367,10 +367,14 @@ type ProcessList struct {
 	Users     []ProcessFacet `json:"users"`
 	States    []ProcessFacet `json:"states"`
 	Managers  []ProcessFacet `json:"managers"`
-	// Groups are the workloads heaviest by CPU or by memory, over the whole
-	// snapshot like the facets, so narrowing the table never narrows them.
-	Groups     []ProcessGroup `json:"groups"`
-	RatesReady bool           `json:"ratesReady"`
+	// Groups are the workloads heaviest by CPU, by memory or by disk, over
+	// the whole snapshot like the facets, so narrowing the table never
+	// narrows them.
+	Groups []ProcessGroup `json:"groups"`
+	// Totals is every workload summed, so a picture of the groups can draw
+	// the rest as one layer that means what the recorder's rest means.
+	Totals     ProcessGroup `json:"totals"`
+	RatesReady bool         `json:"ratesReady"`
 }
 
 // Select applies every filter before the cap. The old handler cut to the 200
@@ -384,8 +388,8 @@ func Select(rows []Process, opts ListOptions) ProcessList {
 		Managers: facets(rows, func(p Process) (string, string) {
 			return p.Manager, managerLabel(p.Manager)
 		}),
-		Groups: groups(rows, groupsShown),
 	}
+	result.Groups, result.Totals = groups(rows, groupsShown)
 	for _, p := range rows {
 		if p.ioRateReady {
 			result.RatesReady = true
@@ -461,10 +465,58 @@ func program(name string) string {
 }
 
 // groupsShown is how many workloads each measure contributes: the heaviest
-// by CPU and the heaviest by memory, which are seldom the same list.
+// by CPU, by memory and by disk, which are seldom the same list.
 const groupsShown = 8
 
-func groups(rows []Process, each int) []ProcessGroup {
+func groups(rows []Process, each int) ([]ProcessGroup, ProcessGroup) {
+	all := Workloads(rows)
+	totals := ProcessGroup{Key: "total:", Manager: "total", Name: "Every workload"}
+	for _, g := range all {
+		totals.Count += g.Count
+		totals.CPUPercent += g.CPUPercent
+		totals.Memory += g.Memory
+		totals.IORate += g.IORate
+	}
+	totals.CPUPercent = round2(totals.CPUPercent)
+	byMemory := slices.Clone(all)
+	sort.Slice(byMemory, func(i, j int) bool {
+		if byMemory[i].Memory != byMemory[j].Memory {
+			return byMemory[i].Memory > byMemory[j].Memory
+		}
+		return byMemory[i].Key < byMemory[j].Key
+	})
+	// Only what reads or writes at all: on an idle disk the heaviest eight
+	// would be eight arbitrary zeroes.
+	byIO := make([]ProcessGroup, 0, len(all))
+	for _, g := range all {
+		if g.IORate > 0 {
+			byIO = append(byIO, g)
+		}
+	}
+	sort.Slice(byIO, func(i, j int) bool {
+		if byIO[i].IORate != byIO[j].IORate {
+			return byIO[i].IORate > byIO[j].IORate
+		}
+		return byIO[i].Key < byIO[j].Key
+	})
+	out := make([]ProcessGroup, 0, 3*each)
+	seen := map[string]bool{}
+	for _, list := range [][]ProcessGroup{all[:min(each, len(all))], byMemory[:min(each, len(byMemory))], byIO[:min(each, len(byIO))]} {
+		for _, g := range list {
+			if !seen[g.Key] {
+				seen[g.Key] = true
+				out = append(out, g)
+			}
+		}
+	}
+	return out, totals
+}
+
+// Workloads is every group of a snapshot, heaviest by CPU first. The rows
+// must already carry what the API overlays on a snapshot (MarkPM2 and the
+// container names), or a PM2 application is grouped as its program and a
+// container is labelled by its id.
+func Workloads(rows []Process) []ProcessGroup {
 	type acc struct {
 		group     ProcessGroup
 		private   uint64
@@ -509,13 +561,6 @@ func groups(rows []Process, each int) []ProcessGroup {
 		a.group.PID = a.heaviest.PID
 		all = append(all, a.group)
 	}
-	byMemory := slices.Clone(all)
-	sort.Slice(byMemory, func(i, j int) bool {
-		if byMemory[i].Memory != byMemory[j].Memory {
-			return byMemory[i].Memory > byMemory[j].Memory
-		}
-		return byMemory[i].Key < byMemory[j].Key
-	})
 	sort.Slice(all, func(i, j int) bool {
 		if all[i].CPUPercent != all[j].CPUPercent {
 			return all[i].CPUPercent > all[j].CPUPercent
@@ -525,17 +570,7 @@ func groups(rows []Process, each int) []ProcessGroup {
 		}
 		return all[i].Key < all[j].Key
 	})
-	out := make([]ProcessGroup, 0, 2*each)
-	seen := map[string]bool{}
-	for _, list := range [][]ProcessGroup{all[:min(each, len(all))], byMemory[:min(each, len(byMemory))]} {
-		for _, g := range list {
-			if !seen[g.Key] {
-				seen[g.Key] = true
-				out = append(out, g)
-			}
-		}
-	}
-	return out
+	return all
 }
 
 func facets(rows []Process, value func(Process) (string, string)) []ProcessFacet {

@@ -311,7 +311,9 @@ func (s *Server) initModules() {
 		WithContainers(s.modules.docker.NewStatsSampler()).
 		// The volumes deployments own, for the capacity forecast; read when
 		// the recorder samples, by which time the deploy modules exist.
-		WithVolumes(metrics.VolumeSamplerFunc(s.sampleDeploymentVolumes))
+		WithVolumes(metrics.VolumeSamplerFunc(s.sampleDeploymentVolumes)).
+		// The process table's workloads, for "what was heavy at 03:00".
+		WithWorkloads(s.workloadSampler())
 	// Docker's disk accounting walks every layer and volume, which takes
 	// seconds on a busy host. Priming it here means the first operator to open
 	// the Volumes tab reads a warm cache instead of waiting for the walk.
