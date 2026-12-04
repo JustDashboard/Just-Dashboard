@@ -387,7 +387,7 @@ which calls what the deployment and backup pages call.
   `deploy.archive` and the kinds in `readsAgain` (`refreshAfter`) have it read again in the background
   (`appsReport.changed`, one reading at a time, one more after a change during it), and a heartbeat is asked for
   when that lands. A reading under way for `readGivenUp` (twice its time limit) is given up: `begin` starts
-  another run of readings (which owes the heartbeat a waiting change asked for) and `readLoop` drops what the
+  another run of readings (which takes over the heartbeat the first owed, `kicking` or `kickAfter`) and `readLoop` drops what the
   first answers by its `turn`.
 - The local destination reader (`backups/destination.go`) opens with `O_NOFOLLOW|O_NONBLOCK` after an `Lstat`
   and reads regular files only, no further than their size when opened: the kept folder is written by the

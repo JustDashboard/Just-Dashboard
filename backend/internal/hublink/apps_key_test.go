@@ -510,6 +510,29 @@ func TestAChangeThatWaitedOnAReadingGivenUpStillGetsItsHeartbeat(t *testing.T) {
 	}
 }
 
+// The reading a change started owes that change's heartbeat itself. Given
+// up for a heartbeat's own reading, the heartbeat is still asked for.
+func TestAChangesOwnReadingGivenUpStillGetsItsHeartbeat(t *testing.T) {
+	host := &stuckApps{stuck: make(chan struct{})}
+	defer close(host.stuck)
+	var kicks atomic.Int32
+	a := newAppsReport(host, func() { kicks.Add(1) })
+	var clock atomic.Int64
+	start := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	a.now = func() time.Time { return start.Add(time.Duration(clock.Load())) }
+	done := make(chan struct{}, 4)
+	a.spawn = func(fn func()) { go func() { fn(); done <- struct{}{} }() }
+
+	a.changed()
+	waitFor(t, "the change's reading to begin", func() bool { return host.n.Load() == 1 })
+	clock.Store(int64(readGivenUp))
+	a.get()
+	<-done
+	if got := kicks.Load(); got != 1 {
+		t.Fatalf("%d heartbeats were asked for after the reading that took its place", got)
+	}
+}
+
 // A reading that has not come back long after its time limit is given up:
 // the next change is read by another, and what the first answers when it
 // does come back is dropped.

@@ -121,8 +121,9 @@ type appsReport struct {
 	at     time.Time
 	failed bool
 	// reading is true while a reading runs; again asks for one more after
-	// it, and kickAfter for a heartbeat once that one lands.
-	reading, again, kickAfter bool
+	// it, and kickAfter for a heartbeat once that one lands. kicking is
+	// whether the reading under way owes a heartbeat itself.
+	reading, again, kickAfter, kicking bool
 	// began is when the reading under way started, and turn which run of
 	// readings it belongs to: one that has not come back long after its
 	// time limit is given up, and whatever it answers later is dropped.
@@ -136,15 +137,16 @@ type appsReport struct {
 const readGivenUp = 2 * readTimeout
 
 // begin marks a run of readings as started, unless one is under way that
-// has not been given up. owed is whether a change was waiting on the reading
-// it gives up: the heartbeat that change asked for is the new run's to ask
-// for. With a.mu held.
-func (a *appsReport) begin(now time.Time) (turn uint64, owed, ok bool) {
+// has not been given up. kick is whether the new run's first reading asks
+// for a heartbeat: when the caller wants one, or when the reading it gives
+// up owed one, for itself or for a change that was waiting on it. With a.mu
+// held.
+func (a *appsReport) begin(now time.Time, kick bool) (turn uint64, owed, ok bool) {
 	if a.reading && now.Sub(a.began) < readGivenUp {
 		return 0, false, false
 	}
-	owed = a.reading && a.kickAfter
-	a.reading, a.again, a.kickAfter = true, false, false
+	owed = kick || (a.reading && (a.kicking || a.kickAfter))
+	a.reading, a.again, a.kickAfter, a.kicking = true, false, false, owed
 	a.began = now
 	a.turn++
 	return a.turn, owed, true
@@ -222,7 +224,7 @@ func (a *appsReport) refreshAfter(run func(context.Context, accountlink.CommandC
 // under way began before the change, so exactly one more follows it.
 func (a *appsReport) changed() {
 	a.mu.Lock()
-	turn, _, start := a.begin(a.now())
+	turn, _, start := a.begin(a.now(), true)
 	if !start {
 		a.again, a.kickAfter = true, true
 		a.mu.Unlock()
@@ -252,9 +254,9 @@ func (a *appsReport) readLoop(kick bool, turn uint64) {
 		next := a.kickAfter
 		a.again, a.kickAfter = false, false
 		if !again {
-			a.reading = false
+			a.reading, a.kicking = false, false
 		} else {
-			a.began = a.now()
+			a.began, a.kicking = a.now(), next
 		}
 		a.mu.Unlock()
 		if kick {
@@ -288,7 +290,7 @@ func (a *appsReport) get() (appsReading, bool) {
 	var turn uint64
 	owed, start := false, false
 	if due {
-		turn, owed, start = a.begin(now)
+		turn, owed, start = a.begin(now, false)
 	}
 	a.mu.Unlock()
 	if start {
