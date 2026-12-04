@@ -151,6 +151,18 @@ and when the hub is down every dashboard feature keeps working and the list says
 there), the last report exactly as it was sent, the last command the hub ran here, and **Disconnect**. A server
 that has never been connected looks exactly as it always did.
 
+**What the hub may do here.** Newer hubs can ask for more than a scope allows: installing system updates,
+rebooting, adding and removing SSH keys of this server's users, keeping backups on another of your servers,
+testing that backups restore, or copying, moving and deploying apps. Each is a switch under **What the hub may
+do here** on **Settings → Hub**, off until you turn it on, and only an administrator signed in to this dashboard
+can turn it on: not an API key, not a session the hub signed you into, not the assistant. Under each switch is
+what someone who took over the hub could do with it on; *Add and remove SSH keys of this server's users*
+amounts to giving the hub a shell, and says so. The hub asks only for what is on, and the scope still applies.
+Turning a switch off stops the next request and never undoes what was already done (keys it added stay), and
+disconnecting the hub turns every switch off. The section lists only what this dashboard version supports,
+and is not shown while it supports none. From `operate` up the hub also sees, for each backup job, where it
+writes, whether it is encrypted, how big its newest backup is and how its last restore test went.
+
 Disconnect from Settings, with `sudo ./scripts/manage.sh hub disconnect`, or by removing the server in the hub.
 Disconnecting clears the link here and tells the hub; if the hub cannot be reached the link is cleared anyway,
 Settings says the hub was not told, and the hub lists the server until you remove it there. The server keeps its

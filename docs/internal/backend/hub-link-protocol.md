@@ -11,6 +11,14 @@ in the site's repository, implemented in `backend/internal/accountlink`, describ
 [account-link.md](account-link.md)) pointed at a different peer. The signed strings, the canonical JSON, the
 fingerprint and the command checks are the same bytes. Section 3.5 lists every difference.
 
+**Protocol 2** (sections 7.3 to 7.10, from JD 0.9.2 and hub 0.6) widens what a hub may ask of a server, on
+purpose and with the owner's approval (the hub's Decision D10 of 4 December 2026): kinds of its own that the
+account link never runs, each behind a capability that is off on every dashboard until a person turns it on
+there; results that carry `data`; a result outbox; jobs for work that outlives its command; and new heartbeat
+keys. It changes no endpoint, no signed string and no reply: the body's `protocol` and the `X-JD-Link-Protocol`
+header stay `1`, and a dashboard says it speaks 2 with `protocolVersions` in its heartbeat (7.4). Everything this
+file says of version 1 holds for version 2 unless a section of 7.3 to 7.10 says otherwise.
+
 The test vectors are [`hub-link-vectors.json`](hub-link-vectors.json), next to this file. Section 12 says how to
 use them.
 
@@ -335,7 +343,9 @@ vectors has the fingerprint `21fe:31df:a154:a261`.
 | Response field names | `siteKey`, `siteKeys`, `owner.label` keep their names so one decoder reads both | Here "site key" means the hub key, and `owner.label` is the hub's name |
 | Key rotation | `siteKeys` in a heartbeat reply adds a successor key and retires old ones | None in version 1. A v1 hub never sends `siteKeys`; a dashboard decodes it if present and never applies it (4.3). A new hub key needs a new link |
 | The peer's machine | Web PKI on just-dashboard.com | The hub node is pinned by `StableNodeID` (2.4) |
-| Heartbeat body | The snapshot, field for field (section 5) | Adds optional top-level keys of its own: the fleet fields `os`, `signins`, `certificates` and `imageScans` (5.4), and `signIn`, only when hub sign-in is switched on (section 9.3). The hub validates them field by field (5.3) |
+| Heartbeat body | The snapshot, field for field (section 5) | Adds optional top-level keys of its own: the fleet fields `os`, `signins`, `certificates` and `imageScans` (5.4), `signIn`, only when hub sign-in is switched on (section 9.3), and protocol 2's keys (7.8). The hub validates them field by field (5.3) |
+| Command kinds | The nine of 7.1. Every other kind is refused at step 10 of 7.2, whoever signed it | The nine, and protocol 2's kinds (7.6), each behind a capability (7.5). The kind set is each link's own: the account link is given none of protocol 2's |
+| Command results | `status`, times, `output`, `error` | A kind of protocol 2 may add `data` (7.3.1, 7.3.2). Both links store every result and send it from an outbox until the peer takes it (7.3.3) |
 | Heartbeat reply | `ok`, `heartbeatSeconds`, `pendingCommands`, `siteKeys` | Adds `fleet` and `notices` (always), and `signIn` (optional). `siteKeys` is never sent |
 | Heartbeat interval | Clamped to 10–600 s | The hub's default is 15 s, not 30. The dashboard paces itself to 12 in any 61 s, not 4; the hub allows 15 per server in any 60 s |
 | Sequence | Raised by one | `max(stored + 1, unix milliseconds)` (3.1) |
@@ -520,8 +530,8 @@ could not be asked).
 
 ### 4.3 `POST /heartbeat`
 
-Signed. The body is the snapshot (section 5), plus the fleet fields (5.4) and `signIn` when hub sign-in is on
-(section 9.3). The dashboard
+Signed. The body is the snapshot (section 5), plus the fleet fields (5.4), `signIn` when hub sign-in is on
+(section 9.3), and protocol 2's keys (7.8). The dashboard
 sends one every `heartbeatSeconds`, right after a command finishes, after `snapshot.now`, after a scope change
 and when a person presses Sync.
 
@@ -648,9 +658,10 @@ Signed. The dashboard sends:
 | `startedAt`, `finishedAt` | Unix seconds |
 | `output` | Optional. The dashboard sends at most 8 KiB; the hub accepts up to 64 KiB |
 | `error` | Optional. The dashboard sends at most 1000 characters; the hub accepts up to 4 KiB |
+| `data` | Optional, protocol 2 only: an object, on a result of a kind of protocol 2 (7.3.1). A kind of 7.1 never carries it, and a hub that does not speak 2 ignores it |
 
 The hub answers `204`. A result for a command that is not this server's, or that already has one, is
-`404 unknown_command`. A delivered command with no result five minutes after `expiresAt` is marked expired on
+`404 unknown_command`. Either answer ends the outbox's sending of that result (7.3.3). A delivered command with no result five minutes after `expiresAt` is marked expired on
 the hub; a result that arrives later is still recorded.
 
 ### 4.6 `POST /unlink`
@@ -688,11 +699,11 @@ the hub's numbers.
 | Request poll | Every `pollSeconds` (2–30) while pending, by the process that owns the request only. A local expiry by the dashboard's clock ends it too |
 | Heartbeat | Every `heartbeatSeconds` (default 15, clamped to 10–600). On failure, back off: 1 s, doubling to at most 5 minutes, each wait multiplied by a random factor from 0.8 to 1.2. A success resets it |
 | Command poll | Held for `wait` seconds plus 15. On failure, the same backoff as the heartbeat, kept separately. An empty answer that came back in under a second is followed by a one-second pause |
-| Command result | Up to 3 attempts, 1 s then 2 s apart. Stops on `404 unknown_command` or `410` |
+| Command result | Stored with the command's record in the write that finishes it, then sent from the outbox (7.3.3): at once, then with the heartbeat's backoff (1 s doubling to 5 minutes, × 0.8 to 1.2), oldest first, across restarts, until `204` or `404 unknown_command`, for as long as the record is kept (7 days). Stops on `410`. A refusal before step 9 of 7.2 has no record, and is sent as before: up to 3 attempts, 1 s then 2 s apart |
 | `replayed_sequence` | Resent at once with a new sequence number, up to 3 times. Not counted as a failure |
 | Unlink | One attempt, 15 s. The local link is cleared whether or not it succeeded |
 | Pacing | At most 12 heartbeats in any 61 seconds, on the real clock |
-| A restarted dashboard | A command whose record is still `running` is closed as `failed` and reported once, with the reason "the dashboard restarted before this command's result was sent" |
+| A restarted dashboard | A command whose record is still `running` is closed as `failed` with the reason "the dashboard restarted before this command's result was sent", and its result is stored and sent from the outbox like any other. A job still `running` (7.7) is settled by its kind, or failed with "the dashboard restarted while this ran" |
 
 The hub never retries anything toward a dashboard: it never calls one, except the hello probe.
 
@@ -818,6 +829,10 @@ bytes, is halved until they fit, and since each is sorted worst first, what goes
 If the body is still too large, the container list, then the job list, then the stacks, then the alerts are halved
 until it fits. The counts always stay, and `signIn`, `os`, `signins` and what is left of the fleet lists are never
 cut further (at most 100 grants is a few KiB). The hub stores at most those numbers of each list.
+
+Protocol 2's keys (7.8) are never cut by this rule either. Those that share a budget are kept under 16 KiB
+together by their own rule (7.8.1), so with the fleet lists' 24 KiB the hub link's own keys leave the snapshot
+at least 22 KiB.
 
 ### 5.3 What the hub accepts
 
@@ -1028,7 +1043,8 @@ next heartbeat.
 
 ### 7.1 Kinds
 
-The account link's nine kinds, unchanged. Anything else is refused.
+The account link's nine kinds, unchanged. On protocol 1 anything else is refused; protocol 2 adds the hub
+link's own kinds (7.6), which the account link refuses as it refuses any kind it does not run.
 
 | Kind | `args` | Scope | On the dashboard |
 | --- | --- | --- | --- |
@@ -1055,6 +1071,18 @@ key.
 dashboard's own containers; restart the dashboard itself with dashboard.restart, which needs the maintain
 scope". The snapshot leaves those rows out of its lists, so the hub is not shown a row it would be refused on.
 
+**Protocol 2's kinds.** Each is defined, with its arguments, its `data` and its job, by the pull request that
+adds it, in a section of its own: those of hub 0.6 in 7.9, those of hub 0.8 in 7.10. Until a build registers
+a kind it is refused at step 10 like any unknown kind, and its capability is not offered (7.5).
+
+| Kind | Capability | Scope | Long | Defined in |
+| --- | --- | --- | --- | --- |
+| `packages.upgrade`, `host.reboot` | `packages`, `reboot` | maintain | yes | 7.9, by a later pull request (#664) |
+| `ssh.key.add`, `ssh.key.remove` | `ssh.keys` | maintain | no | 7.9, by a later pull request (#665) |
+| `backup.peer.offer`, `backup.peer.accept`, `backup.peer.connect`, `backup.peer.remove` | `backups.partner` | maintain | no | 7.9, by a later pull request (#666) |
+| `backup.verify` | `backups.verify` | operate | yes | 7.9, by a later pull request (#667) |
+| The kinds that copy, move and deploy apps | `apps.transfer`, `apps.deploy` | operate or maintain | some | 7.10, by a later pull request (#668) |
+
 ### 7.2 What the dashboard checks, in order
 
 This is `Service.verify`, unchanged. The first failure is a `refused` result with the reason.
@@ -1069,8 +1097,10 @@ This is `Service.verify`, unchanged. The first failure is a `refused` result wit
 7. `expiresAt` is in the future.
 8. `expiresAt` is at most one hour from now.
 9. `id` has not been seen before. The record is written here, in `hub_link_commands`, before anything runs.
-10. `kind` is one of section 7.1.
+10. `kind` is one of section 7.1, or one of this link's own kinds of protocol 2 (7.6).
 11. The scope held now includes the kind's scope.
+11a. For a kind of protocol 2: its capability is on (7.5). Read for each command, so turning one off takes
+    effect for the next.
 12. `args` have exactly the kind's keys and values.
 
 A command that fails before step 9 is not recorded, so a forged command cannot use up a real command's id. It
@@ -1093,6 +1123,233 @@ carry values from a stack's environment. A refusal reads like:
 ```
 
 After each result the dashboard sends a heartbeat, so the hub sees the effect.
+
+#### 7.3.1 Data (protocol 2)
+
+A result of a kind of protocol 2 may carry `data`, an object typed per kind:
+
+```json
+{ "status": "succeeded", "startedAt": 1764850000, "finishedAt": 1764850001,
+  "output": "Restore test started", "data": { "job": true } }
+```
+
+| Rule | |
+| --- | --- |
+| `data` | Optional. A JSON object; omitted when the kind answers nothing. The hub validates it field by field, as it does a heartbeat (5.3), and drops what fails |
+| Values | Strings, integers from −(2^53 − 1) to 2^53 − 1, booleans, objects and arrays, nested at most 8 deep. No floats and no null: an absent key says "not known" |
+| Size | At most 8 KiB encoded, or 48 KiB for a kind that says it needs it (the copying kinds of 7.10). The whole result body stays under 60 KiB: an `output` that would push it over is halved, and a `data` that still would makes the result `failed` with `data.reason` `too_large` |
+| Not sent | A kind of 7.1 never carries `data`, nor does a refusal at steps 1 to 11 of 7.2. A kind whose answer breaks a rule here is `failed` with `too_large`, so a dashboard never sends what the hub would drop |
+| Secrets | Never. What may travel is public: public keys, host keys, fingerprints, tailnet addresses, user names, counts. Each kind's section says what its `data` holds |
+
+#### 7.3.2 Reasons (protocol 2)
+
+A `refused` or `failed` result of a kind of protocol 2 carries `data.reason`, one word, beside the sentence in
+`error`. The hub shows the sentence and acts on the word. The list is closed: a word outside it is never sent,
+and a hub that reads one treats the result as it would with no word.
+
+| `data.reason` | When |
+| --- | --- |
+| `capability_off` | Step 11a: the kind's capability is off. `error` is "`<kind>` is turned off on this server; turn on "<the switch's words>" in Settings, Hub" |
+| `not_supported` | This host cannot do it |
+| `not_found` | The thing named does not exist |
+| `busy` | The same kind of work is already running here (7.7) |
+| `invalid` | Step 12, or an argument that passed the shape rules and is still not usable |
+| `unsafe` | Doing it would lock people out or lose data |
+| `too_large` | The answer does not fit in `data` (7.3.1) |
+| `budget` | The destructive budget is spent ("too many destructive actions; try again shortly") |
+
+A refusal at steps 1 to 11 carries no word: it is protocol 1's, sent before the dashboard knows the kind is one
+of its own and allowed.
+
+#### 7.3.3 The result outbox (both links)
+
+A result must not be lost: a kind of protocol 2 can answer with a key or an address the hub needs, and
+`dashboard.restart` used to have a window between finishing and reporting in which a restart lost its success.
+So every result recorded at step 9 or later, of every kind and on both links, is stored as JSON in its command's
+row (`result`), in the same write that finishes the row, beside the link it came on (`server_id`). The outbox
+sends the rows whose result the peer has not taken, oldest first, at once and then on the heartbeat's backoff,
+until the peer answers `204` or `404 unknown_command`, which it records (`reported_at`). It keeps order: a result
+that fails stops the round until the next. It runs while a link is stored, across restarts, for as long as the
+row is kept (7 days), and sends a result only on the link it came on: after an unlink and a new link, an old
+result is never sent to the new peer. Rows written before the outbox existed have no result and are never sent.
+
+A peer must therefore accept a result that arrives late, or twice after a `204` it sent was lost: the second is
+`404 unknown_command`, which ends it. A long kind that must not act before its result is in (`host.reboot`) asks
+the outbox whether its result was taken (`ResultSent`).
+
+### 7.4 Protocol 2: negotiation
+
+A dashboard that speaks protocol 2 sends in every heartbeat, at every scope:
+
+```json
+"protocolVersions": [1, 2]
+```
+
+An array of 1 to 8 integers from 1 to 255, ascending, no repeats. Anything else is dropped, and the server reads
+as version 1. Absent means version 1 only. The hub remembers the highest version both sides speak from the
+server's last heartbeat, and sends a kind of protocol 2 only when that is 2 or more and the kind's capability is in
+the same heartbeat's `capabilities` (7.5). A dashboard still verifies every command by itself: a kind of protocol 2
+that reaches a dashboard which does not run it is refused at step 10, as any unknown kind is.
+
+For a page that needs a kind, the hub says which of these holds for a server, most basic first, and offers the
+feature on the others: it does not list protocol 2 ("Needs Just Dashboard 0.9.2"); its link's scope is below the
+kind's; the capability is not listed ("Turned off on this server", with the switch's words and a link to that
+server's Settings, Hub page); or it already answered `not_supported`, remembered until its version or its
+capabilities change.
+
+### 7.5 Capabilities
+
+Protocol 1 promised that a hub never touches Linux users, keys, backup destinations or the host's packages.
+Protocol 2 lets a hub ask for exactly those things, so each is **off on every dashboard until a person turns it on
+there**. The switches are on Settings → Hub, changed only by an administrator in a session of the dashboard's own
+(`PUT /dashboard/hub/capabilities/{name}`, 8.2): never an API key, never a hub sign-in session, and never the
+assistant. Each switch carries an honest sentence: what someone who took over the hub could do with it on.
+
+| Capability | The switch says | Someone who took over the hub could |
+| --- | --- | --- |
+| `packages` | Install system updates on this server | Upgrade the server at a time the owner did not choose |
+| `reboot` | Reboot this server | Reboot it at any moment |
+| `ssh.keys` | Add and remove SSH keys of this server's users | Add a key of its own to an account, root included: **a shell on the server**. The strongest of these, and its switch says so |
+| `backups.partner` | Keep this server's backups on another server, and keep another server's here | Point a copy of a job at another machine on the tailnet. The copy is encrypted with a key that never leaves the server, so it gets ciphertext on a machine already inside the owner's network |
+| `backups.verify` | Test that backups restore | Start a restore test, which takes disk and time |
+| `apps.transfer` | Copy or move apps between this server and others | Ask for the archive key sealed to another server: with `backups.partner` also on, this server's backups, readable |
+| `apps.deploy` | Deploy apps from the catalogue | Start any app of the catalogue this dashboard carries |
+
+The table is closed and its words are the code's (`hublink/capabilities.go`); the switch's words are what a
+`capability_off` refusal quotes. A capability is **offered** (in the status, on the page, and accepted by the
+route) only when a kind this build registers names it, so a build with none shows nothing. Each kind needs both its
+scope (step 11) and its capability (step 11a).
+
+The dashboard reports the capabilities that are offered and on, in every heartbeat at every scope:
+
+```json
+"capabilities": ["backups.verify", "packages", "reboot"]
+```
+
+An array of at most 16 strings matching `^[a-z][a-z0-9.]{0,31}$`, sorted, no repeats; `[]` with none. A hub drops
+an element that fails and ignores a name it does not know. Absent or empty, none is on.
+
+Turning one on or off is audited `hub.capability.on` or `hub.capability.off` with the name as the target, takes
+effect for the next command, and asks for a heartbeat at once. It never undoes what was done while it was on:
+keys stay, partner jobs stay, and the page says so. **Unlinking turns every capability off**: the state is kept
+in `settings['hub.link.capabilities']` (who turned each on, and when), deleted in the transaction that ends the
+link, whether a person disconnected or the hub removed the server.
+
+### 7.6 The kind set of each link
+
+The kinds of 7.1 are the engine's and run on both links. A kind of protocol 2 is the hub link's alone: the hub
+link's build assembles them from its features (`hublink/kinds.go`, `registry`) and hands them to the engine in its
+options; the account link is given none, so a command of protocol 2 that just-dashboard.com signs, however
+correctly, is refused at step 10 with "the kind "…" is not one this dashboard runs" and audited
+`account.command.invalid`. A kind of protocol 2 is audited `hub.command.<kind>`, its target whatever the kind
+names. It runs under the 10-minute limit of 7.2, as `hub:<hub name>`, and spends the destructive budget under
+that key where its section says so; a spent budget is `failed` with `budget`.
+
+### 7.7 Jobs
+
+A command runs under a 10-minute limit, and its result must reach the hub soon after `expiresAt`. A package
+upgrade, a reboot or a restore test can take longer, and a reboot ends the process that would report it. So a
+**long kind** answers in two parts:
+
+1. **The command result**, as soon as the work has started: `succeeded` with `data` `{"job": true}`. If it
+   cannot start, the result is `refused` or `failed` as usual, and there is no job.
+2. **The job**, in the heartbeat's `jobs` key (7.8.3) from the next heartbeat on: `running`, then `succeeded`
+   or `failed` with its own `data`.
+
+The job's id is its command's id. Jobs are stored on disk (`hub_link_jobs`, 8.5), so one survives a restart of
+the dashboard and a reboot of the host. At start, before the first heartbeat, a job still `running` is settled
+by its kind if the kind can (a reboot that came back up is its success; an upgrade that goes on is re-attached),
+and otherwise `failed` with "the dashboard restarted while this ran". Each change of phase and the end ask for a
+heartbeat at once. One job of a kind runs at a time on a dashboard: a second command of that kind while one runs
+is `refused` with `busy`. A finished job is listed for 24 hours, or until 20 newer ones push it out, and is kept
+across an unlink but listed only to the link it came on.
+
+The hub treats a long kind's job as failed when the server has been connected for 10 minutes without listing a
+job for a command whose result said `job: true`, and as timed out per kind.
+
+### 7.8 The heartbeat keys of protocol 2
+
+They are the hub link's own top-level keys, beside the fleet fields (5.4), and never in the snapshot, which the
+account link also sends. They are request fields, so a hub that does not know them drops them. A key that could
+not be read is absent ("not known"); an empty list says "none".
+
+| Key | Scope | Sent | Section |
+| --- | --- | --- | --- |
+| `protocolVersions` | every | Always | 7.4 |
+| `capabilities` | every | Always | 7.5 |
+| `jobs` | every | Always; `[]` with none | 7.8.3 |
+| `backupJobs` | operate | Always; `[]` with none | 7.8.2 |
+| `backupPeers` | operate | While `backups.partner` is on | Added with its kinds (7.9) |
+| `ssh` | maintain | While `ssh.keys` is on | Added with its kinds (7.9) |
+
+#### 7.8.1 The shared budget
+
+`jobs`, `backupJobs`, `backupPeers` and `ssh` together stay under 16 KiB, measured as the sum of their encoded
+values. While they are over it, the longest in bytes that can still be cut is halved: a list keeps its first half
+(each is in order of what matters most), and `jobs` keeps every running job and the newer half of the finished
+ones. What was cut is said by a count in a key of its own, sent only when something was: `jobsMore`,
+`backupJobsMore`, `backupPeersMore` (an integer, 1 or more). `ssh` counts its own cut in `ssh.more`. The other keys
+of protocol 2 are never cut. Like the fleet fields they come out of the snapshot's room (5.2).
+
+#### 7.8.2 `backupJobs`
+
+What the hub needs of each backup job beyond the snapshot's `backups.list[]`, which both links share and which
+stays as it is. Same jobs, in the same order, joined by `id`. Sent from operate up.
+
+```json
+"backupJobs": [
+  { "id": 3, "target": "sftp", "encrypted": true, "recovery": true, "bytes": 5368709120,
+    "verifiedAt": 1764800000, "verified": "passed" }
+]
+```
+
+| Field | Rule | Meaning |
+| --- | --- | --- |
+| `[]` | At most 100. An element that fails a rule is dropped | |
+| `id` | Integer, 1 to 2^53 − 1 | The job's id, as in `backups.list[].id` |
+| `target` | `local`, `s3`, `b2`, `sftp` or `rclone` | Where it writes |
+| `encrypted` | Boolean | Its archives are encrypted with this server's archive key |
+| `recovery` | Boolean | It has a recovery plan, so `backup.verify` can test it |
+| `peer` | Optional. A server id (`^[0-9A-Za-z][0-9A-Za-z-]{7,63}$`) | Set on a job `backup.peer.connect` made: the keeper it writes to (7.9) |
+| `sourceJobId` | Optional, only with `peer`. Integer, 1 to 2^53 − 1 | The job this one copies |
+| `bytes` | Optional. Integer, 0 to 2^53 − 1 | The size of its newest successful run |
+| `verifiedAt` | Optional, only with `verified`. Integer, 1 to 2^53 − 1 | Unix seconds its newest finished restore test ended |
+| `verified` | Optional, only with `verifiedAt`. `passed` or `failed` | How that test went. One whose clean-up failed reads as `failed`; one still running is not an answer yet |
+
+An optional field that breaks its rule is dropped and the element kept. A job imported from another server is
+another server's record and is never listed, as in `backups.list[]`.
+
+#### 7.8.3 `jobs`
+
+```json
+"jobs": [
+  { "commandId": "01JB0000000000000000000043", "kind": "backup.verify", "state": "running",
+    "startedAt": 1761350340, "phase": "restoring" },
+  { "commandId": "01JB0000000000000000000042", "kind": "packages.upgrade", "state": "succeeded",
+    "startedAt": 1761346800, "finishedAt": 1761347220, "data": { "rebootRequired": true, "upgraded": 14 } }
+]
+```
+
+| Field | Rule | Meaning |
+| --- | --- | --- |
+| `[]` | At most 20, newest first. An element that fails a rule is dropped | Jobs running now, and those finished in the last 24 hours |
+| `commandId` | A ULID | The command that started it |
+| `kind` | `^[a-z][a-z0-9.]{0,63}$`, one of the long kinds | |
+| `state` | `running`, `succeeded` or `failed` | |
+| `startedAt` | Integer, 1 to 2^53 − 1 | Unix seconds |
+| `finishedAt` | Required unless `running`, where it is absent. Integer, 1 to 2^53 − 1 | Unix seconds |
+| `phase` | Optional, only while `running`. Text rule (5.3), 1–64 characters | A word for where it is: `downloading`, `installing`, `restoring`, `checking`, `rebooting` |
+| `error` | Optional. Text rule, 1–1000 characters | Why it failed |
+| `data` | Optional. An object, at most 1 KiB, the values of 7.3.1, typed per kind | Its result. A failed job may carry `data.reason` (7.3.2) |
+
+### 7.9 The kinds of hub 0.6
+
+Defined by the pull requests of issues #664 to #667, each in a subsection of its own here, with its heartbeat key
+in 7.8 where it has one. Until then none is registered, and 7.1's table says which is whose.
+
+### 7.10 The kinds of hub 0.8
+
+Copying, moving and deploying apps (`apps.transfer`, `apps.deploy`), defined by the pull request of issue #668.
 
 ## 8. The dashboard side
 
@@ -1144,11 +1401,13 @@ else).
 | `DELETE /dashboard/hub` | `system.admin`, session only, `s.destructive` | Disconnect. `200 {"hubNotified": bool}`: whether the hub was told, since the link is cleared either way and a hub that was not still lists the server until it is removed there. Audited `hub.unlink` with `hubNotified` |
 | `POST /dashboard/hub/sync` | `system.admin` (an API key may) | A heartbeat now, then the status |
 | `DELETE /dashboard/hub/signin/{userId}` | `system.admin`, session only | Remove one account's sign-in grant (`204`). Audited `hub.signin.revoke` (section 9) |
+| `PUT /dashboard/hub/capabilities/{name}` `{"on": bool}` | `system.admin`, session only, never a hub session, never the assistant | Turn one capability of protocol 2 on or off for the stored link (7.5), then the status. `404 not_found` for a name this build does not offer, `409 not_linked` with no link. Audited `hub.capability.on` or `hub.capability.off`, the name as the target, `changed` in the detail |
 
 "Session only" means an API key is refused with `403 session_required` (`httpx.RequireSession`): an API key
 must not be able to hand this server to a hub or take it back. A hub session (9.9) is refused with
-`403 hub_session_not_allowed` on `POST /dashboard/hub`, `DELETE /dashboard/hub/request` and
-`PUT /dashboard/hub/scope`; it may disconnect, sync and remove grants, which only take power away from the hub.
+`403 hub_session_not_allowed` on `POST /dashboard/hub`, `DELETE /dashboard/hub/request`,
+`PUT /dashboard/hub/scope` and `PUT /dashboard/hub/capabilities/{name}`; it may disconnect, sync and remove
+grants, which only take power away from the hub.
 The `GET`s sit with the other every-role reads of the `/dashboard` group (`check` with `system.admin` added);
 the rest sit in its `system.admin` part.
 
@@ -1277,6 +1536,7 @@ only the ones its state allows, as the table after it says.
 | `admin.fingerprint` | | The hub link identity's fingerprint, once it exists |
 | `admin.testOrigin` | | Only when `JD_HUB_LINK_TEST_ORIGIN` is set |
 | `admin.request` | | When pending. `hubMachine` is the hub node 2.2 step 8 found, left out when it was not checked |
+| `admin.link.capabilities` | | Protocol 2 (7.5): every capability this build offers, in the table's order, as `{"name", "words", "honest", "on", "by"?, "since"?}`, with who turned it on and when while it is on. Absent when the build offers none |
 | `admin.link` | | When linked. `lastSnapshot` is the exact body of the last heartbeat sent, so the page shows what is shared and not a description of it. `linkedBy` is the account that connected, or `cli`. `hubMachine` is the pinned hub node (2.4), left out until one is recorded. The page shows each `hubKeys[].fingerprint` with "compare with the key fingerprint on the hub's Settings page". `lastError` is the last heartbeat's failure, else the last command poll's; a poll's failure is cleared once a poll has been held 2 seconds, since the hub answers a failure at once and holds only a poll it took (4.4) |
 | `admin.lastOutcome` | | When unlinked and the last request ended without a link: `denied`, `expired` or `failed`; or the last link was removed in the hub (8.9): `removed`, with the message "the server was removed in the hub" |
 | `admin.grants` | | Every account's sign-in grant (section 9) |
@@ -1360,6 +1620,7 @@ All link state is in the `settings` table, under `hub.link.*`. Only the identity
 | `hub.link.sequence` | The request counter. One for the life of the identity, never reset, raised to `max(stored + 1, unix milliseconds)` (3.1) |
 | `hub.link.update-policy`, `hub.link.update-attempt` | The update policy the hub set, and the last version it was tried for |
 | `hub.link.outcome`, `hub.link.status` | Why the last request ended; the last heartbeat time and the last heartbeat and poll errors |
+| `hub.link.capabilities` | Protocol 2: the capabilities that are on, each with who turned it on and when (7.5). Deleted in the transaction that ends the link |
 | `hub.link.view` | The last heartbeat reply's `fleet`, `notices` and `signIn`, with the time received. Not secret, cleared with the link. Written only inside the transaction that checks the link is still the one the heartbeat was sent for (8.9) |
 
 The commands table, added by the normal additive migration (`store/hub_link_schema.go`, invariant 8 in
@@ -1380,6 +1641,31 @@ CREATE INDEX IF NOT EXISTS idx_hub_link_commands_received ON hub_link_commands(r
 
 It is `account_link_commands` with another name: `status` is `running`, then `succeeded`, `failed` or `refused`;
 rows older than a week are pruned. Hub sign-in adds two tables (section 9.8). Nothing existing is altered.
+
+The result outbox (7.3.3) adds three columns to both commands tables, through `store.addedColumns`, so an
+existing install gains them with their defaults: `server_id TEXT NOT NULL DEFAULT ''` (the link the command came
+on), `result TEXT NOT NULL DEFAULT ''` (the result as sent, stored in the write that finishes the row) and
+`reported_at INTEGER NOT NULL DEFAULT 0` (when the peer took it). Jobs (7.7) have a table of their own:
+
+```sql
+CREATE TABLE IF NOT EXISTS hub_link_jobs (
+  command_id  TEXT PRIMARY KEY,
+  kind        TEXT NOT NULL,
+  server_id   TEXT NOT NULL,
+  state       TEXT NOT NULL,
+  phase       TEXT NOT NULL DEFAULT '',
+  started_at  INTEGER NOT NULL,
+  finished_at INTEGER,
+  error       TEXT NOT NULL DEFAULT '',
+  data        TEXT NOT NULL DEFAULT '',
+  resume      TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_hub_link_jobs_started ON hub_link_jobs(started_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_hub_link_jobs_running ON hub_link_jobs(kind) WHERE state = 'running';
+```
+
+The partial unique index is what makes one job of a kind at a time hold across processes. `resume` is what the
+kind kept to settle a job after a restart; it never leaves the server. A finished job is pruned after 24 hours.
 
 ### 8.6 Configuration
 
@@ -1408,7 +1694,8 @@ policy. The detail holds the command id, kind, status, error, the `args` as sent
 | `hub.unlink` | A person disconnects (detail `hubNotified`), or the hub removed the server (`system`, with the reason) | The account, `root` / `cli`, or `system` |
 | `hub.link.node_recorded`, `hub.link.node_changed` | The hub node was recorded after connect, or a different machine answered at the hub's name and the link went idle (2.4). Detail: the old and new node id and name | `system` |
 | `hub.link.idle` | The connector set the link idle under the URL rule (2.2). Detail: the reason, and how many hub sessions were revoked | `system` |
-| `hub.command.<kind>`, `hub.command.invalid` | Every command | `hub:<hub name>` |
+| `hub.command.<kind>`, `hub.command.invalid` | Every command, of 7.1 or of this link's protocol 2 kinds (7.6) | `hub:<hub name>` |
+| `hub.capability.on`, `hub.capability.off` | An administrator turns a capability of protocol 2 on or off (7.5). Target: its name. Detail: `changed` | The account |
 | `hub.update.auto` | The update policy installs a version | `system`, username `hub:<hub name>` |
 | `hub.signin`, `hub.signin.allow`, `hub.signin.revoke` | Section 9.10 | |
 
@@ -1840,7 +2127,7 @@ route that carries it and fails when one in the table does not.
 | The assistant's provider keys | `PUT /assistant/providers/{preset}` |
 | The account link | `POST /dashboard/link/`, `DELETE /dashboard/link/request`, `PUT /dashboard/link/scope` |
 | The just-dashboard.com address (JD 0.9.1) | `PUT /dashboard/link/domain/`, `DELETE /dashboard/link/domain/` |
-| The hub link | `POST /dashboard/hub`, `DELETE /dashboard/hub/request`, `PUT /dashboard/hub/scope` |
+| The hub link | `POST /dashboard/hub`, `DELETE /dashboard/hub/request`, `PUT /dashboard/hub/scope`, `PUT /dashboard/hub/capabilities/{name}` |
 | Hub sign-in | `PUT /account/hub-signin` |
 | The dashboard's own settings | `PUT /dashboard/config` |
 
@@ -2004,6 +2291,7 @@ exact. Both implementations must carry these in their unit tests.
 | `commandSignatures` | Canonicalise `args`, build `signedString`, sign with `signerSeedHex`, compare. Then verify as the dashboard does, over `verifyServerId` with `verifyPublicKey`: `expect` is `valid` or `refused` |
 | `signInTicketContext`, `signInTickets` | Redeem `ticket` against the context (pinned kid and key, hub origin, `serverId`) at `now`, from the case's `client` or else the context's `client` (an address and tailscaled's WhoIs answer for it), through steps 3 to 11 of 9.7; the result must be `expect`, and an accepted ticket's step 10 must record `deviceCheck`. Where a case has `secondRedeem`, redeeming the same ticket again from the context's client must give it (`ticket_used` after a success; `ok` after a `wrong_device`, which spends nothing). `payload` is `null` where the JSON text has a repeated key. A case with `altered` had its ticket changed after signing (a swapped payload, a fifth part, a padded segment, a signature in the standard alphabet), so the identities `ticket = v1.<kid>.<payloadSegment>.<signature>` and `payloadSegment = base64url(payloadJson)` hold only where `altered` is absent. The hub's signer must reproduce `ticket` for every `ok` case with `hubEncoded: true` (compact JSON, keys in the order of the 9.4 table). Steps 1, 2 and 12 to 14 need a real dashboard and are not in the file |
 | `helloBodies` | The three exact hello bodies |
+| `protocol2` | Protocol 2's vectors, under one key so every key above stays byte for byte. Its lists `heartbeatBodies`, `results` and `jobs` hold entries `{name, scope, body, stored, note}`: `body` is the exact bytes sent (only protocol 2's keys, for a heartbeat), `stored` what the hub keeps after dropping what fails a rule of 7.3.1, 7.4, 7.5 or 7.8. Where `body` equals `stored` the dashboard writes exactly those bytes, and its tests check it. `commandSignatures` has the shape of the top-level list: a kind of protocol 2 is signed as every kind is, and a build that does not run it refuses it at step 10. The pull requests that add kinds and keys add their own entries to these lists |
 
 The keys and their fingerprints:
 
@@ -2050,7 +2338,12 @@ fails three of them (a key in another case, a repeated key, `next: null`), which
   the snapshot still has to be added to `snapshot_test.go`'s pinned set and to the scope table on the Settings
   page, and here in 5.1. A field only the hub should see goes into the hub link's own keys (5.4), never the
   snapshot, which the account link sends to just-dashboard.com.
-- A new command kind is a new protocol version on both sides.
+- A new command kind is a new protocol version on both sides. Protocol 2 is the exception it set up: within it, a
+  kind of 7.9 or 7.10 is added by registering it in `hublink/kinds.go` behind one of 7.5's capabilities, with its
+  section here and its vectors under `protocol2`, and the hub sends it only to a dashboard whose heartbeat lists
+  the capability. A new capability changes 7.5's closed table, here and in `hublink/capabilities.go`.
+- A key added to protocol 2's heartbeat goes in 7.8's table and `hublink/keys.go`'s registry; one that can grow
+  joins the shared budget of 7.8.1 with a way to halve it.
 - The hub link must stay byte-compatible with the account link's signing. If one changes, both change, and the
   reference vectors here are updated with the site's.
 - Every change updates the vectors file and this document in the same pull request, and the hub repository's

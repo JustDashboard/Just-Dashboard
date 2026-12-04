@@ -43,6 +43,8 @@ const ITEM_MARK: Record<string, Mark> = {
   signins: { glyph: Fingerprint, hue: "var(--tag-slate)" },
   certificates: { glyph: LockClosed, hue: "var(--tag-green)" },
   scans: { glyph: Bug, hue: "var(--tag-amber)" },
+  jobs: { glyph: Clock, hue: "var(--tag-violet)" },
+  backupJobs: { glyph: Archive, hue: "var(--tag-violet)" },
 }
 
 function groupMark(key: string, snapshot?: Record<string, unknown>): Mark {
@@ -76,6 +78,12 @@ function groupMark(key: string, snapshot?: Record<string, unknown>): Mark {
       return ITEM_MARK.certificates
     case "imageScans":
       return ITEM_MARK.scans
+    case "protocolVersions":
+    case "capabilities":
+    case "jobs":
+      return ITEM_MARK.jobs
+    case "backupJobs":
+      return ITEM_MARK.backupJobs
     default:
       return { glyph: Heart, hue: "var(--tag-green)" }
   }

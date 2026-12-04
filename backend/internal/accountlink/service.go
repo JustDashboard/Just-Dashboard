@@ -64,6 +64,12 @@ type Options struct {
 	Profile *Profile
 	// Hooks are what the instance adds of its own.
 	Hooks Hooks
+	// Kinds are the command kinds this instance runs beside the nine of
+	// protocol 1 (kinds.go). The account link is given none.
+	Kinds []Kind
+	// Capabilities says whether a kind's capability is on (step 11a). Nil
+	// refuses every kind that names one.
+	Capabilities CapabilitySource
 }
 
 // ServerDescription is what a link request tells the site about this machine.
@@ -87,9 +93,13 @@ type Service struct {
 	host    Host
 	version string
 	desc    func(context.Context) ServerDescription
-	http    *http.Client
-	now     func() time.Time
-	loc     *time.Location
+	// kinds are the instance's own kinds by name, and capabilities where
+	// theirs are read.
+	kinds        map[string]Kind
+	capabilities CapabilitySource
+	http         *http.Client
+	now          func() time.Time
+	loc          *time.Location
 
 	// How often the loops look at the stored state while nothing is linked,
 	// and how often a running link checks that it still is one. Tests shorten
@@ -115,6 +125,10 @@ type Service struct {
 
 	wake chan struct{}
 	kick chan struct{}
+	// outboxKick wakes the outbox loop, and outboxMu lets one sender at a
+	// time walk what is owed, so a result is never sent twice at once.
+	outboxKick chan struct{}
+	outboxMu   sync.Mutex
 
 	// pollMu lets one PollLink at a time ask the site. The site hands an
 	// approval over once; a second poll racing the first is told it is
@@ -150,8 +164,9 @@ func New(o Options) *Service {
 		idle: 15 * time.Second, watch: 5 * time.Second, waitRenew: waitRenewEvery, pollHeld: 2 * time.Second,
 		backoffMin: time.Second, backoffMax: 5 * time.Minute,
 		policyFirst: time.Minute, policyEvery: time.Minute,
-		wake: make(chan struct{}, 1), kick: make(chan struct{}, 1),
+		wake: make(chan struct{}, 1), kick: make(chan struct{}, 1), outboxKick: make(chan struct{}, 1),
 		hbPerMinute: p.HeartbeatsPerMinute,
+		kinds:       indexKinds(o.Kinds), capabilities: o.Capabilities,
 	}
 	if s.siteURL == "" && !p.OriginPerLink {
 		s.siteURL = DefaultSiteURL
@@ -407,7 +422,7 @@ func (s *Service) runLinked(ctx context.Context, st State) {
 	}()
 
 	var wg sync.WaitGroup
-	for _, loop := range []func(context.Context, State){s.heartbeatLoop, s.commandLoop, s.policyLoop, s.watchLoop} {
+	for _, loop := range []func(context.Context, State){s.heartbeatLoop, s.commandLoop, s.policyLoop, s.watchLoop, s.outboxLoop} {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -601,7 +616,8 @@ func firstErr(errs ...error) error {
 }
 
 // closeInterrupted settles the commands a previous process was running when it
-// stopped, which will never finish.
+// stopped, which will never finish: each is failed, with its result stored as
+// any other's, and the outbox sends it (7.3.3).
 func (s *Service) closeInterrupted(ctx context.Context, st State) {
 	rows, err := s.st.DB.QueryContext(ctx, `SELECT id FROM `+s.p.CommandsTable+` WHERE status = 'running'`)
 	if err != nil {
@@ -615,10 +631,19 @@ func (s *Service) closeInterrupted(ctx context.Context, st State) {
 		}
 	}
 	rows.Close()
+	if len(ids) == 0 {
+		return
+	}
 	const why = "the dashboard restarted before this command's result was sent; its effect, if any, shows in the next snapshot"
+	now := s.now()
 	for _, id := range ids {
-		s.finishRecord(ctx, id, resultFailed, why, s.now())
-		s.report(ctx, st, id, CommandResult{Status: resultFailed, StartedAt: s.now().Unix(), FinishedAt: s.now().Unix(), Error: why})
+		// A record a release before the outbox wrote names no link: it was
+		// running under the link that is stored, as it was then.
+		_, _ = s.st.DB.ExecContext(ctx, `UPDATE `+s.p.CommandsTable+` SET server_id = ? WHERE id = ? AND server_id = ''`, st.ServerID, id)
+		s.finishWithResult(ctx, id, CommandResult{Status: resultFailed, StartedAt: now.Unix(), FinishedAt: now.Unix(), Error: why})
+	}
+	if err := s.flushResults(ctx, st); err != nil {
+		s.kickOutbox()
 	}
 }
 

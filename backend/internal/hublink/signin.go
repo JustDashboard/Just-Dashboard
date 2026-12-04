@@ -346,6 +346,10 @@ func (s *Service) onClear(ctx context.Context, tx *sql.Tx) (func(), error) {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM settings WHERE key = ?`, keyView); err != nil {
 		return nil, err
 	}
+	// Unlinking turns every capability off (protocol 7.5).
+	if err := clearCapabilitiesTx(ctx, tx); err != nil {
+		return nil, err
+	}
 	ends, rest, err := endEveryGrantTx(ctx, tx, endLinkEnded)
 	if err != nil {
 		return nil, err
@@ -425,8 +429,17 @@ func (s *Service) checkHubSession(ctx context.Context, sess *auth.Session) bool 
 // absent and the hub reads that as sign-in off here.
 func (s *Service) heartbeatExtra(ctx context.Context, st accountlink.State) (map[string]json.RawMessage, error) {
 	out, err := s.fleet.extra(s.now(), st.Scope)
-	if err != nil || !s.SignInEnabled() {
-		return out, err
+	if err != nil {
+		return nil, err
+	}
+	if out == nil {
+		out = map[string]json.RawMessage{}
+	}
+	if err := s.protocol2Extra(ctx, st, out); err != nil {
+		return nil, err
+	}
+	if !s.SignInEnabled() {
+		return out, nil
 	}
 	grants, err := grantsFor(ctx, s.st.DB, st.ServerID)
 	if err != nil {
@@ -447,9 +460,6 @@ func (s *Service) heartbeatExtra(ctx context.Context, st accountlink.State) (map
 	raw, err := json.Marshal(map[string]any{"grants": list})
 	if err != nil {
 		return nil, err
-	}
-	if out == nil {
-		out = map[string]json.RawMessage{}
 	}
 	out["signIn"] = raw
 	return out, nil

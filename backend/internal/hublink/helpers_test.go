@@ -118,6 +118,12 @@ type fakeHub struct {
 	// failWith, when set, is the error every heartbeat and link request is
 	// answered with, message and all.
 	failWith *hubFailure
+	// resultsDown answers every command result 503, as a hub that cannot
+	// take one now; resultPosts counts the results that reached it.
+	resultsDown bool
+	resultPosts map[string]int
+	// rawResults are the result bodies as they arrived.
+	rawResults map[string][]byte
 }
 
 type hubFailure struct {
@@ -373,6 +379,15 @@ func (h *fakeHub) signed(w http.ResponseWriter, r *http.Request, body []byte, pa
 		writeJSON(w, 200, map[string]any{"commands": out})
 	case r.Method == http.MethodPost && strings.HasPrefix(path, "/commands/") && strings.HasSuffix(path, "/result"):
 		id := strings.TrimSuffix(strings.TrimPrefix(path, "/commands/"), "/result")
+		if h.resultPosts == nil {
+			h.resultPosts, h.rawResults = map[string]int{}, map[string][]byte{}
+		}
+		h.resultPosts[id]++
+		if h.resultsDown {
+			hubError(w, 503, "unavailable")
+			return
+		}
+		h.rawResults[id] = append([]byte(nil), body...)
 		var res accountlink.CommandResult
 		if err := json.NewDecoder(bytes.NewReader(body)).Decode(&res); err != nil {
 			hubError(w, 400, "bad_request")
@@ -807,4 +822,25 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatalf("timed out waiting for %s", what)
+}
+
+// setResultsDown makes the hub refuse (true) or take (false) every result.
+func (h *fakeHub) setResultsDown(down bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.resultsDown = down
+}
+
+// resultTries is how many times a result under id reached the hub.
+func (h *fakeHub) resultTries(id string) int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.resultPosts[id]
+}
+
+// rawResult is a result's body as it arrived.
+func (h *fakeHub) rawResult(id string) []byte {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.rawResults[id]
 }

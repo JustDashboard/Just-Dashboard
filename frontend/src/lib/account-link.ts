@@ -35,18 +35,20 @@ const NAMED: SharedItem = {
 }
 
 /**
- * What only a hub is sent (hub-link-protocol.md 5.4), so it can say what each server needs. Never
+ * What only a hub is sent (hub-link-protocol.md 5.4 and 7.8), so it can say what each server needs. Never
  * part of the snapshot, which just-dashboard.com's link sends too.
  */
 const HUB_OBSERVED: SharedItem[] = [
   { key: "packages", label: "package updates waiting, and whether a reboot is" },
   { key: "signins", label: "sign-in counts for the last day, never who" },
+  { key: "jobs", label: "which of the hub's requests you turned on, and its long jobs here" },
 ]
 
 /** What only a hub is sent from `operate` up. */
 const HUB_NAMED: SharedItem[] = [
   { key: "certificates", label: "certificate names, days left and issuers" },
   { key: "scans", label: "image scan findings you can fix, per deployment" },
+  { key: "backupJobs", label: "each backup job's target, encryption, size and last restore test" },
 ]
 
 /**

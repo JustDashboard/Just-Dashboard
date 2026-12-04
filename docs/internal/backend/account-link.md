@@ -160,6 +160,20 @@ one. Rows older than a week are pruned: a command carries its own expiry, so non
 row still `running` when the connector next starts belonged to a process that died; it is closed as failed
 and, if the site still has the command open, reported.
 
+**The result outbox** (`outbox.go`, hub-link protocol 7.3.3) serves both links. Three columns added through
+`store.addedColumns` keep each result with its row: `server_id` (the link it came on), `result` (the JSON sent,
+stored in the `UPDATE` that finishes the row) and `reported_at` (when the peer took it). `flushResults` sends every
+result of the current link the peer has not taken, oldest first, right after a command finishes and then from
+`outboxLoop` with the heartbeat's backoff, until `204` or `404 unknown_command`, across restarts, for as long as the
+row is kept. So a restart between finishing a command and reporting it (`dashboard.restart`'s window) no longer loses
+the result, and the site may receive a result late, or a second time after a `204` it sent was lost (it answers
+`404 unknown_command`, which ends it). A refusal before the row is written is sent as before, three times at most.
+Rows from before the columns existed have no result and are never sent.
+
+**Each link's kinds.** `Options.Kinds` gives an instance kinds of its own beside the nine; the account link passes
+none, so a kind of the hub link's protocol 2, however correctly the site signs it, is refused at step 10 as a kind
+this dashboard does not run (`TestAProtocol2KindIsNotOneTheAccountLinkRuns`, invariant 12).
+
 ## Configuration
 
 Four places, per [the configuration rule](platform.md#configuration-version-release-self-update):

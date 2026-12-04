@@ -525,3 +525,43 @@ func TestAFinishedCommandsRecordCannotBeFinishedAgain(t *testing.T) {
 		t.Fatalf("record = %q %q (%v)", status, errText, err)
 	}
 }
+
+// The account link passes no kinds of its own: a command of hub link protocol
+// 2, signed correctly by the site's own key, is refused there as any kind it
+// does not run, with protocol 1's words and no data (security invariants 12
+// and 17).
+func TestAProtocol2KindIsNotOneTheAccountLinkRuns(t *testing.T) {
+	t.Parallel()
+	for n, tc := range []struct {
+		kind string
+		args map[string]any
+	}{
+		{"packages.upgrade", map[string]any{}},
+		{"server.reboot", map[string]any{}},
+		{"ssh.key.add", map[string]any{"user": "root", "key": "ssh-ed25519 AAAA"}},
+		{"backup.verify", map[string]any{"jobId": 3}},
+		{"app.deploy", map[string]any{"template": "uptime-kuma"}},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			e := newEnv(t)
+			st := e.link(ScopeMaintain)
+			if e.svc.HasKind(tc.kind) {
+				t.Fatalf("the account link runs %s", tc.kind)
+			}
+			cmd := e.site.signedCommand(e.site.key, vectorKid, st.ServerID, ulid(n+1), tc.kind, tc.args, e.clock().Add(10*time.Minute))
+			e.svc.process(t.Context(), st, cmd)
+			if calls := e.host.called(); len(calls) != 0 {
+				t.Fatalf("a refused command reached the machine: %+v", calls)
+			}
+			res, ok := e.site.result(cmd.ID)
+			want := fmt.Sprintf("the kind %q is not one this dashboard runs", tc.kind)
+			if !ok || res.Status != resultRefused || res.Error != want || len(res.Data) != 0 {
+				t.Fatalf("site was told %+v (reported %v), want refused %q with no data", res, ok, want)
+			}
+			rows := e.auditRows("account.command.")
+			if len(rows) != 1 || rows[0].Action != "account.command.invalid" || rows[0].Success {
+				t.Fatalf("audit = %+v", rows)
+			}
+		})
+	}
+}
