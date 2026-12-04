@@ -898,6 +898,7 @@ them), Cf (format: the bidirectional controls among them), Zl or Zp.
 | `imageScans[]` | At most 100. An element that fails a rule is dropped |
 | `imageScans[].deployment`, `.environment` | Text rule, 1–128 characters |
 | `certificates`, `imageScans` in a body whose `server.scope` is `observe` | Dropped whole |
+| `os` | Kept only with its `updates`: an `os` whose `updates` was dropped is not stored |
 
 **Endpoint rule.** `access.endpoint` is kept only if it is an `https` origin (no user name or password, no path
 other than `/`, no query, no fragment, at most 255 characters) whose host equals the node name WhoIs gives for
@@ -1171,7 +1172,10 @@ So every result recorded at step 9 or later, of every kind and on both links, is
 row (`result`), in the same write that finishes the row, beside the link it came on (`server_id`). The outbox
 sends the rows whose result the peer has not taken, oldest first, at once and then on the heartbeat's backoff,
 until the peer answers `204` or `404 unknown_command`, which it records (`reported_at`). It keeps order: a result
-that fails stops the round until the next. It runs while a link is stored, across restarts, for as long as the
+that fails stops the round until the next. The one exception is a result the peer refuses for what it is, with
+`400 bad_request` or `413 too_large` (4.7: not retried until something changes, and a stored result never does):
+it is set aside, logged, never sent again and never counted as taken, and the results after it still go, so one
+result a peer cannot read does not keep every later one from it. It runs while a link is stored, across restarts, for as long as the
 row is kept (7 days), and sends a result only on the link it came on: after an unlink and a new link, an old
 result is never sent to the new peer. Rows written before the outbox existed have no result and are never sent.
 
@@ -1235,7 +1239,8 @@ Turning one on or off is audited `hub.capability.on` or `hub.capability.off` wit
 effect for the next command, and asks for a heartbeat at once. It never undoes what was done while it was on:
 keys stay, partner jobs stay, and the page says so. **Unlinking turns every capability off**: the state is kept
 in `settings['hub.link.capabilities']` (who turned each on, and when), deleted in the transaction that ends the
-link, whether a person disconnected or the hub removed the server.
+link, whether a person disconnected or the hub removed the server. The state also names the link it was turned
+on for, and counts only while that link is the one stored, so a switch can never carry over to another hub.
 
 ### 7.6 The kind set of each link
 
@@ -1996,7 +2001,7 @@ All link state is in the `settings` table, under `hub.link.*`. Only the identity
 | `hub.link.sequence` | The request counter. One for the life of the identity, never reset, raised to `max(stored + 1, unix milliseconds)` (3.1) |
 | `hub.link.update-policy`, `hub.link.update-attempt` | The update policy the hub set, and the last version it was tried for |
 | `hub.link.outcome`, `hub.link.status` | Why the last request ended; the last heartbeat time and the last heartbeat and poll errors |
-| `hub.link.capabilities` | Protocol 2: the capabilities that are on, each with who turned it on and when (7.5). Deleted in the transaction that ends the link |
+| `hub.link.capabilities` | Protocol 2: the link's server id and the capabilities that are on for it, each with who turned it on and when (7.5). Deleted in the transaction that ends the link, and ignored for any other link |
 | `hub.link.view` | The last heartbeat reply's `fleet`, `notices` and `signIn`, with the time received. Not secret, cleared with the link. Written only inside the transaction that checks the link is still the one the heartbeat was sent for (8.9) |
 
 Two keys of protocol 2 are the server's rather than the link's. They are kept outside `hub.link.*` on purpose, so
@@ -2029,7 +2034,7 @@ rows older than a week are pruned. Hub sign-in adds two tables (section 9.8). No
 The result outbox (7.3.3) adds three columns to both commands tables, through `store.addedColumns`, so an
 existing install gains them with their defaults: `server_id TEXT NOT NULL DEFAULT ''` (the link the command came
 on), `result TEXT NOT NULL DEFAULT ''` (the result as sent, stored in the write that finishes the row) and
-`reported_at INTEGER NOT NULL DEFAULT 0` (when the peer took it). Jobs (7.7) have a table of their own:
+`reported_at INTEGER NOT NULL DEFAULT 0` (when the peer took it; `-1` for one the peer refused for what it is, 7.3.3). Jobs (7.7) have a table of their own:
 
 ```sql
 CREATE TABLE IF NOT EXISTS hub_link_jobs (
@@ -2674,6 +2679,7 @@ exact. Both implementations must carry these in their unit tests.
 | `rejectedArgs` | Each `input` must be refused before canonicalisation |
 | `requestSignatures` | Build `signedString` from method, path, body, time and sequence; sign with `seedHex`; compare with `signature`. The hub side verifies `signature` against `publicKey` |
 | `commandSignatures` | Canonicalise `args`, build `signedString`, sign with `signerSeedHex`, compare. Then verify as the dashboard does, over `verifyServerId` with `verifyPublicKey`: `expect` is `valid` or `refused` |
+| `heartbeatBodies` | Decode `body`, the exact text of one `POST /heartbeat`, by the rules of 5.3; what the hub stores must equal `stored`, compared as JSON. `scope` is the body's `server.scope`. The cases are the fleet fields of 5.4: all four at `operate`; the same body at `observe`, where both lists are dropped whole; list elements that fail a rule and are dropped while the rest stay; `os.updates` without `security`; optional fields that fail and go alone; fields that fail whole; and empty lists, which are stored as empty. The dashboard's side checks that the fleet fields it sends are the ones these bodies carry |
 | `signInTicketContext`, `signInTickets` | Redeem `ticket` against the context (pinned kid and key, hub origin, `serverId`) at `now`, from the case's `client` or else the context's `client` (an address and tailscaled's WhoIs answer for it), through steps 3 to 11 of 9.7; the result must be `expect`, and an accepted ticket's step 10 must record `deviceCheck`. Where a case has `secondRedeem`, redeeming the same ticket again from the context's client must give it (`ticket_used` after a success; `ok` after a `wrong_device`, which spends nothing). `payload` is `null` where the JSON text has a repeated key. A case with `altered` had its ticket changed after signing (a swapped payload, a fifth part, a padded segment, a signature in the standard alphabet), so the identities `ticket = v1.<kid>.<payloadSegment>.<signature>` and `payloadSegment = base64url(payloadJson)` hold only where `altered` is absent. The hub's signer must reproduce `ticket` for every `ok` case with `hubEncoded: true` (compact JSON, keys in the order of the 9.4 table). Steps 1, 2 and 12 to 14 need a real dashboard and are not in the file |
 | `helloBodies` | The three exact hello bodies |
 | `protocol2` | Protocol 2's vectors, under one key so every key above stays byte for byte. Its lists `heartbeatBodies`, `results` and `jobs` hold entries `{name, scope, body, stored, note}`: `body` is the exact bytes sent (only protocol 2's keys, for a heartbeat), `stored` what the hub keeps after dropping what fails a rule of 7.3.1, 7.4, 7.5 or 7.8. Where `body` equals `stored` the dashboard writes exactly those bytes, and its tests check it. `commandSignatures` has the shape of the top-level list: a kind of protocol 2 is signed as every kind is, and a build that does not run it refuses it at step 10. The pull requests that add kinds and keys add their own entries to these lists |
@@ -2715,6 +2721,10 @@ boundary, the JSON rules of 9.4, the ticket shape, and the device check. They we
 implementations of 9.7 steps 3 to 11, one in Go that scans the payload with `json.Decoder.Token` and one in
 TypeScript, since the dashboard has no ticket code yet. A Go decoder that decodes the payload into a struct
 fails three of them (a key in another case, a repeated key, `next: null`), which is what they are for.
+
+The heartbeat bodies were added on 2026-12-04 for the fleet fields. Each `stored` was checked against two readings
+of 5.3: the dashboard's test, which holds the rules of the four fields as this text states them, and Just Hub
+0.5's own decoder.
 
 ## 13. Changing this protocol
 
