@@ -168,6 +168,13 @@ type Snapshot struct {
 	Files   FileHandles `json:"files"`
 	Sensors []Sensor    `json:"sensors"`
 
+	// GPUs are the host's graphics processors and the processes holding
+	// their memory, from a reading shared across every reader (ReadGPUs).
+	// Both are left out of the frame entirely on a host without one, which
+	// is most of them.
+	GPUs         []GPU        `json:"gpus,omitempty"`
+	GPUProcesses []GPUProcess `json:"gpuProcesses,omitempty"`
+
 	// TCP is how connections are faring, not only how many there are:
 	// retransmissions, failed attempts, resets, accept-queue drops and the
 	// round-trip time of established connections.
@@ -300,6 +307,8 @@ func (c *Collector) Collect(ctx context.Context) (*Snapshot, error) {
 	snap.Sockets = ReadSockets()
 	snap.Files = ReadFileHandles()
 	snap.Sensors = ReadSensors(ctx)
+	gpus := ReadGPUs(ctx)
+	snap.GPUs, snap.GPUProcesses = gpus.Devices, gpus.Processes
 	snap.TCP = c.tcp(elapsed)
 	if misc, err := load.MiscWithContext(ctx); err == nil {
 		snap.Procs = ProcCounts{

@@ -131,6 +131,41 @@ container runtime hands out the 64-bit maximum, so nothing divides by it), and `
 or thermal-zone temperature gopsutil can read, hottest first, each with the driver's own high and critical
 marks. A VPS usually reports no sensors, and the UI shows none rather than a cold machine.
 
+**Graphics processors** (`sysinfo/gpu.go`) ride on the snapshot as `gpus` and `gpuProcesses`, both
+`omitempty`, so a host without a GPU sends exactly the frame it always did. The reading is made by one
+shared reader (`sysinfo.ReadGPUs`) and kept for five seconds, thirty after a failure: every live
+socket has its own collector, and none of them runs a command per tick. Where it comes from:
+
+- **Which cards count** is decided by driver, from `/sys/class/drm/card*/device/driver` (gopsutil's
+  `HOST_SYS` rule): `nvidia`, `nouveau`, `amdgpu`, `radeon`, `i915` and `xe`, an allowlist. A KVM
+  guest's `virtio_gpu`, `bochs-drm`, `cirrus`/`cirrus-qemu` and `qxl` cards, the firmware's
+  `simple-framebuffer` (simpledrm), VMware's `vmwgfx`, Hyper-V's `hyperv_drm` and a bare-metal
+  BMC's `ast` or `mgag200` chip are display adapters, not processors anyone schedules work on, and
+  counting any of them would put a Graphics section on nearly every server.
+- **NVIDIA**: `nvidia-smi --query-gpu=index,uuid,name,pci.bus_id,utilization.gpu,memory.used,
+  memory.total,temperature.gpu,power.draw,power.limit --format=csv,noheader,nounits` and
+  `--query-compute-apps=pid,used_memory,gpu_uuid`, through `hostexec.Command` with an explicit argv
+  and a five-second timeout. The binary is looked up once per process; a host without it never runs
+  it. A field that reads `[N/A]` or `[Not Supported]` is null (not measured), never zero. When the
+  command fails or hangs, the NVIDIA cards sysfs lists are still reported, by name with nothing
+  measured, and the page shows them rather than an error. A process's name is read from
+  `/proc/<pid>/comm`. The id is the card's UUID.
+- **AMD**: `gpu_busy_percent`, `mem_info_vram_used` and `mem_info_vram_total` from the device's sysfs
+  directory; the id is the PCI address.
+- **Any card**: temperature and power from the device's hwmon (`temp1_input`, `power1_average` or
+  `power1_input`, `power1_cap`). Intel and anything else has no cheap busy figure in sysfs, so it is
+  reported by name (the driver's `product_name`, then the host's `pci.ids`) with utilisation null;
+  `intel_gpu_top` is never run. Which processes hold memory is NVIDIA's alone: AMD's answer is in every
+  process's fdinfo, a walk of the whole process table each read.
+
+The recorder writes each card's utilisation, memory used and total and temperature to
+`metric_gpu_samples`, keyed by that id (nullable figures, pruned with `JD_METRICS_RETENTION`), and
+`GET /system/metrics/gpus` returns them bucketed in SQL with the mean and the peak, as
+`/system/metrics/storage` does for mounts; with no GPU nothing is written and the route answers
+`gpus: []`. Power is live only. `GET /processes` and `GET /processes/{pid}` carry `gpuMemory`
+(`omitempty`, summed across cards) from the same shared reading (`procs.MarkGPUMemory`), never a
+command per process.
+
 Each of the snapshot's `net` rows carries a `kind`
 (`netsec.ClassifyInterface`: physical, tunnel, bridge, virtual) and they arrive in that order, so the
 metrics page can open on the host's own devices and set Docker's veth pairs and bridges aside — a host

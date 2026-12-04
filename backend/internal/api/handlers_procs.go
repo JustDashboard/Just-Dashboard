@@ -17,6 +17,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/procs"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/sysinfo"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -384,6 +385,7 @@ func (s *Server) processInventory(r *http.Request) (procs.ProcessList, error) {
 		}
 	}
 	s.procContainers.label(ctx, s.modules.docker, rows)
+	procs.MarkGPUMemory(rows, sysinfo.ReadGPUs(ctx).MemoryByPID())
 	q := r.URL.Query()
 	limit := atoiDefault(q.Get("limit"), 200)
 	if limit < 50 {
@@ -415,6 +417,7 @@ func (s *Server) handleProcessDetail(w http.ResponseWriter, r *http.Request) err
 		}
 	}
 	s.procContainers.label(r.Context(), s.modules.docker, rows)
+	procs.MarkGPUMemory(rows, sysinfo.ReadGPUs(r.Context()).MemoryByPID())
 	httpx.JSON(w, http.StatusOK, rows[0])
 	return nil
 }

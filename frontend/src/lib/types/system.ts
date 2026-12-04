@@ -67,6 +67,63 @@ export type Snapshot = {
   /** Live-only readings the recorder does not keep; absent on an older backend. */
   files?: FileHandles
   sensors?: SensorReading[] | null
+  /** Graphics processors; absent on a host without one, which is most of them. */
+  gpus?: GPU[]
+  /** Processes holding GPU memory, largest first. Only NVIDIA's driver says. */
+  gpuProcesses?: GPUProcess[]
+}
+
+/**
+ * One graphics processor. A figure is null where the driver could not read it,
+ * which is not the same as zero: an idle card is at 0%, a card whose driver
+ * will not say is not at anything.
+ */
+export type GPU = {
+  /** NVIDIA's UUID, otherwise the PCI address; the history is keyed by it. */
+  id: string
+  name: string
+  vendor: "nvidia" | "amd" | "intel" | string
+  driver?: string
+  pciAddress?: string
+  utilizationPercent: number | null
+  memoryUsed: number | null
+  memoryTotal: number | null
+  tempC: number | null
+  powerW: number | null
+  powerLimitW: number | null
+}
+
+export type GPUProcess = {
+  pid: number
+  /** Its command name, read beside the figure; empty if it has just exited. */
+  name?: string
+  /** The `id` of the GPU it holds memory on. */
+  gpu: string
+  memoryUsed: number
+}
+
+/** One bucket of one GPU's record; null where no sample in it measured the figure. */
+export type GPUHistoryPoint = {
+  ts: string
+  samples: number
+  utilization: number | null
+  utilizationPeak: number | null
+  memoryUsed: number | null
+  memoryUsedPeak: number | null
+  memoryTotal: number | null
+  tempC: number | null
+  tempCPeak: number | null
+}
+
+/** `GET /system/metrics/gpus`: each GPU's record over the window; empty without one. */
+export type GPUHistory = {
+  from: string
+  to: string
+  stepSeconds: number
+  sampleIntervalSeconds: number
+  retentionSeconds: number
+  earliest: string | null
+  gpus: { id: string; name: string; points: GPUHistoryPoint[] }[]
 }
 
 /**

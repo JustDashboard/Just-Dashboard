@@ -212,7 +212,11 @@ resource, each reading what it is now beside what it did: Processor (utilisation
 down, beside every core as a column and the temperatures, a sensor carrying its vendor's mark),
 Memory (Allocation, a `BarReading` of what programs hold and what the cache holds on a track that is
 all of it, its head saying what is available, and Swap as a second one under it, beside the memory
-chart), Network (throughput beside sockets, whose head carries TCP, TIME_WAIT and open file
+chart), Graphics — only on a server with a GPU (`components/metrics/graphics-section.tsx`):
+utilisation, memory and temperature over the window, one line per card, each chart only where some
+card's driver measures it, beside the cards by name with their power and the processes on them by GPU
+memory as a `RankList` opening each one's page; the Resources row then gains a GPU tile and reads as
+two rows of three, and the CSV export gains each card's columns — Network (throughput beside sockets, whose head carries TCP, TIME_WAIT and open file
 handles; then how connections fared as three recorded charts — resent segments, whose head carries
 the current resent share and median RTT, connection RTT and failed connections — and the interfaces
 — the host's real devices by default with Docker's veth pairs and bridges behind an Everything

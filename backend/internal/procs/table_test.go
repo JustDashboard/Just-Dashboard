@@ -329,3 +329,15 @@ func TestProcessNiceIsReadOnTheSettableScale(t *testing.T) {
 		}
 	}
 }
+
+func TestMarkGPUMemory(t *testing.T) {
+	rows := []Process{{PID: 1}, {PID: 2841}}
+	MarkGPUMemory(rows, nil)
+	if rows[1].GPUMemory != 0 {
+		t.Fatal("a host without a GPU marked a process")
+	}
+	MarkGPUMemory(rows, map[int32]uint64{2841: 3 << 30})
+	if rows[0].GPUMemory != 0 || rows[1].GPUMemory != 3<<30 {
+		t.Errorf("rows = %+v", rows)
+	}
+}

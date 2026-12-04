@@ -115,12 +115,15 @@ export function ProcessReadings({
       ? (row.fileDescriptors / row.openFilesLimit) * 100
       : undefined
   const io = (row.ioReadRate ?? 0) + (row.ioWriteRate ?? 0)
+  // Only a process holding memory on a graphics processor has the figure, so
+  // on most servers the grid is the four it always was.
+  const gpu = kind !== "kernel" && (row.gpuMemory ?? 0) > 0 ? row.gpuMemory : undefined
   const waiting = <span className="text-muted-foreground">—</span>
   return (
     // A kernel thread has its CPU and nothing else: one tile the width of four
     // read as a broken grid.
     <StatGrid
-      columns={kind === "kernel" ? 2 : 4}
+      columns={kind === "kernel" ? 2 : gpu ? 5 : 4}
       dense
       data-testid="process-readings"
       className={kind === "kernel" ? "max-w-2xl" : undefined}
@@ -226,6 +229,13 @@ export function ProcessReadings({
                   : "no open connections"
             }
           />
+          {gpu !== undefined && (
+            <StatTile
+              label="GPU memory"
+              value={<LiveBytes value={gpu} />}
+              hint="on the GPU"
+            />
+          )}
         </>
       )}
     </StatGrid>
