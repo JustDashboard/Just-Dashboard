@@ -317,7 +317,9 @@ A feature of hub 0.6 or 0.8 adds its own files and one line in each shared one:
 3. `backend/internal/api/hub_<feature>.go`: the host, which calls the services the pages call; one line in
    `initHubLink` setting the field.
 4. A heartbeat key, if it has one: one line in `keyRegistry` (`keys.go`), with a `Halve` and a `More` key if it can
-   grow, which puts it in the shared budget.
+   grow, which puts it in the shared budget, and a `Bound` if its list has a bound of its own, so what is past it
+   is counted in `More` too. A hub reads an entry missing from a cut list as unknown, not as gone, so cut last
+   what a hub would act on (`backupJobs` keeps its partner jobs).
 5. Its section under protocol 7.9 or 7.10, its vectors under `protocol2` in the vectors file, and nothing on the
    page: its capability's words and honest sentence are already in `capabilityTable`.
 
