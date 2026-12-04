@@ -239,7 +239,8 @@ unchosen after a `?connect=` link ([feature map](../frontend/features/README.md)
 
 Protocol 2 (protocol 7.3 to 7.10) is the foundation the kinds of hub 0.6 and 0.8 build on. The machinery is
 proven with kinds only tests register (`Options.TestKinds`), and each kind arrives in the pull request that defines
-it: `ssh.key.add` and `ssh.key.remove` with the `ssh` key (7.9.2, `kind_ssh.go`).
+it: `ssh.key.add` and `ssh.key.remove` with the `ssh` key (7.9.2, `kind_ssh.go`); `packages.upgrade` and
+`host.reboot` (7.9.1, `kind_patch.go`, `kind_reboot.go`).
 
 **The kind set is each link's own.** `accountlink.Options.Kinds` is the instance's own kinds beside the nine of
 7.1; the account link passes none, so `verify` refuses any other kind at step 10 whoever signed it
