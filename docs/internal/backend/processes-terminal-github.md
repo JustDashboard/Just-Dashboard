@@ -33,7 +33,7 @@ socket-activated service's port.
   The table's scans and the detail route share that sample, on their own clocks, so a read less than a
   second after the last (`minRateWindow`) reports the last full window's rates and keeps its start
   rather than measuring a few milliseconds of scheduler rounding. Every measured window also appends a
-  point — CPU, resident memory, read and write rates — to the process's history, at most one every two
+  point — CPU, resident memory, read and write rates, and network rates when measured — to the process's history, at most one every two
   seconds and the last ninety; the detail route returns it as `history`, so a sheet opens on a shape.
   Memory is one `statm` read (resident, virtual and shared) with the share computed against the host's
   total read once per scan, and swap is `VmSwap` from `status`: gopsutil's `MemoryPercent` read
@@ -43,8 +43,10 @@ socket-activated service's port.
   being the first word of the name because Chrome and Node rewrite theirs to the whole argv — each with
   its count, summed CPU and disk rates, its heaviest PID, and memory as each process's private pages
   plus the largest shared figure among them, so twenty Postgres backends do not count their shared
-  buffers twenty times. The heaviest eight by CPU and eight by memory are returned, over the whole
-  snapshot like the facets; `group=<key>` filters the rows to one.
+  buffers twenty times. The heaviest eight by CPU, eight by memory and eight by network (only those
+  measured and moving anything) are returned, over the whole snapshot like the facets; `group=<key>`
+  filters the rows to one. `sort=network` orders the rows by bytes received plus sent per second; see
+  [Network rates per process](#network-rates-per-process).
 - Concurrent inventory readers share a scan already in progress. Each receives its own row slice for
   sorting and PM2 enrichment, and canceling one reader does not cancel the others. The last reader's
   departure cancels collection; completed scans are not cached, so the next refresh starts fresh.
@@ -664,12 +666,64 @@ lifetime average. Both CPU and I/O counters are keyed by PID and creation time, 
 readiness; new, replaced or unreadable counters cannot masquerade as a measured idle process. CPU
 counter resets also start a new interval instead of reporting an idle process. Details share the
 sampler under its mutex, while concurrent full snapshots share the expensive read and receive
-independent rows.
+independent rows. The network reading and the interface baselines keep locks of their own: a socket
+reading finishes on its own goroutine, its rates are computed once when it lands, and neither lock is
+taken while the sampler's is held.
 
 Resident and swapped bytes come from the process memory read (`statm`, and `VmSwap` from `status`,
 since gopsutil's Linux memory read leaves swap at zero). Nice is reported on the −20…19 scale the
 priority route takes: gopsutil returns `getpriority(2)`'s raw value, which is 20 minus the nice
 value, and read as-is every ordinary process was "nice 20" and could not be lowered.
+
+## Network rates per process
+
+Linux keeps no per-process byte counter, so `procs/network.go` reads the one it keeps per TCP socket.
+`ss -H -n -t -u -i -e -p -O` runs inside the host's network namespace, pinned by descriptor through
+`nsenter` and `hostexec.CommandOnHost` (fixed argv, two-second deadline, 8 MiB output cap), and each
+connection's `bytes_acked` and `bytes_received` are differenced against the previous reading. Sent is
+acknowledged bytes rather than `bytes_sent`, which counts every retransmission again. The line grammar
+is `internal/sockstat`, shared with the opt-in socket history; nothing here depends on that feature or
+changes it.
+
+- **Identity and readiness.** A connection is its namespace, cookie, inode and both endpoints, so inode
+  and PID reuse never difference one socket against another. The first reading, a reading after a gap
+  of more than thirty seconds, and the reading after a failed or capped one are `pending`: nothing is
+  measured. A connection absent from the previous complete reading was opened during the window (`ss`
+  lists every connection but listeners, closed and TIME-WAIT sockets), so its whole counter is that
+  window's. A counter that went backwards makes its holders not measured rather than idle. A row is
+  measured (`netReady`) only when the reading is, the process is in the namespace it read, and the
+  process started at least a second before it ended — a start time is the boot time in whole seconds
+  plus ticks, and a PID reused after the reading must not take another process's bytes or read idle.
+- **Attribution.** A connection held by one process counts on its row. One held by several (a
+  listener's forked workers, an inherited descriptor) counts on no row, and for their workload when
+  every holder is in the same `GroupKey`, decided in `Select` after the PM2 overlay; one held across
+  workloads counts for nobody. A workload's figure can therefore exceed the sum of its rows, which is
+  correct. `netCoverage.shared` and `.unattributed` count both cases.
+- **Other namespaces.** A process in another network namespace (`netNamespace: "separate"`, usually a
+  container's own network) is not measured on its row. A workload alone in one such namespace is
+  measured at its interfaces (`netSource: "interfaces"`): `/proc/<pid>/net/dev` read through the
+  namespace's oldest process, loopback left out as Docker leaves it out — the counters Docker's stats
+  report, read without a daemon call per container per poll. That figure counts every protocol. A
+  namespace two workloads share, or a workload split across namespaces, is not measured; the
+  baseline is keyed by the oldest process's PID and start time too, so a restarted container starts
+  again. Host-network containers are ordinary host sockets.
+- **Limits.** TCP only: UDP and QUIC keep no per-socket byte counter. A connection that opens and
+  closes between two readings is missed, and the bytes one moves after the last reading before it
+  closes are lost, so a server of many short connections reads low. Loopback connections count at
+  both ends.
+- **Cost.** One reading answers every reader for three seconds (`netReuse`), so the table's two-second
+  poll takes a new one every other poll; concurrent scans and an open sheet's detail share it. A scan
+  starts the read beside its `/proc` walk and collects it afterwards without waiting: a read still
+  running leaves the scan the last one if it is under ten seconds old, and otherwise network is not
+  measured. On the development host (≈480 processes, ≈100 connections) one reading costs ≈150 ms
+  wall and ≈180 ms CPU in `ss`, which walks every process's descriptors.
+- **Wire.** Rows carry `netRecvRate`, `netSendRate` (bytes per second, omitted unless measured),
+  `netReady` and `netNamespace`; groups carry the same rates with `netReady` and `netSource`; the
+  detail carries the row fields and its `history` points `netRecv`/`netSend`/`netReady`; the
+  inventory's `netCoverage` has `status` (`measured`, `pending`, `unavailable`), `reason`,
+  `protocols`, `at`, `windowSeconds`, `sockets`, `shared`, `unattributed` and `readMillis`. A missing
+  `ss`, a timeout, a capped output, an unreadable namespace or an `ss` too old to print byte counters
+  is `unavailable` with its reason, never zero.
 
 ## Cron edit and forecast contract
 

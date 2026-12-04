@@ -47,12 +47,24 @@ type Process struct {
 	IOReadRate  uint64    `json:"ioReadRate,omitempty"`
 	IOWriteRate uint64    `json:"ioWriteRate,omitempty"`
 	IOReady     bool      `json:"ioReady"`
-	FDs         int32     `json:"fileDescriptors,omitempty"`
-	FDReady     bool      `json:"fdReady"`
-	Children    int       `json:"children,omitempty"`
-	State       string    `json:"state"`
-	Manager     string    `json:"manager"`
-	ManagerName string    `json:"managerName,omitempty"`
+	// NetRecvRate and NetSendRate are bytes per second over the process's own
+	// TCP connections, present only when NetReady: network.go says what that
+	// covers and misses. A connection several processes hold is on none of
+	// their rows; their workload's figure carries it.
+	NetRecvRate uint64 `json:"netRecvRate,omitempty"`
+	NetSendRate uint64 `json:"netSendRate,omitempty"`
+	NetReady    bool   `json:"netReady"`
+	// NetNamespace is "host" for a process in the network namespace the
+	// socket reading covers, and "separate" for one in another, such as a
+	// container's own network, whose traffic only its workload reports.
+	// Empty when the namespace could not be read.
+	NetNamespace string `json:"netNamespace,omitempty"`
+	FDs          int32  `json:"fileDescriptors,omitempty"`
+	FDReady      bool   `json:"fdReady"`
+	Children     int    `json:"children,omitempty"`
+	State        string `json:"state"`
+	Manager      string `json:"manager"`
+	ManagerName  string `json:"managerName,omitempty"`
 	// ManagerLabel is the supervisor as its owner names it where the
 	// cgroup does not: a container's name for the id its cgroup carries.
 	ManagerLabel string `json:"managerLabel,omitempty"`
@@ -70,6 +82,8 @@ type Process struct {
 	cpuSeconds      float64
 	cpuCounterReady bool
 	ioCounterReady  bool
+	netNS           string
+	net             *netContext
 }
 
 // ProcessSample is one measured interval of a process: its CPU over the
@@ -80,6 +94,11 @@ type ProcessSample struct {
 	RSS   uint64    `json:"rss"`
 	Read  uint64    `json:"read"`
 	Write uint64    `json:"write"`
+	// NetRecv and NetSend are the process's network rates over the interval,
+	// meaningful only when NetReady.
+	NetRecv  uint64 `json:"netRecv,omitempty"`
+	NetSend  uint64 `json:"netSend,omitempty"`
+	NetReady bool   `json:"netReady,omitempty"`
 }
 
 const (
@@ -130,6 +149,10 @@ type Table struct {
 	now     func() time.Time
 	scanMu  sync.Mutex
 	scan    *processScan
+	// net and ifaces keep their own locks: a socket reading finishes on its
+	// own goroutine, and neither is held while the sampler's mu is.
+	net    *netSampler
+	ifaces *ifaceSampler
 }
 
 type processScan struct {
@@ -141,7 +164,7 @@ type processScan struct {
 }
 
 func NewTable() *Table {
-	return &Table{samples: map[int32]ioSample{}, now: time.Now}
+	return &Table{samples: map[int32]ioSample{}, now: time.Now, net: newNetSampler(), ifaces: newIfaceSampler()}
 }
 
 // Snapshot walks the process table. Errors on individual processes are ignored:
@@ -196,6 +219,9 @@ func (t *Table) sharedSnapshot(ctx context.Context, read func(context.Context) (
 }
 
 func (t *Table) snapshot(ctx context.Context) ([]Process, error) {
+	// The socket read runs beside the walk and is collected after it,
+	// finished or not, so it never adds its time to the table's.
+	network := t.net.start()
 	procs, err := process.ProcessesWithContext(ctx)
 	if err != nil {
 		return nil, err
@@ -238,10 +264,16 @@ func (t *Table) snapshot(ctx context.Context) ([]Process, error) {
 		}
 		row.State = processState(row.Status)
 		row.Manager, row.ManagerName = processManager(row.PID, row.Cmdline)
+		row.netNS = processNamespace(row.PID)
 		out = append(out, row)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	nc := &netContext{reading: network.collect(), hostNS: processNamespace(1)}
+	nc.ifaces = t.ifaces.measure(out, nc.hostNS)
+	for i := range out {
+		nc.apply(&out[i])
 	}
 	t.applyIORates(out)
 	return out, nil
@@ -291,7 +323,11 @@ func applyProcessRates(row *Process, previous ioSample, now time.Time) ioSample 
 	current.rates = m
 	current.history = previous.history
 	if m.cpuOK && (len(current.history) == 0 || now.Sub(current.history[len(current.history)-1].At) >= historyStep) {
-		current.history = append(current.history, ProcessSample{At: now.UTC(), CPU: m.cpu, RSS: row.RSS, Read: m.read, Write: m.write})
+		point := ProcessSample{At: now.UTC(), CPU: m.cpu, RSS: row.RSS, Read: m.read, Write: m.write}
+		if row.NetReady {
+			point.NetRecv, point.NetSend, point.NetReady = row.NetRecvRate, row.NetSendRate, true
+		}
+		current.history = append(current.history, point)
 		if len(current.history) > historySize {
 			current.history = current.history[len(current.history)-historySize:]
 		}
@@ -355,6 +391,16 @@ type ProcessGroup struct {
 	// drew a database holding more memory than the machine has.
 	Memory uint64 `json:"memory"`
 	IORate uint64 `json:"ioRate"`
+	// NetRecvRate and NetSendRate are bytes per second, present only when
+	// NetReady. NetSource is "sockets" for the TCP connections its processes
+	// hold in the host's namespace (connections shared between them
+	// included, so it can exceed the sum of its rows), or "interfaces" for a
+	// workload alone in its own network namespace, measured at that
+	// namespace's interfaces with every protocol counted.
+	NetRecvRate uint64 `json:"netRecvRate,omitempty"`
+	NetSendRate uint64 `json:"netSendRate,omitempty"`
+	NetReady    bool   `json:"netReady"`
+	NetSource   string `json:"netSource,omitempty"`
 	// PID is the group's heaviest process, the one a press opens.
 	PID int32 `json:"pid"`
 }
@@ -371,6 +417,9 @@ type ProcessList struct {
 	// snapshot like the facets, so narrowing the table never narrows them.
 	Groups     []ProcessGroup `json:"groups"`
 	RatesReady bool           `json:"ratesReady"`
+	// NetCoverage says what the network figures cover and, when they are
+	// missing, why.
+	NetCoverage NetCoverage `json:"netCoverage"`
 }
 
 // Select applies every filter before the cap. The old handler cut to the 200
@@ -386,6 +435,7 @@ func Select(rows []Process, opts ListOptions) ProcessList {
 		}),
 		Groups: groups(rows, groupsShown),
 	}
+	_, result.NetCoverage = netWorkloads(rows)
 	for _, p := range rows {
 		if p.ioRateReady {
 			result.RatesReady = true
@@ -461,7 +511,7 @@ func program(name string) string {
 }
 
 // groupsShown is how many workloads each measure contributes: the heaviest
-// by CPU and the heaviest by memory, which are seldom the same list.
+// by CPU, by memory and by network, which are seldom the same list.
 const groupsShown = 8
 
 func groups(rows []Process, each int) []ProcessGroup {
@@ -502,13 +552,28 @@ func groups(rows []Process, each int) []ProcessGroup {
 			a.heaviest, a.hasLeader = p, true
 		}
 	}
+	network, _ := netWorkloads(rows)
 	all := make([]ProcessGroup, 0, len(byKey))
-	for _, a := range byKey {
+	for key, a := range byKey {
 		a.group.Memory = a.private + a.shared
 		a.group.CPUPercent = round2(a.group.CPUPercent)
 		a.group.PID = a.heaviest.PID
+		if n := network[key]; n.ready {
+			a.group.NetRecvRate, a.group.NetSendRate, a.group.NetReady, a.group.NetSource = n.recv, n.send, true, n.source
+		}
 		all = append(all, a.group)
 	}
+	// Only workloads that moved something: eight idle ones would add rows
+	// to the list without answering "what is using the network".
+	byNetwork := slices.DeleteFunc(slices.Clone(all), func(g ProcessGroup) bool {
+		return !g.NetReady || g.NetRecvRate+g.NetSendRate == 0
+	})
+	sort.Slice(byNetwork, func(i, j int) bool {
+		if ni, nj := byNetwork[i].NetRecvRate+byNetwork[i].NetSendRate, byNetwork[j].NetRecvRate+byNetwork[j].NetSendRate; ni != nj {
+			return ni > nj
+		}
+		return byNetwork[i].Key < byNetwork[j].Key
+	})
 	byMemory := slices.Clone(all)
 	sort.Slice(byMemory, func(i, j int) bool {
 		if byMemory[i].Memory != byMemory[j].Memory {
@@ -525,9 +590,9 @@ func groups(rows []Process, each int) []ProcessGroup {
 		}
 		return all[i].Key < all[j].Key
 	})
-	out := make([]ProcessGroup, 0, 2*each)
+	out := make([]ProcessGroup, 0, 3*each)
 	seen := map[string]bool{}
-	for _, list := range [][]ProcessGroup{all[:min(each, len(all))], byMemory[:min(each, len(byMemory))]} {
+	for _, list := range [][]ProcessGroup{all[:min(each, len(all))], byMemory[:min(each, len(byMemory))], byNetwork[:min(each, len(byNetwork))]} {
 		for _, g := range list {
 			if !seen[g.Key] {
 				seen[g.Key] = true
@@ -578,7 +643,11 @@ const (
 	ByCPU    Order = "cpu"
 	ByMemory Order = "memory"
 	ByIO     Order = "io"
-	ByUptime Order = "uptime"
+	// ByNetwork ranks by bytes received and sent per second. A row whose
+	// network was not measured ranks with the idle ones, after every
+	// measured row that moved anything.
+	ByNetwork Order = "network"
+	ByUptime  Order = "uptime"
 )
 
 // ParseOrder reads the sort parameter, defaulting to CPU rather than
@@ -586,7 +655,7 @@ const (
 // 400 is a worse answer than the usual one.
 func ParseOrder(s string) Order {
 	switch Order(s) {
-	case ByMemory, ByIO, ByUptime:
+	case ByMemory, ByIO, ByNetwork, ByUptime:
 		return Order(s)
 	}
 	return ByCPU
@@ -610,6 +679,13 @@ func SortBy(rows []Process, order Order) {
 				return iRate > jRate
 			}
 			return rows[i].CPUPercent > rows[j].CPUPercent
+		case ByNetwork:
+			iRate := rows[i].NetRecvRate + rows[i].NetSendRate
+			jRate := rows[j].NetRecvRate + rows[j].NetSendRate
+			if iRate != jRate {
+				return iRate > jRate
+			}
+			return rows[i].CPUPercent > rows[j].CPUPercent
 		case ByUptime:
 			if !rows[i].CreateTime.Equal(rows[j].CreateTime) {
 				return rows[i].CreateTime.Before(rows[j].CreateTime)
@@ -628,6 +704,7 @@ func (t *Table) Detail(ctx context.Context, pid int32) (*Process, error) {
 	if err != nil {
 		return nil, err
 	}
+	network := t.net.start()
 	row := &Process{PID: pid}
 	row.Name, _ = p.NameWithContext(ctx)
 	row.PPID, _ = p.PpidWithContext(ctx)
@@ -658,12 +735,14 @@ func (t *Table) Detail(ctx context.Context, pid int32) (*Process, error) {
 	if ct, err := p.CreateTimeWithContext(ctx); err == nil {
 		row.CreateTime = time.UnixMilli(ct).UTC()
 	}
+	row.State = processState(row.Status)
+	row.netNS = processNamespace(pid)
+	(&netContext{reading: network.collect(), hostNS: processNamespace(1)}).apply(row)
 	t.mu.Lock()
 	sample := applyProcessRates(row, t.samples[row.PID], t.now())
 	t.samples[row.PID] = sample
 	row.History = slices.Clone(sample.history)
 	t.mu.Unlock()
-	row.State = processState(row.Status)
 	row.Manager, row.ManagerName = processManager(row.PID, row.Cmdline)
 	row.Listening, row.Connections = sockets(ctx, p)
 	row.OpenFilesLimit = openFilesLimit(ctx, p)
