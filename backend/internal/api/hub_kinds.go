@@ -44,6 +44,7 @@ func (s *Server) hubBackupJobs() func(context.Context) ([]hublink.BackupJobFact,
 			}
 			f := hublink.BackupJobFact{
 				ID: j.ID, Target: string(j.TargetKind), Encrypted: j.Encrypt, Recovery: j.Recovery != nil,
+				Peer: j.Peer, SourceJobID: j.SourceJobID,
 			}
 			if n, ok, err := newestSuccessBytes(ctx, s.Store.DB, j.ID); err != nil {
 				return nil, err

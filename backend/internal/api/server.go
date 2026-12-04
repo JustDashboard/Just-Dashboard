@@ -170,6 +170,8 @@ type Server struct {
 	background     sync.WaitGroup
 	stopBackground context.CancelFunc
 	shutdownOnce   sync.Once
+	// peersOnce makes backup partners' host once (hub_backup_peers.go).
+	peersOnce sync.Once
 	// faultedTasks replaces safego.Faulted in GET /dashboard/health; nil
 	// outside tests.
 	faultedTasks func() []safego.Task

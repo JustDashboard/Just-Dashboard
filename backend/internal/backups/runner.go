@@ -136,6 +136,9 @@ func (r *Runner) Execute(ctx context.Context, jobID int64, trigger string) (*Run
 	if job.Imported {
 		return nil, ErrImportedJob
 	}
+	if job.Peer != "" && !job.Encrypt {
+		return nil, ErrPartnerEncryption
+	}
 	runID, err := r.store.StartRun(ctx, jobID, trigger)
 	if err != nil {
 		return nil, err

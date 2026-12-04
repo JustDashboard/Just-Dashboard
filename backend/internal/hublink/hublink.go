@@ -136,6 +136,9 @@ type Options struct {
 	BackupJobs func(ctx context.Context) ([]BackupJobFact, error)
 	// The hosts of the kinds of protocol 2 go here, one field per feature
 	// (kinds.go).
+	// BackupPeers runs backup.peer.* and reads backupPeers
+	// (kind_backup_peers.go, protocol 7.9.3).
+	BackupPeers BackupPeersHost
 
 	// TestKinds are kinds a test registers beside the build's own. Tests
 	// only: the dashboard never sets it.

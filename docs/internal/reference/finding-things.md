@@ -42,6 +42,7 @@ the route every other feature takes.
 | Go tests | `backend/internal/backups/` | `scheduler_test.go` beside `scheduler.go`; the handlers' tests are `api/backup_*_test.go` |
 | Browser specs | `frontend/tests/browser/backups-ui.spec.ts` | Also `backup-import.spec.ts` and three more `backup-*.spec.ts`, against `workbench-fixture.ts` and `backup-import-fixture.ts` |
 | Internal document | [`../backend/git-backups-users.md`](../backend/git-backups-users.md#backups) | Scheduling, destinations, encryption, restore, import |
+| Backup partners | `backend/internal/backuppeers/`, `backups/partner.go`, `netsec/sshd_peers.go`, `hublink/kind_backup_peers.go`, `api/hub_backup_peers.go`, `frontend/src/components/backups/kept-peers.tsx` | The hub's `backup.peer.*` kinds (protocol 7.9.3): the sender's key, the keeper's SFTP-only accounts and their sshd drop-in, the partner job's tailnet and encryption rules, and *Kept for other servers* |
 | Public document | [`../../features/security-backups.md`](../../features/security-backups.md) | What an operator is told it does |
 
 Two things Backups does not show. A feature with logic worth sharing has a module in `lib/`, such as

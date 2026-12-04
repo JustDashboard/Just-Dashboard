@@ -219,6 +219,9 @@ type moduleSet struct {
 	backupStore    *backups.Store
 	backupRunner   *backups.Runner
 	backupSched    *backups.Scheduler
+	// peers is backup partners' host (hub_backup_peers.go), made once.
+	peers *hubPeers
+
 	deployStore    *deploy.Store
 	deployer       *deploy.Deployer
 	deployRuns     *deploy.OrchestrationStore

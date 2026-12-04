@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import {
   accountFindings,
   isPrivateGroup,
+  partnerOf,
   readRestrictions,
   restrictionWords,
   rootSummary,
@@ -158,4 +159,16 @@ test("a group useradd made for one account is private; one with members is not",
   expect(isPrivateGroup({ name: "ion", primary: ["ion"], members: [] })).toBe(true)
   expect(isPrivateGroup({ name: "ion", primary: ["ion"], members: ["mira"] })).toBe(false)
   expect(isPrivateGroup({ name: "staff", primary: ["ion"], members: [] })).toBe(false)
+})
+
+test("a backup partner's account is known by its name and the Backups page's list together", () => {
+  const kept = [
+    { user: "jdpeer-5b1f9a20", sender: "5b1f9a20-0000-4000-8000-000000000001", name: "web-1" },
+  ]
+  expect(partnerOf("jdpeer-5b1f9a20", kept)).toBe("web-1")
+  expect(partnerOf("jdpeer-5b1f9a20", [{ ...kept[0], name: undefined }])).toBe(kept[0].sender)
+  // A name alone is not enough: an account somebody else called jdpeer-x is theirs.
+  expect(partnerOf("jdpeer-other", kept)).toBeUndefined()
+  expect(partnerOf("jdpeer-5b1f9a20", undefined)).toBeUndefined()
+  expect(partnerOf("deploy", kept)).toBeUndefined()
 })

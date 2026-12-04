@@ -163,6 +163,18 @@ disconnecting the hub turns every switch off. The section lists only what this d
 and is not shown while it supports none. From `operate` up the hub also sees, for each backup job, where it
 writes, whether it is encrypted, how big its newest backup is and how its last restore test went.
 
+**Backup partners.** With *Keep this server's backups on another server, and keep another server's here* on
+for both servers, the hub can pair them. The keeper makes an account named `jdpeer-` and the first 8 characters
+of the sender's id, which can only use SFTP inside its own folder under `/var/lib/just-dashboard/peers`, and
+the sender gets a second copy of the job you chose, named "*job* on *keeper*", that writes there over the
+tailnet. That copy is always encrypted and cannot be made otherwise; export this server's backup key from
+**Backups** to read it anywhere else. The keeper's **Backups** page lists what it keeps for whom under *Kept
+for other servers*, and **System users** shows the account as Just Dashboard's own and does not let it be
+edited. Unpairing in the hub removes the copy on the sender, and the account and its SSH rule on the keeper,
+with the folder too if you ask; if the hub is gone, **Remove partner** on the keeper's Backups page does the
+keeper's half. The keeper's SSH server must read `/etc/ssh/sshd_config.d/*.conf` before its own settings, as
+current Debian and Ubuntu do.
+
 Disconnect from Settings, with `sudo ./scripts/manage.sh hub disconnect`, or by removing the server in the hub.
 Disconnecting clears the link here and tells the hub; if the hub cannot be reached the link is cleared anyway,
 Settings says the hub was not told, and the hub lists the server until you remove it there. The server keeps its

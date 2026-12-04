@@ -129,7 +129,17 @@ func (s *Server) guardSystemAccount(next http.Handler) http.Handler {
 			httpx.WriteError(w, r, err)
 			return
 		}
-		if r.Method == http.MethodGet || allowSystem {
+		if r.Method == http.MethodGet {
+			next.ServeHTTP(w, r)
+			return
+		}
+		// A backup partner's account is the dashboard's own whatever the
+		// flag says (hub_backup_peers.go).
+		if sender, ok := s.partnerAccount(r.Context(), chi.URLParam(r, "name")); ok {
+			httpx.WriteError(w, r, refusePartnerAccount(chi.URLParam(r, "name"), sender))
+			return
+		}
+		if allowSystem {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -880,9 +890,12 @@ func (s *Server) handleSSHKeyCopy(w http.ResponseWriter, r *http.Request) error 
 	refused := map[string]string{}
 	for _, target := range req.To {
 		user, err := s.modules.linuxUsers.Lookup(target)
+		_, partner := s.partnerAccount(r.Context(), target)
 		switch {
 		case err != nil:
 			refused[target] = err.Error()
+		case partner:
+			refused[target] = target + " is Just Dashboard's own, for a backup partner"
 		case user.System && user.UID != 0 && !allowSystem:
 			refused[target] = target + " belongs to the system"
 		default:

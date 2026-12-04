@@ -541,6 +541,10 @@ func TestAProtocol2KindIsNotOneTheAccountLinkRuns(t *testing.T) {
 		{"ssh.key.add", map[string]any{"user": "root", "key": "ssh-ed25519 AAAA"}},
 		{"backup.verify", map[string]any{"jobId": 3}},
 		{"app.deploy", map[string]any{"template": "uptime-kuma"}},
+		{"backup.peer.offer", map[string]any{}},
+		{"backup.peer.accept", map[string]any{"sender": "7a0d3c1e-0000-4000-8000-000000000003", "publicKey": "ssh-ed25519 AAAA"}},
+		{"backup.peer.connect", map[string]any{"keeper": "7a0d3c1e-0000-4000-8000-000000000003", "jobId": 3}},
+		{"backup.peer.remove", map[string]any{"peer": "7a0d3c1e-0000-4000-8000-000000000003", "role": "keeper", "purge": true}},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
 			e := newEnv(t)
