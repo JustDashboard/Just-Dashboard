@@ -82,7 +82,7 @@ func (s *Store) ValidatePaths(j *Job) error {
 	return s.validateDatabaseDumps(context.Background(), j)
 }
 
-const jobCols = `id, name, sources, excludes, target_kind, target_cfg, secrets_enc, schedule, retention, enabled, created_at, recovery_json, sqlite_paths, database_dumps, retention_days, pause_containers, revision, encrypt, imported, origin_json`
+const jobCols = `id, name, sources, excludes, target_kind, target_cfg, secrets_enc, schedule, retention, enabled, created_at, recovery_json, sqlite_paths, database_dumps, retention_days, pause_containers, revision, encrypt, imported, origin_json, peer, source_job_id, peer_name`
 
 func (s *Store) scanJob(row interface{ Scan(...any) error }) (*Job, error) {
 	var (
@@ -96,7 +96,7 @@ func (s *Store) scanJob(row interface{ Scan(...any) error }) (*Job, error) {
 		origin                         string
 	)
 	if err := row.Scan(&j.ID, &j.Name, &sources, &excludes, &targetKind,
-		&targetCfg, &secrets, &schedule, &j.Retention, &enabled, &created, &recovery, &sqlitePaths, &databaseDumps, &j.RetentionDays, &pauseContainers, &j.Revision, &encrypt, &imported, &origin); err != nil {
+		&targetCfg, &secrets, &schedule, &j.Retention, &enabled, &created, &recovery, &sqlitePaths, &databaseDumps, &j.RetentionDays, &pauseContainers, &j.Revision, &encrypt, &imported, &origin, &j.Peer, &j.SourceJobID, &j.PeerName); err != nil {
 		return nil, err
 	}
 	j.Imported = imported == 1
@@ -247,7 +247,13 @@ func (s *Store) Create(ctx context.Context, j *Job, secrets *TargetSecrets) (*Jo
 	if err := s.ValidatePaths(j); err != nil {
 		return nil, err
 	}
+	if err := checkPartner(j); err != nil {
+		return nil, err
+	}
 	if err := prepareRemoteTarget(j, secrets, nil); err != nil {
+		return nil, err
+	}
+	if err := checkPartnerPin(j); err != nil {
 		return nil, err
 	}
 	if err := s.ensureArchiveKey(ctx, j); err != nil {
@@ -266,10 +272,10 @@ func (s *Store) Create(ctx context.Context, j *Job, secrets *TargetSecrets) (*Jo
 		enabled = 1
 	}
 	res, err := s.st.DB.ExecContext(ctx,
-		`INSERT INTO backup_jobs(name, sources, excludes, target_kind, target_cfg, secrets_enc, schedule, retention, enabled, created_at, recovery_json, sqlite_paths, database_dumps, retention_days, pause_containers, encrypt)
-		 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		`INSERT INTO backup_jobs(name, sources, excludes, target_kind, target_cfg, secrets_enc, schedule, retention, enabled, created_at, recovery_json, sqlite_paths, database_dumps, retention_days, pause_containers, encrypt, peer, source_job_id, peer_name)
+		 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		j.Name, encodeJSON(j.Sources), encodeJSON(j.Excludes), string(j.TargetKind),
-		encodeJSON(j.Target), sealed, j.Schedule, j.Retention, enabled, time.Now().Unix(), encodeJSON(j.Recovery), encodeJSON(j.SQLitePaths), encodeJSON(j.DatabaseDumps), j.RetentionDays, encodeJSON(j.PauseContainers), j.Encrypt)
+		encodeJSON(j.Target), sealed, j.Schedule, j.Retention, enabled, time.Now().Unix(), encodeJSON(j.Recovery), encodeJSON(j.SQLitePaths), encodeJSON(j.DatabaseDumps), j.RetentionDays, encodeJSON(j.PauseContainers), j.Encrypt, j.Peer, j.SourceJobID, j.PeerName)
 	if err != nil {
 		return nil, err
 	}
@@ -288,10 +294,19 @@ func (s *Store) Update(ctx context.Context, id int64, j *Job, secrets *TargetSec
 	if current.Imported {
 		return nil, ErrImportedJob
 	}
+	// A partner job stays one: an edit cannot point it off the tailnet's
+	// SFTP or stop it encrypting (partner.go).
+	j.Peer, j.SourceJobID, j.PeerName = current.Peer, current.SourceJobID, current.PeerName
 	if err := s.ValidatePaths(j); err != nil {
 		return nil, err
 	}
+	if err := checkPartner(j); err != nil {
+		return nil, err
+	}
 	if err := prepareRemoteTarget(j, secrets, current); err != nil {
+		return nil, err
+	}
+	if err := checkPartnerPin(j); err != nil {
 		return nil, err
 	}
 	if err := s.ensureArchiveKey(ctx, j); err != nil {
@@ -490,6 +505,24 @@ func (s *Store) LastRun(ctx context.Context, jobID int64) (*Run, error) {
 		return nil, ErrNotFound
 	}
 	return r, err
+}
+
+// NewestSuccessfulRun is the newest run of jobID that succeeded and kept an
+// artifact: the one a restore test examines when none is named, and the one
+// whose size the hub link reports. A failed run has nothing to restore, so a
+// newer failure does not hide it. ErrNotFound when there is none.
+func (s *Store) NewestSuccessfulRun(ctx context.Context, jobID int64) (*Run, error) {
+	var id int64
+	err := s.st.DB.QueryRowContext(ctx,
+		`SELECT id FROM backup_runs WHERE job_id = ? AND status = ? AND artifact != '' ORDER BY started_at DESC, id DESC LIMIT 1`,
+		jobID, string(StatusSuccess)).Scan(&id)
+	if err == sql.ErrNoRows {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.Run(ctx, id)
 }
 
 func (s *Store) Run(ctx context.Context, runID int64) (*Run, error) {

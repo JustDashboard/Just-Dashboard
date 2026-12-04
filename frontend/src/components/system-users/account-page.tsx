@@ -12,7 +12,12 @@ import { Address } from "@/components/security/marks"
 import { EmptyState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
-import { accountHref, reachesRoot, signInSummary } from "@/components/system-users/access"
+import {
+  accountHref,
+  partnerOf,
+  reachesRoot,
+  signInSummary,
+} from "@/components/system-users/access"
 import { ActivityPanel, HistoryPanel } from "@/components/system-users/account-activity"
 import { AccountRail } from "@/components/system-users/account-rail"
 import { RemoveAccountDialog } from "@/components/system-users/account-removal"
@@ -30,7 +35,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { ApiError, del, get, patch } from "@/lib/api"
 import { bytes, plural, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
-import type { SystemUser, SystemUserDetail } from "@/lib/types"
+import type { BackupKeptPeer, SystemUser, SystemUserDetail } from "@/lib/types"
 import { useSessionState, useViewState } from "@/lib/view-state"
 import { decodeSegment } from "@/lib/route-params"
 
@@ -242,6 +247,7 @@ function AccountMain({
   const { confirm, dialog } = useConfirm()
   const [editing, setEditing] = useState(false)
   const [removing, setRemoving] = useState(false)
+  const partner = usePartner(name)
   // The settings are read when their view is first opened and then stay: an
   // edit made there is still held, and its bar still up, while another view
   // is looked at.
@@ -308,7 +314,7 @@ function AccountMain({
   }
 
   const isDaemon = Boolean(user.system && user.uid !== 0)
-  const readOnly = isDaemon && !editing
+  const readOnly = (isDaemon && !editing) || Boolean(partner)
   const query = editing ? ({ allowSystem: true } as const) : undefined
 
   const setDisabled = (disabled: boolean) => {
@@ -448,7 +454,17 @@ function AccountMain({
                 verbs.length > 0 ? <VerbMenu verbs={verbs} label={`More for ${name}`} /> : false
               }
             />
-            {isDaemon && !editing && (
+            {partner && (
+              <Notice title="Just Dashboard's own, for a backup partner">
+                It keeps the backups of {partner} and can only use SFTP inside its folder. It
+                changes only with that pairing, in Just Hub or under{" "}
+                <Link href="/backups" className="underline underline-offset-2">
+                  Backups
+                </Link>
+                .
+              </Notice>
+            )}
+            {isDaemon && !editing && !partner && (
               <Notice title="This account belongs to the system">
                 <span className="flex flex-wrap items-center justify-between gap-2">
                   A package made it and expects it as it left it, so it is read-only here.
@@ -487,4 +503,20 @@ function AccountMain({
       </AccountFrame>
     </AccountContext.Provider>
   )
+}
+
+/**
+ * The sender this account keeps backups for, when it is a backup partner's:
+ * asked of the Backups page's list only for a `jdpeer-` name, so every other
+ * account costs no request.
+ */
+function usePartner(name: string) {
+  const candidate = name.startsWith("jdpeer-")
+  const kept = usePoll(
+    (signal) => get<{ kept: BackupKeptPeer[] }>("/backups/peers", undefined, signal),
+    60_000,
+    [name],
+    { enabled: candidate },
+  )
+  return candidate ? partnerOf(name, kept.data?.kept) : undefined
 }

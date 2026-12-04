@@ -50,7 +50,13 @@ func (s *Server) initHubLink() {
 		// Protocol 2's backupJobs (7.8.2), and the hosts of its kinds, one
 		// line per feature (hub_kinds.go).
 		BackupJobs: s.hubBackupJobs(),
-		Apps:       s.hubAppsHost(),
+		SSH:        s.hubSSH(),
+		Patch:      s.hubPatchHost(),
+
+		BackupVerify: s.hubBackupVerifyHost(),
+		// Backup partners (7.9.3, hub_backup_peers.go).
+		BackupPeers: s.hubBackupPeers(),
+		Apps:        s.hubAppsHost(),
 	})
 	// A change to an account that ends its hub sign-in grant is made inside
 	// auth's own transaction; the audit entry is written here once it has

@@ -97,10 +97,10 @@ func newAppsEnv(t *testing.T, f *fakeApps, scope accountlink.Scope) *env {
 }
 
 func TestTheAppsKindsAreOfferedOnlyWithAHost(t *testing.T) {
-	if len(appsKinds(nil)) != 0 || len(registry(Options{})) != 0 {
+	if len(appsKinds(nil)) != 0 || len((&Service{}).registry(Options{})) != 0 {
 		t.Fatal("a build without deployments registers the kinds of hub 0.8")
 	}
-	kinds := registry(Options{Apps: &fakeApps{}})
+	kinds := (&Service{}).registry(Options{Apps: &fakeApps{}})
 	want := map[string][2]string{
 		"project.export": {"operate", CapabilityAppsTransfer}, "project.import": {"maintain", CapabilityAppsTransfer},
 		"project.stop": {"maintain", CapabilityAppsTransfer}, "project.start": {"maintain", CapabilityAppsTransfer},
@@ -424,7 +424,7 @@ func TestTheCatalogueFitsTheRoomOfItsKinds(t *testing.T) {
 // kinds specified ahead of their build are not registered yet.
 func TestTheAppsVectorsAreArgumentsThisBuildAccepts(t *testing.T) {
 	kinds := map[string]Kind{}
-	for _, k := range registry(Options{Apps: &fakeApps{}}) {
+	for _, k := range (&Service{}).registry(Options{Apps: &fakeApps{}}) {
 		kinds[k.Name] = k
 	}
 	seen := 0

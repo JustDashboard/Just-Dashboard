@@ -169,14 +169,28 @@ func (s *Server) handlePackageUpgrade(w http.ResponseWriter, r *http.Request) er
 		"securityOnly": securityOnly, "streamed": true,
 	})
 
-	title := "Upgrading packages with " + name
+	s.startJob(w, r, packageUpgradeSpec(name, securityOnly), s.packageUpgradeRun(name, args, env))
+	return nil
+}
+
+// packageUpgradeSpec is the job an upgrade runs as, whoever started it: the
+// Packages page, or a hub's packages.upgrade (hub_patch.go), which the page
+// then shows the same way.
+func packageUpgradeSpec(manager string, securityOnly bool) jobs.Spec {
+	title := "Upgrading packages with " + manager
 	if securityOnly {
-		title = "Installing security updates with " + name
+		title = "Installing security updates with " + manager
 	}
-	s.startJob(w, r, jobs.Spec{
+	return jobs.Spec{
 		Capability: auth.CapDestructive,
-		Kind:       "updates.apply", Title: title, Target: name, Timeout: 2 * time.Hour,
-	}, func(ctx context.Context, out jobs.Emitter) error {
+		Kind:       "updates.apply", Title: title, Target: manager, Timeout: 2 * time.Hour,
+	}
+}
+
+// packageUpgradeRun runs the command updates.UpgradeCommand gave, detached so
+// a dashboard restart does not end it.
+func (s *Server) packageUpgradeRun(name string, args, env []string) jobs.Runner {
+	return func(ctx context.Context, out jobs.Emitter) error {
 		finish := s.modules.updates.BeginMutation()
 		defer finish()
 		if err := s.runPackageCommand(ctx, out, env, name, args); err != nil {
@@ -189,8 +203,7 @@ func (s *Server) handlePackageUpgrade(w http.ResponseWriter, r *http.Request) er
 			out.Status("A restart is required: the running kernel and libraries are still the old ones.")
 		}
 		return nil
-	})
-	return nil
+	}
 }
 
 // handlePackageRefresh fetches a new repository index.

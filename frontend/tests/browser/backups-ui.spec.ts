@@ -726,3 +726,58 @@ test("a phone draws the picture as marks and scrolls nowhere sideways", async ({
     ),
   ).toBe(false)
 })
+
+test("a partner job says where it is kept, and what this server keeps for others is listed", async ({
+  page,
+}) => {
+  const partner = {
+    ...jobs[0],
+    id: 9,
+    name: "Nginx configuration on keeper-box",
+    targetKind: "sftp",
+    target: { host: "100.101.1.2", port: 22, username: "jdpeer-7a0d3c1e", path: "/backups" },
+    encrypt: true,
+    peer: "7a0d3c1e-0000-4000-8000-000000000003",
+    sourceJobId: 1,
+    peerName: "keeper-box",
+  }
+  const kept = {
+    sender: "5b1f9a20-0000-4000-8000-000000000001",
+    user: "jdpeer-5b1f9a20",
+    since: "2026-12-01T10:00:00Z",
+    known: true,
+    bytes: 4096,
+    files: 2,
+    lastWriteAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+    name: "web-1",
+    folder: "/var/lib/just-dashboard/peers/5b1f9a20-0000-4000-8000-000000000001/backups",
+  }
+  const removals: string[] = []
+  await page.route("**/api/v1/backups/", (route) =>
+    route.fulfill({ contentType: "application/json", body: JSON.stringify([...jobs, partner]) }),
+  )
+  await page.route("**/api/v1/backups/peers**", (route) => {
+    if (route.request().method() === "DELETE") {
+      removals.push(new URL(route.request().url()).search)
+      return route.fulfill({ status: 204 })
+    }
+    return route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({ kept: removals.length ? [] : [kept] }),
+    })
+  })
+  await page.goto("/backups")
+  await expect(jobCards(page).filter({ hasText: "keeper-box" })).toContainText(
+    "Backup partner · keeper-box · encrypted",
+  )
+  const keptHere = page.locator("[data-slot=panel]").filter({ hasText: "Kept for other servers" })
+  await expect(keptHere).toContainText("web-1")
+  await expect(keptHere).toContainText("jdpeer-5b1f9a20")
+  await expect(keptHere).toContainText("4.0 KB in 2 files · last written")
+  await keptHere.getByRole("button", { name: "Actions for jdpeer-5b1f9a20" }).click()
+  await page.getByRole("menuitem", { name: "Remove partner and its backups" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click()
+  await expect.poll(() => removals).toEqual(["?purge=true"])
+  // With nothing kept for anyone, the section is not drawn at all.
+  await expect(page.getByText("Kept for other servers")).toHaveCount(0)
+})

@@ -1078,10 +1078,10 @@ a kind it is refused at step 10 like any unknown kind, and its capability is not
 
 | Kind | Capability | Scope | Long | Defined in |
 | --- | --- | --- | --- | --- |
-| `packages.upgrade`, `host.reboot` | `packages`, `reboot` | maintain | yes | 7.9, by a later pull request (#664) |
-| `ssh.key.add`, `ssh.key.remove` | `ssh.keys` | maintain | no | 7.9, by a later pull request (#665) |
-| `backup.peer.offer`, `backup.peer.accept`, `backup.peer.connect`, `backup.peer.remove` | `backups.partner` | maintain | no | 7.9, by a later pull request (#666) |
-| `backup.verify` | `backups.verify` | operate | yes | 7.9, by a later pull request (#667) |
+| `packages.upgrade`, `host.reboot` | `packages`, `reboot` | maintain | yes | 7.9.1 |
+| `ssh.key.add`, `ssh.key.remove` | `ssh.keys` | maintain | no | 7.9.2 |
+| `backup.peer.offer`, `backup.peer.accept`, `backup.peer.connect`, `backup.peer.remove` | `backups.partner` | maintain | no | 7.9.3 |
+| `backup.verify` | `backups.verify` | operate | yes | 7.9.4 |
 | `project.export`, `project.import`, `project.stop`, `project.start`, `backup.key.recipient` | `apps.transfer` | operate (`project.export`) or maintain | no | 7.10.1 to 7.10.3, 7.10.6 |
 | `backup.key.seal`, `project.restore` | `apps.transfer` | maintain | `project.restore` | 7.10.6, 7.10.7: specified, built once #666's partner records exist |
 | `blueprint.list`, `blueprint.get`, `deploy.blueprint` | `apps.deploy` | operate (list, get) or maintain | no | 7.10.4, 7.10.5 |
@@ -1286,8 +1286,8 @@ not be read is absent ("not known"); an empty list says "none".
 | `capabilities` | every | Always | 7.5 |
 | `jobs` | every | Always; `[]` with none | 7.8.3 |
 | `backupJobs` | operate | Always; `[]` with none | 7.8.2 |
-| `backupPeers` | operate | While `backups.partner` is on | Added with its kinds (7.9) |
-| `ssh` | maintain | While `ssh.keys` is on | Added with its kinds (7.9) |
+| `backupPeers` | operate | While `backups.partner` is on | 7.8.4 |
+| `ssh` | maintain | While `ssh.keys` is on, on a host with an SSH server | 7.8.5 |
 
 #### 7.8.1 The shared budget
 
@@ -1349,10 +1349,486 @@ another server's record and is never listed, as in `backups.list[]`.
 | `error` | Optional. Text rule, 1–1000 characters | Why it failed |
 | `data` | Optional. An object, at most 1 KiB, the values of 7.3.1, typed per kind | Its result. A failed job may carry `data.reason` (7.3.2) |
 
+#### 7.8.4 `backupPeers`
+
+What this server keeps for others, as a keeper (7.9.3). What it sends to others is in `backupJobs` (`peer`).
+Sent from operate up, only while `backups.partner` is on.
+
+```json
+"backupPeers": [
+  { "sender": "5b1f9a20-0000-4000-8000-000000000001", "user": "jdpeer-5b1f9a20", "bytes": 16106127360,
+    "files": 42, "lastWriteAt": 1764849000 }
+]
+```
+
+| Field | Rule | Meaning |
+| --- | --- | --- |
+| `[]` | At most 20. An element that fails a rule is dropped | One per sender `backup.peer.accept` made an account for, oldest pairing first |
+| `sender` | A server id | The server whose backups these are, as the hub named it |
+| `user` | `^[a-z_][a-z0-9_-]{0,31}$` | The account it writes as |
+| `bytes` | Integer, 0 to 2^53 − 1 | What its folder holds |
+| `files` | Integer, 0 to 2^53 − 1 | Regular files in it |
+| `lastWriteAt` | Optional. Integer, 1 to 2^53 − 1 | Unix seconds of the newest file; absent for an empty folder |
+
+The dashboard walks the folders at most every 10 minutes, in the background and never on the heartbeat's path,
+following no link. Until the first walk has finished the key is absent ("not known"), not `[]`.
+
+#### 7.8.5 `ssh`
+
+Which keys each account a person signs in to accepts, by fingerprint, so the hub can say truthfully where a key is
+(7.9.2). Fingerprints and user names only: never a key's text, comment or options. Sent at maintain while `ssh.keys`
+is on. Absent while it is off, on a host with no SSH server, before the first reading and after one that failed:
+the hub reads that as "not known".
+
+```json
+"ssh": {
+  "users": [
+    { "name": "root", "keys": ["SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E"] },
+    { "name": "deploy", "keys": [] }
+  ],
+  "more": 0
+}
+```
+
+| Field | Rule | Meaning |
+| --- | --- | --- |
+| `users` | At most 20. An element that fails a rule is dropped | `root` first, then by name every account that is not a system account (a UID of 1000 or more, other than 65534) and has a login shell (not `nologin` or `false`), never one of the dashboard's own (7.9.2). An account whose keys cannot be read is left out rather than listed as having none |
+| `users[].name` | `^[a-z_][a-z0-9_-]{0,31}$` | |
+| `users[].keys` | At most 50 strings matching `^SHA256:[A-Za-z0-9+/]{43}$`; one that fails is dropped | The fingerprints of the keys in its `~/.ssh/authorized_keys`, the file the Users page writes, in file order, each once, as `ssh-keygen -lf` prints them; `[]` for none. A key in another file sshd reads (`authorized_keys2`, an `AuthorizedKeysFile` elsewhere) or from an `AuthorizedKeysCommand` is not listed: the hub can neither add to those nor remove from them |
+| `more` | Integer, 0 to 2^53 − 1. Required: without it the key is dropped | What was left out to fit: one for each account left out, and one for each key left out of an account that is listed |
+
+**Reading.** Off the heartbeat's path: a heartbeat sends the last reading and, once that is a minute old (two
+minutes after one that failed), starts the next in the background. `ssh.key.add` and `ssh.key.remove` read it again
+before their result, whatever the outcome, and a reading still under way from before is then dropped as older; the
+heartbeat that follows every result (7.3) carries it.
+
+**Cutting.** Past 20 accounts, or 50 keys of one account, the rest is counted in `more`. In the shared budget
+(7.8.1) whole accounts go before any key: each cut takes the last half of the accounts, so `root` stays longest,
+and only when one account is left, the last half of its keys. A key cut from a listed account reads to the hub as
+"not there"; an account cut reads as "not known", and with `more` above 0 the hub sends a command for an account it
+does not see and relies on `not_found`.
+
 ### 7.9 The kinds of hub 0.6
 
 Defined by the pull requests of issues #664 to #667, each in a subsection of its own here, with its heartbeat key
 in 7.8 where it has one. Until then none is registered, and 7.1's table says which is whose.
+
+#### 7.9.1 `packages.upgrade` and `host.reboot`
+
+What the hub's "Patch in turn" sends to one server at a time: upgrade its packages, reboot it if that is waiting,
+wait for it to come back, then go to the next. Both are long kinds (7.7) of scope `maintain`, each behind its own
+capability, and both spend the destructive budget under `hub:<hub name>`.
+
+| Kind | `args` | Scope | Capability | Long | Spends |
+| --- | --- | --- | --- | --- | --- |
+| `packages.upgrade` | `{"securityOnly": bool}` | maintain | `packages` | yes | yes |
+| `host.reboot` | `{"ifRequired": bool}` | maintain | `reboot` | yes | yes |
+
+Each takes exactly its one key, a boolean; anything else is `refused` with `invalid` at step 12. Audited as
+`hub.command.packages.upgrade` (target `every package` or `security updates`) and `hub.command.host.reboot` (target
+`now` or `if required`).
+
+**`packages.upgrade`** runs what the Packages page's Upgrade runs: the command `updates.UpgradeCommand` gives,
+as the same `updates.apply` job, detached into a unit of the host's systemd, with the hub (`hub:<hub name>`) as
+the one who started it, so the Packages page shows it as it shows one a person started. In order:
+
+1. `refused`, `not_supported`: the host has no package manager the dashboard knows; or `securityOnly` is true on
+   one that cannot tell a security update from any other (`pacman`, `apk`). An upgrade of every package is still
+   done there.
+2. `refused`, `busy`: an upgrade is already running, the hub's or one a person started on the Packages page.
+3. `failed`: the pending packages could not be listed, or the security-only plan could not be made.
+4. `failed`, `budget`: the destructive budget is spent.
+5. `succeeded` with `data` `{"job": true}`, and the job runs with `phase` `upgrading`.
+
+The job ends `succeeded` with `data` `{"upgraded": int, "rebootRequired": bool}`, or `failed` with the upgrade's
+own error (the last lines of its transcript say more, on the Packages page). `upgraded` counts the packages that
+were pending when it started (only the security ones for `securityOnly`) and are no longer pending, or are
+pending from another installed version: the packages that changed. `rebootRequired` is read after the upgrade.
+Before the job is marked finished the dashboard reads `os.updates` (5.4) again, without waiting for its six
+hours, so the heartbeat that first lists the job as finished already carries what is left. Nothing pending is
+not a refusal: the job ends with `upgraded` 0.
+
+A restart of the dashboard does not end it: the detached unit carries on, the dashboard takes the job back under
+its id when it starts, and the hub's job follows it to its end. On a host whose systemd the dashboard cannot
+hand the command to, the upgrade runs under the dashboard's own process, and a restart ends it: the job is then
+`failed` with "the dashboard restarted while this ran, and the upgrade did not carry on without it". A reboot of
+the host in the middle ends it as well, as the Packages page says. The hub's time limit for the job is 2 hours,
+the Packages page's own.
+
+**`host.reboot`** asks the host's systemd to reboot (`systemctl reboot`, run on the host through the dashboard's
+host commands with that argv and nothing from the command). In order:
+
+1. `refused`, `not_supported`: the dashboard cannot ask for a reboot here: systemd is not the host's service
+   manager as the dashboard sees it (which is also the case for a dashboard container that does not share the
+   host's PID namespace), or `systemctl` does not answer.
+2. With `ifRequired` true and no reboot waiting now (`os.updates.rebootRequired`, read at that moment):
+   `succeeded` with `data` `{"job": false, "rebooted": false}`. Nothing is done and the budget is not spent; the
+   same command again answers the same.
+3. `refused`, `busy`: a reboot job is already running; or packages are being upgraded, by the hub's job or by an
+   upgrade a person started on the Packages page. A reboot in the middle of an upgrade leaves packages half
+   installed, so the hub sends `host.reboot` only after its `packages.upgrade` job has ended.
+4. `failed`, `budget`: the destructive budget is spent.
+5. `succeeded` with `data` `{"job": true}`.
+
+A reboot ends the process that would report it, so the order is fixed:
+
+1. The job is written, `running` with `phase` `rebooting`, before the result.
+2. The result `{"job": true}` is reported.
+3. Once the dashboard sees that the hub has taken the result, it asks for a heartbeat at once and waits for a
+   heartbeat that ended after that moment, which lists the job `running` with `phase` `rebooting` (it waits at
+   most 30 seconds for one).
+4. At least 5 seconds after it saw the result taken, the reboot is asked for.
+
+A result that cannot be delivered holds the reboot back at most 60 seconds from the job's start: the reboot is
+then asked for anyway, and the result outbox (7.3.3) delivers the result after the boot.
+
+The wait is also when the owner can still say no. Right before it asks, the dashboard checks again what it checked
+when it took the command, and the job is `failed`, the server staying up, with `data.reason`
+
+- `capability_off` when `reboot` was turned off on the server, or the link ended, in the meantime;
+- `busy` when an upgrade of packages has begun in the meantime.
+
+If `systemctl reboot`
+fails, the job is `failed` with "the reboot could not be asked for, and the server stays up: …" and the host
+stays up. If the dashboard is still running 10 minutes after asking, the job is `failed` with "the server was
+asked to reboot … ago and is still up".
+
+After the boot, before its first heartbeat, the dashboard settles the job by whether the host came up since the job
+began. It keeps the kernel's name for the boot the job began under (`/proc/sys/kernel/random/boot_id`, a new one
+each boot) and compares it with the name now; only on a host that gives no such name does it compare the boot
+time (`btime` in `/proc/stat`, unix seconds) with the job's `startedAt`. The boot time is the wall clock less the
+uptime, so it moves when the clock is set, as it is on every boot of a host with no battery-backed clock: that is
+why the name decides, and why `bootedAt` may be earlier than the job's `startedAt` on such a host until its clock
+is right.
+
+- **Booted after the job began**: `succeeded` with `data` `{"bootedAt": int}`, the boot time. The first heartbeat
+  lists it, and its `sentAt` is not before the job's `finishedAt`. That first heartbeat carries no `os` (a new
+  process has not read the packages yet, so the reboot that is no longer waiting is not reported as waiting);
+  the dashboard reads `os.updates` at once and sends another heartbeat with it.
+- **Booted before the job began**, so only the dashboard restarted: `failed`, with "the dashboard restarted before
+  it asked for the reboot, so the server did not reboot (up since …)", or, when it had asked, "the server was
+  asked to reboot but did not: it has been up since …". It is never asked again by itself; the hub may send a
+  new command.
+
+The hub's time limit is 15 minutes from the result to a heartbeat that lists the job as finished.
+
+#### 7.9.2 `ssh.key.add` and `ssh.key.remove`
+
+For "SSH keys everywhere" (#665): the owner keeps their public keys in the hub and puts one on every server, or
+takes it off everywhere, at once. A key is a shell, root included, which is why `ssh.keys` is the strongest
+capability (7.5) and why the rules below are exact.
+
+| Kind | `args` | Scope | Capability | Long | Spends |
+| --- | --- | --- | --- | --- | --- |
+| `ssh.key.add` | `{"user": name, "key": line}` | maintain | `ssh.keys` | no | no |
+| `ssh.key.remove` | `{"user": name, "fingerprint": fp}` | maintain | `ssh.keys` | no | yes |
+
+**Values (step 12).** Exactly those keys, each a string. `name` matches `^[a-z_][a-z0-9_-]{0,31}$`; `fp` matches
+`^SHA256:[A-Za-z0-9+/]{43}$`. `line` is one public key line:
+
+- one line of 1 to 1024 characters, valid UTF-8, with no character in Cc, Cf, Zl or Zp (no CR, LF, NUL or tab,
+  no bidirectional control);
+- `<type> <base64>` or `<type> <base64> <comment>`, one space apart, nothing before the type and no space at either
+  end. A line that starts with anything but its type, an options field (`command="…"`, `restrict`, `from="…"`) among
+  them, is `invalid`;
+- the type is one of `ssh-ed25519`, `ecdsa-sha2-nistp256`, `ecdsa-sha2-nistp384`, `ecdsa-sha2-nistp521`, `ssh-rsa`:
+  no DSA, no security-key type (`sk-…`) and no certificate (`…-cert-v01@openssh.com`);
+- the base64 is standard and padded, and decodes to a key of exactly the type written with nothing after it, in the
+  form `ssh-keygen` writes (the key read back encodes to the same bytes). An `ssh-rsa` key has at least 3072 bits;
+- the comment, if there is one, is 1 to 128 characters.
+
+The dashboard reads the key with the SSH library it reads `authorized_keys` with (`golang.org/x/crypto/ssh`) rather
+than by hand, compares the type the key reports with the one written, and reads the whole line once more in
+sshd's format, which must give one key, no options and the same comment. The same check runs at step 12 and again
+right before the write (`linuxusers.ParseStrictKey`). A line that fails is `refused` with `invalid`.
+
+**Whose keys.** `user` must be one the `ssh` key lists (7.8.5): `root` (the account of that name with UID 0), or an
+account with a UID of 1000 or more, other than 65534, and a login shell. The dashboard's own accounts are refused
+as if they did not exist: every name that starts `jdpeer-` (a backup partner's account), and the account the
+dashboard runs as unless that is `root` (the shipped stack runs as root, which its owner may manage from the hub
+like any account). Any other name, one that does not exist included, is `refused` with `not_found`. A host with no
+SSH server is `refused` with `not_supported`.
+
+**`ssh.key.add`** writes `<type> <base64>` and the comment, if any, at the end of the account's
+`~/.ssh/authorized_keys`, through the Users page's own writer (`linuxusers.AddKey`), never with an option. A key the
+account already has there (the same fingerprint on any line, whatever that line's options or comment) is
+`succeeded` and nothing is written. Result `data`: `{"added": bool, "fingerprint": fp}`, the fingerprint of the key.
+
+**`ssh.key.remove`** takes every line with that fingerprint out of `~/.ssh/authorized_keys` and keeps every other
+line, comments included (`linuxusers.RemoveKey`, under the lock `RevokeKey` takes). A key the account does not have
+there is `succeeded` with `{"removed": false}`. Every command that passes step 12 spends one of the destructive
+budget first, as the Users page's DELETE does whatever its outcome; a spent budget is `failed` with `budget`. It
+does not end a session the key already has open: that is the Users page's End session. Result `data`:
+`{"removed": bool}`.
+
+**Another way in.** Removing is `refused` with `unsafe` when, once every line of that key is gone, the account would
+have no other way in over SSH: the hub must never be how an owner is locked out. Erring toward refusing, another way
+in is only
+
+- a password: one is set (not locked, not empty), sshd's configuration as it resolves for that account
+  (`sshd -T -C user=<name>,host=localhost,addr=127.0.0.1`) has `PasswordAuthentication yes`, and for `root`
+  `PermitRootLogin yes`; or
+- another key: one of another fingerprint, with no options at all (a forced command or a `from=` limit is not a way
+  in for everyone) and not weak (DSA, or RSA under 2048 bits), in a file sshd reads for that account: the files its
+  `AuthorizedKeysFile` names as sshd reports it, and no other. `~/.ssh/authorized_keys2` counts only where that
+  names it, which OpenSSH's own default does and several distributions' shipped configuration does not. It counts
+  while `PubkeyAuthentication` is on for the account, PAM is on or its password is not locked, and for `root`
+  `PermitRootLogin` is `yes` or `prohibit-password`.
+
+Neither counts when sshd would not report its configuration, or when sshd refuses the account outright: it has
+expired, its password's age rules have closed it, it has no login shell, `AllowUsers`, `DenyUsers`, `AllowGroups`
+or `DenyGroups` leave it out, or it is `root` with `PermitRootLogin no`. A key sshd would fetch with an
+`AuthorizedKeysCommand` or from a file the dashboard cannot read is not counted, and nor is the dashboard's own
+terminal, which stops the day the stack does. It is `refused` with `unsafe` as well when the Users page itself would
+refuse it: when nobody could sign in over SSH and become root any more.
+
+**After either** the dashboard reads `ssh` again before it reports the result, whatever the outcome, so the heartbeat
+that follows (7.3) says where the key is now. That heartbeat keeps to the dashboard's 12 a minute, so after a burst
+of commands it can come up to a minute later. The hub waits for it, 2 minutes at most from sending, and then shows
+what the last `ssh` says.
+
+**Records.** Each command is audited `hub.command.ssh.key.add` or `hub.command.ssh.key.remove`, its target
+`<user> <fingerprint>`, whatever happened. A key the hub added or removed is also recorded as the Users page records
+a person's change, `system.user.sshkey.add` or `system.user.sshkey.remove` with the account as the target, by
+`hub:<hub name>` and with the command's id, so the account's activity shows it; the key itself is on the Users page
+like any other.
+
+**Not a route.** These are signed commands, checked as 7.2 checks every command. The Users page's key routes stay
+refused to a hub sign-in session (9.9).
+
+```json
+{ "status": "succeeded", "startedAt": 1761350400, "finishedAt": 1761350401,
+  "output": "Added the key SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E to deploy",
+  "data": { "added": true, "fingerprint": "SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E" } }
+{ "status": "refused", "startedAt": 1761350400, "finishedAt": 1761350401,
+  "error": "this is the account's only way in: deploy would have no other key and no password SSH accepts. Give it another key or a password first, on this server's Users page",
+  "data": { "reason": "unsafe" } }
+```
+
+#### 7.9.3 Backup partners: `backup.peer.*`
+
+A **sender** backs up to a **keeper** over SFTP on the tailnet. The hub carries three public things between
+them and no secret: the sender's public key, the keeper's host key, and an address.
+
+```
+hub → sender   backup.peer.offer    {}                          ← { publicKey }
+hub → keeper   backup.peer.accept   { sender, publicKey }       ← { host, port, user, path, hostKey }
+hub → sender   backup.peer.connect  { keeper, jobId, host, … }  ← { jobId }      once per job
+```
+
+| Kind | `args` | Spends the budget |
+| --- | --- | --- |
+| `backup.peer.offer` | `{}` | no |
+| `backup.peer.accept` | `{"sender": id, "publicKey": line}` | no |
+| `backup.peer.connect` | `{"keeper": id, "jobId": int, "host": host, "port": int, "user": name, "path": path, "hostKey": line}` | no |
+| `backup.peer.remove` | `{"peer": id, "role": "sender" \| "keeper", "purge": bool}` | yes |
+
+All four are maintain scope, capability `backups.partner`, not long, and run on the hub link only: the account
+link refuses each as a kind it does not run.
+
+**Values.** `id` is a server id, `^[0-9A-Za-z][0-9A-Za-z-]{7,63}$`. `name` (a Linux user) matches
+`^[a-z_][a-z0-9_-]{0,31}$`. `line` is one line of at most 1024 characters, `<type> <base64> [comment]`, where
+type is `ssh-ed25519`, `ecdsa-sha2-nistp256`, `ecdsa-sha2-nistp384`, `ecdsa-sha2-nistp521` or `ssh-rsa` (at
+least 3072 bits), the base64 decodes, with the SSH library, to a key of that type, and the comment, if any,
+follows the text rule (5.3) and is at most 128 characters. No options field: a line that starts with anything but
+the type is `invalid`. `host` is a tailnet IPv4 address (100.64.0.0/10) or a DNS name of at most 253 characters;
+`port` is 1 to 65535; `path` matches `^/[A-Za-z0-9._/-]{0,254}$` with no `..` segment. `jobId` is 1 to
+2^53 − 1. An argument that breaks its rule is `refused` with `invalid` before anything runs.
+
+**`backup.peer.offer`** (sender). Makes, once, an Ed25519 key pair this server uses to send its backups to
+keepers. The private half is sealed with the dashboard's master key like any backup target secret (the setting
+`backup.peers.sender-key`) and never leaves the server: no result, log, audit entry or heartbeat carries it.
+Every later offer answers the same key. Result `data`: `{"publicKey": line}`, with the comment `jd-backup`.
+
+**`backup.peer.accept`** (keeper). Makes a place for one sender's backups:
+
+- **An account** `jdpeer-<first 8 characters of the sender id, lower case>`: a system account with its own
+  group, the shell `nologin`, and the password `*` (no password can match it, and, unlike a locked `!`
+  password, sshd without PAM still lets its key in). Its home is the chroot below.
+- **Its key**, exactly `publicKey` and nothing else, in a file of its own outside the chroot,
+  `/etc/ssh/just-dashboard-peers/<user>` (root, 0644, in a root directory of 0755), as
+  `restrict <type> <base64>`. `restrict` closes every forward, the agent, X11 and the pty for that key
+  whatever sshd allows. sshd opens an authorized keys file as the account it is for, so the file is outside
+  the dashboard's data directory, which only root may enter.
+- **A folder only that account can write**: the chroot `/var/lib/just-dashboard/peers/<sender>` is root's and
+  0755, as sshd requires of every component of a `ChrootDirectory`, and inside it `backups` is the account's
+  and 0700. No component may be a link; one that is makes the accept fail. Inside `backups` the account can
+  make links of its own, which point anywhere on the host outside its session: everything the dashboard does
+  there as root (the size it reports, giving the folder to root, a purge) goes through links without
+  following them, and so must anything that later reads the archives from it.
+- **An sshd rule**, one `Match User` block per account in a drop-in of its own,
+  `/etc/ssh/sshd_config.d/99-just-dashboard-peers.conf`:
+
+  ```
+  Match User jdpeer-5b1f9a20
+  	ChrootDirectory /var/lib/just-dashboard/peers/5b1f9a20-0000-4000-8000-000000000001
+  	ForceCommand internal-sftp -d /backups
+  	AuthorizedKeysFile /etc/ssh/just-dashboard-peers/jdpeer-5b1f9a20
+  	PasswordAuthentication no
+  	PubkeyAuthentication yes
+  	AllowTcpForwarding no
+  	AllowStreamLocalForwarding no
+  	AllowAgentForwarding no
+  	GatewayPorts no
+  	X11Forwarding no
+  	PermitTunnel no
+  	PermitTTY no
+  ```
+
+  A Match block captures every directive after it, so the blocks are never in the Settings page's managed
+  drop-in (`99-just-dashboard.conf`), where a later global directive would land inside one. sshd reads each
+  included file with its own Match state, so nothing in another file can fall under these blocks either. The
+  file is written whole, from every sender this server keeps, sorted by account, and removed when none is
+  left. The change is tested and restored like the dashboard's other sshd changes: `sshd -t` first, then
+  `sshd -T -C user=<account>,…` for each account must report the block's chroot, forced command, key file and
+  every "no" above (an earlier `Match` or an included file that wins for the account is `failed`), then the
+  reload; the file as it was is put back if any of the three fails. `AuthorizedKeysFile` is in the block, so
+  without the block the account has no key at all.
+
+It answers where to send: `data` `{"host": host, "port": int, "user": name, "path": path, "hostKey": line}`.
+`host` is this server's tailnet IPv4 address (`tailscale ip -4`), `port` the port sshd listens on (`sshd -T`),
+`path` is the path inside the chroot, `/backups`, and `hostKey` is the SSH server's Ed25519 host key, without
+its comment. The record of who the account is for is the setting `backup.peers.kept`; it is written before the
+account is made, so an account is only ever taken as the dashboard's own when the record names it.
+
+- A second accept for the same sender with the same key answers the same; with a different key the key is
+  replaced, and the answer is otherwise the same.
+- **Names.** Two senders whose ids share their first 8 characters, or a `jdpeer-` account the dashboard did not
+  make, would collide. The second sender's account is then `jdpeer-<first 8>-<first 8 hex of SHA-256 of the
+  exact sender id>`; when that is taken too, the accept is `refused` with `unsafe`. An account that exists
+  and is not in the record is never taken over.
+- A sender id equal to this server's own is `refused` with `unsafe`. No SSH server, or an `sshd_config` that
+  does not read `/etc/ssh/sshd_config.d/*.conf` before its own settings, is `refused` with `not_supported`, and
+  so is a server with no tailnet address.
+- A first accept that fails part-way takes back what it made: the record, the account, the folders and the
+  key.
+
+**`backup.peer.connect`** (sender). Makes the copy of one job that writes to the keeper. A backup job has one
+target, so the dashboard does not move the job: it makes a second job, named "`<job's name>` on `<keeper's
+name>`", with the same sources, excludes, schedule, retention (count and days), paused state, recovery plan,
+SQLite paths, database dumps and containers to pause. Its target is SFTP at the address given, signing in as
+`user` with the offered key, the host key pinned to `hostKey` from the start (never trust on first use), and
+**encryption on**. The keeper's name is what the hub's fleet called it in the last heartbeat reply on this link
+(6.1), or its server id when the fleet did not name it; the job records it as `peerName`. When a job of that
+name already exists the new one is "`<job's name>` on `<keeper's name>` (`<keeper id>`)".
+
+Before it answers it checks, in order:
+
+- the keeper is not this server (`refused`, `unsafe`);
+- `host` is a tailnet IPv4 address, or a name that resolves only to tailnet addresses (100.64.0.0/10, or
+  Tailscale's IPv6 range `fd7a:115c:a1e0::/48`); one address off the tailnet is `refused` with `invalid`. A
+  partner is never a machine on the open internet. The same check runs again each time the job connects, and
+  the job dials the address it checked, preferring IPv4;
+- the job exists (`not_found`) and is not itself a partner job, nor one imported from another server
+  (`invalid`);
+- `backup.peer.offer` has made the key (`not_found` otherwise);
+- it can sign in and write a test file, with the pinned host key (`failed` with the SFTP error, no word).
+
+Result `data`: `{"jobId": int}`, the partner job's id. The same `keeper` and `jobId` again answers the same job,
+with its target, key and the keeper's name brought up to date. The new job appears in `backups.list[]` like any
+job, and in `backupJobs` with `peer` and `sourceJobId`. It runs on its schedule; the hub may send `backup.run`
+for it at once.
+
+**A partner job stays one.** An edit from the Backups page or the API cannot turn its encryption off, change its
+destination to another kind, point it at an address off the tailnet, or forget its host key; each is refused
+with a sentence. A run of a partner job whose row says otherwise is refused before it starts. Its peer fields
+are not editable.
+
+**`backup.peer.remove`** spends the destructive budget first (`refused` with `budget` when it is spent).
+
+- With `role` `sender`: deletes this server's partner jobs for keeper `peer`, and nothing on the keeper. Their
+  runs go with them, as with any deleted job. A partner job that is running, or whose restore test is, is
+  `refused` with `busy`.
+- With `role` `keeper`: deletes the key file, locks the account (`usermod --lock --expiredate 1`) and ends what
+  it has running, rewrites the sshd drop-in without its block, removes the account, and drops the record. With
+  `purge` true the folder is deleted too, through the dashboard's path rules and only under
+  `/var/lib/just-dashboard/peers`; otherwise it stays for the owner and is given to root, so that a later
+  account given the same uid does not own it.
+
+A peer that is not there is `succeeded` with `{"removed": false}`. With `purge` and a folder left by an earlier
+removal, the folder is deleted and the answer is `{"removed": true}`. Result `data`: `{"removed": bool}`.
+
+**The dashboard's own.** A partner's account changes only with its pairing: the System users page and its
+routes refuse every write to it (`409 backup_partner_account`), whatever `allowSystem` says, and a key copy
+never targets it. The Backups page lists what this server keeps for whom, and an administrator can remove a
+partner there (`DELETE /api/v1/backups/peers/{sender}?purge=`, behind `system.admin` and the destructive
+budget) for when no hub will send the removal.
+
+**Audit.** Each command is `hub.command.<kind>` (8.7). What it does is recorded as well, as the hub's actor
+(`hub:<name>`), under the actions the page's own changes use: `system.user.create` and `system.user.delete`
+for the keeper's account, and `backup.job.create`, `backup.job.update` and `backup.job.delete` for the
+sender's partner jobs.
+
+#### 7.9.4 `backup.verify`
+
+For Just Hub's restore tests: the hub runs each backup job's restore test on a schedule and alerts when one
+fails.
+
+| `args` | Scope | Capability | Long | Spends |
+| --- | --- | --- | --- | --- |
+| `{"jobId": int}` | operate | `backups.verify` | yes, 2 hours | no |
+
+`jobId` is an integer from 1 to 2^53 − 1, and the only key; anything else is refused at step 12 with `invalid`.
+
+It runs the Backups page's restore test (`Runner.VerifyRestore`) on one job's newest successful run, through
+the code a person's **Verify restore** takes: the archive is copied and re-hashed into private staging,
+unpacked within the plan's limits, the job's recovery image checks the restored canary with no network, and
+what the test made is removed. The test is recorded as started by the hub link: its record's `trigger` is
+`hub_link` (a person's is `manual`, the one after a scheduled run `automatic`, a deployment's `deployment`),
+the run's page says **Started by Just Hub** beside its verdict, and the command is audited as
+`hub.command.backup.verify` with actor `hub:<hub name>` and target `job:<id>`.
+
+**Which run.** The newest run of the job that succeeded and kept an archive, by start time and then id: the run
+whose size `backupJobs[].bytes` reports (7.8.2). A newer run that failed has no archive to restore, so it does
+not hide an older success; `data.runId` says which run was tested.
+
+**Refused before it starts**, with no job:
+
+| `data.reason` | When |
+| --- | --- |
+| `not_found` | No job of that id; a job imported from another server, which is never in `backupJobs`; or a job with no successful run |
+| `not_supported` | The job has no recovery plan (`backupJobs[].recovery` is false), or this build has no restore check |
+| `busy` | A restore test runs now, whoever started it: a person on the Backups page, the one after a scheduled run, a deployment's, or another `backup.verify` job. One test runs at a time on a server, and the dashboard holds that place before it answers, so a test it said started is never then turned away |
+
+**Result** `data`: `{"job": true}`, with the output "a restore test of backup job `<id>` started".
+
+**The job.** `phase` is `restoring` from the start (fetching, copying and unpacking the archive) and `checking`
+while the recovery image runs. The test runs outside the command, under a limit of its own of 2 hours, the hub's
+limit for the job; the image has the plan's `timeoutSeconds` within it. The job ends:
+
+| Job | When |
+| --- | --- |
+| `succeeded` with `state` `passed` | The restored canary matched and what the test made was removed |
+| `succeeded` with `state` `failed` | The test ran and did not pass: an archive that changed or could not be read, one over the plan's limits, an entry that could not be restored safely, an application check that failed or printed another canary, a clean-up that did not finish, or the 2 hours ran out. The command did its work, and the backup is what failed |
+| `failed` | The test could not start, and there is no verdict on the backup: the archive could not be fetched from its destination, the run has no complete, unfiltered manifest, the plan is not valid, or an interrupted earlier test still needs cleaning up. `data.reason` is `not_supported` when this build has no restore check |
+
+Job `data` when it succeeded, at most 1 KiB:
+
+| Field | Rule | Meaning |
+| --- | --- | --- |
+| `state` | `passed` or `failed` | The Backups page's verdict. One it shows as `cleanup_failed` is `failed` here, as in `backupJobs` |
+| `runId` | Integer, 1 to 2^53 − 1 | The run tested |
+| `bytes` | Integer, 0 to 2^53 − 1 | What the test restored, in bytes; 0 when it stopped before unpacking |
+| `entries` | Integer, 0 to 2^53 − 1 | The files and folders it restored |
+| `detail` | Optional. Text rule (5.3), 1–200 characters | The sentence the Backups page shows under the verdict. The dashboard takes out what the rule does not allow (a line break in an error's text) and cuts a longer sentence to 200 characters; a sentence with nothing left is absent |
+
+**`backupJobs` follows it.** The test's record is written before its job ends, and the end asks for a
+heartbeat, so the heartbeat that carries the job's end carries `backupJobs[].verifiedAt` and `verified` from
+the same test. Those follow the newest finished test of the job, whoever started it (7.8.2).
+
+**A restart.** The backups code never resumes a restore test: at the next start it removes what a test that was
+cut short left, and records it as `failed`, interrupted, which the Backups page shows ("restore verification was
+interrupted; run it again"). A `backup.verify` job found running at start follows its test's record: a test
+that had ended (the dashboard stopped between the record and the job) ends the job as above; one still running
+or recorded as interrupted fails it with "the dashboard restarted while the restore test ran; the Backups page
+shows it as interrupted"; one that never wrote a record fails it with "the dashboard restarted before the
+restore test began". `backupJobs[].verified` reads an interrupted test as `failed`, as the Backups page does;
+the hub tells it from a backup that failed by the job, which then `failed` rather than `succeeded` with `state`
+`failed`.
+
+Vectors: `protocol2.commandSignatures` (at operate, with its canonical `args`), `protocol2.results` (started,
+and each refusal) and `protocol2.jobs` (checking, passed, a backup that failed its test, a test that could not
+run, one a restart cut short).
 
 ### 7.10 The kinds of hub 0.8
 

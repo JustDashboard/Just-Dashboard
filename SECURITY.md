@@ -152,16 +152,29 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   that backups restore, or copy, move and deploy apps. Each of these is a separate switch on **Settings → Hub**,
   off on every server until an administrator turns it on there in a session of the dashboard's own (never an
   API key, a hub sign-in session or the assistant), and each says what someone who took over the hub could
-  do with it: the SSH-keys switch amounts to giving the hub a shell, and says so. Turning one off stops the
+  do with it: the SSH-keys switch amounts to giving the hub a shell, and says so. It reaches only `root` and
+  accounts people sign in to, never the dashboard's own, writes a key with no options, and refuses to take
+  off a key that is an account's last way in over SSH. Turning one off stops the
   next request and never undoes what was done; disconnecting the hub turns them all off. A hub asks only
   for what a server's dashboard version supports, and only what is on; just-dashboard.com can never ask
   for any of it. Nothing secret passes through the hub: public keys, fingerprints, addresses, names and
-  counts, never a secret value. An app copied through it travels with every secret value left out. An app
-  the hub opens with a secret to fill, or with a check that needs a decision, waits as a draft for a person
-  on this server. A deployment the hub starts never gets host-equivalent access (privileged, the host's
-  network, the Docker socket, added capabilities, devices or GPUs). With a hub connected at `operate` or
-  above, it also sees each backup job's target, whether it is encrypted, the size of its newest backup and
-  its last restore test.
+  counts, never a secret value. An upgrade the hub asks for is the Packages page's own Upgrade and is listed
+  there as the hub's; a reboot is asked of the host's systemd only after the hub has the answer, never while
+  packages are being upgraded, and not at all if its switch was turned off in the seconds before; it is
+  refused on a host where the dashboard cannot ask systemd for one. An app copied through it travels with
+  every secret value left out. An app the hub opens with a secret to fill, or with a check that needs a
+  decision, waits as a draft for a person on this server. A deployment the hub starts never gets
+  host-equivalent access (privileged, the host's network, the Docker socket, added capabilities, devices or
+  GPUs). With a hub connected at `operate` or above, it also sees each backup job's target, whether it is
+  encrypted, the size of its newest backup and its last restore test.
+- Backup partners (*Keep this server's backups on another server*) let a hub pair two of your servers. The
+  server that keeps the backups makes one account per sender, `jdpeer-…`, with no password, no shell and
+  exactly one key, which its own SSH rule holds to SFTP inside a folder of its own: no shell, no forwarding,
+  no tunnel, no terminal, nothing outside the folder. The rule is checked with `sshd -t` and against the
+  server's effective configuration, and put back if either fails. **System users** will not edit such an
+  account. The sending server writes only to an address on your tailnet, with the keeper's host key pinned
+  from the start, and its partner jobs are always encrypted with its own backup key, which cannot be turned
+  off for them: the keeper holds archives it cannot read. The sending key never leaves the server that made it.
 - Hub sign-in is the one thing that comes in the other way, and it is off unless the operator sets
   `JD_HUB_SIGNIN=true`. Then the hub may open this server for an account that chose "Let Just Hub sign
   me in" (with its password and code), through one credential: a single-use ticket the hub signs with

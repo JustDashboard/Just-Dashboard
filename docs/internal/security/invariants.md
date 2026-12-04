@@ -553,11 +553,25 @@ A change that weakens any of these has to say so explicitly.
     (protocol 7.5). Each is off on every server until an administrator turns it on in a browser session of
     this dashboard (never an API key, a hub sign-in session or the assistant), audited `hub.capability.on` and
     `hub.capability.off`; a kind of protocol 2 whose capability is off is refused before its arguments are
-    read; turning one off never undoes what was done, and unlinking turns every one off. No secret passes
+    read; turning one off never undoes what was done, and unlinking turns every one off. `ssh.keys` reaches only
+    `root` and accounts with a login shell and a UID of 1000 or more, never the dashboard's own (`jdpeer-*`, the
+    account it runs as), writes a public key line held to exact rules with no options, and refuses to remove a
+    key that would leave an account no other way in over SSH (protocol 7.9.2). No secret passes
     through the hub: results and heartbeat keys carry public keys, fingerprints, addresses, names and counts,
-    and an app's definition with every secret value left out (protocol 7.10), never a secret value. A secret
-    input is refused in a command's arguments, and a project that needs one is left as a draft for a person on
-    this server. A deployment the hub opens is preflighted without host authority, as a deploy key's is. **The hub's
+    and an app's definition with every secret value left out (protocol 7.10), never a secret value. Of those kinds,
+    `packages.upgrade` runs the Packages page's own upgrade command and `host.reboot` asks the host's systemd
+    through `hostexec` with the fixed argv `systemctl reboot` (`hostpower`, the dashboard's only reboot); each takes
+    one boolean, so nothing from the hub reaches a command line, and each spends the destructive budget. A secret
+    input is refused in a command's arguments, and a project that needs one is left as a draft for a person on this
+    server. A deployment the hub opens is preflighted without host authority, as a deploy key's is. **Backup
+    partners** (`backups.partner`, protocol 7.9.3) are the one way the hub makes an account on a server: `jdpeer-…`,
+    a system account with no password, no shell and one key with `restrict`, held by its own `Match User` block (in
+    a drop-in of its own, tested with `sshd -t` and `sshd -T` and put back on failure) to `internal-sftp` inside a
+    root-owned chroot, with every forward, tunnel and TTY off; the System users page refuses every write to it. A
+    partner job writes only to a tailnet address, checked when it is made and again each time it connects, with the
+    keeper's host key pinned from the pairing, and is always encrypted with this server's archive key, which an edit
+    cannot turn off: the keeper holds ciphertext. The sender's private key is sealed with the master key and never
+    leaves the server. **The hub's
     machine is pinned as well**: the `StableNodeID` WhoIs gives for its address at connect, checked before
     anything is sent (at each connector start, whenever the dialled address changes, at least every five
     minutes, and before every poll of a pending request); another machine at that name is sent nothing and

@@ -29,6 +29,8 @@ func (s *Server) mountBackupRoutes(r chi.Router) {
 		r.Method(http.MethodGet, "/resources", s.handle(s.handleBackupResources))
 		// The backup key's public half and what depends on it, never the key.
 		r.Method(http.MethodGet, "/key", s.handle(s.handleBackupKey))
+		// What this server keeps for backup partners (hub_backup_peers.go).
+		s.mountBackupPeerRoutes(r)
 		r.Method(http.MethodGet, "/{id}", s.handle(s.handleBackupJobGet))
 		r.Method(http.MethodGet, "/{id}/runs", s.handle(s.handleBackupRuns))
 		r.Method(http.MethodGet, "/runs/{runID}/contents", s.handle(s.handleBackupContents))
@@ -134,7 +136,7 @@ func (s *Server) handleBackupVerifyRestore(w http.ResponseWriter, r *http.Reques
 	httpx.SetAudit(r, "backup.restore.verify", strconv.FormatInt(runID, 10), nil)
 	ctx, cancel := timeoutCtx(r, 10*time.Minute)
 	defer cancel()
-	record, err := s.modules.backupRunner.VerifyRestore(ctx, runID)
+	record, err := s.modules.backupRunner.VerifyRestoreBy(ctx, runID, backups.RestoreManual)
 	if err != nil {
 		if record != nil {
 			return httpx.Err(http.StatusBadGateway, "restore_verification_failed", record.Detail)

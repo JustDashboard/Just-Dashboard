@@ -60,11 +60,11 @@ func newHubAppsBench(t *testing.T) (*Server, *hubApps) {
 	return s, h
 }
 
-func hubCommand(id string) accountlink.CommandContext {
+func appsCommand(id string) accountlink.CommandContext {
 	return accountlink.CommandContext{ID: id, Actor: "hub:home", ServerID: "7a0d3c1e-0000-4000-8000-000000000001", Received: time.Now()}
 }
 
-func reasonOf(t *testing.T, err error, word string) {
+func wantReason(t *testing.T, err error, word string) {
 	t.Helper()
 	if err == nil || accountlink.ReasonOf(err) != word {
 		t.Fatalf("err = %v (%q), want the reason %s", err, accountlink.ReasonOf(err), word)
@@ -84,7 +84,7 @@ func TestDeployBlueprintCommitsAndQueuesTheFirstDeployment(t *testing.T) {
 	s, h := newHubAppsBench(t)
 	ctx := t.Context()
 	d := hublink.BlueprintDeploy{Blueprint: "postgresql", Version: "1.0.0", Name: "shop-db", Inputs: map[string]string{"database": "shop"}}
-	out, err := h.DeployBlueprint(ctx, hubCommand("01JB0000000000000000000001"), d)
+	out, err := h.DeployBlueprint(ctx, appsCommand("01JB0000000000000000000001"), d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestDeployBlueprintCommitsAndQueuesTheFirstDeployment(t *testing.T) {
 	}
 
 	// The same command again answers the same and makes nothing.
-	again, err := h.DeployBlueprint(ctx, hubCommand("01JB0000000000000000000002"), d)
+	again, err := h.DeployBlueprint(ctx, appsCommand("01JB0000000000000000000002"), d)
 	if err != nil || again != out {
 		t.Fatalf("again = %+v, %v", again, err)
 	}
@@ -124,9 +124,9 @@ func TestDeployBlueprintCommitsAndQueuesTheFirstDeployment(t *testing.T) {
 		t.Fatalf("%d runs after asking twice", n)
 	}
 	// A name another blueprint holds is not taken over.
-	_, err = h.DeployBlueprint(ctx, hubCommand("01JB0000000000000000000003"),
+	_, err = h.DeployBlueprint(ctx, appsCommand("01JB0000000000000000000003"),
 		hublink.BlueprintDeploy{Blueprint: "redis", Version: mustVersion(t, "redis"), Name: "shop-db", Inputs: map[string]string{}})
-	reasonOf(t, err, accountlink.ReasonInvalid)
+	wantReason(t, err, accountlink.ReasonInvalid)
 }
 
 // A web app is checked as the page checks it: with the profile detection
@@ -135,7 +135,7 @@ func TestDeployBlueprintCommitsAndQueuesTheFirstDeployment(t *testing.T) {
 // "Blue/green activation is not eligible".
 func TestDeployBlueprintChecksAWebAppAsTheWebProfile(t *testing.T) {
 	s, h := newHubAppsBench(t)
-	out, err := h.DeployBlueprint(t.Context(), hubCommand("01JB0000000000000000000004"),
+	out, err := h.DeployBlueprint(t.Context(), appsCommand("01JB0000000000000000000004"),
 		hublink.BlueprintDeploy{Blueprint: "whoami", Version: mustVersion(t, "whoami"), Name: "who", Inputs: map[string]string{}})
 	if err != nil {
 		t.Fatal(err)
@@ -166,7 +166,7 @@ func TestDeployBlueprintWithASecretLeavesADraftForThePerson(t *testing.T) {
 	s, h := newHubAppsBench(t)
 	ctx := t.Context()
 	d := hublink.BlueprintDeploy{Blueprint: "mongo-express", Version: "1.0.0", Name: "mongo-ui", Inputs: map[string]string{}}
-	out, err := h.DeployBlueprint(ctx, hubCommand("01JB0000000000000000000011"), d)
+	out, err := h.DeployBlueprint(ctx, appsCommand("01JB0000000000000000000011"), d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestDeployBlueprintWithASecretLeavesADraftForThePerson(t *testing.T) {
 		t.Fatalf("%d projects made with a secret unfilled", n)
 	}
 	// Asked again, the same draft.
-	again, err := h.DeployBlueprint(ctx, hubCommand("01JB0000000000000000000012"), d)
+	again, err := h.DeployBlueprint(ctx, appsCommand("01JB0000000000000000000012"), d)
 	if err != nil || again.Path != out.Path || again.Why != out.Why || again.Deployed {
 		t.Fatalf("again = %+v, %v", again, err)
 	}
@@ -211,8 +211,8 @@ func TestDeployBlueprintRefusals(t *testing.T) {
 		{hublink.BlueprintDeploy{Blueprint: "postgresql", Version: "1.0.0", Name: "x", Inputs: map[string]string{"database": "  "}}, accountlink.ReasonInvalid, "required"},
 	}
 	for _, tc := range cases {
-		_, err := h.DeployBlueprint(ctx, hubCommand("01JB0000000000000000000021"), tc.d)
-		reasonOf(t, err, tc.word)
+		_, err := h.DeployBlueprint(ctx, appsCommand("01JB0000000000000000000021"), tc.d)
+		wantReason(t, err, tc.word)
 		if !strings.Contains(err.Error(), tc.has) {
 			t.Errorf("%+v: %v", tc.d, err)
 		}
@@ -226,9 +226,9 @@ func TestDeployBlueprintRefusals(t *testing.T) {
 			break
 		}
 	}
-	_, err := h.DeployBlueprint(ctx, hubCommand("01JB0000000000000000000022"),
+	_, err := h.DeployBlueprint(ctx, appsCommand("01JB0000000000000000000022"),
 		hublink.BlueprintDeploy{Blueprint: "postgresql", Version: "1.0.0", Name: "y", Inputs: map[string]string{}})
-	reasonOf(t, err, accountlink.ReasonBudget)
+	wantReason(t, err, accountlink.ReasonBudget)
 }
 
 func TestExportAndImportCarryATemplateAndNeverItsSecret(t *testing.T) {
@@ -237,7 +237,7 @@ func TestExportAndImportCarryATemplateAndNeverItsSecret(t *testing.T) {
 	const secret = "the-shops-own-signing-key-value"
 	project, environment := seedLiveImageDeployment(t, s, secret)
 
-	exported, err := h.ExportProject(ctx, hubCommand("01JB0000000000000000000031"), "shop", "Production")
+	exported, err := h.ExportProject(ctx, appsCommand("01JB0000000000000000000031"), "shop", "Production")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,30 +245,30 @@ func TestExportAndImportCarryATemplateAndNeverItsSecret(t *testing.T) {
 		t.Fatalf("export = %+v", exported)
 	}
 	// By slug as well; the same answer.
-	bySlug, err := h.ExportProject(ctx, hubCommand("01JB0000000000000000000032"), "shop", "production")
+	bySlug, err := h.ExportProject(ctx, appsCommand("01JB0000000000000000000032"), "shop", "production")
 	if err != nil || bySlug != exported {
 		t.Fatalf("by slug = %+v, %v", bySlug, err)
 	}
-	if byCase, err := h.ExportProject(ctx, hubCommand("01JB0000000000000000000039"), "shop", "PRODUCTION"); err != nil || byCase != exported {
+	if byCase, err := h.ExportProject(ctx, appsCommand("01JB0000000000000000000039"), "shop", "PRODUCTION"); err != nil || byCase != exported {
 		t.Fatalf("by the name in another case = %+v, %v", byCase, err)
 	}
 	if n := countRows(t, s, `SELECT COUNT(*) FROM deploy_templates`); n != 0 {
 		t.Fatalf("an export stored %d templates", n)
 	}
-	_, err = h.ExportProject(ctx, hubCommand("01JB0000000000000000000033"), "nope", "Production")
-	reasonOf(t, err, accountlink.ReasonNotFound)
-	_, err = h.ExportProject(ctx, hubCommand("01JB0000000000000000000034"), "shop", "Staging")
-	reasonOf(t, err, accountlink.ReasonNotFound)
+	_, err = h.ExportProject(ctx, appsCommand("01JB0000000000000000000033"), "nope", "Production")
+	wantReason(t, err, accountlink.ReasonNotFound)
+	_, err = h.ExportProject(ctx, appsCommand("01JB0000000000000000000034"), "shop", "Staging")
+	wantReason(t, err, accountlink.ReasonNotFound)
 	if _, err := s.Store.DB.Exec(`UPDATE deploy_environments SET live_release_id = 0 WHERE id = ?`, environment); err != nil {
 		t.Fatal(err)
 	}
-	_, err = h.ExportProject(ctx, hubCommand("01JB0000000000000000000035"), "shop", "Production")
-	reasonOf(t, err, accountlink.ReasonNotFound)
+	_, err = h.ExportProject(ctx, appsCommand("01JB0000000000000000000035"), "shop", "Production")
+	wantReason(t, err, accountlink.ReasonNotFound)
 	_ = project
 
 	// On the other server: kept as a template, and a draft for the secret.
 	other, oh := newHubAppsBench(t)
-	out, err := oh.ImportProject(ctx, hubCommand("01JB0000000000000000000036"), exported.Template, "shop")
+	out, err := oh.ImportProject(ctx, appsCommand("01JB0000000000000000000036"), exported.Template, "shop")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +285,7 @@ func TestExportAndImportCarryATemplateAndNeverItsSecret(t *testing.T) {
 	if n := countRows(t, other, `SELECT COUNT(*) FROM audit_log WHERE action = 'deploy.template.import' AND actor = 'hub:home'`); n != 1 {
 		t.Fatalf("%d template imports recorded", n)
 	}
-	again, err := oh.ImportProject(ctx, hubCommand("01JB0000000000000000000037"), exported.Template, "shop")
+	again, err := oh.ImportProject(ctx, appsCommand("01JB0000000000000000000037"), exported.Template, "shop")
 	if err != nil || again.Path != out.Path || again.Why != out.Why || again.Deployed {
 		t.Fatalf("again = %+v, %v", again, err)
 	}
@@ -298,14 +298,14 @@ func TestExportAndImportCarryATemplateAndNeverItsSecret(t *testing.T) {
 	_ = json.Unmarshal([]byte(exported.Template), &changed)
 	changed["description"] = "Another shop"
 	raw, _ := json.Marshal(changed)
-	if _, err := oh.ImportProject(ctx, hubCommand("01JB0000000000000000000038"), string(raw), "shop-two"); err != nil {
+	if _, err := oh.ImportProject(ctx, appsCommand("01JB0000000000000000000038"), string(raw), "shop-two"); err != nil {
 		t.Fatal(err)
 	}
 	if n := countRows(t, other, `SELECT COUNT(*) FROM deploy_templates WHERE slug IN ('user-shop', 'user-shop-2')`); n != 2 {
 		t.Fatalf("%d templates after a different one", n)
 	}
-	_, err = oh.ImportProject(ctx, hubCommand("01JB0000000000000000000039"), `{"name":"x","version":"1.0.0","kind":"nothing"}`, "x")
-	reasonOf(t, err, accountlink.ReasonInvalid)
+	_, err = oh.ImportProject(ctx, appsCommand("01JB0000000000000000000039"), `{"name":"x","version":"1.0.0","kind":"nothing"}`, "x")
+	wantReason(t, err, accountlink.ReasonInvalid)
 }
 
 func TestExportRefusesWhatATemplateCannotCarry(t *testing.T) {
@@ -346,16 +346,16 @@ func TestExportRefusesWhatATemplateCannotCarry(t *testing.T) {
 		VALUES(?, ?, 1, ?, 'live', 1, 1)`, project, environment, run.ID)
 	exec(`UPDATE deploy_environments SET live_release_id = ? WHERE id = ?`, release, environment)
 
-	_, err = h.ExportProject(ctx, hubCommand("01JB0000000000000000000041"), "site", "Production")
-	reasonOf(t, err, accountlink.ReasonNotSupported)
+	_, err = h.ExportProject(ctx, appsCommand("01JB0000000000000000000041"), "site", "Production")
+	wantReason(t, err, accountlink.ReasonNotSupported)
 	if !strings.Contains(err.Error(), "builds from its source on this server") {
 		t.Fatalf("err = %v", err)
 	}
 	// A preview is never copied.
 	exec(`INSERT INTO deploy_environments(project_id, name, slug, kind, desired_revision, strategy, expected_downtime, protected, created_at, updated_at)
 		VALUES(?, 'PR 4', 'pr-4', 'preview', 1, 'stop_first', 1, 0, 1, 1)`, project)
-	_, err = h.ExportProject(ctx, hubCommand("01JB0000000000000000000042"), "site", "pr-4")
-	reasonOf(t, err, accountlink.ReasonInvalid)
+	_, err = h.ExportProject(ctx, appsCommand("01JB0000000000000000000042"), "site", "pr-4")
+	wantReason(t, err, accountlink.ReasonInvalid)
 }
 
 // seedStoppable gives the live release of an environment a runtime in state.
@@ -382,7 +382,7 @@ func TestStopAndStartAProjectStartOnlyWhatTheStopStopped(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := h.StopProject(ctx, hubCommand("01JB0000000000000000000051"), "shop")
+	out, err := h.StopProject(ctx, appsCommand("01JB0000000000000000000051"), "shop")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -399,15 +399,15 @@ func TestStopAndStartAProjectStartOnlyWhatTheStopStopped(t *testing.T) {
 	}
 	// Asked again before it has run, the stop is asked for already: no
 	// second stop run is queued.
-	if again, err := h.StopProject(ctx, hubCommand("01JB0000000000000000000058"), "shop"); err != nil || again.Stopped != 1 || again.Skipped != 0 {
+	if again, err := h.StopProject(ctx, appsCommand("01JB0000000000000000000058"), "shop"); err != nil || again.Stopped != 1 || again.Skipped != 0 {
 		t.Fatalf("stop asked again = %+v, %v", again, err)
 	}
 	if n := countRows(t, s, `SELECT COUNT(*) FROM deploy_runs WHERE environment_id = ? AND operation = 'stop'`, production); n != 1 {
 		t.Fatalf("%d stop runs", n)
 	}
 	// Until the stop has run, a start waits for it.
-	_, err = h.StartProject(ctx, hubCommand("01JB0000000000000000000052"), "shop")
-	reasonOf(t, err, accountlink.ReasonBusy)
+	_, err = h.StartProject(ctx, appsCommand("01JB0000000000000000000052"), "shop")
+	wantReason(t, err, accountlink.ReasonBusy)
 
 	// The stop ran.
 	if _, err := s.Store.DB.Exec(`UPDATE deploy_runs SET state = 'succeeded' WHERE id = ?`, runID); err != nil {
@@ -415,10 +415,10 @@ func TestStopAndStartAProjectStartOnlyWhatTheStopStopped(t *testing.T) {
 	}
 	seedStoppable(t, s, production, "stopped")
 	// Stopped again: nothing running, nothing spent, the memory kept.
-	if again, err := h.StopProject(ctx, hubCommand("01JB0000000000000000000053"), "shop"); err != nil || again.Stopped != 0 || again.Skipped != 1 {
+	if again, err := h.StopProject(ctx, appsCommand("01JB0000000000000000000053"), "shop"); err != nil || again.Stopped != 0 || again.Skipped != 1 {
 		t.Fatalf("stop again = %+v, %v", again, err)
 	}
-	started, err := h.StartProject(ctx, hubCommand("01JB0000000000000000000054"), "shop")
+	started, err := h.StartProject(ctx, appsCommand("01JB0000000000000000000054"), "shop")
 	if err != nil || started != 1 {
 		t.Fatalf("start = %d, %v", started, err)
 	}
@@ -426,16 +426,16 @@ func TestStopAndStartAProjectStartOnlyWhatTheStopStopped(t *testing.T) {
 		t.Fatalf("%d start runs", n)
 	}
 	// Started once: the memory is gone, and the next start starts nothing.
-	if n, err := h.StartProject(ctx, hubCommand("01JB0000000000000000000055"), "shop"); err != nil || n != 0 {
+	if n, err := h.StartProject(ctx, appsCommand("01JB0000000000000000000055"), "shop"); err != nil || n != 0 {
 		t.Fatalf("start again = %d, %v", n, err)
 	}
 
 	// What a person stopped is not the hub's to start.
-	if n, err := h.StartProject(ctx, hubCommand("01JB0000000000000000000056"), "shop"); err != nil || n != 0 {
+	if n, err := h.StartProject(ctx, appsCommand("01JB0000000000000000000056"), "shop"); err != nil || n != 0 {
 		t.Fatalf("start of a person's stop = %d, %v", n, err)
 	}
-	_, err = h.StopProject(ctx, hubCommand("01JB0000000000000000000057"), "nope")
-	reasonOf(t, err, accountlink.ReasonNotFound)
+	_, err = h.StopProject(ctx, appsCommand("01JB0000000000000000000057"), "nope")
+	wantReason(t, err, accountlink.ReasonNotFound)
 }
 
 func TestTheTransferKeyIsMadeOnceAndOnlyItsPublicHalfLeaves(t *testing.T) {

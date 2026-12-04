@@ -177,7 +177,12 @@ func dialSFTP(ctx context.Context, job *Job, secrets *TargetSecrets, pin HostKey
 		},
 		Timeout: 30 * time.Second,
 	}
-	address := job.Target.sftpAddress()
+	// A partner job's server is checked to be on the tailnet again, and the
+	// address that passed is the one dialled (partner.go).
+	address, err := partnerDialAddress(ctx, job)
+	if err != nil {
+		return nil, err
+	}
 	dialer := net.Dialer{Timeout: 30 * time.Second}
 	raw, err := dialer.DialContext(ctx, "tcp", address)
 	if err != nil {

@@ -1,9 +1,10 @@
-import type { BackupJob, BackupResourceKind } from "@/lib/types"
+import type { BackupJob, BackupKeptPeer, BackupResourceKind } from "@/lib/types"
 import { describeCron } from "@/lib/cron"
 import { plural } from "@/lib/format"
 
 /** Where a job's archives go, as the row says it. */
 export function targetLabel(job: BackupJob): string {
+  if (job.peer) return `Backup partner · ${keeperName(job)}`
   switch (job.targetKind) {
     case "s3":
       return `S3 · ${job.target.bucket ?? ""}`
@@ -16,6 +17,35 @@ export function targetLabel(job: BackupJob): string {
     default:
       return job.target.path ?? "Local directory"
   }
+}
+
+/**
+ * The server a partner job writes to: the name Just Hub gave it when the two
+ * were paired, or its server id when the hub named none.
+ */
+export function keeperName(job: Pick<BackupJob, "peer" | "peerName">): string {
+  return job.peerName || job.peer || ""
+}
+
+/** A partner job, said as what it is. */
+export function partnerSentence(job: Pick<BackupJob, "peer" | "peerName" | "sourceJobId">): string {
+  const copy = job.sourceJobId ? `A copy of job ${job.sourceJobId}, kept` : "Kept"
+  return `${copy} on ${keeperName(job)}, a backup partner paired in Just Hub.`
+}
+
+/**
+ * What a partner keeps here, as its row says it: how much, and when it last
+ * wrote. Before the folder has been read it says nothing rather than zero.
+ */
+export function keptReading(
+  peer: Pick<BackupKeptPeer, "known" | "bytes" | "files" | "lastWriteAt">,
+  size: (n: number) => string,
+  ago: (iso: string) => string,
+): string {
+  if (!peer.known) return ""
+  if (peer.files === 0) return "nothing written yet"
+  const amount = `${size(peer.bytes)} in ${plural(peer.files, "file")}`
+  return peer.lastWriteAt ? `${amount} · last written ${ago(peer.lastWriteAt)}` : amount
 }
 
 /** An SFTP destination the way scp and sftp write one: user@host:path, the port only when not 22. */

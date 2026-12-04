@@ -163,7 +163,7 @@ func (g *deploymentBackupGate) Evaluate(ctx context.Context, request deploy.Back
 		return evidence, err
 	}
 	if request.RequireRestoreTest && job.Recovery != nil && !verification.Matches(run, job.Recovery) {
-		verification, err = g.runner.VerifyRestore(ctx, run.ID)
+		verification, err = g.runner.VerifyRestoreBy(ctx, run.ID, backups.RestoreDeployment)
 		if verification != nil {
 			evidence.RestoreVerificationID = verification.ID
 			evidence.RestoreApplicationImage = verification.ApplicationImage
