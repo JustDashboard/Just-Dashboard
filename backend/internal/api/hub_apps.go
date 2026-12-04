@@ -36,13 +36,19 @@ type hubApps struct {
 	// restore is what backup.key.seal and project.restore run on beside the
 	// deployment code (hub_apps_restore.go).
 	restore hubRestoreDeps
+	// apps keeps what the apps key read of each live release (hub_apps_key.go).
+	apps hubAppsCache
 }
 
-// hubAppsHost is the host, or none on a build without deployments.
+// hubAppsHost is the host, or none on a build without deployments. It also
+// has every deployment run's end read the apps key again (hub_apps_key.go).
 func (s *Server) hubAppsHost() hublink.AppsHost {
 	m := &s.modules
 	if m.deployPlanning == nil || m.deployRuns == nil || m.deployStore == nil || m.deploySources == nil {
 		return nil
+	}
+	if m.deployEngine != nil {
+		m.deployEngine.WithObservers(hubAppsRuns{s})
 	}
 	h := &hubApps{s: s, restore: s.restoreDeps()}
 	if m.deployPreflight != nil {
@@ -108,7 +114,112 @@ func (h *hubApps) record(ctx context.Context, c accountlink.CommandContext, acti
 
 // ----- project.export (7.10.1) -----
 
-func (h *hubApps) ExportProject(ctx context.Context, c accountlink.CommandContext, name, environment string) (hublink.ProjectTemplate, error) {
+// exportRefusal is why an environment's live release makes no template, as a
+// word of the apps key's copy (7.8.6) and the refusal project.export answers.
+type exportRefusal struct {
+	copy string
+	err  error
+}
+
+func (e *exportRefusal) Error() string { return e.err.Error() }
+func (e *exportRefusal) Unwrap() error { return e.err }
+
+// exportTemplate is "Save as template" of an environment's live release,
+// without keeping it. A refusal that is about this app is an *exportRefusal
+// carrying the apps key's word and project.export's refusal; anything else
+// is a failure.
+func (h *hubApps) exportTemplate(ctx context.Context, p *deploy.Project, env hubAppEnvironment, keepDomain bool, actor string) (*blueprint.Blueprint, []byte, error) {
+	runs := h.s.modules.deployRuns
+	live, err := runs.LiveRelease(ctx, env.ID)
+	if errors.Is(err, deploy.ErrArtifactMissing) || errors.Is(err, deploy.ErrEnvironmentNotFound) {
+		return nil, nil, &exportRefusal{hublink.CopyNoRelease, accountlink.RefuseWith(accountlink.ReasonInvalid,
+			"%s of %s has never gone live; a template is made from the plan a running release was deployed with", env.Name, p.Name)}
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	run, err := runs.Run(ctx, live.Release.RunID)
+	if err != nil {
+		return nil, nil, err
+	}
+	plan, err := runs.ExecutionPlan(ctx, *run)
+	if err != nil {
+		return nil, nil, err
+	}
+	definition, raw, err := h.s.modules.deployPlanning.DeploymentTemplate(ctx, plan, run.ID, env.ID,
+		deploy.DeploymentTemplateRequest{
+			DeploymentID: p.ID, EnvironmentID: env.ID, Name: p.Name, Slug: p.Name,
+			Description: "Copied from the project " + p.Name + " (" + env.Name + ") of another server by the hub.",
+		}, actor)
+	if errors.Is(err, deploy.ErrInvalidTemplate) {
+		word := hublink.CopySettings
+		if deploy.BuildsFromSource(plan.SourceConfig) {
+			word = hublink.CopySource
+		}
+		return nil, nil, &exportRefusal{word, accountlink.RefuseWith(accountlink.ReasonInvalid, "%s", deploy.TemplateRefusal(err))}
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	if keepDomain {
+		if definition, raw, err = keepTheDomain(plan, definition, raw); err != nil {
+			return nil, nil, err
+		}
+	}
+	return definition, raw, nil
+}
+
+// keepTheDomain gives the template's domain inputs, as their default, the
+// domain the release's plan answers on (the one the template made its input):
+// a move arrives with its domain set, and the owner moves only its DNS
+// record (7.10.1).
+func keepTheDomain(plan *deploy.StoredExecutionPlan, definition *blueprint.Blueprint, raw []byte) (*blueprint.Blueprint, []byte, error) {
+	domains, err := deploy.PlanDomains(plan)
+	if err != nil {
+		return nil, nil, err
+	}
+	domain := ""
+	if len(domains) > 0 {
+		domain = domains[0]
+	}
+	changed := false
+	for i := range definition.Inputs {
+		if domain != "" && definition.Inputs[i].Kind == blueprint.InputDomain && definition.Inputs[i].Default == "" {
+			definition.Inputs[i].Default, changed = domain, true
+		}
+	}
+	if !changed {
+		return definition, raw, nil
+	}
+	raw, err = blueprint.PrepareUserTemplate(definition)
+	if err != nil {
+		return nil, nil, &exportRefusal{hublink.CopySettings, accountlink.RefuseWith(accountlink.ReasonInvalid,
+			"the template with its domain kept is not one this server can keep: %s",
+			deploy.TemplateRefusal(fmt.Errorf("%w: %v", deploy.ErrInvalidTemplate, err)))}
+	}
+	return definition, raw, nil
+}
+
+// environmentNamed is a project's environment by the name project.export names
+// it: its name, failing that its slug, failing that a name that differs only
+// in case (a committed project's first environment is named "production",
+// which a hub may show as Production).
+func environmentNamed(envs []hubAppEnvironment, name string) *hubAppEnvironment {
+	for _, match := range []func(hubAppEnvironment) bool{
+		func(e hubAppEnvironment) bool { return e.Name == name },
+		func(e hubAppEnvironment) bool { return e.Slug == name },
+		func(e hubAppEnvironment) bool { return strings.EqualFold(e.Name, name) },
+	} {
+		for i := range envs {
+			if match(envs[i]) {
+				return &envs[i]
+			}
+		}
+	}
+	return nil
+}
+
+func (h *hubApps) ExportProject(ctx context.Context, c accountlink.CommandContext, name, environment string, keepDomain bool) (hublink.ProjectTemplate, error) {
 	p, err := h.project(ctx, name)
 	if err != nil {
 		return hublink.ProjectTemplate{}, err
@@ -117,59 +228,21 @@ func (h *hubApps) ExportProject(ctx context.Context, c accountlink.CommandContex
 	if err != nil {
 		return hublink.ProjectTemplate{}, err
 	}
-	var env *hubAppEnvironment
-	for i := range envs {
-		if envs[i].Name == environment {
-			env = &envs[i]
-			break
-		}
-	}
-	for i := range envs {
-		if env == nil && envs[i].Slug == environment {
-			env = &envs[i]
-		}
-	}
-	// A committed project's first environment is named "production", which a
-	// hub shows as Production: the name in another case is the same one.
-	for i := range envs {
-		if env == nil && strings.EqualFold(envs[i].Name, environment) {
-			env = &envs[i]
-		}
-	}
+	env := environmentNamed(envs, environment)
 	if env == nil {
 		return hublink.ProjectTemplate{}, accountlink.RefuseWith(accountlink.ReasonNotFound,
 			"%s has no environment named %s", name, environment)
 	}
 	if env.Kind == deploy.EnvironmentPreview {
-		return hublink.ProjectTemplate{}, accountlink.RefuseWith(accountlink.ReasonInvalid,
+		return hublink.ProjectTemplate{}, accountlink.RefuseWith(accountlink.ReasonNotFound,
 			"%s of %s is a preview, which is never copied; name the environment it previews", env.Name, name)
 	}
-	runs := h.s.modules.deployRuns
-	live, err := runs.LiveRelease(ctx, env.ID)
-	if errors.Is(err, deploy.ErrArtifactMissing) {
-		return hublink.ProjectTemplate{}, accountlink.RefuseWith(accountlink.ReasonNotFound,
-			"%s of %s has not gone live yet; a template is made from the plan a running release was deployed with", env.Name, name)
-	}
+	definition, raw, err := h.exportTemplate(ctx, p, *env, keepDomain, c.Actor)
 	if err != nil {
-		return hublink.ProjectTemplate{}, err
-	}
-	run, err := runs.Run(ctx, live.Release.RunID)
-	if err != nil {
-		return hublink.ProjectTemplate{}, err
-	}
-	plan, err := runs.ExecutionPlan(ctx, *run)
-	if err != nil {
-		return hublink.ProjectTemplate{}, err
-	}
-	definition, raw, err := h.s.modules.deployPlanning.DeploymentTemplate(ctx, plan, run.ID, env.ID,
-		deploy.DeploymentTemplateRequest{
-			DeploymentID: p.ID, EnvironmentID: env.ID, Name: p.Name, Slug: p.Name,
-			Description: "Copied from the project " + p.Name + " (" + env.Name + ") of another server by the hub.",
-		}, c.Actor)
-	if errors.Is(err, deploy.ErrInvalidTemplate) {
-		return hublink.ProjectTemplate{}, accountlink.RefuseWith(accountlink.ReasonNotSupported, "%s", deploy.TemplateRefusal(err))
-	}
-	if err != nil {
+		var refusal *exportRefusal
+		if errors.As(err, &refusal) {
+			return hublink.ProjectTemplate{}, refusal.err
+		}
 		return hublink.ProjectTemplate{}, err
 	}
 	return hublink.ProjectTemplate{Template: string(raw), Secrets: secretInputs(definition)}, nil
@@ -529,46 +602,133 @@ func deployRefusal(err error) string {
 
 // ----- blueprint.list, blueprint.get and deploy.blueprint (7.10.4, 7.10.5) -----
 
-func (h *hubApps) Blueprints(context.Context) ([]hublink.BlueprintEntry, error) {
-	catalogue, err := blueprint.Catalog()
+// hubEntry is a blueprint as the list carries it.
+func hubEntry(b *blueprint.Blueprint) hublink.BlueprintEntry {
+	origin := hublink.OriginBuiltin
+	if blueprint.IsUserID(b.ID) {
+		origin = hublink.OriginUser
+	}
+	return hublink.BlueprintEntry{
+		ID: b.ID, Name: b.Name, Version: b.Version, Category: string(b.Category), Origin: origin,
+		MemoryMB: blueprintMemory(b),
+	}
+}
+
+// blueprintMemory is the memory a blueprint asks for: its own, or for a
+// Compose template what its services ask for together; 0 when none says.
+func blueprintMemory(b *blueprint.Blueprint) int64 {
+	if b.Resources.MemoryMB > 0 {
+		return int64(b.Resources.MemoryMB)
+	}
+	total := int64(0)
+	for _, svc := range b.Services {
+		total += int64(max(svc.Resources.MemoryMB, 0))
+	}
+	return total
+}
+
+// offered reports whether the hub may deploy b: this server can, it is not
+// retired, it asks for neither privileged mode nor the host's network, and
+// the list can carry it.
+// The list, blueprint.get and deploy.blueprint all hold a blueprint to it.
+func offered(b *blueprint.Blueprint) bool {
+	if ok, _ := blueprint.DeploymentSupport(b); !ok || b.Retired != "" || b.Security.Privileged || b.Security.HostNetwork {
+		return false
+	}
+	return hublink.Listable(hubEntry(b))
+}
+
+// catalogue is every blueprint the hub may be offered: the built-ins this
+// build carries and the server's own templates.
+func (h *hubApps) catalogue(ctx context.Context) ([]*blueprint.Blueprint, error) {
+	builtins, err := blueprint.Catalog()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*blueprint.Blueprint, 0, len(builtins))
+	for _, b := range builtins {
+		if offered(b) {
+			out = append(out, b)
+		}
+	}
+	templates, err := h.s.modules.deployPlanning.UserTemplates(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range templates {
+		if t.Summary.UnavailableReason != "" {
+			continue
+		}
+		b, err := h.s.modules.deployPlanning.ResolveTemplate(ctx, t.ID, "")
+		if err != nil {
+			continue
+		}
+		if offered(b) {
+			out = append(out, b)
+		}
+	}
+	return out, nil
+}
+
+func (h *hubApps) Blueprints(ctx context.Context) ([]hublink.BlueprintEntry, error) {
+	catalogue, err := h.catalogue(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]hublink.BlueprintEntry, 0, len(catalogue))
 	for _, b := range catalogue {
-		if ok, _ := blueprint.DeploymentSupport(b); !ok {
-			continue
-		}
-		out = append(out, hublink.BlueprintEntry{ID: b.ID, Name: b.Name, Version: b.Version, Category: string(b.Category)})
+		out = append(out, hubEntry(b))
 	}
 	return out, nil
 }
 
-// builtIn is the offered built-in id this server can deploy.
-func builtIn(id string) (*blueprint.Blueprint, error) {
-	b, err := blueprint.Get(id)
-	if errors.Is(err, blueprint.ErrNotFound) || blueprint.IsUserID(id) {
-		return nil, accountlink.RefuseWith(accountlink.ReasonNotFound, "the catalogue of this server has no blueprint %s", id)
+// resolve is the blueprint of that id in the catalogue: a built-in, or one of
+// this server's templates. One that is not there is not_found; one the list
+// leaves out is answered with offered false.
+func (h *hubApps) resolve(ctx context.Context, id string) (*blueprint.Blueprint, bool, error) {
+	b, err := h.s.modules.deployPlanning.ResolveTemplate(ctx, id, "")
+	if errors.Is(err, blueprint.ErrNotFound) {
+		return nil, false, accountlink.RefuseWith(accountlink.ReasonNotFound, "the catalogue of this server has no blueprint %s", id)
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	if ok, reason := blueprint.DeploymentSupport(b); !ok {
-		return nil, accountlink.RefuseWith(accountlink.ReasonNotSupported, "%s", reason)
-	}
-	return b, nil
+	return b, offered(b), nil
 }
 
-func (h *hubApps) Blueprint(_ context.Context, id string) (hublink.BlueprintInfo, error) {
-	b, err := builtIn(id)
+func (h *hubApps) Blueprint(ctx context.Context, id string) (hublink.BlueprintInfo, error) {
+	b, ok, err := h.resolve(ctx, id)
 	if err != nil {
 		return hublink.BlueprintInfo{}, err
 	}
-	info := hublink.BlueprintInfo{ID: b.ID, Name: b.Name, Version: b.Version}
+	if !ok {
+		// The hub is offered nothing the list leaves out, so it has no form.
+		return hublink.BlueprintInfo{}, accountlink.RefuseWith(accountlink.ReasonNotFound,
+			"the catalogue this server offers the hub has no blueprint %s", id)
+	}
+	info := hublink.BlueprintInfo{
+		ID: b.ID, Name: b.Name, Version: b.Version, Category: string(b.Category),
+		Description: b.Description, MemoryMB: blueprintMemory(b),
+	}
 	for _, in := range b.Inputs {
-		out := hublink.BlueprintInput{Name: in.Name, Kind: string(in.Kind), Label: in.Label, Required: in.Required}
+		out := hublink.BlueprintInput{
+			Name: in.Name, Kind: string(in.Kind), Label: in.Label, Description: in.Description,
+			Required: in.Required, Advanced: in.Advanced,
+		}
 		if in.Kind != blueprint.InputSecret {
 			out.Default, out.AcceptURL = in.Default, in.AcceptURL
+			if in.Kind == blueprint.InputText {
+				out.Pattern = in.Pattern
+			}
+			// Render holds a value to a bound that is not 0 (blueprint.Render).
+			if in.Kind == blueprint.InputNumber || in.Kind == blueprint.InputMemory {
+				if in.Minimum != 0 {
+					out.Minimum = ptr(int64(in.Minimum))
+				}
+				if in.Maximum != 0 {
+					out.Maximum = ptr(int64(in.Maximum))
+				}
+			}
 			for _, ch := range in.Choices {
 				out.Choices = append(out.Choices, hublink.BlueprintChoice{Value: ch.Value, Label: ch.Label})
 			}
@@ -579,13 +739,17 @@ func (h *hubApps) Blueprint(_ context.Context, id string) (hublink.BlueprintInfo
 }
 
 func (h *hubApps) DeployBlueprint(ctx context.Context, c accountlink.CommandContext, d hublink.BlueprintDeploy) (hublink.AppOutcome, error) {
-	b, err := builtIn(d.Blueprint)
+	b, ok, err := h.resolve(ctx, d.Blueprint)
 	if err != nil {
 		return hublink.AppOutcome{}, err
 	}
+	if !ok {
+		return hublink.AppOutcome{}, accountlink.RefuseWith(accountlink.ReasonUnsafe,
+			"%s is not offered to the hub: it runs privileged or on the host's network, or this server cannot run it; deploy it on this server's own New project page", b.ID)
+	}
 	if b.Version != d.Version {
 		return hublink.AppOutcome{}, accountlink.RefuseWith(accountlink.ReasonNotFound,
-			"this server carries %s %s, not %s; ask blueprint.get again", b.ID, b.Version, d.Version)
+			"The catalogue changed: this server carries %s %s, not %s; ask blueprint.list again", b.ID, b.Version, d.Version)
 	}
 	declared := map[string]blueprint.Input{}
 	for _, in := range b.Inputs {
@@ -607,16 +771,22 @@ func (h *hubApps) DeployBlueprint(ctx context.Context, c accountlink.CommandCont
 		return hublink.AppOutcome{}, accountlink.RefuseWith(accountlink.ReasonInvalid, "%s",
 			strings.TrimPrefix(err.Error(), blueprint.ErrInvalidInput.Error()+": "))
 	}
-	if err := h.s.hubSpend(c); err != nil {
-		return hublink.AppOutcome{}, err
-	}
-	return h.openApp(ctx, c, appRequest{
+	req := appRequest{
 		Name: d.Name, Definition: b, Why: needsPerson(b, d.Inputs),
 		Source: deploy.DraftSourceConfig{
 			Kind: deploy.BlueprintSourceKind(b), Mode: deploy.SourceModeBlueprint,
 			BlueprintID: b.ID, BlueprintVersion: b.Version, BlueprintInputs: d.Inputs,
 		},
-	})
+	}
+	// Asked again, it answers what it made and spends nothing more: it
+	// starts nothing new.
+	if out, done, err := h.alreadyOpened(ctx, c, req); done || err != nil {
+		return out, err
+	}
+	if err := h.s.hubSpend(c); err != nil {
+		return hublink.AppOutcome{}, err
+	}
+	return h.openApp(ctx, c, req)
 }
 
 // selectedCandidate is the candidate detection selected, or its first.

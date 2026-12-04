@@ -190,6 +190,9 @@ type Service struct {
 	// the heartbeat keys of protocol 2 it sends (keys.go).
 	kinds []Kind
 	keys  []HeartbeatKey
+	// apps is the apps key's reading (apps_key.go), made with the kinds of
+	// hub 0.8; nil without them.
+	apps *appsReport
 	// settled makes settleJobs run once per process.
 	settled sync.Once
 

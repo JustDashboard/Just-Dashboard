@@ -314,9 +314,13 @@ start), it fails the job.
 `api/hub_apps_stop.go` and `api/hub_apps_restore.go`: the host `hubApps`, set when the deployment modules are,
 which calls what the deployment and backup pages call.
 
-- `project.export` uses `DeploymentTemplate`.
+- `project.export` uses `DeploymentTemplate` (`exportTemplate`, which also gives the `apps` key's `copy`), and
+  `deploy.PlanDomains` for `keepDomain`.
 - `project.import` uses `ImportTemplate` and then `openApp`.
-- `deploy.blueprint` uses `openApp` from a built-in.
+- `blueprint.list`, `blueprint.get` and `deploy.blueprint` read the built-ins and the server's own templates
+  through `ResolveTemplate`; `offered` is the one test of what the hub may see and deploy (the list's rules,
+  `hublink.Listable`, and nothing privileged or on the host's network). A repeated `deploy.blueprint` is found
+  (`alreadyOpened`) before the budget is spent.
 - `openApp` follows the page's steps: `Create`, `Save` of intent and source, `Analyze`, `SaveDetection`,
   `PreflightDraftWithSource` with no host authority, `SavePreflight`, `Commit`, then `blueprintSchedules` and
   `registerStackAs` (the page's own, split from their handlers), then the first deploy run.
@@ -337,6 +341,11 @@ which calls what the deployment and backup pages call.
   `Runner.RestoreSourcesInto`, which takes directories from the caller, never from the manifest. `deploying`
   queues under `hub-<command id>` and waits. Which sender owns each restored project name is in
   `hub.apps.restores`.
+- The `apps` heartbeat key (protocol 7.8.6) is `hublink/apps_key.go`, read like `ssh` off the heartbeat's path,
+  from `hubApps.Apps` in `api/hub_apps_key.go`. Per live release it keeps `copy` (from `exportTemplate`), `data`
+  (`deploy.PlanStorage`, the backup gate's own reading of the plan, with a Compose release's mounts by its
+  release label) and `domains`; `jobs` asks `deploymentBackupGate.coverage` per job at every reading. The engine
+  observer `hubAppsRuns`, `deploy.create`, `deploy.archive` and every kind of 7.10 (`refreshAfter`) read it again.
 - The local destination reader (`backups/destination.go`) opens with `O_NOFOLLOW|O_NONBLOCK` after an `Lstat`
   and reads regular files only, no further than their size when opened: the kept folder is written by the
   sender's own account.

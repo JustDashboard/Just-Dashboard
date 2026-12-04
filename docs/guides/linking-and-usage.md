@@ -198,8 +198,13 @@ current Debian and Ubuntu do.
 - stop and start a project, stopping every environment that is not a preview. A start undoes only what the
   hub's stop stopped, never what you stopped yourself.
 
-*Deploy apps from the catalogue* lets the hub list the catalogue this version carries and open a project
-from it.
+*Deploy apps from the catalogue* lets the hub list the catalogue this version carries, with the templates saved
+on this server's **Templates** page, and open a project from one. Blueprints that run privileged or on the host's
+network are never offered.
+
+While either switch is on, each report to the hub lists this server's projects: their names, environments and
+domains, whether each could be copied, what data it keeps and which backup jobs cover it. Never a variable or a
+secret.
 
 Secrets never travel through the hub:
 

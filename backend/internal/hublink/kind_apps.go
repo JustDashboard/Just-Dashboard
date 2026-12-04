@@ -7,9 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/accountlink"
 )
@@ -42,8 +45,22 @@ const (
 	maxTemplateArg    = 48 << 10
 	maxInputs         = 64
 	maxInputValue     = 4096
-	maxInputsBytes    = 16 << 10
 	maxEnvironmentArg = 64
+	maxVersionArg     = 32
+	// The canonical arguments of a command are at most maxArgs, and at most
+	// maxTemplateArgs for one that carries a template (7.10, Sizes).
+	maxArgs         = 8 << 10
+	maxTemplateArgs = 64 << 10
+)
+
+// The bounds of what the copy and catalogue kinds answer (7.10.1, 7.10.4).
+const (
+	// MaxExportSecrets is the most secret inputs a template the hub carries
+	// may ask for.
+	MaxExportSecrets   = 200
+	maxBlueprints      = 400
+	maxBlueprintInputs = 64
+	maxChoices         = 50
 )
 
 var (
@@ -51,8 +68,8 @@ var (
 	projectArgPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 	// A blueprint's id and an input's name, as the catalogue names them.
 	blueprintIDPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$`)
-	// A blueprint's version.
-	blueprintVersionPattern = regexp.MustCompile(`^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}$`)
+	// A blueprint's version, at most maxVersionArg characters.
+	blueprintVersionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 )
 
 // AppsHost is what the kinds of hub 0.8 run on: the dashboard's deployments,
@@ -63,7 +80,12 @@ var (
 type AppsHost interface {
 	// ExportProject is "Save as template" of the live release of a project's
 	// environment, without storing it: the definition in its stored form.
-	ExportProject(ctx context.Context, c accountlink.CommandContext, project, environment string) (ProjectTemplate, error)
+	// keepDomain gives the domain input the environment's domain as its
+	// default (a move); otherwise it has none (a copy).
+	ExportProject(ctx context.Context, c accountlink.CommandContext, project, environment string, keepDomain bool) (ProjectTemplate, error)
+	// Apps is every project that is not archived, by name, as the apps
+	// heartbeat key lists them (apps_key.go).
+	Apps(ctx context.Context) ([]AppFact, error)
 	// ImportProject keeps template as a template of this server's and opens
 	// a project named name from it (7.10.2).
 	ImportProject(ctx context.Context, c accountlink.CommandContext, template, name string) (AppOutcome, error)
@@ -74,13 +96,16 @@ type AppsHost interface {
 	// StartProject starts what StopProject remembered and forgets it,
 	// answering how many it started.
 	StartProject(ctx context.Context, c accountlink.CommandContext, project string) (int, error)
-	// Blueprints is the catalogue this build carries that this server can
-	// deploy, in the catalogue's order.
+	// Blueprints is the catalogue this server deploys for a hub: the
+	// built-ins this build carries and the server's own templates, leaving
+	// out what it cannot deploy and what is privileged or uses the host's
+	// network.
 	Blueprints(ctx context.Context) ([]BlueprintEntry, error)
-	// Blueprint is one built-in and what it asks for.
+	// Blueprint is one blueprint of that catalogue and what it asks for.
 	Blueprint(ctx context.Context, id string) (BlueprintInfo, error)
-	// DeployBlueprint opens a project from a built-in (7.10.5). It spends
-	// the destructive budget first.
+	// DeployBlueprint opens a project from a blueprint of the catalogue
+	// (7.10.5). It spends the destructive budget first, unless the command
+	// is asked again for what it already made.
 	DeployBlueprint(ctx context.Context, c accountlink.CommandContext, d BlueprintDeploy) (AppOutcome, error)
 	// TransferRecipient is the public half of the key this server opens a
 	// sealed archive key with, made once.
@@ -107,7 +132,7 @@ type AppOutcome struct {
 	// Path is the page on this dashboard: the project's, or the draft's.
 	Path string
 	// Why is the draft's reason, one of the Draft* words, and Detail the
-	// sentence that says it for a person (output only, never data).
+	// sentence that says it for a person: the output's, never data.
 	Why, Detail string
 }
 
@@ -125,24 +150,38 @@ type StopOutcome struct {
 	Stopped, Skipped int
 }
 
-// BlueprintEntry is one blueprint of the list (7.10.4).
+// BlueprintEntry is one blueprint of the list (7.10.4). Origin is
+// OriginBuiltin or OriginUser; MemoryMB is 0 when it does not say.
 type BlueprintEntry struct {
-	ID, Name, Version, Category string
+	ID, Name, Version, Category, Origin string
+	MemoryMB                            int64
 }
+
+// Where a blueprint of the list comes from.
+const (
+	OriginBuiltin = "builtin"
+	OriginUser    = "user"
+)
 
 // BlueprintInfo is one blueprint and the inputs it asks for.
 type BlueprintInfo struct {
-	ID, Name, Version string
-	Inputs            []BlueprintInput
+	ID, Name, Version, Category, Description string
+	MemoryMB                                 int64
+	Inputs                                   []BlueprintInput
 }
 
 // BlueprintInput is one input as the hub may show it. A secret input carries
-// its name, kind, label and whether it is required, and nothing else.
+// its name, kind, label, description and whether it is required, and never a
+// value.
 type BlueprintInput struct {
-	Name, Kind, Label string
-	Required          bool
-	Default           string
-	Choices           []BlueprintChoice
+	Name, Kind, Label, Description string
+	Required, Advanced             bool
+	Default                        string
+	// Minimum and Maximum bound a number or a memory input; nil when unset.
+	Minimum, Maximum *int64
+	// Pattern is the expression a text value must match.
+	Pattern string
+	Choices []BlueprintChoice
 	// AcceptURL is the agreement an accept input refers to.
 	AcceptURL string
 }
@@ -159,17 +198,21 @@ type BlueprintDeploy struct {
 }
 
 // appsKinds are the kinds of hub 0.8 this build runs; none without a host.
-func appsKinds(h AppsHost) []Kind {
+// It also makes the apps heartbeat key's reading (apps_key.go), which every
+// one of them takes again before its result: the heartbeat that follows the
+// result then says what the command changed.
+func (s *Service) appsKinds(h AppsHost) []Kind {
 	if h == nil {
 		return nil
 	}
+	s.apps = newAppsReport(h, func() { s.engine.HeartbeatSoon() })
 	kinds := []Kind{
 		{Kind: accountlink.Kind{
 			Name: "project.export", Scope: accountlink.ScopeOperate, Capability: CapabilityAppsTransfer,
-			Parse: parseProjectExport, LargeData: true, Target: exportTarget,
+			Parse: argsWithin(maxArgs, parseProjectExport), LargeData: true, Target: exportTarget,
 			Run: func(ctx context.Context, c accountlink.CommandContext, v any) (accountlink.Answer, error) {
 				a := v.(projectExportArgs)
-				t, err := h.ExportProject(ctx, c, a.Project, a.Environment)
+				t, err := h.ExportProject(ctx, c, a.Project, a.Environment, a.KeepDomain)
 				if err != nil {
 					return accountlink.Answer{}, err
 				}
@@ -178,7 +221,8 @@ func appsKinds(h AppsHost) []Kind {
 		}},
 		{Kind: accountlink.Kind{
 			Name: "project.import", Scope: accountlink.ScopeMaintain, Capability: CapabilityAppsTransfer,
-			Parse: parseProjectImport, Target: func(v any) string { return v.(projectImportArgs).Name },
+			Parse:  argsWithin(maxTemplateArgs, parseProjectImport),
+			Target: func(v any) string { return v.(projectImportArgs).Name },
 			Run: func(ctx context.Context, c accountlink.CommandContext, v any) (accountlink.Answer, error) {
 				a := v.(projectImportArgs)
 				out, err := h.ImportProject(ctx, c, a.Template, a.Name)
@@ -231,7 +275,7 @@ func appsKinds(h AppsHost) []Kind {
 		}},
 		{Kind: accountlink.Kind{
 			Name: "blueprint.list", Scope: accountlink.ScopeOperate, Capability: CapabilityAppsDeploy,
-			Parse: parseNoArgs, LargeData: true,
+			Parse: argsWithin(maxArgs, parseNoArgs), LargeData: true,
 			Run: func(ctx context.Context, _ accountlink.CommandContext, _ any) (accountlink.Answer, error) {
 				list, err := h.Blueprints(ctx)
 				if err != nil {
@@ -242,7 +286,7 @@ func appsKinds(h AppsHost) []Kind {
 		}},
 		{Kind: accountlink.Kind{
 			Name: "blueprint.get", Scope: accountlink.ScopeOperate, Capability: CapabilityAppsDeploy,
-			Parse: parseBlueprintGet, LargeData: true, Target: func(v any) string { return v.(string) },
+			Parse: argsWithin(maxArgs, parseBlueprintGet), LargeData: true, Target: func(v any) string { return v.(string) },
 			Run: func(ctx context.Context, _ accountlink.CommandContext, v any) (accountlink.Answer, error) {
 				b, err := h.Blueprint(ctx, v.(string))
 				if err != nil {
@@ -253,7 +297,7 @@ func appsKinds(h AppsHost) []Kind {
 		}},
 		{Kind: accountlink.Kind{
 			Name: "deploy.blueprint", Scope: accountlink.ScopeMaintain, Capability: CapabilityAppsDeploy,
-			Parse: parseDeployBlueprint, Target: func(v any) string { return v.(BlueprintDeploy).Name },
+			Parse: argsWithin(maxArgs, parseDeployBlueprint), Target: func(v any) string { return v.(BlueprintDeploy).Name },
 			Run: func(ctx context.Context, c accountlink.CommandContext, v any) (accountlink.Answer, error) {
 				out, err := h.DeployBlueprint(ctx, c, v.(BlueprintDeploy))
 				if err != nil {
@@ -263,7 +307,11 @@ func appsKinds(h AppsHost) []Kind {
 			},
 		}},
 	}
-	return append(kinds, restoreKinds(h)...)
+	kinds = append(kinds, restoreKinds(h)...)
+	for i := range kinds {
+		kinds[i].Run = s.apps.refreshAfter(kinds[i].Run)
+	}
+	return kinds
 }
 
 func environments(n int) string {
@@ -275,7 +323,10 @@ func environments(n int) string {
 
 // ----- Arguments (7.2 step 12) -----
 
-type projectExportArgs struct{ Project, Environment string }
+type projectExportArgs struct {
+	Project, Environment string
+	KeepDomain           bool
+}
 
 type projectImportArgs struct{ Template, Name string }
 
@@ -304,6 +355,21 @@ func argList(keys []string) string {
 	return strings.Join(keys, ", ")
 }
 
+// argsWithin holds a kind's canonical arguments to limit bytes before parse
+// reads them (7.10, Sizes); the hub signs nothing larger.
+func argsWithin(limit int, parse func(map[string]any) (any, error)) func(map[string]any) (any, error) {
+	return func(a map[string]any) (any, error) {
+		canonical, err := accountlink.CanonicalValue(a)
+		if err != nil {
+			return nil, err
+		}
+		if len(canonical) > limit {
+			return nil, fmt.Errorf("the arguments are %d bytes, over the %d KiB this kind takes", len(canonical), limit>>10)
+		}
+		return parse(a)
+	}
+}
+
 func parseNoArgs(a map[string]any) (any, error) {
 	return nil, onlyArgs(a)
 }
@@ -325,7 +391,7 @@ func parseProjectOnly(a map[string]any) (any, error) {
 }
 
 func parseProjectExport(a map[string]any) (any, error) {
-	if err := onlyArgs(a, "project", "environment"); err != nil {
+	if err := onlyArgs(a, "project", "environment", "keepDomain"); err != nil {
 		return nil, err
 	}
 	project, err := stringArg(a, "project", projectArgPattern)
@@ -333,10 +399,14 @@ func parseProjectExport(a map[string]any) (any, error) {
 		return nil, err
 	}
 	env, ok := a["environment"].(string)
-	if !ok || !textRule(env, 1, maxEnvironmentArg) || strings.TrimSpace(env) != env {
-		return nil, fmt.Errorf("environment must be an environment's name or slug, 1 to %d characters", maxEnvironmentArg)
+	if !ok || !textRule(env, 1, maxEnvironmentArg) {
+		return nil, fmt.Errorf("environment must be an environment's name, 1 to %d characters of plain text", maxEnvironmentArg)
 	}
-	return projectExportArgs{Project: project, Environment: env}, nil
+	keep, ok := a["keepDomain"].(bool)
+	if !ok {
+		return nil, errors.New("keepDomain must be true or false")
+	}
+	return projectExportArgs{Project: project, Environment: env, KeepDomain: keep}, nil
 }
 
 func parseProjectImport(a map[string]any) (any, error) {
@@ -348,12 +418,8 @@ func parseProjectImport(a map[string]any) (any, error) {
 		return nil, err
 	}
 	t, ok := a["template"].(string)
-	if !ok || len(t) < 2 || len(t) > maxTemplateArg {
-		return nil, fmt.Errorf("template must be a template's JSON, at most %d bytes", maxTemplateArg)
-	}
-	var obj map[string]json.RawMessage
-	if json.Unmarshal([]byte(t), &obj) != nil {
-		return nil, errors.New("template must be a JSON object")
+	if !ok || !validTemplate(t) {
+		return nil, fmt.Errorf("template must be one JSON object of at most %d bytes", maxTemplateArg)
 	}
 	return projectImportArgs{Template: t, Name: name}, nil
 }
@@ -377,6 +443,9 @@ func parseDeployBlueprint(a map[string]any) (any, error) {
 	if d.Version, err = stringArg(a, "version", blueprintVersionPattern); err != nil {
 		return nil, err
 	}
+	if len(d.Version) > maxVersionArg {
+		return nil, fmt.Errorf("version is at most %d characters", maxVersionArg)
+	}
 	if d.Name, err = stringArg(a, "name", projectArgPattern); err != nil {
 		return nil, err
 	}
@@ -388,37 +457,36 @@ func parseDeployBlueprint(a map[string]any) (any, error) {
 		return nil, fmt.Errorf("inputs holds at most %d values", maxInputs)
 	}
 	d.Inputs = make(map[string]string, len(raw))
-	size := 0
 	for k, v := range raw {
+		if !blueprintIDPattern.MatchString(k) {
+			return nil, fmt.Errorf("inputs has a key that is not an input's name")
+		}
 		s, ok := v.(string)
 		if !ok {
 			return nil, fmt.Errorf("inputs.%s must be a string", k)
 		}
-		if !blueprintIDPattern.MatchString(k) {
-			return nil, fmt.Errorf("inputs has a key that is not an input's name")
+		if !noControl(s) || utf8.RuneCountInString(s) > maxInputValue {
+			return nil, fmt.Errorf("inputs.%s must be text of at most %d characters with no control character", k, maxInputValue)
 		}
-		if len(s) > maxInputValue || strings.ContainsRune(s, 0) {
-			return nil, fmt.Errorf("inputs.%s is longer than %d bytes or holds a NUL", k, maxInputValue)
-		}
-		size += len(k) + len(s)
 		d.Inputs[k] = s
-	}
-	if size > maxInputsBytes {
-		return nil, fmt.Errorf("inputs hold more than %d bytes", maxInputsBytes)
 	}
 	return d, nil
 }
 
 // ----- Data (7.3.1) -----
 
-// exportAnswer is project.export's data, checked against the 48 KiB before
-// it is sent so the refusal says what to do instead.
+// exportAnswer is project.export's data. A template the hub could not carry
+// is refused with a word the hub reads as about this app, never the server.
 func exportAnswer(a projectExportArgs, t ProjectTemplate) (accountlink.Answer, error) {
-	sum := sha256.Sum256([]byte(t.Template))
-	data := map[string]any{"template": t.Template, "sha256": hex.EncodeToString(sum[:]), "secrets": t.Secrets}
-	if n := encodedSize(data); n > appsDataRoom {
-		return accountlink.Answer{}, accountlink.FailWith(accountlink.ReasonTooLarge,
-			"the template of %s is %d KiB once encoded, and at most %d KiB travels through the hub; export it from the deployment's Save as template instead",
+	if t.Secrets > MaxExportSecrets {
+		return accountlink.Answer{}, accountlink.RefuseWith(accountlink.ReasonInvalid,
+			"%s asks for %d secrets, and a copy through the hub carries at most %d; copy it with the Templates pages of the two dashboards",
+			a.Project, t.Secrets, MaxExportSecrets)
+	}
+	data := exportData(t.Template, t.Secrets)
+	if n := encodedSize(data); !TemplateFits(t.Template, t.Secrets) {
+		return accountlink.Answer{}, accountlink.RefuseWith(accountlink.ReasonTooLarge,
+			"the template of %s is %d KiB once encoded, and at most %d KiB travels through the hub; copy it with the Templates pages of the two dashboards",
 			a.Project, (n+1023)>>10, appsDataRoom>>10)
 	}
 	return accountlink.Answer{
@@ -428,6 +496,28 @@ func exportAnswer(a projectExportArgs, t ProjectTemplate) (accountlink.Answer, e
 	}, nil
 }
 
+func exportData(template string, secrets int) map[string]any {
+	sum := sha256.Sum256([]byte(template))
+	return map[string]any{"template": template, "sha256": hex.EncodeToString(sum[:]), "secrets": secrets}
+}
+
+// TemplateFits reports whether project.export can answer template: it is at
+// most 48 KiB, and so is the data that carries it, escapes counted. The apps
+// key's copy says too_large when it cannot.
+func TemplateFits(template string, secrets int) bool {
+	return len(template) <= maxTemplateArg && encodedSize(exportData(template, secrets)) <= appsDataRoom
+}
+
+// validTemplate is a template as the copy kinds carry it: at most
+// maxTemplateArg bytes of UTF-8 holding one JSON object.
+func validTemplate(t string) bool {
+	if len(t) == 0 || len(t) > maxTemplateArg || !utf8.ValidString(t) {
+		return false
+	}
+	var obj map[string]json.RawMessage
+	return json.Unmarshal([]byte(t), &obj) == nil && obj != nil
+}
+
 func plural(n int, one, many string) string {
 	if n == 1 {
 		return one
@@ -435,6 +525,9 @@ func plural(n int, one, many string) string {
 	return many
 }
 
+// outcomeAnswer is project.import's and deploy.blueprint's data: state, the
+// page, and the project once it is committed. Why a draft waits is said in
+// the output for a person; the data carries only what the hub reads.
 func outcomeAnswer(o AppOutcome) accountlink.Answer {
 	if o.Deployed {
 		return accountlink.Answer{
@@ -453,62 +546,163 @@ func outcomeAnswer(o AppOutcome) accountlink.Answer {
 	}
 	return accountlink.Answer{
 		Output: "Left as a draft to finish on this server: " + why,
-		Data:   map[string]any{"state": "draft", "path": o.Path, "why": o.Why},
+		Data:   map[string]any{"state": "draft", "path": o.Path},
 	}
 }
 
-// blueprintListAnswer is blueprint.list's data. The catalogue a build carries
-// fits the 48 KiB with room (a test measures it); one that did not would keep
-// its first entries and count the rest in more.
-func blueprintListAnswer(list []BlueprintEntry) accountlink.Answer {
+// Listable reports whether a blueprint of the list passes every rule the hub
+// reads it by (7.10.4), so the hub keeps every element JD sends and the hash
+// it works out is the one apps.catalogue says.
+func Listable(b BlueprintEntry) bool {
+	return blueprintIDPattern.MatchString(b.ID) && textRule(b.Name, 1, 80) &&
+		len(b.Version) <= maxVersionArg && blueprintVersionPattern.MatchString(b.Version) &&
+		slices.Contains(blueprintCategories, b.Category) &&
+		(b.Origin == OriginBuiltin || b.Origin == OriginUser) &&
+		b.MemoryMB >= 0 && b.MemoryMB <= 1<<31-1
+}
+
+// The categories a blueprint of the list may name.
+var blueprintCategories = []string{"http", "database", "tool", "automation", "game"}
+
+// blueprintListData is blueprint.list's data: the blueprints by id, those
+// past 400 or past the 48 KiB cut from the end and counted in more. It is
+// also what apps.catalogue hashes.
+func blueprintListData(list []BlueprintEntry) map[string]any {
+	list = slices.DeleteFunc(slices.Clone(list), func(b BlueprintEntry) bool { return !Listable(b) })
+	slices.SortFunc(list, func(a, b BlueprintEntry) int { return strings.Compare(a.ID, b.ID) })
 	entries := make([]map[string]any, 0, len(list))
 	for _, b := range list {
-		entries = append(entries, map[string]any{"id": b.ID, "name": b.Name, "version": b.Version, "category": b.Category})
+		e := map[string]any{"id": b.ID, "name": b.Name, "version": b.Version, "category": b.Category, "origin": b.Origin}
+		if b.MemoryMB > 0 {
+			e["memoryMb"] = b.MemoryMB
+		}
+		entries = append(entries, e)
 	}
 	more := 0
+	if len(entries) > maxBlueprints {
+		entries, more = entries[:maxBlueprints], len(entries)-maxBlueprints
+	}
 	for {
-		data := map[string]any{"blueprints": entries}
-		if more > 0 {
-			data["more"] = more
-		}
+		data := map[string]any{"blueprints": entries, "more": more}
 		if encodedSize(data) <= appsDataRoom || len(entries) == 0 {
-			return accountlink.Answer{
-				Output: fmt.Sprintf("%d blueprints this server can deploy", len(entries)+more), Data: data,
-			}
+			return data
 		}
 		cut := max(1, len(entries)/8)
 		entries, more = entries[:len(entries)-cut], more+cut
 	}
 }
 
+func blueprintListAnswer(list []BlueprintEntry) accountlink.Answer {
+	data := blueprintListData(list)
+	n := len(data["blueprints"].([]map[string]any))
+	output := fmt.Sprintf("%d blueprints this server can deploy", n)
+	if more := data["more"].(int); more > 0 {
+		output += fmt.Sprintf(", and %d more on its own New project page", more)
+	}
+	return accountlink.Answer{Output: output, Data: data}
+}
+
+// catalogueHash is apps.catalogue: the first 16 hex characters of the
+// SHA-256 of the canonical JSON of blueprint.list's data.
+func catalogueHash(list []BlueprintEntry) (string, error) {
+	canonical, err := accountlink.CanonicalValue(blueprintListData(list))
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(canonical)
+	return hex.EncodeToString(sum[:])[:16], nil
+}
+
+// The kinds of input the hub shows.
+var blueprintInputKinds = []string{"text", "secret", "number", "boolean", "choice", "domain", "memory", "accept"}
+
+// inputData is one input of blueprint.get as the hub reads it. A field that
+// would fail the hub's rule is left out rather than sent, and an input whose
+// name, kind or label would fail is left out whole (nil). A secret's
+// default is never in it.
+func inputData(in BlueprintInput) map[string]any {
+	label := in.Label
+	if !textRule(label, 1, 120) {
+		label = in.Name
+	}
+	if !blueprintIDPattern.MatchString(in.Name) || !slices.Contains(blueprintInputKinds, in.Kind) || !textRule(label, 1, 120) {
+		return nil
+	}
+	m := map[string]any{"name": in.Name, "kind": in.Kind, "label": label, "required": in.Required}
+	if textRule(in.Description, 1, 600) {
+		m["description"] = in.Description
+	}
+	if in.Advanced {
+		m["advanced"] = true
+	}
+	if in.Kind == "secret" {
+		return m
+	}
+	if in.Default != "" && noControl(in.Default) && utf8.RuneCountInString(in.Default) <= 1024 {
+		m["default"] = in.Default
+	}
+	if in.Minimum != nil && *in.Minimum >= -maxSafeInt && *in.Minimum <= maxSafeInt {
+		m["minimum"] = *in.Minimum
+	}
+	if in.Maximum != nil && *in.Maximum >= -maxSafeInt && *in.Maximum <= maxSafeInt {
+		m["maximum"] = *in.Maximum
+	}
+	if in.Pattern != "" && noControl(in.Pattern) && utf8.RuneCountInString(in.Pattern) <= 256 {
+		m["pattern"] = in.Pattern
+	}
+	choices := make([]map[string]any, 0, len(in.Choices))
+	for _, ch := range in.Choices {
+		if len(choices) < maxChoices && textRule(ch.Value, 1, 120) && textRule(ch.Label, 1, 120) {
+			choices = append(choices, map[string]any{"value": ch.Value, "label": ch.Label})
+		}
+	}
+	if len(choices) > 0 {
+		m["choices"] = choices
+	}
+	if validAcceptURL(in.AcceptURL) {
+		m["acceptUrl"] = in.AcceptURL
+	}
+	return m
+}
+
+// validAcceptURL is an https URL of at most 512 characters with a host and
+// no user name: the terms an accept input links to.
+func validAcceptURL(s string) bool {
+	if !textRule(s, 1, 512) {
+		return false
+	}
+	u, err := url.Parse(s)
+	return err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil
+}
+
+// noControl is valid UTF-8 with no control character.
+func noControl(s string) bool {
+	if !utf8.ValidString(s) {
+		return false
+	}
+	return !strings.ContainsFunc(s, unicode.IsControl)
+}
+
 func blueprintAnswer(b BlueprintInfo) (accountlink.Answer, error) {
 	inputs := make([]map[string]any, 0, len(b.Inputs))
 	for _, in := range b.Inputs {
-		m := map[string]any{"name": in.Name, "kind": in.Kind, "label": in.Label, "required": in.Required}
-		if in.Kind != "secret" {
-			if in.Default != "" {
-				m["default"] = in.Default
-			}
-			if len(in.Choices) > 0 {
-				choices := make([]map[string]any, 0, len(in.Choices))
-				for _, ch := range in.Choices {
-					choices = append(choices, map[string]any{"value": ch.Value, "label": ch.Label})
-				}
-				m["choices"] = choices
-			}
-			if in.AcceptURL != "" {
-				m["acceptUrl"] = in.AcceptURL
-			}
+		if m := inputData(in); m != nil && len(inputs) < maxBlueprintInputs {
+			inputs = append(inputs, m)
 		}
-		inputs = append(inputs, m)
 	}
-	data := map[string]any{"id": b.ID, "name": b.Name, "version": b.Version, "inputs": inputs}
+	data := map[string]any{"id": b.ID, "name": b.Name, "version": b.Version, "category": b.Category, "inputs": inputs}
+	if textRule(b.Description, 1, 600) {
+		data["description"] = b.Description
+	}
+	if b.MemoryMB > 0 && b.MemoryMB <= 1<<31-1 {
+		data["memoryMb"] = b.MemoryMB
+	}
 	if n := encodedSize(data); n > appsDataRoom {
-		return accountlink.Answer{}, accountlink.FailWith(accountlink.ReasonTooLarge,
+		return accountlink.Answer{}, accountlink.RefuseWith(accountlink.ReasonTooLarge,
 			"%s asks for more than %d KiB of inputs", b.ID, appsDataRoom>>10)
 	}
 	secrets := slices.IndexFunc(b.Inputs, func(in BlueprintInput) bool { return in.Kind == "secret" }) >= 0
-	output := fmt.Sprintf("%s %s asks for %d %s", b.ID, b.Version, len(b.Inputs), plural(len(b.Inputs), "input", "inputs"))
+	output := fmt.Sprintf("%s %s asks for %d %s", b.ID, b.Version, len(inputs), plural(len(inputs), "input", "inputs"))
 	if secrets {
 		output += "; a secret is typed on this server's own dashboard"
 	}

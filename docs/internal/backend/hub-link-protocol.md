@@ -1288,6 +1288,7 @@ not be read is absent ("not known"); an empty list says "none".
 | `backupJobs` | operate | Always; `[]` with none | 7.8.2 |
 | `backupPeers` | operate | While `backups.partner` is on | 7.8.4 |
 | `ssh` | maintain | While `ssh.keys` is on, on a host with an SSH server | 7.8.5 |
+| `apps` | operate | While `apps.transfer` or `apps.deploy` is on | 7.8.6 |
 
 #### 7.8.1 The shared budget
 
@@ -1296,7 +1297,8 @@ values. While they are over it, the longest in bytes that can still be cut is ha
 (each is in order of what matters most), and `jobs` keeps every running job and the newer half of the finished
 ones. What was cut is said by a count in a key of its own, sent only when something was: `jobsMore`,
 `backupJobsMore`, `backupPeersMore` (an integer, 1 or more). `ssh` counts its own cut in `ssh.more`. The other keys
-of protocol 2 are never cut. Like the fleet fields they come out of the snapshot's room (5.2).
+of protocol 2 are never cut by it: `apps` is held to 8 KiB of its own (7.8.6). Like the fleet fields they come
+out of the snapshot's room (5.2).
 
 #### 7.8.2 `backupJobs`
 
@@ -1407,6 +1409,58 @@ heartbeat that follows every result (7.3) carries it.
 and only when one account is left, the last half of its keys. A key cut from a listed account reads to the hub as
 "not there"; an account cut reads as "not known", and with `more` above 0 the hub sends a command for an account it
 does not see and relies on `not_found`.
+
+#### 7.8.6 `apps`
+
+The projects of the Deploy page as a hub lists them, with what it may do with each: copy it, move it with its
+data, or open the catalogue. Built in `hublink/apps_key.go` (the key) and `api/hub_apps_key.go` (the facts). Sent
+at operate while `apps.transfer` or `apps.deploy` is on; `catalogue` only while `apps.deploy` is.
+
+```json
+"apps": {
+  "list": [
+    { "name": "shop",
+      "environments": [ { "name": "Production", "kind": "production", "state": "live" },
+                        { "name": "Staging", "kind": "staging", "state": "stopped" } ],
+      "copy": "ok", "data": "linked", "jobs": [3, 5], "domains": ["shop.example.com"] }
+  ],
+  "more": 0,
+  "catalogue": "4f2ee130c2d79678"
+}
+```
+
+| Field | Rule | Meaning |
+| --- | --- | --- |
+| `list` | At most 100, by project name. Always present | Every project that is not archived |
+| `list[].name` | A project's name (7.10) | The `project` of 7.10's kinds |
+| `list[].environments` | At most 8, production first. Always present, `[]` for none | The project's environments that are not previews |
+| `…environments[].name` | The text rule, 1–64 characters | The `environment` of `project.export` |
+| `…environments[].kind` | `production` or `staging` | Every environment that is not production is `staging` |
+| `…environments[].state` | `live`, `stopped` or `none` | `live`: its live release runs (or sleeps until a request wakes it). `stopped`: its runtime was stopped. `none`: it has no live release |
+| `list[].copy` | `ok`, `no_release`, `source`, `settings` or `too_large` | What `project.export` of the first production environment would answer now, worked out by the same code (7.10.1): `ok`; `no_release`, never gone live; `source`, it builds from its source here; `settings`, it uses something a template cannot carry; `too_large`, its template does not fit in 48 KiB |
+| `list[].data` | `none`, `volumes` or `linked` | What production keeps, as the deploy backup gate reads its plan. `linked`: it writes to a database connection that is not one of its own containers. `volumes`: volumes or host folders of its own, and also a Compose release whose containers are not there to read, or a plan the gate could not read (never called covered). `none`: nothing |
+| `list[].jobs` | Optional. At most 8 integers, 1 to 2^53 − 1 | The backup jobs that each cover every persistent source and every linked database production writes to, by the gate's own test of "covered". Absent with `data` `none`, when no job does, and when the volumes are not known. A partner job (7.9.3) is listed when it covers, beside the job it copies |
+| `list[].domains` | Optional. At most 4 DNS names in lower case, each at most 253 characters | The hostnames production's release plan answers on, redirects left out, in the plan's order |
+| `more` | Integer, 0 to 2^53 − 1. Always present | Projects left out: past 100, cut to fit, or one whose facts would fail a rule above |
+| `catalogue` | Optional. 16 lower-case hex characters | The first 16 hex characters of the SHA-256 of the canonical JSON (3.3: keys sorted, arrays in their order) of the `data` `blueprint.list` would answer now (7.10.4) |
+
+The dashboard never sends what the hub would drop. A list element that would fail a rule is left out and counted
+in `more`; an environment, job or domain that would fail is left out alone. So a hub that reads the key by these
+rules keeps every element it is sent, and the `catalogue` it works out from the list it keeps is the one reported.
+
+**Size.** The key is at most 8 KiB as sent. Projects are cut from the end of the list, an eighth at a time, and
+counted in `more`, until it fits with room for `catalogue` whether or not that is sent. It is not in the shared
+budget (7.8.1). A hub drops an `apps` over 8 KiB, or one without `list` or `more`, whole.
+
+**Reading.** Off the heartbeat's path, as `ssh` is (7.8.5): a heartbeat sends the last reading and starts the
+next once that is a minute old (two minutes after one that failed). What production's live release gives
+(`copy`, `data`, the volumes it writes, `domains`) is worked out once per release and kept until another release
+is live; which jobs cover it is read again every time, since a job can change without a release. A Compose
+release whose containers were not found is not kept, so it is read again. The key is read again at once, and a
+heartbeat asked for, when a deployment run ends, when a project is made or archived, and after every kind of 7.10
+whatever it answered, before its result goes out. A reading that could not be taken leaves the key out ("not
+known") rather than sending an older list as current; a catalogue that could not be read leaves only `catalogue`
+out.
 
 ### 7.9 The kinds of hub 0.6
 
@@ -1849,7 +1903,7 @@ and an archive key travels only sealed to a key that never leaves its server.
 | `project.restore` | `apps.transfer` | maintain | yes | yes | job, 1 KiB | yes |
 | `blueprint.list` | `apps.deploy` | operate | no | no | 48 KiB | yes |
 | `blueprint.get` | `apps.deploy` | operate | no | no | 48 KiB | yes |
-| `deploy.blueprint` | `apps.deploy` | maintain | yes | no | 8 KiB | yes |
+| `deploy.blueprint` | `apps.deploy` | maintain | yes, the first time | no | 8 KiB | yes |
 
 Each kind takes exactly the keys shown, with these values; anything else is `refused` with `invalid` at step 12
 and nothing runs:
@@ -1857,17 +1911,26 @@ and nothing runs:
 | Value | Rule |
 | --- | --- |
 | A project's name (`project`, `name`) | `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, as the deployment pages name a project |
-| `environment` | The text rule (5.3), 1–64 characters, no space at either end. An environment's name, failing that its slug, failing that a name that differs only in case (a committed project's first environment is named `production`) |
-| `template` | A string of 2 to 49 152 bytes holding a JSON object: what `project.export` answered, passed on unchanged |
+| `environment` | The text rule (5.3), 1–64 characters. An environment's name, failing that its slug, failing that a name that differs only in case (a committed project's first environment is named `production`) |
+| `keepDomain` | A boolean (`project.export`) |
+| `template` | Valid UTF-8 of at most 49 152 bytes holding one JSON object: what `project.export` answered, passed on unchanged |
 | A blueprint's id (`id`, `blueprint`) and an input's name | `^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$` |
-| `version` | `^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}$` |
-| `inputs` | An object of at most 64 strings: each key an input's name, each value at most 4096 bytes with no NUL, keys and values together at most 16 KiB. `{}` takes every default |
+| `version` | `^[0-9]+\.[0-9]+\.[0-9]+$`, at most 32 characters |
+| `inputs` | An object of at most 64 strings: each key an input's name, each value valid UTF-8 of at most 4096 characters with no control character. A number or a boolean is written as its text (`"8080"`, `"true"`). An input left out takes its default, so `{}` takes every default |
 | `recipient` | An age X25519 recipient, `^age1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}$` |
 | `peer`, `sender` | A server id, `^[0-9A-Za-z][0-9A-Za-z-]{7,63}$` |
 | `sealed` | An armored age file (`-----BEGIN AGE ENCRYPTED FILE-----`), at most 8 KiB |
 
 **Common rules.**
 
+- **Sizes.** A command's canonical `args` (3.3) are at most 8 KiB for `project.export`, `blueprint.list`,
+  `blueprint.get` and `deploy.blueprint`, and at most 64 KiB for `project.import`, which carries a template;
+  over that they are `refused` with `invalid` at step 12. A hub's poll answer stays under 256 KiB, so a
+  command that carries a template may wait for the next poll.
+- **A refusal about one app is `invalid`, never `not_supported`.** A hub remembers `not_supported` for the
+  whole server and kind (7.4), so that word is kept for a server that cannot take the kind at all. An app
+  that cannot be exported, or a blueprint that is not offered, is refused with its own word and the page's
+  sentence.
 - **Audit.** Each command is audited `hub.command.<kind>` with its target: the project (`project.export` as
   `<project>/<environment>`), the name asked for, the blueprint's id, the peer or the sender. What a kind makes
   or changes is also audited as a person's action on the page would be, with `hub:<hub name>` as the actor:
@@ -1886,12 +1949,14 @@ and nothing runs:
 
 #### 7.10.1 `project.export`
 
-`{"project": name, "environment": name}`. This is "Save as template" for the release now live in that
-environment, without keeping the template here. The template holds the plan the release was deployed with. Each
-value the deployment keeps as a secret becomes a required secret input with no value. A domain becomes a
-required domain input with no value. The template's id is `user-<project>`, and its description says it was
-copied by the hub. Nothing is stored and nothing changes, so it spends nothing and is answered again as often
-as it is asked.
+`{"project": name, "environment": name, "keepDomain": bool}`. This is "Save as template" for the release now live
+in that environment, without keeping the template here. The template holds the plan the release was deployed
+with. Each value the deployment keeps as a secret becomes a required secret input with no value; a value its owner
+stored as a plain variable is part of the definition and travels. The domain the plan answers on becomes a
+required domain input: with `keepDomain` false it has no default, so a copy never claims the domain of the app it
+came from; with `keepDomain` true (a move) its default is that domain, and the owner moves only the DNS record.
+The template's id is `user-<project>`, and its description says it was copied by the hub. Nothing is stored and
+nothing changes, so it spends nothing and is answered again as often as it is asked.
 
 ```json
 { "template": "{\n  \"id\": \"user-shop\",\n  \"version\": \"1.0.0\", …}", "sha256": "e89…", "secrets": 1 }
@@ -1901,15 +1966,18 @@ as it is asked.
 | --- | --- |
 | `template` | The definition's JSON as a string, byte for byte as this server would store it |
 | `sha256` | Lower-case hex SHA-256 of `template`'s UTF-8 bytes, for the hub to check the copy it hands on |
-| `secrets` | How many secret inputs the server that imports it asks a person for. 0 to 2^53 − 1 |
+| `secrets` | How many secret inputs the server that imports it asks a person for, 0 to 200 |
 
-| Refused or failed | Word |
+| Refused | Word |
 | --- | --- |
-| No environment of that name or slug | `not_found` |
-| The environment is a preview: "… is a preview, which is never copied; name the environment it previews" | `invalid` |
-| The environment has no live release: "… has not gone live yet" | `not_found` |
-| A deployment built from git or from a local source, or one a template cannot describe, with the page's own sentence | `not_supported` |
-| The data would be over 48 KiB: "the template of … is N KiB once encoded, and at most 48 KiB travels through the hub; export it from the deployment's Save as template instead" (`failed`) | `too_large` |
+| No environment of that name or slug, or one that is a preview: previews are never copied | `not_found` |
+| The environment has never gone live: "… has never gone live; a template is made from the plan a running release was deployed with" | `invalid` |
+| A deployment built from git, a local folder or Compose from git, or one using what a template cannot carry (privileged mode, the host's network, devices, host folders, several Compose files), with the page's own sentence | `invalid` |
+| More than 200 secret inputs | `invalid` |
+| The data would be over 48 KiB: "the template of … is N KiB once encoded, and at most 48 KiB travels through the hub; copy it with the Templates pages of the two dashboards". A user template may be up to 256 KiB here, so a person copies one that large | `too_large` |
+
+`apps.list[].copy` (7.8.6) says each of these ahead, from the same code, so a hub does not offer what would be
+refused.
 
 #### 7.10.2 `project.import`, and what it shares with `deploy.blueprint`
 
@@ -1932,7 +2000,10 @@ would not keep is `refused` with `invalid` and the reason. Twenty taken ids are 
    30 days, as every draft does.
 3. **A new draft is made.** It belongs to this server's oldest administrator who is not disabled, so it is
    offered among that person's unfinished setups. Any administrator opens it by its path. Its maker is recorded
-   as `hub:<hub name>`. No administrator is `not_supported`. The name and the source are saved as the page saves
+   as `hub:<hub name>`. No administrator is `not_supported`. A hub's protocol says such a draft belongs to no
+   one person and is marked as the hub's; this dashboard's drafts belong to a user, so it keeps them with the
+   oldest administrator, which every administrator can still open by its path. The name and the source are
+   saved as the page saves
    them. One the page would refuse is `refused` with `invalid` and the page's reason, and the draft is discarded.
 4. **The draft is left for a person** when a value only a person can give is missing. These are checked in
    this order:
@@ -1956,15 +2027,22 @@ would not keep is `refused` with `invalid` and the reason. Twenty taken ids are 
 
 ```json
 { "state": "deployed", "project": "shop", "path": "/deploy/7" }
-{ "state": "draft", "path": "/deploy/new?draft=01JB0000000000000000000D01", "why": "secrets" }
+{ "state": "draft", "path": "/deploy/new?draft=01JB0000000000000000000D01" }
 ```
 
 | Field | Meaning |
 | --- | --- |
 | `state` | `deployed` or `draft` |
 | `project` | With `deployed`: the project's name |
-| `path` | The page on this dashboard, a path on its own origin: the project's, or the draft's. The hub links it with the server's dashboard address, and the owner signs in there |
-| `why` | With `draft`: `secrets`, `inputs`, `blocked` or `unchecked`, in that order of precedence. The output says it for a person |
+| `path` | The page on this dashboard, a path on its own origin: the project's (`/deploy/<id>`), or the draft's (`/deploy/new?draft=<id>`). The hub links it with the server's dashboard address, and the owner signs in there |
+
+Why a draft waits (a secret to type, a required value with no default, a check that blocks or asks for a
+decision, a source that could not be checked, in that order) is said in `output` for a person; `data` carries
+only what a hub reads.
+
+**Asking again** is matched by `name` and the template's id (or the blueprint's): steps 1 and 2. A hub's
+protocol keeps the template's SHA-256 on the draft and the project instead. The answer is the same for the same
+template; a different template under the same id was kept under another id (above) and so does not match.
 
 An import never deploys by itself while a secret is unfilled or a preflight finding blocks.
 
@@ -2020,68 +2098,98 @@ Each count is queued, not finished. The runs are the project's, and its page sho
 
 #### 7.10.4 `blueprint.list` and `blueprint.get`
 
-`blueprint.list` takes `{}`. It lists the catalogue this dashboard's version carries, keeping only the
-blueprints this server can deploy. A template added on this server (a `user-` id) is the owner's, and is never
-listed.
+`blueprint.list` takes `{}`. It lists what this server can deploy for the hub: the blueprints this dashboard's
+version carries and the server's own templates (a `user-` id, `origin` `user`), summaries only, by id.
 
 ```json
-{ "blueprints": [ { "id": "postgresql", "name": "PostgreSQL", "version": "1.0.0", "category": "database" } ] }
+{ "blueprints": [
+    { "id": "mongo-express", "name": "Mongo Express", "version": "1.0.0", "category": "database",
+      "origin": "builtin", "memoryMb": 256 },
+    { "id": "user-shop", "name": "shop", "version": "1.0.0", "category": "http", "origin": "user" } ],
+  "more": 0 }
 ```
 
-The catalogue of 0.9.2 holds 164 blueprints. Its list is 12 218 bytes, a quarter of the 48 KiB. A test
-(`TestTheCatalogueFitsTheRoomOfItsKinds`) fails the build if the list grows past three quarters. If a list ever
-did not fit, it would keep its first entries in the catalogue's order and count the rest in `more` (an integer, 1
-or more, sent only then). The hub would show "N more on the server's own New project page".
+| Field | Rule | Meaning |
+| --- | --- | --- |
+| `blueprints` | At most 400, by id | Left out: one this host cannot run (the page's "deployment supported" is false), a retired one, one that is privileged or uses the host's network, a template with a problem the Templates page shows, and one whose summary would fail a rule below |
+| `…id` | A blueprint's id (7.10) | |
+| `…name` | The text rule, 1–80 characters | |
+| `…version` | `version` (7.10) | |
+| `…category` | `http`, `database`, `tool`, `automation` or `game` | |
+| `…origin` | `builtin` or `user` | `user`: one of this server's own templates |
+| `…memoryMb` | Optional. Integer, 1 to 2^31 − 1 | The memory it asks for: its own, or the sum of its services'. Absent when it does not say |
+| `more` | Integer, 0 to 2^53 − 1. Always present | Blueprints left out past 400, or cut from the end, an eighth at a time, to fit in 48 KiB. The output says "N more on its own New project page" |
 
-`blueprint.get` takes `{"id": id}`. It answers what the blueprint asks for, in the blueprint's order:
+The catalogue of 0.9.2 holds 164 blueprints, of which 159 are offered; their list is about 17 KiB, a little over a
+third of the 48 KiB. A test
+(`TestTheCatalogueFitsTheRoomOfItsKinds`) fails the build if the list grows past three quarters. `apps.catalogue`
+(7.8.6) is a hash of this answer, so servers with the same catalogue say so without being asked.
+
+`blueprint.get` takes `{"id": id}`, a built-in or a `user-` id. It answers what the blueprint asks for, in the
+form's order:
 
 ```json
-{ "id": "mongo-express", "name": "Mongo Express", "version": "1.0.0",
+{ "id": "mongo-express", "version": "1.0.0", "name": "Mongo Express", "category": "database",
+  "description": "A web page for browsing and editing a MongoDB server.", "memoryMb": 256,
   "inputs": [
     { "name": "mongodb-url", "kind": "secret", "label": "MongoDB connection URL", "required": true },
-    { "name": "admin-user", "kind": "text", "label": "Admin user", "required": true, "default": "admin" } ] }
+    { "name": "admin-user", "kind": "text", "label": "Admin user", "required": true, "default": "admin",
+      "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+    { "name": "page-size", "kind": "number", "label": "Documents per page", "required": false, "advanced": true,
+      "default": "20", "minimum": 1, "maximum": 200 } ] }
 ```
 
-| Field | Meaning |
-| --- | --- |
-| `kind` | The input's kind as the catalogue says it, such as `text`, `secret`, `domain`, `choice`, `number`, `boolean` or `accept`. A hub shows an unknown kind as text |
-| `default` | Optional. The value used when `inputs` leaves it out |
-| `choices` | Optional, for a choice: `[{"value", "label"}]` |
-| `acceptUrl` | Optional, for an accept input: the agreement it refers to |
+| Field | Rule | Meaning |
+| --- | --- | --- |
+| `id`, `version`, `name`, `category`, `memoryMb` | As in `blueprint.list`; `category` always present | |
+| `description` | Optional. The text rule, 1–600 characters | |
+| `inputs` | At most 64, in the form's order | An input whose `name`, `kind` or `label` would fail is left out whole |
+| `…name` | An input's name (7.10) | The key of `deploy.blueprint`'s `inputs` |
+| `…kind` | `text`, `secret`, `number`, `boolean`, `choice`, `domain`, `memory` or `accept` | |
+| `…label` | The text rule, 1–120 characters | The input's name when its label would fail |
+| `…required`, `…advanced` | Booleans; `advanced` only when true | |
+| `…description` | Optional. The text rule, 1–600 characters | |
+| `…default` | Optional. At most 1024 characters, no control character | The value used when `inputs` leaves it out |
+| `…minimum`, `…maximum` | Optional. Integers within ±(2^53 − 1) | For `number` and `memory` |
+| `…pattern` | Optional. At most 256 characters, no control character | For `text`: the expression a value must match |
+| `…choices` | Optional. At most 50 of `{"value", "label"}`, each the text rule, 1–120 characters | For `choice` |
+| `…acceptUrl` | Optional. An `https` URL of at most 512 characters, with a host and no user name | For `accept`: the terms a person accepts |
 
-A **secret** input carries its `name`, `kind`, `label` and `required`, and nothing else. A secret's default is
-generated on this server and never read. The largest answer in 0.9.2 is `minecraft-java` at 1962 bytes.
+An optional field that would fail its rule is left out. A **secret** input carries its `name`, `kind`, `label`,
+`required` and at most `description` and `advanced`: never a default, a bound, a pattern or choices. A secret the
+blueprint generates (a database password) is not an input; it is made on this server and never read.
 
 The following are refused:
 
-- An id the catalogue does not hold, or a `user-` id, is `refused` with `not_found`.
-- A blueprint this server cannot deploy, such as one that needs a host feature it lacks, is `refused` with
-  `not_supported` and the reason.
+- An id this server has no blueprint or template for, and one `blueprint.list` leaves out, are `refused` with
+  `not_found`.
+- An answer over 48 KiB is `refused` with `too_large`.
 
 Both kinds only read.
 
 #### 7.10.5 `deploy.blueprint`
 
 `{"blueprint": id, "version": text, "name": name, "inputs": {…}}`. This opens a project from a blueprint of the
-catalogue, as New project does.
+list, a built-in or one of the server's own templates, as New project does.
 
 Before anything is made or spent, each of these is checked in turn:
 
-1. The blueprint, as `blueprint.get` checks it.
-2. `version` is the one this server carries. Otherwise the kind is `refused` with `not_found`: "this server
-   carries … 1.0.0, not …; ask blueprint.get again". A hub with a list from an older dashboard sees this, never
-   a different app.
+1. The blueprint exists (`not_found` otherwise). One that `blueprint.list` leaves out (privileged, on the host's
+   network, retired, or one this host cannot run) is `refused` with `unsafe`: "… is not offered to the hub; deploy
+   it on this server's own New project page".
+2. `version` is the one this server carries. Otherwise the kind is `refused` with `not_found`: "The catalogue
+   changed: this server carries … 1.1.0, not 1.0.0; ask blueprint.list again". A hub with an older list sees
+   this, never a different app.
 3. Every key of `inputs` is one of the blueprint's inputs (`invalid` otherwise).
 4. **No key names a secret input.** If one does, the kind is `refused` with `invalid`: "… is a secret, which is
    typed on this server's own dashboard and never sent through the hub".
-5. The values meet the blueprint's own rules, so the definition renders with them (`invalid` with the rule
-   otherwise).
+5. The values meet the blueprint's own rules (a number in range, a choice offered, a text matching its pattern,
+   a domain that is one), so the definition renders with them (`invalid`, naming the input, otherwise).
 
-Then it spends the destructive budget, and opens the project as 7.10.2 does from step 1, with the same data.
-A secret the blueprint generates (a database password) is generated here and never leaves. A secret input a
-person must type leaves a `draft` with `why` `secrets`.
-
-Asking again answers the same project or draft (7.10.2 steps 1 and 2), and spends again.
+Then, if this same command was answered before (7.10.2 steps 1 and 2: a project of that name made from this
+blueprint, or this hub's unfinished draft of it), the same answer is given again **and nothing is spent**: a hub
+that lost a result can ask again with its budget spent. Otherwise it spends the destructive budget, and opens the
+project as 7.10.2 does from step 3, with the same data. A secret input a person must type leaves a `draft`.
 
 #### 7.10.6 `backup.key.recipient` and `backup.key.seal`
 

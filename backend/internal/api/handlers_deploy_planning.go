@@ -269,6 +269,7 @@ func (s *Server) handleDeploymentDraftCommit(w http.ResponseWriter, r *http.Requ
 		detail["grantedToKey"] = true
 	}
 	httpx.SetAudit(r, "deploy.create", resultProjectTarget(result), detail)
+	s.hubAppsChanged()
 	status := http.StatusCreated
 	if !result.Created {
 		status = http.StatusOK

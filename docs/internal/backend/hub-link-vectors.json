@@ -1868,6 +1868,27 @@
         "body": "{\"protocolVersions\":[1,2],\"capabilities\":[\"backups.partner\"],\"jobs\":[],\"backupJobs\":[],\"backupPeers\":[{\"sender\":\"5b1f9a20-0000-4000-8000-000000000001\",\"user\":\"jdpeer-5b1f9a20\",\"bytes\":16106127360,\"files\":42,\"lastWriteAt\":1761349000},{\"sender\":\"bad\",\"user\":\"jdpeer-x\",\"bytes\":1,\"files\":1},{\"sender\":\"6c2e0b31-0000-4000-8000-000000000009\",\"user\":\"jdpeer-6c2e0b31\",\"bytes\":0,\"files\":0,\"lastWriteAt\":0}],\"backupPeersMore\":3}",
         "stored": "{\"protocolVersions\":[1,2],\"capabilities\":[\"backups.partner\"],\"jobs\":[],\"backupJobs\":[],\"backupPeers\":[{\"sender\":\"5b1f9a20-0000-4000-8000-000000000001\",\"user\":\"jdpeer-5b1f9a20\",\"bytes\":16106127360,\"files\":42,\"lastWriteAt\":1761349000},{\"sender\":\"6c2e0b31-0000-4000-8000-000000000009\",\"user\":\"jdpeer-6c2e0b31\",\"bytes\":0,\"files\":0}],\"backupPeersMore\":3}",
         "note": "7.8.4: an element whose sender is not a server id is dropped; a lastWriteAt outside its range is dropped and the element kept. backupPeersMore says what the shared budget cut (7.8.1)."
+      },
+      {
+        "name": "the apps key, as this dashboard sends it",
+        "scope": "operate",
+        "body": "{\"protocolVersions\":[1,2],\"capabilities\":[\"apps.transfer\",\"apps.deploy\"],\"jobs\":[],\"apps\":{\"list\":[{\"name\":\"db\",\"environments\":[{\"name\":\"Production\",\"kind\":\"production\",\"state\":\"live\"}],\"copy\":\"ok\",\"data\":\"volumes\",\"jobs\":[3]},{\"name\":\"shop\",\"environments\":[{\"name\":\"Production\",\"kind\":\"production\",\"state\":\"live\"},{\"name\":\"Staging\",\"kind\":\"staging\",\"state\":\"stopped\"}],\"copy\":\"source\",\"data\":\"linked\",\"jobs\":[3,5],\"domains\":[\"shop.example.com\",\"www.shop.example.com\"]},{\"name\":\"site\",\"environments\":[{\"name\":\"Production\",\"kind\":\"production\",\"state\":\"none\"}],\"copy\":\"no_release\",\"data\":\"none\"}],\"more\":0,\"catalogue\":\"4f2ee130c2d79678\"}}",
+        "stored": "{\"protocolVersions\":[1,2],\"capabilities\":[\"apps.transfer\",\"apps.deploy\"],\"jobs\":[],\"apps\":{\"list\":[{\"name\":\"db\",\"environments\":[{\"name\":\"Production\",\"kind\":\"production\",\"state\":\"live\"}],\"copy\":\"ok\",\"data\":\"volumes\",\"jobs\":[3]},{\"name\":\"shop\",\"environments\":[{\"name\":\"Production\",\"kind\":\"production\",\"state\":\"live\"},{\"name\":\"Staging\",\"kind\":\"staging\",\"state\":\"stopped\"}],\"copy\":\"source\",\"data\":\"linked\",\"jobs\":[3,5],\"domains\":[\"shop.example.com\",\"www.shop.example.com\"]},{\"name\":\"site\",\"environments\":[{\"name\":\"Production\",\"kind\":\"production\",\"state\":\"none\"}],\"copy\":\"no_release\",\"data\":\"none\"}],\"more\":0,\"catalogue\":\"4f2ee130c2d79678\"}}",
+        "note": "7.8.6. Three projects by name, production first; copy is what project.export of production would answer now, data what production keeps, jobs the backup jobs that each cover all of it, domains where production answers. catalogue is the blueprint.list vector's hash, sent while apps.deploy is on. The dashboard's own writer, given these facts, sends exactly these bytes."
+      },
+      {
+        "name": "an apps element that fails a rule",
+        "scope": "operate",
+        "body": "{\"protocolVersions\":[1,2],\"capabilities\":[\"apps.transfer\",\"apps.deploy\"],\"jobs\":[],\"apps\":{\"list\":[{\"name\":\"-shop\",\"environments\":[],\"copy\":\"ok\",\"data\":\"none\"},{\"name\":\"blog\",\"environments\":[],\"copy\":\"maybe\",\"data\":\"none\"},{\"name\":\"shop\",\"environments\":[{\"name\":\"Production\",\"kind\":\"production\",\"state\":\"live\"},{\"name\":\"pr-12\",\"kind\":\"preview\",\"state\":\"live\"}],\"copy\":\"ok\",\"data\":\"linked\",\"jobs\":[0,3],\"domains\":[\"Shop.Example.com\",\"shop.example.com\"],\"owner\":\"ion\"}],\"more\":2,\"catalogue\":\"not-a-hash\"}}",
+        "stored": "{\"protocolVersions\":[1,2],\"capabilities\":[\"apps.transfer\",\"apps.deploy\"],\"jobs\":[],\"apps\":{\"list\":[{\"name\":\"shop\",\"environments\":[{\"name\":\"Production\",\"kind\":\"production\",\"state\":\"live\"}],\"copy\":\"ok\",\"data\":\"linked\",\"jobs\":[3],\"domains\":[\"shop.example.com\"]}],\"more\":2}}",
+        "note": "7.8.6. An app whose name, environments, copy or data fails is dropped whole; an environment, job or domain that fails is dropped alone, an unknown field is dropped, and a catalogue that is not 16 lowercase hex characters is left out. more is kept as sent."
+      },
+      {
+        "name": "the apps key without more",
+        "scope": "operate",
+        "body": "{\"protocolVersions\":[1,2],\"capabilities\":[\"apps.transfer\",\"apps.deploy\"],\"jobs\":[],\"apps\":{\"list\":[],\"catalogue\":\"4f2ee130c2d79678\"}}",
+        "stored": "{\"protocolVersions\":[1,2],\"capabilities\":[\"apps.transfer\",\"apps.deploy\"],\"jobs\":[]}",
+        "note": "7.8.6. Without list or more the whole key is dropped."
       }
     ],
     "results": [
@@ -2019,11 +2040,32 @@
         "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"Template of shop (Production), 2388 bytes, 1 secret input to type where it is imported\",\"data\":{\"secrets\":1,\"sha256\":\"e89a3e1dc59f91e3a2ec9243e59d8d0653f7ee82ca6314fbfc503cf71d621817\",\"template\":\"{\\n  \\\"id\\\": \\\"user-shop\\\",\\n  \\\"version\\\": \\\"1.0.0\\\",\\n  \\\"name\\\": \\\"shop\\\",\\n  \\\"category\\\": \\\"http\\\",\\n  \\\"profile\\\": \\\"web\\\",\\n  \\\"description\\\": \\\"Copied from the project shop (Production) of another server by the hub.\\\",\\n  \\\"iconId\\\": \\\"globe\\\",\\n  \\\"docsUrl\\\": \\\"https://hub.docker.com/r/traefik/whoami\\\",\\n  \\\"access\\\": {\\n    \\\"kind\\\": \\\"open\\\",\\n    \\\"note\\\": \\\"This template was added on this dashboard, and it says nothing about how the application signs people in, so treat its address as open to whoever reaches it until you have checked.\\\"\\n  },\\n  \\\"provenance\\\": {\\n    \\\"maintainer\\\": \\\"hub:home\\\",\\n    \\\"license\\\": \\\"Licence not stated\\\",\\n    \\\"upstreamUrl\\\": \\\"https://hub.docker.com/r/traefik/whoami\\\",\\n    \\\"reviewedAt\\\": \\\"2026-12-04\\\",\\n    \\\"minimumDashboard\\\": \\\"0.9.1\\\"\\n  },\\n  \\\"image\\\": {\\n    \\\"reference\\\": \\\"traefik/whoami:v1.12.0\\\",\\n    \\\"tagPolicy\\\": \\\"pinned\\\",\\n    \\\"pullPolicy\\\": \\\"missing\\\"\\n  },\\n  \\\"inputs\\\": [\\n    {\\n      \\\"name\\\": \\\"domain\\\",\\n      \\\"kind\\\": \\\"domain\\\",\\n      \\\"label\\\": \\\"Public domain\\\",\\n      \\\"description\\\": \\\"The address the deployment answers at.\\\",\\n      \\\"required\\\": true\\n    },\\n    {\\n      \\\"name\\\": \\\"signing-key\\\",\\n      \\\"kind\\\": \\\"secret\\\",\\n      \\\"label\\\": \\\"SIGNING_KEY\\\",\\n      \\\"description\\\": \\\"Secret: asked for on the Variables screen. The deployment this template was saved from keeps its own value.\\\",\\n      \\\"required\\\": true,\\n      \\\"variable\\\": \\\"SIGNING_KEY\\\"\\n    },\\n    {\\n      \\\"name\\\": \\\"whoami-name\\\",\\n      \\\"kind\\\": \\\"text\\\",\\n      \\\"label\\\": \\\"WHOAMI_NAME\\\",\\n      \\\"default\\\": \\\"shop\\\",\\n      \\\"advanced\\\": true,\\n      \\\"variable\\\": \\\"WHOAMI_NAME\\\"\\n    }\\n  ],\\n  \\\"ports\\\": [\\n    {\\n      \\\"name\\\": \\\"http\\\",\\n      \\\"internal\\\": 80,\\n      \\\"protocol\\\": \\\"tcp\\\",\\n      \\\"purpose\\\": \\\"Answers at the domain, through the proxy\\\",\\n      \\\"exposure\\\": \\\"proxy\\\",\\n      \\\"primary\\\": true\\n    }\\n  ],\\n  \\\"resources\\\": {\\n    \\\"memoryMb\\\": 512,\\n    \\\"minMemoryMb\\\": 256\\n  },\\n  \\\"checks\\\": [\\n    {\\n      \\\"name\\\": \\\"home\\\",\\n      \\\"kind\\\": \\\"http\\\",\\n      \\\"phase\\\": \\\"readiness\\\",\\n      \\\"required\\\": true,\\n      \\\"path\\\": \\\"/\\\",\\n      \\\"timeoutSeconds\\\": 20\\n    }\\n  ],\\n  \\\"operations\\\": {\\n    \\\"startup\\\": [\\n      {\\n        \\\"kind\\\": \\\"set_variable\\\",\\n        \\\"name\\\": \\\"PUBLIC_URL\\\",\\n        \\\"value\\\": \\\"https://{{input.domain}}\\\"\\n      }\\n    ]\\n  },\\n  \\\"update\\\": {\\n    \\\"detector\\\": \\\"registry\\\"\\n  },\\n  \\\"security\\\": {},\\n  \\\"fixtures\\\": [\\n    {\\n      \\\"name\\\": \\\"default\\\",\\n      \\\"inputs\\\": {\\n        \\\"domain\\\": \\\"app.example.test\\\"\\n      },\\n      \\\"digest\\\": \\\"sha256:6db2a509002cacb213cf46ab52e69775ef513a3bbc6577273785035a39c68538\\\"\\n    }\\n  ]\\n}\"}}"
       },
       {
-        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"Left as a draft to finish on this server: a secret has to be typed on this server\",\"data\":{\"path\":\"/deploy/new?draft=01JB0000000000000000000D01\",\"state\":\"draft\",\"why\":\"secrets\"}}",
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"Production of shop has never gone live; a template is made from the plan a running release was deployed with\",\"data\":{\"reason\":\"invalid\"}}",
+        "name": "project.export of an environment that never went live",
+        "note": "7.10.1. About this app, not the server: invalid, as for every app the copy cannot carry.",
+        "scope": "operate",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"Production of shop has never gone live; a template is made from the plan a running release was deployed with\",\"data\":{\"reason\":\"invalid\"}}"
+      },
+      {
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"this deployment builds from its source on this server, and a template runs published images; push the image to a registry and deploy that\",\"data\":{\"reason\":\"invalid\"}}",
+        "name": "project.export of a deployment built from its source",
+        "note": "7.10.1. apps.list[].copy says source for it.",
+        "scope": "operate",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"this deployment builds from its source on this server, and a template runs published images; push the image to a registry and deploy that\",\"data\":{\"reason\":\"invalid\"}}"
+      },
+      {
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"the template of shop is 52 KiB once encoded, and at most 48 KiB travels through the hub; copy it with the Templates pages of the two dashboards\",\"data\":{\"reason\":\"too_large\"}}",
+        "name": "project.export of a template too large to travel",
+        "note": "7.10.1. Refused, not failed: nothing was tried. apps.list[].copy says too_large for it.",
+        "scope": "operate",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"the template of shop is 52 KiB once encoded, and at most 48 KiB travels through the hub; copy it with the Templates pages of the two dashboards\",\"data\":{\"reason\":\"too_large\"}}"
+      },
+      {
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"Left as a draft to finish on this server: a secret has to be typed on this server\",\"data\":{\"path\":\"/deploy/new?draft=01JB0000000000000000000D01\",\"state\":\"draft\"}}",
         "name": "project.import left a draft",
-        "note": "7.10.2. A secret input is typed on this server, so the draft waits there; path is on this dashboard.",
+        "note": "7.10.2. A secret input is typed on this server, so the draft waits there; path is on this dashboard, and why it waits is said in output only.",
         "scope": "maintain",
-        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"Left as a draft to finish on this server: a secret has to be typed on this server\",\"data\":{\"path\":\"/deploy/new?draft=01JB0000000000000000000D01\",\"state\":\"draft\",\"why\":\"secrets\"}}"
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"Left as a draft to finish on this server: a secret has to be typed on this server\",\"data\":{\"path\":\"/deploy/new?draft=01JB0000000000000000000D01\",\"state\":\"draft\"}}"
       },
       {
         "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"db is created and its first deployment is queued\",\"data\":{\"path\":\"/deploy/7\",\"project\":\"db\",\"state\":\"deployed\"}}",
@@ -2054,18 +2096,18 @@
         "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"This server's key for receiving an archive key is ready\",\"data\":{\"recipient\":\"age1l4ruswkt3t5vxz4f88e9a7pxv9zyxernf7xsr2k5vfrgkp9th4esxcqjfc\"}}"
       },
       {
-        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"2 blueprints this server can deploy\",\"data\":{\"blueprints\":[{\"category\":\"database\",\"id\":\"postgresql\",\"name\":\"PostgreSQL\",\"version\":\"1.0.0\"},{\"category\":\"database\",\"id\":\"mongo-express\",\"name\":\"Mongo Express\",\"version\":\"1.0.0\"}]}}",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"3 blueprints this server can deploy\",\"data\":{\"blueprints\":[{\"category\":\"database\",\"id\":\"mongo-express\",\"memoryMb\":256,\"name\":\"Mongo Express\",\"origin\":\"builtin\",\"version\":\"1.0.0\"},{\"category\":\"database\",\"id\":\"postgresql\",\"memoryMb\":512,\"name\":\"PostgreSQL\",\"origin\":\"builtin\",\"version\":\"1.0.0\"},{\"category\":\"http\",\"id\":\"user-shop\",\"name\":\"shop\",\"origin\":\"user\",\"version\":\"1.0.0\"}],\"more\":0}}",
         "name": "blueprint.list",
-        "note": "7.10.4. Two entries of the catalogue; a real list carries every blueprint this server can deploy, and more only if it were cut.",
+        "note": "7.10.4. By id: two built-in blueprints and a template saved on this server; more is always there. The first 16 hex characters of the SHA-256 of this data's canonical JSON, 4f2ee130c2d79678, are apps.catalogue (7.8.6).",
         "scope": "operate",
-        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"2 blueprints this server can deploy\",\"data\":{\"blueprints\":[{\"category\":\"database\",\"id\":\"postgresql\",\"name\":\"PostgreSQL\",\"version\":\"1.0.0\"},{\"category\":\"database\",\"id\":\"mongo-express\",\"name\":\"Mongo Express\",\"version\":\"1.0.0\"}]}}"
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"3 blueprints this server can deploy\",\"data\":{\"blueprints\":[{\"category\":\"database\",\"id\":\"mongo-express\",\"memoryMb\":256,\"name\":\"Mongo Express\",\"origin\":\"builtin\",\"version\":\"1.0.0\"},{\"category\":\"database\",\"id\":\"postgresql\",\"memoryMb\":512,\"name\":\"PostgreSQL\",\"origin\":\"builtin\",\"version\":\"1.0.0\"},{\"category\":\"http\",\"id\":\"user-shop\",\"name\":\"shop\",\"origin\":\"user\",\"version\":\"1.0.0\"}],\"more\":0}}"
       },
       {
-        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"mongo-express 1.0.0 asks for 3 inputs; a secret is typed on this server's own dashboard\",\"data\":{\"id\":\"mongo-express\",\"inputs\":[{\"kind\":\"domain\",\"label\":\"Domain\",\"name\":\"domain\",\"required\":false},{\"kind\":\"secret\",\"label\":\"MongoDB connection URL\",\"name\":\"mongodb-url\",\"required\":true},{\"default\":\"admin\",\"kind\":\"text\",\"label\":\"Admin user\",\"name\":\"admin-user\",\"required\":true}],\"name\":\"Mongo Express\",\"version\":\"1.0.0\"}}",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"mongo-express 1.0.0 asks for 4 inputs; a secret is typed on this server's own dashboard\",\"data\":{\"category\":\"database\",\"description\":\"A web page for browsing and editing a MongoDB server.\",\"id\":\"mongo-express\",\"inputs\":[{\"description\":\"The address it answers at.\",\"kind\":\"domain\",\"label\":\"Domain\",\"name\":\"domain\",\"required\":false},{\"kind\":\"secret\",\"label\":\"MongoDB connection URL\",\"name\":\"mongodb-url\",\"required\":true},{\"default\":\"admin\",\"kind\":\"text\",\"label\":\"Admin user\",\"name\":\"admin-user\",\"pattern\":\"^[a-z][a-z0-9_-]{0,31}$\",\"required\":true},{\"advanced\":true,\"default\":\"20\",\"kind\":\"number\",\"label\":\"Documents per page\",\"maximum\":200,\"minimum\":1,\"name\":\"page-size\",\"required\":false}],\"memoryMb\":256,\"name\":\"Mongo Express\",\"version\":\"1.0.0\"}}",
         "name": "blueprint.get with a secret input",
-        "note": "7.10.4. A secret input carries its name, kind, label and required, never a default or choices.",
+        "note": "7.10.4. A secret input carries its name, kind, label and required (and description or advanced), never a default, bounds, pattern or choices.",
         "scope": "operate",
-        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"mongo-express 1.0.0 asks for 3 inputs; a secret is typed on this server's own dashboard\",\"data\":{\"id\":\"mongo-express\",\"inputs\":[{\"kind\":\"domain\",\"label\":\"Domain\",\"name\":\"domain\",\"required\":false},{\"kind\":\"secret\",\"label\":\"MongoDB connection URL\",\"name\":\"mongodb-url\",\"required\":true},{\"default\":\"admin\",\"kind\":\"text\",\"label\":\"Admin user\",\"name\":\"admin-user\",\"required\":true}],\"name\":\"Mongo Express\",\"version\":\"1.0.0\"}}"
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"mongo-express 1.0.0 asks for 4 inputs; a secret is typed on this server's own dashboard\",\"data\":{\"category\":\"database\",\"description\":\"A web page for browsing and editing a MongoDB server.\",\"id\":\"mongo-express\",\"inputs\":[{\"description\":\"The address it answers at.\",\"kind\":\"domain\",\"label\":\"Domain\",\"name\":\"domain\",\"required\":false},{\"kind\":\"secret\",\"label\":\"MongoDB connection URL\",\"name\":\"mongodb-url\",\"required\":true},{\"default\":\"admin\",\"kind\":\"text\",\"label\":\"Admin user\",\"name\":\"admin-user\",\"pattern\":\"^[a-z][a-z0-9_-]{0,31}$\",\"required\":true},{\"advanced\":true,\"default\":\"20\",\"kind\":\"number\",\"label\":\"Documents per page\",\"maximum\":200,\"minimum\":1,\"name\":\"page-size\",\"required\":false}],\"memoryMb\":256,\"name\":\"Mongo Express\",\"version\":\"1.0.0\"}}"
       },
       {
         "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"mongodb-url is a secret, which is typed on this server's own dashboard and never sent through the hub\",\"data\":{\"reason\":\"invalid\"}}",
@@ -2073,6 +2115,20 @@
         "note": "7.10.5. Refused before anything is made or spent.",
         "scope": "maintain",
         "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"mongodb-url is a secret, which is typed on this server's own dashboard and never sent through the hub\",\"data\":{\"reason\":\"invalid\"}}"
+      },
+      {
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"portainer is not offered to the hub: it runs privileged or on the host's network, or this server cannot run it; deploy it on this server's own New project page\",\"data\":{\"reason\":\"unsafe\"}}",
+        "name": "deploy.blueprint of a blueprint the list leaves out",
+        "note": "7.10.5. A privileged or host-network blueprint is never deployed through the hub, by id or otherwise.",
+        "scope": "maintain",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"portainer is not offered to the hub: it runs privileged or on the host's network, or this server cannot run it; deploy it on this server's own New project page\",\"data\":{\"reason\":\"unsafe\"}}"
+      },
+      {
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"The catalogue changed: this server carries postgresql 1.1.0, not 1.0.0; ask blueprint.list again\",\"data\":{\"reason\":\"not_found\"}}",
+        "name": "deploy.blueprint after the catalogue changed",
+        "note": "7.10.5. version names what the person saw; another version is not_found, and nothing is made.",
+        "scope": "maintain",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"The catalogue changed: this server carries postgresql 1.1.0, not 1.0.0; ask blueprint.list again\",\"data\":{\"reason\":\"not_found\"}}"
       },
       {
         "name": "backup.key.seal: the sealed archive key",
@@ -2440,20 +2496,20 @@
         "note": "7.9.3. Spends the destructive budget; purge deletes the folder under the peers directory only."
       },
       {
-        "args": "{\"environment\":\"Production\",\"project\":\"shop\"}",
-        "argsSha256": "ad38c1beac63f955db53f6fbe2e57fd364c23a614e022eee355141d675fa1971",
-        "canonicalArgs": "{\"environment\":\"Production\",\"project\":\"shop\"}",
+        "args": "{\"environment\":\"Production\",\"keepDomain\":false,\"project\":\"shop\"}",
+        "argsSha256": "6ad227e5887b953c6e1eb35f173e928a3a35a51bc840ed2a85b101b442dfb3eb",
+        "canonicalArgs": "{\"environment\":\"Production\",\"keepDomain\":false,\"project\":\"shop\"}",
         "commandId": "01JB0000000000000000000A00",
         "expect": "valid",
         "expiresAt": 1761351000,
         "kid": "hub-2026-11",
         "kind": "project.export",
         "name": "the args of project.export",
-        "note": "7.10.1. Copies the definition of shop's Production environment as a template, its secret values left out.",
+        "note": "7.10.1. Copies the definition of shop's Production environment as a template, its secret values left out; keepDomain false leaves the domain input without a default.",
         "scope": "operate",
         "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
-        "signature": "SBcZH4JMPYYdrPKU8YBDa42vveX2H1pz1/OkdpyqYK7FVJaSkiISxE5tcnzNtUhRHXSmXDIc0w3bdkIcPczOBQ==",
-        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000A00\nproject.export\nad38c1beac63f955db53f6fbe2e57fd364c23a614e022eee355141d675fa1971\n1761351000",
+        "signature": "X3DznMp220Iqg9BGw2JMCXECPCcSFZHpxTTqg6hV9Do7Yk2+KtvleEe+dAj1WMF3jUeSvntpQ7/H2qr5BvJmCQ==",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000A00\nproject.export\n6ad227e5887b953c6e1eb35f173e928a3a35a51bc840ed2a85b101b442dfb3eb\n1761351000",
         "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
         "source": "hub-link",
         "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
@@ -2580,20 +2636,20 @@
         "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002"
       },
       {
-        "args": "{\"blueprint\":\"postgresql\",\"inputs\":{\"database\":\"shop\"},\"name\":\"db\",\"version\":\"1.0.0\"}",
-        "argsSha256": "097cc0f2427cef19d6ffc1ab8980b2fea769266fcf055702414077c40ad41c1b",
-        "canonicalArgs": "{\"blueprint\":\"postgresql\",\"inputs\":{\"database\":\"shop\"},\"name\":\"db\",\"version\":\"1.0.0\"}",
+        "args": "{\"blueprint\":\"postgresql\",\"inputs\":{\"database\":\"shop\",\"user\":\"shop\"},\"name\":\"db\",\"version\":\"1.0.0\"}",
+        "argsSha256": "9719d47b72224ae227d491c1fec698ab2f068d3ff9eb3a84fb71bce75bc207a7",
+        "canonicalArgs": "{\"blueprint\":\"postgresql\",\"inputs\":{\"database\":\"shop\",\"user\":\"shop\"},\"name\":\"db\",\"version\":\"1.0.0\"}",
         "commandId": "01JB0000000000000000000A07",
         "expect": "valid",
         "expiresAt": 1761351000,
         "kid": "hub-2026-11",
         "kind": "deploy.blueprint",
         "name": "the args of deploy.blueprint",
-        "note": "7.10.5. inputs is an object of strings, here with one value; {} asks for every default.",
+        "note": "7.10.5. inputs is an object of strings; an input the person left empty is left out, so {} asks for every default.",
         "scope": "maintain",
         "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
-        "signature": "4JDwJXZ3WqLDGC2ZbzHlStvJnCC2LOXO6txeXZap3RWZVGjPnVFkPJkt/giEnoCMf0/+U7Sh/6O1BPJqYjQ/BA==",
-        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000A07\ndeploy.blueprint\n097cc0f2427cef19d6ffc1ab8980b2fea769266fcf055702414077c40ad41c1b\n1761351000",
+        "signature": "vKV5qi3GL4/8vTOrUSRX6Qi7PS7aQ0yR70KkLNlM62ztycspExTqqb4wEcOD+MGnFlFRhAA5WSyibXBCvzgUCA==",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000A07\ndeploy.blueprint\n9719d47b72224ae227d491c1fec698ab2f068d3ff9eb3a84fb71bce75bc207a7\n1761351000",
         "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
         "source": "hub-link",
         "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",

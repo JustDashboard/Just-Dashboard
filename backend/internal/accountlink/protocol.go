@@ -215,6 +215,28 @@ func checkArgValue(v any, depth int) error {
 	return nil
 }
 
+// CanonicalValue renders v as canonical JSON (protocol 3.3) with arrays in
+// their order: v is encoded and read back in the value set a result's data
+// takes, so a struct, a map and the decoded form of the same JSON render the
+// same. It is how a command's arguments are measured and how a hash of data
+// is taken (the hub link's apps.catalogue).
+func CanonicalValue(v any) ([]byte, error) {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	var decoded any
+	if err := d.Decode(&decoded); err != nil {
+		return nil, err
+	}
+	if err := checkDataValue(decoded, 0); err != nil {
+		return nil, err
+	}
+	return canonicalJSON(decoded)
+}
+
 // canonicalJSON renders a value decodeArgs accepted: keys sorted by code point,
 // no whitespace, strings escaped for `"`, `\` and control characters only.
 func canonicalJSON(v any) ([]byte, error) {
@@ -247,6 +269,18 @@ func writeCanonical(b *bytes.Buffer, v any) error {
 			}
 		}
 		b.WriteByte('}')
+	case []any:
+		// Arguments never hold an array (decodeArgs refuses one); data does.
+		b.WriteByte('[')
+		for i, e := range t {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			if err := writeCanonical(b, e); err != nil {
+				return err
+			}
+		}
+		b.WriteByte(']')
 	case string:
 		writeCanonicalString(b, t)
 	case bool:

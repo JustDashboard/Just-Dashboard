@@ -34,6 +34,7 @@ type fakeApps struct {
 	list     []BlueprintEntry
 	info     BlueprintInfo
 	sealed   string
+	apps     []AppFact
 }
 
 func (f *fakeApps) call(method string, c accountlink.CommandContext, args ...any) error {
@@ -49,8 +50,14 @@ func (f *fakeApps) called() []appsCall {
 	return append([]appsCall(nil), f.calls...)
 }
 
-func (f *fakeApps) ExportProject(_ context.Context, c accountlink.CommandContext, project, env string) (ProjectTemplate, error) {
-	return f.template, f.call("ExportProject", c, project, env)
+func (f *fakeApps) ExportProject(_ context.Context, c accountlink.CommandContext, project, env string, keepDomain bool) (ProjectTemplate, error) {
+	return f.template, f.call("ExportProject", c, project, env, keepDomain)
+}
+
+func (f *fakeApps) Apps(context.Context) ([]AppFact, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.apps, nil
 }
 
 func (f *fakeApps) ImportProject(_ context.Context, c accountlink.CommandContext, template, name string) (AppOutcome, error) {
@@ -65,8 +72,11 @@ func (f *fakeApps) StartProject(_ context.Context, c accountlink.CommandContext,
 	return f.started, f.call("StartProject", c, project)
 }
 
+// Blueprints is not recorded: the apps key reads it in the background too.
 func (f *fakeApps) Blueprints(context.Context) ([]BlueprintEntry, error) {
-	return f.list, f.call("Blueprints", accountlink.CommandContext{})
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.list, nil
 }
 
 func (f *fakeApps) Blueprint(_ context.Context, id string) (BlueprintInfo, error) {
@@ -110,7 +120,7 @@ func newAppsEnv(t *testing.T, f *fakeApps, scope accountlink.Scope) *env {
 }
 
 func TestTheAppsKindsAreOfferedOnlyWithAHost(t *testing.T) {
-	if len(appsKinds(nil)) != 0 || len((&Service{}).registry(Options{})) != 0 {
+	if len((&Service{}).appsKinds(nil)) != 0 || len((&Service{}).registry(Options{})) != 0 {
 		t.Fatal("a build without deployments registers the kinds of hub 0.8")
 	}
 	kinds := (&Service{}).registry(Options{Apps: &fakeApps{}})
@@ -151,7 +161,7 @@ func TestEveryAppsKindIsRefusedWhileItsCapabilityIsOff(t *testing.T) {
 	e.link(accountlink.ScopeMaintain)
 	e.svc.Start(t.Context())
 	cases := []struct{ kind, args, words string }{
-		{"project.export", `{"project":"shop","environment":"Production"}`, "Copy or move apps between this server and others"},
+		{"project.export", `{"project":"shop","environment":"Production","keepDomain":false}`, "Copy or move apps between this server and others"},
 		{"project.import", `{"template":"{}","name":"shop"}`, "Copy or move apps between this server and others"},
 		{"project.stop", `{"project":"shop"}`, "Copy or move apps between this server and others"},
 		{"project.start", `{"project":"shop"}`, "Copy or move apps between this server and others"},
@@ -176,49 +186,60 @@ func TestTheAppsKindsAnswerTheirData(t *testing.T) {
 	template := `{"id":"user-shop","name":"shop","version":"1.0.0"}`
 	f := &fakeApps{
 		template: ProjectTemplate{Template: template, Secrets: 2},
-		outcome:  AppOutcome{Path: "/deploy/new?draft=d-1", Why: DraftSecrets},
+		outcome:  AppOutcome{Path: "/deploy/new?draft=d-1", Why: DraftSecrets, Detail: "TOKEN"},
 		stop:     StopOutcome{Stopped: 2, Skipped: 1},
 		started:  2,
 		list: []BlueprintEntry{
-			{ID: "postgresql", Name: "PostgreSQL", Version: "1.0.0", Category: "database"},
-			{ID: "uptime-kuma", Name: "Uptime Kuma", Version: "1.2.0", Category: "tool"},
+			// Sent by id, whatever order the host gives.
+			{ID: "uptime-kuma", Name: "Uptime Kuma", Version: "1.2.0", Category: "tool", Origin: OriginBuiltin},
+			{ID: "postgresql", Name: "PostgreSQL", Version: "1.0.0", Category: "database", Origin: OriginBuiltin, MemoryMB: 512},
+			{ID: "user-shop", Name: "shop", Version: "1.0.1", Category: "http", Origin: OriginUser},
+			// One the hub would drop is never sent.
+			{ID: "odd", Name: "Odd", Version: "1.0", Category: "tool", Origin: OriginBuiltin},
 		},
-		info: BlueprintInfo{ID: "postgresql", Name: "PostgreSQL", Version: "1.0.0", Inputs: []BlueprintInput{
-			{Name: "database", Kind: "text", Label: "Database", Required: true, Default: "app"},
-			{Name: "edition", Kind: "choice", Label: "Edition", Choices: []BlueprintChoice{{Value: "a", Label: "A"}}},
-			{Name: "eula", Kind: "accept", Label: "EULA", Required: true, AcceptURL: "https://example.com/eula"},
-			// A secret's default and choices are never sent, whatever the host says.
-			{Name: "token", Kind: "secret", Label: "Token", Required: true, Default: "leak", Choices: []BlueprintChoice{{Value: "x", Label: "x"}}},
-		}},
+		info: BlueprintInfo{ID: "postgresql", Name: "PostgreSQL", Version: "1.0.0", Category: "database",
+			Description: "A database.", MemoryMB: 512, Inputs: []BlueprintInput{
+				{Name: "database", Kind: "text", Label: "Database", Required: true, Default: "app", Pattern: "^[a-z]+$"},
+				{Name: "edition", Kind: "choice", Label: "Edition", Choices: []BlueprintChoice{{Value: "a", Label: "A"}}},
+				{Name: "eula", Kind: "accept", Label: "EULA", Required: true, AcceptURL: "https://example.com/eula"},
+				{Name: "port", Kind: "number", Label: "Port", Advanced: true, Description: "Where it listens.",
+					Minimum: ptr(int64(1)), Maximum: ptr(int64(65535)), Default: "5432"},
+				// A secret's default and choices are never sent, whatever the host says.
+				{Name: "token", Kind: "secret", Label: "Token", Required: true, Default: "leak", Choices: []BlueprintChoice{{Value: "x", Label: "x"}}},
+			}},
 	}
 	e := newAppsEnv(t, f, accountlink.ScopeMaintain)
 	cases := []struct {
 		kind, args, data, output string
 	}{
-		{"project.export", `{"project":"shop","environment":"Production"}`,
+		{"project.export", `{"project":"shop","environment":"Production","keepDomain":true}`,
 			`{"secrets":2,"sha256":"` + sha(template) + `","template":` + quote(template) + `}`,
 			"Template of shop (Production), 50 bytes, 2 secret inputs to type where it is imported"},
+		// Why a draft waits is the output's: the data carries what the hub reads.
 		{"project.import", `{"name":"shop","template":` + quote(template) + `}`,
-			`{"path":"/deploy/new?draft=d-1","state":"draft","why":"secrets"}`,
-			"Left as a draft to finish on this server: a secret has to be typed on this server"},
+			`{"path":"/deploy/new?draft=d-1","state":"draft"}`,
+			"Left as a draft to finish on this server: a secret has to be typed on this server (TOKEN)"},
 		{"project.stop", `{"project":"shop"}`, `{"skipped":1,"stopped":2}`,
 			"shop: 2 environments asked to stop, 1 environment with nothing running"},
 		{"project.start", `{"project":"shop"}`, `{"started":2}`, "shop: 2 environments asked to start"},
 		{"backup.key.recipient", `{}`, `{"recipient":"age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq"}`,
 			"This server's key for receiving an archive key is ready"},
 		{"blueprint.list", `{}`,
-			`{"blueprints":[{"category":"database","id":"postgresql","name":"PostgreSQL","version":"1.0.0"},` +
-				`{"category":"tool","id":"uptime-kuma","name":"Uptime Kuma","version":"1.2.0"}]}`,
-			"2 blueprints this server can deploy"},
+			`{"blueprints":[{"category":"database","id":"postgresql","memoryMb":512,"name":"PostgreSQL","origin":"builtin","version":"1.0.0"},` +
+				`{"category":"tool","id":"uptime-kuma","name":"Uptime Kuma","origin":"builtin","version":"1.2.0"},` +
+				`{"category":"http","id":"user-shop","name":"shop","origin":"user","version":"1.0.1"}],"more":0}`,
+			"3 blueprints this server can deploy"},
 		{"blueprint.get", `{"id":"postgresql"}`,
-			`{"id":"postgresql","inputs":[{"default":"app","kind":"text","label":"Database","name":"database","required":true},` +
+			`{"category":"database","description":"A database.","id":"postgresql","inputs":[` +
+				`{"default":"app","kind":"text","label":"Database","name":"database","pattern":"^[a-z]+$","required":true},` +
 				`{"choices":[{"label":"A","value":"a"}],"kind":"choice","label":"Edition","name":"edition","required":false},` +
 				`{"acceptUrl":"https://example.com/eula","kind":"accept","label":"EULA","name":"eula","required":true},` +
-				`{"kind":"secret","label":"Token","name":"token","required":true}],"name":"PostgreSQL","version":"1.0.0"}`,
-			"postgresql 1.0.0 asks for 4 inputs; a secret is typed on this server's own dashboard"},
+				`{"advanced":true,"default":"5432","description":"Where it listens.","kind":"number","label":"Port","maximum":65535,"minimum":1,"name":"port","required":false},` +
+				`{"kind":"secret","label":"Token","name":"token","required":true}],"memoryMb":512,"name":"PostgreSQL","version":"1.0.0"}`,
+			"postgresql 1.0.0 asks for 5 inputs; a secret is typed on this server's own dashboard"},
 		{"deploy.blueprint", `{"blueprint":"postgresql","inputs":{"database":"shop"},"name":"db","version":"1.0.0"}`,
-			`{"path":"/deploy/new?draft=d-1","state":"draft","why":"secrets"}`,
-			"Left as a draft to finish on this server: a secret has to be typed on this server"},
+			`{"path":"/deploy/new?draft=d-1","state":"draft"}`,
+			"Left as a draft to finish on this server: a secret has to be typed on this server (TOKEN)"},
 	}
 	for i, tc := range cases {
 		res := send(t, e, ulid(i+1), tc.kind, tc.args)
@@ -231,6 +252,9 @@ func TestTheAppsKindsAnswerTheirData(t *testing.T) {
 	res := send(t, e, ulid(20), "deploy.blueprint", `{"blueprint":"postgresql","inputs":{},"name":"db","version":"1.0.0"}`)
 	if res.Status != "succeeded" || string(res.Data) != `{"path":"/deploy/7","project":"db","state":"deployed"}` {
 		t.Fatalf("deployed = %+v (%s)", res, res.Data)
+	}
+	if calls := f.called(); calls[0].Method != "ExportProject" || calls[0].Args[2] != true {
+		t.Fatalf("keepDomain did not reach the dashboard: %+v", calls[0])
 	}
 	// Who asked reaches the dashboard as hub:<name>, and the audit names the
 	// thing each kind works on.
@@ -273,15 +297,19 @@ func TestTheAppsKindsTakeExactlyTheirArguments(t *testing.T) {
 	}
 	many, _ := json.Marshal(manyInputs)
 	cases := []struct{ kind, args string }{
-		{"project.export", `{"project":"shop"}`},
-		{"project.export", `{"project":"shop","environment":"Production","extra":true}`},
-		{"project.export", `{"project":"-shop","environment":"Production"}`},
-		{"project.export", `{"project":"shop","environment":" Production"}`},
-		{"project.export", `{"project":"shop","environment":""}`},
-		{"project.export", `{"project":"shop","environment":"a\u0000b"}`},
+		{"project.export", `{"project":"shop","keepDomain":false}`},
+		{"project.export", `{"project":"shop","environment":"Production"}`},
+		{"project.export", `{"project":"shop","environment":"Production","keepDomain":"no"}`},
+		{"project.export", `{"project":"shop","environment":"Production","keepDomain":false,"extra":true}`},
+		{"project.export", `{"project":"-shop","environment":"Production","keepDomain":false}`},
+		{"project.export", `{"project":"shop","environment":"","keepDomain":false}`},
+		{"project.export", `{"project":"shop","environment":"a\u0000b","keepDomain":false}`},
+		{"project.export", `{"project":"shop","environment":"` + strings.Repeat("e", 65) + `","keepDomain":false}`},
 		{"project.import", `{"template":"{}"}`},
+		{"project.import", `{"template":"","name":"shop"}`},
 		{"project.import", `{"template":"not json","name":"shop"}`},
 		{"project.import", `{"template":"[1]","name":"shop"}`},
+		{"project.import", `{"template":"null","name":"shop"}`},
 		{"project.import", `{"template":"{\"a\":\"` + big + `\"}","name":"shop"}`},
 		{"project.import", `{"template":"{}","name":"shop/../x"}`},
 		{"project.stop", `{"project":1}`},
@@ -290,6 +318,9 @@ func TestTheAppsKindsTakeExactlyTheirArguments(t *testing.T) {
 		{"blueprint.list", `{"all":true}`},
 		{"blueprint.get", `{"id":"Postgres"}`},
 		{"deploy.blueprint", `{"blueprint":"postgresql","version":"1.0","name":"db","inputs":{}}`},
+		{"deploy.blueprint", `{"blueprint":"postgresql","version":"1.0.` + strings.Repeat("0", 29) + `","name":"db","inputs":{}}`},
+		{"deploy.blueprint", `{"blueprint":"postgresql","version":"1.0.0","name":"db","inputs":{"database":"a\u0007b"}}`},
+		{"deploy.blueprint", `{"blueprint":"postgresql","version":"1.0.0","name":"db","inputs":{"database":"a\u0085b"}}`},
 		{"deploy.blueprint", `{"blueprint":"postgresql","version":"1.0.0","name":"db","inputs":"a=b"}`},
 		{"deploy.blueprint", `{"blueprint":"postgresql","version":"1.0.0","name":"db","inputs":{"database":1}}`},
 		{"deploy.blueprint", `{"blueprint":"postgresql","version":"1.0.0","name":"db","inputs":{"database":{"x":"y"}}}`},
@@ -307,16 +338,33 @@ func TestTheAppsKindsTakeExactlyTheirArguments(t *testing.T) {
 	if calls := f.called(); len(calls) != 0 {
 		t.Fatalf("an argument that breaks its rule reached the dashboard: %+v", calls)
 	}
-	// Sixteen KiB of input values in all, at most.
+	// The canonical arguments are at most 8 KiB: three inputs of 4000
+	// characters each pass their own rule and not that one.
 	inputs := map[string]string{}
-	for i := 0; i < 5; i++ {
+	for i := 0; i < 3; i++ {
 		inputs[fmt.Sprintf("in-%d", i)] = strings.Repeat("v", 4000)
 	}
 	raw, _ := json.Marshal(inputs)
-	if res := send(t, e, ulid(50), "deploy.blueprint", `{"blueprint":"postgresql","version":"1.0.0","name":"db","inputs":`+string(raw)+`}`); res.Status != "refused" {
-		t.Fatalf("20 KB of inputs = %+v", res)
+	if res := send(t, e, ulid(50), "deploy.blueprint", `{"blueprint":"postgresql","version":"1.0.0","name":"db","inputs":`+string(raw)+`}`); res.Status != "refused" ||
+		!strings.Contains(res.Error, "over the 8 KiB") {
+		t.Fatalf("12 KB of inputs = %+v", res)
+	}
+	if calls := f.called(); len(calls) != 0 {
+		t.Fatalf("arguments over their size reached the dashboard: %+v", calls)
+	}
+	// 4096 characters is the rule, not 4096 bytes; and a template of up to
+	// 48 KiB passes project.import's 64 KiB.
+	long := strings.Repeat("é", 2000)
+	if res := send(t, e, ulid(51), "deploy.blueprint", `{"blueprint":"postgresql","version":"1.0.0","name":"db","inputs":{"database":"`+long+`"}}`); res.Status != "succeeded" {
+		t.Fatalf("2000 two-byte characters = %+v", res)
+	}
+	template := `{"a":"` + strings.Repeat("x", 48<<10-8) + `"}`
+	if res := send(t, e, ulid(52), "project.import", `{"name":"shop","template":`+quote(template)+`}`); res.Status != "succeeded" {
+		t.Fatalf("a 48 KiB template = %+v", res)
 	}
 }
+
+func ptr[T any](v T) *T { return &v }
 
 func TestTheAppsKindsNeedTheirScope(t *testing.T) {
 	f := &fakeApps{list: []BlueprintEntry{}}
@@ -332,7 +380,7 @@ func TestTheAppsKindsNeedTheirScope(t *testing.T) {
 			t.Errorf("%s at operate: %+v (%s)", kind, res, res.Data)
 		}
 	}
-	if res := send(t, e, ulid(10), "blueprint.list", `{}`); res.Status != "succeeded" || string(res.Data) != `{"blueprints":[]}` {
+	if res := send(t, e, ulid(10), "blueprint.list", `{}`); res.Status != "succeeded" || string(res.Data) != `{"blueprints":[],"more":0}` {
 		t.Fatalf("blueprint.list at operate = %+v (%s)", res, res.Data)
 	}
 }
@@ -359,22 +407,29 @@ func TestAnExportOverTheRoomIsTooLarge(t *testing.T) {
 	template := `{"x":"` + strings.Repeat(`\"`, 13<<10) + `"}`
 	f := &fakeApps{template: ProjectTemplate{Template: template}}
 	e := newAppsEnv(t, f, accountlink.ScopeMaintain)
-	res := send(t, e, ulid(1), "project.export", `{"project":"shop","environment":"production"}`)
-	if res.Status != "failed" || string(res.Data) != `{"reason":"too_large"}` ||
+	res := send(t, e, ulid(1), "project.export", `{"project":"shop","environment":"production","keepDomain":false}`)
+	if res.Status != "refused" || string(res.Data) != `{"reason":"too_large"}` ||
 		!strings.Contains(res.Error, "at most 48 KiB travels through the hub") {
 		t.Fatalf("result = %+v (%s)", res, res.Data)
 	}
 	// Just under the room, it travels: 48 KiB of data, not of template.
 	f.template.Template = `{"x":"` + strings.Repeat("y", appsDataRoom-200) + `"}`
-	if res := send(t, e, ulid(2), "project.export", `{"project":"shop","environment":"production"}`); res.Status != "succeeded" || len(res.Data) > appsDataRoom {
+	if res := send(t, e, ulid(2), "project.export", `{"project":"shop","environment":"production","keepDomain":false}`); res.Status != "succeeded" || len(res.Data) > appsDataRoom {
 		t.Fatalf("result = %s %d bytes", res.Status, len(res.Data))
+	}
+	// More secrets than a copy carries is about this app: invalid, never
+	// not_supported.
+	f.template = ProjectTemplate{Template: `{}`, Secrets: MaxExportSecrets + 1}
+	if res := send(t, e, ulid(3), "project.export", `{"project":"shop","environment":"production","keepDomain":false}`); res.Status != "refused" ||
+		string(res.Data) != `{"reason":"invalid"}` {
+		t.Fatalf("201 secrets = %+v (%s)", res, res.Data)
 	}
 }
 
 func TestABlueprintListThatDoesNotFitKeepsItsHeadAndCountsTheRest(t *testing.T) {
 	var list []BlueprintEntry
 	for i := 0; i < 900; i++ {
-		list = append(list, BlueprintEntry{ID: fmt.Sprintf("blueprint-%04d", i), Name: strings.Repeat("N", 40), Version: "1.0.0", Category: "tool"})
+		list = append(list, BlueprintEntry{ID: fmt.Sprintf("blueprint-%04d", i), Name: strings.Repeat("N", 70), Version: "1.0.0", Category: "tool", Origin: OriginBuiltin})
 	}
 	a := blueprintListAnswer(list)
 	raw, err := accountlink.EncodeData(a.Data, appsDataRoom)
@@ -386,7 +441,7 @@ func TestABlueprintListThatDoesNotFitKeepsItsHeadAndCountsTheRest(t *testing.T) 
 		More       int                   `json:"more"`
 	}
 	_ = json.Unmarshal(raw, &got)
-	if got.More == 0 || len(got.Blueprints)+got.More != 900 || got.Blueprints[0].ID != "blueprint-0000" {
+	if got.More == 0 || len(got.Blueprints) > maxBlueprints || len(got.Blueprints)+got.More != 900 || got.Blueprints[0].ID != "blueprint-0000" {
 		t.Fatalf("kept %d, more %d", len(got.Blueprints), got.More)
 	}
 	if last := got.Blueprints[len(got.Blueprints)-1].ID; last != fmt.Sprintf("blueprint-%04d", len(got.Blueprints)-1) {
@@ -405,10 +460,23 @@ func TestTheCatalogueFitsTheRoomOfItsKinds(t *testing.T) {
 	list := make([]BlueprintEntry, 0, len(catalogue))
 	largest, largestID := 0, ""
 	for _, b := range catalogue {
-		list = append(list, BlueprintEntry{ID: b.ID, Name: b.Name, Version: b.Version, Category: string(b.Category)})
-		info := BlueprintInfo{ID: b.ID, Name: b.Name, Version: b.Version}
+		entry := BlueprintEntry{ID: b.ID, Name: b.Name, Version: b.Version, Category: string(b.Category), Origin: OriginBuiltin,
+			MemoryMB: int64(b.Resources.MemoryMB)}
+		if !Listable(entry) {
+			t.Errorf("%s would be dropped by the hub: %+v", b.ID, entry)
+		}
+		list = append(list, entry)
+		info := BlueprintInfo{ID: b.ID, Name: b.Name, Version: b.Version, Category: string(b.Category), Description: b.Description,
+			MemoryMB: int64(b.Resources.MemoryMB)}
 		for _, in := range b.Inputs {
-			bi := BlueprintInput{Name: in.Name, Kind: string(in.Kind), Label: in.Label, Required: in.Required, Default: in.Default, AcceptURL: in.AcceptURL}
+			bi := BlueprintInput{Name: in.Name, Kind: string(in.Kind), Label: in.Label, Description: in.Description,
+				Required: in.Required, Advanced: in.Advanced, Default: in.Default, AcceptURL: in.AcceptURL, Pattern: in.Pattern}
+			if in.Minimum != 0 {
+				bi.Minimum = ptr(int64(in.Minimum))
+			}
+			if in.Maximum != 0 {
+				bi.Maximum = ptr(int64(in.Maximum))
+			}
 			for _, ch := range in.Choices {
 				bi.Choices = append(bi.Choices, BlueprintChoice{Value: ch.Value, Label: ch.Label})
 			}
@@ -418,12 +486,23 @@ func TestTheCatalogueFitsTheRoomOfItsKinds(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", b.ID, err)
 		}
+		// Every input of a built-in reaches the hub whole: nothing it shows
+		// is dropped by a rule the catalogue breaks.
+		if sent := a.Data["inputs"].([]map[string]any); len(sent) != len(b.Inputs) {
+			t.Errorf("%s: %d of %d inputs sent", b.ID, len(sent), len(b.Inputs))
+		}
+		for i, in := range b.Inputs {
+			sent := a.Data["inputs"].([]map[string]any)
+			if i < len(sent) && in.Description != "" && sent[i]["description"] == nil {
+				t.Errorf("%s.%s: its description breaks the hub's rule", b.ID, in.Name)
+			}
+		}
 		if n := encodedSize(a.Data); n > largest {
 			largest, largestID = n, b.ID
 		}
 	}
 	a := blueprintListAnswer(list)
-	if _, cut := a.Data["more"]; cut {
+	if cut := a.Data["more"].(int); cut != 0 {
 		t.Fatalf("the catalogue of %d blueprints does not fit: %v cut", len(list), a.Data["more"])
 	}
 	n := encodedSize(a.Data)
