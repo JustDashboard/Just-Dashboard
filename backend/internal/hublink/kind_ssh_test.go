@@ -402,6 +402,12 @@ func TestTheSSHKeyKeepsToItsLimits(t *testing.T) {
 	if string(raw) != `{"users":[],"more":0}` {
 		t.Fatalf("none = %s", raw)
 	}
+	// An account whose keys could not be read is counted, never listed as
+	// having none: the hub then knows the list is not whole.
+	raw, _ = json.Marshal(keepSSH([]linuxusers.KeyHolder{{Name: "root", Fingerprints: []string{fp(1)}}, {Name: "ion", Unread: true}}))
+	if string(raw) != `{"users":[{"name":"root","keys":["`+fp(1)+`"]}],"more":1}` {
+		t.Fatalf("an unread account = %s", raw)
+	}
 
 	// Halving cuts accounts first, the last first, and keys only of the one
 	// account left; it never changes the reading it was given.

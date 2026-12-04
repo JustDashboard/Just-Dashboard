@@ -1291,10 +1291,15 @@ not be read is absent ("not known"); an empty list says "none".
 
 `jobs`, `backupJobs`, `backupPeers` and `ssh` together stay under 16 KiB, measured as the sum of their encoded
 values. While they are over it, the longest in bytes that can still be cut is halved: a list keeps its first half
-(each is in order of what matters most), and `jobs` keeps every running job and the newer half of the finished
-ones. What was cut is said by a count in a key of its own, sent only when something was: `jobsMore`,
+(each is in order of what matters most), `jobs` keeps every running job and the newer half of the finished
+ones, and `backupJobs` gives up its jobs without a `peer` first, from the end, and a partner's job only when
+nothing else is left. What was cut is said by a count in a key of its own, sent only when something was: `jobsMore`,
 `backupJobsMore`, `backupPeersMore` (an integer, 1 or more). `ssh` counts its own cut in `ssh.more`. The other keys
 of protocol 2 are never cut. Like the fleet fields they come out of the snapshot's room (5.2).
+
+**A count above 0 says the list is not whole.** A hub must not read an entry that is missing from a list as a
+thing that is gone while that list's count is sent: a job absent from `backupJobs` with `backupJobsMore` 3 may be
+one of the three.
 
 #### 7.8.2 `backupJobs`
 
@@ -1310,7 +1315,7 @@ stays as it is. Same jobs, in the same order, joined by `id`. Sent from operate 
 
 | Field | Rule | Meaning |
 | --- | --- | --- |
-| `[]` | At most 100. An element that fails a rule is dropped | |
+| `[]` | At most 100. An element that fails a rule is dropped. Jobs past 100 are cut as the budget cuts (7.8.1: those without a `peer` first) and counted in `backupJobsMore` | |
 | `id` | Integer, 1 to 2^53 − 1 | The job's id, as in `backups.list[].id` |
 | `target` | `local`, `s3`, `b2`, `sftp` or `rclone` | Where it writes |
 | `encrypted` | Boolean | Its archives are encrypted with this server's archive key |
@@ -1366,10 +1371,10 @@ the hub reads that as "not known".
 
 | Field | Rule | Meaning |
 | --- | --- | --- |
-| `users` | At most 20. An element that fails a rule is dropped | `root` first, then by name every account that is not a system account (a UID of 1000 or more, other than 65534) and has a login shell (not `nologin` or `false`), never one of the dashboard's own (7.9.2). An account whose keys cannot be read is left out rather than listed as having none |
+| `users` | At most 20. An element that fails a rule is dropped | `root` first, then by name every account that is not a system account (a UID of 1000 or more, other than 65534) and has a login shell (not `nologin` or `false`), never one of the dashboard's own (7.9.2). An account whose keys cannot be read is left out rather than listed as having none, and counted in `more` |
 | `users[].name` | `^[a-z_][a-z0-9_-]{0,31}$` | |
 | `users[].keys` | At most 50 strings matching `^SHA256:[A-Za-z0-9+/]{43}$`; one that fails is dropped | The fingerprints of the keys in its `~/.ssh/authorized_keys`, the file the Users page writes, in file order, each once, as `ssh-keygen -lf` prints them; `[]` for none. A key in another file sshd reads (`authorized_keys2`, an `AuthorizedKeysFile` elsewhere) or from an `AuthorizedKeysCommand` is not listed: the hub can neither add to those nor remove from them |
-| `more` | Integer, 0 to 2^53 − 1. Required: without it the key is dropped | What was left out to fit: one for each account left out, and one for each key left out of an account that is listed |
+| `more` | Integer, 0 to 2^53 − 1. Required: without it the key is dropped | What was left out: one for each account left out to fit or because its keys could not be read, and one for each key left out of an account that is listed. Above 0, the list is not every account: a hub still asks for one it does not see |
 
 **Reading.** Off the heartbeat's path: a heartbeat sends the last reading and, once that is a minute old (two
 minutes after one that failed), starts the next in the background. `ssh.key.add` and `ssh.key.remove` read it again
