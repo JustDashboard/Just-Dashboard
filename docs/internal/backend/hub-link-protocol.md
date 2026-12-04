@@ -1169,7 +1169,10 @@ So every result recorded at step 9 or later, of every kind and on both links, is
 row (`result`), in the same write that finishes the row, beside the link it came on (`server_id`). The outbox
 sends the rows whose result the peer has not taken, oldest first, at once and then on the heartbeat's backoff,
 until the peer answers `204` or `404 unknown_command`, which it records (`reported_at`). It keeps order: a result
-that fails stops the round until the next. It runs while a link is stored, across restarts, for as long as the
+that fails stops the round until the next. The one exception is a result the peer refuses for what it is, with
+`400 bad_request` or `413 too_large` (4.7: not retried until something changes, and a stored result never does):
+it is set aside, logged, never sent again and never counted as taken, and the results after it still go, so one
+result a peer cannot read does not keep every later one from it. It runs while a link is stored, across restarts, for as long as the
 row is kept (7 days), and sends a result only on the link it came on: after an unlink and a new link, an old
 result is never sent to the new peer. Rows written before the outbox existed have no result and are never sent.
 
@@ -1233,7 +1236,8 @@ Turning one on or off is audited `hub.capability.on` or `hub.capability.off` wit
 effect for the next command, and asks for a heartbeat at once. It never undoes what was done while it was on:
 keys stay, partner jobs stay, and the page says so. **Unlinking turns every capability off**: the state is kept
 in `settings['hub.link.capabilities']` (who turned each on, and when), deleted in the transaction that ends the
-link, whether a person disconnected or the hub removed the server.
+link, whether a person disconnected or the hub removed the server. The state also names the link it was turned
+on for, and counts only while that link is the one stored, so a switch can never carry over to another hub.
 
 ### 7.6 The kind set of each link
 
@@ -1620,7 +1624,7 @@ All link state is in the `settings` table, under `hub.link.*`. Only the identity
 | `hub.link.sequence` | The request counter. One for the life of the identity, never reset, raised to `max(stored + 1, unix milliseconds)` (3.1) |
 | `hub.link.update-policy`, `hub.link.update-attempt` | The update policy the hub set, and the last version it was tried for |
 | `hub.link.outcome`, `hub.link.status` | Why the last request ended; the last heartbeat time and the last heartbeat and poll errors |
-| `hub.link.capabilities` | Protocol 2: the capabilities that are on, each with who turned it on and when (7.5). Deleted in the transaction that ends the link |
+| `hub.link.capabilities` | Protocol 2: the link's server id and the capabilities that are on for it, each with who turned it on and when (7.5). Deleted in the transaction that ends the link, and ignored for any other link |
 | `hub.link.view` | The last heartbeat reply's `fleet`, `notices` and `signIn`, with the time received. Not secret, cleared with the link. Written only inside the transaction that checks the link is still the one the heartbeat was sent for (8.9) |
 
 The commands table, added by the normal additive migration (`store/hub_link_schema.go`, invariant 8 in
@@ -1645,7 +1649,7 @@ rows older than a week are pruned. Hub sign-in adds two tables (section 9.8). No
 The result outbox (7.3.3) adds three columns to both commands tables, through `store.addedColumns`, so an
 existing install gains them with their defaults: `server_id TEXT NOT NULL DEFAULT ''` (the link the command came
 on), `result TEXT NOT NULL DEFAULT ''` (the result as sent, stored in the write that finishes the row) and
-`reported_at INTEGER NOT NULL DEFAULT 0` (when the peer took it). Jobs (7.7) have a table of their own:
+`reported_at INTEGER NOT NULL DEFAULT 0` (when the peer took it; `-1` for one the peer refused for what it is, 7.3.3). Jobs (7.7) have a table of their own:
 
 ```sql
 CREATE TABLE IF NOT EXISTS hub_link_jobs (

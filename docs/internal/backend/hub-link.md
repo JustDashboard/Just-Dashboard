@@ -252,7 +252,9 @@ heartbeat and poll loops with their backoff. `closeInterrupted` stores the "rest
 Rows written before the columns existed have no `result` and are never sent.
 
 **Capabilities** (`capabilities.go`, 7.5) are kept in `hub.link.capabilities`, written in a transaction that first
-checks a link is stored, so a switch is never turned on for a link that has just ended. A capability is offered only
+checks a link is stored, so a switch is never turned on for a link that has just ended. The value names the link
+the switches were turned on for (`serverId`), and they count only while that link is the one stored: whatever
+path a link ended or changed by, a switch never carries over to another hub. A capability is offered only
 when a registered kind names it. Settings → Hub draws one switch per offered capability (`CapabilitiesPanel`, the
 design system's `OptionRow`) with its words and its honest sentence, and says once that turning one off never
 undoes what was done. The route is in `agentExcludedRoutes`, so the assistant never turns one on.

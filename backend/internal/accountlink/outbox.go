@@ -3,6 +3,7 @@ package accountlink
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -19,6 +20,29 @@ import (
 // A record finished before the outbox existed has no stored result and is
 // never sent. A refusal before step 9 has no record at all and is sent once,
 // with protocol 1's three attempts (report).
+//
+// reported_at says where a result stands: 0 is owed, a time is when the peer
+// took it, and resultRefusedByPeer is one the peer refused for what it is,
+// which is never sent again and never counts as taken.
+
+// resultRefusedByPeer is reported_at for a result the peer answered 400
+// bad_request or 413 to (protocol 4.7: "not retried until something
+// changes", and a stored result never changes). Sending it again would be
+// refused again, and holding the round on it would keep every later result
+// from the peer for as long as the record is kept.
+const resultRefusedByPeer = -1
+
+// refusedForItself reports whether err is the peer refusing this one result's
+// body, as opposed to the peer being unreachable, pacing the dashboard or
+// doubting its signature, all of which pass.
+func refusedForItself(err error) bool {
+	var api *APIError
+	if !errors.As(err, &api) {
+		return false
+	}
+	return api.Status == http.StatusRequestEntityTooLarge ||
+		(api.Status == http.StatusBadRequest && api.Code == "bad_request")
+}
 
 // outboxIdle is how long the outbox waits, with nothing owed, before it looks
 // again on its own: every result it owes is announced by a kick, so this is
@@ -82,16 +106,24 @@ func (s *Service) flushResults(ctx context.Context, st State) error {
 	c := s.linkClient(st, id)
 	for _, p := range owed {
 		err := c.resultBody(ctx, st.ServerID, p.id, p.body)
-		if err != nil && !isCode(err, http.StatusNotFound, "unknown_command") {
+		at := max(s.now().Unix(), 1)
+		switch {
+		case err == nil, isCode(err, http.StatusNotFound, "unknown_command"):
+			// 404 unknown_command is the peer saying it has one, or will
+			// never take one: either way nothing more is to be sent.
+		case refusedForItself(err):
+			// This result is at fault, not the exchange: it is set aside and
+			// the ones after it still go.
+			s.log.Warn("the "+s.p.Peer+" refused a command's result, which is not sent again", "command", p.id, "err", err)
+			at = resultRefusedByPeer
+		default:
 			if !s.linkEnded(ctx, st, err) {
 				s.log.Debug("the "+s.p.Peer+" was not told how a command ended yet", "command", p.id, "err", err)
 			}
 			return err
 		}
-		// 404 unknown_command is the peer saying it has one, or will never
-		// take one: either way nothing more is to be sent.
 		if _, err := s.st.DB.ExecContext(context.WithoutCancel(ctx),
-			`UPDATE `+s.p.CommandsTable+` SET reported_at = ? WHERE id = ?`, max(s.now().Unix(), 1), p.id); err != nil {
+			`UPDATE `+s.p.CommandsTable+` SET reported_at = ? WHERE id = ?`, at, p.id); err != nil {
 			return err
 		}
 	}

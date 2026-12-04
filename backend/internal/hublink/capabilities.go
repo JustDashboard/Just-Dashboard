@@ -71,13 +71,50 @@ var capabilityTable = []Capability{
 }
 
 // keyCapabilities is where the capabilities that are on are kept, beside the
-// engine's own hub.link.* keys.
-const keyCapabilities = "hub.link.capabilities"
+// engine's own hub.link.* keys, and keyLinkState the engine's stored link.
+const (
+	keyCapabilities = "hub.link.capabilities"
+	keyLinkState    = "hub.link.state"
+)
 
 // capabilityGrant is who turned one on, and when.
 type capabilityGrant struct {
 	By string    `json:"by"`
 	At time.Time `json:"at"`
+}
+
+// capabilityState is what keyCapabilities holds: the switches that are on,
+// and the link they were turned on for. A person turns a switch on for the
+// hub they are looking at, so the grants count only while that link is the
+// one stored: whatever path a link ended or changed by, a switch never
+// carries over to another hub.
+type capabilityState struct {
+	ServerID string                     `json:"serverId"`
+	On       map[string]capabilityGrant `json:"on"`
+}
+
+// querier is a database or a transaction.
+type querier interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+// linkedServerID is the stored link's server id, "" when none is stored.
+func linkedServerID(ctx context.Context, q querier) (string, error) {
+	var raw string
+	err := q.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, keyLinkState).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	var st struct {
+		ServerID string `json:"serverId"`
+	}
+	if json.Unmarshal([]byte(raw), &st) != nil {
+		return "", nil
+	}
+	return st.ServerID, nil
 }
 
 var (
@@ -110,24 +147,32 @@ func (s *Service) isOffered(name string) bool {
 	return slices.ContainsFunc(s.offered(), func(c Capability) bool { return c.Name == name })
 }
 
-// grants reads which capabilities are on. One that cannot be read counts as
-// off: a switch nobody can read is not a switch somebody turned on.
-func (s *Service) capabilityGrants(ctx context.Context, q interface {
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-}) (map[string]capabilityGrant, error) {
+// capabilityGrants reads which capabilities are on for the stored link. One
+// that cannot be read counts as off: a switch nobody can read is not a switch
+// somebody turned on. So do switches turned on for another link, and every
+// one while no link is stored.
+func (s *Service) capabilityGrants(ctx context.Context, q querier) (map[string]capabilityGrant, error) {
+	none := map[string]capabilityGrant{}
 	var raw string
 	err := q.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, keyCapabilities).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
-		return map[string]capabilityGrant{}, nil
+		return none, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]capabilityGrant{}
-	if err := json.Unmarshal([]byte(raw), &out); err != nil {
-		return map[string]capabilityGrant{}, nil
+	var st capabilityState
+	if json.Unmarshal([]byte(raw), &st) != nil || st.ServerID == "" || st.On == nil {
+		return none, nil
 	}
-	return out, nil
+	linked, err := linkedServerID(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	if linked != st.ServerID {
+		return none, nil
+	}
+	return st.On, nil
 }
 
 // On reports whether capability name is on now: offered, and turned on. It is
@@ -189,17 +234,11 @@ func (s *Service) SetCapability(ctx context.Context, name string, on bool, by st
 	err := s.writeTx(ctx, func(tx *sql.Tx) error {
 		// Inside the transaction an unlink also takes, so a switch is never
 		// turned on for a link that has just ended.
-		var raw string
-		if err := tx.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = 'hub.link.state'`).Scan(&raw); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return ErrNotLinked
-			}
+		serverID, err := linkedServerID(ctx, tx)
+		if err != nil {
 			return err
 		}
-		var st struct {
-			ServerID string `json:"serverId"`
-		}
-		if json.Unmarshal([]byte(raw), &st) != nil || st.ServerID == "" {
+		if serverID == "" {
 			return ErrNotLinked
 		}
 		grants, err := s.capabilityGrants(ctx, tx)
@@ -215,7 +254,7 @@ func (s *Service) SetCapability(ctx context.Context, name string, on bool, by st
 		} else {
 			delete(grants, name)
 		}
-		out, err := json.Marshal(grants)
+		out, err := json.Marshal(capabilityState{ServerID: serverID, On: grants})
 		if err != nil {
 			return err
 		}
