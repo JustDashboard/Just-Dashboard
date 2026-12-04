@@ -576,3 +576,49 @@ func TestAReadingThatNeverComesBackIsGivenUp(t *testing.T) {
 		t.Fatalf("the reading that was given up answered: lists %q, reading %v", got, reading)
 	}
 }
+
+// gatedApps holds its first two readings until each is let go.
+type gatedApps struct {
+	fakeApps
+	n             atomic.Int32
+	first, second chan struct{}
+}
+
+func (g *gatedApps) Apps(context.Context) ([]AppFact, error) {
+	switch g.n.Add(1) {
+	case 1:
+		<-g.first
+	case 2:
+		<-g.second
+	}
+	return []AppFact{{Name: "shop", Copy: CopyOK, Data: DataNone}}, nil
+}
+
+// The one more reading that follows a change owes that change's heartbeat.
+// Given up for a heartbeat's own reading, the heartbeat is still asked for.
+func TestTheReadingAfterAChangeGivenUpStillGetsItsHeartbeat(t *testing.T) {
+	host := &gatedApps{first: make(chan struct{}), second: make(chan struct{})}
+	defer close(host.second)
+	var kicks atomic.Int32
+	a := newAppsReport(host, func() { kicks.Add(1) })
+	var clock atomic.Int64
+	start := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	a.now = func() time.Time { return start.Add(time.Duration(clock.Load())) }
+	done := make(chan struct{}, 4)
+	a.spawn = func(fn func()) { go func() { fn(); done <- struct{}{} }() }
+
+	a.get()
+	waitFor(t, "the heartbeat's reading to begin", func() bool { return host.n.Load() == 1 })
+	a.changed()
+	close(host.first)
+	waitFor(t, "the reading after the change to begin", func() bool { return host.n.Load() == 2 })
+	if got := kicks.Load(); got != 0 {
+		t.Fatalf("the reading no change asked for asked for %d heartbeats", got)
+	}
+	clock.Store(int64(max(readGivenUp, appsEvery)))
+	a.get()
+	<-done
+	if got := kicks.Load(); got != 1 {
+		t.Fatalf("%d heartbeats were asked for after the reading that took its place", got)
+	}
+}

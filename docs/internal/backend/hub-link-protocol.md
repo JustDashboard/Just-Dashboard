@@ -1473,9 +1473,8 @@ lands. One reading runs at a time: a change during one has exactly one more read
 changed is in a heartbeat once the reading under way and one more have landed. A reading is given 2 minutes; one
 that has not come back after 4 is given up, another may start in its place, and whatever the first answers later
 is dropped; a heartbeat the first owed, for the change that started it or for one that waited on it, is asked for
-when the other lands. A reading that
-could not be taken leaves the key out ("not known") rather than sending an older list as current; a catalogue
-that could not be read leaves only `catalogue` out.
+when the other lands. A reading that could not be taken leaves the key out ("not known") rather than sending an
+older list as current; a catalogue that could not be read leaves only `catalogue` out.
 
 **What the key cannot say.** `project.restore` restores a single-container app's volumes only (7.10.7). A Compose
 app whose production keeps volumes is still listed with `copy` `ok`, `data` `volumes` and the jobs that cover it,
@@ -2463,10 +2462,10 @@ hub's words, in order:
      that the record did not already name, and that was not committed from a draft the hub opened since the job
      began, is someone else's: the job fails with `invalid`, and it is never adopted nor written to. A project
      the record already names is taken by its id, whatever a person changed of its values or its template's
-     version since, and nothing more is opened. If its volumes are still to be written (they were not, or its app has
-     not run since they were) and it mounts nothing where a
-     volume of the template belongs, the job fails with `invalid` and writes nothing ("… no longer mounts a volume
-     at …"), rather than restore data beside the app. Otherwise the
+     version since, and nothing more is opened. If its volumes are still to be written (they were not, or its app
+     has not run since they were) and it mounts nothing where a volume of the template belongs, the job fails with
+     `invalid` and writes nothing ("… no longer mounts a volume at …"), rather than restore data beside the app.
+     Otherwise the
      template is kept as 7.10.2 keeps one, and a draft is opened and checked as it describes. The draft is **committed without
      its first deployment**, so the project exists and its volumes have their names (the volume the committed
      plan mounts at the template volume's path, `<project slug>-<16 hex>-<template volume>` for a project opened
