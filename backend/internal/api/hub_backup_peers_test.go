@@ -228,6 +228,34 @@ func TestAConnectIsRefusedBeforeItDialsAnything(t *testing.T) {
 		t.Fatalf("sender peers = %v %v", peers, err)
 	}
 
+	// While any partner job runs, nothing of the pairing is removed: the
+	// first job stays although only the second is running.
+	second, err := s.modules.backupStore.Create(ctx, &backups.Job{
+		Name: "weekly on keeper", Sources: source.Sources, Schedule: source.Schedule, Retention: 3,
+		TargetKind: backups.TargetSFTP, Encrypt: true,
+		Target: backups.TargetConfig{Host: "100.101.1.2", Port: 22, Username: "jdpeer-7a0d3c1e", Path: "/backups", HostKey: peersKey},
+		Peer:   peersSender, SourceJobID: source.ID, PeerName: "keeper",
+	}, &backups.TargetSecrets{Password: "unused"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	running, err := s.modules.backupStore.StartRun(ctx, second.ID, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.PeerRemove(ctx, hubCommand, peersSender, false, false); reasonOf(err) != accountlink.ReasonBusy {
+		t.Fatalf("remove while a partner job runs = %v", err)
+	}
+	if _, err := s.modules.backupStore.Get(ctx, partner.ID); err != nil {
+		t.Fatalf("a refused removal took the first partner job: %v", err)
+	}
+	if rows := peerAuditRows(t, s, "backup.job.delete"); len(rows) != 0 {
+		t.Fatalf("a refused removal deleted a job: %+v", rows)
+	}
+	if err := s.modules.backupStore.FinishRun(ctx, running, backups.StatusFailed, "", 0, "stopped by the test"); err != nil {
+		t.Fatal(err)
+	}
+
 	// The sender's half comes apart: its partner jobs go, audited as the hub.
 	removed, err := p.PeerRemove(ctx, hubCommand, peersSender, false, false)
 	if err != nil || !removed {
@@ -239,7 +267,10 @@ func TestAConnectIsRefusedBeforeItDialsAnything(t *testing.T) {
 	if _, err := s.modules.backupStore.Get(ctx, source.ID); err != nil {
 		t.Fatalf("the job it copied went too: %v", err)
 	}
-	if rows := peerAuditRows(t, s, "backup.job.delete"); len(rows) != 1 || rows[0].Actor != "hub:hub" {
+	if _, err := s.modules.backupStore.Get(ctx, second.ID); !errors.Is(err, backups.ErrNotFound) {
+		t.Fatalf("the second partner job stayed: %v", err)
+	}
+	if rows := peerAuditRows(t, s, "backup.job.delete"); len(rows) != 2 || rows[0].Actor != "hub:hub" {
 		t.Fatalf("delete audit = %+v", rows)
 	}
 	if removed, err := p.PeerRemove(ctx, hubCommand, peersSender, false, false); err != nil || removed {

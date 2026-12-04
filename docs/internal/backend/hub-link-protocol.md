@@ -1732,11 +1732,13 @@ destination to another kind, point it at an address off the tailnet, or forget i
 with a sentence. A run of a partner job whose row says otherwise is refused before it starts. Its peer fields
 are not editable.
 
-**`backup.peer.remove`** spends the destructive budget first (`refused` with `budget` when it is spent).
+**`backup.peer.remove`** spends the destructive budget first (`failed` with `budget` when it is spent, 7.6).
 
 - With `role` `sender`: deletes this server's partner jobs for keeper `peer`, and nothing on the keeper. Their
-  runs go with them, as with any deleted job. A partner job that is running, or whose restore test is, is
-  `refused` with `busy`.
+  runs go with them, as with any deleted job. While any of those jobs is running, or a restore test of one is,
+  it is `refused` with `busy` **before any job is deleted**, so a refusal leaves the pairing whole. A hub asks
+  the sender again until it answers, and removes the keeper's half only then: a keeper removed first leaves
+  jobs here that write to an account that is gone.
 - With `role` `keeper`: deletes the key file, locks the account (`usermod --lock --expiredate 1`) and ends what
   it has running, rewrites the sshd drop-in without its block, removes the account, and drops the record. With
   `purge` true the folder is deleted too, through the dashboard's path rules and only under
