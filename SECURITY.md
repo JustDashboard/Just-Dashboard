@@ -156,7 +156,9 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   next request and never undoes what was done; disconnecting the hub turns them all off. A hub asks only
   for what a server's dashboard version supports, and only what is on; just-dashboard.com can never ask
   for any of it. Nothing secret passes through the hub: public keys, fingerprints, addresses, names and
-  counts, never a secret value. With a hub connected at `operate` or above, it also sees each backup job's
+  counts, never a secret value. An upgrade the hub asks for is the Packages page's own Upgrade and is listed
+  there as the hub's; a reboot is asked of the host's systemd only after the hub has the answer, and is
+  refused on a host where the dashboard cannot ask systemd for one. With a hub connected at `operate` or above, it also sees each backup job's
   target, whether it is encrypted, the size of its newest backup and its last restore test.
 - Hub sign-in is the one thing that comes in the other way, and it is off unless the operator sets
   `JD_HUB_SIGNIN=true`. Then the hub may open this server for an account that chose "Let Just Hub sign

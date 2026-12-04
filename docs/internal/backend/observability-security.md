@@ -820,6 +820,12 @@ repair usually causes cannot separate the two. Every mutating apt-get also carri
 `-o DPkg::Lock::Timeout=600`, so one started while unattended-upgrades holds the lock waits instead of
 refusing.
 
+**A hub's upgrade is the page's.** The hub link's `packages.upgrade` (hub-link-protocol.md 7.9.1,
+`api/hub_patch.go`) starts the same `updates.apply` job from the same `packageUpgradeSpec` and
+`packageUpgradeRun`, with `hub:<hub name>` as `StartedBy`, so the page lists it as one a person started. It is
+refused while an `updates.apply` job runs, and the page's own Upgrade is not held back by a hub's. The reboot the
+hub may ask for after it is `hostpower` (`systemctl reboot` on the host), not this package's.
+
 Reboot detection: Debian's flag file, then `needs-restarting -r`, then "cannot tell". **Exactly exit 1**
 means yes — every other non-zero is the tool failing, and reading those as yes puts a permanent reboot
 warning on a host that never asked for one.

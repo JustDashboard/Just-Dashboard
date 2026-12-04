@@ -555,7 +555,10 @@ A change that weakens any of these has to say so explicitly.
     `hub.capability.off`; a kind of protocol 2 whose capability is off is refused before its arguments are
     read; turning one off never undoes what was done, and unlinking turns every one off. No secret passes
     through the hub: results and heartbeat keys carry public keys, fingerprints, addresses, names and counts,
-    never a secret value. **The hub's
+    never a secret value. Of those kinds, `packages.upgrade` runs the Packages page's own upgrade command and
+    `host.reboot` asks the host's systemd through `hostexec` with the fixed argv `systemctl reboot`
+    (`hostpower`, the dashboard's only reboot); each takes one boolean, so nothing from the hub reaches a command
+    line, and each spends the destructive budget. **The hub's
     machine is pinned as well**: the `StableNodeID` WhoIs gives for its address at connect, checked before
     anything is sent (at each connector start, whenever the dialled address changes, at least every five
     minutes, and before every poll of a pending request); another machine at that name is sent nothing and

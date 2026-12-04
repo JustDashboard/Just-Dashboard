@@ -78,15 +78,18 @@ The hooks the hub link uses:
 | `ticket.go` | Hub sign-in tickets: the shape, the pinned key, the signature, the payload scanned token by token, the server, time and second-factor checks, and the device check (protocol 9.4, 9.7 steps 3 to 10) |
 | `redeem.go` | `Redeem`: section 9.7 from the switches to the session, and its `hub.signin` audit entry |
 | `signin.go` | Grants (`Allow`, `Revoke`, `Grants`), the heartbeat's `signIn`, the hub-session check auth asks on every use, and every link and switch event that ends grants or hub sessions |
-| `kinds.go` | Protocol 2's kinds (7.6): `Kind` (the engine's `accountlink.Kind` and an optional `Resume`), `registry` (one line per feature), `BudgetSpent`, `ResultSent` |
+| `kinds.go` | Protocol 2's kinds (7.6): `Kind` (the engine's `accountlink.Kind` and an optional `Resume`), `registry` (one line per feature; a method, so a long kind can start its job on the `Service`), `BudgetSpent`, `ResultSent` |
 | `capabilities.go` | The closed table of seven capabilities with their words and honest sentences (7.5), what is offered, `SetCapability`, `CapabilitiesOn`, the status's list |
 | `jobs.go` | Jobs (7.7): `StartJob`, `Job.Phase`, `Succeed`, `Fail`, `ResumeState`/`SetResume`, settling at start, the heartbeat's `jobs` |
 | `keys.go` | Protocol 2's heartbeat keys (7.8): `HeartbeatKey`, `keyRegistry` (one line per key), the shared 16 KiB budget |
 | `backup_jobs.go` | `backupJobs` (7.8.2): `BackupJobFact` and its rules; the facts come from `Options.BackupJobs` |
+| `kind_patch.go` | `packages.upgrade` (7.9.1): `PatchHost`, the plan, the job that follows the Packages page's job and re-attaches after a restart, `refreshOSUpdates` |
+| `kind_reboot.go` | `host.reboot` (7.9.1): the order before the reboot (`rebootInTurn`), and the settling after the boot by the host's boot time |
 | `hubstub/` | A signature-less stand-in hub for the `api` and `admin` tests |
+| `standin_live_test.go` | `TestStandInHub`: the tests' signing hub served to a real dashboard process for end-to-end runs in a throwaway container, with a control API; skipped unless `JD_HUB_STANDIN_ADDR` and `JD_HUB_STANDIN_CONTROL` are set |
 
 Outside the package: `api/handlers_hublink.go` (routes, construction), `api/hub_kinds.go` (what protocol 2's kinds
-share on this side: `hubSpend` and the `backupJobs` facts; each feature's host is an `api/hub_<feature>.go` of its own), `api/hub_fleet.go` (the fleet fields' sources: the Packages check, the certificate inventory, the live image scans), `api/handlers_hubsignin.go` (the redeem
+share on this side: `hubSpend` and the `backupJobs` facts; each feature's host is an `api/hub_<feature>.go` of its own, `api/hub_patch.go` for the two kinds of 7.9.1), `api/hub_fleet.go` (the fleet fields' sources: the Packages check, the certificate inventory, the live image scans), `api/handlers_hubsignin.go` (the redeem
 and grant routes), the `hub` field in `api/handlers_auth.go`, `admin/hub.go` (terminal commands),
 `store/hub_link_schema.go` and `store/hub_signin_schema.go`, `auth/hub_signin.go` (hub sessions, and the end of a
 grant inside auth's own transactions), `httpx.RefuseHubSession`, `JD_HUB_LINK*` and `JD_HUB_SIGNIN` in `config`,
@@ -262,13 +265,30 @@ undoes what was done. The route is in `agentExcludedRoutes`, so the assistant ne
 `Succeed` or `Fail`, each of which asks for a heartbeat. `Start` settles running jobs once per process before the
 engine starts: the kind's `Resume` if it has one, else failed with "the dashboard restarted while this ran".
 
+**Patch in turn** (7.9.1, `kind_patch.go`, `kind_reboot.go`, `api/hub_patch.go`). `packages.upgrade` plans with
+the Packages page's check and `UpgradeCommand` (refusing `not_supported` and `busy`, including while a person's
+`updates.apply` runs), spends, writes its job with what it will upgrade, and starts the page's own job
+(`packageUpgradeSpec` and `packageUpgradeRun` in `handlers_packages.go`, shared with the page) with the hub's actor
+as `StartedBy`; the job's id is kept in the hub job's resume state. A goroutine follows that job: at its end it
+counts what changed against the plan, reads `os.updates` again (`refreshOSUpdates`, which stores a reading that
+a background one already under way never overwrites), then ends the hub job, so the heartbeat that first lists
+it finished carries what is left. After a restart `Resume` follows the same job id, which `jobs.Manager.Adopt`
+has taken back from its detached unit before the hub link starts; a job the manager does not have (one that ran
+as a child of the process that ended) fails. `host.reboot` uses `hostpower` (`backend/internal/hostpower`), the
+dashboard's only reboot and the one a page should share: `Supported` (systemd is the host's init and
+`systemctl` answers, as `hostexec.CommandOnHost` reaches them), `Reboot` (`systemctl reboot`) and `BootTime`
+(`btime` of `/proc/stat`). `rebootInTurn` waits for `ResultSent`, for a heartbeat whose `LastHeartbeatAt` is after
+it saw the result taken, and 5 seconds, each bounded (`rebootTimes`), keeps `askedAt`, then asks; `resumeReboot`
+compares the boot time with the job's start.
+
 ### Adding a kind
 
 A feature of hub 0.6 or 0.8 adds its own files and one line in each shared one:
 
 1. `backend/internal/hublink/kind_<feature>.go`: a host interface, and a function returning its `[]Kind` from it
    (nil when the host is nil).
-2. `hublink.Options`: one field for the host; `registry` in `kinds.go`: one line appending the feature's kinds.
+2. `hublink.Options`: one field for the host; `registry` in `kinds.go`: one line appending the feature's kinds
+   (`s.<feature>Kinds(o.<Host>)`, a method of `Service` when a kind needs `StartJob`).
 3. `backend/internal/api/hub_<feature>.go`: the host, which calls the services the pages call; one line in
    `initHubLink` setting the field.
 4. A heartbeat key, if it has one: one line in `keyRegistry` (`keys.go`), with a `Halve` and a `More` key if it can
@@ -527,6 +547,14 @@ carrying `data`, the heartbeat's new keys and their budget, a job through its st
 a result that outlives a process which ended before the hub took it), `accountlink/commands_test.go` (a correctly
 signed kind of protocol 2 refused on the account link), `api/hub_kinds_test.go` (the capability route's roles, codes,
 audit and the status) and the `protocol2` part of the vectors test. `hub-link.spec.ts` draws the switches.
+`hublink/kind_patch_test.go` holds 7.9.1 over a stand-in host: each refusal and its word, the budget, the upgrade's
+job and its data, `os.updates` read before it ends, re-attaching after a restart, the reboot's order (the result
+taken, a heartbeat listing the job `rebooting`, then at least the settle time), an undelivered result holding it
+back only so long, a failing reboot command, a host that stays up, and the settling after a boot or a mere
+restart; `api/hub_patch_test.go` the host over the Packages page's job manager; `hostpower` its argv and the boot
+time; `accountlink/patch_kinds_test.go` both kinds refused on the account link with their real arguments. A real
+upgrade and the reboot's order with a stand-in `systemctl reboot` were run in a throwaway systemd container
+against `TestStandInHub` (pull request of #664); a real host reboot needs a test VM.
 
 ```bash
 scripts/test-changed.sh origin/patch/0.8.5

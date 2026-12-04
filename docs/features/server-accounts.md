@@ -8,7 +8,7 @@ The host itself and the people on it: packages, system users, roles, keys and th
 
 ## The server
 
-- Host package updates on apt, dnf, yum, zypper, pacman or apk
+- Host package updates on apt, dnf, yum, zypper, pacman or apk; an upgrade a connected Just Hub asks for (with its switch on) is the page's own Upgrade, listed as the hub's
 - System users, an audit log of every change and the panel's own settings
 - Address, certificate, allowlist and ports applied with automatic rollback
 - One-click self-update, with the release notes compiled in, that copies the dashboard's database first and goes back to the previous version if the new one does not come up
