@@ -136,6 +136,8 @@ type Options struct {
 	BackupJobs func(ctx context.Context) ([]BackupJobFact, error)
 	// The hosts of the kinds of protocol 2 go here, one field per feature
 	// (kinds.go).
+	// Apps runs the kinds of hub 0.8 (kind_apps.go, protocol 7.10).
+	Apps AppsHost
 
 	// TestKinds are kinds a test registers beside the build's own. Tests
 	// only: the dashboard never sets it.
