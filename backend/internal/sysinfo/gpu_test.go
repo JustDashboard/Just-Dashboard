@@ -616,3 +616,23 @@ func TestNvidiaCardKeepsItsUUIDWhileNvidiaSMIFails(t *testing.T) {
 		}
 	}
 }
+
+// The identity kept for a slot is the card's that was in it: a card swapped
+// into the slot while the dashboard runs, whose PCI ids differ, keeps its own
+// address and name rather than taking the old card's UUID while nvidia-smi
+// cannot name it.
+func TestNvidiaCardSwappedIntoASlotKeepsItsOwnName(t *testing.T) {
+	r := &gpuReader{}
+	r.keepNvidiaIDs(GPUReading{Devices: []GPU{{ID: "GPU-a", Name: "NVIDIA A10", Vendor: "nvidia", PCI: "0000:17:00.0", model: "0x10de:0x2236"}}})
+	failing := func(model, name string) GPU {
+		reading := GPUReading{Devices: []GPU{{ID: "0000:17:00.0", Name: name, Vendor: "nvidia", PCI: "0000:17:00.0", model: model}}}
+		r.keepNvidiaIDs(reading)
+		return reading.Devices[0]
+	}
+	if got := failing("0x10de:0x2236", "GA102GL [A10]"); got.ID != "GPU-a" || got.Name != "NVIDIA A10" {
+		t.Fatalf("the same card came back as %q %q", got.ID, got.Name)
+	}
+	if got := failing("0x10de:0x27b8", "AD104GL [L4]"); got.ID != "0000:17:00.0" || got.Name != "AD104GL [L4]" {
+		t.Fatalf("another card in the slot came back as %q %q", got.ID, got.Name)
+	}
+}

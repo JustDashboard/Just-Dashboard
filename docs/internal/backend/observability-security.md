@@ -191,7 +191,8 @@ reading is sysfs alone and lands well inside the wait. Where it comes from:
   command fails or hangs, the NVIDIA cards sysfs lists are still reported with nothing measured, and
   the page shows them rather than an error; each keeps the UUID and name `nvidia-smi` last gave it
   (`gpuReader.keepNvidiaIDs`, by PCI address), so its line on the live page does not split while the
-  driver is broken. A card `nvidia-smi` has never named is listed by its PCI address. A process's name is read from
+  driver is broken. A card `nvidia-smi` has never named is listed by its PCI address, and so is one
+  whose PCI vendor and device ids differ from those its slot had then (another card swapped in). A process's name is read from
   `/proc/<pid>/comm`. The id is the card's UUID.
 - **AMD**: `gpu_busy_percent`, `mem_info_vram_used` and `mem_info_vram_total` from the device's sysfs
   directory; the id is the PCI address.

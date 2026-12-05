@@ -42,6 +42,11 @@ type GPU struct {
 	TempC       *float64 `json:"tempC"`
 	PowerW      *float64 `json:"powerW"`
 	PowerLimitW *float64 `json:"powerLimitW"`
+
+	// model is the PCI vendor and device ids sysfs gives ("0x10de:0x2236"),
+	// carried onto nvidia-smi's reading of the same card, so a card swapped
+	// into a slot is not given the identity of the one before (keepNvidiaIDs).
+	model string
 }
 
 // GPUProcess is a process holding memory on a GPU. Only NVIDIA's driver says
@@ -198,13 +203,15 @@ type gpuReader struct {
 	nvidiaIDs map[string]nvidiaID
 }
 
-type nvidiaID struct{ id, name string }
+type nvidiaID struct{ id, name, model string }
 
 // keepNvidiaIDs gives an NVIDIA card sysfs listed alone (nvidia-smi failed,
 // or did not print it) the UUID and name nvidia-smi gave it last, so its line
 // on the live page and its key in the record stay the card's rather than
 // turning into its PCI address for as long as the driver is broken. A card
-// nvidia-smi has never named keeps its address. Called under mu.
+// nvidia-smi has never named keeps its address, and so does one whose PCI ids
+// differ from those the address had then: another card in the same slot.
+// Called under mu.
 func (r *gpuReader) keepNvidiaIDs(reading GPUReading) {
 	for i := range reading.Devices {
 		d := &reading.Devices[i]
@@ -215,10 +222,10 @@ func (r *gpuReader) keepNvidiaIDs(reading GPUReading) {
 			if r.nvidiaIDs == nil {
 				r.nvidiaIDs = map[string]nvidiaID{}
 			}
-			r.nvidiaIDs[d.PCI] = nvidiaID{id: d.ID, name: d.Name}
+			r.nvidiaIDs[d.PCI] = nvidiaID{id: d.ID, name: d.Name, model: d.model}
 			continue
 		}
-		if known, ok := r.nvidiaIDs[d.PCI]; ok {
+		if known, ok := r.nvidiaIDs[d.PCI]; ok && known.model == d.model {
 			d.ID, d.Name = known.id, known.name
 		}
 	}
@@ -321,10 +328,15 @@ func (s gpuSource) read(ctx context.Context) (GPUReading, bool) {
 	if err != nil && !errors.Is(err, errNoNvidiaSMI) {
 		failed = true
 	}
+	models := make(map[string]string, len(cards))
+	for _, c := range cards {
+		models[c.PCI] = c.model
+	}
 	byPCI := map[string]bool{}
 	for _, g := range nvidia {
 		if g.PCI != "" {
 			byPCI[g.PCI] = true
+			g.model = models[g.PCI]
 		}
 		reading.Devices = append(reading.Devices, g)
 	}
@@ -559,6 +571,7 @@ func (s gpuSource) sysfsGPUs() []GPU {
 		}
 		seen[pci] = true
 		g := GPU{ID: pci, PCI: pci, Vendor: vendor, Driver: driver}
+		g.model = readTrim(filepath.Join(dev, "vendor")) + ":" + readTrim(filepath.Join(dev, "device"))
 		if v := pciVendors[readTrim(filepath.Join(dev, "vendor"))]; v != "" {
 			g.Vendor = v
 		}
