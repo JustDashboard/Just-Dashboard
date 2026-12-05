@@ -1175,7 +1175,9 @@ that fails stops the round until the next. The one exception is a result the pee
 it is set aside, logged, never sent again and never counted as taken, and the results after it still go, so one
 result a peer cannot read does not keep every later one from it. It runs while a link is stored, across restarts, for as long as the
 row is kept (7 days), and sends a result only on the link it came on: after an unlink and a new link, an old
-result is never sent to the new peer. Rows written before the outbox existed have no result and are never sent.
+result is never sent to the new peer. Rows written before the outbox existed have no result and are never sent. If
+the write that finishes a row fails, the result is not stored and so not the outbox's: it is sent at once as a
+refusal before step 9 is (up to 3 attempts).
 
 A peer must therefore accept a result that arrives late, or twice after a `204` it sent was lost: the second is
 `404 unknown_command`, which ends it. A long kind that must not act before its result is in (`host.reboot`) asks

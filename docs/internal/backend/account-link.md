@@ -168,7 +168,8 @@ result of the current link the peer has not taken, oldest first, right after a c
 row is kept. So a restart between finishing a command and reporting it (`dashboard.restart`'s window) no longer loses
 the result, and the site may receive a result late, or a second time after a `204` it sent was lost (it answers
 `404 unknown_command`, which ends it). A refusal before the row is written is sent as before, three times at most.
-Rows from before the columns existed have no result and are never sent.
+Rows from before the columns existed have no result and are never sent. A result whose
+`UPDATE` fails is not stored, so it is sent at once with those three attempts instead.
 
 **Each link's kinds.** `Options.Kinds` gives an instance kinds of its own beside the nine; the account link passes
 none, so a kind of the hub link's protocol 2, however correctly the site signs it, is refused at step 10 as a kind

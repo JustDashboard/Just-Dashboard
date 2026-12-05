@@ -640,7 +640,12 @@ func (s *Service) closeInterrupted(ctx context.Context, st State) {
 		// A record a release before the outbox wrote names no link: it was
 		// running under the link that is stored, as it was then.
 		_, _ = s.st.DB.ExecContext(ctx, `UPDATE `+s.p.CommandsTable+` SET server_id = ? WHERE id = ? AND server_id = ''`, st.ServerID, id)
-		s.finishWithResult(ctx, id, CommandResult{Status: resultFailed, StartedAt: now.Unix(), FinishedAt: now.Unix(), Error: why})
+		res := CommandResult{Status: resultFailed, StartedAt: now.Unix(), FinishedAt: now.Unix(), Error: why}
+		if !s.finishWithResult(ctx, id, res) {
+			// Not stored, so not the outbox's to send: told once now, as
+			// before the outbox, and settled again at the next start.
+			s.report(ctx, st, id, res)
+		}
 	}
 	if err := s.flushResults(ctx, st); err != nil {
 		s.kickOutbox()
