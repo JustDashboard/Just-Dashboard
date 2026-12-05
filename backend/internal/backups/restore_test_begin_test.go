@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -158,5 +159,46 @@ func TestAStartRemovesTheArchivesAnEarlierProcessFetched(t *testing.T) {
 		if _, err := os.Stat(dir); err != nil {
 			t.Fatalf("%s was removed: %v", dir, err)
 		}
+	}
+}
+
+// The automatic restore test after a run that finds another test holding the
+// one place did not fail: none ran. The run's log says it was skipped, and the
+// refusal reads as a restore test, still ErrAlreadyRunning to older callers.
+func TestASkippedAutomaticRestoreTestIsRecordedAsSkipped(t *testing.T) {
+	s, runner, job, run, _, _ := recoveryFixture(t)
+	ctx := t.Context()
+	if !errors.Is(ErrRestoreTestRunning, ErrAlreadyRunning) || !strings.Contains(ErrRestoreTestRunning.Error(), "a restore test is already running") {
+		t.Fatalf("ErrRestoreTestRunning = %v", ErrRestoreTestRunning)
+	}
+	job.Recovery.Automatic = true
+	if _, err := s.Update(ctx, job.ID, job, nil); err != nil {
+		t.Fatal(err)
+	}
+	held, err := runner.BeginRestoreTest(ctx, run.ID, RestoreHubLink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runner.VerifyRestoreBy(ctx, run.ID, RestoreManual); !errors.Is(err, ErrRestoreTestRunning) {
+		t.Fatalf("beside a held test = %v", err)
+	}
+	next, err := runner.Execute(ctx, job.ID, "test")
+	held.Release()
+	if err != nil || next.Status != StatusSuccess {
+		t.Fatalf("run = %+v %v", next, err)
+	}
+	if !strings.Contains(next.Log, "SKIPPED: the automatic restore test did not run") {
+		t.Fatalf("run log = %q", next.Log)
+	}
+	if found, err := s.RestoreTestAfter(ctx, next.ID, 0, RestoreAutomatic); err != nil || found != nil {
+		t.Fatalf("a skipped test left a record: %+v %v", found, err)
+	}
+	// With the place free, the automatic test runs and the log says nothing of a skip.
+	again, err := runner.Execute(ctx, job.ID, "test")
+	if err != nil || strings.Contains(again.Log, "SKIPPED") {
+		t.Fatalf("second run = %+v %v", again, err)
+	}
+	if found, err := s.RestoreTestAfter(ctx, again.ID, 0, RestoreAutomatic); err != nil || found == nil {
+		t.Fatalf("the automatic test did not run: %+v %v", found, err)
 	}
 }

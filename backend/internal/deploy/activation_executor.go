@@ -189,6 +189,11 @@ type BackupGate interface {
 	Evaluate(context.Context, BackupGateRequest) (BackupGateEvidence, error)
 }
 
+// ErrRestoreTestBusy is a gate error when the policy's restore test could not
+// run because another restore test held the server's one place: nothing about
+// the backup failed, and deploying again once it ends can pass.
+var ErrRestoreTestBusy = errors.New("a restore test is already running on this server")
+
 type backupDependencyConfig struct {
 	RequiredBeforeDeploy bool `json:"requiredBeforeDeploy"`
 	MaxAgeSeconds        int  `json:"maxAgeSeconds,omitempty"`
@@ -282,6 +287,13 @@ func (e *NormalizedStepExecutor) backupGate(ctx context.Context, execution StepE
 			DatabaseConnections: append([]int64(nil), databaseConnections...),
 		})
 		evidence = append(evidence, observed)
+		if errors.Is(gateErr, ErrRestoreTestBusy) {
+			return StepResult{
+				State: StepFailed, ErrorCode: "backup_required",
+				ErrorMessage: "a restore test was already running on this server, so the policy's restore test could not run; deploy again once it has ended",
+				Evidence:     mustJSON(map[string]any{"backups": evidence}),
+			}
+		}
 		if gateErr != nil {
 			return StepResult{
 				State: StepFailed, ErrorCode: "backup_required",

@@ -33,7 +33,12 @@ archives is verified the same way, against the recovery check its job carried wh
 taken (the import takes it from the archive's manifest, validated), reading the archive from the
 destination it was imported from ([importing](../backend/git-backups-users.md#importing-what-a-destination-holds)).
 
-One restore test runs at a time on a server, whoever starts it. Its record keeps who did (`trigger`:
+One restore test runs at a time on a server, whoever starts it. One refused because another holds the place is
+`backups.ErrRestoreTestRunning` ("a restore test is already running on this server", still `ErrAlreadyRunning` to
+`errors.Is`): **Verify restore** answers `409 already_running` with that sentence; a deployment whose policy needs a
+fresh test fails its backup gate saying a restore test was already running (`deploy.ErrRestoreTestBusy`), not that
+the test did not pass; and the automatic test after a run is not run, the run's log ending with a `SKIPPED:` line
+that says so (the next run or **Verify restore** tests it). Its record keeps who did (`trigger`:
 `manual` from **Verify restore**, `automatic` after a run, `deployment` for a restore policy, `hub_link` for
 Just Hub), and the run shows it as **Started by**. A linked Just Hub with **Test that backups restore** on asks
 for one with the hub link's `backup.verify`, which tests the job's newest successful run through this same code,

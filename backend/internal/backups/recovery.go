@@ -169,6 +169,20 @@ func (s *Store) saveRestoreVerification(ctx context.Context, record *RestoreVeri
 
 var ErrRecoveryUnavailable = errors.New("isolated restore verification is unavailable")
 
+// ErrRestoreTestRunning is a restore test refused because another holds the
+// one place, whoever started it. It is ErrAlreadyRunning to errors.Is, as the
+// callers that knew only that still test, but says which thing runs: "a run
+// for this job is already in progress" read as a backup run.
+var ErrRestoreTestRunning error = restoreTestRunning{}
+
+type restoreTestRunning struct{}
+
+func (restoreTestRunning) Error() string {
+	return "a restore test is already running on this server; try again once it has ended"
+}
+
+func (restoreTestRunning) Is(target error) bool { return target == ErrAlreadyRunning }
+
 // Who started a restore test, kept with its record so the Backups page can say
 // it as a run's trigger is said.
 const (
@@ -209,14 +223,14 @@ type RestoreTest struct {
 }
 
 // BeginRestoreTest admits a restore test of runID, or says why it cannot run
-// now: ErrRecoveryUnavailable, or ErrAlreadyRunning while another test runs.
+// now: ErrRecoveryUnavailable, or ErrRestoreTestRunning while another test runs.
 // Nothing is tested and no record is written until Run.
 func (r *Runner) BeginRestoreTest(ctx context.Context, runID int64, trigger string) (*RestoreTest, error) {
 	if r.recovery == nil {
 		return nil, ErrRecoveryUnavailable
 	}
 	if !r.restoreMu.TryLock() {
-		return nil, ErrAlreadyRunning
+		return nil, ErrRestoreTestRunning
 	}
 	t := &RestoreTest{r: r, runID: runID, trigger: trigger}
 	if err := r.store.st.DB.QueryRowContext(ctx, `SELECT COALESCE(MAX(id),0) FROM backup_restore_tests`).Scan(&t.After); err != nil {

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/accountlink"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hublink"
 )
 
@@ -375,5 +377,30 @@ func TestAHubRestoreTestsDetailKeepsToTheTextRuleAndAPanicFailsTheJob(t *testing
 	state, errText, data = jobRow(t, f.s.Store.DB, c.ID)
 	if state != hublink.JobFailed || !strings.HasPrefix(errText, "the restore test could not run: ") || data != nil || tests.released == 0 {
 		t.Fatalf("a test that panicked = %s %q %v, released %d", state, errText, data, tests.released)
+	}
+}
+
+// While a restore test holds the server's one place (here one Just Hub asked
+// for), a deployment whose policy needs a fresh restore test is told a test is
+// already running, not that the backup's test did not pass.
+func TestADeploymentGateWaitingOnAnotherRestoreTestSaysSo(t *testing.T) {
+	f := newVerifyFixture(t)
+	ctx := t.Context()
+	if _, err := f.s.Store.DB.ExecContext(ctx, `DELETE FROM backup_restore_tests`); err != nil {
+		t.Fatal(err)
+	}
+	held, err := f.s.modules.backupRunner.BeginRestoreTest(ctx, f.run.ID, backups.RestoreHubLink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := newDeploymentBackupGate(f.s.modules.backupStore, f.s.modules.backupRunner, nil)
+	evidence, err := gate.Evaluate(ctx, deploy.BackupGateRequest{JobID: f.job.ID, RequireRestoreTest: true})
+	if !errors.Is(err, deploy.ErrRestoreTestBusy) || !strings.Contains(evidence.Detail, "already running") {
+		t.Fatalf("while another test runs = %v (%q)", err, evidence.Detail)
+	}
+	held.Release()
+	evidence, err = gate.Evaluate(ctx, deploy.BackupGateRequest{JobID: f.job.ID, RequireRestoreTest: true})
+	if err != nil || !evidence.RestoreTested {
+		t.Fatalf("once it ended = %+v %v", evidence, err)
 	}
 }
