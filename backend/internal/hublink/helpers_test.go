@@ -90,9 +90,12 @@ type fakeHub struct {
 	key ed25519.PrivateKey
 	kid string
 
-	mu         sync.Mutex
-	now        time.Time
-	serverID   string
+	mu       sync.Mutex
+	now      time.Time
+	serverID string
+	// pollEpoch moves when the dashboard restarts (dropPolls): a command
+	// poll taken before is the old process's, and gets no command.
+	pollEpoch  int
 	label      string
 	requests   map[string]*hubRequest
 	servers    map[string]*hubServer
@@ -118,6 +121,16 @@ type fakeHub struct {
 	// failWith, when set, is the error every heartbeat and link request is
 	// answered with, message and all.
 	failWith *hubFailure
+	// resultsDown answers every command result 503, as a hub that cannot
+	// take one now; resultPosts counts the results that reached it.
+	resultsDown bool
+	resultPosts map[string]int
+	// badResults are the command ids whose result the hub answers with an
+	// error of its own choosing: 400 bad_request, as one whose body it cannot
+	// read, or any other status and code.
+	badResults map[string]hubFailure
+	// rawResults are the result bodies as they arrived.
+	rawResults map[string][]byte
 }
 
 type hubFailure struct {
@@ -353,9 +366,10 @@ func (h *fakeHub) signed(w http.ResponseWriter, r *http.Request, body []byte, pa
 			hubError(w, 400, "bad_request")
 			return
 		}
+		epoch := h.pollEpoch
 		h.mu.Unlock()
 		deadline := time.Now().Add(150 * time.Millisecond)
-		for time.Now().Before(deadline) {
+		for time.Now().Before(deadline) && r.Context().Err() == nil {
 			h.mu.Lock()
 			n := len(h.queue)
 			h.mu.Unlock()
@@ -365,6 +379,12 @@ func (h *fakeHub) signed(w http.ResponseWriter, r *http.Request, body []byte, pa
 			time.Sleep(5 * time.Millisecond)
 		}
 		h.mu.Lock()
+		// A poll whose dashboard has gone must not take a command with it:
+		// the command would be written to nobody and never run.
+		if epoch != h.pollEpoch || r.Context().Err() != nil {
+			writeJSON(w, 200, map[string]any{"commands": []accountlink.Command{}})
+			return
+		}
 		out := h.queue
 		h.queue = nil
 		if out == nil {
@@ -373,6 +393,19 @@ func (h *fakeHub) signed(w http.ResponseWriter, r *http.Request, body []byte, pa
 		writeJSON(w, 200, map[string]any{"commands": out})
 	case r.Method == http.MethodPost && strings.HasPrefix(path, "/commands/") && strings.HasSuffix(path, "/result"):
 		id := strings.TrimSuffix(strings.TrimPrefix(path, "/commands/"), "/result")
+		if h.resultPosts == nil {
+			h.resultPosts, h.rawResults = map[string]int{}, map[string][]byte{}
+		}
+		h.resultPosts[id]++
+		if h.resultsDown {
+			hubError(w, 503, "unavailable")
+			return
+		}
+		if f, bad := h.badResults[id]; bad {
+			hubError(w, f.status, f.code)
+			return
+		}
+		h.rawResults[id] = append([]byte(nil), body...)
 		var res accountlink.CommandResult
 		if err := json.NewDecoder(bytes.NewReader(body)).Decode(&res); err != nil {
 			hubError(w, 400, "bad_request")
@@ -488,6 +521,14 @@ func signCommand(t testing.TB, key ed25519.PrivateKey, kid, serverID, id, kind s
 }
 
 // queue puts commands on the long poll.
+// dropPolls leaves the command polls the hub still holds without a command:
+// they are a stopped dashboard's, which is no longer there to run one.
+func (h *fakeHub) dropPolls() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.pollEpoch++
+}
+
 func (h *fakeHub) queueCommands(cmds ...accountlink.Command) {
 	h.mu.Lock()
 	h.queue = append(h.queue, cmds...)
@@ -742,6 +783,7 @@ func (e *env) service(o Options) *Service {
 // with the env's options changed by opts.
 func (e *env) restart(opts ...envOption) *Service {
 	e.svc.Stop()
+	e.hub.dropPolls()
 	o := e.opts
 	for _, f := range opts {
 		f(&o)
@@ -807,4 +849,43 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatalf("timed out waiting for %s", what)
+}
+
+// setResultsDown makes the hub refuse (true) or take (false) every result.
+func (h *fakeHub) setResultsDown(down bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.resultsDown = down
+}
+
+// refuseResultOf makes the hub answer 400 bad_request to the result of id.
+func (h *fakeHub) refuseResultOf(id string) { h.failResultOf(id, 400, "bad_request") }
+
+// failResultOf makes the hub answer status and code to the result of id;
+// status 0 takes it again.
+func (h *fakeHub) failResultOf(id string, status int, code string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.badResults == nil {
+		h.badResults = map[string]hubFailure{}
+	}
+	if status == 0 {
+		delete(h.badResults, id)
+		return
+	}
+	h.badResults[id] = hubFailure{status: status, code: code}
+}
+
+// resultTries is how many times a result under id reached the hub.
+func (h *fakeHub) resultTries(id string) int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.resultPosts[id]
+}
+
+// rawResult is a result's body as it arrived.
+func (h *fakeHub) rawResult(id string) []byte {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.rawResults[id]
 }

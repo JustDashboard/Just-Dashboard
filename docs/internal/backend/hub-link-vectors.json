@@ -14,7 +14,8 @@
     "signedString and signature are always exactly what the signer key signed. When altered is absent, payloadSegment is base64url(payloadJson), signedString is signedPrefix + kid + \\n + payloadSegment, and ticket is v1.<kid>.<payloadSegment>.<signature>. When altered is set, the ticket was changed after signing as it names (payload_swapped, fifth_part, padded_segment, std_alphabet_signature), payloadSegment is the segment the ticket carries, and those identities need not hold.",
     "payload is null when the JSON text cannot be an object (a repeated key); payloadJson is then the exact text that was encoded.",
     "hubEncoded is true when payloadJson is laid out as Just Hub's encoder writes it: compact, each key once, in the order of the section 9.4 table, next left out when absent. The hub's signer must reproduce ticket byte for byte for every case with expect ok and hubEncoded true.",
-    "Amended 2026-11-05 (hub-link-errata.md HL-7 and HL-23): every payload carries tsLogin and tsNode, so every ticket signature changed, and 25 cases were added. Checked by two independent implementations of 9.7 steps 3 to 11 (Go with json.Decoder.Token, and TypeScript)."
+    "Amended 2026-11-05 (hub-link-errata.md HL-7 and HL-23): every payload carries tsLogin and tsNode, so every ticket signature changed, and 25 cases were added. Checked by two independent implementations of 9.7 steps 3 to 11 (Go with json.Decoder.Token, and TypeScript).",
+    "A heartbeatBodies case is one POST /heartbeat body, as the exact text sent, and stored: what a hub keeps of it after section 5.3, compared as JSON (key order and whitespace do not matter). scope is the body's server.scope. Added 2026-12-04 for the fleet fields of section 5.4; the server section of every case passes its rules, so none of it is replaced."
   ],
   "keys": [
     {
@@ -466,6 +467,231 @@
       "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002",
       "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
       "expect": "refused"
+    }
+  ],
+  "heartbeatBodies": [
+    {
+      "name": "fleet fields at operate",
+      "note": "All four keys, each within its rule. The hub stores every one as sent.",
+      "scope": "operate",
+      "body": "{\"protocol\":1,\"sentAt\":1761350400,\"server\":{\"name\":\"web-1\",\"version\":\"0.9.1\",\"updateAvailable\":false,\"updateBreaking\":false,\"scope\":\"operate\",\"uptimeSeconds\":86400},\"os\":{\"updates\":{\"pending\":7,\"security\":2,\"rebootRequired\":true,\"checkedAt\":1761350340}},\"signins\":{\"successes\":4,\"failures\":2,\"lastFailureAt\":1761350280},\"certificates\":[{\"name\":\"shop.example.com\",\"daysLeft\":12,\"issuer\":\"R11\"}],\"imageScans\":[{\"deployment\":\"shop\",\"environment\":\"production\",\"critical\":1,\"high\":3,\"scannedAt\":1761346800}]}",
+      "stored": {
+        "protocol": 1,
+        "sentAt": 1761350400,
+        "server": {
+          "name": "web-1",
+          "version": "0.9.1",
+          "updateAvailable": false,
+          "updateBreaking": false,
+          "scope": "operate",
+          "uptimeSeconds": 86400
+        },
+        "os": {
+          "updates": {
+            "pending": 7,
+            "security": 2,
+            "rebootRequired": true,
+            "checkedAt": 1761350340
+          }
+        },
+        "signins": {
+          "successes": 4,
+          "failures": 2,
+          "lastFailureAt": 1761350280
+        },
+        "certificates": [
+          {
+            "name": "shop.example.com",
+            "daysLeft": 12,
+            "issuer": "R11"
+          }
+        ],
+        "imageScans": [
+          {
+            "deployment": "shop",
+            "environment": "production",
+            "critical": 1,
+            "high": 3,
+            "scannedAt": 1761346800
+          }
+        ]
+      }
+    },
+    {
+      "name": "fleet fields at observe",
+      "note": "The same body from a server whose scope is observe, which never sends the two lists. A body that carries them anyway loses both whole; os and signins are sent at every scope and stay.",
+      "scope": "observe",
+      "body": "{\"protocol\":1,\"sentAt\":1761350400,\"server\":{\"name\":\"web-1\",\"version\":\"0.9.1\",\"updateAvailable\":false,\"updateBreaking\":false,\"scope\":\"observe\",\"uptimeSeconds\":86400},\"os\":{\"updates\":{\"pending\":7,\"security\":2,\"rebootRequired\":true,\"checkedAt\":1761350340}},\"signins\":{\"successes\":4,\"failures\":2,\"lastFailureAt\":1761350280},\"certificates\":[{\"name\":\"shop.example.com\",\"daysLeft\":12,\"issuer\":\"R11\"}],\"imageScans\":[{\"deployment\":\"shop\",\"environment\":\"production\",\"critical\":1,\"high\":3,\"scannedAt\":1761346800}]}",
+      "stored": {
+        "protocol": 1,
+        "sentAt": 1761350400,
+        "server": {
+          "name": "web-1",
+          "version": "0.9.1",
+          "updateAvailable": false,
+          "updateBreaking": false,
+          "scope": "observe",
+          "uptimeSeconds": 86400
+        },
+        "os": {
+          "updates": {
+            "pending": 7,
+            "security": 2,
+            "rebootRequired": true,
+            "checkedAt": 1761350340
+          }
+        },
+        "signins": {
+          "successes": 4,
+          "failures": 2,
+          "lastFailureAt": 1761350280
+        }
+      }
+    },
+    {
+      "name": "fleet lists with failing elements",
+      "note": "An element that fails a rule for a required field is dropped whole and the rest of its list stays, in the order sent: a name of 254 characters, daysLeft of 100001, a name that is not a string, an element that is not an object; a negative count, scannedAt of 0, a missing environment, a line feed in a name. issuer is optional, so one of 129 characters goes alone and its certificate stays. A field no rule names is dropped from its element.",
+      "scope": "operate",
+      "body": "{\"protocol\":1,\"sentAt\":1761350400,\"server\":{\"name\":\"web-1\",\"version\":\"0.9.1\",\"updateAvailable\":false,\"updateBreaking\":false,\"scope\":\"operate\",\"uptimeSeconds\":86400},\"certificates\":[{\"name\":\"shop.example.com\",\"daysLeft\":12,\"issuer\":\"R11\"},{\"name\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\",\"daysLeft\":30},{\"name\":\"far.example.com\",\"daysLeft\":100001},{\"name\":\"api.example.com\",\"daysLeft\":40,\"issuer\":\"IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII\"},{\"name\":7,\"daysLeft\":30},\"shop.example.com\",{\"name\":\"old.example.com\",\"daysLeft\":-3,\"serial\":\"01\"}],\"imageScans\":[{\"deployment\":\"shop\",\"environment\":\"production\",\"critical\":1,\"high\":3,\"scannedAt\":1761346800},{\"deployment\":\"blog\",\"environment\":\"production\",\"critical\":-1,\"high\":3,\"scannedAt\":1761346800},{\"deployment\":\"docs\",\"environment\":\"production\",\"critical\":1,\"high\":3,\"scannedAt\":0},{\"deployment\":\"wiki\",\"critical\":0,\"high\":0,\"scannedAt\":1761346800},{\"deployment\":\"two\\nlines\",\"environment\":\"production\",\"critical\":1,\"high\":3,\"scannedAt\":1761346800},{\"deployment\":\"mail\",\"environment\":\"production\",\"critical\":0,\"high\":0,\"scannedAt\":1761346800,\"image\":\"mail:1\"}]}",
+      "stored": {
+        "protocol": 1,
+        "sentAt": 1761350400,
+        "server": {
+          "name": "web-1",
+          "version": "0.9.1",
+          "updateAvailable": false,
+          "updateBreaking": false,
+          "scope": "operate",
+          "uptimeSeconds": 86400
+        },
+        "certificates": [
+          {
+            "name": "shop.example.com",
+            "daysLeft": 12,
+            "issuer": "R11"
+          },
+          {
+            "name": "api.example.com",
+            "daysLeft": 40
+          },
+          {
+            "name": "old.example.com",
+            "daysLeft": -3
+          }
+        ],
+        "imageScans": [
+          {
+            "deployment": "shop",
+            "environment": "production",
+            "critical": 1,
+            "high": 3,
+            "scannedAt": 1761346800
+          },
+          {
+            "deployment": "mail",
+            "environment": "production",
+            "critical": 0,
+            "high": 0,
+            "scannedAt": 1761346800
+          }
+        ]
+      }
+    },
+    {
+      "name": "os.updates without security",
+      "note": "A package manager that cannot tell a security update from any other (Alpine, Arch) sends no security, and a server with no refused sign-in in 30 days sends no lastFailureAt. Absent is not 0: the hub stores neither.",
+      "scope": "observe",
+      "body": "{\"protocol\":1,\"sentAt\":1761350400,\"server\":{\"name\":\"web-1\",\"version\":\"0.9.1\",\"updateAvailable\":false,\"updateBreaking\":false,\"scope\":\"observe\",\"uptimeSeconds\":86400},\"os\":{\"updates\":{\"pending\":3,\"rebootRequired\":false,\"checkedAt\":1761350400}},\"signins\":{\"successes\":1,\"failures\":0}}",
+      "stored": {
+        "protocol": 1,
+        "sentAt": 1761350400,
+        "server": {
+          "name": "web-1",
+          "version": "0.9.1",
+          "updateAvailable": false,
+          "updateBreaking": false,
+          "scope": "observe",
+          "uptimeSeconds": 86400
+        },
+        "os": {
+          "updates": {
+            "pending": 3,
+            "rebootRequired": false,
+            "checkedAt": 1761350400
+          }
+        },
+        "signins": {
+          "successes": 1,
+          "failures": 0
+        }
+      }
+    },
+    {
+      "name": "optional fleet fields that fail",
+      "note": "security and lastFailureAt are optional, so one that fails its rule goes alone and the object around it stays. A field no rule names is dropped.",
+      "scope": "observe",
+      "body": "{\"protocol\":1,\"sentAt\":1761350400,\"server\":{\"name\":\"web-1\",\"version\":\"0.9.1\",\"updateAvailable\":false,\"updateBreaking\":false,\"scope\":\"observe\",\"uptimeSeconds\":86400},\"os\":{\"updates\":{\"pending\":3,\"security\":-1,\"rebootRequired\":false,\"checkedAt\":1761350400,\"manager\":\"apt\"}},\"signins\":{\"successes\":1,\"failures\":0,\"lastFailureAt\":0}}",
+      "stored": {
+        "protocol": 1,
+        "sentAt": 1761350400,
+        "server": {
+          "name": "web-1",
+          "version": "0.9.1",
+          "updateAvailable": false,
+          "updateBreaking": false,
+          "scope": "observe",
+          "uptimeSeconds": 86400
+        },
+        "os": {
+          "updates": {
+            "pending": 3,
+            "rebootRequired": false,
+            "checkedAt": 1761350400
+          }
+        },
+        "signins": {
+          "successes": 1,
+          "failures": 0
+        }
+      }
+    },
+    {
+      "name": "fleet fields that fail whole",
+      "note": "os.updates without checkedAt lacks a required field and is dropped whole, and an os left with nothing is not kept. signins with a negative count is dropped whole. A list that is not an array is dropped, which says \"not known\", never \"none\".",
+      "scope": "operate",
+      "body": "{\"protocol\":1,\"sentAt\":1761350400,\"server\":{\"name\":\"web-1\",\"version\":\"0.9.1\",\"updateAvailable\":false,\"updateBreaking\":false,\"scope\":\"operate\",\"uptimeSeconds\":86400},\"os\":{\"updates\":{\"pending\":7,\"rebootRequired\":true}},\"signins\":{\"successes\":4,\"failures\":-2},\"certificates\":{\"name\":\"shop.example.com\",\"daysLeft\":12},\"imageScans\":null}",
+      "stored": {
+        "protocol": 1,
+        "sentAt": 1761350400,
+        "server": {
+          "name": "web-1",
+          "version": "0.9.1",
+          "updateAvailable": false,
+          "updateBreaking": false,
+          "scope": "operate",
+          "uptimeSeconds": 86400
+        }
+      }
+    },
+    {
+      "name": "empty fleet lists",
+      "note": "An empty list says \"none\", which is known: the hub stores it as an empty list, not as absent.",
+      "scope": "operate",
+      "body": "{\"protocol\":1,\"sentAt\":1761350400,\"server\":{\"name\":\"web-1\",\"version\":\"0.9.1\",\"updateAvailable\":false,\"updateBreaking\":false,\"scope\":\"operate\",\"uptimeSeconds\":86400},\"certificates\":[],\"imageScans\":[]}",
+      "stored": {
+        "protocol": 1,
+        "sentAt": 1761350400,
+        "server": {
+          "name": "web-1",
+          "version": "0.9.1",
+          "updateAvailable": false,
+          "updateBreaking": false,
+          "scope": "operate",
+          "uptimeSeconds": 86400
+        },
+        "certificates": [],
+        "imageScans": []
+      }
     }
   ],
   "signInTicketContext": {
@@ -1563,5 +1789,147 @@
     "available": "{\"product\":\"just-dashboard\",\"protocol\":1,\"hub\":\"available\"}",
     "pending": "{\"product\":\"just-dashboard\",\"protocol\":1,\"hub\":\"pending\"}",
     "linked": "{\"product\":\"just-dashboard\",\"protocol\":1,\"hub\":\"linked\"}"
+  },
+  "protocol2": {
+    "spec": "docs/internal/backend/hub-link-protocol.md, section 7.3 to 7.8 and 4.3 to 4.5",
+    "notes": [
+      "Protocol 2's vectors. Every key above is protocol 1's and stays byte for byte as it was.",
+      "Each entry is {name, scope, body, stored, note}: body is the exact bytes sent, stored the form the hub keeps after it drops what fails a rule. The keys of a stored form are in the order the body had them.",
+      "heartbeatBodies hold only protocol 2's top-level keys; the hub reads them beside the rest of the body.",
+      "The kinds named here (backup.verify, packages.upgrade, host.reboot) are defined by later pull requests; these vectors pin only the shapes this one builds."
+    ],
+    "heartbeatBodies": [
+      {
+        "name": "every key of protocol 2, as this dashboard sends it",
+        "scope": "operate",
+        "body": "{\"protocolVersions\":[1,2],\"capabilities\":[\"backups.verify\",\"packages\",\"reboot\"],\"jobs\":[{\"commandId\":\"01JB0000000000000000000043\",\"kind\":\"backup.verify\",\"state\":\"running\",\"startedAt\":1761350340,\"phase\":\"restoring\"},{\"commandId\":\"01JB0000000000000000000042\",\"kind\":\"packages.upgrade\",\"state\":\"succeeded\",\"startedAt\":1761346800,\"finishedAt\":1761347220,\"data\":{\"rebootRequired\":true,\"upgraded\":14}}],\"backupJobs\":[{\"id\":3,\"target\":\"sftp\",\"encrypted\":true,\"recovery\":true,\"bytes\":5368709120,\"verifiedAt\":1761264000,\"verified\":\"passed\"},{\"id\":4,\"target\":\"local\",\"encrypted\":false,\"recovery\":false}]}",
+        "stored": "{\"protocolVersions\":[1,2],\"capabilities\":[\"backups.verify\",\"packages\",\"reboot\"],\"jobs\":[{\"commandId\":\"01JB0000000000000000000043\",\"kind\":\"backup.verify\",\"state\":\"running\",\"startedAt\":1761350340,\"phase\":\"restoring\"},{\"commandId\":\"01JB0000000000000000000042\",\"kind\":\"packages.upgrade\",\"state\":\"succeeded\",\"startedAt\":1761346800,\"finishedAt\":1761347220,\"data\":{\"rebootRequired\":true,\"upgraded\":14}}],\"backupJobs\":[{\"id\":3,\"target\":\"sftp\",\"encrypted\":true,\"recovery\":true,\"bytes\":5368709120,\"verifiedAt\":1761264000,\"verified\":\"passed\"},{\"id\":4,\"target\":\"local\",\"encrypted\":false,\"recovery\":false}]}",
+        "note": "Only the keys of protocol 2 (7.8): the snapshot and the fleet fields beside them are as in 5.2 and 5.4. The dashboard's own heartbeat writer, given these jobs and backup facts, sends exactly these bytes."
+      },
+      {
+        "name": "one failing element of each list",
+        "scope": "operate",
+        "body": "{\"protocolVersions\":[1,2],\"capabilities\":[\"backups.verify\",\"Packages\",\"packages\",\"reboot\"],\"jobs\":[{\"commandId\":\"01JB0000000000000000000043\",\"kind\":\"backup.verify\",\"state\":\"running\",\"startedAt\":1761350340,\"phase\":\"restoring\"},{\"commandId\":\"01JB0000000000000000000042\",\"kind\":\"packages.upgrade\",\"state\":\"succeeded\",\"startedAt\":1761346800,\"finishedAt\":1761347220,\"data\":{\"rebootRequired\":true,\"upgraded\":14}},{\"commandId\":\"01JB0000000000000000000041\",\"kind\":\"host.reboot\",\"state\":\"paused\",\"startedAt\":1761343200,\"finishedAt\":1761343300}],\"backupJobs\":[{\"id\":3,\"target\":\"sftp\",\"encrypted\":true,\"recovery\":true,\"bytes\":5368709120,\"verifiedAt\":1761264000,\"verified\":\"passed\"},{\"id\":4,\"target\":\"local\",\"encrypted\":false,\"recovery\":false,\"verified\":\"maybe\",\"verifiedAt\":1761350390},{\"id\":5,\"target\":\"floppy\",\"encrypted\":true,\"recovery\":false}]}",
+        "stored": "{\"protocolVersions\":[1,2],\"capabilities\":[\"backups.verify\",\"packages\",\"reboot\"],\"jobs\":[{\"commandId\":\"01JB0000000000000000000043\",\"kind\":\"backup.verify\",\"state\":\"running\",\"startedAt\":1761350340,\"phase\":\"restoring\"},{\"commandId\":\"01JB0000000000000000000042\",\"kind\":\"packages.upgrade\",\"state\":\"succeeded\",\"startedAt\":1761346800,\"finishedAt\":1761347220,\"data\":{\"rebootRequired\":true,\"upgraded\":14}}],\"backupJobs\":[{\"id\":3,\"target\":\"sftp\",\"encrypted\":true,\"recovery\":true,\"bytes\":5368709120,\"verifiedAt\":1761264000,\"verified\":\"passed\"},{\"id\":4,\"target\":\"local\",\"encrypted\":false,\"recovery\":false}]}",
+        "note": "A capability that breaks the name rule, a job in no known state, and a backup job with an unknown target are dropped whole; a backup job whose verified is no known word loses verified and verifiedAt and is kept."
+      },
+      {
+        "name": "at observe",
+        "scope": "observe",
+        "body": "{\"protocolVersions\":[1,2],\"capabilities\":[],\"jobs\":[]}",
+        "stored": "{\"protocolVersions\":[1,2],\"capabilities\":[],\"jobs\":[]}",
+        "note": "backupJobs is sent from operate up. An empty list says none; an absent key says not known."
+      },
+      {
+        "name": "versions that break the rule",
+        "scope": "observe",
+        "body": "{\"protocolVersions\":[2,1],\"capabilities\":[],\"jobs\":[]}",
+        "stored": "{\"capabilities\":[],\"jobs\":[]}",
+        "note": "Not ascending: the key is dropped and the server reads as protocol 1 only."
+      },
+      {
+        "name": "cut to the shared budget",
+        "scope": "operate",
+        "body": "{\"protocolVersions\":[1,2],\"capabilities\":[],\"jobs\":[{\"commandId\":\"01JB0000000000000000000043\",\"kind\":\"backup.verify\",\"state\":\"running\",\"startedAt\":1761350340,\"phase\":\"restoring\"}],\"jobsMore\":19}",
+        "stored": "{\"protocolVersions\":[1,2],\"capabilities\":[],\"jobs\":[{\"commandId\":\"01JB0000000000000000000043\",\"kind\":\"backup.verify\",\"state\":\"running\",\"startedAt\":1761350340,\"phase\":\"restoring\"}],\"jobsMore\":19}",
+        "note": "jobs, backupJobs, backupPeers and ssh share 16 KiB; the longest is halved until they fit, and its More key counts what went. A running job is never cut."
+      }
+    ],
+    "results": [
+      {
+        "name": "a long kind's acknowledgement",
+        "scope": "maintain",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"Restore test started\",\"data\":{\"job\":true}}",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"Restore test started\",\"data\":{\"job\":true}}",
+        "note": "data.job true: the command started a job, which the heartbeat's jobs follows."
+      },
+      {
+        "name": "a refusal with its word",
+        "scope": "maintain",
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"backup.verify is turned off on this server; turn on \\\"Test that backups restore\\\" in Settings, Hub\",\"data\":{\"reason\":\"capability_off\"}}",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"backup.verify is turned off on this server; turn on \\\"Test that backups restore\\\" in Settings, Hub\",\"data\":{\"reason\":\"capability_off\"}}",
+        "note": "Step 11a. A refusal at steps 1 to 11 carries no data."
+      },
+      {
+        "name": "a failure with its word",
+        "scope": "maintain",
+        "body": "{\"status\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"too many destructive actions; try again shortly\",\"data\":{\"reason\":\"budget\"}}",
+        "stored": "{\"status\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"too many destructive actions; try again shortly\",\"data\":{\"reason\":\"budget\"}}",
+        "note": "The destructive budget, spent under hub:<hub name>."
+      },
+      {
+        "name": "fields the hub drops",
+        "scope": "maintain",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"started\",\"data\":{\"job\":true,\"ratio\":0.5,\"note\":null,\"reason\":\"tired\"}}",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"started\",\"data\":{\"job\":true}}",
+        "note": "A float, a null and a reason outside the closed list are each dropped; the rest of the result stands. This dashboard never sends any of them: a kind whose answer holds one fails with too_large."
+      },
+      {
+        "name": "a protocol 1 kind",
+        "scope": "operate",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"restarted shop-web\"}",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"restarted shop-web\"}",
+        "note": "A kind of protocol 1 never carries data."
+      }
+    ],
+    "jobs": [
+      {
+        "name": "running",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000043\",\"kind\":\"backup.verify\",\"state\":\"running\",\"startedAt\":1761350400,\"phase\":\"restoring\"}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000043\",\"kind\":\"backup.verify\",\"state\":\"running\",\"startedAt\":1761350400,\"phase\":\"restoring\"}]}",
+        "note": "phase only while running; no finishedAt."
+      },
+      {
+        "name": "succeeded",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000042\",\"kind\":\"packages.upgrade\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350460,\"data\":{\"rebootRequired\":true,\"upgraded\":14}}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000042\",\"kind\":\"packages.upgrade\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350460,\"data\":{\"rebootRequired\":true,\"upgraded\":14}}]}",
+        "note": "data is the job's result, at most 1 KiB."
+      },
+      {
+        "name": "failed by a restart",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000041\",\"kind\":\"host.reboot\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350460,\"error\":\"the dashboard restarted while this ran\"}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000041\",\"kind\":\"host.reboot\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350460,\"error\":\"the dashboard restarted while this ran\"}]}",
+        "note": "A job still running when the dashboard starts, whose kind has no way to settle it."
+      },
+      {
+        "name": "failed with a word",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000040\",\"kind\":\"packages.upgrade\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350460,\"error\":\"the package manager is busy\",\"data\":{\"reason\":\"busy\"}}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000040\",\"kind\":\"packages.upgrade\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350460,\"error\":\"the package manager is busy\",\"data\":{\"reason\":\"busy\"}}]}",
+        "note": "A failed job may carry data.reason."
+      },
+      {
+        "name": "finished without finishedAt",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000039\",\"kind\":\"packages.upgrade\",\"state\":\"succeeded\",\"startedAt\":1761350400}]}",
+        "stored": "{\"jobs\":[]}",
+        "note": "finishedAt is required unless running: the element is dropped."
+      }
+    ],
+    "commandSignatures": [
+      {
+        "name": "a kind of protocol 2 is signed as every kind is",
+        "source": "hub-link",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "commandId": "01JB0000000000000000000044",
+        "kind": "backup.verify",
+        "scope": "maintain",
+        "args": "{\"jobId\":3}",
+        "canonicalArgs": "{\"jobId\":3}",
+        "argsSha256": "e158b03b7628e65c06ddf40a2af6a2c4824058d6c16ed63f0729bec34109eea2",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000044\nbackup.verify\ne158b03b7628e65c06ddf40a2af6a2c4824058d6c16ed63f0729bec34109eea2\n1761351000",
+        "signature": "T7y/Q45ST6HsY1tDwvHxwzTyuZzkOdb8Mr0Tug5Nz3nH+vtx5ybAi++QRJpMwked4YpYRYAlv6xd26NSRBKsAg==",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "expect": "valid",
+        "note": "Section 7.2 is unchanged: kind, arguments and expiry are signed the same way. A dashboard with no kind of this name refuses it at step 10, as any unknown kind; the account link always does."
+      }
+    ]
   }
 }

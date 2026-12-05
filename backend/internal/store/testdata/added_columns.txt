@@ -2,6 +2,10 @@
 # sorted. TestNoShippedAddedColumnIsRemoved holds addedColumns to it: a line
 # here whose entry is gone fails, because shipped migration entries are never
 # removed, and an entry not listed here fails until its line is added.
+account_link_commands report_tries
+account_link_commands reported_at
+account_link_commands result
+account_link_commands server_id
 api_tokens deploy_access
 api_tokens mcp_operations
 api_tokens scope
@@ -88,6 +92,10 @@ deploy_runs terminal_reason
 deploy_stack_steps log_json
 deploy_variable_revisions copied_from_environment
 deploy_variable_revisions value_mode
+hub_link_commands report_tries
+hub_link_commands reported_at
+hub_link_commands result
+hub_link_commands server_id
 metric_container_samples block_available
 metric_container_samples block_read
 metric_container_samples block_write

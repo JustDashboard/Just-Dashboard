@@ -201,6 +201,10 @@ type CommandResult struct {
 	FinishedAt int64  `json:"finishedAt"`
 	Output     string `json:"output,omitempty"`
 	Error      string `json:"error,omitempty"`
+	// Data is a protocol 2 kind's answer, and data.reason a refusal's or a
+	// failure's word (hub-link-protocol.md 7.3.1, 7.3.2). A kind of protocol 1
+	// never carries it.
+	Data json.RawMessage `json:"data,omitempty"`
 }
 
 const (
@@ -379,6 +383,12 @@ func (c *Client) commands(ctx context.Context, serverID string, wait int) (comma
 
 func (c *Client) result(ctx context.Context, serverID, commandID string, res CommandResult) error {
 	_, err := c.call(ctx, http.MethodPost, c.base+"/commands/"+commandID+"/result", res, serverID, 0, nil)
+	return err
+}
+
+// resultBody sends a result the outbox stored, as it was stored.
+func (c *Client) resultBody(ctx context.Context, serverID, commandID string, body json.RawMessage) error {
+	_, err := c.call(ctx, http.MethodPost, c.base+"/commands/"+commandID+"/result", body, serverID, 0, nil)
 	return err
 }
 

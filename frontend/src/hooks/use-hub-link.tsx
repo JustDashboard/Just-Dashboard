@@ -207,6 +207,19 @@ export function useHubLink() {
     [adopt, guarded, read],
   )
 
+  /** One capability of protocol 2 on or off (§7.5); the answer is the status. */
+  const setCapability = useCallback(
+    (name: string, on: boolean) =>
+      guarded(async () =>
+        adopt(
+          await put<HubLinkStatus>(`/dashboard/hub/capabilities/${encodeURIComponent(name)}`, {
+            on,
+          }),
+        ),
+      ),
+    [adopt, guarded],
+  )
+
   const status = adopted && (poll.lastSuccess ?? 0) < adopted.at ? adopted.status : poll.data
 
   return useMemo(
@@ -222,6 +235,7 @@ export function useHubLink() {
       allowSignIn,
       revokeSignIn,
       removeGrant,
+      setCapability,
     }),
     [
       status,
@@ -235,6 +249,7 @@ export function useHubLink() {
       allowSignIn,
       revokeSignIn,
       removeGrant,
+      setCapability,
     ],
   )
 }

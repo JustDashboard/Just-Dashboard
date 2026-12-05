@@ -111,6 +111,7 @@ var agentExcludedRoutes = map[string]string{
 	"POST /dashboard/hub":                     "connecting to a Just Hub is the person's own, in the browser (security invariant 17)",
 	"DELETE /dashboard/hub":                   "disconnecting from a Just Hub is the person's own, in the browser (security invariant 17)",
 	"PUT /dashboard/hub/scope":                "the hub link's scope is the person's own, in the browser (security invariant 17)",
+	"PUT /dashboard/hub/capabilities/{name}":  "what a hub may ask of this server is the person's own to turn on, in the browser (security invariant 17)",
 	"DELETE /dashboard/hub/request":           "the hub link is the person's own, in the browser (security invariant 17)",
 	"POST /dashboard/hub/sync":                "the hub link is the person's own, in the browser (security invariant 17)",
 	"DELETE /dashboard/hub/signin/{userId}":   "whether Just Hub may sign an account in is that person's own choice, or an administrator's, in the browser (the exception to security invariant 2)",

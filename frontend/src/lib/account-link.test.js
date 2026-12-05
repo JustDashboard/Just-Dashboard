@@ -90,12 +90,13 @@ test("a hub is also sent the fleet fields, and the site never is", () => {
     ...sharedItems("observe").map((item) => item.key),
     "packages",
     "signins",
+    "jobs",
   ])
   const operate = sharedItems("operate", "hub").map((item) => item.key)
-  expect(operate.slice(-3)).toEqual(["names", "certificates", "scans"])
+  expect(operate.slice(-4)).toEqual(["names", "certificates", "scans", "backupJobs"])
   expect(sharedItems("maintain", "hub")).toEqual(sharedItems("operate", "hub"))
   expect(new Set(operate).size).toBe(operate.length)
-  expect(sharedItems("observe", "hub").at(-1)?.label).toBe(
+  expect(sharedItems("observe", "hub").at(-2)?.label).toBe(
     "Sign-in counts for the last day, never who",
   )
 })
