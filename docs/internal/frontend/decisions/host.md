@@ -67,6 +67,16 @@ two tabs for one scroll that opens on four live readings over the process's rece
 which the sampler keeps for every process it measures, so a sheet opened from a table that has
 been open for minutes opens on those minutes.
 
+The band went in 0.9.2 with `BarReading`, and `workloads.tsx` with it: it said who was heavy
+now, and nobody could ask it about 03:00. The backend records the heaviest workloads every minute
+(`metric_workload_samples`), and the page draws them as one stacked chart over a range
+(`activity-picture.tsx`) — five layers because the chart has five hues, everything else the sixth
+in the faint ink, never a colour bar. The five ranking chips and the band's two measurements became
+one resource control that decides both the picture and the table's order, so the two cannot
+disagree; Automatic keeps its reason, said beside the control. Uptime is not a resource, so it moved
+to the table's settings as an order. A pinned moment replaces the table rather than standing under
+it: the past and the present in one view read as one table that is wrong half the time.
+
 The sheet became a page in 0.8.6, at the operator's request: "when I open a process it opens in
 a side panel … the information just gets cluttered", with everything the kernel keeps about a
 process — threads, descriptors, limits, environment, the signals it handles — left nowhere to go.

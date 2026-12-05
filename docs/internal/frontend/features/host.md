@@ -203,11 +203,17 @@ core, memory, load, network and disk I/O — each figure gliding to every frame,
 colour, carrying the window on screen as its trend and, on a recorded range, a delta against the
 previous window; a notable-moments list that groups the peaks, stalls, failed deploys and reboots
 that arrived together into incidents — each led by its heaviest signal (an event outweighs any
-spike) with the rest as keyed signals beside it, the window drawn above them as a timeline of marks
-— where pressing an incident pins its instant on every chart (pressing again releases it), hovering
-one previews it as the charts' crosshair, and a zoom glyph narrows the charts to it and keeps the
-pin, beside top processes by CPU, memory or I/O as a `RankList`, each drawn as its product and
-opening its own page; then one section per
+spike) with the rest as keyed signals beside it and, where the recorder kept that minute, the
+workload heaviest in the lead's resource ("api heaviest"; one `/system/metrics/workloads/at` read
+for every incident, nothing named for a network signal the recorder does not measure), the window
+drawn above them as a timeline of marks — where pressing an incident pins its instant on every chart
+(pressing again releases it), hovering one previews it as the charts' crosshair, and a zoom glyph
+narrows the charts to it and keeps the pin, beside top processes by CPU, memory or I/O as a
+`RankList` that answers for what is on screen: the processes now on Live (each opening its own
+page), the workloads heaviest over the window on a recorded range, and the workloads at the pinned
+moment while one is pinned (each opening Processes, at that moment), its head saying which; where
+nothing is recorded it stays on now, and where the record could not be read it says so with Try
+again rather than answering for now; then one section per
 resource, each reading what it is now beside what it did: Processor (utilisation, total or broken
 down, beside every core as a column and the temperatures, a sensor carrying its vendor's mark),
 Memory (Allocation, a `BarReading` of what programs hold and what the cache holds on a track that is
@@ -460,13 +466,35 @@ it is one (`product-logo.tsx`: `processProduct`, `unitProduct`, `pm2Product`, `p
 a glyph where it is not. Live: the machine's identity line (its distribution as its mark, CPU, load,
 available memory and uptime as facts gliding to each socket frame, the process count, and the
 table's refresh cadence and row cap, Pause and the shortcuts at its right end), then who is using
-the machine (`procs/workloads.tsx`: the five heaviest workloads by processor and by memory — a
-supervisor's processes, or the copies of one program started by hand, summed over the whole host
-with shared pages counted once — as spans of one bar the size of the machine that ease to each poll,
-one of them on the line beneath it (a bar reading, design system §10) and a press narrowing the
-table to its workload), over the inventory table whose head counts running, sleeping, blocked and
-zombie as state chips beside the ranking as five chips (Automatic, which says why it chose, CPU,
-Memory, Disk I/O, Uptime), with owner chips (PM2 and Docker drawn with their marks), the accounts as
+the machine, over time (`procs/activity-picture.tsx`): one control picks the resource (Automatic,
+which names what it chose and why and follows a new pick only once it has been the pick in four
+frames of five over thirty seconds of the snapshots' clock, `settleFocus`, because one blocked task
+makes it Disk for a single frame; the hold is one for the tab, so the process page's rail keeps the
+table's order, and after a gap in the frames or a clock going back it starts again on the frame's own
+pick; then CPU, Memory, Disk; `RESOURCES` in `lib/metrics/workloads.ts`,
+where Network is one more entry once the recorder measures it) beside the range (Live, 1h, 24h, 7d,
+the Metrics page's `RangePicker`), and under it one stacked chart of the five heaviest workloads —
+a supervisor's processes, or the copies of one program started by hand, summed with shared pages
+counted once — with everything else as the last, muted layer, against the machine's size where it
+has one (cores, memory). Live opens on the fifteen minutes the recorder kept and carries on from the
+table's polls; with recording off it is the polls alone and one sentence says history is not kept.
+The key under the chart names each layer with a dot and its mean, and a press narrows the table to
+that workload (`group=`); under the key, D10's Min / Mean / Max / Now line for what the layers add up
+to ("Every workload", `stackTotals`, a `SeriesLegend` whose height is held before the first read,
+and absent for a window nothing measured). The same choice ranks the table, so the picture and the order never
+disagree, and why Automatic chose is said once, beside the control (the table's footer keeps its
+count, and names the order only when it is longest-running first, the table's own order in its
+settings menu). The layers are edges over a faint tint (`stackStyle="edge"`), heaviest at the
+floor and everything else on top, on Live as on a range. A press on the
+chart pins a moment (the crosshair store Metrics uses, `?at=` in the address; a moment arriving in
+the address opens on the reader's own window where that holds it and otherwise on the narrowest that
+does, `rangeHolding`, without changing the window the reader keeps): the Metrics page's
+`MomentInspector` sits under the chart with "Back to now", and the table's place holds
+`procs/moment-workloads.tsx`, the workloads recorded nearest that moment under the head
+"Workloads" with a quiet "recorded 02:19:16" (the sample's time; the day only when it is not the
+pin's, since the strip above says the pin in full), the chosen resource's column at every width, a name narrowing the live table and letting the moment go; the live table is
+not polled under the pin. The inventory table's head counts running, sleeping, blocked and zombie
+as state chips, with owner chips (PM2 and Docker drawn with their marks), the accounts as
 chips beside them (the three with the most processes, the rest behind one more chip, the one in
 force always drawn) and the chosen workload as a chip under it; fixed columns,
 so a long command line never pushes the readings or the row menu past the panel's edge, CPU and

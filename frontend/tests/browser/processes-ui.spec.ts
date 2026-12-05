@@ -145,7 +145,7 @@ const inventory = {
       count: 4,
       cpuPercent: 61.3,
       memory: 1073741824,
-      ioRate: 0,
+      ioRate: 1024,
       pid: 4021,
     },
     {
@@ -170,6 +170,133 @@ const inventory = {
       pid: 2211,
     },
   ],
+  totals: {
+    key: "total:",
+    manager: "total",
+    name: "Every workload",
+    count: 143,
+    cpuPercent: 80.2,
+    memory: 4294967296,
+    ioRate: 2048,
+  },
+}
+
+/**
+ * What the recorder kept, per workload and resource: api is the heaviest
+ * processor, postgres the heaviest memory and disk, and everything else the
+ * rest. Shaped as `GET /system/metrics/workloads` and `/workloads/at` answer.
+ */
+const RECORDED = [
+  {
+    key: "pm2:api",
+    manager: "pm2",
+    name: "api",
+    count: 4,
+    cpu: 61.3,
+    memory: 1073741824,
+    disk: 1024,
+  },
+  {
+    key: "container:c13e58c8f7b4",
+    manager: "container",
+    name: "c13e58c8f7b4",
+    label: "postgres",
+    count: 18,
+    cpu: 9.1,
+    memory: 2147483648,
+    disk: 4096,
+  },
+  {
+    key: "systemd:nginx.service",
+    manager: "systemd",
+    name: "nginx.service",
+    count: 5,
+    cpu: 2.4,
+    memory: 46137344,
+    disk: 0,
+  },
+  {
+    key: "other:",
+    manager: "other",
+    name: "Everything else",
+    other: true,
+    count: 116,
+    cpu: 7.4,
+    memory: 1027604480,
+    disk: 512,
+  },
+] as const
+
+const RANGE_SECONDS: Record<string, number> = { "15m": 900, "1h": 3600, "24h": 86400, "7d": 604800 }
+
+function workloadHistory(url: URL) {
+  const by = (url.searchParams.get("by") || "cpu") as "cpu" | "memory" | "disk"
+  const points = Number(url.searchParams.get("points") || 60)
+  const to = url.searchParams.get("to") ? Number(url.searchParams.get("to")) * 1000 : Date.now()
+  const from = url.searchParams.get("from")
+    ? Number(url.searchParams.get("from")) * 1000
+    : to - (RANGE_SECONDS[url.searchParams.get("range") ?? "1h"] ?? 3600) * 1000
+  const step = Math.max(60_000, Math.round((to - from) / points))
+  const buckets = Array.from({ length: Math.floor((to - from) / step) }, (_, i) => from + i * step)
+  const ranked = RECORDED.filter((w) => !("other" in w) && w[by] > 0).sort((a, b) => b[by] - a[by])
+  const tracks = [...ranked, RECORDED[3]].map((w, n) => {
+    const values = buckets.map((_, i) => w[by] * (1 + 0.25 * Math.sin(i / 3 + n)))
+    return {
+      key: w.key,
+      manager: w.manager,
+      name: w.name,
+      ...("label" in w ? { label: w.label } : {}),
+      ...("other" in w ? { other: true } : {}),
+      mean: w[by],
+      peak: w[by] * 1.25,
+      points: buckets.map((ts, i) => ({
+        ts: new Date(ts).toISOString(),
+        value: values[i],
+        peak: values[i] * 1.1,
+      })),
+    }
+  })
+  return {
+    from: new Date(from).toISOString(),
+    to: new Date(to).toISOString(),
+    stepSeconds: step / 1000,
+    sampleIntervalSeconds: 60,
+    retentionSeconds: 30 * 86400,
+    earliest: new Date(to - 30 * 86400_000).toISOString(),
+    recording: true,
+    by,
+    workloads: tracks,
+  }
+}
+
+function workloadsAt(url: URL) {
+  const by = (url.searchParams.get("by") || "cpu") as "cpu" | "memory" | "disk"
+  const instants = url.searchParams.getAll("at").flatMap((a) => a.split(","))
+  const ranked = [...RECORDED].sort((a, b) =>
+    "other" in a ? 1 : "other" in b ? -1 : b[by] - a[by],
+  )
+  return {
+    recording: true,
+    sampleIntervalSeconds: 60,
+    by,
+    moments: instants.map((at) => ({
+      at: new Date(Number(at) * 1000).toISOString(),
+      ts: new Date(Number(at) * 1000 - 20_000).toISOString(),
+      workloads: ranked.map((w) => ({
+        key: w.key,
+        manager: w.manager,
+        name: w.name,
+        ...("label" in w ? { label: w.label } : {}),
+        ...("other" in w ? { other: true } : {}),
+        count: w.count,
+        cpuPercent: w.cpu,
+        memory: w.memory,
+        diskRate: w.disk,
+        netRx: null,
+        netTx: null,
+      })),
+    })),
+  }
 }
 
 /** What the detail route adds to a row, per process: where it runs and what it listens on. */
@@ -683,6 +810,8 @@ async function mockHost(page: Page): Promise<LogMocks> {
     }
     if (path === "/updates/self") return json(route, { current: "0.6.7", latest: "0.6.7" })
     if (path === "/processes/inventory") return json(route, inventory)
+    if (path === "/system/metrics/workloads") return json(route, workloadHistory(url))
+    if (path === "/system/metrics/workloads/at") return json(route, workloadsAt(url))
     if (path === "/processes/4021/tree") {
       return json(route, {
         ancestors: [
@@ -838,16 +967,26 @@ test("the live table reads the host and every process verb is a word", async ({ 
   await expect(identity).toContainText("srv-1")
   await expect(identity).toContainText("Ubuntu 24.04")
   await expect(identity).toContainText("143 processes")
+  // The facts are the line's own, so its first opens without a dot: written
+  // inside a component of their own, the line could not see them as facts
+  // and drew the lead's separator before the distribution.
+  const facts = identity.locator("[data-slot=fact-line] [data-slot=fact]")
+  await expect(facts.first()).toContainText("Ubuntu 24.04")
+  await expect(facts.first().locator(":scope > span[aria-hidden]")).toHaveCount(0)
+  await expect(facts.nth(1).locator(":scope > span[aria-hidden]")).toHaveCount(1)
   await expect(identity.getByRole("button", { name: /Every 4s/ })).toBeVisible()
   await expect(identity.getByRole("button", { name: "Pause updates" })).toBeVisible()
   await expect(page.locator("[data-slot='page-context']")).toHaveCount(0)
 
-  // No tiles: who is using the machine is the band of workloads, and the
-  // counts the tiles held are the state chips in the table's head.
+  // No tiles and no band: who is using the machine is the picture of
+  // workloads over time, keyed by name, and the counts the tiles held are the
+  // state chips in the table's head.
   await expect(page.locator("[data-slot='stat-tile']")).toHaveCount(0)
-  const band = page.locator("[data-slot='workloads']")
-  await expect(band.getByRole("button", { name: "Only api's processes" }).first()).toBeVisible()
-  await expect(band.getByRole("button", { name: "Only postgres's processes" })).toHaveCount(2)
+  await expect(page.locator("[data-slot=bar-reading]")).toHaveCount(0)
+  const picture = page.locator("[data-slot='activity']")
+  await expect(picture.locator("[data-slot='metric-chart']")).toBeVisible()
+  await expect(picture.getByTitle("Only api's processes")).toBeVisible()
+  await expect(picture.getByTitle("Only postgres's processes")).toHaveCount(1)
   const states = page.locator("[aria-label='State']")
   await expect(states.getByRole("button", { name: /Zombie/ })).toContainText("1")
   await expect(states.getByRole("button", { name: /Blocked/ })).toContainText("1")
@@ -892,16 +1031,14 @@ test("the live table reads the host and every process verb is a word", async ({ 
   await expect(
     readings.locator("[data-slot='stat-tile']", { hasText: "Open files" }),
   ).toContainText("of 1024")
-  const picture = page.getByRole("group", { name: "Where it runs" })
-  await expect(picture.getByText(":3000")).toBeVisible()
-  await expect(picture.getByText("every interface")).toBeVisible()
-  await expect(picture.getByRole("link", { name: "Open api" })).toHaveAttribute(
+  const where = page.getByRole("group", { name: "Where it runs" })
+  await expect(where.getByText(":3000")).toBeVisible()
+  await expect(where.getByText("every interface")).toBeVisible()
+  await expect(where.getByRole("link", { name: "Open api" })).toHaveAttribute(
     "href",
     "/processes/pm2/api",
   )
-  await expect(
-    picture.getByRole("button", { name: /PM2 v6.0.5: God Daemon \(900\)/ }),
-  ).toBeVisible()
+  await expect(where.getByRole("button", { name: /PM2 v6.0.5: God Daemon \(900\)/ })).toBeVisible()
   // Its verbs are the identity line's: its logs as the command, and every
   // signal behind the line's menu. No destructive verb takes the command:
   // Terminate and Kill come last in the menu, in the destructive ink.
@@ -927,40 +1064,57 @@ test("the live table reads the host and every process verb is a word", async ({ 
   await expect(page.getByRole("dialog")).toHaveCount(0)
 })
 
-// The ranking and the user were two selects on a toolbar of chips, the one
-// thing Live's table did that Services' does not.
-test("the live table's ranking and its users are chips, as its other filters are", async ({
+// The ranking was a row of focus chips beside a band of bars, and the band
+// could not be asked about the past. Now one control picks the resource, and
+// it decides both the picture and the table's order; age is the table's own,
+// in its settings.
+test("one resource control ranks the picture and the table, and the users are chips", async ({
   page,
 }) => {
   await mockHost(page)
   const asked: URLSearchParams[] = []
+  const drawn: URLSearchParams[] = []
   page.on("request", (request) => {
     const url = new URL(request.url())
     if (url.pathname.endsWith("/processes/inventory")) asked.push(url.searchParams)
+    if (url.pathname.endsWith("/system/metrics/workloads")) drawn.push(url.searchParams)
   })
   await page.goto("/processes")
   await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
   await expect(page.getByRole("combobox")).toHaveCount(0)
+  await expect(page.locator("[aria-label='Focus']")).toHaveCount(0)
 
-  const focus = page.locator("[aria-label='Focus']")
-  await expect(focus.getByRole("button")).toHaveText([
-    "Automatic",
-    "CPU",
-    "Memory",
-    "Disk I/O",
-    "Uptime",
-  ])
-  await expect(focus.getByRole("button", { name: "Automatic" })).toHaveAttribute(
-    "aria-pressed",
+  const resource = page.locator("[aria-label='Resource']")
+  await expect(resource.getByRole("radio")).toHaveText(["Automatic", "CPU", "Memory", "Disk"])
+  await expect(resource.getByRole("radio", { name: "Automatic" })).toHaveAttribute(
+    "aria-checked",
     "true",
   )
-  await focus.getByRole("button", { name: "Memory" }).click()
+  // Automatic says what it chose and why: the fixture's host has a blocked
+  // process, so disk wait is what is holding work up.
+  const picture = page.locator("[data-slot='activity']")
+  await expect(picture.getByText("Disk, disk wait is holding work up")).toBeVisible()
+  await expect.poll(() => drawn.at(-1)?.get("by")).toBe("disk")
+
+  await resource.getByRole("radio", { name: "Memory" }).click()
   await expect.poll(() => asked.at(-1)?.get("sort")).toBe("memory")
-  await expect(page.getByText(/sorted by highest memory/)).toBeVisible()
-  await expect(focus.getByRole("button", { name: "Memory" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  )
+  await expect.poll(() => drawn.at(-1)?.get("by")).toBe("memory")
+  // Said once, beside the control: the table's footer keeps its count.
+  await expect(picture.getByText(/holding work up/)).toHaveCount(0)
+  await expect(page.getByText(/sorted by/)).toHaveCount(0)
+  // The key follows the resource: postgres is the heaviest memory.
+  await expect(picture.getByRole("button").first()).toContainText("postgres")
+
+  // Longest-running first is the table's own order; the picture stays on
+  // memory.
+  await page
+    .getByRole("button", { name: /Every 4s/ })
+    .first()
+    .click()
+  await page.getByRole("menuitemradio", { name: "Longest-running first" }).click()
+  await expect.poll(() => asked.at(-1)?.get("sort")).toBe("uptime")
+  await expect(page.getByText("longest-running first", { exact: true })).toBeVisible()
+  expect(drawn.at(-1)?.get("by")).toBe("memory")
 
   // Each account with its count; a second press lets it go.
   const users = page.locator("[aria-label='User']")
@@ -969,6 +1123,172 @@ test("the live table's ranking and its users are chips, as its other filters are
   await expect.poll(() => asked.at(-1)?.get("user")).toBe("deploy")
   await users.getByRole("button", { name: /deploy/ }).click()
   await expect.poll(() => asked.at(-1)?.get("user")).toBeNull()
+})
+
+// Live opens on what the recorder kept and a range reads the record: the
+// picture is never empty on a server that records.
+test("the picture opens on recorded minutes and a range reads the record", async ({ page }) => {
+  await mockHost(page)
+  const drawn: URLSearchParams[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.pathname.endsWith("/system/metrics/workloads")) drawn.push(url.searchParams)
+  })
+  await page.goto("/processes")
+  const picture = page.locator("[data-slot='activity']")
+  await expect(picture.getByTitle("Only api's processes")).toBeVisible()
+  expect(drawn[0]?.get("range")).toBe("15m")
+  // Everything else is the last layer and opens nothing.
+  await expect(picture.getByRole("listitem").last()).toContainText("Everything else")
+  await expect(picture.getByRole("listitem").last().getByRole("button")).toHaveCount(0)
+
+  // The heaviest is the floor and everything else the top, on Live as on a
+  // range: Live mounts on the rest alone before its seed lands, and the chart
+  // kept that first order.
+  await expect.poll(() => restOnTop(page)).toBe(true)
+
+  await picture.getByRole("radio", { name: "24h", exact: true }).click()
+  await expect.poll(() => drawn.at(-1)?.get("range")).toBe("24h")
+  await expect(picture.locator(".recharts-area").first()).toBeVisible()
+  await expect.poll(() => restOnTop(page)).toBe(true)
+  // The table under it is still now.
+  await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
+})
+
+/** Whether the rest's layer is drawn above every other layer of the picture. */
+async function restOnTop(page: Page) {
+  return page.locator("[data-slot='activity']").evaluate((root) => {
+    // An empty slot (fewer workloads than layers) draws a path with no box.
+    const areas = Array.from(root.querySelectorAll<SVGPathElement>(".recharts-area-area")).filter(
+      (a) => a.getBoundingClientRect().height > 0,
+    )
+    const rest = areas.find((a) => a.getAttribute("fill") === "var(--faint)")
+    if (!rest || areas.length < 2) return false
+    const top = (a: SVGPathElement) => a.getBoundingClientRect().top
+    return areas.every((a) => a === rest || top(rest) <= top(a))
+  })
+}
+
+// With recording off there is no past to pick: Live alone, and one sentence.
+test("with recording off the picture is Live and says history is not kept", async ({ page }) => {
+  await mockHost(page)
+  await page.route(/\/api\/v1\/system\/metrics\/workloads\?/, (route) =>
+    json(route, {
+      ...workloadHistory(new URL(route.request().url())),
+      recording: false,
+      workloads: [],
+    }),
+  )
+  await page.goto("/processes")
+  const picture = page.locator("[data-slot='activity']")
+  await expect(picture.getByText("History is not kept on this server.")).toBeVisible()
+  await expect(picture.getByRole("radio", { name: "24h", exact: true })).toHaveCount(0)
+  // The polls still draw the present.
+  await expect(picture.getByTitle("Only api's processes")).toBeVisible()
+})
+
+// A pinned moment puts who was heavy then in the table's place, marked as the
+// past; one press is back to now, and the address carries the moment.
+test("a pinned moment shows the recorded workloads in the table's place", async ({ page }) => {
+  await mockHost(page)
+  let reads = 0
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.endsWith("/processes/inventory")) reads++
+  })
+  const at = Math.floor(Date.now() / 1000) - 3 * 3600
+  await page.goto(`/processes?at=${at}`)
+  const moment = page.locator("[data-slot='moment-workloads']")
+  // The head names the table and, quietly, when its sample was taken; the
+  // strip above it is the one that says the pinned instant in full.
+  await expect(moment.getByRole("heading", { name: "Workloads", exact: true })).toBeVisible()
+  await expect(
+    moment.getByText(/^recorded (\d\d:\d\d:\d\d|[A-Z][a-z]{2} \d+, \d\d:\d\d)$/),
+  ).toBeVisible()
+  await expect(moment.getByRole("row")).toHaveCount(5)
+  await expect(moment.getByRole("row").last()).toContainText("Everything else")
+  await expect(page.getByRole("row", { name: /kworker/ })).toHaveCount(0)
+  // The live table is not polled under the pin.
+  const held = reads
+  await page.waitForTimeout(5000)
+  expect(reads).toBe(held)
+
+  await page.getByRole("button", { name: "Back to now" }).click()
+  await expect(moment).toHaveCount(0)
+  await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
+  await expect(page).not.toHaveURL(/at=/)
+
+  // A workload's name in the moment narrows the live table to it.
+  await page.goto(`/processes?at=${at}`)
+  await moment.getByRole("button", { name: "api", exact: true }).click()
+  await expect(moment).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /Showing api's processes/ })).toBeVisible()
+})
+
+// A moment that arrives in the address (a link from Metrics) opens the
+// narrowest window that holds it where the reader's own does not, so it is on
+// the chart and its samples step around it; the reader's own window choice is
+// kept for the next visit.
+test("a moment in the address opens the window that holds it", async ({ page }) => {
+  await mockHost(page)
+  const drawn: URLSearchParams[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.pathname.endsWith("/system/metrics/workloads")) drawn.push(url.searchParams)
+  })
+  const picture = page.locator("[data-slot='activity']")
+  const at = Math.floor(Date.now() / 1000) - 3 * 3600
+  await page.goto(`/processes?at=${at}`)
+  await expect(picture.getByRole("radio", { name: "24h", exact: true })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  )
+  await expect.poll(() => drawn.at(-1)?.get("range")).toBe("24h")
+  const strip = page.locator("[data-slot='moment-inspector']")
+  await expect(strip.getByRole("button", { name: "Previous sample" })).toBeEnabled()
+  await expect(strip.getByRole("button", { name: "Next sample" })).toBeEnabled()
+
+  // Not stored: without a moment the page opens on the reader's own window.
+  await page.getByRole("button", { name: "Back to now" }).click()
+  await page.goto("/processes")
+  await expect(picture.getByRole("radio", { name: "Live", exact: true })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  )
+
+  // A moment of the last few minutes is on Live already.
+  await page.goto(`/processes?at=${Math.floor(Date.now() / 1000) - 120}`)
+  await expect(picture.getByRole("radio", { name: "Live", exact: true })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  )
+
+  // The reader's own window stands wherever it holds the moment: a pin of
+  // theirs written to the address, opened again, keeps 7d rather than
+  // narrowing it to 24h.
+  await picture.getByRole("radio", { name: "7d", exact: true }).click()
+  await page.goto(`/processes?at=${at}`)
+  await expect(picture.getByRole("radio", { name: "7d", exact: true })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  )
+  await expect.poll(() => drawn.at(-1)?.get("range")).toBe("7d")
+})
+
+// The resource the page is ranked by is the one column a phone keeps.
+test("on a phone the chosen resource's column stays", async ({ page }) => {
+  await mockHost(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/processes")
+  await page.locator("[aria-label='Resource']").getByRole("radio", { name: "Memory" }).click()
+  const at = Math.floor(Date.now() / 1000) - 600
+  await page.goto(`/processes?at=${at}`)
+  const moment = page.locator("[data-slot='moment-workloads']")
+  await expect(moment.getByRole("columnheader", { name: "Memory" })).toBeVisible()
+  await expect(moment.getByRole("columnheader", { name: "CPU" })).toBeHidden()
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+  expect(overflow).toBeLessThanOrEqual(0)
 })
 
 // A kernel thread ignores a signal from user space and a zombie has already
@@ -1120,29 +1440,34 @@ test("a process running code an upgrade replaced says a restart picks it up", as
   await expect(page).toHaveURL(/\/processes\/815$/)
 })
 
-// The first read lands after the band is drawn: its blocks keep their height
-// and the table under them stays where it was.
+// The first read lands after the picture is drawn: it keeps its height and
+// the table under it stays where it was.
 test("the workloads hold their place while the first read is out", async ({ page }) => {
   await mockHost(page)
   let release = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
-  await page.route("**/api/v1/processes/inventory*", async (route) => {
+  await page.route(/\/api\/v1\/system\/metrics\/workloads\?/, async (route) => {
     await held
     await route.fallback()
   })
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/processes")
-  const band = page.locator("[data-slot='workloads']")
-  await expect(band.getByText("Reading the workloads…").first()).toBeVisible()
+  const picture = page.locator("[data-slot='activity']")
+  await expect(picture.getByText("Reading the workloads…")).toBeVisible()
   await risen(page)
-  const before = await band.boundingBox()
+  const before = await picture.boundingBox()
   release()
-  await expect(band.getByRole("button", { name: "Only api's processes" }).first()).toBeVisible()
+  await expect(picture.getByTitle("Only api's processes")).toBeVisible()
+  // D10's line under the chart, for what the layers add up to; its height
+  // was held while there was nothing to sum.
+  const totals = picture.locator("[data-slot='activity-totals']")
+  await expect(totals.getByRole("columnheader")).toHaveText(["Series", "Min", "Mean", "Max", "Now"])
+  await expect(totals.getByRole("row", { name: /Every workload/ })).toBeVisible()
   await risen(page)
-  expect(await band.boundingBox()).toEqual(before)
+  expect(await picture.boundingBox()).toEqual(before)
 })
 
-// The band answers who; a press narrows the table to that workload, and the
+// The picture's key answers who; a press narrows the table to that workload, and the
 // chip it leaves in the toolbar is how it is let go.
 test("a workload narrows the table to its processes", async ({ page }) => {
   await mockHost(page)
@@ -1153,10 +1478,7 @@ test("a workload narrows the table to its processes", async ({ page }) => {
       groups.push(url.searchParams.get("group") ?? "")
   })
   await page.goto("/processes")
-  const api = page
-    .locator("[data-slot='workloads']")
-    .getByRole("button", { name: "Only api's processes" })
-    .first()
+  const api = page.locator("[data-slot='activity']").getByRole("button", { name: /^api\b/ })
   await api.click()
   await expect(api).toHaveAttribute("aria-pressed", "true")
   await expect.poll(() => groups.at(-1)).toBe("pm2:api")
@@ -1774,7 +2096,12 @@ test("a unit's journal reads its runs, folds a loop and opens one run's own line
     .toBeTruthy()
   const history = logs.searches.slice(before).find((s) => s.getAll("f").includes("invocation:c4"))!
   expect(history.get("source")).toBe("journal:postgresql.service")
-  expect(Date.parse(history.get("until")!) - Date.parse(history.get("since")!)).toBeLessThan(10_000)
+  // The run's six seconds and a second either side, each end on a whole
+  // second (runWindow): 9 s, or 10 s when its start falls in the last 10 ms
+  // of a second.
+  expect(Date.parse(history.get("until")!) - Date.parse(history.get("since")!)).toBeLessThanOrEqual(
+    10_000,
+  )
   await expect(sheet.getByLabel("Log lines").getByText(/pg_filenode\.map/)).toBeVisible()
   await expect(sheet.getByRole("button", { name: "Clear the invocation filter" })).toBeVisible()
 })
@@ -1938,6 +2265,8 @@ test.describe("with no hover available", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
 
   test("every row's verbs are reachable on a phone", async ({ page }) => {
+    // Six cold loads, each waited out to a quiet network.
+    test.setTimeout(60_000)
     await mockHost(page)
     for (const path of [
       "/processes",
@@ -2026,6 +2355,8 @@ test.describe("a process on a phone", () => {
 
 for (const width of [1280, 1720]) {
   test(`looks right at ${width}`, async ({ page }) => {
+    // Five cold loads, each waited out to a quiet network.
+    test.setTimeout(60_000)
     await mockHost(page)
     for (const [name, path] of [
       ["live", "/processes"],
@@ -2161,36 +2492,50 @@ test("automatic focus retains the table, scroll and readings while its next rank
   })
   await page.setViewportSize({ width: 1720, height: 1000 })
   await page.goto("/processes")
-  await expect(page.getByText(/sorted by highest disk I\/O/)).toBeVisible()
+  const why = page.locator("[data-slot='activity']")
+  await expect(why.getByText("Disk, disk wait is holding work up")).toBeVisible()
   await expect.poll(() => stream).toBeTruthy()
   const table = page.locator("[data-slot=table-container]:visible")
   const node = (await table.elementHandle())!
   await table.evaluate((element) => (element.scrollTop = 250))
   const scroll = await table.evaluate((element) => element.scrollTop)
   expect(scroll).toBeGreaterThan(0)
-  stream!.send(
-    JSON.stringify({
-      type: "metrics",
-      ts: Date.now(),
-      data: {
-        ts: new Date().toISOString(),
-        cpu: { totalPercent: 25, cores: 2, loadAvg1: 0.4 },
-        memory: { total: 8589934592, available: 3221225472, usedPercent: 50 },
-        swap: { total: 0, used: 0, usedPercent: 0 },
-        pressure: { supported: true, cpuSome: 0, memSome: 10, ioSome: 0 },
-        procs: { blocked: 0, running: 11, total: 143 },
-        uptimeSeconds: 86400,
-        mounts: [],
-        net: [],
-      },
-    }),
-  )
+  // Memory pressure, a frame of the socket every two seconds by the
+  // snapshots' own clock, from the seed's: Automatic follows a new pick only
+  // once the page has weighed it for FOCUS_SETTLE_MS (30 s), so the first
+  // frame, drawn (its uptime is on the identity line), leaves the picture and
+  // the table on Disk.
+  const memoryTight = (at: number) =>
+    stream!.send(
+      JSON.stringify({
+        type: "metrics",
+        ts: at,
+        data: {
+          ts: new Date(at).toISOString(),
+          cpu: { totalPercent: 25, cores: 2, loadAvg1: 0.4 },
+          memory: { total: 8589934592, available: 3221225472, usedPercent: 50 },
+          swap: { total: 0, used: 0, usedPercent: 0 },
+          pressure: { supported: true, cpuSome: 0, memSome: 10, ioSome: 0 },
+          procs: { blocked: 0, running: 11, total: 143 },
+          uptimeSeconds: 86400,
+          mounts: [],
+          net: [],
+        },
+      }),
+    )
+  const start = Date.parse(now)
+  memoryTight(start + 2_000)
+  await expect(page.getByText("up 1d", { exact: true })).toBeVisible()
+  await expect(why.getByText("Disk, disk wait is holding work up")).toBeVisible()
+  for (let i = 2; i <= 15; i++) memoryTight(start + i * 2_000)
   await expect.poll(() => release).toBeTruthy()
   expect(await node.evaluate((element) => element.isConnected)).toBe(true)
   expect(await table.evaluate((element) => element.scrollTop)).toBe(scroll)
-  await expect(page.getByText(/sorted by highest disk I\/O/)).toBeVisible()
+  await expect(why.getByText("Memory, available memory is tight")).toBeVisible()
+  const landed = page.waitForResponse((response) => response.url().includes("sort=memory"))
   release!()
-  await expect(page.getByText(/sorted by highest memory/)).toBeVisible()
+  await landed
+  await risen(page)
   expect(await node.evaluate((element) => element.isConnected)).toBe(true)
   expect(await table.evaluate((element) => element.scrollTop)).toBe(scroll)
 })

@@ -501,3 +501,151 @@ test("a live figure in a chart's head does not redraw the chart under it", async
   await expect(head.getByText("313", { exact: true })).toBeVisible()
   expect(await page.evaluate(() => (window as unknown as { measured: number }).measured)).toBe(0)
 })
+
+/** The recorder's workloads, as `GET /system/metrics/workloads` and `/at` answer. */
+const WORKLOADS = [
+  { key: "pm2:api", manager: "pm2", name: "api", count: 4, cpu: 61.3, memory: 1073741824 },
+  {
+    key: "container:c13e58c8f7b4",
+    manager: "container",
+    name: "c13e58c8f7b4",
+    label: "postgres",
+    count: 18,
+    cpu: 9.1,
+    memory: 2147483648,
+  },
+]
+
+async function mockWorkloads(page: Page) {
+  await page.route(/\/api\/v1\/system\/metrics\/workloads\?/, (route) => {
+    const url = new URL(route.request().url())
+    const by = url.searchParams.get("by") === "memory" ? "memory" : "cpu"
+    const ranked = [...WORKLOADS].sort((a, b) => b[by] - a[by])
+    const ts = new Date().toISOString()
+    return route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        from: ts,
+        to: ts,
+        stepSeconds: 1800,
+        sampleIntervalSeconds: 60,
+        retentionSeconds: 604800,
+        earliest: ts,
+        recording: true,
+        by,
+        workloads: [
+          ...ranked.map((w) => ({
+            ...w,
+            mean: w[by] / 2,
+            peak: w[by],
+            points: [{ ts, value: w[by] / 2, peak: w[by] }],
+          })),
+          {
+            key: "other:",
+            manager: "other",
+            name: "Everything else",
+            other: true,
+            mean: 3,
+            peak: 4,
+            points: [{ ts, value: 3, peak: 4 }],
+          },
+        ],
+      }),
+    })
+  })
+  await page.route(/\/api\/v1\/system\/metrics\/workloads\/at\?/, (route) => {
+    const url = new URL(route.request().url())
+    const instants = (url.searchParams.get("at") ?? "").split(",").filter(Boolean)
+    return route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        recording: true,
+        sampleIntervalSeconds: 60,
+        by: url.searchParams.get("by") ?? "cpu",
+        moments: instants.map((at) => ({
+          at: new Date(Number(at) * 1000).toISOString(),
+          ts: new Date(Number(at) * 1000 - 20_000).toISOString(),
+          workloads: [
+            ...WORKLOADS.map((w) => ({
+              ...w,
+              cpuPercent: w.cpu,
+              diskRate: 0,
+              netRx: null,
+              netTx: null,
+            })),
+            {
+              key: "other:",
+              manager: "other",
+              name: "Everything else",
+              other: true,
+              count: 90,
+              cpuPercent: 99,
+              memory: 1,
+              diskRate: 0,
+              netRx: null,
+              netTx: null,
+            },
+          ],
+        })),
+      }),
+    })
+  })
+}
+
+// A moment's next question is "busy doing what?": the recorder answers it,
+// never with everything else, however heavy the rest was.
+test("each notable moment names the workload heaviest in it", async ({ page }) => {
+  await mockWorkloads(page)
+  await page.goto("/metrics")
+  const panel = page.locator("[data-slot=panel]", {
+    has: page.getByRole("heading", { name: "Notable moments" }),
+  })
+  await expect(panel.getByText("api heaviest")).toBeVisible({ timeout: 20_000 })
+  await expect(panel.getByText("Everything else heaviest")).toHaveCount(0)
+})
+
+// Top processes answers for what is on screen: the window's heaviest
+// workloads, then the pinned moment's, and the present only on Live.
+test("top processes answers for the window and for a pinned moment", async ({ page }) => {
+  await mockWorkloads(page)
+  await page.goto("/metrics")
+  const block = page.locator("[data-slot=panel]", {
+    has: page.getByRole("heading", { name: "Top processes" }),
+  })
+  const ranked = block.locator("[data-slot=rank-row]")
+  await expect(block.getByText("over the window")).toBeVisible({ timeout: 20_000 })
+  await expect(ranked).toHaveCount(2)
+  await expect(ranked.first()).toContainText("api")
+  await expect(ranked.first().getByRole("link")).toHaveAttribute("href", "/processes")
+  await block.getByRole("radio", { name: "Memory" }).click()
+  await expect(ranked.first()).toContainText("postgres")
+
+  const incident = page.getByRole("button", { name: /api deploy failed/ })
+  await incident.click()
+  await expect(block.getByText(/^at \d/)).toBeVisible()
+  await expect(ranked.first().getByRole("link")).toHaveAttribute("href", /^\/processes\?at=\d+$/)
+  await incident.click()
+  await expect(block.getByText("over the window")).toBeVisible()
+})
+
+test("top processes says when the record could not be read, and asks again", async ({ page }) => {
+  // The record failing is not "nothing recorded": the panel names the read
+  // that failed rather than falling back to now, and a press asks again.
+  let fail = true
+  await mockWorkloads(page)
+  // Registered after the mock, so it is asked first and falls back to it.
+  await page.route(/\/api\/v1\/system\/metrics\/workloads\?/, (route) =>
+    fail ? route.fulfill({ status: 500, body: "{}" }) : route.fallback(),
+  )
+  await page.goto("/metrics")
+  const block = page.locator("[data-slot=panel]", {
+    has: page.getByRole("heading", { name: "Top processes" }),
+  })
+  await expect(block.getByText("The recorded workloads could not be read.")).toBeVisible({
+    timeout: 20_000,
+  })
+  await expect(block.getByText("The process table could not be read.")).toHaveCount(0)
+  fail = false
+  await block.getByRole("button", { name: "Try again" }).click()
+  await expect(block.locator("[data-slot=rank-row]").first()).toContainText("api")
+})

@@ -349,6 +349,9 @@ type Recorder struct {
 	volumes     VolumeSampler
 	volumeEvery time.Duration
 	volumeQuiet bool
+	// workloads is the process table's groups, recorded every
+	// WorkloadInterval once WithWorkloads attaches a sampler (workloads.go).
+	workloads workloadState
 
 	mu     sync.Mutex
 	cancel context.CancelFunc
@@ -471,12 +474,18 @@ func (r *Recorder) Start(parent context.Context) error {
 	// Volumes on a loop of their own: the disk walk behind a volume's size can
 	// take minutes on a cold cache, and the host's fifteen-second record must
 	// not wait on it. Each is a task of its own (internal/safego), so a panic
-	// in one is logged and that one started again; done closes when both have
+	// in one is logged and that one started again; done closes when all have
 	// left, which is what Stop waits for.
 	var volumes sync.WaitGroup
 	if r.volumes != nil {
 		volumes.Add(1)
 		safego.Go(ctx, r.log, "volume size recorder", r.volumeLoop, volumes.Done)
+	}
+	// Workloads likewise: a process scan is slower than a host sample, and a
+	// minute of it is what is kept.
+	if r.workloads.sampler != nil {
+		volumes.Add(1)
+		safego.Go(ctx, r.log, "workload recorder", r.workloadLoop, volumes.Done)
 	}
 	safego.Go(ctx, r.log, "metrics recorder", r.loop, volumes.Wait, safego.Close(done))
 	r.log.Info("recording metrics history",
@@ -984,8 +993,10 @@ func (r *Recorder) prune(ctx context.Context) error {
 	if _, err := r.samples().ExecContext(ctx, `DELETE FROM metric_volume_samples WHERE ts < ?`, cutoff); err != nil {
 		return err
 	}
-	_, err := r.samples().ExecContext(ctx, `DELETE FROM metric_mount_samples WHERE ts < ?`, cutoff)
-	return err
+	if _, err := r.samples().ExecContext(ctx, `DELETE FROM metric_mount_samples WHERE ts < ?`, cutoff); err != nil {
+		return err
+	}
+	return r.pruneWorkloads(ctx, cutoff)
 }
 
 // Range returns the recorded window [from, to] reduced to at most maxPoints
@@ -1096,12 +1107,18 @@ func (r *Recorder) Range(ctx context.Context, from, to time.Time, maxPoints int)
 // series: a container started an hour ago has an hour of history on a host
 // that has a week of its own.
 func (r *Recorder) window(ctx context.Context, from, to time.Time, maxPoints int, earliestQuery string, args ...any) (Window, error) {
-	step := bucketFor(to.Sub(from), maxPoints, r.interval)
+	return r.windowEvery(ctx, from, to, maxPoints, r.interval, earliestQuery, args...)
+}
+
+// windowEvery is window for a series sampled at an interval of its own, as
+// the workloads are.
+func (r *Recorder) windowEvery(ctx context.Context, from, to time.Time, maxPoints int, interval time.Duration, earliestQuery string, args ...any) (Window, error) {
+	step := bucketFor(to.Sub(from), maxPoints, interval)
 	w := Window{
 		From:             from.UTC(),
 		To:               to.UTC(),
 		StepSeconds:      int(step / time.Second),
-		IntervalSeconds:  int(r.interval / time.Second),
+		IntervalSeconds:  int(interval / time.Second),
 		RetentionSeconds: int(r.retention / time.Second),
 	}
 	var ts sql.NullInt64

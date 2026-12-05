@@ -545,8 +545,8 @@ with seven days of per-minute protection samples (`network_gateway_counters`,
 commands (`account_link_commands`, `hub_link_commands`) and hub sign-in (`hub_signin_grants`,
 `hub_signin_tickets`); the alert rules, state and events of databases, the host and the proxy
 (`db_alert_*`, `host_alert_*`, `proxy_alert_*`); the databases' `db_online_imports` and `db_poolers`;
-`github_app`; volume samples and the containers' short ids (`metric_volume_samples`,
-`metric_container_ids`); the proxy pages'
+`github_app`; volume samples, the containers' short ids and the recorded workloads (`metric_volume_samples`,
+`metric_container_ids`, `metric_workload_ids`, `metric_workload_samples`); the proxy pages'
 `proxy_config_revisions`, `proxy_cloudflare_tunnel`, `tls_scans`, `acme_eab`, `listener_observations`
 and `listener_history`; and the network module's routing, firewall, traffic, egress and WireGuard
 records (`network_route_*`, `firewall_rule_events`, `network_shaping_applied`,
