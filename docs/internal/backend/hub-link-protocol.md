@@ -1450,7 +1450,9 @@ account already has there (the same fingerprint on any line, whatever that line'
 `succeeded` and nothing is written. Result `data`: `{"added": bool, "fingerprint": fp}`, the fingerprint of the key.
 
 **`ssh.key.remove`** takes every line with that fingerprint out of `~/.ssh/authorized_keys` and keeps every other
-line, comments included (`linuxusers.RemoveKey`, under the lock `RevokeKey` takes). A key the account does not have
+line, comments included (`linuxusers.RemoveKey`, under the lock `RevokeKey` takes, held from judging another way in
+(below) to the write; the Users page's key edit and password changes wait for it, so neither can take the other way
+in away in between). A key the account does not have
 there is `succeeded` with `{"removed": false}`. Every command that passes step 12 spends one of the destructive
 budget first, as the Users page's DELETE does whatever its outcome; a spent budget is `failed` with `budget`. It
 does not end a session the key already has open: that is the Users page's End session. Result `data`:

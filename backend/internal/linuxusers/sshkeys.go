@@ -459,6 +459,11 @@ func (s *Service) UpdateKey(username, fingerprint string, edit KeyEdit) (*SSHKey
 	if err != nil {
 		return nil, err
 	}
+	// An edit can take a way in away (a forced command, a from= limit), so it
+	// waits for s.mu, which a removal holds from judging what would be left
+	// (RevokeKey, RevokeHolderKey) to the write: the two never interleave.
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	sshKeysMu.Lock()
 	defer sshKeysMu.Unlock()
 	dir, uid, gid, err := openSSHDir(u, false)

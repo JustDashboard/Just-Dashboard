@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -422,5 +423,41 @@ func TestAnotherWayInErrsTowardNo(t *testing.T) {
 	root := User{Username: "root", UID: 0, Home: "/root", Shell: "/bin/bash", Password: PasswordSet}
 	if p := stock; !anotherWayIn(root, func() SSHPolicy { p.PermitRoot = "yes"; return p }(), []SSHKey{a}, nil, "SHA256:a") {
 		t.Error("root's password with PermitRootLogin yes was not counted")
+	}
+}
+
+// The hub's removal judges "another way in" and removes under s.mu. The page's
+// key edit can take that other way in away (a forced command or a from= limit
+// on the other key), so it waits for the same lock: the judgement and the
+// write are one step against it.
+func TestAKeyEditWaitsForAHubRemovalsJudgement(t *testing.T) {
+	s, home := holderHost(t, stockSSHD(), "")
+	other := ed25519Line(t, "other")
+	if err := os.MkdirAll(filepath.Join(home, ".ssh"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".ssh", "authorized_keys"), []byte(other+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	k, _ := ParseStrictKey(other)
+	s.mu.Lock() // as RevokeHolderKey holds it between judging and removing
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.UpdateKey("ion", k.Fingerprint, KeyEdit{Options: []string{`command="true"`}})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		s.mu.Unlock()
+		t.Fatalf("the edit ran while a removal held the lock (%v)", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	s.mu.Unlock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(home, ".ssh", "authorized_keys"))
+	if !strings.HasPrefix(string(raw), `command="true" `) {
+		t.Fatalf("authorized_keys = %q", raw)
 	}
 }
