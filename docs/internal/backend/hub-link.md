@@ -295,7 +295,8 @@ begun, failing the job instead of rebooting when either changed, keeps `askedAt`
 compares the boot's name with the one the job began under, and the boot time with the job's start only on a host
 that names no boot: the boot time moves when the clock is set. A job failed as still up keeps `stillUp` in its resume
 state; `reconsiderReboot` (the kind's `Reconsider`) takes the mark off at the next start and, when the host came up
-since the job began by the same rule, gives the job its real end, succeeded with `bootedAt`.
+since the job began by the same rule and within `rebootCredit` (an hour) of `askedAt`, gives the job its real end,
+succeeded with `bootedAt`.
 
 ### Adding a kind
 
