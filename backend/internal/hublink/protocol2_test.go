@@ -708,8 +708,9 @@ func TestNoCapabilityChangesWhileTheLinkIsSwitchedOff(t *testing.T) {
 // Any 4xx about the result itself sets it aside, as 400 bad_request does: the
 // peer will refuse it again, and holding the round on it would keep every
 // later result from the peer for the seven days its record is kept. A 4xx
-// about the exchange (401: the signature, the clock) is not the result's
-// fault and keeps it owed (protocol 7.3.3).
+// about the exchange (401: the signature, the clock; one with no code, from
+// something in front of the peer) is not the result's fault and keeps it owed
+// (protocol 7.3.3).
 func TestEveryRefusalOfTheResultItselfSetsItAside(t *testing.T) {
 	for _, tc := range []struct {
 		status int
@@ -725,6 +726,12 @@ func TestEveryRefusalOfTheResultItselfSetsItAside(t *testing.T) {
 		{429, "rate_limited", false},
 		{408, "timeout", false},
 		{404, "not_found", false},
+		// Not the peer's own answer (a proxy or a firewall in front of it
+		// writes no code), or the protocol header every result carries.
+		{403, "", false},
+		{400, "", false},
+		{400, "unsupported_protocol", false},
+		{413, "", true},
 	} {
 		t.Run(fmt.Sprintf("%d %s", tc.status, tc.code), func(t *testing.T) {
 			e := newEnv(t)

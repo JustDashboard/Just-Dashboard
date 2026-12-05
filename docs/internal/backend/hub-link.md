@@ -251,7 +251,7 @@ each with `data.reason`; any other error is `failed` with no word.
 the command's row, in the `UPDATE` that finishes it, and `flushResults` sends every row of the current link
 (`server_id`) the peer has not taken, oldest first, stopping at the first failure; `outboxLoop` runs beside the
 heartbeat and poll loops with their backoff. A result the peer refuses for what it is (a 4xx about the result, not
-the exchange) is set aside, and one that has failed 10 attempts (`report_tries`) is passed over in each round after
+the exchange; one with no `code` is a proxy's, not the peer's, and stays owed) is set aside, and one that has failed 10 attempts (`report_tries`) is passed over in each round after
 it is tried, so no result holds the others back for long (`TestEveryRefusalOfTheResultItselfSetsItAside`,
 `TestAResultThatKeepsFailingStopsHoldingBackTheNext`). `closeInterrupted` stores the "restarted" failure the same way.
 Rows written before the columns existed have no `result` and are never sent.
