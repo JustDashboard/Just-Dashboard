@@ -31,10 +31,23 @@ async function lines(page: Page, motion: "reduce" | "no-preference") {
   return held
 }
 
+/**
+ * Each line's coordinates as numbers. The two drawings are measured at different moments of the
+ * entrance, so a mark can come out at 105.99998 in one and 106 in the other: compare to the pixel.
+ */
+const coordinates = (paths: (string | null)[]) =>
+  paths.map((path) => (path?.match(/-?\d+(\.\d+)?/g) ?? []).map(Number))
+
 test("lines meet their nodes with reduced motion as without", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockNetwork(page)
-  const moving = await lines(page, "no-preference")
+  const moving = coordinates(await lines(page, "no-preference"))
   expect(moving.length).toBeGreaterThan(2)
-  expect(await lines(page, "reduce")).toEqual(moving)
+  const still = coordinates(await lines(page, "reduce"))
+  expect(still.map((line) => line.length)).toEqual(moving.map((line) => line.length))
+  for (const [index, line] of still.entries()) {
+    for (const [point, value] of line.entries()) {
+      expect(value, `line ${index}, coordinate ${point}`).toBeCloseTo(moving[index][point], 0)
+    }
+  }
 })
