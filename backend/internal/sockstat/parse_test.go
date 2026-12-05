@@ -118,3 +118,102 @@ func TestArgsAskForTCPOnly(t *testing.T) {
 		t.Fatalf("Args = %q", got)
 	}
 }
+
+// ss prints its Netid column only when it lists more than one kind of
+// socket, so `ss -t` (Args) starts each line at the state. The line is as
+// iproute2 6.1 prints it.
+func TestParseTCPLineReadsArgsOutput(t *testing.T) {
+	line := `ESTAB      0      0                    127.0.0.1:5435                    127.0.0.1:37146 users:(("docker-proxy",pid=3449487,fd=3)) timer:(keepalive,578ms,0) ino:265909257 sk:509b93 cgroup:/system.slice/docker.service <-> ts sack cubic wscale:7,7 rto:210 rtt:9.1/16.2 mss:65483 cwnd:10 bytes_sent:325812 bytes_acked:325812 bytes_received:20263 segs_out:284`
+	r, kind := ParseTCPLine(line)
+	if kind != Socket || r.Protocol != "tcp" || r.State != "ESTAB" || r.LocalPort != 5435 || r.RemotePort != 37146 {
+		t.Fatalf("kind=%v row=%+v", kind, r)
+	}
+	if r.Inode != "265909257" || r.Cookie != "509b93" || r.Acked == nil || *r.Acked != 325812 || r.Received == nil || *r.Received != 20263 {
+		t.Fatalf("row=%+v", r)
+	}
+	if len(r.Owners) != 1 || r.Owners[0] != (Owner{Name: "docker-proxy", PID: 3449487, FD: 3}) {
+		t.Fatalf("owners=%+v", r.Owners)
+	}
+	// The same line read as Netid-first output is not a row, and a Netid-first
+	// line is not one of Args' rows.
+	if _, kind := ParseLine(line); kind != BadLine {
+		t.Fatalf("ParseLine kind=%v", kind)
+	}
+	if _, kind := ParseTCPLine("tcp " + line); kind != BadLine {
+		t.Fatalf("ParseTCPLine of a Netid line kind=%v", kind)
+	}
+	for text, want := range map[string]Kind{
+		"":                                       Blank,
+		"LISTEN 0 4096 0.0.0.0:22 0.0.0.0:*":     Listening,
+		"FIN-WAIT-2 0 0 192.0.2.1:1 bad:2":       BadEndpoint,
+		"E 0 0 *:1 *:2 ino:1":                    BadLine,
+		"Recv-Q Send-Q Local Peer Process ":      BadLine,
+		"CLOSE-WAIT 0 0 192.0.2.1:1 192.0.2.2:2": Socket,
+	} {
+		if _, got := ParseTCPLine(text); got != want {
+			t.Errorf("%q: kind=%v want %v", text, got, want)
+		}
+	}
+}
+
+// ss prints a socket's cgroup path after its holders, and a user names the
+// cgroups of their own delegated subtree. On a socket no process holds (one in
+// flight over a unix socket, an orphan), a path that spells holders, an inode
+// or a cookie must not be read as the socket's.
+func TestParseLineReadsHoldersOnlyWhereSSPrintsThem(t *testing.T) {
+	path := `/user.slice/user-1000.slice/user@1000.service/x users:(("sshd",pid=1,fd=3)) ino:4 sk:5`
+	for _, c := range []struct {
+		read  func(string) (Row, Kind)
+		netid string
+	}{{ParseLine, "tcp "}, {ParseTCPLine, ""}} {
+		line := c.netid + `ESTAB 0 0 192.0.2.1:443 198.51.100.7:40000 timer:(keepalive,10sec,0) ino:12 sk:1f cgroup:` + path + ` <-> rtt:1 bytes_received:5`
+		r, kind := c.read(line)
+		if kind != Socket {
+			t.Fatalf("kind=%v", kind)
+		}
+		if len(r.Owners) != 0 {
+			t.Fatalf("holders read from a cgroup path: %+v", r.Owners)
+		}
+		if r.Inode != "12" || r.Cookie != "1f" {
+			t.Fatalf("identity read from a cgroup path: inode=%q cookie=%q", r.Inode, r.Cookie)
+		}
+	}
+}
+
+// A process may put a newline in its name, and ss prints it as it is, which
+// ends the line inside the name. The first part names no holder and carries
+// nothing the name spells after it; the second is no row under either reader:
+// a name is fifteen bytes at most, too few to spell a state and two
+// endpoints before the holder's numbers follow it.
+func TestParseLineSplitByANewlineInAName(t *testing.T) {
+	line := "ESTAB 0 0 192.0.2.1:443 198.51.100.7:40000 users:((\"good\",pid=5,fd=3),(\" sk:a ino:7 rtt:1\n\",pid=6,fd=4)) ino:12 sk:1f bytes_acked:5"
+	parts := strings.Split(line, "\n")
+	r, kind := ParseTCPLine(parts[0])
+	if kind != Socket || len(r.Owners) != 0 || r.Inode != "" || r.Cookie != "" || r.TCPInfo {
+		t.Fatalf("first part kind=%v row=%+v", kind, r)
+	}
+	if _, kind := ParseTCPLine(parts[1]); kind != BadLine {
+		t.Fatalf("second part kind=%v", kind)
+	}
+	// The most a fifteen-byte name can spell after its newline.
+	forged := "E 0 0 *:1 *:2 " + `",pid=6,fd=4)) ino:12 sk:1f bytes_acked:5`
+	if _, kind := ParseTCPLine(forged); kind != BadLine {
+		t.Fatalf("forged kind=%v", kind)
+	}
+	if _, kind := ParseLine("tcp E 0 0 *:1 " + `",pid=6,fd=4)) ino:12`); kind == Socket {
+		t.Fatal("forged Netid line read as a socket")
+	}
+}
+
+// A counter ss printed but that does not read is neither the zero ss leaves
+// out nor a figure, and says which it was.
+func TestParseLineMarksAnUnreadableByteCounter(t *testing.T) {
+	r, _ := ParseTCPLine("ESTAB 0 0 192.0.2.1:1 192.0.2.2:2 bytes_acked:x bytes_received:18446744073709551616 bytes_sent:1")
+	if !r.AckedBad || !r.ReceivedBad || r.Acked != nil || r.Received != nil || r.BadCounters != 2 {
+		t.Fatalf("row=%+v", r)
+	}
+	r, _ = ParseTCPLine("ESTAB 0 0 192.0.2.1:1 192.0.2.2:2 bytes_sent:x bytes_received:3")
+	if r.AckedBad || r.ReceivedBad || r.BadCounters != 1 {
+		t.Fatalf("row=%+v", r)
+	}
+}

@@ -690,7 +690,22 @@ Linux keeps no per-process byte counter, so `procs/network.go` reads the one it 
 connection's `bytes_acked` and `bytes_received` are differenced against the previous reading. Sent is
 acknowledged bytes rather than `bytes_sent`, which counts every retransmission again. The line grammar
 is `internal/sockstat`, shared with the opt-in socket history; nothing here depends on that feature or
-changes it.
+changes it. Asked for TCP alone, `ss` prints no Netid column, so each line starts at the state and is
+read with `sockstat.ParseTCPLine` (the socket history asks for TCP and UDP and reads `ParseLine`).
+Output that has lines but none that reads as a socket is `unavailable` with a reason, never a host with
+no connections, which would read every process as a measured zero.
+
+- **What a line may say.** A process names itself (up to fifteen bytes, quotes, commas, spaces,
+  newlines and text like `bytes_acked:9` included), and a user names the cgroups of their delegated
+  subtree, whose path `ss` prints on each socket. So the holders are read only from the field `ss`
+  prints right after the peer's address, entry by entry (`sockstat.cutOwners`), and cut out before the
+  rest is tokenised; the inode and cookie are the first `ss` prints, before the cgroup path. A field
+  that does not read as holders (a name with a newline ends the line inside it) names nobody, and
+  nothing after it on that line is read. A counter `ss` printed that does not parse is neither zero
+  nor a figure: its holders are not measured in that reading or the next, which has nothing to
+  difference it against. What remains: a cgroup path can still spell a counter `ss` left out because
+  it was zero, on the sockets of that cgroup only, so a user can inflate their own processes' figures
+  and nobody else's.
 
 - **Identity and readiness.** A connection is its namespace, cookie, inode and both endpoints, so inode
   and PID reuse never difference one socket against another. The first reading, a reading after a gap
@@ -708,10 +723,10 @@ changes it.
   correct. `netCoverage.shared` and `.unattributed` count both cases.
 - **A process that exits mid-scan** (its `/proc` entry gone before its namespace was read) costs only
   its own share. The reading is the one place its namespace still shows: `ss` names holders in the
-  host's namespace only, so one the reading credits with a connection was there and is measured like
-  any other (its shared connections too). One the reading does not name is not measured on its row
-  and is left out of its workload's decision, rather than making the whole workload unmeasured for one
-  race. The residue: such a process alone in a private namespace, with a workload otherwise in the
+  host's namespace only, so one the reading names as a holder (alone, sharing, or with a counter it
+  could not difference) was there and is a host row by the same rules as any other. One the reading
+  does not name is not measured on its row and is left out of its workload's decision, rather than
+  making the whole workload unmeasured for one race. The residue: such a process alone in a private namespace, with a workload otherwise in the
   host's, would have made that workload unmeasured (split across namespaces); it no longer does, and
   what it moved there is not counted. A process whose namespace cannot be read for any other reason
   still makes its workload unmeasured.

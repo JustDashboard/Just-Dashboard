@@ -128,7 +128,14 @@ func (r *netReading) rate(b uint64) uint64 {
 
 func (r *netReading) measured() bool { return r != nil && r.status == netMeasured }
 
-type socketBase struct{ recv, send uint64 }
+// socketBase is one connection's counters in a reading. unknown says ss
+// printed one it reads by but not as a number: neither this reading nor the
+// next can difference it, so its holders are not measured across it rather
+// than handed its whole counter as new.
+type socketBase struct {
+	recv, send uint64
+	unknown    bool
+}
 
 type netFlight struct {
 	done    chan struct{}
@@ -244,9 +251,9 @@ func (s *netSampler) take(ctx context.Context) *netReading {
 		s.mu.Unlock()
 		return r
 	}
-	sockets, counted := parseSockets(out, ns)
-	if !counted {
-		r.reason = "This server's ss does not print TCP byte counters (iproute2 4.1 or newer does)."
+	sockets, unread := parseSockets(out, ns)
+	if unread != "" {
+		r.reason = unread
 		s.mu.Lock()
 		s.prev, s.prevAt, s.prevNS = nil, time.Time{}, ""
 		s.mu.Unlock()
@@ -290,18 +297,28 @@ type socketSample struct {
 }
 
 // parseSockets keeps the TCP connections that carry counters and identity.
-// counted is false when TCP connections are present but none carries a byte
-// counter, which is an ss too old to print them; ss also leaves a counter out
-// when it is zero, so where this ss prints them, an absent one is zero.
-func parseSockets(out, ns string) (sockets []socketSample, counted bool) {
-	withInfo := 0
+// unread says why the output cannot be measured: TCP connections are present
+// but none carries a byte counter, which is an ss too old to print them, or
+// lines are present and none reads as a socket, which is output in a form
+// this does not read and must not pass for a host with no connections. ss
+// also leaves a counter out when it is zero, so where this ss prints them,
+// an absent one is zero.
+func parseSockets(out, ns string) (sockets []socketSample, unread string) {
+	withInfo, lines, rows := 0, 0, 0
+	counted := false
 	for _, line := range strings.Split(out, "\n") {
-		r, kind := sockstat.ParseLine(line)
+		r, kind := sockstat.ParseTCPLine(line)
+		if kind != sockstat.Blank {
+			lines++
+		}
+		if kind == sockstat.Socket || kind == sockstat.Listening {
+			rows++
+		}
 		if kind != sockstat.Socket || r.Protocol != "tcp" || !r.TCPInfo {
 			continue
 		}
 		withInfo++
-		if r.Acked != nil || r.Received != nil {
+		if r.Acked != nil || r.Received != nil || r.AckedBad || r.ReceivedBad {
 			counted = true
 		}
 		// No holder is a socket its process already closed, draining in
@@ -314,6 +331,7 @@ func parseSockets(out, ns string) (sockets []socketSample, counted bool) {
 			id:   ns + "|" + r.Cookie + "|" + r.Inode + "|" + r.LocalEndpoint + "|" + r.RemoteEndpoint,
 			more: r.MoreOwners,
 		}
+		sk.base.unknown = r.AckedBad || r.ReceivedBad
 		if r.Received != nil {
 			sk.base.recv = *r.Received
 		}
@@ -331,7 +349,13 @@ func parseSockets(out, ns string) (sockets []socketSample, counted bool) {
 		}
 		sockets = append(sockets, sk)
 	}
-	return sockets, counted || withInfo == 0
+	switch {
+	case lines > 0 && rows == 0:
+		return nil, "This server's ss prints its sockets in a form the dashboard does not read."
+	case withInfo > 0 && !counted:
+		return nil, "This server's ss does not print TCP byte counters (iproute2 4.1 or newer does)."
+	}
+	return sockets, ""
 }
 
 // measureSockets differences each socket against the previous reading and
@@ -342,7 +366,8 @@ func parseSockets(out, ns string) (sockets []socketSample, counted bool) {
 // (ss lists all but listeners, closed and TIME-WAIT sockets, none of which
 // becomes a connection), so its whole counter belongs to this window. A
 // counter that went backwards cannot happen to one socket and is reported as
-// not measured for its holders rather than as zero.
+// not measured for its holders rather than as zero, and so is one ss printed
+// unreadably, in this reading or the one before (socketBase.unknown).
 //
 // A socket held by one process counts for that process. One held by several
 // (a listener's forked children, a descriptor inherited across exec) counts
@@ -354,7 +379,7 @@ func measureSockets(r *netReading, sockets []socketSample, prev map[string]socke
 	for _, sk := range sockets {
 		var counts byteCounts
 		old, seen := prev[sk.id]
-		if seen && (sk.base.recv < old.recv || sk.base.send < old.send) {
+		if sk.base.unknown || (seen && (old.unknown || sk.base.recv < old.recv || sk.base.send < old.send)) {
 			for _, pid := range sk.owners {
 				r.unsure[pid] = true
 			}

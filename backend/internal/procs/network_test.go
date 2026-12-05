@@ -13,7 +13,8 @@ import (
 )
 
 // A line as `ss -H -n -t -i -e -p -O` prints it, with the counters and
-// holders a test chooses. Taken from a real capture and cut down.
+// holders a test chooses. Taken from a real capture and cut down: asked for
+// TCP alone, ss prints no Netid column, so the line starts at the state.
 func ssLine(local string, cookie string, acked, received uint64, owners ...string) string {
 	users := ""
 	if len(owners) > 0 {
@@ -26,7 +27,7 @@ func ssLine(local string, cookie string, acked, received uint64, owners ...strin
 	if received > 0 {
 		counters += fmt.Sprintf(" bytes_received:%d", received)
 	}
-	return "tcp   ESTAB 0      0      " + local + "  203.0.113.9:443" + users +
+	return "ESTAB 0      0      " + local + "  203.0.113.9:443" + users +
 		" timer:(keepalive,10sec,0) ino:" + inode(cookie) + " sk:" + cookie +
 		" cgroup:/system.slice/app.service <-> ts sack cubic wscale:7,7 rto:203 rtt:2.091/2.023 mss:1448 cwnd:10" +
 		counters + " segs_out:47 segs_in:39 lastsnd:19725\n"
@@ -86,12 +87,11 @@ func TestParseSocketsReadsCountersHoldersAndIdentity(t *testing.T) {
 		ssLine("10.0.0.1:5001", "a2", 0, 0, owner("app", 10, 4)) +
 		// Draining after close: held by nobody.
 		ssLine("10.0.0.1:5002", "a3", 10, 10) +
-		"udp   ESTAB 0 0 10.0.0.1:53 203.0.113.9:53 users:((\"dns\",pid=11,fd=3)) ino:9 sk:9\n" +
-		"tcp   LISTEN 0 4096 0.0.0.0:22 0.0.0.0:* users:((\"sshd\",pid=1,fd=3)) ino:8 sk:8\n" +
+		"LISTEN 0 4096 0.0.0.0:22 0.0.0.0:* users:((\"sshd\",pid=1,fd=3)) ino:8 sk:8\n" +
 		"not a socket line\n"
-	sockets, counted := parseSockets(out, "4:1")
-	if !counted || len(sockets) != 2 {
-		t.Fatalf("counted=%v sockets=%+v", counted, sockets)
+	sockets, unread := parseSockets(out, "4:1")
+	if unread != "" || len(sockets) != 2 {
+		t.Fatalf("unread=%q sockets=%+v", unread, sockets)
 	}
 	first := sockets[0]
 	if first.base != (socketBase{recv: 3400, send: 1200}) || len(first.owners) != 1 || first.owners[0] != 10 {
@@ -106,12 +106,18 @@ func TestParseSocketsReadsCountersHoldersAndIdentity(t *testing.T) {
 		t.Fatalf("suppressed zero counters=%+v", sockets[1].base)
 	}
 	// An ss that prints TCP_INFO but no byte counters is too old to measure.
-	old := "tcp ESTAB 0 0 10.0.0.1:5000 203.0.113.9:443 users:((\"app\",pid=10,fd=3)) ino:1 sk:1 rtt:2/1 cwnd:10\n"
-	if _, counted := parseSockets(old, "4:1"); counted {
+	old := "ESTAB 0 0 10.0.0.1:5000 203.0.113.9:443 users:((\"app\",pid=10,fd=3)) ino:1 sk:1 rtt:2/1 cwnd:10\n"
+	if _, unread := parseSockets(old, "4:1"); unread == "" {
 		t.Fatal("an ss without byte counters was taken as measuring")
 	}
-	if _, counted := parseSockets("", "4:1"); !counted {
+	if _, unread := parseSockets("", "4:1"); unread != "" {
 		t.Fatal("a host with no connections measures zero, not unavailable")
+	}
+	// Lines in a form that reads as no socket at all (a Netid column where
+	// none is printed, a changed layout) are not a host with no connections:
+	// every process would read a measured zero.
+	if _, unread := parseSockets("tcp "+ssLine("10.0.0.1:5000", "a1", 1, 1, owner("app", 10, 3)), "4:1"); unread == "" {
+		t.Fatal("output that read as no socket was taken as a host with no connections")
 	}
 }
 
@@ -499,5 +505,94 @@ func TestProcessGoneMidScanCostsOnlyItsOwnShare(t *testing.T) {
 	}
 	if c := byKey["container:aaaaaaaaaaaa"]; !c.NetReady || c.NetSource != "interfaces" || c.NetRecvRate != 70 {
 		t.Fatalf("container=%+v", c)
+	}
+}
+
+// A counter ss printed but that does not read is not the zero ss leaves out:
+// its holder is not measured in that reading, nor in the next, which has
+// nothing to difference against, rather than handed the whole counter as a
+// connection opened in the window.
+func TestUnreadableCounterLeavesItsHolderUnmeasured(t *testing.T) {
+	c := &clock{at: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)}
+	src := &fakeSockets{ns: "4:1"}
+	s := testSampler(src, c)
+	good := ssLine("10.0.0.1:5000", "a1", 100, 100, owner("app", 10, 3))
+	broken := strings.Replace(ssLine("10.0.0.1:6000", "b1", 100, 100, owner("db", 20, 3)),
+		"bytes_received:100", "bytes_received:9x", 1)
+	src.out = good + ssLine("10.0.0.1:6000", "b1", 100, 100, owner("db", 20, 3))
+	reading(t, s)
+	long := c.at.Add(-time.Hour)
+	rowsAt := func(r *netReading) []Process {
+		rows := []Process{
+			hostRow(10, "app", "systemd", "app.service", long),
+			hostRow(20, "db", "systemd", "db.service", long),
+		}
+		nc := &netContext{reading: r, hostNS: "4:1", ifaces: map[string]ifaceRate{}}
+		for i := range rows {
+			nc.apply(&rows[i])
+		}
+		return rows
+	}
+	for step, out := range []string{
+		good + broken,
+		// The next reading reads it again: its counter from before is not known.
+		good + ssLine("10.0.0.1:6000", "b1", 50_000, 50_000, owner("db", 20, 3)),
+	} {
+		c.at = c.at.Add(4 * time.Second)
+		src.out = out
+		r := reading(t, s)
+		rows := rowsAt(r)
+		if r.status != netMeasured || !rows[0].NetReady {
+			t.Fatalf("step %d: reading=%+v app=%+v", step, r, rows[0])
+		}
+		if rows[1].NetReady {
+			t.Fatalf("step %d: the holder of an unreadable counter read as measured: %+v", step, rows[1])
+		}
+	}
+	c.at = c.at.Add(4 * time.Second)
+	src.out = good + ssLine("10.0.0.1:6000", "b1", 50_400, 50_400, owner("db", 20, 3))
+	if rows := rowsAt(reading(t, s)); !rows[1].NetReady || rows[1].NetRecvRate != 100 {
+		t.Fatalf("once readable twice the holder is measured again: %+v", rows[1])
+	}
+}
+
+// A process that exits mid-scan and that the reading names as a holder was in
+// the host's namespace: it is a host row by the same rules as any other, so a
+// counter it could not difference keeps its workload unmeasured, and one that
+// held only a connection it shared reads zero on its row.
+func TestProcessGoneMidScanIsAHostRowWhereTheReadingNamesIt(t *testing.T) {
+	at := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	long := at.Add(-time.Hour)
+	r := &netReading{at: at, window: 4 * time.Second, status: netMeasured, ns: "4:1",
+		byPID:  map[int32]byteCounts{10: {recv: 4000, send: 400}},
+		shared: []sharedSocket{{pids: []int32{11, 12}, counts: byteCounts{recv: 1200, send: 120}}},
+		unsure: map[int32]bool{21: true}}
+	nc := &netContext{reading: r, hostNS: "4:1", ifaces: map[string]ifaceRate{}}
+	gone := func(p Process) Process { p.netNS, p.netGone = "", true; return p }
+	rows := []Process{
+		hostRow(10, "php-fpm", "systemd", "php.service", long),
+		gone(hostRow(11, "php-fpm", "systemd", "php.service", long)),
+		hostRow(12, "php-fpm", "systemd", "php.service", long),
+		hostRow(20, "db", "systemd", "db.service", long),
+		gone(hostRow(21, "db", "systemd", "db.service", long)),
+	}
+	for i := range rows {
+		nc.apply(&rows[i])
+	}
+	if !rows[1].NetReady || rows[1].NetRecvRate != 0 || rows[1].NetNamespace != "host" {
+		t.Fatalf("gone worker holding only a shared connection=%+v", rows[1])
+	}
+	if rows[4].NetReady || rows[4].NetNamespace != "host" {
+		t.Fatalf("gone process with a counter it could not difference=%+v", rows[4])
+	}
+	byKey := map[string]ProcessGroup{}
+	for _, g := range Select(rows, ListOptions{}).Groups {
+		byKey[g.Key] = g
+	}
+	if pool := byKey["systemd:php.service"]; !pool.NetReady || pool.NetRecvRate != (4000+1200)/4 {
+		t.Fatalf("pool=%+v", pool)
+	}
+	if db := byKey["systemd:db.service"]; db.NetReady {
+		t.Fatalf("a workload with a gone process's unknown counter read as measured: %+v", db)
 	}
 }
