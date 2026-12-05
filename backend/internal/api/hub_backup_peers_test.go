@@ -277,3 +277,31 @@ func TestAConnectIsRefusedBeforeItDialsAnything(t *testing.T) {
 		t.Fatalf("again = %v %v", removed, err)
 	}
 }
+
+// A group's member list can neither take a partner's account in nor drop it:
+// its groups change only with its pairing. Other members still change.
+func TestAGroupsMembersNeverChangeAPartnersAccount(t *testing.T) {
+	h := newUsersHost(t)
+	p := withTestPeers(t, h.s)
+	if _, err := p.PeerAccept(t.Context(), hubCommand, peersSender, peersKey); err != nil {
+		t.Fatal(err)
+	}
+	w := h.admin.do(http.MethodPatch, "/api/v1/system-accounts/groups/sudo", `{"members":["ion","jdpeer-5b1f9a20"]}`, nil)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "backup_partner_account") {
+		t.Fatalf("add a partner: %d %s", w.Code, w.Body.String())
+	}
+	if h.ran("gpasswd") {
+		t.Fatalf("calls = %v", h.calls)
+	}
+	h.editFile("group", func(c string) string {
+		return strings.Replace(c, "sudo:x:27:", "sudo:x:27:jdpeer-5b1f9a20", 1)
+	})
+	w = h.admin.do(http.MethodPatch, "/api/v1/system-accounts/groups/sudo", `{"members":["ion"]}`, nil)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "backup_partner_account") {
+		t.Fatalf("drop a partner: %d %s", w.Code, w.Body.String())
+	}
+	w = h.admin.do(http.MethodPatch, "/api/v1/system-accounts/groups/sudo", `{"members":["jdpeer-5b1f9a20","ion"]}`, nil)
+	if w.Code != http.StatusNoContent || !h.ran("gpasswd --members jdpeer-5b1f9a20,ion sudo") {
+		t.Fatalf("add another: %d %s %v", w.Code, w.Body.String(), h.calls)
+	}
+}

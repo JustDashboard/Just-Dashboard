@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 
@@ -398,4 +399,25 @@ func (s *Server) partnerAccount(ctx context.Context, name string) (string, bool)
 func refusePartnerAccount(name, sender string) error {
 	return httpx.Err(http.StatusConflict, "backup_partner_account",
 		fmt.Sprintf("%s is Just Dashboard's own: it keeps the backups of %s and can only use SFTP in its folder. It changes only with that pairing, on the Backups page or in Just Hub", name, sender))
+}
+
+// refusePartnerMembers refuses a group's new member list when it would add a
+// backup partner's account to the group or take it out: the account's groups
+// change only with its pairing, like everything else about it.
+func (s *Server) refusePartnerMembers(ctx context.Context, group string, next []string) error {
+	g, err := s.modules.linuxUsers.Group(ctx, group)
+	if err != nil {
+		return mapLinuxUserError(err)
+	}
+	for _, pair := range [][2][]string{{next, g.Members}, {g.Members, next}} {
+		for _, name := range pair[0] {
+			if slices.Contains(pair[1], name) {
+				continue
+			}
+			if sender, ok := s.partnerAccount(ctx, name); ok {
+				return refusePartnerAccount(name, sender)
+			}
+		}
+	}
+	return nil
 }

@@ -618,8 +618,8 @@ or renumbered, and keep a login shell where they have one. Root may still lose i
 how a server is meant to be, and the guard stops it being the last way in). Accounts a package made are
 read-only over HTTP unless the request says `allowSystem=true` (`guardSystemAccount`, invariant 4), and
 bulk routes never touch them. A backup partner's account (`jdpeer-…`, listed in `backup.peers.kept`) is
-read-only whatever `allowSystem` says: every write answers `409 backup_partner_account`, and a key copy never
-targets it; it changes only with its pairing (hub-link-protocol.md 7.9.3). A system group keeps its name, number and existence the same way
+read-only whatever `allowSystem` says: every write answers `409 backup_partner_account`, as does a group's new
+member list that would add it or drop it, and a key copy never targets it; it changes only with its pairing (hub-link-protocol.md 7.9.3). A system group keeps its name, number and existence the same way
 (`guardSystemGroup`), though who is in one is the operator's to change. Making a second uid 0 is refused, and a shell must be in `/etc/shells` or be a
 nologin.
 

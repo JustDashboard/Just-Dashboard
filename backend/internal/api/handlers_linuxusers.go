@@ -1004,6 +1004,9 @@ func (s *Server) handleSysGroupUpdate(w http.ResponseWriter, r *http.Request) er
 	users := s.modules.linuxUsers
 	httpx.SetAudit(r, "system.group.update", name, req)
 	if req.Members != nil {
+		if err := s.refusePartnerMembers(ctx, name, *req.Members); err != nil {
+			return err
+		}
 		if err := users.SetGroupMembers(ctx, name, *req.Members); err != nil {
 			return mapLinuxUserError(err)
 		}
