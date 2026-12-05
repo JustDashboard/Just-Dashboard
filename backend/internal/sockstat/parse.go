@@ -70,10 +70,13 @@ const MaxOwners = 256
 // command name, which the kernel caps at fifteen bytes; this is room to spare.
 const maxOwnerName = 128
 
-// Args is the fixed argv both callers run: numeric, TCP and UDP, TCP_INFO,
-// socket identity, owners, one line per socket. netflows adds -a for the
-// listening and unconnected sockets it records.
-var Args = []string{"-H", "-n", "-t", "-u", "-i", "-e", "-p", "-O"}
+// Args is the fixed argv the process table runs: numeric, TCP only (the
+// table counts TCP_INFO's byte counters, which UDP sockets do not carry, so
+// asking for UDP would only spend the output cap on lines it discards),
+// TCP_INFO, socket identity, owners, one line per socket. netflows runs its
+// own argv, with -u for the UDP flows and -a for the listening and
+// unconnected sockets it records.
+var Args = []string{"-H", "-n", "-t", "-i", "-e", "-p", "-O"}
 
 // ParseLine reads one line of `ss -H -n -t [-u] [-a] -i -e -p -O` output. The
 // kind is decided in the order a caller enforcing a row cap needs: a header

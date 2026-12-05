@@ -109,3 +109,12 @@ func TestParseLineReadsHoldersWhateverTheyCallThemselves(t *testing.T) {
 		t.Fatalf("owners=%+v from a malformed field", r.Owners)
 	}
 }
+
+// The process table counts TCP_INFO's byte counters and nothing else: UDP
+// lines would only spend its output cap on sockets it discards.
+func TestArgsAskForTCPOnly(t *testing.T) {
+	got := strings.Join(Args, " ")
+	if got != "-H -n -t -i -e -p -O" {
+		t.Fatalf("Args = %q", got)
+	}
+}

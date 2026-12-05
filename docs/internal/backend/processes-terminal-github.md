@@ -685,7 +685,7 @@ value, and read as-is every ordinary process was "nice 20" and could not be lowe
 ## Network rates per process
 
 Linux keeps no per-process byte counter, so `procs/network.go` reads the one it keeps per TCP socket.
-`ss -H -n -t -u -i -e -p -O` runs inside the host's network namespace, pinned by descriptor through
+`ss -H -n -t -i -e -p -O` (TCP only: UDP carries no byte counter, and its lines would only spend the output cap) runs inside the host's network namespace, pinned by descriptor through
 `nsenter` and `hostexec.CommandOnHost` (fixed argv, two-second deadline, 8 MiB output cap), and each
 connection's `bytes_acked` and `bytes_received` are differenced against the previous reading. Sent is
 acknowledged bytes rather than `bytes_sent`, which counts every retransmission again. The line grammar

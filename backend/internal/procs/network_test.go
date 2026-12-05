@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// A line as `ss -H -n -t -u -i -e -p -O` prints it, with the counters and
+// A line as `ss -H -n -t -i -e -p -O` prints it, with the counters and
 // holders a test chooses. Taken from a real capture and cut down.
 func ssLine(local string, cookie string, acked, received uint64, owners ...string) string {
 	users := ""
