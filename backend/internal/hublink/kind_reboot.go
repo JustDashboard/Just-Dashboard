@@ -44,6 +44,12 @@ var rebootTimes = rebootTiming{
 	poll: 250 * time.Millisecond, stillUp: 10 * time.Minute,
 }
 
+// rebootCredit is how long after asking a boot can still be the one a job
+// failed as still up asked for: systemd gives a stuck shutdown 30 minutes
+// (reboot.target's JobTimeoutSec) before it forces the reboot, and firmware
+// takes some minutes more. A boot later than that is someone else's reboot.
+const rebootCredit = time.Hour
+
 // rebootResume is what a host.reboot job keeps: when the reboot was asked
 // for, in unix seconds, 0 before, and the kernel's name for the boot the job
 // began under ("" when the host does not say). StillUp marks a job failed
@@ -199,8 +205,9 @@ func (p *patch) afterBoot() {
 // down (stop jobs that take their time) does reboot after that, and the boot
 // is the one the job asked for: the job is given that end, succeeded with
 // bootedAt, as the hub records a job's later end (protocol 7.9.1). The mark is
-// taken off either way, so a reboot later in the same day is never credited to
-// it; a start in the same boot leaves the job failed.
+// taken off either way, so a start in the same boot leaves the job failed, and
+// only a boot that came up within rebootCredit of asking is credited: a reboot
+// later in the same day, with no start between, is not this job's.
 func (p *patch) reconsiderReboot(ctx context.Context, j *Job) error {
 	var keep rebootResume
 	if ok, err := j.ResumeState(&keep); err != nil || !ok || !keep.StillUp {
@@ -213,6 +220,12 @@ func (p *patch) reconsiderReboot(ctx context.Context, j *Job) error {
 	booted, rebooted, err := p.rebootedSince(j, keep)
 	if err != nil || !rebooted {
 		return err
+	}
+	// The first start after the failure can be in any later boot while the
+	// job is listed (a day): only one that came up soon enough after asking
+	// is the reboot this job asked for.
+	if keep.AskedAt == 0 || booted.Unix() > keep.AskedAt+int64(rebootCredit/time.Second) {
+		return nil
 	}
 	if err := j.SucceedAfterFailing(ctx, map[string]any{"bootedAt": booted.Unix()}); err != nil {
 		return err

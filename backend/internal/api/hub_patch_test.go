@@ -8,6 +8,7 @@ import (
 	"go/token"
 	"log/slog"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -275,39 +276,96 @@ func TestAPersonsPackageChangeWaitsForAHubsReboot(t *testing.T) {
 }
 
 // Calling the handlers would run the host's package manager if the refusal
-// were missing, so the wiring is read from the source: every handler that
-// starts a job of packageJobKinds asks first.
+// were missing, so the wiring is read from the source. Every function of the
+// package that builds a package manager command (updates' UpgradeCommand,
+// InstallCommand or RemoveCommand) must first ask, as a statement of its own
+// whose refusal is returned, before the statement that builds it: a call
+// after the job started, in a closure or merely named would not stop it. The
+// four known handlers must be among them, so the scan cannot pass by finding
+// nothing.
 func TestEveryPackageJobHandlerAsksAboutAHubsReboot(t *testing.T) {
-	want := map[string]string{
-		"handlers_packages.go":     "handlePackageUpgrade handlePackageInstall handlePackageRemove",
-		"handlers_certificates.go": "handleCertbotInstall",
+	builders := map[string]bool{"UpgradeCommand": true, "InstallCommand": true, "RemoveCommand": true}
+	isCallTo := func(n ast.Node, names func(string) bool) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		return ok && names(sel.Sel.Name)
 	}
-	for file, names := range want {
-		f, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+	contains := func(n ast.Node, names func(string) bool) bool {
+		hit := false
+		ast.Inspect(n, func(m ast.Node) bool {
+			if !hit && isCallTo(m, names) {
+				hit = true
+			}
+			return !hit
+		})
+		return hit
+	}
+	asks := func(stmt ast.Stmt) bool {
+		ifs, ok := stmt.(*ast.IfStmt)
+		if !ok || ifs.Init == nil {
+			return false
+		}
+		init, ok := ifs.Init.(*ast.AssignStmt)
+		if !ok || len(init.Lhs) != 1 || len(init.Rhs) != 1 ||
+			!isCallTo(init.Rhs[0], func(n string) bool { return n == "refuseWhileHubReboots" }) {
+			return false
+		}
+		refusal, ok := init.Lhs[0].(*ast.Ident)
+		if !ok {
+			return false
+		}
+		for _, s := range ifs.Body.List {
+			if ret, ok := s.(*ast.ReturnStmt); ok && len(ret.Results) == 1 {
+				if id, ok := ret.Results[0].(*ast.Ident); ok && id.Name == refusal.Name {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	paths, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, name := range strings.Fields(names) {
-			found, asks := false, false
-			for _, d := range f.Decls {
-				fn, ok := d.(*ast.FuncDecl)
-				if !ok || fn.Name.Name != name {
-					continue
-				}
-				found = true
-				ast.Inspect(fn.Body, func(n ast.Node) bool {
-					if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "refuseWhileHubReboots" {
-						asks = true
-					}
-					return true
-				})
+		for _, d := range f.Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || fn.Body == nil || !contains(fn.Body, func(n string) bool { return builders[n] }) {
+				continue
 			}
-			if !found || !asks {
-				t.Errorf("%s in %s: found %v, asks about a hub's reboot %v", name, file, found, asks)
+			seen[fn.Name.Name] = true
+			guarded := false
+			for _, stmt := range fn.Body.List {
+				if contains(stmt, func(n string) bool { return builders[n] }) {
+					break
+				}
+				if asks(stmt) {
+					guarded = true
+					break
+				}
+			}
+			if !guarded {
+				t.Errorf("%s in %s builds a package manager command without first returning refuseWhileHubReboots' refusal", fn.Name.Name, path)
 			}
 		}
 	}
+	for _, name := range []string{"handlePackageUpgrade", "handlePackageInstall", "handlePackageRemove", "handleCertbotInstall"} {
+		if !seen[name] {
+			t.Errorf("%s no longer builds a package manager command: point this test at what does", name)
+		}
+	}
 	if !slices.Equal(packageJobKinds, []string{"updates.apply", "packages.install", "packages.remove", "certbot.install"}) {
-		t.Fatalf("packageJobKinds changed to %v: name each new kind's handler above", packageJobKinds)
+		t.Fatalf("packageJobKinds changed to %v: make sure each new kind's handler asks refuseWhileHubReboots first", packageJobKinds)
 	}
 }
