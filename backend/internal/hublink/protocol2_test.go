@@ -688,3 +688,19 @@ func TestARunningJobIsListedWhateverFinishedAfterIt(t *testing.T) {
 		t.Fatalf("not newest first: %+v", jobs[0])
 	}
 }
+
+// With JD_HUB_LINK=false nothing about the link changes, a switch included:
+// one turned on while the link is switched off would apply the moment it is
+// switched back on, without the page ever having shown it.
+func TestNoCapabilityChangesWhileTheLinkIsSwitchedOff(t *testing.T) {
+	e := newProtocol2Env(t)
+	e.link(accountlink.ScopeMaintain)
+	// A link stored before the operator set JD_HUB_LINK=false.
+	e.svc.enabled = false
+	if _, err := e.svc.SetCapability(t.Context(), "reboot", true, "ion"); !errors.Is(err, ErrDisabled) {
+		t.Fatalf("turned on while switched off: %v", err)
+	}
+	if on, err := e.svc.CapabilitiesOn(t.Context()); err != nil || len(on) != 0 {
+		t.Fatalf("on = %v %v", on, err)
+	}
+}
