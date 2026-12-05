@@ -84,6 +84,7 @@ import {
   parseResource,
   pollPoint,
   resourceOfSort,
+  rangeHolding,
   resourceSpec,
   settleFocus,
   type HeldFocus,
@@ -236,7 +237,7 @@ export function LiveProcesses() {
     if (legacy && /^\d+$/.test(legacy)) router.replace(processHref(Number(legacy)))
   }, [legacy, router])
   const ranking = useProcessRanking()
-  const [range, setRange] = useViewState<ActivityRange>(PROCESS_FILTER_KEYS.range, "live")
+  const [range, setRange] = usePictureRange()
   const pinned = usePinnedInstant()
   const [limit, setLimit] = useViewState("processes.table.limit", 200)
   const [refreshSeconds, setRefreshSeconds] = useViewState(PROCESS_FILTER_KEYS.refresh, 4)
@@ -365,7 +366,7 @@ export function LiveProcesses() {
           onChoice={ranking.setChoice}
           spec={ranking.spec}
           reason={ranking.reason}
-          range={parseActivityRange(range)}
+          range={range}
           onRange={setRange}
           polls={polls}
           pinned={pinned}
@@ -502,6 +503,29 @@ export function LiveProcesses() {
       </Page>
     </Workspace>
   )
+}
+
+/**
+ * The picture's window: the reader's stored choice, except that a moment
+ * arriving in the address (`?at=`, a link from Metrics) opens the narrowest
+ * window that holds it, so the pin is on the chart and Previous / Next step
+ * around it. That window is not stored: the stored choice is the reader's,
+ * and it changes only when they pick one.
+ */
+function usePictureRange(): [ActivityRange, (range: ActivityRange) => void] {
+  const [stored, setStored] = useViewState<ActivityRange>(PROCESS_FILTER_KEYS.range, "live")
+  const params = useSearchParams()
+  // Read once, on arrival: the address's `at` changes as the reader pins on
+  // the chart, and that is not a reason to change the window under them.
+  const [arrived, setArrived] = useState<ActivityRange | null>(() => {
+    const at = Number(params.get("at"))
+    return Number.isFinite(at) && at > 0 ? rangeHolding(Date.now() - at * 1000) : null
+  })
+  const choose = (range: ActivityRange) => {
+    setArrived(null)
+    setStored(range)
+  }
+  return [arrived ?? parseActivityRange(stored), choose]
 }
 
 /**

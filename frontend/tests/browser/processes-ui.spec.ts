@@ -1224,6 +1224,44 @@ test("a pinned moment shows the recorded workloads in the table's place", async 
   await expect(page.getByRole("button", { name: /Showing api's processes/ })).toBeVisible()
 })
 
+// A moment that arrives in the address (a link from Metrics) opens the
+// narrowest window that holds it, so it is on the chart and its samples step
+// around it; the reader's own window choice is kept for the next visit.
+test("a moment in the address opens the window that holds it", async ({ page }) => {
+  await mockHost(page)
+  const drawn: URLSearchParams[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.pathname.endsWith("/system/metrics/workloads")) drawn.push(url.searchParams)
+  })
+  const picture = page.locator("[data-slot='activity']")
+  const at = Math.floor(Date.now() / 1000) - 3 * 3600
+  await page.goto(`/processes?at=${at}`)
+  await expect(picture.getByRole("radio", { name: "24h", exact: true })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  )
+  await expect.poll(() => drawn.at(-1)?.get("range")).toBe("24h")
+  const strip = page.locator("[data-slot='moment-inspector']")
+  await expect(strip.getByRole("button", { name: "Previous sample" })).toBeEnabled()
+  await expect(strip.getByRole("button", { name: "Next sample" })).toBeEnabled()
+
+  // Not stored: without a moment the page opens on the reader's own window.
+  await page.getByRole("button", { name: "Back to now" }).click()
+  await page.goto("/processes")
+  await expect(picture.getByRole("radio", { name: "Live", exact: true })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  )
+
+  // A moment of the last few minutes is on Live already.
+  await page.goto(`/processes?at=${Math.floor(Date.now() / 1000) - 120}`)
+  await expect(picture.getByRole("radio", { name: "Live", exact: true })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  )
+})
+
 // The resource the page is ranked by is the one column a phone keeps.
 test("on a phone the chosen resource's column stays", async ({ page }) => {
   await mockHost(page)

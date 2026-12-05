@@ -11,6 +11,7 @@ import {
   recordedStack,
   FOCUS_SETTLE_MS,
   settleFocus,
+  rangeHolding,
   resourceOfSort,
   resourceSpec,
   RESOURCES,
@@ -97,6 +98,23 @@ describe("Automatic's pick", () => {
     expect(held.pick).toBe("cpu")
     held = settleFocus(held, "io", 5 * step, same)
     expect(held.pick).toBe("io")
+  })
+})
+
+describe("the window a pinned moment arrives in", () => {
+  const minute = 60_000
+  test("is the narrowest that holds it, with room to spare", () => {
+    expect(rangeHolding(2 * minute)).toBe("live")
+    expect(rangeHolding(14.5 * minute)).toBe("1h")
+    expect(rangeHolding(40 * minute)).toBe("1h")
+    expect(rangeHolding(3 * 60 * minute)).toBe("24h")
+    expect(rangeHolding(3 * 24 * 60 * minute)).toBe("7d")
+  })
+
+  test("past the widest is the widest, and a moment ahead of the clock is now", () => {
+    expect(rangeHolding(30 * 24 * 60 * minute)).toBe("7d")
+    expect(rangeHolding(-5_000)).toBe("live")
+    expect(rangeHolding(Number.NaN)).toBe("live")
   })
 })
 

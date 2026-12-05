@@ -339,6 +339,25 @@ export function liveStack(points: LivePoint[], shown = SHOWN_LAYERS): Stack {
 /** How far back the Live range reaches: the recorded minutes it opens on, then the polls. */
 export const LIVE_SPAN_MS = 15 * 60_000
 
+/** The windows the Processes picture offers, narrowest first, each with how far back it reaches. */
+const PICTURE_SPANS = [
+  ["live", LIVE_SPAN_MS],
+  ["1h", 3_600_000],
+  ["24h", 86_400_000],
+  ["7d", 7 * 86_400_000],
+] as const
+
+/**
+ * The narrowest window that holds a moment `age` ms ago, so a pin that
+ * arrives in the address is on the chart and its samples step around it. A
+ * twentieth of each window is kept spare: the window is counted back from
+ * when it is read, a little after this is asked. Past the widest, the widest.
+ */
+export function rangeHolding(age: number): (typeof PICTURE_SPANS)[number][0] {
+  if (!(age >= 0)) return "live"
+  return PICTURE_SPANS.find(([, span]) => age <= span * 0.95)?.[0] ?? "7d"
+}
+
 /**
  * The live moments on screen: the recorded ones the picture opened on, then
  * the polls since the last of them, within the live span of the newest.
