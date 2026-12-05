@@ -54,7 +54,7 @@ since a tab was opened, and charts that start empty every visit cannot show last
   holding what the rest summed to, in `metric_workload_samples` (`procs`, `cpu_percent`, `mem_bytes`
   with shared pages counted once, `disk_rate`; `net_rx`/`net_tx` are columns left NULL, and NULL reads
   as *not measured*, never as zero). A workload's key and names are written once in
-  `metric_workload_ids`, capped (key 160, names 80 runes): **names only, never a command line, its
+  `metric_workload_ids`, capped (key 160 bytes, names 80, cut on a character boundary): **names only, never a command line, its
   arguments or the environment**. The first read only primes the rates and is not written. Pruning
   follows `JD_METRICS_RETENTION`; with it at `0` nothing is sampled and both reads answer
   `recording: false`.
