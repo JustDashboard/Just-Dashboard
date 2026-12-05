@@ -289,6 +289,32 @@ func TestAFailedFirstAcceptLeavesNothingBehind(t *testing.T) {
 	}
 }
 
+// A folder kept from an earlier pairing is given to the new account by a
+// first accept; when that accept fails, it goes back to root with the account.
+func TestAFailedAcceptGivesAKeptFolderBackToRoot(t *testing.T) {
+	e := newKeeperEnv(t)
+	if _, err := e.k.Accept(t.Context(), own, senderA, newKey(t)); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(e.k.folder(senderA), "a.tar.zst.age")
+	if err := os.WriteFile(archive, []byte("ciphertext"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.k.Remove(t.Context(), senderA, false); err != nil {
+		t.Fatal(err)
+	}
+	e.sshd.applyErr = netsec.ErrPeerRuleOverridden
+	if _, err := e.k.Accept(t.Context(), own, senderA, newKey(t)); err == nil {
+		t.Fatal("the accept did not fail")
+	}
+	if _, err := os.Stat(archive); err != nil {
+		t.Fatalf("the kept archive went: %v", err)
+	}
+	if got := e.owners[e.k.folder(senderA)]; got != [2]int{0, 0} {
+		t.Fatalf("the kept folder belongs to %v, not root", got)
+	}
+}
+
 func TestRemoveTakesThePlaceApartAndPurgeDeletesTheFolder(t *testing.T) {
 	e := newKeeperEnv(t)
 	for _, s := range []string{senderA, senderB} {

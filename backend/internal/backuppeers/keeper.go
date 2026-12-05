@@ -321,8 +321,13 @@ func (k *Keeper) unprovision(ctx context.Context, rec record, remaining []record
 	if _, found, _ := k.Accounts.Lookup(rec.User); found {
 		_ = k.Accounts.Delete(ctx, rec.User)
 	}
-	// Only empty folders: a first accept wrote nothing into them.
-	_ = os.Remove(k.folder(rec.Sender))
+	// Only empty folders: a first accept wrote nothing into them. A folder
+	// kept from an earlier pairing is not empty, and provision gave it to the
+	// account just deleted: it goes back to root, as Remove left it, so no
+	// later account given the same uid owns it.
+	if err := os.Remove(k.folder(rec.Sender)); err != nil && !os.IsNotExist(err) {
+		_ = k.giveToRoot(k.folder(rec.Sender))
+	}
 	_ = os.Remove(k.chroot(rec.Sender))
 }
 
