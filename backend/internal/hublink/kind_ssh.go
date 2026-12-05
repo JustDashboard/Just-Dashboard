@@ -202,6 +202,11 @@ func sshReason(err error, user string) error {
 		return err
 	case errors.Is(err, linuxusers.ErrNoSSHServer):
 		return accountlink.RefuseWith(accountlink.ReasonNotSupported, "this server has no SSH server")
+	case errors.Is(err, linuxusers.ErrHomeNotOwned):
+		// Checked before ErrNotFound, which it is wrapped in: the hub reads
+		// not_found, and a person reads why.
+		return accountlink.RefuseWith(accountlink.ReasonNotFound,
+			"%s has no home directory of its own on this server, so its SSH keys are not managed from the hub", user)
 	case errors.Is(err, linuxusers.ErrNotFound):
 		return accountlink.RefuseWith(accountlink.ReasonNotFound,
 			"%s is not an account people sign in to over SSH on this server", user)

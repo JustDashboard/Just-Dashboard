@@ -185,7 +185,9 @@ func holderHost(t *testing.T, sshd *string, shadow string) (*Service, string) {
 	home := t.TempDir()
 	uid, gid := strconv.Itoa(os.Getuid()), strconv.Itoa(os.Getgid())
 	s, fake, _ := fixtureHost(t, map[string]string{
-		"passwd": "root:x:0:0:root:" + filepath.Join(home, "no-root-home") + ":/bin/bash\n" +
+		// root's home is a directory root owns with no .ssh in it: a peer
+		// manages keys only in a home its account owns.
+		"passwd": "root:x:0:0:root:/usr/share:/bin/bash\n" +
 			"ion:x:" + uid + ":" + gid + "::" + home + ":/bin/bash\n" +
 			"postgres:x:115:120::" + home + ":/bin/bash\n" +
 			"svc:x:" + uid + ":" + gid + "::" + home + ":/usr/sbin/nologin\n",
@@ -459,5 +461,55 @@ func TestAKeyEditWaitsForAHubRemovalsJudgement(t *testing.T) {
 	raw, _ := os.ReadFile(filepath.Join(home, ".ssh", "authorized_keys"))
 	if !strings.HasPrefix(string(raw), `command="true" `) {
 		t.Fatalf("authorized_keys = %q", raw)
+	}
+}
+
+// A home that is missing, or that is not the account's own, is no place for a
+// peer to manage keys: the hub is refused as for an account it may not name,
+// the ssh key counts the account rather than listing it as having none, and
+// the key writer, the Users page's included, makes no .ssh in it.
+func TestAHomeThatIsMissingOrNotTheAccountsHoldsNoKeyFromOutside(t *testing.T) {
+	if os.Getuid() < 1000 {
+		t.Skip("the fixture's person account takes this test's own uid, which must be a person's (1000 or more)")
+	}
+	was := selfUID
+	selfUID = 0
+	t.Cleanup(func() { selfUID = was })
+	home := t.TempDir() // the test's own uid owns it, and not guest
+	s, fake, _ := fixtureHost(t, map[string]string{
+		"passwd": "root:x:0:0:root:/usr/share:/bin/bash\n" +
+			"guest:x:4242:4242::" + home + ":/bin/bash\n" +
+			"lost:x:4243:4243::" + filepath.Join(home, "gone") + ":/bin/bash\n",
+	})
+	fake.answer = func(_, name string, args ...string) (string, error) {
+		if strings.HasSuffix(name, "sshd") {
+			return *stockSSHD(), nil
+		}
+		return "", nil
+	}
+	ctx := context.Background()
+	for _, user := range []string{"guest", "lost"} {
+		_, _, err := s.AddHolderKey(ctx, user, ed25519Line(t, "hub"))
+		if !errors.Is(err, ErrNotFound) || !errors.Is(err, ErrHomeNotOwned) {
+			t.Errorf("hub add to %s: %v", user, err)
+		}
+		if _, err := s.RevokeHolderKey(ctx, user, "SHA256:"+strings.Repeat("A", 43)); !errors.Is(err, ErrHomeNotOwned) {
+			t.Errorf("hub remove from %s: %v", user, err)
+		}
+	}
+	// The Users page's own writer makes no .ssh in a home that is not the
+	// account's, and says why.
+	if _, err := s.AddKey("guest", ed25519Line(t, "page")); !errors.Is(err, ErrHomeNotOwned) || !strings.Contains(err.Error(), "home of its own") {
+		t.Errorf("page add to guest: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(home, ".ssh")); !os.IsNotExist(err) {
+		t.Fatalf("a .ssh was made in a home that is not the account's: %v", err)
+	}
+	got, err := s.KeyHolders(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 || got[0].Name != "root" || got[0].Unread || !got[1].Unread || !got[2].Unread {
+		t.Fatalf("holders = %+v", got)
 	}
 }

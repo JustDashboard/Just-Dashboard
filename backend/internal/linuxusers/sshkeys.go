@@ -114,6 +114,33 @@ func ValidatePublicKey(raw string) (*SSHKey, error) {
 // its home or .ssh while a privileged request is in flight.
 var sshKeysMu sync.Mutex
 
+// openHome opens an account's home on the host, refusing a link anywhere on
+// the way, and returns its descriptor, which the caller closes.
+func openHome(home string) (int, error) {
+	if !filepath.IsAbs(home) || filepath.Clean(home) == "/" {
+		return -1, fmt.Errorf("invalid account home")
+	}
+	// The host's root rather than this container's: a daemon's home under
+	// /var/lib or an account's under /data is not one of the mounts this image
+	// shares, and its keys were being counted as none.
+	fd, err := unix.Open(hostexec.HostPath("/"), unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return -1, err
+	}
+	for _, part := range strings.Split(strings.TrimPrefix(filepath.Clean(home), "/"), "/") {
+		next, openErr := unix.Openat(fd, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		unix.Close(fd)
+		if openErr != nil {
+			return -1, fmt.Errorf("open account home: %w", openErr)
+		}
+		fd = next
+	}
+	return fd, nil
+}
+
+// ErrHomeNotOwned is a home directory that does not belong to its account.
+var ErrHomeNotOwned = errors.New("its home directory does not belong to it")
+
 func openSSHDir(u *user.User, create bool) (*os.File, int, int, error) {
 	uid, err := strconv.Atoi(u.Uid)
 	if err != nil {
@@ -123,27 +150,28 @@ func openSSHDir(u *user.User, create bool) (*os.File, int, int, error) {
 	if err != nil {
 		return nil, 0, 0, err
 	}
-	if !filepath.IsAbs(u.HomeDir) || filepath.Clean(u.HomeDir) == "/" {
-		return nil, 0, 0, fmt.Errorf("invalid account home")
-	}
-	// The host's root rather than this container's: a daemon's home under
-	// /var/lib or an account's under /data is not one of the mounts this image
-	// shares, and its keys were being counted as none.
-	fd, err := unix.Open(hostexec.HostPath("/"), unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	fd, err := openHome(u.HomeDir)
 	if err != nil {
 		return nil, 0, 0, err
-	}
-	for _, part := range strings.Split(strings.TrimPrefix(filepath.Clean(u.HomeDir), "/"), "/") {
-		next, openErr := unix.Openat(fd, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-		unix.Close(fd)
-		if openErr != nil {
-			return nil, 0, 0, fmt.Errorf("open account home: %w", openErr)
-		}
-		fd = next
 	}
 	defer unix.Close(fd)
 	created := false
 	if create {
+		// .ssh is made only in a home the account owns. In anyone else's
+		// (another person's, a shared directory, root's) it would leave a
+		// directory there its owner cannot write, for a key sshd's
+		// StrictModes refuses anyway.
+		var home unix.Stat_t
+		if err := unix.Fstat(fd, &home); err != nil {
+			return nil, 0, 0, err
+		}
+		if int(home.Uid) != uid {
+			var existing unix.Stat_t
+			if err := unix.Fstatat(fd, ".ssh", &existing, unix.AT_SYMLINK_NOFOLLOW); errors.Is(err, unix.ENOENT) {
+				return nil, 0, 0, fmt.Errorf("%w: %s belongs to uid %d, not to %s, so no .ssh is made in it; give the account a home of its own first",
+					ErrHomeNotOwned, u.HomeDir, home.Uid, u.Username)
+			}
+		}
 		err = unix.Mkdirat(fd, ".ssh", 0700)
 		if err == nil {
 			created = true

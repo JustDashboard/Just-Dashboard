@@ -1386,10 +1386,10 @@ the hub reads that as "not known".
 
 | Field | Rule | Meaning |
 | --- | --- | --- |
-| `users` | At most 20. An element that fails a rule is dropped | `root` first, then by name every account that is not a system account (a UID of 1000 or more, other than 65534) and has a login shell (not `nologin` or `false`), never one of the dashboard's own (7.9.2). An account whose keys cannot be read, or whose name breaks the rule below (some systems' `useradd` takes `first.last`), is left out rather than listed as having none, and counted in `more` |
+| `users` | At most 20. An element that fails a rule is dropped | `root` first, then by name every account that is not a system account (a UID of 1000 or more, other than 65534) and has a login shell (not `nologin` or `false`), never one of the dashboard's own (7.9.2). An account whose keys cannot be read, whose home is missing or not its own (7.9.2), or whose name breaks the rule below (some systems' `useradd` takes `first.last`), is left out rather than listed as having none, and counted in `more` |
 | `users[].name` | `^[a-z_][a-z0-9_-]{0,31}$` | |
 | `users[].keys` | At most 50 strings matching `^SHA256:[A-Za-z0-9+/]{43}$`; one that fails is dropped | The fingerprints of the keys in its `~/.ssh/authorized_keys`, the file the Users page writes, in file order, each once, as `ssh-keygen -lf` prints them; `[]` for none. A key in another file sshd reads (`authorized_keys2`, an `AuthorizedKeysFile` elsewhere) or from an `AuthorizedKeysCommand` is not listed: the hub can neither add to those nor remove from them |
-| `more` | Integer, 0 to 2^53 − 1. Required: without it the key is dropped | What was left out: one for each account left out to fit, because its keys could not be read or because its name breaks the rule, and one for each key left out of an account that is listed. Above 0, the list is not every account: a hub still asks for one it does not see |
+| `more` | Integer, 0 to 2^53 − 1. Required: without it the key is dropped | What was left out: one for each account left out to fit, because its keys could not be read, because its home is missing or not its own or because its name breaks the rule, and one for each key left out of an account that is listed. Above 0, the list is not every account: a hub still asks for one it does not see |
 
 **Reading.** Off the heartbeat's path: a heartbeat sends the last reading and, once that is a minute old (two
 minutes after one that failed), starts the next in the background. `ssh.key.add` and `ssh.key.remove` read it again
@@ -1441,7 +1441,10 @@ right before the write (`linuxusers.ParseStrictKey`). A line that fails is `refu
 account with a UID of 1000 or more, other than 65534, and a login shell. The dashboard's own accounts are refused
 as if they did not exist: every name that starts `jdpeer-` (a backup partner's account), and the account the
 dashboard runs as unless that is `root` (the shipped stack runs as root, which its owner may manage from the hub
-like any account). Any other name, one that does not exist included, is `refused` with `not_found`. A host with no
+like any account). Any other name, one that does not exist included, is `refused` with `not_found`. So is an account
+whose home directory is missing or does not belong to it (root's to root): there is nowhere of its own to keep its
+keys, and the key writer makes no `.ssh` in anyone else's directory. Its `error` says so ("… has no home directory
+of its own on this server …"), and the `ssh` key counts it in `more` rather than listing it. A host with no
 SSH server is `refused` with `not_supported`.
 
 **`ssh.key.add`** writes `<type> <base64>` and the comment, if any, at the end of the account's

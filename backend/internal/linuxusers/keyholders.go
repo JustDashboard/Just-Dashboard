@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/sys/unix"
 )
 
 // Keys managed from outside this dashboard's own pages: Just Hub's ssh.keys
@@ -176,9 +177,30 @@ func keyHolder(u User) bool {
 type KeyHolder struct {
 	Name         string
 	Fingerprints []string
-	// Unread says its keys could not be read: it has no Fingerprints, which
-	// must not be taken to mean it has no keys.
+	// Unread says its keys could not be read, or its home is missing or not
+	// its own, so a peer may not manage them (ownHome): it has no
+	// Fingerprints, which must not be taken to mean it has no keys.
 	Unread bool
+}
+
+// ownHome reports whether u's home is there and belongs to u, through the
+// same link-refusing walk the key writer takes. A peer outside the Users page
+// manages keys only in such a home: in a missing one there is nothing to
+// write to, and in anyone else's the writer makes no .ssh.
+func ownHome(u User) error {
+	fd, err := openHome(u.Home)
+	if err != nil {
+		return fmt.Errorf("%w: %s has no home directory here (%v)", ErrHomeNotOwned, u.Username, err)
+	}
+	defer unix.Close(fd)
+	var st unix.Stat_t
+	if err := unix.Fstat(fd, &st); err != nil {
+		return err
+	}
+	if int(st.Uid) != u.UID {
+		return fmt.Errorf("%w: %s's home directory %s belongs to uid %d", ErrHomeNotOwned, u.Username, u.Home, st.Uid)
+	}
+	return nil
 }
 
 // KeyHolders is root and every account a person signs in to, root first and
@@ -200,6 +222,10 @@ func (s *Service) KeyHolders(ctx context.Context) ([]KeyHolder, error) {
 			continue
 		}
 		seen[u.Username] = true
+		if ownHome(u) != nil {
+			out = append(out, KeyHolder{Name: u.Username, Unread: true})
+			continue
+		}
 		keys, _, err := s.ListKeys(u.Username)
 		if err != nil {
 			out = append(out, KeyHolder{Name: u.Username, Unread: true})
@@ -240,6 +266,9 @@ func (s *Service) holder(ctx context.Context, username string) error {
 	}
 	if !keyHolder(*u) {
 		return ErrNotKeyHolder
+	}
+	if err := ownHome(*u); err != nil {
+		return fmt.Errorf("%w: %w", ErrNotFound, err)
 	}
 	return nil
 }

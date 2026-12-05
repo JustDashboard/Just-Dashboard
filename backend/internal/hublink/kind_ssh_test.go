@@ -304,6 +304,8 @@ func TestSSHKeyRefusalsSayWhyInAWord(t *testing.T) {
 	}{
 		{"ssh.key.add", add, nil, "refused", "not_found"},
 		{"ssh.key.add", add, linuxusers.ErrNoSSHServer, "refused", "not_supported"},
+		{"ssh.key.add", add, fmt.Errorf("%w: %w", linuxusers.ErrNotFound, linuxusers.ErrHomeNotOwned), "refused", "not_found"},
+		{"ssh.key.remove", rm, fmt.Errorf("%w: %w", linuxusers.ErrNotFound, linuxusers.ErrHomeNotOwned), "refused", "not_found"},
 		{"ssh.key.remove", rm, fmt.Errorf("%w: ion would have none", linuxusers.ErrOnlyWayIn), "refused", "unsafe"},
 		{"ssh.key.remove", rm, fmt.Errorf("%w: nobody else", linuxusers.ErrLastWayIn), "refused", "unsafe"},
 		{"ssh.key.remove", rm, budget, "failed", "budget"},
@@ -317,6 +319,9 @@ func TestSSHKeyRefusalsSayWhyInAWord(t *testing.T) {
 		}
 		if res.Status != c.status || string(res.Data) != want {
 			t.Errorf("%d %s (%v): %+v %s", i, c.kind, c.err, res, res.Data)
+		}
+		if errors.Is(c.err, linuxusers.ErrHomeNotOwned) && !strings.Contains(res.Error, "no home directory of its own") {
+			t.Errorf("%d %s: the sentence does not say why: %q", i, c.kind, res.Error)
 		}
 	}
 }
