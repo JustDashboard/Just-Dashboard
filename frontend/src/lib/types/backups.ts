@@ -56,6 +56,39 @@ export type BackupJob = {
    */
   imported?: boolean
   origin?: BackupJobOrigin
+  /**
+   * A backup partner's copy of another job, made through Just Hub: the server
+   * id of the keeper it writes to over SFTP on the tailnet, the job it copies,
+   * and the keeper's name as the hub last gave it. It always encrypts.
+   */
+  peer?: string
+  sourceJobId?: number
+  peerName?: string
+}
+
+/** A server whose backups this one keeps, in an SFTP-only account of its own. */
+export type BackupKeptPeer = {
+  sender: string
+  /** The account it writes as, `jdpeer-…`. */
+  user: string
+  since: string
+  /** False until the folder has been read once. */
+  known: boolean
+  bytes: number
+  files: number
+  /** The newest file's time; absent for an empty folder. */
+  lastWriteAt?: string
+  /** The folder's walk stopped at its bound: bytes and files are at least these. */
+  partial?: boolean
+  /**
+   * While this server's disk is too full for partners to write, why, in
+   * words; their writes resume by themselves once there is room.
+   */
+  paused?: string
+  /** What Just Hub calls the sender, when its fleet names it. */
+  name?: string
+  /** The folder on this server, under the dashboard's own directory. */
+  folder: string
 }
 
 /** What an imported job was on the server it came from. */

@@ -34,6 +34,7 @@ import { VerbMenu, type Verb } from "@/components/verbs"
 import { JobDialog, type JobPrefill } from "@/components/backups/job-form"
 import { CoveragePanel, type CoverageFilter } from "@/components/backups/coverage"
 import { BackupKeyPanel } from "@/components/backups/backup-key"
+import { KeptPeersPanel } from "@/components/backups/kept-peers"
 import { ImportDialog } from "@/components/backups/import-dialog"
 import { JobCard } from "@/components/backups/job-card"
 import { ProtectionMap } from "@/components/backups/protection-map"
@@ -358,6 +359,8 @@ export default function BackupsPage() {
           importing={list.some((job) => job.imported)}
           confirm={confirm}
         />
+
+        <KeptPeersPanel admin={admin} confirm={confirm} />
 
         {coverage.error && (
           <ErrorState error={coverage.error} onRetry={coverage.refresh} retryable />

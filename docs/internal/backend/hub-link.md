@@ -62,7 +62,7 @@ The hooks the hub link uses:
 | `BeforePoll` | The hub node check before every poll of a pending request, in whichever process polls it. A `*RequestEndedError` ends the request as failed and nothing is sent |
 | `OnReply` | Decodes and checks `fleet`, `notices` and `signIn`, and returns the write the engine runs inside the heartbeat's own transaction, only while the link is still the one it was sent for: it caches them in `hub.link.view` and ends every sign-in grant whose hub user the reply no longer offers, and audits those ends once that transaction commits. A reply that does not decode strictly fails the heartbeat and nothing in it is used |
 | `OnClear` | In the same transaction that ends a link (disconnect, removal in the hub) or stores a new one: deletes `hub.link.view`, `hub.link.capabilities` (every capability off), every sign-in grant and ticket record, and every hub session. What it returns runs after the commit (the audit entries) |
-| `HeartbeatExtra` | Adds protocol 2's keys (`keys.go`: `protocolVersions`, `capabilities`, `jobs`, from `operate` up `backupJobs`, and at `maintain` while `ssh.keys` is on `ssh`), then the fleet fields `os`, `signins` and, from `operate` up, `certificates` and `imageScans` (protocol 5.4, `fleet.go`), and with `JD_HUB_SIGNIN=true` `signIn: {grants: [...]}`; the engine keeps such keys whole and cuts the snapshot's lists to make room. None of them is in `accountlink.Snapshot`, so the account link never sends them |
+| `HeartbeatExtra` | Adds protocol 2's keys (`keys.go`: `protocolVersions`, `capabilities`, `jobs`, from `operate` up `backupJobs` and, while `backups.partner` is on, `backupPeers`, and at `maintain` while `ssh.keys` is on `ssh`), then the fleet fields `os`, `signins` and, from `operate` up, `certificates` and `imageScans` (protocol 5.4, `fleet.go`), and with `JD_HUB_SIGNIN=true` `signIn: {grants: [...]}`; the engine keeps such keys whole and cuts the snapshot's lists to make room. None of them is in `accountlink.Snapshot`, so the account link never sends them |
 
 ## Files
 
@@ -87,6 +87,7 @@ The hooks the hub link uses:
 | `kind_patch.go` | `packages.upgrade` (7.9.1): `PatchHost`, the plan, the job that follows the Packages page's job and re-attaches after a restart, `refreshOSUpdates` |
 | `kind_reboot.go` | `host.reboot` (7.9.1): the order before the reboot (`rebootInTurn`), and the checks right before it, and the settling after the boot by the boot's name |
 | `kind_backup_verify.go` | `backup.verify` (7.9.4): its argument check and `BackupVerifyHost`, which `api/hub_backup_verify.go` implements |
+| `kind_backup_peers.go` | Backup partners (7.9.3): the four `backup.peer.*` kinds, their argument rules, the `BackupPeersHost` they call (`Options.BackupPeers`, from `api/hub_backup_peers.go`), `backupPeers` (7.8.4), and `ServerName`, the keeper's name from the fleet. The host's half is the `backuppeers` package (the sender's sealed key, the keeper's accounts, folders and usage) and `netsec/sshd_peers.go` (the Match blocks' drop-in) |
 | `hubstub/` | A signature-less stand-in hub for the `api` and `admin` tests |
 | `standin_live_test.go` | `TestStandInHub`: the tests' signing hub served to a real dashboard process for end-to-end runs in a throwaway container, with a control API; skipped unless `JD_HUB_STANDIN_ADDR` and `JD_HUB_STANDIN_CONTROL` are set |
 
@@ -241,7 +242,8 @@ unchosen after a `?connect=` link ([feature map](../frontend/features/README.md)
 Protocol 2 (protocol 7.3 to 7.10) is the foundation the kinds of hub 0.6 and 0.8 build on. The machinery is
 proven with kinds only tests register (`Options.TestKinds`), and each kind arrives in the pull request that defines
 it: `ssh.key.add` and `ssh.key.remove` with the `ssh` key (7.9.2, `kind_ssh.go`); `packages.upgrade` and
-`host.reboot` (7.9.1, `kind_patch.go`, `kind_reboot.go`); `backup.verify` (7.9.4, `kind_backup_verify.go`).
+`host.reboot` (7.9.1, `kind_patch.go`, `kind_reboot.go`); `backup.verify` (7.9.4, `kind_backup_verify.go`); the four
+`backup.peer.*` kinds with the `backupPeers` key (7.9.3, `kind_backup_peers.go`).
 
 **The kind set is each link's own.** `accountlink.Options.Kinds` is the instance's own kinds beside the nine of
 7.1; the account link passes none, so `verify` refuses any other kind at step 10 whoever signed it

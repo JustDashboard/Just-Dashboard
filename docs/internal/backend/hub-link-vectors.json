@@ -1854,6 +1854,20 @@
         "body": "{\"protocolVersions\":[1,2],\"capabilities\":[\"ssh.keys\"],\"jobs\":[],\"ssh\":{\"users\":[{\"name\":\"root\",\"keys\":[]}]}}",
         "stored": "{\"protocolVersions\":[1,2],\"capabilities\":[\"ssh.keys\"],\"jobs\":[]}",
         "note": "more is required: without it the key is dropped, and the hub reads the server's keys as not known."
+      },
+      {
+        "name": "a keeper and a sender, with backups.partner on",
+        "scope": "operate",
+        "body": "{\"protocolVersions\":[1,2],\"capabilities\":[\"backups.partner\"],\"jobs\":[],\"backupJobs\":[{\"id\":3,\"target\":\"sftp\",\"encrypted\":true,\"recovery\":true},{\"id\":5,\"target\":\"sftp\",\"encrypted\":true,\"recovery\":false,\"peer\":\"5b1f9a20-0000-4000-8000-000000000001\",\"sourceJobId\":3}],\"backupPeers\":[{\"sender\":\"5b1f9a20-0000-4000-8000-000000000001\",\"user\":\"jdpeer-5b1f9a20\",\"bytes\":16106127360,\"files\":42,\"lastWriteAt\":1761349000}]}",
+        "stored": "{\"protocolVersions\":[1,2],\"capabilities\":[\"backups.partner\"],\"jobs\":[],\"backupJobs\":[{\"id\":3,\"target\":\"sftp\",\"encrypted\":true,\"recovery\":true},{\"id\":5,\"target\":\"sftp\",\"encrypted\":true,\"recovery\":false,\"peer\":\"5b1f9a20-0000-4000-8000-000000000001\",\"sourceJobId\":3}],\"backupPeers\":[{\"sender\":\"5b1f9a20-0000-4000-8000-000000000001\",\"user\":\"jdpeer-5b1f9a20\",\"bytes\":16106127360,\"files\":42,\"lastWriteAt\":1761349000}]}",
+        "note": "7.8.2 and 7.8.4: backupJobs names the keeper a partner job writes to and the job it copies; backupPeers what this server keeps for others. The dashboard's own writer, given these facts, sends exactly these bytes for both keys."
+      },
+      {
+        "name": "a backupPeers element that fails a rule",
+        "scope": "operate",
+        "body": "{\"protocolVersions\":[1,2],\"capabilities\":[\"backups.partner\"],\"jobs\":[],\"backupJobs\":[],\"backupPeers\":[{\"sender\":\"5b1f9a20-0000-4000-8000-000000000001\",\"user\":\"jdpeer-5b1f9a20\",\"bytes\":16106127360,\"files\":42,\"lastWriteAt\":1761349000},{\"sender\":\"bad\",\"user\":\"jdpeer-x\",\"bytes\":1,\"files\":1},{\"sender\":\"6c2e0b31-0000-4000-8000-000000000009\",\"user\":\"jdpeer-6c2e0b31\",\"bytes\":0,\"files\":0,\"lastWriteAt\":0}],\"backupPeersMore\":3}",
+        "stored": "{\"protocolVersions\":[1,2],\"capabilities\":[\"backups.partner\"],\"jobs\":[],\"backupJobs\":[],\"backupPeers\":[{\"sender\":\"5b1f9a20-0000-4000-8000-000000000001\",\"user\":\"jdpeer-5b1f9a20\",\"bytes\":16106127360,\"files\":42,\"lastWriteAt\":1761349000},{\"sender\":\"6c2e0b31-0000-4000-8000-000000000009\",\"user\":\"jdpeer-6c2e0b31\",\"bytes\":0,\"files\":0}],\"backupPeersMore\":3}",
+        "note": "7.8.4: an element whose sender is not a server id is dropped; a lastWriteAt outside its range is dropped and the element kept. backupPeersMore says what the shared budget cut (7.8.1)."
       }
     ],
     "results": [
@@ -1961,6 +1975,41 @@
         "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"a restore test is already running here\",\"data\":{\"reason\":\"busy\"}}",
         "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"a restore test is already running here\",\"data\":{\"reason\":\"busy\"}}",
         "note": "7.9.4: whoever started the running test, a person on the Backups page included."
+      },
+      {
+        "name": "backup.peer.offer: the public half of the sending key",
+        "scope": "maintain",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"A key for sending backups is ready\",\"data\":{\"publicKey\":\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl jd-backup\"}}",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"A key for sending backups is ready\",\"data\":{\"publicKey\":\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl jd-backup\"}}",
+        "note": "7.9.3. The private half never leaves the server; every later offer answers the same line."
+      },
+      {
+        "name": "backup.peer.accept: where the sender writes",
+        "scope": "maintain",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"This server keeps 5b1f9a20-0000-4000-8000-000000000001's backups as jdpeer-5b1f9a20\",\"data\":{\"host\":\"100.64.7.9\",\"hostKey\":\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\",\"path\":\"/backups\",\"port\":22,\"user\":\"jdpeer-5b1f9a20\"}}",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"This server keeps 5b1f9a20-0000-4000-8000-000000000001's backups as jdpeer-5b1f9a20\",\"data\":{\"host\":\"100.64.7.9\",\"hostKey\":\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\",\"path\":\"/backups\",\"port\":22,\"user\":\"jdpeer-5b1f9a20\"}}",
+        "note": "7.9.3. host is the keeper's tailnet IPv4 address, path the folder inside the chroot, hostKey its SSH server's Ed25519 key without a comment."
+      },
+      {
+        "name": "backup.peer.connect: the partner job",
+        "scope": "maintain",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"Job 3 is copied to 5b1f9a20-0000-4000-8000-000000000001 as job 12\",\"data\":{\"jobId\":12}}",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"Job 3 is copied to 5b1f9a20-0000-4000-8000-000000000001 as job 12\",\"data\":{\"jobId\":12}}",
+        "note": "7.9.3. The same keeper and jobId again answers the same job."
+      },
+      {
+        "name": "backup.peer.remove: nothing to remove",
+        "scope": "maintain",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"Nothing to remove for 5b1f9a20-0000-4000-8000-000000000001\",\"data\":{\"removed\":false}}",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"Nothing to remove for 5b1f9a20-0000-4000-8000-000000000001\",\"data\":{\"removed\":false}}",
+        "note": "7.9.3. A peer that is not there is succeeded with removed false."
+      },
+      {
+        "name": "backup.peer.accept from this server itself",
+        "scope": "maintain",
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"this server cannot keep its own backups\",\"data\":{\"reason\":\"unsafe\"}}",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"this server cannot keep its own backups\",\"data\":{\"reason\":\"unsafe\"}}",
+        "note": "7.9.3. A sender id equal to this server's own is refused with unsafe."
       }
     ],
     "jobs": [
@@ -2183,6 +2232,86 @@
         "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
         "expect": "valid",
         "note": "7.9.4: the hub signs the canonical form; a dashboard that runs backup.verify takes it at operate and up, with backups.verify on."
+      },
+      {
+        "name": "backup.peer.offer is signed as every kind is",
+        "source": "hub-link",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "commandId": "01JB0000000000000000000045",
+        "kind": "backup.peer.offer",
+        "scope": "maintain",
+        "args": "{}",
+        "canonicalArgs": "{}",
+        "argsSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000045\nbackup.peer.offer\n44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\n1761351000",
+        "signature": "mpcK8gEv7FP1JVyxPEe0poVAOuHZdHYGFuZSW81dmAWquvPlSYxLYp0VwRLX6IzhrfvXkYcT/s0C+xzKYO8xCw==",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "expect": "valid",
+        "note": "7.9.3. Registered only with backups.partner on the hub link; the account link refuses it as a kind it does not run."
+      },
+      {
+        "name": "backup.peer.accept is signed as every kind is",
+        "source": "hub-link",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "commandId": "01JB0000000000000000000046",
+        "kind": "backup.peer.accept",
+        "scope": "maintain",
+        "args": "{\"sender\":\"5b1f9a20-0000-4000-8000-000000000001\",\"publicKey\":\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl jd-backup\"}",
+        "canonicalArgs": "{\"publicKey\":\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl jd-backup\",\"sender\":\"5b1f9a20-0000-4000-8000-000000000001\"}",
+        "argsSha256": "878b2d0e00ca311efef777f86d2e2b54bfc6c122dccd9eb645765319a349b885",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000046\nbackup.peer.accept\n878b2d0e00ca311efef777f86d2e2b54bfc6c122dccd9eb645765319a349b885\n1761351000",
+        "signature": "tnn1Fmb2oAwi9d+7/25aoTxagirUbNg2ljbz2w+08naMrRqBOkBlIOoXm17BU4wnlSSq75oBtVTN9BxzSqf2BQ==",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "expect": "valid",
+        "note": "7.9.3. The key line follows the Values rule: no options field, a type of the closed list."
+      },
+      {
+        "name": "backup.peer.connect is signed as every kind is",
+        "source": "hub-link",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "commandId": "01JB0000000000000000000047",
+        "kind": "backup.peer.connect",
+        "scope": "maintain",
+        "args": "{\"keeper\":\"5b1f9a20-0000-4000-8000-000000000001\",\"jobId\":3,\"host\":\"100.101.1.2\",\"port\":22,\"user\":\"jdpeer-7a0d3c1e\",\"path\":\"/backups\",\"hostKey\":\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\"}",
+        "canonicalArgs": "{\"host\":\"100.101.1.2\",\"hostKey\":\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\",\"jobId\":3,\"keeper\":\"5b1f9a20-0000-4000-8000-000000000001\",\"path\":\"/backups\",\"port\":22,\"user\":\"jdpeer-7a0d3c1e\"}",
+        "argsSha256": "c7a13b35f608cbd070208e46395113ced9810ec3f5922516a8d6f4aa99c6fa34",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000047\nbackup.peer.connect\nc7a13b35f608cbd070208e46395113ced9810ec3f5922516a8d6f4aa99c6fa34\n1761351000",
+        "signature": "6ECh6RJ4j0HB6Qfth5dY9V6zNe+/jM3cZuE5uEkaX8YkO8mBJXd0MRJPc1I+NsyOZ/JFrbU6oUGIAtIXBzBGAw==",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "expect": "valid",
+        "note": "7.9.3. host is a tailnet IPv4 address or a name resolving only to tailnet addresses; the host key is pinned from the start."
+      },
+      {
+        "name": "backup.peer.remove is signed as every kind is",
+        "source": "hub-link",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "commandId": "01JB0000000000000000000048",
+        "kind": "backup.peer.remove",
+        "scope": "maintain",
+        "args": "{\"peer\":\"5b1f9a20-0000-4000-8000-000000000001\",\"role\":\"keeper\",\"purge\":true}",
+        "canonicalArgs": "{\"peer\":\"5b1f9a20-0000-4000-8000-000000000001\",\"purge\":true,\"role\":\"keeper\"}",
+        "argsSha256": "b1e16e01f7bb9728e9cd49b8f811224212886c942a5cac81bfd6e8e1cba4cb99",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000048\nbackup.peer.remove\nb1e16e01f7bb9728e9cd49b8f811224212886c942a5cac81bfd6e8e1cba4cb99\n1761351000",
+        "signature": "51ZEXlYO3CWLvwtGJj6+8YUrTt0lxxtTSITB/wfkUXo3LqyKXr0rG/Mio99kYs874redmX2JgvgGbPnvII0OCA==",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "expect": "valid",
+        "note": "7.9.3. Spends the destructive budget; purge deletes the folder under the peers directory only."
       }
     ]
   }
