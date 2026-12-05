@@ -55,3 +55,24 @@ func TestParseLineBoundsOwners(t *testing.T) {
 		t.Fatalf("owners=%d more=%v", len(r.Owners), r.MoreOwners)
 	}
 }
+
+// The forms ss prints that the process table and the socket history both
+// meet on a real host: bracketed IPv6 with a device scope, an IPv4 address
+// with one, a counter at the top of its range, and one past it.
+func TestParseLineReadsIPv6AndCountersAtTheirLimits(t *testing.T) {
+	r, kind := ParseLine(`tcp ESTAB 0 0 [fe80::1%eth0]:22 [2001:db8::9]:51234 users:(("sshd",pid=7,fd=4)) ino:12 sk:1f bytes_acked:18446744073709551615 bytes_received:1`)
+	if kind != Socket || r.LocalAddress != "fe80::1" || r.LocalPort != 22 || r.RemoteAddress != "2001:db8::9" || r.RemotePort != 51234 {
+		t.Fatalf("kind=%v row=%+v", kind, r)
+	}
+	if r.Acked == nil || *r.Acked != 18446744073709551615 || r.BadCounters != 0 {
+		t.Fatalf("acked=%v bad=%d", r.Acked, r.BadCounters)
+	}
+	r, kind = ParseLine(`tcp ESTAB 0 0 192.0.2.1%eth0:443 198.51.100.7:40000 bytes_received:18446744073709551616`)
+	if kind != Socket || r.LocalAddress != "192.0.2.1" || r.Received != nil || r.BadCounters != 1 {
+		t.Fatalf("kind=%v row=%+v", kind, r)
+	}
+	// A port past 65535 is not an endpoint.
+	if _, kind := ParseLine(`tcp ESTAB 0 0 192.0.2.1:70000 198.51.100.7:1`); kind != BadEndpoint {
+		t.Fatalf("kind=%v", kind)
+	}
+}
