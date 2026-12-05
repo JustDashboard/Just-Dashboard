@@ -647,7 +647,8 @@ else's file alone, `-h` stops at a symlink, and `-execdir` means a directory swa
 find listing it and chown running changes nothing. A home is not this account's to remove when it is a link, holds
 another account's home, or is shared. Rules go with the account by every spelling that would outlive it, `#uid`
 and a private `%group` as well as its name. A home that was already there when an account is created is reported
-back (`inheritedHome`), and undoing a failed create leaves it alone. The
+back (`inheritedHome`), and undoing a failed create leaves it alone; so does undoing one with no home of its own
+(`noHome`), whose passwd entry still names that path. The
 account's sudo rules, crontab and limit drop-in go with it, so none can land on whoever is next given that
 name or number.
 
