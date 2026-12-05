@@ -102,8 +102,8 @@ export function resourceSpec(key: Resource): ResourceSpec {
 }
 
 /**
- * How long Automatic's new pick has to keep being the pick before the picture
- * and the table follow it. What it reads is instantaneous: one task in
+ * The time Automatic's picks are weighed over before the picture and the
+ * table follow a new one. What it reads is instantaneous: one task in
  * uninterruptible sleep makes it Disk, and on a host doing any I/O that count
  * goes 0, 2, 0, 1 from one frame of the socket to the next. Followed at once,
  * the chart changed resource, axis and key every two seconds, and asked the
@@ -111,13 +111,32 @@ export function resourceSpec(key: Resource): ResourceSpec {
  */
 export const FOCUS_SETTLE_MS = 30_000
 
-/** Automatic's pick as held: what is in force, and a different pick waiting out its time. */
-export type HeldFocus<T> = { pick: T; waiting?: { pick: T; since: number } }
+/**
+ * The share of the frames over `FOCUS_SETTLE_MS` a new pick needs to take
+ * over. Not "every frame": on a host whose disk wait is held up most of the
+ * time a single quiet frame in thirty seconds would keep the other pick
+ * forever, so whichever pick the page opened on would stay. Not a bare
+ * majority either: picks that come up about as often as each other would
+ * then trade places every few frames, which is the flicker again.
+ */
+export const FOCUS_SHARE = 0.8
 
 /**
- * The next held pick, given Automatic's pick at `now`. A new pick takes over
- * once it has been the pick without a break for `settle`; the held one
- * coming back in between starts the wait over. `same` compares two picks.
+ * Automatic's pick as held: what is in force, when this unbroken run of
+ * frames began, and the picks of the frames over the settle time, oldest
+ * first.
+ */
+export type HeldFocus<T> = { pick: T; since: number; frames: { pick: T; at: number }[] }
+
+/**
+ * The next held pick, given Automatic's pick in a frame stamped `now`. A new
+ * pick takes over once it has been the pick in `FOCUS_SHARE` of the frames
+ * over `settle`, and never in the first `settle` of a run, so a pick that
+ * holds steadily takes over within that time and one that comes and goes
+ * does not. A run starts again, on the frame's own pick, when nothing is
+ * held, when the frames stopped for longer than `settle` (the page opened
+ * again, a socket that was down: what was held then says nothing about now),
+ * or when the clock went back. `same` compares two picks.
  */
 export function settleFocus<T>(
   held: HeldFocus<T> | undefined,
@@ -126,12 +145,14 @@ export function settleFocus<T>(
   same: (a: T, b: T) => boolean,
   settle = FOCUS_SETTLE_MS,
 ): HeldFocus<T> {
-  if (!held) return { pick: next }
-  if (same(next, held.pick)) return held.waiting ? { pick: held.pick } : held
-  if (!held.waiting || !same(next, held.waiting.pick)) {
-    return { pick: held.pick, waiting: { pick: next, since: now } }
+  const last = held?.frames[held.frames.length - 1]?.at
+  if (!held || last === undefined || !(now >= last) || now - last > settle) {
+    return { pick: next, since: now, frames: [{ pick: next, at: now }] }
   }
-  return now - held.waiting.since >= settle ? { pick: next } : held
+  const frames = [...held.frames.filter((f) => now - f.at < settle), { pick: next, at: now }]
+  if (same(next, held.pick) || now - held.since < settle) return { ...held, frames }
+  const share = frames.filter((f) => same(f.pick, next)).length / frames.length
+  return { pick: share >= FOCUS_SHARE ? next : held.pick, since: held.since, frames }
 }
 
 /** The resource a stored choice names, falling back to Automatic for an unknown one. */

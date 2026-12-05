@@ -2476,9 +2476,11 @@ test("automatic focus retains the table, scroll and readings while its next rank
   await table.evaluate((element) => (element.scrollTop = 250))
   const scroll = await table.evaluate((element) => element.scrollTop)
   expect(scroll).toBeGreaterThan(0)
-  // Memory pressure, in two frames of the socket: Automatic follows a new
-  // pick only once it has lasted (FOCUS_SETTLE_MS, 30 s by the snapshots' own
-  // clock), so the first frame leaves the picture and the table on Disk.
+  // Memory pressure, a frame of the socket every two seconds by the
+  // snapshots' own clock, from the seed's: Automatic follows a new pick only
+  // once the page has weighed it for FOCUS_SETTLE_MS (30 s), so the first
+  // frame, drawn (its uptime is on the identity line), leaves the picture and
+  // the table on Disk.
   const memoryTight = (at: number) =>
     stream!.send(
       JSON.stringify({
@@ -2497,10 +2499,11 @@ test("automatic focus retains the table, scroll and readings while its next rank
         },
       }),
     )
-  const start = Date.now()
-  memoryTight(start)
+  const start = Date.parse(now)
+  memoryTight(start + 2_000)
+  await expect(page.getByText("up 1d", { exact: true })).toBeVisible()
   await expect(why.getByText("Disk, disk wait is holding work up")).toBeVisible()
-  memoryTight(start + 31_000)
+  for (let i = 2; i <= 15; i++) memoryTight(start + i * 2_000)
   await expect.poll(() => release).toBeTruthy()
   expect(await node.evaluate((element) => element.isConnected)).toBe(true)
   expect(await table.evaluate((element) => element.scrollTop)).toBe(scroll)

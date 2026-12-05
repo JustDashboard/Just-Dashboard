@@ -136,7 +136,7 @@ export function useProcessRanking() {
   )
   const { snapshot } = useMetrics()
   const choice = parseResource(stored)
-  const automatic = useSettledFocus(snapshot)
+  const automatic = settledFocus(snapshot)
   const spec = resourceSpec(choice === "auto" ? resourceOfSort(automatic.sort) : choice)
   const sort: ProcessSort = order === "uptime" ? "uptime" : spec.sort
   return {
@@ -153,23 +153,29 @@ export function useProcessRanking() {
 type Focus = ReturnType<typeof automaticFocus>
 
 /**
- * Automatic's pick, held until a new one has lasted (`settleFocus`), timed by
- * the snapshots' own clock so the render reads no clock of its own. Before
- * host metrics arrive the pick is a placeholder, which the first real
- * snapshot replaces at once.
+ * Automatic's pick as held, one for the tab: the table and the process page's
+ * rail read the same hold, so a process opened from the table is listed
+ * beside the order the table was in, not the one the frame it opened on
+ * happened to pick.
  */
-function useSettledFocus(snapshot: Snapshot | undefined): Focus {
-  const [held, setHeld] = useState<{ from?: Snapshot; focus?: HeldFocus<Focus> }>({})
+let held: { from?: Snapshot; focus?: HeldFocus<Focus> } = {}
+
+/**
+ * Automatic's pick, held until a new one has settled (`settleFocus`), timed
+ * by the snapshots' own clock so the render reads no clock of its own. Each
+ * frame is weighed once, by whichever reader renders it first; frames no
+ * page read leave a gap, and after a gap the hold starts again. Before host
+ * metrics arrive the pick is a placeholder, which the first real snapshot
+ * replaces at once.
+ */
+function settledFocus(snapshot: Snapshot | undefined): Focus {
+  const at = Date.parse(snapshot?.ts ?? "")
+  if (!snapshot?.cpu || !snapshot.memory || !Number.isFinite(at)) return automaticFocus(snapshot)
   if (held.from !== snapshot) {
-    const at = Date.parse(snapshot?.ts ?? "")
-    const known = !!(snapshot?.cpu && snapshot.memory) && Number.isFinite(at)
-    const focus = known
-      ? settleFocus(held.focus, automaticFocus(snapshot), at, (a, b) => a.sort === b.sort)
-      : undefined
-    setHeld({ from: snapshot, focus })
-    return focus?.pick ?? automaticFocus(snapshot)
+    const same = (a: Focus, b: Focus) => a.sort === b.sort
+    held = { from: snapshot, focus: settleFocus(held.focus, automaticFocus(snapshot), at, same) }
   }
-  return held.focus?.pick ?? automaticFocus(snapshot)
+  return held.focus!.pick
 }
 
 export function automaticFocus(snapshot: Snapshot | undefined): {
