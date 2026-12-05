@@ -142,13 +142,22 @@ export function offeredResources(networkOffered: boolean): ResourceSpec[] {
  * stored choice does not drop to Automatic and back, and a server without it
  * never shows the word; an answer that says it is unavailable, or carries no
  * coverage (an older server), takes it away.
+ *
+ * `readBefore` says the server measured it earlier in this page's life. Then
+ * an unavailable answer is one socket read that failed or ran past its
+ * deadline, and the next reading answers again: taking the choice away for
+ * that poll would turn the picture and the table's order to Automatic and
+ * back. It stays, and the coverage sentence's title says why the figure is
+ * missing.
  */
 export function networkOffered(
   list: Pick<ProcessList, "netCoverage"> | undefined,
   choice: ResourceChoice,
+  readBefore = false,
 ): boolean {
   if (!list) return choice === "network"
-  return !!list.netCoverage && list.netCoverage.status !== "unavailable"
+  if (!list.netCoverage) return false
+  return readBefore || list.netCoverage.status !== "unavailable"
 }
 
 /**

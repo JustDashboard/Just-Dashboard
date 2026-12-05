@@ -479,7 +479,10 @@ a supervisor's processes, or the copies of one program started by hand, summed w
 counted once — with everything else as the last, muted layer, against the machine's size where it
 has one (cores, memory). Live opens on the fifteen minutes the recorder kept and carries on from the
 table's polls; with recording off it is the polls alone and one sentence says history is not kept.
-Network chosen, one sentence beside the control says what the figure covers (open TCP connections
+Once a poll has measured the network, an unavailable answer later in the page's life (one socket
+read that failed or ran past its deadline) leaves Network offered and chosen rather than turning
+the picture and the order to Automatic and back for one poll. Network chosen, one sentence beside
+the control says what the figure covers (open TCP connections
 only, so short ones read low; a container measured at its network; `NETWORK_COVERS`), the server's
 reason for a missing reading in its title, and until the second socket reading the key says it is
 measuring the network's first interval.
@@ -501,7 +504,8 @@ chips beside them (the three with the most processes, the rest behind one more c
 force always drawn) and the chosen workload as a chip under it; fixed columns,
 so a long command line never pushes the readings or the row menu past the panel's edge, CPU and
 memory as a figure beside a short bar, Disk I/O and Network as figures (the chosen resource's column
-at every width, the others from `2xl`; Network is received plus sent per second with the two
+at every width, the others from `2xl`; Network only where the server reads it, so a server that
+cannot draws no column of dashes; Network is received plus sent per second with the two
 directions in its title, `networkFigure`, and a row not measured is the dash, titled to say why —
 a process in a container's own network says its container's figure carries it — never `0 B/s`), a
 container owner by its name, a kernel thread, a zombie and

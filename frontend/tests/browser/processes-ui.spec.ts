@@ -2953,6 +2953,9 @@ test("Network is not offered where the server cannot read it", async ({ page }) 
   await page.route("**/api/v1/processes/inventory*", (route) =>
     json(route, networkInventory("unavailable")),
   )
+  // Wide enough for every optional column: a Network column of dashes on
+  // every row would be a column with nothing in it.
+  await page.setViewportSize({ width: 1800, height: 900 })
   await page.goto("/processes")
   await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
   await expect(page.locator("[aria-label='Resource']").getByRole("radio")).toHaveText([
@@ -2962,6 +2965,37 @@ test("Network is not offered where the server cannot read it", async ({ page }) 
     "Disk",
   ])
   await expect(page.getByRole("columnheader", { name: "Network" })).toHaveCount(0)
+})
+
+test("one failed socket read leaves Network chosen once the server has measured it", async ({
+  page,
+}) => {
+  await mockHost(page)
+  let failed = false
+  await page.route("**/api/v1/processes/inventory*", (route) =>
+    json(route, networkInventory(failed ? "unavailable" : "measured")),
+  )
+  const asked: URLSearchParams[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.pathname.endsWith("/processes/inventory")) asked.push(url.searchParams)
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/processes")
+  const resource = page.locator("[aria-label='Resource']")
+  await resource.getByRole("radio", { name: "Network" }).click()
+  await expect.poll(() => asked.at(-1)?.get("sort")).toBe("network")
+  failed = true
+  const before = asked.length
+  // The next poll answers unavailable: the choice, the order and the
+  // sentence stay, and the sentence's title says why the figure is missing.
+  await expect.poll(() => asked.length, { timeout: 15_000 }).toBeGreaterThan(before + 1)
+  await expect(resource.getByRole("radio", { name: "Network" })).toBeChecked()
+  expect(asked.slice(before).every((q) => q.get("sort") === "network")).toBe(true)
+  await expect(page.locator("[data-slot='network-covers']")).toHaveAttribute(
+    "title",
+    /ss not found/,
+  )
 })
 
 test("Network says it is measuring until the second reading", async ({ page }) => {

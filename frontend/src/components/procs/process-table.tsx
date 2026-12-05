@@ -130,9 +130,10 @@ export const SORT_LABEL: Record<ProcessSort, string> = {
  *
  * Network is offered only where the server reads it (`list`, the last
  * inventory: its coverage); a stored Network on a server that answers it is
- * unavailable is Automatic, and Automatic never picks it.
+ * unavailable is Automatic, unless this page saw it measured before
+ * (`readBefore`: one read failed), and Automatic never picks it.
  */
-export function useProcessRanking(list?: Pick<ProcessList, "netCoverage">) {
+export function useProcessRanking(list?: Pick<ProcessList, "netCoverage">, readBefore = false) {
   const [stored, setChoice] = useViewState<ResourceChoice>(PROCESS_FILTER_KEYS.resource, "auto")
   const [order, setOrder] = useViewState<"resource" | "uptime">(
     PROCESS_FILTER_KEYS.order,
@@ -140,7 +141,7 @@ export function useProcessRanking(list?: Pick<ProcessList, "netCoverage">) {
   )
   const { snapshot } = useMetrics()
   const parsed = parseResource(stored)
-  const offered = networkOffered(list, parsed)
+  const offered = networkOffered(list, parsed, readBefore)
   const choice = parsed === "network" && !offered ? "auto" : parsed
   const automatic = automaticFocus(snapshot)
   const spec = resourceSpec(choice === "auto" ? resourceOfSort(automatic.sort) : choice)
@@ -224,7 +225,10 @@ export function LiveProcesses() {
   // The last answer's coverage decides whether Network is offered; it is
   // read before the poll that answers it, so it is kept from the last one.
   const [coverage, setCoverage] = useState<Pick<ProcessList, "netCoverage">>()
-  const ranking = useProcessRanking(coverage)
+  // Whether any answer measured the network (or was about to): a later
+  // unavailable one is then a read that failed once, not a server without it.
+  const [networkRead, setNetworkRead] = useState(false)
+  const ranking = useProcessRanking(coverage, networkRead)
   const [range, setRange] = useViewState<ActivityRange>(PROCESS_FILTER_KEYS.range, "live")
   const pinned = usePinnedInstant()
   const [limit, setLimit] = useViewState("processes.table.limit", 200)
@@ -267,6 +271,9 @@ export function LiveProcesses() {
   const data = processList.data
   if (data && (!coverage || coverage.netCoverage?.status !== data.netCoverage?.status)) {
     setCoverage({ netCoverage: data.netCoverage })
+  }
+  if (!networkRead && data?.netCoverage && data.netCoverage.status !== "unavailable") {
+    setNetworkRead(true)
   }
   // A filter change starts new arrival memory; a changed ranking does not.
   const listKey = [appliedQuery, user, state, manager, group].join("\u0000")
@@ -444,6 +451,7 @@ export function LiveProcesses() {
                   ratesReady={data.ratesReady}
                   memTotal={memTotal}
                   resource={ranking.spec.key}
+                  network={ranking.networkOffered}
                   pending={pending}
                   confirm={confirm}
                   signal={signal}
@@ -625,6 +633,11 @@ type RowsProps = {
   memTotal: number
   /** The resource the table is ranked by: its column is drawn at every width. */
   resource: Resource
+  /**
+   * Whether the server reads the network. Where it does not, the column is
+   * left out rather than drawn as a dash on every row.
+   */
+  network: boolean
   pending: PendingMap
   confirm: ConfirmFn
   signal: Parameters<typeof useProcessVerbs>[0]["signal"]
@@ -673,14 +686,16 @@ function ProcessRows({ rows, ratesReady, ...rest }: RowsProps & { ratesReady: bo
               >
                 Disk I/O
               </TableHead>
-              <TableHead
-                className={cn(
-                  "w-28 text-right",
-                  rest.resource !== "network" && "hidden 2xl:table-cell",
-                )}
-              >
-                Network
-              </TableHead>
+              {rest.network && (
+                <TableHead
+                  className={cn(
+                    "w-28 text-right",
+                    rest.resource !== "network" && "hidden 2xl:table-cell",
+                  )}
+                >
+                  Network
+                </TableHead>
+              )}
               <TableHead className="hidden w-32 min-[1700px]:table-cell">Started</TableHead>
               <TableHead className="w-16">
                 <span className="sr-only">Actions</span>
@@ -722,6 +737,7 @@ function ProcessTableRow({
   arrived,
   memTotal,
   resource,
+  network,
   pending,
   confirm,
   signal,
@@ -793,17 +809,19 @@ function ProcessTableRow({
       >
         {!ratesReady ? "—" : io > 0 ? `${bytes(io)}/s` : "—"}
       </TableCell>
-      <TableCell
-        className={cn(
-          "numeric py-2 text-right font-mono",
-          resource === "network"
-            ? "text-foreground"
-            : "hidden text-muted-foreground 2xl:table-cell",
-        )}
-        title={net.title}
-      >
-        {net.text}
-      </TableCell>
+      {network && (
+        <TableCell
+          className={cn(
+            "numeric py-2 text-right font-mono",
+            resource === "network"
+              ? "text-foreground"
+              : "hidden text-muted-foreground 2xl:table-cell",
+          )}
+          title={net.title}
+        >
+          {net.text}
+        </TableCell>
+      )}
       <TableCell className="hidden truncate py-2 text-muted-foreground min-[1700px]:table-cell">
         {relativeTime(process.createTime)}
       </TableCell>
