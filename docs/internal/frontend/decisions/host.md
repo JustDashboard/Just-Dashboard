@@ -79,7 +79,9 @@ it: the past and the present in one view read as one table that is wrong half th
 
 Network joined the control in 0.9.2 once the backend could measure it per process and per workload
 (TCP connections from `ss`, a container at its interfaces). It is offered only where the server
-reads it, because a fourth choice that only ever says "not measured" is noise, and Automatic never
+reads it, because a fourth choice that only ever says "not measured" is noise (and so is a Network
+column of dashes: where the server cannot read it, the table draws none), though once a page has
+seen it measured one failed read does not take it away, and Automatic never
 picks it: host pressure says which resource is short, and nothing in it says the network is. What
 the figure covers is one quiet sentence beside the control rather than a banner or a note per row,
 and a row the readings cannot reach is the dash every other unmeasured figure uses, never a zero.

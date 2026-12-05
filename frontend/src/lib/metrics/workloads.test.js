@@ -227,6 +227,12 @@ describe("the network", () => {
     expect(networkOffered({}, "network")).toBe(false)
     expect(networkOffered(undefined, "auto")).toBe(false)
     expect(networkOffered(undefined, "network")).toBe(true)
+    // Once this page has seen it measured, one failed read does not take it
+    // away; a server that never measured it, or an older one, still has none.
+    const failed = { netCoverage: { ...measured, status: "unavailable" } }
+    expect(networkOffered(failed, "network", true)).toBe(true)
+    expect(networkOffered(failed, "auto", false)).toBe(false)
+    expect(networkOffered({}, "network", true)).toBe(false)
     expect(offeredResources(false).map((r) => r.key)).toEqual(["cpu", "memory", "disk"])
     expect(resourceOfSort("network")).toBe("network")
   })
