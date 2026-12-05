@@ -581,3 +581,38 @@ func TestNvidiaLookupHasADeadline(t *testing.T) {
 		t.Errorf("the lookup held the caller %v", took)
 	}
 }
+
+// While nvidia-smi fails, sysfs still lists the cards, by PCI address. Each
+// keeps the UUID and name nvidia-smi gave it last, so its line does not split
+// into a second card for as long as the driver is broken.
+func TestNvidiaCardKeepsItsUUIDWhileNvidiaSMIFails(t *testing.T) {
+	broken := false
+	r := &gpuReader{wait: time.Second, src: gpuSource{sysRoot: sysAt("gpu-sys-nvidia"),
+		nvidiaSMI: func(ctx context.Context, args ...string) ([]byte, error) {
+			if broken {
+				return nil, errors.New("exit status 9")
+			}
+			return smiFrom(t, "two.csv", "apps.csv", nil)(ctx, args...)
+		}}}
+	before := r.read(context.Background())
+	broken = true
+	r.mu.Lock()
+	r.at = time.Now().Add(-time.Hour)
+	r.mu.Unlock()
+	after := r.read(context.Background())
+	if len(before.Devices) != 2 || len(after.Devices) != 2 {
+		t.Fatalf("before=%+v after=%+v", before.Devices, after.Devices)
+	}
+	ids := map[string]string{}
+	for _, d := range before.Devices {
+		ids[d.PCI] = d.ID
+	}
+	for _, d := range after.Devices {
+		if d.Utilization != nil {
+			t.Errorf("%s measured with the command failing", d.PCI)
+		}
+		if d.ID != ids[d.PCI] || !strings.HasPrefix(d.ID, "GPU-") || d.Name != "NVIDIA A10" {
+			t.Errorf("card at %s came back as %q %q, want %q", d.PCI, d.ID, d.Name, ids[d.PCI])
+		}
+	}
+}

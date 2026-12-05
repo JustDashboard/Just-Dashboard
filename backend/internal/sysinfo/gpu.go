@@ -193,6 +193,35 @@ type gpuReader struct {
 	// is running, so there is never more than one. started is when it began.
 	inflight chan struct{}
 	started  time.Time
+	// nvidiaIDs is each NVIDIA card's identity as nvidia-smi last gave it,
+	// by PCI address (keepNvidiaIDs). One entry per card the host has had.
+	nvidiaIDs map[string]nvidiaID
+}
+
+type nvidiaID struct{ id, name string }
+
+// keepNvidiaIDs gives an NVIDIA card sysfs listed alone (nvidia-smi failed,
+// or did not print it) the UUID and name nvidia-smi gave it last, so its line
+// on the live page and its key in the record stay the card's rather than
+// turning into its PCI address for as long as the driver is broken. A card
+// nvidia-smi has never named keeps its address. Called under mu.
+func (r *gpuReader) keepNvidiaIDs(reading GPUReading) {
+	for i := range reading.Devices {
+		d := &reading.Devices[i]
+		if d.Vendor != "nvidia" || d.PCI == "" {
+			continue
+		}
+		if d.ID != d.PCI {
+			if r.nvidiaIDs == nil {
+				r.nvidiaIDs = map[string]nvidiaID{}
+			}
+			r.nvidiaIDs[d.PCI] = nvidiaID{id: d.ID, name: d.Name}
+			continue
+		}
+		if known, ok := r.nvidiaIDs[d.PCI]; ok {
+			d.ID, d.Name = known.id, known.name
+		}
+	}
 }
 
 // hostGPUs is the reader every Collector and handler shares.
@@ -270,6 +299,7 @@ func (r *gpuReader) refresh(done chan struct{}) {
 	reading, failed := r.src.read(ctx)
 
 	r.mu.Lock()
+	r.keepNvidiaIDs(reading)
 	r.last, r.at, r.keep = reading, time.Now(), gpuFresh
 	if failed {
 		r.keep = gpuRetry

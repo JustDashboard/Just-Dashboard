@@ -181,15 +181,17 @@ reading is sysfs alone and lands well inside the wait. Where it comes from:
 - **NVIDIA**: `nvidia-smi --query-gpu=index,uuid,name,pci.bus_id,utilization.gpu,memory.used,
   memory.total,temperature.gpu,power.draw,power.limit --format=csv,noheader,nounits` and
   `--query-compute-apps=pid,used_memory,gpu_uuid`, through `hostexec.Command` with an explicit argv
-  and a five-second timeout per call. A binary once found stays found (`nvidiaLookup`); each lookup crosses into the host's namespaces
-under a two-second deadline of its own (`hostexec.AvailableContext`), so it cannot hold up the refresh. One not found
-  is looked for again every three minutes only while the host has an NVIDIA display device (a DRM card
+  and a five-second timeout per call. A binary once found stays found (`nvidiaLookup`); each lookup
+  crosses into the host's namespaces under a two-second deadline of its own
+  (`hostexec.AvailableContext`), so it cannot hold up the refresh. One not found is looked for again every three minutes only while the host has an NVIDIA display device (a DRM card
   the `nvidia` driver holds, or any PCI device of vendor `0x10de` in class `0x03`, which is how a
   headless card or one whose driver is not installed yet shows), so a driver installed after the
   dashboard started is found without a restart; a host with no NVIDIA card looks once in its life and
   never runs the binary. A field that reads `[N/A]` or `[Not Supported]` is null (not measured), never zero. When the
-  command fails or hangs, the NVIDIA cards sysfs lists are still reported, by name with nothing
-  measured, and the page shows them rather than an error. A process's name is read from
+  command fails or hangs, the NVIDIA cards sysfs lists are still reported with nothing measured, and
+  the page shows them rather than an error; each keeps the UUID and name `nvidia-smi` last gave it
+  (`gpuReader.keepNvidiaIDs`, by PCI address), so its line on the live page does not split while the
+  driver is broken. A card `nvidia-smi` has never named is listed by its PCI address. A process's name is read from
   `/proc/<pid>/comm`. The id is the card's UUID.
 - **AMD**: `gpu_busy_percent`, `mem_info_vram_used` and `mem_info_vram_total` from the device's sysfs
   directory; the id is the PCI address.
@@ -202,8 +204,8 @@ under a two-second deadline of its own (`hostexec.AvailableContext`), so it cann
 The recorder writes each card's utilisation, memory used and total and temperature to
 `metric_gpu_samples`, keyed by that id (nullable figures, pruned with `JD_METRICS_RETENTION`; a card
 that measured nothing at all writes no row, so an Intel card adds no row of nulls a sample and an
-NVIDIA card whose `nvidia-smi` failed, keyed by its PCI address meanwhile, does not come back as a
-second card of the same name), and
+NVIDIA card whose `nvidia-smi` has never answered, keyed by its PCI address, does not come back as a
+second card of the same name once it does), and
 `GET /system/metrics/gpus` returns them bucketed in SQL with the mean and the peak, as
 `/system/metrics/storage` does for mounts; with no GPU nothing is written and the route answers
 `gpus: []`. Power is live only. `GET /processes` and `GET /processes/{pid}` carry `gpuMemory`
