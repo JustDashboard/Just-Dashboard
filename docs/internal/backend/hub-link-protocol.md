@@ -1366,7 +1366,7 @@ Sent from operate up, only while `backups.partner` is on.
 
 | Field | Rule | Meaning |
 | --- | --- | --- |
-| `[]` | At most 20. An element that fails a rule is dropped | One per sender `backup.peer.accept` made an account for, oldest pairing first |
+| `[]` | At most 20. An element that fails a rule is dropped. Senders past 20, the newest pairings, are cut as the budget cuts and counted in `backupPeersMore` | One per sender `backup.peer.accept` made an account for, oldest pairing first |
 | `sender` | A server id | The server whose backups these are, as the hub named it |
 | `user` | `^[a-z_][a-z0-9_-]{0,31}$` | The account it writes as |
 | `bytes` | Integer, 0 to 2^53 − 1 | What its folder holds |

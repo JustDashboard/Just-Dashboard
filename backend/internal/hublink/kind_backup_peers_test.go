@@ -247,11 +247,39 @@ func TestKeepBackupPeersDropsWhatBreaksTheRules(t *testing.T) {
 		in = append(in, BackupPeerFact{Sender: peerSender, User: "jdpeer-c", Files: int64(i)})
 	}
 	out := keepBackupPeers(in)
-	if len(out) != maxBackupPeers || out[0].User != "jdpeer-b" || out[0].LastWriteAt != 0 {
+	if len(out) != 31 || out[0].User != "jdpeer-b" || out[0].LastWriteAt != 0 {
 		t.Fatalf("kept %d: %+v", len(out), out[:2])
 	}
 	if keepBackupPeers(nil) == nil {
 		t.Fatal("nil out")
+	}
+}
+
+// Senders past the 20 are counted, not silently gone: a hub reads a sender
+// missing from a list with no count as a pairing that ended (7.8.1).
+func TestBackupPeersPastTwentyAreCountedInBackupPeersMore(t *testing.T) {
+	peers := &fakePeers{known: true}
+	for i := 0; i < maxBackupPeers+3; i++ {
+		peers.kept = append(peers.kept, BackupPeerFact{Sender: peerSender, User: "jdpeer-c", Files: int64(i)})
+	}
+	e := newEnv(t, func(o *Options) { o.BackupPeers = peers })
+	st := e.link(accountlink.ScopeMaintain)
+	if _, err := e.svc.SetCapability(t.Context(), "backups.partner", true, "ion"); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]json.RawMessage{}
+	if err := e.svc.protocol2Extra(t.Context(), st, out); err != nil {
+		t.Fatal(err)
+	}
+	var sent []BackupPeerFact
+	if err := json.Unmarshal(out["backupPeers"], &sent); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent) != maxBackupPeers || sent[0].Files != 0 || sent[maxBackupPeers-1].Files != maxBackupPeers-1 {
+		t.Fatalf("backupPeers kept %d, the oldest first: %+v", len(sent), sent)
+	}
+	if string(out["backupPeersMore"]) != "3" {
+		t.Fatalf("backupPeersMore = %s, want 3", out["backupPeersMore"])
 	}
 }
 
