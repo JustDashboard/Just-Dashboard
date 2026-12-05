@@ -1173,13 +1173,16 @@ until the peer answers `204` or `404 unknown_command`, which it records (`report
 back the ones after it for long:
 
 - **Refused for what it is.** A result the peer answers with a 4xx about the result rather than the exchange (any
-  4xx but `401`, `404` other than `unknown_command`, `408`, `410` and `429`; `400 bad_request` and `413 too_large`
-  among them) is set aside: logged, never sent again and never counted as taken (`reported_at` `-1`), and the
-  results after it still go. 4.7 says such a request is not retried until something changes, and a stored result
-  never does. A `401` (the signature, the clock, the server id), a `404` without `unknown_command` (no such route),
-  a `408` or a `429` is about the exchange and would fail every result alike, so the result stays owed; `410`
-  ends the link (8.9).
-- **Failing for a reason that may pass** (a 5xx, `401`, `404 not_found`, `408`, `429`, no answer). The result stops
+  4xx with a `code` but `401`, `404` other than `unknown_command`, `408`, `410`, `429` and `400
+  unsupported_protocol`; `400 bad_request` and `413 too_large` among them, and a `413` with no code too) is set
+  aside: logged, never sent again and never counted as taken (`reported_at` `-1`), and the results after it still
+  go. 4.7 says such a request is not retried until something changes, and a stored result never does. A `401`
+  (the signature, the clock, the server id), a `404` without `unknown_command` (no such route), a `408`, a `429`,
+  a `400 unsupported_protocol` (the header every result carries) or a 4xx with no `code` (not the peer's own
+  answer: a proxy, firewall or gateway in front of it) is about the exchange and would fail every result alike,
+  so the result stays owed; `410` ends the link (8.9).
+- **Failing for a reason that may pass** (a 5xx, `401`, `404 not_found`, `408`, `429`, `400
+  unsupported_protocol`, a 4xx with no code, no answer). The result stops
   the round, so the order holds, and the attempt is counted (`report_tries`). Once a result has failed **10**
   attempts (about eight and a half minutes on the backoff) it stops holding the round: each round still tries it,
   then sends the results after it, until the peer takes it or its row is pruned. From then on a peer can receive

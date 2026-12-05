@@ -51,10 +51,19 @@ const maxBlockingRounds = 10
 // the exchange rather than the result. 401 (the signature, the clock, the
 // server id), 404 without unknown_command (no such route), 408 and 429 pass,
 // and 410 ends the link; each would fail every result alike, so setting one
-// aside would lose results that a later round delivers.
+// aside would lose results that a later round delivers. So would a 4xx with
+// no code, which is not the peer's own answer but a proxy, firewall or gateway
+// in front of it, and 400 unsupported_protocol, which is about the header
+// every result carries. A 413 is the body's size whoever says it.
 func refusedForItself(err error) bool {
 	var api *APIError
 	if !errors.As(err, &api) || api.Status < 400 || api.Status > 499 {
+		return false
+	}
+	if api.Status == http.StatusRequestEntityTooLarge {
+		return true
+	}
+	if api.Code == "" || api.Code == "unsupported_protocol" {
 		return false
 	}
 	switch api.Status {
