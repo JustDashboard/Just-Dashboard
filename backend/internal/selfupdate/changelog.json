@@ -1,6 +1,60 @@
 {
-  "latest": "0.9.1",
+  "latest": "0.9.2",
   "releases": [
+    {
+      "version": "0.9.2",
+      "date": "2026-12-05",
+      "title": "Who used the machine, graphics cards, a calmer Docker and Just Hub can do more",
+      "summary": "Processes shows who used the server over time and how much each process sends and receives. Metrics reads graphics cards. The Docker overview and Containers page are simpler lists with bulk actions, network shares show beside disks, and the map keeps its systems apart. A linked Just Hub can now do more for a server, but only what you turn on in Settings, Hub.",
+      "breaking": false,
+      "changes": [
+        {
+          "kind": "added",
+          "text": "Processes shows who used the machine over time",
+          "detail": "Once a minute the heaviest workloads by processor, memory, disk and network are recorded, so the Processes page can show the past as well as now. Recording follows JD_METRICS_RETENTION; 0 records nothing."
+        },
+        {
+          "kind": "added",
+          "text": "Network use per process and workload",
+          "detail": "The Processes page says how much each process and workload sends and receives, and the recorder keeps the same figures every minute."
+        },
+        {
+          "kind": "added",
+          "text": "Graphics cards on Metrics",
+          "detail": "On a server with an NVIDIA, AMD or Intel card, Metrics and a process's page show how busy each card is, its memory, temperature and power where the driver reports them, and which processes hold its memory, with a week of history."
+        },
+        {
+          "kind": "added",
+          "text": "Network shares beside disks",
+          "detail": "NFS, SMB and other mounted shares are listed with the server's disks, without the sign-in in their names."
+        },
+        {
+          "kind": "added",
+          "text": "Just Hub can do more, only where you allow it",
+          "detail": "A linked hub can now add and remove SSH keys, install updates and reboot servers in turn, test that backups restore, pair two servers as backup partners, and copy, move, stop, start and deploy apps. Each power is off on every server until an administrator turns it on in Settings, Hub, and unlinking turns them all off again."
+        },
+        {
+          "kind": "changed",
+          "text": "The Docker overview is four calm lists",
+          "detail": "The processor and memory band and the engine picture are gone; the overview opens on its containers."
+        },
+        {
+          "kind": "changed",
+          "text": "The Containers page is the list itself",
+          "detail": "Every container with its owner, grouping by project, filters and actions on many containers at once."
+        },
+        {
+          "kind": "changed",
+          "text": "The map keeps its systems clear of each other",
+          "detail": "Frames no longer overlap or show through each other, a box dropped on another moves to the nearest free spot, each frame can be shaped, and saving the arrangement is shown. Two maps open side by side keep each other's arrangement."
+        },
+        {
+          "kind": "changed",
+          "text": "Sign-in and first-run screens stand on plain black",
+          "detail": "As Just Hub's do, without the coloured background."
+        }
+      ]
+    },
     {
       "version": "0.9.1",
       "date": "2026-11-29",

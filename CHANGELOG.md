@@ -4,6 +4,36 @@ Every release of Just Dashboard, newest first.
 
 **This file is generated.** The source is [`backend/internal/selfupdate/changelog.json`](backend/internal/selfupdate/changelog.json), which is the same file the dashboard reads — both the copy compiled into your build and the one it fetches to find out whether a newer version exists. Edit that, then run `scripts/release.sh <version>`.
 
+## 0.9.2 — 5 December 2026
+
+**Who used the machine, graphics cards, a calmer Docker and Just Hub can do more**
+
+Processes shows who used the server over time and how much each process sends and receives. Metrics reads graphics cards. The Docker overview and Containers page are simpler lists with bulk actions, network shares show beside disks, and the map keeps its systems apart. A linked Just Hub can now do more for a server, but only what you turn on in Settings, Hub.
+
+### Added
+
+- Processes shows who used the machine over time
+  - Once a minute the heaviest workloads by processor, memory, disk and network are recorded, so the Processes page can show the past as well as now. Recording follows JD_METRICS_RETENTION; 0 records nothing.
+- Network use per process and workload
+  - The Processes page says how much each process and workload sends and receives, and the recorder keeps the same figures every minute.
+- Graphics cards on Metrics
+  - On a server with an NVIDIA, AMD or Intel card, Metrics and a process's page show how busy each card is, its memory, temperature and power where the driver reports them, and which processes hold its memory, with a week of history.
+- Network shares beside disks
+  - NFS, SMB and other mounted shares are listed with the server's disks, without the sign-in in their names.
+- Just Hub can do more, only where you allow it
+  - A linked hub can now add and remove SSH keys, install updates and reboot servers in turn, test that backups restore, pair two servers as backup partners, and copy, move, stop, start and deploy apps. Each power is off on every server until an administrator turns it on in Settings, Hub, and unlinking turns them all off again.
+
+### Changed
+
+- The Docker overview is four calm lists
+  - The processor and memory band and the engine picture are gone; the overview opens on its containers.
+- The Containers page is the list itself
+  - Every container with its owner, grouping by project, filters and actions on many containers at once.
+- The map keeps its systems clear of each other
+  - Frames no longer overlap or show through each other, a box dropped on another moves to the nearest free spot, each frame can be shaped, and saving the arrangement is shown. Two maps open side by side keep each other's arrangement.
+- Sign-in and first-run screens stand on plain black
+  - As Just Hub's do, without the coloured background.
+
 ## 0.9.1 — 29 November 2026
 
 **App addresses, a GitHub page, a Trash for Files and faster deploys**
