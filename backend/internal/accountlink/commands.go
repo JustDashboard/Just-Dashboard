@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/audit"
 )
@@ -31,14 +32,21 @@ type Args struct {
 	Version   string
 	Policy    UpdatePolicy
 	Rebuild   bool
+
+	// kind is set for a kind of the instance's own set (Options.Kinds), and
+	// value is what its Parse returned.
+	kind  *Kind
+	value any
 }
 
 // refusal is a command this dashboard will not run, and the reason it reports.
-type refusal struct{ reason string }
+// word, when set, is data.reason (7.3.2), which only a kind of the instance's
+// own set carries.
+type refusal struct{ reason, word string }
 
 func (r refusal) Error() string { return r.reason }
 
-func refuse(format string, a ...any) error { return refusal{fmt.Sprintf(format, a...)} }
+func refuse(format string, a ...any) error { return refusal{reason: fmt.Sprintf(format, a...)} }
 
 // onlyKeys insists on exactly the argument names a kind takes: no extras, none
 // missing.
@@ -177,19 +185,30 @@ func (s *Service) verify(ctx context.Context, st State, cmd Command, now time.Ti
 	if cmd.ExpiresAt > now.Add(maxCommandLifetime).Unix() {
 		return Args{}, unclaimed, refuse("the command expires more than %s from now, which is longer than any command lives", maxCommandLifetime)
 	}
-	fresh, err := s.remember(ctx, cmd, now)
+	fresh, err := s.remember(ctx, st.ServerID, cmd, now)
 	if err != nil {
 		return Args{}, unclaimed, fmt.Errorf("record the command before running it: %w", err)
 	}
 	if !fresh {
 		return Args{}, seenBefore, refuse("the command was already received")
 	}
-	need, known := RequiredScope(cmd.Kind)
+	need, known := s.requiredScope(cmd.Kind)
 	if !known {
 		return Args{}, claimed, refuse("the kind %q is not one this dashboard runs", clip(cmd.Kind, 64))
 	}
 	if !st.Scope.Includes(need) {
 		return Args{}, claimed, refuse("%s needs scope %s; this server is linked at %s", cmd.Kind, need, st.Scope)
+	}
+	if k, own := s.extraKind(cmd.Kind); own {
+		// Step 11a: the kind's capability, then step 12 by the kind itself.
+		if err := s.capabilityCheck(ctx, k); err != nil {
+			return Args{}, claimed, err
+		}
+		v, err := k.Parse(decoded)
+		if err != nil {
+			return Args{}, claimed, RefuseWith(ReasonInvalid, "invalid arguments: %s: %v", cmd.Kind, err)
+		}
+		return Args{kind: &k, value: v}, claimed, nil
 	}
 	args, err := parseArgsOrRefuse(cmd.Kind, decoded)
 	return args, claimed, err
@@ -229,12 +248,12 @@ func (s *Service) known(ctx context.Context, id string) bool {
 	return s.st.DB.QueryRowContext(ctx, `SELECT 1 FROM `+s.p.CommandsTable+` WHERE id = ?`, id).Scan(&one) == nil
 }
 
-// remember records a command that passed its signature. False means the id was
-// there already.
-func (s *Service) remember(ctx context.Context, cmd Command, now time.Time) (bool, error) {
+// remember records a command that passed its signature, for the link serverID
+// whose peer alone its result goes to. False means the id was there already.
+func (s *Service) remember(ctx context.Context, serverID string, cmd Command, now time.Time) (bool, error) {
 	res, err := s.st.DB.ExecContext(ctx,
-		`INSERT INTO `+s.p.CommandsTable+`(id, kind, received_at, status, issued_by) VALUES(?, ?, ?, 'running', ?)
-		 ON CONFLICT(id) DO NOTHING`, cmd.ID, cmd.Kind, now.Unix(), clip(cmd.IssuedBy, 254))
+		`INSERT INTO `+s.p.CommandsTable+`(id, kind, received_at, status, issued_by, server_id) VALUES(?, ?, ?, 'running', ?, ?)
+		 ON CONFLICT(id) DO NOTHING`, cmd.ID, cmd.Kind, now.Unix(), clip(cmd.IssuedBy, 254), serverID)
 	if err != nil {
 		return false, err
 	}
@@ -249,13 +268,28 @@ func (s *Service) remember(ctx context.Context, cmd Command, now time.Time) (boo
 }
 
 func (s *Service) finishRecord(ctx context.Context, id, status, errText string, at time.Time) {
+	s.finishWithResult(ctx, id, CommandResult{Status: status, StartedAt: at.Unix(), FinishedAt: at.Unix(), Error: clip(errText, maxResultError)})
+}
+
+// finishWithResult closes a command's record and stores the result the peer
+// is to be told, in the one write: the outbox sends it from there, so a
+// process that ends between the two never loses it (7.3.3). False means the
+// result is not stored, so the outbox will never send it.
+func (s *Service) finishWithResult(ctx context.Context, id string, res CommandResult) bool {
+	body, err := json.Marshal(res)
+	if err != nil {
+		s.log.Warn("could not encode a command's result", "command", id, "err", err)
+		return false
+	}
 	// A row that was never written (a signature that did not verify) simply
 	// matches nothing.
 	if _, err := s.st.DB.ExecContext(ctx,
-		`UPDATE `+s.p.CommandsTable+` SET status = ?, finished_at = ?, error = ? WHERE id = ? AND status = 'running'`,
-		status, at.Unix(), clip(errText, 1000), id); err != nil {
+		`UPDATE `+s.p.CommandsTable+` SET status = ?, finished_at = ?, error = ?, result = ? WHERE id = ? AND status = 'running'`,
+		res.Status, res.FinishedAt, res.Error, string(body), id); err != nil {
 		s.log.Warn("could not record a command's outcome", "command", id, "err", err)
+		return false
 	}
+	return true
 }
 
 // commandTimeout is the longest one command may hold the command loop.
@@ -269,6 +303,7 @@ func (s *Service) process(ctx context.Context, st State, cmd Command) {
 		status = resultSucceeded
 		output string
 		errMsg string
+		data   json.RawMessage
 	)
 	args, owned, err := s.verify(ctx, st, cmd, started)
 	if err != nil && owned == unclaimed && s.known(ctx, cmd.ID) {
@@ -279,7 +314,11 @@ func (s *Service) process(ctx context.Context, st State, cmd Command) {
 	}
 	if err == nil {
 		execCtx, cancel := context.WithTimeout(ctx, commandTimeout)
-		output, err = s.execute(execCtx, cmd, args, s.p.ActorPrefix+st.Owner)
+		if args.kind != nil {
+			output, data, err = s.runKind(execCtx, st, cmd, args, started)
+		} else {
+			output, err = s.execute(execCtx, cmd, args, s.p.ActorPrefix+st.Owner)
+		}
 		cancel()
 	}
 	if err != nil {
@@ -294,25 +333,111 @@ func (s *Service) process(ctx context.Context, st State, cmd Command) {
 		}
 	}
 	finished := s.now()
-	errMsg = clip(errMsg, 1000)
-	if owned == claimed {
-		s.finishRecord(context.WithoutCancel(ctx), cmd.ID, status, errMsg, finished)
+	errMsg = clip(errMsg, maxResultError)
+	if err != nil {
+		// A kind of the instance's own set says why in a word (7.3.2); one of
+		// protocol 1 never carries data, and a refusal before the kind was
+		// known (its signature, its scope) carries none either.
+		data = nil
+		if _, own := s.extraKind(cmd.Kind); own && owned == claimed {
+			if word := ReasonOf(err); word != "" {
+				data, _ = json.Marshal(map[string]string{"reason": word})
+			}
+		}
 	}
-	s.auditCommand(ctx, st, cmd, status, errMsg, args)
-	if owned == seenBefore {
+	res := fitResult(CommandResult{
+		Status: status, StartedAt: started.Unix(), FinishedAt: finished.Unix(), Error: errMsg,
+		Output: cutText(output, maxResultOutput), Data: data,
+	})
+	stored := false
+	if owned == claimed {
+		stored = s.finishWithResult(context.WithoutCancel(ctx), cmd.ID, res)
+	}
+	s.auditCommand(ctx, st, cmd, res.Status, res.Error, args)
+	switch owned {
+	case seenBefore:
 		// The id belongs to a command already received; reporting a refusal
 		// under it would overwrite what the site holds for the real one.
 		return
+	case claimed:
+		if !stored {
+			// The record still says running, so the outbox will not send
+			// it: tell the peer now, as protocol 1 did, rather than leave it
+			// waiting for the next start to report the command interrupted.
+			s.report(ctx, st, cmd.ID, res)
+			break
+		}
+		// Stored with the record, and sent from there until the peer has it.
+		if err := s.flushResults(ctx, st); err != nil {
+			s.kickOutbox()
+		}
+	default:
+		// A refusal before the record has no row to keep it in, which is
+		// what stops a forged command from using up a real one's id: it is
+		// sent as protocol 1 sends a result.
+		s.report(ctx, st, cmd.ID, res)
 	}
-
-	res := CommandResult{Status: status, StartedAt: started.Unix(), FinishedAt: finished.Unix(), Error: errMsg}
-	if len(output) > 8<<10 {
-		output = output[:8<<10]
-	}
-	res.Output = output
-	s.report(ctx, st, cmd.ID, res)
 	// The site shows what the machine looks like now, so say it again.
 	s.kickHeartbeat()
+}
+
+// runKind runs a kind of the instance's own set, and renders its data inside
+// the kind's limit (7.3.1).
+func (s *Service) runKind(ctx context.Context, st State, cmd Command, a Args, received time.Time) (string, json.RawMessage, error) {
+	k := a.kind
+	out, err := k.Run(ctx, CommandContext{
+		ID: cmd.ID, Kind: cmd.Kind, Actor: s.p.ActorPrefix + st.Owner, IssuedBy: clip(cmd.IssuedBy, 254),
+		ServerID: st.ServerID, Scope: st.Scope, Received: received,
+	}, a.value)
+	if err != nil {
+		return "", nil, err
+	}
+	limit := maxData
+	if k.LargeData {
+		limit = maxLargeData
+	}
+	data, err := EncodeData(out.Data, limit)
+	if err != nil {
+		// The work is done; what it found cannot be told in a result.
+		return out.Output, nil, FailWith(ReasonTooLarge, "%s ran, but its answer cannot be sent: %v", cmd.Kind, err)
+	}
+	return out.Output, data, nil
+}
+
+// cutText cuts s to at most n bytes without splitting a character, and keeps
+// what it holds: an output's lines are its own.
+func cutText(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	s = s[:n]
+	for len(s) > 0 && !utf8.ValidString(s) {
+		s = s[:len(s)-1]
+	}
+	return s
+}
+
+// fitResult keeps a result's body under the 60 KiB the protocol allows (7.3.1):
+// output and data each fit their own limits, but escaping can grow output, so
+// output gives way first, and a result that still does not fit loses its
+// data and says so.
+func fitResult(res CommandResult) CommandResult {
+	for {
+		raw, err := json.Marshal(res)
+		if err != nil || len(raw) <= maxResultBody {
+			return res
+		}
+		switch {
+		case len(res.Output) > 0:
+			res.Output = cutText(res.Output, len(res.Output)/2)
+		case len(res.Data) > 0:
+			res.Data, _ = json.Marshal(map[string]string{"reason": ReasonTooLarge})
+			res.Status, res.Error = resultFailed, "the result is larger than the protocol allows"
+			// Without output and with data this small, it fits now.
+		default:
+			return res
+		}
+	}
 }
 
 // report tells the site how a command ended. It tries a few times, because the
@@ -355,7 +480,7 @@ func (s *Service) auditCommand(ctx context.Context, st State, cmd Command, statu
 		return
 	}
 	action := s.p.AuditPrefix + ".command.invalid"
-	if _, known := RequiredScope(cmd.Kind); known {
+	if s.HasKind(cmd.Kind) {
 		action = s.p.AuditPrefix + ".command." + cmd.Kind
 	}
 	detail := map[string]any{"command": cmd.ID, "kind": clip(cmd.Kind, 64), "status": status, "issuedBy": clip(cmd.IssuedBy, 254)}
@@ -376,14 +501,20 @@ func (s *Service) auditCommand(ctx context.Context, st State, cmd Command, statu
 	}
 	s.audit.Record(ctx, audit.Entry{
 		Username: s.p.ActorPrefix + st.Owner, Actor: s.p.ActorPrefix + st.Owner,
-		Action: action, Target: commandTarget(cmd.Kind, args),
+		Action: action, Target: s.commandTarget(cmd.Kind, args),
 		Method: "LINK", Path: s.p.BasePath + "/commands",
 		Status: httpStatus, Success: status == resultSucceeded,
 		Detail: audit.Detail(detail),
 	})
 }
 
-func commandTarget(kind string, a Args) string {
+func (s *Service) commandTarget(kind string, a Args) string {
+	if a.kind != nil {
+		if a.kind.Target == nil {
+			return ""
+		}
+		return clip(a.kind.Target(a.value), 254)
+	}
 	switch kind {
 	case KindContainerStart, KindContainerStop, KindContainerReboot:
 		return a.Container

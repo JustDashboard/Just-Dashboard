@@ -2076,6 +2076,20 @@ var addedColumns = []struct{ table, column, spec string }{
 	// build of the stacks made before the column existed gains it, rather
 	// than failing every read of the stack's steps.
 	{"deploy_stack_steps", "log_json", "TEXT NOT NULL DEFAULT '[]'"},
+	// The result outbox of both links (hub-link-protocol.md 4.5): the link a
+	// command came on, the result it is to be told, and when its peer took
+	// it. A record from before has no result and is never sent; one still
+	// running when the dashboard restarts is given the link that is stored.
+	{"account_link_commands", "server_id", "TEXT NOT NULL DEFAULT ''"},
+	{"account_link_commands", "result", "TEXT NOT NULL DEFAULT ''"},
+	{"account_link_commands", "reported_at", "INTEGER NOT NULL DEFAULT 0"},
+	{"hub_link_commands", "server_id", "TEXT NOT NULL DEFAULT ''"},
+	{"hub_link_commands", "result", "TEXT NOT NULL DEFAULT ''"},
+	{"hub_link_commands", "reported_at", "INTEGER NOT NULL DEFAULT 0"},
+	// How many attempts at a stored result failed for a reason that may pass:
+	// past ten it no longer holds back the results after it (7.3.3).
+	{"account_link_commands", "report_tries", "INTEGER NOT NULL DEFAULT 0"},
+	{"hub_link_commands", "report_tries", "INTEGER NOT NULL DEFAULT 0"},
 }
 
 // applyAddedColumns adds any column the running binary expects and the file on

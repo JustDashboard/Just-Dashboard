@@ -112,6 +112,7 @@ var hubSessionRefused = []string{
 	"POST /api/v1/dashboard/hub",
 	"DELETE /api/v1/dashboard/hub/request",
 	"PUT /api/v1/dashboard/hub/scope",
+	"PUT /api/v1/dashboard/hub/capabilities/{name}",
 	// Hub sign-in.
 	"PUT /api/v1/account/hub-signin",
 

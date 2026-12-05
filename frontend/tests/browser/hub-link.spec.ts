@@ -218,6 +218,44 @@ const idleLink = (reason: string, extra: Record<string, unknown> = {}): Status =
   }
 }
 
+/** The status with the capabilities this build offers (§7.3), as `admin.link.capabilities`. */
+type HubLinkCapability = {
+  name: string
+  words: string
+  honest: string
+  on: boolean
+  by?: string
+  since?: string
+}
+
+type WithLink = { admin: { link: { capabilities?: HubLinkCapability[] } } }
+
+function withCapabilities(status: Status, capabilities: HubLinkCapability[]): Status {
+  const admin = (status as unknown as WithLink).admin
+  return { ...status, admin: { ...admin, link: { ...admin.link, capabilities } } }
+}
+
+function capabilitiesOf(status: Status): HubLinkCapability[] {
+  return (status as Partial<WithLink>).admin?.link?.capabilities ?? []
+}
+
+const CAPABILITIES: HubLinkCapability[] = [
+  {
+    name: "reboot",
+    words: "Reboot this server",
+    honest: "The hub may restart this machine.",
+    on: false,
+  },
+  {
+    name: "ssh.keys",
+    words: "Add and remove SSH keys of this server's users",
+    honest: "That amounts to a shell on this server.",
+    on: true,
+    by: "operator",
+    since: ago(3_600_000),
+  },
+]
+
 /** What a non-administrator is sent: no `admin` part (§8.2). */
 const forReader = (status: Status): Status =>
   Object.fromEntries(Object.entries(status).filter(([key]) => key !== "admin")) as Status
@@ -345,6 +383,28 @@ async function mock(page: Page, initial: Status, auth = admin) {
       return respond(route, world.hub)
     }
     if (path === "/dashboard/hub/sync" && method === "POST") return respond(route, world.hub)
+    const capability = path.match(/^\/dashboard\/hub\/capabilities\/([^/]+)$/)
+    if (capability && method === "PUT") {
+      const capabilities = capabilitiesOf(world.hub)
+      const name = decodeURIComponent(capability[1])
+      const on = request.postDataJSON().on === true
+      if (!capabilities.some((c) => c.name === name)) {
+        return respond(route, { error: { code: "not_found", message: "no such capability" } }, 404)
+      }
+      world.hub = withCapabilities(
+        world.hub,
+        capabilities.map((c) =>
+          c.name === name
+            ? {
+                ...c,
+                on,
+                ...(on ? { by: "operator", since: ago(0) } : { by: undefined, since: undefined }),
+              }
+            : c,
+        ),
+      )
+      return respond(route, world.hub)
+    }
     if (path === "/dashboard/hub" && method === "DELETE") {
       // The link is cleared either way; an idle link sends nothing, and an unreachable hub is not
       // told (§8.2).
@@ -1468,6 +1528,51 @@ test("linked: the page reads the link, changes its scope and disconnects after a
     body: undefined,
     csrf: "1",
   })
+})
+
+test("linked: each capability the build offers is a switch, said in its own words", async ({
+  page,
+}) => {
+  const world = await mock(page, withCapabilities(linked("maintain"), CAPABILITIES))
+  await page.goto("/dashboard/hub")
+  const panel = page.locator("[data-slot=hub-capabilities]")
+  await expect(panel).toContainText("it never undoes what was already done")
+  const reboot = panel.getByRole("switch", { name: "Reboot this server" })
+  const keys = panel.getByRole("switch", { name: "Add and remove SSH keys of this server's users" })
+  await expect(reboot).not.toBeChecked()
+  await expect(keys).toBeChecked()
+  await expect(panel).toContainText("That amounts to a shell on this server.")
+
+  // A switch keeps its row's height whichever way it is.
+  const row = panel.locator("label").first()
+  const before = await row.boundingBox()
+  await reboot.click()
+  await expect(reboot).toBeChecked()
+  await keys.click()
+  await expect(keys).not.toBeChecked()
+  expect((await row.boundingBox())?.height).toBe(before?.height)
+  expect(
+    world.calls.map((call) => `${call.method} ${call.path} ${JSON.stringify(call.body)}`),
+  ).toEqual([
+    'PUT /dashboard/hub/capabilities/reboot {"on":true}',
+    'PUT /dashboard/hub/capabilities/ssh.keys {"on":false}',
+  ])
+  expect(await unnamedControls(page)).toEqual([])
+  expect(await scrollsSideways(page)).toBe(false)
+})
+
+test("a build that offers no capability draws no switches, and a reader sees none", async ({
+  page,
+}) => {
+  await mock(page, linked("maintain"))
+  await page.goto("/dashboard/hub")
+  await expect(page.getByText("Maintain scope")).toBeVisible()
+  await expect(page.locator("[data-slot=hub-capabilities]")).toHaveCount(0)
+  await page.unrouteAll({ behavior: "ignoreErrors" })
+  await mock(page, withCapabilities(linked("maintain"), CAPABILITIES), reader)
+  await page.reload()
+  await expect(page.getByText("Maintain scope")).toBeVisible()
+  await expect(page.locator("[data-slot=hub-capabilities]")).toHaveCount(0)
 })
 
 test("a reader sees which hub and what it says, and none of the controls", async ({ page }) => {

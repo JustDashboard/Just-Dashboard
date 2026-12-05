@@ -421,7 +421,9 @@ A change that weakens any of these has to say so explicitly.
 12. Linking to a just-dashboard.com account adds no inbound path and no second authority. A command from the
     site runs only if its signature verifies against the site key pinned at link time, it has not expired or
     been seen before, and its kind is within the scope chosen on this server, and each is written to the audit
-    log whatever its outcome; the kinds are a closed set that call the services the pages call. Linking,
+    log whatever its outcome; the kinds are a closed set that call the services the pages call, and the
+    account link is given none of the hub link's kinds of protocol 2: one the site signs, however correctly, is
+    refused as a kind this dashboard does not run (hub-link protocol 7.6). Linking,
     changing the scope and unlinking are session-only in the browser (an API key is refused) and root-only at
     the terminal, the heartbeat is a fixed field set that names nothing on the machine below `operate`, and
     the installer never handles a link credential. See [account link](../backend/account-link.md). Claiming and
@@ -542,8 +544,18 @@ A change that weakens any of these has to say so explicitly.
     nothing but whether this server can be connected. A command from the hub runs only if its signature verifies
     against the hub key pinned at approval, which no heartbeat reply can add to, end or replace
     (`IgnoreAnnouncedKeys`: a new hub key needs a new link), it has not expired or been seen before, and its kind
-    is one of the closed set of protocol 7.1 within the scope chosen and enforced on this server; each is
-    audited as `hub:<hub name>` whatever its outcome, and draws on its own destructive budget. **The hub's
+    is one of the closed set of protocol 7.1, or one of the hub link's own kinds of protocol 2 (7.6), within the
+    scope chosen and enforced on this server; each is audited as `hub:<hub name>` whatever its outcome, and
+    draws on its own destructive budget. **Protocol 2 is a deliberate widening, approved by the owner** (the
+    hub's Decision D10 of 4 December 2026): it lets a hub ask for what protocol 1 promised it never touches,
+    each behind one of seven capabilities, `packages`, `reboot`, `ssh.keys` (which amounts to a shell on the
+    server, and its switch says so), `backups.partner`, `backups.verify`, `apps.transfer` and `apps.deploy`
+    (protocol 7.5). Each is off on every server until an administrator turns it on in a browser session of
+    this dashboard (never an API key, a hub sign-in session or the assistant), audited `hub.capability.on` and
+    `hub.capability.off`; a kind of protocol 2 whose capability is off is refused before its arguments are
+    read; turning one off never undoes what was done, and unlinking turns every one off. No secret passes
+    through the hub: results and heartbeat keys carry public keys, fingerprints, addresses, names and counts,
+    never a secret value. **The hub's
     machine is pinned as well**: the `StableNodeID` WhoIs gives for its address at connect, checked before
     anything is sent (at each connector start, whenever the dialled address changes, at least every five
     minutes, and before every poll of a pending request); another machine at that name is sent nothing and
@@ -691,7 +703,7 @@ either names a route the router does not refuse, or leaves one out:
 | The assistant's provider keys | `PUT /assistant/providers/{preset}` |
 | The account link | `POST /dashboard/link/`, `DELETE /dashboard/link/request`, `PUT /dashboard/link/scope` |
 | The just-dashboard.com address (JD 0.9.1) | `PUT /dashboard/link/domain/`, `DELETE /dashboard/link/domain/` |
-| The hub link | `POST /dashboard/hub`, `DELETE /dashboard/hub/request`, `PUT /dashboard/hub/scope` |
+| The hub link | `POST /dashboard/hub`, `DELETE /dashboard/hub/request`, `PUT /dashboard/hub/scope`, `PUT /dashboard/hub/capabilities/{name}` |
 | Hub sign-in | `PUT /account/hub-signin` |
 | The dashboard's own settings | `PUT /dashboard/config` |
 

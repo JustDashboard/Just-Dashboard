@@ -445,6 +445,22 @@ export type HubLinkCheck = {
 }
 
 /**
+ * One thing protocol 2 lets a hub ask for (hub-link-protocol §7.5), offered only when a kind of
+ * this build names it, and off until an administrator turns it on here.
+ */
+export type HubLinkCapability = {
+  name: string
+  /** What the switch says, and what a refusal quotes. */
+  words: string
+  /** What someone who took over the hub could do with it on. */
+  honest: string
+  on: boolean
+  /** Who turned it on, and when, while it is on. */
+  by?: string
+  since?: string
+}
+
+/**
  * This server's link to a Just Hub. Mirrors `GET /dashboard/hub` and the 200 answers of the
  * routes beside it (hub-link-protocol §8.2). Optional fields are left out, never `null`; `admin`
  * is sent only to `system.admin`, and with the link switched off only `enabled` and `state`.
@@ -513,6 +529,8 @@ export type HubLinkStatus = {
       updatePolicy?: { auto: "off" | "patch" | "all"; window: { start: string; end: string } }
       /** The exact body of the last heartbeat sent, so the page shows what is shared. */
       lastSnapshot?: Record<string, unknown>
+      /** Absent when this build offers none. */
+      capabilities?: HubLinkCapability[]
     }
     /** Why this server is not linked: the last request's end, or `removed` in the hub (§8.9). */
     lastOutcome?: {
