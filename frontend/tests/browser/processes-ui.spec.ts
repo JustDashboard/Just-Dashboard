@@ -2972,9 +2972,11 @@ test("one failed socket read leaves Network chosen once the server has measured 
 }) => {
   await mockHost(page)
   let failed = false
-  await page.route("**/api/v1/processes/inventory*", (route) =>
-    json(route, networkInventory(failed ? "unavailable" : "measured")),
-  )
+  let servedFailed = 0
+  await page.route("**/api/v1/processes/inventory*", (route) => {
+    if (failed) servedFailed++
+    return json(route, networkInventory(failed ? "unavailable" : "measured"))
+  })
   const asked: URLSearchParams[] = []
   page.on("request", (request) => {
     const url = new URL(request.url())
@@ -2985,17 +2987,17 @@ test("one failed socket read leaves Network chosen once the server has measured 
   const resource = page.locator("[aria-label='Resource']")
   await resource.getByRole("radio", { name: "Network" }).click()
   await expect.poll(() => asked.at(-1)?.get("sort")).toBe("network")
-  failed = true
   const before = asked.length
-  // The next poll answers unavailable: the choice, the order and the
-  // sentence stay, and the sentence's title says why the figure is missing.
-  await expect.poll(() => asked.length, { timeout: 15_000 }).toBeGreaterThan(before + 1)
-  await expect(resource.getByRole("radio", { name: "Network" })).toBeChecked()
-  expect(asked.slice(before).every((q) => q.get("sort") === "network")).toBe(true)
+  failed = true
+  await expect.poll(() => servedFailed, { timeout: 15_000 }).toBeGreaterThan(0)
+  // The unavailable answer is on screen once the sentence's title carries
+  // its reason; the choice and the order stay rather than turn to Automatic.
   await expect(page.locator("[data-slot='network-covers']")).toHaveAttribute(
     "title",
     /ss not found/,
   )
+  await expect(resource.getByRole("radio", { name: "Network" })).toBeChecked()
+  expect(asked.slice(before).every((q) => q.get("sort") === "network")).toBe(true)
 })
 
 test("Network says it is measuring until the second reading", async ({ page }) => {
