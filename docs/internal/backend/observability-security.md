@@ -826,7 +826,9 @@ refusing.
 refused while a job that changes packages runs (`updates.apply`, `packages.install`, `packages.remove`,
 `certbot.install`; `packageJobKinds`), and the page's own jobs are not held back by a hub's. The reboot the hub
 may ask for after it is `hostpower` (`systemctl reboot` on the host), not this package's, and it is refused while
-one of those jobs runs, whoever started it.
+one of those jobs runs, whoever started it. While a hub's `host.reboot` job runs, the page's upgrade, install
+and removal (and certbot's install) are refused the other way, `409 hub_reboot_pending`
+(`refuseWhileHubReboots` in `api/hub_patch.go`), since the shutdown would cut them off halfway.
 
 Reboot detection: Debian's flag file, then `needs-restarting -r`, then "cannot tell". **Exactly exit 1**
 means yes — every other non-zero is the tool failing, and reading those as yes puts a permanent reboot

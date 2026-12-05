@@ -1464,6 +1464,11 @@ A reboot ends the process that would report it, so the order is fixed:
 A result that cannot be delivered holds the reboot back at most 60 seconds from the job's start: the reboot is
 then asked for anyway, and the result outbox (7.3.3) delivers the result after the boot.
 
+While the job runs, the other side holds too: a package change a person starts (the Packages page's upgrade,
+install or removal, or certbot's install from the Certificates page) is refused with `409 hub_reboot_pending`,
+naming when the hub asked, since the shutdown would cut it off halfway. Once the job has ended, failed or
+succeeded, they start again.
+
 The wait is also when the owner can still say no. Right before it asks, the dashboard checks again what it checked
 when it took the command, and the job is `failed`, the server staying up, with `data.reason`
 
@@ -1473,7 +1478,12 @@ when it took the command, and the job is `failed`, the server staying up, with `
 If `systemctl reboot`
 fails, the job is `failed` with "the reboot could not be asked for, and the server stays up: …" and the host
 stays up. If the dashboard is still running 10 minutes after asking, the job is `failed` with "the server was
-asked to reboot … ago and is still up".
+asked to reboot … ago and is still up". A host slow to go down (stop jobs that take their time) may still reboot
+after that: the first start of the dashboard after such a failure looks at the job once more, and if the host has
+come up since the job began (by the rule below), the job is given its real end, `succeeded` with `data`
+`{"bootedAt": int}` and a new `finishedAt`, listed in that start's first heartbeat with no `error`. It looks only
+once, so a start in the same boot leaves the job `failed` for good and a later boot is never credited to it. A hub
+that has already recorded the failure records the later end, as it does for a job it timed out itself.
 
 After the boot, before its first heartbeat, the dashboard settles the job by whether the host came up since the job
 began. It keeps the kernel's name for the boot the job began under (`/proc/sys/kernel/random/boot_id`, a new one
