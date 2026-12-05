@@ -72,10 +72,11 @@ const resources = {
   unavailable: {},
 }
 
-async function mockBackups(page: Page, existing = false) {
+async function mockBackups(page: Page, existing = false, started?: Record<string, unknown>) {
   let saved: Record<string, unknown> | null = null
   let checks = 0
-  let verification: Record<string, unknown> | undefined
+  // started is a check the run already has when the page opens.
+  let verification: Record<string, unknown> | undefined = started
   const restores: { body: Record<string, unknown>; confirm: string | undefined }[] = []
   const enabled: boolean[] = []
   let job = {
@@ -236,6 +237,7 @@ async function mockBackups(page: Page, existing = false) {
         entries: 2,
         bytes: 100,
         cleanupComplete: true,
+        trigger: "manual",
         detail:
           checks === 1
             ? "The restored canary was missing."
@@ -332,7 +334,34 @@ test("restore verification failure remains visible and a successful retry shows 
     inspector.getByText("The application verified the restored canary.", { exact: true }),
   ).toBeVisible()
   await expect(inspector.getByText("Removed", { exact: true })).toBeVisible()
+  await expect(inspector.getByText("a person", { exact: true })).toBeVisible()
   expect(api.checks()).toBe(2)
+})
+
+test("a restore check Just Hub started says so beside its verdict", async ({ page }) => {
+  await mockBackups(page, true, {
+    id: 4,
+    runId: 8,
+    state: "failed",
+    startedAt: now,
+    endedAt: now,
+    artifactDigest: image,
+    manifestDigest: image,
+    planDigest: image,
+    applicationImage: image,
+    schemaVersion: "schema-v1",
+    entries: 2,
+    bytes: 100,
+    cleanupComplete: true,
+    trigger: "hub_link",
+    detail: "the restored application did not return the expected canary",
+  })
+  await page.goto("/backups")
+  await openJob(page)
+  const inspector = page.getByRole("region", { name: "Run 8" })
+  await expect(inspector.getByText("Restore check: failed", { exact: true })).toBeVisible()
+  await expect(inspector.getByText("Started by", { exact: true })).toBeVisible()
+  await expect(inspector.getByText("Just Hub", { exact: true })).toBeVisible()
 })
 
 test("a backup job dumps saved databases natively and a run restores one into a drill database", async ({

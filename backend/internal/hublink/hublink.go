@@ -139,7 +139,8 @@ type Options struct {
 	// SSH is ssh.key.add, ssh.key.remove and the ssh key (kind_ssh.go).
 	SSH *SSHKeys
 	// Patch runs packages.upgrade and host.reboot (kind_patch.go).
-	Patch PatchHost
+	Patch        PatchHost
+	BackupVerify BackupVerifyHost // backup.verify (kind_backup_verify.go)
 
 	// TestKinds are kinds a test registers beside the build's own. Tests
 	// only: the dashboard never sets it.

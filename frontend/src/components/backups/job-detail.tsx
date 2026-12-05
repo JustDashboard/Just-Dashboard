@@ -20,6 +20,7 @@ import type {
   BackupJob,
   BackupResourceReport,
   BackupRestoreResult,
+  BackupRestoreVerification,
   BackupRestoreTarget,
   BackupRun,
   Container,
@@ -677,6 +678,9 @@ function RunInspector({
           />
           {verification.detail && <p>{verification.detail}</p>}
           <DetailList>
+            {verification.trigger && (
+              <Detail label="Started by">{restoreStarter[verification.trigger]}</Detail>
+            )}
             <Detail label="Recovery check">#{verification.id}</Detail>
             <Detail label="Schema">{verification.schemaVersion}</Detail>
             <Detail label="Temporary resources">
@@ -703,6 +707,14 @@ function RunInspector({
       )}
     </section>
   )
+}
+
+/** Who started a restore check, as the run's own trigger is said. */
+const restoreStarter: Record<NonNullable<BackupRestoreVerification["trigger"]>, string> = {
+  manual: "a person",
+  automatic: "the backup, after it ran",
+  deployment: "a deployment",
+  hub_link: "Just Hub",
 }
 
 /**

@@ -86,6 +86,7 @@ The hooks the hub link uses:
 | `kind_ssh.go` | `ssh.key.add`, `ssh.key.remove` and the `ssh` key (7.9.2, 7.8.5): `SSHHost`, `SSHKeys` (`Options.SSH`, one per Service) holding the last reading, refreshed in the background each minute and again by each command before its result, a reading started before a command's being dropped as older; the step-12 checks, the reason words, the 20-account and 50-key limits and the halving that cuts whole accounts before keys. The rules of a key line and of whose keys these are live in `linuxusers/keyholders.go` (`ParseStrictKey`, `KeyHolders`, `AddHolderKey`, `RevokeHolderKey` and what counts as another way in), so the write checks them again whoever calls |
 | `kind_patch.go` | `packages.upgrade` (7.9.1): `PatchHost`, the plan, the job that follows the Packages page's job and re-attaches after a restart, `refreshOSUpdates` |
 | `kind_reboot.go` | `host.reboot` (7.9.1): the order before the reboot (`rebootInTurn`), and the checks right before it, and the settling after the boot by the boot's name |
+| `kind_backup_verify.go` | `backup.verify` (7.9.4): its argument check and `BackupVerifyHost`, which `api/hub_backup_verify.go` implements |
 | `hubstub/` | A signature-less stand-in hub for the `api` and `admin` tests |
 | `standin_live_test.go` | `TestStandInHub`: the tests' signing hub served to a real dashboard process for end-to-end runs in a throwaway container, with a control API; skipped unless `JD_HUB_STANDIN_ADDR` and `JD_HUB_STANDIN_CONTROL` are set |
 
@@ -240,7 +241,7 @@ unchosen after a `?connect=` link ([feature map](../frontend/features/README.md)
 Protocol 2 (protocol 7.3 to 7.10) is the foundation the kinds of hub 0.6 and 0.8 build on. The machinery is
 proven with kinds only tests register (`Options.TestKinds`), and each kind arrives in the pull request that defines
 it: `ssh.key.add` and `ssh.key.remove` with the `ssh` key (7.9.2, `kind_ssh.go`); `packages.upgrade` and
-`host.reboot` (7.9.1, `kind_patch.go`, `kind_reboot.go`).
+`host.reboot` (7.9.1, `kind_patch.go`, `kind_reboot.go`); `backup.verify` (7.9.4, `kind_backup_verify.go`).
 
 **The kind set is each link's own.** `accountlink.Options.Kinds` is the instance's own kinds beside the nine of
 7.1; the account link passes none, so `verify` refuses any other kind at step 10 whoever signed it
@@ -300,6 +301,19 @@ that names no boot: the boot time moves when the clock is set. A job failed as s
 state; `reconsiderReboot` (the kind's `Reconsider`) takes the mark off at the next start and, when the host came up
 since the job began by the same rule and within `rebootCredit` (an hour) of `askedAt`, gives the job its real end,
 succeeded with `bootedAt`.
+
+**`backup.verify`** (`kind_backup_verify.go`, host `api/hub_backup_verify.go`, protocol 7.9.4) is the Backups
+page's restore test of a job's newest successful run (`backups.Store.NewestSuccessfulRun`). The host refuses a
+job that does not exist or was imported, or has no successful run (`not_found`), and one with no recovery plan
+(`not_supported`); then `Runner.BeginRestoreTest` takes the one place a restore test runs in, so a test a person,
+a scheduled run or a deployment started is `busy` before the result says anything started. `StartJob` follows
+(its own `busy` releases the place), and the test runs in a goroutine under its own 2-hour context, through
+`RestoreTest.Run`, the body `VerifyRestore` runs for the page, with `trigger` `hub_link` on its record and the
+phases `restoring` and `checking`. A record that ended, passed or not, is the job's success with `state`; no
+record (the test could not start) fails it. The job keeps the run and the highest restore test id at admission
+(`RestoreTest.After`), so `Resume` finds the test's record after a restart with `RestoreTestAfter`: ended, it
+settles the job as above; still running or `interrupted` (which `RecoverRestoreChecks` sets as it fails it at
+start), it fails the job.
 
 ### Adding a kind
 

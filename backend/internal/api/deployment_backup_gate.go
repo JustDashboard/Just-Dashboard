@@ -163,11 +163,19 @@ func (g *deploymentBackupGate) Evaluate(ctx context.Context, request deploy.Back
 		return evidence, err
 	}
 	if request.RequireRestoreTest && job.Recovery != nil && !verification.Matches(run, job.Recovery) {
-		verification, err = g.runner.VerifyRestore(ctx, run.ID)
+		verification, err = g.runner.VerifyRestoreBy(ctx, run.ID, backups.RestoreDeployment)
 		if verification != nil {
 			evidence.RestoreVerificationID = verification.ID
 			evidence.RestoreApplicationImage = verification.ApplicationImage
 			evidence.RestoreSchemaVersion = verification.SchemaVersion
+		}
+		if errors.Is(err, backups.ErrRestoreTestRunning) {
+			evidence.Detail = "a restore test was already running on this server, so this one could not run"
+			return evidence, fmt.Errorf("%w: %w", deploy.ErrRestoreTestBusy, err)
+		}
+		if errors.Is(err, backups.ErrNoSpace) {
+			evidence.Detail = "the dashboard's staging folder is short of free space, so the restore test could not run"
+			return evidence, fmt.Errorf("%w: %w", deploy.ErrRestoreTestNoSpace, err)
 		}
 		if err != nil {
 			evidence.Detail = "isolated application restore verification did not pass"

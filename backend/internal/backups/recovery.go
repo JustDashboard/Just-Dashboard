@@ -10,9 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -105,6 +107,88 @@ type RestoreVerification struct {
 	Bytes            int64      `json:"bytes"`
 	CleanupComplete  bool       `json:"cleanupComplete"`
 	Detail           string     `json:"detail,omitempty"`
+	// Trigger is who started it (Restore*); empty on a record from before it
+	// was kept.
+	Trigger string `json:"trigger,omitempty"`
+	// Interrupted: the dashboard stopped while it ran, and it was ended as
+	// failed at the next start (RecoverRestoreChecks).
+	Interrupted bool `json:"interrupted,omitempty"`
+	// NoSpace: it stopped while unpacking because staging's free space fell
+	// to the room a restore test leaves (keepStagingRoom). Failed, with no
+	// verdict on the backup.
+	NoSpace bool `json:"noSpace,omitempty"`
+}
+
+// ErrNoSpace is a restore test refused, or stopped, for want of free space in
+// the dashboard's staging folder, which is on the disk its database is on.
+var ErrNoSpace = errors.New("there is not enough free space in the dashboard's staging folder for this restore test")
+
+// statStaging is the free and total bytes of the filesystem holding dir.
+// Tests replace it.
+var statStaging = func(dir string) (free, total int64, err error) {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(dir, &st); err != nil {
+		return 0, 0, err
+	}
+	return fsBytes(st.Bavail, int64(st.Bsize)), fsBytes(st.Blocks, int64(st.Bsize)), nil
+}
+
+// fsBytes is blocks of size bytes, held at the largest int64: a filesystem
+// that reports a vast count (some FUSE ones say 2^64 - 1) would otherwise
+// wrap to a negative free space and refuse every test.
+func fsBytes(blocks uint64, size int64) int64 {
+	if size <= 0 {
+		return 0
+	}
+	if blocks > uint64(math.MaxInt64/size) {
+		return math.MaxInt64
+	}
+	return int64(blocks) * size
+}
+
+// keepStagingRoom refuses with ErrNoSpace when writing need more bytes in dir
+// would leave less free than a restore test always leaves: 1 GiB or 5% of the
+// filesystem, whichever is larger. what says which step needs it.
+func keepStagingRoom(dir string, need int64, what string) error {
+	free, total, err := statStaging(dir)
+	if err != nil {
+		return err
+	}
+	margin := max(int64(1<<30), total/20)
+	if free-need < margin {
+		return fmt.Errorf("%w: %s needs about %s, and %s must stay free, but %s is free", ErrNoSpace,
+			what, humanBytes(need), humanBytes(margin), humanBytes(free))
+	}
+	return nil
+}
+
+// humanBytes is n in the largest binary unit that keeps it at least 1.
+func humanBytes(n int64) string {
+	const unit = 1024
+	if n < unit {
+		return fmt.Sprintf("%d B", n)
+	}
+	div, exp := int64(unit), 0
+	for m := n / unit; m >= unit && exp < 4; m /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGTP"[exp])
+}
+
+// restoreTestSize is what a restore test of run expects the archive to take:
+// its recorded size, or the job's size limit when none was recorded.
+func (r *Runner) restoreTestSize(ctx context.Context, run *Run) int64 {
+	if run.SizeBytes > 0 {
+		return run.SizeBytes
+	}
+	if run.Manifest != nil && run.Manifest.ArtifactBytes > 0 {
+		return run.Manifest.ArtifactBytes
+	}
+	if job, err := r.store.Get(ctx, run.JobID); err == nil && job.Recovery != nil {
+		return job.Recovery.MaxBytes
+	}
+	return 0
 }
 
 type RecoveryCheckRequest struct {
@@ -162,14 +246,123 @@ func (s *Store) saveRestoreVerification(ctx context.Context, record *RestoreVeri
 
 var ErrRecoveryUnavailable = errors.New("isolated restore verification is unavailable")
 
-func (r *Runner) VerifyRestore(ctx context.Context, runID int64) (record *RestoreVerification, returnedErr error) {
+// ErrRestoreTestRunning is a restore test refused because another holds the
+// one place, whoever started it. It is ErrAlreadyRunning to errors.Is, as the
+// callers that knew only that still test, but says which thing runs: "a run
+// for this job is already in progress" read as a backup run.
+var ErrRestoreTestRunning error = restoreTestRunning{}
+
+type restoreTestRunning struct{}
+
+func (restoreTestRunning) Error() string {
+	return "a restore test is already running on this server; try again once it has ended"
+}
+
+func (restoreTestRunning) Is(target error) bool { return target == ErrAlreadyRunning }
+
+// Who started a restore test, kept with its record so the Backups page can say
+// it as a run's trigger is said.
+const (
+	RestoreManual     = "manual"
+	RestoreAutomatic  = "automatic"
+	RestoreDeployment = "deployment"
+	RestoreHubLink    = "hub_link"
+)
+
+// VerifyRestore runs a restore test of runID now and returns once it ended.
+func (r *Runner) VerifyRestore(ctx context.Context, runID int64) (*RestoreVerification, error) {
+	return r.VerifyRestoreBy(ctx, runID, "")
+}
+
+// VerifyRestoreBy is VerifyRestore with who started it recorded (Restore*).
+func (r *Runner) VerifyRestoreBy(ctx context.Context, runID int64, trigger string) (*RestoreVerification, error) {
+	test, err := r.BeginRestoreTest(ctx, runID, trigger)
+	if err != nil {
+		return nil, err
+	}
+	return test.Run(ctx, nil)
+}
+
+// RestoreTest is a restore test admitted to run: it holds the one-at-a-time
+// lock from BeginRestoreTest until Run ends or Release, so a caller that must
+// answer before the work (the hub link's backup.verify, which then runs it for
+// up to two hours) learns of a test already running, whoever started it,
+// before it says the work began.
+type RestoreTest struct {
+	r       *Runner
+	runID   int64
+	trigger string
+	// After is the highest restore test id when this one was admitted: its
+	// record, once written, is the first of its run above it
+	// (Store.RestoreTestAfter).
+	After int64
+	once  sync.Once
+}
+
+// BeginRestoreTest admits a restore test of runID, or says why it cannot run
+// now: ErrRecoveryUnavailable, or ErrRestoreTestRunning while another test runs.
+// Nothing is tested and no record is written until Run.
+func (r *Runner) BeginRestoreTest(ctx context.Context, runID int64, trigger string) (*RestoreTest, error) {
 	if r.recovery == nil {
 		return nil, ErrRecoveryUnavailable
 	}
 	if !r.restoreMu.TryLock() {
-		return nil, ErrAlreadyRunning
+		return nil, ErrRestoreTestRunning
 	}
-	defer r.restoreMu.Unlock()
+	t := &RestoreTest{r: r, runID: runID, trigger: trigger}
+	if err := r.store.st.DB.QueryRowContext(ctx, `SELECT COALESCE(MAX(id),0) FROM backup_restore_tests`).Scan(&t.After); err != nil {
+		t.Release()
+		return nil, err
+	}
+	return t, nil
+}
+
+// Release lets another test run when this one is not going to.
+func (t *RestoreTest) Release() { t.once.Do(t.r.restoreMu.Unlock) }
+
+// Run tests the restore and records it, as the Backups page shows it. phase,
+// when set, hears "restoring" as the archive is copied and unpacked and
+// "checking" as the application check starts. The record comes back with an
+// error when the test ran and did not pass; nil with an error when it could
+// not start.
+func (t *RestoreTest) Run(ctx context.Context, phase func(string)) (*RestoreVerification, error) {
+	defer t.Release()
+	return t.r.verifyRestore(ctx, t.runID, t.trigger, phase)
+}
+
+// RestoreTestAfter is the first restore test of runID started by trigger whose
+// id is above after, as it stands now; nil when there is none.
+func (s *Store) RestoreTestAfter(ctx context.Context, runID, after int64, trigger string) (*RestoreVerification, error) {
+	rows, err := s.st.DB.QueryContext(ctx, `SELECT id,state,record_json FROM backup_restore_tests WHERE run_id=? AND id>? ORDER BY id`, runID, after)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var state, raw string
+		if err := rows.Scan(&id, &state, &raw); err != nil {
+			return nil, err
+		}
+		var v RestoreVerification
+		if err := json.Unmarshal([]byte(raw), &v); err != nil {
+			return nil, err
+		}
+		if v.Trigger == trigger {
+			// The column is what the other readers trust.
+			v.ID, v.State = id, state
+			return &v, nil
+		}
+	}
+	return nil, rows.Err()
+}
+
+func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string, phase func(string)) (record *RestoreVerification, returnedErr error) {
+	say := func(word string) {
+		if phase != nil {
+			phase(word)
+		}
+	}
 	var pending int
 	if err := r.store.st.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM backup_restore_tests WHERE state IN ('running','cleanup_failed')`).Scan(&pending); err != nil {
 		return nil, err
@@ -179,7 +372,14 @@ func (r *Runner) VerifyRestore(ctx context.Context, runID int64) (record *Restor
 			return nil, errors.New("an interrupted restore check needs cleanup before another can start")
 		}
 	}
-	run, file, release, err := r.localArtifact(ctx, runID)
+	// Staging is on the disk that holds the dashboard's database, so a test
+	// that would leave it nearly full is refused before it writes: before an
+	// archive is fetched from a remote destination, and before it is copied
+	// and unpacked (the archive's size twice, as a floor for what it unpacks
+	// to). The extraction keeps the same room file by file.
+	run, file, release, err := r.localArtifactWith(ctx, runID, func(run *Run) error {
+		return keepStagingRoom(r.stage, r.restoreTestSize(ctx, run), "fetching the archive")
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -200,9 +400,16 @@ func (r *Runner) VerifyRestore(ctx context.Context, runID int64) (record *Restor
 	if err := os.MkdirAll(r.stage, 0o700); err != nil {
 		return nil, err
 	}
+	size := r.restoreTestSize(ctx, run)
+	if info, err := os.Stat(file.Path); err == nil {
+		size = info.Size()
+	}
+	if err := keepStagingRoom(r.stage, 2*size, "copying and unpacking the archive"); err != nil {
+		return nil, err
+	}
 	ownerKey := rand.Text()
 	workspace := filepath.Join(r.stage, "restore-check-"+ownerKey)
-	record = &RestoreVerification{RunID: runID, State: "running", StartedAt: time.Now().UTC(),
+	record = &RestoreVerification{RunID: runID, State: "running", StartedAt: time.Now().UTC(), Trigger: trigger,
 		ArtifactDigest: run.Manifest.ArtifactDigest, ManifestDigest: recoveryDigest(run.Manifest),
 		PlanDigest: job.Recovery.Digest(), SchemaVersion: job.Recovery.SchemaVersion}
 	result, err := r.store.st.DB.ExecContext(ctx, `INSERT INTO backup_restore_tests(run_id,state,owner_key,workspace,record_json) VALUES(?,'running',?,?,?)`, runID, ownerKey, workspace, encodeJSON(record))
@@ -244,6 +451,7 @@ func (r *Runner) VerifyRestore(ctx context.Context, runID int64) (record *Restor
 	if err := os.Mkdir(workspace, 0o700); err != nil {
 		return record, err
 	}
+	say("restoring")
 	// Copy and re-hash into private staging. A replaced local artifact cannot
 	// change the bytes tested after its initial integrity check. An encrypted
 	// archive is copied as it is stored and decrypted only while it is
@@ -258,7 +466,14 @@ func (r *Runner) VerifyRestore(ctx context.Context, runID int64) (record *Restor
 	if err := os.Mkdir(directory, 0o755); err != nil {
 		return record, err
 	}
-	restored, err := extractArchiveBounded(ctx, archive, directory, runID, job.Recovery.MaxBytes, restorePlan{})
+	restored, err := extractArchiveBounded(ctx, archive, directory, runID, job.Recovery.MaxBytes, restorePlan{
+		keepFree: func(next int64) error { return keepStagingRoom(directory, next, "unpacking the next file") },
+	})
+	if errors.Is(err, ErrNoSpace) {
+		record.NoSpace = true
+		record.Detail = "the restore test stopped: free space in the dashboard's staging folder ran low while unpacking"
+		return record, err
+	}
 	if err != nil {
 		record.Detail = "the archive could not be restored within the configured limits"
 		return record, err
@@ -268,6 +483,7 @@ func (r *Runner) VerifyRestore(ctx context.Context, runID int64) (record *Restor
 		record.Detail = "the archive contains entries that could not be restored safely"
 		return record, errors.New(record.Detail)
 	}
+	say("checking")
 	checkCtx, cancel := context.WithTimeout(ctx, time.Duration(job.Recovery.TimeoutSeconds)*time.Second)
 	defer cancel()
 	checked, err := r.recovery.CheckRecovery(checkCtx, RecoveryCheckRequest{VerificationID: record.ID, OwnerKey: ownerKey, Directory: directory, Plan: *job.Recovery})
@@ -344,11 +560,43 @@ func (r *recoveryContextReader) Read(p []byte) (int, error) {
 // Recovery does not resume an interrupted check and call it successful. It
 // removes only resources with the persisted ownership proof, then records failure.
 func (r *Runner) RecoverRestoreChecks(ctx context.Context) error {
+	stale := r.removeStaleReads()
 	if !r.restoreMu.TryLock() {
-		return ErrAlreadyRunning
+		return errors.Join(stale, ErrAlreadyRunning)
 	}
 	defer r.restoreMu.Unlock()
-	return r.recoverRestoreChecks(ctx)
+	return errors.Join(stale, r.recoverRestoreChecks(ctx))
+}
+
+// removeStaleReads removes the folders an earlier process left in staging for
+// the archives it fetched from a remote destination (localArtifact's read-*).
+// A restart in the middle of a restore or a restore test skips their deferred
+// removal, and each holds a whole archive, plaintext when the job is not
+// encrypted; a hub's scheduled restore tests (backup.verify) make that a
+// restart can land on one unattended. Only folders older than this runner are
+// taken, so a read this process began is never one of them.
+func (r *Runner) removeStaleReads() error {
+	entries, err := os.ReadDir(r.stage)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	var errs []error
+	for _, entry := range entries {
+		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), "read-") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || !info.ModTime().Before(r.made) {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(r.stage, entry.Name())); err != nil {
+			errs = append(errs, fmt.Errorf("a fetched archive an earlier start left could not be removed: %w", err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func (r *Runner) recoverRestoreChecks(ctx context.Context) error {
@@ -391,7 +639,7 @@ func (r *Runner) recoverRestoreChecks(ctx context.Context) error {
 		}
 		ended := time.Now().UTC()
 		record.EndedAt, record.CleanupComplete = &ended, cleanupErr == nil
-		record.State, record.Detail = "failed", "restore verification was interrupted; run it again"
+		record.State, record.Detail, record.Interrupted = "failed", "restore verification was interrupted; run it again", true
 		if cleanupErr != nil {
 			record.State, record.Detail = "cleanup_failed", "temporary restore resources need cleanup"
 			errs = append(errs, fmt.Errorf("restore verification %d needs cleanup", item.id))

@@ -47,12 +47,15 @@ type Runner struct {
 	volumes    VolumeProvisioner
 	// importMu keeps two imports of one archive from both adopting it.
 	importMu sync.Mutex
+	// made is when this runner was made: a read folder in staging older
+	// than it is an earlier process's (removeStaleReads).
+	made time.Time
 }
 
 func NewRunner(store *Store, stageDir string, log *slog.Logger) *Runner {
 	return &Runner{
 		store: store, stage: stageDir, log: log,
-		running: map[int64]bool{},
+		running: map[int64]bool{}, made: time.Now(),
 	}
 }
 
@@ -158,7 +161,17 @@ func (r *Runner) Execute(ctx context.Context, jobID int64, trigger string) (*Run
 	}
 	if status == StatusSuccess {
 		if job.Recovery != nil && job.Recovery.Automatic {
-			if _, verifyErr := r.VerifyRestore(ctx, runID); verifyErr != nil {
+			if _, verifyErr := r.VerifyRestoreBy(ctx, runID, RestoreAutomatic); errors.Is(verifyErr, ErrRestoreTestRunning) {
+				// Not a failed check: none ran. The run's log says so, where
+				// the run's page shows it, and the next run or Verify restore
+				// tests it.
+				r.skippedAutomaticTest(ctx, runID, skipAutomaticTestNote)
+				r.log.Warn("the automatic restore test was skipped: another restore test was running", "job", job.Name, "run", runID)
+			} else if errors.Is(verifyErr, ErrNoSpace) {
+				// No verdict either: staging had no room for it.
+				r.skippedAutomaticTest(ctx, runID, noRoomAutomaticTestNote)
+				r.log.Warn("the automatic restore test could not run: staging is short of free space", "job", job.Name, "run", runID, "err", verifyErr)
+			} else if verifyErr != nil {
 				r.log.Warn("backup recovery check failed", "job", job.Name, "run", runID)
 			}
 		}
@@ -169,6 +182,22 @@ func (r *Runner) Execute(ctx context.Context, jobID int64, trigger string) (*Run
 	readCtx, readCancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer readCancel()
 	return r.store.Run(readCtx, runID)
+}
+
+// skipAutomaticTestNote is what a run's log says when its automatic restore
+// test did not run because another held the one place.
+const skipAutomaticTestNote = "\nSKIPPED: the automatic restore test did not run, because another restore test (from the Backups page, Just Hub or a deployment) was running. Use Verify restore to test this run.\n"
+
+// noRoomAutomaticTestNote is what it says when the test was refused, or
+// stopped, because staging was short of free space (keepStagingRoom).
+const noRoomAutomaticTestNote = "\nSKIPPED: the automatic restore test could not run to its end, because the dashboard's staging folder is short of free space. Free some, then use Verify restore to test this run.\n"
+
+func (r *Runner) skippedAutomaticTest(ctx context.Context, runID int64, note string) {
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if _, err := r.store.st.DB.ExecContext(writeCtx, `UPDATE backup_runs SET log=substr(log || ?, -16000) WHERE id=?`, note, runID); err != nil {
+		r.log.Warn("the run's log could not say its automatic restore test was skipped", "run", runID, "err", err)
+	}
 }
 
 func (r *Runner) perform(ctx context.Context, job *Job, runID int64, logBuf *bytes.Buffer) (string, int64, error) {

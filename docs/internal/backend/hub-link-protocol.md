@@ -1081,7 +1081,7 @@ a kind it is refused at step 10 like any unknown kind, and its capability is not
 | `packages.upgrade`, `host.reboot` | `packages`, `reboot` | maintain | yes | 7.9.1 |
 | `ssh.key.add`, `ssh.key.remove` | `ssh.keys` | maintain | no | 7.9.2 |
 | `backup.peer.offer`, `backup.peer.accept`, `backup.peer.connect`, `backup.peer.remove` | `backups.partner` | maintain | no | 7.9, by a later pull request (#666) |
-| `backup.verify` | `backups.verify` | operate | yes | 7.9, by a later pull request (#667) |
+| `backup.verify` | `backups.verify` | operate | yes | 7.9.4 |
 | The kinds that copy, move and deploy apps | `apps.transfer`, `apps.deploy` | operate or maintain | some | 7.10, by a later pull request (#668) |
 
 ### 7.2 What the dashboard checks, in order
@@ -1622,6 +1622,89 @@ refused to a hub sign-in session (9.9).
   "error": "this is the account's only way in: deploy would have no other key and no password SSH accepts. Give it another key or a password first, on this server's Users page",
   "data": { "reason": "unsafe" } }
 ```
+
+#### 7.9.4 `backup.verify`
+
+For Just Hub's restore tests: the hub runs each backup job's restore test on a schedule and alerts when one
+fails.
+
+| `args` | Scope | Capability | Long | Spends |
+| --- | --- | --- | --- | --- |
+| `{"jobId": int}` | operate | `backups.verify` | yes, 2 hours | no |
+
+`jobId` is an integer from 1 to 2^53 − 1, and the only key; anything else is refused at step 12 with `invalid`.
+
+It runs the Backups page's restore test (`Runner.VerifyRestore`) on one job's newest successful run, through
+the code a person's **Verify restore** takes: the archive is copied and re-hashed into private staging,
+unpacked within the plan's limits, the job's recovery image checks the restored canary with no network, and
+what the test made is removed. The test is recorded as started by the hub link: its record's `trigger` is
+`hub_link` (a person's is `manual`, the one after a scheduled run `automatic`, a deployment's `deployment`),
+the run's page says **Started by Just Hub** beside its verdict, and the command is audited as
+`hub.command.backup.verify` with actor `hub:<hub name>` and target `job:<id>`.
+
+**Which run.** The newest run of the job that succeeded and kept an archive, by start time and then id: the run
+whose size `backupJobs[].bytes` reports (7.8.2). A newer run that failed has no archive to restore, so it does
+not hide an older success; `data.runId` says which run was tested.
+
+**Refused before it starts**, with no job:
+
+| `data.reason` | When |
+| --- | --- |
+| `not_found` | No job of that id; a job imported from another server, which is never in `backupJobs`; or a job with no successful run |
+| `not_supported` | The job has no recovery plan (`backupJobs[].recovery` is false), or this build has no restore check |
+| `busy` | A restore test runs now, whoever started it: a person on the Backups page, the one after a scheduled run, a deployment's, or another `backup.verify` job. One test runs at a time on a server, and the dashboard holds that place before it answers, so a test it said started is never then turned away |
+
+**Result** `data`: `{"job": true}`, with the output "a restore test of backup job `<id>` started".
+
+**The job.** `phase` is `restoring` from the start (fetching, copying and unpacking the archive) and `checking`
+while the recovery image runs. The test runs outside the command, under a limit of its own of 2 hours, the hub's
+limit for the job; the image has the plan's `timeoutSeconds` within it. The job ends:
+
+| Job | When |
+| --- | --- |
+| `succeeded` with `state` `passed` | The restored canary matched and what the test made was removed |
+| `succeeded` with `state` `failed` | The test ran and did not pass: an archive that changed or could not be read, one over the plan's limits, an entry that could not be restored safely, an application check that failed or printed another canary, a clean-up that did not finish, or the 2 hours ran out. The command did its work, and the backup is what failed |
+| `failed` | The test could not start, or stopped for want of disk, and there is no verdict on the backup: the archive could not be fetched from its destination, the run has no complete, unfiltered manifest, the plan is not valid, an interrupted earlier test still needs cleaning up, or staging has no room for it (below). `data.reason` is `not_supported` when this build has no restore check |
+
+Job `data` when it succeeded, at most 1 KiB:
+
+| Field | Rule | Meaning |
+| --- | --- | --- |
+| `state` | `passed` or `failed` | The Backups page's verdict. One it shows as `cleanup_failed` is `failed` here, as in `backupJobs` |
+| `runId` | Integer, 1 to 2^53 − 1 | The run tested |
+| `bytes` | Integer, 0 to 2^53 − 1 | What the test restored, in bytes; 0 when it stopped before unpacking |
+| `entries` | Integer, 0 to 2^53 − 1 | The files and folders it restored |
+| `detail` | Optional. Text rule (5.3), 1–200 characters | The sentence the Backups page shows under the verdict. The dashboard takes out what the rule does not allow (a line break in an error's text) and cuts a longer sentence to 200 characters; a sentence with nothing left is absent |
+
+**Disk.** The test writes into the dashboard's staging folder, which is on the disk that holds its database, so it
+always leaves 1 GiB or 5% of that filesystem free, whichever is larger. Before an archive is fetched from a remote
+destination it needs room for the archive (its recorded size, or the plan's `maxBytes` when none was recorded);
+before it copies and unpacks it, room for twice the archive's size (what it unpacks to is at least that); and
+while it unpacks, room for each file before it is written. Refused before it begins, the job is `failed` with
+"the restore test could not run: there is not enough free space in the dashboard's staging folder …" and nothing
+is recorded on the Backups page. Stopped while unpacking, what it wrote is removed and the page records the test
+`failed` with `noSpace` and "the restore test stopped: free space in the dashboard's staging folder ran low while
+unpacking"; the job is `failed` with that sentence, not `succeeded` with `state` `failed`, and `backupJobs[].verified`
+reads that record as `failed` as it reads an interrupted one.
+
+**`backupJobs` follows it.** The test's record is written before its job ends, and the end asks for a
+heartbeat, so the heartbeat that carries the job's end carries `backupJobs[].verifiedAt` and `verified` from
+the same test. Those follow the newest finished test of the job, whoever started it (7.8.2).
+
+**A restart.** The backups code never resumes a restore test: at the next start it removes what a test that was
+cut short left (its workspace, its recovery container, and an archive it fetched from a remote destination), and
+records it as `failed`, interrupted, which the Backups page shows ("restore verification was
+interrupted; run it again"). A `backup.verify` job found running at start follows its test's record: a test
+that had ended (the dashboard stopped between the record and the job) ends the job as above; one still running
+or recorded as interrupted fails it with "the dashboard restarted while the restore test ran; the Backups page
+shows it as interrupted"; one that never wrote a record fails it with "the dashboard restarted before the
+restore test began". `backupJobs[].verified` reads an interrupted test as `failed`, as the Backups page does;
+the hub tells it from a backup that failed by the job, which then `failed` rather than `succeeded` with `state`
+`failed`.
+
+Vectors: `protocol2.commandSignatures` (at operate, with its canonical `args`), `protocol2.results` (started,
+and each refusal) and `protocol2.jobs` (checking, passed, a backup that failed its test, a test that could not
+run, one a restart cut short).
 
 ### 7.10 The kinds of hub 0.8
 
