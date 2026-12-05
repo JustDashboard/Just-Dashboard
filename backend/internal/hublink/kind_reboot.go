@@ -19,7 +19,7 @@ import (
 //
 // The wait is also when the owner can still say no: a reboot whose switch was
 // turned off, or whose link ended, before it was asked for is not asked for.
-// And a reboot is never asked for while packages are being upgraded, which
+// And a reboot is never asked for while packages are being changed, which
 // would leave them half installed.
 
 // rebootTiming is how long each step of the order may take. Tests shorten it.
@@ -52,17 +52,17 @@ type rebootResume struct {
 	BootID  string `json:"bootId,omitempty"`
 }
 
-// upgrading is the refusal for a reboot while packages are being upgraded,
-// by the hub's own job or by one a person started.
+// upgrading is the refusal for a reboot while packages are being changed:
+// the hub's own upgrade, or a person's upgrade, install or removal.
 func (p *patch) upgrading(ctx context.Context) error {
 	if j, ok := p.svc.RunningJob(ctx, KindPackagesUpgrade); ok {
 		return accountlink.RefuseWith(accountlink.ReasonBusy,
 			"packages are being upgraded here, since %s; a reboot now would leave them half installed",
 			j.StartedAt.UTC().Format(time.RFC3339))
 	}
-	if by, running := p.host.UpgradeRunning(ctx); running {
+	if what, running := p.host.PackageJobRunning(ctx); running {
 		return accountlink.RefuseWith(accountlink.ReasonBusy,
-			"an upgrade %s started is running here; a reboot now would leave packages half installed", by)
+			"%s is running here; a reboot now would leave packages half installed", what)
 	}
 	return nil
 }

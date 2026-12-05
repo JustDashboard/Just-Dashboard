@@ -283,9 +283,11 @@ as a child of the process that ended) fails. `host.reboot` uses `hostpower` (`ba
 dashboard's only reboot and the one a page should share: `Supported` (systemd is the host's init and
 `systemctl` answers, as `hostexec.CommandOnHost` reaches them), `Reboot` (`systemctl reboot`), `BootTime`
 (`btime` of `/proc/stat`) and `BootID` (the kernel's `boot_id`). A reboot is refused `busy` while packages are
-being upgraded (`upgrading`: the hub's job, or `PatchHost.UpgradeRunning` for a person's). `rebootInTurn` waits
+being changed (`upgrading`: the hub's job, or `PatchHost.PackageJobRunning`, which is any running job of
+`packageJobKinds` in `api/hub_patch.go`: the page's upgrade, install and removal and certbot's install), and an
+upgrade is refused `busy` on the same jobs. `rebootInTurn` waits
 for `ResultSent`, for a heartbeat whose `LastHeartbeatAt` is after it saw the result taken, and 5 seconds, each
-bounded (`rebootTimes`); it then checks again that `reboot` is still on for this link and that no upgrade has
+bounded (`rebootTimes`); it then checks again that `reboot` is still on for this link and that no package job has
 begun, failing the job instead of rebooting when either changed, keeps `askedAt`, and asks. `resumeReboot`
 compares the boot's name with the one the job began under, and the boot time with the job's start only on a host
 that names no boot: the boot time moves when the clock is set.

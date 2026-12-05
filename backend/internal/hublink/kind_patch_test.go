@@ -44,10 +44,10 @@ type fakePatch struct {
 	boot        time.Time
 	bootErr     error
 	pendingRead int
-	// upgradeBy is who started the upgrade running on the host now, "" for
+	// packageJob names the package job running on the host now, "" for
 	// none; bootID names the boot.
-	upgradeBy string
-	bootID    string
+	packageJob string
+	bootID     string
 }
 
 func newFakePatch() *fakePatch {
@@ -130,16 +130,16 @@ func (f *fakePatch) BootID() string {
 	return f.bootID
 }
 
-func (f *fakePatch) UpgradeRunning(context.Context) (string, bool) {
+func (f *fakePatch) PackageJobRunning(context.Context) (string, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.upgradeBy, f.upgradeBy != ""
+	return f.packageJob, f.packageJob != ""
 }
 
-func (f *fakePatch) setUpgradeBy(by string) {
+func (f *fakePatch) setPackageJob(what string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.upgradeBy = by
+	f.packageJob = what
 }
 
 func (f *fakePatch) reboots() []time.Time {
@@ -400,7 +400,7 @@ func TestAnUpgradeTheHostCannotDoIsRefusedWithItsWord(t *testing.T) {
 		want string
 	}{
 		{accountlink.RefuseWith(accountlink.ReasonNotSupported, "pacman cannot tell a security update from any other"), `{"reason":"not_supported"}`},
-		{accountlink.RefuseWith(accountlink.ReasonBusy, "an upgrade ion started is already running here"), `{"reason":"busy"}`},
+		{accountlink.RefuseWith(accountlink.ReasonBusy, `"Installing nginx", which ion started, is already running here`), `{"reason":"busy"}`},
 	} {
 		f := newFakePatch()
 		f.planErr = tc.err
@@ -764,12 +764,12 @@ func TestARebootIsRefusedWhilePackagesAreUpgraded(t *testing.T) {
 	e, _ := newPatchEnv(t, f, accountlink.ScopeMaintain)
 	e.svc.Start(t.Context())
 
-	f.setUpgradeBy("ion")
+	f.setPackageJob(`"Installing nginx", which ion started,`)
 	res := send(t, e, ulid(1), KindHostReboot, `{"ifRequired":false}`)
-	if res.Status != "refused" || string(res.Data) != `{"reason":"busy"}` || !strings.Contains(res.Error, "an upgrade ion started is running here") {
-		t.Fatalf("while a person's upgrade runs = %+v (%s)", res, res.Data)
+	if res.Status != "refused" || string(res.Data) != `{"reason":"busy"}` || !strings.Contains(res.Error, `"Installing nginx", which ion started, is running here`) {
+		t.Fatalf("while a person's package job runs = %+v (%s)", res, res.Data)
 	}
-	f.setUpgradeBy("")
+	f.setPackageJob("")
 
 	if res := send(t, e, ulid(2), KindPackagesUpgrade, `{"securityOnly":false}`); res.Status != "succeeded" {
 		t.Fatalf("upgrade = %+v", res)
@@ -833,9 +833,11 @@ func TestWhatChangedDuringTheWaitStopsTheReboot(t *testing.T) {
 			reason: `{"reason":"capability_off"}`, errHas: "was turned off on this server before it was asked for",
 		},
 		{
-			name:   "an upgrade began",
-			change: func(_ *testing.T, _ *env, f *fakePatch) { f.setUpgradeBy("ion") },
-			reason: `{"reason":"busy"}`, errHas: "an upgrade ion started is running here",
+			name: "an upgrade began",
+			change: func(_ *testing.T, _ *env, f *fakePatch) {
+				f.setPackageJob(`"Upgrading packages with apt-get", which ion started,`)
+			},
+			reason: `{"reason":"busy"}`, errHas: `"Upgrading packages with apt-get", which ion started, is running here`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
