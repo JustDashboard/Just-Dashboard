@@ -285,7 +285,8 @@ dashboard's only reboot and the one a page should share: `Supported` (systemd is
 (`btime` of `/proc/stat`) and `BootID` (the kernel's `boot_id`). A reboot is refused `busy` while packages are
 being changed (`upgrading`: the hub's job, or `PatchHost.PackageJobRunning`, which is any running job of
 `packageJobKinds` in `api/hub_patch.go`: the page's upgrade, install and removal and certbot's install), and an
-upgrade is refused `busy` on the same jobs. `rebootInTurn` waits
+upgrade is refused `busy` on the same jobs; the other way, while a reboot job runs, those handlers refuse a
+person's change with `409 hub_reboot_pending` (`refuseWhileHubReboots`). `rebootInTurn` waits
 for `ResultSent`, for a heartbeat whose `LastHeartbeatAt` is after it saw the result taken, and 5 seconds, each
 bounded (`rebootTimes`); it then checks again that `reboot` is still on for this link and that no package job has
 begun, failing the job instead of rebooting when either changed, keeps `askedAt`, and asks. `resumeReboot`

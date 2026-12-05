@@ -1223,6 +1223,9 @@ func (s *Server) handleCertbotInstall(w http.ResponseWriter, r *http.Request) er
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		return err
 	}
+	if err := s.refuseWhileHubReboots(r.Context()); err != nil {
+		return err
+	}
 	ctx, cancel := timeoutCtx(r, 90*time.Second)
 	defer cancel()
 	manager := s.modules.updates.Manager()

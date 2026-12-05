@@ -3,13 +3,19 @@ package api
 import (
 	"context"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"log/slog"
+	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/accountlink"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostpower"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hublink"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/jobs"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/updates"
@@ -233,5 +239,75 @@ func TestHubPatchSpendsUnderTheHubsActor(t *testing.T) {
 	err := h.Spend(accountlink.CommandContext{Actor: "hub:hub"})
 	if by != "hub:hub" || accountlink.ReasonOf(err) != accountlink.ReasonBudget {
 		t.Fatalf("spent by %q: %v", by, err)
+	}
+}
+
+// A person's package change while a hub's reboot job runs is cut off halfway by
+// the shutdown, the other half of host.reboot's busy: it is refused with a word
+// that names the reboot, and allowed again once the job has ended.
+func TestAPersonsPackageChangeWaitsForAHubsReboot(t *testing.T) {
+	s, _, _ := hubServer(t, false)
+	if err := s.refuseWhileHubReboots(t.Context()); err != nil {
+		t.Fatalf("with no reboot = %v", err)
+	}
+	c := accountlink.CommandContext{ID: "01JB0000000000000000000077", Kind: hublink.KindHostReboot, ServerID: "server-1"}
+	j, err := s.modules.hubLink.StartJob(t.Context(), c, "rebooting", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.refuseWhileHubReboots(t.Context())
+	var api *httpx.APIError
+	if !errors.As(err, &api) || api.Status != http.StatusConflict || api.Code != "hub_reboot_pending" ||
+		!strings.Contains(api.Message, "Just Hub asked at") || !strings.Contains(api.Message, "to reboot") {
+		t.Fatalf("while the hub's reboot runs = %#v", err)
+	}
+	if err := j.Fail(t.Context(), "", "the server stays up"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.refuseWhileHubReboots(t.Context()); err != nil {
+		t.Fatalf("after the reboot job ended = %v", err)
+	}
+	// No hub link at all refuses nothing.
+	s.modules.hubLink = nil
+	if err := s.refuseWhileHubReboots(t.Context()); err != nil {
+		t.Fatalf("without a hub link = %v", err)
+	}
+}
+
+// Calling the handlers would run the host's package manager if the refusal
+// were missing, so the wiring is read from the source: every handler that
+// starts a job of packageJobKinds asks first.
+func TestEveryPackageJobHandlerAsksAboutAHubsReboot(t *testing.T) {
+	want := map[string]string{
+		"handlers_packages.go":     "handlePackageUpgrade handlePackageInstall handlePackageRemove",
+		"handlers_certificates.go": "handleCertbotInstall",
+	}
+	for file, names := range want {
+		f, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range strings.Fields(names) {
+			found, asks := false, false
+			for _, d := range f.Decls {
+				fn, ok := d.(*ast.FuncDecl)
+				if !ok || fn.Name.Name != name {
+					continue
+				}
+				found = true
+				ast.Inspect(fn.Body, func(n ast.Node) bool {
+					if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "refuseWhileHubReboots" {
+						asks = true
+					}
+					return true
+				})
+			}
+			if !found || !asks {
+				t.Errorf("%s in %s: found %v, asks about a hub's reboot %v", name, file, found, asks)
+			}
+		}
+	}
+	if !slices.Equal(packageJobKinds, []string{"updates.apply", "packages.install", "packages.remove", "certbot.install"}) {
+		t.Fatalf("packageJobKinds changed to %v: name each new kind's handler above", packageJobKinds)
 	}
 }

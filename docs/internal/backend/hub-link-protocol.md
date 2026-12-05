@@ -1464,6 +1464,11 @@ A reboot ends the process that would report it, so the order is fixed:
 A result that cannot be delivered holds the reboot back at most 60 seconds from the job's start: the reboot is
 then asked for anyway, and the result outbox (7.3.3) delivers the result after the boot.
 
+While the job runs, the other side holds too: a package change a person starts (the Packages page's upgrade,
+install or removal, or certbot's install from the Certificates page) is refused with `409 hub_reboot_pending`,
+naming when the hub asked, since the shutdown would cut it off halfway. Once the job has ended, failed or
+succeeded, they start again.
+
 The wait is also when the owner can still say no. Right before it asks, the dashboard checks again what it checked
 when it took the command, and the job is `failed`, the server staying up, with `data.reason`
 
