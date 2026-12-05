@@ -1118,6 +1118,12 @@ func (s *Server) saveStackSourceVersion(r *http.Request, record *stacks.Record, 
 // request that committed it, so its first release is configured as soon as
 // it is live.
 func (s *Server) registerStack(r *http.Request, draft *deploy.Draft, result *deploy.DraftCommitResult) {
+	s.registerStackAs(r.Context(), httpx.MustPrincipal(r).Username(), draft, result)
+}
+
+// registerStackAs is registerStack for whoever committed: a person on the
+// page, or the hub (hub_apps.go).
+func (s *Server) registerStackAs(ctx context.Context, actor string, draft *deploy.Draft, result *deploy.DraftCommitResult) {
 	if s.modules.stackStore == nil || result == nil || draft.Data.Source == nil ||
 		draft.Data.Source.Mode != deploy.SourceModeBlueprint {
 		return
@@ -1126,8 +1132,8 @@ func (s *Server) registerStack(r *http.Request, draft *deploy.Draft, result *dep
 	if !found {
 		return
 	}
-	if err := s.modules.stackStore.Register(r.Context(), result.ProjectID, result.EnvironmentID,
-		manifest.ID, preset.ID, httpx.MustPrincipal(r).Username()); err != nil {
+	if err := s.modules.stackStore.Register(ctx, result.ProjectID, result.EnvironmentID,
+		manifest.ID, preset.ID, actor); err != nil {
 		if s.Log != nil {
 			s.Log.Warn("a stack deployment could not be registered", "project", result.ProjectID, "error", err)
 		}

@@ -17,6 +17,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/accountlink"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/appdomain"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/audit"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/backuppeers"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/cftunnel"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dbx"
@@ -478,7 +479,8 @@ func (s *Server) initModules() {
 			return dump.Path, nil
 		}).
 		WithLiveSQLite(s.liveSQLiteFiles).
-		WithDisposable(s.disposableDataDirs()...)
+		WithDisposable(s.disposableDataDirs()...).
+		WithKeptFolders(backuppeers.DefaultRoot)
 	s.modules.backupSched = backups.NewScheduler(s.modules.backupStore, s.modules.backupRunner, s.Log)
 
 	s.modules.deployStore = deploy.NewStore(s.Store, s.Sealer, s.Cfg.DeployRoots)

@@ -144,6 +144,8 @@ type Options struct {
 	// BackupPeers runs backup.peer.* and reads backupPeers
 	// (kind_backup_peers.go, protocol 7.9.3).
 	BackupPeers BackupPeersHost
+	// Apps runs the kinds of hub 0.8 (kind_apps.go, protocol 7.10).
+	Apps AppsHost
 
 	// TestKinds are kinds a test registers beside the build's own. Tests
 	// only: the dashboard never sets it.
@@ -188,6 +190,9 @@ type Service struct {
 	// the heartbeat keys of protocol 2 it sends (keys.go).
 	kinds []Kind
 	keys  []HeartbeatKey
+	// apps is the apps key's reading (apps_key.go), made with the kinds of
+	// hub 0.8; nil without them.
+	apps *appsReport
 	// settled makes settleJobs run once per process.
 	settled sync.Once
 

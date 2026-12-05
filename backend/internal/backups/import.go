@@ -157,6 +157,11 @@ func (r *Runner) Import(ctx context.Context, req ImportRequest) (*ImportResult, 
 		copyPath := ""
 		if copyDir != "" {
 			copyPath = filepath.Join(copyDir, path.Base(filepath.ToSlash(archive.Key)))
+			// A copy no run points at was left by an import that stopped
+			// before its run was recorded; it is replaced, not refused.
+			if err := r.store.dropUnclaimedCopy(ctx, copyPath); err != nil {
+				return nil, err
+			}
 		}
 		size, err := fetchVerified(ctx, reader, archive.Key, archive.manifest.ArtifactDigest, copyPath)
 		if err != nil {
@@ -336,4 +341,22 @@ func (s *Store) insertImportedRun(ctx context.Context, job *Job, archive Catalog
 	}
 	id, _ := res.LastInsertId()
 	return s.Run(ctx, id)
+}
+
+// dropUnclaimedCopy removes what is at copyPath when no run's copy is it.
+func (s *Store) dropUnclaimedCopy(ctx context.Context, copyPath string) error {
+	if _, err := os.Lstat(copyPath); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	var claimed int
+	if err := s.st.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM backup_runs WHERE local_copy = ?`, copyPath).Scan(&claimed); err != nil {
+		return err
+	}
+	if claimed > 0 {
+		return nil
+	}
+	if err := os.Remove(copyPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("a copy no backup points at could not be replaced: %w", err)
+	}
+	return nil
 }

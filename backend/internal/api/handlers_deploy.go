@@ -658,6 +658,7 @@ func (s *Server) handleDeployDelete(w http.ResponseWriter, r *http.Request) erro
 	httpx.SetAudit(r, "deploy.archive", project.Name, map[string]any{
 		"deploymentId": id, "legacyMethod": true, "resourcesRemoved": false, "schedulesDisabled": true,
 	})
+	s.hubAppsChanged()
 	httpx.NoContent(w)
 	return nil
 }

@@ -56,6 +56,7 @@ func (s *Server) initHubLink() {
 		BackupVerify: s.hubBackupVerifyHost(),
 		// Backup partners (7.9.3, hub_backup_peers.go).
 		BackupPeers: s.hubBackupPeers(),
+		Apps:        s.hubAppsHost(),
 	})
 	// A change to an account that ends its hub sign-in grant is made inside
 	// auth's own transaction; the audit entry is written here once it has

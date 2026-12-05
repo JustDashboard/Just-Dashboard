@@ -220,6 +220,9 @@ func (r *Runner) PlanRestoreInPlace(ctx context.Context, runID int64, opts ...Re
 	if run.Status != StatusSuccess || run.Artifact == "" {
 		return nil, fmt.Errorf("run %d has no successful artifact", runID)
 	}
+	if err := r.refuseKeptInPlace(ctx, run); err != nil {
+		return nil, err
+	}
 	if run.Manifest == nil || !run.Manifest.Complete {
 		return nil, errors.New("this archive has no manifest, so its files cannot be put back where they came from; restore it into a directory instead")
 	}

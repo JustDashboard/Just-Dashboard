@@ -1868,6 +1868,27 @@
         "body": "{\"protocolVersions\":[1,2],\"capabilities\":[\"backups.partner\"],\"jobs\":[],\"backupJobs\":[],\"backupPeers\":[{\"sender\":\"5b1f9a20-0000-4000-8000-000000000001\",\"user\":\"jdpeer-5b1f9a20\",\"bytes\":16106127360,\"files\":42,\"lastWriteAt\":1761349000},{\"sender\":\"bad\",\"user\":\"jdpeer-x\",\"bytes\":1,\"files\":1},{\"sender\":\"6c2e0b31-0000-4000-8000-000000000009\",\"user\":\"jdpeer-6c2e0b31\",\"bytes\":0,\"files\":0,\"lastWriteAt\":0}],\"backupPeersMore\":3}",
         "stored": "{\"protocolVersions\":[1,2],\"capabilities\":[\"backups.partner\"],\"jobs\":[],\"backupJobs\":[],\"backupPeers\":[{\"sender\":\"5b1f9a20-0000-4000-8000-000000000001\",\"user\":\"jdpeer-5b1f9a20\",\"bytes\":16106127360,\"files\":42,\"lastWriteAt\":1761349000},{\"sender\":\"6c2e0b31-0000-4000-8000-000000000009\",\"user\":\"jdpeer-6c2e0b31\",\"bytes\":0,\"files\":0}],\"backupPeersMore\":3}",
         "note": "7.8.4: an element whose sender is not a server id is dropped; a lastWriteAt outside its range is dropped and the element kept. backupPeersMore says what the shared budget cut (7.8.1)."
+      },
+      {
+        "name": "the apps key, as this dashboard sends it",
+        "scope": "operate",
+        "body": "{\"protocolVersions\":[1,2],\"capabilities\":[\"apps.transfer\",\"apps.deploy\"],\"jobs\":[],\"apps\":{\"list\":[{\"name\":\"db\",\"environments\":[{\"name\":\"Production\",\"kind\":\"production\",\"state\":\"live\"}],\"copy\":\"ok\",\"data\":\"volumes\",\"jobs\":[3]},{\"name\":\"shop\",\"environments\":[{\"name\":\"Production\",\"kind\":\"production\",\"state\":\"live\"},{\"name\":\"Staging\",\"kind\":\"staging\",\"state\":\"stopped\"}],\"copy\":\"source\",\"data\":\"linked\",\"jobs\":[3,5],\"domains\":[\"shop.example.com\",\"www.shop.example.com\"]},{\"name\":\"site\",\"environments\":[{\"name\":\"Production\",\"kind\":\"production\",\"state\":\"none\"}],\"copy\":\"no_release\",\"data\":\"none\"}],\"more\":0,\"catalogue\":\"4f2ee130c2d79678\"}}",
+        "stored": "{\"protocolVersions\":[1,2],\"capabilities\":[\"apps.transfer\",\"apps.deploy\"],\"jobs\":[],\"apps\":{\"list\":[{\"name\":\"db\",\"environments\":[{\"name\":\"Production\",\"kind\":\"production\",\"state\":\"live\"}],\"copy\":\"ok\",\"data\":\"volumes\",\"jobs\":[3]},{\"name\":\"shop\",\"environments\":[{\"name\":\"Production\",\"kind\":\"production\",\"state\":\"live\"},{\"name\":\"Staging\",\"kind\":\"staging\",\"state\":\"stopped\"}],\"copy\":\"source\",\"data\":\"linked\",\"jobs\":[3,5],\"domains\":[\"shop.example.com\",\"www.shop.example.com\"]},{\"name\":\"site\",\"environments\":[{\"name\":\"Production\",\"kind\":\"production\",\"state\":\"none\"}],\"copy\":\"no_release\",\"data\":\"none\"}],\"more\":0,\"catalogue\":\"4f2ee130c2d79678\"}}",
+        "note": "7.8.6. Three projects by name, production first; copy is what project.export of production would answer now, data what production keeps, jobs the backup jobs that each cover all of it, domains where production answers. catalogue is the blueprint.list vector's hash, sent while apps.deploy is on. The dashboard's own writer, given these facts, sends exactly these bytes."
+      },
+      {
+        "name": "an apps element that fails a rule",
+        "scope": "operate",
+        "body": "{\"protocolVersions\":[1,2],\"capabilities\":[\"apps.transfer\",\"apps.deploy\"],\"jobs\":[],\"apps\":{\"list\":[{\"name\":\"-shop\",\"environments\":[],\"copy\":\"ok\",\"data\":\"none\"},{\"name\":\"blog\",\"environments\":[],\"copy\":\"maybe\",\"data\":\"none\"},{\"name\":\"shop\",\"environments\":[{\"name\":\"Production\",\"kind\":\"production\",\"state\":\"live\"},{\"name\":\"pr-12\",\"kind\":\"preview\",\"state\":\"live\"}],\"copy\":\"ok\",\"data\":\"linked\",\"jobs\":[0,3],\"domains\":[\"Shop.Example.com\",\"shop.example.com\"],\"owner\":\"ion\"}],\"more\":2,\"catalogue\":\"not-a-hash\"}}",
+        "stored": "{\"protocolVersions\":[1,2],\"capabilities\":[\"apps.transfer\",\"apps.deploy\"],\"jobs\":[],\"apps\":{\"list\":[{\"name\":\"shop\",\"environments\":[{\"name\":\"Production\",\"kind\":\"production\",\"state\":\"live\"}],\"copy\":\"ok\",\"data\":\"linked\",\"jobs\":[3],\"domains\":[\"shop.example.com\"]}],\"more\":2}}",
+        "note": "7.8.6. An app whose name, environments, copy or data fails is dropped whole; an environment, job or domain that fails is dropped alone, an unknown field is dropped, and a catalogue that is not 16 lowercase hex characters is left out. more is kept as sent."
+      },
+      {
+        "name": "the apps key without more",
+        "scope": "operate",
+        "body": "{\"protocolVersions\":[1,2],\"capabilities\":[\"apps.transfer\",\"apps.deploy\"],\"jobs\":[],\"apps\":{\"list\":[],\"catalogue\":\"4f2ee130c2d79678\"}}",
+        "stored": "{\"protocolVersions\":[1,2],\"capabilities\":[\"apps.transfer\",\"apps.deploy\"],\"jobs\":[]}",
+        "note": "7.8.6. Without list or more the whole key is dropped."
       }
     ],
     "results": [
@@ -2010,6 +2031,139 @@
         "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"this server cannot keep its own backups\",\"data\":{\"reason\":\"unsafe\"}}",
         "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"this server cannot keep its own backups\",\"data\":{\"reason\":\"unsafe\"}}",
         "note": "7.9.3. A sender id equal to this server's own is refused with unsafe."
+      },
+      {
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"Template of shop (Production), 2388 bytes, 1 secret input to type where it is imported\",\"data\":{\"secrets\":1,\"sha256\":\"e89a3e1dc59f91e3a2ec9243e59d8d0653f7ee82ca6314fbfc503cf71d621817\",\"template\":\"{\\n  \\\"id\\\": \\\"user-shop\\\",\\n  \\\"version\\\": \\\"1.0.0\\\",\\n  \\\"name\\\": \\\"shop\\\",\\n  \\\"category\\\": \\\"http\\\",\\n  \\\"profile\\\": \\\"web\\\",\\n  \\\"description\\\": \\\"Copied from the project shop (Production) of another server by the hub.\\\",\\n  \\\"iconId\\\": \\\"globe\\\",\\n  \\\"docsUrl\\\": \\\"https://hub.docker.com/r/traefik/whoami\\\",\\n  \\\"access\\\": {\\n    \\\"kind\\\": \\\"open\\\",\\n    \\\"note\\\": \\\"This template was added on this dashboard, and it says nothing about how the application signs people in, so treat its address as open to whoever reaches it until you have checked.\\\"\\n  },\\n  \\\"provenance\\\": {\\n    \\\"maintainer\\\": \\\"hub:home\\\",\\n    \\\"license\\\": \\\"Licence not stated\\\",\\n    \\\"upstreamUrl\\\": \\\"https://hub.docker.com/r/traefik/whoami\\\",\\n    \\\"reviewedAt\\\": \\\"2026-12-04\\\",\\n    \\\"minimumDashboard\\\": \\\"0.9.1\\\"\\n  },\\n  \\\"image\\\": {\\n    \\\"reference\\\": \\\"traefik/whoami:v1.12.0\\\",\\n    \\\"tagPolicy\\\": \\\"pinned\\\",\\n    \\\"pullPolicy\\\": \\\"missing\\\"\\n  },\\n  \\\"inputs\\\": [\\n    {\\n      \\\"name\\\": \\\"domain\\\",\\n      \\\"kind\\\": \\\"domain\\\",\\n      \\\"label\\\": \\\"Public domain\\\",\\n      \\\"description\\\": \\\"The address the deployment answers at.\\\",\\n      \\\"required\\\": true\\n    },\\n    {\\n      \\\"name\\\": \\\"signing-key\\\",\\n      \\\"kind\\\": \\\"secret\\\",\\n      \\\"label\\\": \\\"SIGNING_KEY\\\",\\n      \\\"description\\\": \\\"Secret: asked for on the Variables screen. The deployment this template was saved from keeps its own value.\\\",\\n      \\\"required\\\": true,\\n      \\\"variable\\\": \\\"SIGNING_KEY\\\"\\n    },\\n    {\\n      \\\"name\\\": \\\"whoami-name\\\",\\n      \\\"kind\\\": \\\"text\\\",\\n      \\\"label\\\": \\\"WHOAMI_NAME\\\",\\n      \\\"default\\\": \\\"shop\\\",\\n      \\\"advanced\\\": true,\\n      \\\"variable\\\": \\\"WHOAMI_NAME\\\"\\n    }\\n  ],\\n  \\\"ports\\\": [\\n    {\\n      \\\"name\\\": \\\"http\\\",\\n      \\\"internal\\\": 80,\\n      \\\"protocol\\\": \\\"tcp\\\",\\n      \\\"purpose\\\": \\\"Answers at the domain, through the proxy\\\",\\n      \\\"exposure\\\": \\\"proxy\\\",\\n      \\\"primary\\\": true\\n    }\\n  ],\\n  \\\"resources\\\": {\\n    \\\"memoryMb\\\": 512,\\n    \\\"minMemoryMb\\\": 256\\n  },\\n  \\\"checks\\\": [\\n    {\\n      \\\"name\\\": \\\"home\\\",\\n      \\\"kind\\\": \\\"http\\\",\\n      \\\"phase\\\": \\\"readiness\\\",\\n      \\\"required\\\": true,\\n      \\\"path\\\": \\\"/\\\",\\n      \\\"timeoutSeconds\\\": 20\\n    }\\n  ],\\n  \\\"operations\\\": {\\n    \\\"startup\\\": [\\n      {\\n        \\\"kind\\\": \\\"set_variable\\\",\\n        \\\"name\\\": \\\"PUBLIC_URL\\\",\\n        \\\"value\\\": \\\"https://{{input.domain}}\\\"\\n      }\\n    ]\\n  },\\n  \\\"update\\\": {\\n    \\\"detector\\\": \\\"registry\\\"\\n  },\\n  \\\"security\\\": {},\\n  \\\"fixtures\\\": [\\n    {\\n      \\\"name\\\": \\\"default\\\",\\n      \\\"inputs\\\": {\\n        \\\"domain\\\": \\\"app.example.test\\\"\\n      },\\n      \\\"digest\\\": \\\"sha256:6db2a509002cacb213cf46ab52e69775ef513a3bbc6577273785035a39c68538\\\"\\n    }\\n  ]\\n}\"}}",
+        "name": "project.export's template",
+        "note": "7.10.1. template is the stored JSON as a string; sha256 is of its UTF-8 bytes; secrets counts its secret inputs.",
+        "scope": "operate",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"Template of shop (Production), 2388 bytes, 1 secret input to type where it is imported\",\"data\":{\"secrets\":1,\"sha256\":\"e89a3e1dc59f91e3a2ec9243e59d8d0653f7ee82ca6314fbfc503cf71d621817\",\"template\":\"{\\n  \\\"id\\\": \\\"user-shop\\\",\\n  \\\"version\\\": \\\"1.0.0\\\",\\n  \\\"name\\\": \\\"shop\\\",\\n  \\\"category\\\": \\\"http\\\",\\n  \\\"profile\\\": \\\"web\\\",\\n  \\\"description\\\": \\\"Copied from the project shop (Production) of another server by the hub.\\\",\\n  \\\"iconId\\\": \\\"globe\\\",\\n  \\\"docsUrl\\\": \\\"https://hub.docker.com/r/traefik/whoami\\\",\\n  \\\"access\\\": {\\n    \\\"kind\\\": \\\"open\\\",\\n    \\\"note\\\": \\\"This template was added on this dashboard, and it says nothing about how the application signs people in, so treat its address as open to whoever reaches it until you have checked.\\\"\\n  },\\n  \\\"provenance\\\": {\\n    \\\"maintainer\\\": \\\"hub:home\\\",\\n    \\\"license\\\": \\\"Licence not stated\\\",\\n    \\\"upstreamUrl\\\": \\\"https://hub.docker.com/r/traefik/whoami\\\",\\n    \\\"reviewedAt\\\": \\\"2026-12-04\\\",\\n    \\\"minimumDashboard\\\": \\\"0.9.1\\\"\\n  },\\n  \\\"image\\\": {\\n    \\\"reference\\\": \\\"traefik/whoami:v1.12.0\\\",\\n    \\\"tagPolicy\\\": \\\"pinned\\\",\\n    \\\"pullPolicy\\\": \\\"missing\\\"\\n  },\\n  \\\"inputs\\\": [\\n    {\\n      \\\"name\\\": \\\"domain\\\",\\n      \\\"kind\\\": \\\"domain\\\",\\n      \\\"label\\\": \\\"Public domain\\\",\\n      \\\"description\\\": \\\"The address the deployment answers at.\\\",\\n      \\\"required\\\": true\\n    },\\n    {\\n      \\\"name\\\": \\\"signing-key\\\",\\n      \\\"kind\\\": \\\"secret\\\",\\n      \\\"label\\\": \\\"SIGNING_KEY\\\",\\n      \\\"description\\\": \\\"Secret: asked for on the Variables screen. The deployment this template was saved from keeps its own value.\\\",\\n      \\\"required\\\": true,\\n      \\\"variable\\\": \\\"SIGNING_KEY\\\"\\n    },\\n    {\\n      \\\"name\\\": \\\"whoami-name\\\",\\n      \\\"kind\\\": \\\"text\\\",\\n      \\\"label\\\": \\\"WHOAMI_NAME\\\",\\n      \\\"default\\\": \\\"shop\\\",\\n      \\\"advanced\\\": true,\\n      \\\"variable\\\": \\\"WHOAMI_NAME\\\"\\n    }\\n  ],\\n  \\\"ports\\\": [\\n    {\\n      \\\"name\\\": \\\"http\\\",\\n      \\\"internal\\\": 80,\\n      \\\"protocol\\\": \\\"tcp\\\",\\n      \\\"purpose\\\": \\\"Answers at the domain, through the proxy\\\",\\n      \\\"exposure\\\": \\\"proxy\\\",\\n      \\\"primary\\\": true\\n    }\\n  ],\\n  \\\"resources\\\": {\\n    \\\"memoryMb\\\": 512,\\n    \\\"minMemoryMb\\\": 256\\n  },\\n  \\\"checks\\\": [\\n    {\\n      \\\"name\\\": \\\"home\\\",\\n      \\\"kind\\\": \\\"http\\\",\\n      \\\"phase\\\": \\\"readiness\\\",\\n      \\\"required\\\": true,\\n      \\\"path\\\": \\\"/\\\",\\n      \\\"timeoutSeconds\\\": 20\\n    }\\n  ],\\n  \\\"operations\\\": {\\n    \\\"startup\\\": [\\n      {\\n        \\\"kind\\\": \\\"set_variable\\\",\\n        \\\"name\\\": \\\"PUBLIC_URL\\\",\\n        \\\"value\\\": \\\"https://{{input.domain}}\\\"\\n      }\\n    ]\\n  },\\n  \\\"update\\\": {\\n    \\\"detector\\\": \\\"registry\\\"\\n  },\\n  \\\"security\\\": {},\\n  \\\"fixtures\\\": [\\n    {\\n      \\\"name\\\": \\\"default\\\",\\n      \\\"inputs\\\": {\\n        \\\"domain\\\": \\\"app.example.test\\\"\\n      },\\n      \\\"digest\\\": \\\"sha256:6db2a509002cacb213cf46ab52e69775ef513a3bbc6577273785035a39c68538\\\"\\n    }\\n  ]\\n}\"}}"
+      },
+      {
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"Production of shop has never gone live; a template is made from the plan a running release was deployed with\",\"data\":{\"reason\":\"invalid\"}}",
+        "name": "project.export of an environment that never went live",
+        "note": "7.10.1. About this app, not the server: invalid, as for every app the copy cannot carry.",
+        "scope": "operate",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"Production of shop has never gone live; a template is made from the plan a running release was deployed with\",\"data\":{\"reason\":\"invalid\"}}"
+      },
+      {
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"this deployment builds from its source on this server, and a template runs published images; push the image to a registry and deploy that\",\"data\":{\"reason\":\"invalid\"}}",
+        "name": "project.export of a deployment built from its source",
+        "note": "7.10.1. apps.list[].copy says source for it.",
+        "scope": "operate",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"this deployment builds from its source on this server, and a template runs published images; push the image to a registry and deploy that\",\"data\":{\"reason\":\"invalid\"}}"
+      },
+      {
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"the template of shop is 52 KiB once encoded, and at most 48 KiB travels through the hub; copy it with the Templates pages of the two dashboards\",\"data\":{\"reason\":\"too_large\"}}",
+        "name": "project.export of a template too large to travel",
+        "note": "7.10.1. Refused, not failed: nothing was tried. apps.list[].copy says too_large for it.",
+        "scope": "operate",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"the template of shop is 52 KiB once encoded, and at most 48 KiB travels through the hub; copy it with the Templates pages of the two dashboards\",\"data\":{\"reason\":\"too_large\"}}"
+      },
+      {
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"Left as a draft to finish on this server: a secret has to be typed on this server\",\"data\":{\"path\":\"/deploy/new?draft=01JB0000000000000000000D01\",\"state\":\"draft\"}}",
+        "name": "project.import left a draft",
+        "note": "7.10.2. A secret input is typed on this server, so the draft waits there; path is on this dashboard, and why it waits is said in output only.",
+        "scope": "maintain",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"Left as a draft to finish on this server: a secret has to be typed on this server\",\"data\":{\"path\":\"/deploy/new?draft=01JB0000000000000000000D01\",\"state\":\"draft\"}}"
+      },
+      {
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"db is created and its first deployment is queued\",\"data\":{\"path\":\"/deploy/7\",\"project\":\"db\",\"state\":\"deployed\"}}",
+        "name": "deploy.blueprint deployed",
+        "note": "7.10.5. The project exists and its first deployment is queued; the deployment's own progress is its page's.",
+        "scope": "maintain",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"db is created and its first deployment is queued\",\"data\":{\"path\":\"/deploy/7\",\"project\":\"db\",\"state\":\"deployed\"}}"
+      },
+      {
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"shop: 1 environment stopped, 1 environment with nothing running\",\"data\":{\"stopped\":1}}",
+        "name": "project.stop",
+        "note": "7.10.3. Answered once every environment that was running has stopped; its finishedAt is the restore's notBefore.",
+        "scope": "maintain",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"shop: 1 environment stopped, 1 environment with nothing running\",\"data\":{\"stopped\":1}}"
+      },
+      {
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"shop: 1 environment asked to start\",\"data\":{\"started\":1}}",
+        "name": "project.start",
+        "note": "7.10.3.",
+        "scope": "maintain",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"shop: 1 environment asked to start\",\"data\":{\"started\":1}}"
+      },
+      {
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"The key an archive key is sealed to is in the folder this server keeps for 7a0d3c1e-0000-4000-8000-000000000003\",\"data\":{\"recipient\":\"age1l4ruswkt3t5vxz4f88e9a7pxv9zyxernf7xsr2k5vfrgkp9th4esxcqjfc\"}}",
+        "name": "backup.key.recipient",
+        "note": "7.10.6. The public half only, also written to /archive-recipient in the folder kept for the sender.",
+        "scope": "maintain",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"The key an archive key is sealed to is in the folder this server keeps for 7a0d3c1e-0000-4000-8000-000000000003\",\"data\":{\"recipient\":\"age1l4ruswkt3t5vxz4f88e9a7pxv9zyxernf7xsr2k5vfrgkp9th4esxcqjfc\"}}"
+      },
+      {
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"3 blueprints this server can deploy\",\"data\":{\"blueprints\":[{\"category\":\"database\",\"id\":\"mongo-express\",\"memoryMb\":256,\"name\":\"Mongo Express\",\"origin\":\"builtin\",\"version\":\"1.0.0\"},{\"category\":\"database\",\"id\":\"postgresql\",\"memoryMb\":512,\"name\":\"PostgreSQL\",\"origin\":\"builtin\",\"version\":\"1.0.0\"},{\"category\":\"http\",\"id\":\"user-shop\",\"name\":\"shop\",\"origin\":\"user\",\"version\":\"1.0.0\"}],\"more\":0}}",
+        "name": "blueprint.list",
+        "note": "7.10.4. By id: two built-in blueprints and a template saved on this server; more is always there. The first 16 hex characters of the SHA-256 of this data's canonical JSON, 4f2ee130c2d79678, are apps.catalogue (7.8.6).",
+        "scope": "operate",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"3 blueprints this server can deploy\",\"data\":{\"blueprints\":[{\"category\":\"database\",\"id\":\"mongo-express\",\"memoryMb\":256,\"name\":\"Mongo Express\",\"origin\":\"builtin\",\"version\":\"1.0.0\"},{\"category\":\"database\",\"id\":\"postgresql\",\"memoryMb\":512,\"name\":\"PostgreSQL\",\"origin\":\"builtin\",\"version\":\"1.0.0\"},{\"category\":\"http\",\"id\":\"user-shop\",\"name\":\"shop\",\"origin\":\"user\",\"version\":\"1.0.0\"}],\"more\":0}}"
+      },
+      {
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"mongo-express 1.0.0 asks for 4 inputs; a secret is typed on this server's own dashboard\",\"data\":{\"category\":\"database\",\"description\":\"A web page for browsing and editing a MongoDB server.\",\"id\":\"mongo-express\",\"inputs\":[{\"description\":\"The address it answers at.\",\"kind\":\"domain\",\"label\":\"Domain\",\"name\":\"domain\",\"required\":false},{\"kind\":\"secret\",\"label\":\"MongoDB connection URL\",\"name\":\"mongodb-url\",\"required\":true},{\"default\":\"admin\",\"kind\":\"text\",\"label\":\"Admin user\",\"name\":\"admin-user\",\"pattern\":\"^[a-z][a-z0-9_-]{0,31}$\",\"required\":true},{\"advanced\":true,\"default\":\"20\",\"kind\":\"number\",\"label\":\"Documents per page\",\"maximum\":200,\"minimum\":1,\"name\":\"page-size\",\"required\":false}],\"memoryMb\":256,\"name\":\"Mongo Express\",\"version\":\"1.0.0\"}}",
+        "name": "blueprint.get with a secret input",
+        "note": "7.10.4. A secret input carries its name, kind, label and required (and description or advanced), never a default, bounds, pattern or choices.",
+        "scope": "operate",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"mongo-express 1.0.0 asks for 4 inputs; a secret is typed on this server's own dashboard\",\"data\":{\"category\":\"database\",\"description\":\"A web page for browsing and editing a MongoDB server.\",\"id\":\"mongo-express\",\"inputs\":[{\"description\":\"The address it answers at.\",\"kind\":\"domain\",\"label\":\"Domain\",\"name\":\"domain\",\"required\":false},{\"kind\":\"secret\",\"label\":\"MongoDB connection URL\",\"name\":\"mongodb-url\",\"required\":true},{\"default\":\"admin\",\"kind\":\"text\",\"label\":\"Admin user\",\"name\":\"admin-user\",\"pattern\":\"^[a-z][a-z0-9_-]{0,31}$\",\"required\":true},{\"advanced\":true,\"default\":\"20\",\"kind\":\"number\",\"label\":\"Documents per page\",\"maximum\":200,\"minimum\":1,\"name\":\"page-size\",\"required\":false}],\"memoryMb\":256,\"name\":\"Mongo Express\",\"version\":\"1.0.0\"}}"
+      },
+      {
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"mongodb-url is a secret, which is typed on this server's own dashboard and never sent through the hub\",\"data\":{\"reason\":\"invalid\"}}",
+        "name": "deploy.blueprint with a secret in inputs",
+        "note": "7.10.5. Refused before anything is made or spent.",
+        "scope": "maintain",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"mongodb-url is a secret, which is typed on this server's own dashboard and never sent through the hub\",\"data\":{\"reason\":\"invalid\"}}"
+      },
+      {
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"portainer is not offered to the hub: it runs privileged or on the host's network, or this server cannot run it; deploy it on this server's own New project page\",\"data\":{\"reason\":\"unsafe\"}}",
+        "name": "deploy.blueprint of a blueprint the list leaves out",
+        "note": "7.10.5. A privileged or host-network blueprint is never deployed through the hub, by id or otherwise.",
+        "scope": "maintain",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"portainer is not offered to the hub: it runs privileged or on the host's network, or this server cannot run it; deploy it on this server's own New project page\",\"data\":{\"reason\":\"unsafe\"}}"
+      },
+      {
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"The catalogue changed: this server carries postgresql 1.1.0, not 1.0.0; ask blueprint.list again\",\"data\":{\"reason\":\"not_found\"}}",
+        "name": "deploy.blueprint after the catalogue changed",
+        "note": "7.10.5. version names what the person saw; another version is not_found, and nothing is made.",
+        "scope": "maintain",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"The catalogue changed: this server carries postgresql 1.1.0, not 1.0.0; ask blueprint.list again\",\"data\":{\"reason\":\"not_found\"}}"
+      },
+      {
+        "name": "backup.key.seal: the recipient it sealed to",
+        "scope": "maintain",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"This server's archive key is with 7a0d3c1e-0000-4000-8000-000000000003, sealed to the key that server named; only it can open it\",\"data\":{\"recipient\":\"age1l4ruswkt3t5vxz4f88e9a7pxv9zyxernf7xsr2k5vfrgkp9th4esxcqjfc\"}}",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"This server's archive key is with 7a0d3c1e-0000-4000-8000-000000000003, sealed to the key that server named; only it can open it\",\"data\":{\"recipient\":\"age1l4ruswkt3t5vxz4f88e9a7pxv9zyxernf7xsr2k5vfrgkp9th4esxcqjfc\"}}",
+        "note": "7.10.6. The sealed file went to the keeper over this server's own partner link; the hub sees only the recipient, which it checks is the one backup.key.recipient answered."
+      },
+      {
+        "name": "backup.key.seal to a server this one does not send its backups to",
+        "scope": "maintain",
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"this server sends no backups to 7a0d3c1e-0000-4000-8000-000000000003; its archive key goes only to a server already keeping them\",\"data\":{\"reason\":\"not_found\"}}",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"this server sends no backups to 7a0d3c1e-0000-4000-8000-000000000003; its archive key goes only to a server already keeping them\",\"data\":{\"reason\":\"not_found\"}}",
+        "note": "7.10.6. Decided from this server's own partner jobs, never from what the hub says."
+      },
+      {
+        "name": "project.restore started",
+        "scope": "maintain",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"restoring shop from the backups this server keeps for 7a0d3c1e-0000-4000-8000-000000000003\",\"data\":{\"job\":true}}",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"restoring shop from the backups this server keeps for 7a0d3c1e-0000-4000-8000-000000000003\",\"data\":{\"job\":true}}",
+        "note": "7.10.7. Every check before the job passed and the destructive budget is spent; the jobs key says how it goes."
+      },
+      {
+        "name": "project.restore while another runs",
+        "scope": "maintain",
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"a project is already being restored here, since 2025-10-25T00:00:00Z\",\"data\":{\"reason\":\"busy\"}}",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"a project is already being restored here, since 2025-10-25T00:00:00Z\",\"data\":{\"reason\":\"busy\"}}",
+        "note": "7.10.7. Nothing is spent."
+      },
+      {
+        "name": "project.restore of a name another made",
+        "scope": "maintain",
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"a project named shop is already on this server and no restore from 7a0d3c1e-0000-4000-8000-000000000003 is known to have made it; choose another name, or delete it on this server if an earlier restore left it unfinished\",\"data\":{\"reason\":\"invalid\"}}",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"a project named shop is already on this server and no restore from 7a0d3c1e-0000-4000-8000-000000000003 is known to have made it; choose another name, or delete it on this server if an earlier restore left it unfinished\",\"data\":{\"reason\":\"invalid\"}}",
+        "note": "7.10.7. Refused before the job; a project of that name is never restored over."
       }
     ],
     "jobs": [
@@ -2110,6 +2264,34 @@
         "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000050\",\"kind\":\"backup.verify\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350460,\"error\":\"the dashboard restarted while the restore test ran; the Backups page shows it as interrupted\"}]}",
         "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000050\",\"kind\":\"backup.verify\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350460,\"error\":\"the dashboard restarted while the restore test ran; the Backups page shows it as interrupted\"}]}",
         "note": "7.9.4: the backups code never resumes a test; the Backups page records it as failed and interrupted."
+      },
+      {
+        "name": "project.restore restoring",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000A09\",\"kind\":\"project.restore\",\"state\":\"running\",\"startedAt\":1761350400,\"phase\":\"restoring\"}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000A09\",\"kind\":\"project.restore\",\"state\":\"running\",\"startedAt\":1761350400,\"phase\":\"restoring\"}]}",
+        "note": "7.10.7: importing, restoring, then deploying unless the project was left a draft."
+      },
+      {
+        "name": "project.restore deployed",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000A09\",\"kind\":\"project.restore\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350700,\"data\":{\"bytes\":52431,\"path\":\"/deploy/9\",\"project\":\"shop\",\"state\":\"deployed\",\"volumes\":1}}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000A09\",\"kind\":\"project.restore\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350700,\"data\":{\"bytes\":52431,\"path\":\"/deploy/9\",\"project\":\"shop\",\"state\":\"deployed\",\"volumes\":1}}]}",
+        "note": "7.10.7: bytes is what was written into the new project's volumes; asking again answers the same data."
+      },
+      {
+        "name": "project.restore left a draft with its data",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000A09\",\"kind\":\"project.restore\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350520,\"data\":{\"bytes\":52431,\"path\":\"/deploy/new?draft=01JB0000000000000000000D02\",\"state\":\"draft\",\"volumes\":1}}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000A09\",\"kind\":\"project.restore\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350520,\"data\":{\"bytes\":52431,\"path\":\"/deploy/new?draft=01JB0000000000000000000D02\",\"state\":\"draft\",\"volumes\":1}}]}",
+        "note": "7.10.7: the volumes are restored under the names the draft's commit gives them; the owner finishes it on this server."
+      },
+      {
+        "name": "project.restore into a volume it did not make",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000A09\",\"kind\":\"project.restore\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350520,\"error\":\"restoring: volume shop-1c0ffee0d15ea5e0-data is already on this server and this restore did not make it; nothing was written to it\",\"data\":{\"reason\":\"unsafe\"}}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000A09\",\"kind\":\"project.restore\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350520,\"error\":\"restoring: volume shop-1c0ffee0d15ea5e0-data is already on this server and this restore did not make it; nothing was written to it\",\"data\":{\"reason\":\"unsafe\"}}]}",
+        "note": "7.10.7: error starts with the phase; a volume without the restore's labels is never written, even an empty one."
       }
     ],
     "commandSignatures": [
@@ -2312,6 +2494,206 @@
         "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
         "expect": "valid",
         "note": "7.9.3. Spends the destructive budget; purge deletes the folder under the peers directory only."
+      },
+      {
+        "args": "{\"environment\":\"Production\",\"keepDomain\":false,\"project\":\"shop\"}",
+        "argsSha256": "6ad227e5887b953c6e1eb35f173e928a3a35a51bc840ed2a85b101b442dfb3eb",
+        "canonicalArgs": "{\"environment\":\"Production\",\"keepDomain\":false,\"project\":\"shop\"}",
+        "commandId": "01JB0000000000000000000A00",
+        "expect": "valid",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "kind": "project.export",
+        "name": "the args of project.export",
+        "note": "7.10.1. Copies the definition of shop's Production environment as a template, its secret values left out; keepDomain false leaves the domain input without a default.",
+        "scope": "operate",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "signature": "X3DznMp220Iqg9BGw2JMCXECPCcSFZHpxTTqg6hV9Do7Yk2+KtvleEe+dAj1WMF3jUeSvntpQ7/H2qr5BvJmCQ==",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000A00\nproject.export\n6ad227e5887b953c6e1eb35f173e928a3a35a51bc840ed2a85b101b442dfb3eb\n1761351000",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "source": "hub-link",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002"
+      },
+      {
+        "args": "{\"name\":\"shop\",\"template\":\"{\\n  \\\"id\\\": \\\"user-shop\\\",\\n  \\\"version\\\": \\\"1.0.0\\\",\\n  \\\"name\\\": \\\"shop\\\",\\n  \\\"category\\\": \\\"http\\\",\\n  \\\"profile\\\": \\\"web\\\",\\n  \\\"description\\\": \\\"Copied from the project shop (Production) of another server by the hub.\\\",\\n  \\\"iconId\\\": \\\"globe\\\",\\n  \\\"docsUrl\\\": \\\"https://hub.docker.com/r/traefik/whoami\\\",\\n  \\\"access\\\": {\\n    \\\"kind\\\": \\\"open\\\",\\n    \\\"note\\\": \\\"This template was added on this dashboard, and it says nothing about how the application signs people in, so treat its address as open to whoever reaches it until you have checked.\\\"\\n  },\\n  \\\"provenance\\\": {\\n    \\\"maintainer\\\": \\\"hub:home\\\",\\n    \\\"license\\\": \\\"Licence not stated\\\",\\n    \\\"upstreamUrl\\\": \\\"https://hub.docker.com/r/traefik/whoami\\\",\\n    \\\"reviewedAt\\\": \\\"2026-12-04\\\",\\n    \\\"minimumDashboard\\\": \\\"0.9.1\\\"\\n  },\\n  \\\"image\\\": {\\n    \\\"reference\\\": \\\"traefik/whoami:v1.12.0\\\",\\n    \\\"tagPolicy\\\": \\\"pinned\\\",\\n    \\\"pullPolicy\\\": \\\"missing\\\"\\n  },\\n  \\\"inputs\\\": [\\n    {\\n      \\\"name\\\": \\\"domain\\\",\\n      \\\"kind\\\": \\\"domain\\\",\\n      \\\"label\\\": \\\"Public domain\\\",\\n      \\\"description\\\": \\\"The address the deployment answers at.\\\",\\n      \\\"required\\\": true\\n    },\\n    {\\n      \\\"name\\\": \\\"signing-key\\\",\\n      \\\"kind\\\": \\\"secret\\\",\\n      \\\"label\\\": \\\"SIGNING_KEY\\\",\\n      \\\"description\\\": \\\"Secret: asked for on the Variables screen. The deployment this template was saved from keeps its own value.\\\",\\n      \\\"required\\\": true,\\n      \\\"variable\\\": \\\"SIGNING_KEY\\\"\\n    },\\n    {\\n      \\\"name\\\": \\\"whoami-name\\\",\\n      \\\"kind\\\": \\\"text\\\",\\n      \\\"label\\\": \\\"WHOAMI_NAME\\\",\\n      \\\"default\\\": \\\"shop\\\",\\n      \\\"advanced\\\": true,\\n      \\\"variable\\\": \\\"WHOAMI_NAME\\\"\\n    }\\n  ],\\n  \\\"ports\\\": [\\n    {\\n      \\\"name\\\": \\\"http\\\",\\n      \\\"internal\\\": 80,\\n      \\\"protocol\\\": \\\"tcp\\\",\\n      \\\"purpose\\\": \\\"Answers at the domain, through the proxy\\\",\\n      \\\"exposure\\\": \\\"proxy\\\",\\n      \\\"primary\\\": true\\n    }\\n  ],\\n  \\\"resources\\\": {\\n    \\\"memoryMb\\\": 512,\\n    \\\"minMemoryMb\\\": 256\\n  },\\n  \\\"checks\\\": [\\n    {\\n      \\\"name\\\": \\\"home\\\",\\n      \\\"kind\\\": \\\"http\\\",\\n      \\\"phase\\\": \\\"readiness\\\",\\n      \\\"required\\\": true,\\n      \\\"path\\\": \\\"/\\\",\\n      \\\"timeoutSeconds\\\": 20\\n    }\\n  ],\\n  \\\"operations\\\": {\\n    \\\"startup\\\": [\\n      {\\n        \\\"kind\\\": \\\"set_variable\\\",\\n        \\\"name\\\": \\\"PUBLIC_URL\\\",\\n        \\\"value\\\": \\\"https://{{input.domain}}\\\"\\n      }\\n    ]\\n  },\\n  \\\"update\\\": {\\n    \\\"detector\\\": \\\"registry\\\"\\n  },\\n  \\\"security\\\": {},\\n  \\\"fixtures\\\": [\\n    {\\n      \\\"name\\\": \\\"default\\\",\\n      \\\"inputs\\\": {\\n        \\\"domain\\\": \\\"app.example.test\\\"\\n      },\\n      \\\"digest\\\": \\\"sha256:6db2a509002cacb213cf46ab52e69775ef513a3bbc6577273785035a39c68538\\\"\\n    }\\n  ]\\n}\"}",
+        "argsSha256": "f143b8b24237722d6f3246862d9508eccab264a578c5bf8e75cd90251b3ae8ae",
+        "canonicalArgs": "{\"name\":\"shop\",\"template\":\"{\\n  \\\"id\\\": \\\"user-shop\\\",\\n  \\\"version\\\": \\\"1.0.0\\\",\\n  \\\"name\\\": \\\"shop\\\",\\n  \\\"category\\\": \\\"http\\\",\\n  \\\"profile\\\": \\\"web\\\",\\n  \\\"description\\\": \\\"Copied from the project shop (Production) of another server by the hub.\\\",\\n  \\\"iconId\\\": \\\"globe\\\",\\n  \\\"docsUrl\\\": \\\"https://hub.docker.com/r/traefik/whoami\\\",\\n  \\\"access\\\": {\\n    \\\"kind\\\": \\\"open\\\",\\n    \\\"note\\\": \\\"This template was added on this dashboard, and it says nothing about how the application signs people in, so treat its address as open to whoever reaches it until you have checked.\\\"\\n  },\\n  \\\"provenance\\\": {\\n    \\\"maintainer\\\": \\\"hub:home\\\",\\n    \\\"license\\\": \\\"Licence not stated\\\",\\n    \\\"upstreamUrl\\\": \\\"https://hub.docker.com/r/traefik/whoami\\\",\\n    \\\"reviewedAt\\\": \\\"2026-12-04\\\",\\n    \\\"minimumDashboard\\\": \\\"0.9.1\\\"\\n  },\\n  \\\"image\\\": {\\n    \\\"reference\\\": \\\"traefik/whoami:v1.12.0\\\",\\n    \\\"tagPolicy\\\": \\\"pinned\\\",\\n    \\\"pullPolicy\\\": \\\"missing\\\"\\n  },\\n  \\\"inputs\\\": [\\n    {\\n      \\\"name\\\": \\\"domain\\\",\\n      \\\"kind\\\": \\\"domain\\\",\\n      \\\"label\\\": \\\"Public domain\\\",\\n      \\\"description\\\": \\\"The address the deployment answers at.\\\",\\n      \\\"required\\\": true\\n    },\\n    {\\n      \\\"name\\\": \\\"signing-key\\\",\\n      \\\"kind\\\": \\\"secret\\\",\\n      \\\"label\\\": \\\"SIGNING_KEY\\\",\\n      \\\"description\\\": \\\"Secret: asked for on the Variables screen. The deployment this template was saved from keeps its own value.\\\",\\n      \\\"required\\\": true,\\n      \\\"variable\\\": \\\"SIGNING_KEY\\\"\\n    },\\n    {\\n      \\\"name\\\": \\\"whoami-name\\\",\\n      \\\"kind\\\": \\\"text\\\",\\n      \\\"label\\\": \\\"WHOAMI_NAME\\\",\\n      \\\"default\\\": \\\"shop\\\",\\n      \\\"advanced\\\": true,\\n      \\\"variable\\\": \\\"WHOAMI_NAME\\\"\\n    }\\n  ],\\n  \\\"ports\\\": [\\n    {\\n      \\\"name\\\": \\\"http\\\",\\n      \\\"internal\\\": 80,\\n      \\\"protocol\\\": \\\"tcp\\\",\\n      \\\"purpose\\\": \\\"Answers at the domain, through the proxy\\\",\\n      \\\"exposure\\\": \\\"proxy\\\",\\n      \\\"primary\\\": true\\n    }\\n  ],\\n  \\\"resources\\\": {\\n    \\\"memoryMb\\\": 512,\\n    \\\"minMemoryMb\\\": 256\\n  },\\n  \\\"checks\\\": [\\n    {\\n      \\\"name\\\": \\\"home\\\",\\n      \\\"kind\\\": \\\"http\\\",\\n      \\\"phase\\\": \\\"readiness\\\",\\n      \\\"required\\\": true,\\n      \\\"path\\\": \\\"/\\\",\\n      \\\"timeoutSeconds\\\": 20\\n    }\\n  ],\\n  \\\"operations\\\": {\\n    \\\"startup\\\": [\\n      {\\n        \\\"kind\\\": \\\"set_variable\\\",\\n        \\\"name\\\": \\\"PUBLIC_URL\\\",\\n        \\\"value\\\": \\\"https://{{input.domain}}\\\"\\n      }\\n    ]\\n  },\\n  \\\"update\\\": {\\n    \\\"detector\\\": \\\"registry\\\"\\n  },\\n  \\\"security\\\": {},\\n  \\\"fixtures\\\": [\\n    {\\n      \\\"name\\\": \\\"default\\\",\\n      \\\"inputs\\\": {\\n        \\\"domain\\\": \\\"app.example.test\\\"\\n      },\\n      \\\"digest\\\": \\\"sha256:6db2a509002cacb213cf46ab52e69775ef513a3bbc6577273785035a39c68538\\\"\\n    }\\n  ]\\n}\"}",
+        "commandId": "01JB0000000000000000000A01",
+        "expect": "valid",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "kind": "project.import",
+        "name": "the args of project.import",
+        "note": "7.10.2. template is the string project.export answered, passed on unchanged.",
+        "scope": "maintain",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "signature": "gn860EPW//6wp4FEwO1XkH0BlKJkKGtf70vQqpWNeVUWw3GYxpYvFMfou0rtdJDdmT+xc5hQB3F3fF9S/LZuDw==",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000A01\nproject.import\nf143b8b24237722d6f3246862d9508eccab264a578c5bf8e75cd90251b3ae8ae\n1761351000",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "source": "hub-link",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002"
+      },
+      {
+        "args": "{\"project\":\"shop\"}",
+        "argsSha256": "5b4d8d1714ac7a6ace350a40c59f6d5c88024338d12124f0ca41009a427ef04e",
+        "canonicalArgs": "{\"project\":\"shop\"}",
+        "commandId": "01JB0000000000000000000A02",
+        "expect": "valid",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "kind": "project.stop",
+        "name": "the args of project.stop",
+        "note": "7.10.3.",
+        "scope": "maintain",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "signature": "JhcPwQOrAy0wfYREoeOfzYHflLETSF7taqT5kWHrahDagI5qU9L3IvcDrx4HyEG4yQOOk6TfCHV9QdCvNEpcAA==",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000A02\nproject.stop\n5b4d8d1714ac7a6ace350a40c59f6d5c88024338d12124f0ca41009a427ef04e\n1761351000",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "source": "hub-link",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002"
+      },
+      {
+        "args": "{\"project\":\"shop\"}",
+        "argsSha256": "5b4d8d1714ac7a6ace350a40c59f6d5c88024338d12124f0ca41009a427ef04e",
+        "canonicalArgs": "{\"project\":\"shop\"}",
+        "commandId": "01JB0000000000000000000A03",
+        "expect": "valid",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "kind": "project.start",
+        "name": "the args of project.start",
+        "note": "7.10.3.",
+        "scope": "maintain",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "signature": "MbGzpnWOsOose0DFtBSkEYs7yLpwduVLdpZJcOHIu7NOeU0kqq8kze5o0c7gSIF+lONEZ/4RdHI8wH8XhaeSBw==",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000A03\nproject.start\n5b4d8d1714ac7a6ace350a40c59f6d5c88024338d12124f0ca41009a427ef04e\n1761351000",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "source": "hub-link",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002"
+      },
+      {
+        "args": "{\"sender\":\"7a0d3c1e-0000-4000-8000-000000000003\"}",
+        "argsSha256": "aac9df47c1919addeeb0b5259d220903285dc0a93255af690f56624aa52eed04",
+        "canonicalArgs": "{\"sender\":\"7a0d3c1e-0000-4000-8000-000000000003\"}",
+        "commandId": "01JB0000000000000000000A04",
+        "expect": "valid",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "kind": "backup.key.recipient",
+        "name": "the args of backup.key.recipient",
+        "note": "7.10.6. sender is the server whose backups this one keeps; the recipient goes into the folder kept for it.",
+        "scope": "maintain",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "signature": "n06iQvl2PzPFqblZgYPK6yfZbhuoUUt2LNZ10iFbWVN1SwiLU4VMTBKzIouOj5qJABArErjW14Z+H7+kgw9RDg==",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000A04\nbackup.key.recipient\naac9df47c1919addeeb0b5259d220903285dc0a93255af690f56624aa52eed04\n1761351000",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "source": "hub-link",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002"
+      },
+      {
+        "args": "{}",
+        "argsSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "canonicalArgs": "{}",
+        "commandId": "01JB0000000000000000000A05",
+        "expect": "valid",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "kind": "blueprint.list",
+        "name": "the args of blueprint.list",
+        "note": "7.10.4. Takes no arguments.",
+        "scope": "operate",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "signature": "eLqiTjvOH/lqMfSAThxKwgECGkcpEYEgg6otlBv29DwSFXt0f8PiJUkSxAT0qsylo4zyHuOtmz3ihZq6XanZAQ==",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000A05\nblueprint.list\n44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\n1761351000",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "source": "hub-link",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002"
+      },
+      {
+        "args": "{\"id\":\"mongo-express\"}",
+        "argsSha256": "abb49a82de0786759ad0dc1ee4fb396044af1a0a24b3be9085f81fb1a12accff",
+        "canonicalArgs": "{\"id\":\"mongo-express\"}",
+        "commandId": "01JB0000000000000000000A06",
+        "expect": "valid",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "kind": "blueprint.get",
+        "name": "the args of blueprint.get",
+        "note": "7.10.4.",
+        "scope": "operate",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "signature": "vivE09fqjm7L5VrRws5rSV98pjabo/dEuh2rzHuUdUEQtG+PnufcSCmK58PaEYeT0T5doLdjBxrB06J5B2/qDA==",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000A06\nblueprint.get\nabb49a82de0786759ad0dc1ee4fb396044af1a0a24b3be9085f81fb1a12accff\n1761351000",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "source": "hub-link",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002"
+      },
+      {
+        "args": "{\"blueprint\":\"postgresql\",\"inputs\":{\"database\":\"shop\",\"user\":\"shop\"},\"name\":\"db\",\"version\":\"1.0.0\"}",
+        "argsSha256": "9719d47b72224ae227d491c1fec698ab2f068d3ff9eb3a84fb71bce75bc207a7",
+        "canonicalArgs": "{\"blueprint\":\"postgresql\",\"inputs\":{\"database\":\"shop\",\"user\":\"shop\"},\"name\":\"db\",\"version\":\"1.0.0\"}",
+        "commandId": "01JB0000000000000000000A07",
+        "expect": "valid",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "kind": "deploy.blueprint",
+        "name": "the args of deploy.blueprint",
+        "note": "7.10.5. inputs is an object of strings; an input the person left empty is left out, so {} asks for every default.",
+        "scope": "maintain",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "signature": "vKV5qi3GL4/8vTOrUSRX6Qi7PS7aQ0yR70KkLNlM62ztycspExTqqb4wEcOD+MGnFlFRhAA5WSyibXBCvzgUCA==",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000A07\ndeploy.blueprint\n9719d47b72224ae227d491c1fec698ab2f068d3ff9eb3a84fb71bce75bc207a7\n1761351000",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "source": "hub-link",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002"
+      },
+      {
+        "args": "{\"peer\":\"7a0d3c1e-0000-4000-8000-000000000003\"}",
+        "argsSha256": "34154f0b1f6f9dd7db48ae1877d85e29d9ab624dd7232e71363e233f1404f8c7",
+        "canonicalArgs": "{\"peer\":\"7a0d3c1e-0000-4000-8000-000000000003\"}",
+        "commandId": "01JB0000000000000000000A08",
+        "expect": "valid",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "kind": "backup.key.seal",
+        "name": "the args of backup.key.seal",
+        "note": "7.10.6. peer is the keeper; its recipient is read from the keeper over the partner link, never from the hub.",
+        "scope": "maintain",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "signature": "MprVK+4nZoF1wcUCqL82C12E0o2ab0MDWKAEK5petGrSI2Zg3yRCwaFACRrAL8G2wKcL0aMzkOH0YvaBG4biCA==",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000A08\nbackup.key.seal\n34154f0b1f6f9dd7db48ae1877d85e29d9ab624dd7232e71363e233f1404f8c7\n1761351000",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "source": "hub-link",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002"
+      },
+      {
+        "args": "{\"jobId\":4,\"name\":\"shop\",\"notBefore\":1761350100,\"sender\":\"7a0d3c1e-0000-4000-8000-000000000003\",\"template\":\"{\\n  \\\"id\\\": \\\"user-shop\\\",\\n  \\\"version\\\": \\\"1.0.0\\\",\\n  \\\"name\\\": \\\"shop\\\",\\n  \\\"category\\\": \\\"http\\\",\\n  \\\"profile\\\": \\\"web\\\",\\n  \\\"description\\\": \\\"Copied from the project shop (Production) of another server by the hub.\\\",\\n  \\\"iconId\\\": \\\"globe\\\",\\n  \\\"docsUrl\\\": \\\"https://hub.docker.com/r/traefik/whoami\\\",\\n  \\\"access\\\": {\\n    \\\"kind\\\": \\\"open\\\",\\n    \\\"note\\\": \\\"This template was added on this dashboard, and it says nothing about how the application signs people in, so treat its address as open to whoever reaches it until you have checked.\\\"\\n  },\\n  \\\"provenance\\\": {\\n    \\\"maintainer\\\": \\\"hub:home\\\",\\n    \\\"license\\\": \\\"Licence not stated\\\",\\n    \\\"upstreamUrl\\\": \\\"https://hub.docker.com/r/traefik/whoami\\\",\\n    \\\"reviewedAt\\\": \\\"2026-12-04\\\",\\n    \\\"minimumDashboard\\\": \\\"0.9.1\\\"\\n  },\\n  \\\"image\\\": {\\n    \\\"reference\\\": \\\"traefik/whoami:v1.12.0\\\",\\n    \\\"tagPolicy\\\": \\\"pinned\\\",\\n    \\\"pullPolicy\\\": \\\"missing\\\"\\n  },\\n  \\\"inputs\\\": [\\n    {\\n      \\\"name\\\": \\\"domain\\\",\\n      \\\"kind\\\": \\\"domain\\\",\\n      \\\"label\\\": \\\"Public domain\\\",\\n      \\\"description\\\": \\\"The address the deployment answers at.\\\",\\n      \\\"required\\\": true\\n    },\\n    {\\n      \\\"name\\\": \\\"signing-key\\\",\\n      \\\"kind\\\": \\\"secret\\\",\\n      \\\"label\\\": \\\"SIGNING_KEY\\\",\\n      \\\"description\\\": \\\"Secret: asked for on the Variables screen. The deployment this template was saved from keeps its own value.\\\",\\n      \\\"required\\\": true,\\n      \\\"variable\\\": \\\"SIGNING_KEY\\\"\\n    },\\n    {\\n      \\\"name\\\": \\\"whoami-name\\\",\\n      \\\"kind\\\": \\\"text\\\",\\n      \\\"label\\\": \\\"WHOAMI_NAME\\\",\\n      \\\"default\\\": \\\"shop\\\",\\n      \\\"advanced\\\": true,\\n      \\\"variable\\\": \\\"WHOAMI_NAME\\\"\\n    }\\n  ],\\n  \\\"ports\\\": [\\n    {\\n      \\\"name\\\": \\\"http\\\",\\n      \\\"internal\\\": 80,\\n      \\\"protocol\\\": \\\"tcp\\\",\\n      \\\"purpose\\\": \\\"Answers at the domain, through the proxy\\\",\\n      \\\"exposure\\\": \\\"proxy\\\",\\n      \\\"primary\\\": true\\n    }\\n  ],\\n  \\\"resources\\\": {\\n    \\\"memoryMb\\\": 512,\\n    \\\"minMemoryMb\\\": 256\\n  },\\n  \\\"checks\\\": [\\n    {\\n      \\\"name\\\": \\\"home\\\",\\n      \\\"kind\\\": \\\"http\\\",\\n      \\\"phase\\\": \\\"readiness\\\",\\n      \\\"required\\\": true,\\n      \\\"path\\\": \\\"/\\\",\\n      \\\"timeoutSeconds\\\": 20\\n    }\\n  ],\\n  \\\"operations\\\": {\\n    \\\"startup\\\": [\\n      {\\n        \\\"kind\\\": \\\"set_variable\\\",\\n        \\\"name\\\": \\\"PUBLIC_URL\\\",\\n        \\\"value\\\": \\\"https://{{input.domain}}\\\"\\n      }\\n    ]\\n  },\\n  \\\"update\\\": {\\n    \\\"detector\\\": \\\"registry\\\"\\n  },\\n  \\\"security\\\": {},\\n  \\\"fixtures\\\": [\\n    {\\n      \\\"name\\\": \\\"default\\\",\\n      \\\"inputs\\\": {\\n        \\\"domain\\\": \\\"app.example.test\\\"\\n      },\\n      \\\"digest\\\": \\\"sha256:6db2a509002cacb213cf46ab52e69775ef513a3bbc6577273785035a39c68538\\\"\\n    }\\n  ]\\n}\"}",
+        "argsSha256": "e895ef98f42d50eac172534da29be8a1e844255852d7788c898cbe7630f68458",
+        "canonicalArgs": "{\"jobId\":4,\"name\":\"shop\",\"notBefore\":1761350100,\"sender\":\"7a0d3c1e-0000-4000-8000-000000000003\",\"template\":\"{\\n  \\\"id\\\": \\\"user-shop\\\",\\n  \\\"version\\\": \\\"1.0.0\\\",\\n  \\\"name\\\": \\\"shop\\\",\\n  \\\"category\\\": \\\"http\\\",\\n  \\\"profile\\\": \\\"web\\\",\\n  \\\"description\\\": \\\"Copied from the project shop (Production) of another server by the hub.\\\",\\n  \\\"iconId\\\": \\\"globe\\\",\\n  \\\"docsUrl\\\": \\\"https://hub.docker.com/r/traefik/whoami\\\",\\n  \\\"access\\\": {\\n    \\\"kind\\\": \\\"open\\\",\\n    \\\"note\\\": \\\"This template was added on this dashboard, and it says nothing about how the application signs people in, so treat its address as open to whoever reaches it until you have checked.\\\"\\n  },\\n  \\\"provenance\\\": {\\n    \\\"maintainer\\\": \\\"hub:home\\\",\\n    \\\"license\\\": \\\"Licence not stated\\\",\\n    \\\"upstreamUrl\\\": \\\"https://hub.docker.com/r/traefik/whoami\\\",\\n    \\\"reviewedAt\\\": \\\"2026-12-04\\\",\\n    \\\"minimumDashboard\\\": \\\"0.9.1\\\"\\n  },\\n  \\\"image\\\": {\\n    \\\"reference\\\": \\\"traefik/whoami:v1.12.0\\\",\\n    \\\"tagPolicy\\\": \\\"pinned\\\",\\n    \\\"pullPolicy\\\": \\\"missing\\\"\\n  },\\n  \\\"inputs\\\": [\\n    {\\n      \\\"name\\\": \\\"domain\\\",\\n      \\\"kind\\\": \\\"domain\\\",\\n      \\\"label\\\": \\\"Public domain\\\",\\n      \\\"description\\\": \\\"The address the deployment answers at.\\\",\\n      \\\"required\\\": true\\n    },\\n    {\\n      \\\"name\\\": \\\"signing-key\\\",\\n      \\\"kind\\\": \\\"secret\\\",\\n      \\\"label\\\": \\\"SIGNING_KEY\\\",\\n      \\\"description\\\": \\\"Secret: asked for on the Variables screen. The deployment this template was saved from keeps its own value.\\\",\\n      \\\"required\\\": true,\\n      \\\"variable\\\": \\\"SIGNING_KEY\\\"\\n    },\\n    {\\n      \\\"name\\\": \\\"whoami-name\\\",\\n      \\\"kind\\\": \\\"text\\\",\\n      \\\"label\\\": \\\"WHOAMI_NAME\\\",\\n      \\\"default\\\": \\\"shop\\\",\\n      \\\"advanced\\\": true,\\n      \\\"variable\\\": \\\"WHOAMI_NAME\\\"\\n    }\\n  ],\\n  \\\"ports\\\": [\\n    {\\n      \\\"name\\\": \\\"http\\\",\\n      \\\"internal\\\": 80,\\n      \\\"protocol\\\": \\\"tcp\\\",\\n      \\\"purpose\\\": \\\"Answers at the domain, through the proxy\\\",\\n      \\\"exposure\\\": \\\"proxy\\\",\\n      \\\"primary\\\": true\\n    }\\n  ],\\n  \\\"resources\\\": {\\n    \\\"memoryMb\\\": 512,\\n    \\\"minMemoryMb\\\": 256\\n  },\\n  \\\"checks\\\": [\\n    {\\n      \\\"name\\\": \\\"home\\\",\\n      \\\"kind\\\": \\\"http\\\",\\n      \\\"phase\\\": \\\"readiness\\\",\\n      \\\"required\\\": true,\\n      \\\"path\\\": \\\"/\\\",\\n      \\\"timeoutSeconds\\\": 20\\n    }\\n  ],\\n  \\\"operations\\\": {\\n    \\\"startup\\\": [\\n      {\\n        \\\"kind\\\": \\\"set_variable\\\",\\n        \\\"name\\\": \\\"PUBLIC_URL\\\",\\n        \\\"value\\\": \\\"https://{{input.domain}}\\\"\\n      }\\n    ]\\n  },\\n  \\\"update\\\": {\\n    \\\"detector\\\": \\\"registry\\\"\\n  },\\n  \\\"security\\\": {},\\n  \\\"fixtures\\\": [\\n    {\\n      \\\"name\\\": \\\"default\\\",\\n      \\\"inputs\\\": {\\n        \\\"domain\\\": \\\"app.example.test\\\"\\n      },\\n      \\\"digest\\\": \\\"sha256:6db2a509002cacb213cf46ab52e69775ef513a3bbc6577273785035a39c68538\\\"\\n    }\\n  ]\\n}\"}",
+        "commandId": "01JB0000000000000000000A09",
+        "expect": "valid",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "kind": "project.restore",
+        "name": "the args of project.restore",
+        "note": "7.10.7. jobId is the sender's partner job, notBefore the finishedAt of its project.stop, template what project.export answered.",
+        "scope": "maintain",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "signature": "Inb/w3VUscWBJp33YjFZmv/648wEl+SCcup+8fVIbmfzbb3pAef0C5c1hRAycHdRnZCjXVmrO1grA8oO1sOYDA==",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000A09\nproject.restore\ne895ef98f42d50eac172534da29be8a1e844255852d7788c898cbe7630f68458\n1761351000",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "source": "hub-link",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002"
       }
     ]
   }

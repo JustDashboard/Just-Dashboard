@@ -88,6 +88,7 @@ The hooks the hub link uses:
 | `kind_reboot.go` | `host.reboot` (7.9.1): the order before the reboot (`rebootInTurn`), and the checks right before it, and the settling after the boot by the boot's name |
 | `kind_backup_verify.go` | `backup.verify` (7.9.4): its argument check and `BackupVerifyHost`, which `api/hub_backup_verify.go` implements |
 | `kind_backup_peers.go` | Backup partners (7.9.3): the four `backup.peer.*` kinds, their argument rules, the `BackupPeersHost` they call (`Options.BackupPeers`, from `api/hub_backup_peers.go`), `backupPeers` (7.8.4), and `ServerName`, the keeper's name from the fleet. The host's half is the `backuppeers` package (the sender's sealed key, the keeper's accounts, folders and usage) and `netsec/sshd_peers.go` (the Match blocks' drop-in) |
+| `kind_apps.go` | The kinds of hub 0.8 (7.10): `AppsHost`, their arguments, their `data`, the 48 KiB checks; the host is `Options.Apps` |
 | `hubstub/` | A signature-less stand-in hub for the `api` and `admin` tests |
 | `standin_live_test.go` | `TestStandInHub`: the tests' signing hub served to a real dashboard process for end-to-end runs in a throwaway container, with a control API; skipped unless `JD_HUB_STANDIN_ADDR` and `JD_HUB_STANDIN_CONTROL` are set |
 
@@ -239,11 +240,12 @@ unchosen after a `?connect=` link ([feature map](../frontend/features/README.md)
 
 ## Protocol 2: what a hub may ask of this server
 
-Protocol 2 (protocol 7.3 to 7.10) is the foundation the kinds of hub 0.6 and 0.8 build on. The machinery is
-proven with kinds only tests register (`Options.TestKinds`), and each kind arrives in the pull request that defines
-it: `ssh.key.add` and `ssh.key.remove` with the `ssh` key (7.9.2, `kind_ssh.go`); `packages.upgrade` and
-`host.reboot` (7.9.1, `kind_patch.go`, `kind_reboot.go`); `backup.verify` (7.9.4, `kind_backup_verify.go`); the four
-`backup.peer.*` kinds with the `backupPeers` key (7.9.3, `kind_backup_peers.go`).
+Protocol 2 (protocol 7.3 to 7.10) is the foundation the kinds of hub 0.6 and 0.8 build on. The machinery is proven
+with kinds only tests register (`Options.TestKinds`), and each kind arrives in the pull request that defines it:
+`ssh.key.add` and `ssh.key.remove` with the `ssh` key (7.9.2, `kind_ssh.go`); `packages.upgrade` and `host.reboot`
+(7.9.1, `kind_patch.go`, `kind_reboot.go`); `backup.verify` (7.9.4, `kind_backup_verify.go`); the four
+`backup.peer.*` kinds with the `backupPeers` key (7.9.3, `kind_backup_peers.go`); and the kinds of hub 0.8 that are
+built (below, protocol 7.10, `kind_apps.go`).
 
 **The kind set is each link's own.** `accountlink.Options.Kinds` is the instance's own kinds beside the nine of
 7.1; the account link passes none, so `verify` refuses any other kind at step 10 whoever signed it
@@ -316,6 +318,97 @@ record (the test could not start) fails it. The job keeps the run and the highes
 (`RestoreTest.After`), so `Resume` finds the test's record after a restart with `RestoreTestAfter`: ended, it
 settles the job as above; still running or `interrupted` (which `RecoverRestoreChecks` sets as it fails it at
 start), it fails the job.
+
+### The kinds of hub 0.8
+
+`kind_apps.go` and `kind_apps_restore.go` are the wire of protocol 7.10. The work is in `api/hub_apps.go`,
+`api/hub_apps_stop.go` and `api/hub_apps_restore.go`: the host `hubApps`, set when the deployment modules are,
+which calls what the deployment and backup pages call.
+
+- `project.export` uses `DeploymentTemplate` (`exportTemplate`, which also gives the `apps` key's `copy`), and
+  `deploy.PlanDomains` for `keepDomain`.
+- `project.import` uses `ImportTemplate` and then `openApp`.
+- `blueprint.list`, `blueprint.get` and `deploy.blueprint` read the built-ins and the server's own templates
+  through `ResolveTemplate`; `offered` is the one test of what the hub may see and deploy (the list's rules,
+  `hublink.Listable`, nothing privileged or on the host's network, and `withoutHostAuthority`: some fixture renders
+  to a plan `deploy.RequiresHostAuthority`, the preflight's own test, lets through). `deploy.blueprint` holds the
+  inputs it is sent to the same test (`deploy.BlueprintRequiresHostAuthority`) before anything is spent. A
+  repeated command is found (`alreadyOpened`, with `sameAsk`: the same blueprint, version and non-secret inputs)
+  before the budget is spent.
+- `openApp` follows the page's steps: `Create`, `Save` of intent and source, `Analyze`, `SaveDetection`,
+  `PreflightDraftWithSource` with no host authority, `SavePreflight`, `domainHeld` (the dashboard's own name, or a
+  domain in another project's plan as it stands, leaves the draft blocked), `Commit`, then `blueprintSchedules` and
+  `registerStackAs` (the page's own, split from their handlers), then the first deploy run.
+- A draft it leaves belongs to the oldest active administrator, with `owner_username` `hub:<hub name>`. That is
+  also how a repeated command finds it.
+- `project.stop` and `project.start` queue the page's stop and start runs per environment. What the hub stopped
+  is remembered in `hub.apps.stopped`. The stop answers once its runs have ended (`waitStops`, through the
+  restore's `waitRun`, up to `hubStopWait`), and the start waits for a remembered stop still running rather than
+  answering `busy`. The start passes over an environment any run but a schedule's summary touched after the
+  hub's stop run (`ranSinceStop`: a run a worker took up, or one that ended well; a queued run cancelled before
+  it began does not count).
+- `backup.key.recipient` keeps an age identity sealed in `hub.apps.transfer-key`, whose `transferIdentity` is what
+  `project.restore` opens a sealed key with, and lays out the sender's chroot through
+  `backuppeers.Keeper.OfferTransfer` (`backuppeers/transfer.go`): a root-owned `/archive-recipient` and a
+  `/transfer` the sender's account writes. `Keeper.Remove` without a purge retires both (`retireTransfer`): the
+  recipient file and the sealed file go, and `/transfer` goes or becomes root's 0700. Nothing the account built
+  in `/transfer` is descended into (`dropSealed` only unlinks).
+- `backup.key.seal` runs `backups.Store.HandOverKey` (`backups/handover.go`) for a peer in `Store.Peers`: the
+  SFTP session of the oldest partner job to that keeper (`dialSFTP`, pinned host key, tailnet address), the
+  recipient read from `/archive-recipient`, and the sealed `backups.Store.ArchiveKeyFile` (the "Export key…"
+  file, read without recording an export) written to `/transfer/archive-key.age` by a rename. The callback refuses
+  this server's own recipients and spends the budget before the key leaves. The answer is the recipient only.
+- `project.restore` is a job with `Resume`; its state (`hubRestoreResume`, never a key) records how far it got.
+  The command reads the sealed file once through `Keeper.SealedKey` (`O_NOFOLLOW|O_NONBLOCK`, `fstat`, 8 KiB, one
+  link) and
+  picks the final archive with `finalArchive` (`CatalogueArchive.OriginRun` and `Finished`, from the sidecar).
+  `importing` calls `EnsureArchiveKey` before `ImportArchiveKey`, so the sender's key only opens archives, then
+  `Keeper.DropSealedKey`; it reads the kept folder (`Keeper.Folder`) through `Runner.KeptArchives`, checks the
+  opened manifest's origin again, reuses an earlier adoption only through `Runner.AdoptedRun` (that archive of
+  that folder, with its copy), and otherwise adopts with `Runner.Import` and a `CopyTo` under
+  `<data dir>/hub-restores/<sender>`. `project.export` names each written volume's sender volume in the
+  template (`blueprint.Volume.From`, set by `namedForRestore` from the plan's mounts and cleared by
+  `TemplateFromPlan` for a saved template, by `placeTemplate` for the template a copy or a move keeps here and by
+  `ImportTemplate` for one imported on the Templates page).
+  `movableTemplate` (`restorableVolumes`, and no database of the Databases page) is the rule a template is held to
+  before the job, and the rule a move's own export (`ExportProject` with `keepDomain`) is held to on the sender
+  when the app keeps data (`moveRefusal`: an app whose `data` is `none` ends in `project.import`, so only
+  `noLinkedDatabase` applies), so a move that could not end stops before the stop. `restorableVolumes` refuses Compose and asks that each
+  `From` begins with the moved project's slug (`deploy.VolumeSlug` of the template's name, or the template id's)
+  and a dash, and `holdingIn` takes the archive root whose volume is that `From`, or, for a
+  template without one, `senderVolumeName`'s shape with that slug. `restoring` calls `openApp` with `NoDeploy`,
+  which commits without queueing and answers the project in `Opened`; `restoreDefine` refuses a project the record
+  did not name unless `madeByHub` (committed from the hub's draft since the job began), and takes one the record
+  names by its id without opening anything, so an ask after a person changed its values still only deploys; a
+  volume of the template that project does not mount fails the job before anything is written. It then writes every
+  archive root in one `Runner.RestoreSourcesInto` call into volumes it made with the
+  `io.just-dashboard.hub-restore.*` labels, `.for` naming the record's project or draft (`restoreOwner`);
+  `RestoreSourcesInto` takes directories from the caller, never from the manifest, bounds what it writes by
+  room and free inodes (`entriesRoom`), and reads the archive only while its context lasts
+  (`ArchiveFile.entriesWhile`), so an entry it passes over cannot outlast the job's limit. `mayRewrite` lets a labelled volume be made or written again only while
+  the record names that project or draft, holds, and its project has no deployment run. `deploying` queues under `hub-<command id>` and waits. Which
+  sender owns each restored project name, by the project's id, is in `hub.apps.restores`.
+- The `apps` heartbeat key (protocol 7.8.6) is `hublink/apps_key.go`, read like `ssh` off the heartbeat's path,
+  from `hubApps.Apps` in `api/hub_apps_key.go`. Per live release it keeps `copy` (from `exportTemplate`), `data`
+  (`deploy.PlanStorage`, the backup gate's own reading of the plan, with a Compose release's mounts by its
+  release label) and `domains`; `jobs` asks `deploymentBackupGate.coverage` per job at every reading. A reading
+  (`hubAppsReading`) lists the containers once and the jobs once (`backupJobs`, imported ones left out), and its
+  gate (`remembering`) checks each job's paths and inspects each volume once. A project that cannot be read, or
+  panics, is an `AppFact` with `Unread`, counted in `more`. The engine observer `hubAppsRuns`, `deploy.create`,
+  `deploy.archive` and the kinds in `readsAgain` (`refreshAfter`) have it read again in the background
+  (`appsReport.changed`, one reading at a time, one more after a change during it), and a heartbeat is asked for
+  when that lands. A reading under way for `readGivenUp` (twice its time limit) is given up: `begin` starts
+  another run of readings (which takes over the heartbeat the first owed, `kicking` or `kickAfter`) and
+  `readLoop` drops what the first answers by its `turn`.
+- The local destination reader (`backups/destination.go`) opens with `O_NOFOLLOW|O_NONBLOCK` after an `Lstat`
+  and reads regular files only, no further than their size when opened: the kept folder is written by the
+  sender's own account. A `Destination` with `Foreign` (the kept folder) also refuses a file with more than one
+  link; an ordinary destination keeps hard links some tools make. Listings read the directory in pieces
+  (`maxListedEntries`) and at most `maxCatalogueSidecarBytes` of manifests. `RestoreSourcesInto` refuses an
+  archive root that is not a directory and is bounded, counting only the entries it writes, by `freeSpace` less
+  `restoreReserve` and by `freeInodes` less a twentieth (`entriesRoom`), not by `maxRestoreEntries`;
+  `Runner.WithKeptFolders(backuppeers.DefaultRoot)` makes the Backups page refuse an in-place restore of a run
+  adopted from a kept folder (`ErrKeptInPlace`).
 
 ### Adding a kind
 
@@ -600,6 +693,18 @@ restart; `api/hub_patch_test.go` the host over the Packages page's job manager; 
 time; `accountlink/patch_kinds_test.go` both kinds refused on the account link with their real arguments. A real
 upgrade and the reboot's order with a stand-in `systemctl reboot` were run in a throwaway systemd container
 against `TestStandInHub` (pull request of #664); a real host reboot needs a test VM.
+The kinds of hub 0.8 are in `hublink/kind_apps_test.go` (arguments, data, scope, capability, refusals, the
+catalogue's size against 48 KiB, the vectors' arguments), `accountlink/kinds_apps_test.go` (refused on the account
+link) and `api/hub_apps_test.go` (a blueprint committed and deployed, a draft for a secret, export and import
+without a secret or domain leaking, stop and start, a stop that has not ended, the transfer key),
+`api/hub_apps_catalogue_test.go` (nothing offered that the preflight always blocks, asked again with other inputs,
+a domain that is the dashboard's or another project's), `api/hub_apps_stop_test.go` (a start after a person ran
+the environment) and `api/hub_apps_key_test.go` (one reading of 300 apps and 50 jobs inspects each volume and
+checks each job once, no imported job, an unreadable project). The move is in
+`hublink/kind_apps_restore_test.go` (its arguments and data), `api/hub_apps_restore_test.go` (the seal and the
+restore between two servers' real backup stores, a real kept folder, in the hub's order),
+`backuppeers/transfer_test.go` (the sender's chroot, a sealed file that is a link, a pipe or too large) and
+`backups/handover_test.go` (the hand-over over SFTP to an in-memory keeper, and a changed host key).
 
 ```bash
 scripts/test-changed.sh origin/patch/0.8.5

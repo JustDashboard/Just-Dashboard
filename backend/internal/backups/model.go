@@ -142,6 +142,9 @@ type Job struct {
 	Peer        string `json:"peer,omitempty"`
 	SourceJobID int64  `json:"sourceJobId,omitempty"`
 	PeerName    string `json:"peerName,omitempty"`
+	// foreign is a catalogue's folder another account writes
+	// (Destination.Foreign); never stored.
+	foreign bool
 }
 
 // StoredSummary is the space a job's retained artifacts take.

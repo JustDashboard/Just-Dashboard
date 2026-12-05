@@ -416,6 +416,9 @@ func (k *Keeper) Remove(ctx context.Context, sender string, purge bool) (bool, e
 			if err := k.giveToRoot(k.folder(sender)); err != nil {
 				return removed, err
 			}
+			if err := k.retireTransfer(sender); err != nil {
+				return removed, err
+			}
 		}
 	}
 	k.usage.stale()
