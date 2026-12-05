@@ -1776,6 +1776,9 @@ test("a PM2 application has a page of its own, and the sheet's address lands on 
 test("services list failed units first and the sheet offers reload where it applies", async ({
   page,
 }) => {
+  // A cold load, a row's menu and a navigation to the unit's page: under a
+  // loaded machine the three outrun the default thirty seconds on their own.
+  test.setTimeout(60_000)
   await mockHost(page)
   await page.goto("/processes/services")
   // No tiles: what they counted is the state chips in the table's head, the
@@ -1800,9 +1803,13 @@ test("services list failed units first and the sheet offers reload where it appl
     expect.arrayContaining(["Journal", "Clear failed state", "Disable on boot"]),
   )
 
+  // The list stays on screen until the unit's page can draw, and its rows
+  // carry a Stop and a More actions of their own: waiting for those opened a
+  // row's menu on the list the page then replaced. The unit's own ⋯ is named
+  // for it and is drawn once the unit is read.
   await page.getByRole("button", { name: "nginx.service" }).click()
-  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible()
-  await page.getByRole("button", { name: "More actions" }).last().click()
+  await expect(page).toHaveURL(/\/processes\/services\/nginx\.service$/, { timeout: 15_000 })
+  await page.getByRole("button", { name: "More actions for nginx.service" }).click()
   await expect(page.getByRole("menuitem", { name: /Reload configuration/ })).toBeVisible()
   await expect(page.getByRole("menuitem", { name: /Open unit file/ })).toBeVisible()
 })
