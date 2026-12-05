@@ -702,13 +702,14 @@ connection is counted, and the socket history no longer calls it malformed.
   newlines and text like `bytes_acked:9` included), and a user names the cgroups of their delegated
   subtree, whose path `ss` prints on each socket. So the holders are read only from the field `ss`
   prints right after the peer's address, entry by entry (`sockstat.cutOwners`), and cut out before the
-  rest is tokenised; the inode and cookie are the first `ss` prints, before the cgroup path. A field
-  that does not read as holders (a name with a newline ends the line inside it) names nobody, and
-  nothing after it on that line is read. A counter `ss` printed that does not parse is neither zero
-  nor a figure: its holders are not measured in that reading or the next, which has nothing to
-  difference it against. What remains: a cgroup path can still spell a counter `ss` left out because
-  it was zero, on the sockets of that cgroup only, so a user can inflate their own processes' figures
-  and nobody else's.
+  rest is tokenised; the inode and cookie are the first `ss` prints, before the cgroup path. TCP_INFO
+  (the counters, and `rtt:` and the like that say it is there) is read only after the last shutdown
+  mark (`<->`, `<--`, `-->`, `---`), which `ss -e` prints after the cgroup path on every socket that
+  has one, so a path can neither spell a counter `ss` left out because it was zero nor mark one
+  unreadable. A field that does not read as holders (a name with a newline ends the line inside it)
+  names nobody, and nothing after it on that line is read. A counter `ss` printed that does not parse
+  is neither zero nor a figure: its holders are not measured in that reading or the next, which has
+  nothing to difference it against.
 
 - **Identity and readiness.** A connection is its namespace, cookie, inode and both endpoints, so inode
   and PID reuse never difference one socket against another. The first reading, a reading after a gap

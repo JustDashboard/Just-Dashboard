@@ -92,6 +92,10 @@ var tcpStates = map[string]bool{
 	"CLOSING": true, "UNKNOWN": true,
 }
 
+// shutdownStates are the four ways ss prints which directions of a socket
+// are shut down (" %c-%c": '<' or '-', then '>' or '-').
+var shutdownStates = map[string]bool{"<->": true, "<--": true, "-->": true, "---": true}
+
 // ParseLine reads one line of `ss -H -n -t -u [-a] -i -e -p -O` output, whose
 // first column is the Netid. The kind is decided in the order a caller
 // enforcing a row cap needs: a header or listener is known before the
@@ -147,12 +151,28 @@ func parse(line, protocol string) (Row, Kind) {
 		r.RemoteAddress = ""
 	}
 	r.Owners, r.MoreOwners, rest = cutOwners(rest)
+	tokens := strings.Fields(rest)
+	// ss prints the socket's shutdown state (<->, <--, -->, ---) after the
+	// cgroup path and before TCP_INFO, every field of which the kernel
+	// writes. Where it is printed, TCP_INFO is read only after the last one,
+	// so a path cannot spell a counter ss left out because it was zero, or
+	// mark one unreadable. A socket without one (no -e) has no path either.
+	info := 0
+	for i := len(tokens) - 1; i >= 0; i-- {
+		if shutdownStates[tokens[i]] {
+			info = i + 1
+			break
+		}
+	}
 	// ss prints the inode and cookie before the cgroup path; one the path
 	// spells after them is not the socket's.
 	inodeRead, cookieRead := false, false
-	for _, tok := range strings.Fields(rest) {
+	for i, tok := range tokens {
 		key, value, ok := strings.Cut(tok, ":")
 		if !ok {
+			continue
+		}
+		if i < info && key != "ino" && key != "sk" {
 			continue
 		}
 		switch key {

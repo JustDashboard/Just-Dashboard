@@ -248,3 +248,40 @@ func TestParseLineMarksAnUnreadableByteCounter(t *testing.T) {
 		t.Fatalf("row=%+v", r)
 	}
 }
+
+// ss prints the cgroup path before the shutdown mark and TCP_INFO after it.
+// A path that spells a counter ss left out because it was zero, one that does
+// not parse, or a shutdown mark of its own is not the socket's TCP_INFO.
+func TestParseLineReadsTCPInfoOnlyAfterTheShutdownMark(t *testing.T) {
+	for _, path := range []string{
+		`/user.slice/x bytes_acked:99 bytes_received:x rtt:1`,
+		`/user.slice/x <-> bytes_acked:99 bytes_received:x rtt:1`,
+	} {
+		for _, c := range []struct {
+			read  func(string) (Row, Kind)
+			netid string
+		}{{ParseLine, "tcp "}, {ParseTCPLine, ""}} {
+			line := c.netid + `ESTAB 0 0 192.0.2.1:443 198.51.100.7:40000 ino:12 sk:1f cgroup:` + path + ` <-- ts sack cubic mss:1448 bytes_sent:4`
+			r, kind := c.read(line)
+			if kind != Socket || r.Inode != "12" || r.Cookie != "1f" {
+				t.Fatalf("kind=%v row=%+v", kind, r)
+			}
+			if r.Acked != nil || r.Received != nil || r.AckedBad || r.ReceivedBad || r.BadCounters != 0 {
+				t.Fatalf("%q: counters read from a cgroup path: %+v", path, r)
+			}
+			if !r.TCPInfo || r.Sent == nil || *r.Sent != 4 {
+				t.Fatalf("%q: TCP_INFO after the mark not read: %+v", path, r)
+			}
+		}
+	}
+	// Without TCP_INFO after the mark, the path's rtt: does not say it is there.
+	r, _ := ParseTCPLine(`ESTAB 0 0 192.0.2.1:1 192.0.2.2:2 ino:12 sk:1f cgroup:/x rtt:1 bytes_acked:5 ---`)
+	if r.TCPInfo || r.Acked != nil {
+		t.Fatalf("row=%+v", r)
+	}
+	// Output without a mark is read as before.
+	r, _ = ParseTCPLine(`ESTAB 0 0 192.0.2.1:1 192.0.2.2:2 ino:12 sk:1f rtt:1 bytes_acked:5`)
+	if !r.TCPInfo || r.Acked == nil || *r.Acked != 5 {
+		t.Fatalf("row=%+v", r)
+	}
+}
