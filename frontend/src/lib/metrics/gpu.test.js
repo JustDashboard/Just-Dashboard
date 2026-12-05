@@ -5,6 +5,7 @@ import {
   gpuMeta,
   gpuProcessRanking,
   gpuTile,
+  gpuTileShown,
   gpuTrend,
   liveGpuRows,
   withGpuColumns,
@@ -112,6 +113,25 @@ test("measures say which charts any card can fill", () => {
     power: false,
   })
   expect(gpuMeasures([intel, card("GPU-a", "A10")]).utilization).toBe(true)
+})
+
+test("a tile only where a card has a figure or a driver that gives one", () => {
+  const unread = { utilizationPercent: null, memoryUsed: null, memoryTotal: null }
+  expect(gpuTileShown([card("0000:00:02.0", "Intel GPU", { ...unread, driver: "i915" })])).toBe(
+    false,
+  )
+  expect(gpuTileShown([card("0000:01:00.0", "GK104", { ...unread, driver: "nouveau" })])).toBe(
+    false,
+  )
+  // NVIDIA's driver not answering this moment: the tile stays and says so.
+  expect(gpuTileShown([card("0000:17:00.0", "NVIDIA A10", { ...unread, driver: "nvidia" })])).toBe(
+    true,
+  )
+  expect(gpuTileShown([card("0000:03:00.0", "Navi 21", { ...unread, driver: "amdgpu" })])).toBe(
+    true,
+  )
+  expect(gpuTileShown([card("0000:00:02.0", "Intel GPU", { driver: "i915" })])).toBe(true)
+  expect(gpuTileShown([])).toBe(false)
 })
 
 test("the process ranking sums a process across cards and names the cards only when several", () => {

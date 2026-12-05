@@ -623,9 +623,10 @@ test("a card whose driver reads nothing is named and draws no empty chart", asyn
   await expect(
     section.getByRole("heading", { name: /GPU (utilisation|memory|temperature)/ }),
   ).toHaveCount(0)
-  await expect(page.locator("[data-slot=stat-tile]", { hasText: "GPU" })).toContainText(
-    "not measured",
-  )
+  // No figure and no driver that gives one: no tile reading "not measured"
+  // for as long as the server runs, and the row keeps its five.
+  await expect(page.locator("[data-slot=stat-tile]", { hasText: "Memory" }).first()).toBeVisible()
+  await expect(page.locator("[data-slot=stat-tile]", { hasText: "GPU" })).toHaveCount(0)
 })
 
 // GPU memory is memory the process holds, so the Memory tile reads it rather

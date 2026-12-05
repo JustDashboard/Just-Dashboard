@@ -222,7 +222,9 @@ chart), Graphics — only on a server with a GPU (`components/metrics/graphics-s
 utilisation, memory and temperature over the window, one line per card, each chart only where some
 card's driver measures it, beside the cards by name with their power and the processes on them by GPU
 memory as a `RankList` opening each one's page; the Resources row then gains a GPU tile and reads as
-two rows of three, and the CSV export gains each card's columns — Network (throughput beside sockets, whose head carries TCP, TIME_WAIT and open file
+two rows of three where a card has a busy or memory figure or a driver that gives one (`nvidia`,
+`amdgpu`; `gpuTileShown`), so an Intel card, named in the list, puts no tile reading "not measured"
+on the row, and the CSV export gains each card's columns — Network (throughput beside sockets, whose head carries TCP, TIME_WAIT and open file
 handles; then how connections fared as three recorded charts — resent segments, whose head carries
 the current resent share and median RTT, connection RTT and failed connections — and the interfaces
 — the host's real devices by default with Docker's veth pairs and bridges behind an Everything

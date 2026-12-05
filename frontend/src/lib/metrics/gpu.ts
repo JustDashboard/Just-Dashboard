@@ -133,6 +133,24 @@ export function gpuMeasures(cards: GPU[]) {
   }
 }
 
+/**
+ * Whether the Resources row carries a GPU tile. A tile is a figure, so it is
+ * drawn where a card has one now, or has a driver that gives one (NVIDIA's
+ * own, AMD's amdgpu) and is only not answering this moment, which the tile
+ * then says. A card whose driver never gives a busy or memory figure (Intel's,
+ * nouveau, the old radeon) would put a tile reading "not measured" on the row
+ * for as long as the server runs; it is named in the section's list instead.
+ */
+export function gpuTileShown(cards: GPU[]): boolean {
+  return cards.some(
+    (g) =>
+      g.driver === "nvidia" ||
+      g.driver === "amdgpu" ||
+      g.utilizationPercent !== null ||
+      (g.memoryUsed !== null && !!g.memoryTotal),
+  )
+}
+
 export type GPUProcessItem = {
   pid: number
   name: string

@@ -54,6 +54,7 @@ import {
   useGraphics,
   type Graphics,
 } from "@/components/metrics/graphics-section"
+import { gpuTileShown } from "@/lib/metrics/gpu"
 import { TileTrend } from "@/components/sparkline"
 import {
   InterfacesPanel,
@@ -859,11 +860,12 @@ function Readings({
   const memTrend = trend(trends.mem, "Memory", HUE.mem, 100)
   const loadTrend = trend(trends.load, "Load", HUE.load, cores)
   const diskTrend = trend(trends.disk, "Disk I/O", HUE.disk)
+  const gpuTile = gpuTileShown(graphics.cards)
 
   return (
     // A sixth tile would sit alone on a row of five, so a host with a GPU
     // reads its six as two rows of three.
-    <StatGrid columns={graphics.cards.length > 0 ? 3 : 5}>
+    <StatGrid columns={gpuTile ? 3 : 5}>
       <StatTile
         label={
           <>
@@ -963,7 +965,7 @@ function Readings({
           />
         }
       />
-      {graphics.cards.length > 0 && <GraphicsTile graphics={graphics} over={over} />}
+      {gpuTile && <GraphicsTile graphics={graphics} over={over} />}
     </StatGrid>
   )
 }
