@@ -30,10 +30,12 @@ const (
 // peersSSHD and peersAccounts stand in for the host's sshd and passwd.
 type peersSSHD struct{}
 
-func (peersSSHD) PeerAccessSupported() error                                 { return nil }
-func (peersSSHD) ApplyPeerAccess(context.Context, []netsec.PeerAccess) error { return nil }
-func (peersSSHD) SSHPort(context.Context) (int, error)                       { return 22, nil }
-func (peersSSHD) HostKeyEd25519(context.Context) (string, error)             { return peersKey, nil }
+func (peersSSHD) PeerAccessSupported() error { return nil }
+func (peersSSHD) ApplyPeerAccess(context.Context, netsec.PeerListen, []netsec.PeerAccess) error {
+	return nil
+}
+func (peersSSHD) SSHPort(context.Context) (int, error)           { return 22, nil }
+func (peersSSHD) HostKeyEd25519(context.Context) (string, error) { return peersKey, nil }
 
 type peersAccounts struct {
 	mu    sync.Mutex

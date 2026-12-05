@@ -41,10 +41,12 @@ type fakeSSHD struct {
 	supported error
 	applyErr  error
 	applied   [][]netsec.PeerAccess
+	listens   []netsec.PeerListen
 }
 
 func (f *fakeSSHD) PeerAccessSupported() error { return f.supported }
-func (f *fakeSSHD) ApplyPeerAccess(_ context.Context, p []netsec.PeerAccess) error {
+func (f *fakeSSHD) ApplyPeerAccess(_ context.Context, l netsec.PeerListen, p []netsec.PeerAccess) error {
+	f.listens = append(f.listens, l)
 	if f.applyErr != nil {
 		return f.applyErr
 	}
@@ -188,6 +190,29 @@ func TestAcceptMakesAShutPlaceAndAnswersWhereToWrite(t *testing.T) {
 	}
 	if dir, ok, _ := e.k.Folder(t.Context(), senderA); !ok || dir != folder {
 		t.Fatalf("folder = %q %v", dir, ok)
+	}
+}
+
+// sshd checks the blocks for the connection a sender makes: to this
+// server's tailnet address and SSH port. A removal while the tailnet address
+// cannot be read still goes ahead, checked for loopback.
+func TestTheBlocksAreCheckedForTheTailnetConnection(t *testing.T) {
+	e := newKeeperEnv(t)
+	for _, s := range []string{senderA, senderB} {
+		if _, err := e.k.Accept(t.Context(), own, s, newKey(t)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := netsec.PeerListen{Addr: netip.MustParseAddr("100.101.102.103"), Port: 2222}
+	if got := e.sshd.listens[len(e.sshd.listens)-1]; got != want {
+		t.Fatalf("accept checked %+v", got)
+	}
+	e.k.Address = func(context.Context) (netip.Addr, error) { return netip.Addr{}, ErrNoTailnet }
+	if removed, err := e.k.Remove(t.Context(), senderA, false); err != nil || !removed {
+		t.Fatalf("remove without the tailnet = %v %v", removed, err)
+	}
+	if got := e.sshd.listens[len(e.sshd.listens)-1]; got != (netsec.PeerListen{}) {
+		t.Fatalf("remove checked %+v", got)
 	}
 }
 

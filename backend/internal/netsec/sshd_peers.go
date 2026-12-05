@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -35,7 +37,11 @@ import (
 // The block is checked twice: by `sshd -t`, the file put back when it fails,
 // and then by asking sshd for the effective configuration of each account
 // (`sshd -T -C user=…`), because an earlier Match or a global ForceCommand
-// would win over ours and sshd -t would not say so. The account's key is read
+// would win over ours and sshd -t would not say so. sshd answers for one
+// connection, so it is asked for loopback and for connections from the
+// tailnet to this server's tailnet address and SSH port, the way a sender
+// really arrives: an earlier `Match Address 100.64.0.0/10` or `Match
+// LocalAddress` block that wins only there is caught as well. The account's key is read
 // only from the file the block names, so without the block in force the
 // account has no key at all.
 
@@ -74,6 +80,47 @@ var (
 	// another change is mid-way would blame and undo the wrong one.
 	sshdWriteMu sync.Mutex
 )
+
+// PeerListen is where senders really connect: this server's tailnet address
+// and the port sshd answers on. The zero value checks loopback only, for a
+// removal on a server whose tailnet address cannot be read just then.
+type PeerListen struct {
+	Addr netip.Addr
+	Port int
+}
+
+// sshdConn is one connection sshd is asked about with `sshd -T -C`.
+type sshdConn struct {
+	User, Host, Addr, LAddr string
+	LPort                   int
+}
+
+func (c sshdConn) spec() string {
+	// Older sshd asks for user, host and addr together.
+	spec := "user=" + c.User + ",host=" + c.Host + ",addr=" + c.Addr
+	if c.LAddr != "" {
+		spec += ",laddr=" + c.LAddr + ",lport=" + strconv.Itoa(c.LPort)
+	}
+	return spec
+}
+
+// peerProbeAddrs are senders' addresses as sshd would see them: both ends of
+// the tailnet's range, beside this server's own address, which a Match for
+// "my tailnet" covers whatever its width.
+var peerProbeAddrs = []netip.Addr{netip.MustParseAddr("100.64.0.1"), netip.MustParseAddr("100.127.255.254")}
+
+// conns are the connections a partner account is checked for.
+func (l PeerListen) conns(user string) []sshdConn {
+	out := []sshdConn{{User: user, Host: "localhost", Addr: "127.0.0.1"}}
+	if !l.Addr.IsValid() || l.Port < 1 || l.Port > 65535 {
+		return out
+	}
+	addrs := append([]netip.Addr{l.Addr}, peerProbeAddrs...)
+	for _, a := range addrs {
+		out = append(out, sshdConn{User: user, Host: a.String(), Addr: a.String(), LAddr: l.Addr.String(), LPort: l.Port})
+	}
+	return out
+}
 
 func (p PeerAccess) valid() error {
 	if !peerUserRe.MatchString(p.User) {
@@ -136,22 +183,21 @@ type peerEnv struct {
 	// reload asks the daemon to read its files again.
 	sshd      func() (string, bool)
 	test      func(ctx context.Context) (bool, string)
-	effective func(ctx context.Context, user string) (map[string][]string, error)
+	effective func(ctx context.Context, c sshdConn) (map[string][]string, error)
 	reload    func(ctx context.Context) error
 }
 
 func hostPeerEnv() peerEnv {
 	return peerEnv{
 		dir: sshConfigDir, sshd: sshdBinary, test: sshdTest, reload: reloadSSH,
-		effective: func(ctx context.Context, user string) (map[string][]string, error) {
+		effective: func(ctx context.Context, c sshdConn) (map[string][]string, error) {
 			bin, ok := sshdBinary()
 			if !ok {
 				return nil, ErrNoSSHServer
 			}
 			ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 			defer cancel()
-			// Older sshd asks for user, host and addr together.
-			out, err := hostexec.CommandOnHost(ctx, bin, "-T", "-C", "user="+user+",host=localhost,addr=127.0.0.1").CombinedOutput()
+			out, err := hostexec.CommandOnHost(ctx, bin, "-T", "-C", c.spec()).CombinedOutput()
 			if err != nil {
 				return nil, fmt.Errorf("sshd -T: %s", strings.TrimSpace(string(out)))
 			}
@@ -178,13 +224,14 @@ func (e peerEnv) supported() error {
 
 // ApplyPeerAccess makes the partner accounts' drop-in say exactly peers:
 // written, tested with `sshd -t`, each account's effective configuration
-// checked, and sshd reloaded. Any failure puts the previous file back, so
-// sshd keeps reading what it read before.
-func (s *Service) ApplyPeerAccess(ctx context.Context, peers []PeerAccess) error {
-	return hostPeerEnv().apply(ctx, peers)
+// checked for loopback and for a sender's connection to listen, and sshd
+// reloaded. Any failure puts the previous file back, so sshd keeps reading
+// what it read before.
+func (s *Service) ApplyPeerAccess(ctx context.Context, listen PeerListen, peers []PeerAccess) error {
+	return hostPeerEnv().apply(ctx, listen, peers)
 }
 
-func (e peerEnv) apply(ctx context.Context, peers []PeerAccess) error {
+func (e peerEnv) apply(ctx context.Context, listen PeerListen, peers []PeerAccess) error {
 	for _, p := range peers {
 		if err := p.valid(); err != nil {
 			return err
@@ -200,7 +247,7 @@ func (e peerEnv) apply(ctx context.Context, peers []PeerAccess) error {
 	content := peersFileContent(peers)
 	if content == original && (existed || content == "") {
 		// Already so; still confirm sshd applies it, which costs no reload.
-		return e.verify(ctx, peers)
+		return e.verify(ctx, listen, peers)
 	}
 	restore := func() { restoreSSHFile(path, original, existed) }
 	if content == "" {
@@ -214,7 +261,7 @@ func (e peerEnv) apply(ctx context.Context, peers []PeerAccess) error {
 		restore()
 		return fmt.Errorf("%w: %s", ErrSSHInvalid, clipLine(out))
 	}
-	if err := e.verify(ctx, peers); err != nil {
+	if err := e.verify(ctx, listen, peers); err != nil {
 		restore()
 		return err
 	}
@@ -225,35 +272,45 @@ func (e peerEnv) apply(ctx context.Context, peers []PeerAccess) error {
 	return nil
 }
 
-// verify asks sshd how it would treat each account and refuses anything but
-// what its block says.
-func (e peerEnv) verify(ctx context.Context, peers []PeerAccess) error {
+// verify asks sshd how it would treat each account, on every connection
+// listen names, and refuses anything but what its block says.
+func (e peerEnv) verify(ctx context.Context, listen PeerListen, peers []PeerAccess) error {
 	for _, p := range peers {
-		values, err := e.effective(ctx, p.User)
-		if err != nil {
-			return err
-		}
-		want := map[string]string{
-			"chrootdirectory":            p.Chroot,
-			"forcecommand":               "internal-sftp -d " + p.Start,
-			"authorizedkeysfile":         p.KeysFile,
-			"passwordauthentication":     "no",
-			"allowtcpforwarding":         "no",
-			"allowstreamlocalforwarding": "no",
-			"allowagentforwarding":       "no",
-			"x11forwarding":              "no",
-			"permittunnel":               "no",
-			"permittty":                  "no",
-		}
-		keys := make([]string, 0, len(want))
-		for k := range want {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			if got := strings.Join(values[k], " "); got != want[k] {
-				return fmt.Errorf("%w: for %s, %s is %q", ErrPeerRuleOverridden, p.User, k, got)
+		for _, c := range listen.conns(p.User) {
+			if err := e.verifyConn(ctx, p, c); err != nil {
+				return err
 			}
+		}
+	}
+	return nil
+}
+
+func (e peerEnv) verifyConn(ctx context.Context, p PeerAccess, c sshdConn) error {
+	values, err := e.effective(ctx, c)
+	if err != nil {
+		return err
+	}
+	want := map[string]string{
+		"chrootdirectory":            p.Chroot,
+		"forcecommand":               "internal-sftp -d " + p.Start,
+		"authorizedkeysfile":         p.KeysFile,
+		"passwordauthentication":     "no",
+		"allowtcpforwarding":         "no",
+		"allowstreamlocalforwarding": "no",
+		"allowagentforwarding":       "no",
+		"gatewayports":               "no",
+		"x11forwarding":              "no",
+		"permittunnel":               "no",
+		"permittty":                  "no",
+	}
+	keys := make([]string, 0, len(want))
+	for k := range want {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if got := strings.Join(values[k], " "); got != want[k] {
+			return fmt.Errorf("%w: for %s from %s, %s is %q", ErrPeerRuleOverridden, p.User, c.Addr, k, got)
 		}
 	}
 	return nil

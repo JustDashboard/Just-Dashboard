@@ -1688,7 +1688,10 @@ Every later offer answers the same key. Result `data`: `{"publicKey": line}`, wi
   left. The change is tested and restored like the dashboard's other sshd changes: `sshd -t` first, then
   `sshd -T -C user=<account>,…` for each account must report the block's chroot, forced command, key file and
   every "no" above (an earlier `Match` or an included file that wins for the account is `failed`), then the
-  reload; the file as it was is put back if any of the three fails. `AuthorizedKeysFile` is in the block, so
+  reload. sshd answers for one connection, so it is asked for four: from loopback, and from this server's own
+  tailnet address, `100.64.0.1` and `100.127.255.254`, each to its tailnet address (`laddr`) and SSH port
+  (`lport`), the way a sender arrives; an earlier `Match Address` or `Match LocalAddress` that wins only for
+  tailnet connections is caught too. A removal while the tailnet address cannot be read checks loopback only; the file as it was is put back if any of the three fails. `AuthorizedKeysFile` is in the block, so
   without the block the account has no key at all.
 
 It answers where to send: `data` `{"host": host, "port": int, "user": name, "path": path, "hostKey": line}`.

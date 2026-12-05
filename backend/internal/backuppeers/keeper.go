@@ -70,7 +70,7 @@ func NotSupported(err error) bool {
 // SSHD is what the keeper needs of the SSH server: netsec.Service.
 type SSHD interface {
 	PeerAccessSupported() error
-	ApplyPeerAccess(ctx context.Context, peers []netsec.PeerAccess) error
+	ApplyPeerAccess(ctx context.Context, listen netsec.PeerListen, peers []netsec.PeerAccess) error
 	SSHPort(ctx context.Context) (int, error)
 	HostKeyEd25519(ctx context.Context) (string, error)
 }
@@ -239,9 +239,10 @@ func (k *Keeper) Accept(ctx context.Context, own, sender string, key ssh.PublicK
 		}
 	}
 	rec := recs[i]
-	if err := k.provision(ctx, rec, recs, key); err != nil {
+	listen := netsec.PeerListen{Addr: addr, Port: port}
+	if err := k.provision(ctx, listen, rec, recs, key); err != nil {
 		if !existing {
-			k.unprovision(ctx, rec, slices.Delete(slices.Clone(recs), i, i+1))
+			k.unprovision(ctx, listen, rec, slices.Delete(slices.Clone(recs), i, i+1))
 			recs = slices.Delete(recs, i, i+1)
 			_ = k.save(ctx, recs)
 		}
@@ -276,7 +277,7 @@ func (k *Keeper) freeName(recs []record, sender string) (string, error) {
 
 // provision makes every part of rec's place on the host, in the order that
 // keeps a half-made one shut.
-func (k *Keeper) provision(ctx context.Context, rec record, recs []record, key ssh.PublicKey) error {
+func (k *Keeper) provision(ctx context.Context, listen netsec.PeerListen, rec record, recs []record, key ssh.PublicKey) error {
 	if k.KeysDir == "" {
 		return errors.New("the keeper has no directory for its key files")
 	}
@@ -298,7 +299,7 @@ func (k *Keeper) provision(ctx context.Context, rec record, recs []record, key s
 	if err := k.ensureDir(k.folder(rec.Sender), 0o700, acct.UID, acct.GID); err != nil {
 		return err
 	}
-	if err := k.SSHD.ApplyPeerAccess(ctx, k.accessOf(recs)); err != nil {
+	if err := k.SSHD.ApplyPeerAccess(ctx, listen, k.accessOf(recs)); err != nil {
 		// A host without the SSH server or drop-ins it needs cannot do this;
 		// a block sshd rejects, or applies otherwise than written, is a
 		// failure the spec gives no word (7.9.3: "failed").
@@ -315,9 +316,9 @@ func (k *Keeper) provision(ctx context.Context, rec record, recs []record, key s
 
 // unprovision takes back what a failed first accept made. Best effort: what
 // is left is shut, and the next accept or remove finishes it.
-func (k *Keeper) unprovision(ctx context.Context, rec record, remaining []record) {
+func (k *Keeper) unprovision(ctx context.Context, listen netsec.PeerListen, rec record, remaining []record) {
 	_ = os.Remove(k.keysFile(rec.User))
-	_ = k.SSHD.ApplyPeerAccess(ctx, k.accessOf(remaining))
+	_ = k.SSHD.ApplyPeerAccess(ctx, listen, k.accessOf(remaining))
 	if _, found, _ := k.Accounts.Lookup(rec.User); found {
 		_ = k.Accounts.Delete(ctx, rec.User)
 	}
@@ -359,7 +360,7 @@ func (k *Keeper) Remove(ctx context.Context, sender string, purge bool) (bool, e
 				return false, fmt.Errorf("lock the account %s: %w", rec.User, err)
 			}
 		}
-		if err := k.SSHD.ApplyPeerAccess(ctx, k.accessOf(remaining)); err != nil {
+		if err := k.SSHD.ApplyPeerAccess(ctx, k.listen(ctx), k.accessOf(remaining)); err != nil {
 			return false, err
 		}
 		if _, found, err := k.Accounts.Lookup(rec.User); err == nil && found {
@@ -431,6 +432,21 @@ func (k *Keeper) Owner(ctx context.Context, user string) (string, bool, error) {
 		}
 	}
 	return "", false, nil
+}
+
+// listen is where senders connect, for checking the remaining accounts'
+// blocks on a removal: what can be read now, or loopback only. A removal must
+// not wait on the tailnet being up.
+func (k *Keeper) listen(ctx context.Context) netsec.PeerListen {
+	addr, err := k.Address(ctx)
+	if err != nil || !addr.Is4() {
+		return netsec.PeerListen{}
+	}
+	port, err := k.SSHD.SSHPort(ctx)
+	if err != nil {
+		return netsec.PeerListen{}
+	}
+	return netsec.PeerListen{Addr: addr, Port: port}
 }
 
 // ensureDir makes dir, or holds one that is there to mode and owner. A link
