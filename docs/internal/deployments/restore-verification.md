@@ -54,7 +54,11 @@ filesystem free, whichever is larger (`keepStagingRoom` in `backups/recovery.go`
 `ErrNoSpace` before an archive is fetched from a remote destination (room for its recorded size, or the plan's
 `maxBytes` when unknown) and before it is copied and unpacked (room for twice its size), and stopped while unpacking
 when a file would leave less, recorded as `failed` with `noSpace` and its sentence. A person's **Verify restore**
-shows the refusal's sentence; Just Hub's `backup.verify` reports both as a job that could not run.
+shows the refusal's sentence; Just Hub's `backup.verify` reports both as a job that could not run. Neither is read
+as a failed backup elsewhere: a deployment's backup gate fails saying staging is short of free space
+(`deploy.ErrRestoreTestNoSpace`), and an automatic test after a run ends the run's log with a `SKIPPED:` line saying
+to free some and use **Verify restore**. The free and total bytes are held at the largest int64 (`fsBytes`), so a
+filesystem that reports a vast block count does not wrap to a negative free space.
 
 Deployments with **Require restore evidence** first check coverage and artifact integrity, then
 reuse a matching successful check or execute the job's configured checker. Missing configuration,

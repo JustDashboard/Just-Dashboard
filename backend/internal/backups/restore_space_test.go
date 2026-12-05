@@ -3,6 +3,7 @@ package backups
 import (
 	"errors"
 	"log/slog"
+	"math"
 	"os"
 	"strings"
 	"sync"
@@ -127,5 +128,45 @@ func TestARemoteArchiveIsNotFetchedWithoutRoom(t *testing.T) {
 		if strings.HasPrefix(e.Name(), "read-") {
 			t.Fatalf("a fetch folder was made: %s", e.Name())
 		}
+	}
+}
+
+// A filesystem that reports a vast block count is held at the largest int64
+// rather than wrapping to a negative free space that refuses every test.
+func TestStagingBytesDoNotWrap(t *testing.T) {
+	for _, tc := range []struct {
+		blocks uint64
+		size   int64
+		want   int64
+	}{
+		{10, 4096, 40960},
+		{^uint64(0), 4096, math.MaxInt64},
+		{uint64(math.MaxInt64/4096) + 1, 4096, math.MaxInt64},
+		{uint64(math.MaxInt64 / 4096), 4096, math.MaxInt64 / 4096 * 4096},
+		{10, 0, 0},
+	} {
+		if got := fsBytes(tc.blocks, tc.size); got != tc.want {
+			t.Errorf("fsBytes(%d, %d) = %d, want %d", tc.blocks, tc.size, got, tc.want)
+		}
+	}
+}
+
+// An automatic test after a run that staging has no room for is recorded in
+// the run's log as not run, not left as a silent failure.
+func TestAnAutomaticRestoreTestWithoutRoomIsRecordedAsSkipped(t *testing.T) {
+	s, runner, job, _, _, _ := recoveryFixture(t)
+	ctx := t.Context()
+	job.Recovery.Automatic = true
+	if _, err := s.Update(ctx, job.ID, job, nil); err != nil {
+		t.Fatal(err)
+	}
+	fakeStaging(t, 10*gib, gib/2)
+	next, err := runner.Execute(ctx, job.ID, "test")
+	if err != nil || next.Status != StatusSuccess {
+		t.Fatalf("run = %+v %v", next, err)
+	}
+	if !strings.Contains(next.Log, "SKIPPED: the automatic restore test could not run to its end") ||
+		!strings.Contains(next.Log, "short of free space") {
+		t.Fatalf("run log = %q", next.Log)
 	}
 }

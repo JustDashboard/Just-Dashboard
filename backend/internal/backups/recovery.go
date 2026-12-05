@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -129,7 +130,20 @@ var statStaging = func(dir string) (free, total int64, err error) {
 	if err := syscall.Statfs(dir, &st); err != nil {
 		return 0, 0, err
 	}
-	return int64(st.Bavail) * int64(st.Bsize), int64(st.Blocks) * int64(st.Bsize), nil
+	return fsBytes(st.Bavail, int64(st.Bsize)), fsBytes(st.Blocks, int64(st.Bsize)), nil
+}
+
+// fsBytes is blocks of size bytes, held at the largest int64: a filesystem
+// that reports a vast count (some FUSE ones say 2^64 - 1) would otherwise
+// wrap to a negative free space and refuse every test.
+func fsBytes(blocks uint64, size int64) int64 {
+	if size <= 0 {
+		return 0
+	}
+	if blocks > uint64(math.MaxInt64/size) {
+		return math.MaxInt64
+	}
+	return int64(blocks) * size
 }
 
 // keepStagingRoom refuses with ErrNoSpace when writing need more bytes in dir

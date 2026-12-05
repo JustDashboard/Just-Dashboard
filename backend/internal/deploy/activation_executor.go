@@ -194,6 +194,11 @@ type BackupGate interface {
 // the backup failed, and deploying again once it ends can pass.
 var ErrRestoreTestBusy = errors.New("a restore test is already running on this server")
 
+// ErrRestoreTestNoSpace is a gate error when the policy's restore test was
+// refused, or stopped, because the dashboard's staging folder was short of
+// free space: no verdict on the backup either.
+var ErrRestoreTestNoSpace = errors.New("there is not enough free space for the restore test")
+
 type backupDependencyConfig struct {
 	RequiredBeforeDeploy bool `json:"requiredBeforeDeploy"`
 	MaxAgeSeconds        int  `json:"maxAgeSeconds,omitempty"`
@@ -291,6 +296,13 @@ func (e *NormalizedStepExecutor) backupGate(ctx context.Context, execution StepE
 			return StepResult{
 				State: StepFailed, ErrorCode: "backup_required",
 				ErrorMessage: "a restore test was already running on this server, so the policy's restore test could not run; deploy again once it has ended",
+				Evidence:     mustJSON(map[string]any{"backups": evidence}),
+			}
+		}
+		if errors.Is(gateErr, ErrRestoreTestNoSpace) {
+			return StepResult{
+				State: StepFailed, ErrorCode: "backup_required",
+				ErrorMessage: "the policy's restore test could not run: the dashboard's staging folder is short of free space; free some and deploy again",
 				Evidence:     mustJSON(map[string]any{"backups": evidence}),
 			}
 		}

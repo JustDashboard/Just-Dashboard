@@ -155,3 +155,22 @@ func TestARestoreTestThatCouldNotRunForAnotherSaysSo(t *testing.T) {
 		t.Fatalf("busy restore test = %#v", result)
 	}
 }
+
+// A restore test refused or stopped for want of free space in staging is not a
+// failed backup either: the step says what to free.
+func TestARestoreTestWithoutRoomSaysSo(t *testing.T) {
+	fake := &backupGateFake{
+		evidence: BackupGateEvidence{JobID: 7, RunID: 8, Status: "success"},
+		err:      fmt.Errorf("%w: fixture disk full", ErrRestoreTestNoSpace),
+	}
+	executor := &NormalizedStepExecutor{backups: fake}
+	plan := &StoredExecutionPlan{Dependencies: jsonRawFixture{
+		`{"kind":"backup","ownership":"linked","resourceKind":"backup_job","resourceId":"7","config":{"requireRestoreTest":true}}`,
+	}.raw()}
+	result := executor.backupGate(context.Background(), StepExecution{}, plan)
+	if result.State != StepFailed || result.ErrorCode != "backup_required" ||
+		!strings.Contains(result.ErrorMessage, "short of free space") ||
+		strings.Contains(result.ErrorMessage, "did not complete") || containsAny(result.ErrorMessage, "fixture disk full") {
+		t.Fatalf("restore test without room = %#v", result)
+	}
+}
