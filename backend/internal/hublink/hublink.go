@@ -138,6 +138,8 @@ type Options struct {
 	// (kinds.go).
 	// SSH is ssh.key.add, ssh.key.remove and the ssh key (kind_ssh.go).
 	SSH *SSHKeys
+	// Patch runs packages.upgrade and host.reboot (kind_patch.go).
+	Patch PatchHost
 
 	// TestKinds are kinds a test registers beside the build's own. Tests
 	// only: the dashboard never sets it.
@@ -212,7 +214,7 @@ func New(o Options) *Service {
 		s.now = func() time.Time { return time.Now().UTC() }
 	}
 	s.fleet = newFleet(o.Fleet, s.now)
-	s.kinds = registry(o)
+	s.kinds = s.registry(o)
 	s.keys = s.keyRegistry(o)
 	s.dial = newDialer(s.tailnet, s.testOrigin)
 	s.dial.gate = s.dialGate

@@ -216,6 +216,13 @@ func parseInstLine(line string) (Package, bool) {
 	return p, true
 }
 
+// RebootRequired is Check's RebootRequired on its own, read now: a host with
+// no package manager the dashboard knows can still be waiting for a reboot.
+func (s *Service) RebootRequired(ctx context.Context) bool {
+	need, _ := s.rebootState(ctx)
+	return need
+}
+
 // rebootState answers whether the running kernel and libraries are still the
 // ones on disk.
 //

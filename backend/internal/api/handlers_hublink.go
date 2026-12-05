@@ -51,6 +51,7 @@ func (s *Server) initHubLink() {
 		// line per feature (hub_kinds.go).
 		BackupJobs: s.hubBackupJobs(),
 		SSH:        s.hubSSH(),
+		Patch:      s.hubPatchHost(),
 	})
 	// A change to an account that ends its hub sign-in grant is made inside
 	// auth's own transaction; the audit entry is written here once it has
