@@ -222,6 +222,10 @@ export type BackupRestoreVerification = {
   bytes: number
   cleanupComplete: boolean
   detail?: string
+  /** Who started it; absent on a check from before this was kept. */
+  trigger?: "manual" | "automatic" | "deployment" | "hub_link"
+  /** The dashboard stopped while it ran, and it was ended as failed. */
+  interrupted?: boolean
 }
 
 export type BackupRun = {

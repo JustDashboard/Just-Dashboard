@@ -51,6 +51,7 @@ func (s *Service) registry(o Options) []Kind {
 	// one line each, as their pull requests bring them.
 	out = append(out, sshKinds(o.SSH)...)
 	out = append(out, s.patchKinds(o.Patch)...)
+	out = append(out, backupVerifyKinds(o.BackupVerify)...)
 	out = append(out, o.TestKinds...)
 	return out
 }
