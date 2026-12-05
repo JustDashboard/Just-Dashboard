@@ -555,3 +555,44 @@ func TestUnreadableCounterLeavesItsHolderUnmeasured(t *testing.T) {
 		t.Fatalf("once readable twice the holder is measured again: %+v", rows[1])
 	}
 }
+
+// A process that exits mid-scan and that the reading names as a holder was in
+// the host's namespace: it is a host row by the same rules as any other, so a
+// counter it could not difference keeps its workload unmeasured, and one that
+// held only a connection it shared reads zero on its row.
+func TestProcessGoneMidScanIsAHostRowWhereTheReadingNamesIt(t *testing.T) {
+	at := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	long := at.Add(-time.Hour)
+	r := &netReading{at: at, window: 4 * time.Second, status: netMeasured, ns: "4:1",
+		byPID:  map[int32]byteCounts{10: {recv: 4000, send: 400}},
+		shared: []sharedSocket{{pids: []int32{11, 12}, counts: byteCounts{recv: 1200, send: 120}}},
+		unsure: map[int32]bool{21: true}}
+	nc := &netContext{reading: r, hostNS: "4:1", ifaces: map[string]ifaceRate{}}
+	gone := func(p Process) Process { p.netNS, p.netGone = "", true; return p }
+	rows := []Process{
+		hostRow(10, "php-fpm", "systemd", "php.service", long),
+		gone(hostRow(11, "php-fpm", "systemd", "php.service", long)),
+		hostRow(12, "php-fpm", "systemd", "php.service", long),
+		hostRow(20, "db", "systemd", "db.service", long),
+		gone(hostRow(21, "db", "systemd", "db.service", long)),
+	}
+	for i := range rows {
+		nc.apply(&rows[i])
+	}
+	if !rows[1].NetReady || rows[1].NetRecvRate != 0 || rows[1].NetNamespace != "host" {
+		t.Fatalf("gone worker holding only a shared connection=%+v", rows[1])
+	}
+	if rows[4].NetReady || rows[4].NetNamespace != "host" {
+		t.Fatalf("gone process with a counter it could not difference=%+v", rows[4])
+	}
+	byKey := map[string]ProcessGroup{}
+	for _, g := range Select(rows, ListOptions{}).Groups {
+		byKey[g.Key] = g
+	}
+	if pool := byKey["systemd:php.service"]; !pool.NetReady || pool.NetRecvRate != (4000+1200)/4 {
+		t.Fatalf("pool=%+v", pool)
+	}
+	if db := byKey["systemd:db.service"]; db.NetReady {
+		t.Fatalf("a workload with a gone process's unknown counter read as measured: %+v", db)
+	}
+}

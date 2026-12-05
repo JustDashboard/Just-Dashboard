@@ -63,22 +63,36 @@ func (c *netContext) apply(row *Process) {
 // applyGone measures a process that exited during the scan, before its
 // namespace was read. It holds no socket now. The reading is the one place
 // its namespace shows: ss names only holders in the host's namespace, so a
-// process the reading credits with a socket was there, and its bytes are
-// measured like any other's. One the reading does not name may have been in
+// process the reading names as a holder (alone, sharing, or with a counter it
+// could not difference) was there, and is a host row like any other, measured
+// or not by the same rules. One the reading does not name may have been in
 // the host's namespace with no connection open, or in a namespace of its own;
 // which cannot be told, so its row is not measured, and its workload decides
 // without it (netWorkloads) rather than becoming unmeasured as a whole.
 func (c *netContext) applyGone(row *Process) {
 	r := c.reading
-	if !r.measured() || row.CreateTime.IsZero() || row.CreateTime.After(r.at.Add(-netNewProcess)) || r.unsure[row.PID] {
-		return
-	}
-	b, held := r.byPID[row.PID]
-	if !held {
+	if !r.measured() || !r.names(row.PID) {
 		return
 	}
 	row.NetNamespace = "host"
+	if row.CreateTime.IsZero() || row.CreateTime.After(r.at.Add(-netNewProcess)) || r.unsure[row.PID] {
+		return
+	}
+	b := r.byPID[row.PID]
 	row.NetRecvRate, row.NetSendRate, row.NetReady = r.rate(b.recv), r.rate(b.send), true
+}
+
+// names reports that the reading saw pid hold a connection.
+func (r *netReading) names(pid int32) bool {
+	if _, held := r.byPID[pid]; held || r.unsure[pid] {
+		return true
+	}
+	for _, s := range r.shared {
+		if containsPID(s.pids, pid) {
+			return true
+		}
+	}
+	return false
 }
 
 // groupNet is one workload's network figure.
@@ -155,7 +169,7 @@ func netWorkloads(rows []Process) (map[string]groupNet, NetCoverage) {
 		}
 		switch {
 		case p.State == "zombie":
-		case p.netGone && !p.NetReady:
+		case p.netGone && p.NetNamespace != "host":
 			// Exited before its namespace could be read, and not in the
 			// reading: nothing to add, and no reason to give up on the rest
 			// of its workload (applyGone).

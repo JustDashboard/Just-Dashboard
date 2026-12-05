@@ -723,10 +723,10 @@ no connections, which would read every process as a measured zero.
   correct. `netCoverage.shared` and `.unattributed` count both cases.
 - **A process that exits mid-scan** (its `/proc` entry gone before its namespace was read) costs only
   its own share. The reading is the one place its namespace still shows: `ss` names holders in the
-  host's namespace only, so one the reading credits with a connection was there and is measured like
-  any other (its shared connections too). One the reading does not name is not measured on its row
-  and is left out of its workload's decision, rather than making the whole workload unmeasured for one
-  race. The residue: such a process alone in a private namespace, with a workload otherwise in the
+  host's namespace only, so one the reading names as a holder (alone, sharing, or with a counter it
+  could not difference) was there and is a host row by the same rules as any other. One the reading
+  does not name is not measured on its row and is left out of its workload's decision, rather than
+  making the whole workload unmeasured for one race. The residue: such a process alone in a private namespace, with a workload otherwise in the
   host's, would have made that workload unmeasured (split across namespaces); it no longer does, and
   what it moved there is not counted. A process whose namespace cannot be read for any other reason
   still makes its workload unmeasured.
