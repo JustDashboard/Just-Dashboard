@@ -76,3 +76,45 @@ func TestParseLineReadsIPv6AndCountersAtTheirLimits(t *testing.T) {
 		t.Fatalf("kind=%v", kind)
 	}
 }
+
+// A process names itself, and ss prints the name as it is, up to the first
+// ")". Quotes, commas, an opening parenthesis, spaces and text that looks
+// like another holder or a counter all stay inside the name.
+func TestParseLineReadsHoldersWhateverTheyCallThemselves(t *testing.T) {
+	line := `tcp ESTAB 0 0 192.0.2.1:443 198.51.100.7:40000 users:(("a",pid=1,fd=3",pid=4021,fd=7),("x (y",pid=4022,fd=8),("w bytes_acked:99",pid=4023,fd=9)) ino:12 sk:1f bytes_received:5`
+	r, kind := ParseLine(line)
+	if kind != Socket {
+		t.Fatalf("kind=%v", kind)
+	}
+	want := []Owner{
+		{Name: `a",pid=1,fd=3`, PID: 4021, FD: 7},
+		{Name: "x (y", PID: 4022, FD: 8},
+		{Name: "w bytes_acked:99", PID: 4023, FD: 9},
+	}
+	if len(r.Owners) != len(want) {
+		t.Fatalf("owners=%+v", r.Owners)
+	}
+	for i := range want {
+		if r.Owners[i] != want[i] {
+			t.Errorf("owner %d=%+v want %+v", i, r.Owners[i], want[i])
+		}
+	}
+	// The name's text is not the socket's: it has no acknowledged bytes.
+	if r.Acked != nil || r.Received == nil || *r.Received != 5 || r.Inode != "12" {
+		t.Fatalf("counters read from a name: %+v", r)
+	}
+	// A field that does not read as holders gives none rather than a guess.
+	r, _ = ParseLine(`tcp ESTAB 0 0 192.0.2.1:443 198.51.100.7:40000 users:(("a",pid=x,fd=3)) ino:12 sk:1f`)
+	if len(r.Owners) != 0 {
+		t.Fatalf("owners=%+v from a malformed field", r.Owners)
+	}
+}
+
+// The process table counts TCP_INFO's byte counters and nothing else: UDP
+// lines would only spend its output cap on sockets it discards.
+func TestArgsAskForTCPOnly(t *testing.T) {
+	got := strings.Join(Args, " ")
+	if got != "-H -n -t -i -e -p -O" {
+		t.Fatalf("Args = %q", got)
+	}
+}

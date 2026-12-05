@@ -123,6 +123,27 @@ export const SORT_LABEL: Record<ProcessSort, string> = {
 }
 
 /**
+ * What the server last said about the network, for `useProcessRanking`: the
+ * last answer's coverage, and whether any answer measured it (or was about
+ * to). The ranking is read before the poll that answers it, so both are kept
+ * from the answers before. The table and the process page's rail each keep
+ * their own, from their own polls, and so rank and say the same thing.
+ * `observe` is called with each answer as it renders.
+ */
+export function useNetworkOffer() {
+  const [coverage, setCoverage] = useState<Pick<ProcessList, "netCoverage">>()
+  const [read, setRead] = useState(false)
+  const observe = (data: Pick<ProcessList, "netCoverage"> | undefined) => {
+    if (!data) return
+    if (!coverage || coverage.netCoverage?.status !== data.netCoverage?.status) {
+      setCoverage({ netCoverage: data.netCoverage })
+    }
+    if (!read && data.netCoverage && data.netCoverage.status !== "unavailable") setRead(true)
+  }
+  return { coverage, read, observe }
+}
+
+/**
  * The one choice that decides both the picture and the table's order: a
  * resource, or Automatic's pick from what the host is short of. Ordering by
  * age is the table's own, from its settings menu, and leaves the picture on
@@ -222,13 +243,9 @@ export function LiveProcesses() {
   useEffect(() => {
     if (legacy && /^\d+$/.test(legacy)) router.replace(processHref(Number(legacy)))
   }, [legacy, router])
-  // The last answer's coverage decides whether Network is offered; it is
-  // read before the poll that answers it, so it is kept from the last one.
-  const [coverage, setCoverage] = useState<Pick<ProcessList, "netCoverage">>()
-  // Whether any answer measured the network (or was about to): a later
-  // unavailable one is then a read that failed once, not a server without it.
-  const [networkRead, setNetworkRead] = useState(false)
-  const ranking = useProcessRanking(coverage, networkRead)
+  // Whether Network is offered comes from the answers before this poll.
+  const offer = useNetworkOffer()
+  const ranking = useProcessRanking(offer.coverage, offer.read)
   const [range, setRange] = useViewState<ActivityRange>(PROCESS_FILTER_KEYS.range, "live")
   const pinned = usePinnedInstant()
   const [limit, setLimit] = useViewState("processes.table.limit", 200)
@@ -269,12 +286,7 @@ export function LiveProcesses() {
   const { pending, signal } = useProcessControl(processList.refresh)
 
   const data = processList.data
-  if (data && (!coverage || coverage.netCoverage?.status !== data.netCoverage?.status)) {
-    setCoverage({ netCoverage: data.netCoverage })
-  }
-  if (!networkRead && data?.netCoverage && data.netCoverage.status !== "unavailable") {
-    setNetworkRead(true)
-  }
+  offer.observe(data)
   // A filter change starts new arrival memory; a changed ranking does not.
   const listKey = [appliedQuery, user, state, manager, group].join("\u0000")
   const inspection = useInspectionOrder(

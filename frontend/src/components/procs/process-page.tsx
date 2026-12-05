@@ -52,6 +52,7 @@ import { useInspectionOrder } from "@/components/procs/inspection-order"
 import {
   PROCESS_FILTER_KEYS,
   SORT_LABEL,
+  useNetworkOffer,
   useProcessRanking,
 } from "@/components/procs/process-table"
 import {
@@ -307,7 +308,11 @@ function useRail() {
   const [manager, setManager] = useSessionState(PROCESS_FILTER_KEYS.manager, "")
   const [group, setGroup] = useSessionState(PROCESS_FILTER_KEYS.group, "")
   const [refreshSeconds] = useViewState(PROCESS_FILTER_KEYS.refresh, 4)
-  const effective = useProcessRanking().sort
+  // Its own polls say whether the server reads the network, as the table's
+  // do, so a stored Network the server cannot answer ranks the rail by what
+  // the table falls back to rather than by a column nobody measured.
+  const offer = useNetworkOffer()
+  const effective = useProcessRanking(offer.coverage, offer.read).sort
   const applied = useDebounced(query, 250)
   const list = usePoll(
     (signal) =>
@@ -331,6 +336,7 @@ function useRail() {
   const inspection = useInspectionOrder(list.data?.processes ?? [], processKey, listKey)
   const filtered = Boolean(user || state || manager || group)
   const data = list.data
+  offer.observe(data)
   const caption = data
     ? `${data.truncated ? `${data.processes.length} of ${plural(data.total, "process", "processes")}` : plural(data.total, "process", "processes")} · ${SORT_LABEL[effective]}`
     : "Reading the processes…"
