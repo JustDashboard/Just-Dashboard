@@ -1645,7 +1645,8 @@ heartbeat, so the heartbeat that carries the job's end carries `backupJobs[].ver
 the same test. Those follow the newest finished test of the job, whoever started it (7.8.2).
 
 **A restart.** The backups code never resumes a restore test: at the next start it removes what a test that was
-cut short left, and records it as `failed`, interrupted, which the Backups page shows ("restore verification was
+cut short left (its workspace, its recovery container, and an archive it fetched from a remote destination), and
+records it as `failed`, interrupted, which the Backups page shows ("restore verification was
 interrupted; run it again"). A `backup.verify` job found running at start follows its test's record: a test
 that had ended (the dashboard stopped between the record and the job) ends the job as above; one still running
 or recorded as interrupted fails it with "the dashboard restarted while the restore test ran; the Backups page

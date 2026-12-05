@@ -2,8 +2,11 @@ package backups
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
 
 // A restore test is admitted before it runs, so a caller that must answer
@@ -116,5 +119,44 @@ func TestTheNewestSuccessfulRunSkipsFailures(t *testing.T) {
 	}
 	if _, err := s.NewestSuccessfulRun(ctx, other.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("a job with no run = %v", err)
+	}
+}
+
+// A restart in the middle of a restore test of a remote destination's archive
+// skips the removal of the folder it was fetched into. The next start removes
+// it, and never a folder this process is reading into.
+func TestAStartRemovesTheArchivesAnEarlierProcessFetched(t *testing.T) {
+	_, runner, _, _, _, _ := recoveryFixture(t)
+	old := filepath.Join(runner.stage, "read-1234")
+	if err := os.MkdirAll(old, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(old, "archive"), []byte("a whole archive"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := runner.made.Add(-time.Hour)
+	if err := os.Chtimes(old, before, before); err != nil {
+		t.Fatal(err)
+	}
+	current := filepath.Join(runner.stage, "read-5678")
+	other := filepath.Join(runner.stage, "rehearsal-1234")
+	for _, dir := range []string{current, other} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chtimes(other, before, before); err != nil {
+		t.Fatal(err)
+	}
+	if err := runner.RecoverRestoreChecks(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Fatalf("an earlier process's fetched archive was kept: %v", err)
+	}
+	for _, dir := range []string{current, other} {
+		if _, err := os.Stat(dir); err != nil {
+			t.Fatalf("%s was removed: %v", dir, err)
+		}
 	}
 }

@@ -47,12 +47,15 @@ type Runner struct {
 	volumes    VolumeProvisioner
 	// importMu keeps two imports of one archive from both adopting it.
 	importMu sync.Mutex
+	// made is when this runner was made: a read folder in staging older
+	// than it is an earlier process's (removeStaleReads).
+	made time.Time
 }
 
 func NewRunner(store *Store, stageDir string, log *slog.Logger) *Runner {
 	return &Runner{
 		store: store, stage: stageDir, log: log,
-		running: map[int64]bool{},
+		running: map[int64]bool{}, made: time.Now(),
 	}
 }
 

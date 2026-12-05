@@ -39,7 +39,10 @@ Just Hub), and the run shows it as **Started by**. A linked Just Hub with **Test
 for one with the hub link's `backup.verify`, which tests the job's newest successful run through this same code,
 under a 2-hour limit rather than the page's request time
 ([hub link protocol 7.9.4](../backend/hub-link-protocol.md)). A test a restart cut short is recorded as failed
-and `interrupted`; it is never resumed.
+and `interrupted`; it is never resumed. The next start removes what it left: its workspace and container by the
+record's owner key, and the `read-*` folder in staging an archive from a remote destination was fetched into
+(`Runner.removeStaleReads`, which takes only folders older than the process, so a restore of this one is never
+touched).
 
 Deployments with **Require restore evidence** first check coverage and artifact integrity, then
 reuse a matching successful check or execute the job's configured checker. Missing configuration,

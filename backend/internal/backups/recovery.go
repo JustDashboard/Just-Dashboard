@@ -448,11 +448,43 @@ func (r *recoveryContextReader) Read(p []byte) (int, error) {
 // Recovery does not resume an interrupted check and call it successful. It
 // removes only resources with the persisted ownership proof, then records failure.
 func (r *Runner) RecoverRestoreChecks(ctx context.Context) error {
+	stale := r.removeStaleReads()
 	if !r.restoreMu.TryLock() {
-		return ErrAlreadyRunning
+		return errors.Join(stale, ErrAlreadyRunning)
 	}
 	defer r.restoreMu.Unlock()
-	return r.recoverRestoreChecks(ctx)
+	return errors.Join(stale, r.recoverRestoreChecks(ctx))
+}
+
+// removeStaleReads removes the folders an earlier process left in staging for
+// the archives it fetched from a remote destination (localArtifact's read-*).
+// A restart in the middle of a restore or a restore test skips their deferred
+// removal, and each holds a whole archive, plaintext when the job is not
+// encrypted; a hub's scheduled restore tests (backup.verify) make that a
+// restart can land on one unattended. Only folders older than this runner are
+// taken, so a read this process began is never one of them.
+func (r *Runner) removeStaleReads() error {
+	entries, err := os.ReadDir(r.stage)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	var errs []error
+	for _, entry := range entries {
+		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), "read-") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || !info.ModTime().Before(r.made) {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(r.stage, entry.Name())); err != nil {
+			errs = append(errs, fmt.Errorf("a fetched archive an earlier start left could not be removed: %w", err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func (r *Runner) recoverRestoreChecks(ctx context.Context) error {
