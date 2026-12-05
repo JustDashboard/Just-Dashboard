@@ -128,7 +128,8 @@ func (s *Service) patchKinds(h PatchHost) []Kind {
 					return "now"
 				},
 			},
-			Resume: p.resumeReboot,
+			Resume:     p.resumeReboot,
+			Reconsider: p.reconsiderReboot,
 		},
 	}
 }

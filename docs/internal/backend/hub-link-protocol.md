@@ -1478,7 +1478,12 @@ when it took the command, and the job is `failed`, the server staying up, with `
 If `systemctl reboot`
 fails, the job is `failed` with "the reboot could not be asked for, and the server stays up: …" and the host
 stays up. If the dashboard is still running 10 minutes after asking, the job is `failed` with "the server was
-asked to reboot … ago and is still up".
+asked to reboot … ago and is still up". A host slow to go down (stop jobs that take their time) may still reboot
+after that: the first start of the dashboard after such a failure looks at the job once more, and if the host has
+come up since the job began (by the rule below), the job is given its real end, `succeeded` with `data`
+`{"bootedAt": int}` and a new `finishedAt`, listed in that start's first heartbeat with no `error`. It looks only
+once, so a start in the same boot leaves the job `failed` for good and a later boot is never credited to it. A hub
+that has already recorded the failure records the later end, as it does for a job it timed out itself.
 
 After the boot, before its first heartbeat, the dashboard settles the job by whether the host came up since the job
 began. It keeps the kernel's name for the boot the job began under (`/proc/sys/kernel/random/boot_id`, a new one

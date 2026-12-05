@@ -657,6 +657,60 @@ func TestAHostThatWasAskedAndStayedUpFailsTheJob(t *testing.T) {
 	}
 }
 
+// A host slow to go down fails the job as still up after ten minutes; when it
+// does come back with a new boot, the next start gives the job its real end.
+// It looks only once: a start in the same boot leaves the job failed, and a
+// boot after that is not credited to it.
+func TestAStillUpRebootThatHappenedAfterAllIsGivenItsRealEnd(t *testing.T) {
+	const before, after = "5f0c9d6e-2f0e-4a57-9d0b-0f3a8a1c2b3d", "9a1b7c3e-6d2f-4c1a-8e5b-7f6d5c4b3a29"
+	for _, tc := range []struct {
+		name  string
+		boots []string // the boot ids of the starts that follow
+		state string
+	}{
+		{name: "came back with a new boot", boots: []string{after}, state: JobSucceeded},
+		{name: "the dashboard restarted in the same boot first", boots: []string{before, after}, state: JobFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fastReboot(t, rebootTiming{resultWait: time.Second, settle: 10 * time.Millisecond, beatWait: 50 * time.Millisecond, poll: 10 * time.Millisecond, stillUp: 100 * time.Millisecond})
+			f := newFakePatch()
+			f.bootID = before
+			e, _ := newPatchEnv(t, f, accountlink.ScopeMaintain)
+			e.svc.Start(t.Context())
+			if res := send(t, e, ulid(1), KindHostReboot, `{"ifRequired":false}`); res.Status != "succeeded" {
+				t.Fatalf("result = %+v", res)
+			}
+			failed := waitJob(t, e, KindHostReboot, JobFailed)
+			if !strings.Contains(failed.Error, "is still up") {
+				t.Fatalf("job = %+v", failed)
+			}
+			var last *fakePatch
+			for _, id := range tc.boots {
+				e.advance(5 * time.Minute)
+				last = newFakePatch()
+				last.bootID, last.boot = id, e.clock().Add(-time.Minute)
+				e.restart(func(o *Options) { o.Patch = last })
+				e.svc.Start(t.Context())
+			}
+			// Start settles before its first heartbeat, so what is stored now
+			// is what that heartbeat lists.
+			jobs := jobsOf(t, e)
+			if len(jobs) != 1 || jobs[0].State != tc.state {
+				t.Fatalf("after the starts = %+v", jobs)
+			}
+			if tc.state == JobSucceeded {
+				if string(jobs[0].Data) != fmt.Sprintf(`{"bootedAt":%d}`, last.boot.Unix()) || jobs[0].Error != "" ||
+					jobs[0].FinishedAt <= failed.FinishedAt {
+					t.Fatalf("corrected job = %+v (%s), failed at %d", jobs[0], jobs[0].Data, failed.FinishedAt)
+				}
+			}
+			if len(last.reboots()) != 0 {
+				t.Fatal("rebooted again after the boot")
+			}
+		})
+	}
+}
+
 // After a restart, Resume tells a host that came back up from a dashboard that
 // only restarted, by the host's boot time against the job's start.
 func TestAfterTheBootTheJobSucceedsOnlyIfTheHostReallyRebooted(t *testing.T) {

@@ -80,7 +80,7 @@ The hooks the hub link uses:
 | `signin.go` | Grants (`Allow`, `Revoke`, `Grants`), the heartbeat's `signIn`, the hub-session check auth asks on every use, and every link and switch event that ends grants or hub sessions |
 | `kinds.go` | Protocol 2's kinds (7.6): `Kind` (the engine's `accountlink.Kind` and an optional `Resume`), `registry` (one line per feature; a method, so a long kind can start its job on the `Service`), `BudgetSpent`, `ResultSent` |
 | `capabilities.go` | The closed table of seven capabilities with their words and honest sentences (7.5), what is offered, `SetCapability`, `CapabilitiesOn`, the status's list |
-| `jobs.go` | Jobs (7.7): `StartJob`, `Job.Phase`, `Succeed`, `Fail`, `ResumeState`/`SetResume`, settling at start, the heartbeat's `jobs` |
+| `jobs.go` | Jobs (7.7): `StartJob`, `Job.Phase`, `Succeed`, `Fail`, `ResumeState`/`SetResume`, `SucceedAfterFailing`/`KeepAfterEnd`, settling and reconsidering at start, the heartbeat's `jobs` |
 | `keys.go` | Protocol 2's heartbeat keys (7.8): `HeartbeatKey`, `keyRegistry` (one line per key), the shared 16 KiB budget |
 | `backup_jobs.go` | `backupJobs` (7.8.2): `BackupJobFact` and its rules; the facts come from `Options.BackupJobs` |
 | `kind_ssh.go` | `ssh.key.add`, `ssh.key.remove` and the `ssh` key (7.9.2, 7.8.5): `SSHHost`, `SSHKeys` (`Options.SSH`, one per Service) holding the last reading, refreshed in the background each minute and again by each command before its result, a reading started before a command's being dropped as older; the step-12 checks, the reason words, the 20-account and 50-key limits and the halving that cuts whole accounts before keys. The rules of a key line and of whose keys these are live in `linuxusers/keyholders.go` (`ParseStrictKey`, `KeyHolders`, `AddHolderKey`, `RevokeHolderKey` and what counts as another way in), so the write checks them again whoever calls |
@@ -268,7 +268,9 @@ undoes what was done. The route is in `agentExcludedRoutes`, so the assistant ne
 **Jobs** (`jobs.go`, 7.7) are rows of `hub_link_jobs`, one running per kind (a partial unique index). A long kind's
 `Run` calls `StartJob` (which refuses `busy`) and answers `JobStarted(output)`; its work then calls `Phase`, and
 `Succeed` or `Fail`, each of which asks for a heartbeat. `Start` settles running jobs once per process before the
-engine starts: the kind's `Resume` if it has one, else failed with "the dashboard restarted while this ran".
+engine starts: the kind's `Resume` if it has one, else failed with "the dashboard restarted while this ran". Then
+each kind's `Reconsider`, if it has one, looks at its jobs that ended `failed` and are still listed, and may give one
+its real end with `Job.SucceedAfterFailing` (`KeepAfterEnd` lets it mark a job as looked at).
 
 **Patch in turn** (7.9.1, `kind_patch.go`, `kind_reboot.go`, `api/hub_patch.go`). `packages.upgrade` plans with
 the Packages page's check and `UpgradeCommand` (refusing `not_supported` and `busy`, including while a person's
@@ -291,7 +293,9 @@ for `ResultSent`, for a heartbeat whose `LastHeartbeatAt` is after it saw the re
 bounded (`rebootTimes`); it then checks again that `reboot` is still on for this link and that no package job has
 begun, failing the job instead of rebooting when either changed, keeps `askedAt`, and asks. `resumeReboot`
 compares the boot's name with the one the job began under, and the boot time with the job's start only on a host
-that names no boot: the boot time moves when the clock is set.
+that names no boot: the boot time moves when the clock is set. A job failed as still up keeps `stillUp` in its resume
+state; `reconsiderReboot` (the kind's `Reconsider`) takes the mark off at the next start and, when the host came up
+since the job began by the same rule, gives the job its real end, succeeded with `bootedAt`.
 
 ### Adding a kind
 
