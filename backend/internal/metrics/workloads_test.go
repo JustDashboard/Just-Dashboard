@@ -117,8 +117,8 @@ func TestWorkloadRangeRanksStacksAndSumsToTheMachine(t *testing.T) {
 	}
 }
 
-// Network is not measured by this change: its layers are null, never zero,
-// and nothing is ranked by it.
+// A workload whose network was not measured is written with none: its
+// layers are null, never zero, and nothing is ranked by it.
 func TestWorkloadNetworkReadsAsNotMeasured(t *testing.T) {
 	r := workloadRecorder(t, 24*time.Hour)
 	base := time.Now().Add(-10 * time.Minute).Truncate(time.Minute)
@@ -294,4 +294,78 @@ func TestWorkloadPruneDropsOldSamplesAndTheirNames(t *testing.T) {
 		t.Fatalf("names left = %v", keys)
 	}
 	recordMoments(t, r, time.Now(), []procs.ProcessGroup{group("name:gone", 5, 1, 0)})
+}
+
+func netGroup(key string, rx, tx uint64) procs.ProcessGroup {
+	g := group(key, 0, 1<<20, 0)
+	g.NetRecvRate, g.NetSendRate, g.NetReady = rx, tx, true
+	return g
+}
+
+// Network is a fourth measure that picks what a sample keeps, adding only
+// workloads measured and moving something; the rest sums what was measured
+// of it, and has no network only when none of it was measured.
+func TestPickWorkloadsByNetwork(t *testing.T) {
+	groups := []procs.ProcessGroup{
+		group("name:spinner", 90, 1<<20, 0),
+		netGroup("systemd:nginx.service", 5000, 90000),
+		netGroup("container:abc", 300, 100),
+		netGroup("name:idle", 0, 0),
+		netGroup("name:quiet", 10, 10),
+		group("name:unmeasured", 0, 1<<20, 0),
+	}
+	chosen, rest := pickWorkloads(groups, 2)
+	var keys []string
+	for _, g := range chosen {
+		keys = append(keys, g.Key)
+	}
+	// CPU adds the spinner, memory the two largest of the 1 MiB ties by key,
+	// network nginx and the container.
+	if !strings.Contains(strings.Join(keys, ","), "systemd:nginx.service") || !strings.Contains(strings.Join(keys, ","), "container:abc") {
+		t.Fatalf("chosen = %v, want the two heaviest by network", keys)
+	}
+	if !rest.NetReady || rest.NetRecvRate+rest.NetSendRate != 20 {
+		t.Fatalf("rest = %+v, want the measured remainder summed", rest)
+	}
+	_, rest = pickWorkloads([]procs.ProcessGroup{group("name:a", 5, 1, 0), group("name:b", 4, 1, 0), group("name:c", 3, 1, 0)}, 1)
+	if rest.NetReady {
+		t.Fatalf("rest = %+v, measured with nothing in it measured", rest)
+	}
+}
+
+// What the recorder writes it reads back: a measured workload's two
+// directions, an unmeasured one's null, and a ranking by network.
+func TestWorkloadNetworkIsRecordedAndRanked(t *testing.T) {
+	r := workloadRecorder(t, 24*time.Hour)
+	ctx := context.Background()
+	base := time.Now().Add(-10 * time.Minute).Truncate(time.Minute)
+	recordMoments(t, r, base, []procs.ProcessGroup{
+		netGroup("systemd:nginx.service", 5000, 90000),
+		netGroup("container:abc", 300, 100),
+		group("name:cpu", 50, 1<<20, 0),
+	})
+	moments, err := r.WorkloadsAt(ctx, []time.Time{base}, WorkloadNetwork)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]WorkloadReading{}
+	for _, w := range moments.Moments[0].Workloads {
+		got[w.Key] = w
+	}
+	if w := got["systemd:nginx.service"]; w.NetRx == nil || *w.NetRx != 5000 || *w.NetTx != 90000 {
+		t.Fatalf("nginx = %+v", w)
+	}
+	if w := got["name:cpu"]; w.NetRx != nil || w.NetTx != nil {
+		t.Fatalf("an unmeasured workload was written with network: %+v", w)
+	}
+	if moments.Moments[0].Workloads[0].Key != "systemd:nginx.service" {
+		t.Fatalf("ranked by network = %+v", moments.Moments[0].Workloads)
+	}
+	series, err := r.WorkloadRange(ctx, base.Add(-time.Minute), base.Add(time.Minute), 1, 1, WorkloadNetwork)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if series.Workloads[0].Key != "systemd:nginx.service" || series.Workloads[0].Mean == nil || *series.Workloads[0].Mean != 95000 {
+		t.Fatalf("series = %+v", series.Workloads[0])
+	}
 }

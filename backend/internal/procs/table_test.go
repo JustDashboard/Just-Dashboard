@@ -239,7 +239,7 @@ func TestGroupsCountSharedMemoryOnce(t *testing.T) {
 		{PID: 2, Name: "kthreadd", Manager: "kernel", ManagerName: "kernel"},
 		{PID: 30, Name: "node", Manager: "container", ManagerName: "3f9a1c0b7d2e", ManagerLabel: "api", CPUPercent: 5, RSS: 100 * mib},
 	}
-	got, totals := groups(rows, 8)
+	got, totals := groups(rows, 8, nil)
 	if totals.Count != len(rows) || totals.CPUPercent != 69 {
 		t.Fatalf("totals = %+v, want every process", totals)
 	}
@@ -343,7 +343,7 @@ func TestGroupsListTheHeaviestByDisk(t *testing.T) {
 		{PID: 12, Name: "backup", IOReadRate: 50 << 20, IOWriteRate: 10 << 20},
 		{PID: 13, Name: "idle"},
 	}
-	got, totals := groups(rows, 1)
+	got, totals := groups(rows, 1, nil)
 	keys := []string{}
 	for _, g := range got {
 		keys = append(keys, g.Key)

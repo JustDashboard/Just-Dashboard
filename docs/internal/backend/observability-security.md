@@ -50,10 +50,18 @@ since a tab was opened, and charts that start empty every visit cannot show last
   03:00" has an answer. The sampler (`Server.workloadSampler`) reads its own `procs.Table` — never the
   inventory's, whose rates belong to whoever polls it — labels the rows with `labelProcesses` (PM2 and
   containers, the same code the table uses) and groups them with `procs.Workloads`. A sample keeps the
-  union of the twelve heaviest by CPU, by memory and by disk, plus one `other:` row ("Everything else")
-  holding what the rest summed to, in `metric_workload_samples` (`procs`, `cpu_percent`, `mem_bytes`
-  with shared pages counted once, `disk_rate`; `net_rx`/`net_tx` are columns left NULL, and NULL reads
-  as *not measured*, never as zero). A workload's key and names are written once in
+  union of the twelve heaviest by CPU, by memory, by disk and by network (network only where measured
+  and moving something), plus one `other:` row ("Everything else") holding what the rest summed to, in
+  `metric_workload_samples` (`procs`, `cpu_percent`, `mem_bytes` with shared pages counted once,
+  `disk_rate`, and `net_rx`/`net_tx` in bytes per second). A workload's network is written only when
+  its `netReady` is true and is NULL otherwise, which reads as *not measured*, never as zero; the rest's
+  is the sum of what was measured of it, NULL when none was. The sampler's table measures network over
+  the recorder's own minute (`procs.Table.MeasureNetworkOver`): readings up to two minutes apart are
+  differenced and a scan waits for its own socket read, where the pages' table keeps a thirty-second
+  bound and never waits. A connection opened during the minute is counted from zero; one that opened
+  and closed inside it is still missed, so a minute of many short connections reads low (see
+  [Network rates per process](processes-terminal-github.md#network-rates-per-process)). The extra
+  socket read costs about 150 ms wall and 180 ms of one core per minute. A workload's key and names are written once in
   `metric_workload_ids`, capped (key 160 bytes, names 80, cut on a character boundary): **names only, never a command line, its
   arguments or the environment**. The first read only primes the rates and is not written. Pruning
   follows `JD_METRICS_RETENTION`; with it at `0` nothing is sampled and both reads answer

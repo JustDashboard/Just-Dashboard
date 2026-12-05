@@ -5,6 +5,12 @@ import {
   liveStack,
   liveWindow,
   LIVE_SPAN_MS,
+  momentColumns,
+  networkFigure,
+  networkOffered,
+  networkTrend,
+  offeredResources,
+  showsNetwork,
   parseResource,
   pollPoint,
   rankReadings,
@@ -38,7 +44,7 @@ const series = (workloads) => ({ recording: true, by: "cpu", workloads })
 
 describe("the resources", () => {
   test("each names its measure, its sort and its column, and Automatic is the default", () => {
-    expect(RESOURCES.map((r) => r.key)).toEqual(["cpu", "memory", "disk"])
+    expect(RESOURCES.map((r) => r.key)).toEqual(["cpu", "memory", "disk", "network"])
     expect(resourceSpec("disk").sort).toBe("io")
     expect(resourceOfSort("io")).toBe("disk")
     expect(parseResource("memory")).toBe("memory")
@@ -341,6 +347,101 @@ describe("a recorded moment", () => {
     expect(workloadName({ manager: "systemd", name: "nginx.service" })).toBe("nginx")
     expect(workloadName({ manager: "container", name: "3f9a1c0b7d2e", label: "api" })).toBe("api")
     expect(workloadName({ manager: "unmanaged", name: "chrome" })).toBe("chrome")
+  })
+})
+
+describe("the network", () => {
+  const measured = {
+    status: "measured",
+    protocols: ["tcp"],
+    sockets: 3,
+    shared: 0,
+    unattributed: 0,
+  }
+
+  test("is offered only where the server reads it, and kept for a reader who chose it until it answers", () => {
+    expect(networkOffered({ netCoverage: measured }, "auto")).toBe(true)
+    expect(networkOffered({ netCoverage: { ...measured, status: "pending" } }, "auto")).toBe(true)
+    expect(networkOffered({ netCoverage: { ...measured, status: "unavailable" } }, "network")).toBe(
+      false,
+    )
+    // An older server says nothing about it.
+    expect(networkOffered({}, "network")).toBe(false)
+    expect(networkOffered(undefined, "auto")).toBe(false)
+    expect(networkOffered(undefined, "network")).toBe(true)
+    // Once this page has seen it measured, one failed read does not take it
+    // away; a server that never measured it, or an older one, still has none.
+    const failed = { netCoverage: { ...measured, status: "unavailable" } }
+    expect(networkOffered(failed, "network", true)).toBe(true)
+    expect(networkOffered(failed, "auto", false)).toBe(false)
+    expect(networkOffered({}, "network", true)).toBe(false)
+    expect(offeredResources(false).map((r) => r.key)).toEqual(["cpu", "memory", "disk"])
+    expect(resourceOfSort("network")).toBe("network")
+  })
+
+  test("a row not measured is a dash that says why, never a measured zero", () => {
+    expect(networkFigure({ netReady: false })).toEqual({
+      text: "—",
+      total: null,
+      title: "Not measured",
+    })
+    expect(networkFigure({ netReady: false, netNamespace: "separate" }).title).toMatch(/container/)
+    const busy = networkFigure({ netReady: true, netRecvRate: 2048, netSendRate: 1024 })
+    expect(busy.total).toBe(3072)
+    expect(busy.text).toBe("3.0 KB/s")
+    expect(busy.title).toBe("Received 2.0 KB/s · sent 1.0 KB/s")
+    expect(networkFigure({ netReady: true }).total).toBe(0)
+  })
+
+  test("a poll is a moment of the picture only once the network was measured", () => {
+    const spec = resourceSpec("network")
+    const list = {
+      ratesReady: true,
+      netCoverage: measured,
+      groups: [
+        {
+          key: "systemd:nginx.service",
+          manager: "systemd",
+          name: "nginx.service",
+          netReady: true,
+          netRecvRate: 10,
+          netSendRate: 90,
+        },
+        { key: "name:quiet", manager: "unmanaged", name: "quiet", netReady: false },
+      ],
+      totals: { key: "total:", netReady: true, netRecvRate: 10, netSendRate: 120 },
+    }
+    const point = pollPoint(list, 1, spec)
+    expect(point.values["systemd:nginx.service"]).toBe(100)
+    expect(point.values["name:quiet"]).toBe(0)
+    expect(point.total).toBe(130)
+    expect(
+      pollPoint({ ...list, netCoverage: { ...measured, status: "pending" } }, 1, spec),
+    ).toBeNull()
+    expect(spec.ofReading({ netRx: null, netTx: null })).toBeNull()
+    expect(spec.ofReading({ netRx: 5, netTx: 7 })).toBe(12)
+  })
+
+  test("a moment's table has a Network column only where some workload was measured", () => {
+    const cpu = resourceSpec("cpu")
+    const none = [{ key: "name:a", netRx: null, netTx: null }]
+    expect(momentColumns(none, cpu).map((r) => r.key)).toEqual(["cpu", "memory", "disk"])
+    expect(momentColumns(none, resourceSpec("network")).map((r) => r.key)).toContain("network")
+    expect(
+      momentColumns([...none, { key: "name:b", netRx: 1, netTx: 0 }], cpu).map((r) => r.key),
+    ).toContain("network")
+  })
+
+  test("a process's page shows it once measured, and its trend only the windows that measured it", () => {
+    expect(showsNetwork({ netReady: false, history: [{ netReady: false }] })).toBe(false)
+    expect(showsNetwork({ netReady: false, history: [{ netReady: true }] })).toBe(true)
+    expect(
+      networkTrend([
+        { netReady: true, netRecv: 1, netSend: 2 },
+        {},
+        { netReady: true, netRecv: 4 },
+      ]),
+    ).toEqual([3, 4])
   })
 })
 

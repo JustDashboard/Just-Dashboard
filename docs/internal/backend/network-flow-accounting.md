@@ -17,7 +17,10 @@ Changing policy, clearing history and restarting the backend reset the volatile 
 The response distinguishes recording intent, collector startup, latest recorded sample and query
 read time. Previously saved rows remain readable when the recorder is off.
 
-The native command is a fixed argv: `ss -H -n -t -u -a -i -e -p -O`. Each observed source carries the
+The native command is a fixed argv: `ss -H -n -t -u -a -i -e -p -O`. Its line grammar and bounded
+command reader live in `internal/sockstat`, shared with the process table's live per-process rates
+([Network rates per process](processes-terminal-github.md#network-rates-per-process)); the cap,
+malformed, shared-owner and baseline rules on this page remain this collector's own. Each observed source carries the
 namespace device/inode, capture time, actual field-availability counts, cap/parse/identity failures,
 unknown descriptor-owner counts, and kernel release. The last `ss -V` reading includes its own time;
 it is refreshed hourly and failure is distinct from a measured version. Socket values remain

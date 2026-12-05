@@ -205,7 +205,8 @@ previous window; a notable-moments list that groups the peaks, stalls, failed de
 that arrived together into incidents — each led by its heaviest signal (an event outweighs any
 spike) with the rest as keyed signals beside it and, where the recorder kept that minute, the
 workload heaviest in the lead's resource ("api heaviest"; one `/system/metrics/workloads/at` read
-for every incident, nothing named for a network signal the recorder does not measure), the window
+for every incident, a network signal naming the workload heaviest by its recorded traffic where
+one was measured), the window
 drawn above them as a timeline of marks — where pressing an incident pins its instant on every chart
 (pressing again releases it), hovering one previews it as the charts' crosshair, and a zoom glyph
 narrows the charts to it and keeps the pin, beside top processes by CPU, memory or I/O as a
@@ -471,13 +472,23 @@ which names what it chose and why and follows a new pick only once it has been t
 frames of five over thirty seconds of the snapshots' clock, `settleFocus`, because one blocked task
 makes it Disk for a single frame; the hold is one for the tab, so the process page's rail keeps the
 table's order, and after a gap in the frames or a clock going back it starts again on the frame's own
-pick; then CPU, Memory, Disk; `RESOURCES` in `lib/metrics/workloads.ts`,
-where Network is one more entry once the recorder measures it) beside the range (Live, 1h, 24h, 7d,
+pick; then CPU, Memory, Disk, and Network where the inventory's
+`netCoverage` is not `unavailable` and never Automatic's pick; `RESOURCES` in
+`lib/metrics/workloads.ts`) beside the range (Live, 1h, 24h, 7d,
 the Metrics page's `RangePicker`), and under it one stacked chart of the five heaviest workloads —
 a supervisor's processes, or the copies of one program started by hand, summed with shared pages
 counted once — with everything else as the last, muted layer, against the machine's size where it
 has one (cores, memory). Live opens on the fifteen minutes the recorder kept and carries on from the
 table's polls; with recording off it is the polls alone and one sentence says history is not kept.
+Once a poll has measured the network, an unavailable answer later in the page's life (one socket
+read that failed or ran past its deadline) leaves Network offered and chosen rather than turning
+the picture and the order to Automatic and back for one poll. The process page's rail keeps the same
+rule from its own polls (`useNetworkOffer`), so it ranks and captions its list as the table would.
+Network chosen, one sentence beside
+the control says what the figure covers (open TCP connections
+only, so short ones read low; a container measured at its network; `NETWORK_COVERS`), the server's
+reason for a missing reading in its title, and until the second socket reading the key says it is
+measuring the network's first interval.
 The key under the chart names each layer with a dot and its mean, and a press narrows the table to
 that workload (`group=`); under the key, D10's Min / Mean / Max / Now line for what the layers add up
 to ("Every workload", `stackTotals`, a `SeriesLegend` whose height is held before the first read,
@@ -492,13 +503,19 @@ does, `rangeHolding`, without changing the window the reader keeps): the Metrics
 `MomentInspector` sits under the chart with "Back to now", and the table's place holds
 `procs/moment-workloads.tsx`, the workloads recorded nearest that moment under the head
 "Workloads" with a quiet "recorded 02:19:16" (the sample's time; the day only when it is not the
-pin's, since the strip above says the pin in full), the chosen resource's column at every width, a name narrowing the live table and letting the moment go; the live table is
+pin's, since the strip above says the pin in full), the chosen resource's column at every width (Network only when some workload in that sample was
+measured, a null reading a dash titled "Not measured"), a name narrowing the live table and letting the moment go; the live table is
 not polled under the pin. The inventory table's head counts running, sleeping, blocked and zombie
 as state chips, with owner chips (PM2 and Docker drawn with their marks), the accounts as
 chips beside them (the three with the most processes, the rest behind one more chip, the one in
 force always drawn) and the chosen workload as a chip under it; fixed columns,
 so a long command line never pushes the readings or the row menu past the panel's edge, CPU and
-memory as a figure beside a short bar, a container owner by its name, a kernel thread, a zombie and
+memory as a figure beside a short bar, Disk I/O and Network as figures (the chosen resource's column
+at every width, the others from `2xl`; Network only where the server reads it, so a server that
+cannot draws no column of dashes; Network is received plus sent per second with the two
+directions in its title, `networkFigure`, and a row not measured is the dash, titled to say why —
+a process in a container's own network says its container's figure carries it — never `0 B/s`), a
+container owner by its name, a kernel thread, a zombie and
 an unreadable command line each saying which it is, and a process that started since the last poll
 rising into place; a row's verbs (open, terminate, kill, pause/resume, hang up, interrupt,
 SIGUSR1/SIGUSR2, open its supervisor, copy) in one menu, none of the signals offered to a kernel
@@ -516,7 +533,10 @@ only the menu; then the
 views as the view strip, `?tab=` in the address — **Overview** (`process-overview.tsx`:
 notices for an exit or a reused PID, a zombie, a kernel thread, a paused process, a binary or
 library an upgrade replaced, descriptors near their limit, deleted files held open and a waiting
-signal; four live readings over the recent windows; *Where it runs*, a wired picture of what
+signal; four live readings over the recent windows, and a fifth, Network (received plus sent, its
+trend the windows that measured it), once the server has measured the process (`showsNetwork`),
+each hint one figure to a line (`HintLines`: read and write, in and out, virtual and swapped) so a
+fifth of the row beside the rail holds every figure whole; *Where it runs*, a wired picture of what
 supervises it and its parent on the left and what it started — copies of one program as one node —
 its listening sockets and its open files on the right, each node opening what it is; the command;
 who it runs as and how it is scheduled; and its memory as one strip and a list that does not grow),

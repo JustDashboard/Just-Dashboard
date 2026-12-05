@@ -77,6 +77,15 @@ disagree; Automatic keeps its reason, said beside the control. Uptime is not a r
 to the table's settings as an order. A pinned moment replaces the table rather than standing under
 it: the past and the present in one view read as one table that is wrong half the time.
 
+Network joined the control in 0.9.2 once the backend could measure it per process and per workload
+(TCP connections from `ss`, a container at its interfaces). It is offered only where the server
+reads it, because a fourth choice that only ever says "not measured" is noise (and so is a Network
+column of dashes: where the server cannot read it, the table draws none), though once a page has
+seen it measured one failed read does not take it away, and Automatic never
+picks it: host pressure says which resource is short, and nothing in it says the network is. What
+the figure covers is one quiet sentence beside the control rather than a banner or a note per row,
+and a row the readings cannot reach is the dash every other unmeasured figure uses, never a zero.
+
 The sheet became a page in 0.8.6, at the operator's request: "when I open a process it opens in
 a side panel … the information just gets cluttered", with everything the kernel keeps about a
 process — threads, descriptors, limits, environment, the signals it handles — left nowhere to go.

@@ -355,9 +355,10 @@ function IncidentRow({
 
 /**
  * Which resource a signal is about, for naming the workload heaviest in it.
- * The network's signals name none: the recorder does not measure a
- * workload's traffic, and the heaviest by something else would be a guess.
- * An event (a failed deploy, a reboot) names the busiest processor.
+ * The network's signals name the workload heaviest by its recorded traffic
+ * where one was measured, and none otherwise: the heaviest by something else
+ * would be a guess. An event (a failed deploy, a reboot) names the busiest
+ * processor.
  */
 const RESOURCE_OF: Record<string, Resource> = {
   cpu: "cpu",
@@ -370,6 +371,8 @@ const RESOURCE_OF: Record<string, Resource> = {
   await: "disk",
   busy: "disk",
   "psi-io": "disk",
+  rx: "network",
+  tx: "network",
 }
 
 /**
