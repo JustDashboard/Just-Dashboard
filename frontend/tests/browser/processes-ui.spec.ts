@@ -1225,8 +1225,9 @@ test("a pinned moment shows the recorded workloads in the table's place", async 
 })
 
 // A moment that arrives in the address (a link from Metrics) opens the
-// narrowest window that holds it, so it is on the chart and its samples step
-// around it; the reader's own window choice is kept for the next visit.
+// narrowest window that holds it where the reader's own does not, so it is on
+// the chart and its samples step around it; the reader's own window choice is
+// kept for the next visit.
 test("a moment in the address opens the window that holds it", async ({ page }) => {
   await mockHost(page)
   const drawn: URLSearchParams[] = []
@@ -1260,6 +1261,17 @@ test("a moment in the address opens the window that holds it", async ({ page }) 
     "aria-checked",
     "true",
   )
+
+  // The reader's own window stands wherever it holds the moment: a pin of
+  // theirs written to the address, opened again, keeps 7d rather than
+  // narrowing it to 24h.
+  await picture.getByRole("radio", { name: "7d", exact: true }).click()
+  await page.goto(`/processes?at=${at}`)
+  await expect(picture.getByRole("radio", { name: "7d", exact: true })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  )
+  await expect.poll(() => drawn.at(-1)?.get("range")).toBe("7d")
 })
 
 // The resource the page is ranked by is the one column a phone keeps.

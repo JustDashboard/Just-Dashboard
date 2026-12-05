@@ -486,8 +486,8 @@ count, and names the order only when it is longest-running first, the table's ow
 settings menu). The layers are edges over a faint tint (`stackStyle="edge"`), heaviest at the
 floor and everything else on top, on Live as on a range. A press on the
 chart pins a moment (the crosshair store Metrics uses, `?at=` in the address; a moment arriving in
-the address opens the narrowest window that holds it, `rangeHolding`, without changing the window
-the reader keeps): the Metrics page's
+the address opens on the reader's own window where that holds it and otherwise on the narrowest that
+does, `rangeHolding`, without changing the window the reader keeps): the Metrics page's
 `MomentInspector` sits under the chart with "Back to now", and the table's place holds
 `procs/moment-workloads.tsx`, the workloads recorded nearest that moment under the head
 "Workloads" with a quiet "recorded 02:19:16" (the sample's time; the day only when it is not the

@@ -134,6 +134,14 @@ describe("the window a pinned moment arrives in", () => {
     expect(rangeHolding(3 * 24 * 60 * minute)).toBe("7d")
   })
 
+  test("is the reader's own window wherever that holds it", () => {
+    expect(rangeHolding(3 * 60 * minute, "7d")).toBe("7d")
+    expect(rangeHolding(2 * minute, "1h")).toBe("1h")
+    expect(rangeHolding(3 * 60 * minute, "1h")).toBe("24h")
+    expect(rangeHolding(3 * 60 * minute, "live")).toBe("24h")
+    expect(rangeHolding(30 * 24 * 60 * minute, "24h")).toBe("7d")
+  })
+
   test("past the widest is the widest, and a moment ahead of the clock is now", () => {
     expect(rangeHolding(30 * 24 * 60 * minute)).toBe("7d")
     expect(rangeHolding(-5_000)).toBe("live")

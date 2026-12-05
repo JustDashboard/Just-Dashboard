@@ -368,15 +368,20 @@ const PICTURE_SPANS = [
   ["7d", 7 * 86_400_000],
 ] as const
 
+type PictureRange = (typeof PICTURE_SPANS)[number][0]
+
 /**
- * The narrowest window that holds a moment `age` ms ago, so a pin that
- * arrives in the address is on the chart and its samples step around it. A
+ * The window for a moment `age` ms ago, so a pin that arrives in the address
+ * is on the chart and its samples step around it: `keep` (the reader's own
+ * window) where it holds the moment, else the narrowest that does. A
  * twentieth of each window is kept spare: the window is counted back from
  * when it is read, a little after this is asked. Past the widest, the widest.
  */
-export function rangeHolding(age: number): (typeof PICTURE_SPANS)[number][0] {
+export function rangeHolding(age: number, keep?: PictureRange): PictureRange {
+  const holds = ([, span]: (typeof PICTURE_SPANS)[number]) => !(age > span * 0.95)
+  if (keep && PICTURE_SPANS.some((s) => s[0] === keep && holds(s))) return keep
   if (!(age >= 0)) return "live"
-  return PICTURE_SPANS.find(([, span]) => age <= span * 0.95)?.[0] ?? "7d"
+  return PICTURE_SPANS.find(holds)?.[0] ?? "7d"
 }
 
 /**
