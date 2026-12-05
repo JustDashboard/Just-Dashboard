@@ -1266,7 +1266,8 @@ the dashboard and a reboot of the host. At start, before the first heartbeat, a 
 by its kind if the kind can (a reboot that came back up is its success; an upgrade that goes on is re-attached),
 and otherwise `failed` with "the dashboard restarted while this ran". Each change of phase and the end ask for a
 heartbeat at once. One job of a kind runs at a time on a dashboard: a second command of that kind while one runs
-is `refused` with `busy`. A finished job is listed for 24 hours, or until 20 newer ones push it out, and is kept
+is `refused` with `busy`. A finished job is listed for 24 hours, or until 20 newer ones push it out; a running job is
+always listed, whatever finished after it started. A job is kept
 across an unlink but listed only to the link it came on.
 
 The hub treats a long kind's job as failed when the server has been connected for 10 minutes without listing a
@@ -1342,7 +1343,7 @@ another server's record and is never listed, as in `backups.list[]`.
 
 | Field | Rule | Meaning |
 | --- | --- | --- |
-| `[]` | At most 20, newest first. An element that fails a rule is dropped | Jobs running now, and those finished in the last 24 hours |
+| `[]` | At most 20, newest first. An element that fails a rule is dropped | Jobs running now, and those finished in the last 24 hours. The running ones are chosen first, so a newer job that has finished never pushes out one still running |
 | `commandId` | A ULID | The command that started it |
 | `kind` | `^[a-z][a-z0-9.]{0,63}$`, one of the long kinds | |
 | `state` | `running`, `succeeded` or `failed` | |
