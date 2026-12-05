@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -53,6 +54,9 @@ var (
 	ErrSelf = errors.New("the sender is this server itself: a server cannot keep its own backups as a partner")
 	// ErrNoTailnet is a keeper that has no tailnet IPv4 address to give.
 	ErrNoTailnet = errors.New("this server has no tailnet IPv4 address")
+	// ErrWritesPaused is a new sender while partners' writes are paused
+	// for the disk floor (space.go).
+	ErrWritesPaused = errors.New("this server's disk is nearly full, so it takes no new backup partner until there is room again")
 )
 
 // notSupported marks what this host cannot do (no SSH server, no drop-ins,
@@ -67,10 +71,19 @@ func NotSupported(err error) bool {
 	return errors.As(err, &n)
 }
 
+// keyOptions go before the sender's key in its file. restrict closes every
+// forward, the agent, X11 and a TTY on the key itself; command="internal-sftp"
+// makes SFTP the one thing it can run, so an operator's earlier Match that
+// sets ForceCommand none (sshd -T is asked only about some connections, see
+// netsec.PeerListen) still gives the key no shell and no command. A
+// ForceCommand of the operator's own still wins over it: sshd puts the
+// configured one first.
+const keyOptions = `restrict,command="internal-sftp"`
+
 // SSHD is what the keeper needs of the SSH server: netsec.Service.
 type SSHD interface {
 	PeerAccessSupported() error
-	ApplyPeerAccess(ctx context.Context, peers []netsec.PeerAccess) error
+	ApplyPeerAccess(ctx context.Context, listen netsec.PeerListen, peers []netsec.PeerAccess) error
 	SSHPort(ctx context.Context) (int, error)
 	HostKeyEd25519(ctx context.Context) (string, error)
 }
@@ -86,6 +99,8 @@ type Accounts interface {
 	Lock(ctx context.Context, name string) error
 	// Delete removes the account, leaving its home where it is.
 	Delete(ctx context.Context, name string) error
+	// EndSessions ends everything the account has running.
+	EndSessions(ctx context.Context, name string) error
 }
 
 // Account is what the keeper reads of one.
@@ -122,12 +137,19 @@ type Keeper struct {
 	Accounts Accounts
 	// Address is this server's tailnet IPv4 address.
 	Address func(ctx context.Context) (netip.Addr, error)
-	// Chown and Now are for tests; os.Lchown and time.Now by default.
-	Chown func(path string, uid, gid int) error
-	Now   func() time.Time
+	// Chown, Now and Statfs are for tests; os.Lchown, time.Now and
+	// statfs(2) by default.
+	Chown  func(path string, uid, gid int) error
+	Now    func() time.Time
+	Statfs func(path string) (Space, error)
+	// Log hears when partners' writes pause or resume for the disk floor,
+	// and why a check of it failed; nil says nothing.
+	Log *slog.Logger
 
 	mu    sync.Mutex
 	usage usage
+	pmu   sync.Mutex
+	pause pause
 }
 
 func (k *Keeper) now() time.Time {
@@ -224,6 +246,12 @@ func (k *Keeper) Accept(ctx context.Context, own, sender string, key ssh.PublicK
 		return Place{}, err
 	}
 	i, existing := find(recs, sender)
+	// A keeper that keeps nobody has nothing for the floor's check to hold,
+	// so it is read here too: a new account is never made on a disk already
+	// under it.
+	if !existing && (k.pause.on || k.underFloor()) {
+		return Place{}, ErrWritesPaused
+	}
 	if !existing {
 		name, err := k.freeName(recs, sender)
 		if err != nil {
@@ -239,9 +267,10 @@ func (k *Keeper) Accept(ctx context.Context, own, sender string, key ssh.PublicK
 		}
 	}
 	rec := recs[i]
-	if err := k.provision(ctx, rec, recs, key); err != nil {
+	listen := netsec.PeerListen{Addr: addr, Port: port}
+	if err := k.provision(ctx, listen, rec, recs, key); err != nil {
 		if !existing {
-			k.unprovision(ctx, rec, slices.Delete(slices.Clone(recs), i, i+1))
+			k.unprovision(ctx, listen, rec, slices.Delete(slices.Clone(recs), i, i+1))
 			recs = slices.Delete(recs, i, i+1)
 			_ = k.save(ctx, recs)
 		}
@@ -276,7 +305,7 @@ func (k *Keeper) freeName(recs []record, sender string) (string, error) {
 
 // provision makes every part of rec's place on the host, in the order that
 // keeps a half-made one shut.
-func (k *Keeper) provision(ctx context.Context, rec record, recs []record, key ssh.PublicKey) error {
+func (k *Keeper) provision(ctx context.Context, listen netsec.PeerListen, rec record, recs []record, key ssh.PublicKey) error {
 	if k.KeysDir == "" {
 		return errors.New("the keeper has no directory for its key files")
 	}
@@ -298,29 +327,38 @@ func (k *Keeper) provision(ctx context.Context, rec record, recs []record, key s
 	if err := k.ensureDir(k.folder(rec.Sender), 0o700, acct.UID, acct.GID); err != nil {
 		return err
 	}
-	if err := k.SSHD.ApplyPeerAccess(ctx, k.accessOf(recs)); err != nil {
-		if errors.Is(err, netsec.ErrNoSSHServer) || errors.Is(err, netsec.ErrNoDropIns) ||
-			errors.Is(err, netsec.ErrPeerRuleOverridden) || errors.Is(err, netsec.ErrSSHInvalid) {
+	if err := k.SSHD.ApplyPeerAccess(ctx, listen, k.accessOf(recs)); err != nil {
+		// A host without the SSH server or drop-ins it needs cannot do this;
+		// a block sshd rejects, or applies otherwise than written, is a
+		// failure the spec gives no word (7.9.3: "failed").
+		if errors.Is(err, netsec.ErrNoSSHServer) || errors.Is(err, netsec.ErrNoDropIns) {
 			return notSupported{err}
 		}
 		return err
 	}
-	// restrict closes forwarding, the agent, X11 and a TTY on the key
-	// itself as well, should the Match block ever be lost; without the
-	// block sshd does not read this file at all.
-	return writeRootFile(k.keysFile(rec.User), "restrict "+KeyText(key)+"\n", k.chown)
+	// The key's own options (keyOptions) hold even where an operator's
+	// earlier Match wins over the block; without the block sshd does not
+	// read this file at all.
+	// While writes are paused for the disk floor the file holds no key, and
+	// the next check that finds room writes it (space.go).
+	return writeRootFile(k.keysFile(rec.User), k.keyLine(KeyText(key)), k.chown)
 }
 
 // unprovision takes back what a failed first accept made. Best effort: what
 // is left is shut, and the next accept or remove finishes it.
-func (k *Keeper) unprovision(ctx context.Context, rec record, remaining []record) {
+func (k *Keeper) unprovision(ctx context.Context, listen netsec.PeerListen, rec record, remaining []record) {
 	_ = os.Remove(k.keysFile(rec.User))
-	_ = k.SSHD.ApplyPeerAccess(ctx, k.accessOf(remaining))
+	_ = k.SSHD.ApplyPeerAccess(ctx, listen, k.accessOf(remaining))
 	if _, found, _ := k.Accounts.Lookup(rec.User); found {
 		_ = k.Accounts.Delete(ctx, rec.User)
 	}
-	// Only empty folders: a first accept wrote nothing into them.
-	_ = os.Remove(k.folder(rec.Sender))
+	// Only empty folders: a first accept wrote nothing into them. A folder
+	// kept from an earlier pairing is not empty, and provision gave it to the
+	// account just deleted: it goes back to root, as Remove left it, so no
+	// later account given the same uid owns it.
+	if err := os.Remove(k.folder(rec.Sender)); err != nil && !os.IsNotExist(err) {
+		_ = k.giveToRoot(k.folder(rec.Sender))
+	}
 	_ = os.Remove(k.chroot(rec.Sender))
 }
 
@@ -352,7 +390,7 @@ func (k *Keeper) Remove(ctx context.Context, sender string, purge bool) (bool, e
 				return false, fmt.Errorf("lock the account %s: %w", rec.User, err)
 			}
 		}
-		if err := k.SSHD.ApplyPeerAccess(ctx, k.accessOf(remaining)); err != nil {
+		if err := k.SSHD.ApplyPeerAccess(ctx, k.listen(ctx), k.accessOf(remaining)); err != nil {
 			return false, err
 		}
 		if _, found, err := k.Accounts.Lookup(rec.User); err == nil && found {
@@ -427,6 +465,21 @@ func (k *Keeper) Owner(ctx context.Context, user string) (string, bool, error) {
 		}
 	}
 	return "", false, nil
+}
+
+// listen is where senders connect, for checking the remaining accounts'
+// blocks on a removal: what can be read now, or loopback only. A removal must
+// not wait on the tailnet being up.
+func (k *Keeper) listen(ctx context.Context) netsec.PeerListen {
+	addr, err := k.Address(ctx)
+	if err != nil || !addr.Is4() {
+		return netsec.PeerListen{}
+	}
+	port, err := k.SSHD.SSHPort(ctx)
+	if err != nil {
+		return netsec.PeerListen{}
+	}
+	return netsec.PeerListen{Addr: addr, Port: port}
 }
 
 // ensureDir makes dir, or holds one that is there to mode and owner. A link

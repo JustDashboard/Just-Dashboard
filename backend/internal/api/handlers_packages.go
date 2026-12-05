@@ -158,6 +158,9 @@ func (s *Server) handlePackageUpgrade(w http.ResponseWriter, r *http.Request) er
 	if err != nil {
 		return err
 	}
+	if err := s.refuseWhileHubReboots(r.Context()); err != nil {
+		return err
+	}
 	name, args, env, err := s.modules.updates.UpgradeCommand(r.Context(), securityOnly)
 	if err != nil {
 		if e := notSupported(err); e != nil {
@@ -255,6 +258,9 @@ func (s *Server) handlePackageInstall(w http.ResponseWriter, r *http.Request) er
 	if err := httpx.DecodeJSON(r, &body); err != nil {
 		return err
 	}
+	if err := s.refuseWhileHubReboots(r.Context()); err != nil {
+		return err
+	}
 	name, args, env, err := s.modules.updates.InstallCommand(body.Packages)
 	if err != nil {
 		if e := notSupported(err); e != nil {
@@ -303,6 +309,9 @@ func plural(n int) string {
 func (s *Server) handlePackageRemove(w http.ResponseWriter, r *http.Request) error {
 	var body packageRequest
 	if err := httpx.DecodeJSON(r, &body); err != nil {
+		return err
+	}
+	if err := s.refuseWhileHubReboots(r.Context()); err != nil {
 		return err
 	}
 	target := strings.Join(body.Packages, ", ")

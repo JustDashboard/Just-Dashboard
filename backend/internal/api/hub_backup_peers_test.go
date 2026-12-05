@@ -30,10 +30,12 @@ const (
 // peersSSHD and peersAccounts stand in for the host's sshd and passwd.
 type peersSSHD struct{}
 
-func (peersSSHD) PeerAccessSupported() error                                 { return nil }
-func (peersSSHD) ApplyPeerAccess(context.Context, []netsec.PeerAccess) error { return nil }
-func (peersSSHD) SSHPort(context.Context) (int, error)                       { return 22, nil }
-func (peersSSHD) HostKeyEd25519(context.Context) (string, error)             { return peersKey, nil }
+func (peersSSHD) PeerAccessSupported() error { return nil }
+func (peersSSHD) ApplyPeerAccess(context.Context, netsec.PeerListen, []netsec.PeerAccess) error {
+	return nil
+}
+func (peersSSHD) SSHPort(context.Context) (int, error)           { return 22, nil }
+func (peersSSHD) HostKeyEd25519(context.Context) (string, error) { return peersKey, nil }
 
 type peersAccounts struct {
 	mu    sync.Mutex
@@ -56,6 +58,8 @@ func (a *peersAccounts) Ensure(_ context.Context, name, home, _ string) error {
 
 func (a *peersAccounts) Lock(context.Context, string) error { return nil }
 
+func (a *peersAccounts) EndSessions(context.Context, string) error { return nil }
+
 func (a *peersAccounts) Delete(_ context.Context, name string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -76,6 +80,10 @@ func withTestPeers(t *testing.T, s *Server) *hubPeers {
 			Accounts: &peersAccounts{users: map[string]backuppeers.Account{}},
 			Address:  func(context.Context) (netip.Addr, error) { return netip.MustParseAddr("100.101.1.2"), nil },
 			Chown:    func(string, int, int) error { return nil },
+			// Room enough, whatever the disk the tests run on has free.
+			Statfs: func(string) (backuppeers.Space, error) {
+				return backuppeers.Space{Total: 100 << 30, Avail: 50 << 30}, nil
+			},
 		},
 		keys: &backuppeers.SenderKeys{Settings: s.Store, Sealer: s.Sealer},
 	}
@@ -275,5 +283,33 @@ func TestAConnectIsRefusedBeforeItDialsAnything(t *testing.T) {
 	}
 	if removed, err := p.PeerRemove(ctx, hubCommand, peersSender, false, false); err != nil || removed {
 		t.Fatalf("again = %v %v", removed, err)
+	}
+}
+
+// A group's member list can neither take a partner's account in nor drop it:
+// its groups change only with its pairing. Other members still change.
+func TestAGroupsMembersNeverChangeAPartnersAccount(t *testing.T) {
+	h := newUsersHost(t)
+	p := withTestPeers(t, h.s)
+	if _, err := p.PeerAccept(t.Context(), hubCommand, peersSender, peersKey); err != nil {
+		t.Fatal(err)
+	}
+	w := h.admin.do(http.MethodPatch, "/api/v1/system-accounts/groups/sudo", `{"members":["ion","jdpeer-5b1f9a20"]}`, nil)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "backup_partner_account") {
+		t.Fatalf("add a partner: %d %s", w.Code, w.Body.String())
+	}
+	if h.ran("gpasswd") {
+		t.Fatalf("calls = %v", h.calls)
+	}
+	h.editFile("group", func(c string) string {
+		return strings.Replace(c, "sudo:x:27:", "sudo:x:27:jdpeer-5b1f9a20", 1)
+	})
+	w = h.admin.do(http.MethodPatch, "/api/v1/system-accounts/groups/sudo", `{"members":["ion"]}`, nil)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "backup_partner_account") {
+		t.Fatalf("drop a partner: %d %s", w.Code, w.Body.String())
+	}
+	w = h.admin.do(http.MethodPatch, "/api/v1/system-accounts/groups/sudo", `{"members":["jdpeer-5b1f9a20","ion"]}`, nil)
+	if w.Code != http.StatusNoContent || !h.ran("gpasswd --members jdpeer-5b1f9a20,ion sudo") {
+		t.Fatalf("add another: %d %s %v", w.Code, w.Body.String(), h.calls)
 	}
 }

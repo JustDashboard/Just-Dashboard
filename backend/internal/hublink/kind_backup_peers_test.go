@@ -247,11 +247,39 @@ func TestKeepBackupPeersDropsWhatBreaksTheRules(t *testing.T) {
 		in = append(in, BackupPeerFact{Sender: peerSender, User: "jdpeer-c", Files: int64(i)})
 	}
 	out := keepBackupPeers(in)
-	if len(out) != maxBackupPeers || out[0].User != "jdpeer-b" || out[0].LastWriteAt != 0 {
+	if len(out) != 31 || out[0].User != "jdpeer-b" || out[0].LastWriteAt != 0 {
 		t.Fatalf("kept %d: %+v", len(out), out[:2])
 	}
 	if keepBackupPeers(nil) == nil {
 		t.Fatal("nil out")
+	}
+}
+
+// Senders past the 20 are counted, not silently gone: a hub reads a sender
+// missing from a list with no count as a pairing that ended (7.8.1).
+func TestBackupPeersPastTwentyAreCountedInBackupPeersMore(t *testing.T) {
+	peers := &fakePeers{known: true}
+	for i := 0; i < maxBackupPeers+3; i++ {
+		peers.kept = append(peers.kept, BackupPeerFact{Sender: peerSender, User: "jdpeer-c", Files: int64(i)})
+	}
+	e := newEnv(t, func(o *Options) { o.BackupPeers = peers })
+	st := e.link(accountlink.ScopeMaintain)
+	if _, err := e.svc.SetCapability(t.Context(), "backups.partner", true, "ion"); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]json.RawMessage{}
+	if err := e.svc.protocol2Extra(t.Context(), st, out); err != nil {
+		t.Fatal(err)
+	}
+	var sent []BackupPeerFact
+	if err := json.Unmarshal(out["backupPeers"], &sent); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent) != maxBackupPeers || sent[0].Files != 0 || sent[maxBackupPeers-1].Files != maxBackupPeers-1 {
+		t.Fatalf("backupPeers kept %d, the oldest first: %+v", len(sent), sent)
+	}
+	if string(out["backupPeersMore"]) != "3" {
+		t.Fatalf("backupPeersMore = %s, want 3", out["backupPeersMore"])
 	}
 }
 
@@ -311,5 +339,22 @@ func TestVectorBackupPartnersAreWhatThisDashboardSends(t *testing.T) {
 		if string(out[k]) != string(body[k]) {
 			t.Errorf("%s = %s, want %s", k, out[k], body[k])
 		}
+	}
+}
+
+// A walk stopped at its bound and the disk floor's pause travel with the
+// entry, the pause in words that keep the text rule.
+func TestBackupPeersSayAPartialCountAndAPauseInWords(t *testing.T) {
+	note := "Writes are paused: this server has 1.0 GB free for them, under its floor of 2.0 GB. They resume at 3.0 GB free."
+	out := keepBackupPeers([]BackupPeerFact{
+		{Sender: peerSender, User: "jdpeer-a", Bytes: 9, Files: 100000, Partial: true, Paused: note},
+		{Sender: peerSender, User: "jdpeer-b", Paused: "line one\nline two"},
+	})
+	if len(out) != 2 || !out[0].Partial || out[0].Paused != note || out[1].Paused != "" {
+		t.Fatalf("kept = %+v", out)
+	}
+	raw, _ := json.Marshal(out)
+	if !strings.Contains(string(raw), `"partial":true,"paused":"Writes are paused`) || strings.Count(string(raw), "partial") != 1 {
+		t.Fatalf("encoded = %s", raw)
 	}
 }

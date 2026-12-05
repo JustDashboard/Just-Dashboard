@@ -160,7 +160,7 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   for any of it. Nothing secret passes through the hub: public keys, fingerprints, addresses, names and
   counts, never a secret value. An upgrade the hub asks for is the Packages page's own Upgrade and is listed
   there as the hub's; a reboot is asked of the host's systemd only after the hub has the answer, never while
-  packages are being upgraded, and not at all if its switch was turned off in the seconds before; it is
+  packages are being upgraded, installed or removed, and not at all if its switch was turned off in the seconds before; it is
   refused on a host where the dashboard cannot ask systemd for one. An app copied through it travels with
   every secret value left out. An app the hub opens with a secret to fill, or with a check that needs a
   decision, waits as a draft for a person on this server. A deployment the hub starts never gets
@@ -170,11 +170,19 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
 - Backup partners (*Keep this server's backups on another server*) let a hub pair two of your servers. The
   server that keeps the backups makes one account per sender, `jdpeer-…`, with no password, no shell and
   exactly one key, which its own SSH rule holds to SFTP inside a folder of its own: no shell, no forwarding,
-  no tunnel, no terminal, nothing outside the folder. The rule is checked with `sshd -t` and against the
-  server's effective configuration, and put back if either fails. **System users** will not edit such an
+  no tunnel, no terminal, nothing outside the folder. The key itself carries `restrict` and a forced
+  `internal-sftp` as well, so it runs nothing but SFTP even if another SSH rule overrides that one. The rule is
+  checked with `sshd -t` and against the server's effective configuration, for loopback and for connections from
+  the tailnet, and put back if either fails. One limit remains: the keeper does not know the sender's own tailnet
+  address, so an earlier `Match Address` block of your own on a narrow tailnet range could still take the folder
+  limit (`ChrootDirectory`) away for that sender alone, leaving it SFTP to whatever its account may read; the
+  dashboard writes no such block. **System users** will not edit such an
   account. The sending server writes only to an address on your tailnet, with the keeper's host key pinned
   from the start, and its partner jobs are always encrypted with its own backup key, which cannot be turned
   off for them: the keeper holds archives it cannot read. The sending key never leaves the server that made it.
+  A partner's folder has no quota of its own, so the keeper keeps a disk floor for its own data: when less than
+  the larger of 2 GiB and 5% of the disk is free for them, every partner's key is taken out of use and its
+  sessions ended until there is room again, and the Backups page says so.
 - Moving an app with its data (*Copy or move apps between this server and others*) lets the hub have a server
   hand its backup key to **a keeper it already sends its backups to**, and to no other. The key never passes
   through the hub, not even encrypted: the server reads the key to encrypt to from the keeper itself, over the

@@ -174,8 +174,9 @@ With *Install system updates on this server* on, the hub's upgrade is the **Pack
 page shows it running and in its history as started by `hub:<hub name>`, and it carries on if the dashboard
 restarts. With *Reboot this server* on, the hub may restart the machine, usually only when an upgrade left a
 reboot waiting; the dashboard asks the server's systemd to reboot a few seconds after telling the hub, and says
-so in the hub once it is back. It does not reboot while packages are being upgraded, and turning the switch off
-in those few seconds stops the reboot. A server whose dashboard cannot ask systemd for a reboot tells the hub it
+so in the hub once it is back. It does not reboot while packages are being upgraded, installed or removed, and turning the switch off
+in those few seconds stops the reboot. Until the reboot has happened (or failed), the Packages page does not
+start an upgrade, install or removal, and says the hub asked for a reboot. A server whose dashboard cannot ask systemd for a reboot tells the hub it
 cannot.
 
 **Backup partners.** With *Keep this server's backups on another server, and keep another server's here* on
@@ -188,7 +189,10 @@ for other servers*, and **System users** shows the account as Just Dashboard's o
 edited. Unpairing in the hub removes the copy on the sender, and the account and its SSH rule on the keeper,
 with the folder too if you ask; if the hub is gone, **Remove partner** on the keeper's Backups page does the
 keeper's half. The keeper's SSH server must read `/etc/ssh/sshd_config.d/*.conf` before its own settings, as
-current Debian and Ubuntu do.
+current Debian and Ubuntu do. When the keeper's disk has less than the larger of 2 GiB and 5% free, partners stop
+being let in until there is room again, so their backups never fill the disk the dashboard's own data is on;
+the keeper's Backups page says so while it lasts. On a server where SELinux enforces, a partner may not be able
+to write its folder: pairing then stops at the sender with the error, and nothing is half made.
 
 **Copying and deploying apps from the hub.**
 

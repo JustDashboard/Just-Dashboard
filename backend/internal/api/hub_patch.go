@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"slices"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/accountlink"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostpower"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hublink"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/jobs"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/updates"
@@ -69,9 +72,9 @@ func (h *hubPatch) PlanUpgrade(ctx context.Context, securityOnly bool) (hublink.
 	if err != nil || rep.Error != "" {
 		// A running upgrade holds the package manager's lock, which is one
 		// reason the listing fails: that is busy, the answer 7.9.1 puts first.
-		if by, running := h.UpgradeRunning(ctx); running {
+		if what, running := h.PackageJobRunning(ctx); running {
 			return hublink.UpgradePlan{}, accountlink.RefuseWith(accountlink.ReasonBusy,
-				"an upgrade %s started is already running here", by)
+				"%s is already running here", what)
 		}
 		if err != nil {
 			return hublink.UpgradePlan{}, fmt.Errorf("the pending packages could not be read: %w", err)
@@ -82,9 +85,9 @@ func (h *hubPatch) PlanUpgrade(ctx context.Context, securityOnly bool) (hublink.
 		return hublink.UpgradePlan{}, accountlink.RefuseWith(accountlink.ReasonNotSupported,
 			"%s cannot tell a security update from any other, so it cannot upgrade only those", rep.Manager)
 	}
-	if by, running := h.UpgradeRunning(ctx); running {
+	if what, running := h.PackageJobRunning(ctx); running {
 		return hublink.UpgradePlan{}, accountlink.RefuseWith(accountlink.ReasonBusy,
-			"an upgrade %s started is already running here", by)
+			"%s is already running here", what)
 	}
 	name, args, env, err := h.command(ctx, securityOnly)
 	if errors.Is(err, updates.ErrNotSupported) {
@@ -103,12 +106,41 @@ func (h *hubPatch) PlanUpgrade(ctx context.Context, securityOnly bool) (hublink.
 	return hublink.UpgradePlan{SecurityOnly: securityOnly, Name: name, Args: args, Env: env, Before: before}, nil
 }
 
-// UpgradeRunning is whether the Packages page's upgrade job runs now, a
-// person's or the hub's, and who started it.
-func (h *hubPatch) UpgradeRunning(context.Context) (string, bool) {
+// packageJobKinds are the jobs that change the host's installed packages:
+// the Packages page's upgrade (a person's or the hub's), install and removal,
+// and the Certificates page's certbot install, which runs the same package
+// manager. A reboot in the middle of any of them leaves packages half
+// installed, and a second package manager run beside one waits on its lock
+// or fails on it, by manager. The index refresh is not one: it
+// changes no package, and cutting it off loses nothing.
+var packageJobKinds = []string{"updates.apply", "packages.install", "packages.remove", "certbot.install"}
+
+// refuseWhileHubReboots is the other half of host.reboot's busy (7.9.1): a job
+// of packageJobKinds a person starts while a hub's reboot job runs, before the
+// reboot is asked for or in the minutes the host takes to go down after, is
+// cut off halfway by the shutdown. The Packages page's upgrade, install and
+// removal and the Certificates page's certbot install call it before they
+// start. Nil when no reboot is under way.
+func (s *Server) refuseWhileHubReboots(ctx context.Context) error {
+	if s.modules.hubLink == nil {
+		return nil
+	}
+	j, ok := s.modules.hubLink.RunningJob(ctx, hublink.KindHostReboot)
+	if !ok {
+		return nil
+	}
+	return httpx.Err(http.StatusConflict, "hub_reboot_pending", fmt.Sprintf(
+		"Just Hub asked at %s for this server to reboot, and a package change now would be cut off halfway. "+
+			"Try again once the server is back up, or once Just Hub shows the reboot ended.",
+		j.StartedAt.UTC().Format(time.RFC3339)))
+}
+
+// PackageJobRunning is whether one of packageJobKinds runs now, and names it
+// with who started it.
+func (h *hubPatch) PackageJobRunning(context.Context) (string, bool) {
 	for _, j := range h.jobs.List() {
-		if j.Kind == "updates.apply" && j.Status == jobs.StatusRunning {
-			return j.StartedBy, true
+		if j.Status == jobs.StatusRunning && slices.Contains(packageJobKinds, j.Kind) {
+			return fmt.Sprintf("%q, which %s started,", j.Title, j.StartedBy), true
 		}
 	}
 	return "", false

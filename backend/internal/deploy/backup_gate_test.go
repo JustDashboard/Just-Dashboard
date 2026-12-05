@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -134,4 +135,42 @@ func containsAny(value string, needles ...string) bool {
 		}
 	}
 	return false
+}
+
+// A policy's restore test that could not run because another restore test held
+// the server's one place says that, not that the backup failed.
+func TestARestoreTestThatCouldNotRunForAnotherSaysSo(t *testing.T) {
+	fake := &backupGateFake{
+		evidence: BackupGateEvidence{JobID: 7, RunID: 8, Status: "success"},
+		err:      fmt.Errorf("%w: fixture lock held", ErrRestoreTestBusy),
+	}
+	executor := &NormalizedStepExecutor{backups: fake}
+	plan := &StoredExecutionPlan{Dependencies: jsonRawFixture{
+		`{"kind":"backup","ownership":"linked","resourceKind":"backup_job","resourceId":"7","config":{"requireRestoreTest":true}}`,
+	}.raw()}
+	result := executor.backupGate(context.Background(), StepExecution{}, plan)
+	if result.State != StepFailed || result.ErrorCode != "backup_required" ||
+		!strings.Contains(result.ErrorMessage, "a restore test was already running on this server") ||
+		strings.Contains(result.ErrorMessage, "did not complete") || containsAny(result.ErrorMessage, "fixture lock held") {
+		t.Fatalf("busy restore test = %#v", result)
+	}
+}
+
+// A restore test refused or stopped for want of free space in staging is not a
+// failed backup either: the step says what to free.
+func TestARestoreTestWithoutRoomSaysSo(t *testing.T) {
+	fake := &backupGateFake{
+		evidence: BackupGateEvidence{JobID: 7, RunID: 8, Status: "success"},
+		err:      fmt.Errorf("%w: fixture disk full", ErrRestoreTestNoSpace),
+	}
+	executor := &NormalizedStepExecutor{backups: fake}
+	plan := &StoredExecutionPlan{Dependencies: jsonRawFixture{
+		`{"kind":"backup","ownership":"linked","resourceKind":"backup_job","resourceId":"7","config":{"requireRestoreTest":true}}`,
+	}.raw()}
+	result := executor.backupGate(context.Background(), StepExecution{}, plan)
+	if result.State != StepFailed || result.ErrorCode != "backup_required" ||
+		!strings.Contains(result.ErrorMessage, "short of free space") ||
+		strings.Contains(result.ErrorMessage, "did not complete") || containsAny(result.ErrorMessage, "fixture disk full") {
+		t.Fatalf("restore test without room = %#v", result)
+	}
 }

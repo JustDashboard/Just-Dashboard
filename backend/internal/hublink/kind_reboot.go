@@ -19,7 +19,7 @@ import (
 //
 // The wait is also when the owner can still say no: a reboot whose switch was
 // turned off, or whose link ended, before it was asked for is not asked for.
-// And a reboot is never asked for while packages are being upgraded, which
+// And a reboot is never asked for while packages are being changed, which
 // would leave them half installed.
 
 // rebootTiming is how long each step of the order may take. Tests shorten it.
@@ -44,25 +44,34 @@ var rebootTimes = rebootTiming{
 	poll: 250 * time.Millisecond, stillUp: 10 * time.Minute,
 }
 
+// rebootCredit is how long after asking a boot can still be the one a job
+// failed as still up asked for: systemd gives a stuck shutdown 30 minutes
+// (reboot.target's JobTimeoutSec) before it forces the reboot, and firmware
+// takes some minutes more. A boot later than that is someone else's reboot.
+const rebootCredit = time.Hour
+
 // rebootResume is what a host.reboot job keeps: when the reboot was asked
 // for, in unix seconds, 0 before, and the kernel's name for the boot the job
-// began under ("" when the host does not say).
+// began under ("" when the host does not say). StillUp marks a job failed
+// because the host was still up long after asking, for the next start to look
+// at once (reconsiderReboot).
 type rebootResume struct {
 	AskedAt int64  `json:"askedAt"`
 	BootID  string `json:"bootId,omitempty"`
+	StillUp bool   `json:"stillUp,omitempty"`
 }
 
-// upgrading is the refusal for a reboot while packages are being upgraded,
-// by the hub's own job or by one a person started.
+// upgrading is the refusal for a reboot while packages are being changed:
+// the hub's own upgrade, or a person's upgrade, install or removal.
 func (p *patch) upgrading(ctx context.Context) error {
 	if j, ok := p.svc.RunningJob(ctx, KindPackagesUpgrade); ok {
 		return accountlink.RefuseWith(accountlink.ReasonBusy,
 			"packages are being upgraded here, since %s; a reboot now would leave them half installed",
 			j.StartedAt.UTC().Format(time.RFC3339))
 	}
-	if by, running := p.host.UpgradeRunning(ctx); running {
+	if what, running := p.host.PackageJobRunning(ctx); running {
 		return accountlink.RefuseWith(accountlink.ReasonBusy,
-			"an upgrade %s started is running here; a reboot now would leave packages half installed", by)
+			"%s is running here; a reboot now would leave packages half installed", what)
 	}
 	return nil
 }
@@ -160,36 +169,86 @@ func (p *patch) rebootInTurn(j *Job, keep rebootResume) {
 	// This process ends with the host. One still here long after is a
 	// reboot that did not happen.
 	time.Sleep(t.stillUp)
+	keep.StillUp = true
+	_ = j.SetResume(ctx, keep)
 	_ = j.Fail(ctx, "", "the server was asked to reboot %s ago and is still up", t.stillUp)
+}
+
+// rebootedSince is whether the host came up since job j began, and when it
+// last came up. The kernel's name for the boot decides where both are known:
+// the boot time is the wall clock less the uptime, and moves with the clock.
+func (p *patch) rebootedSince(j *Job, keep rebootResume) (time.Time, bool, error) {
+	booted, err := p.host.BootTime()
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	rebooted := booted.Unix() > j.StartedAt.Unix()
+	if now := p.host.BootID(); now != "" && keep.BootID != "" {
+		rebooted = now != keep.BootID
+	}
+	return booted, rebooted, nil
+}
+
+// afterBoot is what follows a job that ended with the host's boot: a new
+// process has no os.updates reading yet, so the first heartbeat leaves it out
+// ("not known") rather than sending the reboot it no longer needs; the reading
+// follows at once.
+func (p *patch) afterBoot() {
+	go func() {
+		p.svc.refreshOSUpdates(context.Background())
+		p.svc.engine.HeartbeatSoon()
+	}()
+}
+
+// reconsiderReboot looks once, at the first start after it, at a job failed
+// because the host was still up ten minutes after asking. A host slow to go
+// down (stop jobs that take their time) does reboot after that, and the boot
+// is the one the job asked for: the job is given that end, succeeded with
+// bootedAt, as the hub records a job's later end (protocol 7.9.1). The mark is
+// taken off either way, so a start in the same boot leaves the job failed, and
+// only a boot that came up within rebootCredit of asking is credited: a reboot
+// later in the same day, with no start between, is not this job's.
+func (p *patch) reconsiderReboot(ctx context.Context, j *Job) error {
+	var keep rebootResume
+	if ok, err := j.ResumeState(&keep); err != nil || !ok || !keep.StillUp {
+		return err
+	}
+	keep.StillUp = false
+	if err := j.KeepAfterEnd(ctx, keep); err != nil {
+		return err
+	}
+	booted, rebooted, err := p.rebootedSince(j, keep)
+	if err != nil || !rebooted {
+		return err
+	}
+	// The first start after the failure can be in any later boot while the
+	// job is listed (a day): only one that came up soon enough after asking
+	// is the reboot this job asked for.
+	if keep.AskedAt == 0 || booted.Unix() > keep.AskedAt+int64(rebootCredit/time.Second) {
+		return nil
+	}
+	if err := j.SucceedAfterFailing(ctx, map[string]any{"bootedAt": booted.Unix()}); err != nil {
+		return err
+	}
+	p.afterBoot()
+	return nil
 }
 
 // resumeReboot ends a host.reboot job that was running when this process
 // started. Coming up after the job began is its success; the dashboard alone
 // restarting is not.
 func (p *patch) resumeReboot(ctx context.Context, j *Job) error {
-	booted, err := p.host.BootTime()
-	if err != nil {
-		return err
-	}
 	var keep rebootResume
 	_, _ = j.ResumeState(&keep)
-	// The kernel's name for the boot decides where both are known: the boot
-	// time is the wall clock less the uptime, and moves with the clock.
-	rebooted := booted.Unix() > j.StartedAt.Unix()
-	if now := p.host.BootID(); now != "" && keep.BootID != "" {
-		rebooted = now != keep.BootID
+	booted, rebooted, err := p.rebootedSince(j, keep)
+	if err != nil {
+		return err
 	}
 	if rebooted {
 		if err := j.Succeed(ctx, map[string]any{"bootedAt": booted.Unix()}); err != nil {
 			return err
 		}
-		// A new process has no os.updates reading yet, so this first
-		// heartbeat leaves it out ("not known") rather than sending the
-		// reboot it no longer needs; the reading follows at once.
-		go func() {
-			p.svc.refreshOSUpdates(context.Background())
-			p.svc.engine.HeartbeatSoon()
-		}()
+		p.afterBoot()
 		return nil
 	}
 	up := booted.UTC().Format(time.RFC3339)

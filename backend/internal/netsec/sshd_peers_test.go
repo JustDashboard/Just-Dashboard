@@ -3,6 +3,7 @@ package netsec
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,8 +17,12 @@ type fakePeerEnv struct {
 	testOK    bool
 	reloadErr error
 	reloads   int
-	// override, when set, is a value sshd -T reports instead of the block's.
-	override map[string]string
+	// override, when set, is a value sshd -T reports instead of the block's;
+	// only for a connection from overrideFrom when that is set.
+	override     map[string]string
+	overrideFrom string
+	// asked is every connection sshd -T was asked about.
+	asked []string
 	// seen is the drop-in as each sshd -t saw it.
 	seen []string
 }
@@ -47,7 +52,9 @@ func (f *fakePeerEnv) env() peerEnv {
 			}
 			return false, "/etc/ssh/sshd_config.d/99-just-dashboard-peers.conf line 3: Bad configuration option"
 		},
-		effective: func(_ context.Context, user string) (map[string][]string, error) {
+		effective: func(_ context.Context, c sshdConn) (map[string][]string, error) {
+			user := c.User
+			f.asked = append(f.asked, c.spec())
 			// sshd -T for this user, as the block in the file says.
 			b, _ := os.ReadFile(filepath.Join(f.dir, "sshd_config.d", peersDropIn))
 			out := map[string][]string{"allowtcpforwarding": {"yes"}, "permittty": {"yes"}}
@@ -66,7 +73,9 @@ func (f *fakePeerEnv) env() peerEnv {
 				}
 			}
 			for k, v := range f.override {
-				out[k] = []string{v}
+				if f.overrideFrom == "" || f.overrideFrom == c.Addr {
+					out[k] = []string{v}
+				}
 			}
 			return out, nil
 		},
@@ -94,7 +103,7 @@ var peerB = PeerAccess{
 
 func TestPeerAccessWritesAMatchBlockPerAccountInItsOwnDropIn(t *testing.T) {
 	f := newFakePeerEnv(t, true)
-	if err := f.env().apply(t.Context(), []PeerAccess{peerB, peerA}); err != nil {
+	if err := f.env().apply(t.Context(), PeerListen{}, []PeerAccess{peerB, peerA}); err != nil {
 		t.Fatal(err)
 	}
 	got, ok := f.file()
@@ -142,11 +151,11 @@ Match User jdpeer-b0b0b0b0
 		t.Fatal("the blocks share the settings page's file")
 	}
 	// The same again changes nothing and reloads nothing.
-	if err := f.env().apply(t.Context(), []PeerAccess{peerA, peerB}); err != nil || f.reloads != 1 {
+	if err := f.env().apply(t.Context(), PeerListen{}, []PeerAccess{peerA, peerB}); err != nil || f.reloads != 1 {
 		t.Fatalf("again: %v, reloads %d", err, f.reloads)
 	}
 	// None left removes the file.
-	if err := f.env().apply(t.Context(), nil); err != nil {
+	if err := f.env().apply(t.Context(), PeerListen{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := f.file(); ok {
@@ -165,12 +174,12 @@ func TestPeerAccessPutsThePreviousFileBackOnEveryFailure(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFakePeerEnv(t, true)
-			if err := f.env().apply(t.Context(), []PeerAccess{peerA}); err != nil {
+			if err := f.env().apply(t.Context(), PeerListen{}, []PeerAccess{peerA}); err != nil {
 				t.Fatal(err)
 			}
 			before, _ := f.file()
 			tc.set(f)
-			err := f.env().apply(t.Context(), []PeerAccess{peerA, peerB})
+			err := f.env().apply(t.Context(), PeerListen{}, []PeerAccess{peerA, peerB})
 			if err == nil || (tc.want != nil && !errors.Is(err, tc.want)) {
 				t.Fatalf("err = %v, want %v", err, tc.want)
 			}
@@ -181,15 +190,46 @@ func TestPeerAccessPutsThePreviousFileBackOnEveryFailure(t *testing.T) {
 	}
 }
 
+// A block that holds for loopback but loses, for a sender's connection, to an
+// earlier Match on the tailnet's addresses is refused and put back: sshd is
+// asked about the connection a sender really makes.
+func TestPeerAccessIsCheckedForTheConnectionASenderMakes(t *testing.T) {
+	listen := PeerListen{Addr: netip.MustParseAddr("100.101.1.2"), Port: 2222}
+	for _, from := range []string{"100.101.1.2", "100.64.0.1", "100.127.255.254"} {
+		f := newFakePeerEnv(t, true)
+		f.override, f.overrideFrom = map[string]string{"chrootdirectory": "none"}, from
+		err := f.env().apply(t.Context(), listen, []PeerAccess{peerA})
+		if !errors.Is(err, ErrPeerRuleOverridden) || !strings.Contains(err.Error(), from) {
+			t.Fatalf("overridden from %s = %v", from, err)
+		}
+		if _, ok := f.file(); ok {
+			t.Fatalf("the file stayed after a check from %s failed", from)
+		}
+	}
+	f := newFakePeerEnv(t, true)
+	if err := f.env().apply(t.Context(), listen, []PeerAccess{peerA}); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"user=jdpeer-7a0d3c1e,host=localhost,addr=127.0.0.1",
+		"user=jdpeer-7a0d3c1e,host=100.101.1.2,addr=100.101.1.2,laddr=100.101.1.2,lport=2222",
+		"user=jdpeer-7a0d3c1e,host=100.64.0.1,addr=100.64.0.1,laddr=100.101.1.2,lport=2222",
+		"user=jdpeer-7a0d3c1e,host=100.127.255.254,addr=100.127.255.254,laddr=100.101.1.2,lport=2222",
+	}
+	if strings.Join(f.asked, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("asked:\n%s", strings.Join(f.asked, "\n"))
+	}
+}
+
 func TestPeerAccessNeedsAnSSHServerThatReadsDropInsFirst(t *testing.T) {
 	f := newFakePeerEnv(t, false)
-	if err := f.env().apply(t.Context(), []PeerAccess{peerA}); !errors.Is(err, ErrNoDropIns) {
+	if err := f.env().apply(t.Context(), PeerListen{}, []PeerAccess{peerA}); !errors.Is(err, ErrNoDropIns) {
 		t.Fatalf("no include = %v", err)
 	}
 	f = newFakePeerEnv(t, true)
 	e := f.env()
 	e.sshd = func() (string, bool) { return "", false }
-	if err := e.apply(t.Context(), []PeerAccess{peerA}); !errors.Is(err, ErrNoSSHServer) {
+	if err := e.apply(t.Context(), PeerListen{}, []PeerAccess{peerA}); !errors.Is(err, ErrNoSSHServer) {
 		t.Fatalf("no sshd = %v", err)
 	}
 	if _, ok := f.file(); ok {
@@ -205,7 +245,7 @@ func TestPeerAccessRefusesValuesSshdWouldReadAsMore(t *testing.T) {
 		{User: peerA.User, Chroot: "/var/lib/../etc", Start: "/backups", KeysFile: peerA.KeysFile},
 		{User: peerA.User, Chroot: peerA.Chroot, Start: "/backups -R", KeysFile: peerA.KeysFile},
 	} {
-		if err := f.env().apply(t.Context(), []PeerAccess{p}); err == nil {
+		if err := f.env().apply(t.Context(), PeerListen{}, []PeerAccess{p}); err == nil {
 			t.Errorf("%+v was accepted", p)
 		}
 	}

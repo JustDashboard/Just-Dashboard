@@ -31,4 +31,7 @@ test("what a partner keeps reads as nothing until its folder has been read", () 
       ago,
     ),
   ).toBe("4096 B in 2 files · last written 2 hours ago")
+  expect(keptReading({ known: true, bytes: 9, files: 100000, partial: true }, size, ago)).toBe(
+    "at least 9 B in 100,000 files",
+  )
 })

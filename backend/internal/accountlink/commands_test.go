@@ -570,3 +570,21 @@ func TestAProtocol2KindIsNotOneTheAccountLinkRuns(t *testing.T) {
 		})
 	}
 }
+
+// A result whose record could not be finished is still told: the outbox sends
+// only what the record holds, and a write that failed would otherwise leave
+// the peer waiting until the next start reports the command as interrupted.
+func TestAResultIsToldWhenItsRecordCannotBeFinished(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	st := e.link(ScopeOperate)
+	if _, err := e.st.DB.Exec(`CREATE TRIGGER no_finish BEFORE UPDATE OF status ON account_link_commands
+		BEGIN SELECT RAISE(FAIL, 'the disk is full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	cmd := e.site.signedCommand(e.site.key, vectorKid, st.ServerID, ulid(1), KindSnapshotNow, map[string]any{}, e.clock().Add(time.Minute))
+	e.svc.process(t.Context(), st, cmd)
+	if res, ok := e.site.result(cmd.ID); !ok || res.Status != resultSucceeded {
+		t.Fatalf("site was told %+v (reported %v)", res, ok)
+	}
+}

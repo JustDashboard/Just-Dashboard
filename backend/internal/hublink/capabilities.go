@@ -233,6 +233,11 @@ func (s *Service) CapabilitiesOn(ctx context.Context) ([]string, error) {
 // anything. The next heartbeat tells the hub; turning one off never undoes
 // what was done while it was on.
 func (s *Service) SetCapability(ctx context.Context, name string, on bool, by string) (bool, error) {
+	// Switched off, the page shows no link to turn one on for, and a switch
+	// turned on now would apply the moment the link is switched back on.
+	if !s.enabled {
+		return false, ErrDisabled
+	}
 	if !s.isOffered(name) {
 		return false, ErrUnknownCapability
 	}

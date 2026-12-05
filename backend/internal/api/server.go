@@ -229,6 +229,11 @@ func (s *Server) Start(ctx context.Context) error {
 	// the reason most of the rest would fail, and the one thing to say.
 	s.keep(background, "store health", s.modules.storeHealth.Run)
 	s.keep(background, "file transfers", s.modules.fileTransfer.run)
+	// Backup partners' writes stop before they fill the disk the store is
+	// on (backuppeers/space.go).
+	if p := s.backupPeers(); p != nil {
+		s.keep(background, "backup partners' disk floor", p.keeper.Watch)
+	}
 	// Before anything is served: with hub sign-in off, no grant and no hub
 	// session may survive this start, and if that cannot be written the
 	// dashboard does not start (hub-link-protocol.md section 9.3).

@@ -41,10 +41,12 @@ type fakeSSHD struct {
 	supported error
 	applyErr  error
 	applied   [][]netsec.PeerAccess
+	listens   []netsec.PeerListen
 }
 
 func (f *fakeSSHD) PeerAccessSupported() error { return f.supported }
-func (f *fakeSSHD) ApplyPeerAccess(_ context.Context, p []netsec.PeerAccess) error {
+func (f *fakeSSHD) ApplyPeerAccess(_ context.Context, l netsec.PeerListen, p []netsec.PeerAccess) error {
+	f.listens = append(f.listens, l)
 	if f.applyErr != nil {
 		return f.applyErr
 	}
@@ -91,6 +93,11 @@ func (f *fakeAccounts) Lock(_ context.Context, name string) error {
 	return nil
 }
 
+func (f *fakeAccounts) EndSessions(_ context.Context, name string) error {
+	f.calls = append(f.calls, "end "+name)
+	return nil
+}
+
 func (f *fakeAccounts) Delete(_ context.Context, name string) error {
 	f.calls = append(f.calls, "delete "+name)
 	delete(f.accounts, name)
@@ -129,6 +136,8 @@ func newKeeperEnv(t *testing.T) *keeperEnv {
 			mu.Unlock()
 			return nil
 		},
+		// Room enough, whatever the disk the tests run on has free.
+		Statfs: func(string) (Space, error) { return Space{Total: 100 << 30, Avail: 50 << 30}, nil },
 	}
 	return e
 }
@@ -173,7 +182,7 @@ func TestAcceptMakesAShutPlaceAndAnswersWhereToWrite(t *testing.T) {
 		}
 	}
 	keys, err := os.ReadFile(filepath.Join(e.k.KeysDir, "jdpeer-7a0d3c1e"))
-	if err != nil || string(keys) != "restrict "+KeyText(key)+"\n" {
+	if err != nil || string(keys) != `restrict,command="internal-sftp" `+KeyText(key)+"\n" {
 		t.Fatalf("keys file = %q %v", keys, err)
 	}
 	access := e.sshd.last()
@@ -188,6 +197,29 @@ func TestAcceptMakesAShutPlaceAndAnswersWhereToWrite(t *testing.T) {
 	}
 	if dir, ok, _ := e.k.Folder(t.Context(), senderA); !ok || dir != folder {
 		t.Fatalf("folder = %q %v", dir, ok)
+	}
+}
+
+// sshd checks the blocks for the connection a sender makes: to this
+// server's tailnet address and SSH port. A removal while the tailnet address
+// cannot be read still goes ahead, checked for loopback.
+func TestTheBlocksAreCheckedForTheTailnetConnection(t *testing.T) {
+	e := newKeeperEnv(t)
+	for _, s := range []string{senderA, senderB} {
+		if _, err := e.k.Accept(t.Context(), own, s, newKey(t)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := netsec.PeerListen{Addr: netip.MustParseAddr("100.101.102.103"), Port: 2222}
+	if got := e.sshd.listens[len(e.sshd.listens)-1]; got != want {
+		t.Fatalf("accept checked %+v", got)
+	}
+	e.k.Address = func(context.Context) (netip.Addr, error) { return netip.Addr{}, ErrNoTailnet }
+	if removed, err := e.k.Remove(t.Context(), senderA, false); err != nil || !removed {
+		t.Fatalf("remove without the tailnet = %v %v", removed, err)
+	}
+	if got := e.sshd.listens[len(e.sshd.listens)-1]; got != (netsec.PeerListen{}) {
+		t.Fatalf("remove checked %+v", got)
 	}
 }
 
@@ -210,7 +242,7 @@ func TestAcceptTwiceAnswersTheSameAndANewKeyReplacesTheOld(t *testing.T) {
 		t.Fatalf("new key = %+v %v", p, err)
 	}
 	keys, _ := os.ReadFile(e.k.keysFile("jdpeer-7a0d3c1e"))
-	if string(keys) != "restrict "+KeyText(other)+"\n" {
+	if string(keys) != `restrict,command="internal-sftp" `+KeyText(other)+"\n" {
 		t.Fatalf("keys = %q", keys)
 	}
 }
@@ -270,7 +302,9 @@ func TestAFailedFirstAcceptLeavesNothingBehind(t *testing.T) {
 	e := newKeeperEnv(t)
 	e.sshd.applyErr = netsec.ErrPeerRuleOverridden
 	_, err := e.k.Accept(t.Context(), own, senderA, newKey(t))
-	if !NotSupported(err) {
+	// An earlier Match that wins is "failed", not something the host
+	// cannot do (7.9.3).
+	if !errors.Is(err, netsec.ErrPeerRuleOverridden) || NotSupported(err) {
 		t.Fatalf("err = %v", err)
 	}
 	if len(e.accounts.accounts) != 0 {
@@ -284,6 +318,32 @@ func TestAFailedFirstAcceptLeavesNothingBehind(t *testing.T) {
 	}
 	if list, _ := e.k.List(t.Context()); len(list) != 0 {
 		t.Fatalf("record stayed: %+v", list)
+	}
+}
+
+// A folder kept from an earlier pairing is given to the new account by a
+// first accept; when that accept fails, it goes back to root with the account.
+func TestAFailedAcceptGivesAKeptFolderBackToRoot(t *testing.T) {
+	e := newKeeperEnv(t)
+	if _, err := e.k.Accept(t.Context(), own, senderA, newKey(t)); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(e.k.folder(senderA), "a.tar.zst.age")
+	if err := os.WriteFile(archive, []byte("ciphertext"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.k.Remove(t.Context(), senderA, false); err != nil {
+		t.Fatal(err)
+	}
+	e.sshd.applyErr = netsec.ErrPeerRuleOverridden
+	if _, err := e.k.Accept(t.Context(), own, senderA, newKey(t)); err == nil {
+		t.Fatal("the accept did not fail")
+	}
+	if _, err := os.Stat(archive); err != nil {
+		t.Fatalf("the kept archive went: %v", err)
+	}
+	if got := e.owners[e.k.folder(senderA)]; got != [2]int{0, 0} {
+		t.Fatalf("the kept folder belongs to %v, not root", got)
 	}
 }
 
@@ -468,4 +528,42 @@ func TestTheSenderKeyIsMadeOnceAndKeptSealed(t *testing.T) {
 	if err != nil || KeyText(signer.PublicKey())+" jd-backup" != pub {
 		t.Fatalf("private does not match: %v", err)
 	}
+}
+
+// The key file sshd reads holds the sender's key with restrict and a forced
+// internal-sftp of its own, as an accept writes it and as a resume after the
+// disk floor writes it back: a Match of the operator's that drops the block's
+// ForceCommand still leaves the key nothing but SFTP.
+func TestTheKeyLineRunsOnlySFTP(t *testing.T) {
+	e := newKeeperEnv(t)
+	space := Space{Total: 100 << 30, Avail: 50 << 30}
+	e.k.Statfs = func(string) (Space, error) { return space, nil }
+	key := newKey(t)
+	if _, err := e.k.Accept(t.Context(), own, senderA, key); err != nil {
+		t.Fatal(err)
+	}
+	check := func(when string) {
+		t.Helper()
+		raw, err := os.ReadFile(e.k.keysFile("jdpeer-7a0d3c1e"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _, options, rest, err := ssh.ParseAuthorizedKey(raw)
+		if err != nil || len(rest) != 0 {
+			t.Fatalf("%s: %q does not parse as one line: %v", when, raw, err)
+		}
+		if KeyText(got) != KeyText(key) || strings.Join(options, ",") != `restrict,command="internal-sftp"` {
+			t.Fatalf("%s: options %q, key %s", when, options, KeyText(got))
+		}
+	}
+	check("accepted")
+	space.Avail = 1 << 30
+	if err := e.k.CheckSpace(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	space.Avail = 50 << 30
+	if err := e.k.CheckSpace(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	check("resumed")
 }

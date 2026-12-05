@@ -306,17 +306,25 @@ type BackupPeerFact struct {
 	Bytes       int64  `json:"bytes"`
 	Files       int64  `json:"files"`
 	LastWriteAt int64  `json:"lastWriteAt,omitempty"`
+	// Partial says the folder's walk stopped at its bound: bytes and files
+	// are at least these.
+	Partial bool `json:"partial,omitempty"`
+	// Paused, while the keeper's disk floor has stopped partners' writes,
+	// says so in words.
+	Paused string `json:"paused,omitempty"`
 }
 
 // maxBackupPeers is the most entries backupPeers carries.
 const maxBackupPeers = 20
 
 // backupPeersKey is the backupPeers entry of keyRegistry: operate scope,
-// while backups.partner is on, in the shared budget.
+// while backups.partner is on, in the shared budget. Senders past the bound
+// are counted in backupPeersMore with what the budget cuts, so a hub never
+// reads one that did not fit as a pairing that is gone (7.8.1).
 func backupPeersKey(h BackupPeersHost) HeartbeatKey {
 	return HeartbeatKey{
 		Name: "backupPeers", Scope: accountlink.ScopeOperate, Capability: capBackupsPartner,
-		More: "backupPeersMore", Halve: halveList[BackupPeerFact],
+		More: "backupPeersMore", Halve: halveList[BackupPeerFact], Bound: boundBackupPeers,
 		Read: func(ctx context.Context, _ accountlink.State) (any, bool, error) {
 			if h == nil {
 				return nil, false, nil
@@ -331,14 +339,11 @@ func backupPeersKey(h BackupPeersHost) HeartbeatKey {
 }
 
 // keepBackupPeers keeps what the rules allow: an entry that breaks one is
-// left out, an optional field that breaks its own is dropped. Never nil, and
-// at most 20.
+// left out, an optional field that breaks its own is dropped. Never nil. The
+// key bounds it to 20 (boundBackupPeers), so what is past that is counted.
 func keepBackupPeers(in []BackupPeerFact) []BackupPeerFact {
 	out := []BackupPeerFact{}
 	for _, f := range in {
-		if len(out) == maxBackupPeers {
-			break
-		}
 		if !serverIDRule.MatchString(f.Sender) || !linuxNameRule.MatchString(f.User) ||
 			f.Bytes < 0 || f.Bytes > 1<<53-1 || f.Files < 0 || f.Files > 1<<53-1 {
 			continue
@@ -346,9 +351,22 @@ func keepBackupPeers(in []BackupPeerFact) []BackupPeerFact {
 		if f.LastWriteAt < 1 || f.LastWriteAt > 1<<53-1 {
 			f.LastWriteAt = 0
 		}
+		if f.Paused != "" && !textRule(f.Paused, 1, 300) {
+			f.Paused = ""
+		}
 		out = append(out, f)
 	}
 	return out
+}
+
+// boundBackupPeers cuts backupPeers to its 20, oldest pairings first, and
+// says how many went.
+func boundBackupPeers(v any) (any, int) {
+	l := v.([]BackupPeerFact)
+	if len(l) <= maxBackupPeers {
+		return l, 0
+	}
+	return l[:maxBackupPeers:maxBackupPeers], len(l) - maxBackupPeers
 }
 
 // ServerName is what the hub calls serverID in its fleet, from its last

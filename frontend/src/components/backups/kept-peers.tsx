@@ -10,6 +10,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Row, RowList } from "@/components/row-list"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { keptReading } from "@/components/backups/shared"
+import { Notice } from "@/components/state"
 
 type Confirm = ReturnType<typeof useConfirm>["confirm"]
 
@@ -88,6 +89,12 @@ export function KeptPeersPanel({ admin, confirm }: { admin: boolean; confirm: Co
         }
       />
       <PanelBody flush className="pt-3">
+        {kept[0].paused && (
+          <Notice title="Partners cannot write here now" tone="warning" className="mb-3">
+            {kept[0].paused} Their own jobs fail until then, and this server&apos;s own data is kept
+            safe first.
+          </Notice>
+        )}
         <RowList>
           {kept.map((peer) => (
             <Row

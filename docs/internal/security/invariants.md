@@ -585,12 +585,12 @@ A change that weakens any of these has to say so explicitly.
     server. A deployment the hub opens is preflighted without host authority, as a deploy key's is, and takes
     neither this dashboard's own name nor a domain another project's plan names without a person (protocol
     7.10.2). **Backup partners** (`backups.partner`, protocol 7.9.3) are the one way the hub makes an account on a server: `jdpeer-…`,
-    a system account with no password, no shell and one key with `restrict`, held by its own `Match User` block (in
-    a drop-in of its own, tested with `sshd -t` and `sshd -T` and put back on failure) to `internal-sftp` inside a
+    a system account with no password, no shell and one key with `restrict,command="internal-sftp"`, held by its own `Match User` block (in
+    a drop-in of its own, tested with `sshd -t` and `sshd -T` for loopback and tailnet connections and put back on failure) to `internal-sftp` inside a
     root-owned chroot, with every forward, tunnel and TTY off; the System users page refuses every write to it. A
     partner job writes only to a tailnet address, checked when it is made and again each time it connects, with the
     keeper's host key pinned from the pairing, and is always encrypted with this server's archive key, which an edit
-    cannot turn off: the keeper holds ciphertext. The sender's private key is sealed with the master key and never
+    cannot turn off: the keeper holds ciphertext. Partners' writes pause under the keeper's disk floor (the larger of 2 GiB and 5%), checked every 15 seconds, so they stop short of filling the disk the store is on; what a sender writes between two checks is the limit. The sender's private key is sealed with the master key and never
     leaves the server. **The hub's
     machine is pinned as well**: the `StableNodeID` WhoIs gives for its address at connect, checked before
     anything is sent (at each connector start, whenever the dialled address changes, at least every five

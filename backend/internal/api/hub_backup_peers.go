@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 
@@ -44,7 +45,7 @@ func (s *Server) backupPeers() *hubPeers {
 			s: s,
 			keeper: &backuppeers.Keeper{
 				Root: backuppeers.DefaultRoot, KeysDir: backuppeers.DefaultKeysDir, Settings: s.Store, SSHD: s.modules.netsec,
-				Accounts: backuppeers.HostAccounts{}, Address: backuppeers.TailnetIPv4,
+				Accounts: backuppeers.HostAccounts{}, Address: backuppeers.TailnetIPv4, Log: s.Log,
 			},
 			keys: &backuppeers.SenderKeys{Settings: s.Store, Sealer: s.Sealer},
 		}
@@ -126,7 +127,8 @@ func slicesHasSender(list []backuppeers.Kept, sender string) bool {
 // keeperRefusal gives a keeper's error its word.
 func keeperRefusal(err error) error {
 	switch {
-	case errors.Is(err, backuppeers.ErrSelf), errors.Is(err, backuppeers.ErrNoFreeName):
+	case errors.Is(err, backuppeers.ErrSelf), errors.Is(err, backuppeers.ErrNoFreeName),
+		errors.Is(err, backuppeers.ErrWritesPaused):
 		return accountlink.RefuseWith(accountlink.ReasonUnsafe, "%s", err.Error())
 	case backuppeers.NotSupported(err):
 		return accountlink.RefuseWith(accountlink.ReasonNotSupported, "%s", err.Error())
@@ -257,26 +259,19 @@ func (h *hubPeers) PeerRemove(ctx context.Context, c accountlink.CommandContext,
 		}
 		return removed, nil
 	}
-	store := h.s.modules.backupStore
-	// Every job first, then any: a refusal for one that is running leaves
-	// the pairing whole, so the hub does not go on to remove the keeper's
-	// half from under jobs that still write to it.
-	if busy, err := store.PartnerBusy(ctx, peer); err != nil {
-		return false, err
-	} else if busy != "" {
-		return false, accountlink.RefuseWith(accountlink.ReasonBusy, "job %s is running; try again when it has finished", busy)
+	// Every job or none, in one transaction a starting run respects: a
+	// refusal for one that is running leaves the pairing whole, so the hub
+	// does not go on to remove the keeper's half from under jobs that still
+	// write to it.
+	jobs, err := h.s.modules.backupStore.DeletePartnerJobs(ctx, peer)
+	var busy *backups.PartnerBusyError
+	if errors.As(err, &busy) {
+		return false, accountlink.RefuseWith(accountlink.ReasonBusy, "job %s is running; try again when it has finished", busy.Job)
 	}
-	jobs, err := store.PartnerJobs(ctx, peer)
 	if err != nil {
 		return false, err
 	}
 	for _, j := range jobs {
-		if err := store.Delete(ctx, j.ID); err != nil {
-			if errors.Is(err, backups.ErrAlreadyRunning) {
-				return false, accountlink.RefuseWith(accountlink.ReasonBusy, "job %s is running; try again when it has finished", j.Name)
-			}
-			return false, err
-		}
 		h.record(ctx, c, "backup.job.delete", j.Name, map[string]any{"peer": peer})
 	}
 	if len(jobs) > 0 {
@@ -303,6 +298,7 @@ func (h *hubPeers) PeersKept(ctx context.Context) ([]hublink.BackupPeerFact, boo
 		}
 		out = append(out, hublink.BackupPeerFact{
 			Sender: k.Sender, User: k.User, Bytes: k.Bytes, Files: k.Files, LastWriteAt: hublink.PeerTime(k.LastWriteAt),
+			Partial: k.Partial, Paused: k.Paused,
 		})
 	}
 	return out, true, nil
@@ -398,4 +394,25 @@ func (s *Server) partnerAccount(ctx context.Context, name string) (string, bool)
 func refusePartnerAccount(name, sender string) error {
 	return httpx.Err(http.StatusConflict, "backup_partner_account",
 		fmt.Sprintf("%s is Just Dashboard's own: it keeps the backups of %s and can only use SFTP in its folder. It changes only with that pairing, on the Backups page or in Just Hub", name, sender))
+}
+
+// refusePartnerMembers refuses a group's new member list when it would add a
+// backup partner's account to the group or take it out: the account's groups
+// change only with its pairing, like everything else about it.
+func (s *Server) refusePartnerMembers(ctx context.Context, group string, next []string) error {
+	g, err := s.modules.linuxUsers.Group(ctx, group)
+	if err != nil {
+		return mapLinuxUserError(err)
+	}
+	for _, pair := range [][2][]string{{next, g.Members}, {g.Members, next}} {
+		for _, name := range pair[0] {
+			if slices.Contains(pair[1], name) {
+				continue
+			}
+			if sender, ok := s.partnerAccount(ctx, name); ok {
+				return refusePartnerAccount(name, sender)
+			}
+		}
+	}
+	return nil
 }

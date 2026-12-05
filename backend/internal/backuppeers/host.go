@@ -89,8 +89,13 @@ func (h HostAccounts) Lock(ctx context.Context, name string) error {
 	if _, err := run(ctx, "usermod", "--lock", "--expiredate", "1", name); err != nil {
 		return err
 	}
-	// A host without pkill has its sessions refused by the expiry at their
-	// next request instead.
+	return h.EndSessions(ctx, name)
+}
+
+// EndSessions kills what the account has running. On a host without pkill a
+// session already open lasts until it ends: the key file or the expiry
+// refuses only its next sign-in.
+func (h HostAccounts) EndSessions(ctx context.Context, name string) error {
 	if !hostexec.AvailableOnHost("pkill") && !hostexec.Available("pkill") {
 		return nil
 	}

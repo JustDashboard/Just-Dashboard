@@ -200,3 +200,44 @@ func TestAnUnencryptedPartnerJobNeverRuns(t *testing.T) {
 		t.Fatal("a run was started")
 	}
 }
+
+// A pairing's jobs go all together or not at all: one running job keeps every
+// one of them, and once they are gone no run can start for any.
+func TestAPairingsJobsAreDeletedTogetherOrNotAtAll(t *testing.T) {
+	s, source, first := partnerFixture(t)
+	second := *first
+	second.ID, second.Name = 0, "weekly on keeper"
+	made, err := s.Create(t.Context(), &second, &TargetSecrets{Password: "unused"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	running, err := s.StartRun(t.Context(), made.ID, "manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var busy *PartnerBusyError
+	if _, err := s.DeletePartnerJobs(t.Context(), fixtureKeeper); !errors.As(err, &busy) || busy.Job != made.Name {
+		t.Fatalf("delete while one runs = %v", err)
+	}
+	for _, id := range []int64{first.ID, made.ID} {
+		if _, err := s.Get(t.Context(), id); err != nil {
+			t.Fatalf("a refused removal deleted job %d: %v", id, err)
+		}
+	}
+	if err := s.FinishRun(t.Context(), running, StatusFailed, "", 0, "stopped by the test"); err != nil {
+		t.Fatal(err)
+	}
+	deleted, err := s.DeletePartnerJobs(t.Context(), fixtureKeeper)
+	if err != nil || len(deleted) != 2 || deleted[0].ID != first.ID || deleted[1].ID != made.ID {
+		t.Fatalf("delete = %+v %v", deleted, err)
+	}
+	if _, err := s.StartRun(t.Context(), first.ID, "manual"); err == nil {
+		t.Fatal("a run started for a deleted partner job")
+	}
+	if _, err := s.Get(t.Context(), source.ID); err != nil {
+		t.Fatalf("the source job went with its copies: %v", err)
+	}
+	if deleted, err := s.DeletePartnerJobs(t.Context(), fixtureKeeper); err != nil || len(deleted) != 0 {
+		t.Fatalf("again = %+v %v", deleted, err)
+	}
+}
