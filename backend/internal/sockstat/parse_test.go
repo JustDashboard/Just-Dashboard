@@ -204,3 +204,16 @@ func TestParseLineSplitByANewlineInAName(t *testing.T) {
 		t.Fatal("forged Netid line read as a socket")
 	}
 }
+
+// A counter ss printed but that does not read is neither the zero ss leaves
+// out nor a figure, and says which it was.
+func TestParseLineMarksAnUnreadableByteCounter(t *testing.T) {
+	r, _ := ParseTCPLine("ESTAB 0 0 192.0.2.1:1 192.0.2.2:2 bytes_acked:x bytes_received:18446744073709551616 bytes_sent:1")
+	if !r.AckedBad || !r.ReceivedBad || r.Acked != nil || r.Received != nil || r.BadCounters != 2 {
+		t.Fatalf("row=%+v", r)
+	}
+	r, _ = ParseTCPLine("ESTAB 0 0 192.0.2.1:1 192.0.2.2:2 bytes_sent:x bytes_received:3")
+	if r.AckedBad || r.ReceivedBad || r.BadCounters != 1 {
+		t.Fatalf("row=%+v", r)
+	}
+}

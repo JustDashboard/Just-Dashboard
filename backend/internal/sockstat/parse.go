@@ -48,7 +48,10 @@ type Row struct {
 	Owners     []Owner
 	MoreOwners bool
 	// BadCounters counts counter fields that were present but unreadable.
-	BadCounters int
+	// AckedBad and ReceivedBad say bytes_acked or bytes_received was one:
+	// printed, so not the zero ss leaves out, and not a figure either.
+	BadCounters           int
+	AckedBad, ReceivedBad bool
 }
 
 // Kind is what a line turned out to be.
@@ -187,6 +190,12 @@ func parse(line, protocol string) (Row, Kind) {
 			n, err := strconv.ParseUint(value, 10, 64)
 			if err != nil {
 				r.BadCounters++
+				switch key {
+				case "bytes_acked":
+					r.AckedBad = true
+				case "bytes_received":
+					r.ReceivedBad = true
+				}
 				continue
 			}
 			switch key {

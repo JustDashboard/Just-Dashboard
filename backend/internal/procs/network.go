@@ -128,7 +128,14 @@ func (r *netReading) rate(b uint64) uint64 {
 
 func (r *netReading) measured() bool { return r != nil && r.status == netMeasured }
 
-type socketBase struct{ recv, send uint64 }
+// socketBase is one connection's counters in a reading. unknown says ss
+// printed one it reads by but not as a number: neither this reading nor the
+// next can difference it, so its holders are not measured across it rather
+// than handed its whole counter as new.
+type socketBase struct {
+	recv, send uint64
+	unknown    bool
+}
 
 type netFlight struct {
 	done    chan struct{}
@@ -311,7 +318,7 @@ func parseSockets(out, ns string) (sockets []socketSample, unread string) {
 			continue
 		}
 		withInfo++
-		if r.Acked != nil || r.Received != nil {
+		if r.Acked != nil || r.Received != nil || r.AckedBad || r.ReceivedBad {
 			counted = true
 		}
 		// No holder is a socket its process already closed, draining in
@@ -324,6 +331,7 @@ func parseSockets(out, ns string) (sockets []socketSample, unread string) {
 			id:   ns + "|" + r.Cookie + "|" + r.Inode + "|" + r.LocalEndpoint + "|" + r.RemoteEndpoint,
 			more: r.MoreOwners,
 		}
+		sk.base.unknown = r.AckedBad || r.ReceivedBad
 		if r.Received != nil {
 			sk.base.recv = *r.Received
 		}
@@ -358,7 +366,8 @@ func parseSockets(out, ns string) (sockets []socketSample, unread string) {
 // (ss lists all but listeners, closed and TIME-WAIT sockets, none of which
 // becomes a connection), so its whole counter belongs to this window. A
 // counter that went backwards cannot happen to one socket and is reported as
-// not measured for its holders rather than as zero.
+// not measured for its holders rather than as zero, and so is one ss printed
+// unreadably, in this reading or the one before (socketBase.unknown).
 //
 // A socket held by one process counts for that process. One held by several
 // (a listener's forked children, a descriptor inherited across exec) counts
@@ -370,7 +379,7 @@ func measureSockets(r *netReading, sockets []socketSample, prev map[string]socke
 	for _, sk := range sockets {
 		var counts byteCounts
 		old, seen := prev[sk.id]
-		if seen && (sk.base.recv < old.recv || sk.base.send < old.send) {
+		if sk.base.unknown || (seen && (old.unknown || sk.base.recv < old.recv || sk.base.send < old.send)) {
 			for _, pid := range sk.owners {
 				r.unsure[pid] = true
 			}

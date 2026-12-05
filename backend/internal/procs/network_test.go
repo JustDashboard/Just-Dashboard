@@ -507,3 +507,51 @@ func TestProcessGoneMidScanCostsOnlyItsOwnShare(t *testing.T) {
 		t.Fatalf("container=%+v", c)
 	}
 }
+
+// A counter ss printed but that does not read is not the zero ss leaves out:
+// its holder is not measured in that reading, nor in the next, which has
+// nothing to difference against, rather than handed the whole counter as a
+// connection opened in the window.
+func TestUnreadableCounterLeavesItsHolderUnmeasured(t *testing.T) {
+	c := &clock{at: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)}
+	src := &fakeSockets{ns: "4:1"}
+	s := testSampler(src, c)
+	good := ssLine("10.0.0.1:5000", "a1", 100, 100, owner("app", 10, 3))
+	broken := strings.Replace(ssLine("10.0.0.1:6000", "b1", 100, 100, owner("db", 20, 3)),
+		"bytes_received:100", "bytes_received:9x", 1)
+	src.out = good + ssLine("10.0.0.1:6000", "b1", 100, 100, owner("db", 20, 3))
+	reading(t, s)
+	long := c.at.Add(-time.Hour)
+	rowsAt := func(r *netReading) []Process {
+		rows := []Process{
+			hostRow(10, "app", "systemd", "app.service", long),
+			hostRow(20, "db", "systemd", "db.service", long),
+		}
+		nc := &netContext{reading: r, hostNS: "4:1", ifaces: map[string]ifaceRate{}}
+		for i := range rows {
+			nc.apply(&rows[i])
+		}
+		return rows
+	}
+	for step, out := range []string{
+		good + broken,
+		// The next reading reads it again: its counter from before is not known.
+		good + ssLine("10.0.0.1:6000", "b1", 50_000, 50_000, owner("db", 20, 3)),
+	} {
+		c.at = c.at.Add(4 * time.Second)
+		src.out = out
+		r := reading(t, s)
+		rows := rowsAt(r)
+		if r.status != netMeasured || !rows[0].NetReady {
+			t.Fatalf("step %d: reading=%+v app=%+v", step, r, rows[0])
+		}
+		if rows[1].NetReady {
+			t.Fatalf("step %d: the holder of an unreadable counter read as measured: %+v", step, rows[1])
+		}
+	}
+	c.at = c.at.Add(4 * time.Second)
+	src.out = good + ssLine("10.0.0.1:6000", "b1", 50_400, 50_400, owner("db", 20, 3))
+	if rows := rowsAt(reading(t, s)); !rows[1].NetReady || rows[1].NetRecvRate != 100 {
+		t.Fatalf("once readable twice the holder is measured again: %+v", rows[1])
+	}
+}

@@ -701,7 +701,9 @@ no connections, which would read every process as a measured zero.
   prints right after the peer's address, entry by entry (`sockstat.cutOwners`), and cut out before the
   rest is tokenised; the inode and cookie are the first `ss` prints, before the cgroup path. A field
   that does not read as holders (a name with a newline ends the line inside it) names nobody, and
-  nothing after it on that line is read. What remains: a cgroup path can still spell a counter `ss` left out because
+  nothing after it on that line is read. A counter `ss` printed that does not parse is neither zero
+  nor a figure: its holders are not measured in that reading or the next, which has nothing to
+  difference it against. What remains: a cgroup path can still spell a counter `ss` left out because
   it was zero, on the sockets of that cgroup only, so a user can inflate their own processes' figures
   and nobody else's.
 
