@@ -661,14 +661,22 @@ func hostSysRoot() string {
 // once in its life, since the lookup crosses into the host's namespaces and
 // there is nothing to find.
 type nvidiaLookup struct {
-	look func() bool
+	// look is given a context that ends at nvidiaLookTimeout.
+	look func(ctx context.Context) bool
 
 	mu      sync.Mutex
 	found   bool
 	checked time.Time
 }
 
-var hostNvidia = &nvidiaLookup{look: func() bool { return hostexec.Available("nvidia-smi") }}
+var hostNvidia = &nvidiaLookup{look: func(ctx context.Context) bool {
+	return hostexec.AvailableContext(ctx, "nvidia-smi")
+}}
+
+// nvidiaLookTimeout bounds one lookup. It crosses into the host's namespaces
+// from inside a refresh every reader shares; `command -v` answers in
+// milliseconds, and a host that does not has nothing it is worth waiting on.
+const nvidiaLookTimeout = 2 * time.Second
 
 func (l *nvidiaLookup) available(hardware func() bool) bool {
 	l.mu.Lock()
@@ -690,7 +698,9 @@ func (l *nvidiaLookup) available(hardware func() bool) bool {
 		}
 	}
 	l.checked = time.Now()
-	l.found = l.look()
+	ctx, cancel := context.WithTimeout(context.Background(), nvidiaLookTimeout)
+	defer cancel()
+	l.found = l.look(ctx)
 	return l.found
 }
 

@@ -452,3 +452,14 @@ func processWithArg(t *testing.T, arg string) int {
 		time.Sleep(50 * time.Millisecond)
 	}
 }
+
+func TestAvailableContextFindsALocalBinaryAndStopsWithItsCaller(t *testing.T) {
+	if !AvailableContext(context.Background(), "sh") {
+		t.Fatal("sh not found locally")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if AvailableContext(ctx, "jd-no-such-binary-anywhere") {
+		t.Fatal("a cancelled lookup reported a binary")
+	}
+}

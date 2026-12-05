@@ -394,7 +394,7 @@ func TestCancelledCallerDoesNotCancelTheRefresh(t *testing.T) {
 
 func TestNvidiaLookupKeepsAFoundBinary(t *testing.T) {
 	looks := 0
-	l := &nvidiaLookup{look: func() bool { looks++; return true }}
+	l := &nvidiaLookup{look: func(context.Context) bool { looks++; return true }}
 	for range 3 {
 		if !l.available(func() bool { return false }) {
 			t.Fatal("not available")
@@ -408,7 +408,7 @@ func TestNvidiaLookupKeepsAFoundBinary(t *testing.T) {
 // A host without an NVIDIA card looks once in its life.
 func TestNvidiaLookupWithoutACardLooksOnce(t *testing.T) {
 	looks := 0
-	l := &nvidiaLookup{look: func() bool { looks++; return false }}
+	l := &nvidiaLookup{look: func(context.Context) bool { looks++; return false }}
 	l.available(func() bool { return false })
 	l.mu.Lock()
 	l.checked = time.Now().Add(-time.Hour)
@@ -428,7 +428,7 @@ func TestNvidiaLookupWithoutACardLooksOnce(t *testing.T) {
 func TestNvidiaLookupFindsALateDriver(t *testing.T) {
 	installed := false
 	looks := 0
-	l := &nvidiaLookup{look: func() bool { looks++; return installed }}
+	l := &nvidiaLookup{look: func(context.Context) bool { looks++; return installed }}
 	card := func() bool { return true }
 	if l.available(card) {
 		t.Fatal("found before it was installed")
@@ -473,7 +473,7 @@ func TestNvidiaHardwareFromPCI(t *testing.T) {
 // runs at most once per interval, however often the reading refreshes.
 func TestNvidiaLookupAsksAboutHardwareAtTheSlowPace(t *testing.T) {
 	looks, scans := 0, 0
-	l := &nvidiaLookup{look: func() bool { looks++; return false }}
+	l := &nvidiaLookup{look: func(context.Context) bool { looks++; return false }}
 	hardware := func() bool { scans++; return false }
 	l.available(hardware)
 	age := func() {
@@ -557,5 +557,27 @@ func TestReaderGivesUpOnARefreshThatNeverLands(t *testing.T) {
 	}
 	if got.Devices[0].Utilization != nil || len(got.Processes) != 0 {
 		t.Errorf("figures from before the wedge were served as current: %+v", got)
+	}
+}
+
+// The lookup crosses into the host's namespaces from inside the refresh every
+// reader shares, so it runs on a deadline of its own and a lookup that does
+// not answer is a binary not found, not a refresh held up.
+func TestNvidiaLookupHasADeadline(t *testing.T) {
+	var deadline time.Time
+	l := &nvidiaLookup{look: func(ctx context.Context) bool {
+		deadline, _ = ctx.Deadline()
+		<-ctx.Done()
+		return false
+	}}
+	start := time.Now()
+	if l.available(func() bool { return true }) {
+		t.Fatal("a lookup that never answered found the binary")
+	}
+	if deadline.IsZero() || deadline.Sub(start) > nvidiaLookTimeout+time.Second {
+		t.Fatalf("deadline = %v after the start, want at most %v", deadline.Sub(start), nvidiaLookTimeout)
+	}
+	if took := time.Since(start); took > nvidiaLookTimeout+time.Second {
+		t.Errorf("the lookup held the caller %v", took)
 	}
 }

@@ -181,7 +181,8 @@ reading is sysfs alone and lands well inside the wait. Where it comes from:
 - **NVIDIA**: `nvidia-smi --query-gpu=index,uuid,name,pci.bus_id,utilization.gpu,memory.used,
   memory.total,temperature.gpu,power.draw,power.limit --format=csv,noheader,nounits` and
   `--query-compute-apps=pid,used_memory,gpu_uuid`, through `hostexec.Command` with an explicit argv
-  and a five-second timeout per call. A binary once found stays found (`nvidiaLookup`). One not found
+  and a five-second timeout per call. A binary once found stays found (`nvidiaLookup`); each lookup crosses into the host's namespaces
+under a two-second deadline of its own (`hostexec.AvailableContext`), so it cannot hold up the refresh. One not found
   is looked for again every three minutes only while the host has an NVIDIA display device (a DRM card
   the `nvidia` driver holds, or any PCI device of vendor `0x10de` in class `0x03`, which is how a
   headless card or one whose driver is not installed yet shows), so a driver installed after the
