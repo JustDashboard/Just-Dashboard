@@ -1658,7 +1658,10 @@ Every later offer answers the same key. Result `data`: `{"publicKey": line}`, wi
   and 0700. No component may be a link; one that is makes the accept fail. Inside `backups` the account can
   make links of its own, which point anywhere on the host outside its session: everything the dashboard does
   there as root (the size it reports, giving the folder to root, a purge) goes through links without
-  following them, and so must anything that later reads the archives from it.
+  following them, and so must anything that later reads the archives from it. The folder has no quota: what a
+  sender writes is bounded only by the free space of the filesystem that holds `/var/lib/just-dashboard`, which
+  the dashboard's own store shares, so a sender that is taken over can fill it. The keeper reports each folder's
+  size in `backupPeers` and on its Backups page, and removing the partner stops the writes.
 - **An sshd rule**, one `Match User` block per account in a drop-in of its own,
   `/etc/ssh/sshd_config.d/99-just-dashboard-peers.conf`:
 

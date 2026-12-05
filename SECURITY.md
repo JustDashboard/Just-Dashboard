@@ -171,6 +171,8 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   account. The sending server writes only to an address on your tailnet, with the keeper's host key pinned
   from the start, and its partner jobs are always encrypted with its own backup key, which cannot be turned
   off for them: the keeper holds archives it cannot read. The sending key never leaves the server that made it.
+  A partner's folder has no quota: a sending server that is taken over can fill the keeper's disk, which the
+  keeper's own dashboard data shares, until the partner is removed.
 - Hub sign-in is the one thing that comes in the other way, and it is off unless the operator sets
   `JD_HUB_SIGNIN=true`. Then the hub may open this server for an account that chose "Let Just Hub sign
   me in" (with its password and code), through one credential: a single-use ticket the hub signs with
