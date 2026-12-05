@@ -350,6 +350,17 @@ page can show the fingerprint to compare with the server's own. The run that pin
 own manifest, and a restore or prune of an archive whose server the job no longer names, never pinned, is
 refused rather than trusted.
 
+**Partner jobs.** A job `backup.peer.connect` made (hub-link-protocol.md 7.9.3, `partner.go`) carries `peer`
+(the keeper's server id), `sourceJobId` and `peerName` (additive columns, empty by default). It is always SFTP,
+always encrypted and always pinned: `checkPartner` and `checkPartnerPin` refuse an edit that would turn
+encryption off, change the destination's kind, write an IP address off the tailnet or forget the host key,
+and the runner refuses to run one whose row says it does not encrypt. Its host must be a tailnet address, or
+a name that resolves only to tailnet addresses (`PartnerAddress`), checked again every time it connects
+(`partnerDialAddress`), and the connection dials the address checked. `Store.Peers` lists the keepers this
+server sends to, and `Store.DeletePartnerJobs` deletes every partner job of one keeper or none: the running check
+and the deletions are one immediate transaction, so a run that starts meanwhile is either seen or refused by the
+foreign key.
+
 **rclone.** The secret is one remote's section as `rclone config show <name>` prints it (OAuth tokens
 included); `ParseRcloneRemote` keeps its options and the page names the service from `remoteType`, read
 from its `type`. Because rclone can reach this server's own disk, the configuration is vetted: only
@@ -608,7 +619,9 @@ stops working the day the stack does, and that is the day somebody needs SSH.
 or renumbered, and keep a login shell where they have one. Root may still lose its password (keys only is
 how a server is meant to be, and the guard stops it being the last way in). Accounts a package made are
 read-only over HTTP unless the request says `allowSystem=true` (`guardSystemAccount`, invariant 4), and
-bulk routes never touch them. A system group keeps its name, number and existence the same way
+bulk routes never touch them. A backup partner's account (`jdpeer-…`, listed in `backup.peers.kept`) is
+read-only whatever `allowSystem` says: every write answers `409 backup_partner_account`, as does a group's new
+member list that would add it or drop it, and a key copy never targets it; it changes only with its pairing (hub-link-protocol.md 7.9.3). A system group keeps its name, number and existence the same way
 (`guardSystemGroup`), though who is in one is the operator's to change. Making a second uid 0 is refused, and a shell must be in `/etc/shells` or be a
 nologin.
 

@@ -179,6 +179,21 @@ in those few seconds stops the reboot. Until the reboot has happened (or failed)
 start an upgrade, install or removal, and says the hub asked for a reboot. A server whose dashboard cannot ask systemd for a reboot tells the hub it
 cannot.
 
+**Backup partners.** With *Keep this server's backups on another server, and keep another server's here* on
+for both servers, the hub can pair them. The keeper makes an account named `jdpeer-` and the first 8 characters
+of the sender's id, which can only use SFTP inside its own folder under `/var/lib/just-dashboard/peers`, and
+the sender gets a second copy of the job you chose, named "*job* on *keeper*", that writes there over the
+tailnet. That copy is always encrypted and cannot be made otherwise; export this server's backup key from
+**Backups** to read it anywhere else. The keeper's **Backups** page lists what it keeps for whom under *Kept
+for other servers*, and **System users** shows the account as Just Dashboard's own and does not let it be
+edited. Unpairing in the hub removes the copy on the sender, and the account and its SSH rule on the keeper,
+with the folder too if you ask; if the hub is gone, **Remove partner** on the keeper's Backups page does the
+keeper's half. The keeper's SSH server must read `/etc/ssh/sshd_config.d/*.conf` before its own settings, as
+current Debian and Ubuntu do. When the keeper's disk has less than the larger of 2 GiB and 5% free, partners stop
+being let in until there is room again, so their backups never fill the disk the dashboard's own data is on;
+the keeper's Backups page says so while it lasts. On a server where SELinux enforces, a partner may not be able
+to write its folder: pairing then stops at the sender with the error, and nothing is half made.
+
 Disconnect from Settings, with `sudo ./scripts/manage.sh hub disconnect`, or by removing the server in the hub.
 Disconnecting clears the link here and tells the hub; if the hub cannot be reached the link is cleared anyway,
 Settings says the hub was not told, and the hub lists the server until you remove it there. The server keeps its

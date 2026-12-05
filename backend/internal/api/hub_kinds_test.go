@@ -179,6 +179,7 @@ func TestTheBackupJobFactsComeFromTheBackupTables(t *testing.T) {
 		(3, 'site', '[]', 'sftp', 1, '{"image":"alpine"}', 1), (4, 'mail', '[]', 'local', 0, 'null', 1),
 		(5, 'other', '[]', 's3', 1, 'null', 1)`)
 	exec(`UPDATE backup_jobs SET imported = 1 WHERE id = 5`)
+	exec(`UPDATE backup_jobs SET peer = '7a0d3c1e-0000-4000-8000-000000000003', source_job_id = 4 WHERE id = 3`)
 	exec(`INSERT INTO backup_runs(id, job_id, started_at, status, size_bytes) VALUES
 		(10, 3, 100, 'success', 5000), (11, 3, 200, 'success', 7000), (12, 3, 300, 'failed', 1)`)
 	exec(`INSERT INTO backup_restore_tests(run_id, state, owner_key, workspace, record_json) VALUES
@@ -198,10 +199,11 @@ func TestTheBackupJobFactsComeFromTheBackupTables(t *testing.T) {
 	}
 	site, mail := byID[3], byID[4]
 	if site.Target != "sftp" || !site.Encrypted || !site.Recovery || site.Bytes == nil || *site.Bytes != 7000 ||
-		site.Verified != "failed" || site.VerifiedAt != time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC).Unix() {
+		site.Verified != "failed" || site.VerifiedAt != time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC).Unix() ||
+		site.Peer != "7a0d3c1e-0000-4000-8000-000000000003" || site.SourceJobID != 4 {
 		t.Fatalf("site = %+v", site)
 	}
-	if mail.Target != "local" || mail.Encrypted || mail.Recovery || mail.Bytes != nil || mail.Verified != "" {
+	if mail.Target != "local" || mail.Encrypted || mail.Recovery || mail.Bytes != nil || mail.Verified != "" || mail.Peer != "" {
 		t.Fatalf("mail = %+v", mail)
 	}
 }

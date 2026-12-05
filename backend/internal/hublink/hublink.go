@@ -141,6 +141,9 @@ type Options struct {
 	// Patch runs packages.upgrade and host.reboot (kind_patch.go).
 	Patch        PatchHost
 	BackupVerify BackupVerifyHost // backup.verify (kind_backup_verify.go)
+	// BackupPeers runs backup.peer.* and reads backupPeers
+	// (kind_backup_peers.go, protocol 7.9.3).
+	BackupPeers BackupPeersHost
 
 	// TestKinds are kinds a test registers beside the build's own. Tests
 	// only: the dashboard never sets it.

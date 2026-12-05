@@ -644,6 +644,9 @@ CREATE TABLE IF NOT EXISTS backup_jobs (
   encrypt     INTEGER NOT NULL DEFAULT 0,
   imported    INTEGER NOT NULL DEFAULT 0,
   origin_json TEXT NOT NULL DEFAULT '',
+  peer        TEXT NOT NULL DEFAULT '',
+  source_job_id INTEGER NOT NULL DEFAULT 0,
+  peer_name   TEXT NOT NULL DEFAULT '',
   created_at  INTEGER NOT NULL
 );
 
@@ -1830,6 +1833,12 @@ var addedColumns = []struct{ table, column, spec string }{
 	// Everything that existed before is this server's own.
 	{"backup_jobs", "imported", "INTEGER NOT NULL DEFAULT 0"},
 	{"backup_jobs", "origin_json", "TEXT NOT NULL DEFAULT ''"},
+	// A job can be a partner job, the copy of another that a linked Just Hub
+	// asked for, writing to a keeper on the tailnet. Every job that existed
+	// before is nobody's copy.
+	{"backup_jobs", "peer", "TEXT NOT NULL DEFAULT ''"},
+	{"backup_jobs", "source_job_id", "INTEGER NOT NULL DEFAULT 0"},
+	{"backup_jobs", "peer_name", "TEXT NOT NULL DEFAULT ''"},
 	{"backup_runs", "imported", "INTEGER NOT NULL DEFAULT 0"},
 	// An imported run may keep a copy of its archive on this server; the
 	// destination's object stays where it was either way.

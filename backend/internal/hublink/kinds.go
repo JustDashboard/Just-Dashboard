@@ -52,6 +52,7 @@ func (s *Service) registry(o Options) []Kind {
 	out = append(out, sshKinds(o.SSH)...)
 	out = append(out, s.patchKinds(o.Patch)...)
 	out = append(out, backupVerifyKinds(o.BackupVerify)...)
+	out = append(out, backupPeerKinds(o.BackupPeers)...)
 	out = append(out, o.TestKinds...)
 	return out
 }

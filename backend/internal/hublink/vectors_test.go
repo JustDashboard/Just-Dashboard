@@ -408,6 +408,9 @@ func p2Stored(t *testing.T, body string) string {
 	if kept, ok := p2SSH(in["ssh"]); ok {
 		out["ssh"] = kept
 	}
+	if l, ok := in["backupPeers"].([]any); ok {
+		out["backupPeers"] = p2BackupPeers(l)
+	}
 	for _, more := range []string{"jobsMore", "backupJobsMore", "backupPeersMore"} {
 		if _, ok := p2Int(in[more], 1, 1<<53-1); ok {
 			out[more] = in[more]
@@ -418,6 +421,31 @@ func p2Stored(t *testing.T, body string) string {
 		t.Fatal(err)
 	}
 	return string(raw)
+}
+
+// p2BackupPeers is 7.8.4 as a hub reads it, element by element.
+func p2BackupPeers(l []any) []any {
+	kept := []any{}
+	for _, x := range l {
+		e, ok := x.(map[string]any)
+		if !ok || len(kept) == maxBackupPeers {
+			continue
+		}
+		sender, _ := e["sender"].(string)
+		user, _ := e["user"].(string)
+		_, bytesOK := p2Int(e["bytes"], 0, 1<<53-1)
+		_, filesOK := p2Int(e["files"], 0, 1<<53-1)
+		if !serverIDRule.MatchString(sender) || !linuxNameRule.MatchString(user) || !bytesOK || !filesOK {
+			continue
+		}
+		if _, has := e["lastWriteAt"]; has {
+			if _, ok := p2Int(e["lastWriteAt"], 1, 1<<53-1); !ok {
+				delete(e, "lastWriteAt")
+			}
+		}
+		kept = append(kept, e)
+	}
+	return kept
 }
 
 func TestVectorProtocol2HeartbeatBodiesAndTheirStoredForms(t *testing.T) {

@@ -1080,7 +1080,7 @@ a kind it is refused at step 10 like any unknown kind, and its capability is not
 | --- | --- | --- | --- | --- |
 | `packages.upgrade`, `host.reboot` | `packages`, `reboot` | maintain | yes | 7.9.1 |
 | `ssh.key.add`, `ssh.key.remove` | `ssh.keys` | maintain | no | 7.9.2 |
-| `backup.peer.offer`, `backup.peer.accept`, `backup.peer.connect`, `backup.peer.remove` | `backups.partner` | maintain | no | 7.9, by a later pull request (#666) |
+| `backup.peer.offer`, `backup.peer.accept`, `backup.peer.connect`, `backup.peer.remove` | `backups.partner` | maintain | no | 7.9.3 |
 | `backup.verify` | `backups.verify` | operate | yes | 7.9.4 |
 | The kinds that copy, move and deploy apps | `apps.transfer`, `apps.deploy` | operate or maintain | some | 7.10, by a later pull request (#668) |
 
@@ -1302,7 +1302,7 @@ not be read is absent ("not known"); an empty list says "none".
 | `capabilities` | every | Always | 7.5 |
 | `jobs` | every | Always; `[]` with none | 7.8.3 |
 | `backupJobs` | operate | Always; `[]` with none | 7.8.2 |
-| `backupPeers` | operate | While `backups.partner` is on | Added with its kinds (7.9) |
+| `backupPeers` | operate | While `backups.partner` is on | 7.8.4 |
 | `ssh` | maintain | While `ssh.keys` is on, on a host with an SSH server | 7.8.5 |
 
 #### 7.8.1 The shared budget
@@ -1369,6 +1369,34 @@ another server's record and is never listed, as in `backups.list[]`.
 | `phase` | Optional, only while `running`. Text rule (5.3), 1–64 characters | A word for where it is: `downloading`, `installing`, `restoring`, `checking`, `rebooting` |
 | `error` | Optional. Text rule, 1–1000 characters | Why it failed |
 | `data` | Optional. An object, at most 1 KiB, the values of 7.3.1, typed per kind | Its result. A failed job may carry `data.reason` (7.3.2) |
+
+#### 7.8.4 `backupPeers`
+
+What this server keeps for others, as a keeper (7.9.3). What it sends to others is in `backupJobs` (`peer`).
+Sent from operate up, only while `backups.partner` is on.
+
+```json
+"backupPeers": [
+  { "sender": "5b1f9a20-0000-4000-8000-000000000001", "user": "jdpeer-5b1f9a20", "bytes": 16106127360,
+    "files": 42, "lastWriteAt": 1764849000 }
+]
+```
+
+| Field | Rule | Meaning |
+| --- | --- | --- |
+| `[]` | At most 20. An element that fails a rule is dropped. Senders past 20, the newest pairings, are cut as the budget cuts and counted in `backupPeersMore` | One per sender `backup.peer.accept` made an account for, oldest pairing first |
+| `sender` | A server id | The server whose backups these are, as the hub named it |
+| `user` | `^[a-z_][a-z0-9_-]{0,31}$` | The account it writes as |
+| `bytes` | Integer, 0 to 2^53 − 1 | What its folder holds |
+| `files` | Integer, 0 to 2^53 − 1 | Regular files in it |
+| `lastWriteAt` | Optional. Integer, 1 to 2^53 − 1 | Unix seconds of the newest file; absent for an empty folder |
+| `partial` | Optional. `true` | The walk stopped at its bound (100,000 entries or 30 seconds a folder): `bytes` and `files` are at least these |
+| `paused` | Optional. Text rule, 1–300 characters | Present while the keeper's disk floor (7.9.3) has paused every partner's writes: why, and when they resume, in words |
+
+The dashboard walks the folders at most every 10 minutes, in the background and never on the heartbeat's path,
+following no link and opening nothing outside the folder (an `os.Root`). It reads each directory 256 entries at a
+time and stops a folder at 100,000 entries or 30 seconds, so a sender's millions of files cost neither memory nor
+time; that folder's entry then carries `partial`. Until the first walk has finished the key is absent ("not known"), not `[]`.
 
 #### 7.8.5 `ssh`
 
@@ -1622,6 +1650,200 @@ refused to a hub sign-in session (9.9).
   "error": "this is the account's only way in: deploy would have no other key and no password SSH accepts. Give it another key or a password first, on this server's Users page",
   "data": { "reason": "unsafe" } }
 ```
+
+#### 7.9.3 Backup partners: `backup.peer.*`
+
+A **sender** backs up to a **keeper** over SFTP on the tailnet. The hub carries three public things between
+them and no secret: the sender's public key, the keeper's host key, and an address.
+
+```
+hub → sender   backup.peer.offer    {}                          ← { publicKey }
+hub → keeper   backup.peer.accept   { sender, publicKey }       ← { host, port, user, path, hostKey }
+hub → sender   backup.peer.connect  { keeper, jobId, host, … }  ← { jobId }      once per job
+```
+
+| Kind | `args` | Spends the budget |
+| --- | --- | --- |
+| `backup.peer.offer` | `{}` | no |
+| `backup.peer.accept` | `{"sender": id, "publicKey": line}` | no |
+| `backup.peer.connect` | `{"keeper": id, "jobId": int, "host": host, "port": int, "user": name, "path": path, "hostKey": line}` | no |
+| `backup.peer.remove` | `{"peer": id, "role": "sender" \| "keeper", "purge": bool}` | yes |
+
+All four are maintain scope, capability `backups.partner`, not long, and run on the hub link only: the account
+link refuses each as a kind it does not run.
+
+**Values.** `id` is a server id, `^[0-9A-Za-z][0-9A-Za-z-]{7,63}$`. `name` (a Linux user) matches
+`^[a-z_][a-z0-9_-]{0,31}$`. `line` is one line of at most 1024 characters, `<type> <base64> [comment]`, where
+type is `ssh-ed25519`, `ecdsa-sha2-nistp256`, `ecdsa-sha2-nistp384`, `ecdsa-sha2-nistp521` or `ssh-rsa` (at
+least 3072 bits), the base64 decodes, with the SSH library, to a key of that type, and the comment, if any,
+follows the text rule (5.3) and is at most 128 characters. No options field: a line that starts with anything but
+the type is `invalid`. `host` is a tailnet IPv4 address (100.64.0.0/10) or a DNS name of at most 253 characters;
+`port` is 1 to 65535; `path` matches `^/[A-Za-z0-9._/-]{0,254}$` with no `..` segment. `jobId` is 1 to
+2^53 − 1. An argument that breaks its rule is `refused` with `invalid` before anything runs.
+
+**`backup.peer.offer`** (sender). Makes, once, an Ed25519 key pair this server uses to send its backups to
+keepers. The private half is sealed with the dashboard's master key like any backup target secret (the setting
+`backup.peers.sender-key`) and never leaves the server: no result, log, audit entry or heartbeat carries it.
+Every later offer answers the same key. Result `data`: `{"publicKey": line}`, with the comment `jd-backup`.
+
+**`backup.peer.accept`** (keeper). Makes a place for one sender's backups:
+
+- **An account** `jdpeer-<first 8 characters of the sender id, lower case>`: a system account with its own
+  group, the shell `nologin`, and the password `*` (no password can match it, and, unlike a locked `!`
+  password, sshd without PAM still lets its key in). Its home is the chroot below.
+- **Its key**, exactly `publicKey` and nothing else, in a file of its own outside the chroot,
+  `/etc/ssh/just-dashboard-peers/<user>` (root, 0644, in a root directory of 0755), as
+  `restrict,command="internal-sftp" <type> <base64>`. `restrict` closes every forward, the agent, X11 and the
+  pty for that key whatever sshd allows, and `command="internal-sftp"` makes SFTP the only thing the key can
+  run: should an earlier `Match` of the operator's take the block's `ForceCommand` away (`ForceCommand none`),
+  a shell or a command is still refused ("This service allows sftp connections only"). A `ForceCommand` the
+  operator sets to something else wins over the key's, as sshd puts the configured one first. Proven on
+  Debian 13 (OpenSSH 10.0) and Rocky Linux 9 (OpenSSH 9.9): SFTP into `/backups` works with the block, and
+  with the block's `ForceCommand` and `ChrootDirectory` both overridden a shell and `ssh … id` are still
+  refused, where `restrict` alone ran `id`. sshd opens an authorized keys file as the account it is for, so the file is outside
+  the dashboard's data directory, which only root may enter.
+- **A folder only that account can write**: the chroot `/var/lib/just-dashboard/peers/<sender>` is root's and
+  0755, as sshd requires of every component of a `ChrootDirectory`, and inside it `backups` is the account's
+  and 0700. No component may be a link; one that is makes the accept fail. Inside `backups` the account can
+  make links of its own, which point anywhere on the host outside its session: everything the dashboard does
+  there as root (the size it reports, giving the folder to root, a purge) goes through links without
+  following them, and so must anything that later reads the archives from it.
+- **A disk floor.** A folder has no quota of its own and shares a filesystem with the dashboard's store, so the
+  dashboard's own data comes first. Every 15 seconds the keeper reads what an account other than root may still
+  write on the filesystem of `/var/lib/just-dashboard/peers` (statfs's available blocks). Under the floor, the
+  larger of 2 GiB and 5% of the filesystem, every partner's writes pause: its key file is written with no key in
+  it, so sshd lets it in no more, and what the account has running is ended (`pkill -KILL -u`), so a write under
+  way stops too (on a host without `pkill`, an open session lasts until it ends). The account, its folder and its sshd block stay as they are. Writes resume, the key written
+  back, once the floor plus a margin is free, the larger of 1 GiB and 2%, so they do not flicker around one
+  figure. After a restart, between the floor and the margin, they are paused, or stay so, until there is room, since
+  the dashboard cannot know whether they were. While paused, `backupPeers[].paused` and the Backups page say so in
+  words, an accept for a sender not yet kept is `refused` with `unsafe`, and the senders' runs fail at sign-in
+  until there is room. An accept for a new sender reads the floor itself too, so a keeper that keeps nobody
+  yet makes no account on a disk already under it. A pairing whose key was never stored (an accept that
+  stopped after writing its key file) is shut by a pause like the rest and stays shut until an accept stores its
+  key. The dashboard's log says when writes pause and resume, and when a check of the floor fails. A sender can
+  still fill what is left above the floor between two checks.
+- **An sshd rule**, one `Match User` block per account in a drop-in of its own,
+  `/etc/ssh/sshd_config.d/99-just-dashboard-peers.conf`:
+
+  ```
+  Match User jdpeer-5b1f9a20
+  	ChrootDirectory /var/lib/just-dashboard/peers/5b1f9a20-0000-4000-8000-000000000001
+  	ForceCommand internal-sftp -d /backups
+  	AuthorizedKeysFile /etc/ssh/just-dashboard-peers/jdpeer-5b1f9a20
+  	PasswordAuthentication no
+  	PubkeyAuthentication yes
+  	AllowTcpForwarding no
+  	AllowStreamLocalForwarding no
+  	AllowAgentForwarding no
+  	GatewayPorts no
+  	X11Forwarding no
+  	PermitTunnel no
+  	PermitTTY no
+  ```
+
+  A Match block captures every directive after it, so the blocks are never in the Settings page's managed
+  drop-in (`99-just-dashboard.conf`), where a later global directive would land inside one. sshd reads each
+  included file with its own Match state, so nothing in another file can fall under these blocks either. The
+  file is written whole, from every sender this server keeps, sorted by account, and removed when none is
+  left. The change is tested and restored like the dashboard's other sshd changes: `sshd -t` first, then
+  `sshd -T -C user=<account>,…` for each account must report the block's chroot, forced command, key file and
+  every "no" above (an earlier `Match` or an included file that wins for the account is `failed`), then the
+  reload. sshd answers for one connection, so it is asked for four: from loopback, and from this server's own
+  tailnet address, `100.64.0.1` and `100.127.255.254`, each to its tailnet address (`laddr`) and SSH port
+  (`lport`), the way a sender arrives; an earlier `Match Address` or `Match LocalAddress` that wins only for
+  tailnet connections is caught too. A removal while the tailnet address cannot be read checks loopback only; the file as it was is put back if any of the three fails. `AuthorizedKeysFile` is in the block, so
+  without the block the account has no key at all.
+
+  **The limit.** The keeper is not told the sender's own tailnet address, so it cannot ask sshd about the
+  connection exactly as the sender makes it. An earlier `Match Address` of the operator's on a narrow range
+  inside `100.64.0.0/10` that holds the sender but none of the three probed addresses would go unseen, and
+  could take the block's `ChrootDirectory` (or any other setting) away for that sender alone. The key's own
+  `restrict,command="internal-sftp"` still holds it to SFTP with no forward, tunnel or terminal, but without the
+  chroot that SFTP reaches whatever the account may read on the host. Such a block is the operator's own
+  configuration; the dashboard does not write one.
+
+It answers where to send: `data` `{"host": host, "port": int, "user": name, "path": path, "hostKey": line}`.
+`host` is this server's tailnet IPv4 address (`tailscale ip -4`), `port` the port sshd listens on (`sshd -T`),
+`path` is the path inside the chroot, `/backups`, and `hostKey` is the SSH server's Ed25519 host key, without
+its comment. The record of who the account is for is the setting `backup.peers.kept`; it is written before the
+account is made, so an account is only ever taken as the dashboard's own when the record names it.
+
+- A second accept for the same sender with the same key answers the same; with a different key the key is
+  replaced, and the answer is otherwise the same.
+- **Names.** Two senders whose ids share their first 8 characters, or a `jdpeer-` account the dashboard did not
+  make, would collide. The second sender's account is then `jdpeer-<first 8>-<first 8 hex of SHA-256 of the
+  exact sender id>`; when that is taken too, the accept is `refused` with `unsafe`. An account that exists
+  and is not in the record is never taken over.
+- A sender id equal to this server's own is `refused` with `unsafe`. No SSH server, or an `sshd_config` that
+  does not read `/etc/ssh/sshd_config.d/*.conf` before its own settings, is `refused` with `not_supported`, and
+  so is a server with no tailnet address.
+- A first accept that fails part-way takes back what it made: the record, the account, the folders and the
+  key.
+- **SELinux.** On a host where SELinux enforces (the RHEL family), sshd's policy may keep a chrooted
+  `internal-sftp` from writing in a folder under `/var/lib`. The pairing then fails safe: the accept succeeds,
+  and `backup.peer.connect`'s test write is `failed` with the SFTP error, so no partner job is made. The
+  dashboard does not change SELinux booleans or labels; this is proven on Ubuntu and on Debian and Rocky Linux
+  without SELinux only.
+
+**`backup.peer.connect`** (sender). Makes the copy of one job that writes to the keeper. A backup job has one
+target, so the dashboard does not move the job: it makes a second job, named "`<job's name>` on `<keeper's
+name>`", with the same sources, excludes, schedule, retention (count and days), paused state, recovery plan,
+SQLite paths, database dumps and containers to pause. Its target is SFTP at the address given, signing in as
+`user` with the offered key, the host key pinned to `hostKey` from the start (never trust on first use), and
+**encryption on**. The keeper's name is what the hub's fleet called it in the last heartbeat reply on this link
+(6.1), or its server id when the fleet did not name it; the job records it as `peerName`. When a job of that
+name already exists the new one is "`<job's name>` on `<keeper's name>` (`<keeper id>`)".
+
+Before it answers it checks, in order:
+
+- the keeper is not this server (`refused`, `unsafe`);
+- `host` is a tailnet IPv4 address, or a name that resolves only to tailnet addresses (100.64.0.0/10, or
+  Tailscale's IPv6 range `fd7a:115c:a1e0::/48`); one address off the tailnet is `refused` with `invalid`. A
+  partner is never a machine on the open internet. The same check runs again each time the job connects, and
+  the job dials the address it checked, preferring IPv4;
+- the job exists (`not_found`) and is not itself a partner job, nor one imported from another server
+  (`invalid`);
+- `backup.peer.offer` has made the key (`not_found` otherwise);
+- it can sign in and write a test file, with the pinned host key (`failed` with the SFTP error, no word).
+
+Result `data`: `{"jobId": int}`, the partner job's id. The same `keeper` and `jobId` again answers the same job,
+with its target, key and the keeper's name brought up to date. The new job appears in `backups.list[]` like any
+job, and in `backupJobs` with `peer` and `sourceJobId`. It runs on its schedule; the hub may send `backup.run`
+for it at once.
+
+**A partner job stays one.** An edit from the Backups page or the API cannot turn its encryption off, change its
+destination to another kind, point it at an address off the tailnet, or forget its host key; each is refused
+with a sentence. A run of a partner job whose row says otherwise is refused before it starts. Its peer fields
+are not editable.
+
+**`backup.peer.remove`** spends the destructive budget first (`failed` with `budget` when it is spent, 7.6).
+
+- With `role` `sender`: deletes this server's partner jobs for keeper `peer`, and nothing on the keeper. Their
+  runs go with them, as with any deleted job. While any of those jobs is running, or a restore test of one is,
+  it is `refused` with `busy` **before any job is deleted**, so a refusal leaves the pairing whole. The check
+  and the deletions are one transaction that a starting run waits for, so the jobs go all together or not at all. A hub asks
+  the sender again until it answers, and removes the keeper's half only then: a keeper removed first leaves
+  jobs here that write to an account that is gone.
+- With `role` `keeper`: deletes the key file, locks the account (`usermod --lock --expiredate 1`) and ends what
+  it has running, rewrites the sshd drop-in without its block, removes the account, and drops the record. With
+  `purge` true the folder is deleted too, through the dashboard's path rules and only under
+  `/var/lib/just-dashboard/peers`; otherwise it stays for the owner and is given to root, so that a later
+  account given the same uid does not own it.
+
+A peer that is not there is `succeeded` with `{"removed": false}`. With `purge` and a folder left by an earlier
+removal, the folder is deleted and the answer is `{"removed": true}`. Result `data`: `{"removed": bool}`.
+
+**The dashboard's own.** A partner's account changes only with its pairing: the System users page and its
+routes refuse every write to it (`409 backup_partner_account`), whatever `allowSystem` says, and a key copy
+never targets it. The Backups page lists what this server keeps for whom, and an administrator can remove a
+partner there (`DELETE /api/v1/backups/peers/{sender}?purge=`, behind `system.admin` and the destructive
+budget) for when no hub will send the removal.
+
+**Audit.** Each command is `hub.command.<kind>` (8.7). What it does is recorded as well, as the hub's actor
+(`hub:<name>`), under the actions the page's own changes use: `system.user.create` and `system.user.delete`
+for the keeper's account, and `backup.job.create`, `backup.job.update` and `backup.job.delete` for the
+sender's partner jobs.
 
 #### 7.9.4 `backup.verify`
 

@@ -20,9 +20,12 @@ backup_jobs encrypt
 backup_jobs imported
 backup_jobs origin_json
 backup_jobs pause_containers
+backup_jobs peer
+backup_jobs peer_name
 backup_jobs recovery_json
 backup_jobs retention_days
 backup_jobs revision
+backup_jobs source_job_id
 backup_jobs sqlite_paths
 backup_runs imported
 backup_runs local_copy
