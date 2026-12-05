@@ -563,7 +563,7 @@ A change that weakens any of these has to say so explicitly.
     (`hostpower`, the dashboard's only reboot); each takes one boolean, so nothing from the hub reaches a command
     line, and each spends the destructive budget. **Backup partners**
     (`backups.partner`, protocol 7.9.3) are the one way the hub makes an
-    account on a server: `jdpeer-…`, a system account with no password, no shell and one key with `restrict`,
+    account on a server: `jdpeer-…`, a system account with no password, no shell and one key with `restrict,command="internal-sftp"`,
     held by its own `Match User` block (in a drop-in of its own, tested with `sshd -t` and `sshd -T` for loopback and tailnet connections and put
     back on failure) to `internal-sftp` inside a root-owned chroot, with every forward, tunnel and TTY off; the
     System users page refuses every write to it. A partner job writes only to a tailnet address, checked when

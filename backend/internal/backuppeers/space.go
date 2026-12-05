@@ -90,7 +90,7 @@ func (k *Keeper) keyLine(key string) string {
 	if k.pause.on {
 		return pausedKeyLine
 	}
-	return "restrict " + key + "\n"
+	return keyOptions + " " + key + "\n"
 }
 
 // CheckSpace holds the partner accounts to the disk floor: it pauses their

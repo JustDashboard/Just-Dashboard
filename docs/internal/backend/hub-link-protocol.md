@@ -1654,8 +1654,14 @@ Every later offer answers the same key. Result `data`: `{"publicKey": line}`, wi
   password, sshd without PAM still lets its key in). Its home is the chroot below.
 - **Its key**, exactly `publicKey` and nothing else, in a file of its own outside the chroot,
   `/etc/ssh/just-dashboard-peers/<user>` (root, 0644, in a root directory of 0755), as
-  `restrict <type> <base64>`. `restrict` closes every forward, the agent, X11 and the pty for that key
-  whatever sshd allows. sshd opens an authorized keys file as the account it is for, so the file is outside
+  `restrict,command="internal-sftp" <type> <base64>`. `restrict` closes every forward, the agent, X11 and the
+  pty for that key whatever sshd allows, and `command="internal-sftp"` makes SFTP the only thing the key can
+  run: should an earlier `Match` of the operator's take the block's `ForceCommand` away (`ForceCommand none`),
+  a shell or a command is still refused ("This service allows sftp connections only"). A `ForceCommand` the
+  operator sets to something else wins over the key's, as sshd puts the configured one first. Proven on
+  Debian 13 (OpenSSH 10.0) and Rocky Linux 9 (OpenSSH 9.9): SFTP into `/backups` works with the block, and
+  with the block's `ForceCommand` and `ChrootDirectory` both overridden a shell and `ssh … id` are still
+  refused, where `restrict` alone ran `id`. sshd opens an authorized keys file as the account it is for, so the file is outside
   the dashboard's data directory, which only root may enter.
 - **A folder only that account can write**: the chroot `/var/lib/just-dashboard/peers/<sender>` is root's and
   0755, as sshd requires of every component of a `ChrootDirectory`, and inside it `backups` is the account's
@@ -1709,6 +1715,14 @@ Every later offer answers the same key. Result `data`: `{"publicKey": line}`, wi
   (`lport`), the way a sender arrives; an earlier `Match Address` or `Match LocalAddress` that wins only for
   tailnet connections is caught too. A removal while the tailnet address cannot be read checks loopback only; the file as it was is put back if any of the three fails. `AuthorizedKeysFile` is in the block, so
   without the block the account has no key at all.
+
+  **The limit.** The keeper is not told the sender's own tailnet address, so it cannot ask sshd about the
+  connection exactly as the sender makes it. An earlier `Match Address` of the operator's on a narrow range
+  inside `100.64.0.0/10` that holds the sender but none of the three probed addresses would go unseen, and
+  could take the block's `ChrootDirectory` (or any other setting) away for that sender alone. The key's own
+  `restrict,command="internal-sftp"` still holds it to SFTP with no forward, tunnel or terminal, but without the
+  chroot that SFTP reaches whatever the account may read on the host. Such a block is the operator's own
+  configuration; the dashboard does not write one.
 
 It answers where to send: `data` `{"host": host, "port": int, "user": name, "path": path, "hostKey": line}`.
 `host` is this server's tailnet IPv4 address (`tailscale ip -4`), `port` the port sshd listens on (`sshd -T`),

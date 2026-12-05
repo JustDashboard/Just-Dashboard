@@ -77,7 +77,7 @@ func TestPartnersWritesPauseUnderTheDiskFloorAndResumeAboveItsMargin(t *testing.
 	}
 	users := []string{"jdpeer-7a0d3c1e", "jdpeer-b0b0b0b0"}
 	for _, u := range users {
-		if !strings.HasPrefix(keyOf(u), "restrict ssh-ed25519 ") {
+		if !strings.HasPrefix(keyOf(u), `restrict,command="internal-sftp" ssh-ed25519 `) {
 			t.Fatalf("%s before = %q", u, keyOf(u))
 		}
 	}
@@ -124,7 +124,7 @@ func TestPartnersWritesPauseUnderTheDiskFloorAndResumeAboveItsMargin(t *testing.
 		t.Fatalf("still paused: %q", note)
 	}
 	for _, u := range users {
-		if !strings.HasPrefix(keyOf(u), "restrict ssh-ed25519 ") {
+		if !strings.HasPrefix(keyOf(u), `restrict,command="internal-sftp" ssh-ed25519 `) {
 			t.Fatalf("%s resumed = %q", u, keyOf(u))
 		}
 	}

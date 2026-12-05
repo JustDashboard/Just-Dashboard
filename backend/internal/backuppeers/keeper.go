@@ -71,6 +71,15 @@ func NotSupported(err error) bool {
 	return errors.As(err, &n)
 }
 
+// keyOptions go before the sender's key in its file. restrict closes every
+// forward, the agent, X11 and a TTY on the key itself; command="internal-sftp"
+// makes SFTP the one thing it can run, so an operator's earlier Match that
+// sets ForceCommand none (sshd -T is asked only about some connections, see
+// netsec.PeerListen) still gives the key no shell and no command. A
+// ForceCommand of the operator's own still wins over it: sshd puts the
+// configured one first.
+const keyOptions = `restrict,command="internal-sftp"`
+
 // SSHD is what the keeper needs of the SSH server: netsec.Service.
 type SSHD interface {
 	PeerAccessSupported() error
@@ -327,9 +336,9 @@ func (k *Keeper) provision(ctx context.Context, listen netsec.PeerListen, rec re
 		}
 		return err
 	}
-	// restrict closes forwarding, the agent, X11 and a TTY on the key
-	// itself as well, should the Match block ever be lost; without the
-	// block sshd does not read this file at all.
+	// The key's own options (keyOptions) hold even where an operator's
+	// earlier Match wins over the block; without the block sshd does not
+	// read this file at all.
 	// While writes are paused for the disk floor the file holds no key, and
 	// the next check that finds room writes it (space.go).
 	return writeRootFile(k.keysFile(rec.User), k.keyLine(KeyText(key)), k.chown)

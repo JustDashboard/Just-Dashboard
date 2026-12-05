@@ -182,7 +182,7 @@ func TestAcceptMakesAShutPlaceAndAnswersWhereToWrite(t *testing.T) {
 		}
 	}
 	keys, err := os.ReadFile(filepath.Join(e.k.KeysDir, "jdpeer-7a0d3c1e"))
-	if err != nil || string(keys) != "restrict "+KeyText(key)+"\n" {
+	if err != nil || string(keys) != `restrict,command="internal-sftp" `+KeyText(key)+"\n" {
 		t.Fatalf("keys file = %q %v", keys, err)
 	}
 	access := e.sshd.last()
@@ -242,7 +242,7 @@ func TestAcceptTwiceAnswersTheSameAndANewKeyReplacesTheOld(t *testing.T) {
 		t.Fatalf("new key = %+v %v", p, err)
 	}
 	keys, _ := os.ReadFile(e.k.keysFile("jdpeer-7a0d3c1e"))
-	if string(keys) != "restrict "+KeyText(other)+"\n" {
+	if string(keys) != `restrict,command="internal-sftp" `+KeyText(other)+"\n" {
 		t.Fatalf("keys = %q", keys)
 	}
 }
@@ -528,4 +528,42 @@ func TestTheSenderKeyIsMadeOnceAndKeptSealed(t *testing.T) {
 	if err != nil || KeyText(signer.PublicKey())+" jd-backup" != pub {
 		t.Fatalf("private does not match: %v", err)
 	}
+}
+
+// The key file sshd reads holds the sender's key with restrict and a forced
+// internal-sftp of its own, as an accept writes it and as a resume after the
+// disk floor writes it back: a Match of the operator's that drops the block's
+// ForceCommand still leaves the key nothing but SFTP.
+func TestTheKeyLineRunsOnlySFTP(t *testing.T) {
+	e := newKeeperEnv(t)
+	space := Space{Total: 100 << 30, Avail: 50 << 30}
+	e.k.Statfs = func(string) (Space, error) { return space, nil }
+	key := newKey(t)
+	if _, err := e.k.Accept(t.Context(), own, senderA, key); err != nil {
+		t.Fatal(err)
+	}
+	check := func(when string) {
+		t.Helper()
+		raw, err := os.ReadFile(e.k.keysFile("jdpeer-7a0d3c1e"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _, options, rest, err := ssh.ParseAuthorizedKey(raw)
+		if err != nil || len(rest) != 0 {
+			t.Fatalf("%s: %q does not parse as one line: %v", when, raw, err)
+		}
+		if KeyText(got) != KeyText(key) || strings.Join(options, ",") != `restrict,command="internal-sftp"` {
+			t.Fatalf("%s: options %q, key %s", when, options, KeyText(got))
+		}
+	}
+	check("accepted")
+	space.Avail = 1 << 30
+	if err := e.k.CheckSpace(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	space.Avail = 50 << 30
+	if err := e.k.CheckSpace(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	check("resumed")
 }
