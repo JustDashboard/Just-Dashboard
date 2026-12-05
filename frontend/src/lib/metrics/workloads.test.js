@@ -15,6 +15,10 @@ import {
   pollPoint,
   rankReadings,
   recordedStack,
+  stackTotals,
+  FOCUS_SETTLE_MS,
+  settleFocus,
+  rangeHolding,
   resourceOfSort,
   resourceSpec,
   RESOURCES,
@@ -64,6 +68,94 @@ describe("the resources", () => {
   })
 })
 
+describe("Automatic's pick", () => {
+  const same = (a, b) => a === b
+  const run = (picks, step = 2_000, from) => {
+    let held = from
+    return picks.map((pick, i) => {
+      held = settleFocus(held, pick, i * step, same)
+      return held.pick
+    })
+  }
+  const steady = (pick, frames = 20) => Array.from({ length: frames }, () => pick)
+
+  test("the first pick is taken at once", () => {
+    expect(run(["memory"])).toEqual(["memory"])
+  })
+
+  test("a pick that flickers with every frame never takes over", () => {
+    const frames = Array.from({ length: 60 }, (_, i) => (i % 2 ? "io" : "cpu"))
+    expect(new Set(run(frames))).toEqual(new Set(["cpu"]))
+  })
+
+  test("a pick that lasts takes over once the page has weighed it for the settle time", () => {
+    const picks = run(["cpu", ...steady("io")])
+    const first = picks.indexOf("io")
+    expect(first).toBe(FOCUS_SETTLE_MS / 2_000)
+    expect(picks.slice(first).every((p) => p === "io")).toBe(true)
+  })
+
+  test("after a long hold, a pick that lasts takes over within the settle time", () => {
+    const picks = run([...steady("cpu", 40), ...steady("io", 20)])
+    const first = picks.indexOf("io")
+    expect(first).toBeGreaterThan(40)
+    expect((first - 40) * 2_000).toBeLessThanOrEqual(FOCUS_SETTLE_MS)
+    expect(picks.slice(first).every((p) => p === "io")).toBe(true)
+  })
+
+  test("a pick that is most of the frames takes over though the old one comes back now and then", () => {
+    // Disk wait on a host doing I/O: blocked tasks in four frames of five.
+    const frames = Array.from({ length: 60 }, (_, i) => (i % 5 === 4 ? "cpu" : "io"))
+    const picks = run(["cpu", ...frames])
+    const first = picks.indexOf("io")
+    expect(first).toBeGreaterThan(0)
+    expect(first * 2_000).toBeLessThanOrEqual(FOCUS_SETTLE_MS + 2_000)
+    // The odd quiet frame does not take it back.
+    expect(picks.slice(first).every((p) => p === "io")).toBe(true)
+  })
+
+  test("a gap in the frames or a clock that went back starts again on the frame's own pick", () => {
+    let held = settleFocus(undefined, "cpu", 0, same)
+    held = settleFocus(held, "io", 2_000, same)
+    expect(held.pick).toBe("cpu")
+    expect(settleFocus(held, "io", 2_000 + FOCUS_SETTLE_MS + 1, same).pick).toBe("io")
+    expect(settleFocus(held, "io", 1_000, same).pick).toBe("io")
+    // A frame stamped the same instant is not a clock going back.
+    expect(settleFocus(held, "io", 2_000, same).pick).toBe("cpu")
+  })
+
+  test("the frames it weighs are only the settle time's", () => {
+    let h = settleFocus(undefined, "cpu", 0, same)
+    for (let i = 1; i < 200; i++) h = settleFocus(h, "cpu", i * 2_000, same)
+    expect(h.frames.length).toBe(FOCUS_SETTLE_MS / 2_000)
+  })
+})
+
+describe("the window a pinned moment arrives in", () => {
+  const minute = 60_000
+  test("is the narrowest that holds it, with room to spare", () => {
+    expect(rangeHolding(2 * minute)).toBe("live")
+    expect(rangeHolding(14.5 * minute)).toBe("1h")
+    expect(rangeHolding(40 * minute)).toBe("1h")
+    expect(rangeHolding(3 * 60 * minute)).toBe("24h")
+    expect(rangeHolding(3 * 24 * 60 * minute)).toBe("7d")
+  })
+
+  test("is the reader's own window wherever that holds it", () => {
+    expect(rangeHolding(3 * 60 * minute, "7d")).toBe("7d")
+    expect(rangeHolding(2 * minute, "1h")).toBe("1h")
+    expect(rangeHolding(3 * 60 * minute, "1h")).toBe("24h")
+    expect(rangeHolding(3 * 60 * minute, "live")).toBe("24h")
+    expect(rangeHolding(30 * 24 * 60 * minute, "24h")).toBe("7d")
+  })
+
+  test("past the widest is the widest, and a moment ahead of the clock is now", () => {
+    expect(rangeHolding(30 * 24 * 60 * minute)).toBe("7d")
+    expect(rangeHolding(-5_000)).toBe("live")
+    expect(rangeHolding(Number.NaN)).toBe("live")
+  })
+})
+
 describe("the recorded picture", () => {
   test("the ranked workloads are layers in order and the rest is last, summing to the machine", () => {
     const { rows, layers } = recordedStack(
@@ -100,6 +192,56 @@ describe("the recorded picture", () => {
     )
     expect(rows[0].rest).toBeNull()
     expect(layers[0].mean).toBeNull()
+  })
+})
+
+describe("the line under the picture", () => {
+  test("is what every layer adds up to, everything else and the unshown ones included", () => {
+    const stack = recordedStack(
+      series([
+        track("name:build", [300, 100]),
+        track("name:db", [20, 40]),
+        track("name:tail", [7, null]),
+        track("other:", [10, 5], { other: true }),
+      ]),
+      2,
+    )
+    expect(stackTotals(stack)).toEqual([
+      { ts: 0, total: 337 },
+      { ts: 60_000, total: 145 },
+    ])
+  })
+
+  test("a moment nothing measured is no reading, and a window of them has no line", () => {
+    const gap = recordedStack(
+      series([track("name:a", [null, 4]), track("other:", [null, 1], { other: true })]),
+    )
+    expect(stackTotals(gap)).toEqual([
+      { ts: 0, total: null },
+      { ts: 60_000, total: 5 },
+    ])
+    const unmeasured = recordedStack(
+      series([{ ...track("other:", [null, null]), other: true, mean: null }]),
+    )
+    expect(unmeasured.rows).toHaveLength(2)
+    expect(stackTotals(unmeasured)).toEqual([])
+  })
+
+  test("on Live it is each poll's total, the rest being what the layers leave", () => {
+    const point = (ts, a, total) =>
+      pollPoint(
+        {
+          ratesReady: true,
+          groups: [
+            { key: "name:a", manager: "name", name: "a", cpuPercent: a, memory: 0, ioRate: 0 },
+          ],
+          totals: { cpuPercent: total, memory: 0, ioRate: 0 },
+        },
+        ts,
+        resourceSpec("cpu"),
+      )
+    const stack = liveStack([point(0, 50, 80), point(2_000, 30, 30)])
+    expect(stackTotals(stack).map((row) => row.total)).toEqual([80, 30])
   })
 })
 

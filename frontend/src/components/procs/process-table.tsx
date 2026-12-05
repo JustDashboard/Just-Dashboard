@@ -86,7 +86,10 @@ import {
   parseResource,
   pollPoint,
   resourceOfSort,
+  rangeHolding,
   resourceSpec,
+  settleFocus,
+  type HeldFocus,
   type LivePoint,
   type Resource,
   type ResourceChoice,
@@ -164,7 +167,7 @@ export function useProcessRanking(list?: Pick<ProcessList, "netCoverage">, readB
   const parsed = parseResource(stored)
   const offered = networkOffered(list, parsed, readBefore)
   const choice = parsed === "network" && !offered ? "auto" : parsed
-  const automatic = automaticFocus(snapshot)
+  const automatic = settledFocus(snapshot)
   const spec = resourceSpec(choice === "auto" ? resourceOfSort(automatic.sort) : choice)
   const sort: ProcessSort = order === "uptime" ? "uptime" : spec.sort
   return {
@@ -177,6 +180,34 @@ export function useProcessRanking(list?: Pick<ProcessList, "netCoverage">, readB
     reason: choice === "auto" ? automatic.reason : undefined,
     sort,
   }
+}
+
+type Focus = ReturnType<typeof automaticFocus>
+
+/**
+ * Automatic's pick as held, one for the tab: the table and the process page's
+ * rail read the same hold, so a process opened from the table is listed
+ * beside the order the table was in, not the one the frame it opened on
+ * happened to pick.
+ */
+let held: { from?: Snapshot; focus?: HeldFocus<Focus> } = {}
+
+/**
+ * Automatic's pick, held until a new one has settled (`settleFocus`), timed
+ * by the snapshots' own clock so the render reads no clock of its own. Each
+ * frame is weighed once, by whichever reader renders it first; frames no
+ * page read leave a gap, and after a gap the hold starts again. Before host
+ * metrics arrive the pick is a placeholder, which the first real snapshot
+ * replaces at once.
+ */
+function settledFocus(snapshot: Snapshot | undefined): Focus {
+  const at = Date.parse(snapshot?.ts ?? "")
+  if (!snapshot?.cpu || !snapshot.memory || !Number.isFinite(at)) return automaticFocus(snapshot)
+  if (held.from !== snapshot) {
+    const same = (a: Focus, b: Focus) => a.sort === b.sort
+    held = { from: snapshot, focus: settleFocus(held.focus, automaticFocus(snapshot), at, same) }
+  }
+  return held.focus!.pick
 }
 
 export function automaticFocus(snapshot: Snapshot | undefined): {
@@ -246,7 +277,7 @@ export function LiveProcesses() {
   // Whether Network is offered comes from the answers before this poll.
   const offer = useNetworkOffer()
   const ranking = useProcessRanking(offer.coverage, offer.read)
-  const [range, setRange] = useViewState<ActivityRange>(PROCESS_FILTER_KEYS.range, "live")
+  const [range, setRange] = usePictureRange()
   const pinned = usePinnedInstant()
   const [limit, setLimit] = useViewState("processes.table.limit", 200)
   const [refreshSeconds, setRefreshSeconds] = useViewState(PROCESS_FILTER_KEYS.refresh, 4)
@@ -378,7 +409,7 @@ export function LiveProcesses() {
           reason={ranking.reason}
           networkOffered={ranking.networkOffered}
           coverage={data?.netCoverage}
-          range={parseActivityRange(range)}
+          range={range}
           onRange={setRange}
           polls={polls}
           pinned={pinned}
@@ -519,6 +550,34 @@ export function LiveProcesses() {
 }
 
 /**
+ * The picture's window: the reader's stored choice, except that a moment
+ * arriving in the address (`?at=`, a link from Metrics) that it does not hold
+ * opens the narrowest window that does, so the pin is on the chart and
+ * Previous / Next step around it. That window is not stored: the stored
+ * choice is the reader's, and it changes only when they pick one.
+ */
+function usePictureRange(): [ActivityRange, (range: ActivityRange) => void] {
+  const [stored, setStored] = useViewState<ActivityRange>(PROCESS_FILTER_KEYS.range, "live")
+  const params = useSearchParams()
+  // Read once, on arrival: the address's `at` changes as the reader pins on
+  // the chart, and that is not a reason to change the window under them. Kept
+  // as the moment's age rather than as a window, so the reader's own window
+  // stands wherever it holds the moment: their pin written back to the
+  // address and the page opened again (a reload, Back from a process) is not
+  // a reason to change it either.
+  const [arrived, setArrived] = useState<number | null>(() => {
+    const at = Number(params.get("at"))
+    return Number.isFinite(at) && at > 0 ? Date.now() - at * 1000 : null
+  })
+  const choose = (range: ActivityRange) => {
+    setArrived(null)
+    setStored(range)
+  }
+  const own = parseActivityRange(stored)
+  return [arrived === null ? own : rangeHolding(arrived, own), choose]
+}
+
+/**
  * The table's polls as moments of the live picture, oldest first and within
  * its span. Each poll is kept as it came, so changing the resource redraws
  * the same moments in the other one rather than starting again.
@@ -535,7 +594,6 @@ function useLivePolls(
   return useMemo(() => kept.flatMap((k) => pollPoint(k, k.at, spec) ?? []), [kept, spec])
 }
 
-/** The machine's live facts on the identity line. */
 /**
  * The machine's facts, as `Fact`s the identity line can see: called, not
  * rendered as a component, because the line finds its facts among its direct

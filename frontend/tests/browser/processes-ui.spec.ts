@@ -1229,6 +1229,56 @@ test("a pinned moment shows the recorded workloads in the table's place", async 
   await expect(page.getByRole("button", { name: /Showing api's processes/ })).toBeVisible()
 })
 
+// A moment that arrives in the address (a link from Metrics) opens the
+// narrowest window that holds it where the reader's own does not, so it is on
+// the chart and its samples step around it; the reader's own window choice is
+// kept for the next visit.
+test("a moment in the address opens the window that holds it", async ({ page }) => {
+  await mockHost(page)
+  const drawn: URLSearchParams[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.pathname.endsWith("/system/metrics/workloads")) drawn.push(url.searchParams)
+  })
+  const picture = page.locator("[data-slot='activity']")
+  const at = Math.floor(Date.now() / 1000) - 3 * 3600
+  await page.goto(`/processes?at=${at}`)
+  await expect(picture.getByRole("radio", { name: "24h", exact: true })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  )
+  await expect.poll(() => drawn.at(-1)?.get("range")).toBe("24h")
+  const strip = page.locator("[data-slot='moment-inspector']")
+  await expect(strip.getByRole("button", { name: "Previous sample" })).toBeEnabled()
+  await expect(strip.getByRole("button", { name: "Next sample" })).toBeEnabled()
+
+  // Not stored: without a moment the page opens on the reader's own window.
+  await page.getByRole("button", { name: "Back to now" }).click()
+  await page.goto("/processes")
+  await expect(picture.getByRole("radio", { name: "Live", exact: true })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  )
+
+  // A moment of the last few minutes is on Live already.
+  await page.goto(`/processes?at=${Math.floor(Date.now() / 1000) - 120}`)
+  await expect(picture.getByRole("radio", { name: "Live", exact: true })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  )
+
+  // The reader's own window stands wherever it holds the moment: a pin of
+  // theirs written to the address, opened again, keeps 7d rather than
+  // narrowing it to 24h.
+  await picture.getByRole("radio", { name: "7d", exact: true }).click()
+  await page.goto(`/processes?at=${at}`)
+  await expect(picture.getByRole("radio", { name: "7d", exact: true })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  )
+  await expect.poll(() => drawn.at(-1)?.get("range")).toBe("7d")
+})
+
 // The resource the page is ranked by is the one column a phone keeps.
 test("on a phone the chosen resource's column stays", async ({ page }) => {
   await mockHost(page)
@@ -1413,6 +1463,11 @@ test("the workloads hold their place while the first read is out", async ({ page
   const before = await picture.boundingBox()
   release()
   await expect(picture.getByTitle("Only api's processes")).toBeVisible()
+  // D10's line under the chart, for what the layers add up to; its height
+  // was held while there was nothing to sum.
+  const totals = picture.locator("[data-slot='activity-totals']")
+  await expect(totals.getByRole("columnheader")).toHaveText(["Series", "Min", "Mean", "Max", "Now"])
+  await expect(totals.getByRole("row", { name: /Every workload/ })).toBeVisible()
   await risen(page)
   expect(await picture.boundingBox()).toEqual(before)
 })
@@ -1726,6 +1781,9 @@ test("a PM2 application has a page of its own, and the sheet's address lands on 
 test("services list failed units first and the sheet offers reload where it applies", async ({
   page,
 }) => {
+  // A cold load, a row's menu and a navigation to the unit's page: under a
+  // loaded machine the three outrun the default thirty seconds on their own.
+  test.setTimeout(60_000)
   await mockHost(page)
   await page.goto("/processes/services")
   // No tiles: what they counted is the state chips in the table's head, the
@@ -1750,9 +1808,13 @@ test("services list failed units first and the sheet offers reload where it appl
     expect.arrayContaining(["Journal", "Clear failed state", "Disable on boot"]),
   )
 
+  // The list stays on screen until the unit's page can draw, and its rows
+  // carry a Stop and a More actions of their own: waiting for those opened a
+  // row's menu on the list the page then replaced. The unit's own ⋯ is named
+  // for it and is drawn once the unit is read.
   await page.getByRole("button", { name: "nginx.service" }).click()
-  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible()
-  await page.getByRole("button", { name: "More actions" }).last().click()
+  await expect(page).toHaveURL(/\/processes\/services\/nginx\.service$/, { timeout: 15_000 })
+  await page.getByRole("button", { name: "More actions for nginx.service" }).click()
   await expect(page.getByRole("menuitem", { name: /Reload configuration/ })).toBeVisible()
   await expect(page.getByRole("menuitem", { name: /Open unit file/ })).toBeVisible()
 })
@@ -2039,7 +2101,12 @@ test("a unit's journal reads its runs, folds a loop and opens one run's own line
     .toBeTruthy()
   const history = logs.searches.slice(before).find((s) => s.getAll("f").includes("invocation:c4"))!
   expect(history.get("source")).toBe("journal:postgresql.service")
-  expect(Date.parse(history.get("until")!) - Date.parse(history.get("since")!)).toBeLessThan(10_000)
+  // The run's six seconds and a second either side, each end on a whole
+  // second (runWindow): 9 s, or 10 s when its start falls in the last 10 ms
+  // of a second.
+  expect(Date.parse(history.get("until")!) - Date.parse(history.get("since")!)).toBeLessThanOrEqual(
+    10_000,
+  )
   await expect(sheet.getByLabel("Log lines").getByText(/pg_filenode\.map/)).toBeVisible()
   await expect(sheet.getByRole("button", { name: "Clear the invocation filter" })).toBeVisible()
 })
@@ -2438,23 +2505,34 @@ test("automatic focus retains the table, scroll and readings while its next rank
   await table.evaluate((element) => (element.scrollTop = 250))
   const scroll = await table.evaluate((element) => element.scrollTop)
   expect(scroll).toBeGreaterThan(0)
-  stream!.send(
-    JSON.stringify({
-      type: "metrics",
-      ts: Date.now(),
-      data: {
-        ts: new Date().toISOString(),
-        cpu: { totalPercent: 25, cores: 2, loadAvg1: 0.4 },
-        memory: { total: 8589934592, available: 3221225472, usedPercent: 50 },
-        swap: { total: 0, used: 0, usedPercent: 0 },
-        pressure: { supported: true, cpuSome: 0, memSome: 10, ioSome: 0 },
-        procs: { blocked: 0, running: 11, total: 143 },
-        uptimeSeconds: 86400,
-        mounts: [],
-        net: [],
-      },
-    }),
-  )
+  // Memory pressure, a frame of the socket every two seconds by the
+  // snapshots' own clock, from the seed's: Automatic follows a new pick only
+  // once the page has weighed it for FOCUS_SETTLE_MS (30 s), so the first
+  // frame, drawn (its uptime is on the identity line), leaves the picture and
+  // the table on Disk.
+  const memoryTight = (at: number) =>
+    stream!.send(
+      JSON.stringify({
+        type: "metrics",
+        ts: at,
+        data: {
+          ts: new Date(at).toISOString(),
+          cpu: { totalPercent: 25, cores: 2, loadAvg1: 0.4 },
+          memory: { total: 8589934592, available: 3221225472, usedPercent: 50 },
+          swap: { total: 0, used: 0, usedPercent: 0 },
+          pressure: { supported: true, cpuSome: 0, memSome: 10, ioSome: 0 },
+          procs: { blocked: 0, running: 11, total: 143 },
+          uptimeSeconds: 86400,
+          mounts: [],
+          net: [],
+        },
+      }),
+    )
+  const start = Date.parse(now)
+  memoryTight(start + 2_000)
+  await expect(page.getByText("up 1d", { exact: true })).toBeVisible()
+  await expect(why.getByText("Disk, disk wait is holding work up")).toBeVisible()
+  for (let i = 2; i <= 15; i++) memoryTight(start + i * 2_000)
   await expect.poll(() => release).toBeTruthy()
   expect(await node.evaluate((element) => element.isConnected)).toBe(true)
   expect(await table.evaluate((element) => element.scrollTop)).toBe(scroll)

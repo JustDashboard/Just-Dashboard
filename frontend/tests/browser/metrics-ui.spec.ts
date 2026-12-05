@@ -627,3 +627,25 @@ test("top processes answers for the window and for a pinned moment", async ({ pa
   await incident.click()
   await expect(block.getByText("over the window")).toBeVisible()
 })
+
+test("top processes says when the record could not be read, and asks again", async ({ page }) => {
+  // The record failing is not "nothing recorded": the panel names the read
+  // that failed rather than falling back to now, and a press asks again.
+  let fail = true
+  await mockWorkloads(page)
+  // Registered after the mock, so it is asked first and falls back to it.
+  await page.route(/\/api\/v1\/system\/metrics\/workloads\?/, (route) =>
+    fail ? route.fulfill({ status: 500, body: "{}" }) : route.fallback(),
+  )
+  await page.goto("/metrics")
+  const block = page.locator("[data-slot=panel]", {
+    has: page.getByRole("heading", { name: "Top processes" }),
+  })
+  await expect(block.getByText("The recorded workloads could not be read.")).toBeVisible({
+    timeout: 20_000,
+  })
+  await expect(block.getByText("The process table could not be read.")).toHaveCount(0)
+  fail = false
+  await block.getByRole("button", { name: "Try again" }).click()
+  await expect(block.locator("[data-slot=rank-row]").first()).toContainText("api")
+})
