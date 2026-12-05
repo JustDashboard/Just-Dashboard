@@ -1638,7 +1638,7 @@ limit for the job; the image has the plan's `timeoutSeconds` within it. The job 
 | --- | --- |
 | `succeeded` with `state` `passed` | The restored canary matched and what the test made was removed |
 | `succeeded` with `state` `failed` | The test ran and did not pass: an archive that changed or could not be read, one over the plan's limits, an entry that could not be restored safely, an application check that failed or printed another canary, a clean-up that did not finish, or the 2 hours ran out. The command did its work, and the backup is what failed |
-| `failed` | The test could not start, and there is no verdict on the backup: the archive could not be fetched from its destination, the run has no complete, unfiltered manifest, the plan is not valid, or an interrupted earlier test still needs cleaning up. `data.reason` is `not_supported` when this build has no restore check |
+| `failed` | The test could not start, or stopped for want of disk, and there is no verdict on the backup: the archive could not be fetched from its destination, the run has no complete, unfiltered manifest, the plan is not valid, an interrupted earlier test still needs cleaning up, or staging has no room for it (below). `data.reason` is `not_supported` when this build has no restore check |
 
 Job `data` when it succeeded, at most 1 KiB:
 
@@ -1649,6 +1649,17 @@ Job `data` when it succeeded, at most 1 KiB:
 | `bytes` | Integer, 0 to 2^53 − 1 | What the test restored, in bytes; 0 when it stopped before unpacking |
 | `entries` | Integer, 0 to 2^53 − 1 | The files and folders it restored |
 | `detail` | Optional. Text rule (5.3), 1–200 characters | The sentence the Backups page shows under the verdict. The dashboard takes out what the rule does not allow (a line break in an error's text) and cuts a longer sentence to 200 characters; a sentence with nothing left is absent |
+
+**Disk.** The test writes into the dashboard's staging folder, which is on the disk that holds its database, so it
+always leaves 1 GiB or 5% of that filesystem free, whichever is larger. Before an archive is fetched from a remote
+destination it needs room for the archive (its recorded size, or the plan's `maxBytes` when none was recorded);
+before it copies and unpacks it, room for twice the archive's size (what it unpacks to is at least that); and
+while it unpacks, room for each file before it is written. Refused before it begins, the job is `failed` with
+"the restore test could not run: there is not enough free space in the dashboard's staging folder …" and nothing
+is recorded on the Backups page. Stopped while unpacking, what it wrote is removed and the page records the test
+`failed` with `noSpace` and "the restore test stopped: free space in the dashboard's staging folder ran low while
+unpacking"; the job is `failed` with that sentence, not `succeeded` with `state` `failed`, and `backupJobs[].verified`
+reads that record as `failed` as it reads an interrupted one.
 
 **`backupJobs` follows it.** The test's record is written before its job ends, and the end asks for a
 heartbeat, so the heartbeat that carries the job's end carries `backupJobs[].verifiedAt` and `verified` from

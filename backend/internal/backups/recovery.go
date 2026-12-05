@@ -112,6 +112,69 @@ type RestoreVerification struct {
 	// Interrupted: the dashboard stopped while it ran, and it was ended as
 	// failed at the next start (RecoverRestoreChecks).
 	Interrupted bool `json:"interrupted,omitempty"`
+	// NoSpace: it stopped while unpacking because staging's free space fell
+	// to the room a restore test leaves (keepStagingRoom). Failed, with no
+	// verdict on the backup.
+	NoSpace bool `json:"noSpace,omitempty"`
+}
+
+// ErrNoSpace is a restore test refused, or stopped, for want of free space in
+// the dashboard's staging folder, which is on the disk its database is on.
+var ErrNoSpace = errors.New("there is not enough free space in the dashboard's staging folder for this restore test")
+
+// statStaging is the free and total bytes of the filesystem holding dir.
+// Tests replace it.
+var statStaging = func(dir string) (free, total int64, err error) {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(dir, &st); err != nil {
+		return 0, 0, err
+	}
+	return int64(st.Bavail) * int64(st.Bsize), int64(st.Blocks) * int64(st.Bsize), nil
+}
+
+// keepStagingRoom refuses with ErrNoSpace when writing need more bytes in dir
+// would leave less free than a restore test always leaves: 1 GiB or 5% of the
+// filesystem, whichever is larger. what says which step needs it.
+func keepStagingRoom(dir string, need int64, what string) error {
+	free, total, err := statStaging(dir)
+	if err != nil {
+		return err
+	}
+	margin := max(int64(1<<30), total/20)
+	if free-need < margin {
+		return fmt.Errorf("%w: %s needs about %s, and %s must stay free, but %s is free", ErrNoSpace,
+			what, humanBytes(need), humanBytes(margin), humanBytes(free))
+	}
+	return nil
+}
+
+// humanBytes is n in the largest binary unit that keeps it at least 1.
+func humanBytes(n int64) string {
+	const unit = 1024
+	if n < unit {
+		return fmt.Sprintf("%d B", n)
+	}
+	div, exp := int64(unit), 0
+	for m := n / unit; m >= unit && exp < 4; m /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGTP"[exp])
+}
+
+// restoreTestSize is what a restore test of run expects the archive to take:
+// its recorded size, or the job's size limit when none was recorded.
+func (r *Runner) restoreTestSize(ctx context.Context, run *Run) int64 {
+	if run.SizeBytes > 0 {
+		return run.SizeBytes
+	}
+	if run.Manifest != nil && run.Manifest.ArtifactBytes > 0 {
+		return run.Manifest.ArtifactBytes
+	}
+	if job, err := r.store.Get(ctx, run.JobID); err == nil && job.Recovery != nil {
+		return job.Recovery.MaxBytes
+	}
+	return 0
 }
 
 type RecoveryCheckRequest struct {
@@ -295,7 +358,14 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 			return nil, errors.New("an interrupted restore check needs cleanup before another can start")
 		}
 	}
-	run, file, release, err := r.localArtifact(ctx, runID)
+	// Staging is on the disk that holds the dashboard's database, so a test
+	// that would leave it nearly full is refused before it writes: before an
+	// archive is fetched from a remote destination, and before it is copied
+	// and unpacked (the archive's size twice, as a floor for what it unpacks
+	// to). The extraction keeps the same room file by file.
+	run, file, release, err := r.localArtifactWith(ctx, runID, func(run *Run) error {
+		return keepStagingRoom(r.stage, r.restoreTestSize(ctx, run), "fetching the archive")
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -314,6 +384,13 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 		return nil, errors.New("restore verification needs a complete, unfiltered archive manifest")
 	}
 	if err := os.MkdirAll(r.stage, 0o700); err != nil {
+		return nil, err
+	}
+	size := r.restoreTestSize(ctx, run)
+	if info, err := os.Stat(file.Path); err == nil {
+		size = info.Size()
+	}
+	if err := keepStagingRoom(r.stage, 2*size, "copying and unpacking the archive"); err != nil {
 		return nil, err
 	}
 	ownerKey := rand.Text()
@@ -375,7 +452,14 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 	if err := os.Mkdir(directory, 0o755); err != nil {
 		return record, err
 	}
-	restored, err := extractArchiveBounded(ctx, archive, directory, runID, job.Recovery.MaxBytes, restorePlan{})
+	restored, err := extractArchiveBounded(ctx, archive, directory, runID, job.Recovery.MaxBytes, restorePlan{
+		keepFree: func(next int64) error { return keepStagingRoom(directory, next, "unpacking the next file") },
+	})
+	if errors.Is(err, ErrNoSpace) {
+		record.NoSpace = true
+		record.Detail = "the restore test stopped: free space in the dashboard's staging folder ran low while unpacking"
+		return record, err
+	}
 	if err != nil {
 		record.Detail = "the archive could not be restored within the configured limits"
 		return record, err

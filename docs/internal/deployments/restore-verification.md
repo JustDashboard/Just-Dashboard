@@ -49,6 +49,13 @@ record's owner key, and the `read-*` folder in staging an archive from a remote 
 (`Runner.removeStaleReads`, which takes only folders older than the process, so a restore of this one is never
 touched).
 
+Staging is on the disk that holds the dashboard's database, so a restore test always leaves 1 GiB or 5% of that
+filesystem free, whichever is larger (`keepStagingRoom` in `backups/recovery.go`): it is refused with
+`ErrNoSpace` before an archive is fetched from a remote destination (room for its recorded size, or the plan's
+`maxBytes` when unknown) and before it is copied and unpacked (room for twice its size), and stopped while unpacking
+when a file would leave less, recorded as `failed` with `noSpace` and its sentence. A person's **Verify restore**
+shows the refusal's sentence; Just Hub's `backup.verify` reports both as a job that could not run.
+
 Deployments with **Require restore evidence** first check coverage and artifact integrity, then
 reuse a matching successful check or execute the job's configured checker. Missing configuration,
 corruption, incompatible schema, wrong canary, command failure or incomplete cleanup blocks activation.

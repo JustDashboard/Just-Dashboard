@@ -404,3 +404,21 @@ func TestADeploymentGateWaitingOnAnotherRestoreTestSaysSo(t *testing.T) {
 		t.Fatalf("once it ended = %+v %v", evidence, err)
 	}
 }
+
+// A test stopped because staging ran low says nothing of the backup: the hub's
+// job fails, as for a test that could not start, rather than succeeding with a
+// failed verdict.
+func TestAHubRestoreTestStoppedForRoomFailsItsJob(t *testing.T) {
+	f := newVerifyFixture(t)
+	c := verifyCommand(41)
+	j, err := f.hub.StartJob(t.Context(), c, "restoring", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settleVerifyJob(t.Context(), j, &backups.RestoreVerification{State: "failed", NoSpace: true,
+		Detail: "the restore test stopped: free space in the dashboard's staging folder ran low while unpacking"}, f.run.ID)
+	state, errText, data := jobRow(t, f.s.Store.DB, c.ID)
+	if state != hublink.JobFailed || !strings.Contains(errText, "could not run: the restore test stopped: free space") || data != nil {
+		t.Fatalf("job = %s %q %v", state, errText, data)
+	}
+}
