@@ -1445,8 +1445,9 @@ account with a UID of 1000 or more, other than 65534, and a login shell. The das
 as if they did not exist: every name that starts `jdpeer-` (a backup partner's account), and the account the
 dashboard runs as unless that is `root` (the shipped stack runs as root, which its owner may manage from the hub
 like any account). Any other name, one that does not exist included, is `refused` with `not_found`. So is an account
-whose home directory is missing or does not belong to it (root's to root): there is nowhere of its own to keep its
-keys, and the key writer makes no `.ssh` in anyone else's directory. Its `error` says so ("… has no home directory
+whose home directory is missing or does not belong to it (root's to root), unless root owns it and nobody else can
+write in it, as sshd's StrictModes allows and a `ChrootDirectory` home requires: there is nowhere of its own to keep
+its keys, and the key writer makes no `.ssh` in another person's directory. Its `error` says so ("… has no home directory
 of its own on this server …"), and the `ssh` key counts it in `more` rather than listing it. A host with no
 SSH server is `refused` with `not_supported`.
 

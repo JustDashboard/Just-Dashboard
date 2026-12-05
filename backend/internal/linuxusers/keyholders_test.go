@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/sys/unix"
 )
 
 // The rules a key from outside the Users page is held to (keyholders.go):
@@ -479,7 +481,12 @@ func TestAHomeThatIsMissingOrNotTheAccountsHoldsNoKeyFromOutside(t *testing.T) {
 	s, fake, _ := fixtureHost(t, map[string]string{
 		"passwd": "root:x:0:0:root:/usr/share:/bin/bash\n" +
 			"guest:x:4242:4242::" + home + ":/bin/bash\n" +
-			"lost:x:4243:4243::" + filepath.Join(home, "gone") + ":/bin/bash\n",
+			"lost:x:4243:4243::" + filepath.Join(home, "gone") + ":/bin/bash\n" +
+			// A home root owns and nobody else can write, as a ChrootDirectory
+			// home must be: sshd reads keys under it, so it is one. Only read.
+			"jail:x:4244:4244::/usr/share:/bin/bash\n" +
+			// Root's, but anyone may write in it: sshd refuses keys under it.
+			"open:x:4245:4245::/tmp:/bin/bash\n",
 	})
 	fake.answer = func(_, name string, args ...string) (string, error) {
 		if strings.HasSuffix(name, "sshd") {
@@ -488,7 +495,10 @@ func TestAHomeThatIsMissingOrNotTheAccountsHoldsNoKeyFromOutside(t *testing.T) {
 		return "", nil
 	}
 	ctx := context.Background()
-	for _, user := range []string{"guest", "lost"} {
+	if err := s.holder(ctx, "jail"); err != nil {
+		t.Errorf("a home root alone owns was refused: %v", err)
+	}
+	for _, user := range []string{"guest", "lost", "open"} {
 		_, _, err := s.AddHolderKey(ctx, user, ed25519Line(t, "hub"))
 		if !errors.Is(err, ErrNotFound) || !errors.Is(err, ErrHomeNotOwned) {
 			t.Errorf("hub add to %s: %v", user, err)
@@ -509,7 +519,33 @@ func TestAHomeThatIsMissingOrNotTheAccountsHoldsNoKeyFromOutside(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 3 || got[0].Name != "root" || got[0].Unread || !got[1].Unread || !got[2].Unread {
+	unread := map[string]bool{}
+	for _, h := range got {
+		unread[h.Name] = h.Unread
+	}
+	want := map[string]bool{"root": false, "guest": true, "jail": false, "lost": true, "open": true}
+	if len(got) != len(want) || got[0].Name != "root" || !maps.Equal(unread, want) {
 		t.Fatalf("holders = %+v", got)
+	}
+}
+
+// What sshd's StrictModes takes as a home a key may sit under: the account's,
+// or root's when nobody else can write in it.
+func TestAHomeHoldsKeysAsStrictModesReadsIt(t *testing.T) {
+	for _, c := range []struct {
+		owner uint32
+		mode  uint32
+		want  bool
+	}{
+		{1000, unix.S_IFDIR | 0o700, true},
+		{1000, unix.S_IFDIR | 0o777, true}, // sshd's to refuse, not the writer's
+		{0, unix.S_IFDIR | 0o755, true},
+		{0, unix.S_IFDIR | 0o775, false},
+		{0, unix.S_IFDIR | 0o1777, false},
+		{1001, unix.S_IFDIR | 0o755, false},
+	} {
+		if got := homeHoldsKeysOf(&unix.Stat_t{Uid: c.owner, Mode: c.mode}, 1000); got != c.want {
+			t.Errorf("owner %d mode %o: %v", c.owner, c.mode, got)
+		}
 	}
 }

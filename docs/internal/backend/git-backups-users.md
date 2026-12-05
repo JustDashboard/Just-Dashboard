@@ -659,9 +659,10 @@ given the old name. The same goes for a group a sudo rule names.
 **Keys.** Parsed with `x/crypto/ssh`, private and multi-line input refused, SHA-256 fingerprints, de-duplicated
 by fingerprint. Home traversal and `.ssh`/`authorized_keys` opens refuse symlinks, directory descriptors anchor
 reads and atomic replacements even if the account renames a directory, new `.ssh` directories belong to the
-account at `0700` and are made only in a home the account owns (in anyone else's, adding a key is refused with
-`ErrHomeNotOwned`, "give the account a home of its own first", rather than leaving a `.ssh` there that the home's
-owner cannot write and sshd's StrictModes would refuse), and keys go into exclusive random `0600` files renamed into place, so a preexisting symlink
+account at `0700` and are made only in a home sshd's StrictModes would read them under: the account's own, or one
+root owns and nobody else can write (a `ChrootDirectory` home must be root's). In another person's, adding a key is
+refused with `ErrHomeNotOwned`, "give the account a home of its own first", rather than leaving a `.ssh` there that
+the home's owner cannot write and sshd would refuse. Keys go into exclusive random `0600` files renamed into place, so a preexisting symlink
 or hard link cannot redirect a privileged write. Removal and editing keep comments and unrecognised lines. An edit takes `s.mu`, as a removal does from
 judging what would be left to the write (`RevokeKey`, and Just Hub's `RevokeHolderKey`), so an edit that restricts
 another key never slips between that judgement and the removal.

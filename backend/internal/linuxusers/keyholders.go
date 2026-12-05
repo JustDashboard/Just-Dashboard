@@ -183,10 +183,11 @@ type KeyHolder struct {
 	Unread bool
 }
 
-// ownHome reports whether u's home is there and belongs to u, through the
-// same link-refusing walk the key writer takes. A peer outside the Users page
+// ownHome reports whether u's home is there and belongs to u (or to root
+// alone, as a ChrootDirectory home does: homeHoldsKeysOf), through the same
+// link-refusing walk the key writer takes. A peer outside the Users page
 // manages keys only in such a home: in a missing one there is nothing to
-// write to, and in anyone else's the writer makes no .ssh.
+// write to, and in another person's the writer makes no .ssh.
 func ownHome(u User) error {
 	fd, err := openHome(u.Home)
 	if err != nil {
@@ -197,7 +198,7 @@ func ownHome(u User) error {
 	if err := unix.Fstat(fd, &st); err != nil {
 		return err
 	}
-	if int(st.Uid) != u.UID {
+	if !homeHoldsKeysOf(&st, u.UID) {
 		return fmt.Errorf("%w: %s's home directory %s belongs to uid %d", ErrHomeNotOwned, u.Username, u.Home, st.Uid)
 	}
 	return nil

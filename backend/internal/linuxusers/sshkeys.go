@@ -141,6 +141,14 @@ func openHome(home string) (int, error) {
 // ErrHomeNotOwned is a home directory that does not belong to its account.
 var ErrHomeNotOwned = errors.New("its home directory does not belong to it")
 
+// homeHoldsKeysOf reports whether a home with st may hold uid's .ssh as sshd's
+// StrictModes sees it: the account's own, or root's and writable by nobody
+// else (a ChrootDirectory home has to be root's). In a home anyone else owns,
+// a .ssh would be one its owner cannot write, for a key sshd refuses anyway.
+func homeHoldsKeysOf(st *unix.Stat_t, uid int) bool {
+	return int(st.Uid) == uid || (st.Uid == 0 && st.Mode&0o022 == 0)
+}
+
 func openSSHDir(u *user.User, create bool) (*os.File, int, int, error) {
 	uid, err := strconv.Atoi(u.Uid)
 	if err != nil {
@@ -157,18 +165,16 @@ func openSSHDir(u *user.User, create bool) (*os.File, int, int, error) {
 	defer unix.Close(fd)
 	created := false
 	if create {
-		// .ssh is made only in a home the account owns. In anyone else's
-		// (another person's, a shared directory, root's) it would leave a
-		// directory there its owner cannot write, for a key sshd's
-		// StrictModes refuses anyway.
+		// .ssh is made only in a home sshd would read it from
+		// (homeHoldsKeysOf): never in another person's.
 		var home unix.Stat_t
 		if err := unix.Fstat(fd, &home); err != nil {
 			return nil, 0, 0, err
 		}
-		if int(home.Uid) != uid {
+		if !homeHoldsKeysOf(&home, uid) {
 			var existing unix.Stat_t
 			if err := unix.Fstatat(fd, ".ssh", &existing, unix.AT_SYMLINK_NOFOLLOW); errors.Is(err, unix.ENOENT) {
-				return nil, 0, 0, fmt.Errorf("%w: %s belongs to uid %d, not to %s, so no .ssh is made in it; give the account a home of its own first",
+				return nil, 0, 0, fmt.Errorf("%w: %s belongs to uid %d, not to %s (or to root alone), so no .ssh is made in it; give the account a home of its own first",
 					ErrHomeNotOwned, u.HomeDir, home.Uid, u.Username)
 			}
 		}
