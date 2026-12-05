@@ -219,7 +219,13 @@ resource, each reading what it is now beside what it did: Processor (utilisation
 down, beside every core as a column and the temperatures, a sensor carrying its vendor's mark),
 Memory (Allocation, a `BarReading` of what programs hold and what the cache holds on a track that is
 all of it, its head saying what is available, and Swap as a second one under it, beside the memory
-chart), Network (throughput beside sockets, whose head carries TCP, TIME_WAIT and open file
+chart), Graphics — only on a server with a GPU (`components/metrics/graphics-section.tsx`):
+utilisation, memory and temperature over the window, one line per card, each chart only where some
+card's driver measures it, beside the cards by name with their power and the processes on them by GPU
+memory as a `RankList` opening each one's page; the Resources row then gains a GPU tile and reads as
+two rows of three where a card has a busy or memory figure or a driver that gives one (`nvidia`,
+`amdgpu`; `gpuTileShown`), so an Intel card, named in the list, puts no tile reading "not measured"
+on the row, and the CSV export gains each card's columns — Network (throughput beside sockets, whose head carries TCP, TIME_WAIT and open file
 handles; then how connections fared as three recorded charts — resent segments, whose head carries
 the current resent share and median RTT, connection RTT and failed connections — and the interfaces
 — the host's real devices by default with Docker's veth pairs and bridges behind an Everything
@@ -536,7 +542,9 @@ library an upgrade replaced, descriptors near their limit, deleted files held op
 signal; four live readings over the recent windows, and a fifth, Network (received plus sent, its
 trend the windows that measured it), once the server has measured the process (`showsNetwork`),
 each hint one figure to a line (`HintLines`: read and write, in and out, virtual and swapped) so a
-fifth of the row beside the rail holds every figure whole; *Where it runs*, a wired picture of what
+fifth of the row beside the rail holds every figure whole; memory a process holds on a GPU is the
+Memory tile's first line ("23.9 GB on the GPU", only where it holds some) rather than a sixth tile,
+which the five chart hues could not key apart; *Where it runs*, a wired picture of what
 supervises it and its parent on the left and what it started — copies of one program as one node —
 its listening sockets and its open files on the right, each node opening what it is; the command;
 who it runs as and how it is scheduled; and its memory as one strip and a list that does not grow),

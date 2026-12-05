@@ -1491,6 +1491,24 @@ CREATE TABLE IF NOT EXISTS metric_mount_samples (
 -- Pruning walks by time across every mount, which the primary key cannot serve.
 CREATE INDEX IF NOT EXISTS idx_mount_samples_ts ON metric_mount_samples(ts);
 
+-- Each graphics processor's readings, recorded by the same sampler, keyed by
+-- the device's stable identity (NVIDIA's UUID, otherwise the PCI address) so a
+-- card keeps its line when the driver numbers the cards differently after a
+-- reboot. Every figure is nullable: a driver that cannot read one leaves it
+-- unmeasured, and a zero would chart as an idle card. A host without a GPU
+-- writes nothing here. Pruned past JD_METRICS_RETENTION.
+CREATE TABLE IF NOT EXISTS metric_gpu_samples (
+  ts           INTEGER NOT NULL,
+  device       TEXT NOT NULL,
+  name         TEXT NOT NULL DEFAULT '',
+  utilization  REAL,
+  memory_used  INTEGER,
+  memory_total INTEGER,
+  temp_c       REAL,
+  PRIMARY KEY (device, ts)
+);
+CREATE INDEX IF NOT EXISTS idx_gpu_samples_ts ON metric_gpu_samples(ts);
+
 -- Named volumes' sizes, recorded by the same sampler at a slower pace
 -- (metrics.VolumeInterval) and only for the volumes a deployment owns.
 --

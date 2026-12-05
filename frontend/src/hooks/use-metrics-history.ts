@@ -14,7 +14,7 @@ import {
   type MetricsWindow,
   type RangeKey,
 } from "@/lib/metrics/range"
-import type { MetricEvent, MetricsHistory, StorageHistory } from "@/lib/types"
+import type { GPUHistory, MetricEvent, MetricsHistory, StorageHistory } from "@/lib/types"
 
 function useMetricsRefresh(refresh: () => void) {
   useEffect(() => {
@@ -127,6 +127,44 @@ export function useStorageHistory(win: MetricsWindow): StorageState {
     error: disabled ? undefined : error,
     loading: enabled && loading,
     disabled,
+  }
+}
+
+/**
+ * Reads each GPU's record over the same window and at the same resolution as
+ * the host series, so the export can put the two side by side on one row.
+ *
+ * `present` is whether the live snapshot has a GPU: a host without one never
+ * asks, so a page on most servers makes no request it did not make before.
+ */
+export function useGPUHistory(win: MetricsWindow, present: boolean) {
+  const spec = rangeSpec(win.key)
+  const enabled = present && (Boolean(spec.query) || win.from !== undefined)
+  const params = enabled ? windowQuery(win, spec.points) : null
+  const signature = params ? JSON.stringify(params) : ""
+
+  const fetcher = useCallback(
+    (signal: AbortSignal) => {
+      if (!params) return Promise.resolve(undefined)
+      return get<GPUHistory>("/system/metrics/gpus", params, signal)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [signature],
+  )
+
+  const { data, error, loading, refresh } = usePoll<GPUHistory | undefined>(
+    fetcher,
+    enabled ? windowRefreshMs(win) : 0,
+    [signature],
+  )
+
+  useMetricsRefresh(refresh)
+
+  const disabled = error instanceof ApiError && error.code === "metrics_history_disabled"
+  return {
+    gpus: enabled ? data : undefined,
+    error: disabled ? undefined : error,
+    loading: enabled && loading,
   }
 }
 

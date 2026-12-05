@@ -18,6 +18,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/metrics"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/procs"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/sysinfo"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -377,6 +378,9 @@ func (s *Server) processInventory(r *http.Request) (procs.ProcessList, error) {
 		return procs.ProcessList{}, httpx.Internal(err)
 	}
 	s.labelProcesses(ctx, rows)
+	// The two pages a person reads ask for the GPU's share; the recorder's
+	// workloads carry no GPU figure, so its sampler is left without the read.
+	procs.MarkGPUMemory(rows, sysinfo.ReadGPUs(ctx).MemoryByPID())
 	q := r.URL.Query()
 	limit := atoiDefault(q.Get("limit"), 200)
 	if limit < 50 {
@@ -403,6 +407,7 @@ func (s *Server) handleProcessDetail(w http.ResponseWriter, r *http.Request) err
 	}
 	rows := []procs.Process{*p}
 	s.labelProcesses(r.Context(), rows)
+	procs.MarkGPUMemory(rows, sysinfo.ReadGPUs(r.Context()).MemoryByPID())
 	httpx.JSON(w, http.StatusOK, rows[0])
 	return nil
 }
