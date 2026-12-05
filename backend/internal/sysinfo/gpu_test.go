@@ -496,3 +496,31 @@ func TestNvidiaLookupAsksAboutHardwareAtTheSlowPace(t *testing.T) {
 		t.Errorf("scans = %d, looks = %d; want 2 scans over two intervals and the one lookup", scans, looks)
 	}
 }
+
+// ParseFloat reads "nan", "inf" and "1e400" as numbers. None is a figure a
+// card reported, and each, rounded or turned into bytes, would chart as an
+// arbitrary huge one; a busy figure past 100% is not a share either.
+func TestParseNvidiaGPUsRefusesFiguresThatAreNotReadings(t *testing.T) {
+	out := "0, GPU-a, NVIDIA A10, 00000000:17:00.0, 140, nan, inf, NaN, 1e400, -Inf\n"
+	gpus := parseNvidiaGPUs([]byte(out))
+	if len(gpus) != 1 {
+		t.Fatalf("got %d gpus, want the card with nothing measured", len(gpus))
+	}
+	g := gpus[0]
+	if g.Utilization != nil || g.MemoryUsed != nil || g.MemoryTotal != nil || g.TempC != nil || g.PowerW != nil || g.PowerLimitW != nil {
+		t.Errorf("figures that are not readings came back measured: %+v", g)
+	}
+	dir := t.TempDir()
+	for name, value := range map[string]string{"busy": "NaN", "temp": "inf", "power": "1e400"} {
+		write(t, filepath.Join(dir, name), value)
+	}
+	if v := sysPercent(filepath.Join(dir, "busy")); v != nil {
+		t.Errorf("busy = %v", *v)
+	}
+	if v := sysScaled(filepath.Join(dir, "temp"), 1000); v != nil {
+		t.Errorf("temp = %v", *v)
+	}
+	if v := sysScaled(filepath.Join(dir, "power"), 1e6); v != nil {
+		t.Errorf("power = %v", *v)
+	}
+}

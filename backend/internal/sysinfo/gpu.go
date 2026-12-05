@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -334,7 +335,7 @@ func parseNvidiaGPUs(out []byte) []GPU {
 		if g.ID == "" {
 			g.ID = "nvidia:" + f[0]
 		}
-		g.Utilization = floatField(f[4])
+		g.Utilization = percentField(f[4])
 		g.MemoryUsed = mibField(f[5])
 		g.MemoryTotal = mibField(f[6])
 		g.TempC = floatField(f[7])
@@ -393,24 +394,50 @@ func measuredField(v string) bool {
 	return !strings.EqualFold(v, "N/A")
 }
 
+// readingFloat parses a figure a driver or tool printed, or reports that it
+// is not one. ParseFloat takes "NaN", "Inf" and "1e400" as numbers; none is a
+// reading, and converted to an integer for rounding or bytes each turns into
+// an arbitrary huge figure on the chart. maxReading is far past anything a
+// card reports in watts, degrees, percent or MiB, and keeps round1's int64
+// and mibField's uint64 in range.
+func readingFloat(v string) (float64, bool) {
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil || math.IsNaN(f) || f < 0 || f > maxReading {
+		return 0, false
+	}
+	return f, true
+}
+
+const maxReading = 1e12
+
 func floatField(v string) *float64 {
 	if !measuredField(v) {
 		return nil
 	}
-	f, err := strconv.ParseFloat(v, 64)
-	if err != nil || f < 0 {
+	f, ok := readingFloat(v)
+	if !ok {
 		return nil
 	}
 	f = round1(f)
 	return &f
 }
 
+// percentField is a share: a busy figure past 100% is not one, as sysPercent
+// holds for the figure AMD's sysfs gives.
+func percentField(v string) *float64 {
+	f := floatField(v)
+	if f == nil || *f > 100 {
+		return nil
+	}
+	return f
+}
+
 func mibField(v string) *uint64 {
 	if !measuredField(v) {
 		return nil
 	}
-	f, err := strconv.ParseFloat(v, 64)
-	if err != nil || f < 0 {
+	f, ok := readingFloat(v)
+	if !ok {
 		return nil
 	}
 	b := uint64(f * mib)
@@ -561,8 +588,8 @@ func sysUint(path string) *uint64 {
 }
 
 func sysPercent(path string) *float64 {
-	v, err := strconv.ParseFloat(readTrim(path), 64)
-	if err != nil || v < 0 || v > 100 {
+	v, ok := readingFloat(readTrim(path))
+	if !ok || v > 100 {
 		return nil
 	}
 	v = round1(v)
@@ -570,11 +597,13 @@ func sysPercent(path string) *float64 {
 }
 
 func sysScaled(path string, div float64) *float64 {
-	v, err := strconv.ParseFloat(readTrim(path), 64)
-	if err != nil || v < 0 {
+	// The raw value is in milli- or micro-units, so it may be div times the
+	// largest reading; past that it is not one either.
+	raw, err := strconv.ParseFloat(readTrim(path), 64)
+	if err != nil || math.IsNaN(raw) || raw < 0 || raw/div > maxReading {
 		return nil
 	}
-	v = round1(v / div)
+	v := round1(raw / div)
 	return &v
 }
 
