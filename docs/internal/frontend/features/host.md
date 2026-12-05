@@ -212,7 +212,8 @@ narrows the charts to it and keeps the pin, beside top processes by CPU, memory 
 `RankList` that answers for what is on screen: the processes now on Live (each opening its own
 page), the workloads heaviest over the window on a recorded range, and the workloads at the pinned
 moment while one is pinned (each opening Processes, at that moment), its head saying which; where
-nothing is recorded it stays on now; then one section per
+nothing is recorded it stays on now, and where the record could not be read it says so with Try
+again rather than answering for now; then one section per
 resource, each reading what it is now beside what it did: Processor (utilisation, total or broken
 down, beside every core as a column and the temperatures, a sensor carrying its vendor's mark),
 Memory (Allocation, a `BarReading` of what programs hold and what the cache holds on a track that is

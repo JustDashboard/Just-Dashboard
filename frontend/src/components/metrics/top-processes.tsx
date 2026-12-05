@@ -21,6 +21,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { RankList, RankSkeleton, type RankItem } from "@/components/rank-list"
 import { ProductGlyph, hasProductLogo, processProduct } from "@/components/product-logo"
 import { Segments } from "@/components/segments"
+import { Button } from "@/components/ui/button"
 import { groupProduct } from "@/components/procs/shared"
 
 type Sort = "cpu" | "memory" | "io"
@@ -83,6 +84,7 @@ export function TopProcesses({
   let items: RankItem[] | undefined
   let loading = false
   let failed = false
+  let retry: (() => void) | undefined
   let when = "now"
   if (pinned !== null && recorded !== false) {
     const moment = at.data?.moments[0]
@@ -100,6 +102,7 @@ export function TopProcesses({
       : undefined
     loading = !at.data && at.loading
     failed = !at.data && !!at.error
+    retry = at.refresh
     when = moment?.ts ? `at ${clockAt(Date.parse(moment.ts))}` : `at ${clockAt(pinned)}`
   } else if (span && recorded !== false) {
     items = over.data?.workloads
@@ -107,6 +110,7 @@ export function TopProcesses({
       .map((w) => workloadItem(w, spec, "/processes", undefined, undefined, w.mean))
     loading = !over.data && over.loading
     failed = !over.data && !!over.error
+    retry = over.refresh
     when = "over the window"
   } else {
     items = now.data?.slice(0, SHOWN).map((p) => item(p, sort))
@@ -139,8 +143,17 @@ export function TopProcesses({
         {loading ? (
           <RankSkeleton rows={SHOWN} />
         ) : failed ? (
-          <p className="py-3 text-hint text-muted-foreground">
-            The process table could not be read.
+          // A failed read of the record is not "nothing recorded", so it does
+          // not fall back to now: it says which read failed, and asks again.
+          <p className="flex items-center gap-2 py-3 text-hint text-muted-foreground">
+            {retry
+              ? "The recorded workloads could not be read."
+              : "The process table could not be read."}
+            {retry && (
+              <Button size="xs" variant="ghost" onClick={retry}>
+                Try again
+              </Button>
+            )}
           </p>
         ) : (
           <RankList
