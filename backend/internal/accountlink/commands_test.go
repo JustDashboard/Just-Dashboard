@@ -525,3 +525,66 @@ func TestAFinishedCommandsRecordCannotBeFinishedAgain(t *testing.T) {
 		t.Fatalf("record = %q %q (%v)", status, errText, err)
 	}
 }
+
+// The account link passes no kinds of its own: a command of hub link protocol
+// 2, signed correctly by the site's own key, is refused there as any kind it
+// does not run, with protocol 1's words and no data (security invariants 12
+// and 17).
+func TestAProtocol2KindIsNotOneTheAccountLinkRuns(t *testing.T) {
+	t.Parallel()
+	for n, tc := range []struct {
+		kind string
+		args map[string]any
+	}{
+		{"packages.upgrade", map[string]any{}},
+		{"server.reboot", map[string]any{}},
+		{"ssh.key.add", map[string]any{"user": "root", "key": "ssh-ed25519 AAAA"}},
+		{"ssh.key.remove", map[string]any{"user": "root", "fingerprint": "SHA256:" + strings.Repeat("A", 43)}},
+		{"backup.verify", map[string]any{"jobId": 3}},
+		{"app.deploy", map[string]any{"template": "uptime-kuma"}},
+		{"backup.peer.offer", map[string]any{}},
+		{"backup.peer.accept", map[string]any{"sender": "7a0d3c1e-0000-4000-8000-000000000003", "publicKey": "ssh-ed25519 AAAA"}},
+		{"backup.peer.connect", map[string]any{"keeper": "7a0d3c1e-0000-4000-8000-000000000003", "jobId": 3}},
+		{"backup.peer.remove", map[string]any{"peer": "7a0d3c1e-0000-4000-8000-000000000003", "role": "keeper", "purge": true}},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			e := newEnv(t)
+			st := e.link(ScopeMaintain)
+			if e.svc.HasKind(tc.kind) {
+				t.Fatalf("the account link runs %s", tc.kind)
+			}
+			cmd := e.site.signedCommand(e.site.key, vectorKid, st.ServerID, ulid(n+1), tc.kind, tc.args, e.clock().Add(10*time.Minute))
+			e.svc.process(t.Context(), st, cmd)
+			if calls := e.host.called(); len(calls) != 0 {
+				t.Fatalf("a refused command reached the machine: %+v", calls)
+			}
+			res, ok := e.site.result(cmd.ID)
+			want := fmt.Sprintf("the kind %q is not one this dashboard runs", tc.kind)
+			if !ok || res.Status != resultRefused || res.Error != want || len(res.Data) != 0 {
+				t.Fatalf("site was told %+v (reported %v), want refused %q with no data", res, ok, want)
+			}
+			rows := e.auditRows("account.command.")
+			if len(rows) != 1 || rows[0].Action != "account.command.invalid" || rows[0].Success {
+				t.Fatalf("audit = %+v", rows)
+			}
+		})
+	}
+}
+
+// A result whose record could not be finished is still told: the outbox sends
+// only what the record holds, and a write that failed would otherwise leave
+// the peer waiting until the next start reports the command as interrupted.
+func TestAResultIsToldWhenItsRecordCannotBeFinished(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	st := e.link(ScopeOperate)
+	if _, err := e.st.DB.Exec(`CREATE TRIGGER no_finish BEFORE UPDATE OF status ON account_link_commands
+		BEGIN SELECT RAISE(FAIL, 'the disk is full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	cmd := e.site.signedCommand(e.site.key, vectorKid, st.ServerID, ulid(1), KindSnapshotNow, map[string]any{}, e.clock().Add(time.Minute))
+	e.svc.process(t.Context(), st, cmd)
+	if res, ok := e.site.result(cmd.ID); !ok || res.Status != resultSucceeded {
+		t.Fatalf("site was told %+v (reported %v)", res, ok)
+	}
+}

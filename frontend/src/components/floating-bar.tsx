@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useSyncExternalStore } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { createPortal } from "react-dom"
 import { CheckCircle } from "@/components/icons"
 import { cn } from "@/lib/utils"
@@ -37,7 +37,7 @@ export function SaveKey({ hidden }: { hidden?: boolean }) {
   )
 }
 
-const WIDTHS = { md: "max-w-xl", lg: "max-w-2xl" } as const
+const WIDTHS = { md: "max-w-xl", lg: "max-w-2xl", xl: "max-w-3xl" } as const
 
 /**
  * The bar that floats at the foot of a settings page while there is something
@@ -52,6 +52,12 @@ const WIDTHS = { md: "max-w-xl", lg: "max-w-2xl" } as const
  * width, wrapping and how the note was cut. The logic behind each stays its
  * own; this is what they look like.
  *
+ * It is also the bar of what is chosen on a list, which is nothing to save:
+ * the Containers page's (`docker/container-bulk.tsx`) draws it with
+ * `mark={false}`, its verbs as the commands, `onEscape` letting go, and
+ * `announce` saying what is chosen and that a run has started rather than
+ * every count on the bar each time a box is pressed.
+ *
  * `position="viewport"` (the default) floats over the content area, centred on
  * it; `sticky` holds to the foot of the column it is in, for a column that
  * shares the area with something beside it (a rail of siblings).
@@ -59,26 +65,65 @@ const WIDTHS = { md: "max-w-xl", lg: "max-w-2xl" } as const
 export function FloatingBar({
   headline,
   note,
+  noteWraps = false,
   state = "dirty",
   actions,
   width = "md",
   position = "viewport",
   label = "Save changes",
+  mark = true,
+  onEscape,
+  announce,
 }: {
   /** What there is to save: "3 unsaved changes". Shimmers while saving. */
   headline: string
   /** What saving does, or why it cannot be done yet, in one line. */
   note?: React.ReactNode
+  /**
+   * Draws the whole note, on as many lines as it takes, where it says
+   * something the commands beside it do not: what they leave out. A save
+   * bar's is one line, cut at its end.
+   */
+  noteWraps?: boolean
   state?: "dirty" | "saving" | "saved"
   actions?: React.ReactNode
-  /** `lg` for a bar with three commands. */
+  /** `lg` for a bar with three commands, `xl` for more or for a note beside them. */
   width?: keyof typeof WIDTHS
   position?: "viewport" | "sticky"
   /** The region's name. */
   label?: string
+  /**
+   * The dot before the headline, which says something is unsaved. Off for a
+   * bar that is not about saving: what is chosen on a list is nothing pending.
+   */
+  mark?: boolean
+  /**
+   * Escape with the keyboard on the bar. The bar is drawn outside the page's
+   * own element (in the content area, over the page), so a page's Escape
+   * never hears a key pressed here; a bar that can be let go of says how.
+   */
+  onEscape?: () => void
+  /**
+   * What a screen reader is told, in place of the whole bar. The bar is a
+   * polite live region by default, which suits a save bar whose words change
+   * when something is saved; a bar whose counts change at every press, or
+   * that counts a run through, says only this, when it changes.
+   */
+  announce?: string
 }) {
   const host = useFloatingBarHost()
   const [frame, setFrame] = useState<HTMLDivElement | null>(null)
+  // A live region that arrives already holding its words is often not read:
+  // screen readers hear changes to a region they already know. So it is
+  // drawn empty, and its words are set a moment after, and on each change.
+  const status = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (announce === undefined) return
+    const timer = setTimeout(() => {
+      if (status.current) status.current.textContent = announce
+    }, 100)
+    return () => clearTimeout(timer)
+  }, [announce])
   // Over a pane page's bottom bar (order 0) when both are up, never on it.
   const id = useStackOccupant(frame, "bar", { order: 1 })
   const lift = useBottomStack().bars[id] ?? 0
@@ -98,12 +143,21 @@ export function FloatingBar({
       <div
         role="region"
         aria-label={label}
-        aria-live="polite"
+        aria-live={announce === undefined ? "polite" : undefined}
+        onKeyDown={
+          onEscape &&
+          ((event) => {
+            if (event.key !== "Escape" || event.defaultPrevented) return
+            event.preventDefault()
+            onEscape()
+          })
+        }
         className={cn(
           "pointer-events-auto flex w-full animate-rise flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border-strong bg-popover py-2.5 pr-2.5 pl-4 text-popover-foreground shadow-lg",
           WIDTHS[width],
         )}
       >
+        {announce !== undefined && <span ref={status} role="status" className="sr-only" />}
         {/* Keyed on what it is saying, so each change of state arrives
             (§11) rather than being repainted under the reader's eye. */}
         <div key={state} className="min-w-0 flex-[1_1_10rem] animate-rise">
@@ -111,7 +165,7 @@ export function FloatingBar({
             {state === "saved" ? (
               <CheckCircle aria-hidden className="size-4 shrink-0 text-success" />
             ) : (
-              <StatusDot tone="warning" />
+              mark && <StatusDot tone="warning" />
             )}
             {state === "saving" ? (
               <TextShimmer>{headline}</TextShimmer>
@@ -120,7 +174,13 @@ export function FloatingBar({
             )}
           </p>
           {note && (
-            <p className="mt-0.5 pl-4 text-xs text-muted-foreground max-sm:line-clamp-2 sm:truncate">
+            <p
+              className={cn(
+                "mt-0.5 text-xs text-muted-foreground",
+                !noteWraps && "max-sm:line-clamp-2 sm:truncate",
+                mark && "pl-4",
+              )}
+            >
               {note}
             </p>
           )}

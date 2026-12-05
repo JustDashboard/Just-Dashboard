@@ -67,6 +67,63 @@ export type Snapshot = {
   /** Live-only readings the recorder does not keep; absent on an older backend. */
   files?: FileHandles
   sensors?: SensorReading[] | null
+  /** Graphics processors; absent on a host without one, which is most of them. */
+  gpus?: GPU[]
+  /** Processes holding GPU memory, largest first. Only NVIDIA's driver says. */
+  gpuProcesses?: GPUProcess[]
+}
+
+/**
+ * One graphics processor. A figure is null where the driver could not read it,
+ * which is not the same as zero: an idle card is at 0%, a card whose driver
+ * will not say is not at anything.
+ */
+export type GPU = {
+  /** NVIDIA's UUID, otherwise the PCI address; the history is keyed by it. */
+  id: string
+  name: string
+  vendor: "nvidia" | "amd" | "intel" | string
+  driver?: string
+  pciAddress?: string
+  utilizationPercent: number | null
+  memoryUsed: number | null
+  memoryTotal: number | null
+  tempC: number | null
+  powerW: number | null
+  powerLimitW: number | null
+}
+
+export type GPUProcess = {
+  pid: number
+  /** Its command name, read beside the figure; empty if it has just exited. */
+  name?: string
+  /** The `id` of the GPU it holds memory on. */
+  gpu: string
+  memoryUsed: number
+}
+
+/** One bucket of one GPU's record; null where no sample in it measured the figure. */
+export type GPUHistoryPoint = {
+  ts: string
+  samples: number
+  utilization: number | null
+  utilizationPeak: number | null
+  memoryUsed: number | null
+  memoryUsedPeak: number | null
+  memoryTotal: number | null
+  tempC: number | null
+  tempCPeak: number | null
+}
+
+/** `GET /system/metrics/gpus`: each GPU's record over the window; empty without one. */
+export type GPUHistory = {
+  from: string
+  to: string
+  stepSeconds: number
+  sampleIntervalSeconds: number
+  retentionSeconds: number
+  earliest: string | null
+  gpus: { id: string; name: string; points: GPUHistoryPoint[] }[]
 }
 
 /**
@@ -288,10 +345,70 @@ export type MetricsHistory = {
   points: MetricsHistoryPoint[]
 }
 
+/** A resource the workload history ranks and draws by. */
+export type WorkloadMeasure = "cpu" | "memory" | "disk" | "network"
+
+/** A recorded workload's names: never a command line. */
+export type WorkloadName = {
+  key: string
+  manager: string
+  name: string
+  label?: string
+  /** Everything not recorded or not ranked on its own. */
+  other?: boolean
+}
+
+/**
+ * `GET /system/metrics/workloads` — the heaviest workloads over a window by
+ * one measure, heaviest first, everything else last. A bucket's value is its
+ * mean over every sample in it, so a bucket's layers sum to the machine; null
+ * where the measure was not taken.
+ */
+export type WorkloadSeries = Omit<MetricsHistory, "points"> & {
+  recording: boolean
+  by: WorkloadMeasure
+  workloads: (WorkloadName & {
+    mean: number | null
+    peak: number | null
+    points: { ts: string; value: number | null; peak: number | null }[]
+  })[]
+}
+
+/** One workload in one recorded sample. */
+export type WorkloadReading = WorkloadName & {
+  count: number
+  cpuPercent: number
+  memory: number
+  diskRate: number
+  netRx: number | null
+  netTx: number | null
+}
+
+/** `GET /system/metrics/workloads/at` — the nearest sample to each moment asked. */
+export type WorkloadMoments = {
+  recording: boolean
+  sampleIntervalSeconds: number
+  by: WorkloadMeasure
+  moments: {
+    at: string
+    /** The sample's own time; null when none lies within reach. */
+    ts: string | null
+    workloads: WorkloadReading[]
+  }[]
+}
+
 export type MountStats = {
   device: string
   mountpoint: string
   fstype: string
+  /** A share another machine answers for: it has none of the I/O figures below. */
+  remote: boolean
+  /**
+   * A share's other mount points (a bind of a folder in it, another Docker
+   * volume of the same export): it is listed once, and a path under one of
+   * these is on it too.
+   */
+  alsoAt?: string[]
   total: number
   used: number
   free: number

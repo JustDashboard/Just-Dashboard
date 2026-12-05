@@ -87,19 +87,27 @@ type SwapStats struct {
 }
 
 type MountStats struct {
-	Device      string  `json:"device"`
-	Mountpoint  string  `json:"mountpoint"`
-	FSType      string  `json:"fstype"`
-	Total       uint64  `json:"total"`
-	Used        uint64  `json:"used"`
-	Free        uint64  `json:"free"`
-	UsedPercent float64 `json:"usedPercent"`
-	InodesTotal uint64  `json:"inodesTotal"`
-	InodesUsed  uint64  `json:"inodesUsed"`
-	ReadBytes   uint64  `json:"readBytes"`
-	WriteBytes  uint64  `json:"writeBytes"`
-	ReadRate    float64 `json:"readRate"`
-	WriteRate   float64 `json:"writeRate"`
+	Device     string `json:"device"`
+	Mountpoint string `json:"mountpoint"`
+	FSType     string `json:"fstype"`
+	// Remote is a share: a filesystem another machine answers for (NFS, SMB,
+	// sshfs, rclone). No device of this server's is behind it, so it has none
+	// of the counters below, and reading a tree of it is network traffic.
+	Remote bool `json:"remote"`
+	// AlsoAt are a share's other mount points: a bind of a folder in it, or
+	// another Docker volume of the same export. It is listed once, where the
+	// most of it shows, and a path under one of these is on it too.
+	AlsoAt      []string `json:"alsoAt,omitempty"`
+	Total       uint64   `json:"total"`
+	Used        uint64   `json:"used"`
+	Free        uint64   `json:"free"`
+	UsedPercent float64  `json:"usedPercent"`
+	InodesTotal uint64   `json:"inodesTotal"`
+	InodesUsed  uint64   `json:"inodesUsed"`
+	ReadBytes   uint64   `json:"readBytes"`
+	WriteBytes  uint64   `json:"writeBytes"`
+	ReadRate    float64  `json:"readRate"`
+	WriteRate   float64  `json:"writeRate"`
 
 	// Operations per second and the mean time each took. Bytes per second
 	// describes a bulk copy well and a database badly: a disk saturated by
@@ -159,6 +167,13 @@ type Snapshot struct {
 	// reads both from the newest frame.
 	Files   FileHandles `json:"files"`
 	Sensors []Sensor    `json:"sensors"`
+
+	// GPUs are the host's graphics processors and the processes holding
+	// their memory, from a reading shared across every reader (ReadGPUs).
+	// Both are left out of the frame entirely on a host without one, which
+	// is most of them.
+	GPUs         []GPU        `json:"gpus,omitempty"`
+	GPUProcesses []GPUProcess `json:"gpuProcesses,omitempty"`
 
 	// TCP is how connections are faring, not only how many there are:
 	// retransmissions, failed attempts, resets, accept-queue drops and the
@@ -292,6 +307,8 @@ func (c *Collector) Collect(ctx context.Context) (*Snapshot, error) {
 	snap.Sockets = ReadSockets()
 	snap.Files = ReadFileHandles()
 	snap.Sensors = ReadSensors(ctx)
+	gpus := ReadGPUs(ctx)
+	snap.GPUs, snap.GPUProcesses = gpus.Devices, gpus.Processes
 	snap.TCP = c.tcp(elapsed)
 	if misc, err := load.MiscWithContext(ctx); err == nil {
 		snap.Procs = ProcCounts{
@@ -388,9 +405,13 @@ func max0(f float64) float64 {
 	return f
 }
 
-// mounts reports real filesystems only. Pseudo filesystems (tmpfs, overlay
-// layers, cgroup mounts) would otherwise bury the handful of mounts an
-// operator actually cares about.
+// mounts reports real filesystems only: this server's disks, and the shares
+// mounted on it. Pseudo filesystems (tmpfs, overlay layers, cgroup mounts)
+// would otherwise bury the handful of mounts an operator actually cares about.
+//
+// gopsutil lists the disks. It leaves out everything that is not on a block
+// device, the shares with the pseudo filesystems, so those are read from the
+// mount table beside it: see remoteMounts.
 //
 // The table is the host's (/proc/1/mountinfo), so each mount point is measured
 // in the host's mount namespace too, through the probe: see mountProbe for why
@@ -402,30 +423,42 @@ func (c *Collector) mounts(ctx context.Context, elapsed float64) []MountStats {
 	}
 	io, _ := disk.IOCountersWithContext(ctx)
 
-	listed := make([]disk.PartitionStat, 0, len(parts))
-	points := make([]string, 0, len(parts))
+	// A table that cannot be read costs the shares and not the disks.
+	table, _ := mountTable(ctx)
+	shares, hidden := remoteMounts(table), hiddenByRemote(table)
+
+	disks := make([]disk.PartitionStat, 0, len(parts))
+	targets := make([]mountTarget, 0, len(parts)+len(shares))
 	seen := map[string]bool{}
 	for _, p := range parts {
-		if skipFS(p.Fstype) || seen[p.Mountpoint] {
+		if skipFS(p.Fstype) || seen[p.Mountpoint] || hidden[p.Mountpoint] {
 			continue
 		}
 		seen[p.Mountpoint] = true
-		listed = append(listed, p)
-		points = append(points, p.Mountpoint)
+		disks = append(disks, p)
+		targets = append(targets, mountTarget{path: p.Mountpoint})
 	}
-	usage := c.probe.usages(ctx, points)
+	for _, s := range shares {
+		targets = append(targets, mountTarget{path: s.point, remote: s.dev})
+	}
+	usage := c.probe.usages(ctx, targets)
 
-	out := make([]MountStats, 0, len(listed))
-	for _, p := range listed {
+	out := make([]MountStats, 0, len(targets))
+	for _, s := range shares {
+		u, ok := usage[s.point]
+		if !ok || !measured(s.mountEntry, u) {
+			continue
+		}
+		m := mountStats(shareName(s.source), s.point, s.fstype, u)
+		m.Remote, m.AlsoAt = true, s.alsoAt
+		out = append(out, m)
+	}
+	for _, p := range disks {
 		u, ok := usage[p.Mountpoint]
 		if !ok {
 			continue
 		}
-		m := MountStats{
-			Device: p.Device, Mountpoint: p.Mountpoint, FSType: p.Fstype,
-			Total: u.Total, Used: u.Used, Free: u.Free, UsedPercent: round1(u.UsedPercent),
-			InodesTotal: u.InodesTotal, InodesUsed: u.InodesUsed,
-		}
+		m := mountStats(p.Device, p.Mountpoint, p.Fstype, u)
 		if st, ok := io[deviceName(p.Device)]; ok {
 			m.ReadBytes, m.WriteBytes = st.ReadBytes, st.WriteBytes
 			c.mu.Lock()
@@ -445,6 +478,14 @@ func (c *Collector) mounts(ctx context.Context, elapsed float64) []MountStats {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Mountpoint < out[j].Mountpoint })
 	return out
+}
+
+func mountStats(device, point, fstype string, u *disk.UsageStat) MountStats {
+	return MountStats{
+		Device: device, Mountpoint: point, FSType: fstype,
+		Total: u.Total, Used: u.Used, Free: u.Free, UsedPercent: round1(u.UsedPercent),
+		InodesTotal: u.InodesTotal, InodesUsed: u.InodesUsed,
+	}
 }
 
 func (c *Collector) network(ctx context.Context, elapsed float64) []NetStats {

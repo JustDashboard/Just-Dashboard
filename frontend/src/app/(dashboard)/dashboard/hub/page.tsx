@@ -30,6 +30,7 @@ import { Keys, ScopeSection } from "@/components/account-link/status-panel"
 import { ConnectPanel, MachineFact, WaitingPanel } from "@/components/hub-link/connect-panel"
 import { HubPicture } from "@/components/hub-link/hub-picture"
 import { SignInPanel } from "@/components/hub-link/sign-in-panel"
+import { CapabilitiesPanel } from "@/components/hub-link/capabilities-panel"
 import { HubActivity, HubLinkActions, HubNotices } from "@/components/hub-link/status-panel"
 import { LogoGlyph } from "@/components/logo"
 import { IdentityHeader } from "@/components/identity-header"
@@ -260,6 +261,13 @@ export default function HubLinkPage() {
                 )}
                 {admin && status.scope && (
                   <ScopeSection scope={status.scope} onChange={hub.changeScope} className={BLOCK} />
+                )}
+                {link?.capabilities && (
+                  <CapabilitiesPanel
+                    capabilities={link.capabilities}
+                    onChange={hub.setCapability}
+                    className={BLOCK}
+                  />
                 )}
                 <SignInPanel
                   status={status}

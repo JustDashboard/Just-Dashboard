@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
  * A whole window with no shell to stand in: the address or the error is above
  * the dashboard's layout, so there is no rail to name the page or to leave by.
  * It says what happened and carries its own way back, on the sign-in page's
- * ground. Nothing in it reads a provider, because `global-error` has none.
+ * plain Ground. Nothing in it reads a provider, because `global-error` has none.
  */
 export function StandaloneState({
   eyebrow,
@@ -23,7 +23,7 @@ export function StandaloneState({
   actions: React.ReactNode
 }) {
   return (
-    <div className="auth-backdrop flex min-h-svh flex-col bg-background">
+    <div data-slot="standalone-state" className="flex min-h-svh flex-col bg-ground">
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-6 px-4 py-6 sm:px-6 sm:py-10">
         <Logo size="md" />
         <div className="space-y-1.5">

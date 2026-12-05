@@ -129,7 +129,17 @@ func (s *Server) guardSystemAccount(next http.Handler) http.Handler {
 			httpx.WriteError(w, r, err)
 			return
 		}
-		if r.Method == http.MethodGet || allowSystem {
+		if r.Method == http.MethodGet {
+			next.ServeHTTP(w, r)
+			return
+		}
+		// A backup partner's account is the dashboard's own whatever the
+		// flag says (hub_backup_peers.go).
+		if sender, ok := s.partnerAccount(r.Context(), chi.URLParam(r, "name")); ok {
+			httpx.WriteError(w, r, refusePartnerAccount(chi.URLParam(r, "name"), sender))
+			return
+		}
+		if allowSystem {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -266,9 +276,12 @@ func (s *Server) handleSysUserCreate(w http.ResponseWriter, r *http.Request) err
 	// A home kept from an earlier delete comes with this name: its files, and the
 	// keys in it, which sign in as the new account from its first second. Undoing a
 	// failed create must not take that home with it, and the operator has to be told.
+	// Without a home of its own the account still names that path, so a
+	// directory already there is kept on undo too: it is someone else's.
+	existing := s.modules.linuxUsers.ExistingHome(req.Username)
 	inherited := ""
 	if !req.NoHome {
-		inherited = s.modules.linuxUsers.ExistingHome(req.Username)
+		inherited = existing
 	}
 	if err := s.modules.linuxUsers.Create(ctx, linuxusers.CreateOptions{
 		Username: req.Username, Comment: req.Comment, Shell: req.Shell,
@@ -306,7 +319,7 @@ func (s *Server) handleSysUserCreate(w http.ResponseWriter, r *http.Request) err
 	}
 	if err := finish(); err != nil {
 		home := linuxusers.HomeDelete
-		if inherited != "" {
+		if existing != "" {
 			home = linuxusers.HomeKeep
 		}
 		_, undo := s.modules.linuxUsers.Delete(context.WithoutCancel(ctx), req.Username,
@@ -880,9 +893,12 @@ func (s *Server) handleSSHKeyCopy(w http.ResponseWriter, r *http.Request) error 
 	refused := map[string]string{}
 	for _, target := range req.To {
 		user, err := s.modules.linuxUsers.Lookup(target)
+		_, partner := s.partnerAccount(r.Context(), target)
 		switch {
 		case err != nil:
 			refused[target] = err.Error()
+		case partner:
+			refused[target] = target + " is Just Dashboard's own, for a backup partner"
 		case user.System && user.UID != 0 && !allowSystem:
 			refused[target] = target + " belongs to the system"
 		default:
@@ -991,6 +1007,9 @@ func (s *Server) handleSysGroupUpdate(w http.ResponseWriter, r *http.Request) er
 	users := s.modules.linuxUsers
 	httpx.SetAudit(r, "system.group.update", name, req)
 	if req.Members != nil {
+		if err := s.refusePartnerMembers(ctx, name, *req.Members); err != nil {
+			return err
+		}
 		if err := users.SetGroupMembers(ctx, name, *req.Members); err != nil {
 			return mapLinuxUserError(err)
 		}

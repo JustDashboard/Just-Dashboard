@@ -644,6 +644,9 @@ CREATE TABLE IF NOT EXISTS backup_jobs (
   encrypt     INTEGER NOT NULL DEFAULT 0,
   imported    INTEGER NOT NULL DEFAULT 0,
   origin_json TEXT NOT NULL DEFAULT '',
+  peer        TEXT NOT NULL DEFAULT '',
+  source_job_id INTEGER NOT NULL DEFAULT 0,
+  peer_name   TEXT NOT NULL DEFAULT '',
   created_at  INTEGER NOT NULL
 );
 
@@ -1488,6 +1491,24 @@ CREATE TABLE IF NOT EXISTS metric_mount_samples (
 -- Pruning walks by time across every mount, which the primary key cannot serve.
 CREATE INDEX IF NOT EXISTS idx_mount_samples_ts ON metric_mount_samples(ts);
 
+-- Each graphics processor's readings, recorded by the same sampler, keyed by
+-- the device's stable identity (NVIDIA's UUID, otherwise the PCI address) so a
+-- card keeps its line when the driver numbers the cards differently after a
+-- reboot. Every figure is nullable: a driver that cannot read one leaves it
+-- unmeasured, and a zero would chart as an idle card. A host without a GPU
+-- writes nothing here. Pruned past JD_METRICS_RETENTION.
+CREATE TABLE IF NOT EXISTS metric_gpu_samples (
+  ts           INTEGER NOT NULL,
+  device       TEXT NOT NULL,
+  name         TEXT NOT NULL DEFAULT '',
+  utilization  REAL,
+  memory_used  INTEGER,
+  memory_total INTEGER,
+  temp_c       REAL,
+  PRIMARY KEY (device, ts)
+);
+CREATE INDEX IF NOT EXISTS idx_gpu_samples_ts ON metric_gpu_samples(ts);
+
 -- Named volumes' sizes, recorded by the same sampler at a slower pace
 -- (metrics.VolumeInterval) and only for the volumes a deployment owns.
 --
@@ -1539,6 +1560,39 @@ CREATE TABLE IF NOT EXISTS metric_container_ids (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
   container_id TEXT NOT NULL UNIQUE
 );
+
+-- Workloads, the process table's groups (procs.GroupKey: a systemd unit, a
+-- PM2 application, a container, or the copies of one program), recorded by
+-- the metrics recorder on a loop of its own (metrics.WorkloadInterval). A
+-- workload's names are written once here; a sample holds the row's number.
+-- Names only: a command line, its arguments and the environment carry
+-- credentials and are never written. AUTOINCREMENT, so a number pruned with
+-- its last sample is never given to another workload.
+CREATE TABLE IF NOT EXISTS metric_workload_ids (
+  id      INTEGER PRIMARY KEY AUTOINCREMENT,
+  key     TEXT NOT NULL UNIQUE,
+  manager TEXT NOT NULL DEFAULT '',
+  name    TEXT NOT NULL DEFAULT '',
+  label   TEXT NOT NULL DEFAULT ''
+);
+-- One row per recorded workload per sample: the heaviest by CPU, by memory and
+-- by disk, and one row for everything else, so a stack of a sample sums to
+-- the machine. CPU is the table's (100 = one core), memory counts a group's
+-- shared pages once, and rates are bytes per second over the interval. The
+-- network columns are NULL where nothing measured them, which is not idle.
+CREATE TABLE IF NOT EXISTS metric_workload_samples (
+  ts          INTEGER NOT NULL,
+  workload    INTEGER NOT NULL,
+  procs       INTEGER NOT NULL DEFAULT 0,
+  cpu_percent REAL NOT NULL DEFAULT 0,
+  mem_bytes   INTEGER NOT NULL DEFAULT 0,
+  disk_rate   REAL NOT NULL DEFAULT 0,
+  net_rx      REAL DEFAULT NULL,
+  net_tx      REAL DEFAULT NULL,
+  PRIMARY KEY (workload, ts)
+);
+-- Pruning, a window's read and the nearest sample to a moment all walk by time.
+CREATE INDEX IF NOT EXISTS idx_workload_samples_ts ON metric_workload_samples(ts);
 
 -- Per-device traffic, recorded by the network module's sampler at the metrics
 -- interval (netx/sampler.go). Each row is the interval's mean and its busiest
@@ -1797,6 +1851,12 @@ var addedColumns = []struct{ table, column, spec string }{
 	// Everything that existed before is this server's own.
 	{"backup_jobs", "imported", "INTEGER NOT NULL DEFAULT 0"},
 	{"backup_jobs", "origin_json", "TEXT NOT NULL DEFAULT ''"},
+	// A job can be a partner job, the copy of another that a linked Just Hub
+	// asked for, writing to a keeper on the tailnet. Every job that existed
+	// before is nobody's copy.
+	{"backup_jobs", "peer", "TEXT NOT NULL DEFAULT ''"},
+	{"backup_jobs", "source_job_id", "INTEGER NOT NULL DEFAULT 0"},
+	{"backup_jobs", "peer_name", "TEXT NOT NULL DEFAULT ''"},
 	{"backup_runs", "imported", "INTEGER NOT NULL DEFAULT 0"},
 	// An imported run may keep a copy of its archive on this server; the
 	// destination's object stays where it was either way.
@@ -2043,6 +2103,20 @@ var addedColumns = []struct{ table, column, spec string }{
 	// build of the stacks made before the column existed gains it, rather
 	// than failing every read of the stack's steps.
 	{"deploy_stack_steps", "log_json", "TEXT NOT NULL DEFAULT '[]'"},
+	// The result outbox of both links (hub-link-protocol.md 4.5): the link a
+	// command came on, the result it is to be told, and when its peer took
+	// it. A record from before has no result and is never sent; one still
+	// running when the dashboard restarts is given the link that is stored.
+	{"account_link_commands", "server_id", "TEXT NOT NULL DEFAULT ''"},
+	{"account_link_commands", "result", "TEXT NOT NULL DEFAULT ''"},
+	{"account_link_commands", "reported_at", "INTEGER NOT NULL DEFAULT 0"},
+	{"hub_link_commands", "server_id", "TEXT NOT NULL DEFAULT ''"},
+	{"hub_link_commands", "result", "TEXT NOT NULL DEFAULT ''"},
+	{"hub_link_commands", "reported_at", "INTEGER NOT NULL DEFAULT 0"},
+	// How many attempts at a stored result failed for a reason that may pass:
+	// past ten it no longer holds back the results after it (7.3.3).
+	{"account_link_commands", "report_tries", "INTEGER NOT NULL DEFAULT 0"},
+	{"hub_link_commands", "report_tries", "INTEGER NOT NULL DEFAULT 0"},
 }
 
 // applyAddedColumns adds any column the running binary expects and the file on

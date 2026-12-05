@@ -133,6 +133,18 @@ type Job struct {
 	// scheduled, and its archives are never pruned from here.
 	Imported bool       `json:"imported,omitempty"`
 	Origin   *JobOrigin `json:"origin,omitempty"`
+	// Peer is set on a partner job, the copy of another job that a linked
+	// Just Hub asked for (backup.peer.connect): the server id of the keeper it
+	// writes to over SFTP on the tailnet. SourceJobID is the job it copies and
+	// PeerName what the hub called the keeper when it was made. A partner
+	// job always encrypts, and only ever reaches a tailnet address
+	// (partner.go).
+	Peer        string `json:"peer,omitempty"`
+	SourceJobID int64  `json:"sourceJobId,omitempty"`
+	PeerName    string `json:"peerName,omitempty"`
+	// foreign is a catalogue's folder another account writes
+	// (Destination.Foreign); never stored.
+	foreign bool
 }
 
 // StoredSummary is the space a job's retained artifacts take.

@@ -16,7 +16,7 @@ failure, not for a second line that appears on hover, and not while it loads.
 | `RailRow` | 48px (`railRowClass`) | `components/rail.tsx` |
 | A table row | one line; a cell truncates, it does not wrap | `components/ui/table.tsx` |
 | `ReadingLine` | `readingLineHeight` | `components/reading-line.tsx` |
-| `BarReading`, a band | one height loading, empty, failed and full | `components/bar-reading.tsx` |
+| `BarReading`, a band (retiring) | one height loading, empty, failed and full | `components/bar-reading.tsx` |
 
 ## Where the rest goes
 
@@ -34,7 +34,7 @@ failure, not for a second line that appears on hover, and not while it loads.
 1. **No fold under a row.** There is no accordion in the product. A group is a `GroupRule` over
    its rows, not a parent row that opens.
 2. **No band under a bar.** A bar with rows shared out beneath it is gone; a band is a
-   `BarReading`, and a ranked list is a `RankList` of its own.
+   `BarReading`, which is retiring (build no new one), and a ranked list is a `RankList` of its own.
 3. **Long words truncate.** A name ends in an ellipsis with the whole of it as its title; a path or
    an address wraps only where a `MonoValue` lets it, in a place that has the room.
 4. **A phone drops columns, it does not stack them into a taller row.** A table's secondary

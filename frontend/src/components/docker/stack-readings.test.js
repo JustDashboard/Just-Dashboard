@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test"
-import { exitCode, stackBucket, stackChanges, stackLines, visibleStacks } from "./stack-readings"
+import {
+  exitCode,
+  serviceSegments,
+  stackBucket,
+  stackChanges,
+  stackLines,
+  visibleStacks,
+} from "./stack-readings"
 
 const service = (name, over = {}) => ({
   name,
@@ -223,5 +230,50 @@ describe("stackChanges", () => {
         event(2, "connect", { type: "network" }),
       ]),
     ).toEqual([])
+  })
+})
+
+describe("serviceSegments", () => {
+  const stack = (services, declared) => ({ services, declared })
+  const exited = (name, code) =>
+    service(name, { state: "exited", status: `Exited (${code}) 5 minutes ago` })
+
+  test("reads an exit as the container cards and Activity do", () => {
+    const segments = serviceSegments(
+      stack([exited("web", 137), exited("job", 0), exited("api", 1), exited("db", 143)]),
+    )
+    expect(segments.map((s) => [s.name, s.state])).toEqual([
+      // docker stop's SIGKILL after its timeout is a stop, not a crash.
+      ["web", "stopped"],
+      ["job", "stopped"],
+      ["api", "failing"],
+      ["db", "stopped"],
+    ])
+  })
+
+  test("a 137 the kernel sent for memory is red, by what the event log knows", () => {
+    const [worker] = serviceSegments(stack([exited("worker", 137)]), new Set(["worker-id"]))
+    expect(worker).toEqual({ name: "worker", state: "failing", word: "killed for memory" })
+  })
+
+  test("declared and not created, running, starting and unhealthy", () => {
+    const segments = serviceSegments(
+      stack(
+        [
+          service("web"),
+          service("api", { health: "starting" }),
+          service("kuma", { health: "unhealthy" }),
+          service("loop", { state: "restarting" }),
+        ],
+        ["web", "api", "kuma", "loop", "cache"],
+      ),
+    )
+    expect(segments.map((s) => [s.name, s.state, s.word])).toEqual([
+      ["web", "running", "running"],
+      ["api", "starting", "starting"],
+      ["kuma", "failing", "unhealthy"],
+      ["loop", "failing", "restarting"],
+      ["cache", "missing", "not created"],
+    ])
   })
 })

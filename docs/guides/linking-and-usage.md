@@ -151,6 +151,108 @@ and when the hub is down every dashboard feature keeps working and the list says
 there), the last report exactly as it was sent, the last command the hub ran here, and **Disconnect**. A server
 that has never been connected looks exactly as it always did.
 
+**What the hub may do here.** Newer hubs can ask for more than a scope allows: installing system updates,
+rebooting, adding and removing SSH keys of this server's users, keeping backups on another of your servers,
+testing that backups restore, or copying, moving and deploying apps. Each is a switch under **What the hub may
+do here** on **Settings → Hub**, off until you turn it on, and only an administrator signed in to this dashboard
+can turn it on: not an API key, not a session the hub signed you into, not the assistant. Under each switch is
+what someone who took over the hub could do with it on; *Add and remove SSH keys of this server's users*
+amounts to giving the hub a shell, and says so. With it on, the hub can put one of your public keys on `root` or
+on any account people sign in to (never a system account, one without a login shell, or one the dashboard keeps
+for itself), take one off, and see which keys each of those accounts has, by fingerprint only. It cannot take off
+a key that is an account's last way in over SSH, and every key it adds or removes shows on **Users** and in that
+account's activity, by the hub. The hub asks only for what is on, and the scope still applies.
+Turning a switch off stops the next request and never undoes what was already done (keys it added stay), and
+disconnecting the hub turns every switch off. The section lists only what this dashboard version supports,
+and is not shown while it supports none. From `operate` up the hub also sees, for each backup job, where it
+writes, whether it is encrypted, how big its newest backup is and how its last restore test went. A restore test
+the hub asks for is the one **Verify restore** runs on the job's newest successful backup, and the run shows it
+as *Started by Just Hub*. It needs a recovery check on the job, and while another restore test runs here the hub
+is told the server is busy.
+
+With *Install system updates on this server* on, the hub's upgrade is the **Packages** page's own Upgrade: the
+page shows it running and in its history as started by `hub:<hub name>`, and it carries on if the dashboard
+restarts. With *Reboot this server* on, the hub may restart the machine, usually only when an upgrade left a
+reboot waiting; the dashboard asks the server's systemd to reboot a few seconds after telling the hub, and says
+so in the hub once it is back. It does not reboot while packages are being upgraded, installed or removed, and turning the switch off
+in those few seconds stops the reboot. Until the reboot has happened (or failed), the Packages page does not
+start an upgrade, install or removal, and says the hub asked for a reboot. A server whose dashboard cannot ask systemd for a reboot tells the hub it
+cannot.
+
+**Backup partners.** With *Keep this server's backups on another server, and keep another server's here* on
+for both servers, the hub can pair them. The keeper makes an account named `jdpeer-` and the first 8 characters
+of the sender's id, which can only use SFTP inside its own folder under `/var/lib/just-dashboard/peers`, and
+the sender gets a second copy of the job you chose, named "*job* on *keeper*", that writes there over the
+tailnet. That copy is always encrypted and cannot be made otherwise; export this server's backup key from
+**Backups** to read it anywhere else. The keeper's **Backups** page lists what it keeps for whom under *Kept
+for other servers*, and **System users** shows the account as Just Dashboard's own and does not let it be
+edited. Unpairing in the hub removes the copy on the sender, and the account and its SSH rule on the keeper,
+with the folder too if you ask; if the hub is gone, **Remove partner** on the keeper's Backups page does the
+keeper's half. The keeper's SSH server must read `/etc/ssh/sshd_config.d/*.conf` before its own settings, as
+current Debian and Ubuntu do. When the keeper's disk has less than the larger of 2 GiB and 5% free, partners stop
+being let in until there is room again, so their backups never fill the disk the dashboard's own data is on;
+the keeper's Backups page says so while it lasts. On a server where SELinux enforces, a partner may not be able
+to write its folder: pairing then stops at the sender with the error, and nothing is half made.
+
+**Copying and deploying apps from the hub.**
+
+*Copy or move apps between this server and others* lets the hub:
+
+- copy a deployment's definition from one server to another, as **Save as template** would. The copy runs the
+  images its definition names, and the definition comes through the hub;
+- stop and start a project, stopping every environment that is not a preview. A start undoes only what the
+  hub's stop stopped, never what you stopped yourself;
+- move an app with its data to a server that keeps this one's backups (below). This gives that server this
+  server's backup key, so with backup partners also on, someone who took over the hub and had a machine on your
+  tailnet could make it a keeper and then read this server's backups. Which app's data the move restores, and the
+  image it runs in, are the hub's to say, so with the switch on at both servers, someone who took over the hub
+  could have any volume one backs up to the other restored there, in a container of their choosing. The
+  switch says so. An app made from Compose is copied but not moved with its data.
+
+*Deploy apps from the catalogue* lets the hub list the catalogue this version carries, with the templates saved
+on this server's **Templates** page, and open a project from one. Blueprints that need host-equivalent access
+(privileged, the host's network, the Docker socket, added capabilities, devices or GPUs) are never offered. The hub
+never gives a project this dashboard's own address or a domain another project here uses: such a project waits for
+you as an unfinished setup.
+
+While either switch is on, each report to the hub lists this server's projects: their names, environments and
+domains, whether each could be copied, what data it keeps and which backup jobs cover it. Never a variable or a
+secret.
+
+Secrets never travel through the hub:
+
+- A copied definition leaves its secret values behind, and the hub can never send a secret value.
+- When something only a person can give is missing (a secret, a required value, or a check that needs your
+  decision), the project is not deployed. It waits as an unfinished setup on this server's **New project**
+  page, under its oldest administrator, and the hub links to it. You finish it here.
+- A project the hub opens never gets host-equivalent access (a privileged container, the host's network, the
+  Docker socket, added capabilities, devices or GPUs). Such a plan waits for you in the same way.
+
+Everything the hub makes is in the audit log as `hub:<hub name>`: the template it kept, the draft, the project
+and its runs.
+
+**Moving an app with its data.** When this server already keeps another's backups (backup partners, above), the
+hub can move one of that server's apps here with its data. This server puts a public key of its own in the
+folder it keeps for the other server; the other server encrypts its backup key to it and leaves the result in that
+same folder, over the link its backups already use. The hub never carries the key, not even encrypted. The hub
+then stops the app on the other server and has it run its backup once more, so nothing the app writes is left
+behind. This server keeps the other server's key under **Backups** as an imported key, next to its own (made
+first if it had none), adopts that last backup with a copy of its own, opens the project from the app's
+definition, writes each volume's backup into the new project's own volume, and deploys it. It writes only into volumes it made for this
+move, never into one that was already here, and never under the other server's volume names. An app made from a
+Compose file is not moved with its data: the hub still lists it as movable, and the move stops at its first step,
+before the app is stopped on its own server. So does the move of a project renamed since its volumes were made,
+whose volumes still carry its first name. A Compose app that keeps no data is moved as it is copied. A database the
+other server's **Databases** page backs up is not moved: restore its dump from **Backups** into a database you
+choose. A database app moved this way keeps the other server's accounts and passwords, which travel inside its
+files, while this server generates a new password for it: set the account's password here to the one in the
+project's variables before an app connects to it. An app that needs a secret waits as an unfinished setup with its data already in place. The app stays
+stopped on the other server; if the move cannot finish, the hub starts it there again. Nothing holds it stopped
+meanwhile: a push, a schedule or a person can run it again, and what it writes after the final backup is not
+moved, so leave it alone until the move ends. If anyone ran it after the hub stopped it, the hub's undo leaves it
+as they left it. The domain is yours to
+point at the new server.
+
 Disconnect from Settings, with `sudo ./scripts/manage.sh hub disconnect`, or by removing the server in the hub.
 Disconnecting clears the link here and tells the hub; if the hub cannot be reached the link is cleared anyway,
 Settings says the hub was not told, and the hub lists the server until you remove it there. The server keeps its

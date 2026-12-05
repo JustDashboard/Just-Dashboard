@@ -114,6 +114,41 @@ func ValidatePublicKey(raw string) (*SSHKey, error) {
 // its home or .ssh while a privileged request is in flight.
 var sshKeysMu sync.Mutex
 
+// openHome opens an account's home on the host, refusing a link anywhere on
+// the way, and returns its descriptor, which the caller closes.
+func openHome(home string) (int, error) {
+	if !filepath.IsAbs(home) || filepath.Clean(home) == "/" {
+		return -1, fmt.Errorf("invalid account home")
+	}
+	// The host's root rather than this container's: a daemon's home under
+	// /var/lib or an account's under /data is not one of the mounts this image
+	// shares, and its keys were being counted as none.
+	fd, err := unix.Open(hostexec.HostPath("/"), unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return -1, err
+	}
+	for _, part := range strings.Split(strings.TrimPrefix(filepath.Clean(home), "/"), "/") {
+		next, openErr := unix.Openat(fd, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		unix.Close(fd)
+		if openErr != nil {
+			return -1, fmt.Errorf("open account home: %w", openErr)
+		}
+		fd = next
+	}
+	return fd, nil
+}
+
+// ErrHomeNotOwned is a home directory that does not belong to its account.
+var ErrHomeNotOwned = errors.New("its home directory does not belong to it")
+
+// homeHoldsKeysOf reports whether a home with st may hold uid's .ssh as sshd's
+// StrictModes sees it: the account's own, or root's and writable by nobody
+// else (a ChrootDirectory home has to be root's). In a home anyone else owns,
+// a .ssh would be one its owner cannot write, for a key sshd refuses anyway.
+func homeHoldsKeysOf(st *unix.Stat_t, uid int) bool {
+	return int(st.Uid) == uid || (st.Uid == 0 && st.Mode&0o022 == 0)
+}
+
 func openSSHDir(u *user.User, create bool) (*os.File, int, int, error) {
 	uid, err := strconv.Atoi(u.Uid)
 	if err != nil {
@@ -123,27 +158,26 @@ func openSSHDir(u *user.User, create bool) (*os.File, int, int, error) {
 	if err != nil {
 		return nil, 0, 0, err
 	}
-	if !filepath.IsAbs(u.HomeDir) || filepath.Clean(u.HomeDir) == "/" {
-		return nil, 0, 0, fmt.Errorf("invalid account home")
-	}
-	// The host's root rather than this container's: a daemon's home under
-	// /var/lib or an account's under /data is not one of the mounts this image
-	// shares, and its keys were being counted as none.
-	fd, err := unix.Open(hostexec.HostPath("/"), unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	fd, err := openHome(u.HomeDir)
 	if err != nil {
 		return nil, 0, 0, err
-	}
-	for _, part := range strings.Split(strings.TrimPrefix(filepath.Clean(u.HomeDir), "/"), "/") {
-		next, openErr := unix.Openat(fd, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-		unix.Close(fd)
-		if openErr != nil {
-			return nil, 0, 0, fmt.Errorf("open account home: %w", openErr)
-		}
-		fd = next
 	}
 	defer unix.Close(fd)
 	created := false
 	if create {
+		// .ssh is made only in a home sshd would read it from
+		// (homeHoldsKeysOf): never in another person's.
+		var home unix.Stat_t
+		if err := unix.Fstat(fd, &home); err != nil {
+			return nil, 0, 0, err
+		}
+		if !homeHoldsKeysOf(&home, uid) {
+			var existing unix.Stat_t
+			if err := unix.Fstatat(fd, ".ssh", &existing, unix.AT_SYMLINK_NOFOLLOW); errors.Is(err, unix.ENOENT) {
+				return nil, 0, 0, fmt.Errorf("%w: %s belongs to uid %d, not to %s (or to root alone), so no .ssh is made in it; give the account a home of its own first",
+					ErrHomeNotOwned, u.HomeDir, home.Uid, u.Username)
+			}
+		}
 		err = unix.Mkdirat(fd, ".ssh", 0700)
 		if err == nil {
 			created = true
@@ -459,6 +493,11 @@ func (s *Service) UpdateKey(username, fingerprint string, edit KeyEdit) (*SSHKey
 	if err != nil {
 		return nil, err
 	}
+	// An edit can take a way in away (a forced command, a from= limit), so it
+	// waits for s.mu, which a removal holds from judging what would be left
+	// (RevokeKey, RevokeHolderKey) to the write: the two never interleave.
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	sshKeysMu.Lock()
 	defer sshKeysMu.Unlock()
 	dir, uid, gid, err := openSSHDir(u, false)

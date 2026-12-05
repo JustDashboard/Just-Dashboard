@@ -16,7 +16,9 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/contentguard"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/metrics"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/procs"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/sysinfo"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -375,15 +377,10 @@ func (s *Server) processInventory(r *http.Request) (procs.ProcessList, error) {
 	if err != nil {
 		return procs.ProcessList{}, httpx.Internal(err)
 	}
-	// PM2 is not represented in cgroups, so its own PID inventory is the only
-	// reliable way to tell a PM2 child from the same command started by hand.
-	// A broken optional manager must not take the raw process table with it.
-	if s.modules.pm2.Available() {
-		if managed, pmErr := s.modules.pm2.List(ctx); pmErr == nil {
-			procs.MarkPM2(rows, managed)
-		}
-	}
-	s.procContainers.label(ctx, s.modules.docker, rows)
+	s.labelProcesses(ctx, rows)
+	// The two pages a person reads ask for the GPU's share; the recorder's
+	// workloads carry no GPU figure, so its sampler is left without the read.
+	procs.MarkGPUMemory(rows, sysinfo.ReadGPUs(ctx).MemoryByPID())
 	q := r.URL.Query()
 	limit := atoiDefault(q.Get("limit"), 200)
 	if limit < 50 {
@@ -409,12 +406,8 @@ func (s *Server) handleProcessDetail(w http.ResponseWriter, r *http.Request) err
 		return httpx.ErrNotFound
 	}
 	rows := []procs.Process{*p}
-	if s.modules.pm2.Available() {
-		if managed, pmErr := s.modules.pm2.List(r.Context()); pmErr == nil {
-			procs.MarkPM2(rows, managed)
-		}
-	}
-	s.procContainers.label(r.Context(), s.modules.docker, rows)
+	s.labelProcesses(r.Context(), rows)
+	procs.MarkGPUMemory(rows, sysinfo.ReadGPUs(r.Context()).MemoryByPID())
 	httpx.JSON(w, http.StatusOK, rows[0])
 	return nil
 }
@@ -603,6 +596,42 @@ func refusedControl(p *procs.Process, err error) error {
 	}
 	return httpx.Err(http.StatusConflict, "kernel_thread",
 		fmt.Sprintf("%s (%d) is a kernel thread, and the kernel does not deliver signals to its own threads.", p.Name, p.PID))
+}
+
+// labelProcesses overlays on a snapshot what the cgroups do not say: which
+// processes PM2 runs, and each container's name for the id its cgroup
+// carries. Every reader that groups processes into workloads labels them
+// here first — the table, a process's page and the workload recorder — so a
+// workload is the same group whichever of them is asked.
+func (s *Server) labelProcesses(ctx context.Context, rows []procs.Process) {
+	// PM2 is not represented in cgroups, so its own PID inventory is the only
+	// reliable way to tell a PM2 child from the same command started by hand.
+	// A broken optional manager must not take the raw process table with it.
+	if s.modules.pm2 != nil && s.modules.pm2.Available() {
+		if managed, pmErr := s.modules.pm2.List(ctx); pmErr == nil {
+			procs.MarkPM2(rows, managed)
+		}
+	}
+	s.procContainers.label(ctx, s.modules.docker, rows)
+}
+
+// workloadSampler reads the workloads for the metrics recorder from a process
+// table of the recorder's own: rates are differences between two reads, and
+// sharing the handlers' table would let a page's poll shorten the interval
+// the next recorded rate is measured over. Its network is measured over the
+// recorder's minute rather than the pages' thirty seconds.
+func (s *Server) workloadSampler() metrics.WorkloadSampler {
+	table := procs.NewTable().MeasureNetworkOver(metrics.WorkloadInterval)
+	return metrics.WorkloadSamplerFunc(func(ctx context.Context) ([]procs.ProcessGroup, error) {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		rows, err := table.Snapshot(ctx)
+		if err != nil {
+			return nil, err
+		}
+		s.labelProcesses(ctx, rows)
+		return procs.Workloads(rows), nil
+	})
 }
 
 // containerNames is each running container's name by the twelve-character

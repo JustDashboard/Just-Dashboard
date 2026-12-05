@@ -131,6 +131,25 @@ type Options struct {
 	// Fleet is where the fleet fields of every heartbeat are read from
 	// (fleet.go, protocol 5.4). Nil sends none of them.
 	Fleet *FleetSources
+	// BackupJobs is where backupJobs is read from (backup_jobs.go, protocol
+	// 7.8.2). Nil leaves it out of every heartbeat.
+	BackupJobs func(ctx context.Context) ([]BackupJobFact, error)
+	// The hosts of the kinds of protocol 2 go here, one field per feature
+	// (kinds.go).
+	// SSH is ssh.key.add, ssh.key.remove and the ssh key (kind_ssh.go).
+	SSH *SSHKeys
+	// Patch runs packages.upgrade and host.reboot (kind_patch.go).
+	Patch        PatchHost
+	BackupVerify BackupVerifyHost // backup.verify (kind_backup_verify.go)
+	// BackupPeers runs backup.peer.* and reads backupPeers
+	// (kind_backup_peers.go, protocol 7.9.3).
+	BackupPeers BackupPeersHost
+	// Apps runs the kinds of hub 0.8 (kind_apps.go, protocol 7.10).
+	Apps AppsHost
+
+	// TestKinds are kinds a test registers beside the build's own. Tests
+	// only: the dashboard never sets it.
+	TestKinds []Kind
 	// HTTP and Now are for tests.
 	HTTP     *http.Client
 	Now      func() time.Time
@@ -167,6 +186,15 @@ type Service struct {
 	gate nodeGate
 	// fleet holds the fleet fields' last readings; nil without sources.
 	fleet *fleet
+	// kinds are the kinds of protocol 2 this build runs (kinds.go), and keys
+	// the heartbeat keys of protocol 2 it sends (keys.go).
+	kinds []Kind
+	keys  []HeartbeatKey
+	// apps is the apps key's reading (apps_key.go), made with the kinds of
+	// hub 0.8; nil without them.
+	apps *appsReport
+	// settled makes settleJobs run once per process.
+	settled sync.Once
 
 	mu sync.Mutex
 	// admitted holds the stored links the rule passed, once per link per
@@ -195,6 +223,8 @@ func New(o Options) *Service {
 		s.now = func() time.Time { return time.Now().UTC() }
 	}
 	s.fleet = newFleet(o.Fleet, s.now)
+	s.kinds = s.registry(o)
+	s.keys = s.keyRegistry(o)
 	s.dial = newDialer(s.tailnet, s.testOrigin)
 	s.dial.gate = s.dialGate
 	client := o.HTTP
@@ -211,10 +241,14 @@ func New(o Options) *Service {
 			OnReply:    s.onReply,
 			OnClear:    s.onClear,
 			BeforePoll: s.beforePoll,
-			// The fleet fields, and with hub sign-in on the accounts that
-			// opted in; without signIn the hub reads sign-in as off here.
+			// The fleet fields, the keys of protocol 2, and with hub sign-in
+			// on the accounts that opted in; without signIn the hub reads
+			// sign-in as off here.
 			HeartbeatExtra: s.heartbeatExtra,
 		},
+		// The kinds of protocol 2 are the hub link's alone: the account
+		// link is never given them (security invariants 12 and 17).
+		Kinds: engineKinds(s.kinds), Capabilities: capabilitySource{s},
 	})
 	if s.auth != nil {
 		s.auth.SetHubSessionCheck(s.checkHubSession)
@@ -240,6 +274,9 @@ func (s *Service) Start(ctx context.Context) {
 	}
 	// The hub node is checked again before the first request of every start.
 	s.gate.forget()
+	// A job left running by the last process is settled before the first
+	// heartbeat lists it (protocol 7.7).
+	s.settled.Do(func() { s.settleJobs(ctx) })
 	s.engine.Start(ctx)
 }
 

@@ -61,6 +61,7 @@ export function Fact({
   className,
   children,
   lead,
+  dotted,
   ...props
 }: Omit<React.ComponentProps<"span">, "title"> & {
   product?: string
@@ -68,6 +69,12 @@ export function Fact({
   title?: string
   /** Set by `FactLine` on its first fact, which has no dot before it. */
   lead?: boolean
+  /**
+   * Keeps its dot as the line's first fact too: a fact drawn somewhere other
+   * than where it is written (`order`) is not first where it is drawn. Where
+   * it is drawn first, the frame clips its dot as it does any first fact's.
+   */
+  dotted?: boolean
 }) {
   return (
     <span
@@ -77,7 +84,7 @@ export function Fact({
       className={cn("relative max-w-full min-w-0 pl-4", mono && "font-mono", className)}
       {...props}
     >
-      {!lead && (
+      {(!lead || dotted) && (
         <span aria-hidden className="absolute inset-y-0 left-0 w-4 text-center text-faint">
           {" · "}
         </span>

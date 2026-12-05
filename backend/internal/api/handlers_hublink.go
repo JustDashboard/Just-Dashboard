@@ -47,6 +47,16 @@ func (s *Server) initHubLink() {
 		SessionsEnded: s.hubSockets.kick,
 		// What the hub needs to know what this server needs (5.4).
 		Fleet: s.hubFleetSources(),
+		// Protocol 2's backupJobs (7.8.2), and the hosts of its kinds, one
+		// line per feature (hub_kinds.go).
+		BackupJobs: s.hubBackupJobs(),
+		SSH:        s.hubSSH(),
+		Patch:      s.hubPatchHost(),
+
+		BackupVerify: s.hubBackupVerifyHost(),
+		// Backup partners (7.9.3, hub_backup_peers.go).
+		BackupPeers: s.hubBackupPeers(),
+		Apps:        s.hubAppsHost(),
 	})
 	// A change to an account that ends its hub sign-in grant is made inside
 	// auth's own transaction; the audit entry is written here once it has
@@ -114,6 +124,9 @@ func (s *Server) mountHubLinkRoutes(r chi.Router) {
 			r.Method(http.MethodPost, "/hub", s.handle(s.handleHubLinkConnect))
 			r.Method(http.MethodDelete, "/hub/request", s.handle(s.handleHubLinkCancel))
 			r.Method(http.MethodPut, "/hub/scope", s.handle(s.handleHubLinkScope))
+			// What a hub may ask for beyond protocol 1 is turned on here by a
+			// person, never by a hub (protocol 7.5).
+			r.Method(http.MethodPut, "/hub/capabilities/{name}", s.handle(s.handleHubCapability))
 		})
 		// Removing an account's sign-in grant only takes power away from the
 		// hub, so a hub session may do it, as it may disconnect.
@@ -259,5 +272,38 @@ func (s *Server) handleHubLinkSync(w http.ResponseWriter, r *http.Request) error
 	if err := s.modules.hubLink.Sync(r.Context()); err != nil {
 		return mapHubLinkError(err)
 	}
+	return s.writeHubLinkStatus(w, r)
+}
+
+type hubCapabilityBody struct {
+	On *bool `json:"on"`
+}
+
+// handleHubCapability turns one capability of protocol 2 on or off for the
+// stored link (hub-link-protocol.md 7.5). It is audited hub.capability.on or
+// hub.capability.off with the capability as the target, and the next
+// heartbeat tells the hub. Turning one off never undoes what was done.
+func (s *Server) handleHubCapability(w http.ResponseWriter, r *http.Request) error {
+	var body hubCapabilityBody
+	if err := httpx.DecodeJSON(r, &body); err != nil {
+		return err
+	}
+	if body.On == nil {
+		return httpx.BadRequest("on must be true or false")
+	}
+	name := chi.URLParam(r, "name")
+	action := "hub.capability.off"
+	if *body.On {
+		action = "hub.capability.on"
+	}
+	httpx.SetAudit(r, action, fitMessage(name), nil)
+	changed, err := s.modules.hubLink.SetCapability(r.Context(), name, *body.On, httpx.MustPrincipal(r).Username())
+	switch {
+	case errors.Is(err, hublink.ErrUnknownCapability):
+		return httpx.Err(http.StatusNotFound, "not_found", "no capability of that name is offered on this server")
+	case err != nil:
+		return mapHubLinkError(err)
+	}
+	httpx.SetAudit(r, action, name, map[string]any{"changed": changed})
 	return s.writeHubLinkStatus(w, r)
 }

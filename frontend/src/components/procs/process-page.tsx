@@ -51,8 +51,9 @@ import { useProcessControl, useProcessVerbs } from "@/components/procs/process-a
 import { useInspectionOrder } from "@/components/procs/inspection-order"
 import {
   PROCESS_FILTER_KEYS,
-  automaticFocus,
-  type ProcessSort,
+  SORT_LABEL,
+  useNetworkOffer,
+  useProcessRanking,
 } from "@/components/procs/process-table"
 import {
   managerHref,
@@ -306,11 +307,12 @@ function useRail() {
   const [state, setState] = useSessionState(PROCESS_FILTER_KEYS.state, "")
   const [manager, setManager] = useSessionState(PROCESS_FILTER_KEYS.manager, "")
   const [group, setGroup] = useSessionState(PROCESS_FILTER_KEYS.group, "")
-  const [sort] = useViewState<ProcessSort>(PROCESS_FILTER_KEYS.sort, "auto")
   const [refreshSeconds] = useViewState(PROCESS_FILTER_KEYS.refresh, 4)
-  const { snapshot } = useMetrics()
-  const automatic = automaticFocus(snapshot)
-  const effective = sort === "auto" ? automatic.sort : sort
+  // Its own polls say whether the server reads the network, as the table's
+  // do, so a stored Network the server cannot answer ranks the rail by what
+  // the table falls back to rather than by a column nobody measured.
+  const offer = useNetworkOffer()
+  const effective = useProcessRanking(offer.coverage, offer.read).sort
   const applied = useDebounced(query, 250)
   const list = usePoll(
     (signal) =>
@@ -333,15 +335,10 @@ function useRail() {
   const listKey = [applied, user, state, manager, group, effective].join("\u0000")
   const inspection = useInspectionOrder(list.data?.processes ?? [], processKey, listKey)
   const filtered = Boolean(user || state || manager || group)
-  const words: Record<string, string> = {
-    cpu: "highest CPU",
-    memory: "highest memory",
-    io: "highest disk I/O",
-    uptime: "longest-running",
-  }
   const data = list.data
+  offer.observe(data)
   const caption = data
-    ? `${data.truncated ? `${data.processes.length} of ${plural(data.total, "process", "processes")}` : plural(data.total, "process", "processes")} · ${words[effective]}`
+    ? `${data.truncated ? `${data.processes.length} of ${plural(data.total, "process", "processes")}` : plural(data.total, "process", "processes")} · ${SORT_LABEL[effective]}`
     : "Reading the processes…"
   return {
     rows: inspection.rows,

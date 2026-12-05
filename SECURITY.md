@@ -147,6 +147,59 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   hub gives for the terminal is read only from standard input, never from the command line. The hub's
   discovery probe is behind the network allowlist and answers nothing but whether the server can be
   connected. `JD_HUB_LINK=false` switches all of it off.
+- What a hub may ask beyond its scope is off until you turn it on. Newer hubs can ask a server to install
+  system updates, reboot, add or remove SSH keys of its users, keep backups on another of your servers, test
+  that backups restore, or copy, move and deploy apps. Each of these is a separate switch on **Settings → Hub**,
+  off on every server until an administrator turns it on there in a session of the dashboard's own (never an
+  API key, a hub sign-in session or the assistant), and each says what someone who took over the hub could
+  do with it: the SSH-keys switch amounts to giving the hub a shell, and says so. It reaches only `root` and
+  accounts people sign in to, never the dashboard's own, writes a key with no options, and refuses to take
+  off a key that is an account's last way in over SSH. Turning one off stops the
+  next request and never undoes what was done; disconnecting the hub turns them all off. A hub asks only
+  for what a server's dashboard version supports, and only what is on; just-dashboard.com can never ask
+  for any of it. Nothing secret passes through the hub: public keys, fingerprints, addresses, names and
+  counts, never a secret value. An upgrade the hub asks for is the Packages page's own Upgrade and is listed
+  there as the hub's; a reboot is asked of the host's systemd only after the hub has the answer, never while
+  packages are being upgraded, installed or removed, and not at all if its switch was turned off in the seconds before; it is
+  refused on a host where the dashboard cannot ask systemd for one. An app copied through it travels with
+  every secret value left out. An app the hub opens with a secret to fill, or with a check that needs a
+  decision, waits as a draft for a person on this server. A deployment the hub starts never gets
+  host-equivalent access (privileged, the host's network, the Docker socket, added capabilities, devices or
+  GPUs), nor this dashboard's own address or a domain another project here uses, without a person. With a hub connected at `operate` or above, it also sees each backup job's target, whether it is
+  encrypted, the size of its newest backup and its last restore test.
+- Backup partners (*Keep this server's backups on another server*) let a hub pair two of your servers. The
+  server that keeps the backups makes one account per sender, `jdpeer-…`, with no password, no shell and
+  exactly one key, which its own SSH rule holds to SFTP inside a folder of its own: no shell, no forwarding,
+  no tunnel, no terminal, nothing outside the folder. The key itself carries `restrict` and a forced
+  `internal-sftp` as well, so it runs nothing but SFTP even if another SSH rule overrides that one. The rule is
+  checked with `sshd -t` and against the server's effective configuration, for loopback and for connections from
+  the tailnet, and put back if either fails. One limit remains: the keeper does not know the sender's own tailnet
+  address, so an earlier `Match Address` block of your own on a narrow tailnet range could still take the folder
+  limit (`ChrootDirectory`) away for that sender alone, leaving it SFTP to whatever its account may read; the
+  dashboard writes no such block. **System users** will not edit such an
+  account. The sending server writes only to an address on your tailnet, with the keeper's host key pinned
+  from the start, and its partner jobs are always encrypted with its own backup key, which cannot be turned
+  off for them: the keeper holds archives it cannot read. The sending key never leaves the server that made it.
+  A partner's folder has no quota of its own, so the keeper keeps a disk floor for its own data: when less than
+  the larger of 2 GiB and 5% of the disk is free for them, every partner's key is taken out of use and its
+  sessions ended until there is room again, and the Backups page says so.
+- Moving an app with its data (*Copy or move apps between this server and others*) lets the hub have a server
+  hand its backup key to **a keeper it already sends its backups to**, and to no other. The key never passes
+  through the hub, not even encrypted: the server reads the key to encrypt to from the keeper itself, over the
+  link its backups already use (its own key, the keeper's host key pinned at pairing, an address on your
+  tailnet), and writes the encrypted key back over that link. The hub names no key. Someone who took over the
+  hub, with backup partners also on and a machine of their own on your tailnet, could first make that machine a
+  keeper and then have the key sent there, which would let them read that server's backups; the switch says
+  so. Each hand-over spends the destructive budget and is in the audit log beside the key exports. The
+  receiving server reads the encrypted key once, without following a link, opens it only in memory, keeps it
+  sealed with its master key as a key that opens archives (after making its own, so it never becomes its own),
+  restores only an encrypted backup made after the time the hub says the app was stopped on the other server, and
+  writes only into volumes it made and labelled for the very project that move made, never again once the app has run on them. A
+  backup adopted this way is never restored in place from the Backups page, since the paths it names are the other
+  server's word. Which app's volumes a restore takes from that backup, and the image the restored app runs, are the
+  hub's word: the definition it hands over names them, and running a copied definition runs the images it names.
+  With the switch on at both servers, someone who took over the hub could have any volume that one backs up to
+  the other restored on the other, in a container of their choosing, and deployed at once; the switch says so.
 - Hub sign-in is the one thing that comes in the other way, and it is off unless the operator sets
   `JD_HUB_SIGNIN=true`. Then the hub may open this server for an account that chose "Let Just Hub sign
   me in" (with its password and code), through one credential: a single-use ticket the hub signs with

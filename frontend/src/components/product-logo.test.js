@@ -667,6 +667,23 @@ test("ProductLogos rings its tiles in the ground they sit on", () => {
   }
 })
 
+// A stack in a box of a fixed width: as many tiles as fit, and past that one
+// fewer and the count, never none; without `room`, three and the count.
+test("ProductLogos keeps a stack inside its room", () => {
+  const drawn = (props) => {
+    const element = ProductLogos(props)
+    const [tiles, more] = element.props.children
+    return [tiles.length, more ? more.props.children.join("") : ""]
+  }
+  const four = ["redis", "postgresql", "nginx", "node"]
+  expect(drawn({ ids: four })).toEqual([3, "+1"])
+  expect(drawn({ ids: four, room: 3 })).toEqual([2, "+2"])
+  expect(drawn({ ids: four.slice(0, 3), room: 3 })).toEqual([3, ""])
+  expect(drawn({ ids: four, room: 5 })).toEqual([4, ""])
+  // At one the count stands beside the one tile.
+  expect(drawn({ ids: four.slice(0, 2), room: 1 })).toEqual([1, "+1"])
+})
+
 // Last: every id a reader above returned must be a file that is bundled, or the
 // tile would draw its fallback glyph while the reader claims to name a product.
 test("every product a reader returns has its file in public/logos", () => {

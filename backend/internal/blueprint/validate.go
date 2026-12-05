@@ -24,6 +24,8 @@ var (
 	imageRE        = regexp.MustCompile(`^[a-z0-9]+([._\-/][a-z0-9]+)*(:[a-zA-Z0-9._-]+)?$`)
 	digestRE       = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 	absolutePathRE = regexp.MustCompile(`^/[^\x00]*$`)
+	// dockerVolumeRE is Docker's own rule for a volume name.
+	dockerVolumeRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,254}$`)
 )
 
 // secretLookalikes are the variable names a default value must never be given.
@@ -545,6 +547,9 @@ func validateVolumes(blueprint *Blueprint) error {
 		targets[volume.Target] = true
 		if strings.TrimSpace(volume.Purpose) == "" {
 			return fmt.Errorf("volume %q does not say what it holds", volume.Name)
+		}
+		if volume.From != "" && (!dockerVolumeRE.MatchString(volume.From) || volume.ReadOnly) {
+			return fmt.Errorf("volume %q names %q as the volume it was exported from, which is not the name of a writable Docker volume", volume.Name, volume.From)
 		}
 		if volume.Data {
 			data = true

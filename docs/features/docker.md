@@ -8,17 +8,18 @@ Every container, stack, image, volume and network on the server, with what each 
 
 ## What you get
 
-- Overview of what the containers use, what just happened to them, and the engine drawn with its stacks, networks and volumes, the failing ones lit
+- Overview of the containers that matter, the failing ones first, with what each is using, beside what just happened to them, the Compose projects and the cleanup
 - Containers, stacks, images, volumes, networks and events, each a page
 - Create from a template, a pasted `docker run` or a form
 - Docker state, health checks and recorded lifecycle events
 - Reviewed container configuration and live resource limits
+- Every container in one list: named by the deployment or compose project it belongs to, filtered by state or project, grouped by project, and started, stopped, restarted or removed several at a time
 - Browse a volume's or a container's files in place
 - Where Docker does not answer, the page says which fault it is and fixes it in place: Start Docker for a stopped daemon, Install Docker where there is none
 
-<a href="../readme/docker.png"><img src="../readme/docker.png" alt="The Docker overview with processor and memory by container, the engine drawn with its stacks, containers, networks and volumes, Compose projects and disk use"></a>
+<a href="../readme/docker.png"><img src="../readme/docker.png" alt="The Docker overview with the containers as cards, the failing ones first, beside their recent activity, then the Compose projects beside the disk and the volumes nothing mounts"></a>
 
-<p align="center"><sub><b>Docker overview</b> — what the engine holds, what is failing and what it is using</sub></p>
+<p align="center"><sub><b>Docker overview</b> — what is failing, what is busiest and what just happened</sub></p>
 
 ---
 

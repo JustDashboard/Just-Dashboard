@@ -244,6 +244,29 @@ func (c DraftSourceConfig) WithTemplateDocuments() (DraftSourceConfig, error) {
 	return c, nil
 }
 
+// BlueprintRequiresHostAuthority reports whether a blueprint's plan, rendered
+// with inputs, asks for host-equivalent access (RequiresHostAuthority). A
+// blueprint that does not render is reported as asking for it: what cannot be
+// checked is not offered as safe.
+func BlueprintRequiresHostAuthority(definition *blueprint.Blueprint, inputs map[string]string) bool {
+	source := DraftSourceConfig{
+		Kind: BlueprintSourceKind(definition), Mode: SourceModeBlueprint,
+		BlueprintID: definition.ID, BlueprintVersion: definition.Version, BlueprintInputs: inputs,
+	}
+	if blueprint.IsUserID(definition.ID) {
+		raw, err := json.Marshal(definition)
+		if err != nil {
+			return true
+		}
+		source.BlueprintDefinition = raw
+	}
+	plan, err := RenderBlueprintPlan(source, "hub")
+	if err != nil {
+		return true
+	}
+	return RequiresHostAuthority(plan.Configuration.Runtime, plan.Detection.Compose)
+}
+
 func blueprintWorkloadProfile(profile blueprint.Profile) WorkloadProfile {
 	switch profile {
 	case blueprint.ProfileWeb, blueprint.ProfileTool:
@@ -523,6 +546,21 @@ func blueprintDomainTemplate(definition *blueprint.Blueprint, variable string) (
 // blueprintVolumePrefix keeps one deployment's volumes recognisable on a host
 // running several copies of the same blueprint.
 func blueprintVolumePrefix(name, blueprintID string) string {
+	slug := VolumeSlug(name)
+	if slug == "" {
+		slug = blueprintID
+		if len(slug) > 40 {
+			slug = strings.Trim(slug[:40], "-")
+		}
+	}
+	hash := sha256.Sum256([]byte(name + "\x00" + blueprintID))
+	return fmt.Sprintf("%s-%x", slug, hash[:8])
+}
+
+// VolumeSlug is the part of a managed volume's name that a project named name
+// gives it, before its hash; empty when the name has no letter or digit. The
+// hub link's project.restore finds the sender's volume in an archive by it.
+func VolumeSlug(name string) string {
 	slug := strings.Map(func(r rune) rune {
 		switch {
 		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
@@ -539,14 +577,10 @@ func blueprintVolumePrefix(name, blueprintID string) string {
 	for strings.Contains(slug, "--") {
 		slug = strings.ReplaceAll(slug, "--", "-")
 	}
-	if slug == "" {
-		slug = blueprintID
-	}
 	if len(slug) > 40 {
 		slug = strings.Trim(slug[:40], "-")
 	}
-	hash := sha256.Sum256([]byte(name + "\x00" + blueprintID))
-	return fmt.Sprintf("%s-%x", slug, hash[:8])
+	return slug
 }
 
 // BlueprintSchedules translates a blueprint's automation presets into the
@@ -742,4 +776,12 @@ func containsString(values []string, target string) bool {
 		}
 	}
 	return false
+}
+
+// BlueprintVolumeName is the Docker volume a project named name, deployed from
+// the blueprint or template blueprintID, mounts for the definition's volume
+// volume: the name the plan gives it when the project is committed. The hub
+// link's project.restore restores into it before the first deployment.
+func BlueprintVolumeName(name, blueprintID, volume string) string {
+	return blueprintVolumePrefix(name, blueprintID) + "-" + volume
 }

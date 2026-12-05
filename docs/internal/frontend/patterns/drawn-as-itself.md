@@ -68,7 +68,8 @@ names nothing — a deployment's is a bare image id — is what its image's OCI 
 (`containerProduct`), since the publisher wrote those and Docker copies them onto the container; the
 reference wins when it names a product, because labels are inherited from a base. A stack is drawn as its services'
 products overlapping (`ProductLogos`, the way a group of avatars overlaps; Compose's own mark when
-none has a logo), a volume as the product of the container that keeps its data there, and a
+none has a logo; in a box of a fixed width, `room` says how many tiles fit and past it the last tile
+gives way to the count, as a compose card's three do), a volume as the product of the container that keeps its data there, and a
 database connection as the product that answered, not as its driver: `EngineMark` and `EngineGlyph`
 (`components/database/kit/engine-mark.tsx`) ask the engine registry, so MariaDB is not the MySQL
 dolphin and Valkey is not Redis, on a fleet card, a home's identity tile, the strip's switcher, the
@@ -190,8 +191,13 @@ job.
 **A project is drawn as itself wherever it appears, not only on Deploy's pages.** A database's
 reader was a cloud glyph and a site's application its container's image, so the one project read as
 three things across the product. Another section's payload names a project by its id alone, and
-`useProjects` reads the fleet once for every mark on the page. Where the row draws its own tile,
-`ProjectMarkOf` draws `ProjectMark` over the tile it had before; where the tile belongs to the
+`useProjects` reads the fleet once for every mark on the page, and a read that failed on the way
+(a 502 while the backend restarts, the rate limit) is asked again by itself, waiting longer each
+time, up to five times while anything still shows it; after that the next mark that mounts, or the
+next `readProjectsAgain`, asks again and starts the count over; a read refused because the
+session ended (a 401) is held as none, so the next to show it asks. It is the tab's
+(`hooks/fleet-store.ts`), and forgotten when its account signs out. Where the row draws its own
+tile, `ProjectMarkOf` draws `ProjectMark` over the tile it had before; where the tile belongs to the
 picture — a `WireMark` with its state's tint, a 16px glyph inside a line, the palette's result mark
 — `ProjectFavicon` (or `ProductLogo`'s `favicon`) puts the icon in it, with the product or glyph it
 drew before wherever the project has no icon to serve. A site's application leads the engine's tile

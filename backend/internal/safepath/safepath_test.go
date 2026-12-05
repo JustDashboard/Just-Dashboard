@@ -72,6 +72,21 @@ func TestJoinRefusesWritingThroughAnExistingSymlink(t *testing.T) {
 	}
 }
 
+// A destination that is itself a link (an archive's root entry can make one
+// of it) is never written through, the destination's own name included.
+func TestJoinRefusesADestinationThatIsASymlink(t *testing.T) {
+	outside := t.TempDir()
+	dest := filepath.Join(t.TempDir(), "dest")
+	if err := os.Symlink(outside, dest); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"evil", ".", "a/b"} {
+		if _, err := Join(dest, name); err == nil {
+			t.Fatalf("%q under a destination that is a link was allowed", name)
+		}
+	}
+}
+
 func TestCreateDoesNotFollowASymlink(t *testing.T) {
 	dest := t.TempDir()
 	outside := filepath.Join(t.TempDir(), "target")

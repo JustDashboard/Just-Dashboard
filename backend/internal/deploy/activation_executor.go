@@ -189,6 +189,16 @@ type BackupGate interface {
 	Evaluate(context.Context, BackupGateRequest) (BackupGateEvidence, error)
 }
 
+// ErrRestoreTestBusy is a gate error when the policy's restore test could not
+// run because another restore test held the server's one place: nothing about
+// the backup failed, and deploying again once it ends can pass.
+var ErrRestoreTestBusy = errors.New("a restore test is already running on this server")
+
+// ErrRestoreTestNoSpace is a gate error when the policy's restore test was
+// refused, or stopped, because the dashboard's staging folder was short of
+// free space: no verdict on the backup either.
+var ErrRestoreTestNoSpace = errors.New("there is not enough free space for the restore test")
+
 type backupDependencyConfig struct {
 	RequiredBeforeDeploy bool `json:"requiredBeforeDeploy"`
 	MaxAgeSeconds        int  `json:"maxAgeSeconds,omitempty"`
@@ -234,29 +244,12 @@ func (e *NormalizedStepExecutor) backupGate(ctx context.Context, execution StepE
 			ErrorMessage: "a backup gate is configured, but the Backups feature is unavailable",
 		}
 	}
-	persistent := make([]string, 0, len(plan.Runtime.Mounts))
-	var databaseConnections []int64
-	for _, dependency := range dependencies {
-		if dependency.Kind == "database" || dependency.ResourceKind == "database_connection" {
-			id, err := parsePositiveReferenceID(dependency.ResourceID)
-			if err != nil {
-				return StepResult{State: StepFailed, ErrorCode: "backup_required", ErrorMessage: "a linked database identity could not be resolved for backup coverage"}
-			}
-			databaseConnections = append(databaseConnections, id)
-		}
-		if dependency.Kind == "storage" {
-			if (dependency.ResourceKind != "docker_volume" && dependency.ResourceKind != "bind_path") || dependency.ResourceID == "" {
-				return StepResult{State: StepFailed, ErrorCode: "backup_required", ErrorMessage: "a linked storage identity could not be resolved for backup coverage"}
-			}
-			persistent = append(persistent, dependency.ResourceID)
-		}
+	storage, err := PlanStorage(plan)
+	if err != nil {
+		return StepResult{State: StepFailed, ErrorCode: "backup_required", ErrorMessage: err.Error()}
 	}
-	for _, mount := range plan.Runtime.Mounts {
-		if !mount.ReadOnly {
-			persistent = append(persistent, mount.Source)
-		}
-	}
-	if plan.Build.Method == BuildCompose || plan.BuildEvidence.Compose != nil {
+	persistent, databaseConnections := storage.Persistent, storage.Databases
+	if storage.Compose {
 		sources, err := e.composeBackupSources(ctx, execution, plan)
 		if err != nil {
 			return StepResult{State: StepFailed, ErrorCode: "backup_required",
@@ -282,6 +275,20 @@ func (e *NormalizedStepExecutor) backupGate(ctx context.Context, execution StepE
 			DatabaseConnections: append([]int64(nil), databaseConnections...),
 		})
 		evidence = append(evidence, observed)
+		if errors.Is(gateErr, ErrRestoreTestBusy) {
+			return StepResult{
+				State: StepFailed, ErrorCode: "backup_required",
+				ErrorMessage: "a restore test was already running on this server, so the policy's restore test could not run; deploy again once it has ended",
+				Evidence:     mustJSON(map[string]any{"backups": evidence}),
+			}
+		}
+		if errors.Is(gateErr, ErrRestoreTestNoSpace) {
+			return StepResult{
+				State: StepFailed, ErrorCode: "backup_required",
+				ErrorMessage: "the policy's restore test could not run: the dashboard's staging folder is short of free space; free some and deploy again",
+				Evidence:     mustJSON(map[string]any{"backups": evidence}),
+			}
+		}
 		if gateErr != nil {
 			return StepResult{
 				State: StepFailed, ErrorCode: "backup_required",
@@ -305,6 +312,50 @@ func (e *NormalizedStepExecutor) backupGate(ctx context.Context, execution StepE
 		}
 	}
 	return StepResult{State: StepPassed, Evidence: mustJSON(map[string]any{"backups": evidence})}
+}
+
+// PlanStorageOf is what a plan writes to, as the backup gate reads it.
+// Persistent holds the plan's writable mounts and linked storage, by volume
+// name or host path; a Compose plan's own volumes are not in it (Compose
+// names them when it renders the release). Databases are the database
+// connections it links.
+type PlanStorageOf struct {
+	Persistent []string
+	Databases  []int64
+	Compose    bool
+}
+
+// PlanStorage reads a plan's storage the way the backup gate does, so what
+// another reader calls covered is what the gate would. Its error is the
+// gate's sentence.
+func PlanStorage(plan *StoredExecutionPlan) (PlanStorageOf, error) {
+	dependencies, _, _, err := decodeStoredPlanInputs(plan)
+	if err != nil {
+		return PlanStorageOf{}, err
+	}
+	out := PlanStorageOf{Persistent: make([]string, 0, len(plan.Runtime.Mounts))}
+	for _, dependency := range dependencies {
+		if dependency.Kind == "database" || dependency.ResourceKind == "database_connection" {
+			id, err := parsePositiveReferenceID(dependency.ResourceID)
+			if err != nil {
+				return PlanStorageOf{}, errors.New("a linked database identity could not be resolved for backup coverage")
+			}
+			out.Databases = append(out.Databases, id)
+		}
+		if dependency.Kind == "storage" {
+			if (dependency.ResourceKind != "docker_volume" && dependency.ResourceKind != "bind_path") || dependency.ResourceID == "" {
+				return PlanStorageOf{}, errors.New("a linked storage identity could not be resolved for backup coverage")
+			}
+			out.Persistent = append(out.Persistent, dependency.ResourceID)
+		}
+	}
+	for _, mount := range plan.Runtime.Mounts {
+		if !mount.ReadOnly {
+			out.Persistent = append(out.Persistent, mount.Source)
+		}
+	}
+	out.Compose = plan.Build.Method == BuildCompose || plan.BuildEvidence.Compose != nil
+	return out, nil
 }
 
 func (e *NormalizedStepExecutor) composeBackupSources(ctx context.Context, execution StepExecution, plan *StoredExecutionPlan) ([]string, error) {

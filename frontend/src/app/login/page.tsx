@@ -41,8 +41,10 @@ const HEADINGS: Record<Step, string> = {
  *
  * One card: the form, and beside it on a wide screen the picture of what is
  * on the other side of it — this server wired to the products the dashboard
- * drives, on the arrival ground's colour. It was a lone form on a grid of
- * hairlines, which read as graph paper behind a login box; the picture is the
+ * drives, on the plain black ground the shell opens onto, as Just Hub's
+ * sign-in stands. It was a lone form on a grid of hairlines, which read as
+ * graph paper behind a login box, and then on coloured washes the operator
+ * asked to take off for the Hub's clean black. The picture is the
  * same drawing the first-run question opens on, so the two screens a new
  * account sees first are one piece. On a phone the picture is a strip across
  * the top of the card, and the form keeps the width.
@@ -281,7 +283,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="auth-backdrop flex min-h-svh flex-col bg-background">
+    <div className="flex min-h-svh flex-col bg-ground">
       <main className="mx-auto flex w-full max-w-[60rem] flex-1 flex-col justify-center px-4 py-6 sm:px-6 sm:py-10">
         <FlowPanel className="animate-rise lg:grid lg:min-h-[36rem] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
           <div className="flex min-w-0 flex-col gap-7 p-5 sm:gap-8 sm:p-9">

@@ -268,6 +268,11 @@ func (s *PlanningStore) ImportTemplate(ctx context.Context, raw []byte, actor st
 		}
 		definition.ID = id
 	}
+	// A file the hub link exported names, for each volume, the volume it was
+	// on that server (From). A template kept here is this server's.
+	for index := range definition.Volumes {
+		definition.Volumes[index].From = ""
+	}
 	stored, err := prepareTemplate(definition)
 	if err != nil {
 		return nil, err

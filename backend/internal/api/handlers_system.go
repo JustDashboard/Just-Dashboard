@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
@@ -19,6 +20,11 @@ func (s *Server) mountSystemRoutes(r chi.Router) {
 		r.Method(http.MethodGet, "/metrics", s.handle(s.handleSystemMetrics))
 		r.Method(http.MethodGet, "/metrics/history", s.handle(s.handleMetricsHistory))
 		r.Method(http.MethodGet, "/metrics/storage", s.handle(s.handleStorageHistory))
+		r.Method(http.MethodGet, "/metrics/gpus", s.handle(s.handleGPUHistory))
+		// Who was using the machine: the recorded workloads over a window,
+		// and at chosen moments.
+		r.Method(http.MethodGet, "/metrics/workloads", s.handle(s.handleWorkloadHistory))
+		r.Method(http.MethodGet, "/metrics/workloads/at", s.handle(s.handleWorkloadsAt))
 		// When each filesystem fills, and whose volumes grow fastest.
 		r.Method(http.MethodGet, "/metrics/capacity", s.handle(s.handleCapacityForecast))
 		r.Method(http.MethodGet, "/metrics/events", s.handle(s.handleMetricsEvents))
@@ -90,6 +96,85 @@ func (s *Server) handleStorageHistory(w http.ResponseWriter, r *http.Request) er
 		return httpx.Internal(err)
 	}
 	httpx.JSON(w, http.StatusOK, series)
+	return nil
+}
+
+// handleGPUHistory is each graphics processor's utilisation, memory and
+// temperature over a window. A host without one answers an empty list.
+func (s *Server) handleGPUHistory(w http.ResponseWriter, r *http.Request) error {
+	if !s.modules.metrics.Enabled() {
+		return httpx.Err(http.StatusServiceUnavailable, "metrics_history_disabled",
+			"metrics history is not being recorded on this host (JD_METRICS_RETENTION=0)")
+	}
+	from, to, points, err := historyWindow(r)
+	if err != nil {
+		return err
+	}
+	series, err := s.modules.metrics.GPURange(r.Context(), from, to, points)
+	if err != nil {
+		return httpx.Internal(err)
+	}
+	httpx.JSON(w, http.StatusOK, series)
+	return nil
+}
+
+// handleWorkloadHistory ranks the recorded workloads over a window by one
+// measure (by: cpu, memory, disk or network) and returns the heaviest limit of
+// them as series, with everything else as the last. With recording off it
+// answers recording: false and no workloads rather than an error: the
+// Processes page draws its live picture either way, and says why there is no
+// past.
+func (s *Server) handleWorkloadHistory(w http.ResponseWriter, r *http.Request) error {
+	from, to, points, err := historyWindow(r)
+	if err != nil {
+		return err
+	}
+	by, err := metrics.ParseWorkloadMeasure(r.URL.Query().Get("by"))
+	if err != nil {
+		return httpx.BadRequest("by: %v", err)
+	}
+	limit := min(max(atoiDefault(r.URL.Query().Get("limit"), 8), 1), 24)
+	series, err := s.modules.metrics.WorkloadRange(r.Context(), from, to, points, limit, by)
+	if err != nil {
+		return httpx.Internal(err)
+	}
+	httpx.JSON(w, http.StatusOK, series)
+	return nil
+}
+
+// handleWorkloadsAt answers one or more moments (at, repeated or
+// comma-separated, unix seconds or RFC3339) with the recorded sample nearest
+// each, so a chart's list of notable moments is one read.
+func (s *Server) handleWorkloadsAt(w http.ResponseWriter, r *http.Request) error {
+	q := r.URL.Query()
+	by, err := metrics.ParseWorkloadMeasure(q.Get("by"))
+	if err != nil {
+		return httpx.BadRequest("by: %v", err)
+	}
+	var instants []time.Time
+	for _, v := range q["at"] {
+		for _, part := range strings.Split(v, ",") {
+			if part = strings.TrimSpace(part); part == "" {
+				continue
+			}
+			at, perr := parseInstant(part)
+			if perr != nil {
+				return httpx.BadRequest("at: %v", perr)
+			}
+			instants = append(instants, at)
+		}
+	}
+	if len(instants) == 0 {
+		return httpx.BadRequest("at: name at least one moment")
+	}
+	if len(instants) > 50 {
+		return httpx.BadRequest("at: at most 50 moments in one read")
+	}
+	moments, err := s.modules.metrics.WorkloadsAt(r.Context(), instants, by)
+	if err != nil {
+		return httpx.Internal(err)
+	}
+	httpx.JSON(w, http.StatusOK, moments)
 	return nil
 }
 

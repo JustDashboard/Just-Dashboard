@@ -239,7 +239,10 @@ func TestGroupsCountSharedMemoryOnce(t *testing.T) {
 		{PID: 2, Name: "kthreadd", Manager: "kernel", ManagerName: "kernel"},
 		{PID: 30, Name: "node", Manager: "container", ManagerName: "3f9a1c0b7d2e", ManagerLabel: "api", CPUPercent: 5, RSS: 100 * mib},
 	}
-	got := groups(rows, 8)
+	got, totals := groups(rows, 8, nil)
+	if totals.Count != len(rows) || totals.CPUPercent != 69 {
+		t.Fatalf("totals = %+v, want every process", totals)
+	}
 	byKey := map[string]ProcessGroup{}
 	for _, g := range got {
 		byKey[g.Key] = g
@@ -327,5 +330,40 @@ func TestProcessNiceIsReadOnTheSettableScale(t *testing.T) {
 		if got != want {
 			t.Fatalf("nice -n %d read as %d", want, got)
 		}
+	}
+}
+
+func TestMarkGPUMemory(t *testing.T) {
+	rows := []Process{{PID: 1}, {PID: 2841}}
+	MarkGPUMemory(rows, nil)
+	if rows[1].GPUMemory != 0 {
+		t.Fatal("a host without a GPU marked a process")
+	}
+	MarkGPUMemory(rows, map[int32]uint64{2841: 3 << 30})
+	if rows[0].GPUMemory != 0 || rows[1].GPUMemory != 3<<30 {
+		t.Errorf("rows = %+v", rows)
+	}
+}
+
+// The heaviest by disk are listed too, beside the heaviest by CPU and by
+// memory: a backup writing hard at no CPU and little memory is the answer to
+// "what is using the disk", and it was in neither list.
+func TestGroupsListTheHeaviestByDisk(t *testing.T) {
+	rows := []Process{
+		{PID: 10, Name: "busy", CPUPercent: 90, RSS: 900},
+		{PID: 11, Name: "big", CPUPercent: 1, RSS: 9000},
+		{PID: 12, Name: "backup", IOReadRate: 50 << 20, IOWriteRate: 10 << 20},
+		{PID: 13, Name: "idle"},
+	}
+	got, totals := groups(rows, 1, nil)
+	keys := []string{}
+	for _, g := range got {
+		keys = append(keys, g.Key)
+	}
+	if strings.Join(keys, ",") != "name:busy,name:big,name:backup" {
+		t.Fatalf("groups = %v", keys)
+	}
+	if totals.IORate != 60<<20 || totals.Count != 4 {
+		t.Fatalf("totals = %+v", totals)
 	}
 }

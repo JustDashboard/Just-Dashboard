@@ -40,7 +40,9 @@ credentials saved ·", PGP-01).
 - The dot is `--faint`, never a faded `muted/40` (no text ink takes an opacity).
 - The dot is real text, `" · "`, so `textContent` reads "3 sites · 2 on TLS". Specs that read a
   header's facts read them this way. It is `aria-hidden`, so a screen reader says the facts and not
-  the punctuation. The first fact of a line has no dot at all.
+  the punctuation. The first fact of a line has no dot at all, unless it is `dotted`: a fact
+  written first but drawn elsewhere (`order`, the Docker line's server below `lg`) keeps its dot,
+  which the frame clips wherever it is drawn first.
 - `Fact`'s `title` goes on its own words, so a tooltip (and a test reading by title) gets the fact
   without the dot. Its `className` is the whole fact's, so a fact hidden on a phone
   (`className="max-sm:hidden"`) takes its dot with it.
@@ -49,8 +51,9 @@ credentials saved ·", PGP-01).
 
 - `FactLine({ nowrap?, className, children })`: `nowrap` keeps a single-line row on one line, with
   its facts truncating rather than wrapping (a device's line, a row's second line).
-- `Fact({ product?, mono?, title?, className, children })`: `product` draws that product's glyph
-  before the words, and `mono` sets a literal from the host (a path, an address) in mono.
+- `Fact({ product?, mono?, title?, dotted?, className, children })`: `product` draws that
+  product's glyph before the words, `mono` sets a literal from the host (a path, an address) in
+  mono, and `dotted` keeps the dot on a fact that may be written first and drawn later.
 - `facts(list)` turns data into `Fact`s, leaving out the empty entries:
   `<FactLine>{facts([count && \`${count} sites\`, tls])}</FactLine>`.
 

@@ -17,6 +17,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/accountlink"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/appdomain"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/audit"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/backuppeers"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/cftunnel"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dbx"
@@ -219,6 +220,9 @@ type moduleSet struct {
 	backupStore    *backups.Store
 	backupRunner   *backups.Runner
 	backupSched    *backups.Scheduler
+	// peers is backup partners' host (hub_backup_peers.go), made once.
+	peers *hubPeers
+
 	deployStore    *deploy.Store
 	deployer       *deploy.Deployer
 	deployRuns     *deploy.OrchestrationStore
@@ -311,7 +315,9 @@ func (s *Server) initModules() {
 		WithContainers(s.modules.docker.NewStatsSampler()).
 		// The volumes deployments own, for the capacity forecast; read when
 		// the recorder samples, by which time the deploy modules exist.
-		WithVolumes(metrics.VolumeSamplerFunc(s.sampleDeploymentVolumes))
+		WithVolumes(metrics.VolumeSamplerFunc(s.sampleDeploymentVolumes)).
+		// The process table's workloads, for "what was heavy at 03:00".
+		WithWorkloads(s.workloadSampler())
 	// Docker's disk accounting walks every layer and volume, which takes
 	// seconds on a busy host. Priming it here means the first operator to open
 	// the Volumes tab reads a warm cache instead of waiting for the walk.
@@ -475,7 +481,8 @@ func (s *Server) initModules() {
 			return dump.Path, nil
 		}).
 		WithLiveSQLite(s.liveSQLiteFiles).
-		WithDisposable(s.disposableDataDirs()...)
+		WithDisposable(s.disposableDataDirs()...).
+		WithKeptFolders(backuppeers.DefaultRoot)
 	s.modules.backupSched = backups.NewScheduler(s.modules.backupStore, s.modules.backupRunner, s.Log)
 
 	s.modules.deployStore = deploy.NewStore(s.Store, s.Sealer, s.Cfg.DeployRoots)

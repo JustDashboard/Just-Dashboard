@@ -16,8 +16,10 @@ See what the server is doing right now, what it did this week, and what is about
 
 ## A map of the server
 
-- The server in the middle and everything it runs branching off it — projects, containers, databases, domains, backups, shells, accounts — wired together where the server knows they are
-- Arranged however you like, and remembered
+- Every system the server runs — each deployment, Compose stack, PM2 app and this dashboard — as its own diagram of what it is made of and wired to, where the server knows they are
+- Each system in a frame drawn as what it is: move it, size it from any edge, give it a colour or another shape, or fold it to its head
+- Nothing is drawn over anything: a system put down on another, or a box on another, lands beside it, and a frame that grows makes the one beside it move over
+- Arranged however you like, remembered against your account, and the map says when it is saved
 
 <a href="../readme/map.png"><img src="../readme/map.png" alt="The server map with a project selected, its containers, domains and databases wired together"></a>
 
@@ -26,12 +28,16 @@ See what the server is doing right now, what it did this week, and what is about
 ## History, alerts and forecasts
 
 - Metrics with seven days of history the backend records itself, and CSV export
+- On a server with a graphics card, its utilisation, memory, temperature and power, a week of its history and the processes on it (NVIDIA, AMD, and Intel by name); nothing changes on a server without one
 - Alerts when the CPU or memory stays high, a disk fills, a container goes down, a backup fails or a deployment's image has a fixable vulnerability a newer base would bring
+- Every disk and every network share (NFS, SMB, sshfs, rclone) with its free space, its history and the same alerts
 - A capacity forecast: when each disk fills at the rate it has been growing, and whose volumes grow fastest
 
 ## Processes and logs
 
 - Processes, PM2 apps, systemd services and scheduled jobs, each with its verbs
+- Who was using the machine, then as now: the heaviest workloads by CPU, memory, disk or network over the last hour, day or week, and the workloads at any moment you pin
+- How much each process and each workload sends and receives, counted from its open TCP connections, with a container measured at its own network
 - Every process has a page of its own: what supervises it, what it started and listens on, its threads, open files, limits, environment and the signals it handles, with the table beside it to move to the next one
 - Signals that say what they will do to that process before they are sent, sent to its children too when asked, plus its priority, its out-of-memory bias and its supervisor's restart and stop
 - Every systemd service has a page of its own too: what starts it and what it needs, its processes and ports, its journal and runs, its unit file and drop-ins, its environment and how exposed it is, with the services table beside it

@@ -530,7 +530,7 @@ watching (`watched_endpoints`, filled from the older one-port-per-name `watched_
 running digests and the git commit captured before every state-changing action, with environment values
 hashed rather than stored); the server map's arrangement, one JSON document per account
 (`map_layouts`, which goes with its account); the general `settings` key/value table; mount, container, interface
-(`metric_interface_samples`) and host metric samples; and the network module's sealed WireGuard client
+(`metric_interface_samples`), GPU (`metric_gpu_samples`) and host metric samples; and the network module's sealed WireGuard client
 configurations (`network_vpn_clients`), saved diagnostic runs (`network_diagnostic_runs`) and private
 packet capture metadata/artifacts (`network_packet_captures`), optional source/check identities
 (`network_probe_vantages`, `network_probe_checks`), shared planning pools/reservations
@@ -545,8 +545,8 @@ with seven days of per-minute protection samples (`network_gateway_counters`,
 commands (`account_link_commands`, `hub_link_commands`) and hub sign-in (`hub_signin_grants`,
 `hub_signin_tickets`); the alert rules, state and events of databases, the host and the proxy
 (`db_alert_*`, `host_alert_*`, `proxy_alert_*`); the databases' `db_online_imports` and `db_poolers`;
-`github_app`; volume samples and the containers' short ids (`metric_volume_samples`,
-`metric_container_ids`); the proxy pages'
+`github_app`; volume samples, the containers' short ids and the recorded workloads (`metric_volume_samples`,
+`metric_container_ids`, `metric_workload_ids`, `metric_workload_samples`); the proxy pages'
 `proxy_config_revisions`, `proxy_cloudflare_tunnel`, `tls_scans`, `acme_eab`, `listener_observations`
 and `listener_history`; and the network module's routing, firewall, traffic, egress and WireGuard
 records (`network_route_*`, `firewall_rule_events`, `network_shaping_applied`,
@@ -736,12 +736,19 @@ the link and both switches on every use, and `httpx.RefuseHubSession` refuses it
 
 ## Container limits in `docker-compose.yml`
 
-Every service rotates its logs through the shared `x-logging` block (`json-file`, five files of 10 MB).
-The backend stays root and privileged, because managing the host is what it is for. The frontend and the
-proxy run with `no-new-privileges` and every capability dropped, and the proxy keeps `NET_BIND_SERVICE`
-although it never binds below 1024: the `caddy` binary in its image carries that as a file capability, and
-the kernel refuses to exec such a binary without it, so the container restart-loops with
-`caddy: Operation not permitted`. The proxy's healthcheck is `nc -z` on loopback, which it binds in every
-configuration. `up --wait` in the updater and the settings runner now waits for it as well, at the same
-30-second interval as the frontend's, so neither takes longer, and a proxy that never listens now fails
-that step instead of being found later.
+Every service rotates its logs through the shared `x-logging` block (`json-file`, five files of 10
+MB), and carries the shared `x-dashboard` label, `io.just-dashboard.role=dashboard`, which is how
+the Containers page knows the dashboard's own containers whatever the project is called or a tag has
+moved to, and leaves them out of its bulk Stop, Restart and Remove; the Stacks pages read it too, to
+draw the project as the dashboard. It grants nothing: no other code reads it, and a container that
+claims it falsely is only left out of those verbs. A change of label recreates the services on the
+next `up`. An update recreates the backend and the frontend anyway; the proxy, whose pinned image
+and configuration did not change, is recreated once, by the release that brought the label. The
+backend stays root and privileged, because managing the host is what it is for. The frontend and the
+proxy run with `no-new-privileges` and every capability dropped, and the proxy keeps
+`NET_BIND_SERVICE` although it never binds below 1024: the `caddy` binary in its image carries that
+as a file capability, and the kernel refuses to exec such a binary without it, so the container
+restart-loops with `caddy: Operation not permitted`. The proxy's healthcheck is `nc -z` on loopback,
+which it binds in every configuration. `up --wait` in the updater and the settings runner now waits
+for it as well, at the same 30-second interval as the frontend's, so neither takes longer, and a
+proxy that never listens now fails that step instead of being found later.

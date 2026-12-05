@@ -42,6 +42,8 @@ the route every other feature takes.
 | Go tests | `backend/internal/backups/` | `scheduler_test.go` beside `scheduler.go`; the handlers' tests are `api/backup_*_test.go` |
 | Browser specs | `frontend/tests/browser/backups-ui.spec.ts` | Also `backup-import.spec.ts` and three more `backup-*.spec.ts`, against `workbench-fixture.ts` and `backup-import-fixture.ts` |
 | Internal document | [`../backend/git-backups-users.md`](../backend/git-backups-users.md#backups) | Scheduling, destinations, encryption, restore, import |
+| Backup partners | `backend/internal/backuppeers/`, `backups/partner.go`, `netsec/sshd_peers.go`, `hublink/kind_backup_peers.go`, `api/hub_backup_peers.go`, `frontend/src/components/backups/kept-peers.tsx` | The hub's `backup.peer.*` kinds (protocol 7.9.3): the sender's key, the keeper's SFTP-only accounts and their sshd drop-in, the partner job's tailnet and encryption rules, and *Kept for other servers* |
+| Moving an app with its data | `backend/internal/hublink/kind_apps_restore.go`, `api/hub_apps_restore.go`, `api/hub_apps_stop.go`, `backups/handover.go`, `backups/kept.go`, `backuppeers/transfer.go` | The hub's `backup.key.recipient`, `backup.key.seal`, `project.stop`, `project.start` and `project.restore` (protocol 7.10.3, 7.10.6, 7.10.7): the archive key handed over the partner link, and the restore from the final backup |
 | Public document | [`../../features/security-backups.md`](../../features/security-backups.md) | What an operator is told it does |
 
 Two things Backups does not show. A feature with logic worth sharing has a module in `lib/`, such as
@@ -164,7 +166,7 @@ segment under `/api/v1`.
 | Assistant | `assistant/` | `assistant/` | `/assistant` → `handlers_assistant*.go` | `assistant` | `assistant.spec.ts`, `assistant-settings.spec.ts` | [`operator.md`](../deployments/operator.md) |
 | Metrics | `metrics/` | `metrics/` | `/system` → `handlers_system.go`, `handlers_capacity.go` | `metrics`, `sysinfo` | `metrics-ui.spec.ts` | [`observability-security.md`](../backend/observability-security.md) |
 | Alerts | `metrics/alerts/` | `metrics/`, `alerts/` | `/system/alerts` → `handlers_host_alerts.go`, `host_alert*.go` | `metrics` | `host-alerts.spec.ts` | [`observability-security.md`](../backend/observability-security.md) |
-| Processes | `processes/` | `procs/` | `/processes`, `/pm2`, `/systemd`, `/cron` → `handlers_procs*.go` | `procs` | `processes-ui.spec.ts`, `pm2-application.spec.ts`, `services-ui.spec.ts` | [`processes-terminal-github.md`](../backend/processes-terminal-github.md) |
+| Processes | `processes/` | `procs/` | `/processes`, `/pm2`, `/systemd`, `/cron` → `handlers_procs*.go`; workload history `/system/metrics/workloads` → `handlers_system.go` | `procs`, `metrics` (`workloads.go`) | `processes-ui.spec.ts`, `pm2-application.spec.ts`, `services-ui.spec.ts` | [`processes-terminal-github.md`](../backend/processes-terminal-github.md) |
 | Logs | `logs/` | `logs/` | `/logs` → `handlers_logs*.go` | `logsx` | `logs-*.spec.ts` | [`docker-files-logs.md`](../backend/docker-files-logs.md) |
 | **Apps** | | | | | | |
 | Deployments | `deploy/` | `deploy/` | `/deploy` → `handlers_deploy*.go`, `deployment_*.go` | `deploy`, `blueprint`, and the ones below | `deploy-*.spec.ts` | [the deployment guides](../deployments/README.md), [`implementation.md`](../deployments/implementation.md) |
@@ -194,7 +196,7 @@ segment under `/api/v1`.
 | Settings → Configuration | `dashboard/configuration/` | `config/` | `/dashboard` → `handlers_selfconfig.go`, `handlers_uninstall.go` | `selfcfg`, `uninstall`, `stackports` | `dashboard-ui.spec.ts` | [`platform.md`](../backend/platform.md) |
 | Settings → Connect | `dashboard/link/` | `account-link/` | `/dashboard/link` → `handlers_accountlink.go` | `accountlink` | `account-link.spec.ts`, `app-domain-link.spec.ts` | [`account-link.md`](../backend/account-link.md) |
 | Settings → Connect → just-dashboard.com address | `dashboard/link/` | `account-link/` | `/dashboard/link/domain` → `handlers_appdomain.go`; `/deploy/app-domain` | `appdomain`, `accountlink/domain.go`, `proxysvc/app_domain*.go` | `app-domain-link.spec.ts`, `app-domain-deploy.spec.ts` | [`app-domains.md`](../backend/app-domains.md) |
-| Settings → Hub | `dashboard/hub/` | `hub-link/` | `/dashboard/hub` → `handlers_hublink.go`, `handlers_hubsignin.go` | `hublink` | `hub-link.spec.ts`, `hub-signin.spec.ts` | [`hub-link.md`](../backend/hub-link.md) |
+| Settings → Hub | `dashboard/hub/` | `hub-link/` | `/dashboard/hub` → `handlers_hublink.go`, `handlers_hubsignin.go`, `hub_kinds.go`, `hub_ssh.go`, `hub_patch.go`, `hub_backup_verify.go`, the kinds' hosts `hub_<feature>*.go` (`hub_apps*.go`) | `hublink`, `hostpower`, `backups` (`kept.go`) | `hub-link.spec.ts`, `hub-signin.spec.ts` | [`hub-link.md`](../backend/hub-link.md) |
 | **Account** (footer menu) | | | | | | |
 | Profile, Security, Sessions, Workspace, Users | `account/` | `account/` | `/account`, `/auth`, `/dashboard-users` → mounted in `routes.go`; `handlers_auth.go`, `handlers_account.go`, `handlers_passkeys.go` | `auth` | `account-ui.spec.ts`, `account-passkeys.spec.ts` | [`runtime-boundaries.md`](../architecture/runtime-boundaries.md) |
 | API keys | `account/keys/` | `account/` | `/tokens` → mounted in `routes.go`; `handlers_auth.go`, `handlers_tokens.go`, `handlers_mcp_keys.go`, `deploy_keys.go` | `auth` | `api-keys.spec.ts` | [`invariants.md`](../security/invariants.md) |
@@ -263,8 +265,8 @@ Each is a checklist. The linked document owns the rule; this only says which fil
 3. Decide the page's shape first ([`../frontend/patterns/registers.md`](../frontend/patterns/registers.md))
    and open its recipe in [`../frontend/recipes/`](../frontend/recipes/README.md): each has a
    skeleton. A page is `Page` and `PageContext`, opens on `IdentityHeader` (verbs through
-   `IdentityVerbs`), and is built from `WireFlow` for its picture, `ReadingLine` and
-   `BarReading` for its readings, `Panel plain` with `PanelHeader` for its sections,
+   `IdentityVerbs`), and is built from `WireFlow` for its picture, `ReadingLine` for its
+   readings (not `BarReading`, which is retiring), `Panel plain` with `PanelHeader` for its sections,
    `ListToolbar` and `ChoiceList` of `ChoiceRow` for its lists, `DetailPage` and `Rail` for an
    item's page, `SettingsColumn` with `SettingForm` and `SettingSection` for settings,
    `FlowHeader`, `FlowPanel` and `FlowActions` for a flow, `WorkbenchHeader`, `Pane` and
@@ -328,7 +330,7 @@ Read [`../security/invariants.md`](../security/invariants.md) before changing an
 | CSRF | `RequireCSRF` in `backend/internal/httpx/csrf.go` | The groups in `api/routes.go` a session cookie reaches; the stream bridge asks for a same-site Origin instead |
 | Audit | `AuditMutations` in `backend/internal/httpx/auditmw.go`; rows in `backend/internal/audit/audit.go` | Each group in `api/routes.go` that takes changes; the handler names the action with `httpx.SetAudit` |
 | Client paths | `Resolve` and `ResolveEntry` in `backend/internal/files/files.go`; archives in `backend/internal/safepath/` | Every handler that takes a path |
-| Host commands | `Command` and `CommandOnHost` in `backend/internal/hostexec/hostexec.go` | Feature packages, with explicit argv |
+| Host commands | `Command` and `CommandOnHost` in `backend/internal/hostexec/hostexec.go`; the host's reboot and boot time in `backend/internal/hostpower/` | Feature packages, with explicit argv |
 | Deploy keys | `deployKeyGate` and `deployKeyRoutes` in `api/deploy_keys.go` | The feature group in `api/routes.go` |
 | Hub sessions | `RefuseHubSession` in `httpx/authmw.go` | On each credential and link route |
 | Schema | `addedColumns` in `backend/internal/store/store.go` | `Open` applies it at boot |

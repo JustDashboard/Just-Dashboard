@@ -84,10 +84,11 @@ eyebrow, a tag and a count are not headings. A card's name in a list is not a he
 | A fact the reader needs before acting | not announced unless asked: `live="status"`, or `live="alert"` for a danger | `Notice` |
 | A field's error | `role="alert"`, tied to the field | `Field` |
 | A rule a value has to meet, as it is met | polite, never an alert | `FieldChecks` |
-| The save bar's count | polite | `FloatingBar` |
+| The save bar's count | polite; a bar with `announce` says only that, not every count on it | `FloatingBar` |
 | A console's new lines | `role="log"`, polite | `ConsoleView` |
 | A finished action | a polite toast; a failure stays until dismissed | `notify` |
 | A dialog's work in flight | the name and the count, not the timer | `OperationProgress` |
+| Whether a map's arrangement is kept | polite, once each time it lands: *Saved* or *Not saved*; *Saving* is drawn, not said | `SaveWord` (`components/map/canvas.tsx`) |
 | A block that is loading | `aria-busy` on the block | the skeletons |
 
 A figure that ticks every two seconds is not announced. A toast is never the only place a failure
@@ -113,7 +114,7 @@ One mark, one model. The strips that looked like tabs once had four.
 | A dialog or a sheet | `dialog`; `alertdialog` for a question | focus trapped inside, Escape closes, focus returns to what opened it | `Modal`, `SidePanel`, `ConfirmDialog` |
 | An explanation | a button; `tooltip` on hover or focus, `dialog` when pinned | focus opens it, Enter or Space pins it, Escape closes | `Explain` |
 | A side column's edge | `separator` with a value | arrows nudge, Home resets | `ResizeHandle` |
-| A canvas | the library's own, plus the page's keys | arrows slide it; Enter picks the box or frame the focus ring is on, and the arrows then move it (T10); zoom is buttons too; Move buttons carry what is chosen: on the map the box or the system the inspector reads, on a Diagram the focused table, on a drawing the selection | `CanvasZoom`, `CANVAS_MOVE`, `MoveBar` |
+| A canvas | the library's own, plus the page's keys | arrows slide it; Enter picks the box or frame the focus ring is on, and the arrows then move it (T10); zoom is buttons too; Move buttons carry what is chosen: on the two maps the box or the system the inspector reads, on a Diagram the focused table, on a drawing the selection; on the two maps Size buttons size the system the inspector reads, a way that would change nothing held (`aria-disabled`, still a stop) | `CanvasZoom`, `CANVAS_MOVE`, `MoveBar` |
 | A terminal, an editor | theirs | they own their keys; Escape leaves where the page says so; a terminal has a screen reader mode | `XtermPane`, `CodeEditor` |
 
 - **Single keys can be turned off** (2.1.4). One-character shortcuts (`?`, `n`, a name's first
@@ -143,7 +144,10 @@ One mark, one model. The strips that looked like tabs once had four.
   map or the databases map from the inspector (spec `server-map.spec.ts`, *a single pointer moves
   a box and a system*), a table on a database's Diagram from its inspector
   (`database-schema.spec.ts`), and a drawing's selection from Excalidraw's foot
-  (`boards-ui.spec.ts`). Still keys or a drag only: a side column's edge beyond its double-click
+  (`boards-ui.spec.ts`). A system's frame on the server map or the databases map, which share the
+  canvas, its frames and its inspector, is sized the same way, by the inspector's Size buttons
+  (`MoveBar verb="Size"`, *Make monitoring wider*; spec `server-map.spec.ts`, *a single pointer
+  sizes a system's frame*). Still keys or a drag only: a side column's edge beyond its double-click
   reset.
 
 ## Tooltips and toggletips

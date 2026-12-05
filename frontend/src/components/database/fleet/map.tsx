@@ -228,6 +228,7 @@ export function DatabaseMap() {
                 empty={<NothingToMap add={admin ? newHref() : undefined} />}
                 doc={memory.document}
                 update={memory.update}
+                saved={memory.saved}
                 full={screen.full}
                 onFullscreen={screen.toggle}
                 initialSystem={asked}

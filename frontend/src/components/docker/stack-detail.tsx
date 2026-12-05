@@ -50,7 +50,7 @@ import { StackLogs } from "@/components/docker/stack-logs"
 import { StackMap } from "@/components/docker/stack-map"
 import { StackPreview } from "@/components/docker/stack-preview"
 import { StackRail, useStackRail } from "@/components/docker/stack-rail"
-import { DASHBOARD_STACK } from "@/components/docker/stack-readings"
+import { isDashboardStack } from "@/components/docker/containers"
 import { ServiceRows } from "@/components/docker/stack-services-table"
 import { StackUsageBand } from "@/components/docker/stack-usage-band"
 import {
@@ -922,7 +922,7 @@ function StackBody({
  * The dashboard's own stack is the dashboard, so it takes the dashboard's mark.
  */
 function StackMark({ stack, containers }: { stack: StackDetail; containers?: Container[] }) {
-  if (stack.name === DASHBOARD_STACK) {
+  if (isDashboardStack(stack.name, containers ?? [])) {
     return (
       <span
         aria-hidden

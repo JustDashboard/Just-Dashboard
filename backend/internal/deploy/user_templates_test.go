@@ -496,3 +496,48 @@ func TestAComposeDeploymentBecomesAStackTemplate(t *testing.T) {
 		t.Fatalf("startup = %+v", definition.Operations.Startup)
 	}
 }
+
+// A template file the hub link exported names, for each volume, the volume
+// it was on the server it came from. Kept here from the Templates page, it
+// names none: the template is this server's.
+func TestAnImportedTemplateKeepsNoVolumeNameOfAnotherServer(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	fixture := newTemplateFixture(t)
+	postgres, err := blueprint.Get("postgresql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(postgres)
+	var exported blueprint.Blueprint
+	if err := json.Unmarshal(raw, &exported); err != nil {
+		t.Fatal(err)
+	}
+	named := 0
+	for index := range exported.Volumes {
+		if !exported.Volumes[index].ReadOnly {
+			exported.Volumes[index].From = "postgresql-1a2b3c4d-data"
+			named++
+		}
+	}
+	if named == 0 {
+		t.Fatal("the fixture has no volume a deployment writes to")
+	}
+	raw, _ = json.Marshal(&exported)
+	imported, err := fixture.planning.ImportTemplate(ctx, raw, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, volume := range imported.Definition.Volumes {
+		if volume.From != "" {
+			t.Fatalf("the kept template names %s", volume.From)
+		}
+	}
+	var stored string
+	if err := fixture.base.DB.QueryRowContext(ctx, `SELECT definition_json FROM deploy_templates WHERE slug = ?`, imported.ID).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(stored, "postgresql-1a2b3c4d-data") {
+		t.Fatalf("stored: %s", stored)
+	}
+}

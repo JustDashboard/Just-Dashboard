@@ -40,7 +40,9 @@ two run side by side in one process and share nothing:
 | Key id and owner label | `kid` may hold a dot; any non-empty label | `kid` has no dot; the label is the hub's name, `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$` |
 | Key rotation | `siteKeys` in a reply adds a successor and retires old keys | None: `siteKeys` is decoded and ignored (`IgnoreAnnouncedKeys`) |
 | Audit actor, destructive-budget key | `account:<owner>` | `hub:<hub name>` |
-| Audit actions | `account.link`, `account.unlink`, `account.command.*`, `account.update.auto` | `hub.link`, `hub.unlink`, `hub.command.*`, `hub.update.auto` |
+| Audit actions | `account.link`, `account.unlink`, `account.command.*`, `account.update.auto` | `hub.link`, `hub.unlink`, `hub.command.*`, `hub.update.auto`, `hub.capability.on`, `hub.capability.off` |
+| Command kinds | The nine of protocol 7.1 (`Options.Kinds` empty) | The nine, and protocol 2's kinds (`Options.Kinds` from `hublink/kinds.go`), each behind a capability (`Options.Capabilities`) |
+| Results | Stored with the row and sent from the outbox (`accountlink/outbox.go`) | The same, and a kind of protocol 2 may add `data` |
 | A `backup.run`'s trigger | `account_link` | `hub_link` |
 | Messages | "the site", "on the site" | "the hub", "in the hub" |
 | Switch | `JD_ACCOUNT_LINK` | `JD_HUB_LINK` |
@@ -59,8 +61,8 @@ The hooks the hub link uses:
 | `Admit` | Before anything is sent on a stored link: an idle link sends nothing, the URL rule as it applies to a stored link, and the hub node check (both below). It replaces the account link's "still `JD_ACCOUNT_URL`" check everywhere that check ran (the top loop, the heartbeat, a manual sync, whether an unlink tells anyone) and also runs before every command poll and every result. Its refusals (an idle link) wrap `accountlink.ErrIdle` as well as `hublink.ErrURLRefused`; any other error is a check that failed this time, which the engine counts as a failed exchange. A manual sync (`SyncNow`) answers with a refusal and puts any other error on the status as a failed heartbeat. Hub sign-in asks `admitRule`, the same without the node check, on every use of a hub session |
 | `BeforePoll` | The hub node check before every poll of a pending request, in whichever process polls it. A `*RequestEndedError` ends the request as failed and nothing is sent |
 | `OnReply` | Decodes and checks `fleet`, `notices` and `signIn`, and returns the write the engine runs inside the heartbeat's own transaction, only while the link is still the one it was sent for: it caches them in `hub.link.view` and ends every sign-in grant whose hub user the reply no longer offers, and audits those ends once that transaction commits. A reply that does not decode strictly fails the heartbeat and nothing in it is used |
-| `OnClear` | In the same transaction that ends a link (disconnect, removal in the hub) or stores a new one: deletes `hub.link.view`, every sign-in grant and ticket record, and every hub session. What it returns runs after the commit (the audit entries) |
-| `HeartbeatExtra` | Adds the fleet fields `os`, `signins` and, from `operate` up, `certificates` and `imageScans` (protocol 5.4, `fleet.go`), and with `JD_HUB_SIGNIN=true` `signIn: {grants: [...]}`; the engine keeps such keys whole and cuts the snapshot's lists to make room. None of them is in `accountlink.Snapshot`, so the account link never sends them |
+| `OnClear` | In the same transaction that ends a link (disconnect, removal in the hub) or stores a new one: deletes `hub.link.view`, `hub.link.capabilities` (every capability off), every sign-in grant and ticket record, and every hub session. What it returns runs after the commit (the audit entries) |
+| `HeartbeatExtra` | Adds protocol 2's keys (`keys.go`: `protocolVersions`, `capabilities`, `jobs`, from `operate` up `backupJobs` and, while `backups.partner` is on, `backupPeers`, and at `maintain` while `ssh.keys` is on `ssh`), then the fleet fields `os`, `signins` and, from `operate` up, `certificates` and `imageScans` (protocol 5.4, `fleet.go`), and with `JD_HUB_SIGNIN=true` `signIn: {grants: [...]}`; the engine keeps such keys whole and cuts the snapshot's lists to make room. None of them is in `accountlink.Snapshot`, so the account link never sends them |
 
 ## Files
 
@@ -76,13 +78,29 @@ The hooks the hub link uses:
 | `ticket.go` | Hub sign-in tickets: the shape, the pinned key, the signature, the payload scanned token by token, the server, time and second-factor checks, and the device check (protocol 9.4, 9.7 steps 3 to 10) |
 | `redeem.go` | `Redeem`: section 9.7 from the switches to the session, and its `hub.signin` audit entry |
 | `signin.go` | Grants (`Allow`, `Revoke`, `Grants`), the heartbeat's `signIn`, the hub-session check auth asks on every use, and every link and switch event that ends grants or hub sessions |
+| `kinds.go` | Protocol 2's kinds (7.6): `Kind` (the engine's `accountlink.Kind` and an optional `Resume`), `registry` (one line per feature; a method, so a long kind can start its job on the `Service`), `BudgetSpent`, `ResultSent` |
+| `capabilities.go` | The closed table of seven capabilities with their words and honest sentences (7.5), what is offered, `SetCapability`, `CapabilitiesOn`, the status's list |
+| `jobs.go` | Jobs (7.7): `StartJob`, `Job.Phase`, `Succeed`, `Fail`, `ResumeState`/`SetResume`, `SucceedAfterFailing`/`KeepAfterEnd`, settling and reconsidering at start, the heartbeat's `jobs` |
+| `keys.go` | Protocol 2's heartbeat keys (7.8): `HeartbeatKey`, `keyRegistry` (one line per key), the shared 16 KiB budget |
+| `backup_jobs.go` | `backupJobs` (7.8.2): `BackupJobFact` and its rules; the facts come from `Options.BackupJobs` |
+| `kind_ssh.go` | `ssh.key.add`, `ssh.key.remove` and the `ssh` key (7.9.2, 7.8.5): `SSHHost`, `SSHKeys` (`Options.SSH`, one per Service) holding the last reading, refreshed in the background each minute and again by each command before its result, a reading started before a command's being dropped as older; the step-12 checks, the reason words, the 20-account and 50-key limits and the halving that cuts whole accounts before keys. The rules of a key line and of whose keys these are live in `linuxusers/keyholders.go` (`ParseStrictKey`, `KeyHolders`, `AddHolderKey`, `RevokeHolderKey` and what counts as another way in), so the write checks them again whoever calls |
+| `kind_patch.go` | `packages.upgrade` (7.9.1): `PatchHost`, the plan, the job that follows the Packages page's job and re-attaches after a restart, `refreshOSUpdates` |
+| `kind_reboot.go` | `host.reboot` (7.9.1): the order before the reboot (`rebootInTurn`), and the checks right before it, and the settling after the boot by the boot's name |
+| `kind_backup_verify.go` | `backup.verify` (7.9.4): its argument check and `BackupVerifyHost`, which `api/hub_backup_verify.go` implements |
+| `kind_backup_peers.go` | Backup partners (7.9.3): the four `backup.peer.*` kinds, their argument rules, the `BackupPeersHost` they call (`Options.BackupPeers`, from `api/hub_backup_peers.go`), `backupPeers` (7.8.4), and `ServerName`, the keeper's name from the fleet. The host's half is the `backuppeers` package (the sender's sealed key, the keeper's accounts, folders and usage) and `netsec/sshd_peers.go` (the Match blocks' drop-in) |
+| `kind_apps.go` | The kinds of hub 0.8 (7.10): `AppsHost`, their arguments, their `data`, the 48 KiB checks; the host is `Options.Apps` |
 | `hubstub/` | A signature-less stand-in hub for the `api` and `admin` tests |
+| `standin_live_test.go` | `TestStandInHub`: the tests' signing hub served to a real dashboard process for end-to-end runs in a throwaway container, with a control API; skipped unless `JD_HUB_STANDIN_ADDR` and `JD_HUB_STANDIN_CONTROL` are set |
 
-Outside the package: `api/handlers_hublink.go` (routes, construction), `api/hub_fleet.go` (the fleet fields' sources: the Packages check, the certificate inventory, the live image scans), `api/handlers_hubsignin.go` (the redeem
+Outside the package: `api/handlers_hublink.go` (routes, construction), `api/hub_kinds.go` (what protocol 2's kinds
+share on this side: `hubSpend` and the `backupJobs` facts; each feature's host is an `api/hub_<feature>.go` of its own,
+`api/hub_ssh.go` for SSH keys, which records what the hub changed as `system.user.sshkey.*` by `hub:<hub name>`, `api/hub_patch.go` for the two kinds of 7.9.1), `api/hub_fleet.go` (the fleet fields' sources: the Packages check, the certificate inventory, the live image scans), `api/handlers_hubsignin.go` (the redeem
 and grant routes), the `hub` field in `api/handlers_auth.go`, `admin/hub.go` (terminal commands),
 `store/hub_link_schema.go` and `store/hub_signin_schema.go`, `auth/hub_signin.go` (hub sessions, and the end of a
 grant inside auth's own transactions), `httpx.RefuseHubSession`, `JD_HUB_LINK*` and `JD_HUB_SIGNIN` in `config`,
-and on the frontend `app/hub/enter/route.ts` with `lib/hub-enter.ts`, and `components/hub-link/sign-in-panel.tsx`.
+and on the frontend `app/hub/enter/route.ts` with `lib/hub-enter.ts`, `components/hub-link/sign-in-panel.tsx`
+and `components/hub-link/capabilities-panel.tsx`. In the engine, `accountlink/kinds.go` (a link's own kinds,
+reasons, `data`) and `accountlink/outbox.go` (the result outbox) serve both links.
 
 ## The URL rule and how a hub is reached
 
@@ -220,6 +238,230 @@ typed or filled and shows the machine under it, shows `hubMachine` on the reques
 origin checks none) with the hub key's fingerprint to compare with the hub's Settings page, and leaves the scope
 unchosen after a `?connect=` link ([feature map](../frontend/features/README.md)).
 
+## Protocol 2: what a hub may ask of this server
+
+Protocol 2 (protocol 7.3 to 7.10) is the foundation the kinds of hub 0.6 and 0.8 build on. The machinery is proven
+with kinds only tests register (`Options.TestKinds`), and each kind arrives in the pull request that defines it:
+`ssh.key.add` and `ssh.key.remove` with the `ssh` key (7.9.2, `kind_ssh.go`); `packages.upgrade` and `host.reboot`
+(7.9.1, `kind_patch.go`, `kind_reboot.go`); `backup.verify` (7.9.4, `kind_backup_verify.go`); the four
+`backup.peer.*` kinds with the `backupPeers` key (7.9.3, `kind_backup_peers.go`); and the kinds of hub 0.8 that are
+built (below, protocol 7.10, `kind_apps.go`).
+
+**The kind set is each link's own.** `accountlink.Options.Kinds` is the instance's own kinds beside the nine of
+7.1; the account link passes none, so `verify` refuses any other kind at step 10 whoever signed it
+(`TestAProtocol2KindIsNotOneTheAccountLinkRuns`). For an own kind, `verify` checks the scope (11), then the
+capability (11a, `CapabilitySource.On`, read for every command), then `Kind.Parse` (12). `process` runs
+`Kind.Run` under the 10-minute limit with a `CommandContext` whose `Actor` is `hub:<hub name>`, encodes its
+`Answer.Data` (`EncodeData`: no float, no null, at most 8 deep, 8 KiB or 48 KiB with `LargeData`), and stores the
+result. An error made with `RefuseWith(reason, …)` is `refused` and one made with `FailWith(reason, …)` is `failed`,
+each with `data.reason`; any other error is `failed` with no word.
+
+**The result outbox** (`accountlink/outbox.go`, protocol 7.3.3). `finishWithResult` stores the result as JSON in
+the command's row, in the `UPDATE` that finishes it, and `flushResults` sends every row of the current link
+(`server_id`) the peer has not taken, oldest first, stopping at the first failure; `outboxLoop` runs beside the
+heartbeat and poll loops with their backoff. A result the peer refuses for what it is (a 4xx about the result, not
+the exchange; one with no `code` is a proxy's, not the peer's, and stays owed) is set aside, and one that has failed 10 attempts (`report_tries`) is passed over in each round after
+it is tried, so no result holds the others back for long (`TestEveryRefusalOfTheResultItselfSetsItAside`,
+`TestAResultThatKeepsFailingStopsHoldingBackTheNext`). `closeInterrupted` stores the "restarted" failure the same way.
+Rows written before the columns existed have no `result` and are never sent.
+
+**Capabilities** (`capabilities.go`, 7.5) are kept in `hub.link.capabilities`, written in a transaction that first
+checks a link is stored, so a switch is never turned on for a link that has just ended. The value names the link
+the switches were turned on for (`serverId`), and they count only while that link is the one stored: whatever
+path a link ended or changed by, a switch never carries over to another hub. A capability is offered only
+when a registered kind names it. Settings → Hub draws one switch per offered capability (`CapabilitiesPanel`, the
+design system's `OptionRow`) with its words and its honest sentence, and says once that turning one off never
+undoes what was done. The route is in `agentExcludedRoutes`, so the assistant never turns one on.
+
+**Jobs** (`jobs.go`, 7.7) are rows of `hub_link_jobs`, one running per kind (a partial unique index). A long kind's
+`Run` calls `StartJob` (which refuses `busy`) and answers `JobStarted(output)`; its work then calls `Phase`, and
+`Succeed` or `Fail`, each of which asks for a heartbeat. `Start` settles running jobs once per process before the
+engine starts: the kind's `Resume` if it has one, else failed with "the dashboard restarted while this ran". Then
+each kind's `Reconsider`, if it has one, looks at its jobs that ended `failed` and are still listed, and may give one
+its real end with `Job.SucceedAfterFailing` (`KeepAfterEnd` lets it mark a job as looked at).
+
+**Patch in turn** (7.9.1, `kind_patch.go`, `kind_reboot.go`, `api/hub_patch.go`). `packages.upgrade` plans with
+the Packages page's check and `UpgradeCommand` (refusing `not_supported` and `busy`, including while a person's
+`updates.apply` runs or a `host.reboot` job does), spends, writes its job with what it will upgrade, and starts the page's own job
+(`packageUpgradeSpec` and `packageUpgradeRun` in `handlers_packages.go`, shared with the page) with the hub's actor
+as `StartedBy`; the job's id is kept in the hub job's resume state. A goroutine follows that job: at its end it
+counts what changed against the plan, reads `os.updates` again (`refreshOSUpdates`, which stores a reading that
+a background one already under way never overwrites), then ends the hub job, so the heartbeat that first lists
+it finished carries what is left. After a restart `Resume` follows the same job id, which `jobs.Manager.Adopt`
+has taken back from its detached unit before the hub link starts; a job the manager does not have (one that ran
+as a child of the process that ended) fails. `host.reboot` uses `hostpower` (`backend/internal/hostpower`), the
+dashboard's only reboot and the one a page should share: `Supported` (systemd is the host's init and
+`systemctl` answers, as `hostexec.CommandOnHost` reaches them), `Reboot` (`systemctl reboot`), `BootTime`
+(`btime` of `/proc/stat`) and `BootID` (the kernel's `boot_id`). A reboot is refused `busy` while packages are
+being changed (`upgrading`: the hub's job, or `PatchHost.PackageJobRunning`, which is any running job of
+`packageJobKinds` in `api/hub_patch.go`: the page's upgrade, install and removal and certbot's install), and an
+upgrade is refused `busy` on the same jobs; the other way, while a reboot job runs, those handlers refuse a
+person's change with `409 hub_reboot_pending` (`refuseWhileHubReboots`). `rebootInTurn` waits
+for `ResultSent`, for a heartbeat whose `LastHeartbeatAt` is after it saw the result taken, and 5 seconds, each
+bounded (`rebootTimes`); it then checks again that `reboot` is still on for this link and that no package job has
+begun, failing the job instead of rebooting when either changed, keeps `askedAt`, and asks. `resumeReboot`
+compares the boot's name with the one the job began under, and the boot time with the job's start only on a host
+that names no boot: the boot time moves when the clock is set. A job failed as still up keeps `stillUp` in its resume
+state; `reconsiderReboot` (the kind's `Reconsider`) takes the mark off at the next start and, when the host came up
+since the job began by the same rule and within `rebootCredit` (an hour) of `askedAt`, gives the job its real end,
+succeeded with `bootedAt`.
+
+**`backup.verify`** (`kind_backup_verify.go`, host `api/hub_backup_verify.go`, protocol 7.9.4) is the Backups
+page's restore test of a job's newest successful run (`backups.Store.NewestSuccessfulRun`). The host refuses a
+job that does not exist or was imported, or has no successful run (`not_found`), and one with no recovery plan
+(`not_supported`); then `Runner.BeginRestoreTest` takes the one place a restore test runs in, so a test a person,
+a scheduled run or a deployment started is `busy` before the result says anything started. `StartJob` follows
+(its own `busy` releases the place), and the test runs in a goroutine under its own 2-hour context, through
+`RestoreTest.Run`, the body `VerifyRestore` runs for the page, with `trigger` `hub_link` on its record and the
+phases `restoring` and `checking`. A record that ended, passed or not, is the job's success with `state`; no
+record (the test could not start) fails it. The job keeps the run and the highest restore test id at admission
+(`RestoreTest.After`), so `Resume` finds the test's record after a restart with `RestoreTestAfter`: ended, it
+settles the job as above; still running or `interrupted` (which `RecoverRestoreChecks` sets as it fails it at
+start), it fails the job.
+
+### The kinds of hub 0.8
+
+`kind_apps.go` and `kind_apps_restore.go` are the wire of protocol 7.10. The work is in `api/hub_apps.go`,
+`api/hub_apps_stop.go` and `api/hub_apps_restore.go`: the host `hubApps`, set when the deployment modules are,
+which calls what the deployment and backup pages call.
+
+- `project.export` uses `DeploymentTemplate` (`exportTemplate`, which also gives the `apps` key's `copy`), and
+  `deploy.PlanDomains` for `keepDomain`.
+- `project.import` uses `ImportTemplate` and then `openApp`.
+- `blueprint.list`, `blueprint.get` and `deploy.blueprint` read the built-ins and the server's own templates
+  through `ResolveTemplate`; `offered` is the one test of what the hub may see and deploy (the list's rules,
+  `hublink.Listable`, nothing privileged or on the host's network, and `withoutHostAuthority`: some fixture renders
+  to a plan `deploy.RequiresHostAuthority`, the preflight's own test, lets through). `deploy.blueprint` holds the
+  inputs it is sent to the same test (`deploy.BlueprintRequiresHostAuthority`) before anything is spent. A
+  repeated command is found (`alreadyOpened`, with `sameAsk`: the same blueprint, version and non-secret inputs)
+  before the budget is spent.
+- `openApp` follows the page's steps: `Create`, `Save` of intent and source, `Analyze`, `SaveDetection`,
+  `PreflightDraftWithSource` with no host authority, `SavePreflight`, `domainHeld` (the dashboard's own name, or a
+  domain in another project's plan as it stands, leaves the draft blocked), `Commit`, then `blueprintSchedules` and
+  `registerStackAs` (the page's own, split from their handlers), then the first deploy run.
+- A draft it leaves belongs to the oldest active administrator, with `owner_username` `hub:<hub name>`. That is
+  also how a repeated command finds it.
+- `project.stop` and `project.start` queue the page's stop and start runs per environment. What the hub stopped
+  is remembered in `hub.apps.stopped`. The stop answers once its runs have ended (`waitStops`, through the
+  restore's `waitRun`, up to `hubStopWait`), and the start waits for a remembered stop still running rather than
+  answering `busy`. The start passes over an environment any run but a schedule's summary touched after the
+  hub's stop run (`ranSinceStop`: a run a worker took up, or one that ended well; a queued run cancelled before
+  it began does not count).
+- `backup.key.recipient` keeps an age identity sealed in `hub.apps.transfer-key`, whose `transferIdentity` is what
+  `project.restore` opens a sealed key with, and lays out the sender's chroot through
+  `backuppeers.Keeper.OfferTransfer` (`backuppeers/transfer.go`): a root-owned `/archive-recipient` and a
+  `/transfer` the sender's account writes. `Keeper.Remove` without a purge retires both (`retireTransfer`): the
+  recipient file and the sealed file go, and `/transfer` goes or becomes root's 0700. Nothing the account built
+  in `/transfer` is descended into (`dropSealed` only unlinks).
+- `backup.key.seal` runs `backups.Store.HandOverKey` (`backups/handover.go`) for a peer in `Store.Peers`: the
+  SFTP session of the oldest partner job to that keeper (`dialSFTP`, pinned host key, tailnet address), the
+  recipient read from `/archive-recipient`, and the sealed `backups.Store.ArchiveKeyFile` (the "Export key…"
+  file, read without recording an export) written to `/transfer/archive-key.age` by a rename. The callback refuses
+  this server's own recipients and spends the budget before the key leaves. The answer is the recipient only.
+- `project.restore` is a job with `Resume`; its state (`hubRestoreResume`, never a key) records how far it got.
+  The command reads the sealed file once through `Keeper.SealedKey` (`O_NOFOLLOW|O_NONBLOCK`, `fstat`, 8 KiB, one
+  link) and
+  picks the final archive with `finalArchive` (`CatalogueArchive.OriginRun` and `Finished`, from the sidecar).
+  `importing` calls `EnsureArchiveKey` before `ImportArchiveKey`, so the sender's key only opens archives, then
+  `Keeper.DropSealedKey`; it reads the kept folder (`Keeper.Folder`) through `Runner.KeptArchives`, checks the
+  opened manifest's origin again, reuses an earlier adoption only through `Runner.AdoptedRun` (that archive of
+  that folder, with its copy), and otherwise adopts with `Runner.Import` and a `CopyTo` under
+  `<data dir>/hub-restores/<sender>`. `project.export` names each written volume's sender volume in the
+  template (`blueprint.Volume.From`, set by `namedForRestore` from the plan's mounts and cleared by
+  `TemplateFromPlan` for a saved template, by `placeTemplate` for the template a copy or a move keeps here and by
+  `ImportTemplate` for one imported on the Templates page).
+  `movableTemplate` (`restorableVolumes`, and no database of the Databases page) is the rule a template is held to
+  before the job, and the rule a move's own export (`ExportProject` with `keepDomain`) is held to on the sender
+  when the app keeps data (`moveRefusal`: an app whose `data` is `none` ends in `project.import`, so only
+  `noLinkedDatabase` applies), so a move that could not end stops before the stop. `restorableVolumes` refuses Compose and asks that each
+  `From` begins with the moved project's slug (`deploy.VolumeSlug` of the template's name, or the template id's)
+  and a dash, and `holdingIn` takes the archive root whose volume is that `From`, or, for a
+  template without one, `senderVolumeName`'s shape with that slug. `restoring` calls `openApp` with `NoDeploy`,
+  which commits without queueing and answers the project in `Opened`; `restoreDefine` refuses a project the record
+  did not name unless `madeByHub` (committed from the hub's draft since the job began), and takes one the record
+  names by its id without opening anything, so an ask after a person changed its values still only deploys; a
+  volume of the template that project does not mount fails the job before anything is written. It then writes every
+  archive root in one `Runner.RestoreSourcesInto` call into volumes it made with the
+  `io.just-dashboard.hub-restore.*` labels, `.for` naming the record's project or draft (`restoreOwner`);
+  `RestoreSourcesInto` takes directories from the caller, never from the manifest, bounds what it writes by
+  room and free inodes (`entriesRoom`), and reads the archive only while its context lasts
+  (`ArchiveFile.entriesWhile`), so an entry it passes over cannot outlast the job's limit. `mayRewrite` lets a labelled volume be made or written again only while
+  the record names that project or draft, holds, and its project has no deployment run. `deploying` queues under `hub-<command id>` and waits. Which
+  sender owns each restored project name, by the project's id, is in `hub.apps.restores`.
+- The `apps` heartbeat key (protocol 7.8.6) is `hublink/apps_key.go`, read like `ssh` off the heartbeat's path,
+  from `hubApps.Apps` in `api/hub_apps_key.go`. Per live release it keeps `copy` (from `exportTemplate`), `data`
+  (`deploy.PlanStorage`, the backup gate's own reading of the plan, with a Compose release's mounts by its
+  release label) and `domains`; `jobs` asks `deploymentBackupGate.coverage` per job at every reading. A reading
+  (`hubAppsReading`) lists the containers once and the jobs once (`backupJobs`, imported ones left out), and its
+  gate (`remembering`) checks each job's paths and inspects each volume once. A project that cannot be read, or
+  panics, is an `AppFact` with `Unread`, counted in `more`. The engine observer `hubAppsRuns`, `deploy.create`,
+  `deploy.archive` and the kinds in `readsAgain` (`refreshAfter`) have it read again in the background
+  (`appsReport.changed`, one reading at a time, one more after a change during it), and a heartbeat is asked for
+  when that lands. A reading under way for `readGivenUp` (twice its time limit) is given up: `begin` starts
+  another run of readings (which takes over the heartbeat the first owed, `kicking` or `kickAfter`) and
+  `readLoop` drops what the first answers by its `turn`.
+- The local destination reader (`backups/destination.go`) opens with `O_NOFOLLOW|O_NONBLOCK` after an `Lstat`
+  and reads regular files only, no further than their size when opened: the kept folder is written by the
+  sender's own account. A `Destination` with `Foreign` (the kept folder) also refuses a file with more than one
+  link; an ordinary destination keeps hard links some tools make. Listings read the directory in pieces
+  (`maxListedEntries`) and at most `maxCatalogueSidecarBytes` of manifests. `RestoreSourcesInto` refuses an
+  archive root that is not a directory and is bounded, counting only the entries it writes, by `freeSpace` less
+  `restoreReserve` and by `freeInodes` less a twentieth (`entriesRoom`), not by `maxRestoreEntries`;
+  `Runner.WithKeptFolders(backuppeers.DefaultRoot)` makes the Backups page refuse an in-place restore of a run
+  adopted from a kept folder (`ErrKeptInPlace`).
+
+### Adding a kind
+
+A feature of hub 0.6 or 0.8 adds its own files and one line in each shared one:
+
+1. `backend/internal/hublink/kind_<feature>.go`: a host interface, and a function returning its `[]Kind` from it
+   (nil when the host is nil).
+2. `hublink.Options`: one field for the host; `registry` in `kinds.go`: one line appending the feature's kinds
+   (`s.<feature>Kinds(o.<Host>)`, a method of `Service` when a kind needs `StartJob`).
+3. `backend/internal/api/hub_<feature>.go`: the host, which calls the services the pages call; one line in
+   `initHubLink` setting the field.
+4. A heartbeat key, if it has one: one line in `keyRegistry` (`keys.go`), with a `Halve` and a `More` key if it can
+   grow, which puts it in the shared budget, and a `Bound` if its list has a bound of its own, so what is past it
+   is counted in `More` too. A hub reads an entry missing from a cut list as unknown, not as gone, so cut last
+   what a hub would act on (`backupJobs` keeps its partner jobs).
+5. Its section under protocol 7.9 or 7.10, its vectors under `protocol2` in the vectors file, and nothing on the
+   page: its capability's words and honest sentence are already in `capabilityTable`.
+
+The Go shapes a kind uses:
+
+```go
+// accountlink
+type Kind struct {
+	Name       string
+	Scope      Scope
+	Capability string
+	Parse      func(args map[string]any) (any, error)
+	Run        func(ctx context.Context, c CommandContext, args any) (Answer, error)
+	Target     func(args any) string // the audit target; nil leaves it empty
+	LargeData  bool                  // data may be 48 KiB
+}
+type Answer struct{ Output string; Data map[string]any }
+func RefuseWith(reason, format string, a ...any) error
+func FailWith(reason, format string, a ...any) error
+
+// hublink
+type Kind struct {
+	accountlink.Kind
+	Resume func(ctx context.Context, j *Job) error // settles a job found running at start
+}
+func (s *Service) StartJob(ctx context.Context, c accountlink.CommandContext, phase string, resume any) (*Job, error)
+func JobStarted(output string) accountlink.Answer
+func (j *Job) Phase(ctx context.Context, phase string) error
+func (j *Job) Succeed(ctx context.Context, data map[string]any) error
+func (j *Job) Fail(ctx context.Context, reason, format string, a ...any) error
+func (s *Service) RunningJob(ctx context.Context, kind string) (*Job, bool)
+func (s *Service) ResultSent(ctx context.Context, commandID string) bool
+func BudgetSpent(err error) error
+
+// api: the destructive budget under the command's actor, "hub:<hub name>"
+func (s *Server) hubSpend(c accountlink.CommandContext) error
+```
+
 ## Local API
 
 `GET /api/v1/hub/hello` is the hub's discovery probe: no sign-in, but inside `/api/v1`, so the allowlist runs
@@ -239,6 +481,7 @@ the walks of what an API, deploy or MCP key may open read the same list.
 | `DELETE /dashboard/hub/request` | `system.admin`, session; `hub.link.cancel` | Forget the pending request (`204`); the hub is not told |
 | `PUT /dashboard/hub/scope` `{scope}` | `system.admin`, session; `hub.link.scope` | Change the scope; the next heartbeat tells the hub. `409 not_linked` |
 | `DELETE /dashboard/hub` | `system.admin`, session, `s.destructive`; `hub.unlink` with `hubNotified` | Disconnect: `200 {"hubNotified": bool}`, whether the hub was told; the link is cleared either way. `409 not_linked` |
+| `PUT /dashboard/hub/capabilities/{name}` `{on}` | `system.admin`, session, never a hub session or the assistant; `hub.capability.on` / `.off`, target the name | Turn one capability of protocol 2 on or off (7.5), then the status. `404 not_found` for a name this build does not offer, `409 not_linked`, `403 hub_link_disabled` while switched off |
 | `POST /dashboard/hub/sync` | `system.admin` (an API key may) | A heartbeat now, then the status. `409 not_linked`, `409 hub_url_refused` (an idle link only). A check of the hub's machine that fails this time (no machine at the address, or no address) sends nothing and answers `200` with the reason as `admin.link.lastError`. Held to twelve a minute: a press that would break the pace is skipped |
 
 The `GET`s sit with the every-role reads of the `/dashboard` group (`handlers_selfupdate.go`; `check` with
@@ -257,8 +500,9 @@ RFC 3339 in UTC. With `JD_HUB_LINK=false` it is exactly `{"enabled":false,"state
   the last exchange left; otherwise the last heartbeat's failure, else the last command poll's, which
   `clearPollErrorOnceHeld` clears once a poll has gone two seconds unanswered: the hub answers a failure at once and
   holds only a poll it took, so a poll error from before a hub restart does not sit beside good heartbeats for the
-  25 s the next poll is held), `lastCommand`, `hubKeys` of `{kid, fingerprint, notAfter?}`, `updatePolicy`, and
-  `lastSnapshot`, the exact body of the last heartbeat sent), `lastOutcome` (unlinked after a request that ended
+  25 s the next poll is held), `lastCommand`, `hubKeys` of `{kid, fingerprint, notAfter?}`, `updatePolicy`,
+  `lastSnapshot`, the exact body of the last heartbeat sent, and `capabilities`, every capability this build
+  offers as `{name, words, honest, on, by?, since?}`, left out when it offers none), `lastOutcome` (unlinked after a request that ended
   without a link — `denied`, `expired`, `failed` — or after the hub removed the link: `removed`, with "the server
   was removed in the hub", written in the transaction that clears it because the profile sets `RemovalOutcome`;
   the account link does not, so Settings → Connect never reads one), and `grants` (linked with `JD_HUB_SIGNIN` on:
@@ -427,6 +671,41 @@ loads nothing: its style and mark are inline.
 
 ## Verification
 
+Protocol 2's machinery is in `hublink/protocol2_test.go` (test kinds that answer with data, refuse or fail with each
+reason, and start a job: a kind refused while its capability is off, each capability on and off and in the next
+heartbeat, off after an unlink and after a removal in the hub, the reasons, arguments and scope, a kind of 7.1 never
+carrying `data`, the heartbeat's new keys and their budget, a job through its states, `busy`, settling at start, and
+a result that outlives a process which ended before the hub took it), `accountlink/commands_test.go` (a correctly
+signed kind of protocol 2 refused on the account link), `api/hub_kinds_test.go` (the capability route's roles, codes,
+audit and the status) and the `protocol2` part of the vectors test. `hub-link.spec.ts` draws the switches.
+SSH keys are in `hublink/kind_ssh_test.go` (a key added, added again, removed and removed again with the `ssh` key in
+the heartbeat after each, step 12's refusals, every reason word, the scope and capability, the reading off the
+heartbeat's path, the limits and the halving, and the ssh vectors run through the connector) and
+`linuxusers/keyholders_test.go` (the key line's rules: options, a weak RSA key, a type its key does not match, a
+certificate, newlines, NULs and other control characters; whose keys these are; an add twice; and every case of
+another way in). The whole of it on a real sshd, with real accounts and a signed command from a stand-in hub, was
+run in a throwaway container for issue #665; it is not part of any suite.
+`hublink/kind_patch_test.go` holds 7.9.1 over a stand-in host: each refusal and its word, the budget, the upgrade's
+job and its data, `os.updates` read before it ends, re-attaching after a restart, the reboot's order (the result
+taken, a heartbeat listing the job `rebooting`, then at least the settle time), an undelivered result holding it
+back only so long, a failing reboot command, a host that stays up, and the settling after a boot or a mere
+restart; `api/hub_patch_test.go` the host over the Packages page's job manager; `hostpower` its argv and the boot
+time; `accountlink/patch_kinds_test.go` both kinds refused on the account link with their real arguments. A real
+upgrade and the reboot's order with a stand-in `systemctl reboot` were run in a throwaway systemd container
+against `TestStandInHub` (pull request of #664); a real host reboot needs a test VM.
+The kinds of hub 0.8 are in `hublink/kind_apps_test.go` (arguments, data, scope, capability, refusals, the
+catalogue's size against 48 KiB, the vectors' arguments), `accountlink/kinds_apps_test.go` (refused on the account
+link) and `api/hub_apps_test.go` (a blueprint committed and deployed, a draft for a secret, export and import
+without a secret or domain leaking, stop and start, a stop that has not ended, the transfer key),
+`api/hub_apps_catalogue_test.go` (nothing offered that the preflight always blocks, asked again with other inputs,
+a domain that is the dashboard's or another project's), `api/hub_apps_stop_test.go` (a start after a person ran
+the environment) and `api/hub_apps_key_test.go` (one reading of 300 apps and 50 jobs inspects each volume and
+checks each job once, no imported job, an unreadable project). The move is in
+`hublink/kind_apps_restore_test.go` (its arguments and data), `api/hub_apps_restore_test.go` (the seal and the
+restore between two servers' real backup stores, a real kept folder, in the hub's order),
+`backuppeers/transfer_test.go` (the sender's chroot, a sealed file that is a link, a pipe or too large) and
+`backups/handover_test.go` (the hand-over over SFTP to an in-memory keeper, and a changed host key).
+
 ```bash
 scripts/test-changed.sh origin/patch/0.8.5
 cd backend && go test ./internal/hublink/... ./internal/accountlink/... ./internal/admin ./internal/config
@@ -457,7 +736,10 @@ sending no poll and no heartbeat, a sync that finds no machine succeeding with t
 Connect saying to try again later. `status_test.go` pins the words an idle link's status carries, which the Settings
 page reads, its `idle` for every reader and in the session, and `heartbeatSeconds` clamped as the loop clamps it. The
 vectors test reads `hub-link-vectors.json` and runs every key, canonical-JSON, rejected-args, request and command case
-and the hello bodies against the dashboard's own code, the hub-link command cases through the real connector. The URL
+and the hello bodies against the dashboard's own code, the hub-link command cases through the real connector.
+`heartbeat_vectors_test.go` holds the file's `heartbeatBodies`: each `stored` follows from the rules of 5.3 as the
+test writes them for the four fleet fields, and the fleet fields a linked dashboard sends at `operate` and at
+`observe` are the ones those bodies carry. The URL
 rule, the test origin, `tailscale status` parsing and the dialer have table tests. The `api` tests cover the routes and
 their role rules through the HTTP stack, `check` with tailscaled answering and not, `sync` answering `200` with the
 reason when no machine holds the hub's address and `409 hub_url_refused` once another machine holds its name (the

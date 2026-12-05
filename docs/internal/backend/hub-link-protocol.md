@@ -11,6 +11,14 @@ in the site's repository, implemented in `backend/internal/accountlink`, describ
 [account-link.md](account-link.md)) pointed at a different peer. The signed strings, the canonical JSON, the
 fingerprint and the command checks are the same bytes. Section 3.5 lists every difference.
 
+**Protocol 2** (sections 7.3 to 7.10, from JD 0.9.2 and hub 0.6) widens what a hub may ask of a server, on
+purpose and with the owner's approval (the hub's Decision D10 of 4 December 2026): kinds of its own that the
+account link never runs, each behind a capability that is off on every dashboard until a person turns it on
+there; results that carry `data`; a result outbox; jobs for work that outlives its command; and new heartbeat
+keys. It changes no endpoint, no signed string and no reply: the body's `protocol` and the `X-JD-Link-Protocol`
+header stay `1`, and a dashboard says it speaks 2 with `protocolVersions` in its heartbeat (7.4). Everything this
+file says of version 1 holds for version 2 unless a section of 7.3 to 7.10 says otherwise.
+
 The test vectors are [`hub-link-vectors.json`](hub-link-vectors.json), next to this file. Section 12 says how to
 use them.
 
@@ -335,7 +343,9 @@ vectors has the fingerprint `21fe:31df:a154:a261`.
 | Response field names | `siteKey`, `siteKeys`, `owner.label` keep their names so one decoder reads both | Here "site key" means the hub key, and `owner.label` is the hub's name |
 | Key rotation | `siteKeys` in a heartbeat reply adds a successor key and retires old ones | None in version 1. A v1 hub never sends `siteKeys`; a dashboard decodes it if present and never applies it (4.3). A new hub key needs a new link |
 | The peer's machine | Web PKI on just-dashboard.com | The hub node is pinned by `StableNodeID` (2.4) |
-| Heartbeat body | The snapshot, field for field (section 5) | Adds optional top-level keys of its own: the fleet fields `os`, `signins`, `certificates` and `imageScans` (5.4), and `signIn`, only when hub sign-in is switched on (section 9.3). The hub validates them field by field (5.3) |
+| Heartbeat body | The snapshot, field for field (section 5) | Adds optional top-level keys of its own: the fleet fields `os`, `signins`, `certificates` and `imageScans` (5.4), `signIn`, only when hub sign-in is switched on (section 9.3), and protocol 2's keys (7.8). The hub validates them field by field (5.3) |
+| Command kinds | The nine of 7.1. Every other kind is refused at step 10 of 7.2, whoever signed it | The nine, and protocol 2's kinds (7.6), each behind a capability (7.5). The kind set is each link's own: the account link is given none of protocol 2's |
+| Command results | `status`, times, `output`, `error` | A kind of protocol 2 may add `data` (7.3.1, 7.3.2). Both links store every result and send it from an outbox until the peer takes it (7.3.3) |
 | Heartbeat reply | `ok`, `heartbeatSeconds`, `pendingCommands`, `siteKeys` | Adds `fleet` and `notices` (always), and `signIn` (optional). `siteKeys` is never sent |
 | Heartbeat interval | Clamped to 10–600 s | The hub's default is 15 s, not 30. The dashboard paces itself to 12 in any 61 s, not 4; the hub allows 15 per server in any 60 s |
 | Sequence | Raised by one | `max(stored + 1, unix milliseconds)` (3.1) |
@@ -520,8 +530,8 @@ could not be asked).
 
 ### 4.3 `POST /heartbeat`
 
-Signed. The body is the snapshot (section 5), plus the fleet fields (5.4) and `signIn` when hub sign-in is on
-(section 9.3). The dashboard
+Signed. The body is the snapshot (section 5), plus the fleet fields (5.4), `signIn` when hub sign-in is on
+(section 9.3), and protocol 2's keys (7.8). The dashboard
 sends one every `heartbeatSeconds`, right after a command finishes, after `snapshot.now`, after a scope change
 and when a person presses Sync.
 
@@ -648,9 +658,10 @@ Signed. The dashboard sends:
 | `startedAt`, `finishedAt` | Unix seconds |
 | `output` | Optional. The dashboard sends at most 8 KiB; the hub accepts up to 64 KiB |
 | `error` | Optional. The dashboard sends at most 1000 characters; the hub accepts up to 4 KiB |
+| `data` | Optional, protocol 2 only: an object, on a result of a kind of protocol 2 (7.3.1). A kind of 7.1 never carries it, and a hub that does not speak 2 ignores it |
 
 The hub answers `204`. A result for a command that is not this server's, or that already has one, is
-`404 unknown_command`. A delivered command with no result five minutes after `expiresAt` is marked expired on
+`404 unknown_command`. Either answer ends the outbox's sending of that result (7.3.3). A delivered command with no result five minutes after `expiresAt` is marked expired on
 the hub; a result that arrives later is still recorded.
 
 ### 4.6 `POST /unlink`
@@ -688,11 +699,11 @@ the hub's numbers.
 | Request poll | Every `pollSeconds` (2–30) while pending, by the process that owns the request only. A local expiry by the dashboard's clock ends it too |
 | Heartbeat | Every `heartbeatSeconds` (default 15, clamped to 10–600). On failure, back off: 1 s, doubling to at most 5 minutes, each wait multiplied by a random factor from 0.8 to 1.2. A success resets it |
 | Command poll | Held for `wait` seconds plus 15. On failure, the same backoff as the heartbeat, kept separately. An empty answer that came back in under a second is followed by a one-second pause |
-| Command result | Up to 3 attempts, 1 s then 2 s apart. Stops on `404 unknown_command` or `410` |
+| Command result | Stored with the command's record in the write that finishes it, then sent from the outbox (7.3.3): at once, then with the heartbeat's backoff (1 s doubling to 5 minutes, × 0.8 to 1.2), oldest first, across restarts, until `204` or `404 unknown_command`, for as long as the record is kept (7 days). Stops on `410`. A 4xx about the result itself sets that result aside, and one that has failed 10 attempts no longer holds back the results after it (7.3.3). A refusal before step 9 of 7.2 has no record, and is sent as before: up to 3 attempts, 1 s then 2 s apart |
 | `replayed_sequence` | Resent at once with a new sequence number, up to 3 times. Not counted as a failure |
 | Unlink | One attempt, 15 s. The local link is cleared whether or not it succeeded |
 | Pacing | At most 12 heartbeats in any 61 seconds, on the real clock |
-| A restarted dashboard | A command whose record is still `running` is closed as `failed` and reported once, with the reason "the dashboard restarted before this command's result was sent" |
+| A restarted dashboard | A command whose record is still `running` is closed as `failed` with the reason "the dashboard restarted before this command's result was sent", and its result is stored and sent from the outbox like any other. A job still `running` (7.7) is settled by its kind, or failed with "the dashboard restarted while this ran" |
 
 The hub never retries anything toward a dashboard: it never calls one, except the hello probe.
 
@@ -819,6 +830,10 @@ If the body is still too large, the container list, then the job list, then the 
 until it fits. The counts always stay, and `signIn`, `os`, `signins` and what is left of the fleet lists are never
 cut further (at most 100 grants is a few KiB). The hub stores at most those numbers of each list.
 
+Protocol 2's keys (7.8) are never cut by this rule either. Those that share a budget are kept under 16 KiB
+together by their own rule (7.8.1), so with the fleet lists' 24 KiB the hub link's own keys leave the snapshot
+at least 22 KiB.
+
 ### 5.3 What the hub accepts
 
 The snapshot is written by one server and shown to the owner, put into email and webhook messages, and relayed
@@ -883,6 +898,7 @@ them), Cf (format: the bidirectional controls among them), Zl or Zp.
 | `imageScans[]` | At most 100. An element that fails a rule is dropped |
 | `imageScans[].deployment`, `.environment` | Text rule, 1–128 characters |
 | `certificates`, `imageScans` in a body whose `server.scope` is `observe` | Dropped whole |
+| `os` | Kept only with its `updates`: an `os` whose `updates` was dropped is not stored |
 
 **Endpoint rule.** `access.endpoint` is kept only if it is an `https` origin (no user name or password, no path
 other than `/`, no query, no fragment, at most 255 characters) whose host equals the node name WhoIs gives for
@@ -1028,7 +1044,8 @@ next heartbeat.
 
 ### 7.1 Kinds
 
-The account link's nine kinds, unchanged. Anything else is refused.
+The account link's nine kinds, unchanged. On protocol 1 anything else is refused; protocol 2 adds the hub
+link's own kinds (7.6), which the account link refuses as it refuses any kind it does not run.
 
 | Kind | `args` | Scope | On the dashboard |
 | --- | --- | --- | --- |
@@ -1055,6 +1072,20 @@ key.
 dashboard's own containers; restart the dashboard itself with dashboard.restart, which needs the maintain
 scope". The snapshot leaves those rows out of its lists, so the hub is not shown a row it would be refused on.
 
+**Protocol 2's kinds.** Each is defined, with its arguments, its `data` and its job, by the pull request that
+adds it, in a section of its own: those of hub 0.6 in 7.9, those of hub 0.8 in 7.10. Until a build registers
+a kind it is refused at step 10 like any unknown kind, and its capability is not offered (7.5).
+
+| Kind | Capability | Scope | Long | Defined in |
+| --- | --- | --- | --- | --- |
+| `packages.upgrade`, `host.reboot` | `packages`, `reboot` | maintain | yes | 7.9.1 |
+| `ssh.key.add`, `ssh.key.remove` | `ssh.keys` | maintain | no | 7.9.2 |
+| `backup.peer.offer`, `backup.peer.accept`, `backup.peer.connect`, `backup.peer.remove` | `backups.partner` | maintain | no | 7.9.3 |
+| `backup.verify` | `backups.verify` | operate | yes | 7.9.4 |
+| `project.export`, `project.import`, `project.stop`, `project.start`, `backup.key.recipient` | `apps.transfer` | operate (`project.export`) or maintain | no | 7.10.1 to 7.10.3, 7.10.6 |
+| `backup.key.seal`, `project.restore` | `apps.transfer` | maintain | `project.restore` | 7.10.6, 7.10.7 |
+| `blueprint.list`, `blueprint.get`, `deploy.blueprint` | `apps.deploy` | operate (list, get) or maintain | no | 7.10.4, 7.10.5 |
+
 ### 7.2 What the dashboard checks, in order
 
 This is `Service.verify`, unchanged. The first failure is a `refused` result with the reason.
@@ -1069,8 +1100,10 @@ This is `Service.verify`, unchanged. The first failure is a `refused` result wit
 7. `expiresAt` is in the future.
 8. `expiresAt` is at most one hour from now.
 9. `id` has not been seen before. The record is written here, in `hub_link_commands`, before anything runs.
-10. `kind` is one of section 7.1.
+10. `kind` is one of section 7.1, or one of this link's own kinds of protocol 2 (7.6).
 11. The scope held now includes the kind's scope.
+11a. For a kind of protocol 2: its capability is on (7.5). Read for each command, so turning one off takes
+    effect for the next.
 12. `args` have exactly the kind's keys and values.
 
 A command that fails before step 9 is not recorded, so a forged command cannot use up a real command's id. It
@@ -1093,6 +1126,1566 @@ carry values from a stack's environment. A refusal reads like:
 ```
 
 After each result the dashboard sends a heartbeat, so the hub sees the effect.
+
+#### 7.3.1 Data (protocol 2)
+
+A result of a kind of protocol 2 may carry `data`, an object typed per kind:
+
+```json
+{ "status": "succeeded", "startedAt": 1764850000, "finishedAt": 1764850001,
+  "output": "Restore test started", "data": { "job": true } }
+```
+
+| Rule | |
+| --- | --- |
+| `data` | Optional. A JSON object; omitted when the kind answers nothing. The hub validates it field by field, as it does a heartbeat (5.3), and drops what fails |
+| Values | Strings, integers from −(2^53 − 1) to 2^53 − 1, booleans, objects and arrays, nested at most 8 deep. No floats and no null: an absent key says "not known" |
+| Size | At most 8 KiB encoded, or 48 KiB for a kind that says it needs it (`project.export`, `blueprint.list` and `blueprint.get`, 7.10). The whole result body stays under 60 KiB: an `output` that would push it over is halved, and a `data` that still would makes the result `failed` with `data.reason` `too_large` |
+| Not sent | A kind of 7.1 never carries `data`, nor does a refusal at steps 1 to 11 of 7.2. A kind whose answer breaks a rule here is `failed` with `too_large`, so a dashboard never sends what the hub would drop |
+| Secrets | Never. What may travel is public: public keys, host keys, fingerprints, tailnet addresses, user names, counts. Each kind's section says what its `data` holds |
+
+#### 7.3.2 Reasons (protocol 2)
+
+A `refused` or `failed` result of a kind of protocol 2 carries `data.reason`, one word, beside the sentence in
+`error`. The hub shows the sentence and acts on the word. The list is closed: a word outside it is never sent,
+and a hub that reads one treats the result as it would with no word.
+
+| `data.reason` | When |
+| --- | --- |
+| `capability_off` | Step 11a: the kind's capability is off. `error` is "`<kind>` is turned off on this server; turn on "<the switch's words>" in Settings, Hub" |
+| `not_supported` | This host cannot do it |
+| `not_found` | The thing named does not exist |
+| `busy` | The same kind of work is already running here (7.7) |
+| `invalid` | Step 12, or an argument that passed the shape rules and is still not usable |
+| `unsafe` | Doing it would lock people out or lose data |
+| `too_large` | The answer does not fit in `data` (7.3.1) |
+| `budget` | The destructive budget is spent ("too many destructive actions; try again shortly") |
+
+A refusal at steps 1 to 11 carries no word: it is protocol 1's, sent before the dashboard knows the kind is one
+of its own and allowed.
+
+#### 7.3.3 The result outbox (both links)
+
+A result must not be lost: a kind of protocol 2 can answer with a key or an address the hub needs, and
+`dashboard.restart` used to have a window between finishing and reporting in which a restart lost its success.
+So every result recorded at step 9 or later, of every kind and on both links, is stored as JSON in its command's
+row (`result`), in the same write that finishes the row, beside the link it came on (`server_id`). The outbox
+sends the rows whose result the peer has not taken, oldest first, at once and then on the heartbeat's backoff,
+until the peer answers `204` or `404 unknown_command`, which it records (`reported_at`). One result never holds
+back the ones after it for long:
+
+- **Refused for what it is.** A result the peer answers with a 4xx about the result rather than the exchange (any
+  4xx with a `code` but `401`, `404` other than `unknown_command`, `408`, `410`, `429` and `400
+  unsupported_protocol`; `400 bad_request` and `413 too_large` among them, and a `413` with no code too) is set
+  aside: logged, never sent again and never counted as taken (`reported_at` `-1`), and the results after it still
+  go. 4.7 says such a request is not retried until something changes, and a stored result never does. A `401`
+  (the signature, the clock, the server id), a `404` without `unknown_command` (no such route), a `408`, a `429`,
+  a `400 unsupported_protocol` (the header every result carries) or a 4xx with no `code` (not the peer's own
+  answer: a proxy, firewall or gateway in front of it) is about the exchange and would fail every result alike,
+  so the result stays owed; `410` ends the link (8.9).
+- **Failing for a reason that may pass** (a 5xx, `401`, `404 not_found`, `408`, `429`, `400
+  unsupported_protocol`, a 4xx with no code, no answer). The result stops
+  the round, so the order holds, and the attempt is counted (`report_tries`). Once a result has failed **10**
+  attempts (about eight and a half minutes on the backoff) it stops holding the round: each round still tries it,
+  then sends the results after it, until the peer takes it or its row is pruned. From then on a peer can receive
+  a later result before an earlier one.
+
+It runs while a link is stored, across restarts, for as long as the
+row is kept (7 days), and sends a result only on the link it came on: after an unlink and a new link, an old
+result is never sent to the new peer. Rows written before the outbox existed have no result and are never sent. If
+the write that finishes a row fails, the result is not stored and so not the outbox's: it is sent at once as a
+refusal before step 9 is (up to 3 attempts).
+
+A peer must therefore accept a result that arrives late, or twice after a `204` it sent was lost: the second is
+`404 unknown_command`, which ends it. A long kind that must not act before its result is in (`host.reboot`) asks
+the outbox whether its result was taken (`ResultSent`).
+
+### 7.4 Protocol 2: negotiation
+
+A dashboard that speaks protocol 2 sends in every heartbeat, at every scope:
+
+```json
+"protocolVersions": [1, 2]
+```
+
+An array of 1 to 8 integers from 1 to 255, ascending, no repeats. Anything else is dropped, and the server reads
+as version 1. Absent means version 1 only. The hub remembers the highest version both sides speak from the
+server's last heartbeat, and sends a kind of protocol 2 only when that is 2 or more and the kind's capability is in
+the same heartbeat's `capabilities` (7.5). A dashboard still verifies every command by itself: a kind of protocol 2
+that reaches a dashboard which does not run it is refused at step 10, as any unknown kind is.
+
+For a page that needs a kind, the hub says which of these holds for a server, most basic first, and offers the
+feature on the others: it does not list protocol 2 ("Needs Just Dashboard 0.9.2"); its link's scope is below the
+kind's; the capability is not listed ("Turned off on this server", with the switch's words and a link to that
+server's Settings, Hub page); or it already answered `not_supported`, remembered until its version or its
+capabilities change.
+
+### 7.5 Capabilities
+
+Protocol 1 promised that a hub never touches Linux users, keys, backup destinations or the host's packages.
+Protocol 2 lets a hub ask for exactly those things, so each is **off on every dashboard until a person turns it on
+there**. The switches are on Settings → Hub, changed only by an administrator in a session of the dashboard's own
+(`PUT /dashboard/hub/capabilities/{name}`, 8.2): never an API key, never a hub sign-in session, and never the
+assistant. Each switch carries an honest sentence: what someone who took over the hub could do with it on.
+
+| Capability | The switch says | Someone who took over the hub could |
+| --- | --- | --- |
+| `packages` | Install system updates on this server | Upgrade the server at a time the owner did not choose |
+| `reboot` | Reboot this server | Reboot it at any moment |
+| `ssh.keys` | Add and remove SSH keys of this server's users | Add a key of its own to an account, root included: **a shell on the server**. The strongest of these, and its switch says so |
+| `backups.partner` | Keep this server's backups on another server, and keep another server's here | Point a copy of a job at another machine on the tailnet. The copy is encrypted with a key that never leaves the server, so it gets ciphertext on a machine already inside the owner's network |
+| `backups.verify` | Test that backups restore | Start a restore test, which takes disk and time |
+| `apps.transfer` | Copy or move apps between this server and others | Stop and start an app. Import an app's definition here, which runs the images the definition names, chosen by the hub. Have this server's archive key handed, encrypted, to a server it already sends its backups to, over their own link: with `backups.partner` also on and a machine of its own on the tailnet, this server's backups, readable. Restore an app here from the backups this server keeps for another, which starts it. Which app's data a restore takes is the hub's word (the template names it) and the app it runs in is the hub's choice of image, so with the switch on at both ends, any volume that one server backs up to the other can be restored on the other into a container of the hub's choosing |
+| `apps.deploy` | Deploy apps from the catalogue | Start any app of the catalogue this dashboard carries |
+
+The table is closed and its words are the code's (`hublink/capabilities.go`); the switch's words are what a
+`capability_off` refusal quotes. A capability is **offered** (in the status, on the page, and accepted by the
+route) only when a kind this build registers names it, so a build with none shows nothing. Each kind needs both its
+scope (step 11) and its capability (step 11a).
+
+The dashboard reports the capabilities that are offered and on, in every heartbeat at every scope:
+
+```json
+"capabilities": ["backups.verify", "packages", "reboot"]
+```
+
+An array of at most 16 strings matching `^[a-z][a-z0-9.]{0,31}$`, sorted, no repeats; `[]` with none. A hub drops
+an element that fails and ignores a name it does not know. Absent or empty, none is on.
+
+Turning one on or off is audited `hub.capability.on` or `hub.capability.off` with the name as the target, takes
+effect for the next command, and asks for a heartbeat at once. It never undoes what was done while it was on:
+keys stay, partner jobs stay, and the page says so. **Unlinking turns every capability off**: the state is kept
+in `settings['hub.link.capabilities']` (who turned each on, and when), deleted in the transaction that ends the
+link, whether a person disconnected or the hub removed the server. The state also names the link it was turned
+on for, and counts only while that link is the one stored, so a switch can never carry over to another hub.
+
+### 7.6 The kind set of each link
+
+The kinds of 7.1 are the engine's and run on both links. A kind of protocol 2 is the hub link's alone: the hub
+link's build assembles them from its features (`hublink/kinds.go`, `registry`) and hands them to the engine in its
+options; the account link is given none, so a command of protocol 2 that just-dashboard.com signs, however
+correctly, is refused at step 10 with "the kind "…" is not one this dashboard runs" and audited
+`account.command.invalid`. A kind of protocol 2 is audited `hub.command.<kind>`, its target whatever the kind
+names. It runs under the 10-minute limit of 7.2, as `hub:<hub name>`, and spends the destructive budget under
+that key where its section says so; a spent budget is `failed` with `budget`.
+
+### 7.7 Jobs
+
+A command runs under a 10-minute limit, and its result must reach the hub soon after `expiresAt`. A package
+upgrade, a reboot or a restore test can take longer, and a reboot ends the process that would report it. So a
+**long kind** answers in two parts:
+
+1. **The command result**, as soon as the work has started: `succeeded` with `data` `{"job": true}`. If it
+   cannot start, the result is `refused` or `failed` as usual, and there is no job.
+2. **The job**, in the heartbeat's `jobs` key (7.8.3) from the next heartbeat on: `running`, then `succeeded`
+   or `failed` with its own `data`.
+
+The job's id is its command's id. Jobs are stored on disk (`hub_link_jobs`, 8.5), so one survives a restart of
+the dashboard and a reboot of the host. At start, before the first heartbeat, a job still `running` is settled
+by its kind if the kind can (a reboot that came back up is its success; an upgrade that goes on is re-attached),
+and otherwise `failed` with "the dashboard restarted while this ran". Each change of phase and the end ask for a
+heartbeat at once. One job of a kind runs at a time on a dashboard: a second command of that kind while one runs
+is `refused` with `busy`. A finished job is listed for 24 hours, or until 20 newer ones push it out; a running job is
+always listed, whatever finished after it started. A job is kept
+across an unlink but listed only to the link it came on.
+
+The hub treats a long kind's job as failed when the server has been connected for 10 minutes without listing a
+job for a command whose result said `job: true`, and as timed out per kind.
+
+### 7.8 The heartbeat keys of protocol 2
+
+They are the hub link's own top-level keys, beside the fleet fields (5.4), and never in the snapshot, which the
+account link also sends. They are request fields, so a hub that does not know them drops them. A key that could
+not be read is absent ("not known"); an empty list says "none".
+
+| Key | Scope | Sent | Section |
+| --- | --- | --- | --- |
+| `protocolVersions` | every | Always | 7.4 |
+| `capabilities` | every | Always | 7.5 |
+| `jobs` | every | Always; `[]` with none | 7.8.3 |
+| `backupJobs` | operate | Always; `[]` with none | 7.8.2 |
+| `backupPeers` | operate | While `backups.partner` is on | 7.8.4 |
+| `ssh` | maintain | While `ssh.keys` is on, on a host with an SSH server | 7.8.5 |
+| `apps` | operate | While `apps.transfer` or `apps.deploy` is on | 7.8.6 |
+
+#### 7.8.1 The shared budget
+
+`jobs`, `backupJobs`, `backupPeers` and `ssh` together stay under 16 KiB, measured as the sum of their encoded
+values. While they are over it, the longest in bytes that can still be cut is halved: a list keeps its first half
+(each is in order of what matters most), `jobs` keeps every running job and the newer half of the finished
+ones, and `backupJobs` gives up its jobs without a `peer` first, from the end, and a partner's job only when
+nothing else is left. What was cut is said by a count in a key of its own, sent only when something was: `jobsMore`,
+`backupJobsMore`, `backupPeersMore` (an integer, 1 or more). `ssh` counts its own cut in `ssh.more`. The other keys
+of protocol 2 are never cut by it: `apps` is held to 8 KiB of its own (7.8.6). Like the fleet fields they come
+out of the snapshot's room (5.2).
+
+**A count above 0 says the list is not whole.** A hub must not read an entry that is missing from a list as a
+thing that is gone while that list's count is sent: a job absent from `backupJobs` with `backupJobsMore` 3 may be
+one of the three.
+
+#### 7.8.2 `backupJobs`
+
+What the hub needs of each backup job beyond the snapshot's `backups.list[]`, which both links share and which
+stays as it is. Same jobs, in the same order, joined by `id`. Sent from operate up.
+
+```json
+"backupJobs": [
+  { "id": 3, "target": "sftp", "encrypted": true, "recovery": true, "bytes": 5368709120,
+    "verifiedAt": 1764800000, "verified": "passed" }
+]
+```
+
+| Field | Rule | Meaning |
+| --- | --- | --- |
+| `[]` | At most 100. An element that fails a rule is dropped. Jobs past 100 are cut as the budget cuts (7.8.1: those without a `peer` first) and counted in `backupJobsMore` | |
+| `id` | Integer, 1 to 2^53 − 1 | The job's id, as in `backups.list[].id` |
+| `target` | `local`, `s3`, `b2`, `sftp` or `rclone` | Where it writes |
+| `encrypted` | Boolean | Its archives are encrypted with this server's archive key |
+| `recovery` | Boolean | It has a recovery plan, so `backup.verify` can test it |
+| `peer` | Optional. A server id (`^[0-9A-Za-z][0-9A-Za-z-]{7,63}$`) | Set on a job `backup.peer.connect` made: the keeper it writes to (7.9) |
+| `sourceJobId` | Optional, only with `peer`. Integer, 1 to 2^53 − 1 | The job this one copies |
+| `bytes` | Optional. Integer, 0 to 2^53 − 1 | The size of its newest successful run |
+| `verifiedAt` | Optional, only with `verified`. Integer, 1 to 2^53 − 1 | Unix seconds its newest finished restore test ended |
+| `verified` | Optional, only with `verifiedAt`. `passed` or `failed` | How that test went. One whose clean-up failed reads as `failed`; one still running is not an answer yet |
+
+An optional field that breaks its rule is dropped and the element kept. A job imported from another server is
+another server's record and is never listed, as in `backups.list[]`.
+
+#### 7.8.3 `jobs`
+
+```json
+"jobs": [
+  { "commandId": "01JB0000000000000000000043", "kind": "backup.verify", "state": "running",
+    "startedAt": 1761350340, "phase": "restoring" },
+  { "commandId": "01JB0000000000000000000042", "kind": "packages.upgrade", "state": "succeeded",
+    "startedAt": 1761346800, "finishedAt": 1761347220, "data": { "rebootRequired": true, "upgraded": 14 } }
+]
+```
+
+| Field | Rule | Meaning |
+| --- | --- | --- |
+| `[]` | At most 20, newest first. An element that fails a rule is dropped | Jobs running now, and those finished in the last 24 hours. The running ones are chosen first, so a newer job that has finished never pushes out one still running |
+| `commandId` | A ULID | The command that started it |
+| `kind` | `^[a-z][a-z0-9.]{0,63}$`, one of the long kinds | |
+| `state` | `running`, `succeeded` or `failed` | |
+| `startedAt` | Integer, 1 to 2^53 − 1 | Unix seconds |
+| `finishedAt` | Required unless `running`, where it is absent. Integer, 1 to 2^53 − 1 | Unix seconds |
+| `phase` | Optional, only while `running`. Text rule (5.3), 1–64 characters | A word for where it is: `downloading`, `installing`, `restoring`, `checking`, `rebooting` |
+| `error` | Optional. Text rule, 1–1000 characters | Why it failed |
+| `data` | Optional. An object, at most 1 KiB, the values of 7.3.1, typed per kind | Its result. A failed job may carry `data.reason` (7.3.2) |
+
+#### 7.8.4 `backupPeers`
+
+What this server keeps for others, as a keeper (7.9.3). What it sends to others is in `backupJobs` (`peer`).
+Sent from operate up, only while `backups.partner` is on.
+
+```json
+"backupPeers": [
+  { "sender": "5b1f9a20-0000-4000-8000-000000000001", "user": "jdpeer-5b1f9a20", "bytes": 16106127360,
+    "files": 42, "lastWriteAt": 1764849000 }
+]
+```
+
+| Field | Rule | Meaning |
+| --- | --- | --- |
+| `[]` | At most 20. An element that fails a rule is dropped. Senders past 20, the newest pairings, are cut as the budget cuts and counted in `backupPeersMore` | One per sender `backup.peer.accept` made an account for, oldest pairing first |
+| `sender` | A server id | The server whose backups these are, as the hub named it |
+| `user` | `^[a-z_][a-z0-9_-]{0,31}$` | The account it writes as |
+| `bytes` | Integer, 0 to 2^53 − 1 | What its folder holds |
+| `files` | Integer, 0 to 2^53 − 1 | Regular files in it |
+| `lastWriteAt` | Optional. Integer, 1 to 2^53 − 1 | Unix seconds of the newest file; absent for an empty folder |
+| `partial` | Optional. `true` | The walk stopped at its bound (100,000 entries or 30 seconds a folder): `bytes` and `files` are at least these |
+| `paused` | Optional. Text rule, 1–300 characters | Present while the keeper's disk floor (7.9.3) has paused every partner's writes: why, and when they resume, in words |
+
+The dashboard walks the folders at most every 10 minutes, in the background and never on the heartbeat's path,
+following no link and opening nothing outside the folder (an `os.Root`). It reads each directory 256 entries at a
+time and stops a folder at 100,000 entries or 30 seconds, so a sender's millions of files cost neither memory nor
+time; that folder's entry then carries `partial`. Until the first walk has finished the key is absent ("not known"), not `[]`.
+
+#### 7.8.5 `ssh`
+
+Which keys each account a person signs in to accepts, by fingerprint, so the hub can say truthfully where a key is
+(7.9.2). Fingerprints and user names only: never a key's text, comment or options. Sent at maintain while `ssh.keys`
+is on. Absent while it is off, on a host with no SSH server, before the first reading and after one that failed:
+the hub reads that as "not known".
+
+```json
+"ssh": {
+  "users": [
+    { "name": "root", "keys": ["SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E"] },
+    { "name": "deploy", "keys": [] }
+  ],
+  "more": 0
+}
+```
+
+| Field | Rule | Meaning |
+| --- | --- | --- |
+| `users` | At most 20. An element that fails a rule is dropped | `root` first, then by name every account that is not a system account (a UID of 1000 or more, other than 65534) and has a login shell (not `nologin` or `false`), never one of the dashboard's own (7.9.2). An account whose keys cannot be read, whose home is missing or not its own (7.9.2), or whose name breaks the rule below (some systems' `useradd` takes `first.last`), is left out rather than listed as having none, and counted in `more` |
+| `users[].name` | `^[a-z_][a-z0-9_-]{0,31}$` | |
+| `users[].keys` | At most 50 strings matching `^SHA256:[A-Za-z0-9+/]{43}$`; one that fails is dropped | The fingerprints of the keys in its `~/.ssh/authorized_keys`, the file the Users page writes, in file order, each once, as `ssh-keygen -lf` prints them; `[]` for none. A key in another file sshd reads (`authorized_keys2`, an `AuthorizedKeysFile` elsewhere) or from an `AuthorizedKeysCommand` is not listed: the hub can neither add to those nor remove from them |
+| `more` | Integer, 0 to 2^53 − 1. Required: without it the key is dropped | What was left out: one for each account left out to fit, because its keys could not be read, because its home is missing or not its own or because its name breaks the rule, and one for each key left out of an account that is listed. Above 0, the list is not every account: a hub still asks for one it does not see |
+
+**Reading.** Off the heartbeat's path: a heartbeat sends the last reading and, once that is a minute old (two
+minutes after one that failed), starts the next in the background. `ssh.key.add` and `ssh.key.remove` read it again
+before their result, whatever the outcome, and a reading still under way from before is then dropped as older; the
+heartbeat that follows every result (7.3) carries it.
+
+**Cutting.** Past 20 accounts, or 50 keys of one account, the rest is counted in `more`. In the shared budget
+(7.8.1) whole accounts go before any key: each cut takes the last half of the accounts, so `root` stays longest,
+and only when one account is left, the last half of its keys. A key cut from a listed account reads to the hub as
+"not there"; an account cut reads as "not known", and with `more` above 0 the hub sends a command for an account it
+does not see and relies on `not_found`.
+
+#### 7.8.6 `apps`
+
+The projects of the Deploy page as a hub lists them, with what it may do with each: copy it, move it with its
+data, or open the catalogue. Built in `hublink/apps_key.go` (the key) and `api/hub_apps_key.go` (the facts). Sent
+at operate while `apps.transfer` or `apps.deploy` is on; `catalogue` only while `apps.deploy` is.
+
+```json
+"apps": {
+  "list": [
+    { "name": "shop",
+      "environments": [ { "name": "Production", "kind": "production", "state": "live" },
+                        { "name": "Staging", "kind": "staging", "state": "stopped" } ],
+      "copy": "ok", "data": "linked", "jobs": [3, 5], "domains": ["shop.example.com"] }
+  ],
+  "more": 0,
+  "catalogue": "4f2ee130c2d79678"
+}
+```
+
+| Field | Rule | Meaning |
+| --- | --- | --- |
+| `list` | At most 100, by project name. Always present | Every project that is not archived |
+| `list[].name` | A project's name (7.10) | The `project` of 7.10's kinds |
+| `list[].environments` | At most 8, production first. Always present, `[]` for none | The project's environments that are not previews |
+| `…environments[].name` | The text rule, 1–64 characters | The `environment` of `project.export` |
+| `…environments[].kind` | `production` or `staging` | Every environment that is not production is `staging` |
+| `…environments[].state` | `live`, `stopped` or `none` | `live`: its live release runs (or sleeps until a request wakes it). `stopped`: its runtime was stopped. `none`: it has no live release |
+| `list[].copy` | `ok`, `no_release`, `source`, `settings` or `too_large` | What `project.export` of the first production environment would answer now, worked out by the same code (7.10.1): `ok`; `no_release`, never gone live; `source`, it builds from its source here; `settings`, it uses something a template cannot carry; `too_large`, its template does not fit in 48 KiB |
+| `list[].data` | `none`, `volumes` or `linked` | What production keeps, as the deploy backup gate reads its plan. `linked`: it writes to a database connection that is not one of its own containers. `volumes`: volumes or host folders of its own, and also a Compose release whose containers are not there to read, or a plan the gate could not read (never called covered). `none`: nothing |
+| `list[].jobs` | Optional. At most 8 integers, 1 to 2^53 − 1 | The backup jobs that each cover every persistent source and every linked database production writes to, by the gate's own test of "covered", among the jobs `backupJobs` lists and `backup.run` takes: an imported job (another server's record) is never one. Absent with `data` `none`, when no job does, and when the volumes are not known. A partner job (7.9.3) is listed when it covers, beside the job it copies |
+| `list[].domains` | Optional. At most 4 DNS names in lower case, each at most 253 characters | The hostnames production's release plan answers on, redirects left out, in the plan's order |
+| `more` | Integer, 0 to 2^53 − 1. Always present | Projects left out: past 100, cut to fit, one whose facts would fail a rule above, or one that could not be read |
+| `catalogue` | Optional. 16 lower-case hex characters | The first 16 hex characters of the SHA-256 of the canonical JSON (3.3: keys sorted, arrays in their order) of the `data` `blueprint.list` would answer now (7.10.4) |
+
+The dashboard never sends what the hub would drop. A list element that would fail a rule is left out and counted
+in `more`; an environment, job or domain that would fail is left out alone. So a hub that reads the key by these
+rules keeps every element it is sent, and the `catalogue` it works out from the list it keeps is the one reported.
+
+**Size.** The key is at most 8 KiB as sent. Projects are cut from the end of the list, an eighth at a time, and
+counted in `more`, until it fits with room for `catalogue` whether or not that is sent. It is not in the shared
+budget (7.8.1). A hub drops an `apps` over 8 KiB, or one without `list` or `more`, whole.
+
+**Reading.** Off the heartbeat's path, as `ssh` is (7.8.5): a heartbeat sends the last reading and starts the
+next once that is a minute old (two minutes after one that failed). What production's live release gives
+(`copy`, `data`, the volumes it writes, `domains`) is worked out once per release and kept until another release
+is live; which jobs cover it is read again every time, since a job can change without a release. That costs one
+listing of the jobs and of the containers per reading, each job's paths checked once and each volume inspected
+once, however many projects and jobs there are. A Compose release whose containers were not found is not kept, so
+it is read again. A project that cannot be read (its release or plan unreadable, or a fault while reading it) is
+left out and counted in `more`, and the others are still sent; the dashboard's log says so once per reading, by
+name. The key is read again at once when a deployment run ends, when a project is made or archived, and after the
+kinds of 7.10 that can change it, whatever they answered: `project.import`, `deploy.blueprint`, `project.stop`,
+`project.start` and `project.restore` (the others only read, or touch no project). That reading runs in the
+background, never holding the command's result or the commands after it, and a heartbeat is asked for when it
+lands. One reading runs at a time: a change during one has exactly one more reading follow it, so what a command
+changed is in a heartbeat once the reading under way and one more have landed. A reading is given 2 minutes; one
+that has not come back after 4 is given up, another may start in its place, and whatever the first answers later
+is dropped; a heartbeat the first owed, for the change that started it or for one that waited on it, is asked for
+when the other lands. A reading that could not be taken leaves the key out ("not known") rather than sending an
+older list as current; a catalogue that could not be read leaves only `catalogue` out.
+
+**What the key cannot say.** `project.restore` restores a single-container app's volumes only (7.10.7). A Compose
+app whose production keeps volumes is still listed with `copy` `ok`, `data` `volumes` and the jobs that cover it,
+which a hub reads as movable with its data: no value of these three says "it can be copied, but not moved with its
+data". `copy` other than `ok` would stop a copy that works, no `jobs` would ask the owner to pair a backup that
+exists, and `linked` would name a database it does not use. So the key does not misstate the app to stop a move.
+The move of such an app stops at its first step instead: `project.export` with `keepDomain` true refuses what the
+restore would refuse of its template (7.10.1), before anything is stopped. A wire change would be needed to say it
+in the key. An app listed with `data` `none` is not held to the restore's rule: the hub ends its move in
+`project.import`, which takes a Compose template as a copy does.
+
+### 7.9 The kinds of hub 0.6
+
+Defined by the pull requests of issues #664 to #667, each in a subsection of its own here, with its heartbeat key
+in 7.8 where it has one. Until then none is registered, and 7.1's table says which is whose.
+
+#### 7.9.1 `packages.upgrade` and `host.reboot`
+
+What the hub's "Patch in turn" sends to one server at a time: upgrade its packages, reboot it if that is waiting,
+wait for it to come back, then go to the next. Both are long kinds (7.7) of scope `maintain`, each behind its own
+capability, and both spend the destructive budget under `hub:<hub name>`.
+
+| Kind | `args` | Scope | Capability | Long | Spends |
+| --- | --- | --- | --- | --- | --- |
+| `packages.upgrade` | `{"securityOnly": bool}` | maintain | `packages` | yes | yes |
+| `host.reboot` | `{"ifRequired": bool}` | maintain | `reboot` | yes | yes |
+
+Each takes exactly its one key, a boolean; anything else is `refused` with `invalid` at step 12. Audited as
+`hub.command.packages.upgrade` (target `every package` or `security updates`) and `hub.command.host.reboot` (target
+`now` or `if required`).
+
+**`packages.upgrade`** runs what the Packages page's Upgrade runs: the command `updates.UpgradeCommand` gives,
+as the same `updates.apply` job, detached into a unit of the host's systemd, with the hub (`hub:<hub name>`) as
+the one who started it, so the Packages page shows it as it shows one a person started. In order:
+
+1. `refused`, `not_supported`: the host has no package manager the dashboard knows; or `securityOnly` is true on
+   one that cannot tell a security update from any other (`pacman`, `apk`). An upgrade of every package is still
+   done there.
+2. `refused`, `busy`: a job that changes packages is already running: an upgrade, the hub's or one a person
+   started on the Packages page, or an install or a removal a person started (on the Packages page, or certbot's
+   from the Certificates page); or a `host.reboot` job is running, from its command until the host goes down, since the shutdown would cut the
+   upgrade off halfway.
+3. `failed`: the pending packages could not be listed, or the security-only plan could not be made.
+4. `failed`, `budget`: the destructive budget is spent.
+5. `succeeded` with `data` `{"job": true}`, and the job runs with `phase` `upgrading`.
+
+The job ends `succeeded` with `data` `{"upgraded": int, "rebootRequired": bool}`, or `failed` with the upgrade's
+own error (the last lines of its transcript say more, on the Packages page). `upgraded` counts the packages that
+were pending when it started (only the security ones for `securityOnly`) and are no longer pending, or are
+pending from another installed version: the packages that changed. `rebootRequired` is read after the upgrade.
+Before the job is marked finished the dashboard reads `os.updates` (5.4) again, without waiting for its six
+hours, so the heartbeat that first lists the job as finished already carries what is left. Nothing pending is
+not a refusal: the job ends with `upgraded` 0.
+
+A restart of the dashboard does not end it: the detached unit carries on, the dashboard takes the job back under
+its id when it starts, and the hub's job follows it to its end. On a host whose systemd the dashboard cannot
+hand the command to, the upgrade runs under the dashboard's own process, and a restart ends it: the job is then
+`failed` with "the dashboard restarted while this ran, and the upgrade did not carry on without it". A reboot of
+the host in the middle ends it as well, as the Packages page says. The hub's time limit for the job is 2 hours,
+the Packages page's own.
+
+**`host.reboot`** asks the host's systemd to reboot (`systemctl reboot`, run on the host through the dashboard's
+host commands with that argv and nothing from the command). In order:
+
+1. `refused`, `not_supported`: the dashboard cannot ask for a reboot here: systemd is not the host's service
+   manager as the dashboard sees it (which is also the case for a dashboard container that does not share the
+   host's PID namespace), or `systemctl` does not answer.
+2. With `ifRequired` true and no reboot waiting now (`os.updates.rebootRequired`, read at that moment):
+   `succeeded` with `data` `{"job": false, "rebooted": false}`. Nothing is done and the budget is not spent; the
+   same command again answers the same.
+3. `refused`, `busy`: a reboot job is already running; or packages are being changed, by the hub's upgrade or by
+   an upgrade, install or removal a person started (the jobs of `packages.upgrade`'s step 2). A reboot in the
+   middle of one leaves packages half installed, so the hub sends `host.reboot` only after its `packages.upgrade` job has ended.
+4. `failed`, `budget`: the destructive budget is spent.
+5. `succeeded` with `data` `{"job": true}`.
+
+A reboot ends the process that would report it, so the order is fixed:
+
+1. The job is written, `running` with `phase` `rebooting`, before the result.
+2. The result `{"job": true}` is reported.
+3. Once the dashboard sees that the hub has taken the result, it asks for a heartbeat at once and waits for a
+   heartbeat that ended after that moment, which lists the job `running` with `phase` `rebooting` (it waits at
+   most 30 seconds for one).
+4. At least 5 seconds after it saw the result taken, the reboot is asked for.
+
+A result that cannot be delivered holds the reboot back at most 60 seconds from the job's start: the reboot is
+then asked for anyway, and the result outbox (7.3.3) delivers the result after the boot.
+
+While the job runs, the other side holds too: a package change a person starts (the Packages page's upgrade,
+install or removal, or certbot's install from the Certificates page) is refused with `409 hub_reboot_pending`,
+naming when the hub asked, since the shutdown would cut it off halfway. Once the job has ended, failed or
+succeeded, they start again.
+
+The wait is also when the owner can still say no. Right before it asks, the dashboard checks again what it checked
+when it took the command, and the job is `failed`, the server staying up, with `data.reason`
+
+- `capability_off` when `reboot` was turned off on the server, or the link ended, in the meantime;
+- `busy` when an upgrade, install or removal of packages has begun in the meantime.
+
+If `systemctl reboot`
+fails, the job is `failed` with "the reboot could not be asked for, and the server stays up: …" and the host
+stays up. If the dashboard is still running 10 minutes after asking, the job is `failed` with "the server was
+asked to reboot … ago and is still up". A host slow to go down (stop jobs that take their time) may still reboot
+after that: the first start of the dashboard after such a failure looks at the job once more, and if the host has
+come up since the job began (by the rule below) and within an hour of asking (systemd forces a stuck shutdown
+after 30 minutes), the job is given its real end, `succeeded` with `data`
+`{"bootedAt": int}` and a new `finishedAt`, listed in that start's first heartbeat with no `error`. It looks only
+once, so a start in the same boot leaves the job `failed` for good, and a boot more than an hour after asking is
+someone else's reboot and is never credited to it. A hub
+that has already recorded the failure records the later end, as it does for a job it timed out itself.
+
+After the boot, before its first heartbeat, the dashboard settles the job by whether the host came up since the job
+began. It keeps the kernel's name for the boot the job began under (`/proc/sys/kernel/random/boot_id`, a new one
+each boot) and compares it with the name now; only on a host that gives no such name does it compare the boot
+time (`btime` in `/proc/stat`, unix seconds) with the job's `startedAt`. The boot time is the wall clock less the
+uptime, so it moves when the clock is set, as it is on every boot of a host with no battery-backed clock: that is
+why the name decides, and why `bootedAt` may be earlier than the job's `startedAt` on such a host until its clock
+is right.
+
+- **Booted after the job began**: `succeeded` with `data` `{"bootedAt": int}`, the boot time. The first heartbeat
+  lists it, and its `sentAt` is not before the job's `finishedAt`. That first heartbeat carries no `os` (a new
+  process has not read the packages yet, so the reboot that is no longer waiting is not reported as waiting);
+  the dashboard reads `os.updates` at once and sends another heartbeat with it.
+- **Booted before the job began**, so only the dashboard restarted: `failed`, with "the dashboard restarted before
+  it asked for the reboot, so the server did not reboot (up since …)", or, when it had asked, "the server was
+  asked to reboot but did not: it has been up since …". It is never asked again by itself; the hub may send a
+  new command.
+
+The hub's time limit is 15 minutes from the result to a heartbeat that lists the job as finished.
+
+#### 7.9.2 `ssh.key.add` and `ssh.key.remove`
+
+For "SSH keys everywhere" (#665): the owner keeps their public keys in the hub and puts one on every server, or
+takes it off everywhere, at once. A key is a shell, root included, which is why `ssh.keys` is the strongest
+capability (7.5) and why the rules below are exact.
+
+| Kind | `args` | Scope | Capability | Long | Spends |
+| --- | --- | --- | --- | --- | --- |
+| `ssh.key.add` | `{"user": name, "key": line}` | maintain | `ssh.keys` | no | no |
+| `ssh.key.remove` | `{"user": name, "fingerprint": fp}` | maintain | `ssh.keys` | no | yes |
+
+**Values (step 12).** Exactly those keys, each a string. `name` matches `^[a-z_][a-z0-9_-]{0,31}$`; `fp` matches
+`^SHA256:[A-Za-z0-9+/]{43}$`. `line` is one public key line:
+
+- one line of 1 to 1024 characters, valid UTF-8, with no character in Cc, Cf, Zl or Zp (no CR, LF, NUL or tab,
+  no bidirectional control);
+- `<type> <base64>` or `<type> <base64> <comment>`, one space apart, nothing before the type and no space at either
+  end. A line that starts with anything but its type, an options field (`command="…"`, `restrict`, `from="…"`) among
+  them, is `invalid`;
+- the type is one of `ssh-ed25519`, `ecdsa-sha2-nistp256`, `ecdsa-sha2-nistp384`, `ecdsa-sha2-nistp521`, `ssh-rsa`:
+  no DSA, no security-key type (`sk-…`) and no certificate (`…-cert-v01@openssh.com`);
+- the base64 is standard and padded, and decodes to a key of exactly the type written with nothing after it, in the
+  form `ssh-keygen` writes (the key read back encodes to the same bytes). An `ssh-rsa` key has at least 3072 bits;
+- the comment, if there is one, is 1 to 128 characters.
+
+The dashboard reads the key with the SSH library it reads `authorized_keys` with (`golang.org/x/crypto/ssh`) rather
+than by hand, compares the type the key reports with the one written, and reads the whole line once more in
+sshd's format, which must give one key, no options and the same comment. The same check runs at step 12 and again
+right before the write (`linuxusers.ParseStrictKey`). A line that fails is `refused` with `invalid`.
+
+**Whose keys.** `user` must be one the `ssh` key lists (7.8.5): `root` (the account of that name with UID 0), or an
+account with a UID of 1000 or more, other than 65534, and a login shell. The dashboard's own accounts are refused
+as if they did not exist: every name that starts `jdpeer-` (a backup partner's account), and the account the
+dashboard runs as unless that is `root` (the shipped stack runs as root, which its owner may manage from the hub
+like any account). Any other name, one that does not exist included, is `refused` with `not_found`. So is an account
+whose home directory is missing or does not belong to it (root's to root), unless root owns it and nobody else can
+write in it, as sshd's StrictModes allows and a `ChrootDirectory` home requires: there is nowhere of its own to keep
+its keys, and the key writer makes no `.ssh` in another person's directory. Its `error` says so ("… has no home directory
+of its own on this server …"), and the `ssh` key counts it in `more` rather than listing it. A host with no
+SSH server is `refused` with `not_supported`.
+
+**`ssh.key.add`** writes `<type> <base64>` and the comment, if any, at the end of the account's
+`~/.ssh/authorized_keys`, through the Users page's own writer (`linuxusers.AddKey`), never with an option. A key the
+account already has there (the same fingerprint on any line, whatever that line's options or comment) is
+`succeeded` and nothing is written. Result `data`: `{"added": bool, "fingerprint": fp}`, the fingerprint of the key.
+
+**`ssh.key.remove`** takes every line with that fingerprint out of `~/.ssh/authorized_keys` and keeps every other
+line, comments included (`linuxusers.RemoveKey`, under the lock `RevokeKey` takes, held from judging another way in
+(below) to the write; the Users page's key edit and password changes wait for it, so neither can take the other way
+in away in between). A key the account does not have
+there is `succeeded` with `{"removed": false}`. Every command that passes step 12 spends one of the destructive
+budget first, as the Users page's DELETE does whatever its outcome; a spent budget is `failed` with `budget`. It
+does not end a session the key already has open: that is the Users page's End session. Result `data`:
+`{"removed": bool}`.
+
+**Another way in.** Removing is `refused` with `unsafe` when, once every line of that key is gone, the account would
+have no other way in over SSH: the hub must never be how an owner is locked out. Erring toward refusing, another way
+in is only
+
+- a password: one is set (not locked, not empty), sshd's configuration as it resolves for that account
+  (`sshd -T -C user=<name>,host=localhost,addr=127.0.0.1`) has `PasswordAuthentication yes`, and for `root`
+  `PermitRootLogin yes`; or
+- another key: one of another fingerprint, with no options at all (a forced command or a `from=` limit is not a way
+  in for everyone) and not weak (DSA, or RSA under 2048 bits), in a file sshd reads for that account: the files its
+  `AuthorizedKeysFile` names as sshd reports it, and no other. `~/.ssh/authorized_keys2` counts only where that
+  names it, which OpenSSH's own default does and several distributions' shipped configuration does not. It counts
+  while `PubkeyAuthentication` is on for the account, PAM is on or its password is not locked, and for `root`
+  `PermitRootLogin` is `yes` or `prohibit-password`.
+
+Neither counts when sshd would not report its configuration, or when sshd refuses the account outright: it has
+expired, its password's age rules have closed it, it has no login shell, `AllowUsers`, `DenyUsers`, `AllowGroups`
+or `DenyGroups` leave it out, or it is `root` with `PermitRootLogin no`. A key sshd would fetch with an
+`AuthorizedKeysCommand` or from a file the dashboard cannot read is not counted, and nor is the dashboard's own
+terminal, which stops the day the stack does. It is `refused` with `unsafe` as well when the Users page itself would
+refuse it: when nobody could sign in over SSH and become root any more.
+
+**After either** the dashboard reads `ssh` again before it reports the result, whatever the outcome, so the heartbeat
+that follows (7.3) says where the key is now. That heartbeat keeps to the dashboard's 12 a minute, so after a burst
+of commands it can come up to a minute later. The hub waits for it, 2 minutes at most from sending, and then shows
+what the last `ssh` says.
+
+**Records.** Each command is audited `hub.command.ssh.key.add` or `hub.command.ssh.key.remove`, its target
+`<user> <fingerprint>`, whatever happened. A key the hub added or removed is also recorded as the Users page records
+a person's change, `system.user.sshkey.add` or `system.user.sshkey.remove` with the account as the target, by
+`hub:<hub name>` and with the command's id, so the account's activity shows it; the key itself is on the Users page
+like any other.
+
+**Not a route.** These are signed commands, checked as 7.2 checks every command. The Users page's key routes stay
+refused to a hub sign-in session (9.9).
+
+```json
+{ "status": "succeeded", "startedAt": 1761350400, "finishedAt": 1761350401,
+  "output": "Added the key SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E to deploy",
+  "data": { "added": true, "fingerprint": "SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E" } }
+{ "status": "refused", "startedAt": 1761350400, "finishedAt": 1761350401,
+  "error": "this is the account's only way in: deploy would have no other key and no password SSH accepts. Give it another key or a password first, on this server's Users page",
+  "data": { "reason": "unsafe" } }
+```
+
+#### 7.9.3 Backup partners: `backup.peer.*`
+
+A **sender** backs up to a **keeper** over SFTP on the tailnet. The hub carries three public things between
+them and no secret: the sender's public key, the keeper's host key, and an address.
+
+```
+hub → sender   backup.peer.offer    {}                          ← { publicKey }
+hub → keeper   backup.peer.accept   { sender, publicKey }       ← { host, port, user, path, hostKey }
+hub → sender   backup.peer.connect  { keeper, jobId, host, … }  ← { jobId }      once per job
+```
+
+| Kind | `args` | Spends the budget |
+| --- | --- | --- |
+| `backup.peer.offer` | `{}` | no |
+| `backup.peer.accept` | `{"sender": id, "publicKey": line}` | no |
+| `backup.peer.connect` | `{"keeper": id, "jobId": int, "host": host, "port": int, "user": name, "path": path, "hostKey": line}` | no |
+| `backup.peer.remove` | `{"peer": id, "role": "sender" \| "keeper", "purge": bool}` | yes |
+
+All four are maintain scope, capability `backups.partner`, not long, and run on the hub link only: the account
+link refuses each as a kind it does not run.
+
+**Values.** `id` is a server id, `^[0-9A-Za-z][0-9A-Za-z-]{7,63}$`. `name` (a Linux user) matches
+`^[a-z_][a-z0-9_-]{0,31}$`. `line` is one line of at most 1024 characters, `<type> <base64> [comment]`, where
+type is `ssh-ed25519`, `ecdsa-sha2-nistp256`, `ecdsa-sha2-nistp384`, `ecdsa-sha2-nistp521` or `ssh-rsa` (at
+least 3072 bits), the base64 decodes, with the SSH library, to a key of that type, and the comment, if any,
+follows the text rule (5.3) and is at most 128 characters. No options field: a line that starts with anything but
+the type is `invalid`. `host` is a tailnet IPv4 address (100.64.0.0/10) or a DNS name of at most 253 characters;
+`port` is 1 to 65535; `path` matches `^/[A-Za-z0-9._/-]{0,254}$` with no `..` segment. `jobId` is 1 to
+2^53 − 1. An argument that breaks its rule is `refused` with `invalid` before anything runs.
+
+**`backup.peer.offer`** (sender). Makes, once, an Ed25519 key pair this server uses to send its backups to
+keepers. The private half is sealed with the dashboard's master key like any backup target secret (the setting
+`backup.peers.sender-key`) and never leaves the server: no result, log, audit entry or heartbeat carries it.
+Every later offer answers the same key. Result `data`: `{"publicKey": line}`, with the comment `jd-backup`.
+
+**`backup.peer.accept`** (keeper). Makes a place for one sender's backups:
+
+- **An account** `jdpeer-<first 8 characters of the sender id, lower case>`: a system account with its own
+  group, the shell `nologin`, and the password `*` (no password can match it, and, unlike a locked `!`
+  password, sshd without PAM still lets its key in). Its home is the chroot below.
+- **Its key**, exactly `publicKey` and nothing else, in a file of its own outside the chroot,
+  `/etc/ssh/just-dashboard-peers/<user>` (root, 0644, in a root directory of 0755), as
+  `restrict,command="internal-sftp" <type> <base64>`. `restrict` closes every forward, the agent, X11 and the
+  pty for that key whatever sshd allows, and `command="internal-sftp"` makes SFTP the only thing the key can
+  run: should an earlier `Match` of the operator's take the block's `ForceCommand` away (`ForceCommand none`),
+  a shell or a command is still refused ("This service allows sftp connections only"). A `ForceCommand` the
+  operator sets to something else wins over the key's, as sshd puts the configured one first. Proven on
+  Debian 13 (OpenSSH 10.0) and Rocky Linux 9 (OpenSSH 9.9): SFTP into `/backups` works with the block, and
+  with the block's `ForceCommand` and `ChrootDirectory` both overridden a shell and `ssh … id` are still
+  refused, where `restrict` alone ran `id`. sshd opens an authorized keys file as the account it is for, so the file is outside
+  the dashboard's data directory, which only root may enter.
+- **A folder only that account can write**: the chroot `/var/lib/just-dashboard/peers/<sender>` is root's and
+  0755, as sshd requires of every component of a `ChrootDirectory`, and inside it `backups` is the account's
+  and 0700. No component may be a link; one that is makes the accept fail. Inside `backups` the account can
+  make links of its own, which point anywhere on the host outside its session: everything the dashboard does
+  there as root (the size it reports, giving the folder to root, a purge) goes through links without
+  following them, and so must anything that later reads the archives from it.
+- **A disk floor.** A folder has no quota of its own and shares a filesystem with the dashboard's store, so the
+  dashboard's own data comes first. Every 15 seconds the keeper reads what an account other than root may still
+  write on the filesystem of `/var/lib/just-dashboard/peers` (statfs's available blocks). Under the floor, the
+  larger of 2 GiB and 5% of the filesystem, every partner's writes pause: its key file is written with no key in
+  it, so sshd lets it in no more, and what the account has running is ended (`pkill -KILL -u`), so a write under
+  way stops too (on a host without `pkill`, an open session lasts until it ends). The account, its folder and its sshd block stay as they are. Writes resume, the key written
+  back, once the floor plus a margin is free, the larger of 1 GiB and 2%, so they do not flicker around one
+  figure. After a restart, between the floor and the margin, they are paused, or stay so, until there is room, since
+  the dashboard cannot know whether they were. While paused, `backupPeers[].paused` and the Backups page say so in
+  words, an accept for a sender not yet kept is `refused` with `unsafe`, and the senders' runs fail at sign-in
+  until there is room. An accept for a new sender reads the floor itself too, so a keeper that keeps nobody
+  yet makes no account on a disk already under it. A pairing whose key was never stored (an accept that
+  stopped after writing its key file) is shut by a pause like the rest and stays shut until an accept stores its
+  key. The dashboard's log says when writes pause and resume, and when a check of the floor fails. A sender can
+  still fill what is left above the floor between two checks.
+- **An sshd rule**, one `Match User` block per account in a drop-in of its own,
+  `/etc/ssh/sshd_config.d/99-just-dashboard-peers.conf`:
+
+  ```
+  Match User jdpeer-5b1f9a20
+  	ChrootDirectory /var/lib/just-dashboard/peers/5b1f9a20-0000-4000-8000-000000000001
+  	ForceCommand internal-sftp -d /backups
+  	AuthorizedKeysFile /etc/ssh/just-dashboard-peers/jdpeer-5b1f9a20
+  	PasswordAuthentication no
+  	PubkeyAuthentication yes
+  	AllowTcpForwarding no
+  	AllowStreamLocalForwarding no
+  	AllowAgentForwarding no
+  	GatewayPorts no
+  	X11Forwarding no
+  	PermitTunnel no
+  	PermitTTY no
+  ```
+
+  A Match block captures every directive after it, so the blocks are never in the Settings page's managed
+  drop-in (`99-just-dashboard.conf`), where a later global directive would land inside one. sshd reads each
+  included file with its own Match state, so nothing in another file can fall under these blocks either. The
+  file is written whole, from every sender this server keeps, sorted by account, and removed when none is
+  left. The change is tested and restored like the dashboard's other sshd changes: `sshd -t` first, then
+  `sshd -T -C user=<account>,…` for each account must report the block's chroot, forced command, key file and
+  every "no" above (an earlier `Match` or an included file that wins for the account is `failed`), then the
+  reload. sshd answers for one connection, so it is asked for four: from loopback, and from this server's own
+  tailnet address, `100.64.0.1` and `100.127.255.254`, each to its tailnet address (`laddr`) and SSH port
+  (`lport`), the way a sender arrives; an earlier `Match Address` or `Match LocalAddress` that wins only for
+  tailnet connections is caught too. A removal while the tailnet address cannot be read checks loopback only; the file as it was is put back if any of the three fails. `AuthorizedKeysFile` is in the block, so
+  without the block the account has no key at all.
+
+  **The limit.** The keeper is not told the sender's own tailnet address, so it cannot ask sshd about the
+  connection exactly as the sender makes it. An earlier `Match Address` of the operator's on a narrow range
+  inside `100.64.0.0/10` that holds the sender but none of the three probed addresses would go unseen, and
+  could take the block's `ChrootDirectory` (or any other setting) away for that sender alone. The key's own
+  `restrict,command="internal-sftp"` still holds it to SFTP with no forward, tunnel or terminal, but without the
+  chroot that SFTP reaches whatever the account may read on the host. Such a block is the operator's own
+  configuration; the dashboard does not write one.
+
+It answers where to send: `data` `{"host": host, "port": int, "user": name, "path": path, "hostKey": line}`.
+`host` is this server's tailnet IPv4 address (`tailscale ip -4`), `port` the port sshd listens on (`sshd -T`),
+`path` is the path inside the chroot, `/backups`, and `hostKey` is the SSH server's Ed25519 host key, without
+its comment. The record of who the account is for is the setting `backup.peers.kept`; it is written before the
+account is made, so an account is only ever taken as the dashboard's own when the record names it.
+
+- A second accept for the same sender with the same key answers the same; with a different key the key is
+  replaced, and the answer is otherwise the same.
+- **Names.** Two senders whose ids share their first 8 characters, or a `jdpeer-` account the dashboard did not
+  make, would collide. The second sender's account is then `jdpeer-<first 8>-<first 8 hex of SHA-256 of the
+  exact sender id>`; when that is taken too, the accept is `refused` with `unsafe`. An account that exists
+  and is not in the record is never taken over.
+- A sender id equal to this server's own is `refused` with `unsafe`. No SSH server, or an `sshd_config` that
+  does not read `/etc/ssh/sshd_config.d/*.conf` before its own settings, is `refused` with `not_supported`, and
+  so is a server with no tailnet address.
+- A first accept that fails part-way takes back what it made: the record, the account, the folders and the
+  key.
+- **SELinux.** On a host where SELinux enforces (the RHEL family), sshd's policy may keep a chrooted
+  `internal-sftp` from writing in a folder under `/var/lib`. The pairing then fails safe: the accept succeeds,
+  and `backup.peer.connect`'s test write is `failed` with the SFTP error, so no partner job is made. The
+  dashboard does not change SELinux booleans or labels; this is proven on Ubuntu and on Debian and Rocky Linux
+  without SELinux only.
+
+**`backup.peer.connect`** (sender). Makes the copy of one job that writes to the keeper. A backup job has one
+target, so the dashboard does not move the job: it makes a second job, named "`<job's name>` on `<keeper's
+name>`", with the same sources, excludes, schedule, retention (count and days), paused state, recovery plan,
+SQLite paths, database dumps and containers to pause. Its target is SFTP at the address given, signing in as
+`user` with the offered key, the host key pinned to `hostKey` from the start (never trust on first use), and
+**encryption on**. The keeper's name is what the hub's fleet called it in the last heartbeat reply on this link
+(6.1), or its server id when the fleet did not name it; the job records it as `peerName`. When a job of that
+name already exists the new one is "`<job's name>` on `<keeper's name>` (`<keeper id>`)".
+
+Before it answers it checks, in order:
+
+- the keeper is not this server (`refused`, `unsafe`);
+- `host` is a tailnet IPv4 address, or a name that resolves only to tailnet addresses (100.64.0.0/10, or
+  Tailscale's IPv6 range `fd7a:115c:a1e0::/48`); one address off the tailnet is `refused` with `invalid`. A
+  partner is never a machine on the open internet. The same check runs again each time the job connects, and
+  the job dials the address it checked, preferring IPv4;
+- the job exists (`not_found`) and is not itself a partner job, nor one imported from another server
+  (`invalid`);
+- `backup.peer.offer` has made the key (`not_found` otherwise);
+- it can sign in and write a test file, with the pinned host key (`failed` with the SFTP error, no word).
+
+Result `data`: `{"jobId": int}`, the partner job's id. The same `keeper` and `jobId` again answers the same job,
+with its target, key and the keeper's name brought up to date. The new job appears in `backups.list[]` like any
+job, and in `backupJobs` with `peer` and `sourceJobId`. It runs on its schedule; the hub may send `backup.run`
+for it at once.
+
+**A partner job stays one.** An edit from the Backups page or the API cannot turn its encryption off, change its
+destination to another kind, point it at an address off the tailnet, or forget its host key; each is refused
+with a sentence. A run of a partner job whose row says otherwise is refused before it starts. Its peer fields
+are not editable.
+
+**`backup.peer.remove`** spends the destructive budget first (`failed` with `budget` when it is spent, 7.6).
+
+- With `role` `sender`: deletes this server's partner jobs for keeper `peer`, and nothing on the keeper. Their
+  runs go with them, as with any deleted job. While any of those jobs is running, or a restore test of one is,
+  it is `refused` with `busy` **before any job is deleted**, so a refusal leaves the pairing whole. The check
+  and the deletions are one transaction that a starting run waits for, so the jobs go all together or not at all. A hub asks
+  the sender again until it answers, and removes the keeper's half only then: a keeper removed first leaves
+  jobs here that write to an account that is gone.
+- With `role` `keeper`: deletes the key file, locks the account (`usermod --lock --expiredate 1`) and ends what
+  it has running, rewrites the sshd drop-in without its block, removes the account, and drops the record. With
+  `purge` true the folder is deleted too, through the dashboard's path rules and only under
+  `/var/lib/just-dashboard/peers`; otherwise it stays for the owner and is given to root, so that a later
+  account given the same uid does not own it.
+
+A peer that is not there is `succeeded` with `{"removed": false}`. With `purge` and a folder left by an earlier
+removal, the folder is deleted and the answer is `{"removed": true}`. Result `data`: `{"removed": bool}`.
+
+**The dashboard's own.** A partner's account changes only with its pairing: the System users page and its
+routes refuse every write to it (`409 backup_partner_account`), whatever `allowSystem` says, and a key copy
+never targets it. The Backups page lists what this server keeps for whom, and an administrator can remove a
+partner there (`DELETE /api/v1/backups/peers/{sender}?purge=`, behind `system.admin` and the destructive
+budget) for when no hub will send the removal.
+
+**Audit.** Each command is `hub.command.<kind>` (8.7). What it does is recorded as well, as the hub's actor
+(`hub:<name>`), under the actions the page's own changes use: `system.user.create` and `system.user.delete`
+for the keeper's account, and `backup.job.create`, `backup.job.update` and `backup.job.delete` for the
+sender's partner jobs.
+
+#### 7.9.4 `backup.verify`
+
+For Just Hub's restore tests: the hub runs each backup job's restore test on a schedule and alerts when one
+fails.
+
+| `args` | Scope | Capability | Long | Spends |
+| --- | --- | --- | --- | --- |
+| `{"jobId": int}` | operate | `backups.verify` | yes, 2 hours | no |
+
+`jobId` is an integer from 1 to 2^53 − 1, and the only key; anything else is refused at step 12 with `invalid`.
+
+It runs the Backups page's restore test (`Runner.VerifyRestore`) on one job's newest successful run, through
+the code a person's **Verify restore** takes: the archive is copied and re-hashed into private staging,
+unpacked within the plan's limits, the job's recovery image checks the restored canary with no network, and
+what the test made is removed. The test is recorded as started by the hub link: its record's `trigger` is
+`hub_link` (a person's is `manual`, the one after a scheduled run `automatic`, a deployment's `deployment`),
+the run's page says **Started by Just Hub** beside its verdict, and the command is audited as
+`hub.command.backup.verify` with actor `hub:<hub name>` and target `job:<id>`.
+
+**Which run.** The newest run of the job that succeeded and kept an archive, by start time and then id: the run
+whose size `backupJobs[].bytes` reports (7.8.2). A newer run that failed has no archive to restore, so it does
+not hide an older success; `data.runId` says which run was tested.
+
+**Refused before it starts**, with no job:
+
+| `data.reason` | When |
+| --- | --- |
+| `not_found` | No job of that id; a job imported from another server, which is never in `backupJobs`; or a job with no successful run |
+| `not_supported` | The job has no recovery plan (`backupJobs[].recovery` is false), or this build has no restore check |
+| `busy` | A restore test runs now, whoever started it: a person on the Backups page, the one after a scheduled run, a deployment's, or another `backup.verify` job. One test runs at a time on a server, and the dashboard holds that place before it answers, so a test it said started is never then turned away |
+
+**Result** `data`: `{"job": true}`, with the output "a restore test of backup job `<id>` started".
+
+**The job.** `phase` is `restoring` from the start (fetching, copying and unpacking the archive) and `checking`
+while the recovery image runs. The test runs outside the command, under a limit of its own of 2 hours, the hub's
+limit for the job; the image has the plan's `timeoutSeconds` within it. The job ends:
+
+| Job | When |
+| --- | --- |
+| `succeeded` with `state` `passed` | The restored canary matched and what the test made was removed |
+| `succeeded` with `state` `failed` | The test ran and did not pass: an archive that changed or could not be read, one over the plan's limits, an entry that could not be restored safely, an application check that failed or printed another canary, a clean-up that did not finish, or the 2 hours ran out. The command did its work, and the backup is what failed |
+| `failed` | The test could not start, or stopped for want of disk, and there is no verdict on the backup: the archive could not be fetched from its destination, the run has no complete, unfiltered manifest, the plan is not valid, an interrupted earlier test still needs cleaning up, or staging has no room for it (below). `data.reason` is `not_supported` when this build has no restore check |
+
+Job `data` when it succeeded, at most 1 KiB:
+
+| Field | Rule | Meaning |
+| --- | --- | --- |
+| `state` | `passed` or `failed` | The Backups page's verdict. One it shows as `cleanup_failed` is `failed` here, as in `backupJobs` |
+| `runId` | Integer, 1 to 2^53 − 1 | The run tested |
+| `bytes` | Integer, 0 to 2^53 − 1 | What the test restored, in bytes; 0 when it stopped before unpacking |
+| `entries` | Integer, 0 to 2^53 − 1 | The files and folders it restored |
+| `detail` | Optional. Text rule (5.3), 1–200 characters | The sentence the Backups page shows under the verdict. The dashboard takes out what the rule does not allow (a line break in an error's text) and cuts a longer sentence to 200 characters; a sentence with nothing left is absent |
+
+**Disk.** The test writes into the dashboard's staging folder, which is on the disk that holds its database, so it
+always leaves 1 GiB or 5% of that filesystem free, whichever is larger. Before an archive is fetched from a remote
+destination it needs room for the archive (its recorded size, or the plan's `maxBytes` when none was recorded);
+before it copies and unpacks it, room for twice the archive's size (what it unpacks to is at least that); and
+while it unpacks, room for each file before it is written. Refused before it begins, the job is `failed` with
+"the restore test could not run: there is not enough free space in the dashboard's staging folder …" and nothing
+is recorded on the Backups page. Stopped while unpacking, what it wrote is removed and the page records the test
+`failed` with `noSpace` and "the restore test stopped: free space in the dashboard's staging folder ran low while
+unpacking"; the job is `failed` with that sentence, not `succeeded` with `state` `failed`, and `backupJobs[].verified`
+reads that record as `failed` as it reads an interrupted one.
+
+**`backupJobs` follows it.** The test's record is written before its job ends, and the end asks for a
+heartbeat, so the heartbeat that carries the job's end carries `backupJobs[].verifiedAt` and `verified` from
+the same test. Those follow the newest finished test of the job, whoever started it (7.8.2).
+
+**A restart.** The backups code never resumes a restore test: at the next start it removes what a test that was
+cut short left (its workspace, its recovery container, and an archive it fetched from a remote destination), and
+records it as `failed`, interrupted, which the Backups page shows ("restore verification was
+interrupted; run it again"). A `backup.verify` job found running at start follows its test's record: a test
+that had ended (the dashboard stopped between the record and the job) ends the job as above; one still running
+or recorded as interrupted fails it with "the dashboard restarted while the restore test ran; the Backups page
+shows it as interrupted"; one that never wrote a record fails it with "the dashboard restarted before the
+restore test began". `backupJobs[].verified` reads an interrupted test as `failed`, as the Backups page does;
+the hub tells it from a backup that failed by the job, which then `failed` rather than `succeeded` with `state`
+`failed`.
+
+Vectors: `protocol2.commandSignatures` (at operate, with its canonical `args`), `protocol2.results` (started,
+and each refusal) and `protocol2.jobs` (checking, passed, a backup that failed its test, a test that could not
+run, one a restart cut short).
+
+### 7.10 The kinds of hub 0.8
+
+Copying, moving and deploying apps: issue #668, built in `hublink/kind_apps.go` (the wire) and
+`api/hub_apps.go`, `api/hub_apps_stop.go` (the work, on the deployment code the pages use). What may travel is
+fixed: **no secret passes through the hub**. A template leaves with its secret values left out, each one a secret
+input that a person types on the receiving server's own dashboard. The only keys that pass through the hub are
+public halves. An archive key never does, not even sealed: a move hands it from one server to the other over the
+partner link they already back up over (7.10.6).
+
+| Kind | Capability | Scope | Budget | Long | Data | Built |
+| --- | --- | --- | --- | --- | --- | --- |
+| `project.export` | `apps.transfer` | operate | no | no | 48 KiB | yes |
+| `project.import` | `apps.transfer` | maintain | no | no | 8 KiB | yes |
+| `project.stop` | `apps.transfer` | maintain | when it stops one | no | 8 KiB | yes |
+| `project.start` | `apps.transfer` | maintain | no | no | 8 KiB | yes |
+| `backup.key.recipient` | `apps.transfer` | maintain | no | no | 8 KiB | yes |
+| `backup.key.seal` | `apps.transfer` | maintain | yes | no | 8 KiB | yes |
+| `project.restore` | `apps.transfer` | maintain | yes | yes | job, 1 KiB | yes |
+| `blueprint.list` | `apps.deploy` | operate | no | no | 48 KiB | yes |
+| `blueprint.get` | `apps.deploy` | operate | no | no | 48 KiB | yes |
+| `deploy.blueprint` | `apps.deploy` | maintain | yes, the first time | no | 8 KiB | yes |
+
+Each kind takes exactly the keys shown, with these values; anything else is `refused` with `invalid` at step 12
+and nothing runs:
+
+| Value | Rule |
+| --- | --- |
+| A project's name (`project`, `name`) | `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, as the deployment pages name a project |
+| `environment` | The text rule (5.3), 1–64 characters. An environment's name, failing that its slug, failing that a name that differs only in case (a committed project's first environment is named `production`) |
+| `keepDomain` | A boolean (`project.export`) |
+| `template` | Valid UTF-8 of at most 49 152 bytes holding one JSON object: what `project.export` answered, passed on unchanged |
+| A blueprint's id (`id`, `blueprint`) and an input's name | `^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$` |
+| `version` | `^[0-9]+\.[0-9]+\.[0-9]+$`, at most 32 characters |
+| `inputs` | An object of at most 64 strings: each key an input's name, each value valid UTF-8 of at most 4096 characters with no control character. A number or a boolean is written as its text (`"8080"`, `"true"`). An input left out takes its default, so `{}` takes every default |
+| `peer`, `sender` | A server id, `^[0-9A-Za-z][0-9A-Za-z-]{7,63}$` |
+| `jobId` | A backup job's id on the server that named it, an integer 1 to 2^53 − 1 |
+| `notBefore` | Unix seconds, an integer 1 to 2^53 − 1 |
+
+**Common rules.**
+
+- **Sizes.** A command's canonical `args` (3.3) are at most 8 KiB for `project.export`, `blueprint.list`,
+  `blueprint.get` and `deploy.blueprint`, and at most 64 KiB for `project.import`, which carries a template;
+  over that they are `refused` with `invalid` at step 12. A hub's poll answer stays under 256 KiB, so a
+  command that carries a template may wait for the next poll.
+- **A refusal about one app is `invalid`, never `not_supported`.** A hub remembers `not_supported` for the
+  whole server and kind (7.4), so that word is kept for a server that cannot take the kind at all. An app
+  that cannot be exported, or a blueprint that is not offered, is refused with its own word and the page's
+  sentence.
+- **Audit.** Each command is audited `hub.command.<kind>` with its target: the project (`project.export` as
+  `<project>/<environment>`), the name asked for, the blueprint's id, the peer or the sender. What a kind makes
+  or changes is also audited as a person's action on the page would be, with `hub:<hub name>` as the actor:
+  - `deploy.template.import`;
+  - `deploy.draft.create`;
+  - `deploy.create`;
+  - `deploy.run.request` (with the operation `deploy`, `stop` or `start`).
+- **The dashboard's own things.** The dashboard is never a deployment project: it runs as its own Compose stack
+  (7.1). So no kind here can name it. `project.stop` and `project.start` reach only deployment projects, and an
+  older Compose deployment is refused (7.10.3).
+- **Asking again.** The hub may send the same arguments again under a new command id after a lost result (7.3.3
+  makes that rare). Every kind here answers what it answered before and does not do the work twice. Each
+  section says how.
+- **Not found.** A project that does not exist (or is archived) is `refused` with `not_found`: "there is no
+  project named … on this server".
+
+#### 7.10.1 `project.export`
+
+`{"project": name, "environment": name, "keepDomain": bool}`. This is "Save as template" for the release now live
+in that environment, without keeping the template here. The template holds the plan the release was deployed
+with. Each value the deployment keeps as a secret becomes a required secret input with no value; a value its owner
+stored as a plain variable is part of the definition and travels. The domain the plan answers on becomes a
+required domain input: with `keepDomain` false it has no default, so a copy never claims the domain of the app it
+came from; with `keepDomain` true (a move) its default is that domain, and the owner moves only the DNS record.
+The template's id is `user-<project>`, and its description says it was copied by the hub. Each of its volumes that a
+deployment writes to names, as `from`, the Docker volume the release mounts at that path: this server's backups
+name the volume's data so, and a restore elsewhere finds its copy by it (7.10.7). A Compose template's volumes are
+its services' and name none. Nothing is stored and nothing changes, so it spends nothing and is answered again as
+often as it is asked.
+
+```json
+{ "template": "{\n  \"id\": \"user-shop\",\n  \"version\": \"1.0.0\", …}", "sha256": "e89…", "secrets": 1 }
+```
+
+| Field | Meaning |
+| --- | --- |
+| `template` | The definition's JSON as a string, byte for byte as this server would store it |
+| `sha256` | Lower-case hex SHA-256 of `template`'s UTF-8 bytes, for the hub to check the copy it hands on |
+| `secrets` | How many secret inputs the server that imports it asks a person for, 0 to 200 |
+
+| Refused | Word |
+| --- | --- |
+| No environment of that name or slug, or one that is a preview: previews are never copied | `not_found` |
+| The environment has never gone live: "… has never gone live; a template is made from the plan a running release was deployed with" | `invalid` |
+| A deployment built from git, a local folder or Compose from git, or one using what a template cannot carry (privileged mode, the host's network, devices, host folders, several Compose files), with the page's own sentence | `invalid` |
+| More than 200 secret inputs | `invalid` |
+| `keepDomain` is true (a move), the app keeps data (`apps.list[].data` is not `none`, 7.8.6), and the template is one `project.restore` refuses whichever server is asked (7.10.7): a Compose template, or one with a volume that is not named for the project. A project renamed since its volumes were made is in the last case: "… is moved under the name it had then". A copy's export (`keepDomain` false) of the same app is answered | `invalid` |
+| `keepDomain` is true and the template uses a database of this server's Databases page, whatever the app keeps: a move does not carry it | `invalid` |
+| The data would be over 48 KiB: "the template of … is N KiB once encoded, and at most 48 KiB travels through the hub; copy it with the Templates pages of the two dashboards". A user template may be up to 256 KiB here, so a person copies one that large | `too_large` |
+
+`apps.list[].copy` (7.8.6) says each of these ahead, from the same code, so a hub does not offer what would be
+refused. The one exception is the move's own row: the key has no value for "copied, but not moved" (7.8.6).
+
+#### 7.10.2 `project.import`, and what it shares with `deploy.blueprint`
+
+`{"template": "<JSON>", "name": name}`. This server keeps the template as one of its own, then opens a project
+called `name` from it, the way New project's "From a template" does.
+
+**The template.** It is read as an imported template is on the Templates page. An id without the `user-`
+prefix gets one, and a template with no id takes one from its name. If a template with that id is already here
+with the same definition, it is used as it is. If one is here with a different definition, the import is kept
+under the first free id of `<id>-2` to `<id>-20`. An owner's template is never changed. A template this server
+would not keep is `refused` with `invalid` and the reason. Twenty taken ids are also `invalid`. The template kept
+here carries no volume's `from` (7.10.1), as one imported on the Templates page carries none: that names a volume
+of the server it was exported on, and the kept
+template is this server's own.
+
+**The project.** The following steps are shared with `deploy.blueprint` (7.10.5), and are tried in this order:
+
+1. **A project named `name` exists.** If its Production environment was made from the same template (or
+   blueprint), version and inputs, the answer is the same `deployed` as before. Otherwise it is `refused` with
+   `invalid`: "a project named … is already on this server; choose another name".
+2. **An unfinished draft for it exists.** The draft was left by this same hub, has the same name, the same
+   template (or blueprint), version and inputs, is not committed and is not expired. The answer is that draft
+   again. A draft lives 30 days, as every draft does. A draft of that name with other inputs is not this ask, and
+   the steps go on: a hub that corrects a value after a draft that blocked gets a new draft.
+3. **A new draft is made.** It belongs to this server's oldest administrator who is not disabled, so it is
+   offered among that person's unfinished setups. Any administrator opens it by its path. Its maker is recorded
+   as `hub:<hub name>`. No administrator is `not_supported`. A hub's protocol says such a draft belongs to no
+   one person and is marked as the hub's; this dashboard's drafts belong to a user, so it keeps them with the
+   oldest administrator, which every administrator can still open by its path. The name and the source are
+   saved as the page saves
+   them. One the page would refuse is `refused` with `invalid` and the page's reason, and the draft is discarded.
+4. **The draft is left for a person** when a value only a person can give is missing. These are checked in
+   this order:
+   - `secrets`: the definition has a secret input. A secret is typed only on this server.
+   - `inputs`: a required input has no value and no default.
+
+   The source is still checked first, so the draft opens where the page would be.
+5. **The source is checked and the preflight runs**, as the page runs it: the project takes the profile detection
+   selects (a web app is checked as `web`, which allows its blue/green start), and the check runs **with no host
+   authority**. The hub is not an administrator in a session of this server's own, so a plan that asks for
+   host-equivalent access (privileged, the host's network, the Docker socket, added capabilities, devices, GPUs,
+   or a Compose service's advanced options) is blocked here, as it is for a deploy key. Nor does the hub give a
+   project a domain that is this dashboard's own name (or a wildcard over it), or one that the plan of another
+   project on this server names as it stands now, served yet or not (a domain taken out of a plan is free once
+   the proxy no longer serves it): the preflight's own check reads only the domains the host's proxy already
+   serves, and a person decides on this server whether an app answers on such a name. Then:
+   - a check that could not run leaves the draft as `unchecked`, with the cause in the output;
+   - a finding that blocks, or that asks for a decision, or a domain held as above, leaves it as `blocked`,
+     with the finding's title or the domain's reason in the output.
+6. **The draft is committed.** Its warnings are acknowledged in the hub's name. Its schedules and stack are made
+   as the page makes them. Its first deployment is queued under the idempotency key `hub-<command id>`.
+   **Committed** means the project exists and its deployment is queued. How the deployment goes is the
+   project's page, and the deployment's own record. A deployment that cannot be queued is `failed` with "… is
+   created, but its first deployment could not be queued: …; deploy it from its page".
+
+```json
+{ "state": "deployed", "project": "shop", "path": "/deploy/7" }
+{ "state": "draft", "path": "/deploy/new?draft=01JB0000000000000000000D01" }
+```
+
+| Field | Meaning |
+| --- | --- |
+| `state` | `deployed` or `draft` |
+| `project` | With `deployed`: the project's name |
+| `path` | The page on this dashboard, a path on its own origin: the project's (`/deploy/<id>`), or the draft's (`/deploy/new?draft=<id>`). The hub links it with the server's dashboard address, and the owner signs in there |
+
+Why a draft waits (a secret to type, a required value with no default, a check that blocks or asks for a
+decision, a source that could not be checked, in that order) is said in `output` for a person; `data` carries
+only what a hub reads.
+
+**Asking again** is matched by `name`, the template's id (or the blueprint's), its version and the inputs sent:
+steps 1 and 2. Secret inputs are not compared, since they are typed here and never sent: a draft a person has
+finished typing them into is still the hub's ask. A hub's protocol keeps the template's SHA-256 on the draft and
+the project instead. The answer is the same for the same template; a different template under the same id was
+kept under another id (above) and so does not match.
+
+An import never deploys by itself while a secret is unfilled or a preflight finding blocks.
+
+**An import spends nothing; `deploy.blueprint` spends the destructive budget.** An import starts a copy of an app
+a person already runs: the hub's protocol sends a template only from `project.export` of another of the owner's
+servers. This server cannot tell where a template came from, so it holds an import to the same checks as
+`deploy.blueprint` (no secret, no host authority, no held domain, the preflight), but what it starts was chosen by
+a person where it runs now. `deploy.blueprint` starts a new app with values the hub chose, and that is what the
+budget bounds.
+
+#### 7.10.3 `project.stop` and `project.start`
+
+`{"project": name}` for both.
+
+There is no single stop for a whole project. The page stops one environment at a time, as a stop run of that
+environment's live release, and these kinds use the same code.
+
+`project.stop` asks for that run for every environment that meets all of these:
+
+- it is not a preview;
+- it has a build plan;
+- it has a live release;
+- its runtime is not already stopped.
+
+Its idempotency key is `hub-<command id>-<environment id>`.
+
+It **remembers** each environment it asked to stop, with the stop run's id. The memory is kept in
+`settings['hub.apps.stopped']`, keyed by project id. It is not a `hub.link.*` key, so an unlink and a new link
+keep it: a project the hub stopped can still be started again. A memory that cannot be read fails both kinds and
+is never written over.
+
+**The answer comes once every stop has ended.** The command waits for each stop run it asked for, and for any the
+hub asked for earlier that is still on its way, up to 8 minutes: inside the 10 minutes a command may take (7.3),
+with room to report. The result's `finishedAt` is a time by which every stop this kind asked for, or found on its
+way, had ended, and a move passes it to `project.restore` as `notBefore` (7.10.7). It proves no more than that:
+
+- previews, and an older Compose deployment (which has no stop run), are passed over and keep running;
+- nothing here holds a stopped environment stopped. A push or a webhook, a schedule's deploy or restart step, a
+  person's Deploy or Start, MCP or the API can run it again before the final backup, as they can any stopped
+  environment. Only the Git watcher passes a stopped environment over. A move's final backup is then of an app
+  that ran again after `finishedAt`.
+
+The dashboard runs a hub's commands one at a time: it takes the next only once one has its result. So while a
+stop waits, up to 8 minutes, the hub's other commands to this server wait behind it. Answering earlier would let
+other commands run between the stop and its end, which running them one at a time exists to rule out, so the wait
+stays inside the command. The `apps` key's reading after it runs in the background (7.8.6) and adds nothing to the
+wait.
+
+- Every stop ended stopped: `succeeded`.
+- One ended otherwise: `failed`, "the stop of … ended failed". What did stop stays stopped and remembered, and
+  `project.start` puts it back.
+- One still running after 8 minutes: `failed` with no reason word ("has not ended after 8m0s; it goes on"). The
+  stop is not cancelled and stays remembered: asking again queues no second stop and waits for it again, and
+  `project.start` waits for it before it starts anything.
+
+An environment whose stop the hub asked for and which has not ended yet is counted in `stopped` and not asked for
+again. The destructive budget is spent once, and only when a new stop is asked for. Nothing to stop is
+`succeeded` with `stopped` 0. An older Compose deployment has no stop run. A project that has only those is
+`refused` with `invalid` ("stop its stack on the Docker page"): the hub reads `not_supported` as the whole server
+being unable to stop any app, so a refusal about one app is `invalid`. Others are passed over.
+
+`project.start` **starts only what the stop remembered**, and only while the hub's stop is still the last thing
+that happened to the environment. An environment a person stopped is left alone. So is one anything ran on after
+the hub's stop run (a deployment, a start, a stop, a restart), whoever asked for it, even if it is stopped again
+now: it is the person's, not the hub's to undo. A run counts once a worker took it up, or if it ended well; one
+that was queued and then cancelled or refused before it began changed nothing and does not count. A schedule's
+summary run starts nothing and does not count either. One
+started again since is passed over too: its start is refused as not stopped. Then the memory of those
+environments is forgotten.
+
+- Nothing remembered is `succeeded` with `started` 0, so asking again does nothing.
+- A remembered stop run that has not ended is waited for, up to 8 minutes, and then the start goes on: a start
+  queued behind it would have nothing to start. The hub sends the undo once and does not ask again, so the start
+  is never `busy`. A stop still running after 8 minutes fails the start ("start it on its page once it has").
+- An environment whose start could not be queued stays remembered, with every one after it, and the result is
+  `failed`.
+
+It spends nothing, because starting is the undo.
+
+```json
+{ "stopped": 2 }
+{ "started": 2 }
+```
+
+| Field | Meaning |
+| --- | --- |
+| `stopped` | Environments this ask stopped, or found stopping on an earlier ask of the hub's, 0 to 8. One already stopped is not counted |
+| `started` | Environments whose start was asked for, 0 to 8 |
+
+A count above 8 (a project with more environments that are not previews) is written as 8, the most the hub
+takes; `output` says the true count. The start runs are queued, not finished, and the project's page shows them.
+
+#### 7.10.4 `blueprint.list` and `blueprint.get`
+
+`blueprint.list` takes `{}`. It lists what this server can deploy for the hub: the blueprints this dashboard's
+version carries and the server's own templates (a `user-` id, `origin` `user`), summaries only, by id.
+
+```json
+{ "blueprints": [
+    { "id": "mongo-express", "name": "Mongo Express", "version": "1.0.0", "category": "database",
+      "origin": "builtin", "memoryMb": 256 },
+    { "id": "user-shop", "name": "shop", "version": "1.0.0", "category": "http", "origin": "user" } ],
+  "more": 0 }
+```
+
+| Field | Rule | Meaning |
+| --- | --- | --- |
+| `blueprints` | At most 400, by id | Left out: one this host cannot run (the page's "deployment supported" is false), a retired one, one that is privileged or uses the host's network, one whose every render the blueprint vouches for (its render fixtures, which every built-in and template carries) the preflight would block for the hub (it asks for host authority: the Docker socket, added capabilities, devices or GPUs, or a Compose service's advanced options), a template with a problem the Templates page shows, and one whose summary would fail a rule below |
+| `…id` | A blueprint's id (7.10) | |
+| `…name` | The text rule, 1–80 characters | |
+| `…version` | `version` (7.10) | |
+| `…category` | `http`, `database`, `tool`, `automation` or `game` | |
+| `…origin` | `builtin` or `user` | `user`: one of this server's own templates |
+| `…memoryMb` | Optional. Integer, 1 to 2^31 − 1 | The memory it asks for: its own, or the sum of its services'. Absent when it does not say |
+| `more` | Integer, 0 to 2^53 − 1. Always present | Blueprints left out past 400, or cut from the end, an eighth at a time, to fit in 48 KiB. The output says "N more on its own New project page" |
+
+The catalogue of 0.9.2 holds 164 blueprints, of which 159 are not retired and 157 are offered (two mount the
+Docker socket); their list is about 17 KiB, a little over a
+third of the 48 KiB. A test
+(`TestTheCatalogueFitsTheRoomOfItsKinds`) fails the build if the list grows past three quarters. `apps.catalogue`
+(7.8.6) is a hash of this answer, so servers with the same catalogue say so without being asked.
+
+`blueprint.get` takes `{"id": id}`, a built-in or a `user-` id. It answers what the blueprint asks for, in the
+form's order:
+
+```json
+{ "id": "mongo-express", "version": "1.0.0", "name": "Mongo Express", "category": "database",
+  "description": "A web page for browsing and editing a MongoDB server.", "memoryMb": 256,
+  "inputs": [
+    { "name": "mongodb-url", "kind": "secret", "label": "MongoDB connection URL", "required": true },
+    { "name": "admin-user", "kind": "text", "label": "Admin user", "required": true, "default": "admin",
+      "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+    { "name": "page-size", "kind": "number", "label": "Documents per page", "required": false, "advanced": true,
+      "default": "20", "minimum": 1, "maximum": 200 } ] }
+```
+
+| Field | Rule | Meaning |
+| --- | --- | --- |
+| `id`, `version`, `name`, `category`, `memoryMb` | As in `blueprint.list`; `category` always present | |
+| `description` | Optional. The text rule, 1–600 characters | |
+| `inputs` | At most 64, in the form's order | An input whose `name`, `kind` or `label` would fail is left out whole |
+| `…name` | An input's name (7.10) | The key of `deploy.blueprint`'s `inputs` |
+| `…kind` | `text`, `secret`, `number`, `boolean`, `choice`, `domain`, `memory` or `accept` | |
+| `…label` | The text rule, 1–120 characters | The input's name when its label would fail |
+| `…required`, `…advanced` | Booleans; `advanced` only when true | |
+| `…description` | Optional. The text rule, 1–600 characters | |
+| `…default` | Optional. At most 1024 characters, no control character | The value used when `inputs` leaves it out |
+| `…minimum`, `…maximum` | Optional. Integers within ±(2^53 − 1) | For `number` and `memory` |
+| `…pattern` | Optional. At most 256 characters, no control character | For `text`: the expression a value must match |
+| `…choices` | Optional. At most 50 of `{"value", "label"}`, each the text rule, 1–120 characters | For `choice` |
+| `…acceptUrl` | Optional. An `https` URL of at most 512 characters, with a host and no user name | For `accept`: the terms a person accepts |
+
+An optional field that would fail its rule is left out. A **secret** input carries its `name`, `kind`, `label`,
+`required` and at most `description` and `advanced`: never a default, a bound, a pattern or choices. A secret the
+blueprint generates (a database password) is not an input; it is made on this server and never read.
+
+The following are refused:
+
+- An id this server has no blueprint or template for, and one `blueprint.list` leaves out, are `refused` with
+  `not_found`.
+- An answer over 48 KiB is `refused` with `too_large`.
+
+Both kinds only read.
+
+#### 7.10.5 `deploy.blueprint`
+
+`{"blueprint": id, "version": text, "name": name, "inputs": {…}}`. This opens a project from a blueprint of the
+list, a built-in or one of the server's own templates, as New project does.
+
+Before anything is made or spent, each of these is checked in turn:
+
+1. The blueprint exists (`not_found` otherwise). One that `blueprint.list` leaves out (privileged, on the host's
+   network, needing host access in every render it vouches for, retired, or one this host cannot run) is `refused`
+   with `unsafe`: "… is not offered to the hub; deploy it on this server's own New project page".
+2. `version` is the one this server carries. Otherwise the kind is `refused` with `not_found`: "The catalogue
+   changed: this server carries … 1.1.0, not 1.0.0; ask blueprint.list again". A hub with an older list sees
+   this, never a different app.
+3. Every key of `inputs` is one of the blueprint's inputs (`invalid` otherwise).
+4. **No key names a secret input.** If one does, the kind is `refused` with `invalid`: "… is a secret, which is
+   typed on this server's own dashboard and never sent through the hub".
+5. The values meet the blueprint's own rules (a number in range, a choice offered, a text matching its pattern,
+   a domain that is one), so the definition renders with them (`invalid`, naming the input, otherwise).
+6. The plan these values render to does not ask for host authority, by the preflight's own test (step 5 of
+   7.10.2). A value can turn it on where a blueprint offers the choice, so this is checked for the values sent:
+   `refused` with `unsafe` otherwise, before the budget is spent or a draft is made.
+
+Then, if this same command was answered before (7.10.2 steps 1 and 2: a project of that name made from this
+blueprint, version and inputs, or this hub's unfinished draft of it), the same answer is given again **and nothing is spent**: a hub
+that lost a result can ask again with its budget spent. Otherwise it spends the destructive budget, and opens the
+project as 7.10.2 does from step 3, with the same data. A secret input a person must type leaves a `draft`.
+
+#### 7.10.6 `backup.key.recipient` and `backup.key.seal`
+
+Moving an app with its data (7.10.7) needs the source's archive key on the target, and the hub must never carry it,
+not even encrypted. The two servers already share a link: the source's partner job writes to an SFTP-only account
+on the target (7.9.3), signed in with the source's own key, to the host key pinned when the pair was made, at an
+address checked to be on the tailnet. The key travels over that link. The hub names the two servers and compares
+one public recipient, and that is all it sees.
+
+**`backup.key.recipient`** (on the target, `{"sender": id}`). In order:
+
+1. This server keeps no backups for `sender` (there is no folder 7.9.3 made for it): `refused` with `not_found`,
+   and nothing is made.
+2. On the first ask it makes an age X25519 key pair, the **transfer key**. The private half is sealed with the
+   master key, as the archive key is, and kept in `settings['hub.apps.transfer-key']`. It never leaves, is never
+   shown, and is not this server's archive key.
+3. At the top of the sender's chroot (`<peers root>/<sender>`, root's, mode 0755) it writes `/archive-recipient`:
+   the recipient and a newline, owned by root, mode 0644, written under a temporary name and renamed. The
+   sender's account reads it and can neither change nor replace it, since the folder it is in is root's.
+4. Beside `/backups` it makes `/transfer`, owned by the sender's account, mode 0700. It removes
+   `/transfer/archive-key.age` (and a `.partial` of it) that an earlier move left, a link without what it names,
+   and a folder in its place only when it is empty: nothing the account built is descended into. So asking again
+   clears a sealed key that is waiting there, and a move that was sealed but not yet restored must be sealed again.
+
+```json
+{ "recipient": "age1…" }
+```
+
+Every later ask answers the same recipient and lays the same out again. An unlink keeps the key, which opens
+nothing until something is sealed to it. When the sender is removed and its folder kept (7.9.3),
+`/archive-recipient` is removed, and `/transfer` with it once the sealed file is gone and nothing else is in it;
+otherwise `/transfer` becomes root's with mode 0700, so a later account given the same uid reaches nothing the old
+one left.
+
+**`backup.key.seal`** (on the source, `{"peer": id}`). It hands this server's archive key to keeper `peer` and to
+nobody else. In order:
+
+1. `peer` is this server's own id: `refused` with `unsafe`.
+2. No partner job of this server writes to `peer` (a job `backup.peer.connect` made, listed in
+   `backupJobs[].peer`): `refused` with `not_found`. The archives the key opens are already on that peer.
+3. This server has no archive key yet, because it has never encrypted a backup: `refused` with `not_found`.
+4. It opens the SFTP session of its oldest partner job to `peer` exactly as that job's run does: its own key, the
+   host key pinned at pairing and no other (one that changed fails it), and the address checked to be a tailnet
+   one when it is dialled.
+5. It reads `/archive-recipient`, checked with `Lstat` first. A file that is not there is `failed` with
+   `not_found` ("ask the keeper for backup.key.recipient first"). One that is not a regular file of at most
+   1 KiB holding exactly one age X25519 recipient on one line is `failed` with `invalid`. A recipient that is this
+   server's own archive recipient, or its own transfer key's, is `failed` with `invalid`. Nothing is written.
+6. It spends the destructive budget. Then it encrypts, with age to that recipient and armored, the file "Export
+   key…" saves on the Backups page, read without recording an export (the page's "exported" date stays what a
+   person did). It writes it to `/transfer/archive-key.age.partial` and renames that over
+   `/transfer/archive-key.age`, so the keeper never reads half a file.
+
+```json
+{ "recipient": "age1…" }
+```
+
+The answer is the recipient it encrypted to; the hub goes on only when it equals what the target's
+`backup.key.recipient` answered. The seal is audited as `backup.key.export`, beside a person's key exports, with
+this server's archive recipient as the target and `peer` and the recipient (`sealedTo`) in the detail. Each ask
+seals afresh. Nothing of the key, plain or sealed, is in a result, a job, a log or an audit entry, and nothing is
+stored on the source. The plain key file is held only in memory, while it is encrypted, and the buffer it was read
+into is cleared after. That is not a promise that no copy is left in memory: the key is unsealed from the database
+as a string, which the runtime does not let the dashboard clear, so a copy can stay until that memory is reused.
+
+**What it still lets a hub do.** The hub names no recipient, so the most it can cause is this server's archive key
+reaching a machine this server already sends its backups to, readable by that machine only. A taken-over hub that
+also has `backups.partner` here and a machine of its own on the owner's tailnet could first make that machine a
+keeper (7.9.3), then have the key sent to it. And with `apps.transfer` on at the keeper too, the hub decides what
+a restore there takes and runs (7.10.7): the key reaching a keeper of this server's lets the hub have any app's
+data that this server backs up there restored on that keeper, in a container of the hub's choosing. The switch of
+`apps.transfer` says both (7.5).
+
+**Where this differs from the hub's text.** The hub's protocol 2 has the target answer the public half of its own
+archive key. This server answers its transfer key instead. On the wire it is the same, one age X25519 recipient
+that stays the same while the key does, and it is safer: this server's archive key can leave it (Export key…, or a
+`backup.key.seal` when an app moves away from here), and a sealed file waiting in `/transfer` must open with
+nothing that has left. The hub's text also has the target make its own archive key here when it has none; this
+server makes it in the restore, right before it imports the sender's (7.10.7), which keeps the same promise that
+the imported key never becomes this server's own.
+
+#### 7.10.7 `project.restore` (long)
+
+On the target: `{"sender": id, "jobId": int, "notBefore": int, "template": "<JSON>", "name": name}`.
+
+It moves a project with its data from a sender whose backups this server already keeps (the folder 7.9.3 makes).
+In the hub's order the sender has stopped the app (`project.stop`, 7.10.3) and then run its partner job once more,
+so the archive restored here holds everything the app wrote:
+
+- `jobId` is that partner job's id **on the sender**, as the archive's own record names it;
+- `notBefore` is unix seconds, the `finishedAt` of the sender's `project.stop`: no archive whose run began before
+  it is restored;
+- `template` is what the sender's `project.export` answered;
+- `name` is the name the project takes here.
+
+The archive key comes the other way: the sender's `backup.key.seal` left it in `/transfer/archive-key.age` of the
+sender's folder here, sealed to this server's transfer key (7.10.6).
+
+It spends the destructive budget. One restore runs at a time. The job's limit is 3 hours.
+
+**Before the job starts**, the command is refused in this order:
+
+| Case | Word |
+| --- | --- |
+| This server has no backups or no Docker, or cannot keep another server's backups | `not_supported` |
+| `sender` is this server | `unsafe` |
+| This server keeps no backups for `sender` | `not_found` |
+| A project named `name` exists that this sender's restore is not known to have made (the record, below, does not hold it): "choose another name, or delete it on this server if an earlier restore left it unfinished" | `invalid` |
+| `template` is refused as 7.10.2 refuses one, is a Compose template, uses a database of the sender's Databases page (`${{database.…}}`), or names as a volume's `from` a volume whose name does not begin with the moved project's slug and a dash | `invalid` |
+| No sealed key in `/transfer`, and no key held here opens the final backup: "ask the sender for backup.key.seal" | `not_found` |
+| The sealed key is not a regular file of at most 8 KiB (a link, a pipe, a folder), does not open with the transfer key, does not hold exactly one archive key, or holds one that does not open the final backup | `invalid` |
+| No finished archive of job `jobId` whose run began at or after `notBefore`: "The final backup has not arrived yet" | `not_found` |
+| The final backup is not encrypted; or, with a sealed key, it is sealed to another key than that one; or, without one, it is sealed to this server's own archive key | `invalid` |
+| A restore is running | `busy` |
+
+- **What a restore refuses of a template, a move's export refuses first.** A Compose template names its volumes
+  per service, which a restore does not map. The rule is `movableTemplate` (`api/hub_apps_restore.go`:
+  `restorableVolumes`, and no database of the sender's Databases page). The sender's `project.export` with
+  `keepDomain` true holds its own answer to it when the app keeps data (7.10.1, `moveRefusal`), so in the hub's
+  order such a move stops before the app is stopped and its final backup taken. This server holds the template it
+  is sent to the same rule, since it is the hub's word what was exported. The slug in a `from` is the one the
+  project had when its volumes were made: a project renamed since is refused by this rule, at its export.
+- **The sealed key is read once**, without following a link and without waiting on a pipe. `/transfer` is checked
+  with `Lstat`; the file is opened with `O_NOFOLLOW` and `O_NONBLOCK`, checked with `fstat` to be a regular file
+  of at most 8 KiB with one name (a hard link is refused), and read no further than its size. The sender's account owns `/transfer` and could leave
+  anything there. The opened key is checked and dropped; the job opens what was read again in its first phase.
+- **The final backup** is the newest archive in the folder kept for `sender` that is finished and whose own record
+  names a run of job `jobId` begun at or after `notBefore`. Before the job that record is the archive's sidecar,
+  which is in the clear; the job opens the archive's manifest and checks it again. An archive with no sidecar is
+  not finished, as on the Backups page.
+- No sealed key is needed when a key held here already opens the final backup: an earlier ask imported it and
+  deleted the file.
+- **A plain archive is never restored.** A partner job always encrypts with the sender's archive key (7.9.3), so
+  an archive in the clear, or one sealed to a key other than the one the sender handed over, is refused. That is a
+  check of what an archive is, not of who wrote it: the sender's account can write an archive encrypted to the
+  sender's public recipient, which every sidecar names, with any record inside, and age proves nothing about who
+  encrypted a file. What keeps this server safe from what that account writes is that only that account writes the
+  folder, so what it writes can spoil only the sender's own move, and that the folder is read and an archive
+  extracted only as the points here and below allow.
+- The check that no restore runs, the spend and the start of the job happen together: an ask refused as `busy`
+  has spent nothing.
+
+Otherwise the result is `succeeded` with `{"job": true}`, and the work goes on as a job (7.7). Its phases are the
+hub's words, in order:
+
+1. **`importing`**.
+   - The target makes sure it has an archive key of its own first (as a backup job would). Then it imports the
+     opened key with `ImportArchiveKey`, as a key that opens archives, never as this server's own. A key imported
+     onto a server with none becomes its own, so this order matters, and an import that would still have become
+     its own fails the job with `unsafe`. The opened key is held only in memory until `ImportArchiveKey` seals it
+     with the master key. It is never written in the clear, logged, or put in an error, the job's data or its
+     resume state. Audited as `backup.key.import`. Then `/transfer/archive-key.age` is deleted from the sender's
+     folder.
+   - The kept folder is read as a local destination: every name is checked with `Lstat`, opened with
+     `O_NOFOLLOW` and `O_NONBLOCK`, and read only if it is a regular file with no other name on this host (a
+     hard link), no further than its size when opened. A link, a pipe or a hard link the sender's account left
+     there is neither followed nor read. The folder is listed in pieces, at most 100,000 names of any kind, and
+     one listing reads at most 128 MiB of manifests in all, newest archive first; an archive past that is listed
+     without its manifest and is not finished.
+   - The final backup must open here, and its manifest must name job `jobId` and a run begun at or after
+     `notBefore`; otherwise the job fails with `not_found`. For each volume the template writes to (its volumes
+     that are not read-only), the archive's root holding the sender's copy is the root whose volume is the one the
+     template's `from` names (7.10.1), whatever shape that name has: a project opened from a template names its
+     volumes `<project slug>-<16 hex>-<template volume>`, one made from an image on the New project page
+     `<project slug>-<8 hex>-<purpose>`. Before the job each `from` was held to the moved project's slug: the one
+     its name gives a volume (the template carries the name `project.export` gave it), or the template id's,
+     followed by a dash. A template that names no `from` (one exported before it was set) is matched by the name a
+     template's project gives a volume, `<project slug>-<16 hex>-<template volume>`, with that slug. So a root of
+     another app is never taken from a template its own export made, whatever else the archive holds. A volume
+     the archive does not hold fails the job with `not_found` ("the final backup holds no copy of volume …"), with
+     nothing changed yet; two roots that could be it fail it with `invalid`, since a guess could restore another
+     app's data.
+   - `Runner.Import` adopts the archive with the sender as its origin and keeps a copy in
+     `<data dir>/hub-restores/<sender>`, owned by the dashboard. The restore reads only that copy, never the
+     folder the sender's account can still write. An archive adopted by an earlier attempt is reused only when
+     the run it made is that archive of this folder, with its copy here that still proves its digest. An archive
+     whose record names a run imported from elsewhere, or one imported on the Backups page without a copy, fails
+     the job with `invalid`: "remove that imported backup on the Backups page, then ask again". A copy an import
+     left before its run was recorded is replaced. Imported archives are the sender's record, listed apart from
+     this server's own (7.8.2), and the Backups page never restores one in place: its manifest, which names the
+     paths, is the sender's word. Audited as `backup.import`, with the number of database dumps it holds in the
+     detail.
+2. **`restoring`**.
+   - The restore records first that this sender's restore owns `name` (the record, below). A project of that name
+     that the record did not already name, and that was not committed from a draft the hub opened since the job
+     began, is someone else's: the job fails with `invalid`, and it is never adopted nor written to. A project
+     the record already names is taken by its id, whatever a person changed of its values or its template's
+     version since, and nothing more is opened. If its volumes are still to be written (they were not, or its app
+     has not run since they were) and it mounts nothing where a volume of the template belongs, the job fails with
+     `invalid` and writes nothing ("… no longer mounts a volume at …"), rather than restore data beside the app.
+     Otherwise the
+     template is kept as 7.10.2 keeps one, and a draft is opened and checked as it describes. The draft is **committed without
+     its first deployment**, so the project exists and its volumes have their names (the volume the committed
+     plan mounts at the template volume's path, `<project slug>-<16 hex>-<template volume>` for a project opened
+     from a template), and the record names that project by its id. If a person must finish it (a secret, or a
+     blocking finding), it stays a draft. Its volumes are still restored, under the names the draft's commit
+     gives them while it keeps the name, so the owner's commit deploys it with its data.
+   - Each volume is restored **into the volume the new project mounts at the same path**. It is never restored
+     "in place" under the sender's name, and never into a path an archive's manifest names: the archive's root
+     for that volume is extracted into the volume's directory and nowhere else, with the owners the archive
+     recorded. That root must be a directory: a root of any other kind, a link above all, fails the job and
+     nothing is written through it. Nothing is written through a link at the volume's directory either. The
+     volume's directory is held to the file roots before anything in it is removed. All of a template's volumes
+     are restored in one pass over the archive, and only what the restore writes counts against its bounds, never
+     the archive's other roots: the room the volumes' filesystem has less 256 MiB, and the inodes it has free less
+     a twentieth of all it has (on a filesystem that keeps no count of inodes, one entry for each 4 KiB of that
+     room). The Backups page's bound of 200,000 entries is not this one: a volume of a mail or photo app holds
+     more. Passing over an entry the restore does not want reads all of it, whatever size the archive gives
+     it, so the archive is read only while the job's context lasts: the job's time limit, and its cancelling,
+     hold inside one entry too.
+   - Every volume is checked before any is made or emptied. A volume that does not exist is made, before a byte
+     is written, only while the restore may write it (as below), with three labels:
+     `io.just-dashboard.hub-restore.sender`, `io.just-dashboard.hub-restore.project` (the name), and
+     `io.just-dashboard.hub-restore.for`, which names what the record holds: `project:<id>` for the project it
+     committed, `draft:<id>` for the draft it left.
+   - A volume that exists without all three labels, the last naming the very project or draft the record now
+     names, fails the job with `unsafe`, even an empty one, and nothing is written to it. So a volume a person kept
+     when deleting a restored project is never written by a later restore of the same name, whose project is
+     another. One that an earlier restore of this name from this sender made, for a project or a draft that is
+     not the one this restore opened (a draft a person discarded, a project deleted with its volumes kept, or one
+     renamed and still running), says so and leaves the choice to a person, since whether an app wrote to it
+     cannot be known here: "Choose another name, or, if the volume is no longer needed, remove it on this server's
+     Docker page and ask again". While a container mounts it, only another name is offered. One with them, which an earlier ask of this restore made, is emptied and written again only while
+     the record still holds `name`, its project (if one is committed) has never had a deployment run of any kind,
+     and no container mounts it. Otherwise the job fails with `unsafe` and nothing is written.
+   - Audited as `backup.restore`, one entry naming the volumes written, with the bytes and entries.
+3. **`deploying`** (not for a draft). Unless the environment already has a live release, the first deployment is
+   queued under `hub-<command id>` and audited as `deploy.run.request`. The job waits up to 30 minutes for it to
+   end; any end but success fails the job, with the project and its restored data in place.
+
+**A database that is not the app's own** is not moved. A template that uses a connection of the sender's
+Databases page is refused before the job: a dump restores into a connection that must exist here, with
+credentials only its owner types. A database that runs as one of the app's own containers keeps its files in a
+volume and moves with it, whole, because the sender was stopped before its final backup. A dump the archive also
+holds is not restored; the owner restores it from the Backups page into a database they choose.
+
+Two limits follow from moving files and never a secret:
+
+- **A database's own accounts move with its files.** A database template's generated password is generated anew
+  on the target (7.10.2), but the restored data directory still holds the sender's accounts and their passwords,
+  so the target's variable does not open it over the network. The owner sets the account's password on the target
+  to the variable's value (or the variable to the sender's) before an app connects with it.
+- **The paths are the Backups page's.** The kept folder, `<data dir>/hub-restores` and Docker's volume directories
+  are read and written through the same permitted roots as every backup path (`JD_FILE_ROOTS`, `/` by default).
+  A server whose roots leave one of them out fails `importing` or `restoring` with "path is outside the permitted
+  roots".
+
+Job data, at most 1 KiB, with `volumes` 0 to 1000 and `bytes` 0 to 2^53 − 1. A draft names no `project`, since
+none exists yet:
+
+```json
+{ "state": "deployed", "project": "shop", "path": "/deploy/9", "volumes": 2, "bytes": 52431 }
+{ "state": "draft", "path": "/deploy/new?draft=…", "volumes": 1, "bytes": 4096 }
+```
+
+**The record.** A record that cannot be read stops every restore with an error and is never written over, since
+read as empty it would lose what keeps a person's project from being written over. `settings['hub.apps.restores']`
+keeps, by name: the sender, the command, the ask's `jobId` and
+`notBefore`, the id of the project it committed (0 while there is none) or of the draft it left, the archive its
+volumes were written from, whether they were (never set for a draft), how many bytes, and the answer once it
+ended. A record **holds** only while what it names still carries the name: the live project named `name` is the
+project of that id, or, with no project id, no project has that name. A record that no longer holds is dropped the
+next time the setting is written, and so is one that made no project and leaves no waiting draft, after 7 days.
+
+**Asking again** never loses data an app has written:
+
+- After a restart, the job goes on from the phase it reached (7.7). One cut short before the key was imported
+  fails with "ask for the restore again"; the sealed file is still in `/transfer`.
+- The same ask (`sender`, `jobId`, `notBefore` and `name`) once it ended answers a job that succeeds at once with
+  the same data, spends nothing and changes nothing, while its project, or its draft, is still there.
+- After a failure, an ask spends again and runs each phase again, each a no-op where it is done: the key and the
+  adopted archive stay, the project the record names is taken again by its id, a waiting draft is the same
+  draft, and a deployment already live is not queued twice. The volumes the failed ask made are written again
+  only while its project has never had a deployment run. Once it has (a deployment that started its container and
+  then failed, say), the same ask goes straight to `deploying`, and an ask whose final backup is a newer one is
+  `refused` with `unsafe`: "delete shop on this server to restore it from the newer backup".
+- A draft a person committed, or a project a person made under the name after the restore's project was deleted,
+  is not the record's: the ask is `refused` with `invalid` and nothing is written. The same answer meets a project
+  the job committed but could not record before it was cut short: nothing tells it from a person's, so the owner
+  deletes it and the ask is sent again.
+
+**Left behind when it fails halfway**, and said in the job's `error`: the sender's archive key (Backups lists it
+among imported keys), the adopted backup, the draft or the project, and the volumes it made. Nothing of it runs
+unless the deployment itself started, and nothing on the sender is touched.
+
+A failed job carries its phase in `error` (`restoring: volume … is already on this server and this restore did not
+make it; nothing was written to it`) and `data.reason` where one fits:
+
+- `unsafe` for a volume that holds someone else's data, that an app may have written, or that is in use;
+- `not_found` for a backup that has not arrived, or that holds no copy of a volume;
+- `invalid` for archives that cannot be told apart or adopted, a key that does not open them, a project
+  someone made under the name while the restore ran, or a project that no longer mounts a volume of the template;
+- no word when this server already holds the 64 imported archive keys it keeps ("the sender's archive key could
+  not be kept: this server already holds 64 imported backup keys").
+
+**The domain** is the owner's own step on the target: the project's domain and its DNS record. No kind here
+changes DNS.
+
+**What the hub decides.** The template is the hub's word. Which app's data is restored is what its name and its
+volumes' `from` say, and the app it runs in is its image. The slug rule above keeps an honest hub's move of one app
+from taking another's volume; it is a rule about the names a template gives itself, not a proof of whose a volume
+is, and cannot hold a hub that writes the template itself. `notBefore` is the hub's word as well: this server
+cannot know when the sender's app stopped. With `apps.transfer` on at both
+ends, whoever controls the hub can have any volume that the sender backs up to this server restored here, into
+a container of their choosing, deployed at once (`state` `deployed`). The switch says so (7.5). Closing that would
+take a restore that commits and never deploys, which the hub's move is not built on.
+
+**Where this differs from the hub's text.**
+
+- The sealed key opens with this server's transfer key, not its archive key (7.10.6).
+- The hub's text has a second ask first delete the volumes and the draft that a failed one made. Here nothing is
+  deleted. A volume the failed ask made is emptied and written again only while its project has never run, a
+  project it committed is reused, and a waiting draft is the same draft. The second ask still starts from what the
+  backup holds, which is what the hub's rule is for, and nothing an app may have written is ever written over.
+  A second ask for a project the failed one committed takes that project as it is: the template sent again is
+  checked, and not applied a second time.
+- The hub's text refuses any project named `name`. Here a project this sender's restore made, which the record
+  still holds, is not refused, so an ask after a failure can go on.
 
 ## 8. The dashboard side
 
@@ -1144,11 +2737,13 @@ else).
 | `DELETE /dashboard/hub` | `system.admin`, session only, `s.destructive` | Disconnect. `200 {"hubNotified": bool}`: whether the hub was told, since the link is cleared either way and a hub that was not still lists the server until it is removed there. Audited `hub.unlink` with `hubNotified` |
 | `POST /dashboard/hub/sync` | `system.admin` (an API key may) | A heartbeat now, then the status |
 | `DELETE /dashboard/hub/signin/{userId}` | `system.admin`, session only | Remove one account's sign-in grant (`204`). Audited `hub.signin.revoke` (section 9) |
+| `PUT /dashboard/hub/capabilities/{name}` `{"on": bool}` | `system.admin`, session only, never a hub session, never the assistant | Turn one capability of protocol 2 on or off for the stored link (7.5), then the status. `404 not_found` for a name this build does not offer, `409 not_linked` with no link, `403 hub_link_disabled` with `JD_HUB_LINK=false`. Audited `hub.capability.on` or `hub.capability.off`, the name as the target, `changed` in the detail |
 
 "Session only" means an API key is refused with `403 session_required` (`httpx.RequireSession`): an API key
 must not be able to hand this server to a hub or take it back. A hub session (9.9) is refused with
-`403 hub_session_not_allowed` on `POST /dashboard/hub`, `DELETE /dashboard/hub/request` and
-`PUT /dashboard/hub/scope`; it may disconnect, sync and remove grants, which only take power away from the hub.
+`403 hub_session_not_allowed` on `POST /dashboard/hub`, `DELETE /dashboard/hub/request`,
+`PUT /dashboard/hub/scope` and `PUT /dashboard/hub/capabilities/{name}`; it may disconnect, sync and remove
+grants, which only take power away from the hub.
 The `GET`s sit with the other every-role reads of the `/dashboard` group (`check` with `system.admin` added);
 the rest sit in its `system.admin` part.
 
@@ -1277,6 +2872,7 @@ only the ones its state allows, as the table after it says.
 | `admin.fingerprint` | | The hub link identity's fingerprint, once it exists |
 | `admin.testOrigin` | | Only when `JD_HUB_LINK_TEST_ORIGIN` is set |
 | `admin.request` | | When pending. `hubMachine` is the hub node 2.2 step 8 found, left out when it was not checked |
+| `admin.link.capabilities` | | Protocol 2 (7.5): every capability this build offers, in the table's order, as `{"name", "words", "honest", "on", "by"?, "since"?}`, with who turned it on and when while it is on. Absent when the build offers none |
 | `admin.link` | | When linked. `lastSnapshot` is the exact body of the last heartbeat sent, so the page shows what is shared and not a description of it. `linkedBy` is the account that connected, or `cli`. `hubMachine` is the pinned hub node (2.4), left out until one is recorded. The page shows each `hubKeys[].fingerprint` with "compare with the key fingerprint on the hub's Settings page". `lastError` is the last heartbeat's failure, else the last command poll's; a poll's failure is cleared once a poll has been held 2 seconds, since the hub answers a failure at once and holds only a poll it took (4.4) |
 | `admin.lastOutcome` | | When unlinked and the last request ended without a link: `denied`, `expired` or `failed`; or the last link was removed in the hub (8.9): `removed`, with the message "the server was removed in the hub" |
 | `admin.grants` | | Every account's sign-in grant (section 9) |
@@ -1360,7 +2956,17 @@ All link state is in the `settings` table, under `hub.link.*`. Only the identity
 | `hub.link.sequence` | The request counter. One for the life of the identity, never reset, raised to `max(stored + 1, unix milliseconds)` (3.1) |
 | `hub.link.update-policy`, `hub.link.update-attempt` | The update policy the hub set, and the last version it was tried for |
 | `hub.link.outcome`, `hub.link.status` | Why the last request ended; the last heartbeat time and the last heartbeat and poll errors |
+| `hub.link.capabilities` | Protocol 2: the link's server id and the capabilities that are on for it, each with who turned it on and when (7.5). Deleted in the transaction that ends the link, and ignored for any other link |
 | `hub.link.view` | The last heartbeat reply's `fleet`, `notices` and `signIn`, with the time received. Not secret, cleared with the link. Written only inside the transaction that checks the link is still the one the heartbeat was sent for (8.9) |
+
+Three keys of protocol 2 are the server's rather than the link's. They are kept outside `hub.link.*` on purpose, so
+an unlink and a new link keep them:
+
+| Key | Holds |
+| --- | --- |
+| `hub.apps.stopped` | What `project.stop` asked to stop, by project id: each environment and its stop run, so `project.start` undoes only that (7.10.3). Not secret |
+| `hub.apps.restores` | Which sender's `project.restore` owns each project name, by name: the sender, the command, the ask's `jobId` and `notBefore`, the project's id or the draft's, the archive, whether its volumes were written and how many bytes, and its answer once it ended (7.10.7). Not secret |
+| `hub.apps.transfer-key` | The key `backup.key.recipient` answers the public half of (7.10.6): the age identity sealed with `auth.Sealer`, its recipient, when it was made |
 
 The commands table, added by the normal additive migration (`store/hub_link_schema.go`, invariant 8 in
 [invariants.md](../security/invariants.md)):
@@ -1380,6 +2986,33 @@ CREATE INDEX IF NOT EXISTS idx_hub_link_commands_received ON hub_link_commands(r
 
 It is `account_link_commands` with another name: `status` is `running`, then `succeeded`, `failed` or `refused`;
 rows older than a week are pruned. Hub sign-in adds two tables (section 9.8). Nothing existing is altered.
+
+The result outbox (7.3.3) adds four columns to both commands tables, through `store.addedColumns`, so an
+existing install gains them with their defaults: `server_id TEXT NOT NULL DEFAULT ''` (the link the command came
+on), `result TEXT NOT NULL DEFAULT ''` (the result as sent, stored in the write that finishes the row),
+`reported_at INTEGER NOT NULL DEFAULT 0` (when the peer took it; `-1` for one the peer refused for what it is, 7.3.3)
+and `report_tries INTEGER NOT NULL DEFAULT 0` (the attempts that failed for a reason that may pass; from 10 the
+result no longer holds back the ones after it). Jobs (7.7) have a table of their own:
+
+```sql
+CREATE TABLE IF NOT EXISTS hub_link_jobs (
+  command_id  TEXT PRIMARY KEY,
+  kind        TEXT NOT NULL,
+  server_id   TEXT NOT NULL,
+  state       TEXT NOT NULL,
+  phase       TEXT NOT NULL DEFAULT '',
+  started_at  INTEGER NOT NULL,
+  finished_at INTEGER,
+  error       TEXT NOT NULL DEFAULT '',
+  data        TEXT NOT NULL DEFAULT '',
+  resume      TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_hub_link_jobs_started ON hub_link_jobs(started_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_hub_link_jobs_running ON hub_link_jobs(kind) WHERE state = 'running';
+```
+
+The partial unique index is what makes one job of a kind at a time hold across processes. `resume` is what the
+kind kept to settle a job after a restart; it never leaves the server. A finished job is pruned after 24 hours.
 
 ### 8.6 Configuration
 
@@ -1408,7 +3041,9 @@ policy. The detail holds the command id, kind, status, error, the `args` as sent
 | `hub.unlink` | A person disconnects (detail `hubNotified`), or the hub removed the server (`system`, with the reason) | The account, `root` / `cli`, or `system` |
 | `hub.link.node_recorded`, `hub.link.node_changed` | The hub node was recorded after connect, or a different machine answered at the hub's name and the link went idle (2.4). Detail: the old and new node id and name | `system` |
 | `hub.link.idle` | The connector set the link idle under the URL rule (2.2). Detail: the reason, and how many hub sessions were revoked | `system` |
-| `hub.command.<kind>`, `hub.command.invalid` | Every command | `hub:<hub name>` |
+| `hub.command.<kind>`, `hub.command.invalid` | Every command, of 7.1 or of this link's protocol 2 kinds (7.6) | `hub:<hub name>` |
+| `deploy.template.import`, `deploy.draft.create`, `deploy.create`, `deploy.run.request` | A kind of 7.10 keeps a template, opens a draft, commits a project, or asks for a deploy, stop or start run: what the page writes for a person, with the command id in the detail | `hub:<hub name>` |
+| `hub.capability.on`, `hub.capability.off` | An administrator turns a capability of protocol 2 on or off (7.5). Target: its name. Detail: `changed` | The account |
 | `hub.update.auto` | The update policy installs a version | `system`, username `hub:<hub name>` |
 | `hub.signin`, `hub.signin.allow`, `hub.signin.revoke` | Section 9.10 | |
 
@@ -1840,7 +3475,7 @@ route that carries it and fails when one in the table does not.
 | The assistant's provider keys | `PUT /assistant/providers/{preset}` |
 | The account link | `POST /dashboard/link/`, `DELETE /dashboard/link/request`, `PUT /dashboard/link/scope` |
 | The just-dashboard.com address (JD 0.9.1) | `PUT /dashboard/link/domain/`, `DELETE /dashboard/link/domain/` |
-| The hub link | `POST /dashboard/hub`, `DELETE /dashboard/hub/request`, `PUT /dashboard/hub/scope` |
+| The hub link | `POST /dashboard/hub`, `DELETE /dashboard/hub/request`, `PUT /dashboard/hub/scope`, `PUT /dashboard/hub/capabilities/{name}` |
 | Hub sign-in | `PUT /account/hub-signin` |
 | The dashboard's own settings | `PUT /dashboard/config` |
 
@@ -2002,8 +3637,10 @@ exact. Both implementations must carry these in their unit tests.
 | `rejectedArgs` | Each `input` must be refused before canonicalisation |
 | `requestSignatures` | Build `signedString` from method, path, body, time and sequence; sign with `seedHex`; compare with `signature`. The hub side verifies `signature` against `publicKey` |
 | `commandSignatures` | Canonicalise `args`, build `signedString`, sign with `signerSeedHex`, compare. Then verify as the dashboard does, over `verifyServerId` with `verifyPublicKey`: `expect` is `valid` or `refused` |
+| `heartbeatBodies` | Decode `body`, the exact text of one `POST /heartbeat`, by the rules of 5.3; what the hub stores must equal `stored`, compared as JSON. `scope` is the body's `server.scope`. The cases are the fleet fields of 5.4: all four at `operate`; the same body at `observe`, where both lists are dropped whole; list elements that fail a rule and are dropped while the rest stay; `os.updates` without `security`; optional fields that fail and go alone; fields that fail whole; and empty lists, which are stored as empty. The dashboard's side checks that the fleet fields it sends are the ones these bodies carry |
 | `signInTicketContext`, `signInTickets` | Redeem `ticket` against the context (pinned kid and key, hub origin, `serverId`) at `now`, from the case's `client` or else the context's `client` (an address and tailscaled's WhoIs answer for it), through steps 3 to 11 of 9.7; the result must be `expect`, and an accepted ticket's step 10 must record `deviceCheck`. Where a case has `secondRedeem`, redeeming the same ticket again from the context's client must give it (`ticket_used` after a success; `ok` after a `wrong_device`, which spends nothing). `payload` is `null` where the JSON text has a repeated key. A case with `altered` had its ticket changed after signing (a swapped payload, a fifth part, a padded segment, a signature in the standard alphabet), so the identities `ticket = v1.<kid>.<payloadSegment>.<signature>` and `payloadSegment = base64url(payloadJson)` hold only where `altered` is absent. The hub's signer must reproduce `ticket` for every `ok` case with `hubEncoded: true` (compact JSON, keys in the order of the 9.4 table). Steps 1, 2 and 12 to 14 need a real dashboard and are not in the file |
 | `helloBodies` | The three exact hello bodies |
+| `protocol2` | Protocol 2's vectors, under one key so every key above stays byte for byte. Its lists `heartbeatBodies`, `results` and `jobs` hold entries `{name, scope, body, stored, note}`: `body` is the exact bytes sent (only protocol 2's keys, for a heartbeat), `stored` what the hub keeps after dropping what fails a rule of 7.3.1, 7.4, 7.5 or 7.8. Where `body` equals `stored` the dashboard writes exactly those bytes, and its tests check it. `commandSignatures` has the shape of the top-level list: a kind of protocol 2 is signed as every kind is, and a build that does not run it refuses it at step 10. The pull requests that add kinds and keys add their own entries to these lists |
 
 The keys and their fingerprints:
 
@@ -2043,6 +3680,10 @@ implementations of 9.7 steps 3 to 11, one in Go that scans the payload with `jso
 TypeScript, since the dashboard has no ticket code yet. A Go decoder that decodes the payload into a struct
 fails three of them (a key in another case, a repeated key, `next: null`), which is what they are for.
 
+The heartbeat bodies were added on 2026-12-04 for the fleet fields. Each `stored` was checked against two readings
+of 5.3: the dashboard's test, which holds the rules of the four fields as this text states them, and Just Hub
+0.5's own decoder.
+
 ## 13. Changing this protocol
 
 - A field added to a **response** is a new protocol version. A v1 dashboard decodes responses strictly.
@@ -2050,7 +3691,12 @@ fails three of them (a key in another case, a repeated key, `next: null`), which
   the snapshot still has to be added to `snapshot_test.go`'s pinned set and to the scope table on the Settings
   page, and here in 5.1. A field only the hub should see goes into the hub link's own keys (5.4), never the
   snapshot, which the account link sends to just-dashboard.com.
-- A new command kind is a new protocol version on both sides.
+- A new command kind is a new protocol version on both sides. Protocol 2 is the exception it set up: within it, a
+  kind of 7.9 or 7.10 is added by registering it in `hublink/kinds.go` behind one of 7.5's capabilities, with its
+  section here and its vectors under `protocol2`, and the hub sends it only to a dashboard whose heartbeat lists
+  the capability. A new capability changes 7.5's closed table, here and in `hublink/capabilities.go`.
+- A key added to protocol 2's heartbeat goes in 7.8's table and `hublink/keys.go`'s registry; one that can grow
+  joins the shared budget of 7.8.1 with a way to halve it.
 - The hub link must stay byte-compatible with the account link's signing. If one changes, both change, and the
   reference vectors here are updated with the site's.
 - Every change updates the vectors file and this document in the same pull request, and the hub repository's

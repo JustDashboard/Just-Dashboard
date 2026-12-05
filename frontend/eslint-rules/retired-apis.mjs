@@ -91,17 +91,20 @@ const RULES = {
       "A status dot typed by hand. Use StatusDot (components/status-dot.tsx): `tone` for the colour, `live` for one that breathes, `corner` with a label for the dot on a mark, so the state is said and not only coloured (components/status-tag.md).",
   },
   "stat-grid": {
-    // The three headline sets §15 pass 2 keeps, as stat-tile.tsx's own doc lists them.
+    // The three headline sets §15 pass 2 keeps, as stat-tile.tsx's own doc
+    // lists them: Metrics, a container's page (its readings and its usage
+    // tab, not the rest of components/docker, the overview among it), and a
+    // log lens.
     homes: [
       src("components[\\\\/]stat-tile\\.tsx$"),
       src("app[\\\\/]\\(dashboard\\)[\\\\/]metrics[\\\\/]page\\.tsx$"),
-      src("components[\\\\/]docker[\\\\/]"),
+      src("components[\\\\/]docker[\\\\/]container-(readings|usage-tab)\\.tsx$"),
       src("components[\\\\/]logs[\\\\/]insights\\.tsx$"),
       // A project's audience is a log lens on its requests, with StatButtons.
       src("components[\\\\/]deploy[\\\\/]audience\\.tsx$"),
     ],
     message:
-      "A row of tiles. A reading is said in words: a ReadingLine (components/reading-line.tsx), a fact on the identity line or a node of the picture. StatGrid stays on Metrics, the Docker overview and a log lens, as components/stat-tile.tsx lists (components/readings.md).",
+      "A row of tiles. A reading is said in words: a ReadingLine (components/reading-line.tsx), a fact on the identity line or a node of the picture. StatGrid stays on Metrics, a container's page and a log lens, as components/stat-tile.tsx lists (components/readings.md).",
   },
   "icon-button": {
     homes: [src("components[\\\\/]icon-action\\.tsx$"), UI],

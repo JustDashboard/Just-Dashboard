@@ -165,3 +165,35 @@ func TestDiskUsageInvalidatesAfterFailedMutations(t *testing.T) {
 		})
 	}
 }
+
+// The containers feed's sampler never waits for a cold walk: it starts one
+// and goes on without sizes, and takes them once the walk has them.
+func TestDiskUsageReadyNeverWaitsForTheWalk(t *testing.T) {
+	entered, hold := make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(hold) })
+	defer release()
+	var calls atomic.Int32
+	c := cacheTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			close(entered)
+		}
+		<-hold
+		fmt.Fprint(w, `{"LayersSize":42}`)
+	})
+	ctx := cacheTestContext(t)
+	if got := c.diskUsageReady(ctx); got != nil {
+		t.Fatalf("a cold cache answered %+v", got)
+	}
+	awaitCacheSignal(t, entered)
+	c.duMu.Lock()
+	flight := c.duFlight
+	c.duMu.Unlock()
+	release()
+	awaitCacheSignal(t, flight.done)
+	if got := c.diskUsageReady(ctx); got == nil || got.LayersSize != 42 {
+		t.Fatalf("after the walk = %+v", got)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("%d walks, want one", got)
+	}
+}

@@ -257,7 +257,7 @@ function SkipToContent() {
  */
 function ShellSplash({ waiting }: { waiting?: string }) {
   return (
-    <main className="auth-backdrop flex min-h-svh flex-col items-center justify-center gap-4 bg-background">
+    <main className="flex min-h-svh flex-col items-center justify-center gap-4 bg-ground">
       <div className="flex flex-col items-center gap-2.5">
         <LogoStacked className="h-18" />
         <Sweep rounded label="Starting the dashboard" className="h-0.5 w-24" />

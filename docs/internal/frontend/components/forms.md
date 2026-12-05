@@ -122,9 +122,11 @@ headline. The code field keeps its height on a touch screen (`pointer-coarse:`).
 Every control in a `Field` is named by its label and described by its hint, its error and its
 checks; the error is an alert once and the field stays described by it. `Checkbox` never takes the
 field's id, because boxes come in runs each named by its own words; a `Switch` with its own
-`aria-label` keeps the hint and error but not the id. `FieldChecks` is a polite live region, never
-an alert. A danger act's title is an h3 under the zone's h2. The sign-in page's fields are all
-`Field`s, so its "These do not match yet." is announced.
+`aria-label` keeps the hint and error but not the id. A box's mixed state
+(`checked="indeterminate"`, `aria-checked="mixed"`) is filled and draws a minus, where it drew the
+checked tick without the fill. `FieldChecks` is a polite live region, never an alert. A danger
+act's title is an h3 under the zone's h2. The sign-in page's fields are all `Field`s, so its "These
+do not match yet." is announced.
 
 ## Example
 

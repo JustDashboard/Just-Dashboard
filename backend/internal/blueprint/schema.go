@@ -235,6 +235,12 @@ type Volume struct {
 	Data     bool   `json:"data"`
 	Backup   bool   `json:"backup"`
 	ReadOnly bool   `json:"readOnly,omitempty"`
+	// From is the Docker volume this one holds the data of on the server
+	// the template was exported from, set only by the hub link's
+	// project.export: that server's archives name the volume so, and a
+	// restore on another server takes this volume's data from the root that
+	// holds it. Never set in a catalogue blueprint or a saved template.
+	From string `json:"from,omitempty"`
 }
 
 type Resources struct {

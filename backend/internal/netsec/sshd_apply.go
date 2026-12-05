@@ -204,6 +204,8 @@ func (s *Service) PlanSSHSettings(ctx context.Context, changes map[string]string
 // costing the machine.
 func (s *Service) ApplySSHPlan(ctx context.Context, plan *SSHApplyPlan, out LineWriter) (*SSHApplyResult, error) {
 	res := &SSHApplyResult{File: plan.File, Applied: plan.Applied}
+	sshdWriteMu.Lock()
+	defer sshdWriteMu.Unlock()
 	out.Status("Writing %s", plan.File)
 	if err := writeSSHFile(plan.File, plan.Content); err != nil {
 		return res, err
@@ -442,18 +444,38 @@ func onlyRootIsKeyed(accounts []KeyedAccount) bool {
 func applyDirectives(content string, changes map[string]string, header bool) string {
 	seen := map[string]bool{}
 	var out []string
+	// Everything from the first Match on applies only to whom it matches, so
+	// a line there is never the global value, and a directive added at the
+	// end would land inside the last block: global lines go before it.
+	var conditional []string
 	if content != "" {
 		sc := bufio.NewScanner(strings.NewReader(content))
 		sc.Buffer(make([]byte, 0, 8192), 1<<20)
 		for sc.Scan() {
 			line := sc.Text()
 			trimmed := strings.TrimSpace(line)
+			if conditional != nil {
+				conditional = append(conditional, line)
+				continue
+			}
 			if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 				out = append(out, line)
 				continue
 			}
-			key, _, _ := strings.Cut(trimmed, " ")
-			key = strings.ToLower(key)
+			// sshd separates a keyword from its value with spaces, a tab
+			// or an equals sign.
+			fields := strings.FieldsFunc(trimmed, func(r rune) bool {
+				return r == ' ' || r == '\t' || r == '='
+			})
+			if len(fields) == 0 {
+				out = append(out, line)
+				continue
+			}
+			key := strings.ToLower(fields[0])
+			if key == "match" {
+				conditional = []string{line}
+				continue
+			}
 			value, managed := changes[key]
 			if !managed {
 				out = append(out, line)
@@ -496,6 +518,12 @@ func applyDirectives(content string, changes map[string]string, header bool) str
 		for _, key := range missing {
 			out = append(out, canonicalDirective(key)+" "+changes[key])
 		}
+	}
+	if conditional != nil {
+		if len(missing) > 0 {
+			out = append(out, "")
+		}
+		out = append(out, conditional...)
 	}
 	return strings.Join(out, "\n") + "\n"
 }

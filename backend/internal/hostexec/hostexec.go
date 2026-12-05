@@ -128,6 +128,20 @@ func Available(name string) bool {
 	return err == nil
 }
 
+// AvailableContext is Available with the host lookup bound by ctx: the probe
+// crosses into the host's namespaces, and a caller on a deadline of its own
+// (a reading every other request shares) must not wait on it past that.
+// A lookup cut short reports the binary as not found.
+func AvailableContext(ctx context.Context, name string) bool {
+	if _, err := exec.LookPath(name); err == nil {
+		return true
+	}
+	if !hostReachable() || ctx.Err() != nil {
+		return false
+	}
+	return contextCommand(ctx, "nsenter", append(nsenterArgs, "sh", "-c", `command -v "$1" >/dev/null 2>&1`, "sh", name)...).Run() == nil
+}
+
 // OnHost reports whether the binary is missing locally but present on the
 // host, which is the case where Command has to cross the namespace boundary.
 func OnHost(name string) bool {

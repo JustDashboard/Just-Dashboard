@@ -18,6 +18,7 @@ import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { OOM_PRESETS, oomWords } from "@/components/procs/process-facts"
 import { cpuTone, processStateTone, uncontrollable } from "@/components/procs/shared"
+import { networkTrend, showsNetwork } from "@/lib/metrics/workloads"
 
 /** An open process reads its live figures this often: they are the point of opening it. */
 const DETAIL_POLL = 2000
@@ -115,12 +116,17 @@ export function ProcessReadings({
       ? (row.fileDescriptors / row.openFilesLimit) * 100
       : undefined
   const io = (row.ioReadRate ?? 0) + (row.ioWriteRate ?? 0)
+  const network = kind !== "kernel" && showsNetwork(row)
+  // Memory a process holds on a graphics processor is memory it holds: it is
+  // read in the Memory tile rather than as a sixth tile, which the five chart
+  // hues could not key apart from its neighbours.
+  const gpu = (row.gpuMemory ?? 0) > 0 ? row.gpuMemory : undefined
   const waiting = <span className="text-muted-foreground">—</span>
   return (
     // A kernel thread has its CPU and nothing else: one tile the width of four
     // read as a broken grid.
     <StatGrid
-      columns={kind === "kernel" ? 2 : 4}
+      columns={kind === "kernel" ? 2 : network ? 5 : 4}
       dense
       data-testid="process-readings"
       className={kind === "kernel" ? "max-w-2xl" : undefined}
@@ -169,7 +175,15 @@ export function ProcessReadings({
                 label="Resident memory over the last minutes"
               />
             }
-            hint={`${bytes(row.vms)} virtual${row.swap ? ` · ${bytes(row.swap)} swapped` : ""}`}
+            hint={
+              <HintLines
+                lines={[
+                  gpu !== undefined ? `${bytes(gpu)} on the GPU` : null,
+                  `${bytes(row.vms)} virtual`,
+                  row.swap ? `${bytes(row.swap)} swapped` : null,
+                ]}
+              />
+            }
           />
           <StatTile
             label={
@@ -187,15 +201,61 @@ export function ProcessReadings({
               />
             }
             hint={
-              row.ioReady
-                ? `read ${bytes(row.ioReadRate ?? 0)}/s · write ${bytes(row.ioWriteRate ?? 0)}/s`
-                : "measuring"
+              row.ioReady ? (
+                <HintLines
+                  lines={[
+                    `read ${bytes(row.ioReadRate ?? 0)}/s`,
+                    `write ${bytes(row.ioWriteRate ?? 0)}/s`,
+                  ]}
+                />
+              ) : (
+                "measuring"
+              )
             }
           />
+          {network && (
+            <StatTile
+              label={
+                <>
+                  <SeriesKey color={HUE.net} />
+                  Network
+                </>
+              }
+              value={
+                row.netReady ? (
+                  <LiveBytes value={(row.netRecvRate ?? 0) + (row.netSendRate ?? 0)} suffix="/s" />
+                ) : (
+                  waiting
+                )
+              }
+              trend={
+                <TileTrend
+                  values={networkTrend(row.history)}
+                  color={HUE.net}
+                  label="Network over the last minutes"
+                />
+              }
+              hint={
+                row.netReady ? (
+                  <HintLines
+                    lines={[
+                      `in ${bytes(row.netRecvRate ?? 0)}/s`,
+                      `out ${bytes(row.netSendRate ?? 0)}/s`,
+                    ]}
+                  />
+                ) : (
+                  "measuring"
+                )
+              }
+            />
+          )}
           <StatTile
             label={
               <>
-                <SeriesKey color={HUE.net} />
+                {/* The one chart hue the row's other readings leave free
+                    (the machine's load is not on it), so the tile keys as its
+                    neighbours do whether or not Network is drawn beside it. */}
+                <SeriesKey color={HUE.load} />
                 Open files
               </>
             }
@@ -219,16 +279,37 @@ export function ProcessReadings({
             meter={fdShare}
             meterLabel="Open files against the limit"
             hint={
-              row.fdReady === false
-                ? "not readable as this account"
-                : row.connections
-                  ? plural(row.connections, "open connection")
-                  : "no open connections"
+              row.fdReady === false ? (
+                <HintLines lines={["not readable", "as this account"]} />
+              ) : row.connections ? (
+                plural(row.connections, "connection")
+              ) : (
+                "no connections"
+              )
             }
           />
         </>
       )}
     </StatGrid>
+  )
+}
+
+/**
+ * A tile's hint as lines of their own, each whole. With Network the row is
+ * five tiles, a fifth of the page beside the rail: one line held "read 1.0
+ * KB/s · write 2…", and a figure cut off is a figure the reader cannot have.
+ * One figure to a line fits at every width the row is drawn at; the grid
+ * keeps the row one height, so a tile with one line sits beside one with two.
+ */
+function HintLines({ lines }: { lines: (string | null)[] }) {
+  return lines.flatMap((line) =>
+    line
+      ? [
+          <span key={line} className="block truncate">
+            {line}
+          </span>,
+        ]
+      : [],
   )
 }
 

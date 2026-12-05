@@ -126,6 +126,9 @@ type cached[T any] struct {
 	at      time.Time
 	failed  bool
 	reading bool
+	// gen counts the readings refresh stored, so a background reading that
+	// started before one never replaces what it read.
+	gen int
 }
 
 // get returns the last good reading, and starts the next when it is due.
@@ -140,6 +143,7 @@ func (c *cached[T]) get(now time.Time, spawn func(func())) (T, bool) {
 	if start {
 		c.reading = true
 	}
+	gen := c.gen
 	c.mu.Unlock()
 	if start {
 		spawn(func() {
@@ -156,6 +160,10 @@ func (c *cached[T]) get(now time.Time, spawn func(func())) (T, bool) {
 			})
 			c.mu.Lock()
 			defer c.mu.Unlock()
+			if c.gen != gen {
+				c.reading = false
+				return
+			}
 			// Timed from when it was asked for, on the link's own clock.
 			c.reading, c.at, c.failed = false, now, err != nil
 			if err != nil {

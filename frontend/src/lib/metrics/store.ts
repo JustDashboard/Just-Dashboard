@@ -1,5 +1,5 @@
 import { clock } from "@/lib/format"
-import type { HostInfo, Snapshot } from "@/lib/types"
+import type { GPU, HostInfo, Snapshot } from "@/lib/types"
 
 /**
  * The live metrics the Overview page draws, kept outside React.
@@ -57,6 +57,17 @@ export type MetricsPoint = {
 
   tcp: number
   procsBlocked: number
+
+  /** Each GPU's figures on this frame; absent on a host without one. */
+  gpus?: GPUPointReading[]
+}
+
+/** One GPU on one live frame, null where the driver did not measure it. */
+export type GPUPointReading = {
+  id: string
+  util: number | null
+  mem: number | null
+  temp: number | null
 }
 
 export type ConnectionState = "connecting" | "open" | "closed" | "error"
@@ -275,7 +286,23 @@ function toPoint(snapshot: Snapshot): MetricsPoint {
     busy,
     tcp: snapshot.sockets?.tcpInUse ?? 0,
     procsBlocked: snapshot.procs?.blocked ?? 0,
+    ...(snapshot.gpus?.length ? { gpus: snapshot.gpus.map(gpuReading) } : {}),
   }
+}
+
+function gpuReading(g: GPU): GPUPointReading {
+  return {
+    id: g.id,
+    util: g.utilizationPercent ?? null,
+    mem: gpuMemoryPercent(g),
+    temp: g.tempC ?? null,
+  }
+}
+
+/** A GPU's memory in use as a share of its own, or null where either is unread. */
+export function gpuMemoryPercent(g: Pick<GPU, "memoryUsed" | "memoryTotal">): number | null {
+  if (g.memoryUsed == null || !g.memoryTotal) return null
+  return Math.round((g.memoryUsed / g.memoryTotal) * 1000) / 10
 }
 
 function persist(history: MetricsPoint[]) {

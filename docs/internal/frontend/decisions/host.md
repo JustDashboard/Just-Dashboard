@@ -67,6 +67,25 @@ two tabs for one scroll that opens on four live readings over the process's rece
 which the sampler keeps for every process it measures, so a sheet opened from a table that has
 been open for minutes opens on those minutes.
 
+The band went in 0.9.2 with `BarReading`, and `workloads.tsx` with it: it said who was heavy
+now, and nobody could ask it about 03:00. The backend records the heaviest workloads every minute
+(`metric_workload_samples`), and the page draws them as one stacked chart over a range
+(`activity-picture.tsx`) — five layers because the chart has five hues, everything else the sixth
+in the faint ink, never a colour bar. The five ranking chips and the band's two measurements became
+one resource control that decides both the picture and the table's order, so the two cannot
+disagree; Automatic keeps its reason, said beside the control. Uptime is not a resource, so it moved
+to the table's settings as an order. A pinned moment replaces the table rather than standing under
+it: the past and the present in one view read as one table that is wrong half the time.
+
+Network joined the control in 0.9.2 once the backend could measure it per process and per workload
+(TCP connections from `ss`, a container at its interfaces). It is offered only where the server
+reads it, because a fourth choice that only ever says "not measured" is noise (and so is a Network
+column of dashes: where the server cannot read it, the table draws none), though once a page has
+seen it measured one failed read does not take it away, and Automatic never
+picks it: host pressure says which resource is short, and nothing in it says the network is. What
+the figure covers is one quiet sentence beside the control rather than a banner or a note per row,
+and a row the readings cannot reach is the dash every other unmeasured figure uses, never a zero.
+
 The sheet became a page in 0.8.6, at the operator's request: "when I open a process it opens in
 a side panel … the information just gets cluttered", with everything the kernel keeps about a
 process — threads, descriptors, limits, environment, the signals it handles — left nowhere to go.
@@ -161,8 +180,8 @@ fact in the identity line (how many running containers a passing check vouches f
 second line, where "no health check" is still said out loud. The line opens on the engine as
 Services' opens on the host: Docker as its mark and version, the host with its distribution, the
 storage driver, the running count, the stacks and images, and at its right end the verdict — the
-failing count, a press of which narrows the table. Under it `components/docker/containers-band.tsx`
-answers what the bar never did, in bar readings (§10) that were rows under a `ShareBar` until 0.8.5:
+failing count, a press of which narrows the table. Under it `containers-band.tsx` (removed)
+answered what the bar never did, in bar readings (§10) that were rows under a `ShareBar` until 0.8.5:
 the five containers using the most processor and memory on Live's bar the size of the machine,
 its cap breathing and its figures gliding to each two-second frame of the container socket, and
 **Recent**, Docker's event log followed live as ticks on the last day — a restart loop one tick
@@ -177,6 +196,61 @@ hour and the network rate in the network section's colours from `2xl`, and each 
 its `LANES` hue as a chip and a press on any of its rows. A container new since the last frame
 rises. The findings list went under the table: each row's issue count says which containers it is
 about.
+
+**The band and the frame went on 30 Nov 2026** (0.9.2), at the operator's request, the same day the
+overview lost its band and picture: the bar readings over the list were to go (the band's component
+is leaving the product), and the table framed inside the sheet was a frame in a frame. The page is
+now the identity line and the list, which is the page: a toolbar on the page's ground, then a grid
+read as a table (`container-list.tsx`) whose heading row holds to the top of the sheet, every row on
+one column template edge to edge of the column, on hairlines, with no frame and no scroll region of
+its own (the Workspace keeps the place in the sheet's scroll). What the band said went where it is
+read: a restart loop is said on that container's row, in amber, where its state alone read as up
+and fine; the busiest containers are a sort by CPU or memory away; the day's events are the Events
+page's. Four things were added because the page was missing them. **Who a container belongs to**:
+a deployment's containers are named `jd-e<environment>-r<release>` on a digest, so a server with
+twenty deployments was twenty rows of `sha256:`; the row now names the project (from the fleet, by
+the environment its release labels the container with) with its mark and release, and the list can
+be narrowed to one project from a menu (twenty deployments were twenty chips) or **cut into its
+projects**, each heading its rows. **Choosing several**: from `xl` each row has a box, and a bar at
+the foot acts on what is chosen; the dashboard's own containers are left out of Stop, Restart and
+Remove there, because choosing everything and pressing Stop would stop the page doing it. **The
+processor in cores**, "idle" for nothing, as the overview says it, where thirty rows of "0.0%" were
+noise; against a limit somebody set the limit is said under it ("of 2 cores", as memory says
+"of 512 MB"), and only then does the figure take a tone. The per-row bars beside each figure went
+(the operator's rule on bars that grow row to row); memory says its limit or "no limit" under it.
+
+**The bulk verbs were held to a real server before 0.9.2 shipped** (30 Nov 2026, from the review of
+the Containers page). Each container is its own call through the account's destructive budget, ten
+at once and one every two seconds after, so a select-all Stop stopped ten and reported the rest as
+failed; the calls now wait out each refusal and go one at a time from the first, until the budget is
+seen to keep up, and the bar and the dialog count them through. One toast, not the dialog's
+"completed" beside it. The dashboard's own containers were the project called `just-dashboard`
+alone, which a `-p` or a second dashboard on the host is not: they are also the project of a
+container the shipped compose file labels `io.just-dashboard.role=dashboard`, and of a `backend`
+service on the `just-dashboard-backend` image, the rule the backend falls back on to find itself,
+because a miss there stops the page doing the stopping; never a deployment's, whose images the
+runtime tags `just-dashboard/deployment-…`. The siblings the backend starts beside the dashboard to
+change it, `just-dashboard-updater` and `just-dashboard-reconfigure` (and the uninstall's), are left
+out of every bulk verb, Start too: one stopped mid-run, started again, runs its job again from the
+start. What it runs for its features (the ingress every deployment is reached through, the tailnet
+gate, the Cloudflare connector, remote desktop, a DNS server, a pooler, its jobs) stood under
+Standalone, where an operator clearing out what they had started by hand stopped it too: it is the
+dashboard's now, under "Just Dashboard" and left out of Stop, Restart and Remove, with its own row's
+verbs as they were (`dashboard-parts.ts`). Deployments' containers are not left out, since the
+operator may mean it, but Stop and Remove name them and point to the deployment's own page, which
+keeps the record of a stop (a preview's to its pull request, which closes it). A run lets go of
+everything it was started on but its failures, the containers its verb did not reach included, so a
+second verb is chosen for afresh (kept at the review of 30 Nov 2026; chaining Start then Stop on one
+choice is the operator's call). The choice is let go of when the search, state or project changes,
+and below `xl`, so a verb never reaches rows the list no longer draws as chosen; a filter changed by
+hand while a run goes is a new list too, and lets go of the run's failures with the rest (Escape
+alone holds them). A restart loop is said on its row only while it is recent and only when its
+restarts were not sent through Docker (each exit within thirty seconds of its own `kill`, whatever
+signal it sent, the backend's event store's 30 s window): the event log reaches back days on a quiet
+server, and two Restarts pressed in ten minutes fold into a loop as readily as two crashes. Docker
+does not say who asked, so a watchdog's restarts read as asked for too, and a stop that takes longer
+than thirty seconds (a database given a long grace) reads as a crash, as it does in the backend's
+record.
 
 ## Packages (§15 pass 2)
 
@@ -215,7 +289,7 @@ still never called health, and a container's issues are counted beside its name.
 is the line's *3 of 4 projects up* and the projects' head, where each project's card now draws its
 services as one strip of their states. The line opens on Docker drawn as itself, its version,
 the host, the storage driver and cgroup version, and the images with what their layers hold
-(`GET /docker/info` and the disk read). Under it `components/docker/container-band.tsx` answers
+(`GET /docker/info` and the disk read). Under it `components/docker/container-band.tsx` (removed) answered
 what the tiles never did, in Services' shape, as bar readings (§10): the five containers using the
 most processor and memory on Live's bar the size of the machine, fed by the containers socket so
 every span eases and every figure glides with each frame, and a Recent block of the last thing that
@@ -232,25 +306,127 @@ a container that appears rises (`useArrivals`), and one that changes state chang
 The Docker section's first pages took the deploy pages' shape in 0.8.7, and three things in the
 paragraphs here changed with it. **One line opens every Docker section page**
 (`docker/docker-identity.tsx`): Docker's mark, "Docker" with its version after it in a fact's
-weight, the page's verdict beside the name, the server as the first fact, the page's one command
+weight, the page's verdict beside the name, the server among the facts, the page's one command
 at the far end. The overview said "Docker 29.2.0", Containers and Events "Docker Engine 29.2.0"
-and Stacks the server's hostname, so one daemon had three names. **The overview's table of every
-container went**: it was the table `/docker/containers` draws, and under the band it answered
-the band's question a second time. In its place the engine is a picture (`engine-picture.tsx`,
+and Stacks the server's hostname, so one daemon had three names. Its facts are one line at every
+width since 0.9.2 (the review of 30 Nov 2026): the version, driver and image count land after the
+list, and at a tablet's width the wrap they brought moved the page under the reader, so what has no
+room is left off from the end, and the server, after the version from `lg` (first on the overview),
+is drawn last below it: a cloud host's long name took the room first. **The overview's table of
+every container went**: it was the table `/docker/containers` draws, and under the band it answered
+the band's question a second time. In its place the engine was a picture (`engine-picture.tsx` (removed),
 on `WireFlow`): compose projects and the containers started by hand, Docker, the networks and
 volumes it keeps, with the line as the state (red where a project has a failing container, amber
 where one is partly up or a volume has nothing mounting it, dashed where a thing is stopped or
 never deployed, moving only where the thing runs). The section's title still counts the
 containers and links to their table, and the verdict opens that table narrowed to what is
-failing. A picture cannot know its height before its data, so it remembers the rows each side
-had (`docker.overview.picture.rows`) and waits at that size; the line, the band and the
-projects' cards are drawn waiting too, where the page used to be a loading panel until its
+failing. A picture cannot know its height before its data, so it remembered the rows each side
+had (`docker.overview.picture.rows`) and waited at that size; the line, the band and the
+projects' cards were drawn waiting too, where the page used to be a loading panel until its
 first list. **The stacks are one-line cards** (`stack-row.tsx`): a stack's services no longer
 unfold under its row, because a list whose rows grow by the number of services each has is not
 read down its columns. The card keeps a strip of the services' states, the state and how much
 of it is up, the two sums and the ports in fixed columns, Deploy in a box of one width so a
 row with it and a row without end on one edge, then the arrow and the menu. On a phone the state
 and the sums are the card's second line.
+
+**The band and the picture went on 30 Nov 2026** (0.9.2), at the operator's request: the two blocks
+between the line and the compose projects "look too much", and the band's component, `BarReading`,
+is to leave the product altogether, so nothing new is built on it. The compose projects and the
+cleanup under them were kept as they were, but for the project cards' arrows (*No arrow on a
+card* in the standard). In their place are two lists in the same voice, side by side as the two
+under them are, so the page reads as things you open on the left and what happened to them on the
+right. D2 asks a reading page to open on a picture; the operator's decision is the exception for
+this page, recorded in the standard's decisions. The pairs stand side by side from `xl` rather
+than `lg`: in the half of a 1024px screen a card kept one letter of its name.
+
+**Containers** (`overview-containers.tsx`) names five as cards in the compose projects' shape: what
+is failing first, in its tone and with the word for how it fell over (*Out of memory*,
+*Unhealthy*, *Crashed*), then the running by the memory they hold, each with its state, how long
+it has been up, and its memory over its processor this second. Memory orders them, not the
+processor, whose reading jumps between frames, and the order holds until one clearly passes the one
+above (`settleOrder`, which moved to `lib/settle-order.ts` so the cards do not depend on the band's
+model; `bar-reading-model.ts` re-exports it until `BarReading` goes). The order drawn while the
+readings are on their way is not held: the first frame sorts the cards, so the five are the busiest
+from the start (`heldOrder`). A card near its memory limit (85%) says how near in words, in amber,
+where the colour and a title alone said nothing on a phone. A stopped card says its exit in
+Activity's words where the event log has it and nothing started after it, so the same exit is not
+"12 minutes ago" beside "12m ago"; otherwise, as after a daemon restart the log missed, it keeps
+Docker's own words. What the band's two heads said — what the containers hold together against the
+machine — is the section's count, "0.93 of 8 cores · 2.6 GB of 16 GB", against the engine's own
+size (`docker info`) before the dashboard's host's, beside the way to every container. The count
+keeps one line: it drops the machine's halves in a column under 28rem and the processor under 24rem
+(a phone), where wrapped it moved every card down when the readings landed, and it holds its place
+as a bone until they do. A screen reader hears the whole figure once, in a sentence, at any width.
+The processor is said once a container has measured an interval, so a fresh feed is not "0.00
+cores". Once the containers' socket has been down for three seconds, its first attempt included,
+the count reads *Not updating* until a frame arrives, not until the socket opens: an endpoint that
+accepts and closes flickered back to the stale figures on every retry. The feed sends a frame every
+two seconds on a small host (its sample never waits for the disk-usage walk, which every start, stop
+and prune makes cold), and its pace is the host's: hundreds of running containers take seconds a
+half-cycle. So an open socket that has gone quiet by the feed's own pace reads the same, at once: a
+Docker daemon that hangs blocks the listing behind it while the socket and its pings stay up, and
+the dots breathed over figures from an hour before. The rule for "gone quiet" is one on both sides of
+the socket, stated with the feed ([`docker-files-logs.md`](../../backend/docker-files-logs.md)): once
+it has been quiet that long, the feed hands a page that reconnects nothing. The page keeps the pace
+across a reconnect, as it is the host's. The dots breathe only while frames arrive: they stop at a
+close or at that silence, and an open that brings no frame does not start them again. The Containers
+page and the rail beside a container read the same feed by the same rule (`useFeedDropped`): the
+list's dots stand still and its toolbar says *Not updating* in place of Live, and the rail's caption
+says *not updating*.
+
+**Activity** (`overview-activity.tsx`) is the band's Recent as the host Overview's Recent activity
+reads: one row a container, its product, its name over its image, what it did as a dot and a word
+over how long ago, and a press that opens it where it is still there. Its head counts containers
+("4 containers changed in the last day"), and says *lately* where the read did not cover the day:
+the read of the newest 200 events came back full and reaches back less than a day, or the backend's
+log is younger than a day, because the dashboard restarted (a self-update overnight is one). Where
+the read reaches back to the log's start, the head's title and a quiet day's sentence say since
+when: "Nothing has started, stopped or failed since the dashboard began listening, 12m ago" ("a
+moment ago" in its first seconds), as a container's page says it; a full read whose oldest event
+came after it says only *lately*. On a phone the count drops its window so the head keeps one line.
+A 137 is a crash only with an OOM kill beside it, as the Containers page reads one, and the kill
+is "killed for memory", `words.ts`' word, which the strip and the stack pages say too. The card says
+*Out of memory*: that is the container's state, the word the Containers table and a stack's services
+give it, and "killed for memory" is the event that put it there. The two stand side by side on
+purpose (30 Nov 2026), one a state and one an event. Compose's temporary `<id>_<name>` create is dropped
+once its rename follows. A read that failed says so in Activity's place with Try again, not that
+nothing happened, and *Not updating* does not stand over it. Once the events socket has been down
+for three seconds its count reads *Not updating* until a frame arrives: the backend opens every
+events stream with its buffered past, `[]` on a quiet host, so the page needs no open to know the
+feed is back. The compose cards' strip of services reads an exit by the same rule: a 137 stop is
+grey, a failure or the kernel's kill for memory red, on the Stacks page too, which reads the
+containers' events alone (`kinds=container`) as the overview does. A kill for memory is known two
+ways (`oomKilledIds`): the event log, where it sits beside its exit, and Docker's own flag on the
+listing (`oomKilled`). The log forgets (a restart of the dashboard or the daemon, the ring's
+eviction); Docker keeps `State.OOMKilled` until the container starts again. So the listing asks it of
+each stopped container whose status says 137, the one status `docker stop` and the OOM killer
+share, once per exit (`dockerx/oom_verdict.go`: kept by id until the status says a later exit, the
+container is seen in another state or five to ten minutes pass), and sends it only when true; no other
+stopped container is asked. Docker sets the flag for any process the kernel killed in the run, a
+child's too, so a `docker stop` after a worker's kill is a 137 it marks: where the log holds the exit
+its word wins, and the flag answers only for an exit the log has lost or not seen yet (its latest
+word a start, as the Stacks page's log, polled every fifteen seconds, can be beside the listing's
+two). A kill for memory therefore reads red after a restart of the dashboard too, on the overview,
+the Containers page, a container's rail and its own line, the Stacks page's strip and a stack's own
+page alike. A deployment's runtime, which inspects its own stopped containers, reads the same flag.
+
+**Disk.** The picture's other half, the networks and the volumes, is a press away in the rail; the
+page no longer reads either list. A volume nothing mounts is named for every reader: the cleanup's
+last line where the cleanup is drawn (an account with `destructive`, and more than a gigabyte of
+images and build cache to reclaim), and otherwise a line under the disk's bar with its count and
+size, with no control. The sentence over it says what it counts ("Only 600.0 MB of images and build
+cache could be reclaimed"), keeps "not worth a sweep yet" only while the unused volumes hold less
+than a gigabyte, and tells a reader without `destructive` that an administrator could reclaim it.
+On a phone the cleanup's "destroys data" stands in the item count's column, where beside the name it
+left the label one letter.
+
+**Every list waits as many rows as it drew last time** (`docker.overview.containers.rows`,
+`.activity.rows`, `.projects.rows`, as the engine picture remembered its rows), and an empty list's
+note stands in one card's or row's box (at least: a sentence a narrow screen wraps grows it rather
+than running out of it), which is what it waits as next time. So a host with two containers and a
+quiet day does not wait as five and five and then jump. On a browser's first visit the containers
+and Activity wait as five and the projects as three, and move once.
 
 **A rail beside a page that was laid out without one** (`docker/beside-rail.ts`). A container's
 and a stack's pages keep their list beside them from `xl`, as a process's does. Both were laid
@@ -375,7 +551,7 @@ socket, a press narrowing the table to that stack; and Recent, the daemon's last
 their codes, out-of-memory kills folded into the exit they caused and failed checks, each a tick on
 the last day with its time and its stack's name in that stack's lane hue on the line, opening the
 stack. The stacks themselves were one framed table of their containers
-(`stack-table.tsx`) until 0.8.7 — a stack was a group row with its containers as rows of readings
+(`stack-table.tsx` (removed)) until 0.8.7 — a stack was a group row with its containers as rows of readings
 under it, which grew by however many services it had; they are one-line cards now (`stack-row.tsx`,
 the paragraph on the Docker section in 0.8.7 below), and the containers are the stack's page. What
 follows describes that table as it was.
@@ -628,12 +804,17 @@ drawn as Deployments' "All projects" is, beside a `Status live` that is the trut
 (*Live* while it is open, *Reconnecting…* while it is not, because the figures are then the last
 frame). The fifth tile — the fullest filesystem's free space over a thin meter — was the one figure
 in the row that fills rather than moves, and the one that could name only one disk, so storage is a
-band under the four (`components/overview/storage.tsx`): every real filesystem, up to the four
-fullest and two to a row from `lg`, as its name and free space over a wide bar over its size, device
+band under the four (`components/overview/storage.tsx`): every real filesystem, up to four
+and two to a row from `lg`, as its name and free space over a wide bar over its size, device
 and read and write, the free space in the bar's tone — beside a Disk I/O reading under Network, live
 and with its hour like the four, so the band keeps the tiles' columns. The hours now draw through
 `TileTrend`, which leaves out a line that never moves on a scale of its own; the page's own copy of
-it had drawn a steady network as a band filled to the top.
+it had drawn a steady network as a band filled to the top. Which four was the fullest until 0.9.2,
+when shares came in and a boot partition stood where a nearly empty 5 TB storage box did not: now one
+past its line comes first, then the root, then the largest (`pickFilesystems` in
+`overview/filesystems.ts`). A share's row says its size and where it is from and no read and write,
+which it has no device here to count, and on Metrics it has no scan, which would read the whole of it
+over the network.
 What made the four "alive" is the sanctioned motion and nothing new: each figure is a `NumberTicker`
 (`LiveFigure` in `components/live-figure.tsx`) that counts up once on arrival and then glides
 to each two-second frame, its unit held outside the count so 980 KB/s becoming 1.0 MB/s swaps

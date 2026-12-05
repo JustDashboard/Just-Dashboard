@@ -1,5 +1,5 @@
 import type { DotTone } from "@/components/status-dot"
-import type { RootRoute, SystemUser } from "@/lib/types"
+import type { BackupKeptPeer, RootRoute, SystemUser } from "@/lib/types"
 
 /**
  * What an account's facts mean, in sentences. The server says what it found and
@@ -104,6 +104,20 @@ export type AccountFinding = {
   detail?: string
   href: string
   action: string
+}
+
+/**
+ * The sender a host account keeps backups for, when it is one of Just
+ * Dashboard's own backup-partner accounts: named `jdpeer-…` and listed among
+ * what this server keeps. Such an account changes only with its pairing.
+ */
+export function partnerOf(
+  username: string,
+  kept: Pick<BackupKeptPeer, "user" | "sender" | "name">[] | undefined,
+): string | undefined {
+  if (!username.startsWith("jdpeer-")) return undefined
+  const peer = kept?.find((k) => k.user === username)
+  return peer ? peer.name || peer.sender : undefined
 }
 
 export function accountHref(username: string) {

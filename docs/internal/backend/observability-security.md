@@ -23,7 +23,56 @@ since a tab was opened, and charts that start empty every visit cannot show last
   recorded at the root disk's size, and `/boot/efi` or a second disk at `/data` was absent. A filesystem
   that does not answer within two seconds (a detached volume, a dead network device) is left out of the
   sample; its one outstanding call is shared by every collector and is not repeated until the kernel
-  answers it, so a hung mount cannot stall the recorder or pile up threads.
+  answers it, so a hung mount cannot stall the recorder or pile up threads. Sizes are counted in
+  `f_frsize`, the unit statfs counts in (`usageFrom`), and not gopsutil's `f_bsize`: on a share the two
+  differ by whatever the far server says.
+- **Shares are filesystems too** (`sysinfo/remote_mounts.go`, `remote` on a mount). gopsutil's list is
+  what sits on a block device, so NFS, SMB, sshfs, rclone, CephFS, 9p and virtiofs mounts are read from
+  the same mount table beside it: the kernel's own by name (`remoteFS`), FUSE by exception
+  (`localFUSE`, and anything served from a path), since each FUSE program is a type of its own. A
+  filesystem mounted or bound in several places is one mount, where the most of it shows, and names up
+  to sixteen of the others in `alsoAt` (a bind of a folder in it, another Docker volume of the export),
+  so the Files page's footer (`mountOf` in `files/media.ts`) says the share's free space under them and
+  not the root disk's. Left out: a
+  share that says it has no size, which is what one only its owner may enter (a FUSE mount without
+  `allow_other`) answers root; a made-up size (an object store's 256 TiB or 1 PiB, EFS's 8 EiB); a
+  read-only FUSE image with nothing free; and a disk a share is mounted over, whose path answers for
+  the share. What a mount's source was signed in with is not sent (`shareName`): a URL's password
+  (`https://me:secret@host/`, or curlftpfs's `curlftpfs#me:secret@host` with no scheme), and the
+  settings of an rclone connection string (`:s3,secret_access_key=…:bucket` is `:s3:bucket`).
+- **A share's last answer is kept** (`mountProbe.last`), because it answers over the network and its
+  size changes slowly: ten seconds (`remoteFresh`) without asking again, then while a new one is waited
+  for a quarter of a second (`remotePatience`), and for five minutes (`remoteKeep`) when none comes.
+  Without it a share slower than two seconds now and then would leave the sample and come back, and
+  `disk_filling` would recover and fire again each time. One that fails (its program died, its server
+  refused) is gone at once. A disk is asked every time, as before.
+- **Workloads are recorded once a minute** (`metrics/workloads.go`), so "who was using the machine at
+  03:00" has an answer. The sampler (`Server.workloadSampler`) reads its own `procs.Table` — never the
+  inventory's, whose rates belong to whoever polls it — labels the rows with `labelProcesses` (PM2 and
+  containers, the same code the table uses) and groups them with `procs.Workloads`. A sample keeps the
+  union of the twelve heaviest by CPU, by memory, by disk and by network (network only where measured
+  and moving something), plus one `other:` row ("Everything else") holding what the rest summed to, in
+  `metric_workload_samples` (`procs`, `cpu_percent`, `mem_bytes` with shared pages counted once,
+  `disk_rate`, and `net_rx`/`net_tx` in bytes per second). A workload's network is written only when
+  its `netReady` is true and is NULL otherwise, which reads as *not measured*, never as zero; the rest's
+  is the sum of what was measured of it, NULL when none was. The sampler's table measures network over
+  the recorder's own minute (`procs.Table.MeasureNetworkOver`): readings up to two minutes apart are
+  differenced and a scan waits for its own socket read, where the pages' table keeps a thirty-second
+  bound and never waits. A connection opened during the minute is counted from zero; one that opened
+  and closed inside it is still missed, so a minute of many short connections reads low (see
+  [Network rates per process](processes-terminal-github.md#network-rates-per-process)). The extra
+  socket read costs about 150 ms wall and 180 ms of one core per minute. A workload's key and names are written once in
+  `metric_workload_ids`, capped (key 160 bytes, names 80, cut on a character boundary): **names only, never a command line, its
+  arguments or the environment**. The first read only primes the rates and is not written. Pruning
+  follows `JD_METRICS_RETENTION`; with it at `0` nothing is sampled and both reads answer
+  `recording: false`.
+- `GET /system/metrics/workloads` (`range` or `from`/`to`, `points`, `by` = `cpu|memory|disk|network`,
+  `limit` 1–24, default 8) ranks the workloads by their sum over the window, buckets each one's mean and
+  peak **in SQL**, and appends "Everything else" last (`other: true`), with the workloads not ranked
+  folded into it, so the layers stack to the recorded total. `GET /system/metrics/workloads/at`
+  (`at` repeated or comma-separated, unix seconds or RFC 3339, at most 50) answers each instant from
+  the nearest sample within five minutes, with that sample's own time (`ts`, null when none is near).
+  Both are reads behind the same session and capability as `/system/metrics/history`.
 - Containers are sampled into `metric_container_samples`, keyed by **name, not id** — a compose redeploy
   replaces the container and seeing across the restart is the point. Docker being absent is logged once,
   not an error. `/docker/containers/stats/history` serves a sparkline per table row in one query.
@@ -108,6 +157,62 @@ Two **live-only hardware readings** ride on the snapshot and are never recorded:
 container runtime hands out the 64-bit maximum, so nothing divides by it), and `sensors` is every hwmon
 or thermal-zone temperature gopsutil can read, hottest first, each with the driver's own high and critical
 marks. A VPS usually reports no sensors, and the UI shows none rather than a cold machine.
+
+**Graphics processors** (`sysinfo/gpu.go`) ride on the snapshot as `gpus` and `gpuProcesses`, both
+`omitempty`, so a host without a GPU sends exactly the frame it always did. The reading is made by one
+shared reader (`sysinfo.ReadGPUs`) and kept for five seconds, thirty after a failure: every live
+socket has its own collector, and none of them runs a command per tick. A stale reading is refreshed
+on a goroutine of its own, under its own deadline (two `nvidia-smi` calls and the sysfs reads, at most
+fifteen seconds), one refresh at a time; the caller that found it stale, like every other, waits at
+most 400 ms for it and otherwise takes the previous reading. A wedged driver therefore costs the
+process list, a live tick or the recorder's sample 400 ms, never the command's timeout, and a socket
+that closes mid-read does not cancel the reading everyone shares. An `nvidia-smi` stuck in the kernel
+cannot be killed and its refresh never lands; once a refresh has run twenty seconds (the deadline plus
+exec's wait after a kill) every caller gets the cards at once with nothing measured on them and no
+processes, rather than the figures from before the wedge served as current or a 400 ms wait per call. On a host without `nvidia-smi` the
+reading is sysfs alone and lands well inside the wait. Where it comes from:
+
+- **Which cards count** is decided by driver, from `/sys/class/drm/card*/device/driver` (gopsutil's
+  `HOST_SYS` rule): `nvidia`, `nouveau`, `amdgpu`, `radeon`, `i915` and `xe`, an allowlist. A KVM
+  guest's `virtio_gpu`, `bochs-drm`, `cirrus`/`cirrus-qemu` and `qxl` cards, the firmware's
+  `simple-framebuffer` (simpledrm), VMware's `vmwgfx`, Hyper-V's `hyperv_drm` and a bare-metal
+  BMC's `ast` or `mgag200` chip are display adapters, not processors anyone schedules work on, and
+  counting any of them would put a Graphics section on nearly every server.
+- **NVIDIA**: `nvidia-smi --query-gpu=index,uuid,name,pci.bus_id,utilization.gpu,memory.used,
+  memory.total,temperature.gpu,power.draw,power.limit --format=csv,noheader,nounits` and
+  `--query-compute-apps=pid,used_memory,gpu_uuid`, through `hostexec.Command` with an explicit argv
+  and a five-second timeout per call. A binary once found stays found (`nvidiaLookup`); each lookup
+  crosses into the host's namespaces under a two-second deadline of its own
+  (`hostexec.AvailableContext`), so it cannot hold up the refresh. One not found is looked for again every three minutes only while the host has an NVIDIA display device (a DRM card
+  the `nvidia` driver holds, or any PCI device of vendor `0x10de` in class `0x03`, which is how a
+  headless card or one whose driver is not installed yet shows), so a driver installed after the
+  dashboard started is found without a restart; a host with no NVIDIA card looks once in its life and
+  never runs the binary. A field that reads `[N/A]` or `[Not Supported]` is null (not measured), never zero. When the
+  command fails or hangs, the NVIDIA cards sysfs lists are still reported with nothing measured, and
+  the page shows them rather than an error; each keeps the UUID and name `nvidia-smi` last gave it
+  (`gpuReader.keepNvidiaIDs`, by PCI address), so its line on the live page does not split while the
+  driver is broken. A card `nvidia-smi` has never named is listed by its PCI address, and so is one
+  whose PCI vendor and device ids differ from those its slot had then (another card swapped in). A process's name is read from
+  `/proc/<pid>/comm`. The id is the card's UUID.
+- **AMD**: `gpu_busy_percent`, `mem_info_vram_used` and `mem_info_vram_total` from the device's sysfs
+  directory; the id is the PCI address.
+- **Any card**: temperature and power from the device's hwmon (`temp1_input`, `power1_average` or
+  `power1_input`, `power1_cap`). Intel and anything else has no cheap busy figure in sysfs, so it is
+  reported by name (the driver's `product_name`, then the host's `pci.ids`) with utilisation null;
+  `intel_gpu_top` is never run. Which processes hold memory is NVIDIA's alone: AMD's answer is in every
+  process's fdinfo, a walk of the whole process table each read.
+
+The recorder writes each card's utilisation, memory used and total and temperature to
+`metric_gpu_samples`, keyed by that id (nullable figures, pruned with `JD_METRICS_RETENTION`; a card
+that measured nothing at all writes no row, so an Intel card adds no row of nulls a sample and an
+NVIDIA card whose `nvidia-smi` has never answered, keyed by its PCI address, does not come back as a
+second card of the same name once it does), and
+`GET /system/metrics/gpus` returns them bucketed in SQL with the mean and the peak, as
+`/system/metrics/storage` does for mounts; with no GPU nothing is written and the route answers
+`gpus: []`. Power is live only. `GET /processes` and `GET /processes/{pid}` carry `gpuMemory`
+(`omitempty`, summed across cards) from the same shared reading (`procs.MarkGPUMemory`), never a
+command per process. It is marked on those two request paths after `labelProcesses`, not inside it:
+the workload recorder's sampler shares `labelProcesses`, and its workloads carry no GPU figure.
 
 Each of the snapshot's `net` rows carries a `kind`
 (`netsec.ClassifyInterface`: physical, tunnel, bridge, virtual) and they arrive in that order, so the
@@ -797,6 +902,16 @@ held, the command is wrapped by `FinishingDpkgFirst` in a constant script that r
 repair usually causes cannot separate the two. Every mutating apt-get also carries
 `-o DPkg::Lock::Timeout=600`, so one started while unattended-upgrades holds the lock waits instead of
 refusing.
+
+**A hub's upgrade is the page's.** The hub link's `packages.upgrade` (hub-link-protocol.md 7.9.1,
+`api/hub_patch.go`) starts the same `updates.apply` job from the same `packageUpgradeSpec` and
+`packageUpgradeRun`, with `hub:<hub name>` as `StartedBy`, so the page lists it as one a person started. It is
+refused while a job that changes packages runs (`updates.apply`, `packages.install`, `packages.remove`,
+`certbot.install`; `packageJobKinds`), and the page's own jobs are not held back by a hub's. The reboot the hub
+may ask for after it is `hostpower` (`systemctl reboot` on the host), not this package's, and it is refused while
+one of those jobs runs, whoever started it. While a hub's `host.reboot` job runs, the page's upgrade, install
+and removal (and certbot's install) are refused the other way, `409 hub_reboot_pending`
+(`refuseWhileHubReboots` in `api/hub_patch.go`), since the shutdown would cut them off halfway.
 
 Reboot detection: Debian's flag file, then `needs-restarting -r`, then "cannot tell". **Exactly exit 1**
 means yes — every other non-zero is the tool failing, and reading those as yes puts a permanent reboot

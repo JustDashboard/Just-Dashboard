@@ -38,9 +38,10 @@ strategy, and feature ownership behind those rules.
   protocol it implements (the site repository's `server-link-protocol.md`), the trust model, the three doors
   (Settings, `install.sh`, `manage.sh link`), the scope table and what the heartbeat carries, command
   verification and audit, automatic-update policy, the local API, configuration and failure modes.
-- [`backend/hub-link-protocol.md`](backend/hub-link-protocol.md) — **normative**: hub link protocol version 1,
-  the contract between a dashboard and a Just Hub on its tailnet (the URL rule, signing, the hub's endpoints,
-  the heartbeat reply's fleet and notices, commands, the dashboard's routes and terminal commands, hub sign-in),
+- [`backend/hub-link-protocol.md`](backend/hub-link-protocol.md) — **normative**: hub link protocol versions 1
+  and 2, the contract between a dashboard and a Just Hub on its tailnet (the URL rule, signing, the hub's endpoints,
+  the heartbeat reply's fleet and notices, commands, protocol 2's capabilities, results with data, result outbox,
+  jobs and heartbeat keys, the dashboard's routes and terminal commands, hub sign-in),
   with its vectors in [`backend/hub-link-vectors.json`](backend/hub-link-vectors.json).
 - [`backend/hub-link-errata.md`](backend/hub-link-errata.md) — a snapshot of the Just Hub repository's record of
   the 2026-11-05 amendments to that protocol and hub sign-in, entry by entry, with who implements each; its paths

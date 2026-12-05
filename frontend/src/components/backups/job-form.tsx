@@ -27,7 +27,12 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { SearchInput } from "@/components/search-input"
-import { RESOURCE_KIND_LABEL, lines, rcloneService } from "@/components/backups/shared"
+import {
+  RESOURCE_KIND_LABEL,
+  lines,
+  partnerSentence,
+  rcloneService,
+} from "@/components/backups/shared"
 import { encrypts } from "@/components/backups/encryption"
 import {
   backupInputs,
@@ -86,6 +91,8 @@ export function JobDialog({
   // adopting a newer poll while keeping old fields would bypass the guard.
   const [baseline, setBaseline] = useMemoryState<BackupJob | null>(`${draft}.baseline`, null)
   const openedJob = baseline ?? job
+  // A backup partner's job: its destination and its encryption are the pairing's.
+  const partner = openedJob?.peer ? openedJob : undefined
   const [conflict, setConflict] = useMemoryState(`${draft}.conflict`, false)
   const [reviewed, setReviewed] = useMemoryState<BackupJob | null>(`${draft}.reviewed`, null)
   const active = useRef(true)
@@ -473,23 +480,8 @@ export function JobDialog({
         </FormSection>
 
         <FormSection title="Where the archives go">
-          <Field label="Destination" htmlFor="job-target">
-            <Select value={targetKind} onValueChange={(v) => setTargetKind(v as typeof targetKind)}>
-              <SelectTrigger id="job-target" size="sm" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="local">A directory on this server</SelectItem>
-                <SelectItem value="s3">Amazon S3 or any S3-compatible bucket</SelectItem>
-                <SelectItem value="b2">Backblaze B2</SelectItem>
-                <SelectItem value="sftp">An SFTP server</SelectItem>
-                <SelectItem value="rclone">
-                  Google Drive, OneDrive, Dropbox, WebDAV and more, through rclone
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </Field>
-          {targetKind === "sftp" ? (
+          <DestinationKind partner={partner} value={targetKind} onChange={setTargetKind} />
+          {partner ? null : targetKind === "sftp" ? (
             <SftpFields
               job={openedJob}
               keepsCredentials={keepsCredentials}
@@ -627,14 +619,7 @@ export function JobDialog({
               </FieldRow>
             </>
           )}
-          <OptionList>
-            <OptionRow
-              title="Encrypt archives with this server's backup key"
-              hint="Restores, recovery checks and downloads here decrypt as they read. Export the key from Backups to open an archive anywhere else. Archives already taken stay as they were written."
-              checked={encrypt}
-              onCheckedChange={setEncrypt}
-            />
-          </OptionList>
+          <EncryptOption partner={partner} checked={encrypt} onChange={setEncrypt} />
         </FormSection>
 
         <FormSection title="When it runs">
@@ -1163,5 +1148,77 @@ function SftpFields(props: {
         </FormNote>
       )}
     </>
+  )
+}
+
+/**
+ * Where the archives go, as a choice — or, for a backup partner's job, as the
+ * fact it is: the keeper was set by pairing the two servers in Just Hub, and
+ * pairing them again is how it changes.
+ */
+function DestinationKind({
+  partner,
+  value,
+  onChange,
+}: {
+  partner?: BackupJob
+  value: BackupJob["targetKind"]
+  onChange: (kind: BackupJob["targetKind"]) => void
+}) {
+  if (partner) {
+    return (
+      <Field label="Destination">
+        <p className="text-body text-muted-foreground">
+          {partnerSentence(partner)} It writes there over SFTP on the tailnet, with the
+          keeper&apos;s host key pinned since they were paired; pairing them again in Just Hub
+          changes it.
+        </p>
+      </Field>
+    )
+  }
+  return (
+    <Field label="Destination" htmlFor="job-target">
+      <Select value={value} onValueChange={(v) => onChange(v as BackupJob["targetKind"])}>
+        <SelectTrigger id="job-target" size="sm" className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="local">A directory on this server</SelectItem>
+          <SelectItem value="s3">Amazon S3 or any S3-compatible bucket</SelectItem>
+          <SelectItem value="b2">Backblaze B2</SelectItem>
+          <SelectItem value="sftp">An SFTP server</SelectItem>
+          <SelectItem value="rclone">
+            Google Drive, OneDrive, Dropbox, WebDAV and more, through rclone
+          </SelectItem>
+        </SelectContent>
+      </Select>
+    </Field>
+  )
+}
+
+/** The encryption option; a partner's job always encrypts, so it is on and fixed. */
+function EncryptOption({
+  partner,
+  checked,
+  onChange,
+}: {
+  partner?: BackupJob
+  checked: boolean
+  onChange: (on: boolean) => void
+}) {
+  return (
+    <OptionList>
+      <OptionRow
+        title="Encrypt archives with this server's backup key"
+        hint={
+          partner
+            ? "Always on for a backup partner's job: its archives are kept on another server, which can never read them."
+            : "Restores, recovery checks and downloads here decrypt as they read. Export the key from Backups to open an archive anywhere else. Archives already taken stay as they were written."
+        }
+        checked={partner ? true : checked}
+        disabled={Boolean(partner)}
+        onCheckedChange={onChange}
+      />
+    </OptionList>
   )
 }

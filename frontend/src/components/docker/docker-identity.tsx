@@ -45,6 +45,17 @@ export function DockerTitle({ version }: { version?: string }) {
  *
  * It is one component so the rule is written once: the Overview, Containers,
  * Stacks, Images, Volumes, Networks and Events all open on it.
+ *
+ * Its facts are one line at every width (`oneLine`): Docker's version, the
+ * storage driver and the image count land after the list, and at a tablet's
+ * width the last of them wrapped the line and moved the page down under the
+ * reader. What has no room is left off whole from the end, so a page writes
+ * its facts in the order they matter. The server, which every Docker page
+ * repeats, stands after Docker's version from `lg` (first on the overview,
+ * which has no version fact), where the line has room for it; below
+ * `lg`, with the sidebar a column, a cloud host's name took the room first and
+ * how many containers run was what went, so there it comes after the page's
+ * own facts and is the first to go.
  */
 export function DockerIdentity({
   page,
@@ -62,7 +73,11 @@ export function DockerIdentity({
   /** The page's name ("Containers"), as the title; Docker becomes the first fact. */
   page?: string
   version?: string
-  /** The server, drawn as a fact from `sm`; a phone keeps the line to the page's own. */
+  /**
+   * The server, drawn as a fact from `sm`: after Docker's version from `lg`
+   * (first on the overview, which has none), after the page's own facts below
+   * it; a phone keeps the line to the page's own.
+   */
   host?: Pick<HostInfo, "hostname" | "platform"> | { hostname?: string; platform?: string }
   /** What the server is, after its name: its distribution, on the page that says it. */
   hostDetail?: string
@@ -81,6 +96,7 @@ export function DockerIdentity({
   return (
     <IdentityHeader
       className={className}
+      oneLine
       mark="docker"
       fallback={fallback}
       title={page ?? <DockerTitle version={version} />}
@@ -96,12 +112,10 @@ export function DockerIdentity({
       facts={
         <>
           {page && <Fact>{version ? `Docker ${version}` : "Docker"}</Fact>}
-          {host?.hostname && (
-            <Fact product={platformProduct(host.platform)} className="max-sm:hidden">
-              {host.hostname}
-              {hostDetail && ` · ${hostDetail}`}
-            </Fact>
-          )}
+          {/* Second in the line from `lg`, drawn last below it (`order`), so
+              the one line leaves it off before the page's own facts; one
+              element, so a reader finds the server once. */}
+          {host?.hostname && serverFact(host, hostDetail, "max-sm:hidden max-lg:order-last")}
           {facts}
         </>
       }
@@ -116,6 +130,26 @@ export function DockerIdentity({
       }
       menu={menu}
     />
+  )
+}
+
+/**
+ * The server as a fact: its name, with what it is after it where the page
+ * says so. A `Fact` itself rather than a component that draws one, so the
+ * line reads it as a fact (`FactLine`) and its class reaches the fact's box.
+ * It keeps its dot (`dotted`): on the overview, which has no Docker fact, it
+ * is written first, and below `lg` it is drawn last, after a dot like any.
+ */
+function serverFact(
+  host: { hostname?: string; platform?: string },
+  detail: string | undefined,
+  className: string,
+) {
+  return (
+    <Fact product={platformProduct(host.platform)} className={className} dotted>
+      {host.hostname}
+      {detail && ` · ${detail}`}
+    </Fact>
   )
 }
 

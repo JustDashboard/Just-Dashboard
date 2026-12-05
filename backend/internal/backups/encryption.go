@@ -201,6 +201,53 @@ func (s *Store) ExportArchiveKey(ctx context.Context) (string, []byte, error) {
 	if err != nil {
 		return "", nil, err
 	}
+	recipient, file := archiveKeyFile(identity, stored)
+	_, err = s.st.DB.ExecContext(ctx, `UPDATE settings SET value = json_set(value, '$.exportedAt', ?) WHERE key = ?`,
+		time.Now().UTC().Truncate(time.Second).Format(time.RFC3339), archiveKeySetting)
+	if err != nil {
+		return "", nil, err
+	}
+	return recipient, file, nil
+}
+
+// ArchiveKeyFile is the file ExportArchiveKey saves, byte for byte, for a
+// caller that seals it to another server's key at once (the hub link's
+// backup.key.seal): it never makes a key (ErrNoArchiveKey when there is none)
+// and records nothing, since the copy it hands over is not one the owner
+// keeps. The caller holds the file only in memory.
+func (s *Store) ArchiveKeyFile(ctx context.Context) (string, []byte, error) {
+	identity, stored, err := s.archiveIdentity(ctx, false)
+	if err != nil {
+		return "", nil, err
+	}
+	recipient, file := archiveKeyFile(identity, stored)
+	return recipient, file, nil
+}
+
+// ArchiveRecipient is the public half of this server's own backup key, "" when
+// it has none. It never makes one.
+func (s *Store) ArchiveRecipient(ctx context.Context) (string, error) {
+	stored, err := s.storedArchiveKey(ctx)
+	if err != nil || stored == nil {
+		return "", err
+	}
+	return stored.Recipient, nil
+}
+
+// EnsureArchiveKey makes this server's own backup key when it has none, as a
+// job that encrypts does, and answers its public half. A server about to be
+// given another server's key calls it first: a key imported onto a server
+// with none becomes that server's own (ImportArchiveKey).
+func (s *Store) EnsureArchiveKey(ctx context.Context) (string, error) {
+	identity, _, err := s.archiveIdentity(ctx, true)
+	if err != nil {
+		return "", err
+	}
+	return identity.Recipient().String(), nil
+}
+
+// archiveKeyFile renders the exported key file.
+func archiveKeyFile(identity *age.X25519Identity, stored *storedArchiveKey) (string, []byte) {
 	recipient := identity.Recipient().String()
 	file := fmt.Sprintf(`# Just Dashboard backup key
 # created: %s
@@ -211,12 +258,7 @@ func (s *Store) ExportArchiveKey(ctx context.Context) (string, []byte, error) {
 #   age --decrypt --identity this-file.txt ARCHIVE.tar.gz.age > ARCHIVE.tar.gz
 %s
 `, stored.CreatedAt.Format(time.RFC3339), recipient, identity.String())
-	_, err = s.st.DB.ExecContext(ctx, `UPDATE settings SET value = json_set(value, '$.exportedAt', ?) WHERE key = ?`,
-		time.Now().UTC().Truncate(time.Second).Format(time.RFC3339), archiveKeySetting)
-	if err != nil {
-		return "", nil, err
-	}
-	return recipient, []byte(file), nil
+	return recipient, []byte(file)
 }
 
 // archiveSeal encrypts an archive while it is written and keeps the digest of
@@ -293,11 +335,19 @@ func (a authenticated) Read(p []byte) (int, error) {
 
 // entries opens the archive's tar stream. The release closes it.
 func (a ArchiveFile) entries() (*tar.Reader, func(), error) {
+	return a.entriesWhile(context.Background())
+}
+
+// entriesWhile is entries, read only while ctx lasts. Passing over an entry
+// a restore does not want reads all of it, and what an archive says an
+// entry's size is has no bound: the reader under the decompression stops
+// when ctx ends, so a restore's own time limit holds inside one entry too.
+func (a ArchiveFile) entriesWhile(ctx context.Context) (*tar.Reader, func(), error) {
 	raw, err := a.Open()
 	if err != nil {
 		return nil, nil, err
 	}
-	gz, err := gzip.NewReader(raw)
+	gz, err := gzip.NewReader(whileReader{ctx: ctx, r: raw})
 	if err != nil {
 		raw.Close()
 		return nil, nil, err
@@ -306,6 +356,19 @@ func (a ArchiveFile) entries() (*tar.Reader, func(), error) {
 		gz.Close()
 		raw.Close()
 	}, nil
+}
+
+// whileReader reads r until ctx ends.
+type whileReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (w whileReader) Read(p []byte) (int, error) {
+	if err := w.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return w.r.Read(p)
 }
 
 // archiveFile pairs a verified artifact with the key its manifest says it was

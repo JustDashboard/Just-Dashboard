@@ -38,6 +38,7 @@ func (s *Server) handleDeploymentArchive(w http.ResponseWriter, r *http.Request)
 	httpx.SetAudit(r, "deploy.archive", project.Name, map[string]any{
 		"deploymentId": projectID, "resourcesRemoved": false, "schedulesDisabled": true,
 	})
+	s.hubAppsChanged()
 	httpx.JSON(w, http.StatusOK, project)
 	return nil
 }

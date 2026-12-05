@@ -21,7 +21,7 @@
       "TerminalPage": 1153
     },
     "src/components/backups/job-form.tsx": {
-      "JobDialog": 815
+      "JobDialog": 795
     },
     "src/components/boards/board-workspace.tsx": {
       "LoadedBoard": 653
@@ -90,7 +90,7 @@
       "VariablesBody": 874
     },
     "src/components/docker/networks-page.tsx": {
-      "Networks": 502
+      "Networks": 501
     },
     "src/components/docker/stack-detail.tsx": {
       "StackBody": 594
@@ -117,7 +117,7 @@
       "LogWorkspace": 576
     },
     "src/components/map/canvas.tsx": {
-      "MapCanvas": 909
+      "MapCanvas": 822
     },
     "src/components/metrics/alerts-page.tsx": {
       "HostAlertsPage": 560

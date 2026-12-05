@@ -91,6 +91,9 @@ type LinkStatus struct {
 	// LastSnapshot is the exact body of the last heartbeat sent, so the page
 	// shows what is shared and not a description of it.
 	LastSnapshot json.RawMessage `json:"lastSnapshot,omitempty"`
+	// Capabilities is every capability this build offers (protocol 7.5), on
+	// or off; left out when none is.
+	Capabilities []CapabilityStatus `json:"capabilities,omitzero"`
 }
 
 type HubKeyStatus struct {
@@ -152,6 +155,9 @@ func (s *Service) StatusFor(ctx context.Context, admin bool, userID int64) (Stat
 			}
 			for _, k := range l.SiteKeys {
 				a.Link.HubKeys = append(a.Link.HubKeys, HubKeyStatus{Kid: k.Kid, Fingerprint: k.Fingerprint, NotAfter: k.NotAfter})
+			}
+			if a.Link.Capabilities, err = s.capabilityStatus(ctx); err != nil {
+				return Status{}, err
 			}
 		}
 	case StatePending:

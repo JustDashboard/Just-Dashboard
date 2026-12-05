@@ -80,6 +80,9 @@ func (r *Runner) RestoreInPlace(ctx context.Context, runID int64, opts ...Restor
 		return nil, err
 	}
 	defer cleanup()
+	if err := r.refuseKeptInPlace(ctx, run); err != nil {
+		return nil, err
+	}
 	if run.Manifest == nil || !run.Manifest.Complete {
 		return nil, errors.New("this archive has no manifest, so its files cannot be put back where they came from; restore it into a directory instead")
 	}
@@ -124,6 +127,20 @@ type restorePlan struct {
 	// roots maps an archive root (source-0001) to its original file or
 	// directory. Nil means every entry restores under one destination.
 	roots map[string]string
+	// owners keeps each entry's owner when the restore runs as root, as a
+	// bounded restore does: data moved into a new volume is read by the
+	// same user inside the same image.
+	owners bool
+	// dirsOnly says every root's target is a directory, so a root entry
+	// that is anything else ends the restore.
+	dirsOnly bool
+	// maxEntries is the most entries a bounded restore writes; 0 is
+	// maxRestoreEntries.
+	maxEntries int
+	// keepFree, when set, is asked before each file is written with its
+	// size, and stops the extraction with its error: a restore test's guard
+	// for the disk the dashboard's database is on (keepStagingRoom).
+	keepFree func(next int64) error
 }
 
 // place returns the directory and relative name an entry restores as, or
@@ -188,15 +205,25 @@ func (f *pathFilter) wants(name string) bool {
 	return false
 }
 
+// maxRestoreEntries is the most entries a bounded restore writes unless its
+// plan says otherwise. A variable so a test can reach it.
+var maxRestoreEntries = 200000
+
 func extractArchiveBounded(ctx context.Context, archive ArchiveFile, dest string, runID int64, maxBytes int64, plan restorePlan) (*RestoreResult, error) {
-	tr, release, err := archive.entries()
+	tr, release, err := archive.entriesWhile(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer release()
 
 	res := &RestoreResult{RunID: runID, Destination: dest, Skipped: []string{}}
-	seen := 0
+	limit := plan.maxEntries
+	if limit <= 0 {
+		limit = maxRestoreEntries
+	}
+	// Only what the plan writes counts against the bounds: an archive root
+	// it leaves in the archive takes no room and no entry.
+	placed := 0
 	for {
 		if ctx.Err() != nil {
 			return res, ctx.Err()
@@ -208,13 +235,18 @@ func extractArchiveBounded(ctx context.Context, archive ArchiveFile, dest string
 		if err != nil {
 			return res, err
 		}
-		seen++
-		if maxBytes > 0 && (seen > 200000 || hdr.Size > maxBytes-res.Bytes) {
-			return res, errors.New("restore extraction exceeds its configured limit")
-		}
 		base, name, wanted := plan.place(dest, hdr.Name)
 		if !wanted {
 			continue
+		}
+		placed++
+		if maxBytes > 0 && (placed > limit || hdr.Size > maxBytes-res.Bytes) {
+			return res, errors.New("restore extraction exceeds its configured limit")
+		}
+		if plan.keepFree != nil && hdr.Typeflag == tar.TypeReg {
+			if err := plan.keepFree(hdr.Size); err != nil {
+				return res, err
+			}
 		}
 		if name == "." && hdr.Typeflag == tar.TypeDir {
 			// Keep the chosen directory's mode, but create a missing source
@@ -226,8 +258,17 @@ func extractArchiveBounded(ctx context.Context, archive ArchiveFile, dest string
 			continue
 		}
 		if name == "." && plan.roots != nil {
-			// A source can be a single file. Restore that root entry through
-			// the normal extraction path instead of counting it without data.
+			// A root entry is the source itself: a directory (above), or a
+			// single file, restored through the normal extraction path. Any
+			// other kind, a link above all, would replace the target and have
+			// the entries after it written wherever it points.
+			switch {
+			case plan.dirsOnly:
+				return res, fmt.Errorf("the archive's %s is not a directory; nothing more was restored from it", hdr.Name)
+			case hdr.Typeflag != tar.TypeReg:
+				res.Skipped = append(res.Skipped, hdr.Name)
+				continue
+			}
 			base, name = filepath.Dir(base), filepath.Base(base)
 		}
 		target, err := safepath.Join(base, name)
@@ -242,7 +283,7 @@ func extractArchiveBounded(ctx context.Context, archive ArchiveFile, dest string
 			if err := safepath.Mkdir(target, os.FileMode(hdr.Mode).Perm()); err != nil {
 				return res, err
 			}
-			if maxBytes > 0 && os.Geteuid() == 0 {
+			if (maxBytes > 0 || plan.owners) && os.Geteuid() == 0 {
 				if err := os.Chown(target, hdr.Uid, hdr.Gid); err != nil {
 					return res, err
 				}
@@ -273,7 +314,7 @@ func extractArchiveBounded(ctx context.Context, archive ArchiveFile, dest string
 				return res, err
 			}
 			n, err := io.Copy(out, &recoveryContextReader{ctx: ctx, reader: tr})
-			if err == nil && maxBytes > 0 && os.Geteuid() == 0 {
+			if err == nil && (maxBytes > 0 || plan.owners) && os.Geteuid() == 0 {
 				err = out.Chown(hdr.Uid, hdr.Gid)
 			}
 			err = errors.Join(err, out.Close())
@@ -297,7 +338,7 @@ func (r *Runner) ListArchive(ctx context.Context, runID int64, limit int) ([]Arc
 		return nil, err
 	}
 	defer cleanup()
-	tr, release, err := archive.entries()
+	tr, release, err := archive.entriesWhile(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -394,6 +435,13 @@ func (r *Runner) OpenArtifact(ctx context.Context, runID int64) (*Run, ArchiveFi
 // it is read from, the bytes are proved against the manifest before a byte is
 // decrypted or extracted.
 func (r *Runner) localArtifact(ctx context.Context, runID int64) (*Run, ArchiveFile, func(), error) {
+	return r.localArtifactWith(ctx, runID, nil)
+}
+
+// localArtifactWith is localArtifact, asking beforeFetch, when set, before an
+// archive is fetched from a remote destination into staging: a restore test
+// refuses there when staging has no room for it.
+func (r *Runner) localArtifactWith(ctx context.Context, runID int64, beforeFetch func(*Run) error) (*Run, ArchiveFile, func(), error) {
 	release, err := r.beginRead()
 	if err != nil {
 		return nil, ArchiveFile{}, nil, err
@@ -444,6 +492,11 @@ func (r *Runner) localArtifact(ctx context.Context, runID int64) (*Run, ArchiveF
 		}
 		if err := os.MkdirAll(r.stage, 0o700); err != nil {
 			return failed(err)
+		}
+		if beforeFetch != nil {
+			if err := beforeFetch(run); err != nil {
+				return failed(err)
+			}
 		}
 		stage, err = os.MkdirTemp(r.stage, "read-*")
 		if err != nil {

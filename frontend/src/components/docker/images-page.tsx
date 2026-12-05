@@ -234,6 +234,8 @@ export function ImagesPage() {
               <Status verdict="ok" label="Tags in use are current" />
             ) : undefined
           }
+          // Nothing before the list: the line is one line whatever it holds
+          // (`oneLine`), and a fact that held it open drew a stray dot of its own.
           facts={
             images.data ? (
               <>
@@ -246,10 +248,7 @@ export function ImagesPage() {
                 <Fact className="numeric">{inUse} in use</Fact>
                 {untagged > 0 && <Fact className="numeric">{untagged} untagged</Fact>}
               </>
-            ) : (
-              // Holds the line open, so the band under it does not move when the list lands.
-              <span aria-hidden>&nbsp;</span>
-            )
+            ) : undefined
           }
           command={
             can("service.control") && (

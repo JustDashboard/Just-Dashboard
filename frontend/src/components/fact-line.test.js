@@ -18,6 +18,14 @@ describe("FactLine", () => {
     expect(text(html)).toBe("3 sites · 2 on TLS · eu")
   })
 
+  test("a fact written first but drawn elsewhere keeps its dot", () => {
+    // The Docker overview's server, drawn last below `lg` by its order.
+    const html = draw(h(Fact, { dotted: true }, "srv-1"), h(Fact, null, "3 running"))
+    expect(text(html)).toBe(" · srv-1 · 3 running")
+    expect(html.match(/aria-hidden="true"/g)).toHaveLength(2)
+    expect(html).not.toContain("dotted")
+  })
+
   test("the dot is hidden from assistive technology and drawn in the faint ink", () => {
     const html = draw(h(Fact, null, "a"), h(Fact, null, "b"))
     expect(html).toContain(

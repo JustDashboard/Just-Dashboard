@@ -7,6 +7,7 @@ import type {
 } from "@/lib/types"
 import { hueFor, LANES } from "@/lib/hue"
 import { changeWords } from "@/components/docker/words"
+import { crashed } from "@/components/docker/overview"
 import type { DotTone } from "@/components/status-dot"
 
 /**
@@ -54,8 +55,10 @@ export type ServiceLine = {
   health?: string
 }
 
-/** The compose project the dashboard itself runs as: `name:` in the shipped docker-compose.yml. */
-export const DASHBOARD_STACK = "just-dashboard"
+/** The containers a stack's services run as, where they exist. */
+export function stackContainers(line: Pick<StackLine, "lines">): Container[] {
+  return line.lines.flatMap((each) => (each.container ? [each.container] : []))
+}
 
 export type StackLine = {
   stack: ComposeStack
@@ -215,4 +218,49 @@ export function stackChanges(events: DockerEvent[]): StackChange[] {
     })
   }
   return out
+}
+
+/** A segment of a stack's strip: what its service is doing, as the strip draws it. */
+export type ServiceSegment = {
+  name: string
+  state: "missing" | "running" | "starting" | "failing" | "stopped"
+  word: string
+}
+
+/**
+ * Each service the project declares, once, in the order it declares them:
+ * up, starting, failing, stopped, or not created. A service whose container
+ * exited reads as the container cards and Activity read the exit
+ * (`crashed`): a stop is grey, and a failure or a kill for memory red.
+ * `oomKilled` is the ids the kernel killed for memory (`oomKilledIds`: the
+ * event log, and Docker's flag on the listing where the log has lost the
+ * exit), which a 137's status alone cannot tell from `docker stop`'s.
+ */
+export function serviceSegments(
+  stack: Pick<ComposeStack, "services" | "declared">,
+  oomKilled: ReadonlySet<string> = new Set(),
+): ServiceSegment[] {
+  const byName = new Map(stack.services.map((s) => [s.name, s]))
+  // The backend always sends the list; a stack handed over without one still draws its services.
+  const names = [...new Set([...(stack.declared ?? []), ...stack.services.map((s) => s.name)])]
+  return names.map((name) => {
+    const service = byName.get(name)
+    if (!service || service.missing) return { name, state: "missing", word: "not created" }
+    if (service.state === "running") {
+      return service.health === "unhealthy"
+        ? { name, state: "failing", word: "unhealthy" }
+        : service.health === "starting"
+          ? { name, state: "starting", word: "starting" }
+          : { name, state: "running", word: "running" }
+    }
+    if (service.state === "restarting" || service.state === "dead") {
+      return { name, state: "failing", word: service.state }
+    }
+    if (service.state === "exited" && oomKilled.has(service.container)) {
+      return { name, state: "failing", word: "killed for memory" }
+    }
+    return crashed(service)
+      ? { name, state: "failing", word: service.status }
+      : { name, state: "stopped", word: service.status || service.state }
+  })
 }
