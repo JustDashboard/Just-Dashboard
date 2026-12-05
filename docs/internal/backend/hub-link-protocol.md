@@ -1414,7 +1414,10 @@ the one who started it, so the Packages page shows it as it shows one a person s
 1. `refused`, `not_supported`: the host has no package manager the dashboard knows; or `securityOnly` is true on
    one that cannot tell a security update from any other (`pacman`, `apk`). An upgrade of every package is still
    done there.
-2. `refused`, `busy`: an upgrade is already running, the hub's or one a person started on the Packages page.
+2. `refused`, `busy`: a job that changes packages is already running: an upgrade, the hub's or one a person
+   started on the Packages page, or an install or a removal a person started (on the Packages page, or certbot's
+   from the Certificates page); or a `host.reboot` job is running, from its command until the host goes down, since the shutdown would cut the
+   upgrade off halfway.
 3. `failed`: the pending packages could not be listed, or the security-only plan could not be made.
 4. `failed`, `budget`: the destructive budget is spent.
 5. `succeeded` with `data` `{"job": true}`, and the job runs with `phase` `upgrading`.
@@ -1443,9 +1446,9 @@ host commands with that argv and nothing from the command). In order:
 2. With `ifRequired` true and no reboot waiting now (`os.updates.rebootRequired`, read at that moment):
    `succeeded` with `data` `{"job": false, "rebooted": false}`. Nothing is done and the budget is not spent; the
    same command again answers the same.
-3. `refused`, `busy`: a reboot job is already running; or packages are being upgraded, by the hub's job or by an
-   upgrade a person started on the Packages page. A reboot in the middle of an upgrade leaves packages half
-   installed, so the hub sends `host.reboot` only after its `packages.upgrade` job has ended.
+3. `refused`, `busy`: a reboot job is already running; or packages are being changed, by the hub's upgrade or by
+   an upgrade, install or removal a person started (the jobs of `packages.upgrade`'s step 2). A reboot in the
+   middle of one leaves packages half installed, so the hub sends `host.reboot` only after its `packages.upgrade` job has ended.
 4. `failed`, `budget`: the destructive budget is spent.
 5. `succeeded` with `data` `{"job": true}`.
 
@@ -1465,7 +1468,7 @@ The wait is also when the owner can still say no. Right before it asks, the dash
 when it took the command, and the job is `failed`, the server staying up, with `data.reason`
 
 - `capability_off` when `reboot` was turned off on the server, or the link ended, in the meantime;
-- `busy` when an upgrade of packages has begun in the meantime.
+- `busy` when an upgrade, install or removal of packages has begun in the meantime.
 
 If `systemctl reboot`
 fails, the job is `failed` with "the reboot could not be asked for, and the server stays up: …" and the host

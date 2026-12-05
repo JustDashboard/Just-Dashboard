@@ -43,9 +43,10 @@ type PatchHost interface {
 	// when it did not, ErrUpgradeGone when there is no such job (it ran
 	// under a process that is gone and was not detached).
 	WaitUpgrade(ctx context.Context, id string) error
-	// UpgradeRunning is whether an upgrade runs on the host now, the hub's
-	// or one a person started on the Packages page, and who started it.
-	UpgradeRunning(ctx context.Context) (by string, running bool)
+	// PackageJobRunning is whether a job that changes the host's packages
+	// runs now: an upgrade, the hub's or a person's, or an install or a
+	// removal a person started. what names it and who started it.
+	PackageJobRunning(ctx context.Context) (what string, running bool)
 	// Pending is the packages waiting for an upgrade now, by name with the
 	// version installed, and whether a reboot is waiting.
 	Pending(ctx context.Context) (map[string]string, bool, error)
@@ -160,6 +161,14 @@ func (p *patch) runUpgrade(ctx context.Context, c accountlink.CommandContext, v 
 	}
 	if err := p.busy(ctx, c.Kind); err != nil {
 		return accountlink.Answer{}, err
+	}
+	// A reboot job runs from its command until the host goes down, or ten
+	// minutes after asking: an upgrade started then is cut off halfway by
+	// the shutdown, the half-installed packages the reboot itself avoids.
+	if j, ok := p.svc.RunningJob(ctx, KindHostReboot); ok {
+		return accountlink.Answer{}, accountlink.RefuseWith(accountlink.ReasonBusy,
+			"a reboot of this server is under way, since %s; an upgrade now would be cut off halfway",
+			j.StartedAt.UTC().Format(time.RFC3339))
 	}
 	if err := p.host.Spend(c); err != nil {
 		return accountlink.Answer{}, err

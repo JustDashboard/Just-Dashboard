@@ -273,7 +273,7 @@ engine starts: the kind's `Resume` if it has one, else failed with "the dashboar
 
 **Patch in turn** (7.9.1, `kind_patch.go`, `kind_reboot.go`, `api/hub_patch.go`). `packages.upgrade` plans with
 the Packages page's check and `UpgradeCommand` (refusing `not_supported` and `busy`, including while a person's
-`updates.apply` runs), spends, writes its job with what it will upgrade, and starts the page's own job
+`updates.apply` runs or a `host.reboot` job does), spends, writes its job with what it will upgrade, and starts the page's own job
 (`packageUpgradeSpec` and `packageUpgradeRun` in `handlers_packages.go`, shared with the page) with the hub's actor
 as `StartedBy`; the job's id is kept in the hub job's resume state. A goroutine follows that job: at its end it
 counts what changed against the plan, reads `os.updates` again (`refreshOSUpdates`, which stores a reading that
@@ -284,9 +284,11 @@ as a child of the process that ended) fails. `host.reboot` uses `hostpower` (`ba
 dashboard's only reboot and the one a page should share: `Supported` (systemd is the host's init and
 `systemctl` answers, as `hostexec.CommandOnHost` reaches them), `Reboot` (`systemctl reboot`), `BootTime`
 (`btime` of `/proc/stat`) and `BootID` (the kernel's `boot_id`). A reboot is refused `busy` while packages are
-being upgraded (`upgrading`: the hub's job, or `PatchHost.UpgradeRunning` for a person's). `rebootInTurn` waits
+being changed (`upgrading`: the hub's job, or `PatchHost.PackageJobRunning`, which is any running job of
+`packageJobKinds` in `api/hub_patch.go`: the page's upgrade, install and removal and certbot's install), and an
+upgrade is refused `busy` on the same jobs. `rebootInTurn` waits
 for `ResultSent`, for a heartbeat whose `LastHeartbeatAt` is after it saw the result taken, and 5 seconds, each
-bounded (`rebootTimes`); it then checks again that `reboot` is still on for this link and that no upgrade has
+bounded (`rebootTimes`); it then checks again that `reboot` is still on for this link and that no package job has
 begun, failing the job instead of rebooting when either changed, keeps `askedAt`, and asks. `resumeReboot`
 compares the boot's name with the one the job began under, and the boot time with the job's start only on a host
 that names no boot: the boot time moves when the clock is set.

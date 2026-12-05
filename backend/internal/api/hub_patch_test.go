@@ -110,11 +110,11 @@ func TestHubPatchIsBusyWhileAPersonsUpgradeRuns(t *testing.T) {
 	spec.StartedBy = "ion"
 	m.Start(spec, func(context.Context, jobs.Emitter) error { <-release; return nil })
 	_, err := h.PlanUpgrade(t.Context(), false)
-	if accountlink.ReasonOf(err) != accountlink.ReasonBusy || !strings.Contains(err.Error(), "ion started") {
+	if accountlink.ReasonOf(err) != accountlink.ReasonBusy || !strings.Contains(err.Error(), `"Upgrading packages with apt-get", which ion started, is already running here`) {
 		t.Fatalf("while ion's runs = %v", err)
 	}
-	if by, running := h.UpgradeRunning(t.Context()); !running || by != "ion" {
-		t.Fatalf("running = %q %v", by, running)
+	if what, running := h.PackageJobRunning(t.Context()); !running || what != `"Upgrading packages with apt-get", which ion started,` {
+		t.Fatalf("running = %q %v", what, running)
 	}
 	// A listing that fails while one runs is busy too, the answer 7.9.1
 	// puts before a listing that could not be read.
@@ -125,13 +125,49 @@ func TestHubPatchIsBusyWhileAPersonsUpgradeRuns(t *testing.T) {
 	close(release)
 	waitUntil := time.Now().Add(5 * time.Second)
 	for time.Now().Before(waitUntil) {
-		if _, running := h.UpgradeRunning(t.Context()); !running {
+		if _, running := h.PackageJobRunning(t.Context()); !running {
 			break
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
 	if _, err := h.PlanUpgrade(t.Context(), false); err == nil || accountlink.ReasonOf(err) != "" {
 		t.Fatalf("a failed listing with none running = %v", err)
+	}
+}
+
+// An install or a removal a person started changes packages as an upgrade
+// does: a reboot in its middle leaves them half installed, and an upgrade
+// beside it fights it for the package manager's lock. The index refresh and
+// the page's other jobs are not package jobs.
+func TestHubPatchIsBusyWhileAPersonChangesPackages(t *testing.T) {
+	for _, kind := range []string{"packages.install", "packages.remove", "certbot.install"} {
+		release := make(chan struct{})
+		h, m, _ := newHubPatch(t, func() (*updates.Report, error) { return aptReport(), nil }, nil)
+		j := m.Start(jobs.Spec{Kind: kind, Title: "Installing nginx", StartedBy: "ion"},
+			func(context.Context, jobs.Emitter) error { <-release; return nil })
+		what, running := h.PackageJobRunning(t.Context())
+		if !running || what != `"Installing nginx", which ion started,` {
+			t.Errorf("%s: running = %q %v", kind, what, running)
+		}
+		if _, err := h.PlanUpgrade(t.Context(), false); accountlink.ReasonOf(err) != accountlink.ReasonBusy {
+			t.Errorf("%s: an upgrade beside it = %v", kind, err)
+		}
+		close(release)
+		waitUntil := time.Now().Add(5 * time.Second)
+		for time.Now().Before(waitUntil) {
+			if got, _, _ := m.Get(j.ID); got.Status != jobs.StatusRunning {
+				break
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	release := make(chan struct{})
+	defer close(release)
+	h, m, _ := newHubPatch(t, func() (*updates.Report, error) { return aptReport(), nil }, nil)
+	m.Start(jobs.Spec{Kind: "packages.refresh", Title: "Refreshing the package index with apt-get", StartedBy: "ion"},
+		func(context.Context, jobs.Emitter) error { <-release; return nil })
+	if what, running := h.PackageJobRunning(t.Context()); running {
+		t.Fatalf("an index refresh counted as a package job: %q", what)
 	}
 }
 
