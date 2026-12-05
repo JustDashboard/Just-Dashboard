@@ -521,7 +521,6 @@ function useLivePolls(
   return useMemo(() => kept.flatMap((k) => pollPoint(k, k.at, spec) ?? []), [kept, spec])
 }
 
-/** The machine's live facts on the identity line. */
 /**
  * The machine's facts, as `Fact`s the identity line can see: called, not
  * rendered as a component, because the line finds its facts among its direct
