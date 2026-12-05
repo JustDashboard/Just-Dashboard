@@ -1543,14 +1543,17 @@ test("linked: each capability the build offers is a switch, said in its own word
   await expect(keys).toBeChecked()
   await expect(panel).toContainText("That amounts to a shell on this server.")
 
-  // A switch keeps its row's height whichever way it is.
+  // A switch keeps its row's height whichever way it is. Read as layout, not
+  // as a box: the page's rise scales the box by a hair while it settles, so a
+  // box read early is 60.12506 px where the row is 60.125 px.
   const row = panel.locator("label").first()
-  const before = await row.boundingBox()
+  const height = () => row.evaluate((el) => (el as HTMLElement).offsetHeight)
+  const before = await height()
   await reboot.click()
   await expect(reboot).toBeChecked()
   await keys.click()
   await expect(keys).not.toBeChecked()
-  expect((await row.boundingBox())?.height).toBe(before?.height)
+  expect(await height()).toBe(before)
   expect(
     world.calls.map((call) => `${call.method} ${call.path} ${JSON.stringify(call.body)}`),
   ).toEqual([
