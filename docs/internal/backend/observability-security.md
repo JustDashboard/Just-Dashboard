@@ -166,7 +166,10 @@ on a goroutine of its own, under its own deadline (two `nvidia-smi` calls and th
 fifteen seconds), one refresh at a time; the caller that found it stale, like every other, waits at
 most 400 ms for it and otherwise takes the previous reading. A wedged driver therefore costs the
 process list, a live tick or the recorder's sample 400 ms, never the command's timeout, and a socket
-that closes mid-read does not cancel the reading everyone shares. On a host without `nvidia-smi` the
+that closes mid-read does not cancel the reading everyone shares. An `nvidia-smi` stuck in the kernel
+cannot be killed and its refresh never lands; once a refresh has run twenty seconds (the deadline plus
+exec's wait after a kill) every caller gets the cards at once with nothing measured on them and no
+processes, rather than the figures from before the wedge served as current or a 400 ms wait per call. On a host without `nvidia-smi` the
 reading is sysfs alone and lands well inside the wait. Where it comes from:
 
 - **Which cards count** is decided by driver, from `/sys/class/drm/card*/device/driver` (gopsutil's

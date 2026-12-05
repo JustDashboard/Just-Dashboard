@@ -524,3 +524,38 @@ func TestParseNvidiaGPUsRefusesFiguresThatAreNotReadings(t *testing.T) {
 		t.Errorf("power = %v", *v)
 	}
 }
+
+// nvidia-smi stuck in the kernel on a wedged driver cannot be killed, and the
+// refresh waiting on it never lands. Once it is overdue the last figures are
+// not served as current: the cards stay, unmeasured, and no caller waits.
+func TestReaderGivesUpOnARefreshThatNeverLands(t *testing.T) {
+	stuck := make(chan struct{})
+	defer close(stuck)
+	r := &gpuReader{wait: 50 * time.Millisecond, overdue: 150 * time.Millisecond, src: gpuSource{
+		nvidiaSMI: func(context.Context, ...string) ([]byte, error) {
+			<-stuck
+			return nil, nil
+		},
+	}}
+	busy := 64.0
+	r.last = GPUReading{
+		Devices:   []GPU{{ID: "GPU-a", Name: "NVIDIA A10", Vendor: "nvidia", Utilization: &busy}},
+		Processes: []GPUProcess{{PID: 7, GPU: "GPU-a", MemoryUsed: mib}},
+	}
+	r.at, r.keep = time.Now().Add(-time.Minute), gpuFresh
+	if got := r.read(context.Background()); got.Devices[0].Utilization == nil {
+		t.Fatal("inside the overdue bound the previous reading should stand in")
+	}
+	time.Sleep(200 * time.Millisecond)
+	start := time.Now()
+	got := r.read(context.Background())
+	if took := time.Since(start); took >= 50*time.Millisecond {
+		t.Errorf("a caller waited %v on a refresh known to be stuck", took)
+	}
+	if len(got.Devices) != 1 || got.Devices[0].ID != "GPU-a" || got.Devices[0].Name != "NVIDIA A10" {
+		t.Fatalf("got %+v, want the card still named", got.Devices)
+	}
+	if got.Devices[0].Utilization != nil || len(got.Processes) != 0 {
+		t.Errorf("figures from before the wedge were served as current: %+v", got)
+	}
+}

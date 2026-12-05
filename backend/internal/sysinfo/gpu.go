@@ -62,6 +62,19 @@ type GPUReading struct {
 	Processes []GPUProcess `json:"processes"`
 }
 
+// unmeasured is the same cards with nothing measured on them and no
+// processes: what can be said of them while no reading lands.
+func (g GPUReading) unmeasured() GPUReading {
+	if len(g.Devices) == 0 {
+		return GPUReading{}
+	}
+	out := GPUReading{Devices: make([]GPU, len(g.Devices))}
+	for i, d := range g.Devices {
+		out.Devices[i] = GPU{ID: d.ID, Name: d.Name, Vendor: d.Vendor, Driver: d.Driver, PCI: d.PCI}
+	}
+	return out
+}
+
 // MemoryByPID sums each process's memory across every GPU it holds.
 func (g GPUReading) MemoryByPID() map[int32]uint64 {
 	if len(g.Processes) == 0 {
@@ -129,6 +142,14 @@ const gpuWait = 400 * time.Millisecond
 // nvidiaTimeout each, and the sysfs reads around them.
 const gpuRefreshTimeout = 2*nvidiaTimeout + 5*time.Second
 
+// gpuOverdue is how long a refresh may run before its reading is given up on.
+// The deadline above stops a command that can be killed; one stuck in the
+// kernel on a wedged driver cannot be, and Wait does not return until it
+// does, so the refresh never lands. Past this, the previous reading is not
+// "a few seconds old" any more and its figures are not served as current.
+// The margin is exec's WaitDelay after a kill.
+const gpuOverdue = gpuRefreshTimeout + 5*time.Second
+
 // nvidiaRelook is how often the binary is looked for again on a host where it
 // was missing but an NVIDIA card is plugged in: the driver installed after the
 // dashboard started is found within this, without a restart.
@@ -160,16 +181,18 @@ var errNoNvidiaSMI = errors.New("nvidia-smi not installed")
 // gpuReader shares one reading between every caller.
 type gpuReader struct {
 	src gpuSource
-	// wait is gpuWait; the tests shorten it.
-	wait time.Duration
+	// wait is gpuWait and overdue gpuOverdue; the tests shorten them.
+	wait    time.Duration
+	overdue time.Duration
 
 	mu   sync.Mutex
 	last GPUReading
 	at   time.Time
 	keep time.Duration
 	// inflight is closed when the refresh under way finishes; nil when none
-	// is running, so there is never more than one.
+	// is running, so there is never more than one. started is when it began.
 	inflight chan struct{}
+	started  time.Time
 }
 
 // hostGPUs is the reader every Collector and handler shares.
@@ -207,8 +230,20 @@ func (r *gpuReader) read(ctx context.Context) GPUReading {
 	done := r.inflight
 	if done == nil {
 		done = make(chan struct{})
-		r.inflight = done
+		r.inflight, r.started = done, time.Now()
 		go r.refresh(done)
+	}
+	overdue := r.overdue
+	if overdue <= 0 {
+		overdue = gpuOverdue
+	}
+	if time.Since(r.started) > overdue {
+		// The refresh is stuck where no deadline reaches it. The cards are
+		// still there; what they measured when it started is not now, and
+		// waiting for it again on every call would cost each one the wait.
+		out := r.last.unmeasured()
+		r.mu.Unlock()
+		return out
 	}
 	r.mu.Unlock()
 
