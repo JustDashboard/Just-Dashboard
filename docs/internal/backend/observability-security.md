@@ -62,7 +62,7 @@ since a tab was opened, and charts that start empty every visit cannot show last
   and closed inside it is still missed, so a minute of many short connections reads low (see
   [Network rates per process](processes-terminal-github.md#network-rates-per-process)). The extra
   socket read costs about 150 ms wall and 180 ms of one core per minute. A workload's key and names are written once in
-  `metric_workload_ids`, capped (key 160, names 80 runes): **names only, never a command line, its
+  `metric_workload_ids`, capped (key 160 bytes, names 80, cut on a character boundary): **names only, never a command line, its
   arguments or the environment**. The first read only primes the rates and is not written. Pruning
   follows `JD_METRICS_RETENTION`; with it at `0` nothing is sampled and both reads answer
   `recording: false`.

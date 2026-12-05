@@ -212,6 +212,60 @@ export function resourceSpec(key: Resource): ResourceSpec {
   return RESOURCES.find((r) => r.key === key) ?? RESOURCES[0]
 }
 
+/**
+ * The time Automatic's picks are weighed over before the picture and the
+ * table follow a new one. What it reads is instantaneous: one task in
+ * uninterruptible sleep makes it Disk, and on a host doing any I/O that count
+ * goes 0, 2, 0, 1 from one frame of the socket to the next. Followed at once,
+ * the chart changed resource, axis and key every two seconds, and asked the
+ * record again each time.
+ */
+export const FOCUS_SETTLE_MS = 30_000
+
+/**
+ * The share of the frames over `FOCUS_SETTLE_MS` a new pick needs to take
+ * over. Not "every frame": on a host whose disk wait is held up most of the
+ * time a single quiet frame in thirty seconds would keep the other pick
+ * forever, so whichever pick the page opened on would stay. Not a bare
+ * majority either: picks that come up about as often as each other would
+ * then trade places every few frames, which is the flicker again.
+ */
+export const FOCUS_SHARE = 0.8
+
+/**
+ * Automatic's pick as held: what is in force, when this unbroken run of
+ * frames began, and the picks of the frames over the settle time, oldest
+ * first.
+ */
+export type HeldFocus<T> = { pick: T; since: number; frames: { pick: T; at: number }[] }
+
+/**
+ * The next held pick, given Automatic's pick in a frame stamped `now`. A new
+ * pick takes over once it has been the pick in `FOCUS_SHARE` of the frames
+ * over `settle`, and never in the first `settle` of a run, so a pick that
+ * holds steadily takes over within that time and one that comes and goes
+ * does not. A run starts again, on the frame's own pick, when nothing is
+ * held, when the frames stopped for longer than `settle` (the page opened
+ * again, a socket that was down: what was held then says nothing about now),
+ * or when the clock went back. `same` compares two picks.
+ */
+export function settleFocus<T>(
+  held: HeldFocus<T> | undefined,
+  next: T,
+  now: number,
+  same: (a: T, b: T) => boolean,
+  settle = FOCUS_SETTLE_MS,
+): HeldFocus<T> {
+  const last = held?.frames[held.frames.length - 1]?.at
+  if (!held || last === undefined || !(now >= last) || now - last > settle) {
+    return { pick: next, since: now, frames: [{ pick: next, at: now }] }
+  }
+  const frames = [...held.frames.filter((f) => now - f.at < settle), { pick: next, at: now }]
+  if (same(next, held.pick) || now - held.since < settle) return { ...held, frames }
+  const share = frames.filter((f) => same(f.pick, next)).length / frames.length
+  return { pick: share >= FOCUS_SHARE ? next : held.pick, since: held.since, frames }
+}
+
 /** The resource a stored choice names, falling back to Automatic for an unknown one. */
 export function parseResource(value: unknown): ResourceChoice {
   return value === "auto" || RESOURCES.some((r) => r.key === value)
@@ -414,8 +468,50 @@ export function liveStack(points: LivePoint[], shown = SHOWN_LAYERS): Stack {
   return { rows, layers }
 }
 
+/**
+ * What the layers of each moment add up to, everything else included, for
+ * the Min / Mean / Max / Now line under the picture. A moment none of them
+ * measured is no reading (null, never zero), and a window with no reading at
+ * all has no rows: the line's head alone would be four headings over nothing.
+ */
+export function stackTotals(stack: Stack): { ts: number; total: number | null }[] {
+  const rows = stack.rows.map((row) => {
+    let total: number | null = null
+    for (const layer of stack.layers) {
+      const v = row[layer.id]
+      if (typeof v === "number") total = (total ?? 0) + v
+    }
+    return { ts: row.ts, total }
+  })
+  return rows.some((row) => row.total !== null) ? rows : []
+}
+
 /** How far back the Live range reaches: the recorded minutes it opens on, then the polls. */
 export const LIVE_SPAN_MS = 15 * 60_000
+
+/** The windows the Processes picture offers, narrowest first, each with how far back it reaches. */
+const PICTURE_SPANS = [
+  ["live", LIVE_SPAN_MS],
+  ["1h", 3_600_000],
+  ["24h", 86_400_000],
+  ["7d", 7 * 86_400_000],
+] as const
+
+type PictureRange = (typeof PICTURE_SPANS)[number][0]
+
+/**
+ * The window for a moment `age` ms ago, so a pin that arrives in the address
+ * is on the chart and its samples step around it: `keep` (the reader's own
+ * window) where it holds the moment, else the narrowest that does. A
+ * twentieth of each window is kept spare: the window is counted back from
+ * when it is read, a little after this is asked. Past the widest, the widest.
+ */
+export function rangeHolding(age: number, keep?: PictureRange): PictureRange {
+  const holds = ([, span]: (typeof PICTURE_SPANS)[number]) => !(age > span * 0.95)
+  if (keep && PICTURE_SPANS.some((s) => s[0] === keep && holds(s))) return keep
+  if (!(age >= 0)) return "live"
+  return PICTURE_SPANS.find(holds)?.[0] ?? "7d"
+}
 
 /**
  * The live moments on screen: the recorded ones the picture opened on, then

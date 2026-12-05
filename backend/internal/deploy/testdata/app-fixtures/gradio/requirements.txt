@@ -1,1 +1,4 @@
 gradio==6.31.0
+# Gradio serves through FastAPI, which answers every request 500 with
+# opentelemetry-api 1.46.0; the release before it is the newest it runs on.
+opentelemetry-api==1.45.3
