@@ -299,8 +299,10 @@ func (k *Keeper) provision(ctx context.Context, rec record, recs []record, key s
 		return err
 	}
 	if err := k.SSHD.ApplyPeerAccess(ctx, k.accessOf(recs)); err != nil {
-		if errors.Is(err, netsec.ErrNoSSHServer) || errors.Is(err, netsec.ErrNoDropIns) ||
-			errors.Is(err, netsec.ErrPeerRuleOverridden) || errors.Is(err, netsec.ErrSSHInvalid) {
+		// A host without the SSH server or drop-ins it needs cannot do this;
+		// a block sshd rejects, or applies otherwise than written, is a
+		// failure the spec gives no word (7.9.3: "failed").
+		if errors.Is(err, netsec.ErrNoSSHServer) || errors.Is(err, netsec.ErrNoDropIns) {
 			return notSupported{err}
 		}
 		return err

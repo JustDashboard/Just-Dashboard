@@ -270,7 +270,9 @@ func TestAFailedFirstAcceptLeavesNothingBehind(t *testing.T) {
 	e := newKeeperEnv(t)
 	e.sshd.applyErr = netsec.ErrPeerRuleOverridden
 	_, err := e.k.Accept(t.Context(), own, senderA, newKey(t))
-	if !NotSupported(err) {
+	// An earlier Match that wins is "failed", not something the host
+	// cannot do (7.9.3).
+	if !errors.Is(err, netsec.ErrPeerRuleOverridden) || NotSupported(err) {
 		t.Fatalf("err = %v", err)
 	}
 	if len(e.accounts.accounts) != 0 {
