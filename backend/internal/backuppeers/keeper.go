@@ -53,6 +53,9 @@ var (
 	ErrSelf = errors.New("the sender is this server itself: a server cannot keep its own backups as a partner")
 	// ErrNoTailnet is a keeper that has no tailnet IPv4 address to give.
 	ErrNoTailnet = errors.New("this server has no tailnet IPv4 address")
+	// ErrWritesPaused is a new sender while partners' writes are paused
+	// for the disk floor (space.go).
+	ErrWritesPaused = errors.New("this server's disk is nearly full, so it takes no new backup partner until there is room again")
 )
 
 // notSupported marks what this host cannot do (no SSH server, no drop-ins,
@@ -86,6 +89,8 @@ type Accounts interface {
 	Lock(ctx context.Context, name string) error
 	// Delete removes the account, leaving its home where it is.
 	Delete(ctx context.Context, name string) error
+	// EndSessions ends everything the account has running.
+	EndSessions(ctx context.Context, name string) error
 }
 
 // Account is what the keeper reads of one.
@@ -122,12 +127,16 @@ type Keeper struct {
 	Accounts Accounts
 	// Address is this server's tailnet IPv4 address.
 	Address func(ctx context.Context) (netip.Addr, error)
-	// Chown and Now are for tests; os.Lchown and time.Now by default.
-	Chown func(path string, uid, gid int) error
-	Now   func() time.Time
+	// Chown, Now and Statfs are for tests; os.Lchown, time.Now and
+	// statfs(2) by default.
+	Chown  func(path string, uid, gid int) error
+	Now    func() time.Time
+	Statfs func(path string) (Space, error)
 
 	mu    sync.Mutex
 	usage usage
+	pmu   sync.Mutex
+	pause pause
 }
 
 func (k *Keeper) now() time.Time {
@@ -224,6 +233,9 @@ func (k *Keeper) Accept(ctx context.Context, own, sender string, key ssh.PublicK
 		return Place{}, err
 	}
 	i, existing := find(recs, sender)
+	if !existing && k.pause.on {
+		return Place{}, ErrWritesPaused
+	}
 	if !existing {
 		name, err := k.freeName(recs, sender)
 		if err != nil {
@@ -311,7 +323,9 @@ func (k *Keeper) provision(ctx context.Context, listen netsec.PeerListen, rec re
 	// restrict closes forwarding, the agent, X11 and a TTY on the key
 	// itself as well, should the Match block ever be lost; without the
 	// block sshd does not read this file at all.
-	return writeRootFile(k.keysFile(rec.User), "restrict "+KeyText(key)+"\n", k.chown)
+	// While writes are paused for the disk floor the file holds no key, and
+	// the next check that finds room writes it (space.go).
+	return writeRootFile(k.keysFile(rec.User), k.keyLine(KeyText(key)), k.chown)
 }
 
 // unprovision takes back what a failed first accept made. Best effort: what

@@ -188,7 +188,10 @@ for other servers*, and **System users** shows the account as Just Dashboard's o
 edited. Unpairing in the hub removes the copy on the sender, and the account and its SSH rule on the keeper,
 with the folder too if you ask; if the hub is gone, **Remove partner** on the keeper's Backups page does the
 keeper's half. The keeper's SSH server must read `/etc/ssh/sshd_config.d/*.conf` before its own settings, as
-current Debian and Ubuntu do.
+current Debian and Ubuntu do. When the keeper's disk has less than the larger of 2 GiB and 5% free, partners stop
+being let in until there is room again, so their backups never fill the disk the dashboard's own data is on;
+the keeper's Backups page says so while it lasts. On a server where SELinux enforces, a partner may not be able
+to write its folder: pairing then stops at the sender with the error, and nothing is half made.
 
 Disconnect from Settings, with `sudo ./scripts/manage.sh hub disconnect`, or by removing the server in the hub.
 Disconnecting clears the link here and tells the hub; if the hub cannot be reached the link is cleared anyway,

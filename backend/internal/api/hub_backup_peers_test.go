@@ -58,6 +58,8 @@ func (a *peersAccounts) Ensure(_ context.Context, name, home, _ string) error {
 
 func (a *peersAccounts) Lock(context.Context, string) error { return nil }
 
+func (a *peersAccounts) EndSessions(context.Context, string) error { return nil }
+
 func (a *peersAccounts) Delete(_ context.Context, name string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()

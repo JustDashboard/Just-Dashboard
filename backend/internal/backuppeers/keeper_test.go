@@ -93,6 +93,11 @@ func (f *fakeAccounts) Lock(_ context.Context, name string) error {
 	return nil
 }
 
+func (f *fakeAccounts) EndSessions(_ context.Context, name string) error {
+	f.calls = append(f.calls, "end "+name)
+	return nil
+}
+
 func (f *fakeAccounts) Delete(_ context.Context, name string) error {
 	f.calls = append(f.calls, "delete "+name)
 	delete(f.accounts, name)

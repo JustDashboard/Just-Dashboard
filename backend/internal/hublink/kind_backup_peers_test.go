@@ -341,3 +341,20 @@ func TestVectorBackupPartnersAreWhatThisDashboardSends(t *testing.T) {
 		}
 	}
 }
+
+// A walk stopped at its bound and the disk floor's pause travel with the
+// entry, the pause in words that keep the text rule.
+func TestBackupPeersSayAPartialCountAndAPauseInWords(t *testing.T) {
+	note := "Writes are paused: this server has 1.0 GB free for them, under its floor of 2.0 GB. They resume at 3.0 GB free."
+	out := keepBackupPeers([]BackupPeerFact{
+		{Sender: peerSender, User: "jdpeer-a", Bytes: 9, Files: 100000, Partial: true, Paused: note},
+		{Sender: peerSender, User: "jdpeer-b", Paused: "line one\nline two"},
+	})
+	if len(out) != 2 || !out[0].Partial || out[0].Paused != note || out[1].Paused != "" {
+		t.Fatalf("kept = %+v", out)
+	}
+	raw, _ := json.Marshal(out)
+	if !strings.Contains(string(raw), `"partial":true,"paused":"Writes are paused`) || strings.Count(string(raw), "partial") != 1 {
+		t.Fatalf("encoded = %s", raw)
+	}
+}

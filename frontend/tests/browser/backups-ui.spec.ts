@@ -774,10 +774,44 @@ test("a partner job says where it is kept, and what this server keeps for others
   await expect(keptHere).toContainText("web-1")
   await expect(keptHere).toContainText("jdpeer-5b1f9a20")
   await expect(keptHere).toContainText("4.0 KB in 2 files · last written")
+  await expect(keptHere.getByText("Partners cannot write here now")).toHaveCount(0)
   await keptHere.getByRole("button", { name: "Actions for jdpeer-5b1f9a20" }).click()
   await page.getByRole("menuitem", { name: "Remove partner and its backups" }).click()
   await page.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click()
   await expect.poll(() => removals).toEqual(["?purge=true"])
   // With nothing kept for anyone, the section is not drawn at all.
   await expect(page.getByText("Kept for other servers")).toHaveCount(0)
+})
+
+test("a keeper too full for partners says so, and a folder too big to count says at least", async ({
+  page,
+}) => {
+  const note =
+    "Writes are paused: this server has 1.5 GB free for them, under its floor of 2.0 GB. They resume at 3.0 GB free."
+  await page.route("**/api/v1/backups/peers**", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        kept: [
+          {
+            sender: "5b1f9a20-0000-4000-8000-000000000001",
+            user: "jdpeer-5b1f9a20",
+            since: "2026-12-01T10:00:00Z",
+            known: true,
+            bytes: 4096,
+            files: 100000,
+            partial: true,
+            paused: note,
+            name: "web-1",
+            folder: "/var/lib/just-dashboard/peers/5b1f9a20-0000-4000-8000-000000000001/backups",
+          },
+        ],
+      }),
+    }),
+  )
+  await page.goto("/backups")
+  const keptHere = page.locator("[data-slot=panel]").filter({ hasText: "Kept for other servers" })
+  await expect(keptHere.getByText("Partners cannot write here now")).toBeVisible()
+  await expect(keptHere).toContainText(note)
+  await expect(keptHere).toContainText("at least 4.0 KB in 100,000 files")
 })

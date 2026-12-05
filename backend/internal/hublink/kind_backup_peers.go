@@ -306,6 +306,12 @@ type BackupPeerFact struct {
 	Bytes       int64  `json:"bytes"`
 	Files       int64  `json:"files"`
 	LastWriteAt int64  `json:"lastWriteAt,omitempty"`
+	// Partial says the folder's walk stopped at its bound: bytes and files
+	// are at least these.
+	Partial bool `json:"partial,omitempty"`
+	// Paused, while the keeper's disk floor has stopped partners' writes,
+	// says so in words.
+	Paused string `json:"paused,omitempty"`
 }
 
 // maxBackupPeers is the most entries backupPeers carries.
@@ -344,6 +350,9 @@ func keepBackupPeers(in []BackupPeerFact) []BackupPeerFact {
 		}
 		if f.LastWriteAt < 1 || f.LastWriteAt > 1<<53-1 {
 			f.LastWriteAt = 0
+		}
+		if f.Paused != "" && !textRule(f.Paused, 1, 300) {
+			f.Paused = ""
 		}
 		out = append(out, f)
 	}

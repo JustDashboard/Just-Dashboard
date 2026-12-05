@@ -1372,9 +1372,13 @@ Sent from operate up, only while `backups.partner` is on.
 | `bytes` | Integer, 0 to 2^53 − 1 | What its folder holds |
 | `files` | Integer, 0 to 2^53 − 1 | Regular files in it |
 | `lastWriteAt` | Optional. Integer, 1 to 2^53 − 1 | Unix seconds of the newest file; absent for an empty folder |
+| `partial` | Optional. `true` | The walk stopped at its bound (100,000 entries or 30 seconds a folder): `bytes` and `files` are at least these |
+| `paused` | Optional. Text rule, 1–300 characters | Present while the keeper's disk floor (7.9.3) has paused every partner's writes: why, and when they resume, in words |
 
 The dashboard walks the folders at most every 10 minutes, in the background and never on the heartbeat's path,
-following no link. Until the first walk has finished the key is absent ("not known"), not `[]`.
+following no link and opening nothing outside the folder (an `os.Root`). It reads each directory 256 entries at a
+time and stops a folder at 100,000 entries or 30 seconds, so a sender's millions of files cost neither memory nor
+time; that folder's entry then carries `partial`. Until the first walk has finished the key is absent ("not known"), not `[]`.
 
 #### 7.8.5 `ssh`
 
@@ -1658,10 +1662,18 @@ Every later offer answers the same key. Result `data`: `{"publicKey": line}`, wi
   and 0700. No component may be a link; one that is makes the accept fail. Inside `backups` the account can
   make links of its own, which point anywhere on the host outside its session: everything the dashboard does
   there as root (the size it reports, giving the folder to root, a purge) goes through links without
-  following them, and so must anything that later reads the archives from it. The folder has no quota: what a
-  sender writes is bounded only by the free space of the filesystem that holds `/var/lib/just-dashboard`, which
-  the dashboard's own store shares, so a sender that is taken over can fill it. The keeper reports each folder's
-  size in `backupPeers` and on its Backups page, and removing the partner stops the writes.
+  following them, and so must anything that later reads the archives from it.
+- **A disk floor.** A folder has no quota of its own and shares a filesystem with the dashboard's store, so the
+  dashboard's own data comes first. Every 15 seconds the keeper reads what an account other than root may still
+  write on the filesystem of `/var/lib/just-dashboard/peers` (statfs's available blocks). Under the floor, the
+  larger of 2 GiB and 5% of the filesystem, every partner's writes pause: its key file is written with no key in
+  it, so sshd lets it in no more, and what the account has running is ended (`pkill -KILL -u`), so a write under
+  way stops too. The account, its folder and its sshd block stay as they are. Writes resume, the key written
+  back, once the floor plus a margin is free, the larger of 1 GiB and 2%, so they do not flicker around one
+  figure. After a restart, between the floor and the margin, they stay paused until there is room, since the
+  dashboard cannot know whether they were. While paused, `backupPeers[].paused` and the Backups page say so in
+  words, an accept for a sender not yet kept is `refused` with `unsafe`, and the senders' runs fail at sign-in
+  until there is room. A sender can still fill what is left above the floor between two checks.
 - **An sshd rule**, one `Match User` block per account in a drop-in of its own,
   `/etc/ssh/sshd_config.d/99-just-dashboard-peers.conf`:
 
@@ -1711,6 +1723,11 @@ account is made, so an account is only ever taken as the dashboard's own when th
   so is a server with no tailnet address.
 - A first accept that fails part-way takes back what it made: the record, the account, the folders and the
   key.
+- **SELinux.** On a host where SELinux enforces (the RHEL family), sshd's policy may keep a chrooted
+  `internal-sftp` from writing in a folder under `/var/lib`. The pairing then fails safe: the accept succeeds,
+  and `backup.peer.connect`'s test write is `failed` with the SFTP error, so no partner job is made. The
+  dashboard does not change SELinux booleans or labels; this is proven on Ubuntu and on Debian and Rocky Linux
+  without SELinux only.
 
 **`backup.peer.connect`** (sender). Makes the copy of one job that writes to the keeper. A backup job has one
 target, so the dashboard does not move the job: it makes a second job, named "`<job's name>` on `<keeper's

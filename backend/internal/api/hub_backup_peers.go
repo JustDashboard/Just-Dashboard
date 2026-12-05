@@ -127,7 +127,8 @@ func slicesHasSender(list []backuppeers.Kept, sender string) bool {
 // keeperRefusal gives a keeper's error its word.
 func keeperRefusal(err error) error {
 	switch {
-	case errors.Is(err, backuppeers.ErrSelf), errors.Is(err, backuppeers.ErrNoFreeName):
+	case errors.Is(err, backuppeers.ErrSelf), errors.Is(err, backuppeers.ErrNoFreeName),
+		errors.Is(err, backuppeers.ErrWritesPaused):
 		return accountlink.RefuseWith(accountlink.ReasonUnsafe, "%s", err.Error())
 	case backuppeers.NotSupported(err):
 		return accountlink.RefuseWith(accountlink.ReasonNotSupported, "%s", err.Error())
@@ -297,6 +298,7 @@ func (h *hubPeers) PeersKept(ctx context.Context) ([]hublink.BackupPeerFact, boo
 		}
 		out = append(out, hublink.BackupPeerFact{
 			Sender: k.Sender, User: k.User, Bytes: k.Bytes, Files: k.Files, LastWriteAt: hublink.PeerTime(k.LastWriteAt),
+			Partial: k.Partial, Paused: k.Paused,
 		})
 	}
 	return out, true, nil

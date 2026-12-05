@@ -78,6 +78,13 @@ export type BackupKeptPeer = {
   files: number
   /** The newest file's time; absent for an empty folder. */
   lastWriteAt?: string
+  /** The folder's walk stopped at its bound: bytes and files are at least these. */
+  partial?: boolean
+  /**
+   * While this server's disk is too full for partners to write, why, in
+   * words; their writes resume by themselves once there is room.
+   */
+  paused?: string
   /** What Just Hub calls the sender, when its fleet names it. */
   name?: string
   /** The folder on this server, under the dashboard's own directory. */

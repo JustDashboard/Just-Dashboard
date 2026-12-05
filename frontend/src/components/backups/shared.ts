@@ -38,13 +38,14 @@ export function partnerSentence(job: Pick<BackupJob, "peer" | "peerName" | "sour
  * wrote. Before the folder has been read it says nothing rather than zero.
  */
 export function keptReading(
-  peer: Pick<BackupKeptPeer, "known" | "bytes" | "files" | "lastWriteAt">,
+  peer: Pick<BackupKeptPeer, "known" | "bytes" | "files" | "lastWriteAt" | "partial">,
   size: (n: number) => string,
   ago: (iso: string) => string,
 ): string {
   if (!peer.known) return ""
-  if (peer.files === 0) return "nothing written yet"
-  const amount = `${size(peer.bytes)} in ${plural(peer.files, "file")}`
+  if (peer.files === 0 && !peer.partial) return "nothing written yet"
+  // A folder too big to count in one pass is counted up to a bound.
+  const amount = `${peer.partial ? "at least " : ""}${size(peer.bytes)} in ${plural(peer.files, "file")}`
   return peer.lastWriteAt ? `${amount} · last written ${ago(peer.lastWriteAt)}` : amount
 }
 
