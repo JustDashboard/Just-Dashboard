@@ -3000,6 +3000,38 @@ test("one failed socket read leaves Network chosen once the server has measured 
   expect(asked.slice(before).every((q) => q.get("sort") === "network")).toBe(true)
 })
 
+// The rail on a process's page reads the same list the table does, and ranks
+// it the same way: a stored Network on a server that cannot read the network
+// is the table's fallback there too, not a ranking by a column nobody measured.
+test("the process page's rail ranks as the table does where the network is not read", async ({
+  page,
+}) => {
+  await mockHost(page)
+  let unavailable = false
+  await page.route("**/api/v1/processes/inventory*", (route) =>
+    json(route, networkInventory(unavailable ? "unavailable" : "measured")),
+  )
+  const row = processes.find((p) => p.pid === 4021)!
+  await page.route("**/api/v1/processes/4021", (route) =>
+    json(route, { ...row, listening: [], ...DETAIL[4021], history }),
+  )
+  const asked: URLSearchParams[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.pathname.endsWith("/processes/inventory")) asked.push(url.searchParams)
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/processes")
+  await page.locator("[aria-label='Resource']").getByRole("radio", { name: "Network" }).click()
+  await expect.poll(() => asked.at(-1)?.get("sort")).toBe("network")
+  unavailable = true
+  await page.goto("/processes/4021")
+  // Automatic's pick on this host is the disk, as the table would rank it.
+  await expect(page.getByText(/highest disk I\/O/)).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText(/highest network/)).toHaveCount(0)
+  await expect.poll(() => asked.at(-1)?.get("sort")).toBe("io")
+})
+
 test("Network says it is measuring until the second reading", async ({ page }) => {
   await mockHost(page)
   await page.route("**/api/v1/processes/inventory*", (route) =>

@@ -477,7 +477,9 @@ has one (cores, memory). Live opens on the fifteen minutes the recorder kept and
 table's polls; with recording off it is the polls alone and one sentence says history is not kept.
 Once a poll has measured the network, an unavailable answer later in the page's life (one socket
 read that failed or ran past its deadline) leaves Network offered and chosen rather than turning
-the picture and the order to Automatic and back for one poll. Network chosen, one sentence beside
+the picture and the order to Automatic and back for one poll. The process page's rail keeps the same
+rule from its own polls (`useNetworkOffer`), so it ranks and captions its list as the table would.
+Network chosen, one sentence beside
 the control says what the figure covers (open TCP connections
 only, so short ones read low; a container measured at its network; `NETWORK_COVERS`), the server's
 reason for a missing reading in its title, and until the second socket reading the key says it is
