@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -36,10 +37,14 @@ type Destination struct {
 	Target  TargetConfig
 	Secrets *TargetSecrets
 	Pin     HostKeyPinner
+	// Foreign is a local folder another account writes, such as the one kept
+	// for a backup partner: a file there with more than one name on this
+	// host is not read.
+	Foreign bool
 }
 
 func (d Destination) job() *Job {
-	return &Job{Name: "catalogue", TargetKind: d.Kind, Target: d.Target}
+	return &Job{Name: "catalogue", TargetKind: d.Kind, Target: d.Target, foreign: d.Foreign}
 }
 
 // CatalogueArchive is one archive at a destination.
@@ -123,6 +128,32 @@ type Catalogue struct {
 
 // maxCatalogueArchives bounds what one catalogue reads manifests for.
 const maxCatalogueArchives = 2000
+
+// maxCatalogueSidecarBytes bounds the manifests one catalogue reads in all,
+// newest first: past it, an archive is listed without its manifest. Each
+// manifest is at most maxSidecarBytes, and a destination another account
+// writes could fill all maxCatalogueArchives of them. A variable so a test
+// can reach it.
+var maxCatalogueSidecarBytes int64 = 128 << 20
+
+// sidecarBudget is what is left of maxCatalogueSidecarBytes in one listing.
+// Room for the largest manifest is taken before one is read and what it did
+// not use is given back, so the workers together never read past it.
+type sidecarBudget struct {
+	left    atomic.Int64
+	skipped atomic.Bool
+}
+
+func (b *sidecarBudget) take() bool {
+	if b.left.Add(-maxSidecarBytes)+maxSidecarBytes > 0 {
+		return true
+	}
+	b.left.Add(maxSidecarBytes)
+	b.skipped.Store(true)
+	return false
+}
+
+func (b *sidecarBudget) giveBack(read int) { b.left.Add(maxSidecarBytes - int64(read)) }
 
 func isArchiveName(name string) bool {
 	return strings.HasSuffix(name, ".tar.gz") || strings.HasSuffix(name, ".tar.gz"+encryptedSuffix)
@@ -264,6 +295,8 @@ func (r *Runner) readCatalogue(ctx context.Context, reader destinationReader, wa
 		listed = append(listed, object)
 	}
 	out := make([]CatalogueArchive, len(listed))
+	budget := &sidecarBudget{}
+	budget.left.Store(maxCatalogueSidecarBytes)
 	var wg sync.WaitGroup
 	work := make(chan int)
 	for worker := 0; worker < 8; worker++ {
@@ -271,7 +304,7 @@ func (r *Runner) readCatalogue(ctx context.Context, reader destinationReader, wa
 		go func() {
 			defer wg.Done()
 			for i := range work {
-				out[i] = r.describeArchive(ctx, reader, listed[i], sidecars[listed[i].Key+sidecarSuffix], imported)
+				out[i] = r.describeArchive(ctx, reader, listed[i], sidecars[listed[i].Key+sidecarSuffix], imported, budget)
 			}
 		}()
 	}
@@ -283,11 +316,14 @@ func (r *Runner) readCatalogue(ctx context.Context, reader destinationReader, wa
 	if err := ctx.Err(); err != nil {
 		return nil, 0, false, err
 	}
+	if budget.skipped.Load() {
+		truncated = true
+	}
 	return out, ourCount, truncated, nil
 }
 
 // describeArchive reads what one archive is.
-func (r *Runner) describeArchive(ctx context.Context, reader destinationReader, object remoteObject, hasSidecar bool, imported map[string][2]int64) CatalogueArchive {
+func (r *Runner) describeArchive(ctx context.Context, reader destinationReader, object remoteObject, hasSidecar bool, imported map[string][2]int64, budget *sidecarBudget) CatalogueArchive {
 	name := path.Base(filepath.ToSlash(object.Key))
 	archive := CatalogueArchive{Key: object.Key, Name: name, Bytes: object.Size, Manifest: "none", Kinds: []string{}}
 	if !object.Modified.IsZero() {
@@ -308,7 +344,14 @@ func (r *Runner) describeArchive(ctx context.Context, reader destinationReader, 
 		}
 		return archive
 	}
+	if !budget.take() {
+		archive.Manifest = "unreadable"
+		archive.Problem = "Its manifest was not read: the newer archives' manifests already reach what one listing reads. Remove older archives from the destination to see it."
+		archive.origin = SidecarOrigin{JobID: parsed.jobID, JobName: parsed.job}
+		return archive
+	}
 	raw, err := reader.read(ctx, object.Key+sidecarSuffix, maxSidecarBytes)
+	budget.giveBack(len(raw))
 	var sidecar *Sidecar
 	if err == nil {
 		sidecar, err = parseSidecar(raw, name)

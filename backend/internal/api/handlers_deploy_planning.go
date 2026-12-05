@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -268,6 +269,7 @@ func (s *Server) handleDeploymentDraftCommit(w http.ResponseWriter, r *http.Requ
 		detail["grantedToKey"] = true
 	}
 	httpx.SetAudit(r, "deploy.create", resultProjectTarget(result), detail)
+	s.hubAppsChanged()
 	status := http.StatusCreated
 	if !result.Created {
 		status = http.StatusOK
@@ -505,6 +507,16 @@ func (s *Server) applyBlueprintSchedules(
 	draft *deploy.Draft,
 	result *deploy.DraftCommitResult,
 ) []string {
+	return s.blueprintSchedules(r.Context(), draft, result)
+}
+
+// blueprintSchedules is applyBlueprintSchedules for whoever committed: a
+// person on the page, or the hub (hub_apps.go).
+func (s *Server) blueprintSchedules(
+	ctx context.Context,
+	draft *deploy.Draft,
+	result *deploy.DraftCommitResult,
+) []string {
 	if !result.Created || draft.Data.Source == nil ||
 		draft.Data.Source.Mode != deploy.SourceModeBlueprint || s.modules.deployAutomation == nil {
 		return nil
@@ -516,7 +528,7 @@ func (s *Server) applyBlueprintSchedules(
 	created := []string{}
 	for _, write := range deploy.BlueprintSchedules(plan.Rendered) {
 		if _, err := s.modules.deployAutomation.CreateSchedule(
-			r.Context(), result.ProjectID, result.EnvironmentID, write); err == nil {
+			ctx, result.ProjectID, result.EnvironmentID, write); err == nil {
 			created = append(created, write.Name)
 		}
 	}

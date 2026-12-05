@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -49,7 +50,7 @@ type destinationReader interface {
 func (s *Store) openDestination(ctx context.Context, job *Job, secrets *TargetSecrets, pin HostKeyPinner) (destinationReader, error) {
 	switch job.TargetKind {
 	case TargetLocal:
-		return &localDestination{dir: job.Target.Path, store: s}, nil
+		return &localDestination{dir: job.Target.Path, store: s, foreign: job.foreign}, nil
 	case TargetS3, TargetB2:
 		client, err := s3Client(ctx, job, secrets)
 		if err != nil {
@@ -93,52 +94,97 @@ func readLimited(reader io.Reader, limit int64) ([]byte, error) {
 type localDestination struct {
 	dir   string
 	store *Store
+	// foreign is a folder another account writes (Destination.Foreign).
+	foreign bool
 }
 
+// maxListedEntries bounds the names a listing of a directory reads, of any
+// kind, so a folder of millions of links or folders is read no further than
+// a listing goes. A variable so a test can reach it.
+var maxListedEntries = 100000
+
 func (d *localDestination) list(ctx context.Context) ([]remoteObject, bool, error) {
-	entries, err := os.ReadDir(d.dir)
+	dir, err := os.Open(d.dir)
 	if err != nil {
 		return nil, false, err
 	}
+	defer dir.Close()
 	var out []remoteObject
-	for _, entry := range entries {
-		if !entry.Type().IsRegular() {
-			continue
+	seen := 0
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, false, err
 		}
-		if len(out) == maxListedObjects {
-			return out, true, nil
+		entries, err := dir.ReadDir(1024)
+		for _, entry := range entries {
+			if seen++; seen > maxListedEntries {
+				return out, true, nil
+			}
+			if !entry.Type().IsRegular() {
+				continue
+			}
+			if len(out) == maxListedObjects {
+				return out, true, nil
+			}
+			info, err := entry.Info()
+			if err != nil {
+				continue
+			}
+			out = append(out, remoteObject{Key: filepath.Join(d.dir, entry.Name()), Size: info.Size(), Modified: info.ModTime().UTC()})
 		}
-		info, err := entry.Info()
+		if errors.Is(err, io.EOF) || (err == nil && len(entries) == 0) {
+			return out, false, nil
+		}
 		if err != nil {
-			continue
+			return nil, false, err
 		}
-		out = append(out, remoteObject{Key: filepath.Join(d.dir, entry.Name()), Size: info.Size(), Modified: info.ModTime().UTC()})
 	}
-	return out, false, nil
 }
 
 // open reads a listed file through the file service again, and only a
-// regular file: a link swapped in after the listing is not followed.
-func (d *localDestination) open(key string) (*os.File, error) {
+// regular file. A directory can be written by someone else (a backup
+// partner's account writes the folder this server keeps for it, 7.9.3 of the
+// hub link's protocol), who can swap a link or a pipe in after the listing:
+// the file is opened without following a link and without blocking, and what
+// was opened must itself be a regular file.
+func (d *localDestination) open(key string) (*os.File, os.FileInfo, error) {
 	if filepath.Dir(key) != filepath.Clean(d.dir) {
-		return nil, errors.New("the archive is not in the destination directory")
+		return nil, nil, errors.New("the archive is not in the destination directory")
 	}
 	resolved, err := d.store.paths.ResolveEntry(key)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	info, err := os.Lstat(resolved)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, errors.New("the archive is not a regular file")
+		return nil, nil, errors.New("the archive is not a regular file")
 	}
-	return os.Open(resolved)
+	f, err := os.OpenFile(resolved, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	opened, err := f.Stat()
+	if err == nil && !opened.Mode().IsRegular() {
+		err = errors.New("the archive is not a regular file")
+	}
+	if st, ok := opened.Sys().(*syscall.Stat_t); err == nil && d.foreign && ok && st.Nlink > 1 {
+		// Another account could link a file of this host's in under an
+		// archive's name; an ordinary destination keeps hard links, which
+		// some tools that save space make.
+		err = errors.New("the file has other names on this host (hard links), and the folder is written by another account; it is not read")
+	}
+	if err != nil {
+		f.Close()
+		return nil, nil, err
+	}
+	return f, opened, nil
 }
 
 func (d *localDestination) read(_ context.Context, key string, limit int64) ([]byte, error) {
-	f, err := d.open(key)
+	f, _, err := d.open(key)
 	if err != nil {
 		return nil, err
 	}
@@ -146,13 +192,16 @@ func (d *localDestination) read(_ context.Context, key string, limit int64) ([]b
 	return readLimited(f, limit)
 }
 
+// fetch reads at most what the file held when it was opened, so one that
+// keeps growing while it is read cannot hold the reader or fill a copy; the
+// digest decides whether what was read is the archive.
 func (d *localDestination) fetch(ctx context.Context, key string, out io.Writer) (int64, error) {
-	f, err := d.open(key)
+	f, info, err := d.open(key)
 	if err != nil {
 		return 0, err
 	}
 	defer f.Close()
-	return io.Copy(out, &recoveryContextReader{ctx: ctx, reader: f})
+	return io.Copy(out, &recoveryContextReader{ctx: ctx, reader: io.LimitReader(f, info.Size())})
 }
 
 func (d *localDestination) close() {}

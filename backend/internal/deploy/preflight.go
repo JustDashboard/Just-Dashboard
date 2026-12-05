@@ -745,6 +745,27 @@ func preflightObservationRequest(draft *Draft, configuration PlanConfiguration) 
 	return request
 }
 
+// RequiresHostAuthority reports whether a plan asks for host-equivalent
+// access: privileged mode, the host's network, added capabilities, devices,
+// GPUs, the Docker socket, or a Compose service's advanced options. The
+// preflight blocks such a plan for anyone without a system administrator's
+// authority (a deploy key, the hub), and is the one place this is decided.
+func RequiresHostAuthority(runtime RuntimePlanConfig, compose *ComposeAnalysis) bool {
+	advanced := runtime.Privileged || runtime.HostNetwork ||
+		len(runtime.Capabilities) > 0 || len(runtime.Devices) > 0 || runtime.GPUs != nil
+	for _, mount := range runtime.Mounts {
+		if mount.Source == "/var/run/docker.sock" {
+			advanced = true
+		}
+	}
+	if compose != nil {
+		for _, service := range compose.Services {
+			advanced = advanced || len(service.Advanced) > 0
+		}
+	}
+	return advanced
+}
+
 func preflightFindings(
 	draft *Draft,
 	configuration PlanConfiguration,
@@ -1095,19 +1116,7 @@ func preflightFindings(
 				"An explicit allow rule matches the planned protocol and port.", "", "security", "runtime.hostPort"))
 		}
 	}
-	advanced := configuration.Runtime.Privileged || configuration.Runtime.HostNetwork ||
-		len(configuration.Runtime.Capabilities) > 0 || len(configuration.Runtime.Devices) > 0 ||
-		configuration.Runtime.GPUs != nil
-	for _, mount := range configuration.Runtime.Mounts {
-		if mount.Source == "/var/run/docker.sock" {
-			advanced = true
-		}
-	}
-	if detection.Compose != nil {
-		for _, service := range detection.Compose.Services {
-			advanced = advanced || len(service.Advanced) > 0
-		}
-	}
+	advanced := RequiresHostAuthority(configuration.Runtime, detection.Compose)
 	if advanced && !advancedAllowed {
 		findings = append(findings, finding("advanced_authorization_required", PreflightBlocked,
 			"Advanced runtime authority requires system administration", "",

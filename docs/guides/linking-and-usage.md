@@ -194,6 +194,65 @@ being let in until there is room again, so their backups never fill the disk the
 the keeper's Backups page says so while it lasts. On a server where SELinux enforces, a partner may not be able
 to write its folder: pairing then stops at the sender with the error, and nothing is half made.
 
+**Copying and deploying apps from the hub.**
+
+*Copy or move apps between this server and others* lets the hub:
+
+- copy a deployment's definition from one server to another, as **Save as template** would. The copy runs the
+  images its definition names, and the definition comes through the hub;
+- stop and start a project, stopping every environment that is not a preview. A start undoes only what the
+  hub's stop stopped, never what you stopped yourself;
+- move an app with its data to a server that keeps this one's backups (below). This gives that server this
+  server's backup key, so with backup partners also on, someone who took over the hub and had a machine on your
+  tailnet could make it a keeper and then read this server's backups. Which app's data the move restores, and the
+  image it runs in, are the hub's to say, so with the switch on at both servers, someone who took over the hub
+  could have any volume one backs up to the other restored there, in a container of their choosing. The
+  switch says so. An app made from Compose is copied but not moved with its data.
+
+*Deploy apps from the catalogue* lets the hub list the catalogue this version carries, with the templates saved
+on this server's **Templates** page, and open a project from one. Blueprints that need host-equivalent access
+(privileged, the host's network, the Docker socket, added capabilities, devices or GPUs) are never offered. The hub
+never gives a project this dashboard's own address or a domain another project here uses: such a project waits for
+you as an unfinished setup.
+
+While either switch is on, each report to the hub lists this server's projects: their names, environments and
+domains, whether each could be copied, what data it keeps and which backup jobs cover it. Never a variable or a
+secret.
+
+Secrets never travel through the hub:
+
+- A copied definition leaves its secret values behind, and the hub can never send a secret value.
+- When something only a person can give is missing (a secret, a required value, or a check that needs your
+  decision), the project is not deployed. It waits as an unfinished setup on this server's **New project**
+  page, under its oldest administrator, and the hub links to it. You finish it here.
+- A project the hub opens never gets host-equivalent access (a privileged container, the host's network, the
+  Docker socket, added capabilities, devices or GPUs). Such a plan waits for you in the same way.
+
+Everything the hub makes is in the audit log as `hub:<hub name>`: the template it kept, the draft, the project
+and its runs.
+
+**Moving an app with its data.** When this server already keeps another's backups (backup partners, above), the
+hub can move one of that server's apps here with its data. This server puts a public key of its own in the
+folder it keeps for the other server; the other server encrypts its backup key to it and leaves the result in that
+same folder, over the link its backups already use. The hub never carries the key, not even encrypted. The hub
+then stops the app on the other server and has it run its backup once more, so nothing the app writes is left
+behind. This server keeps the other server's key under **Backups** as an imported key, next to its own (made
+first if it had none), adopts that last backup with a copy of its own, opens the project from the app's
+definition, writes each volume's backup into the new project's own volume, and deploys it. It writes only into volumes it made for this
+move, never into one that was already here, and never under the other server's volume names. An app made from a
+Compose file is not moved with its data: the hub still lists it as movable, and the move stops at its first step,
+before the app is stopped on its own server. So does the move of a project renamed since its volumes were made,
+whose volumes still carry its first name. A Compose app that keeps no data is moved as it is copied. A database the
+other server's **Databases** page backs up is not moved: restore its dump from **Backups** into a database you
+choose. A database app moved this way keeps the other server's accounts and passwords, which travel inside its
+files, while this server generates a new password for it: set the account's password here to the one in the
+project's variables before an app connects to it. An app that needs a secret waits as an unfinished setup with its data already in place. The app stays
+stopped on the other server; if the move cannot finish, the hub starts it there again. Nothing holds it stopped
+meanwhile: a push, a schedule or a person can run it again, and what it writes after the final backup is not
+moved, so leave it alone until the move ends. If anyone ran it after the hub stopped it, the hub's undo leaves it
+as they left it. The domain is yours to
+point at the new server.
+
 Disconnect from Settings, with `sudo ./scripts/manage.sh hub disconnect`, or by removing the server in the hub.
 Disconnecting clears the link here and tells the hub; if the hub cannot be reached the link is cleared anyway,
 Settings says the hub was not told, and the hub lists the server until you remove it there. The server keeps its

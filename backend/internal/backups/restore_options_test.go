@@ -223,3 +223,50 @@ func TestRestoreInPlaceSelectsFileSourcesAlongsideDirectories(t *testing.T) {
 		t.Fatalf("directory source was not restored: %q, %v", data, err)
 	}
 }
+
+// A file source whose folder was made a link after the backup, as when a
+// configuration folder is moved and linked back from where it was: the
+// restore in place resolves the recorded path through the link first and
+// writes the file where it now lives, so refusing a destination that is a
+// link never refuses it, and nothing is written through a link.
+func TestRestoreInPlaceOfAFileWhoseFolderIsNowALinkWritesWhereItNowLives(t *testing.T) {
+	root := t.TempDir()
+	parent := filepath.Join(root, "config")
+	if err := os.Mkdir(parent, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(parent, "app.conf")
+	if err := os.WriteFile(source, []byte("backup contents"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, runner, _, run := manifestFixture(t, []string{source}, nil)
+	if run.Status != StatusSuccess {
+		t.Fatalf("backup failed: %+v", run)
+	}
+	moved := filepath.Join(root, "data", "config")
+	if err := os.MkdirAll(filepath.Dir(moved), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(parent, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(moved, "app.conf"), []byte("changed contents"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(moved, parent); err != nil {
+		t.Fatal(err)
+	}
+	res, err := runner.RestoreInPlace(t.Context(), run.ID)
+	if err != nil {
+		t.Fatalf("a restore that worked before the destination check is refused now: %v", err)
+	}
+	if data, err := os.ReadFile(filepath.Join(moved, "app.conf")); err != nil || string(data) != "backup contents" {
+		t.Fatalf("restored file = %q, %v", data, err)
+	}
+	if info, err := os.Lstat(parent); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("the link was replaced: %v %v", info, err)
+	}
+	if len(res.Targets) != 1 || res.Targets[0] != filepath.Join(moved, "app.conf") {
+		t.Fatalf("targets = %v", res.Targets)
+	}
+}

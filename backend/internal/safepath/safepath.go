@@ -38,6 +38,12 @@ import (
 // refusing it would break extracting the same archive twice.
 func Join(dest, name string) (string, error) {
 	dest = filepath.Clean(dest)
+	// The destination itself is never a link: an archive whose root entry
+	// replaced it with one would have every later entry written wherever
+	// that link points.
+	if info, err := os.Lstat(dest); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return "", fmt.Errorf("the destination %q is a symlink; nothing is written through it", dest)
+	}
 	cleaned := filepath.Clean(filepath.Join(dest, name))
 	if cleaned != dest && !strings.HasPrefix(cleaned, dest+string(os.PathSeparator)) {
 		return "", fmt.Errorf("entry %q would escape the destination directory", name)

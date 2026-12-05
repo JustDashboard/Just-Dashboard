@@ -5773,6 +5773,7 @@ export interface Visitor {
 export interface Volume {
   backup?: boolean
   data?: boolean
+  from?: string
   name?: string
   purpose?: string
   readOnly?: boolean

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
@@ -24,6 +25,102 @@ type deploymentBackupGate struct {
 	now             func() time.Time
 	volumePath      func(context.Context, string) (string, error)
 	databaseSources func(context.Context, int64) ([]string, error)
+	// memo, when set, keeps what coverage resolves for one reading of many
+	// apps against many jobs (the hub's apps key): each job's paths, each
+	// volume, each linked database and each path are resolved once, however
+	// many apps and jobs ask. Evaluate's gate has none, so a deployment's
+	// gate reads everything as it is at that moment.
+	memo *coverageMemo
+}
+
+// coverageMemo is a reading's answers, by what was asked.
+type coverageMemo struct {
+	mu        sync.Mutex
+	validated map[int64]error
+	volumes   map[string]memoPath
+	databases map[int64]memoPaths
+	resolved  map[string]memoPath
+}
+
+type memoPath struct {
+	path string
+	err  error
+}
+
+type memoPaths struct {
+	paths []string
+	err   error
+}
+
+// remembering is a copy of the gate that answers each question once for as
+// long as it is used: one reading of the hub's apps key.
+func (g *deploymentBackupGate) remembering() *deploymentBackupGate {
+	c := *g
+	c.memo = &coverageMemo{validated: map[int64]error{}, volumes: map[string]memoPath{},
+		databases: map[int64]memoPaths{}, resolved: map[string]memoPath{}}
+	return &c
+}
+
+func (g *deploymentBackupGate) validatePaths(job *backups.Job) error {
+	if g.memo == nil {
+		return g.store.ValidatePaths(job)
+	}
+	g.memo.mu.Lock()
+	defer g.memo.mu.Unlock()
+	if err, ok := g.memo.validated[job.ID]; ok {
+		return err
+	}
+	err := g.store.ValidatePaths(job)
+	g.memo.validated[job.ID] = err
+	return err
+}
+
+func (g *deploymentBackupGate) volumeMount(ctx context.Context, name string) (string, error) {
+	if g.memo == nil {
+		return g.volumePath(ctx, name)
+	}
+	g.memo.mu.Lock()
+	m, ok := g.memo.volumes[name]
+	g.memo.mu.Unlock()
+	if ok {
+		return m.path, m.err
+	}
+	m.path, m.err = g.volumePath(ctx, name)
+	g.memo.mu.Lock()
+	g.memo.volumes[name] = m
+	g.memo.mu.Unlock()
+	return m.path, m.err
+}
+
+func (g *deploymentBackupGate) databasePaths(ctx context.Context, id int64) ([]string, error) {
+	if g.memo == nil {
+		return g.databaseSources(ctx, id)
+	}
+	g.memo.mu.Lock()
+	m, ok := g.memo.databases[id]
+	g.memo.mu.Unlock()
+	if ok {
+		return m.paths, m.err
+	}
+	m.paths, m.err = g.databaseSources(ctx, id)
+	g.memo.mu.Lock()
+	g.memo.databases[id] = m
+	g.memo.mu.Unlock()
+	return m.paths, m.err
+}
+
+func (g *deploymentBackupGate) resolveSource(source string) (string, error) {
+	if g.memo == nil {
+		return g.store.ResolveSource(source)
+	}
+	g.memo.mu.Lock()
+	defer g.memo.mu.Unlock()
+	if m, ok := g.memo.resolved[source]; ok {
+		return m.path, m.err
+	}
+	path, err := g.store.ResolveSource(source)
+	g.memo.resolved[source] = memoPath{path, err}
+	return path, err
 }
 
 func (g *deploymentBackupGate) WithDatabaseSources(resolve func(context.Context, int64) ([]string, error)) *deploymentBackupGate {
@@ -58,55 +155,11 @@ func (g *deploymentBackupGate) Evaluate(ctx context.Context, request deploy.Back
 		evidence.Detail = "backup job was not found"
 		return evidence, err
 	}
-	if err := g.store.ValidatePaths(job); err != nil {
-		evidence.Detail = "backup job paths are no longer accessible"
-		return evidence, err
-	}
-	sources := append([]string(nil), request.PersistentSources...)
-	var nativeDumps []int64
-	for _, id := range request.DatabaseConnections {
-		// A job that dumps this connection natively is the coverage a
-		// database deserves: a transaction boundary the engine chose. Only a
-		// job without that dump falls back to covering the engine's files.
-		if slices.Contains(job.DatabaseDumps, id) {
-			nativeDumps = append(nativeDumps, id)
-			continue
-		}
-		if g.databaseSources == nil {
-			evidence.Detail = "linked database backup coverage is unavailable"
-			return evidence, errors.New(evidence.Detail)
-		}
-		paths, err := g.databaseSources(ctx, id)
-		if err != nil || len(paths) == 0 {
-			evidence.Detail = "linked database persistent data could not be resolved; add the connection to the backup job's database dumps"
-			return evidence, errors.New(evidence.Detail)
-		}
-		sources = append(sources, paths...)
-	}
+	persistent, nativeDumps, detail, err := g.coverage(ctx, job, request.PersistentSources, request.DatabaseConnections)
 	evidence.DatabaseDumps = nativeDumps
-	persistent := make([]string, 0, len(sources))
-	for _, source := range sources {
-		if !filepath.IsAbs(source) {
-			if g.volumePath == nil || source == "" || strings.ContainsAny(source, "/\\:$\x00") {
-				evidence.Detail = "persistent volume identity could not be resolved"
-				return evidence, errors.New(evidence.Detail)
-			}
-			source, err = g.volumePath(ctx, source)
-			if err != nil {
-				evidence.Detail = "persistent volume could not be inspected"
-				return evidence, err
-			}
-		}
-		source, err = g.store.ResolveSource(source)
-		if err != nil {
-			evidence.Detail = "persistent path could not be resolved within the allowed roots"
-			return evidence, err
-		}
-		persistent = append(persistent, source)
-		if !backupCoversPath(job.Sources, source) || len(job.Excludes) > 0 {
-			evidence.Detail = "backup job does not cover every persistent path"
-			return evidence, fmt.Errorf("backup job %d does not cover persistent path %s", request.JobID, source)
-		}
+	if err != nil {
+		evidence.Detail = detail
+		return evidence, err
 	}
 	if !request.RequiredBeforeDeploy && request.MaxAgeSeconds == 0 && !request.RequireRestoreTest {
 		evidence.Status, evidence.Fresh = "not_required", true
@@ -189,6 +242,59 @@ func (g *deploymentBackupGate) Evaluate(ctx context.Context, request deploy.Back
 		evidence.RestoreSchemaVersion = verification.SchemaVersion
 	}
 	return evidence, nil
+}
+
+// coverage is whether job covers every persistent source and linked
+// database: the part of Evaluate that reads no run. It answers the resolved
+// paths and the databases the job dumps natively; detail is the evidence's
+// sentence when it does not cover them.
+func (g *deploymentBackupGate) coverage(ctx context.Context, job *backups.Job, persistentSources []string, databases []int64) (persistent []string, nativeDumps []int64, detail string, err error) {
+	if err := g.validatePaths(job); err != nil {
+		return nil, nil, "backup job paths are no longer accessible", err
+	}
+	sources := append([]string(nil), persistentSources...)
+	for _, id := range databases {
+		// A job that dumps this connection natively is the coverage a
+		// database deserves: a transaction boundary the engine chose. Only a
+		// job without that dump falls back to covering the engine's files.
+		if slices.Contains(job.DatabaseDumps, id) {
+			nativeDumps = append(nativeDumps, id)
+			continue
+		}
+		if g.databaseSources == nil {
+			detail := "linked database backup coverage is unavailable"
+			return nil, nil, detail, errors.New(detail)
+		}
+		paths, err := g.databasePaths(ctx, id)
+		if err != nil || len(paths) == 0 {
+			detail := "linked database persistent data could not be resolved; add the connection to the backup job's database dumps"
+			return nil, nil, detail, errors.New(detail)
+		}
+		sources = append(sources, paths...)
+	}
+	persistent = make([]string, 0, len(sources))
+	for _, source := range sources {
+		if !filepath.IsAbs(source) {
+			if g.volumePath == nil || source == "" || strings.ContainsAny(source, "/\\:$\x00") {
+				detail := "persistent volume identity could not be resolved"
+				return nil, nativeDumps, detail, errors.New(detail)
+			}
+			source, err = g.volumeMount(ctx, source)
+			if err != nil {
+				return nil, nativeDumps, "persistent volume could not be inspected", err
+			}
+		}
+		source, err = g.resolveSource(source)
+		if err != nil {
+			return nil, nativeDumps, "persistent path could not be resolved within the allowed roots", err
+		}
+		persistent = append(persistent, source)
+		if !backupCoversPath(job.Sources, source) || len(job.Excludes) > 0 {
+			return nil, nativeDumps, "backup job does not cover every persistent path",
+				fmt.Errorf("backup job %d does not cover persistent path %s", job.ID, source)
+		}
+	}
+	return persistent, nativeDumps, "", nil
 }
 
 func backupCoversPath(sources []string, wanted string) bool {
