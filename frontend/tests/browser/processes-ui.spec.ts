@@ -1446,6 +1446,11 @@ test("the workloads hold their place while the first read is out", async ({ page
   const before = await picture.boundingBox()
   release()
   await expect(picture.getByTitle("Only api's processes")).toBeVisible()
+  // D10's line under the chart, for what the layers add up to; its height
+  // was held while there was nothing to sum.
+  const totals = picture.locator("[data-slot='activity-totals']")
+  await expect(totals.getByRole("columnheader")).toHaveText(["Series", "Min", "Mean", "Max", "Now"])
+  await expect(totals.getByRole("row", { name: /Every workload/ })).toBeVisible()
   await risen(page)
   expect(await picture.boundingBox()).toEqual(before)
 })

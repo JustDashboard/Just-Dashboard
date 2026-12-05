@@ -5,6 +5,7 @@ import type { ChartConfig } from "@/components/ui/chart"
 import { MetricChart, type Series } from "@/components/metrics/metric-chart"
 import { MomentInspector } from "@/components/metrics/moment-inspector"
 import { RangePicker } from "@/components/metrics/range-picker"
+import { SeriesLegend } from "@/components/metrics/series-legend"
 import { Segments } from "@/components/segments"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import type { WindowControls } from "@/hooks/use-metrics-window"
@@ -39,6 +40,13 @@ const STACK_SLOTS = [
   ...LAYER_COLORS.slice(0, SHOWN_LAYERS).map((color, i) => ({ id: `w${i}`, color })),
   { id: REST_KEY, color: REST_COLOR },
 ]
+
+/** The stack's total, as the legend under the chart names it. */
+const TOTAL_SERIES: Series = {
+  key: "total",
+  label: "Every workload",
+  color: "var(--muted-foreground)",
+}
 
 /** What each window asks the recorder for; Live asks for the minutes it opens on. */
 const WINDOWS: Record<ActivityRange, WorkloadWindow> = {
@@ -145,6 +153,21 @@ export function ActivityPicture({
     [stack],
   )
   const reading = !series && history.loading
+  // D10's Min / Mean / Max / Now, for what the layers add up to. Each layer's
+  // mean is on the key already; a row for each layer would add six lines whose
+  // names change with the ranking.
+  const totals = useMemo(
+    () =>
+      stack.rows.map((row) => {
+        let total: number | null = null
+        for (const layer of stack.layers) {
+          const v = row[layer.id]
+          if (typeof v === "number") total = (total ?? 0) + v
+        }
+        return { ts: row.ts, total }
+      }),
+    [stack],
+  )
 
   return (
     <div data-slot="activity" className="flex min-w-0 flex-col gap-3">
@@ -205,6 +228,16 @@ export function ActivityPicture({
           ) : undefined
         }
       />
+      {/* Its height held while there is nothing to sum, so nothing under
+          it moves when the first read lands. */}
+      <div data-slot="activity-totals" className="min-h-[2.8125rem]">
+        <SeriesLegend
+          rows={totals}
+          series={[TOTAL_SERIES]}
+          format={spec.format}
+          className="border-t border-hairline pt-2"
+        />
+      </div>
       {/* The Metrics page's moment strip: when, the samples either side, the
           logs around it, and the one press back to now. */}
       {pinned !== null && <MomentInspector samples={stack.rows} release="Back to now" />}
