@@ -3,6 +3,7 @@ package metrics
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/sysinfo"
@@ -41,8 +42,16 @@ type GPUSeries struct {
 	GPUs []GPUDeviceSeries `json:"gpus"`
 }
 
-// recordGPUs stores one row per GPU. Nothing is written on a host without one.
+// recordGPUs stores one row per GPU that measured anything. Nothing is
+// written on a host without one, nor for a card with no figure: an Intel card
+// whose driver gives none would add a row of nulls every sample, and an NVIDIA
+// card whose nvidia-smi failed, keyed then by its PCI address rather than its
+// UUID, would come back from the range as a second card of the same name with
+// nothing drawn on it.
 func (r *Recorder) recordGPUs(ctx context.Context, at time.Time, gpus []sysinfo.GPU) error {
+	gpus = slices.DeleteFunc(slices.Clone(gpus), func(g sysinfo.GPU) bool {
+		return g.ID == "" || (g.Utilization == nil && g.MemoryUsed == nil && g.MemoryTotal == nil && g.TempC == nil)
+	})
 	if len(gpus) == 0 {
 		return nil
 	}
@@ -66,9 +75,6 @@ func (r *Recorder) recordGPUs(ctx context.Context, at time.Time, gpus []sysinfo.
 	defer stmt.Close()
 	ts := at.Unix()
 	for _, g := range gpus {
-		if g.ID == "" {
-			continue
-		}
 		if _, err := stmt.ExecContext(ctx, ts, g.ID, g.Name, nullFloat(g.Utilization),
 			nullUint(g.MemoryUsed), nullUint(g.MemoryTotal), nullFloat(g.TempC)); err != nil {
 			return err

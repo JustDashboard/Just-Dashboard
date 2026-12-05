@@ -199,7 +199,10 @@ reading is sysfs alone and lands well inside the wait. Where it comes from:
   process's fdinfo, a walk of the whole process table each read.
 
 The recorder writes each card's utilisation, memory used and total and temperature to
-`metric_gpu_samples`, keyed by that id (nullable figures, pruned with `JD_METRICS_RETENTION`), and
+`metric_gpu_samples`, keyed by that id (nullable figures, pruned with `JD_METRICS_RETENTION`; a card
+that measured nothing at all writes no row, so an Intel card adds no row of nulls a sample and an
+NVIDIA card whose `nvidia-smi` failed, keyed by its PCI address meanwhile, does not come back as a
+second card of the same name), and
 `GET /system/metrics/gpus` returns them bucketed in SQL with the mean and the peak, as
 `/system/metrics/storage` does for mounts; with no GPU nothing is written and the route answers
 `gpus: []`. Power is live only. `GET /processes` and `GET /processes/{pid}` carry `gpuMemory`

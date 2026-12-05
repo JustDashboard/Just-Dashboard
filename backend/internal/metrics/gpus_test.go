@@ -23,9 +23,11 @@ func TestGPURangeIsPerDeviceWithPeaks(t *testing.T) {
 		}
 		if err := r.recordGPUs(ctx, base.Add(time.Duration(i)*15*time.Second), []sysinfo.GPU{
 			{ID: "GPU-a", Name: "NVIDIA A10", Utilization: fp(util), MemoryUsed: up(4 << 30), MemoryTotal: up(24 << 30), TempC: fp(50)},
-			// A card whose driver reads nothing but its memory.
-			{ID: "0000:03:00.0", Name: "Intel GPU", MemoryUsed: nil},
+			// A card whose driver reads its temperature and nothing else.
+			{ID: "0000:03:00.0", Name: "Intel GPU", TempC: fp(40)},
 			{ID: "", Name: "nothing to key a series on"},
+			// A card that measured nothing: no row, so no series of nulls.
+			{ID: "0000:00:02.0", Name: "Intel UHD Graphics"},
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -59,8 +61,8 @@ func TestGPURangeIsPerDeviceWithPeaks(t *testing.T) {
 		t.Errorf("peak = %v, want the busy sample to survive the bucket", peak)
 	}
 	for _, p := range byID["0000:03:00.0"].Points {
-		if p.Utilization != nil || p.MemoryUsed != nil || p.TempC != nil {
-			t.Errorf("unmeasured figures came back as %+v, want null", p)
+		if p.Utilization != nil || p.MemoryUsed != nil || p.TempC == nil {
+			t.Errorf("figures came back as %+v, want null where unmeasured and the temperature", p)
 		}
 	}
 }
