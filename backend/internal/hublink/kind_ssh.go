@@ -58,9 +58,9 @@ type SSHUser struct {
 // SSHFact is the ssh key's value.
 type SSHFact struct {
 	Users []SSHUser `json:"users"`
-	// More counts what was left out: one for each account left out to fit or
-	// because its keys could not be read, and one for each key left out of an
-	// account that is listed.
+	// More counts what was left out: one for each account left out to fit,
+	// because its keys could not be read or because its name breaks the
+	// rule, and one for each key left out of an account that is listed.
 	More int `json:"more"`
 }
 
@@ -305,18 +305,17 @@ func (f *SSHKeys) refresh(ctx context.Context) {
 	f.store(f.now(), fact, err)
 }
 
-// keepSSH keeps what the rules of 7.8.5 allow: a name or a fingerprint that
-// breaks its rule is dropped, and past 20 accounts or 50 keys of one account
-// the rest is counted in more. An account whose keys could not be read is
-// counted there too and not listed: a hub that sees more above 0 knows the
-// list is not whole, and still asks for an account it does not see. Never nil.
+// keepSSH keeps what the rules of 7.8.5 allow: a fingerprint that breaks its
+// rule is dropped, and past 20 accounts or 50 keys of one account the rest is
+// counted in more. An account whose keys could not be read, or whose name the
+// wire cannot carry (useradd elsewhere takes "first.last"), is counted there
+// too and not listed: a hub that sees more above 0 knows the list is not
+// whole, rather than reading a key such an account holds as on no account
+// here. Never nil.
 func keepSSH(holders []linuxusers.KeyHolder) *SSHFact {
 	fact := &SSHFact{Users: []SSHUser{}}
 	for _, h := range holders {
-		if !linuxUserRule.MatchString(h.Name) {
-			continue
-		}
-		if h.Unread || len(fact.Users) == maxSSHUsers {
+		if !linuxUserRule.MatchString(h.Name) || h.Unread || len(fact.Users) == maxSSHUsers {
 			fact.More++
 			continue
 		}

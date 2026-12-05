@@ -20,7 +20,7 @@ import (
 )
 
 // ssh.key.add, ssh.key.remove and the ssh key (hub-link-protocol.md 7.9.2,
-// 7.8.4), against a host that keeps authorized_keys in memory. The rules a key
+// 7.8.5), against a host that keeps authorized_keys in memory. The rules a key
 // line must meet, and who may hold one, are linuxusers' and proved there; the
 // whole of it on a real sshd is the container run of the pull request.
 
@@ -395,7 +395,9 @@ func TestTheSSHKeyKeepsToItsLimits(t *testing.T) {
 	}
 	holders = append([]linuxusers.KeyHolder{{Name: "Bad Name", Fingerprints: []string{fp(1)}}}, holders...)
 	f := keepSSH(holders)
-	if len(f.Users) != 20 || f.Users[0].Name != "root" || len(f.Users[0].Keys) != 50 || f.More != 5+10 {
+	// The name the wire cannot carry is counted, as is every account past 20
+	// and every key past 50.
+	if len(f.Users) != 20 || f.Users[0].Name != "root" || len(f.Users[0].Keys) != 50 || f.More != 1+5+10 {
 		t.Fatalf("kept %d users, root with %d keys, more %d", len(f.Users), len(f.Users[0].Keys), f.More)
 	}
 	raw, _ := json.Marshal(keepSSH(nil))
@@ -413,7 +415,7 @@ func TestTheSSHKeyKeepsToItsLimits(t *testing.T) {
 	// account left; it never changes the reading it was given.
 	v, n := halveSSH(f)
 	h := v.(*SSHFact)
-	if n != 10 || len(h.Users) != 10 || h.More != 25 || len(f.Users) != 20 {
+	if n != 10 || len(h.Users) != 10 || h.More != 26 || len(f.Users) != 20 {
 		t.Fatalf("halved = %d users, more %d, cut %d", len(h.Users), h.More, n)
 	}
 	for len(h.Users) > 1 {
@@ -489,7 +491,7 @@ func TestTheSSHKindsAreTheHubLinksOnly(t *testing.T) {
 	}
 }
 
-// p2SSH is the hub's reading of the ssh key (7.8.4), from the spec: an account
+// p2SSH is the hub's reading of the ssh key (7.8.5), from the spec: an account
 // whose name breaks its rule is dropped, as is a fingerprint that breaks its
 // own; more is required.
 func p2SSH(v any) (map[string]any, bool) {
