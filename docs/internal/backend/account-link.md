@@ -160,15 +160,21 @@ one. Rows older than a week are pruned: a command carries its own expiry, so non
 row still `running` when the connector next starts belonged to a process that died; it is closed as failed
 and, if the site still has the command open, reported.
 
-**The result outbox** (`outbox.go`, hub-link protocol 7.3.3) serves both links. Three columns added through
+**The result outbox** (`outbox.go`, hub-link protocol 7.3.3) serves both links. Four columns added through
 `store.addedColumns` keep each result with its row: `server_id` (the link it came on), `result` (the JSON sent,
-stored in the `UPDATE` that finishes the row) and `reported_at` (when the peer took it; `-1` for a result the peer refused with `400 bad_request` or `413`, which is set aside and never sent again). `flushResults` sends every
+stored in the `UPDATE` that finishes the row), `reported_at` (when the peer took it; `-1` for a result the peer
+refused for what it is, with any 4xx carrying a `code` but `401`, `404` without `unknown_command`, `408`, `410`,
+`429` and `400 unsupported_protocol` (and a `413` with or without one), which is
+set aside and never sent again) and `report_tries` (attempts that failed for a reason that may pass: from 10 the
+result is still tried each round but no longer holds back the ones after it, so one result the site keeps failing
+on never keeps the rest from it for the week its row is kept). `flushResults` sends every
 result of the current link the peer has not taken, oldest first, right after a command finishes and then from
 `outboxLoop` with the heartbeat's backoff, until `204` or `404 unknown_command`, across restarts, for as long as the
 row is kept. So a restart between finishing a command and reporting it (`dashboard.restart`'s window) no longer loses
 the result, and the site may receive a result late, or a second time after a `204` it sent was lost (it answers
 `404 unknown_command`, which ends it). A refusal before the row is written is sent as before, three times at most.
-Rows from before the columns existed have no result and are never sent.
+Rows from before the columns existed have no result and are never sent. A result whose
+`UPDATE` fails is not stored, so it is sent at once with those three attempts instead.
 
 **Each link's kinds.** `Options.Kinds` gives an instance kinds of its own beside the nine; the account link passes
 none, so a kind of the hub link's protocol 2, however correctly the site signs it, is refused at step 10 as a kind

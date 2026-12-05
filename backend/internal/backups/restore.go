@@ -124,6 +124,10 @@ type restorePlan struct {
 	// roots maps an archive root (source-0001) to its original file or
 	// directory. Nil means every entry restores under one destination.
 	roots map[string]string
+	// keepFree, when set, is asked before each file is written with its
+	// size, and stops the extraction with its error: a restore test's guard
+	// for the disk the dashboard's database is on (keepStagingRoom).
+	keepFree func(next int64) error
 }
 
 // place returns the directory and relative name an entry restores as, or
@@ -215,6 +219,11 @@ func extractArchiveBounded(ctx context.Context, archive ArchiveFile, dest string
 		base, name, wanted := plan.place(dest, hdr.Name)
 		if !wanted {
 			continue
+		}
+		if plan.keepFree != nil && hdr.Typeflag == tar.TypeReg {
+			if err := plan.keepFree(hdr.Size); err != nil {
+				return res, err
+			}
 		}
 		if name == "." && hdr.Typeflag == tar.TypeDir {
 			// Keep the chosen directory's mode, but create a missing source
@@ -394,6 +403,13 @@ func (r *Runner) OpenArtifact(ctx context.Context, runID int64) (*Run, ArchiveFi
 // it is read from, the bytes are proved against the manifest before a byte is
 // decrypted or extracted.
 func (r *Runner) localArtifact(ctx context.Context, runID int64) (*Run, ArchiveFile, func(), error) {
+	return r.localArtifactWith(ctx, runID, nil)
+}
+
+// localArtifactWith is localArtifact, asking beforeFetch, when set, before an
+// archive is fetched from a remote destination into staging: a restore test
+// refuses there when staging has no room for it.
+func (r *Runner) localArtifactWith(ctx context.Context, runID int64, beforeFetch func(*Run) error) (*Run, ArchiveFile, func(), error) {
 	release, err := r.beginRead()
 	if err != nil {
 		return nil, ArchiveFile{}, nil, err
@@ -444,6 +460,11 @@ func (r *Runner) localArtifact(ctx context.Context, runID int64) (*Run, ArchiveF
 		}
 		if err := os.MkdirAll(r.stage, 0o700); err != nil {
 			return failed(err)
+		}
+		if beforeFetch != nil {
+			if err := beforeFetch(run); err != nil {
+				return failed(err)
+			}
 		}
 		stage, err = os.MkdirTemp(r.stage, "read-*")
 		if err != nil {

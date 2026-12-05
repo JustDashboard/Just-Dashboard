@@ -2062,6 +2062,10 @@ var addedColumns = []struct{ table, column, spec string }{
 	{"hub_link_commands", "server_id", "TEXT NOT NULL DEFAULT ''"},
 	{"hub_link_commands", "result", "TEXT NOT NULL DEFAULT ''"},
 	{"hub_link_commands", "reported_at", "INTEGER NOT NULL DEFAULT 0"},
+	// How many attempts at a stored result failed for a reason that may pass:
+	// past ten it no longer holds back the results after it (7.3.3).
+	{"account_link_commands", "report_tries", "INTEGER NOT NULL DEFAULT 0"},
+	{"hub_link_commands", "report_tries", "INTEGER NOT NULL DEFAULT 0"},
 }
 
 // applyAddedColumns adds any column the running binary expects and the file on

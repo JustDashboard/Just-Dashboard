@@ -3,13 +3,20 @@ package api
 import (
 	"context"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"log/slog"
+	"net/http"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/accountlink"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostpower"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hublink"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/jobs"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/updates"
@@ -110,11 +117,11 @@ func TestHubPatchIsBusyWhileAPersonsUpgradeRuns(t *testing.T) {
 	spec.StartedBy = "ion"
 	m.Start(spec, func(context.Context, jobs.Emitter) error { <-release; return nil })
 	_, err := h.PlanUpgrade(t.Context(), false)
-	if accountlink.ReasonOf(err) != accountlink.ReasonBusy || !strings.Contains(err.Error(), "ion started") {
+	if accountlink.ReasonOf(err) != accountlink.ReasonBusy || !strings.Contains(err.Error(), `"Upgrading packages with apt-get", which ion started, is already running here`) {
 		t.Fatalf("while ion's runs = %v", err)
 	}
-	if by, running := h.UpgradeRunning(t.Context()); !running || by != "ion" {
-		t.Fatalf("running = %q %v", by, running)
+	if what, running := h.PackageJobRunning(t.Context()); !running || what != `"Upgrading packages with apt-get", which ion started,` {
+		t.Fatalf("running = %q %v", what, running)
 	}
 	// A listing that fails while one runs is busy too, the answer 7.9.1
 	// puts before a listing that could not be read.
@@ -125,13 +132,49 @@ func TestHubPatchIsBusyWhileAPersonsUpgradeRuns(t *testing.T) {
 	close(release)
 	waitUntil := time.Now().Add(5 * time.Second)
 	for time.Now().Before(waitUntil) {
-		if _, running := h.UpgradeRunning(t.Context()); !running {
+		if _, running := h.PackageJobRunning(t.Context()); !running {
 			break
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
 	if _, err := h.PlanUpgrade(t.Context(), false); err == nil || accountlink.ReasonOf(err) != "" {
 		t.Fatalf("a failed listing with none running = %v", err)
+	}
+}
+
+// An install or a removal a person started changes packages as an upgrade
+// does: a reboot in its middle leaves them half installed, and an upgrade
+// beside it fights it for the package manager's lock. The index refresh and
+// the page's other jobs are not package jobs.
+func TestHubPatchIsBusyWhileAPersonChangesPackages(t *testing.T) {
+	for _, kind := range []string{"packages.install", "packages.remove", "certbot.install"} {
+		release := make(chan struct{})
+		h, m, _ := newHubPatch(t, func() (*updates.Report, error) { return aptReport(), nil }, nil)
+		j := m.Start(jobs.Spec{Kind: kind, Title: "Installing nginx", StartedBy: "ion"},
+			func(context.Context, jobs.Emitter) error { <-release; return nil })
+		what, running := h.PackageJobRunning(t.Context())
+		if !running || what != `"Installing nginx", which ion started,` {
+			t.Errorf("%s: running = %q %v", kind, what, running)
+		}
+		if _, err := h.PlanUpgrade(t.Context(), false); accountlink.ReasonOf(err) != accountlink.ReasonBusy {
+			t.Errorf("%s: an upgrade beside it = %v", kind, err)
+		}
+		close(release)
+		waitUntil := time.Now().Add(5 * time.Second)
+		for time.Now().Before(waitUntil) {
+			if got, _, _ := m.Get(j.ID); got.Status != jobs.StatusRunning {
+				break
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	release := make(chan struct{})
+	defer close(release)
+	h, m, _ := newHubPatch(t, func() (*updates.Report, error) { return aptReport(), nil }, nil)
+	m.Start(jobs.Spec{Kind: "packages.refresh", Title: "Refreshing the package index with apt-get", StartedBy: "ion"},
+		func(context.Context, jobs.Emitter) error { <-release; return nil })
+	if what, running := h.PackageJobRunning(t.Context()); running {
+		t.Fatalf("an index refresh counted as a package job: %q", what)
 	}
 }
 
@@ -197,5 +240,132 @@ func TestHubPatchSpendsUnderTheHubsActor(t *testing.T) {
 	err := h.Spend(accountlink.CommandContext{Actor: "hub:hub"})
 	if by != "hub:hub" || accountlink.ReasonOf(err) != accountlink.ReasonBudget {
 		t.Fatalf("spent by %q: %v", by, err)
+	}
+}
+
+// A person's package change while a hub's reboot job runs is cut off halfway by
+// the shutdown, the other half of host.reboot's busy: it is refused with a word
+// that names the reboot, and allowed again once the job has ended.
+func TestAPersonsPackageChangeWaitsForAHubsReboot(t *testing.T) {
+	s, _, _ := hubServer(t, false)
+	if err := s.refuseWhileHubReboots(t.Context()); err != nil {
+		t.Fatalf("with no reboot = %v", err)
+	}
+	c := accountlink.CommandContext{ID: "01JB0000000000000000000077", Kind: hublink.KindHostReboot, ServerID: "server-1"}
+	j, err := s.modules.hubLink.StartJob(t.Context(), c, "rebooting", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.refuseWhileHubReboots(t.Context())
+	var api *httpx.APIError
+	if !errors.As(err, &api) || api.Status != http.StatusConflict || api.Code != "hub_reboot_pending" ||
+		!strings.Contains(api.Message, "Just Hub asked at") || !strings.Contains(api.Message, "to reboot") {
+		t.Fatalf("while the hub's reboot runs = %#v", err)
+	}
+	if err := j.Fail(t.Context(), "", "the server stays up"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.refuseWhileHubReboots(t.Context()); err != nil {
+		t.Fatalf("after the reboot job ended = %v", err)
+	}
+	// No hub link at all refuses nothing.
+	s.modules.hubLink = nil
+	if err := s.refuseWhileHubReboots(t.Context()); err != nil {
+		t.Fatalf("without a hub link = %v", err)
+	}
+}
+
+// Calling the handlers would run the host's package manager if the refusal
+// were missing, so the wiring is read from the source. Every function of the
+// package that builds a package manager command (updates' UpgradeCommand,
+// InstallCommand or RemoveCommand) must first ask, as a statement of its own
+// whose refusal is returned, before the statement that builds it: a call
+// after the job started, in a closure or merely named would not stop it. The
+// four known handlers must be among them, so the scan cannot pass by finding
+// nothing.
+func TestEveryPackageJobHandlerAsksAboutAHubsReboot(t *testing.T) {
+	builders := map[string]bool{"UpgradeCommand": true, "InstallCommand": true, "RemoveCommand": true}
+	isCallTo := func(n ast.Node, names func(string) bool) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		return ok && names(sel.Sel.Name)
+	}
+	contains := func(n ast.Node, names func(string) bool) bool {
+		hit := false
+		ast.Inspect(n, func(m ast.Node) bool {
+			if !hit && isCallTo(m, names) {
+				hit = true
+			}
+			return !hit
+		})
+		return hit
+	}
+	asks := func(stmt ast.Stmt) bool {
+		ifs, ok := stmt.(*ast.IfStmt)
+		if !ok || ifs.Init == nil {
+			return false
+		}
+		init, ok := ifs.Init.(*ast.AssignStmt)
+		if !ok || len(init.Lhs) != 1 || len(init.Rhs) != 1 ||
+			!isCallTo(init.Rhs[0], func(n string) bool { return n == "refuseWhileHubReboots" }) {
+			return false
+		}
+		refusal, ok := init.Lhs[0].(*ast.Ident)
+		if !ok {
+			return false
+		}
+		for _, s := range ifs.Body.List {
+			if ret, ok := s.(*ast.ReturnStmt); ok && len(ret.Results) == 1 {
+				if id, ok := ret.Results[0].(*ast.Ident); ok && id.Name == refusal.Name {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	paths, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range f.Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || fn.Body == nil || !contains(fn.Body, func(n string) bool { return builders[n] }) {
+				continue
+			}
+			seen[fn.Name.Name] = true
+			guarded := false
+			for _, stmt := range fn.Body.List {
+				if contains(stmt, func(n string) bool { return builders[n] }) {
+					break
+				}
+				if asks(stmt) {
+					guarded = true
+					break
+				}
+			}
+			if !guarded {
+				t.Errorf("%s in %s builds a package manager command without first returning refuseWhileHubReboots' refusal", fn.Name.Name, path)
+			}
+		}
+	}
+	for _, name := range []string{"handlePackageUpgrade", "handlePackageInstall", "handlePackageRemove", "handleCertbotInstall"} {
+		if !seen[name] {
+			t.Errorf("%s no longer builds a package manager command: point this test at what does", name)
+		}
+	}
+	if !slices.Equal(packageJobKinds, []string{"updates.apply", "packages.install", "packages.remove", "certbot.install"}) {
+		t.Fatalf("packageJobKinds changed to %v: make sure each new kind's handler asks refuseWhileHubReboots first", packageJobKinds)
 	}
 }

@@ -35,6 +35,11 @@ type Kind struct {
 	// the first heartbeat, and must not block: work it waits on goes in a
 	// goroutine of its own.
 	Resume func(ctx context.Context, j *Job) error
+	// Reconsider looks again, once per process before the first heartbeat,
+	// at each job of this kind that ended failed and is still listed, and
+	// may give it its real end (Job.SucceedAfterFailing): host.reboot's job
+	// failed as still up whose host did go down after all. Nil leaves them.
+	Reconsider func(ctx context.Context, j *Job) error
 }
 
 // registry assembles the kinds this build runs from the hosts o carries. One

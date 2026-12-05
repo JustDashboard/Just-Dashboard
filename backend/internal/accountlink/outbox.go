@@ -17,31 +17,60 @@ import (
 // came on is ever told: a record names its server id, and a result is sent
 // only while that link is stored.
 //
+// One result must never hold back the ones after it for days. A result the
+// peer refuses for what it is (a 4xx about the result, not the exchange) is
+// set aside at once; one that keeps failing for any other reason holds the
+// round for at most maxBlockingRounds attempts, then the results after it go
+// past it while it is still tried each round until its record is pruned.
+//
 // A record finished before the outbox existed has no stored result and is
 // never sent. A refusal before step 9 has no record at all and is sent once,
 // with protocol 1's three attempts (report).
 //
 // reported_at says where a result stands: 0 is owed, a time is when the peer
 // took it, and resultRefusedByPeer is one the peer refused for what it is,
-// which is never sent again and never counts as taken.
+// which is never sent again and never counts as taken. report_tries counts the
+// attempts that failed for a reason that may pass.
 
-// resultRefusedByPeer is reported_at for a result the peer answered 400
-// bad_request or 413 to (protocol 4.7: "not retried until something
-// changes", and a stored result never changes). Sending it again would be
-// refused again, and holding the round on it would keep every later result
-// from the peer for as long as the record is kept.
+// resultRefusedByPeer is reported_at for a result the peer refused for what
+// it is (protocol 4.7: "not retried until something changes", and a stored
+// result never changes). Sending it again would be refused again, and holding
+// the round on it would keep every later result from the peer for as long as
+// the record is kept.
 const resultRefusedByPeer = -1
 
-// refusedForItself reports whether err is the peer refusing this one result's
-// body, as opposed to the peer being unreachable, pacing the dashboard or
-// doubting its signature, all of which pass.
+// maxBlockingRounds is how many failed attempts a result holds the results
+// after it back for. With the heartbeat's backoff (1 s doubling) ten rounds
+// are about eight and a half minutes: long enough for a peer restarting or a
+// short outage to keep the order, short enough that a result a peer keeps
+// failing on never holds the rest for long.
+const maxBlockingRounds = 10
+
+// refusedForItself reports whether err is the peer refusing this one result,
+// so that sending it again would be refused again: any 4xx but those about
+// the exchange rather than the result. 401 (the signature, the clock, the
+// server id), 404 without unknown_command (no such route), 408 and 429 pass,
+// and 410 ends the link; each would fail every result alike, so setting one
+// aside would lose results that a later round delivers. So would a 4xx with
+// no code, which is not the peer's own answer but a proxy, firewall or gateway
+// in front of it, and 400 unsupported_protocol, which is about the header
+// every result carries. A 413 is the body's size whoever says it.
 func refusedForItself(err error) bool {
 	var api *APIError
-	if !errors.As(err, &api) {
+	if !errors.As(err, &api) || api.Status < 400 || api.Status > 499 {
 		return false
 	}
-	return api.Status == http.StatusRequestEntityTooLarge ||
-		(api.Status == http.StatusBadRequest && api.Code == "bad_request")
+	if api.Status == http.StatusRequestEntityTooLarge {
+		return true
+	}
+	if api.Code == "" || api.Code == "unsupported_protocol" {
+		return false
+	}
+	switch api.Status {
+	case http.StatusUnauthorized, http.StatusNotFound, http.StatusRequestTimeout, http.StatusGone, http.StatusTooManyRequests:
+		return false
+	}
+	return true
 }
 
 // outboxIdle is how long the outbox waits, with nothing owed, before it looks
@@ -57,16 +86,18 @@ func (s *Service) kickOutbox() {
 	}
 }
 
-// pendingResult is one result the outbox owes.
+// pendingResult is one result the outbox owes, and how many attempts at it
+// have failed for a reason that may pass.
 type pendingResult struct {
-	id   string
-	body json.RawMessage
+	id    string
+	body  json.RawMessage
+	tries int
 }
 
 // owedResults are the results of link serverID not yet accepted, oldest first.
 func (s *Service) owedResults(ctx context.Context, serverID string) ([]pendingResult, error) {
 	rows, err := s.st.DB.QueryContext(ctx,
-		`SELECT id, result FROM `+s.p.CommandsTable+`
+		`SELECT id, result, report_tries FROM `+s.p.CommandsTable+`
 		 WHERE server_id = ? AND status <> 'running' AND result <> '' AND reported_at = 0
 		 ORDER BY finished_at, received_at, rowid`, serverID)
 	if err != nil {
@@ -77,7 +108,7 @@ func (s *Service) owedResults(ctx context.Context, serverID string) ([]pendingRe
 	for rows.Next() {
 		var p pendingResult
 		var body string
-		if err := rows.Scan(&p.id, &body); err != nil {
+		if err := rows.Scan(&p.id, &body, &p.tries); err != nil {
 			return nil, err
 		}
 		p.body = json.RawMessage(body)
@@ -87,8 +118,10 @@ func (s *Service) owedResults(ctx context.Context, serverID string) ([]pendingRe
 }
 
 // flushResults sends every result link st owes, oldest first, one attempt
-// each, and stops at the first that does not get through, so the order holds.
-// An error means something is still owed.
+// each. A result that does not get through stops the round, so the order
+// holds, until it has failed maxBlockingRounds times: from then on it is
+// tried and passed over, and the ones after it still go. An error means
+// something is still owed.
 func (s *Service) flushResults(ctx context.Context, st State) error {
 	s.outboxMu.Lock()
 	defer s.outboxMu.Unlock()
@@ -104,6 +137,8 @@ func (s *Service) flushResults(ctx context.Context, st State) error {
 		return fmt.Errorf("link identity: %w", firstErr(err, ErrIdentityUnreadable))
 	}
 	c := s.linkClient(st, id)
+	db := context.WithoutCancel(ctx)
+	var owing error
 	for _, p := range owed {
 		err := c.resultBody(ctx, st.ServerID, p.id, p.body)
 		at := max(s.now().Unix(), 1)
@@ -117,17 +152,28 @@ func (s *Service) flushResults(ctx context.Context, st State) error {
 			s.log.Warn("the "+s.p.Peer+" refused a command's result, which is not sent again", "command", p.id, "err", err)
 			at = resultRefusedByPeer
 		default:
-			if !s.linkEnded(ctx, st, err) {
-				s.log.Debug("the "+s.p.Peer+" was not told how a command ended yet", "command", p.id, "err", err)
+			if s.linkEnded(ctx, st, err) || ctx.Err() != nil {
+				return err
 			}
-			return err
+			s.log.Debug("the "+s.p.Peer+" was not told how a command ended yet", "command", p.id, "err", err)
+			if _, uerr := s.st.DB.ExecContext(db,
+				`UPDATE `+s.p.CommandsTable+` SET report_tries = report_tries + 1 WHERE id = ?`, p.id); uerr != nil {
+				return uerr
+			}
+			if p.tries+1 < maxBlockingRounds {
+				return err
+			}
+			// It has held the rest back long enough: it is tried again
+			// next round, after the ones behind it have had their turn.
+			owing = err
+			continue
 		}
-		if _, err := s.st.DB.ExecContext(context.WithoutCancel(ctx),
+		if _, err := s.st.DB.ExecContext(db,
 			`UPDATE `+s.p.CommandsTable+` SET reported_at = ? WHERE id = ?`, at, p.id); err != nil {
 			return err
 		}
 	}
-	return nil
+	return owing
 }
 
 // ResultSent reports whether the peer has accepted the result of commandID: a

@@ -1839,7 +1839,7 @@
         "scope": "maintain",
         "body": "{\"protocolVersions\":[1,2],\"capabilities\":[\"ssh.keys\"],\"jobs\":[],\"backupJobs\":[],\"ssh\":{\"users\":[{\"name\":\"root\",\"keys\":[\"SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\"]},{\"name\":\"deploy\",\"keys\":[]}],\"more\":0}}",
         "stored": "{\"protocolVersions\":[1,2],\"capabilities\":[\"ssh.keys\"],\"jobs\":[],\"backupJobs\":[],\"ssh\":{\"users\":[{\"name\":\"root\",\"keys\":[\"SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\"]},{\"name\":\"deploy\",\"keys\":[]}],\"more\":0}}",
-        "note": "Section 7.8.4. Sent at maintain while ssh.keys is on, and absent on a host with no SSH server. root first, then each account a person signs in to by name, each with the SHA256 fingerprints of the keys in its ~/.ssh/authorized_keys, once each; an empty list says the account has none. Never a key's text, comment or options."
+        "note": "Section 7.8.5. Sent at maintain while ssh.keys is on, and absent on a host with no SSH server. root first, then each account a person signs in to by name, each with the SHA256 fingerprints of the keys in its ~/.ssh/authorized_keys, once each; an empty list says the account has none. Never a key's text, comment or options."
       },
       {
         "name": "the ssh key with failing elements",

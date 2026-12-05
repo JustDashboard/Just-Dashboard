@@ -174,8 +174,9 @@ With *Install system updates on this server* on, the hub's upgrade is the **Pack
 page shows it running and in its history as started by `hub:<hub name>`, and it carries on if the dashboard
 restarts. With *Reboot this server* on, the hub may restart the machine, usually only when an upgrade left a
 reboot waiting; the dashboard asks the server's systemd to reboot a few seconds after telling the hub, and says
-so in the hub once it is back. It does not reboot while packages are being upgraded, and turning the switch off
-in those few seconds stops the reboot. A server whose dashboard cannot ask systemd for a reboot tells the hub it
+so in the hub once it is back. It does not reboot while packages are being upgraded, installed or removed, and turning the switch off
+in those few seconds stops the reboot. Until the reboot has happened (or failed), the Packages page does not
+start an upgrade, install or removal, and says the hub asked for a reboot. A server whose dashboard cannot ask systemd for a reboot tells the hub it
 cannot.
 
 **Backup partners.** With *Keep this server's backups on another server, and keep another server's here* on

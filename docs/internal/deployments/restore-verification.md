@@ -33,13 +33,32 @@ archives is verified the same way, against the recovery check its job carried wh
 taken (the import takes it from the archive's manifest, validated), reading the archive from the
 destination it was imported from ([importing](../backend/git-backups-users.md#importing-what-a-destination-holds)).
 
-One restore test runs at a time on a server, whoever starts it. Its record keeps who did (`trigger`:
+One restore test runs at a time on a server, whoever starts it. One refused because another holds the place is
+`backups.ErrRestoreTestRunning` ("a restore test is already running on this server", still `ErrAlreadyRunning` to
+`errors.Is`): **Verify restore** answers `409 already_running` with that sentence; a deployment whose policy needs a
+fresh test fails its backup gate saying a restore test was already running (`deploy.ErrRestoreTestBusy`), not that
+the test did not pass; and the automatic test after a run is not run, the run's log ending with a `SKIPPED:` line
+that says so (the next run or **Verify restore** tests it). Its record keeps who did (`trigger`:
 `manual` from **Verify restore**, `automatic` after a run, `deployment` for a restore policy, `hub_link` for
 Just Hub), and the run shows it as **Started by**. A linked Just Hub with **Test that backups restore** on asks
 for one with the hub link's `backup.verify`, which tests the job's newest successful run through this same code,
 under a 2-hour limit rather than the page's request time
 ([hub link protocol 7.9.4](../backend/hub-link-protocol.md)). A test a restart cut short is recorded as failed
-and `interrupted`; it is never resumed.
+and `interrupted`; it is never resumed. The next start removes what it left: its workspace and container by the
+record's owner key, and the `read-*` folder in staging an archive from a remote destination was fetched into
+(`Runner.removeStaleReads`, which takes only folders older than the process, so a restore of this one is never
+touched).
+
+Staging is on the disk that holds the dashboard's database, so a restore test always leaves 1 GiB or 5% of that
+filesystem free, whichever is larger (`keepStagingRoom` in `backups/recovery.go`): it is refused with
+`ErrNoSpace` before an archive is fetched from a remote destination (room for its recorded size, or the plan's
+`maxBytes` when unknown) and before it is copied and unpacked (room for twice its size), and stopped while unpacking
+when a file would leave less, recorded as `failed` with `noSpace` and its sentence. A person's **Verify restore**
+shows the refusal's sentence; Just Hub's `backup.verify` reports both as a job that could not run. Neither is read
+as a failed backup elsewhere: a deployment's backup gate fails saying staging is short of free space
+(`deploy.ErrRestoreTestNoSpace`), and an automatic test after a run ends the run's log with a `SKIPPED:` line saying
+to free some and use **Verify restore**. The free and total bytes are held at the largest int64 (`fsBytes`), so a
+filesystem that reports a vast block count does not wrap to a negative free space.
 
 Deployments with **Require restore evidence** first check coverage and artifact integrity, then
 reuse a matching successful check or execute the job's configured checker. Missing configuration,

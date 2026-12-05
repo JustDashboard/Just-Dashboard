@@ -2,8 +2,12 @@ package backups
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 )
 
 // A restore test is admitted before it runs, so a caller that must answer
@@ -116,5 +120,85 @@ func TestTheNewestSuccessfulRunSkipsFailures(t *testing.T) {
 	}
 	if _, err := s.NewestSuccessfulRun(ctx, other.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("a job with no run = %v", err)
+	}
+}
+
+// A restart in the middle of a restore test of a remote destination's archive
+// skips the removal of the folder it was fetched into. The next start removes
+// it, and never a folder this process is reading into.
+func TestAStartRemovesTheArchivesAnEarlierProcessFetched(t *testing.T) {
+	_, runner, _, _, _, _ := recoveryFixture(t)
+	old := filepath.Join(runner.stage, "read-1234")
+	if err := os.MkdirAll(old, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(old, "archive"), []byte("a whole archive"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := runner.made.Add(-time.Hour)
+	if err := os.Chtimes(old, before, before); err != nil {
+		t.Fatal(err)
+	}
+	current := filepath.Join(runner.stage, "read-5678")
+	other := filepath.Join(runner.stage, "rehearsal-1234")
+	for _, dir := range []string{current, other} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chtimes(other, before, before); err != nil {
+		t.Fatal(err)
+	}
+	if err := runner.RecoverRestoreChecks(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Fatalf("an earlier process's fetched archive was kept: %v", err)
+	}
+	for _, dir := range []string{current, other} {
+		if _, err := os.Stat(dir); err != nil {
+			t.Fatalf("%s was removed: %v", dir, err)
+		}
+	}
+}
+
+// The automatic restore test after a run that finds another test holding the
+// one place did not fail: none ran. The run's log says it was skipped, and the
+// refusal reads as a restore test, still ErrAlreadyRunning to older callers.
+func TestASkippedAutomaticRestoreTestIsRecordedAsSkipped(t *testing.T) {
+	s, runner, job, run, _, _ := recoveryFixture(t)
+	ctx := t.Context()
+	if !errors.Is(ErrRestoreTestRunning, ErrAlreadyRunning) || !strings.Contains(ErrRestoreTestRunning.Error(), "a restore test is already running") {
+		t.Fatalf("ErrRestoreTestRunning = %v", ErrRestoreTestRunning)
+	}
+	job.Recovery.Automatic = true
+	if _, err := s.Update(ctx, job.ID, job, nil); err != nil {
+		t.Fatal(err)
+	}
+	held, err := runner.BeginRestoreTest(ctx, run.ID, RestoreHubLink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runner.VerifyRestoreBy(ctx, run.ID, RestoreManual); !errors.Is(err, ErrRestoreTestRunning) {
+		t.Fatalf("beside a held test = %v", err)
+	}
+	next, err := runner.Execute(ctx, job.ID, "test")
+	held.Release()
+	if err != nil || next.Status != StatusSuccess {
+		t.Fatalf("run = %+v %v", next, err)
+	}
+	if !strings.Contains(next.Log, "SKIPPED: the automatic restore test did not run") {
+		t.Fatalf("run log = %q", next.Log)
+	}
+	if found, err := s.RestoreTestAfter(ctx, next.ID, 0, RestoreAutomatic); err != nil || found != nil {
+		t.Fatalf("a skipped test left a record: %+v %v", found, err)
+	}
+	// With the place free, the automatic test runs and the log says nothing of a skip.
+	again, err := runner.Execute(ctx, job.ID, "test")
+	if err != nil || strings.Contains(again.Log, "SKIPPED") {
+		t.Fatalf("second run = %+v %v", again, err)
+	}
+	if found, err := s.RestoreTestAfter(ctx, again.ID, 0, RestoreAutomatic); err != nil || found == nil {
+		t.Fatalf("the automatic test did not run: %+v %v", found, err)
 	}
 }

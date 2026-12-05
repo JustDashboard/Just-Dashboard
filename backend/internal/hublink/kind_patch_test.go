@@ -1,6 +1,7 @@
 package hublink
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -44,10 +45,10 @@ type fakePatch struct {
 	boot        time.Time
 	bootErr     error
 	pendingRead int
-	// upgradeBy is who started the upgrade running on the host now, "" for
+	// packageJob names the package job running on the host now, "" for
 	// none; bootID names the boot.
-	upgradeBy string
-	bootID    string
+	packageJob string
+	bootID     string
 }
 
 func newFakePatch() *fakePatch {
@@ -130,16 +131,16 @@ func (f *fakePatch) BootID() string {
 	return f.bootID
 }
 
-func (f *fakePatch) UpgradeRunning(context.Context) (string, bool) {
+func (f *fakePatch) PackageJobRunning(context.Context) (string, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.upgradeBy, f.upgradeBy != ""
+	return f.packageJob, f.packageJob != ""
 }
 
-func (f *fakePatch) setUpgradeBy(by string) {
+func (f *fakePatch) setPackageJob(what string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.upgradeBy = by
+	f.packageJob = what
 }
 
 func (f *fakePatch) reboots() []time.Time {
@@ -400,7 +401,7 @@ func TestAnUpgradeTheHostCannotDoIsRefusedWithItsWord(t *testing.T) {
 		want string
 	}{
 		{accountlink.RefuseWith(accountlink.ReasonNotSupported, "pacman cannot tell a security update from any other"), `{"reason":"not_supported"}`},
-		{accountlink.RefuseWith(accountlink.ReasonBusy, "an upgrade ion started is already running here"), `{"reason":"busy"}`},
+		{accountlink.RefuseWith(accountlink.ReasonBusy, `"Installing nginx", which ion started, is already running here`), `{"reason":"busy"}`},
 	} {
 		f := newFakePatch()
 		f.planErr = tc.err
@@ -657,6 +658,64 @@ func TestAHostThatWasAskedAndStayedUpFailsTheJob(t *testing.T) {
 	}
 }
 
+// A host slow to go down fails the job as still up after ten minutes; when it
+// does come back with a new boot, the next start gives the job its real end.
+// It looks only once: a start in the same boot leaves the job failed, and a
+// boot after that is not credited to it. Nor is a boot long after asking with
+// no start between: that is someone else's reboot.
+func TestAStillUpRebootThatHappenedAfterAllIsGivenItsRealEnd(t *testing.T) {
+	const before, after = "5f0c9d6e-2f0e-4a57-9d0b-0f3a8a1c2b3d", "9a1b7c3e-6d2f-4c1a-8e5b-7f6d5c4b3a29"
+	for _, tc := range []struct {
+		name  string
+		boots []string // the boot ids of the starts that follow
+		gap   time.Duration
+		state string
+	}{
+		{name: "came back with a new boot", boots: []string{after}, state: JobSucceeded},
+		{name: "the dashboard restarted in the same boot first", boots: []string{before, after}, state: JobFailed},
+		{name: "came back hours later", boots: []string{after}, gap: 3 * time.Hour, state: JobFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fastReboot(t, rebootTiming{resultWait: time.Second, settle: 10 * time.Millisecond, beatWait: 50 * time.Millisecond, poll: 10 * time.Millisecond, stillUp: 100 * time.Millisecond})
+			f := newFakePatch()
+			f.bootID = before
+			e, _ := newPatchEnv(t, f, accountlink.ScopeMaintain)
+			e.svc.Start(t.Context())
+			if res := send(t, e, ulid(1), KindHostReboot, `{"ifRequired":false}`); res.Status != "succeeded" {
+				t.Fatalf("result = %+v", res)
+			}
+			failed := waitJob(t, e, KindHostReboot, JobFailed)
+			if !strings.Contains(failed.Error, "is still up") {
+				t.Fatalf("job = %+v", failed)
+			}
+			var last *fakePatch
+			gap := cmp.Or(tc.gap, 5*time.Minute)
+			for _, id := range tc.boots {
+				e.advance(gap)
+				last = newFakePatch()
+				last.bootID, last.boot = id, e.clock().Add(-time.Minute)
+				e.restart(func(o *Options) { o.Patch = last })
+				e.svc.Start(t.Context())
+			}
+			// Start settles before its first heartbeat, so what is stored now
+			// is what that heartbeat lists.
+			jobs := jobsOf(t, e)
+			if len(jobs) != 1 || jobs[0].State != tc.state {
+				t.Fatalf("after the starts = %+v", jobs)
+			}
+			if tc.state == JobSucceeded {
+				if string(jobs[0].Data) != fmt.Sprintf(`{"bootedAt":%d}`, last.boot.Unix()) || jobs[0].Error != "" ||
+					jobs[0].FinishedAt <= failed.FinishedAt {
+					t.Fatalf("corrected job = %+v (%s), failed at %d", jobs[0], jobs[0].Data, failed.FinishedAt)
+				}
+			}
+			if len(last.reboots()) != 0 {
+				t.Fatal("rebooted again after the boot")
+			}
+		})
+	}
+}
+
 // After a restart, Resume tells a host that came back up from a dashboard that
 // only restarted, by the host's boot time against the job's start.
 func TestAfterTheBootTheJobSucceedsOnlyIfTheHostReallyRebooted(t *testing.T) {
@@ -764,12 +823,12 @@ func TestARebootIsRefusedWhilePackagesAreUpgraded(t *testing.T) {
 	e, _ := newPatchEnv(t, f, accountlink.ScopeMaintain)
 	e.svc.Start(t.Context())
 
-	f.setUpgradeBy("ion")
+	f.setPackageJob(`"Installing nginx", which ion started,`)
 	res := send(t, e, ulid(1), KindHostReboot, `{"ifRequired":false}`)
-	if res.Status != "refused" || string(res.Data) != `{"reason":"busy"}` || !strings.Contains(res.Error, "an upgrade ion started is running here") {
-		t.Fatalf("while a person's upgrade runs = %+v (%s)", res, res.Data)
+	if res.Status != "refused" || string(res.Data) != `{"reason":"busy"}` || !strings.Contains(res.Error, `"Installing nginx", which ion started, is running here`) {
+		t.Fatalf("while a person's package job runs = %+v (%s)", res, res.Data)
 	}
-	f.setUpgradeBy("")
+	f.setPackageJob("")
 
 	if res := send(t, e, ulid(2), KindPackagesUpgrade, `{"securityOnly":false}`); res.Status != "succeeded" {
 		t.Fatalf("upgrade = %+v", res)
@@ -786,6 +845,31 @@ func TestARebootIsRefusedWhilePackagesAreUpgraded(t *testing.T) {
 	waitJob(t, e, KindPackagesUpgrade, JobSucceeded)
 	if res := send(t, e, ulid(4), KindHostReboot, `{"ifRequired":false}`); res.Status != "succeeded" || string(res.Data) != `{"job":true}` {
 		t.Fatalf("after the upgrade = %+v (%s)", res, res.Data)
+	}
+}
+
+// The other way round: while a reboot job runs, before the reboot is asked
+// for and in the minutes the host takes to go down after, an upgrade would be
+// cut off halfway, so it is refused and spends nothing.
+func TestAnUpgradeIsRefusedWhileARebootIsUnderWay(t *testing.T) {
+	fastReboot(t, rebootTiming{resultWait: time.Second, settle: 10 * time.Millisecond, beatWait: 50 * time.Millisecond, poll: 10 * time.Millisecond, stillUp: time.Hour})
+	f := newFakePatch()
+	e, _ := newPatchEnv(t, f, accountlink.ScopeMaintain)
+	e.svc.Start(t.Context())
+	if res := send(t, e, ulid(1), KindHostReboot, `{"ifRequired":false}`); res.Status != "succeeded" {
+		t.Fatalf("reboot = %+v", res)
+	}
+	waitFor(t, "the reboot", func() bool { return len(f.reboots()) == 1 })
+	spent := len(f.spentBy())
+	res := send(t, e, ulid(2), KindPackagesUpgrade, `{"securityOnly":false}`)
+	if res.Status != "refused" || string(res.Data) != `{"reason":"busy"}` || !strings.Contains(res.Error, "a reboot of this server is under way") {
+		t.Fatalf("an upgrade while the reboot runs = %+v (%s)", res, res.Data)
+	}
+	f.mu.Lock()
+	started := len(f.started)
+	f.mu.Unlock()
+	if started != 0 || len(f.spentBy()) != spent {
+		t.Fatal("a refused upgrade started or spent the budget")
 	}
 }
 
@@ -808,9 +892,11 @@ func TestWhatChangedDuringTheWaitStopsTheReboot(t *testing.T) {
 			reason: `{"reason":"capability_off"}`, errHas: "was turned off on this server before it was asked for",
 		},
 		{
-			name:   "an upgrade began",
-			change: func(_ *testing.T, _ *env, f *fakePatch) { f.setUpgradeBy("ion") },
-			reason: `{"reason":"busy"}`, errHas: "an upgrade ion started is running here",
+			name: "an upgrade began",
+			change: func(_ *testing.T, _ *env, f *fakePatch) {
+				f.setPackageJob(`"Upgrading packages with apt-get", which ion started,`)
+			},
+			reason: `{"reason":"busy"}`, errHas: `"Upgrading packages with apt-get", which ion started, is running here`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

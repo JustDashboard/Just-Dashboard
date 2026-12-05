@@ -80,7 +80,7 @@ The hooks the hub link uses:
 | `signin.go` | Grants (`Allow`, `Revoke`, `Grants`), the heartbeat's `signIn`, the hub-session check auth asks on every use, and every link and switch event that ends grants or hub sessions |
 | `kinds.go` | Protocol 2's kinds (7.6): `Kind` (the engine's `accountlink.Kind` and an optional `Resume`), `registry` (one line per feature; a method, so a long kind can start its job on the `Service`), `BudgetSpent`, `ResultSent` |
 | `capabilities.go` | The closed table of seven capabilities with their words and honest sentences (7.5), what is offered, `SetCapability`, `CapabilitiesOn`, the status's list |
-| `jobs.go` | Jobs (7.7): `StartJob`, `Job.Phase`, `Succeed`, `Fail`, `ResumeState`/`SetResume`, settling at start, the heartbeat's `jobs` |
+| `jobs.go` | Jobs (7.7): `StartJob`, `Job.Phase`, `Succeed`, `Fail`, `ResumeState`/`SetResume`, `SucceedAfterFailing`/`KeepAfterEnd`, settling and reconsidering at start, the heartbeat's `jobs` |
 | `keys.go` | Protocol 2's heartbeat keys (7.8): `HeartbeatKey`, `keyRegistry` (one line per key), the shared 16 KiB budget |
 | `backup_jobs.go` | `backupJobs` (7.8.2): `BackupJobFact` and its rules; the facts come from `Options.BackupJobs` |
 | `kind_ssh.go` | `ssh.key.add`, `ssh.key.remove` and the `ssh` key (7.9.2, 7.8.5): `SSHHost`, `SSHKeys` (`Options.SSH`, one per Service) holding the last reading, refreshed in the background each minute and again by each command before its result, a reading started before a command's being dropped as older; the step-12 checks, the reason words, the 20-account and 50-key limits and the halving that cuts whole accounts before keys. The rules of a key line and of whose keys these are live in `linuxusers/keyholders.go` (`ParseStrictKey`, `KeyHolders`, `AddHolderKey`, `RevokeHolderKey` and what counts as another way in), so the write checks them again whoever calls |
@@ -257,7 +257,10 @@ each with `data.reason`; any other error is `failed` with no word.
 **The result outbox** (`accountlink/outbox.go`, protocol 7.3.3). `finishWithResult` stores the result as JSON in
 the command's row, in the `UPDATE` that finishes it, and `flushResults` sends every row of the current link
 (`server_id`) the peer has not taken, oldest first, stopping at the first failure; `outboxLoop` runs beside the
-heartbeat and poll loops with their backoff. `closeInterrupted` stores the "restarted" failure the same way.
+heartbeat and poll loops with their backoff. A result the peer refuses for what it is (a 4xx about the result, not
+the exchange; one with no `code` is a proxy's, not the peer's, and stays owed) is set aside, and one that has failed 10 attempts (`report_tries`) is passed over in each round after
+it is tried, so no result holds the others back for long (`TestEveryRefusalOfTheResultItselfSetsItAside`,
+`TestAResultThatKeepsFailingStopsHoldingBackTheNext`). `closeInterrupted` stores the "restarted" failure the same way.
 Rows written before the columns existed have no `result` and are never sent.
 
 **Capabilities** (`capabilities.go`, 7.5) are kept in `hub.link.capabilities`, written in a transaction that first
@@ -271,11 +274,13 @@ undoes what was done. The route is in `agentExcludedRoutes`, so the assistant ne
 **Jobs** (`jobs.go`, 7.7) are rows of `hub_link_jobs`, one running per kind (a partial unique index). A long kind's
 `Run` calls `StartJob` (which refuses `busy`) and answers `JobStarted(output)`; its work then calls `Phase`, and
 `Succeed` or `Fail`, each of which asks for a heartbeat. `Start` settles running jobs once per process before the
-engine starts: the kind's `Resume` if it has one, else failed with "the dashboard restarted while this ran".
+engine starts: the kind's `Resume` if it has one, else failed with "the dashboard restarted while this ran". Then
+each kind's `Reconsider`, if it has one, looks at its jobs that ended `failed` and are still listed, and may give one
+its real end with `Job.SucceedAfterFailing` (`KeepAfterEnd` lets it mark a job as looked at).
 
 **Patch in turn** (7.9.1, `kind_patch.go`, `kind_reboot.go`, `api/hub_patch.go`). `packages.upgrade` plans with
 the Packages page's check and `UpgradeCommand` (refusing `not_supported` and `busy`, including while a person's
-`updates.apply` runs), spends, writes its job with what it will upgrade, and starts the page's own job
+`updates.apply` runs or a `host.reboot` job does), spends, writes its job with what it will upgrade, and starts the page's own job
 (`packageUpgradeSpec` and `packageUpgradeRun` in `handlers_packages.go`, shared with the page) with the hub's actor
 as `StartedBy`; the job's id is kept in the hub job's resume state. A goroutine follows that job: at its end it
 counts what changed against the plan, reads `os.updates` again (`refreshOSUpdates`, which stores a reading that
@@ -286,12 +291,18 @@ as a child of the process that ended) fails. `host.reboot` uses `hostpower` (`ba
 dashboard's only reboot and the one a page should share: `Supported` (systemd is the host's init and
 `systemctl` answers, as `hostexec.CommandOnHost` reaches them), `Reboot` (`systemctl reboot`), `BootTime`
 (`btime` of `/proc/stat`) and `BootID` (the kernel's `boot_id`). A reboot is refused `busy` while packages are
-being upgraded (`upgrading`: the hub's job, or `PatchHost.UpgradeRunning` for a person's). `rebootInTurn` waits
+being changed (`upgrading`: the hub's job, or `PatchHost.PackageJobRunning`, which is any running job of
+`packageJobKinds` in `api/hub_patch.go`: the page's upgrade, install and removal and certbot's install), and an
+upgrade is refused `busy` on the same jobs; the other way, while a reboot job runs, those handlers refuse a
+person's change with `409 hub_reboot_pending` (`refuseWhileHubReboots`). `rebootInTurn` waits
 for `ResultSent`, for a heartbeat whose `LastHeartbeatAt` is after it saw the result taken, and 5 seconds, each
-bounded (`rebootTimes`); it then checks again that `reboot` is still on for this link and that no upgrade has
+bounded (`rebootTimes`); it then checks again that `reboot` is still on for this link and that no package job has
 begun, failing the job instead of rebooting when either changed, keeps `askedAt`, and asks. `resumeReboot`
 compares the boot's name with the one the job began under, and the boot time with the job's start only on a host
-that names no boot: the boot time moves when the clock is set.
+that names no boot: the boot time moves when the clock is set. A job failed as still up keeps `stillUp` in its resume
+state; `reconsiderReboot` (the kind's `Reconsider`) takes the mark off at the next start and, when the host came up
+since the job began by the same rule and within `rebootCredit` (an hour) of `askedAt`, gives the job its real end,
+succeeded with `bootedAt`.
 
 **`backup.verify`** (`kind_backup_verify.go`, host `api/hub_backup_verify.go`, protocol 7.9.4) is the Backups
 page's restore test of a job's newest successful run (`backups.Store.NewestSuccessfulRun`). The host refuses a
@@ -377,7 +388,7 @@ the walks of what an API, deploy or MCP key may open read the same list.
 | `DELETE /dashboard/hub/request` | `system.admin`, session; `hub.link.cancel` | Forget the pending request (`204`); the hub is not told |
 | `PUT /dashboard/hub/scope` `{scope}` | `system.admin`, session; `hub.link.scope` | Change the scope; the next heartbeat tells the hub. `409 not_linked` |
 | `DELETE /dashboard/hub` | `system.admin`, session, `s.destructive`; `hub.unlink` with `hubNotified` | Disconnect: `200 {"hubNotified": bool}`, whether the hub was told; the link is cleared either way. `409 not_linked` |
-| `PUT /dashboard/hub/capabilities/{name}` `{on}` | `system.admin`, session, never a hub session or the assistant; `hub.capability.on` / `.off`, target the name | Turn one capability of protocol 2 on or off (7.5), then the status. `404 not_found` for a name this build does not offer, `409 not_linked` |
+| `PUT /dashboard/hub/capabilities/{name}` `{on}` | `system.admin`, session, never a hub session or the assistant; `hub.capability.on` / `.off`, target the name | Turn one capability of protocol 2 on or off (7.5), then the status. `404 not_found` for a name this build does not offer, `409 not_linked`, `403 hub_link_disabled` while switched off |
 | `POST /dashboard/hub/sync` | `system.admin` (an API key may) | A heartbeat now, then the status. `409 not_linked`, `409 hub_url_refused` (an idle link only). A check of the hub's machine that fails this time (no machine at the address, or no address) sends nothing and answers `200` with the reason as `admin.link.lastError`. Held to twelve a minute: a press that would break the pace is skipped |
 
 The `GET`s sit with the every-role reads of the `/dashboard` group (`handlers_selfupdate.go`; `check` with

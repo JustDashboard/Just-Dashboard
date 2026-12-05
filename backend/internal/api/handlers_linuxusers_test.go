@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +22,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/linuxusers"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/term"
 	"github.com/go-chi/chi/v5"
+	"golang.org/x/crypto/ssh"
 )
 
 // usersHost is the server with its linuxusers module over a made-up /etc and a
@@ -501,6 +504,46 @@ func TestAnAccountThatCouldNotBeFinishedIsTakenBackOut(t *testing.T) {
 		t.Fatalf("calls = %v", h.calls)
 	}
 	if _, err := h.s.modules.linuxUsers.Lookup("half"); !errors.Is(err, linuxusers.ErrNotFound) {
+		t.Fatalf("the account stayed: %v", err)
+	}
+}
+
+// A directory already at the path a new account is given is not the create's
+// to remove, whether the account was to have a home of its own or not. Without
+// one, the key step now fails there (no .ssh is made in a home the account does
+// not own), and the undo must take the account out and leave the directory.
+func TestAFailedCreateLeavesADirectoryItDidNotMake(t *testing.T) {
+	h := newUsersHost(t)
+	if err := os.Mkdir(filepath.Join(h.etc, "default"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.etc, "default", "useradd"), []byte("HOME="+h.homes+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	theirs := filepath.Join(h.homes, "newbie") // this test's uid owns it, not the new account's
+	if err := os.Mkdir(theirs, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sshPub, err := ssh.NewPublicKey(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := json.Marshal(map[string]any{
+		"username": "newbie", "noHome": true,
+		"sshKey": strings.TrimSpace(string(ssh.MarshalAuthorizedKey(sshPub))) + " laptop",
+	})
+	w := h.admin.do(http.MethodPost, "/api/v1/system-users/", string(body), nil)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "not created") {
+		t.Fatalf("got %d %s", w.Code, w.Body.String())
+	}
+	if !h.ran("userdel newbie") || h.ran("userdel --remove") {
+		t.Fatalf("the undo would remove a directory the create did not make: %v", h.calls)
+	}
+	if _, err := h.s.modules.linuxUsers.Lookup("newbie"); !errors.Is(err, linuxusers.ErrNotFound) {
 		t.Fatalf("the account stayed: %v", err)
 	}
 }

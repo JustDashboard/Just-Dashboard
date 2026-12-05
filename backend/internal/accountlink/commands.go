@@ -273,12 +273,13 @@ func (s *Service) finishRecord(ctx context.Context, id, status, errText string, 
 
 // finishWithResult closes a command's record and stores the result the peer
 // is to be told, in the one write: the outbox sends it from there, so a
-// process that ends between the two never loses it (7.3.3).
-func (s *Service) finishWithResult(ctx context.Context, id string, res CommandResult) {
+// process that ends between the two never loses it (7.3.3). False means the
+// result is not stored, so the outbox will never send it.
+func (s *Service) finishWithResult(ctx context.Context, id string, res CommandResult) bool {
 	body, err := json.Marshal(res)
 	if err != nil {
 		s.log.Warn("could not encode a command's result", "command", id, "err", err)
-		body = nil
+		return false
 	}
 	// A row that was never written (a signature that did not verify) simply
 	// matches nothing.
@@ -286,7 +287,9 @@ func (s *Service) finishWithResult(ctx context.Context, id string, res CommandRe
 		`UPDATE `+s.p.CommandsTable+` SET status = ?, finished_at = ?, error = ?, result = ? WHERE id = ? AND status = 'running'`,
 		res.Status, res.FinishedAt, res.Error, string(body), id); err != nil {
 		s.log.Warn("could not record a command's outcome", "command", id, "err", err)
+		return false
 	}
+	return true
 }
 
 // commandTimeout is the longest one command may hold the command loop.
@@ -346,8 +349,9 @@ func (s *Service) process(ctx context.Context, st State, cmd Command) {
 		Status: status, StartedAt: started.Unix(), FinishedAt: finished.Unix(), Error: errMsg,
 		Output: cutText(output, maxResultOutput), Data: data,
 	})
+	stored := false
 	if owned == claimed {
-		s.finishWithResult(context.WithoutCancel(ctx), cmd.ID, res)
+		stored = s.finishWithResult(context.WithoutCancel(ctx), cmd.ID, res)
 	}
 	s.auditCommand(ctx, st, cmd, res.Status, res.Error, args)
 	switch owned {
@@ -356,6 +360,13 @@ func (s *Service) process(ctx context.Context, st State, cmd Command) {
 		// under it would overwrite what the site holds for the real one.
 		return
 	case claimed:
+		if !stored {
+			// The record still says running, so the outbox will not send
+			// it: tell the peer now, as protocol 1 did, rather than leave it
+			// waiting for the next start to report the command interrupted.
+			s.report(ctx, st, cmd.ID, res)
+			break
+		}
 		// Stored with the record, and sent from there until the peer has it.
 		if err := s.flushResults(ctx, st); err != nil {
 			s.kickOutbox()
