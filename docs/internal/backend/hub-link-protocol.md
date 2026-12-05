@@ -1175,7 +1175,9 @@ that fails stops the round until the next. The one exception is a result the pee
 it is set aside, logged, never sent again and never counted as taken, and the results after it still go, so one
 result a peer cannot read does not keep every later one from it. It runs while a link is stored, across restarts, for as long as the
 row is kept (7 days), and sends a result only on the link it came on: after an unlink and a new link, an old
-result is never sent to the new peer. Rows written before the outbox existed have no result and are never sent.
+result is never sent to the new peer. Rows written before the outbox existed have no result and are never sent. If
+the write that finishes a row fails, the result is not stored and so not the outbox's: it is sent at once as a
+refusal before step 9 is (up to 3 attempts).
 
 A peer must therefore accept a result that arrives late, or twice after a `204` it sent was lost: the second is
 `404 unknown_command`, which ends it. A long kind that must not act before its result is in (`host.reboot`) asks
@@ -1266,7 +1268,8 @@ the dashboard and a reboot of the host. At start, before the first heartbeat, a 
 by its kind if the kind can (a reboot that came back up is its success; an upgrade that goes on is re-attached),
 and otherwise `failed` with "the dashboard restarted while this ran". Each change of phase and the end ask for a
 heartbeat at once. One job of a kind runs at a time on a dashboard: a second command of that kind while one runs
-is `refused` with `busy`. A finished job is listed for 24 hours, or until 20 newer ones push it out, and is kept
+is `refused` with `busy`. A finished job is listed for 24 hours, or until 20 newer ones push it out; a running job is
+always listed, whatever finished after it started. A job is kept
 across an unlink but listed only to the link it came on.
 
 The hub treats a long kind's job as failed when the server has been connected for 10 minutes without listing a
@@ -1342,7 +1345,7 @@ another server's record and is never listed, as in `backups.list[]`.
 
 | Field | Rule | Meaning |
 | --- | --- | --- |
-| `[]` | At most 20, newest first. An element that fails a rule is dropped | Jobs running now, and those finished in the last 24 hours |
+| `[]` | At most 20, newest first. An element that fails a rule is dropped | Jobs running now, and those finished in the last 24 hours. The running ones are chosen first, so a newer job that has finished never pushes out one still running |
 | `commandId` | A ULID | The command that started it |
 | `kind` | `^[a-z][a-z0-9.]{0,63}$`, one of the long kinds | |
 | `state` | `running`, `succeeded` or `failed` | |
@@ -1539,7 +1542,7 @@ else).
 | `DELETE /dashboard/hub` | `system.admin`, session only, `s.destructive` | Disconnect. `200 {"hubNotified": bool}`: whether the hub was told, since the link is cleared either way and a hub that was not still lists the server until it is removed there. Audited `hub.unlink` with `hubNotified` |
 | `POST /dashboard/hub/sync` | `system.admin` (an API key may) | A heartbeat now, then the status |
 | `DELETE /dashboard/hub/signin/{userId}` | `system.admin`, session only | Remove one account's sign-in grant (`204`). Audited `hub.signin.revoke` (section 9) |
-| `PUT /dashboard/hub/capabilities/{name}` `{"on": bool}` | `system.admin`, session only, never a hub session, never the assistant | Turn one capability of protocol 2 on or off for the stored link (7.5), then the status. `404 not_found` for a name this build does not offer, `409 not_linked` with no link. Audited `hub.capability.on` or `hub.capability.off`, the name as the target, `changed` in the detail |
+| `PUT /dashboard/hub/capabilities/{name}` `{"on": bool}` | `system.admin`, session only, never a hub session, never the assistant | Turn one capability of protocol 2 on or off for the stored link (7.5), then the status. `404 not_found` for a name this build does not offer, `409 not_linked` with no link, `403 hub_link_disabled` with `JD_HUB_LINK=false`. Audited `hub.capability.on` or `hub.capability.off`, the name as the target, `changed` in the detail |
 
 "Session only" means an API key is refused with `403 session_required` (`httpx.RequireSession`): an API key
 must not be able to hand this server to a hub or take it back. A hub session (9.9) is refused with

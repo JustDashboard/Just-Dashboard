@@ -652,3 +652,55 @@ func TestHalvingJobsNeverCutsARunningOne(t *testing.T) {
 		t.Fatal("a running job was cut")
 	}
 }
+
+// A job that runs for long is never pushed out of the twenty by newer jobs of
+// other kinds that have already finished (protocol 7.8.3): the hub fails a job
+// it has not seen listed for ten minutes.
+func TestARunningJobIsListedWhateverFinishedAfterIt(t *testing.T) {
+	e := newProtocol2Env(t)
+	st := e.link(accountlink.ScopeMaintain)
+	ctx := t.Context()
+	if _, err := e.svc.StartJob(ctx, accountlink.CommandContext{ID: ulid(1), Kind: "test.slow", ServerID: st.ServerID}, "installing", nil); err != nil {
+		t.Fatal(err)
+	}
+	for i := 2; i <= maxJobsListed+2; i++ {
+		e.advance(time.Second)
+		j, err := e.svc.StartJob(ctx, accountlink.CommandContext{ID: ulid(i), Kind: "test.long", ServerID: st.ServerID}, "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := j.Succeed(ctx, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	jobs, err := e.svc.jobsFor(ctx, st.ServerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != maxJobsListed {
+		t.Fatalf("listed %d jobs, want %d", len(jobs), maxJobsListed)
+	}
+	last := jobs[len(jobs)-1]
+	if last.CommandID != ulid(1) || last.State != JobRunning {
+		t.Fatalf("the running job was pushed out: last listed is %+v", last)
+	}
+	if jobs[0].CommandID != ulid(maxJobsListed+2) {
+		t.Fatalf("not newest first: %+v", jobs[0])
+	}
+}
+
+// With JD_HUB_LINK=false nothing about the link changes, a switch included:
+// one turned on while the link is switched off would apply the moment it is
+// switched back on, without the page ever having shown it.
+func TestNoCapabilityChangesWhileTheLinkIsSwitchedOff(t *testing.T) {
+	e := newProtocol2Env(t)
+	e.link(accountlink.ScopeMaintain)
+	// A link stored before the operator set JD_HUB_LINK=false.
+	e.svc.enabled = false
+	if _, err := e.svc.SetCapability(t.Context(), "reboot", true, "ion"); !errors.Is(err, ErrDisabled) {
+		t.Fatalf("turned on while switched off: %v", err)
+	}
+	if on, err := e.svc.CapabilitiesOn(t.Context()); err != nil || len(on) != 0 {
+		t.Fatalf("on = %v %v", on, err)
+	}
+}
