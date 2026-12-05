@@ -8,7 +8,6 @@ package sockstat
 
 import (
 	"net/netip"
-	"regexp"
 	"strconv"
 	"strings"
 )
@@ -67,18 +66,25 @@ const (
 // decide whether the holders are one process, one workload, or neither.
 const MaxOwners = 256
 
-var ownersRE = regexp.MustCompile(`\("([^"]{1,128})",pid=([0-9]+),fd=([0-9]+)\)`)
+// maxOwnerName bounds a holder's name as kept. ss prints the process's
+// command name, which the kernel caps at fifteen bytes; this is room to spare.
+const maxOwnerName = 128
 
 // Args is the fixed argv both callers run: numeric, TCP and UDP, TCP_INFO,
 // socket identity, owners, one line per socket. netflows adds -a for the
 // listening and unconnected sockets it records.
 var Args = []string{"-H", "-n", "-t", "-u", "-i", "-e", "-p", "-O"}
 
-// ParseLine reads one line of `ss -H -n -t -u -i -e -p -O` output. The kind
-// is decided in the order a caller enforcing a row cap needs: a header or
-// listener is known before the endpoints are parsed, so a capped caller can
+// ParseLine reads one line of `ss -H -n -t [-u] [-a] -i -e -p -O` output. The
+// kind is decided in the order a caller enforcing a row cap needs: a header
+// or listener is known before the endpoints are parsed, so a capped caller can
 // stop before counting a malformed endpoint it would never have kept.
+//
+// The holders' field is cut out of the line before the rest is split into
+// tokens: a process names itself, and a name with a space and
+// "bytes_acked:99" in it would otherwise be read as the socket's counter.
 func ParseLine(line string) (Row, Kind) {
+	owners, more, line := cutOwners(line)
 	f := strings.Fields(line)
 	if len(f) == 0 {
 		return Row{}, Blank
@@ -150,16 +156,63 @@ func ParseLine(line string) (Row, Kind) {
 			}
 		}
 	}
-	for _, match := range ownersRE.FindAllStringSubmatch(line, MaxOwners+1) {
-		if len(r.Owners) == MaxOwners {
-			r.MoreOwners = true
-			break
-		}
-		pid, _ := strconv.Atoi(match[2])
-		fd, _ := strconv.Atoi(match[3])
-		r.Owners = append(r.Owners, Owner{Name: match[1], PID: pid, FD: fd})
-	}
+	r.Owners, r.MoreOwners = owners, more
 	return r, Socket
+}
+
+// cutOwners reads the holders ss prints as
+//
+//	users:(("nginx",pid=812,fd=6),("nginx",pid=813,fd=6))
+//
+// and returns the line without that field. A name is what the process set
+// for itself, read by ss up to the first ")" of /proc/<pid>/stat, so it may
+// hold quotes, commas, parentheses that open and spaces, but never ")". Each
+// holder therefore ends at the first ")" after its `("`, and within it the
+// last `",pid=` separates the name from the numbers, whatever the name
+// spells: a process named `x",pid=1,fd=3` is still its own PID's holder.
+// A field that does not read this way yields no holders, never a guessed one.
+func cutOwners(line string) ([]Owner, bool, string) {
+	start := strings.Index(line, "users:((")
+	if start < 0 {
+		return nil, false, line
+	}
+	var owners []Owner
+	more := false
+	i := start + len("users:(")
+	for {
+		if !strings.HasPrefix(line[i:], `("`) {
+			return nil, false, line
+		}
+		end := strings.IndexByte(line[i:], ')')
+		if end < 0 {
+			return nil, false, line
+		}
+		entry := line[i+2 : i+end]
+		sep := strings.LastIndex(entry, `",pid=`)
+		if sep < 0 {
+			return nil, false, line
+		}
+		pidText, fdText, ok := strings.Cut(entry[sep+len(`",pid=`):], ",fd=")
+		pid, err1 := strconv.Atoi(pidText)
+		fd, err2 := strconv.Atoi(fdText)
+		if !ok || err1 != nil || err2 != nil || pid <= 0 || fd < 0 {
+			return nil, false, line
+		}
+		if len(owners) == MaxOwners {
+			more = true
+		} else {
+			owners = append(owners, Owner{Name: clip(entry[:sep], maxOwnerName), PID: pid, FD: fd})
+		}
+		i += end + 1
+		switch {
+		case strings.HasPrefix(line[i:], ","):
+			i++
+		case strings.HasPrefix(line[i:], ")"):
+			return owners, more, line[:start] + line[i+1:]
+		default:
+			return nil, false, line
+		}
+	}
 }
 
 // Endpoint splits an ss address into host and port. A wildcard host is
