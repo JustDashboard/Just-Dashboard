@@ -136,6 +136,8 @@ func newKeeperEnv(t *testing.T) *keeperEnv {
 			mu.Unlock()
 			return nil
 		},
+		// Room enough, whatever the disk the tests run on has free.
+		Statfs: func(string) (Space, error) { return Space{Total: 100 << 30, Avail: 50 << 30}, nil },
 	}
 	return e
 }

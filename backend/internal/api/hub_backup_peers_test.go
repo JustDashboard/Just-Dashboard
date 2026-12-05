@@ -80,6 +80,10 @@ func withTestPeers(t *testing.T, s *Server) *hubPeers {
 			Accounts: &peersAccounts{users: map[string]backuppeers.Account{}},
 			Address:  func(context.Context) (netip.Addr, error) { return netip.MustParseAddr("100.101.1.2"), nil },
 			Chown:    func(string, int, int) error { return nil },
+			// Room enough, whatever the disk the tests run on has free.
+			Statfs: func(string) (backuppeers.Space, error) {
+				return backuppeers.Space{Total: 100 << 30, Avail: 50 << 30}, nil
+			},
 		},
 		keys: &backuppeers.SenderKeys{Settings: s.Store, Sealer: s.Sealer},
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -132,6 +133,9 @@ type Keeper struct {
 	Chown  func(path string, uid, gid int) error
 	Now    func() time.Time
 	Statfs func(path string) (Space, error)
+	// Log hears when partners' writes pause or resume for the disk floor,
+	// and why a check of it failed; nil says nothing.
+	Log *slog.Logger
 
 	mu    sync.Mutex
 	usage usage
@@ -233,7 +237,10 @@ func (k *Keeper) Accept(ctx context.Context, own, sender string, key ssh.PublicK
 		return Place{}, err
 	}
 	i, existing := find(recs, sender)
-	if !existing && k.pause.on {
+	// A keeper that keeps nobody has nothing for the floor's check to hold,
+	// so it is read here too: a new account is never made on a disk already
+	// under it.
+	if !existing && (k.pause.on || k.underFloor()) {
 		return Place{}, ErrWritesPaused
 	}
 	if !existing {

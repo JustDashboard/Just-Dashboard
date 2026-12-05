@@ -1668,12 +1668,16 @@ Every later offer answers the same key. Result `data`: `{"publicKey": line}`, wi
   write on the filesystem of `/var/lib/just-dashboard/peers` (statfs's available blocks). Under the floor, the
   larger of 2 GiB and 5% of the filesystem, every partner's writes pause: its key file is written with no key in
   it, so sshd lets it in no more, and what the account has running is ended (`pkill -KILL -u`), so a write under
-  way stops too. The account, its folder and its sshd block stay as they are. Writes resume, the key written
+  way stops too (on a host without `pkill`, an open session lasts until it ends). The account, its folder and its sshd block stay as they are. Writes resume, the key written
   back, once the floor plus a margin is free, the larger of 1 GiB and 2%, so they do not flicker around one
-  figure. After a restart, between the floor and the margin, they stay paused until there is room, since the
-  dashboard cannot know whether they were. While paused, `backupPeers[].paused` and the Backups page say so in
+  figure. After a restart, between the floor and the margin, they are paused, or stay so, until there is room, since
+  the dashboard cannot know whether they were. While paused, `backupPeers[].paused` and the Backups page say so in
   words, an accept for a sender not yet kept is `refused` with `unsafe`, and the senders' runs fail at sign-in
-  until there is room. A sender can still fill what is left above the floor between two checks.
+  until there is room. An accept for a new sender reads the floor itself too, so a keeper that keeps nobody
+  yet makes no account on a disk already under it. A pairing whose key was never stored (an accept that
+  stopped after writing its key file) is shut by a pause like the rest and stays shut until an accept stores its
+  key. The dashboard's log says when writes pause and resume, and when a check of the floor fails. A sender can
+  still fill what is left above the floor between two checks.
 - **An sshd rule**, one `Match User` block per account in a drop-in of its own,
   `/etc/ssh/sshd_config.d/99-just-dashboard-peers.conf`:
 

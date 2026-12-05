@@ -45,7 +45,7 @@ func (s *Server) backupPeers() *hubPeers {
 			s: s,
 			keeper: &backuppeers.Keeper{
 				Root: backuppeers.DefaultRoot, KeysDir: backuppeers.DefaultKeysDir, Settings: s.Store, SSHD: s.modules.netsec,
-				Accounts: backuppeers.HostAccounts{}, Address: backuppeers.TailnetIPv4,
+				Accounts: backuppeers.HostAccounts{}, Address: backuppeers.TailnetIPv4, Log: s.Log,
 			},
 			keys: &backuppeers.SenderKeys{Settings: s.Store, Sealer: s.Sealer},
 		}

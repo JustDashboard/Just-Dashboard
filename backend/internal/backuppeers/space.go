@@ -2,8 +2,11 @@ package backuppeers
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"syscall"
 	"time"
 )
@@ -139,10 +142,13 @@ func (k *Keeper) CheckSpace(ctx context.Context) error {
 	// have open is ended, so a write under way stops too.
 	var first error
 	for _, r := range recs {
-		if r.Key == "" {
+		// A record with no key stored is a first accept that stopped after
+		// its key file was written: on a pause it is shut like the rest,
+		// and on a resume it waits for the accept that stores its key.
+		if r.Key == "" && !on {
 			continue
 		}
-		if err := k.writeKeyFile(r); err != nil && first == nil {
+		if err := k.writeKeyFile(r); err != nil && first == nil && (r.Key != "" || !os.IsNotExist(err)) {
 			first = err
 		}
 		if on {
@@ -160,8 +166,33 @@ func (k *Keeper) CheckSpace(ctx context.Context) error {
 		k.pause.checked = false
 		k.pmu.Unlock()
 	}
+	if k.Log != nil && on != was.on {
+		if on {
+			k.Log.Warn("backup partners' writes paused for the disk floor", "free", sp.Avail, "floor", floor, "resume", resume)
+		} else {
+			k.Log.Info("backup partners' writes resumed", "free", sp.Avail, "resume", resume)
+		}
+	}
 	k.usage.stale()
 	return first
+}
+
+// underFloor says whether the filesystem the partners' folders are on, or
+// will be on before the first is made, has less than the floor free. A
+// reading that fails is not taken as full: the watch holds what it last read.
+func (k *Keeper) underFloor() bool {
+	dir := k.Root
+	for {
+		sp, err := k.statfs(dir)
+		if err == nil {
+			return sp.Avail < spaceFloor(sp.Total)
+		}
+		parent := filepath.Dir(dir)
+		if !errors.Is(err, fs.ErrNotExist) || parent == dir {
+			return false
+		}
+		dir = parent
+	}
 }
 
 // writeKeyFile writes r's key file as the pause says, when it is not so yet.
@@ -177,14 +208,38 @@ func (k *Keeper) writeKeyFile(r record) error {
 func (k *Keeper) Watch(ctx context.Context) {
 	tick := time.NewTicker(SpaceEvery)
 	defer tick.Stop()
+	last := ""
 	for {
-		_ = k.CheckSpace(ctx)
+		last = k.checkSpaceAndSay(ctx, last)
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
 		}
 	}
+}
+
+// checkSpaceAndSay is one of Watch's checks. last is what the one before it
+// failed with, so a check that keeps failing is said once, not every 15
+// seconds, and so is the first that works again.
+func (k *Keeper) checkSpaceAndSay(ctx context.Context, last string) string {
+	err := k.CheckSpace(ctx)
+	msg := errText(err)
+	if msg != last && k.Log != nil && ctx.Err() == nil {
+		if err != nil {
+			k.Log.Warn("backup partners' disk floor could not be checked", "error", err)
+		} else {
+			k.Log.Info("backup partners' disk floor is checked again")
+		}
+	}
+	return msg
+}
+
+func errText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
 }
 
 // Paused says whether partners' writes are paused, and why in words.

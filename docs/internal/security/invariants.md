@@ -569,8 +569,9 @@ A change that weakens any of these has to say so explicitly.
     System users page refuses every write to it. A partner job writes only to a tailnet address, checked when
     it is made and again each time it connects, with the keeper's host key pinned from the pairing, and is
     always encrypted with this server's archive key, which an edit cannot turn off: the keeper holds
-    ciphertext. Partners' writes pause under the keeper's disk floor (the larger of 2 GiB and 5%), so they
-    never fill the disk the store is on. The sender's private key is sealed with the master key and never leaves the server. **The hub's
+    ciphertext. Partners' writes pause under the keeper's disk floor (the larger of 2 GiB and 5%), checked
+    every 15 seconds, so they stop short of filling the disk the store is on; what a sender writes between two
+    checks is the limit. The sender's private key is sealed with the master key and never leaves the server. **The hub's
     machine is pinned as well**: the `StableNodeID` WhoIs gives for its address at connect, checked before
     anything is sent (at each connector start, whenever the dialled address changes, at least every five
     minutes, and before every poll of a pending request); another machine at that name is sent nothing and
