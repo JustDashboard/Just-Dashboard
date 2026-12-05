@@ -1078,7 +1078,7 @@ a kind it is refused at step 10 like any unknown kind, and its capability is not
 
 | Kind | Capability | Scope | Long | Defined in |
 | --- | --- | --- | --- | --- |
-| `packages.upgrade`, `host.reboot` | `packages`, `reboot` | maintain | yes | 7.9, by a later pull request (#664) |
+| `packages.upgrade`, `host.reboot` | `packages`, `reboot` | maintain | yes | 7.9.1 |
 | `ssh.key.add`, `ssh.key.remove` | `ssh.keys` | maintain | no | 7.9.2 |
 | `backup.peer.offer`, `backup.peer.accept`, `backup.peer.connect`, `backup.peer.remove` | `backups.partner` | maintain | no | 7.9, by a later pull request (#666) |
 | `backup.verify` | `backups.verify` | operate | yes | 7.9, by a later pull request (#667) |
@@ -1409,6 +1409,120 @@ does not see and relies on `not_found`.
 
 Defined by the pull requests of issues #664 to #667, each in a subsection of its own here, with its heartbeat key
 in 7.8 where it has one. Until then none is registered, and 7.1's table says which is whose.
+
+#### 7.9.1 `packages.upgrade` and `host.reboot`
+
+What the hub's "Patch in turn" sends to one server at a time: upgrade its packages, reboot it if that is waiting,
+wait for it to come back, then go to the next. Both are long kinds (7.7) of scope `maintain`, each behind its own
+capability, and both spend the destructive budget under `hub:<hub name>`.
+
+| Kind | `args` | Scope | Capability | Long | Spends |
+| --- | --- | --- | --- | --- | --- |
+| `packages.upgrade` | `{"securityOnly": bool}` | maintain | `packages` | yes | yes |
+| `host.reboot` | `{"ifRequired": bool}` | maintain | `reboot` | yes | yes |
+
+Each takes exactly its one key, a boolean; anything else is `refused` with `invalid` at step 12. Audited as
+`hub.command.packages.upgrade` (target `every package` or `security updates`) and `hub.command.host.reboot` (target
+`now` or `if required`).
+
+**`packages.upgrade`** runs what the Packages page's Upgrade runs: the command `updates.UpgradeCommand` gives,
+as the same `updates.apply` job, detached into a unit of the host's systemd, with the hub (`hub:<hub name>`) as
+the one who started it, so the Packages page shows it as it shows one a person started. In order:
+
+1. `refused`, `not_supported`: the host has no package manager the dashboard knows; or `securityOnly` is true on
+   one that cannot tell a security update from any other (`pacman`, `apk`). An upgrade of every package is still
+   done there.
+2. `refused`, `busy`: a job that changes packages is already running: an upgrade, the hub's or one a person
+   started on the Packages page, or an install or a removal a person started (on the Packages page, or certbot's
+   from the Certificates page); or a `host.reboot` job is running, from its command until the host goes down, since the shutdown would cut the
+   upgrade off halfway.
+3. `failed`: the pending packages could not be listed, or the security-only plan could not be made.
+4. `failed`, `budget`: the destructive budget is spent.
+5. `succeeded` with `data` `{"job": true}`, and the job runs with `phase` `upgrading`.
+
+The job ends `succeeded` with `data` `{"upgraded": int, "rebootRequired": bool}`, or `failed` with the upgrade's
+own error (the last lines of its transcript say more, on the Packages page). `upgraded` counts the packages that
+were pending when it started (only the security ones for `securityOnly`) and are no longer pending, or are
+pending from another installed version: the packages that changed. `rebootRequired` is read after the upgrade.
+Before the job is marked finished the dashboard reads `os.updates` (5.4) again, without waiting for its six
+hours, so the heartbeat that first lists the job as finished already carries what is left. Nothing pending is
+not a refusal: the job ends with `upgraded` 0.
+
+A restart of the dashboard does not end it: the detached unit carries on, the dashboard takes the job back under
+its id when it starts, and the hub's job follows it to its end. On a host whose systemd the dashboard cannot
+hand the command to, the upgrade runs under the dashboard's own process, and a restart ends it: the job is then
+`failed` with "the dashboard restarted while this ran, and the upgrade did not carry on without it". A reboot of
+the host in the middle ends it as well, as the Packages page says. The hub's time limit for the job is 2 hours,
+the Packages page's own.
+
+**`host.reboot`** asks the host's systemd to reboot (`systemctl reboot`, run on the host through the dashboard's
+host commands with that argv and nothing from the command). In order:
+
+1. `refused`, `not_supported`: the dashboard cannot ask for a reboot here: systemd is not the host's service
+   manager as the dashboard sees it (which is also the case for a dashboard container that does not share the
+   host's PID namespace), or `systemctl` does not answer.
+2. With `ifRequired` true and no reboot waiting now (`os.updates.rebootRequired`, read at that moment):
+   `succeeded` with `data` `{"job": false, "rebooted": false}`. Nothing is done and the budget is not spent; the
+   same command again answers the same.
+3. `refused`, `busy`: a reboot job is already running; or packages are being changed, by the hub's upgrade or by
+   an upgrade, install or removal a person started (the jobs of `packages.upgrade`'s step 2). A reboot in the
+   middle of one leaves packages half installed, so the hub sends `host.reboot` only after its `packages.upgrade` job has ended.
+4. `failed`, `budget`: the destructive budget is spent.
+5. `succeeded` with `data` `{"job": true}`.
+
+A reboot ends the process that would report it, so the order is fixed:
+
+1. The job is written, `running` with `phase` `rebooting`, before the result.
+2. The result `{"job": true}` is reported.
+3. Once the dashboard sees that the hub has taken the result, it asks for a heartbeat at once and waits for a
+   heartbeat that ended after that moment, which lists the job `running` with `phase` `rebooting` (it waits at
+   most 30 seconds for one).
+4. At least 5 seconds after it saw the result taken, the reboot is asked for.
+
+A result that cannot be delivered holds the reboot back at most 60 seconds from the job's start: the reboot is
+then asked for anyway, and the result outbox (7.3.3) delivers the result after the boot.
+
+While the job runs, the other side holds too: a package change a person starts (the Packages page's upgrade,
+install or removal, or certbot's install from the Certificates page) is refused with `409 hub_reboot_pending`,
+naming when the hub asked, since the shutdown would cut it off halfway. Once the job has ended, failed or
+succeeded, they start again.
+
+The wait is also when the owner can still say no. Right before it asks, the dashboard checks again what it checked
+when it took the command, and the job is `failed`, the server staying up, with `data.reason`
+
+- `capability_off` when `reboot` was turned off on the server, or the link ended, in the meantime;
+- `busy` when an upgrade, install or removal of packages has begun in the meantime.
+
+If `systemctl reboot`
+fails, the job is `failed` with "the reboot could not be asked for, and the server stays up: …" and the host
+stays up. If the dashboard is still running 10 minutes after asking, the job is `failed` with "the server was
+asked to reboot … ago and is still up". A host slow to go down (stop jobs that take their time) may still reboot
+after that: the first start of the dashboard after such a failure looks at the job once more, and if the host has
+come up since the job began (by the rule below) and within an hour of asking (systemd forces a stuck shutdown
+after 30 minutes), the job is given its real end, `succeeded` with `data`
+`{"bootedAt": int}` and a new `finishedAt`, listed in that start's first heartbeat with no `error`. It looks only
+once, so a start in the same boot leaves the job `failed` for good, and a boot more than an hour after asking is
+someone else's reboot and is never credited to it. A hub
+that has already recorded the failure records the later end, as it does for a job it timed out itself.
+
+After the boot, before its first heartbeat, the dashboard settles the job by whether the host came up since the job
+began. It keeps the kernel's name for the boot the job began under (`/proc/sys/kernel/random/boot_id`, a new one
+each boot) and compares it with the name now; only on a host that gives no such name does it compare the boot
+time (`btime` in `/proc/stat`, unix seconds) with the job's `startedAt`. The boot time is the wall clock less the
+uptime, so it moves when the clock is set, as it is on every boot of a host with no battery-backed clock: that is
+why the name decides, and why `bootedAt` may be earlier than the job's `startedAt` on such a host until its clock
+is right.
+
+- **Booted after the job began**: `succeeded` with `data` `{"bootedAt": int}`, the boot time. The first heartbeat
+  lists it, and its `sentAt` is not before the job's `finishedAt`. That first heartbeat carries no `os` (a new
+  process has not read the packages yet, so the reboot that is no longer waiting is not reported as waiting);
+  the dashboard reads `os.updates` at once and sends another heartbeat with it.
+- **Booted before the job began**, so only the dashboard restarted: `failed`, with "the dashboard restarted before
+  it asked for the reboot, so the server did not reboot (up since …)", or, when it had asked, "the server was
+  asked to reboot but did not: it has been up since …". It is never asked again by itself; the hub may send a
+  new command.
+
+The hub's time limit is 15 minutes from the result to a heartbeat that lists the job as finished.
 
 #### 7.9.2 `ssh.key.add` and `ssh.key.remove`
 

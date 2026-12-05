@@ -1919,6 +1919,20 @@
         "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"this is the account's only way in: deploy would have no other key and no password SSH accepts. Give it another key or a password first, on this server's Users page\",\"data\":{\"reason\":\"unsafe\"}}",
         "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"this is the account's only way in: deploy would have no other key and no password SSH accepts. Give it another key or a password first, on this server's Users page\",\"data\":{\"reason\":\"unsafe\"}}",
         "note": "The hub is never how an owner is locked out: what counts as another way in is in 7.9.2."
+      },
+      {
+        "name": "host.reboot with nothing waiting",
+        "scope": "maintain",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"no reboot is waiting, so the server was not rebooted\",\"data\":{\"job\":false,\"rebooted\":false}}",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"no reboot is waiting, so the server was not rebooted\",\"data\":{\"job\":false,\"rebooted\":false}}",
+        "note": "ifRequired true while os.updates.rebootRequired is false: no job, nothing done (7.9.1)."
+      },
+      {
+        "name": "packages.upgrade security-only where it cannot tell",
+        "scope": "maintain",
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"apk cannot tell a security update from any other, so it cannot upgrade only those\",\"data\":{\"reason\":\"not_supported\"}}",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"apk cannot tell a security update from any other, so it cannot upgrade only those\",\"data\":{\"reason\":\"not_supported\"}}",
+        "note": "securityOnly true on apk or pacman (7.9.1)."
       }
     ],
     "jobs": [
@@ -1956,6 +1970,34 @@
         "body": "{\"jobs\":[{\"commandId\":\"01JB0000000000000000000039\",\"kind\":\"packages.upgrade\",\"state\":\"succeeded\",\"startedAt\":1761350400}]}",
         "stored": "{\"jobs\":[]}",
         "note": "finishedAt is required unless running: the element is dropped."
+      },
+      {
+        "name": "packages.upgrade running",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB000000000000000000P064\",\"kind\":\"packages.upgrade\",\"state\":\"running\",\"startedAt\":1761350400,\"phase\":\"upgrading\"}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB000000000000000000P064\",\"kind\":\"packages.upgrade\",\"state\":\"running\",\"startedAt\":1761350400,\"phase\":\"upgrading\"}]}",
+        "note": "7.9.1: the Packages page's upgrade under way."
+      },
+      {
+        "name": "host.reboot before the reboot",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB000000000000000000R064\",\"kind\":\"host.reboot\",\"state\":\"running\",\"startedAt\":1761350400,\"phase\":\"rebooting\"}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB000000000000000000R064\",\"kind\":\"host.reboot\",\"state\":\"running\",\"startedAt\":1761350400,\"phase\":\"rebooting\"}]}",
+        "note": "7.9.1: the heartbeat sent after the result was taken and before the reboot is asked for."
+      },
+      {
+        "name": "host.reboot after the boot",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB000000000000000000R064\",\"kind\":\"host.reboot\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350472,\"data\":{\"bootedAt\":1761350440}}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB000000000000000000R064\",\"kind\":\"host.reboot\",\"state\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350472,\"data\":{\"bootedAt\":1761350440}}]}",
+        "note": "7.9.1: the first heartbeat after the boot. bootedAt is after startedAt; finishedAt is when the dashboard came back."
+      },
+      {
+        "name": "host.reboot when only the dashboard restarted",
+        "scope": "observe",
+        "body": "{\"jobs\":[{\"commandId\":\"01JB000000000000000000R064\",\"kind\":\"host.reboot\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350430,\"error\":\"the dashboard restarted before it asked for the reboot, so the server did not reboot (up since 2025-10-20T08:00:00Z)\"}]}",
+        "stored": "{\"jobs\":[{\"commandId\":\"01JB000000000000000000R064\",\"kind\":\"host.reboot\",\"state\":\"failed\",\"startedAt\":1761350400,\"finishedAt\":1761350430,\"error\":\"the dashboard restarted before it asked for the reboot, so the server did not reboot (up since 2025-10-20T08:00:00Z)\"}]}",
+        "note": "7.9.1: the host's boot time is before the job's start."
       }
     ],
     "commandSignatures": [
@@ -2018,6 +2060,46 @@
         "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
         "expect": "valid",
         "note": "Section 7.9.2. One command per account that lists the key; the fingerprint as the ssh key lists it."
+      },
+      {
+        "name": "packages.upgrade is signed as every kind is",
+        "source": "hub-link",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "commandId": "01JB000000000000000000P064",
+        "kind": "packages.upgrade",
+        "scope": "maintain",
+        "args": "{\"securityOnly\":true}",
+        "canonicalArgs": "{\"securityOnly\":true}",
+        "argsSha256": "75c39779fcd4010b6d1eceed968938f5ce59482a29dd97a0df6a2f904ce662af",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB000000000000000000P064\npackages.upgrade\n75c39779fcd4010b6d1eceed968938f5ce59482a29dd97a0df6a2f904ce662af\n1761351000",
+        "signature": "Bm261/4fzGXzpLlnyXX7ufx6zbMrJH/hhM0jmjjdFJqmfrnExHD1hcC0ByGf0PvtDI0o8M/Q/okEr0IRvt3VDQ==",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "expect": "valid",
+        "note": "packages.upgrade's command (7.9.1), with its canonical args."
+      },
+      {
+        "name": "host.reboot is signed as every kind is",
+        "source": "hub-link",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "commandId": "01JB000000000000000000R064",
+        "kind": "host.reboot",
+        "scope": "maintain",
+        "args": "{\"ifRequired\":true}",
+        "canonicalArgs": "{\"ifRequired\":true}",
+        "argsSha256": "88a083a7966ee5447a2ededccb8a281f1e6ed58b5880bb97562f2d681d15b85f",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB000000000000000000R064\nhost.reboot\n88a083a7966ee5447a2ededccb8a281f1e6ed58b5880bb97562f2d681d15b85f\n1761351000",
+        "signature": "Z7G6kw8tM36HLC4WLsYh20/Y6oYaFDkbIQTB3NdwD6T9nJJGaKYzLItCpGU4YRvuHZysAj+nS6JprXxEAIrSBA==",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "expect": "valid",
+        "note": "host.reboot's command (7.9.1), with its canonical args."
       }
     ]
   }

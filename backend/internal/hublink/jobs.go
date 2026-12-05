@@ -102,8 +102,14 @@ func (s *Service) RunningJob(ctx context.Context, kind string) (*Job, bool) {
 }
 
 func (s *Service) runningJobs(ctx context.Context, where string, args ...any) ([]*Job, error) {
+	return s.jobsIn(ctx, JobRunning, where, args...)
+}
+
+// jobsIn is runningJobs for the jobs in state.
+func (s *Service) jobsIn(ctx context.Context, state, where string, args ...any) ([]*Job, error) {
 	rows, err := s.st.DB.QueryContext(ctx,
-		`SELECT command_id, kind, started_at, resume FROM hub_link_jobs WHERE state = 'running' AND `+where+` ORDER BY started_at, command_id`, args...)
+		`SELECT command_id, kind, started_at, resume FROM hub_link_jobs WHERE state = ? AND `+where+` ORDER BY started_at, command_id`,
+		append([]any{state}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -181,6 +187,38 @@ func (j *Job) Fail(ctx context.Context, reason, format string, a ...any) error {
 	return j.finish(ctx, JobFailed, msg, raw)
 }
 
+// SucceedAfterFailing gives a job that ended failed its real end, succeeded
+// with data, now: the hub records a job's later end (protocol 7.7), and a
+// Reconsider found the work did happen. A job in any other state is left.
+func (j *Job) SucceedAfterFailing(ctx context.Context, data map[string]any) error {
+	raw, err := accountlink.EncodeData(data, maxJobData)
+	if err != nil {
+		return err
+	}
+	s := j.svc
+	if _, err := s.st.DB.ExecContext(context.WithoutCancel(ctx),
+		`UPDATE hub_link_jobs SET state = ?, finished_at = ?, error = '', data = ? WHERE command_id = ? AND state = ?`,
+		JobSucceeded, max(s.now().Unix(), j.StartedAt.Unix()), string(raw), j.ID, JobFailed); err != nil {
+		return err
+	}
+	s.engine.HeartbeatSoon()
+	return nil
+}
+
+// KeepAfterEnd replaces what the kind keeps with a job whatever its state,
+// for a Reconsider that must look at a job only once.
+func (j *Job) KeepAfterEnd(ctx context.Context, v any) error {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	if _, err := j.svc.st.DB.ExecContext(ctx, `UPDATE hub_link_jobs SET resume = ? WHERE command_id = ?`, string(raw), j.ID); err != nil {
+		return err
+	}
+	j.resume = string(raw)
+	return nil
+}
+
 // finish writes the job's end once: a job already finished keeps its end.
 func (j *Job) finish(ctx context.Context, state, errText string, data []byte) error {
 	s := j.svc
@@ -214,6 +252,21 @@ func (s *Service) settleJobs(ctx context.Context) {
 		}
 		if err := k.Resume(ctx, j); err != nil {
 			_ = j.Fail(ctx, accountlink.ReasonOf(err), "%s: %v", errRestarted, err)
+		}
+	}
+	for _, k := range s.kinds {
+		if k.Reconsider == nil {
+			continue
+		}
+		failed, err := s.jobsIn(ctx, JobFailed, `kind = ? AND finished_at >= ?`, k.Name, s.now().Add(-jobKept).Unix())
+		if err != nil {
+			s.log.Warn("the hub link's failed jobs could not be read at start", "kind", k.Name, "err", err)
+			continue
+		}
+		for _, j := range failed {
+			if err := k.Reconsider(ctx, j); err != nil {
+				s.log.Warn("a failed hub link job could not be looked at again", "command", j.ID, "err", err)
+			}
 		}
 	}
 }
