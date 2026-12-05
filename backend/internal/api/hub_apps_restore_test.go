@@ -134,6 +134,7 @@ func (testAccounts) Lookup(string) (backuppeers.Account, bool, error) {
 func (testAccounts) Ensure(context.Context, string, string, string) error { return nil }
 func (testAccounts) Lock(context.Context, string) error                   { return nil }
 func (testAccounts) Delete(context.Context, string) error                 { return nil }
+func (testAccounts) EndSessions(context.Context, string) error            { return nil }
 
 // testKeeper is s keeping backups for senders, laid out as Accept leaves a
 // sender's place, under s's own file root (a real server's roots hold its
@@ -144,6 +145,10 @@ func testKeeper(t *testing.T, s *Server, senders ...string) *backuppeers.Keeper 
 		Root: filepath.Join(s.Cfg.FileRoots[0], "peers"), KeysDir: filepath.Join(s.Cfg.DataDir, "peer-keys"),
 		Settings: s.Store, Accounts: testAccounts{},
 		Chown: func(string, int, int) error { return nil },
+		// Room enough, whatever the disk the tests run on has free.
+		Statfs: func(string) (backuppeers.Space, error) {
+			return backuppeers.Space{Total: 100 << 30, Avail: 50 << 30}, nil
+		},
 	}
 	var kept []map[string]string
 	for _, sender := range senders {
