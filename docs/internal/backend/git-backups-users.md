@@ -647,7 +647,8 @@ else's file alone, `-h` stops at a symlink, and `-execdir` means a directory swa
 find listing it and chown running changes nothing. A home is not this account's to remove when it is a link, holds
 another account's home, or is shared. Rules go with the account by every spelling that would outlive it, `#uid`
 and a private `%group` as well as its name. A home that was already there when an account is created is reported
-back (`inheritedHome`), and undoing a failed create leaves it alone. The
+back (`inheritedHome`), and undoing a failed create leaves it alone; so does undoing one with no home of its own
+(`noHome`), whose passwd entry still names that path. The
 account's sudo rules, crontab and limit drop-in go with it, so none can land on whoever is next given that
 name or number.
 
@@ -658,8 +659,13 @@ given the old name. The same goes for a group a sudo rule names.
 **Keys.** Parsed with `x/crypto/ssh`, private and multi-line input refused, SHA-256 fingerprints, de-duplicated
 by fingerprint. Home traversal and `.ssh`/`authorized_keys` opens refuse symlinks, directory descriptors anchor
 reads and atomic replacements even if the account renames a directory, new `.ssh` directories belong to the
-account at `0700`, and keys go into exclusive random `0600` files renamed into place, so a preexisting symlink
-or hard link cannot redirect a privileged write. Removal and editing keep comments and unrecognised lines.
+account at `0700` and are made only in a home sshd's StrictModes would read them under: the account's own, or one
+root owns and nobody else can write (a `ChrootDirectory` home must be root's). In another person's, adding a key is
+refused with `ErrHomeNotOwned`, "give the account a home of its own first", rather than leaving a `.ssh` there that
+the home's owner cannot write and sshd would refuse. Keys go into exclusive random `0600` files renamed into place, so a preexisting symlink
+or hard link cannot redirect a privileged write. Removal and editing keep comments and unrecognised lines. An edit takes `s.mu`, as a removal does from
+judging what would be left to the write (`RevokeKey`, and Just Hub's `RevokeHolderKey`), so an edit that restricts
+another key never slips between that judgement and the removal.
 Restrictions are a closed list of what `authorized_keys` understands, and a composed line is parsed back and
 must keep its fingerprint, so an option cannot smuggle in a second key or break the line. `lastUsed` comes from
 the auth log, and `weak` flags DSA and short RSA. GitHub import fetches one fixed URL with a validated login and

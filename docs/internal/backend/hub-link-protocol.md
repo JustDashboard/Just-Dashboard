@@ -1079,7 +1079,7 @@ a kind it is refused at step 10 like any unknown kind, and its capability is not
 | Kind | Capability | Scope | Long | Defined in |
 | --- | --- | --- | --- | --- |
 | `packages.upgrade`, `host.reboot` | `packages`, `reboot` | maintain | yes | 7.9, by a later pull request (#664) |
-| `ssh.key.add`, `ssh.key.remove` | `ssh.keys` | maintain | no | 7.9, by a later pull request (#665) |
+| `ssh.key.add`, `ssh.key.remove` | `ssh.keys` | maintain | no | 7.9.2 |
 | `backup.peer.offer`, `backup.peer.accept`, `backup.peer.connect`, `backup.peer.remove` | `backups.partner` | maintain | no | 7.9, by a later pull request (#666) |
 | `backup.verify` | `backups.verify` | operate | yes | 7.9, by a later pull request (#667) |
 | The kinds that copy, move and deploy apps | `apps.transfer`, `apps.deploy` | operate or maintain | some | 7.10, by a later pull request (#668) |
@@ -1303,7 +1303,7 @@ not be read is absent ("not known"); an empty list says "none".
 | `jobs` | every | Always; `[]` with none | 7.8.3 |
 | `backupJobs` | operate | Always; `[]` with none | 7.8.2 |
 | `backupPeers` | operate | While `backups.partner` is on | Added with its kinds (7.9) |
-| `ssh` | maintain | While `ssh.keys` is on | Added with its kinds (7.9) |
+| `ssh` | maintain | While `ssh.keys` is on, on a host with an SSH server | 7.8.5 |
 
 #### 7.8.1 The shared budget
 
@@ -1370,10 +1370,144 @@ another server's record and is never listed, as in `backups.list[]`.
 | `error` | Optional. Text rule, 1–1000 characters | Why it failed |
 | `data` | Optional. An object, at most 1 KiB, the values of 7.3.1, typed per kind | Its result. A failed job may carry `data.reason` (7.3.2) |
 
+#### 7.8.5 `ssh`
+
+Which keys each account a person signs in to accepts, by fingerprint, so the hub can say truthfully where a key is
+(7.9.2). Fingerprints and user names only: never a key's text, comment or options. Sent at maintain while `ssh.keys`
+is on. Absent while it is off, on a host with no SSH server, before the first reading and after one that failed:
+the hub reads that as "not known".
+
+```json
+"ssh": {
+  "users": [
+    { "name": "root", "keys": ["SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E"] },
+    { "name": "deploy", "keys": [] }
+  ],
+  "more": 0
+}
+```
+
+| Field | Rule | Meaning |
+| --- | --- | --- |
+| `users` | At most 20. An element that fails a rule is dropped | `root` first, then by name every account that is not a system account (a UID of 1000 or more, other than 65534) and has a login shell (not `nologin` or `false`), never one of the dashboard's own (7.9.2). An account whose keys cannot be read, whose home is missing or not its own (7.9.2), or whose name breaks the rule below (some systems' `useradd` takes `first.last`), is left out rather than listed as having none, and counted in `more` |
+| `users[].name` | `^[a-z_][a-z0-9_-]{0,31}$` | |
+| `users[].keys` | At most 50 strings matching `^SHA256:[A-Za-z0-9+/]{43}$`; one that fails is dropped | The fingerprints of the keys in its `~/.ssh/authorized_keys`, the file the Users page writes, in file order, each once, as `ssh-keygen -lf` prints them; `[]` for none. A key in another file sshd reads (`authorized_keys2`, an `AuthorizedKeysFile` elsewhere) or from an `AuthorizedKeysCommand` is not listed: the hub can neither add to those nor remove from them |
+| `more` | Integer, 0 to 2^53 − 1. Required: without it the key is dropped | What was left out: one for each account left out to fit, because its keys could not be read, because its home is missing or not its own or because its name breaks the rule, and one for each key left out of an account that is listed. Above 0, the list is not every account: a hub still asks for one it does not see |
+
+**Reading.** Off the heartbeat's path: a heartbeat sends the last reading and, once that is a minute old (two
+minutes after one that failed), starts the next in the background. `ssh.key.add` and `ssh.key.remove` read it again
+before their result, whatever the outcome, and a reading still under way from before is then dropped as older; the
+heartbeat that follows every result (7.3) carries it.
+
+**Cutting.** Past 20 accounts, or 50 keys of one account, the rest is counted in `more`. In the shared budget
+(7.8.1) whole accounts go before any key: each cut takes the last half of the accounts, so `root` stays longest,
+and only when one account is left, the last half of its keys. A key cut from a listed account reads to the hub as
+"not there"; an account cut reads as "not known", and with `more` above 0 the hub sends a command for an account it
+does not see and relies on `not_found`.
+
 ### 7.9 The kinds of hub 0.6
 
 Defined by the pull requests of issues #664 to #667, each in a subsection of its own here, with its heartbeat key
 in 7.8 where it has one. Until then none is registered, and 7.1's table says which is whose.
+
+#### 7.9.2 `ssh.key.add` and `ssh.key.remove`
+
+For "SSH keys everywhere" (#665): the owner keeps their public keys in the hub and puts one on every server, or
+takes it off everywhere, at once. A key is a shell, root included, which is why `ssh.keys` is the strongest
+capability (7.5) and why the rules below are exact.
+
+| Kind | `args` | Scope | Capability | Long | Spends |
+| --- | --- | --- | --- | --- | --- |
+| `ssh.key.add` | `{"user": name, "key": line}` | maintain | `ssh.keys` | no | no |
+| `ssh.key.remove` | `{"user": name, "fingerprint": fp}` | maintain | `ssh.keys` | no | yes |
+
+**Values (step 12).** Exactly those keys, each a string. `name` matches `^[a-z_][a-z0-9_-]{0,31}$`; `fp` matches
+`^SHA256:[A-Za-z0-9+/]{43}$`. `line` is one public key line:
+
+- one line of 1 to 1024 characters, valid UTF-8, with no character in Cc, Cf, Zl or Zp (no CR, LF, NUL or tab,
+  no bidirectional control);
+- `<type> <base64>` or `<type> <base64> <comment>`, one space apart, nothing before the type and no space at either
+  end. A line that starts with anything but its type, an options field (`command="…"`, `restrict`, `from="…"`) among
+  them, is `invalid`;
+- the type is one of `ssh-ed25519`, `ecdsa-sha2-nistp256`, `ecdsa-sha2-nistp384`, `ecdsa-sha2-nistp521`, `ssh-rsa`:
+  no DSA, no security-key type (`sk-…`) and no certificate (`…-cert-v01@openssh.com`);
+- the base64 is standard and padded, and decodes to a key of exactly the type written with nothing after it, in the
+  form `ssh-keygen` writes (the key read back encodes to the same bytes). An `ssh-rsa` key has at least 3072 bits;
+- the comment, if there is one, is 1 to 128 characters.
+
+The dashboard reads the key with the SSH library it reads `authorized_keys` with (`golang.org/x/crypto/ssh`) rather
+than by hand, compares the type the key reports with the one written, and reads the whole line once more in
+sshd's format, which must give one key, no options and the same comment. The same check runs at step 12 and again
+right before the write (`linuxusers.ParseStrictKey`). A line that fails is `refused` with `invalid`.
+
+**Whose keys.** `user` must be one the `ssh` key lists (7.8.5): `root` (the account of that name with UID 0), or an
+account with a UID of 1000 or more, other than 65534, and a login shell. The dashboard's own accounts are refused
+as if they did not exist: every name that starts `jdpeer-` (a backup partner's account), and the account the
+dashboard runs as unless that is `root` (the shipped stack runs as root, which its owner may manage from the hub
+like any account). Any other name, one that does not exist included, is `refused` with `not_found`. So is an account
+whose home directory is missing or does not belong to it (root's to root), unless root owns it and nobody else can
+write in it, as sshd's StrictModes allows and a `ChrootDirectory` home requires: there is nowhere of its own to keep
+its keys, and the key writer makes no `.ssh` in another person's directory. Its `error` says so ("… has no home directory
+of its own on this server …"), and the `ssh` key counts it in `more` rather than listing it. A host with no
+SSH server is `refused` with `not_supported`.
+
+**`ssh.key.add`** writes `<type> <base64>` and the comment, if any, at the end of the account's
+`~/.ssh/authorized_keys`, through the Users page's own writer (`linuxusers.AddKey`), never with an option. A key the
+account already has there (the same fingerprint on any line, whatever that line's options or comment) is
+`succeeded` and nothing is written. Result `data`: `{"added": bool, "fingerprint": fp}`, the fingerprint of the key.
+
+**`ssh.key.remove`** takes every line with that fingerprint out of `~/.ssh/authorized_keys` and keeps every other
+line, comments included (`linuxusers.RemoveKey`, under the lock `RevokeKey` takes, held from judging another way in
+(below) to the write; the Users page's key edit and password changes wait for it, so neither can take the other way
+in away in between). A key the account does not have
+there is `succeeded` with `{"removed": false}`. Every command that passes step 12 spends one of the destructive
+budget first, as the Users page's DELETE does whatever its outcome; a spent budget is `failed` with `budget`. It
+does not end a session the key already has open: that is the Users page's End session. Result `data`:
+`{"removed": bool}`.
+
+**Another way in.** Removing is `refused` with `unsafe` when, once every line of that key is gone, the account would
+have no other way in over SSH: the hub must never be how an owner is locked out. Erring toward refusing, another way
+in is only
+
+- a password: one is set (not locked, not empty), sshd's configuration as it resolves for that account
+  (`sshd -T -C user=<name>,host=localhost,addr=127.0.0.1`) has `PasswordAuthentication yes`, and for `root`
+  `PermitRootLogin yes`; or
+- another key: one of another fingerprint, with no options at all (a forced command or a `from=` limit is not a way
+  in for everyone) and not weak (DSA, or RSA under 2048 bits), in a file sshd reads for that account: the files its
+  `AuthorizedKeysFile` names as sshd reports it, and no other. `~/.ssh/authorized_keys2` counts only where that
+  names it, which OpenSSH's own default does and several distributions' shipped configuration does not. It counts
+  while `PubkeyAuthentication` is on for the account, PAM is on or its password is not locked, and for `root`
+  `PermitRootLogin` is `yes` or `prohibit-password`.
+
+Neither counts when sshd would not report its configuration, or when sshd refuses the account outright: it has
+expired, its password's age rules have closed it, it has no login shell, `AllowUsers`, `DenyUsers`, `AllowGroups`
+or `DenyGroups` leave it out, or it is `root` with `PermitRootLogin no`. A key sshd would fetch with an
+`AuthorizedKeysCommand` or from a file the dashboard cannot read is not counted, and nor is the dashboard's own
+terminal, which stops the day the stack does. It is `refused` with `unsafe` as well when the Users page itself would
+refuse it: when nobody could sign in over SSH and become root any more.
+
+**After either** the dashboard reads `ssh` again before it reports the result, whatever the outcome, so the heartbeat
+that follows (7.3) says where the key is now. That heartbeat keeps to the dashboard's 12 a minute, so after a burst
+of commands it can come up to a minute later. The hub waits for it, 2 minutes at most from sending, and then shows
+what the last `ssh` says.
+
+**Records.** Each command is audited `hub.command.ssh.key.add` or `hub.command.ssh.key.remove`, its target
+`<user> <fingerprint>`, whatever happened. A key the hub added or removed is also recorded as the Users page records
+a person's change, `system.user.sshkey.add` or `system.user.sshkey.remove` with the account as the target, by
+`hub:<hub name>` and with the command's id, so the account's activity shows it; the key itself is on the Users page
+like any other.
+
+**Not a route.** These are signed commands, checked as 7.2 checks every command. The Users page's key routes stay
+refused to a hub sign-in session (9.9).
+
+```json
+{ "status": "succeeded", "startedAt": 1761350400, "finishedAt": 1761350401,
+  "output": "Added the key SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E to deploy",
+  "data": { "added": true, "fingerprint": "SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E" } }
+{ "status": "refused", "startedAt": 1761350400, "finishedAt": 1761350401,
+  "error": "this is the account's only way in: deploy would have no other key and no password SSH accepts. Give it another key or a password first, on this server's Users page",
+  "data": { "reason": "unsafe" } }
+```
 
 ### 7.10 The kinds of hub 0.8
 

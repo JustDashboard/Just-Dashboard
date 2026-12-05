@@ -152,7 +152,9 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   that backups restore, or copy, move and deploy apps. Each of these is a separate switch on **Settings → Hub**,
   off on every server until an administrator turns it on there in a session of the dashboard's own (never an
   API key, a hub sign-in session or the assistant), and each says what someone who took over the hub could
-  do with it: the SSH-keys switch amounts to giving the hub a shell, and says so. Turning one off stops the
+  do with it: the SSH-keys switch amounts to giving the hub a shell, and says so. It reaches only `root` and
+  accounts people sign in to, never the dashboard's own, writes a key with no options, and refuses to take
+  off a key that is an account's last way in over SSH. Turning one off stops the
   next request and never undoes what was done; disconnecting the hub turns them all off. A hub asks only
   for what a server's dashboard version supports, and only what is on; just-dashboard.com can never ask
   for any of it. Nothing secret passes through the hub: public keys, fingerprints, addresses, names and

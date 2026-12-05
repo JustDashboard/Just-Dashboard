@@ -1833,6 +1833,27 @@
         "body": "{\"protocolVersions\":[1,2],\"capabilities\":[],\"jobs\":[{\"commandId\":\"01JB0000000000000000000043\",\"kind\":\"backup.verify\",\"state\":\"running\",\"startedAt\":1761350340,\"phase\":\"restoring\"}],\"jobsMore\":19}",
         "stored": "{\"protocolVersions\":[1,2],\"capabilities\":[],\"jobs\":[{\"commandId\":\"01JB0000000000000000000043\",\"kind\":\"backup.verify\",\"state\":\"running\",\"startedAt\":1761350340,\"phase\":\"restoring\"}],\"jobsMore\":19}",
         "note": "jobs, backupJobs, backupPeers and ssh share 16 KiB; the longest is halved until they fit, and its More key counts what went. A running job is never cut."
+      },
+      {
+        "name": "the ssh key, as this dashboard sends it",
+        "scope": "maintain",
+        "body": "{\"protocolVersions\":[1,2],\"capabilities\":[\"ssh.keys\"],\"jobs\":[],\"backupJobs\":[],\"ssh\":{\"users\":[{\"name\":\"root\",\"keys\":[\"SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\"]},{\"name\":\"deploy\",\"keys\":[]}],\"more\":0}}",
+        "stored": "{\"protocolVersions\":[1,2],\"capabilities\":[\"ssh.keys\"],\"jobs\":[],\"backupJobs\":[],\"ssh\":{\"users\":[{\"name\":\"root\",\"keys\":[\"SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\"]},{\"name\":\"deploy\",\"keys\":[]}],\"more\":0}}",
+        "note": "Section 7.8.5. Sent at maintain while ssh.keys is on, and absent on a host with no SSH server. root first, then each account a person signs in to by name, each with the SHA256 fingerprints of the keys in its ~/.ssh/authorized_keys, once each; an empty list says the account has none. Never a key's text, comment or options."
+      },
+      {
+        "name": "the ssh key with failing elements",
+        "scope": "maintain",
+        "body": "{\"protocolVersions\":[1,2],\"capabilities\":[\"ssh.keys\"],\"jobs\":[],\"ssh\":{\"users\":[{\"name\":\"root\",\"keys\":[\"SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\",\"MD5:16:27:ac:a5:76:28:2d:36:63:1b:56:4d:eb:df:a6:48\",\"SHA256:short\"]},{\"name\":\"Deploy\",\"keys\":[]},{\"name\":\"deploy\",\"keys\":[]}],\"more\":2}}",
+        "stored": "{\"protocolVersions\":[1,2],\"capabilities\":[\"ssh.keys\"],\"jobs\":[],\"ssh\":{\"users\":[{\"name\":\"root\",\"keys\":[\"SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\"]},{\"name\":\"deploy\",\"keys\":[]}],\"more\":2}}",
+        "note": "A fingerprint that is not SHA256 in ssh-keygen's form is dropped from its account; an account whose name breaks the rule is dropped whole. more counts what the dashboard left out to fit: one for each account, and one for each key of an account that is listed."
+      },
+      {
+        "name": "the ssh key without more",
+        "scope": "maintain",
+        "body": "{\"protocolVersions\":[1,2],\"capabilities\":[\"ssh.keys\"],\"jobs\":[],\"ssh\":{\"users\":[{\"name\":\"root\",\"keys\":[]}]}}",
+        "stored": "{\"protocolVersions\":[1,2],\"capabilities\":[\"ssh.keys\"],\"jobs\":[]}",
+        "note": "more is required: without it the key is dropped, and the hub reads the server's keys as not known."
       }
     ],
     "results": [
@@ -1870,6 +1891,34 @@
         "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"restarted shop-web\"}",
         "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"restarted shop-web\"}",
         "note": "A kind of protocol 1 never carries data."
+      },
+      {
+        "name": "ssh.key.add, added",
+        "scope": "maintain",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"Added the key SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E to deploy\",\"data\":{\"added\":true,\"fingerprint\":\"SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\"}}",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"Added the key SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E to deploy\",\"data\":{\"added\":true,\"fingerprint\":\"SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\"}}",
+        "note": "Section 7.9.2. The fingerprint of the key as the dashboard wrote it, which the next heartbeat's ssh lists."
+      },
+      {
+        "name": "ssh.key.add, already there",
+        "scope": "maintain",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"deploy already has the key SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\",\"data\":{\"added\":false,\"fingerprint\":\"SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\"}}",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"deploy already has the key SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\",\"data\":{\"added\":false,\"fingerprint\":\"SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\"}}",
+        "note": "The same command again, or a key the account already had: succeeded, and nothing was written."
+      },
+      {
+        "name": "ssh.key.remove, not there",
+        "scope": "maintain",
+        "body": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"deploy does not have the key SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\",\"data\":{\"removed\":false}}",
+        "stored": "{\"status\":\"succeeded\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"output\":\"deploy does not have the key SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\",\"data\":{\"removed\":false}}",
+        "note": "A key the account does not have is succeeded with removed false."
+      },
+      {
+        "name": "ssh.key.remove, the account's only way in",
+        "scope": "maintain",
+        "body": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"this is the account's only way in: deploy would have no other key and no password SSH accepts. Give it another key or a password first, on this server's Users page\",\"data\":{\"reason\":\"unsafe\"}}",
+        "stored": "{\"status\":\"refused\",\"startedAt\":1761350400,\"finishedAt\":1761350401,\"error\":\"this is the account's only way in: deploy would have no other key and no password SSH accepts. Give it another key or a password first, on this server's Users page\",\"data\":{\"reason\":\"unsafe\"}}",
+        "note": "The hub is never how an owner is locked out: what counts as another way in is in 7.9.2."
       }
     ],
     "jobs": [
@@ -1929,6 +1978,46 @@
         "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
         "expect": "valid",
         "note": "Section 7.2 is unchanged: kind, arguments and expiry are signed the same way. A dashboard with no kind of this name refuses it at step 10, as any unknown kind; the account link always does."
+      },
+      {
+        "name": "ssh.key.add, signed as every kind is",
+        "source": "hub-link",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "commandId": "01JB0000000000000000000050",
+        "kind": "ssh.key.add",
+        "scope": "maintain",
+        "args": "{\"key\":\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINBKsjJ0K7SrOhNovUYV5ObQIkq3GgFrr4UgozLJd4c3 owner@laptop\",\"user\":\"deploy\"}",
+        "canonicalArgs": "{\"key\":\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINBKsjJ0K7SrOhNovUYV5ObQIkq3GgFrr4UgozLJd4c3 owner@laptop\",\"user\":\"deploy\"}",
+        "argsSha256": "40527c80a10d729fdfbe33dbb4d2b169a58810c326dd30c6377dad79505f00d7",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000050\nssh.key.add\n40527c80a10d729fdfbe33dbb4d2b169a58810c326dd30c6377dad79505f00d7\n1761351000",
+        "signature": "h0t3SwVQFbEpN8TPGNUSVqc5hwLOrUBRcnI1PvGokI9Tm9K+kDDpi+6oSy+Q7MFc+tkB8CPXnBlCM3knv2b2Cw==",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "expect": "valid",
+        "note": "Section 7.9.2. key is the normal form of a public key line: its type, its base64 and its comment, one space apart, never an option."
+      },
+      {
+        "name": "ssh.key.remove, signed as every kind is",
+        "source": "hub-link",
+        "serverId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "commandId": "01JB0000000000000000000051",
+        "kind": "ssh.key.remove",
+        "scope": "maintain",
+        "args": "{\"fingerprint\":\"SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\",\"user\":\"deploy\"}",
+        "canonicalArgs": "{\"fingerprint\":\"SHA256:2HS8bJpYBy7bDfWIQN304coFKT0s6CVPABFLYq+IX5E\",\"user\":\"deploy\"}",
+        "argsSha256": "0486c93c05062db1cd7cbc08ba3efbcf17848787a8619ac65205b1af991d354b",
+        "expiresAt": 1761351000,
+        "kid": "hub-2026-11",
+        "signerSeedHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "signedString": "7a0d3c1e-0000-4000-8000-000000000002\n01JB0000000000000000000051\nssh.key.remove\n0486c93c05062db1cd7cbc08ba3efbcf17848787a8619ac65205b1af991d354b\n1761351000",
+        "signature": "AqrsRB4lzhgoDlTgD37+pkIUWh4M8r52RCx4QaxgeOTpg8CfjGw/fZ7/1UtmIe6KX6qwnHxTwbPEwELF2PE9BQ==",
+        "verifyServerId": "7a0d3c1e-0000-4000-8000-000000000002",
+        "verifyPublicKey": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+        "expect": "valid",
+        "note": "Section 7.9.2. One command per account that lists the key; the fingerprint as the ssh key lists it."
       }
     ]
   }
