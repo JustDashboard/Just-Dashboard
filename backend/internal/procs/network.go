@@ -306,7 +306,7 @@ type socketSample struct {
 func parseSockets(out, ns string) (sockets []socketSample, unread string) {
 	withInfo, lines, rows := 0, 0, 0
 	counted := false
-	for _, line := range strings.Split(out, "\n") {
+	for _, line := range sockstat.TCPRows(out) {
 		r, kind := sockstat.ParseTCPLine(line)
 		if kind != sockstat.Blank {
 			lines++

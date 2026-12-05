@@ -693,19 +693,26 @@ is `internal/sockstat`, shared with the opt-in socket history; nothing here depe
 changes it. Asked for TCP alone, `ss` prints no Netid column, so each line starts at the state and is
 read with `sockstat.ParseTCPLine` (the socket history asks for TCP and UDP and reads `ParseLine`).
 Output that has lines but none that reads as a socket is `unavailable` with a reason, never a host with
-no connections, which would read every process as a measured zero.
+no connections, which would read every process as a measured zero. A socket bound to a device has the
+device after the address, `[fe80::1]%eth0:22` for IPv6 (an IPv6 link-local connection, Tailscale's
+sockets, a VRF's) and `192.0.2.1%eth0:22` for IPv4; `sockstat.Endpoint` reads both, so such a
+connection is counted, and the socket history no longer calls it malformed.
 
 - **What a line may say.** A process names itself (up to fifteen bytes, quotes, commas, spaces,
   newlines and text like `bytes_acked:9` included), and a user names the cgroups of their delegated
   subtree, whose path `ss` prints on each socket. So the holders are read only from the field `ss`
   prints right after the peer's address, entry by entry (`sockstat.cutOwners`), and cut out before the
-  rest is tokenised; the inode and cookie are the first `ss` prints, before the cgroup path. A field
-  that does not read as holders (a name with a newline ends the line inside it) names nobody, and
-  nothing after it on that line is read. A counter `ss` printed that does not parse is neither zero
-  nor a figure: its holders are not measured in that reading or the next, which has nothing to
-  difference it against. What remains: a cgroup path can still spell a counter `ss` left out because
-  it was zero, on the sockets of that cgroup only, so a user can inflate their own processes' figures
-  and nobody else's.
+  rest is tokenised; the inode and cookie are the first `ss` prints, before the cgroup path. TCP_INFO
+  (the counters, and `rtt:` and the like that say it is there) is read only after the last shutdown
+  mark (`<->`, `<--`, `-->`, `---`), which `ss -e` prints after the cgroup path on every socket that
+  has one, so a path can neither spell a counter `ss` left out because it was zero nor mark one
+  unreadable. A name with a newline cuts its row in two inside the holders' field; `sockstat.TCPRows`
+  joins such a row back (only a cut inside a name, and only while the name is shorter than the
+  kernel's fifteen bytes), so a process cannot hide its connections behind its name. Any other field
+  that does not read as holders names nobody, and nothing after it on that line is read. The socket
+  history reads line by line, so there such a row names nobody and its rest counts as malformed. A counter `ss` printed that does not parse
+  is neither zero nor a figure: its holders are not measured in that reading or the next, which has
+  nothing to difference it against.
 
 - **Identity and readiness.** A connection is its namespace, cookie, inode and both endpoints, so inode
   and PID reuse never difference one socket against another. The first reading, a reading after a gap

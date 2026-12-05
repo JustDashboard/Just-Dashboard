@@ -92,6 +92,10 @@ var tcpStates = map[string]bool{
 	"CLOSING": true, "UNKNOWN": true,
 }
 
+// shutdownStates are the four ways ss prints which directions of a socket
+// are shut down (" %c-%c": '<' or '-', then '>' or '-').
+var shutdownStates = map[string]bool{"<->": true, "<--": true, "-->": true, "---": true}
+
 // ParseLine reads one line of `ss -H -n -t -u [-a] -i -e -p -O` output, whose
 // first column is the Netid. The kind is decided in the order a caller
 // enforcing a row cap needs: a header or listener is known before the
@@ -147,12 +151,28 @@ func parse(line, protocol string) (Row, Kind) {
 		r.RemoteAddress = ""
 	}
 	r.Owners, r.MoreOwners, rest = cutOwners(rest)
+	tokens := strings.Fields(rest)
+	// ss prints the socket's shutdown state (<->, <--, -->, ---) after the
+	// cgroup path and before TCP_INFO, every field of which the kernel
+	// writes. Where it is printed, TCP_INFO is read only after the last one,
+	// so a path cannot spell a counter ss left out because it was zero, or
+	// mark one unreadable. A socket without one (no -e) has no path either.
+	info := 0
+	for i := len(tokens) - 1; i >= 0; i-- {
+		if shutdownStates[tokens[i]] {
+			info = i + 1
+			break
+		}
+	}
 	// ss prints the inode and cookie before the cgroup path; one the path
 	// spells after them is not the socket's.
 	inodeRead, cookieRead := false, false
-	for _, tok := range strings.Fields(rest) {
+	for i, tok := range tokens {
 		key, value, ok := strings.Cut(tok, ":")
 		if !ok {
+			continue
+		}
+		if i < info && key != "ino" && key != "sk" {
 			continue
 		}
 		switch key {
@@ -213,6 +233,57 @@ func parse(line, protocol string) (Row, Kind) {
 		}
 	}
 	return r, Socket
+}
+
+// maxComm is the longest name a process has: the kernel keeps fifteen bytes
+// of it (TASK_COMM_LEN less its NUL), and ss prints them as they are.
+const maxComm = 15
+
+// TCPRows splits Args' output into its rows. A process may put a newline in
+// its name, and ss prints the name as it is, which cuts that row inside its
+// holders' field: read line by line, the row would name nobody and the
+// process would hide its own connections. Such a row is joined back with the
+// lines that carry the rest of it. Only a cut inside a holder's name is
+// joined, and only while that name is shorter than a name can be, so a row
+// never takes in a line that is not its own.
+func TCPRows(out string) []string {
+	lines := strings.Split(out, "\n")
+	rows := make([]string, 0, len(lines))
+	for i := 0; i < len(lines); i++ {
+		row := lines[i]
+		f, rest := leadingFields(row, 5)
+		field := strings.TrimLeftFunc(rest, unicode.IsSpace)
+		if len(f) == 5 && tcpStates[f[0]] && strings.HasPrefix(field, "users:((") {
+			at := openHolder(row, len(row)-len(field)+len("users:("))
+			for at >= 0 && i+1 < len(lines) && len(row)-at-len(`("`) < maxComm {
+				i++
+				row += "\n" + lines[i]
+				at = openHolder(row, at)
+			}
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// openHolder walks the holders' entries of row from i, where one starts, and
+// returns where the one the row ends inside starts, or -1 when the row does
+// not end inside one. An entry ends at its first ")" (cutOwners).
+func openHolder(row string, i int) int {
+	for {
+		if !strings.HasPrefix(row[i:], `("`) {
+			return -1
+		}
+		end := strings.IndexByte(row[i:], ')')
+		if end < 0 {
+			return i
+		}
+		i += end + 1
+		if !strings.HasPrefix(row[i:], ",") {
+			return -1
+		}
+		i++
+	}
 }
 
 // leadingFields splits off the first n whitespace-separated fields of s, as
@@ -298,6 +369,16 @@ func cutOwners(rest string) ([]Owner, bool, string) {
 // empty and a wildcard port zero.
 func Endpoint(s string) (string, int, bool) {
 	host, port, ok := strings.Cut(s, "]:")
+	if !ok {
+		// A socket bound to a device (SO_BINDTODEVICE: Tailscale's, a VRF's,
+		// an IPv6 link-local connection's) has the device after the
+		// bracket: [fe80::1]%eth0:22. A device name holds no ":".
+		if h, scoped, found := strings.Cut(s, "]%"); found {
+			if i := strings.LastIndexByte(scoped, ':'); i >= 0 {
+				host, port, ok = h, scoped[i+1:], true
+			}
+		}
+	}
 	if ok {
 		host = strings.TrimPrefix(host, "[")
 	} else {
@@ -307,12 +388,13 @@ func Endpoint(s string) (string, int, bool) {
 		}
 		host, port = s[:i], s[i+1:]
 	}
+	// ss also displays device scopes on IPv4 addresses and on the wildcard
+	// (*%eth0:546). Peers remain namespace-scoped evidence; this is not a
+	// route lookup.
+	host, _, _ = strings.Cut(host, "%")
 	if host == "*" {
 		host = ""
 	} else {
-		// ss also displays device scopes on IPv4 addresses. Peers remain
-		// namespace-scoped evidence; this is not a route lookup.
-		host, _, _ = strings.Cut(host, "%")
 		addr, err := netip.ParseAddr(host)
 		if err != nil {
 			return "", 0, false

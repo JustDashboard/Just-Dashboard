@@ -519,6 +519,12 @@ func TestUnreadableCounterLeavesItsHolderUnmeasured(t *testing.T) {
 	good := ssLine("10.0.0.1:5000", "a1", 100, 100, owner("app", 10, 3))
 	broken := strings.Replace(ssLine("10.0.0.1:6000", "b1", 100, 100, owner("db", 20, 3)),
 		"bytes_received:100", "bytes_received:9x", 1)
+	// A connection opened in the window, whose counter cannot go backwards
+	// against one from before: only the unreadable mark keeps it unmeasured.
+	opened := func(received string) string {
+		return strings.Replace(ssLine("10.0.0.1:7000", "c1", 100, 100, owner("worker", 30, 3)),
+			"bytes_received:100", "bytes_received:"+received, 1)
+	}
 	src.out = good + ssLine("10.0.0.1:6000", "b1", 100, 100, owner("db", 20, 3))
 	reading(t, s)
 	long := c.at.Add(-time.Hour)
@@ -526,6 +532,7 @@ func TestUnreadableCounterLeavesItsHolderUnmeasured(t *testing.T) {
 		rows := []Process{
 			hostRow(10, "app", "systemd", "app.service", long),
 			hostRow(20, "db", "systemd", "db.service", long),
+			hostRow(30, "worker", "systemd", "worker.service", long),
 		}
 		nc := &netContext{reading: r, hostNS: "4:1", ifaces: map[string]ifaceRate{}}
 		for i := range rows {
@@ -534,9 +541,9 @@ func TestUnreadableCounterLeavesItsHolderUnmeasured(t *testing.T) {
 		return rows
 	}
 	for step, out := range []string{
-		good + broken,
+		good + broken + opened("x"),
 		// The next reading reads it again: its counter from before is not known.
-		good + ssLine("10.0.0.1:6000", "b1", 50_000, 50_000, owner("db", 20, 3)),
+		good + ssLine("10.0.0.1:6000", "b1", 50_000, 50_000, owner("db", 20, 3)) + opened("50000"),
 	} {
 		c.at = c.at.Add(4 * time.Second)
 		src.out = out
@@ -545,8 +552,8 @@ func TestUnreadableCounterLeavesItsHolderUnmeasured(t *testing.T) {
 		if r.status != netMeasured || !rows[0].NetReady {
 			t.Fatalf("step %d: reading=%+v app=%+v", step, r, rows[0])
 		}
-		if rows[1].NetReady {
-			t.Fatalf("step %d: the holder of an unreadable counter read as measured: %+v", step, rows[1])
+		if rows[1].NetReady || rows[2].NetReady {
+			t.Fatalf("step %d: the holder of an unreadable counter read as measured: %+v %+v", step, rows[1], rows[2])
 		}
 	}
 	c.at = c.at.Add(4 * time.Second)
@@ -594,5 +601,24 @@ func TestProcessGoneMidScanIsAHostRowWhereTheReadingNamesIt(t *testing.T) {
 	}
 	if db := byKey["systemd:db.service"]; db.NetReady {
 		t.Fatalf("a workload with a gone process's unknown counter read as measured: %+v", db)
+	}
+}
+
+// A process may put a newline in its name, and ss prints it as it is, which
+// cuts its connection's line in two. The row is read joined, so the process
+// is measured with its connection rather than read as a measured zero.
+func TestNewlineInANameDoesNotHideItsConnection(t *testing.T) {
+	c := &clock{at: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)}
+	src := &fakeSockets{ns: "4:1"}
+	s := testSampler(src, c)
+	src.out = ssLine("10.0.0.1:5000", "a1", 100, 100, owner("x\ny", 10, 3))
+	reading(t, s)
+	c.at = c.at.Add(4 * time.Second)
+	src.out = ssLine("10.0.0.1:5000", "a1", 100, 4100, owner("x\ny", 10, 3))
+	r := reading(t, s)
+	row := hostRow(10, "x", "systemd", "x.service", c.at.Add(-time.Hour))
+	(&netContext{reading: r, hostNS: "4:1", ifaces: map[string]ifaceRate{}}).apply(&row)
+	if r.status != netMeasured || r.sockets != 1 || !row.NetReady || row.NetRecvRate != 1000 {
+		t.Fatalf("reading=%+v row=%+v", r, row)
 	}
 }
