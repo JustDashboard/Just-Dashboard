@@ -157,7 +157,11 @@ testing that backups restore, or copying, moving and deploying apps. Each is a s
 do here** on **Settings → Hub**, off until you turn it on, and only an administrator signed in to this dashboard
 can turn it on: not an API key, not a session the hub signed you into, not the assistant. Under each switch is
 what someone who took over the hub could do with it on; *Add and remove SSH keys of this server's users*
-amounts to giving the hub a shell, and says so. The hub asks only for what is on, and the scope still applies.
+amounts to giving the hub a shell, and says so. With it on, the hub can put one of your public keys on `root` or
+on any account people sign in to (never a system account, one without a login shell, or one the dashboard keeps
+for itself), take one off, and see which keys each of those accounts has, by fingerprint only. It cannot take off
+a key that is an account's last way in over SSH, and every key it adds or removes shows on **Users** and in that
+account's activity, by the hub. The hub asks only for what is on, and the scope still applies.
 Turning a switch off stops the next request and never undoes what was already done (keys it added stay), and
 disconnecting the hub turns every switch off. The section lists only what this dashboard version supports,
 and is not shown while it supports none. From `operate` up the hub also sees, for each backup job, where it
