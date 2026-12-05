@@ -693,7 +693,10 @@ is `internal/sockstat`, shared with the opt-in socket history; nothing here depe
 changes it. Asked for TCP alone, `ss` prints no Netid column, so each line starts at the state and is
 read with `sockstat.ParseTCPLine` (the socket history asks for TCP and UDP and reads `ParseLine`).
 Output that has lines but none that reads as a socket is `unavailable` with a reason, never a host with
-no connections, which would read every process as a measured zero.
+no connections, which would read every process as a measured zero. A socket bound to a device has the
+device after the address, `[fe80::1]%eth0:22` for IPv6 (an IPv6 link-local connection, Tailscale's
+sockets, a VRF's) and `192.0.2.1%eth0:22` for IPv4; `sockstat.Endpoint` reads both, so such a
+connection is counted, and the socket history no longer calls it malformed.
 
 - **What a line may say.** A process names itself (up to fifteen bytes, quotes, commas, spaces,
   newlines and text like `bytes_acked:9` included), and a user names the cgroups of their delegated

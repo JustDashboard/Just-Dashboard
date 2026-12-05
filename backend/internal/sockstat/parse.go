@@ -298,6 +298,16 @@ func cutOwners(rest string) ([]Owner, bool, string) {
 // empty and a wildcard port zero.
 func Endpoint(s string) (string, int, bool) {
 	host, port, ok := strings.Cut(s, "]:")
+	if !ok {
+		// A socket bound to a device (SO_BINDTODEVICE: Tailscale's, a VRF's,
+		// an IPv6 link-local connection's) has the device after the
+		// bracket: [fe80::1]%eth0:22. A device name holds no ":".
+		if h, scoped, found := strings.Cut(s, "]%"); found {
+			if i := strings.LastIndexByte(scoped, ':'); i >= 0 {
+				host, port, ok = h, scoped[i+1:], true
+			}
+		}
+	}
 	if ok {
 		host = strings.TrimPrefix(host, "[")
 	} else {
@@ -307,12 +317,13 @@ func Endpoint(s string) (string, int, bool) {
 		}
 		host, port = s[:i], s[i+1:]
 	}
+	// ss also displays device scopes on IPv4 addresses and on the wildcard
+	// (*%eth0:546). Peers remain namespace-scoped evidence; this is not a
+	// route lookup.
+	host, _, _ = strings.Cut(host, "%")
 	if host == "*" {
 		host = ""
 	} else {
-		// ss also displays device scopes on IPv4 addresses. Peers remain
-		// namespace-scoped evidence; this is not a route lookup.
-		host, _, _ = strings.Cut(host, "%")
 		addr, err := netip.ParseAddr(host)
 		if err != nil {
 			return "", 0, false

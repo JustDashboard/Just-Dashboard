@@ -77,6 +77,37 @@ func TestParseLineReadsIPv6AndCountersAtTheirLimits(t *testing.T) {
 	}
 }
 
+// A socket bound to a device has the device after the bracket, as iproute2
+// 6.1 prints an IPv6 link-local connection and Tailscale's sockets. Each
+// read is as ss printed it, in both column layouts.
+func TestParseLineReadsABracketedAddressWithItsDevice(t *testing.T) {
+	line := `ESTAB      0      0      [fe80::1]%eth0:39969  [fe80::2]:56382 users:(("python3",pid=7,fd=11)) uid:1000 ino:266079486 sk:50c67b <-> ts sack cubic rtt:0.05/0.02 mss:1428 cwnd:10 bytes_acked:5001 bytes_received:9`
+	for _, c := range []struct {
+		read  func(string) (Row, Kind)
+		netid string
+	}{{ParseLine, "tcp "}, {ParseTCPLine, ""}} {
+		r, kind := c.read(c.netid + line)
+		if kind != Socket || r.LocalAddress != "fe80::1" || r.LocalPort != 39969 || r.RemoteAddress != "fe80::2" || r.RemotePort != 56382 {
+			t.Fatalf("kind=%v row=%+v", kind, r)
+		}
+		if r.LocalEndpoint != "[fe80::1]%eth0:39969" || r.Acked == nil || *r.Acked != 5001 || len(r.Owners) != 1 {
+			t.Fatalf("row=%+v", r)
+		}
+	}
+	for text, want := range map[string]bool{
+		"[2001:db8::1]%tailscale0:61420": true,
+		"[::ffff:192.0.2.1]%lo:80":       true,
+		"*%eth0:546":                     true,
+		"[2001:db8::1]%eth0":             false,
+		"[2001:db8::1]%eth0:x":           false,
+		"[not-an-address]%eth0:1":        false,
+	} {
+		if _, _, ok := Endpoint(text); ok != want {
+			t.Errorf("%q: ok=%v want %v", text, ok, want)
+		}
+	}
+}
+
 // A process names itself, and ss prints the name as it is, up to the first
 // ")". Quotes, commas, an opening parenthesis, spaces and text that looks
 // like another holder or a counter all stay inside the name.
