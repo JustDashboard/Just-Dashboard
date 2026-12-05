@@ -235,6 +235,57 @@ func parse(line, protocol string) (Row, Kind) {
 	return r, Socket
 }
 
+// maxComm is the longest name a process has: the kernel keeps fifteen bytes
+// of it (TASK_COMM_LEN less its NUL), and ss prints them as they are.
+const maxComm = 15
+
+// TCPRows splits Args' output into its rows. A process may put a newline in
+// its name, and ss prints the name as it is, which cuts that row inside its
+// holders' field: read line by line, the row would name nobody and the
+// process would hide its own connections. Such a row is joined back with the
+// lines that carry the rest of it. Only a cut inside a holder's name is
+// joined, and only while that name is shorter than a name can be, so a row
+// never takes in a line that is not its own.
+func TCPRows(out string) []string {
+	lines := strings.Split(out, "\n")
+	rows := make([]string, 0, len(lines))
+	for i := 0; i < len(lines); i++ {
+		row := lines[i]
+		f, rest := leadingFields(row, 5)
+		field := strings.TrimLeftFunc(rest, unicode.IsSpace)
+		if len(f) == 5 && tcpStates[f[0]] && strings.HasPrefix(field, "users:((") {
+			at := openHolder(row, len(row)-len(field)+len("users:("))
+			for at >= 0 && i+1 < len(lines) && len(row)-at-len(`("`) < maxComm {
+				i++
+				row += "\n" + lines[i]
+				at = openHolder(row, at)
+			}
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// openHolder walks the holders' entries of row from i, where one starts, and
+// returns where the one the row ends inside starts, or -1 when the row does
+// not end inside one. An entry ends at its first ")" (cutOwners).
+func openHolder(row string, i int) int {
+	for {
+		if !strings.HasPrefix(row[i:], `("`) {
+			return -1
+		}
+		end := strings.IndexByte(row[i:], ')')
+		if end < 0 {
+			return i
+		}
+		i += end + 1
+		if !strings.HasPrefix(row[i:], ",") {
+			return -1
+		}
+		i++
+	}
+}
+
 // leadingFields splits off the first n whitespace-separated fields of s, as
 // strings.Fields would, and returns them with what follows the last one.
 func leadingFields(s string, n int) ([]string, string) {

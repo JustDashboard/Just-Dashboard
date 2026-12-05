@@ -706,8 +706,11 @@ connection is counted, and the socket history no longer calls it malformed.
   (the counters, and `rtt:` and the like that say it is there) is read only after the last shutdown
   mark (`<->`, `<--`, `-->`, `---`), which `ss -e` prints after the cgroup path on every socket that
   has one, so a path can neither spell a counter `ss` left out because it was zero nor mark one
-  unreadable. A field that does not read as holders (a name with a newline ends the line inside it)
-  names nobody, and nothing after it on that line is read. A counter `ss` printed that does not parse
+  unreadable. A name with a newline cuts its row in two inside the holders' field; `sockstat.TCPRows`
+  joins such a row back (only a cut inside a name, and only while the name is shorter than the
+  kernel's fifteen bytes), so a process cannot hide its connections behind its name. Any other field
+  that does not read as holders names nobody, and nothing after it on that line is read. The socket
+  history reads line by line, so there such a row names nobody and its rest counts as malformed. A counter `ss` printed that does not parse
   is neither zero nor a figure: its holders are not measured in that reading or the next, which has
   nothing to difference it against.
 

@@ -603,3 +603,22 @@ func TestProcessGoneMidScanIsAHostRowWhereTheReadingNamesIt(t *testing.T) {
 		t.Fatalf("a workload with a gone process's unknown counter read as measured: %+v", db)
 	}
 }
+
+// A process may put a newline in its name, and ss prints it as it is, which
+// cuts its connection's line in two. The row is read joined, so the process
+// is measured with its connection rather than read as a measured zero.
+func TestNewlineInANameDoesNotHideItsConnection(t *testing.T) {
+	c := &clock{at: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)}
+	src := &fakeSockets{ns: "4:1"}
+	s := testSampler(src, c)
+	src.out = ssLine("10.0.0.1:5000", "a1", 100, 100, owner("x\ny", 10, 3))
+	reading(t, s)
+	c.at = c.at.Add(4 * time.Second)
+	src.out = ssLine("10.0.0.1:5000", "a1", 100, 4100, owner("x\ny", 10, 3))
+	r := reading(t, s)
+	row := hostRow(10, "x", "systemd", "x.service", c.at.Add(-time.Hour))
+	(&netContext{reading: r, hostNS: "4:1", ifaces: map[string]ifaceRate{}}).apply(&row)
+	if r.status != netMeasured || r.sockets != 1 || !row.NetReady || row.NetRecvRate != 1000 {
+		t.Fatalf("reading=%+v row=%+v", r, row)
+	}
+}

@@ -285,3 +285,55 @@ func TestParseLineReadsTCPInfoOnlyAfterTheShutdownMark(t *testing.T) {
 		t.Fatalf("row=%+v", r)
 	}
 }
+
+// A row cut by a newline in a holder's name is joined back, so its holders,
+// identity and counters are read as ss printed them; the name keeps its
+// newline. Lines are as iproute2 6.1 prints them for a process that named
+// itself so.
+func TestTCPRowsJoinARowCutInsideAName(t *testing.T) {
+	out := "ESTAB 0 0 192.0.2.1:443 198.51.100.7:40000 users:((\"good\",pid=5,fd=3),(\" sk:a rtt:1\n\",pid=6,fd=4)) ino:12 sk:1f <-> rtt:1 bytes_acked:5\n" +
+		"ESTAB 0 0 192.0.2.1:52571 192.0.2.1:34192 users:((\"\n\nb c\",pid=7,fd=5)) uid:1000 ino:13 sk:20 <-> rtt:1 bytes_received:9\n" +
+		"ESTAB 0 0 192.0.2.1:2 192.0.2.2:3 ino:14 sk:21 <-> rtt:1\n"
+	rows := TCPRows(out)
+	if len(rows) != 4 || rows[3] != "" {
+		t.Fatalf("rows=%q", rows)
+	}
+	r, kind := ParseTCPLine(rows[0])
+	want := []Owner{{Name: "good", PID: 5, FD: 3}, {Name: " sk:a rtt:1\n", PID: 6, FD: 4}}
+	if kind != Socket || len(r.Owners) != 2 || r.Owners[0] != want[0] || r.Owners[1] != want[1] {
+		t.Fatalf("kind=%v owners=%+v", kind, r.Owners)
+	}
+	if r.Inode != "12" || r.Cookie != "1f" || r.Acked == nil || *r.Acked != 5 {
+		t.Fatalf("row=%+v", r)
+	}
+	r, _ = ParseTCPLine(rows[1])
+	if len(r.Owners) != 1 || r.Owners[0] != (Owner{Name: "\n\nb c", PID: 7, FD: 5}) || r.Inode != "13" || r.Received == nil {
+		t.Fatalf("row=%+v", r)
+	}
+	if r, _ := ParseTCPLine(rows[2]); r.Inode != "14" {
+		t.Fatalf("the next row=%+v", r)
+	}
+}
+
+// Only a cut inside a name is joined, and only while the name is shorter
+// than the kernel keeps one: a row never takes in a line that is not its own.
+func TestTCPRowsJoinNothingElse(t *testing.T) {
+	next := "ESTAB 0 0 192.0.2.1:2 192.0.2.2:3 users:((\"b\",pid=9,fd=3)) ino:14 sk:21\n"
+	for _, first := range []string{
+		// A name already as long as a name can be.
+		"ESTAB 0 0 192.0.2.1:1 192.0.2.2:2 users:((\"fifteen-bytes!!",
+		// Cut after the holders' field, or not in one.
+		"ESTAB 0 0 192.0.2.1:1 192.0.2.2:2 users:((\"a\",pid=1,fd=3)) cgroup:/x users:((\"",
+		"ESTAB 0 0 192.0.2.1:1 192.0.2.2:2 cgroup:/x users:((\"",
+		"tcp ESTAB 0 0 192.0.2.1:1 192.0.2.2:2 users:((\"",
+		"LISTEN 0 4096 192.0.2.1:1 users:((\"",
+	} {
+		if rows := TCPRows(first + "\n" + next); len(rows) != 3 || rows[1]+"\n" != next {
+			t.Errorf("%q: rows=%q", first, rows)
+		}
+	}
+	// A row that ends inside a name with nothing after it stays as it is.
+	if rows := TCPRows("ESTAB 0 0 192.0.2.1:1 192.0.2.2:2 users:((\"a"); len(rows) != 1 {
+		t.Fatalf("rows=%q", rows)
+	}
+}
