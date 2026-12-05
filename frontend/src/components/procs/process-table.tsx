@@ -85,6 +85,8 @@ import {
   pollPoint,
   resourceOfSort,
   resourceSpec,
+  settleFocus,
+  type HeldFocus,
   type LivePoint,
   type Resource,
   type ResourceChoice,
@@ -133,7 +135,7 @@ export function useProcessRanking() {
   )
   const { snapshot } = useMetrics()
   const choice = parseResource(stored)
-  const automatic = automaticFocus(snapshot)
+  const automatic = useSettledFocus(snapshot)
   const spec = resourceSpec(choice === "auto" ? resourceOfSort(automatic.sort) : choice)
   const sort: ProcessSort = order === "uptime" ? "uptime" : spec.sort
   return {
@@ -145,6 +147,28 @@ export function useProcessRanking() {
     reason: choice === "auto" ? automatic.reason : undefined,
     sort,
   }
+}
+
+type Focus = ReturnType<typeof automaticFocus>
+
+/**
+ * Automatic's pick, held until a new one has lasted (`settleFocus`), timed by
+ * the snapshots' own clock so the render reads no clock of its own. Before
+ * host metrics arrive the pick is a placeholder, which the first real
+ * snapshot replaces at once.
+ */
+function useSettledFocus(snapshot: Snapshot | undefined): Focus {
+  const [held, setHeld] = useState<{ from?: Snapshot; focus?: HeldFocus<Focus> }>({})
+  if (held.from !== snapshot) {
+    const at = Date.parse(snapshot?.ts ?? "")
+    const known = !!(snapshot?.cpu && snapshot.memory) && Number.isFinite(at)
+    const focus = known
+      ? settleFocus(held.focus, automaticFocus(snapshot), at, (a, b) => a.sort === b.sort)
+      : undefined
+    setHeld({ from: snapshot, focus })
+    return focus?.pick ?? automaticFocus(snapshot)
+  }
+  return held.focus?.pick ?? automaticFocus(snapshot)
 }
 
 export function automaticFocus(snapshot: Snapshot | undefined): {

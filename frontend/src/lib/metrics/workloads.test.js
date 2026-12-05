@@ -9,6 +9,8 @@ import {
   pollPoint,
   rankReadings,
   recordedStack,
+  FOCUS_SETTLE_MS,
+  settleFocus,
   resourceOfSort,
   resourceSpec,
   RESOURCES,
@@ -55,6 +57,46 @@ describe("the resources", () => {
     expect(coresWord(35)).toBe("0.35 cores")
     expect(coresWord(100)).toBe("1.0 core")
     expect(coresWord(0.2)).toBe("idle")
+  })
+})
+
+describe("Automatic's pick", () => {
+  const same = (a, b) => a === b
+  const run = (picks, step = 2_000) => {
+    let held
+    return picks.map((pick, i) => {
+      held = settleFocus(held, pick, i * step, same)
+      return held.pick
+    })
+  }
+
+  test("the first pick is taken at once", () => {
+    expect(run(["memory"])).toEqual(["memory"])
+  })
+
+  test("a pick that flickers with every frame never takes over", () => {
+    const frames = Array.from({ length: 60 }, (_, i) => (i % 2 ? "io" : "cpu"))
+    expect(new Set(run(frames))).toEqual(new Set(["cpu"]))
+  })
+
+  test("a pick that lasts takes over once it has held for the settle time", () => {
+    const frames = ["cpu", ...Array.from({ length: 20 }, () => "io")]
+    const picks = run(frames)
+    const first = picks.indexOf("io")
+    expect(first).toBe(1 + FOCUS_SETTLE_MS / 2_000)
+    expect(picks.slice(first).every((p) => p === "io")).toBe(true)
+  })
+
+  test("the held pick coming back starts the wait over", () => {
+    const step = FOCUS_SETTLE_MS / 2
+    let held = settleFocus(undefined, "cpu", 0, same)
+    held = settleFocus(held, "io", step, same)
+    held = settleFocus(held, "cpu", 2 * step, same)
+    held = settleFocus(held, "io", 3 * step, same)
+    held = settleFocus(held, "io", 4 * step, same)
+    expect(held.pick).toBe("cpu")
+    held = settleFocus(held, "io", 5 * step, same)
+    expect(held.pick).toBe("io")
   })
 })
 

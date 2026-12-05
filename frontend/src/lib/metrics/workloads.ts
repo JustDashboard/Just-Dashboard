@@ -101,6 +101,39 @@ export function resourceSpec(key: Resource): ResourceSpec {
   return RESOURCES.find((r) => r.key === key) ?? RESOURCES[0]
 }
 
+/**
+ * How long Automatic's new pick has to keep being the pick before the picture
+ * and the table follow it. What it reads is instantaneous: one task in
+ * uninterruptible sleep makes it Disk, and on a host doing any I/O that count
+ * goes 0, 2, 0, 1 from one frame of the socket to the next. Followed at once,
+ * the chart changed resource, axis and key every two seconds, and asked the
+ * record again each time.
+ */
+export const FOCUS_SETTLE_MS = 30_000
+
+/** Automatic's pick as held: what is in force, and a different pick waiting out its time. */
+export type HeldFocus<T> = { pick: T; waiting?: { pick: T; since: number } }
+
+/**
+ * The next held pick, given Automatic's pick at `now`. A new pick takes over
+ * once it has been the pick without a break for `settle`; the held one
+ * coming back in between starts the wait over. `same` compares two picks.
+ */
+export function settleFocus<T>(
+  held: HeldFocus<T> | undefined,
+  next: T,
+  now: number,
+  same: (a: T, b: T) => boolean,
+  settle = FOCUS_SETTLE_MS,
+): HeldFocus<T> {
+  if (!held) return { pick: next }
+  if (same(next, held.pick)) return held.waiting ? { pick: held.pick } : held
+  if (!held.waiting || !same(next, held.waiting.pick)) {
+    return { pick: held.pick, waiting: { pick: next, since: now } }
+  }
+  return now - held.waiting.since >= settle ? { pick: next } : held
+}
+
 /** The resource a stored choice names, falling back to Automatic for an unknown one. */
 export function parseResource(value: unknown): ResourceChoice {
   return value === "auto" || RESOURCES.some((r) => r.key === value)

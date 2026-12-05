@@ -2433,23 +2433,31 @@ test("automatic focus retains the table, scroll and readings while its next rank
   await table.evaluate((element) => (element.scrollTop = 250))
   const scroll = await table.evaluate((element) => element.scrollTop)
   expect(scroll).toBeGreaterThan(0)
-  stream!.send(
-    JSON.stringify({
-      type: "metrics",
-      ts: Date.now(),
-      data: {
-        ts: new Date().toISOString(),
-        cpu: { totalPercent: 25, cores: 2, loadAvg1: 0.4 },
-        memory: { total: 8589934592, available: 3221225472, usedPercent: 50 },
-        swap: { total: 0, used: 0, usedPercent: 0 },
-        pressure: { supported: true, cpuSome: 0, memSome: 10, ioSome: 0 },
-        procs: { blocked: 0, running: 11, total: 143 },
-        uptimeSeconds: 86400,
-        mounts: [],
-        net: [],
-      },
-    }),
-  )
+  // Memory pressure, in two frames of the socket: Automatic follows a new
+  // pick only once it has lasted (FOCUS_SETTLE_MS, 30 s by the snapshots' own
+  // clock), so the first frame leaves the picture and the table on Disk.
+  const memoryTight = (at: number) =>
+    stream!.send(
+      JSON.stringify({
+        type: "metrics",
+        ts: at,
+        data: {
+          ts: new Date(at).toISOString(),
+          cpu: { totalPercent: 25, cores: 2, loadAvg1: 0.4 },
+          memory: { total: 8589934592, available: 3221225472, usedPercent: 50 },
+          swap: { total: 0, used: 0, usedPercent: 0 },
+          pressure: { supported: true, cpuSome: 0, memSome: 10, ioSome: 0 },
+          procs: { blocked: 0, running: 11, total: 143 },
+          uptimeSeconds: 86400,
+          mounts: [],
+          net: [],
+        },
+      }),
+    )
+  const start = Date.now()
+  memoryTight(start)
+  await expect(why.getByText("Disk, disk wait is holding work up")).toBeVisible()
+  memoryTight(start + 31_000)
   await expect.poll(() => release).toBeTruthy()
   expect(await node.evaluate((element) => element.isConnected)).toBe(true)
   expect(await table.evaluate((element) => element.scrollTop)).toBe(scroll)

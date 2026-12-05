@@ -466,7 +466,8 @@ a glyph where it is not. Live: the machine's identity line (its distribution as 
 available memory and uptime as facts gliding to each socket frame, the process count, and the
 table's refresh cadence and row cap, Pause and the shortcuts at its right end), then who is using
 the machine, over time (`procs/activity-picture.tsx`): one control picks the resource (Automatic,
-which names what it chose and why, CPU, Memory, Disk; `RESOURCES` in `lib/metrics/workloads.ts`,
+which names what it chose and why and follows a new pick only once it has lasted thirty seconds of
+the snapshots' clock, `settleFocus`, because one blocked task makes it Disk for a single frame, CPU, Memory, Disk; `RESOURCES` in `lib/metrics/workloads.ts`,
 where Network is one more entry once the recorder measures it) beside the range (Live, 1h, 24h, 7d,
 the Metrics page's `RangePicker`), and under it one stacked chart of the five heaviest workloads —
 a supervisor's processes, or the copies of one program started by hand, summed with shared pages
