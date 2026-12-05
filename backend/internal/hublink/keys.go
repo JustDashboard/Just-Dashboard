@@ -68,7 +68,7 @@ func (s *Service) keyRegistry(o Options) []HeartbeatKey {
 			}},
 		backupJobsKey(o.BackupJobs),
 		sshKey(o.SSH),
-		// ssh (#665) and backupPeers (#666) are added here, one line each.
+		// backupPeers (#666) is added here, one line.
 	}
 }
 

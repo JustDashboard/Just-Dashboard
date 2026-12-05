@@ -699,7 +699,7 @@ the hub's numbers.
 | Request poll | Every `pollSeconds` (2–30) while pending, by the process that owns the request only. A local expiry by the dashboard's clock ends it too |
 | Heartbeat | Every `heartbeatSeconds` (default 15, clamped to 10–600). On failure, back off: 1 s, doubling to at most 5 minutes, each wait multiplied by a random factor from 0.8 to 1.2. A success resets it |
 | Command poll | Held for `wait` seconds plus 15. On failure, the same backoff as the heartbeat, kept separately. An empty answer that came back in under a second is followed by a one-second pause |
-| Command result | Stored with the command's record in the write that finishes it, then sent from the outbox (7.3.3): at once, then with the heartbeat's backoff (1 s doubling to 5 minutes, × 0.8 to 1.2), oldest first, across restarts, until `204` or `404 unknown_command`, for as long as the record is kept (7 days). Stops on `410`. A refusal before step 9 of 7.2 has no record, and is sent as before: up to 3 attempts, 1 s then 2 s apart |
+| Command result | Stored with the command's record in the write that finishes it, then sent from the outbox (7.3.3): at once, then with the heartbeat's backoff (1 s doubling to 5 minutes, × 0.8 to 1.2), oldest first, across restarts, until `204` or `404 unknown_command`, for as long as the record is kept (7 days). Stops on `410`. A 4xx about the result itself sets that result aside, and one that has failed 10 attempts no longer holds back the results after it (7.3.3). A refusal before step 9 of 7.2 has no record, and is sent as before: up to 3 attempts, 1 s then 2 s apart |
 | `replayed_sequence` | Resent at once with a new sequence number, up to 3 times. Not counted as a failure |
 | Unlink | One attempt, 15 s. The local link is cleared whether or not it succeeded |
 | Pacing | At most 12 heartbeats in any 61 seconds, on the real clock |
@@ -1169,13 +1169,30 @@ A result must not be lost: a kind of protocol 2 can answer with a key or an addr
 So every result recorded at step 9 or later, of every kind and on both links, is stored as JSON in its command's
 row (`result`), in the same write that finishes the row, beside the link it came on (`server_id`). The outbox
 sends the rows whose result the peer has not taken, oldest first, at once and then on the heartbeat's backoff,
-until the peer answers `204` or `404 unknown_command`, which it records (`reported_at`). It keeps order: a result
-that fails stops the round until the next. The one exception is a result the peer refuses for what it is, with
-`400 bad_request` or `413 too_large` (4.7: not retried until something changes, and a stored result never does):
-it is set aside, logged, never sent again and never counted as taken, and the results after it still go, so one
-result a peer cannot read does not keep every later one from it. It runs while a link is stored, across restarts, for as long as the
+until the peer answers `204` or `404 unknown_command`, which it records (`reported_at`). One result never holds
+back the ones after it for long:
+
+- **Refused for what it is.** A result the peer answers with a 4xx about the result rather than the exchange (any
+  4xx with a `code` but `401`, `404` other than `unknown_command`, `408`, `410`, `429` and `400
+  unsupported_protocol`; `400 bad_request` and `413 too_large` among them, and a `413` with no code too) is set
+  aside: logged, never sent again and never counted as taken (`reported_at` `-1`), and the results after it still
+  go. 4.7 says such a request is not retried until something changes, and a stored result never does. A `401`
+  (the signature, the clock, the server id), a `404` without `unknown_command` (no such route), a `408`, a `429`,
+  a `400 unsupported_protocol` (the header every result carries) or a 4xx with no `code` (not the peer's own
+  answer: a proxy, firewall or gateway in front of it) is about the exchange and would fail every result alike,
+  so the result stays owed; `410` ends the link (8.9).
+- **Failing for a reason that may pass** (a 5xx, `401`, `404 not_found`, `408`, `429`, `400
+  unsupported_protocol`, a 4xx with no code, no answer). The result stops
+  the round, so the order holds, and the attempt is counted (`report_tries`). Once a result has failed **10**
+  attempts (about eight and a half minutes on the backoff) it stops holding the round: each round still tries it,
+  then sends the results after it, until the peer takes it or its row is pruned. From then on a peer can receive
+  a later result before an earlier one.
+
+It runs while a link is stored, across restarts, for as long as the
 row is kept (7 days), and sends a result only on the link it came on: after an unlink and a new link, an old
-result is never sent to the new peer. Rows written before the outbox existed have no result and are never sent.
+result is never sent to the new peer. Rows written before the outbox existed have no result and are never sent. If
+the write that finishes a row fails, the result is not stored and so not the outbox's: it is sent at once as a
+refusal before step 9 is (up to 3 attempts).
 
 A peer must therefore accept a result that arrives late, or twice after a `204` it sent was lost: the second is
 `404 unknown_command`, which ends it. A long kind that must not act before its result is in (`host.reboot`) asks
@@ -1266,7 +1283,8 @@ the dashboard and a reboot of the host. At start, before the first heartbeat, a 
 by its kind if the kind can (a reboot that came back up is its success; an upgrade that goes on is re-attached),
 and otherwise `failed` with "the dashboard restarted while this ran". Each change of phase and the end ask for a
 heartbeat at once. One job of a kind runs at a time on a dashboard: a second command of that kind while one runs
-is `refused` with `busy`. A finished job is listed for 24 hours, or until 20 newer ones push it out, and is kept
+is `refused` with `busy`. A finished job is listed for 24 hours, or until 20 newer ones push it out; a running job is
+always listed, whatever finished after it started. A job is kept
 across an unlink but listed only to the link it came on.
 
 The hub treats a long kind's job as failed when the server has been connected for 10 minutes without listing a
@@ -1342,7 +1360,7 @@ another server's record and is never listed, as in `backups.list[]`.
 
 | Field | Rule | Meaning |
 | --- | --- | --- |
-| `[]` | At most 20, newest first. An element that fails a rule is dropped | Jobs running now, and those finished in the last 24 hours |
+| `[]` | At most 20, newest first. An element that fails a rule is dropped | Jobs running now, and those finished in the last 24 hours. The running ones are chosen first, so a newer job that has finished never pushes out one still running |
 | `commandId` | A ULID | The command that started it |
 | `kind` | `^[a-z][a-z0-9.]{0,63}$`, one of the long kinds | |
 | `state` | `running`, `succeeded` or `failed` | |
@@ -1371,10 +1389,10 @@ the hub reads that as "not known".
 
 | Field | Rule | Meaning |
 | --- | --- | --- |
-| `users` | At most 20. An element that fails a rule is dropped | `root` first, then by name every account that is not a system account (a UID of 1000 or more, other than 65534) and has a login shell (not `nologin` or `false`), never one of the dashboard's own (7.9.2). An account whose keys cannot be read is left out rather than listed as having none, and counted in `more` |
+| `users` | At most 20. An element that fails a rule is dropped | `root` first, then by name every account that is not a system account (a UID of 1000 or more, other than 65534) and has a login shell (not `nologin` or `false`), never one of the dashboard's own (7.9.2). An account whose keys cannot be read, whose home is missing or not its own (7.9.2), or whose name breaks the rule below (some systems' `useradd` takes `first.last`), is left out rather than listed as having none, and counted in `more` |
 | `users[].name` | `^[a-z_][a-z0-9_-]{0,31}$` | |
 | `users[].keys` | At most 50 strings matching `^SHA256:[A-Za-z0-9+/]{43}$`; one that fails is dropped | The fingerprints of the keys in its `~/.ssh/authorized_keys`, the file the Users page writes, in file order, each once, as `ssh-keygen -lf` prints them; `[]` for none. A key in another file sshd reads (`authorized_keys2`, an `AuthorizedKeysFile` elsewhere) or from an `AuthorizedKeysCommand` is not listed: the hub can neither add to those nor remove from them |
-| `more` | Integer, 0 to 2^53 − 1. Required: without it the key is dropped | What was left out: one for each account left out to fit or because its keys could not be read, and one for each key left out of an account that is listed. Above 0, the list is not every account: a hub still asks for one it does not see |
+| `more` | Integer, 0 to 2^53 − 1. Required: without it the key is dropped | What was left out: one for each account left out to fit, because its keys could not be read, because its home is missing or not its own or because its name breaks the rule, and one for each key left out of an account that is listed. Above 0, the list is not every account: a hub still asks for one it does not see |
 
 **Reading.** Off the heartbeat's path: a heartbeat sends the last reading and, once that is a minute old (two
 minutes after one that failed), starts the next in the background. `ssh.key.add` and `ssh.key.remove` read it again
@@ -1540,7 +1558,11 @@ right before the write (`linuxusers.ParseStrictKey`). A line that fails is `refu
 account with a UID of 1000 or more, other than 65534, and a login shell. The dashboard's own accounts are refused
 as if they did not exist: every name that starts `jdpeer-` (a backup partner's account), and the account the
 dashboard runs as unless that is `root` (the shipped stack runs as root, which its owner may manage from the hub
-like any account). Any other name, one that does not exist included, is `refused` with `not_found`. A host with no
+like any account). Any other name, one that does not exist included, is `refused` with `not_found`. So is an account
+whose home directory is missing or does not belong to it (root's to root), unless root owns it and nobody else can
+write in it, as sshd's StrictModes allows and a `ChrootDirectory` home requires: there is nowhere of its own to keep
+its keys, and the key writer makes no `.ssh` in another person's directory. Its `error` says so ("… has no home directory
+of its own on this server …"), and the `ssh` key counts it in `more` rather than listing it. A host with no
 SSH server is `refused` with `not_supported`.
 
 **`ssh.key.add`** writes `<type> <base64>` and the comment, if any, at the end of the account's
@@ -1549,7 +1571,9 @@ account already has there (the same fingerprint on any line, whatever that line'
 `succeeded` and nothing is written. Result `data`: `{"added": bool, "fingerprint": fp}`, the fingerprint of the key.
 
 **`ssh.key.remove`** takes every line with that fingerprint out of `~/.ssh/authorized_keys` and keeps every other
-line, comments included (`linuxusers.RemoveKey`, under the lock `RevokeKey` takes). A key the account does not have
+line, comments included (`linuxusers.RemoveKey`, under the lock `RevokeKey` takes, held from judging another way in
+(below) to the write; the Users page's key edit and password changes wait for it, so neither can take the other way
+in away in between). A key the account does not have
 there is `succeeded` with `{"removed": false}`. Every command that passes step 12 spends one of the destructive
 budget first, as the Users page's DELETE does whatever its outcome; a spent budget is `failed` with `budget`. It
 does not end a session the key already has open: that is the Users page's End session. Result `data`:
@@ -1736,7 +1760,7 @@ else).
 | `DELETE /dashboard/hub` | `system.admin`, session only, `s.destructive` | Disconnect. `200 {"hubNotified": bool}`: whether the hub was told, since the link is cleared either way and a hub that was not still lists the server until it is removed there. Audited `hub.unlink` with `hubNotified` |
 | `POST /dashboard/hub/sync` | `system.admin` (an API key may) | A heartbeat now, then the status |
 | `DELETE /dashboard/hub/signin/{userId}` | `system.admin`, session only | Remove one account's sign-in grant (`204`). Audited `hub.signin.revoke` (section 9) |
-| `PUT /dashboard/hub/capabilities/{name}` `{"on": bool}` | `system.admin`, session only, never a hub session, never the assistant | Turn one capability of protocol 2 on or off for the stored link (7.5), then the status. `404 not_found` for a name this build does not offer, `409 not_linked` with no link. Audited `hub.capability.on` or `hub.capability.off`, the name as the target, `changed` in the detail |
+| `PUT /dashboard/hub/capabilities/{name}` `{"on": bool}` | `system.admin`, session only, never a hub session, never the assistant | Turn one capability of protocol 2 on or off for the stored link (7.5), then the status. `404 not_found` for a name this build does not offer, `409 not_linked` with no link, `403 hub_link_disabled` with `JD_HUB_LINK=false`. Audited `hub.capability.on` or `hub.capability.off`, the name as the target, `changed` in the detail |
 
 "Session only" means an API key is refused with `403 session_required` (`httpx.RequireSession`): an API key
 must not be able to hand this server to a hub or take it back. A hub session (9.9) is refused with
@@ -1977,10 +2001,12 @@ CREATE INDEX IF NOT EXISTS idx_hub_link_commands_received ON hub_link_commands(r
 It is `account_link_commands` with another name: `status` is `running`, then `succeeded`, `failed` or `refused`;
 rows older than a week are pruned. Hub sign-in adds two tables (section 9.8). Nothing existing is altered.
 
-The result outbox (7.3.3) adds three columns to both commands tables, through `store.addedColumns`, so an
+The result outbox (7.3.3) adds four columns to both commands tables, through `store.addedColumns`, so an
 existing install gains them with their defaults: `server_id TEXT NOT NULL DEFAULT ''` (the link the command came
-on), `result TEXT NOT NULL DEFAULT ''` (the result as sent, stored in the write that finishes the row) and
-`reported_at INTEGER NOT NULL DEFAULT 0` (when the peer took it; `-1` for one the peer refused for what it is, 7.3.3). Jobs (7.7) have a table of their own:
+on), `result TEXT NOT NULL DEFAULT ''` (the result as sent, stored in the write that finishes the row),
+`reported_at INTEGER NOT NULL DEFAULT 0` (when the peer took it; `-1` for one the peer refused for what it is, 7.3.3)
+and `report_tries INTEGER NOT NULL DEFAULT 0` (the attempts that failed for a reason that may pass; from 10 the
+result no longer holds back the ones after it). Jobs (7.7) have a table of their own:
 
 ```sql
 CREATE TABLE IF NOT EXISTS hub_link_jobs (
