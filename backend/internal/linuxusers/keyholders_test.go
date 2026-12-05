@@ -478,13 +478,14 @@ func TestAHomeThatIsMissingOrNotTheAccountsHoldsNoKeyFromOutside(t *testing.T) {
 	selfUID = 0
 	t.Cleanup(func() { selfUID = was })
 	home := t.TempDir() // the test's own uid owns it, and not guest
+	jail := rootOnlyDir(t)
 	s, fake, _ := fixtureHost(t, map[string]string{
-		"passwd": "root:x:0:0:root:/usr/share:/bin/bash\n" +
+		"passwd": "root:x:0:0:root:" + jail + ":/bin/bash\n" +
 			"guest:x:4242:4242::" + home + ":/bin/bash\n" +
 			"lost:x:4243:4243::" + filepath.Join(home, "gone") + ":/bin/bash\n" +
 			// A home root owns and nobody else can write, as a ChrootDirectory
 			// home must be: sshd reads keys under it, so it is one. Only read.
-			"jail:x:4244:4244::/usr/share:/bin/bash\n" +
+			"jail:x:4244:4244::" + jail + ":/bin/bash\n" +
 			// Root's, but anyone may write in it: sshd refuses keys under it.
 			"open:x:4245:4245::/tmp:/bin/bash\n",
 	})
@@ -527,6 +528,21 @@ func TestAHomeThatIsMissingOrNotTheAccountsHoldsNoKeyFromOutside(t *testing.T) {
 	if len(got) != len(want) || got[0].Name != "root" || !maps.Equal(unread, want) {
 		t.Fatalf("holders = %+v", got)
 	}
+}
+
+// rootOnlyDir is a directory of this host that root owns and nobody else may
+// write in, as a ChrootDirectory home is. Which one varies: a CI runner's
+// /usr/share is group-writable, for one. Only read.
+func rootOnlyDir(t *testing.T) string {
+	t.Helper()
+	for _, dir := range []string{"/usr/share", "/usr", "/etc", "/"} {
+		var st unix.Stat_t
+		if err := unix.Stat(dir, &st); err == nil && st.Uid == 0 && st.Mode&0o022 == 0 {
+			return dir
+		}
+	}
+	t.Skip("no directory here is root's alone")
+	return ""
 }
 
 // What sshd's StrictModes takes as a home a key may sit under: the account's,
