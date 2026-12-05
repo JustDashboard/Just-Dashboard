@@ -14,7 +14,8 @@ import (
 // Jobs (hub-link-protocol.md 7.7): work a long kind starts that outlives its
 // command. The command's result says the work started ({"job": true}); the
 // job, keyed by the command's id, is reported in every heartbeat's jobs key
-// until it has been finished for 24 hours or 20 newer ones push it out. Jobs
+// until it has been finished for 24 hours or 20 newer ones push it out (a
+// running one is never pushed out). Jobs
 // are rows in hub_link_jobs, so one survives a restart of the dashboard and a
 // reboot of the host: at start, a job still running is settled by its kind's
 // Resume, or failed.
@@ -283,12 +284,18 @@ type wireJob struct {
 }
 
 // jobsFor is the jobs key for link serverID: the jobs running now and those
-// finished in the last 24 hours, newest first, at most 20. Never nil.
+// finished in the last 24 hours, newest first, at most 20. The running ones
+// are chosen first, so a long job is never pushed out by newer ones of other
+// kinds that have finished: the hub fails a job it stops seeing (7.8.3). Never
+// nil.
 func (s *Service) jobsFor(ctx context.Context, serverID string) ([]wireJob, error) {
 	rows, err := s.st.DB.QueryContext(ctx,
-		`SELECT command_id, kind, state, started_at, COALESCE(finished_at, 0), phase, error, data FROM hub_link_jobs
-		 WHERE server_id = ? AND (state = 'running' OR finished_at >= ?)
-		 ORDER BY started_at DESC, command_id DESC LIMIT ?`, serverID, s.now().Add(-jobKept).Unix(), maxJobsListed)
+		`SELECT command_id, kind, state, started_at, finished_at, phase, error, data FROM (
+		   SELECT command_id, kind, state, started_at, COALESCE(finished_at, 0) AS finished_at, phase, error, data
+		   FROM hub_link_jobs
+		   WHERE server_id = ? AND (state = 'running' OR finished_at >= ?)
+		   ORDER BY state = 'running' DESC, started_at DESC, command_id DESC LIMIT ?)
+		 ORDER BY started_at DESC, command_id DESC`, serverID, s.now().Add(-jobKept).Unix(), maxJobsListed)
 	if err != nil {
 		return nil, err
 	}

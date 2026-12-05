@@ -652,3 +652,137 @@ func TestHalvingJobsNeverCutsARunningOne(t *testing.T) {
 		t.Fatal("a running job was cut")
 	}
 }
+
+// A job that runs for long is never pushed out of the twenty by newer jobs of
+// other kinds that have already finished (protocol 7.8.3): the hub fails a job
+// it has not seen listed for ten minutes.
+func TestARunningJobIsListedWhateverFinishedAfterIt(t *testing.T) {
+	e := newProtocol2Env(t)
+	st := e.link(accountlink.ScopeMaintain)
+	ctx := t.Context()
+	if _, err := e.svc.StartJob(ctx, accountlink.CommandContext{ID: ulid(1), Kind: "test.slow", ServerID: st.ServerID}, "installing", nil); err != nil {
+		t.Fatal(err)
+	}
+	for i := 2; i <= maxJobsListed+2; i++ {
+		e.advance(time.Second)
+		j, err := e.svc.StartJob(ctx, accountlink.CommandContext{ID: ulid(i), Kind: "test.long", ServerID: st.ServerID}, "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := j.Succeed(ctx, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	jobs, err := e.svc.jobsFor(ctx, st.ServerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != maxJobsListed {
+		t.Fatalf("listed %d jobs, want %d", len(jobs), maxJobsListed)
+	}
+	last := jobs[len(jobs)-1]
+	if last.CommandID != ulid(1) || last.State != JobRunning {
+		t.Fatalf("the running job was pushed out: last listed is %+v", last)
+	}
+	if jobs[0].CommandID != ulid(maxJobsListed+2) {
+		t.Fatalf("not newest first: %+v", jobs[0])
+	}
+}
+
+// With JD_HUB_LINK=false nothing about the link changes, a switch included:
+// one turned on while the link is switched off would apply the moment it is
+// switched back on, without the page ever having shown it.
+func TestNoCapabilityChangesWhileTheLinkIsSwitchedOff(t *testing.T) {
+	e := newProtocol2Env(t)
+	e.link(accountlink.ScopeMaintain)
+	// A link stored before the operator set JD_HUB_LINK=false.
+	e.svc.enabled = false
+	if _, err := e.svc.SetCapability(t.Context(), "reboot", true, "ion"); !errors.Is(err, ErrDisabled) {
+		t.Fatalf("turned on while switched off: %v", err)
+	}
+	if on, err := e.svc.CapabilitiesOn(t.Context()); err != nil || len(on) != 0 {
+		t.Fatalf("on = %v %v", on, err)
+	}
+}
+
+// Any 4xx about the result itself sets it aside, as 400 bad_request does: the
+// peer will refuse it again, and holding the round on it would keep every
+// later result from the peer for the seven days its record is kept. A 4xx
+// about the exchange (401: the signature, the clock; one with no code, from
+// something in front of the peer) is not the result's fault and keeps it owed
+// (protocol 7.3.3).
+func TestEveryRefusalOfTheResultItselfSetsItAside(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		code   string
+		aside  bool
+	}{
+		{403, "forbidden", true},
+		{409, "conflict", true},
+		{413, "too_large", true},
+		{422, "invalid_result", true},
+		{400, "something_else", true},
+		{401, "bad_signature", false},
+		{429, "rate_limited", false},
+		{408, "timeout", false},
+		{404, "not_found", false},
+		// Not the peer's own answer (a proxy or a firewall in front of it
+		// writes no code), or the protocol header every result carries.
+		{403, "", false},
+		{400, "", false},
+		{400, "unsupported_protocol", false},
+		{413, "", true},
+	} {
+		t.Run(fmt.Sprintf("%d %s", tc.status, tc.code), func(t *testing.T) {
+			e := newEnv(t)
+			e.link(accountlink.ScopeMaintain)
+			e.hub.failResultOf(ulid(1), tc.status, tc.code)
+			e.svc.Start(t.Context())
+			e.hub.command(ulid(1), "snapshot.now", `{}`, e.clock().Add(10*time.Minute))
+			waitFor(t, "the result to be tried", func() bool { return e.hub.resultTries(ulid(1)) > 0 })
+			read := func() (int64, int) {
+				var at int64
+				var tries int
+				if err := e.st.DB.QueryRow(`SELECT reported_at, report_tries FROM hub_link_commands WHERE id = ?`, ulid(1)).Scan(&at, &tries); err != nil {
+					t.Fatal(err)
+				}
+				return at, tries
+			}
+			if tc.aside {
+				waitFor(t, "the result to be set aside", func() bool { at, _ := read(); return at == -1 })
+				if e.svc.ResultSent(t.Context(), ulid(1)) {
+					t.Fatal("a result set aside counts as taken")
+				}
+				return
+			}
+			waitFor(t, "a failed attempt to be counted", func() bool { _, tries := read(); return tries > 0 })
+			if at, _ := read(); at != 0 {
+				t.Fatalf("reported_at = %d: a refusal of the exchange set the result aside", at)
+			}
+		})
+	}
+}
+
+// A result the peer keeps failing on for a reason that may pass (a 5xx, a
+// timeout) keeps the order for maxBlockingRounds attempts, then lets the
+// results after it go, and is still tried until the peer takes it.
+func TestAResultThatKeepsFailingStopsHoldingBackTheNext(t *testing.T) {
+	e := newEnv(t)
+	e.link(accountlink.ScopeMaintain)
+	e.hub.failResultOf(ulid(1), 503, "unavailable")
+	e.svc.Start(t.Context())
+	e.hub.command(ulid(1), "snapshot.now", `{}`, e.clock().Add(10*time.Minute))
+	waitFor(t, "the result to be tried", func() bool { return e.hub.resultTries(ulid(1)) > 0 })
+	e.hub.command(ulid(2), "snapshot.now", `{}`, e.clock().Add(10*time.Minute))
+	waitFor(t, "the next result", func() bool { _, ok := e.hub.result(ulid(2)); return ok })
+	if tries := e.hub.resultTries(ulid(1)); tries < 10 {
+		t.Fatalf("the next result went after %d attempts at the one before it, want the order kept for 10", tries)
+	}
+	if e.svc.ResultSent(t.Context(), ulid(1)) {
+		t.Fatal("a result the hub never took counts as taken")
+	}
+	// Still owed, and still tried: once the hub takes it, it is delivered.
+	e.hub.failResultOf(ulid(1), 0, "")
+	waitFor(t, "the stuck result", func() bool { _, ok := e.hub.result(ulid(1)); return ok })
+	waitFor(t, "the outbox to record it", func() bool { return e.svc.ResultSent(t.Context(), ulid(1)) })
+}

@@ -254,7 +254,10 @@ each with `data.reason`; any other error is `failed` with no word.
 **The result outbox** (`accountlink/outbox.go`, protocol 7.3.3). `finishWithResult` stores the result as JSON in
 the command's row, in the `UPDATE` that finishes it, and `flushResults` sends every row of the current link
 (`server_id`) the peer has not taken, oldest first, stopping at the first failure; `outboxLoop` runs beside the
-heartbeat and poll loops with their backoff. `closeInterrupted` stores the "restarted" failure the same way.
+heartbeat and poll loops with their backoff. A result the peer refuses for what it is (a 4xx about the result, not
+the exchange; one with no `code` is a proxy's, not the peer's, and stays owed) is set aside, and one that has failed 10 attempts (`report_tries`) is passed over in each round after
+it is tried, so no result holds the others back for long (`TestEveryRefusalOfTheResultItselfSetsItAside`,
+`TestAResultThatKeepsFailingStopsHoldingBackTheNext`). `closeInterrupted` stores the "restarted" failure the same way.
 Rows written before the columns existed have no `result` and are never sent.
 
 **Capabilities** (`capabilities.go`, 7.5) are kept in `hub.link.capabilities`, written in a transaction that first
@@ -369,7 +372,7 @@ the walks of what an API, deploy or MCP key may open read the same list.
 | `DELETE /dashboard/hub/request` | `system.admin`, session; `hub.link.cancel` | Forget the pending request (`204`); the hub is not told |
 | `PUT /dashboard/hub/scope` `{scope}` | `system.admin`, session; `hub.link.scope` | Change the scope; the next heartbeat tells the hub. `409 not_linked` |
 | `DELETE /dashboard/hub` | `system.admin`, session, `s.destructive`; `hub.unlink` with `hubNotified` | Disconnect: `200 {"hubNotified": bool}`, whether the hub was told; the link is cleared either way. `409 not_linked` |
-| `PUT /dashboard/hub/capabilities/{name}` `{on}` | `system.admin`, session, never a hub session or the assistant; `hub.capability.on` / `.off`, target the name | Turn one capability of protocol 2 on or off (7.5), then the status. `404 not_found` for a name this build does not offer, `409 not_linked` |
+| `PUT /dashboard/hub/capabilities/{name}` `{on}` | `system.admin`, session, never a hub session or the assistant; `hub.capability.on` / `.off`, target the name | Turn one capability of protocol 2 on or off (7.5), then the status. `404 not_found` for a name this build does not offer, `409 not_linked`, `403 hub_link_disabled` while switched off |
 | `POST /dashboard/hub/sync` | `system.admin` (an API key may) | A heartbeat now, then the status. `409 not_linked`, `409 hub_url_refused` (an idle link only). A check of the hub's machine that fails this time (no machine at the address, or no address) sends nothing and answers `200` with the reason as `admin.link.lastError`. Held to twelve a minute: a press that would break the pace is skipped |
 
 The `GET`s sit with the every-role reads of the `/dashboard` group (`handlers_selfupdate.go`; `check` with

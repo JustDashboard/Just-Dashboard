@@ -9,13 +9,16 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/sys/unix"
 )
 
 // The rules a key from outside the Users page is held to (keyholders.go):
@@ -184,7 +187,9 @@ func holderHost(t *testing.T, sshd *string, shadow string) (*Service, string) {
 	home := t.TempDir()
 	uid, gid := strconv.Itoa(os.Getuid()), strconv.Itoa(os.Getgid())
 	s, fake, _ := fixtureHost(t, map[string]string{
-		"passwd": "root:x:0:0:root:" + filepath.Join(home, "no-root-home") + ":/bin/bash\n" +
+		// root's home is a directory root owns with no .ssh in it: a peer
+		// manages keys only in a home its account owns.
+		"passwd": "root:x:0:0:root:/usr/share:/bin/bash\n" +
 			"ion:x:" + uid + ":" + gid + "::" + home + ":/bin/bash\n" +
 			"postgres:x:115:120::" + home + ":/bin/bash\n" +
 			"svc:x:" + uid + ":" + gid + "::" + home + ":/usr/sbin/nologin\n",
@@ -422,5 +427,125 @@ func TestAnotherWayInErrsTowardNo(t *testing.T) {
 	root := User{Username: "root", UID: 0, Home: "/root", Shell: "/bin/bash", Password: PasswordSet}
 	if p := stock; !anotherWayIn(root, func() SSHPolicy { p.PermitRoot = "yes"; return p }(), []SSHKey{a}, nil, "SHA256:a") {
 		t.Error("root's password with PermitRootLogin yes was not counted")
+	}
+}
+
+// The hub's removal judges "another way in" and removes under s.mu. The page's
+// key edit can take that other way in away (a forced command or a from= limit
+// on the other key), so it waits for the same lock: the judgement and the
+// write are one step against it.
+func TestAKeyEditWaitsForAHubRemovalsJudgement(t *testing.T) {
+	s, home := holderHost(t, stockSSHD(), "")
+	other := ed25519Line(t, "other")
+	if err := os.MkdirAll(filepath.Join(home, ".ssh"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".ssh", "authorized_keys"), []byte(other+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	k, _ := ParseStrictKey(other)
+	s.mu.Lock() // as RevokeHolderKey holds it between judging and removing
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.UpdateKey("ion", k.Fingerprint, KeyEdit{Options: []string{`command="true"`}})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		s.mu.Unlock()
+		t.Fatalf("the edit ran while a removal held the lock (%v)", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	s.mu.Unlock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(home, ".ssh", "authorized_keys"))
+	if !strings.HasPrefix(string(raw), `command="true" `) {
+		t.Fatalf("authorized_keys = %q", raw)
+	}
+}
+
+// A home that is missing, or that is not the account's own, is no place for a
+// peer to manage keys: the hub is refused as for an account it may not name,
+// the ssh key counts the account rather than listing it as having none, and
+// the key writer, the Users page's included, makes no .ssh in it.
+func TestAHomeThatIsMissingOrNotTheAccountsHoldsNoKeyFromOutside(t *testing.T) {
+	if os.Getuid() < 1000 {
+		t.Skip("the fixture's person account takes this test's own uid, which must be a person's (1000 or more)")
+	}
+	was := selfUID
+	selfUID = 0
+	t.Cleanup(func() { selfUID = was })
+	home := t.TempDir() // the test's own uid owns it, and not guest
+	s, fake, _ := fixtureHost(t, map[string]string{
+		"passwd": "root:x:0:0:root:/usr/share:/bin/bash\n" +
+			"guest:x:4242:4242::" + home + ":/bin/bash\n" +
+			"lost:x:4243:4243::" + filepath.Join(home, "gone") + ":/bin/bash\n" +
+			// A home root owns and nobody else can write, as a ChrootDirectory
+			// home must be: sshd reads keys under it, so it is one. Only read.
+			"jail:x:4244:4244::/usr/share:/bin/bash\n" +
+			// Root's, but anyone may write in it: sshd refuses keys under it.
+			"open:x:4245:4245::/tmp:/bin/bash\n",
+	})
+	fake.answer = func(_, name string, args ...string) (string, error) {
+		if strings.HasSuffix(name, "sshd") {
+			return *stockSSHD(), nil
+		}
+		return "", nil
+	}
+	ctx := context.Background()
+	if err := s.holder(ctx, "jail"); err != nil {
+		t.Errorf("a home root alone owns was refused: %v", err)
+	}
+	for _, user := range []string{"guest", "lost", "open"} {
+		_, _, err := s.AddHolderKey(ctx, user, ed25519Line(t, "hub"))
+		if !errors.Is(err, ErrNotFound) || !errors.Is(err, ErrHomeNotOwned) {
+			t.Errorf("hub add to %s: %v", user, err)
+		}
+		if _, err := s.RevokeHolderKey(ctx, user, "SHA256:"+strings.Repeat("A", 43)); !errors.Is(err, ErrHomeNotOwned) {
+			t.Errorf("hub remove from %s: %v", user, err)
+		}
+	}
+	// The Users page's own writer makes no .ssh in a home that is not the
+	// account's, and says why.
+	if _, err := s.AddKey("guest", ed25519Line(t, "page")); !errors.Is(err, ErrHomeNotOwned) || !strings.Contains(err.Error(), "home of its own") {
+		t.Errorf("page add to guest: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(home, ".ssh")); !os.IsNotExist(err) {
+		t.Fatalf("a .ssh was made in a home that is not the account's: %v", err)
+	}
+	got, err := s.KeyHolders(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unread := map[string]bool{}
+	for _, h := range got {
+		unread[h.Name] = h.Unread
+	}
+	want := map[string]bool{"root": false, "guest": true, "jail": false, "lost": true, "open": true}
+	if len(got) != len(want) || got[0].Name != "root" || !maps.Equal(unread, want) {
+		t.Fatalf("holders = %+v", got)
+	}
+}
+
+// What sshd's StrictModes takes as a home a key may sit under: the account's,
+// or root's when nobody else can write in it.
+func TestAHomeHoldsKeysAsStrictModesReadsIt(t *testing.T) {
+	for _, c := range []struct {
+		owner uint32
+		mode  uint32
+		want  bool
+	}{
+		{1000, unix.S_IFDIR | 0o700, true},
+		{1000, unix.S_IFDIR | 0o777, true}, // sshd's to refuse, not the writer's
+		{0, unix.S_IFDIR | 0o755, true},
+		{0, unix.S_IFDIR | 0o775, false},
+		{0, unix.S_IFDIR | 0o1777, false},
+		{1001, unix.S_IFDIR | 0o755, false},
+	} {
+		if got := homeHoldsKeysOf(&unix.Stat_t{Uid: c.owner, Mode: c.mode}, 1000); got != c.want {
+			t.Errorf("owner %d mode %o: %v", c.owner, c.mode, got)
+		}
 	}
 }

@@ -125,9 +125,10 @@ type fakeHub struct {
 	// take one now; resultPosts counts the results that reached it.
 	resultsDown bool
 	resultPosts map[string]int
-	// badResults are the command ids whose result the hub answers 400
-	// bad_request to, as one whose body it cannot read.
-	badResults map[string]bool
+	// badResults are the command ids whose result the hub answers with an
+	// error of its own choosing: 400 bad_request, as one whose body it cannot
+	// read, or any other status and code.
+	badResults map[string]hubFailure
 	// rawResults are the result bodies as they arrived.
 	rawResults map[string][]byte
 }
@@ -400,8 +401,8 @@ func (h *fakeHub) signed(w http.ResponseWriter, r *http.Request, body []byte, pa
 			hubError(w, 503, "unavailable")
 			return
 		}
-		if h.badResults[id] {
-			hubError(w, 400, "bad_request")
+		if f, bad := h.badResults[id]; bad {
+			hubError(w, f.status, f.code)
 			return
 		}
 		h.rawResults[id] = append([]byte(nil), body...)
@@ -858,13 +859,21 @@ func (h *fakeHub) setResultsDown(down bool) {
 }
 
 // refuseResultOf makes the hub answer 400 bad_request to the result of id.
-func (h *fakeHub) refuseResultOf(id string) {
+func (h *fakeHub) refuseResultOf(id string) { h.failResultOf(id, 400, "bad_request") }
+
+// failResultOf makes the hub answer status and code to the result of id;
+// status 0 takes it again.
+func (h *fakeHub) failResultOf(id string, status int, code string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.badResults == nil {
-		h.badResults = map[string]bool{}
+		h.badResults = map[string]hubFailure{}
 	}
-	h.badResults[id] = true
+	if status == 0 {
+		delete(h.badResults, id)
+		return
+	}
+	h.badResults[id] = hubFailure{status: status, code: code}
 }
 
 // resultTries is how many times a result under id reached the hub.

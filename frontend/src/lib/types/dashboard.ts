@@ -445,11 +445,6 @@ export type HubLinkCheck = {
 }
 
 /**
- * This server's link to a Just Hub. Mirrors `GET /dashboard/hub` and the 200 answers of the
- * routes beside it (hub-link-protocol §8.2). Optional fields are left out, never `null`; `admin`
- * is sent only to `system.admin`, and with the link switched off only `enabled` and `state`.
- */
-/**
  * One thing protocol 2 lets a hub ask for (hub-link-protocol §7.5), offered only when a kind of
  * this build names it, and off until an administrator turns it on here.
  */
@@ -465,6 +460,11 @@ export type HubLinkCapability = {
   since?: string
 }
 
+/**
+ * This server's link to a Just Hub. Mirrors `GET /dashboard/hub` and the 200 answers of the
+ * routes beside it (hub-link-protocol §8.2). Optional fields are left out, never `null`; `admin`
+ * is sent only to `system.admin`, and with the link switched off only `enabled` and `state`.
+ */
 export type HubLinkStatus = {
   /** JD_HUB_LINK. */
   enabled: boolean
