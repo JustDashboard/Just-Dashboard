@@ -83,7 +83,11 @@ type Process struct {
 	cpuCounterReady bool
 	ioCounterReady  bool
 	netNS           string
-	net             *netContext
+	// netGone says the process had exited by the time its namespace was
+	// read, so it has none to read (netNS is empty for that reason, not for
+	// want of permission).
+	netGone bool
+	net     *netContext
 }
 
 // ProcessSample is one measured interval of a process: its CPU over the
@@ -278,6 +282,9 @@ func (t *Table) snapshot(ctx context.Context) ([]Process, error) {
 		row.State = processState(row.Status)
 		row.Manager, row.ManagerName = processManager(row.PID, row.Cmdline)
 		row.netNS = processNamespace(row.PID)
+		if row.netNS == "" {
+			row.netGone = processGone(row.PID)
+		}
 		out = append(out, row)
 	}
 	if err := ctx.Err(); err != nil {

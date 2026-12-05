@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"strconv"
 	"strings"
@@ -424,6 +425,14 @@ func processNamespace(pid int32) string {
 		return fmt.Sprintf("%d:%d", st.Dev, st.Ino)
 	}
 	return ""
+}
+
+// processGone reports that pid has no /proc entry any more: it exited and was
+// reaped. A zombie keeps its entry, and so does a process whose namespace
+// this account may not read.
+func processGone(pid int32) bool {
+	_, err := os.Stat("/proc/" + strconv.Itoa(int(pid)))
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 func clipText(s string, n int) string {

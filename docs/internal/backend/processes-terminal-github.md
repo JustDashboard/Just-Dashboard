@@ -706,6 +706,15 @@ changes it.
   every holder is in the same `GroupKey`, decided in `Select` after the PM2 overlay; one held across
   workloads counts for nobody. A workload's figure can therefore exceed the sum of its rows, which is
   correct. `netCoverage.shared` and `.unattributed` count both cases.
+- **A process that exits mid-scan** (its `/proc` entry gone before its namespace was read) costs only
+  its own share. The reading is the one place its namespace still shows: `ss` names holders in the
+  host's namespace only, so one the reading credits with a connection was there and is measured like
+  any other (its shared connections too). One the reading does not name is not measured on its row
+  and is left out of its workload's decision, rather than making the whole workload unmeasured for one
+  race. The residue: such a process alone in a private namespace, with a workload otherwise in the
+  host's, would have made that workload unmeasured (split across namespaces); it no longer does, and
+  what it moved there is not counted. A process whose namespace cannot be read for any other reason
+  still makes its workload unmeasured.
 - **Other namespaces.** A process in another network namespace (`netNamespace: "separate"`, usually a
   container's own network) is not measured on its row. A workload alone in one such namespace is
   measured at its interfaces (`netSource: "interfaces"`): `/proc/<pid>/net/dev` read through the

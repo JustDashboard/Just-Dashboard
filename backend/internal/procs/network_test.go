@@ -452,3 +452,52 @@ func TestRecorderTableMeasuresOverItsOwnInterval(t *testing.T) {
 		t.Fatalf("a cancelled wait returned %+v", r)
 	}
 }
+
+// A process that exits between its row being read and its namespace being
+// read has no namespace left to read. Its own share is what the reading
+// credited it with, and its workload is measured without waiting on it,
+// rather than becoming unmeasured as a whole for one race.
+func TestProcessGoneMidScanCostsOnlyItsOwnShare(t *testing.T) {
+	at := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	long := at.Add(-time.Hour)
+	r := &netReading{at: at, window: 4 * time.Second, status: netMeasured, ns: "4:1",
+		byPID: map[int32]byteCounts{10: {recv: 4000, send: 400}, 11: {recv: 800, send: 80}},
+		// Held by the gone worker and its sibling: still the pool's.
+		shared: []sharedSocket{{pids: []int32{11, 12}, counts: byteCounts{recv: 1200, send: 120}}},
+		unsure: map[int32]bool{}}
+	nc := &netContext{reading: r, hostNS: "4:1", ifaces: map[string]ifaceRate{}}
+	gone := func(p Process) Process { p.netNS, p.netGone = "", true; return p }
+	rows := []Process{
+		hostRow(10, "php-fpm", "systemd", "php.service", long),
+		// Exited mid-scan, after the reading credited it with a connection.
+		gone(hostRow(11, "php-fpm", "systemd", "php.service", long)),
+		hostRow(12, "php-fpm", "systemd", "php.service", long),
+		// Exited mid-scan holding nothing the reading saw.
+		gone(hostRow(13, "php-fpm", "systemd", "php.service", long)),
+		// A container's process that exited the same way does not stop its
+		// container being measured at its interfaces.
+		{PID: 50, Name: "node", Manager: "container", ManagerName: "aaaaaaaaaaaa", State: "sleeping", CreateTime: long, netNS: "4:50"},
+		gone(Process{PID: 51, Name: "node", Manager: "container", ManagerName: "aaaaaaaaaaaa", State: "sleeping", CreateTime: long}),
+	}
+	nc.ifaces["4:50"] = ifaceRate{recv: 70, send: 7, ok: true}
+	for i := range rows {
+		nc.apply(&rows[i])
+	}
+	if !rows[1].NetReady || rows[1].NetRecvRate != 200 {
+		t.Fatalf("gone worker the reading saw=%+v", rows[1])
+	}
+	if rows[3].NetReady {
+		t.Fatalf("gone worker the reading never saw read as measured: %+v", rows[3])
+	}
+	byKey := map[string]ProcessGroup{}
+	for _, g := range Select(rows, ListOptions{}).Groups {
+		byKey[g.Key] = g
+	}
+	pool := byKey["systemd:php.service"]
+	if !pool.NetReady || pool.NetRecvRate != (4000+800+1200)/4 {
+		t.Fatalf("pool=%+v, want its rows and the connection two of them shared", pool)
+	}
+	if c := byKey["container:aaaaaaaaaaaa"]; !c.NetReady || c.NetSource != "interfaces" || c.NetRecvRate != 70 {
+		t.Fatalf("container=%+v", c)
+	}
+}
