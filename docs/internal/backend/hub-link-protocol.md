@@ -1744,7 +1744,8 @@ are not editable.
 
 - With `role` `sender`: deletes this server's partner jobs for keeper `peer`, and nothing on the keeper. Their
   runs go with them, as with any deleted job. While any of those jobs is running, or a restore test of one is,
-  it is `refused` with `busy` **before any job is deleted**, so a refusal leaves the pairing whole. A hub asks
+  it is `refused` with `busy` **before any job is deleted**, so a refusal leaves the pairing whole. The check
+  and the deletions are one transaction that a starting run waits for, so the jobs go all together or not at all. A hub asks
   the sender again until it answers, and removes the keeper's half only then: a keeper removed first leaves
   jobs here that write to an account that is gone.
 - With `role` `keeper`: deletes the key file, locks the account (`usermod --lock --expiredate 1`) and ends what

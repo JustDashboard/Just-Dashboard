@@ -190,21 +190,62 @@ func (s *Store) PartnerJobs(ctx context.Context, keeper string) ([]*Job, error) 
 	return out, nil
 }
 
-// PartnerBusy names a partner job writing to keeper that cannot be deleted
-// now, because a run of it or a restore test of one of its runs is under way
-// (Delete's own rule), and "" when every one can. A pairing is taken apart
-// only when all of its jobs can go, so a refusal changes nothing.
-func (s *Store) PartnerBusy(ctx context.Context, keeper string) (string, error) {
-	var name string
-	err := s.st.DB.QueryRowContext(ctx, `SELECT j.name FROM backup_jobs j WHERE j.peer = ? AND (
+// ErrPartnerBusy is a pairing that cannot be taken apart now, because a run
+// of one of its jobs, or a restore test of one of their runs, is under way.
+var ErrPartnerBusy = errors.New("a partner job is running")
+
+// PartnerBusyError names the partner job that is running.
+type PartnerBusyError struct{ Job string }
+
+func (e *PartnerBusyError) Error() string { return "partner job " + e.Job + " is running" }
+func (e *PartnerBusyError) Unwrap() error { return ErrPartnerBusy }
+
+// DeletePartnerJobs deletes every partner job that writes to keeper, with
+// their runs, or none of them: while any is running, or a restore test of
+// one of its runs is (Delete's own rule), it answers a *PartnerBusyError and
+// deletes nothing. The check and the deletions are one transaction, and the
+// writer takes its lock when the transaction begins (_txlock=immediate), so
+// a run cannot start between them: StartRun either commits first, and is
+// seen, or after, and finds its job gone (the foreign key refuses it). It
+// answers the jobs it deleted, oldest first.
+func (s *Store) DeletePartnerJobs(ctx context.Context, keeper string) ([]*Job, error) {
+	jobs, err := s.PartnerJobs(ctx, keeper)
+	if err != nil || len(jobs) == 0 {
+		return nil, err
+	}
+	tx, err := s.st.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var busy string
+	err = tx.QueryRowContext(ctx, `SELECT j.name FROM backup_jobs j WHERE j.peer = ? AND (
  EXISTS (SELECT 1 FROM backup_runs WHERE job_id = j.id AND status = 'running')
  OR EXISTS (SELECT 1 FROM backup_restore_tests t JOIN backup_runs r ON r.id = t.run_id
   WHERE r.job_id = j.id AND t.state IN ('running','cleanup_failed')))
- ORDER BY j.id LIMIT 1`, keeper).Scan(&name)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
+ ORDER BY j.id LIMIT 1`, keeper).Scan(&busy)
+	switch {
+	case err == nil:
+		return nil, &PartnerBusyError{Job: busy}
+	case !errors.Is(err, sql.ErrNoRows):
+		return nil, err
 	}
-	return name, err
+	// The jobs read before the transaction are the ones it deletes; one
+	// made since is left for the next removal rather than deleted unseen.
+	deleted := make([]*Job, 0, len(jobs))
+	for _, j := range jobs {
+		res, err := tx.ExecContext(ctx, `DELETE FROM backup_jobs WHERE id = ? AND peer = ?`, j.ID, keeper)
+		if err != nil {
+			return nil, err
+		}
+		if n, _ := res.RowsAffected(); n == 1 {
+			deleted = append(deleted, j)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return deleted, nil
 }
 
 // Peers are the keepers this server's partner jobs write to, each once, in

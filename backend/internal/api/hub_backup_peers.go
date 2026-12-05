@@ -258,26 +258,19 @@ func (h *hubPeers) PeerRemove(ctx context.Context, c accountlink.CommandContext,
 		}
 		return removed, nil
 	}
-	store := h.s.modules.backupStore
-	// Every job first, then any: a refusal for one that is running leaves
-	// the pairing whole, so the hub does not go on to remove the keeper's
-	// half from under jobs that still write to it.
-	if busy, err := store.PartnerBusy(ctx, peer); err != nil {
-		return false, err
-	} else if busy != "" {
-		return false, accountlink.RefuseWith(accountlink.ReasonBusy, "job %s is running; try again when it has finished", busy)
+	// Every job or none, in one transaction a starting run respects: a
+	// refusal for one that is running leaves the pairing whole, so the hub
+	// does not go on to remove the keeper's half from under jobs that still
+	// write to it.
+	jobs, err := h.s.modules.backupStore.DeletePartnerJobs(ctx, peer)
+	var busy *backups.PartnerBusyError
+	if errors.As(err, &busy) {
+		return false, accountlink.RefuseWith(accountlink.ReasonBusy, "job %s is running; try again when it has finished", busy.Job)
 	}
-	jobs, err := store.PartnerJobs(ctx, peer)
 	if err != nil {
 		return false, err
 	}
 	for _, j := range jobs {
-		if err := store.Delete(ctx, j.ID); err != nil {
-			if errors.Is(err, backups.ErrAlreadyRunning) {
-				return false, accountlink.RefuseWith(accountlink.ReasonBusy, "job %s is running; try again when it has finished", j.Name)
-			}
-			return false, err
-		}
 		h.record(ctx, c, "backup.job.delete", j.Name, map[string]any{"peer": peer})
 	}
 	if len(jobs) > 0 {

@@ -357,7 +357,9 @@ encryption off, change the destination's kind, write an IP address off the tailn
 and the runner refuses to run one whose row says it does not encrypt. Its host must be a tailnet address, or
 a name that resolves only to tailnet addresses (`PartnerAddress`), checked again every time it connects
 (`partnerDialAddress`), and the connection dials the address checked. `Store.Peers` lists the keepers this
-server sends to.
+server sends to, and `Store.DeletePartnerJobs` deletes every partner job of one keeper or none: the running check
+and the deletions are one immediate transaction, so a run that starts meanwhile is either seen or refused by the
+foreign key.
 
 **rclone.** The secret is one remote's section as `rclone config show <name>` prints it (OAuth tokens
 included); `ParseRcloneRemote` keeps its options and the page names the service from `remoteType`, read
