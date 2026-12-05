@@ -2089,7 +2089,12 @@ test("a unit's journal reads its runs, folds a loop and opens one run's own line
     .toBeTruthy()
   const history = logs.searches.slice(before).find((s) => s.getAll("f").includes("invocation:c4"))!
   expect(history.get("source")).toBe("journal:postgresql.service")
-  expect(Date.parse(history.get("until")!) - Date.parse(history.get("since")!)).toBeLessThan(10_000)
+  // The run's six seconds and a second either side, each end on a whole
+  // second (runWindow): 9 s, or 10 s when its start falls in the last 10 ms
+  // of a second.
+  expect(Date.parse(history.get("until")!) - Date.parse(history.get("since")!)).toBeLessThanOrEqual(
+    10_000,
+  )
   await expect(sheet.getByLabel("Log lines").getByText(/pg_filenode\.map/)).toBeVisible()
   await expect(sheet.getByRole("button", { name: "Clear the invocation filter" })).toBeVisible()
 })
