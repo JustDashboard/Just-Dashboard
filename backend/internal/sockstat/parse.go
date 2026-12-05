@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // Owner is one descriptor holding a socket, as `ss -p` names it.
@@ -73,24 +74,55 @@ const maxOwnerName = 128
 // Args is the fixed argv the process table runs: numeric, TCP only (the
 // table counts TCP_INFO's byte counters, which UDP sockets do not carry, so
 // asking for UDP would only spend the output cap on lines it discards),
-// TCP_INFO, socket identity, owners, one line per socket. netflows runs its
-// own argv, with -u for the UDP flows and -a for the listening and
-// unconnected sockets it records.
+// TCP_INFO, socket identity, owners, one line per socket. ss prints its Netid
+// column only when it lists more than one kind of socket, so these lines
+// start at the state: ParseTCPLine reads them. netflows runs its own argv,
+// with -u for the UDP flows and -a for the listening and unconnected sockets
+// it records, and reads it with ParseLine.
 var Args = []string{"-H", "-n", "-t", "-i", "-e", "-p", "-O"}
 
-// ParseLine reads one line of `ss -H -n -t [-u] [-a] -i -e -p -O` output. The
-// kind is decided in the order a caller enforcing a row cap needs: a header
-// or listener is known before the endpoints are parsed, so a capped caller can
-// stop before counting a malformed endpoint it would never have kept.
-//
-// The holders' field is cut out of the line before the rest is split into
-// tokens: a process names itself, and a name with a space and
-// "bytes_acked:99" in it would otherwise be read as the socket's counter.
-func ParseLine(line string) (Row, Kind) {
-	owners, more, line := cutOwners(line)
-	f := strings.Fields(line)
+// tcpStates are the states ss names a TCP socket by. A line of Args' output
+// starts with one; anything else is not one of its rows.
+var tcpStates = map[string]bool{
+	"ESTAB": true, "SYN-SENT": true, "SYN-RECV": true, "FIN-WAIT-1": true, "FIN-WAIT-2": true,
+	"TIME-WAIT": true, "UNCONN": true, "CLOSE-WAIT": true, "LAST-ACK": true, "LISTEN": true,
+	"CLOSING": true, "UNKNOWN": true,
+}
+
+// ParseLine reads one line of `ss -H -n -t -u [-a] -i -e -p -O` output, whose
+// first column is the Netid. The kind is decided in the order a caller
+// enforcing a row cap needs: a header or listener is known before the
+// endpoints are parsed, so a capped caller can stop before counting a
+// malformed endpoint it would never have kept.
+func ParseLine(line string) (Row, Kind) { return parse(line, "") }
+
+// ParseTCPLine reads one line of Args' output: TCP only, so ss leaves the
+// Netid column out and the line starts at the state.
+func ParseTCPLine(line string) (Row, Kind) { return parse(line, "tcp") }
+
+// parse reads the columns, then the holders, then the rest. ss prints the
+// holders' field right after the peer's address, so it is read there and
+// nowhere else: later on the line ss prints the socket's cgroup path, which
+// whoever may create a cgroup names (a user's own delegated subtree
+// included), and on a socket no process holds a path spelling
+// `users:((…))` must not name holders. The field is cut out before the rest
+// is split into tokens, because a process names itself too, and a name with
+// a space and "bytes_acked:99" in it would otherwise be read as the
+// socket's counter.
+func parse(line, protocol string) (Row, Kind) {
+	columns := 6
+	if protocol != "" {
+		columns = 5
+	}
+	f, rest := leadingFields(line, columns)
 	if len(f) == 0 {
 		return Row{}, Blank
+	}
+	if protocol != "" {
+		if !tcpStates[f[0]] {
+			return Row{}, BadLine
+		}
+		f = append([]string{protocol}, f...)
 	}
 	if len(f) < 6 || (f[0] != "tcp" && f[0] != "udp") {
 		return Row{}, BadLine
@@ -111,17 +143,29 @@ func ParseLine(line string) (Row, Kind) {
 	if rp == 0 {
 		r.RemoteAddress = ""
 	}
-	for _, tok := range f[6:] {
+	r.Owners, r.MoreOwners, rest = cutOwners(rest)
+	// ss prints the inode and cookie before the cgroup path; one the path
+	// spells after them is not the socket's.
+	inodeRead, cookieRead := false, false
+	for _, tok := range strings.Fields(rest) {
 		key, value, ok := strings.Cut(tok, ":")
 		if !ok {
 			continue
 		}
 		switch key {
 		case "ino":
+			if inodeRead {
+				continue
+			}
+			inodeRead = true
 			if _, err := strconv.ParseUint(value, 10, 64); err == nil && value != "0" {
 				r.Inode = value
 			}
 		case "sk":
+			if cookieRead {
+				continue
+			}
+			cookieRead = true
 			if cookie, err := strconv.ParseUint(value, 16, 64); err == nil && cookie != 0 {
 				r.Cookie = strconv.FormatUint(cookie, 16)
 			}
@@ -159,47 +203,70 @@ func ParseLine(line string) (Row, Kind) {
 			}
 		}
 	}
-	r.Owners, r.MoreOwners = owners, more
 	return r, Socket
 }
 
-// cutOwners reads the holders ss prints as
+// leadingFields splits off the first n whitespace-separated fields of s, as
+// strings.Fields would, and returns them with what follows the last one.
+func leadingFields(s string, n int) ([]string, string) {
+	f := make([]string, 0, n)
+	for len(f) < n {
+		s = strings.TrimLeftFunc(s, unicode.IsSpace)
+		if s == "" {
+			break
+		}
+		end := strings.IndexFunc(s, unicode.IsSpace)
+		if end < 0 {
+			end = len(s)
+		}
+		f = append(f, s[:end])
+		s = s[end:]
+	}
+	return f, s
+}
+
+// cutOwners reads the holders ss prints, when they open rest, as
 //
 //	users:(("nginx",pid=812,fd=6),("nginx",pid=813,fd=6))
 //
-// and returns the line without that field. A name is what the process set
-// for itself, read by ss up to the first ")" of /proc/<pid>/stat, so it may
-// hold quotes, commas, parentheses that open and spaces, but never ")". Each
-// holder therefore ends at the first ")" after its `("`, and within it the
-// last `",pid=` separates the name from the numbers, whatever the name
-// spells: a process named `x",pid=1,fd=3` is still its own PID's holder.
-// A field that does not read this way yields no holders, never a guessed one.
-func cutOwners(line string) ([]Owner, bool, string) {
-	start := strings.Index(line, "users:((")
-	if start < 0 {
-		return nil, false, line
+// and returns what follows them. A name is what the process set for itself,
+// read by ss up to the first ")" of /proc/<pid>/stat, so it may hold quotes,
+// commas, parentheses that open and spaces, but never ")". Each holder
+// therefore ends at the first ")" after its `("`, and within it the last
+// `",pid=` separates the name from the numbers, whatever the name spells: a
+// process named `x",pid=1,fd=3` is still its own PID's holder.
+//
+// A field that does not read this way yields no holders, never a guessed one,
+// and nothing after it is read: the one way ss prints such a field is a name
+// with a newline in it (the kernel allows one, and ss prints the name as it
+// is), which ends the line inside the name, so the rest of it is the name's
+// text and not ss's.
+func cutOwners(rest string) ([]Owner, bool, string) {
+	field := strings.TrimLeftFunc(rest, unicode.IsSpace)
+	if !strings.HasPrefix(field, "users:((") {
+		return nil, false, rest
 	}
 	var owners []Owner
 	more := false
-	i := start + len("users:(")
+	i := len("users:(")
 	for {
-		if !strings.HasPrefix(line[i:], `("`) {
-			return nil, false, line
+		if !strings.HasPrefix(field[i:], `("`) {
+			return nil, false, ""
 		}
-		end := strings.IndexByte(line[i:], ')')
+		end := strings.IndexByte(field[i:], ')')
 		if end < 0 {
-			return nil, false, line
+			return nil, false, ""
 		}
-		entry := line[i+2 : i+end]
+		entry := field[i+2 : i+end]
 		sep := strings.LastIndex(entry, `",pid=`)
 		if sep < 0 {
-			return nil, false, line
+			return nil, false, ""
 		}
 		pidText, fdText, ok := strings.Cut(entry[sep+len(`",pid=`):], ",fd=")
 		pid, err1 := strconv.Atoi(pidText)
 		fd, err2 := strconv.Atoi(fdText)
 		if !ok || err1 != nil || err2 != nil || pid <= 0 || fd < 0 {
-			return nil, false, line
+			return nil, false, ""
 		}
 		if len(owners) == MaxOwners {
 			more = true
@@ -208,12 +275,12 @@ func cutOwners(line string) ([]Owner, bool, string) {
 		}
 		i += end + 1
 		switch {
-		case strings.HasPrefix(line[i:], ","):
+		case strings.HasPrefix(field[i:], ","):
 			i++
-		case strings.HasPrefix(line[i:], ")"):
-			return owners, more, line[:start] + line[i+1:]
+		case strings.HasPrefix(field[i:], ")"):
+			return owners, more, field[i+1:]
 		default:
-			return nil, false, line
+			return nil, false, ""
 		}
 	}
 }

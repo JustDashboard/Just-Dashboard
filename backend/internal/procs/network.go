@@ -244,9 +244,9 @@ func (s *netSampler) take(ctx context.Context) *netReading {
 		s.mu.Unlock()
 		return r
 	}
-	sockets, counted := parseSockets(out, ns)
-	if !counted {
-		r.reason = "This server's ss does not print TCP byte counters (iproute2 4.1 or newer does)."
+	sockets, unread := parseSockets(out, ns)
+	if unread != "" {
+		r.reason = unread
 		s.mu.Lock()
 		s.prev, s.prevAt, s.prevNS = nil, time.Time{}, ""
 		s.mu.Unlock()
@@ -290,13 +290,23 @@ type socketSample struct {
 }
 
 // parseSockets keeps the TCP connections that carry counters and identity.
-// counted is false when TCP connections are present but none carries a byte
-// counter, which is an ss too old to print them; ss also leaves a counter out
-// when it is zero, so where this ss prints them, an absent one is zero.
-func parseSockets(out, ns string) (sockets []socketSample, counted bool) {
-	withInfo := 0
+// unread says why the output cannot be measured: TCP connections are present
+// but none carries a byte counter, which is an ss too old to print them, or
+// lines are present and none reads as a socket, which is output in a form
+// this does not read and must not pass for a host with no connections. ss
+// also leaves a counter out when it is zero, so where this ss prints them,
+// an absent one is zero.
+func parseSockets(out, ns string) (sockets []socketSample, unread string) {
+	withInfo, lines, rows := 0, 0, 0
+	counted := false
 	for _, line := range strings.Split(out, "\n") {
-		r, kind := sockstat.ParseLine(line)
+		r, kind := sockstat.ParseTCPLine(line)
+		if kind != sockstat.Blank {
+			lines++
+		}
+		if kind == sockstat.Socket || kind == sockstat.Listening {
+			rows++
+		}
 		if kind != sockstat.Socket || r.Protocol != "tcp" || !r.TCPInfo {
 			continue
 		}
@@ -331,7 +341,13 @@ func parseSockets(out, ns string) (sockets []socketSample, counted bool) {
 		}
 		sockets = append(sockets, sk)
 	}
-	return sockets, counted || withInfo == 0
+	switch {
+	case lines > 0 && rows == 0:
+		return nil, "This server's ss prints its sockets in a form the dashboard does not read."
+	case withInfo > 0 && !counted:
+		return nil, "This server's ss does not print TCP byte counters (iproute2 4.1 or newer does)."
+	}
+	return sockets, ""
 }
 
 // measureSockets differences each socket against the previous reading and

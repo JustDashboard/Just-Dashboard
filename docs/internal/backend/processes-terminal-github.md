@@ -690,7 +690,20 @@ Linux keeps no per-process byte counter, so `procs/network.go` reads the one it 
 connection's `bytes_acked` and `bytes_received` are differenced against the previous reading. Sent is
 acknowledged bytes rather than `bytes_sent`, which counts every retransmission again. The line grammar
 is `internal/sockstat`, shared with the opt-in socket history; nothing here depends on that feature or
-changes it.
+changes it. Asked for TCP alone, `ss` prints no Netid column, so each line starts at the state and is
+read with `sockstat.ParseTCPLine` (the socket history asks for TCP and UDP and reads `ParseLine`).
+Output that has lines but none that reads as a socket is `unavailable` with a reason, never a host with
+no connections, which would read every process as a measured zero.
+
+- **What a line may say.** A process names itself (up to fifteen bytes, quotes, commas, spaces,
+  newlines and text like `bytes_acked:9` included), and a user names the cgroups of their delegated
+  subtree, whose path `ss` prints on each socket. So the holders are read only from the field `ss`
+  prints right after the peer's address, entry by entry (`sockstat.cutOwners`), and cut out before the
+  rest is tokenised; the inode and cookie are the first `ss` prints, before the cgroup path. A field
+  that does not read as holders (a name with a newline ends the line inside it) names nobody, and
+  nothing after it on that line is read. What remains: a cgroup path can still spell a counter `ss` left out because
+  it was zero, on the sockets of that cgroup only, so a user can inflate their own processes' figures
+  and nobody else's.
 
 - **Identity and readiness.** A connection is its namespace, cookie, inode and both endpoints, so inode
   and PID reuse never difference one socket against another. The first reading, a reading after a gap

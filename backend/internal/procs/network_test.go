@@ -13,7 +13,8 @@ import (
 )
 
 // A line as `ss -H -n -t -i -e -p -O` prints it, with the counters and
-// holders a test chooses. Taken from a real capture and cut down.
+// holders a test chooses. Taken from a real capture and cut down: asked for
+// TCP alone, ss prints no Netid column, so the line starts at the state.
 func ssLine(local string, cookie string, acked, received uint64, owners ...string) string {
 	users := ""
 	if len(owners) > 0 {
@@ -26,7 +27,7 @@ func ssLine(local string, cookie string, acked, received uint64, owners ...strin
 	if received > 0 {
 		counters += fmt.Sprintf(" bytes_received:%d", received)
 	}
-	return "tcp   ESTAB 0      0      " + local + "  203.0.113.9:443" + users +
+	return "ESTAB 0      0      " + local + "  203.0.113.9:443" + users +
 		" timer:(keepalive,10sec,0) ino:" + inode(cookie) + " sk:" + cookie +
 		" cgroup:/system.slice/app.service <-> ts sack cubic wscale:7,7 rto:203 rtt:2.091/2.023 mss:1448 cwnd:10" +
 		counters + " segs_out:47 segs_in:39 lastsnd:19725\n"
@@ -86,12 +87,11 @@ func TestParseSocketsReadsCountersHoldersAndIdentity(t *testing.T) {
 		ssLine("10.0.0.1:5001", "a2", 0, 0, owner("app", 10, 4)) +
 		// Draining after close: held by nobody.
 		ssLine("10.0.0.1:5002", "a3", 10, 10) +
-		"udp   ESTAB 0 0 10.0.0.1:53 203.0.113.9:53 users:((\"dns\",pid=11,fd=3)) ino:9 sk:9\n" +
-		"tcp   LISTEN 0 4096 0.0.0.0:22 0.0.0.0:* users:((\"sshd\",pid=1,fd=3)) ino:8 sk:8\n" +
+		"LISTEN 0 4096 0.0.0.0:22 0.0.0.0:* users:((\"sshd\",pid=1,fd=3)) ino:8 sk:8\n" +
 		"not a socket line\n"
-	sockets, counted := parseSockets(out, "4:1")
-	if !counted || len(sockets) != 2 {
-		t.Fatalf("counted=%v sockets=%+v", counted, sockets)
+	sockets, unread := parseSockets(out, "4:1")
+	if unread != "" || len(sockets) != 2 {
+		t.Fatalf("unread=%q sockets=%+v", unread, sockets)
 	}
 	first := sockets[0]
 	if first.base != (socketBase{recv: 3400, send: 1200}) || len(first.owners) != 1 || first.owners[0] != 10 {
@@ -106,12 +106,18 @@ func TestParseSocketsReadsCountersHoldersAndIdentity(t *testing.T) {
 		t.Fatalf("suppressed zero counters=%+v", sockets[1].base)
 	}
 	// An ss that prints TCP_INFO but no byte counters is too old to measure.
-	old := "tcp ESTAB 0 0 10.0.0.1:5000 203.0.113.9:443 users:((\"app\",pid=10,fd=3)) ino:1 sk:1 rtt:2/1 cwnd:10\n"
-	if _, counted := parseSockets(old, "4:1"); counted {
+	old := "ESTAB 0 0 10.0.0.1:5000 203.0.113.9:443 users:((\"app\",pid=10,fd=3)) ino:1 sk:1 rtt:2/1 cwnd:10\n"
+	if _, unread := parseSockets(old, "4:1"); unread == "" {
 		t.Fatal("an ss without byte counters was taken as measuring")
 	}
-	if _, counted := parseSockets("", "4:1"); !counted {
+	if _, unread := parseSockets("", "4:1"); unread != "" {
 		t.Fatal("a host with no connections measures zero, not unavailable")
+	}
+	// Lines in a form that reads as no socket at all (a Netid column where
+	// none is printed, a changed layout) are not a host with no connections:
+	// every process would read a measured zero.
+	if _, unread := parseSockets("tcp "+ssLine("10.0.0.1:5000", "a1", 1, 1, owner("app", 10, 3)), "4:1"); unread == "" {
+		t.Fatal("output that read as no socket was taken as a host with no connections")
 	}
 }
 
