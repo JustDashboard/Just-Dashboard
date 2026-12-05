@@ -1414,7 +1414,9 @@ the one who started it, so the Packages page shows it as it shows one a person s
 1. `refused`, `not_supported`: the host has no package manager the dashboard knows; or `securityOnly` is true on
    one that cannot tell a security update from any other (`pacman`, `apk`). An upgrade of every package is still
    done there.
-2. `refused`, `busy`: an upgrade is already running, the hub's or one a person started on the Packages page.
+2. `refused`, `busy`: an upgrade is already running, the hub's or one a person started on the Packages page; or a
+   `host.reboot` job is running, from its command until the host goes down, since the shutdown would cut the
+   upgrade off halfway.
 3. `failed`: the pending packages could not be listed, or the security-only plan could not be made.
 4. `failed`, `budget`: the destructive budget is spent.
 5. `succeeded` with `data` `{"job": true}`, and the job runs with `phase` `upgrading`.

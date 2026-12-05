@@ -789,6 +789,31 @@ func TestARebootIsRefusedWhilePackagesAreUpgraded(t *testing.T) {
 	}
 }
 
+// The other way round: while a reboot job runs, before the reboot is asked
+// for and in the minutes the host takes to go down after, an upgrade would be
+// cut off halfway, so it is refused and spends nothing.
+func TestAnUpgradeIsRefusedWhileARebootIsUnderWay(t *testing.T) {
+	fastReboot(t, rebootTiming{resultWait: time.Second, settle: 10 * time.Millisecond, beatWait: 50 * time.Millisecond, poll: 10 * time.Millisecond, stillUp: time.Hour})
+	f := newFakePatch()
+	e, _ := newPatchEnv(t, f, accountlink.ScopeMaintain)
+	e.svc.Start(t.Context())
+	if res := send(t, e, ulid(1), KindHostReboot, `{"ifRequired":false}`); res.Status != "succeeded" {
+		t.Fatalf("reboot = %+v", res)
+	}
+	waitFor(t, "the reboot", func() bool { return len(f.reboots()) == 1 })
+	spent := len(f.spentBy())
+	res := send(t, e, ulid(2), KindPackagesUpgrade, `{"securityOnly":false}`)
+	if res.Status != "refused" || string(res.Data) != `{"reason":"busy"}` || !strings.Contains(res.Error, "a reboot of this server is under way") {
+		t.Fatalf("an upgrade while the reboot runs = %+v (%s)", res, res.Data)
+	}
+	f.mu.Lock()
+	started := len(f.started)
+	f.mu.Unlock()
+	if started != 0 || len(f.spentBy()) != spent {
+		t.Fatal("a refused upgrade started or spent the budget")
+	}
+}
+
 // The wait before the reboot is when the owner can still say no: a switch
 // turned off, or an upgrade begun, before the reboot is asked for stops it.
 func TestWhatChangedDuringTheWaitStopsTheReboot(t *testing.T) {

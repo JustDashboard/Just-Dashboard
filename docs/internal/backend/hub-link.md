@@ -272,7 +272,7 @@ engine starts: the kind's `Resume` if it has one, else failed with "the dashboar
 
 **Patch in turn** (7.9.1, `kind_patch.go`, `kind_reboot.go`, `api/hub_patch.go`). `packages.upgrade` plans with
 the Packages page's check and `UpgradeCommand` (refusing `not_supported` and `busy`, including while a person's
-`updates.apply` runs), spends, writes its job with what it will upgrade, and starts the page's own job
+`updates.apply` runs or a `host.reboot` job does), spends, writes its job with what it will upgrade, and starts the page's own job
 (`packageUpgradeSpec` and `packageUpgradeRun` in `handlers_packages.go`, shared with the page) with the hub's actor
 as `StartedBy`; the job's id is kept in the hub job's resume state. A goroutine follows that job: at its end it
 counts what changed against the plan, reads `os.updates` again (`refreshOSUpdates`, which stores a reading that
