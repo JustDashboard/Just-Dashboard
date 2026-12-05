@@ -480,7 +480,8 @@ has one (cores, memory). Live opens on the fifteen minutes the recorder kept and
 table's polls; with recording off it is the polls alone and one sentence says history is not kept.
 The key under the chart names each layer with a dot and its mean, and a press narrows the table to
 that workload (`group=`); under the key, D10's Min / Mean / Max / Now line for what the layers add up
-to ("Every workload", a `SeriesLegend` whose height is held before the first read). The same choice ranks the table, so the picture and the order never
+to ("Every workload", `stackTotals`, a `SeriesLegend` whose height is held before the first read,
+and absent for a window nothing measured). The same choice ranks the table, so the picture and the order never
 disagree, and why Automatic chose is said once, beside the control (the table's footer keeps its
 count, and names the order only when it is longest-running first, the table's own order in its
 settings menu). The layers are edges over a faint tint (`stackStyle="edge"`), heaviest at the

@@ -19,6 +19,7 @@ import {
   REST_KEY,
   RESOURCES,
   recordedStack,
+  stackTotals,
   seriesPoints,
   SHOWN_LAYERS,
   workloadName,
@@ -156,18 +157,7 @@ export function ActivityPicture({
   // D10's Min / Mean / Max / Now, for what the layers add up to. Each layer's
   // mean is on the key already; a row for each layer would add six lines whose
   // names change with the ranking.
-  const totals = useMemo(
-    () =>
-      stack.rows.map((row) => {
-        let total: number | null = null
-        for (const layer of stack.layers) {
-          const v = row[layer.id]
-          if (typeof v === "number") total = (total ?? 0) + v
-        }
-        return { ts: row.ts, total }
-      }),
-    [stack],
-  )
+  const totals = useMemo(() => stackTotals(stack), [stack])
 
   return (
     <div data-slot="activity" className="flex min-w-0 flex-col gap-3">

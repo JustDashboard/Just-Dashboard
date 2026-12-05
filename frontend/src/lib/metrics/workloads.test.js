@@ -9,6 +9,7 @@ import {
   pollPoint,
   rankReadings,
   recordedStack,
+  stackTotals,
   FOCUS_SETTLE_MS,
   settleFocus,
   rangeHolding,
@@ -185,6 +186,56 @@ describe("the recorded picture", () => {
     )
     expect(rows[0].rest).toBeNull()
     expect(layers[0].mean).toBeNull()
+  })
+})
+
+describe("the line under the picture", () => {
+  test("is what every layer adds up to, everything else and the unshown ones included", () => {
+    const stack = recordedStack(
+      series([
+        track("name:build", [300, 100]),
+        track("name:db", [20, 40]),
+        track("name:tail", [7, null]),
+        track("other:", [10, 5], { other: true }),
+      ]),
+      2,
+    )
+    expect(stackTotals(stack)).toEqual([
+      { ts: 0, total: 337 },
+      { ts: 60_000, total: 145 },
+    ])
+  })
+
+  test("a moment nothing measured is no reading, and a window of them has no line", () => {
+    const gap = recordedStack(
+      series([track("name:a", [null, 4]), track("other:", [null, 1], { other: true })]),
+    )
+    expect(stackTotals(gap)).toEqual([
+      { ts: 0, total: null },
+      { ts: 60_000, total: 5 },
+    ])
+    const unmeasured = recordedStack(
+      series([{ ...track("other:", [null, null]), other: true, mean: null }]),
+    )
+    expect(unmeasured.rows).toHaveLength(2)
+    expect(stackTotals(unmeasured)).toEqual([])
+  })
+
+  test("on Live it is each poll's total, the rest being what the layers leave", () => {
+    const point = (ts, a, total) =>
+      pollPoint(
+        {
+          ratesReady: true,
+          groups: [
+            { key: "name:a", manager: "name", name: "a", cpuPercent: a, memory: 0, ioRate: 0 },
+          ],
+          totals: { cpuPercent: total, memory: 0, ioRate: 0 },
+        },
+        ts,
+        resourceSpec("cpu"),
+      )
+    const stack = liveStack([point(0, 50, 80), point(2_000, 30, 30)])
+    expect(stackTotals(stack).map((row) => row.total)).toEqual([80, 30])
   })
 })
 

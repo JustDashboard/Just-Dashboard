@@ -357,6 +357,24 @@ export function liveStack(points: LivePoint[], shown = SHOWN_LAYERS): Stack {
   return { rows, layers }
 }
 
+/**
+ * What the layers of each moment add up to, everything else included, for
+ * the Min / Mean / Max / Now line under the picture. A moment none of them
+ * measured is no reading (null, never zero), and a window with no reading at
+ * all has no rows: the line's head alone would be four headings over nothing.
+ */
+export function stackTotals(stack: Stack): { ts: number; total: number | null }[] {
+  const rows = stack.rows.map((row) => {
+    let total: number | null = null
+    for (const layer of stack.layers) {
+      const v = row[layer.id]
+      if (typeof v === "number") total = (total ?? 0) + v
+    }
+    return { ts: row.ts, total }
+  })
+  return rows.some((row) => row.total !== null) ? rows : []
+}
+
 /** How far back the Live range reaches: the recorded minutes it opens on, then the polls. */
 export const LIVE_SPAN_MS = 15 * 60_000
 
