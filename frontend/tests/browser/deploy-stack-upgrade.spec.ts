@@ -113,7 +113,8 @@ test("on a phone the new app's step and its dialog fit the width", async ({ page
   expect(box!.x + box!.width).toBeLessThanOrEqual(390)
   const row = dialog.getByRole("list", { name: "The apps added" }).getByRole("listitem")
   await expect(row).toHaveCount(1)
-  expect(Math.round((await row.boundingBox())!.height)).toBe(36)
+  // Read once the dialog has finished opening: mid zoom its rows are scaled.
+  await expect.poll(async () => Math.round((await row.boundingBox())!.height)).toBe(36)
   await expect(dialog.getByRole("button", { name: "Add and deploy" })).toBeInViewport()
 })
 
