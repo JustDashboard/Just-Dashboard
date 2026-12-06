@@ -4,6 +4,19 @@ Every release of Just Dashboard, newest first.
 
 **This file is generated.** The source is [`backend/internal/selfupdate/changelog.json`](backend/internal/selfupdate/changelog.json), which is the same file the dashboard reads — both the copy compiled into your build and the one it fetches to find out whether a newer version exists. Edit that, then run `scripts/release.sh <version>`.
 
+## 0.9.21 — 6 December 2026
+
+**Reboots are noticed again, and restore tests without Docker are not failures**
+
+In the Docker install, the dashboard and a linked Just Hub can once again see when the server waits for a reboot. A restore test that could not run because Docker did not answer is no longer reported as a failed backup.
+
+### Fixed
+
+- A server waiting for a reboot says so again
+  - In the Docker install the dashboard never saw the host's reboot flag, so Packages and a linked Just Hub always said no reboot was needed, even after a new kernel. Just Hub's update runs now reboot the servers that need it.
+- A restore test that could not run is not a failed backup
+  - When Docker does not answer, a restore test now says it could not run, on the Backups page, to a deployment's backup gate and to Just Hub, which no longer raises a backup alert for it. A test that ran out of room or was cut short by a restart reads the same way.
+
 ## 0.9.2 — 5 December 2026
 
 **Who used the machine, graphics cards, a calmer Docker and Just Hub can do more**

@@ -259,6 +259,10 @@ export type BackupRestoreVerification = {
   trigger?: "manual" | "automatic" | "deployment" | "hub_link"
   /** The dashboard stopped while it ran, and it was ended as failed. */
   interrupted?: boolean
+  /** It stopped because staging's free space ran low; no verdict on the backup. */
+  noSpace?: boolean
+  /** Docker stopped answering while it ran; no verdict on the backup. */
+  unreachable?: boolean
 }
 
 export type BackupRun = {

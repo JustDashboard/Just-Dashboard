@@ -364,6 +364,34 @@ test("a restore check Just Hub started says so beside its verdict", async ({ pag
   await expect(inspector.getByText("Just Hub", { exact: true })).toBeVisible()
 })
 
+test("a restore check that could not run is not drawn as a failed backup", async ({ page }) => {
+  await mockBackups(page, true, {
+    id: 5,
+    runId: 8,
+    state: "cleanup_failed",
+    startedAt: now,
+    endedAt: now,
+    artifactDigest: image,
+    manifestDigest: image,
+    planDigest: image,
+    schemaVersion: "schema-v1",
+    entries: 2,
+    bytes: 100,
+    cleanupComplete: false,
+    trigger: "hub_link",
+    unreachable: true,
+    detail: "the restore test stopped: Docker stopped answering",
+  })
+  await page.goto("/backups")
+  await openJob(page)
+  const inspector = page.getByRole("region", { name: "Run 8" })
+  await expect(inspector.getByText("Restore check: could not run", { exact: true })).toBeVisible()
+  await expect(
+    inspector.getByText("the restore test stopped: Docker stopped answering", { exact: true }),
+  ).toBeVisible()
+  await expect(inspector.getByText("Cleanup pending", { exact: true })).toBeVisible()
+})
+
 test("a backup job dumps saved databases natively and a run restores one into a drill database", async ({
   page,
 }) => {

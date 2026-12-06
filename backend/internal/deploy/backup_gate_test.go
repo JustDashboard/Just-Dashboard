@@ -174,3 +174,21 @@ func TestARestoreTestWithoutRoomSaysSo(t *testing.T) {
 		t.Fatalf("restore test without room = %#v", result)
 	}
 }
+
+// A restore test that could not run because Docker did not answer is not a
+// failed backup either: the step says to deploy again once Docker answers.
+func TestARestoreTestWithoutDockerSaysSo(t *testing.T) {
+	fake := &backupGateFake{
+		evidence: BackupGateEvidence{JobID: 7, RunID: 8, Status: "success"},
+		err:      fmt.Errorf("%w: fixture connection refused", ErrRestoreTestUnreachable),
+	}
+	executor := &NormalizedStepExecutor{backups: fake}
+	plan := &StoredExecutionPlan{Dependencies: jsonRawFixture{
+		`{"kind":"backup","ownership":"linked","resourceKind":"backup_job","resourceId":"7","config":{"requireRestoreTest":true}}`,
+	}.raw()}
+	result := executor.backupGate(context.Background(), StepExecution{}, plan)
+	if result.State != StepFailed || result.ErrorCode != "backup_required" ||
+		result.ErrorMessage != "the policy's restore test could not run: Docker does not answer; deploy again once it does" {
+		t.Fatalf("restore test without Docker = %#v", result)
+	}
+}

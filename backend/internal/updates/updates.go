@@ -223,6 +223,23 @@ func (s *Service) RebootRequired(ctx context.Context) bool {
 	return need
 }
 
+// rebootRoots are where the host's root is visible: as itself when the
+// backend runs on the host, and at /host inside the container.
+var rebootRoots = []string{"", "/host"}
+
+// rebootFlagPaths lists the places the Debian flag file can be seen, /run
+// first. On Debian and Ubuntu /var/run is an absolute symlink to /run, so
+// inside the container /host/var/run resolves to the container's own /run
+// and never holds the host's flag (#686); /host/run is the real directory.
+// /var/run stays for hosts where it is still a directory of its own.
+func rebootFlagPaths() []string {
+	paths := make([]string, 0, 2*len(rebootRoots))
+	for _, root := range rebootRoots {
+		paths = append(paths, root+"/run/reboot-required", root+"/var/run/reboot-required")
+	}
+	return paths
+}
+
 // rebootState answers whether the running kernel and libraries are still the
 // ones on disk.
 //
@@ -231,14 +248,12 @@ func (s *Service) RebootRequired(ctx context.Context) bool {
 // reported as false — an invented "no reboot needed" and a real one look the
 // same, so the check that can answer is tried first.
 func (s *Service) rebootState(ctx context.Context) (bool, []string) {
-	// The container sees the host root at /host; check both so this works
-	// whether or not it is containerised.
-	for _, base := range []string{"", "/host"} {
-		if _, err := os.Stat(base + "/var/run/reboot-required"); err != nil {
+	for _, flag := range rebootFlagPaths() {
+		if _, err := os.Stat(flag); err != nil {
 			continue
 		}
 		pkgs := []string{}
-		if b, err := os.ReadFile(base + "/var/run/reboot-required.pkgs"); err == nil {
+		if b, err := os.ReadFile(flag + ".pkgs"); err == nil {
 			seen := map[string]bool{}
 			for _, l := range strings.Split(string(b), "\n") {
 				if l = strings.TrimSpace(l); l != "" && !seen[l] {

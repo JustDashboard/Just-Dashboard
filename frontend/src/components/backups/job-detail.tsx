@@ -27,6 +27,7 @@ import type {
   DbConnection,
 } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { restoreCheckStatus } from "@/lib/restore-check"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
@@ -666,16 +667,7 @@ function RunInspector({
 
       {verification && (
         <div className="space-y-2 text-body">
-          <Status
-            tone={
-              verification.state === "passed"
-                ? "running"
-                : verification.state === "running"
-                  ? "notice"
-                  : "danger"
-            }
-            label={`Restore check: ${verification.state.replaceAll("_", " ")}`}
-          />
+          <Status {...restoreCheckStatus(verification)} />
           {verification.detail && <p>{verification.detail}</p>}
           <DetailList>
             {verification.trigger && (
