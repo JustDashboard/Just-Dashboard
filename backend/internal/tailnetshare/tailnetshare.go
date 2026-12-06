@@ -91,7 +91,7 @@ type Share struct {
 	Published bool      `json:"published"`
 	Error     string    `json:"error,omitempty"`
 	CreatedBy string    `json:"createdBy"`
-	CreatedAt time.Time `json:"createdAt"`
+	CreatedAt time.Time `json:"createdAt,omitzero"`
 
 	followKey string
 }

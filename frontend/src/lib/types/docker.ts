@@ -109,7 +109,7 @@ export type TailnetShare = {
   published: boolean
   error?: string
   createdBy: string
-  createdAt: string
+  createdAt?: string
 }
 
 export type TailnetShares = { status: TailnetShareStatus; shares: TailnetShare[] }
