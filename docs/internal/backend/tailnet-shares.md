@@ -127,7 +127,10 @@ reused by another container not followed (`TestAShareFollowsItsContainerAcrossRe
 withdrawing only its own mapping; the sweep withdrawing only unvouched loopback mappings in its range.
 `proxysvc` — the share's front on both proxies, never a gate, its name reserved
 (`TestASharedPortsFrontIsAFrontAndNothingElse`). `selfcfg` — the ranges checked before argv. `store` —
-the table on a fresh install and its two unique constraints. `bun test` — `onThisServer` and `shareOf`.
+the table on a fresh install and its two unique constraints. `bun test` — `onThisServer` and `shareOf`. Browser (`docker-tailnet-share.spec.ts`, the page opened under a name
+Chromium maps to the suite's server): no `127.0.0.1` link from elsewhere, the offer, share and stop
+sharing, the tailnet address a plain link, the sentence without Tailscale, and the link kept on this
+server.
 
 Not verified here: a real tailnet. As for previews, no tailnet is available on the development host, and
 `tailscale serve` is exercised through its recorded status shapes.
