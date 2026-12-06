@@ -177,7 +177,10 @@ test("a run that fails where its verb now reaches nothing hands the keyboard to 
   const palette = page.getByRole("dialog", { name: "Command palette" })
   await palette.getByRole("combobox", { name: "Search dashboard" }).fill("chosen")
   await palette.getByRole("option", { name: /Start 1 chosen container/ }).click()
-  // Its Start fails, but it came up meanwhile: Start reaches nothing now.
+  // Its Start fails, but it came up meanwhile: Start reaches nothing now. The
+  // frame waits for the request to be on its way: sent before it, Start would
+  // reach nothing from the outset and never fail.
+  await expect.poll(() => mocks.calls.map((c) => `${c.name}/${c.action}`)).toContain("job/start")
   mocks.send([{ ...job, state: "running", status: "Up 1 second" }, box("web", 2)])
   await expect(toasts(page)).toContainText("Could not start job")
   await expect(bar(page)).toContainText("1 container chosen")
