@@ -289,7 +289,11 @@ test("a verb on the page reaches every worker, and a worker's own reaches it alo
   await expect.poll(() => calls(mocks)).toEqual(["POST /pm2/save"])
 
   // Deleting it removes both workers and leaves the page, which has nothing left to show.
+  // Each verb above left a toast, and on a slow runner their stack still covers
+  // Housekeeping; a pointer resting on it keeps it open, so it is moved off first.
   mocks.writes.length = 0
+  await page.mouse.move(0, 0)
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 15000 })
   await page
     .getByRole("list", { name: "Housekeeping" })
     .getByRole("button", { name: "Delete", exact: true })
