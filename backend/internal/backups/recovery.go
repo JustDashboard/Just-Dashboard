@@ -137,6 +137,14 @@ var ErrRuntimeUnreachable = errors.New("Docker does not answer")
 // unreachableDetail is the sentence of a test Docker stopped answering during.
 const unreachableDetail = "the restore test stopped: Docker stopped answering"
 
+// cleanupOwedDetail is the sentence of a test whose check passed but whose
+// clean-up did not finish, and cleanupDoneDetail its sentence once a later
+// start or test has finished it.
+const (
+	cleanupOwedDetail = "temporary restore resources need cleanup; verification is not accepted"
+	cleanupDoneDetail = "temporary restore resources were removed only later; verification is not accepted"
+)
+
 // ErrNoSpace is a restore test refused, or stopped, for want of free space in
 // the dashboard's staging folder, which is on the disk its database is on.
 var ErrNoSpace = errors.New("there is not enough free space in the dashboard's staging folder for this restore test")
@@ -489,7 +497,13 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 			record.State = "cleanup_failed"
 			returnedErr = errors.Join(returnedErr, errors.New(record.Detail))
 		} else if cleanupErr != nil {
-			record.State, record.Detail = "cleanup_failed", "temporary restore resources need cleanup; verification is not accepted"
+			// A check that failed keeps its own sentence (CleanupComplete
+			// false says the clean-up is still owed); one that passed says
+			// why it is not accepted.
+			record.State = "cleanup_failed"
+			if returnedErr == nil || record.Detail == "" {
+				record.Detail = cleanupOwedDetail
+			}
 			returnedErr = errors.Join(returnedErr, errors.New(record.Detail))
 		} else if returnedErr != nil {
 			record.State = "failed"
@@ -714,7 +728,16 @@ func (r *Runner) recoverRestoreChecks(ctx context.Context) error {
 			// It ended, and only its clean-up was left: its verdict, its
 			// sentence and when it ended stay as they were, so a backup that
 			// failed its test is not read later as one that could not run.
+			// Only a sentence that was about the clean-up itself changes once
+			// the clean-up is done.
 			record.State = "failed"
+			switch {
+			case cleanupErr != nil:
+			case record.Interrupted:
+				record.Detail = "restore verification was interrupted; run it again"
+			case record.Detail == cleanupOwedDetail:
+				record.Detail = cleanupDoneDetail
+			}
 			if record.EndedAt == nil {
 				ended := time.Now().UTC()
 				record.EndedAt = &ended

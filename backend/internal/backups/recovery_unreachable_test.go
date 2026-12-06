@@ -117,7 +117,8 @@ func TestARecoveredFailedTestKeepsItsVerdict(t *testing.T) {
 	}
 	stored, err := s.RestoreVerification(t.Context(), run.ID)
 	if err != nil || stored.State != "failed" || stored.Interrupted || stored.CouldNotRun() || !stored.CleanupComplete ||
-		!stored.EndedAt.Equal(*record.EndedAt) || stored.Detail != record.Detail {
+		!stored.EndedAt.Equal(*record.EndedAt) || stored.Detail != "the isolated application check did not complete successfully" ||
+		record.Detail != stored.Detail {
 		t.Fatalf("recovered = %+v (was %+v) %v", stored, record, err)
 	}
 }
@@ -138,5 +139,47 @@ func TestDockerLostDuringCleanUpCouldNotRun(t *testing.T) {
 	if !errors.Is(err, ErrRuntimeUnreachable) || record == nil || !record.Unreachable || record.State != "cleanup_failed" ||
 		record.Detail != "the restore test stopped: Docker stopped answering" || record.Matches(run, job.Recovery) {
 		t.Fatalf("record = %+v, err = %v", record, err)
+	}
+}
+
+// Each sentence that was only about a clean-up changes once the clean-up is
+// done: a test cut short says it was interrupted, and a check that passed
+// says its resources were removed late.
+func TestARecoveredCleanUpSaysWhatIsTrueNow(t *testing.T) {
+	s, runner, _, run, checker, _ := recoveryFixture(t)
+	checker.cleanupErr = errors.New("a container would not go")
+	record, err := runner.VerifyRestore(t.Context(), run.ID)
+	if err == nil || record.State != "cleanup_failed" || record.Detail != cleanupOwedDetail {
+		t.Fatalf("passed check, failed clean-up = %+v %v", record, err)
+	}
+	checker.cleanupErr = nil
+	if err := runner.RecoverRestoreChecks(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := s.RestoreVerification(t.Context(), run.ID)
+	if err != nil || stored.State != "failed" || stored.Detail != cleanupDoneDetail || stored.CouldNotRun() {
+		t.Fatalf("recovered = %+v %v", stored, err)
+	}
+
+	// A test found running at start, whose clean-up fails and then succeeds.
+	if _, err := s.st.DB.Exec(`UPDATE backup_restore_tests SET state='running' WHERE id=?`, record.ID); err != nil {
+		t.Fatal(err)
+	}
+	checker.cleanupErr = errors.New("Docker is unavailable")
+	if err := runner.RecoverRestoreChecks(t.Context()); err == nil {
+		t.Fatal("a clean-up that failed was not reported")
+	}
+	stored, _ = s.RestoreVerification(t.Context(), run.ID)
+	if stored.State != "cleanup_failed" || !stored.Interrupted || stored.Detail != "temporary restore resources need cleanup" {
+		t.Fatalf("interrupted, clean-up owed = %+v", stored)
+	}
+	checker.cleanupErr = nil
+	if err := runner.RecoverRestoreChecks(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	stored, _ = s.RestoreVerification(t.Context(), run.ID)
+	if stored.State != "failed" || !stored.Interrupted || !stored.CleanupComplete ||
+		stored.Detail != "restore verification was interrupted; run it again" {
+		t.Fatalf("interrupted, cleaned = %+v", stored)
 	}
 }

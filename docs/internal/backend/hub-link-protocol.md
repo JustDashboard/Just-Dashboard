@@ -1346,7 +1346,7 @@ stays as it is. Same jobs, in the same order, joined by `id`. Sent from operate 
 | `sourceJobId` | Optional, only with `peer`. Integer, 1 to 2^53 − 1 | The job this one copies |
 | `bytes` | Optional. Integer, 0 to 2^53 − 1 | The size of its newest successful run |
 | `verifiedAt` | Optional, only with `verified`. Integer, 1 to 2^53 − 1 | Unix seconds its newest finished restore test ended |
-| `verified` | Optional, only with `verifiedAt`. `passed`, `failed` or `couldNotRun` | How that test went. `couldNotRun` is a test that ended with no verdict on the backup: it stopped for want of room in staging, Docker stopped answering during it, or a restart cut it short (7.9.4). One whose clean-up failed otherwise reads as `failed`; one still running is not an answer yet. A hub that does not know a word drops `verified` and `verifiedAt` together and keeps the job |
+| `verified` | Optional, only with `verifiedAt`. `passed`, `failed` or `couldNotRun` | How that test went. `couldNotRun` is a test that ended with no verdict on the backup: it stopped for want of room in staging, Docker stopped answering during its check or its clean-up, or a restart cut it short (7.9.4). One whose clean-up failed otherwise reads as `failed`; one still running is not an answer yet. A hub that does not know a word drops `verified` and `verifiedAt` together and keeps the job |
 
 An optional field that breaks its rule is dropped and the element kept. A job imported from another server is
 another server's record and is never listed, as in `backups.list[]`.

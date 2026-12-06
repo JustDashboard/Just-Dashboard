@@ -482,3 +482,18 @@ func TestAHubRestoreTestWithoutDockerFailsItsJob(t *testing.T) {
 		t.Fatalf("backupJobs = %+v %v", facts, err)
 	}
 }
+
+// The deployment gate tells a test Docker could not run from a failed backup.
+func TestADeploymentGateWithoutDockerSaysSo(t *testing.T) {
+	f := newVerifyFixture(t)
+	ctx := t.Context()
+	if _, err := f.s.Store.DB.ExecContext(ctx, `DELETE FROM backup_restore_tests`); err != nil {
+		t.Fatal(err)
+	}
+	f.s.modules.backupRunner.WithRecoveryChecker(&dockerlessChecker{canaryChecker: *f.checker, down: errors.New("connection refused")})
+	gate := newDeploymentBackupGate(f.s.modules.backupStore, f.s.modules.backupRunner, nil)
+	evidence, err := gate.Evaluate(ctx, deploy.BackupGateRequest{JobID: f.job.ID, RequireRestoreTest: true})
+	if !errors.Is(err, deploy.ErrRestoreTestUnreachable) || evidence.Detail != "Docker does not answer, so the restore test could not run" {
+		t.Fatalf("without Docker = %v (%q)", err, evidence.Detail)
+	}
+}
