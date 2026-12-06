@@ -179,3 +179,33 @@ func TestTailnetFrontDropsTheDashboardsCookie(t *testing.T) {
 		t.Fatalf("the Caddy front:\n%s", caddy)
 	}
 }
+
+// A container port shared from the Docker pages has a front of its own name,
+// written by both proxies like an environment's, which never checks anybody
+// and which nobody may write over or rename by hand.
+func TestASharedPortsFrontIsAFrontAndNothingElse(t *testing.T) {
+	share := TailnetGateRoute{Name: TailnetShareRouteName(4), Listen: 22000, Upstream: "http://127.0.0.1:43589"}
+	nginx, err := renderNginxTailnetGate(share, "/var/log/nginx/a.log", "/var/log/nginx/e.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	caddy, err := renderCaddyTailnetGate(share)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"listen 127.0.0.1:22000;", "proxy_pass http://127.0.0.1:43589;", "jd_tailnet_s4", "shared on the tailnet"} {
+		if !strings.Contains(nginx, want) {
+			t.Fatalf("nginx front lacks %q:\n%s", want, nginx)
+		}
+	}
+	if strings.Contains(nginx, "auth_request") || !strings.Contains(caddy, "bind 127.0.0.1") || strings.Contains(caddy, "forward_auth") {
+		t.Fatal("a shared port's front asks the dashboard about its visitors")
+	}
+	share.Check = "http://127.0.0.1:8080/api/v1/tailnet/whois?environment=4"
+	if ValidateTailnetGate(share) == nil {
+		t.Fatal("a shared port's front was allowed a check")
+	}
+	if !reservedRouteName(TailnetShareRouteName(4)) || !reservedRouteName("just-dashboard-env-4.conf") || reservedRouteName("shop.conf") {
+		t.Fatal("reservedRouteName reads the wrong names")
+	}
+}

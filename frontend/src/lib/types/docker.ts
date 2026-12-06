@@ -82,6 +82,38 @@ export type PortExposure = {
   summary: string
 }
 
+/** Whether this server can put a port on its tailnet (`GET /docker/tailnet-shares`). */
+export type TailnetShareStatus = {
+  available: boolean
+  /** Why it cannot, in a sentence. */
+  detail?: string
+  hostname?: string
+  https: boolean
+}
+
+/**
+ * A container's loopback publication served on the tailnet: tailscaled serves
+ * `port` of the node's name and forwards it, through the dashboard's front, to
+ * `upstreamPort` on 127.0.0.1. It follows its container across restarts and
+ * releases, and is off the tailnet (`published` false, `error` saying why)
+ * while no container publishes `containerPort`.
+ */
+export type TailnetShare = {
+  id: number
+  port: number
+  url: string
+  upstreamPort: number
+  containerId: string
+  containerName: string
+  containerPort: number
+  published: boolean
+  error?: string
+  createdBy: string
+  createdAt: string
+}
+
+export type TailnetShares = { status: TailnetShareStatus; shares: TailnetShare[] }
+
 /** One published port traced from the container out to the firewall. */
 export type PortRoute = {
   hostIp?: string

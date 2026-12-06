@@ -57,6 +57,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/storehealth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/sysinfo"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/tailnetgate"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/tailnetshare"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/term"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/uninstall"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/updates"
@@ -262,6 +263,10 @@ type moduleSet struct {
 	// tailnet publishes preview environments on this host's Tailscale node
 	// through `tailscale serve`; the executor and the preview route share it.
 	tailnet deploy.TailnetPublisher
+	// tailnetShares puts containers' loopback publications on the tailnet
+	// from the Docker pages, and follows each to its container; nil in agent
+	// mode or without Docker and the proxy.
+	tailnetShares *tailnetshare.Service
 	// tailnetGate is the route a tailnet-only deployment's gate asks about
 	// every request (handlers_tailnet_whois.go).
 	tailnetGate *tailnetgate.Handler
@@ -539,6 +544,7 @@ func (s *Server) initModules() {
 			s.Audit.Record(ctx, audit.Entry{Actor: "system", Action: "deploy.preview.quarantine." + phase, Target: strconv.FormatInt(environmentID, 10), Success: success})
 		}, func(err error) { s.Log.Warn("preview isolation needs attention", "error", err) })
 	s.modules.tailnet = tailnetPublisher{serve: selfcfg.NewTailnetServe()}
+	s.initTailnetShares()
 	s.modules.rehearser = &migrationRehearser{server: s}
 	s.modules.dataCopies = newDataCopyOwner(s, s.modules.rehearser)
 	s.modules.previewBranches = newPreviewBranchOwner(s, s.modules.rehearser)

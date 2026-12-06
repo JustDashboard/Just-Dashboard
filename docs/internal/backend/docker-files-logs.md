@@ -167,6 +167,8 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   public" with three slightly different rules. The vocabulary is about *binding*, never reachability:
   "bound to every interface" is a fact, and the conclusion that needs the firewall is drawn once, in
   `handleContainerRoutes`, where the proxy and firewall are also in reach.
+  A port bound to `127.0.0.1` is a link only on a page opened on this server; anywhere else its tag
+  offers it on the tailnet instead ([tailnet shares](tailnet-shares.md)).
 - **`imageref.go` says what an image string is.** `nginx:1.27`, `nginx@sha256:…`, a bare `sha256:…` id and
   `<none>:<none>` arrive through one field and mean four different things. Normalising blindly appended
   `:latest` to an id, so the daemon read it as the repository `sha256` with a hex tag and answered

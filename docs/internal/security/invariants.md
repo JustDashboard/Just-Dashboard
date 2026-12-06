@@ -344,6 +344,16 @@ A change that weakens any of these has to say so explicitly.
    reached by, and a browser sends a cookie to every port of its name, so the front, and a deployment
    route serving the dashboard's own name, take the dashboard's cookies out of the request
    ([the dashboard's session cookie](../deployments/tailnet-apps.md#the-dashboards-session-cookie)).
+   A container port shared on the tailnet from the Docker pages is the same arrangement on a range
+   of its own, **22000–22999** (`selfcfg.TailnetSharePortMin`/`Max`, `internal/tailnetshare`): an
+   administrator's choice per port, audited as `docker.tailnet.share`, offered only for a TCP
+   publication on `127.0.0.1` of a running container outside the dashboard's own stack, never
+   funnelled, and mapped to a front on loopback (`just-dashboard-share-<id>.conf`) that drops the
+   dashboard's cookies before the container sees the request. A share follows its container across
+   restarts and releases and is withdrawn while no container it follows publishes the port, so the
+   address never reaches a container that took the port after it; its start-up sweep withdraws only
+   a plain loopback mapping in its own range that no share vouches for
+   ([tailnet shares](../backend/tailnet-shares.md)).
    The second exception is Remote Desktop's stream bridge: on a server on a tailnet it publishes a
    block of 20 UDP ports from 40000 on the **tailnet address only**, for WebRTC
    ([Stream mode](../backend/remote-desktop.md#stream-mode)). Nothing is sent on them without a

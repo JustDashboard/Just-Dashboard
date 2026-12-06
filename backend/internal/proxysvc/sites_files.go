@@ -200,8 +200,8 @@ func (s *Service) placeSiteLocked(ctx context.Context, dir, name, content string
 	if !siteNameRe.MatchString(name) || isBackupFile(name) {
 		return nil, nil, fmt.Errorf("a site name is up to 64 lower-case letters, digits, dots, dashes and underscores, starting with a letter or digit, and not ending like a backup")
 	}
-	if strings.HasPrefix(name, deploymentRoutePrefix) {
-		return nil, nil, fmt.Errorf("%s is the name a deployment gives its route — a deploy writes that file by name and would replace it", name)
+	if reservedRouteName(name) {
+		return nil, nil, fmt.Errorf("%s is the name a deployment gives its route or the dashboard its tailnet front — it writes that file by name and would replace it", name)
 	}
 	if err := checkSiteContent(content); err != nil {
 		return nil, nil, err
