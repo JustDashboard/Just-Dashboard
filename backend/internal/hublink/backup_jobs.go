@@ -38,7 +38,7 @@ const maxBackupJobs = 100
 var (
 	backupTargets  = []string{"local", "s3", "b2", "sftp", "rclone"}
 	serverIDRule   = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z-]{7,63}$`)
-	verifiedStates = []string{"passed", "failed"}
+	verifiedStates = []string{"passed", "failed", "couldNotRun"}
 )
 
 // backupJobsKey is the backupJobs entry of keyRegistry: operate scope, read

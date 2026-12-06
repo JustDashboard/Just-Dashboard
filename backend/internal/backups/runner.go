@@ -177,6 +177,9 @@ func (r *Runner) Execute(ctx context.Context, jobID int64, trigger string) (*Run
 				// No verdict either: staging had no room for it.
 				r.skippedAutomaticTest(ctx, runID, noRoomAutomaticTestNote)
 				r.log.Warn("the automatic restore test could not run: staging is short of free space", "job", job.Name, "run", runID, "err", verifyErr)
+			} else if errors.Is(verifyErr, ErrRuntimeUnreachable) {
+				r.skippedAutomaticTest(ctx, runID, unreachableAutomaticTestNote)
+				r.log.Warn("the automatic restore test could not run: Docker does not answer", "job", job.Name, "run", runID, "err", verifyErr)
 			} else if verifyErr != nil {
 				r.log.Warn("backup recovery check failed", "job", job.Name, "run", runID)
 			}
@@ -197,6 +200,10 @@ const skipAutomaticTestNote = "\nSKIPPED: the automatic restore test did not run
 // noRoomAutomaticTestNote is what it says when the test was refused, or
 // stopped, because staging was short of free space (keepStagingRoom).
 const noRoomAutomaticTestNote = "\nSKIPPED: the automatic restore test could not run to its end, because the dashboard's staging folder is short of free space. Free some, then use Verify restore to test this run.\n"
+
+// unreachableAutomaticTestNote is what it says when Docker, which runs the
+// recovery image, did not answer.
+const unreachableAutomaticTestNote = "\nSKIPPED: the automatic restore test could not run to its end, because Docker does not answer. Once it does, use Verify restore to test this run.\n"
 
 func (r *Runner) skippedAutomaticTest(ctx context.Context, runID int64, note string) {
 	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)

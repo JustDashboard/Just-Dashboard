@@ -230,6 +230,10 @@ func (g *deploymentBackupGate) Evaluate(ctx context.Context, request deploy.Back
 			evidence.Detail = "the dashboard's staging folder is short of free space, so the restore test could not run"
 			return evidence, fmt.Errorf("%w: %w", deploy.ErrRestoreTestNoSpace, err)
 		}
+		if errors.Is(err, backups.ErrRuntimeUnreachable) {
+			evidence.Detail = "Docker does not answer, so the restore test could not run"
+			return evidence, fmt.Errorf("%w: %w", deploy.ErrRestoreTestUnreachable, err)
+		}
 		if err != nil {
 			evidence.Detail = "isolated application restore verification did not pass"
 			return evidence, err

@@ -73,8 +73,10 @@ func newestSuccessBytes(ctx context.Context, db *sql.DB, jobID int64) (int64, bo
 }
 
 // newestRestoreTest fills verifiedAt and verified from a job's newest restore
-// test that ended: passed, or failed (one whose clean-up failed is not
-// accepted, so it reads as failed). One still running is not an answer yet.
+// test that ended: passed; couldNotRun when it ended with no verdict on the
+// backup (no room, Docker stopped answering, interrupted); otherwise failed
+// (one whose clean-up failed is not accepted, so it reads as failed). One
+// still running is not an answer yet.
 func newestRestoreTest(ctx context.Context, db *sql.DB, jobID int64, f *hublink.BackupJobFact) error {
 	var state, raw string
 	err := db.QueryRowContext(ctx,
@@ -91,8 +93,12 @@ func newestRestoreTest(ctx context.Context, db *sql.DB, jobID int64, f *hublink.
 		return nil
 	}
 	f.VerifiedAt, f.Verified = rec.EndedAt.Unix(), "failed"
-	if state == "passed" {
+	switch {
+	case state == "passed":
 		f.Verified = "passed"
+	case rec.CouldNotRun():
+		// No verdict on the backup: the hub tells it from one that failed.
+		f.Verified = "couldNotRun"
 	}
 	return nil
 }

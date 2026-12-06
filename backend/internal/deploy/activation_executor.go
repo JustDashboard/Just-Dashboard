@@ -199,6 +199,11 @@ var ErrRestoreTestBusy = errors.New("a restore test is already running on this s
 // free space: no verdict on the backup either.
 var ErrRestoreTestNoSpace = errors.New("there is not enough free space for the restore test")
 
+// ErrRestoreTestUnreachable is a gate error when the policy's restore test
+// could not run, or stopped, because Docker did not answer: no verdict on the
+// backup either.
+var ErrRestoreTestUnreachable = errors.New("Docker does not answer, so the restore test could not run")
+
 type backupDependencyConfig struct {
 	RequiredBeforeDeploy bool `json:"requiredBeforeDeploy"`
 	MaxAgeSeconds        int  `json:"maxAgeSeconds,omitempty"`
@@ -286,6 +291,13 @@ func (e *NormalizedStepExecutor) backupGate(ctx context.Context, execution StepE
 			return StepResult{
 				State: StepFailed, ErrorCode: "backup_required",
 				ErrorMessage: "the policy's restore test could not run: the dashboard's staging folder is short of free space; free some and deploy again",
+				Evidence:     mustJSON(map[string]any{"backups": evidence}),
+			}
+		}
+		if errors.Is(gateErr, ErrRestoreTestUnreachable) {
+			return StepResult{
+				State: StepFailed, ErrorCode: "backup_required",
+				ErrorMessage: "the policy's restore test could not run: Docker does not answer; deploy again once it does",
 				Evidence:     mustJSON(map[string]any{"backups": evidence}),
 			}
 		}

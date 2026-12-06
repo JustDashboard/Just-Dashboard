@@ -117,7 +117,33 @@ type RestoreVerification struct {
 	// to the room a restore test leaves (keepStagingRoom). Failed, with no
 	// verdict on the backup.
 	NoSpace bool `json:"noSpace,omitempty"`
+	// Unreachable: Docker stopped answering while it ran, so the recovery
+	// image's check never gave an answer. Failed, with no verdict on the
+	// backup, like NoSpace.
+	Unreachable bool `json:"unreachable,omitempty"`
 }
+
+// CouldNotRun is a test that ended without a verdict on the backup: staging
+// ran out of room, Docker stopped answering, or a restart cut it short.
+func (v *RestoreVerification) CouldNotRun() bool {
+	return v.NoSpace || v.Unreachable || v.Interrupted
+}
+
+// ErrRuntimeUnreachable is a restore test refused, or stopped, because the
+// Docker daemon the recovery image runs on does not answer. It says nothing
+// of the backup.
+var ErrRuntimeUnreachable = errors.New("Docker does not answer")
+
+// unreachableDetail is the sentence of a test Docker stopped answering during.
+const unreachableDetail = "the restore test stopped: Docker stopped answering"
+
+// cleanupOwedDetail is the sentence of a test whose check passed but whose
+// clean-up did not finish, and cleanupDoneDetail its sentence once a later
+// start or test has finished it.
+const (
+	cleanupOwedDetail = "temporary restore resources need cleanup; verification is not accepted"
+	cleanupDoneDetail = "temporary restore resources were removed only later; verification is not accepted"
+)
 
 // ErrNoSpace is a restore test refused, or stopped, for want of free space in
 // the dashboard's staging folder, which is on the disk its database is on.
@@ -208,6 +234,27 @@ type RecoveryCheckResult struct {
 type RecoveryChecker interface {
 	CheckRecovery(context.Context, RecoveryCheckRequest) (RecoveryCheckResult, error)
 	CleanupRecovery(context.Context, int64, string) error
+}
+
+// RecoveryRuntime is a RecoveryChecker that can say whether the runtime its
+// check needs answers now. Without it a test is tried and judged by its end.
+type RecoveryRuntime interface {
+	RecoveryReachable(context.Context) error
+}
+
+// recoveryUnreachable is ErrRuntimeUnreachable when the checker's runtime does
+// not answer now, and nil when it does or the checker cannot say.
+func (r *Runner) recoveryUnreachable(ctx context.Context) error {
+	runtime, ok := r.recovery.(RecoveryRuntime)
+	if !ok {
+		return nil
+	}
+	probeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if err := runtime.RecoveryReachable(probeCtx); err != nil {
+		return fmt.Errorf("%w: %w", ErrRuntimeUnreachable, err)
+	}
+	return nil
 }
 
 func (r *Runner) WithRecoveryChecker(checker RecoveryChecker) *Runner {
@@ -363,6 +410,12 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 			phase(word)
 		}
 	}
+	// A test with no Docker to run its check on would fail its clean-up as
+	// well and read as a backup that failed (#683); it is refused before
+	// anything is fetched or recorded, as one short of room is.
+	if err := r.recoveryUnreachable(ctx); err != nil {
+		return nil, err
+	}
 	var pending int
 	if err := r.store.st.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM backup_restore_tests WHERE state IN ('running','cleanup_failed')`).Scan(&pending); err != nil {
 		return nil, err
@@ -428,8 +481,29 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 			cleanupErr = removeRecoveryWorkspace(r.stage, workspace, ownerKey)
 		}
 		record.CleanupComplete = cleanupErr == nil
-		if cleanupErr != nil {
-			record.State, record.Detail = "cleanup_failed", "temporary restore resources need cleanup; verification is not accepted"
+		// A check that passed and a clean-up that then failed because Docker
+		// went away says nothing of the backup either: asked again, a daemon
+		// that does not answer makes it a test that could not run.
+		if cleanupErr != nil && returnedErr == nil && !record.Unreachable {
+			if unreachable := r.recoveryUnreachable(ctx); unreachable != nil {
+				record.Unreachable, record.Detail = true, unreachableDetail
+				returnedErr = unreachable
+			}
+		}
+		if cleanupErr != nil && record.Unreachable {
+			// The sentence stays the one the hub is given; CleanupComplete
+			// false says what the test made is still to be removed, which
+			// the next test or start does.
+			record.State = "cleanup_failed"
+			returnedErr = errors.Join(returnedErr, errors.New(record.Detail))
+		} else if cleanupErr != nil {
+			// A check that failed keeps its own sentence (CleanupComplete
+			// false says the clean-up is still owed); one that passed says
+			// why it is not accepted.
+			record.State = "cleanup_failed"
+			if returnedErr == nil || record.Detail == "" {
+				record.Detail = cleanupOwedDetail
+			}
 			returnedErr = errors.Join(returnedErr, errors.New(record.Detail))
 		} else if returnedErr != nil {
 			record.State = "failed"
@@ -489,6 +563,13 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 	checked, err := r.recovery.CheckRecovery(checkCtx, RecoveryCheckRequest{VerificationID: record.ID, OwnerKey: ownerKey, Directory: directory, Plan: *job.Recovery})
 	record.ApplicationImage, record.OutputDigest = checked.ImageDigest, checked.OutputDigest
 	if err != nil {
+		// The check failing because Docker went away is not the backup
+		// failing: asked again, a daemon that does not answer makes it a
+		// test that could not run.
+		if unreachable := r.recoveryUnreachable(ctx); unreachable != nil {
+			record.Unreachable, record.Detail = true, unreachableDetail
+			return record, errors.Join(unreachable, err)
+		}
 		record.Detail = "the isolated application check did not complete successfully"
 		return record, err
 	}
@@ -600,18 +681,18 @@ func (r *Runner) removeStaleReads() error {
 }
 
 func (r *Runner) recoverRestoreChecks(ctx context.Context) error {
-	rows, err := r.store.st.DB.QueryContext(ctx, `SELECT id,owner_key,workspace,record_json FROM backup_restore_tests WHERE state IN ('running','cleanup_failed')`)
+	rows, err := r.store.st.DB.QueryContext(ctx, `SELECT id,state,owner_key,workspace,record_json FROM backup_restore_tests WHERE state IN ('running','cleanup_failed')`)
 	if err != nil {
 		return err
 	}
 	type pendingCheck struct {
-		id                  int64
-		key, workspace, raw string
+		id                         int64
+		state, key, workspace, raw string
 	}
 	var pending []pendingCheck
 	for rows.Next() {
 		var item pendingCheck
-		if err := rows.Scan(&item.id, &item.key, &item.workspace, &item.raw); err != nil {
+		if err := rows.Scan(&item.id, &item.state, &item.key, &item.workspace, &item.raw); err != nil {
 			rows.Close()
 			return err
 		}
@@ -637,11 +718,36 @@ func (r *Runner) recoverRestoreChecks(ctx context.Context) error {
 		if cleanupErr == nil {
 			cleanupErr = removeRecoveryWorkspace(r.stage, item.workspace, item.key)
 		}
-		ended := time.Now().UTC()
-		record.EndedAt, record.CleanupComplete = &ended, cleanupErr == nil
-		record.State, record.Detail, record.Interrupted = "failed", "restore verification was interrupted; run it again", true
+		record.CleanupComplete = cleanupErr == nil
+		if item.state == "running" {
+			// Cut short by a restart: it never ended, so it has no verdict.
+			ended := time.Now().UTC()
+			record.EndedAt = &ended
+			record.State, record.Detail, record.Interrupted = "failed", "restore verification was interrupted; run it again", true
+		} else {
+			// It ended, and only its clean-up was left: its verdict, its
+			// sentence and when it ended stay as they were, so a backup that
+			// failed its test is not read later as one that could not run.
+			// Only a sentence that was about the clean-up itself changes once
+			// the clean-up is done.
+			record.State = "failed"
+			switch {
+			case cleanupErr != nil:
+			case record.Interrupted:
+				record.Detail = "restore verification was interrupted; run it again"
+			case record.Detail == cleanupOwedDetail:
+				record.Detail = cleanupDoneDetail
+			}
+			if record.EndedAt == nil {
+				ended := time.Now().UTC()
+				record.EndedAt = &ended
+			}
+		}
 		if cleanupErr != nil {
-			record.State, record.Detail = "cleanup_failed", "temporary restore resources need cleanup"
+			if item.state == "running" {
+				record.Detail = "temporary restore resources need cleanup"
+			}
+			record.State = "cleanup_failed"
 			errs = append(errs, fmt.Errorf("restore verification %d needs cleanup", item.id))
 		}
 		persistCtx, persistCancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
