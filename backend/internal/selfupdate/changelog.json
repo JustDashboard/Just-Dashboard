@@ -1,6 +1,25 @@
 {
-  "latest": "0.9.2",
+  "latest": "0.9.21",
   "releases": [
+    {
+      "version": "0.9.21",
+      "date": "2026-12-06",
+      "title": "Reboots are noticed again, and restore tests without Docker are not failures",
+      "summary": "In the Docker install, the dashboard and a linked Just Hub can once again see when the server waits for a reboot. A restore test that could not run because Docker did not answer is no longer reported as a failed backup.",
+      "breaking": false,
+      "changes": [
+        {
+          "kind": "fixed",
+          "text": "A server waiting for a reboot says so again",
+          "detail": "In the Docker install the dashboard never saw the host's reboot flag, so Packages and a linked Just Hub always said no reboot was needed, even after a new kernel. Just Hub's update runs now reboot the servers that need it."
+        },
+        {
+          "kind": "fixed",
+          "text": "A restore test that could not run is not a failed backup",
+          "detail": "When Docker does not answer, a restore test now says it could not run, on the Backups page, to a deployment's backup gate and to Just Hub, which no longer raises a backup alert for it. A test that ran out of room or was cut short by a restart reads the same way."
+        }
+      ]
+    },
     {
       "version": "0.9.2",
       "date": "2026-12-05",
