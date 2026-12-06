@@ -1346,7 +1346,7 @@ stays as it is. Same jobs, in the same order, joined by `id`. Sent from operate 
 | `sourceJobId` | Optional, only with `peer`. Integer, 1 to 2^53 − 1 | The job this one copies |
 | `bytes` | Optional. Integer, 0 to 2^53 − 1 | The size of its newest successful run |
 | `verifiedAt` | Optional, only with `verified`. Integer, 1 to 2^53 − 1 | Unix seconds its newest finished restore test ended |
-| `verified` | Optional, only with `verifiedAt`. `passed` or `failed` | How that test went. One whose clean-up failed reads as `failed`; one still running is not an answer yet |
+| `verified` | Optional, only with `verifiedAt`. `passed`, `failed` or `couldNotRun` | How that test went. `couldNotRun` is a test that ended with no verdict on the backup: it stopped for want of room in staging, Docker stopped answering during it, or a restart cut it short (7.9.4). One whose clean-up failed otherwise reads as `failed`; one still running is not an answer yet. A hub that does not know a word drops `verified` and `verifiedAt` together and keeps the job |
 
 An optional field that breaks its rule is dropped and the element kept. A job imported from another server is
 another server's record and is never listed, as in `backups.list[]`.
@@ -1899,7 +1899,9 @@ are not editable.
   it is `refused` with `busy` **before any job is deleted**, so a refusal leaves the pairing whole. The check
   and the deletions are one transaction that a starting run waits for, so the jobs go all together or not at all. A hub asks
   the sender again until it answers, and removes the keeper's half only then: a keeper removed first leaves
-  jobs here that write to an account that is gone.
+  jobs here that write to an account that is gone. It asks no more often than every 2 minutes and for at most 24
+  hours (a backup run or restore test ends well within that); after that it stops, leaves both halves in place and
+  tells the person, who removes the pairing again once the sender is idle.
 - With `role` `keeper`: deletes the key file, locks the account (`usermod --lock --expiredate 1`) and ends what
   it has running, rewrites the sshd drop-in without its block, removes the account, and drops the record. With
   `purge` true the folder is deleted too, through the dashboard's path rules and only under
@@ -1960,8 +1962,8 @@ limit for the job; the image has the plan's `timeoutSeconds` within it. The job 
 | Job | When |
 | --- | --- |
 | `succeeded` with `state` `passed` | The restored canary matched and what the test made was removed |
-| `succeeded` with `state` `failed` | The test ran and did not pass: an archive that changed or could not be read, one over the plan's limits, an entry that could not be restored safely, an application check that failed or printed another canary, a clean-up that did not finish, or the 2 hours ran out. The command did its work, and the backup is what failed |
-| `failed` | The test could not start, or stopped for want of disk, and there is no verdict on the backup: the archive could not be fetched from its destination, the run has no complete, unfiltered manifest, the plan is not valid, an interrupted earlier test still needs cleaning up, or staging has no room for it (below). `data.reason` is `not_supported` when this build has no restore check |
+| `succeeded` with `state` `failed` | The test ran and did not pass: an archive that changed or could not be read, one over the plan's limits, an entry that could not be restored safely, an application check that failed or printed another canary, a clean-up that did not finish with Docker answering, or the 2 hours ran out. The command did its work, and the backup is what failed |
+| `failed` | The test could not start, or stopped for want of disk or of Docker, and there is no verdict on the backup: the archive could not be fetched from its destination, the run has no complete, unfiltered manifest, the plan is not valid, an interrupted earlier test still needs cleaning up, staging has no room for it (below), or Docker does not answer (below). `data.reason` is `not_supported` when this build has no restore check |
 
 Job `data` when it succeeded, at most 1 KiB:
 
@@ -1982,7 +1984,16 @@ while it unpacks, room for each file before it is written. Refused before it beg
 is recorded on the Backups page. Stopped while unpacking, what it wrote is removed and the page records the test
 `failed` with `noSpace` and "the restore test stopped: free space in the dashboard's staging folder ran low while
 unpacking"; the job is `failed` with that sentence, not `succeeded` with `state` `failed`, and `backupJobs[].verified`
-reads that record as `failed` as it reads an interrupted one.
+reads that record as `couldNotRun`, as it reads an interrupted one.
+
+**Docker.** The recovery image runs on the server's Docker, so the test asks Docker for a reply before it begins and
+again when the application check fails. Not answering before it begins, the job is `failed` with "the restore test
+could not run: Docker does not answer: …" and nothing is recorded on the Backups
+page. Stopped answering during the check, the page records the test with `unreachable` and "the restore test
+stopped: Docker stopped answering" (`cleanup_failed` when what it made could not be removed either; it is removed
+when Docker answers again, before the next test begins); the job is `failed` with that sentence, and
+`backupJobs[].verified` reads the record as `couldNotRun`. A check that fails while Docker answers is the backup
+failing, as above.
 
 **`backupJobs` follows it.** The test's record is written before its job ends, and the end asks for a
 heartbeat, so the heartbeat that carries the job's end carries `backupJobs[].verifiedAt` and `verified` from
@@ -1995,9 +2006,8 @@ interrupted; run it again"). A `backup.verify` job found running at start follow
 that had ended (the dashboard stopped between the record and the job) ends the job as above; one still running
 or recorded as interrupted fails it with "the dashboard restarted while the restore test ran; the Backups page
 shows it as interrupted"; one that never wrote a record fails it with "the dashboard restarted before the
-restore test began". `backupJobs[].verified` reads an interrupted test as `failed`, as the Backups page does;
-the hub tells it from a backup that failed by the job, which then `failed` rather than `succeeded` with `state`
-`failed`.
+restore test began". `backupJobs[].verified` reads an interrupted test as `couldNotRun`, so the hub tells it from
+a backup that failed without needing the job, which `failed` rather than `succeeded` with `state` `failed`.
 
 Vectors: `protocol2.commandSignatures` (at operate, with its canonical `args`), `protocol2.results` (started,
 and each refusal) and `protocol2.jobs` (checking, passed, a backup that failed its test, a test that could not

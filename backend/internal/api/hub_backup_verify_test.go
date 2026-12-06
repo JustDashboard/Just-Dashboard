@@ -422,3 +422,63 @@ func TestAHubRestoreTestStoppedForRoomFailsItsJob(t *testing.T) {
 		t.Fatalf("job = %s %q %v", state, errText, data)
 	}
 }
+
+// dockerlessChecker is canaryChecker on a Docker that answers or not, and
+// whose check and clean-up fail while it does not.
+type dockerlessChecker struct {
+	canaryChecker
+	down error
+	// dropDuringCheck takes Docker away as the check starts.
+	dropDuringCheck bool
+}
+
+func (c *dockerlessChecker) RecoveryReachable(context.Context) error { return c.down }
+
+func (c *dockerlessChecker) CheckRecovery(ctx context.Context, r backups.RecoveryCheckRequest) (backups.RecoveryCheckResult, error) {
+	if c.dropDuringCheck {
+		c.down = errors.New("connection refused")
+	}
+	if c.down != nil {
+		return backups.RecoveryCheckResult{}, errors.New("the isolated recovery application could not start")
+	}
+	return c.canaryChecker.CheckRecovery(ctx, r)
+}
+
+func (c *dockerlessChecker) CleanupRecovery(context.Context, int64, string) error { return c.down }
+
+// A restore test that cannot reach Docker fails the hub's job as could-not-run
+// and gives no verdict on the backup (#683): before it begins, nothing is
+// recorded; stopped during the check, backupJobs says couldNotRun.
+func TestAHubRestoreTestWithoutDockerFailsItsJob(t *testing.T) {
+	f := newVerifyFixture(t)
+	ctx := t.Context()
+	checker := &dockerlessChecker{canaryChecker: canaryChecker{output: f.checker.output}, down: errors.New("connection refused")}
+	f.s.modules.backupRunner.WithRecoveryChecker(checker)
+
+	c := verifyCommand(51)
+	if err := f.host.StartRestoreTest(ctx, c, f.job.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.wait(t)
+	state, errText, data := jobRow(t, f.s.Store.DB, c.ID)
+	if state != hublink.JobFailed || !strings.Contains(errText, "could not run: Docker does not answer") || data != nil {
+		t.Fatalf("job = %s %q %v", state, errText, data)
+	}
+	if facts, err := f.s.hubBackupJobs()(ctx); err != nil || facts[0].Verified != "" || facts[0].VerifiedAt != 0 {
+		t.Fatalf("backupJobs = %+v %v", facts, err)
+	}
+
+	checker.down, checker.dropDuringCheck = nil, true
+	c = verifyCommand(52)
+	if err := f.host.StartRestoreTest(ctx, c, f.job.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.wait(t)
+	state, errText, data = jobRow(t, f.s.Store.DB, c.ID)
+	if state != hublink.JobFailed || !strings.Contains(errText, "could not run: the restore test stopped: Docker stopped answering") || data != nil {
+		t.Fatalf("job = %s %q %v", state, errText, data)
+	}
+	if facts, err := f.s.hubBackupJobs()(ctx); err != nil || facts[0].Verified != "couldNotRun" || facts[0].VerifiedAt == 0 {
+		t.Fatalf("backupJobs = %+v %v", facts, err)
+	}
+}

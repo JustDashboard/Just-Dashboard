@@ -172,9 +172,10 @@ func (h *hubBackupVerify) run(j *hublink.Job, test restoreTest, runID int64) {
 // what failed. Its record says so on the Backups page, and backupJobs reads it
 // there.
 func settleVerifyJob(ctx context.Context, j *hublink.Job, record *backups.RestoreVerification, runID int64) {
-	// A test stopped for want of room in staging says nothing of the
-	// backup: like one that could not start, it is the job that failed.
-	if record.NoSpace {
+	// A test stopped for want of room in staging, or because Docker stopped
+	// answering, says nothing of the backup: like one that could not start,
+	// it is the job that failed.
+	if record.NoSpace || record.Unreachable {
 		_ = j.Fail(ctx, "", "the restore test could not run: %s", record.Detail)
 		return
 	}

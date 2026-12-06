@@ -314,7 +314,10 @@ a scheduled run or a deployment started is `busy` before the result says anythin
 (its own `busy` releases the place), and the test runs in a goroutine under its own 2-hour context, through
 `RestoreTest.Run`, the body `VerifyRestore` runs for the page, with `trigger` `hub_link` on its record and the
 phases `restoring` and `checking`. A record that ended, passed or not, is the job's success with `state`; no
-record (the test could not start) fails it. The job keeps the run and the highest restore test id at admission
+record (the test could not start: no room, or `backups.ErrRuntimeUnreachable` when Docker does not answer the
+`RecoveryReachable` probe the runner makes first), or one with `noSpace` or `unreachable` (Docker stopped
+answering during the check, by the same probe asked again), fails it. `backupJobs` reads those, and an
+interrupted test, as `verified` `couldNotRun` (`RestoreVerification.CouldNotRun`). The job keeps the run and the highest restore test id at admission
 (`RestoreTest.After`), so `Resume` finds the test's record after a restart with `RestoreTestAfter`: ended, it
 settles the job as above; still running or `interrupted` (which `RecoverRestoreChecks` sets as it fails it at
 start), it fails the job.

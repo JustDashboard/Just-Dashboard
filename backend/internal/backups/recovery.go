@@ -117,7 +117,22 @@ type RestoreVerification struct {
 	// to the room a restore test leaves (keepStagingRoom). Failed, with no
 	// verdict on the backup.
 	NoSpace bool `json:"noSpace,omitempty"`
+	// Unreachable: Docker stopped answering while it ran, so the recovery
+	// image's check never gave an answer. Failed, with no verdict on the
+	// backup, like NoSpace.
+	Unreachable bool `json:"unreachable,omitempty"`
 }
+
+// CouldNotRun is a test that ended without a verdict on the backup: staging
+// ran out of room, Docker stopped answering, or a restart cut it short.
+func (v *RestoreVerification) CouldNotRun() bool {
+	return v.NoSpace || v.Unreachable || v.Interrupted
+}
+
+// ErrRuntimeUnreachable is a restore test refused, or stopped, because the
+// Docker daemon the recovery image runs on does not answer. It says nothing
+// of the backup.
+var ErrRuntimeUnreachable = errors.New("Docker does not answer")
 
 // ErrNoSpace is a restore test refused, or stopped, for want of free space in
 // the dashboard's staging folder, which is on the disk its database is on.
@@ -208,6 +223,27 @@ type RecoveryCheckResult struct {
 type RecoveryChecker interface {
 	CheckRecovery(context.Context, RecoveryCheckRequest) (RecoveryCheckResult, error)
 	CleanupRecovery(context.Context, int64, string) error
+}
+
+// RecoveryRuntime is a RecoveryChecker that can say whether the runtime its
+// check needs answers now. Without it a test is tried and judged by its end.
+type RecoveryRuntime interface {
+	RecoveryReachable(context.Context) error
+}
+
+// recoveryUnreachable is ErrRuntimeUnreachable when the checker's runtime does
+// not answer now, and nil when it does or the checker cannot say.
+func (r *Runner) recoveryUnreachable(ctx context.Context) error {
+	runtime, ok := r.recovery.(RecoveryRuntime)
+	if !ok {
+		return nil
+	}
+	probeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if err := runtime.RecoveryReachable(probeCtx); err != nil {
+		return fmt.Errorf("%w: %w", ErrRuntimeUnreachable, err)
+	}
+	return nil
 }
 
 func (r *Runner) WithRecoveryChecker(checker RecoveryChecker) *Runner {
@@ -363,6 +399,12 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 			phase(word)
 		}
 	}
+	// A test with no Docker to run its check on would fail its clean-up as
+	// well and read as a backup that failed (#683); it is refused before
+	// anything is fetched or recorded, as one short of room is.
+	if err := r.recoveryUnreachable(ctx); err != nil {
+		return nil, err
+	}
 	var pending int
 	if err := r.store.st.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM backup_restore_tests WHERE state IN ('running','cleanup_failed')`).Scan(&pending); err != nil {
 		return nil, err
@@ -428,7 +470,10 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 			cleanupErr = removeRecoveryWorkspace(r.stage, workspace, ownerKey)
 		}
 		record.CleanupComplete = cleanupErr == nil
-		if cleanupErr != nil {
+		if cleanupErr != nil && record.Unreachable {
+			record.State, record.Detail = "cleanup_failed", "the restore test stopped: Docker stopped answering; temporary restore resources are removed once it answers again"
+			returnedErr = errors.Join(returnedErr, errors.New(record.Detail))
+		} else if cleanupErr != nil {
 			record.State, record.Detail = "cleanup_failed", "temporary restore resources need cleanup; verification is not accepted"
 			returnedErr = errors.Join(returnedErr, errors.New(record.Detail))
 		} else if returnedErr != nil {
@@ -489,6 +534,14 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 	checked, err := r.recovery.CheckRecovery(checkCtx, RecoveryCheckRequest{VerificationID: record.ID, OwnerKey: ownerKey, Directory: directory, Plan: *job.Recovery})
 	record.ApplicationImage, record.OutputDigest = checked.ImageDigest, checked.OutputDigest
 	if err != nil {
+		// The check failing because Docker went away is not the backup
+		// failing: asked again, a daemon that does not answer makes it a
+		// test that could not run.
+		if unreachable := r.recoveryUnreachable(ctx); unreachable != nil {
+			record.Unreachable = true
+			record.Detail = "the restore test stopped: Docker stopped answering"
+			return record, errors.Join(unreachable, err)
+		}
 		record.Detail = "the isolated application check did not complete successfully"
 		return record, err
 	}

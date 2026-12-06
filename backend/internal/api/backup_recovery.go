@@ -110,6 +110,16 @@ func (o *backupRecoveryChecker) CheckRecovery(ctx context.Context, request backu
 	return result, nil
 }
 
+// RecoveryReachable is whether the Docker daemon the recovery image runs on
+// answers now. Without Docker configured it has nothing to say: CheckRecovery
+// answers ErrRecoveryUnavailable for that.
+func (o *backupRecoveryChecker) RecoveryReachable(ctx context.Context) error {
+	if o.server.modules.docker == nil {
+		return nil
+	}
+	return o.server.modules.docker.Answers(ctx)
+}
+
 func (o *backupRecoveryChecker) CleanupRecovery(ctx context.Context, id int64, ownerKey string) error {
 	if o.server.modules.docker == nil {
 		return backups.ErrRecoveryUnavailable

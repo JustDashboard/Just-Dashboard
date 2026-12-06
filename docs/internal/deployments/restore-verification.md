@@ -60,6 +60,15 @@ as a failed backup elsewhere: a deployment's backup gate fails saying staging is
 to free some and use **Verify restore**. The free and total bytes are held at the largest int64 (`fsBytes`), so a
 filesystem that reports a vast block count does not wrap to a negative free space.
 
+The recovery image runs on Docker, so a test with no Docker to run on is not a failed backup either. The runner
+asks the checker's `RecoveryReachable` (the Docker owner pings the daemon) before anything is fetched or recorded,
+and refuses with `ErrRuntimeUnreachable` when it does not answer; when the application check fails it asks again,
+and a daemon that has stopped answering records the test with `unreachable` and "the restore test stopped: Docker
+stopped answering" (`cleanup_failed` too when its clean-up could not run, finished at the next start or test).
+Just Hub's `backup.verify` reports both as a job that could not run and its `backupJobs` says `couldNotRun`, as for
+`noSpace` and an interrupted test (`RestoreVerification.CouldNotRun`); an automatic test after a run ends the run's
+log with a `SKIPPED:` line saying Docker does not answer.
+
 Deployments with **Require restore evidence** first check coverage and artifact integrity, then
 reuse a matching successful check or execute the job's configured checker. Missing configuration,
 corruption, incompatible schema, wrong canary, command failure or incomplete cleanup blocks activation.
