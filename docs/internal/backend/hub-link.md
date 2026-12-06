@@ -319,8 +319,10 @@ record (the test could not start: no room, or `backups.ErrRuntimeUnreachable` wh
 answering during the check, by the same probe asked again), fails it. `backupJobs` reads those, and an
 interrupted test, as `verified` `couldNotRun` (`RestoreVerification.CouldNotRun`). The job keeps the run and the highest restore test id at admission
 (`RestoreTest.After`), so `Resume` finds the test's record after a restart with `RestoreTestAfter`: ended, it
-settles the job as above; still running or `interrupted` (which `RecoverRestoreChecks` sets as it fails it at
-start), it fails the job.
+settles the job as above; still running or `interrupted` (which `recoverRestoreChecks` sets on a test it finds
+still `running`, at start or before the next test begins), it fails the job. A test that had ended and left only its
+clean-up (`cleanup_failed`) keeps its verdict, sentence and end time when that clean-up is finished, so a backup
+that failed its test is not read later as one that could not run.
 
 ### The kinds of hub 0.8
 

@@ -1969,7 +1969,7 @@ Job `data` when it succeeded, at most 1 KiB:
 
 | Field | Rule | Meaning |
 | --- | --- | --- |
-| `state` | `passed` or `failed` | The Backups page's verdict. One it shows as `cleanup_failed` is `failed` here, as in `backupJobs` |
+| `state` | `passed` or `failed` | The Backups page's verdict. One it shows as `cleanup_failed` is `failed` here, as `backupJobs` reads it (a test that could not run never succeeds, so never has this field) |
 | `runId` | Integer, 1 to 2^53 − 1 | The run tested |
 | `bytes` | Integer, 0 to 2^53 − 1 | What the test restored, in bytes; 0 when it stopped before unpacking |
 | `entries` | Integer, 0 to 2^53 − 1 | The files and folders it restored |
@@ -1986,14 +1986,17 @@ is recorded on the Backups page. Stopped while unpacking, what it wrote is remov
 unpacking"; the job is `failed` with that sentence, not `succeeded` with `state` `failed`, and `backupJobs[].verified`
 reads that record as `couldNotRun`, as it reads an interrupted one.
 
-**Docker.** The recovery image runs on the server's Docker, so the test asks Docker for a reply before it begins and
-again when the application check fails. Not answering before it begins, the job is `failed` with "the restore test
-could not run: Docker does not answer: …" and nothing is recorded on the Backups
-page. Stopped answering during the check, the page records the test with `unreachable` and "the restore test
-stopped: Docker stopped answering" (`cleanup_failed` when what it made could not be removed either; it is removed
-when Docker answers again, before the next test begins); the job is `failed` with that sentence, and
+**Docker.** The recovery image runs on the server's Docker, so the test asks Docker for a reply (waiting up to 10
+seconds) before it begins, again when the application check fails, and again when a check that passed is followed by
+a clean-up that failed. Not answering before it begins, the job is `failed` with "the restore test could not run:
+Docker does not answer: …" and nothing is recorded on the Backups page; a clean-up an earlier test left waits
+until Docker answers. Not answering at either later point, the page records the test with `unreachable` and "the
+restore test stopped: Docker stopped answering", `cleanup_failed` when what it made could not be removed either
+(the next test or the next start removes it once Docker answers, and the record keeps its sentence and `unreachable`);
+the job is `failed` with "the restore test could not run: the restore test stopped: Docker stopped answering", and
 `backupJobs[].verified` reads the record as `couldNotRun`. A check that fails while Docker answers is the backup
-failing, as above.
+failing, as above. The question is asked after the fact, so a check that failed for its own reason while Docker
+was also restarting is read as one that could not run: the hub asks again, and the next test gives the verdict.
 
 **`backupJobs` follows it.** The test's record is written before its job ends, and the end asks for a
 heartbeat, so the heartbeat that carries the job's end carries `backupJobs[].verifiedAt` and `verified` from

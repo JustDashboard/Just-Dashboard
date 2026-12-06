@@ -49,17 +49,34 @@ func TestARestoreTestWhoseDockerStopsAnsweringCouldNotRun(t *testing.T) {
 		record.State != "cleanup_failed" || record.Matches(run, job.Recovery) {
 		t.Fatalf("record = %+v, err = %v", record, err)
 	}
+	if record.Detail != "the restore test stopped: Docker stopped answering" || record.CleanupComplete {
+		t.Fatalf("detail = %q, cleanup complete = %v", record.Detail, record.CleanupComplete)
+	}
 	stored, err := s.RestoreVerification(t.Context(), run.ID)
 	if err != nil || stored == nil || !stored.Unreachable || stored.Detail != record.Detail {
 		t.Fatalf("stored = %+v %v", stored, err)
 	}
 
-	// A check that fails with Docker still answering is the backup failing.
+	// While Docker is still down, the next test is refused for that, not for
+	// the clean-up the last one left.
+	fixture.check = nil
+	if _, err := runner.VerifyRestore(t.Context(), run.ID); !errors.Is(err, ErrRuntimeUnreachable) {
+		t.Fatalf("next test with Docker down: %v", err)
+	}
+
+	// Once it answers, the clean-up finishes and the record keeps what it was.
 	checker.down, fixture.cleanupErr = nil, nil
-	fixture.check = func(RecoveryCheckRequest) error { return errors.New("the check exited 1") }
 	if err := runner.RecoverRestoreChecks(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	stored, err = s.RestoreVerification(t.Context(), run.ID)
+	if err != nil || stored.State != "failed" || !stored.CleanupComplete || !stored.Unreachable || stored.Interrupted ||
+		stored.Detail != "the restore test stopped: Docker stopped answering" || !stored.CouldNotRun() {
+		t.Fatalf("recovered = %+v %v", stored, err)
+	}
+
+	// A check that fails with Docker still answering is the backup failing.
+	fixture.check = func(RecoveryCheckRequest) error { return errors.New("the check exited 1") }
 	record, err = runner.VerifyRestore(t.Context(), run.ID)
 	if err == nil || errors.Is(err, ErrRuntimeUnreachable) || record == nil || record.CouldNotRun() || record.State != "failed" {
 		t.Fatalf("record = %+v, err = %v", record, err)
@@ -81,5 +98,45 @@ func TestAnAutomaticRestoreTestWithNoDockerIsSkipped(t *testing.T) {
 	}
 	if !strings.Contains(run.Log, "SKIPPED: the automatic restore test could not run to its end, because Docker does not answer") {
 		t.Fatalf("log = %q", run.Log)
+	}
+}
+
+// A test that ran and failed, whose clean-up is finished later, still reads as
+// a failed backup: recovering it does not make it interrupted (#683 review).
+func TestARecoveredFailedTestKeepsItsVerdict(t *testing.T) {
+	s, runner, _, run, checker, _ := recoveryFixture(t)
+	checker.check = func(RecoveryCheckRequest) error { return errors.New("the check exited 1") }
+	checker.cleanupErr = errors.New("a container would not go")
+	record, err := runner.VerifyRestore(t.Context(), run.ID)
+	if err == nil || record == nil || record.State != "cleanup_failed" || record.CouldNotRun() {
+		t.Fatalf("record = %+v, err = %v", record, err)
+	}
+	checker.cleanupErr = nil
+	if err := runner.RecoverRestoreChecks(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := s.RestoreVerification(t.Context(), run.ID)
+	if err != nil || stored.State != "failed" || stored.Interrupted || stored.CouldNotRun() || !stored.CleanupComplete ||
+		!stored.EndedAt.Equal(*record.EndedAt) || stored.Detail != record.Detail {
+		t.Fatalf("recovered = %+v (was %+v) %v", stored, record, err)
+	}
+}
+
+// A check that passed, whose clean-up then failed because Docker went away,
+// could not run: it says nothing of the backup.
+func TestDockerLostDuringCleanUpCouldNotRun(t *testing.T) {
+	_, runner, job, run, fixture, _ := recoveryFixture(t)
+	checker := &unreachableChecker{recoveryFixtureChecker: fixture}
+	runner.WithRecoveryChecker(checker)
+	fixture.check = func(RecoveryCheckRequest) error {
+		checker.down = errors.New("connection refused")
+		fixture.cleanupErr = checker.down
+		return nil
+	}
+	// The first probe, before the test, must see Docker up.
+	record, err := runner.VerifyRestore(t.Context(), run.ID)
+	if !errors.Is(err, ErrRuntimeUnreachable) || record == nil || !record.Unreachable || record.State != "cleanup_failed" ||
+		record.Detail != "the restore test stopped: Docker stopped answering" || record.Matches(run, job.Recovery) {
+		t.Fatalf("record = %+v, err = %v", record, err)
 	}
 }

@@ -475,7 +475,7 @@ func TestAHubRestoreTestWithoutDockerFailsItsJob(t *testing.T) {
 	}
 	f.wait(t)
 	state, errText, data = jobRow(t, f.s.Store.DB, c.ID)
-	if state != hublink.JobFailed || !strings.Contains(errText, "could not run: the restore test stopped: Docker stopped answering") || data != nil {
+	if state != hublink.JobFailed || errText != "the restore test could not run: the restore test stopped: Docker stopped answering" || data != nil {
 		t.Fatalf("job = %s %q %v", state, errText, data)
 	}
 	if facts, err := f.s.hubBackupJobs()(ctx); err != nil || facts[0].Verified != "couldNotRun" || facts[0].VerifiedAt == 0 {
