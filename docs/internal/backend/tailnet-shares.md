@@ -50,6 +50,7 @@ which is reachable already). Refused:
 | Tailscale not installed, stopped or signed out on the host | `409 tailnet_unavailable`, with `selfcfg.DetectTailscale`'s sentence |
 | Not a running container, or not one of its loopback publications | `422 not_loopback` |
 | The dashboard's own Compose project, or its tailnet gate (`refuseTailnetShare`) | `403 tailnet_share_refused` |
+| A deployment whose live release keeps visitors out at its front: a password on one of its domains, or a tailnet address that admits only the people it names (`deploy.OrchestrationStore.LiveAccessRule`). The share's front forwards to the container itself, past that check | `403 tailnet_share_refused`, with the rule in a sentence |
 | Every port of the range in use | `409 tailnet_ports_exhausted` |
 | The chosen port served by something else between the read and the write | `409 tailnet_port_taken` |
 | tailscale, the proxy or the store failing | `502 tailnet_share_failed`, with the reason |
@@ -70,7 +71,10 @@ seconds after each container start, stop, kill, removal, rename or pause in Dock
 (debounced, so a release's start and stop are one pass), and one a minute for whatever a reconnected
 stream missed. A pass, for each share:
 
-- the container it follows is the running one with its key that publishes its port on `127.0.0.1`.
+- the container it follows is the running one with its key that publishes its port on `127.0.0.1`
+  and that may still be shared: the refusals above are asked again every pass, so a deployment that
+  gains a password or a list of who may open it has its share taken off the tailnet once that release
+  is live, with the refusal as the share's reason, and back on when the rule goes.
   While a release runs beside its predecessor there are two, and the one already followed is kept
   until it goes; otherwise the newest.
 - found: the front is pointed at that container's publication when it moved, and the mapping put back
@@ -123,7 +127,11 @@ Unit: `tailnetshare` against fakes of tailscale, the proxy and Docker over a rea
 its front, never straight to the container (`TestShareServesTheContainerThroughItsFront`); what is refused
 and that a refusal changes nothing; a failed publish leaving nothing behind; a deployment's releases
 followed, the predecessor kept while it runs, the share withdrawn when its container is gone and a port
-reused by another container not followed (`TestAShareFollowsItsContainerAcrossReleases`); removal
+reused by another container not followed (`TestAShareFollowsItsContainerAcrossReleases`); a container
+refused after it was shared parked with the refusal and back when it lifts
+(`TestAShareWhoseContainerIsRefusedNowIsParkedWithTheReason`); `deploy` — a password on a domain and a
+named tailnet list read as access rules (`TestAPasswordOnADomainIsAnAccessRule`, the tailnet-only
+activation tests); `netsec` — the boundary check counting and policing the share range; removal
 withdrawing only its own mapping; the sweep withdrawing only unvouched loopback mappings in its range.
 `proxysvc` — the share's front on both proxies, never a gate, its name reserved
 (`TestASharedPortsFrontIsAFrontAndNothingElse`). `selfcfg` — the ranges checked before argv. `store` —

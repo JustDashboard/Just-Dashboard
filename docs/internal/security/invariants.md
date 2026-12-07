@@ -347,11 +347,15 @@ A change that weakens any of these has to say so explicitly.
    A container port shared on the tailnet from the Docker pages is the same arrangement on a range
    of its own, **22000–22999** (`selfcfg.TailnetSharePortMin`/`Max`, `internal/tailnetshare`): an
    administrator's choice per port, audited as `docker.tailnet.share`, offered only for a TCP
-   publication on `127.0.0.1` of a running container outside the dashboard's own stack, never
+   publication on `127.0.0.1` of a running container outside the dashboard's own stack, and never
+   for a deployment whose live release keeps visitors out at its front (a password on a domain, or a
+   tailnet address for named people only), which the share would go round; never
    funnelled, and mapped to a front on loopback (`just-dashboard-share-<id>.conf`) that drops the
    dashboard's cookies before the container sees the request. A share follows its container across
    restarts and releases and is withdrawn while no container it follows publishes the port, so the
-   address never reaches a container that took the port after it; its start-up sweep withdraws only
+   address never reaches a container that took the port after it, or while the container it follows
+   is one it may not share any more; the Security page's **previews** boundary check holds the
+   share range to the same as the previews'; its start-up sweep withdraws only
    a plain loopback mapping in its own range that no share vouches for
    ([tailnet shares](../backend/tailnet-shares.md)).
    The second exception is Remote Desktop's stream bridge: on a server on a tailnet it publishes a

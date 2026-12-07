@@ -44,11 +44,27 @@ func (s *Server) refuseTailnetShare(c dockerx.Container) error {
 	if c.Labels[proxysvc.TailnetGateLabel] == "true" {
 		return errors.New("the dashboard's tailnet gate is not shared")
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	// A deployment that keeps visitors out at its front — a password on a
+	// domain, or a tailnet address for named people only — is not shared:
+	// the share's front forwards to the container itself, past that check.
+	// Asked on every pass of the follower too, so a share made before the
+	// rule was added comes off the tailnet once a release with it goes live.
+	if c.Labels["io.just-dashboard.managed"] == "true" && s.modules.deployRuns != nil {
+		if id, err := strconv.ParseInt(c.Labels["io.just-dashboard.environment-id"], 10, 64); err == nil && id > 0 {
+			rule, err := s.modules.deployRuns.LiveAccessRule(ctx, id)
+			if err != nil {
+				return errors.New("whether this deployment keeps visitors out could not be read, so it is not shared")
+			}
+			if rule != "" {
+				return errors.New(rule)
+			}
+		}
+	}
 	if s.modules.selfUpdate == nil || c.ComposeStack == "" {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
 	if loc, err := s.modules.selfUpdate.Location(ctx); err == nil && loc.Project != "" && c.ComposeStack == loc.Project {
 		return errors.New("the dashboard's own containers are reached by the dashboard's address, not shared on the tailnet")
 	}

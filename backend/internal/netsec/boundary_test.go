@@ -62,6 +62,8 @@ func TestBoundaryNamesEachWayItBreaks(t *testing.T) {
 		"tailscale down":                  {func(in *BoundaryInput) { in.TailnetUp, in.TailnetIP = false, "" }, "tailnet", BoundaryBroken, "no tailscale interface"},
 		"sshd moved off its socket":       {func(in *BoundaryInput) { in.SSHPorts = []string{"2222"} }, "ssh", BoundaryBroken, "No socket listens"},
 		"preview funnelled":               {func(in *BoundaryInput) { in.Previews = []PreviewServe{{Port: 21001}} }, "previews", BoundaryBroken, "21001 is funnelled"},
+		"shared port funnelled":           {func(in *BoundaryInput) { in.Previews = []PreviewServe{{Port: 22004}} }, "previews", BoundaryBroken, "22004 is funnelled"},
+		"shared port counted":             {func(in *BoundaryInput) { in.Previews = append(in.Previews, PreviewServe{Port: 22000, Upstream: 22000}) }, "previews", BoundaryHeld, "1 preview port and 1 shared container port"},
 		"serve unreadable":                {func(in *BoundaryInput) { in.PreviewsRead = false }, "previews", BoundaryUnknown, ""},
 		"tunnel session":                  {func(in *BoundaryInput) { in.Client, in.Operator = "127.0.0.1", "198.51.100.20" }, "allowlist", BoundaryHeld, "SSH tunnel from 198.51.100.20"},
 		"rewritten address":               {func(in *BoundaryInput) { in.Client = "203.0.113.5" }, "allowlist", BoundaryUnknown, "rewrote"},
@@ -166,5 +168,13 @@ func TestBoundaryComparisonNamesWhatWasLost(t *testing.T) {
 	}
 	if !lost["tailnet"] || !lost["previews"] || lost["ingress"] || lost["ssh"] || len(changes) != 5 {
 		t.Fatalf("changes=%+v", changes)
+	}
+}
+
+// A firewall rule over the shared ports' range reaches what the tailnet is
+// served on, as one over the previews' does.
+func TestARuleOverTheSharedRangeCoversTheTailnetPorts(t *testing.T) {
+	if !ruleCoversPreviews("22000:22010") || !ruleCoversPreviews("22999") || ruleCoversPreviews("23000") || ruleCoversPreviews("20999") {
+		t.Fatal("ruleCoversPreviews reads the ranges wrong")
 	}
 }

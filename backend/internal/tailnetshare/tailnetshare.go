@@ -563,11 +563,14 @@ func (s *Service) reconcile(ctx context.Context) error {
 		return err
 	}
 	for _, share := range shares {
-		c, ok := s.pick(share, containers)
+		c, ok, refused := s.pick(share, containers)
 		if !ok {
-			if share.Published || served[share.Port] == share.Port || share.Error == "" {
-				s.park(ctx, share, served, fmt.Sprintf(
-					"No running container publishes port %d on 127.0.0.1 now; the share comes back when one does.", share.ContainerPort))
+			why := fmt.Sprintf("No running container publishes port %d on 127.0.0.1 now; the share comes back when one does.", share.ContainerPort)
+			if refused != nil {
+				why = "The container is not shared any more: " + refused.Error() + "."
+			}
+			if share.Published || served[share.Port] == share.Port || share.Error != why {
+				s.park(ctx, share, served, why)
 			}
 			continue
 		}
@@ -583,23 +586,28 @@ func (s *Service) reconcile(ctx context.Context) error {
 // pick is the container a share follows now: one with its key that
 // publishes its port on loopback. While a release runs beside its
 // predecessor there are two, and the one already followed is kept until it
-// goes; otherwise the newest.
-func (s *Service) pick(share Share, containers []dockerx.Container) (dockerx.Container, bool) {
+// goes; otherwise the newest. When there is none, refused is why a
+// container that would have been followed may not be shared, if one was.
+func (s *Service) pick(share Share, containers []dockerx.Container) (picked dockerx.Container, ok bool, refused error) {
 	var candidates []dockerx.Container
 	for _, c := range containers {
-		if FollowKey(c) != share.followKey || loopbackPublication(c, share.ContainerPort) == 0 || s.opts.Refuse(c) != nil {
+		if FollowKey(c) != share.followKey || loopbackPublication(c, share.ContainerPort) == 0 {
+			continue
+		}
+		if err := s.opts.Refuse(c); err != nil {
+			refused = err
 			continue
 		}
 		if c.ID == share.ContainerID && loopbackPublication(c, share.ContainerPort) == share.UpstreamPort {
-			return c, true
+			return c, true, nil
 		}
 		candidates = append(candidates, c)
 	}
 	if len(candidates) == 0 {
-		return dockerx.Container{}, false
+		return dockerx.Container{}, false, refused
 	}
 	sort.SliceStable(candidates, func(i, j int) bool { return candidates[i].CreatedAt.After(candidates[j].CreatedAt) })
-	return candidates[0], true
+	return candidates[0], true, nil
 }
 
 // Sweep reconciles tailscale's serve config with the table after a restart:

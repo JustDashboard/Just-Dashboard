@@ -327,3 +327,36 @@ func TestFollowKeyNamesWhatSurvivesARecreate(t *testing.T) {
 		t.Fatal("the front's name changed")
 	}
 }
+
+// A container that may no longer be shared — a deployment that gained a
+// password or a list of who may open it — is taken off the tailnet at the next
+// pass, and the share says why rather than that the container is gone.
+func TestAShareWhoseContainerIsRefusedNowIsParkedWithTheReason(t *testing.T) {
+	r := newRig(t)
+	labels := map[string]string{"io.just-dashboard.managed": "true", "io.just-dashboard.environment-id": "7"}
+	r.containers.list = []dockerx.Container{container("c1", "web", labels, time.Unix(1, 0), published("127.0.0.1", 43589, 3000))}
+	share, err := r.svc.Share(context.Background(), "c1", 43589, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	refuse := errors.New("this deployment asks for a password on shop.example.test, and a share would reach it without one")
+	r.svc.opts.Refuse = func(dockerx.Container) error { return refuse }
+	if err := r.svc.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, still := r.tailnet.served[share.Port]; still {
+		t.Fatal("a refused container is still on the tailnet")
+	}
+	shares, err := r.svc.List(context.Background())
+	if err != nil || len(shares) != 1 || shares[0].Published || !strings.Contains(shares[0].Error, "password on shop.example.test") {
+		t.Fatalf("shares = %+v %v", shares, err)
+	}
+	// Once the rule is gone the share comes back.
+	r.svc.opts.Refuse = func(dockerx.Container) error { return nil }
+	if err := r.svc.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if r.tailnet.served[share.Port] != share.Port {
+		t.Fatalf("served = %v", r.tailnet.served)
+	}
+}

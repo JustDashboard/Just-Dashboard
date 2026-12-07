@@ -230,6 +230,9 @@ func TestActivatePublishesATailnetOnlyEnvironmentOnAPortOfItsOwn(t *testing.T) {
 	if allow, err := fixture.runs.LiveTailnetAllow(context.Background(), fixture.envID); err != nil || allow != nil {
 		t.Fatalf("the whole tailnet is fenced by the tailnet, not a list: %v %v", allow, err)
 	}
+	if rule, err := fixture.runs.LiveAccessRule(context.Background(), fixture.envID); err != nil || rule != "" {
+		t.Fatalf("an environment open to the whole tailnet keeps nobody out at its front: %q %v", rule, err)
+	}
 
 	// An executor without the proxy's half of a front publishes the
 	// address straight to the container, as before every address had one.
@@ -287,6 +290,12 @@ func TestActivatePutsTheGateInFrontOfAnEnvironmentThatNamesItsVisitors(t *testin
 	allow, err := fixture.runs.LiveTailnetAllow(context.Background(), fixture.envID)
 	if err != nil || !slices.Equal(allow, []string{"alice@example.com", "tag:ci"}) {
 		t.Fatalf("live allow = %v %v", allow, err)
+	}
+	if rule, err := fixture.runs.LiveAccessRule(context.Background(), fixture.envID); err != nil || !strings.Contains(rule, "admits only the people it names") {
+		t.Fatalf("a tailnet share would pass the gate unremarked: %q %v", rule, err)
+	}
+	if rule, err := fixture.runs.LiveAccessRule(context.Background(), fixture.envID+1000); err != nil || rule != "" {
+		t.Fatalf("an environment that does not exist = %q %v", rule, err)
 	}
 	if log := output.joined(); !strings.Contains(log, "admits 2 listed logins and tags") {
 		t.Fatalf("transcript = %s", log)
@@ -700,5 +709,22 @@ func TestFrontTailnetAddressesMovesADirectMappingBehindItsFront(t *testing.T) {
 				t.Fatalf("the front was not taken away again: %+v", proxy.restored)
 			}
 		})
+	}
+}
+
+// A password on any of a release's domains keeps visitors out at its front,
+// which a tailnet share would go round (internal/tailnetshare).
+func TestAPasswordOnADomainIsAnAccessRule(t *testing.T) {
+	t.Parallel()
+	open := runtimeReleaseSnapshot{Domains: []PlannedDomain{{Hostname: "shop.example.test"}}}
+	if rule := accessRule(open); rule != "" {
+		t.Fatalf("an open domain = %q", rule)
+	}
+	guarded := runtimeReleaseSnapshot{Domains: []PlannedDomain{
+		{Hostname: "shop.example.test"},
+		{Hostname: "staging.example.test", Protection: &DomainProtection{Username: "team", Hash: "$2a$10$x"}},
+	}}
+	if rule := accessRule(guarded); !strings.Contains(rule, "password on staging.example.test") {
+		t.Fatalf("a protected domain = %q", rule)
 	}
 }

@@ -124,7 +124,9 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
 - A container port bound to `127.0.0.1` stays on this server unless an administrator shares it on the
   tailnet from the Docker pages. A share is served by Tailscale on this server's tailnet name alone,
   never funnelled to the internet, is audited, and is withdrawn while the container it follows is not
-  running, so its address never reaches a container that took the port after it.
+  running, so its address never reaches a container that took the port after it. A deployment that asks
+  for a password or admits only named people on its tailnet address is never shared, since a share
+  reaches the container past that check.
 - Linking to a just-dashboard.com account is optional and outbound only. A command from the site runs
   only if its signature verifies against the key pinned at link time and its kind is within the scope
   you chose; linking is a browser-session action for an administrator, or root at the terminal.
