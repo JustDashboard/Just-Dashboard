@@ -35,7 +35,12 @@ import { VerbActions, type Verb } from "@/components/verbs"
 import { WireFlow, type WireFlowNode } from "@/components/wire/wire-flow"
 import { SecretStoreMark } from "@/components/deploy/secret-store-picker"
 import { WireHost, WireMark, WirePlaceholder } from "@/components/wire/wire"
-import { projectNode, projectNodeId, useFleet } from "@/components/deploy/section-picture"
+import {
+  PROJECT_WAITING,
+  projectNode,
+  projectNodeId,
+  useFleet,
+} from "@/components/deploy/section-picture"
 import {
   storeLine,
   storeReaders,
@@ -299,7 +304,9 @@ export function SecretStoresPage() {
             // Named, so a plain network failure offers Try again too.
             <ErrorState error={stores.error} what="the secret stores" onRetry={stores.refresh} />
           ) : !list ? (
-            <ChoiceListSkeleton rows={2} />
+            // A row's host under its name, and on a phone its state over where
+            // it is and its readers, as `StoreRow` draws them.
+            <ChoiceListSkeleton rows={2} lines={2} band={2} />
           ) : list.length === 0 ? (
             admin ? (
               // The empty page is the sheet's first question: which store.
@@ -506,6 +513,9 @@ function StoresPicture({
         mark: (size) => <WireHost size={size} />,
         eyebrow: "This server",
         title: "Every run",
+        // Its line of detail waits too, on a phone as well, so the projects'
+        // marks under it stand where they land.
+        loadingLines: { hint: 1 },
         hint: `reads ${plural(list.length, "store")} as it starts`,
       }}
       end={{
@@ -514,6 +524,7 @@ function StoresPicture({
         max: 3,
         more: { href: "/deploy", words: (hidden) => plural(hidden, "more project") },
         loadingRows: 2,
+        loadingLines: PROJECT_WAITING,
       }}
     />
   )
@@ -579,7 +590,10 @@ function StoreRow({
     >
       {!wide && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 text-hint text-muted-foreground">
-          <div className="basis-full">{state}</div>
+          {/* A flex line, so the state is its own 16px: as a word in a line of
+              hint it sat on that line's baseline and made it a pixel taller
+              than the ghost row's (#660). */}
+          <div className="flex basis-full">{state}</div>
           <span className="min-w-0 flex-1 truncate">{where}</span>
           <StoreReaders store={store} />
         </div>
@@ -605,7 +619,7 @@ function StoreStatus({ store }: { store: SecretStore }) {
     <Popover>
       <PopoverTrigger
         aria-label={`${word.label}: how ${store.name} last answered`}
-        className="rounded-sm focus-ring"
+        className="flex rounded-sm focus-ring"
       >
         <Status tone={word.tone} label={word.label} />
       </PopoverTrigger>

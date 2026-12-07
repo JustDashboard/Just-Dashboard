@@ -1294,6 +1294,9 @@ function Fanout({
         mark: (size) => <WireHost size={size} />,
         eyebrow: "This server",
         title: "Every deployment",
+        // Its line of detail waits too, on a phone as well, so the channels'
+        // marks under it stand where they land.
+        loadingLines: { hint: 1 },
         hint,
       }}
       end={{
@@ -1377,8 +1380,9 @@ function ChannelCard({
       {!wide && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 text-hint text-muted-foreground">
           {/* A line of its own, so the state is never read as one more word of
-              the events after it. */}
-          <div className="basis-full">{last}</div>
+              the events after it; a flex one, so it is the state's own 16px and
+              not a pixel taller on the hint's baseline (#660). */}
+          <div className="flex basis-full">{last}</div>
           <span className="min-w-0">{eventLabel(channel.events)}</span>
           {strip}
         </div>
