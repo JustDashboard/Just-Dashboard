@@ -104,9 +104,19 @@ const tailnetGateConfig = "# Managed by Just Dashboard: the loopback-only Caddy 
 	dockerCaddyImport + "\n"
 
 var (
-	tailnetGateNameRe  = regexp.MustCompile(`^just-dashboard-env-([1-9][0-9]{0,17})\.conf$`)
+	tailnetGateNameRe  = regexp.MustCompile(`^just-dashboard-(env|share)-([1-9][0-9]{0,17})\.conf$`)
 	tailnetGateCheckRe = regexp.MustCompile(`^http://127\.0\.0\.1:[1-9][0-9]{0,4}/api/v1/tailnet/whois\?environment=([1-9][0-9]{0,17})$`)
 )
+
+// TailnetShareRouteName is the front of a container port shared on the
+// tailnet from the Docker pages (internal/tailnetshare): the same front as
+// an environment's, under a name of its own so neither feature can select
+// the other's file.
+func TailnetShareRouteName(id int64) string {
+	return fmt.Sprintf("%s%d.conf", tailnetSharePrefix, id)
+}
+
+const tailnetSharePrefix = "just-dashboard-share-"
 
 // ValidateTailnetGate checks a front before either proxy writes it: every
 // address on loopback, and a gate's check the dashboard's own route for the
@@ -115,6 +125,11 @@ func ValidateTailnetGate(route TailnetGateRoute) error {
 	name := tailnetGateNameRe.FindStringSubmatch(route.Name)
 	if name == nil {
 		return errors.New("a tailnet gate is named after its environment's route")
+	}
+	// A shared container port has no environment to ask about, so its front
+	// is never a gate: the tailnet is the fence, as for a preview.
+	if name[1] == "share" && route.Check != "" {
+		return errors.New("a shared port's front checks nobody")
 	}
 	if route.Listen < 1024 || route.Listen > 65535 {
 		return fmt.Errorf("a tailnet gate listens on a loopback port above 1023, not %d", route.Listen)
@@ -127,7 +142,7 @@ func ValidateTailnetGate(route TailnetGateRoute) error {
 		if check == nil {
 			return errors.New("a tailnet gate asks the dashboard's own whois route on loopback")
 		}
-		if check[1] != name[1] {
+		if check[1] != name[2] {
 			return errors.New("a tailnet gate asks about its own environment")
 		}
 	}
@@ -151,7 +166,11 @@ func loopbackUpstreamPort(upstream string) (int, error) {
 }
 
 func tailnetGateIdent(name string) string {
-	return "jd_tailnet_e" + tailnetGateNameRe.FindStringSubmatch(name)[1]
+	match := tailnetGateNameRe.FindStringSubmatch(name)
+	if match[1] == "share" {
+		return "jd_tailnet_s" + match[2]
+	}
+	return "jd_tailnet_e" + match[2]
 }
 
 func tailnetCheckSplit(check string) (origin, uri string) {
@@ -180,6 +199,10 @@ func renderNginxTailnetGate(route TailnetGateRoute, accessLog, errorLog string) 
 		l.add("# forwards its tailnet port here, to loopback alone, and every request is")
 		l.add("# checked first: the dashboard asks tailscaled who holds the address it")
 		l.add("# came from, and answers whether this deployment admits them.")
+	} else if strings.HasPrefix(route.Name, tailnetSharePrefix) {
+		l.add("%sthe front of a container port shared on the tailnet. tailscaled", tailnetGateMarker)
+		l.add("# forwards its tailnet port here, to loopback alone, and everyone on the")
+		l.add("# tailnet may open it.")
 	} else {
 		l.add("%sthe front of this deployment's tailnet address. tailscaled", tailnetGateMarker)
 		l.add("# forwards its tailnet port here, to loopback alone, and everyone on the")
@@ -301,6 +324,10 @@ func renderCaddyTailnetGate(route TailnetGateRoute) (string, error) {
 		out.WriteString(tailnetGateMarker + route.Name + " answers on loopback alone, where\n")
 		out.WriteString("# tailscaled forwards the deployment's tailnet port, and asks the dashboard\n")
 		out.WriteString("# who holds the address of every request before the application sees it.\n")
+	} else if strings.HasPrefix(route.Name, tailnetSharePrefix) {
+		out.WriteString(tailnetGateMarker + route.Name + " answers on loopback alone, where\n")
+		out.WriteString("# tailscaled forwards a shared container port's tailnet port, and lets everyone on\n")
+		out.WriteString("# the tailnet in.\n")
 	} else {
 		out.WriteString(tailnetGateMarker + route.Name + " answers on loopback alone, where\n")
 		out.WriteString("# tailscaled forwards the deployment's tailnet port, and lets everyone on\n")

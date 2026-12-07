@@ -33,6 +33,10 @@ func (s *Server) mountDockerRoutes(r chi.Router) {
 		r.Method(http.MethodGet, "/events", s.handle(s.handleDockerEvents))
 		r.Method(http.MethodGet, "/events/stream", s.handle(s.handleDockerEventStream))
 
+		// A loopback publication opened from another machine over Tailscale
+		// (handlers_docker_tailnet_shares.go).
+		s.mountTailnetShareRoutes(r)
+
 		r.Route("/containers", func(r chi.Router) {
 			r.Method(http.MethodGet, "/", s.handle(s.handleContainerList))
 			r.Method(http.MethodGet, "/stats", s.handle(s.handleContainerStatsAll))

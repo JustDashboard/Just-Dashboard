@@ -847,13 +847,14 @@ other dashboard socket answers on a routable address — the listener walk with 
 (this request's address is inside the running allowlist; a loopback request names the SSH session
 carrying it), **tailnet** (an allowlist that admits 100.64/10 has a tailscale interface up),
 **ssh** (a socket listens on sshd's port, for a tunnel) and **previews** (every served port in
-21000–21999 maps to a loopback upstream and is not funnelled, from `ServedTailnetPorts`). Each is
+21000–21999, and in the tailnet shares' 22000–22999, maps to a loopback upstream and is not funnelled,
+from `ServedTailnetPorts`; shared ports are counted apart in its sentence). Each is
 `held`, `broken` or `unknown` — unread evidence is never held.
 
 `BoundaryImpacts` judges a proposal (`ban`, `firewall.rule`, `firewall.policy`, `ssh`) against it:
 a ban or a deny covering this session's address or tunnel peer on the dashboard's or sshd's port
 `cuts`; one overlapping an allowlisted network other than loopback or `0.0.0.0/0`, or the tailnet
-previews are served to, `affects`; a deny of UDP 41641 from everywhere sends tailnet peers through
+previews and shared container ports are served to (on a port of either range), `affects`; a deny of UDP 41641 from everywhere sends tailnet peers through
 DERP; an inbound deny default leaves the dashboard and sshd to their rules; an SSH port move,
 `AllowTcpForwarding no|remote` (a cut from a tunnel session) and `AllowUsers` affect who can open a
 tunnel. `GET /security/boundary/check` answers it for the forms; `api.boundaryGate` enforces it on

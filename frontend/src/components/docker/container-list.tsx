@@ -422,7 +422,7 @@ function WideRow({ container, columns, arrived, now, ...rest }: RowProps & { col
         <NetworkCell container={container} stat={stat} rate={rest.rates[container.id]} />
       </div>
       <div role="cell" className="min-w-0">
-        <PortList ports={container.exposure ?? []} max={1} />
+        <PortList ports={container.exposure ?? []} containerId={container.id} max={1} />
       </div>
       <div role="cell" className="flex justify-end">
         {/* Always drawn, quiet until the row is hovered: these own their
@@ -494,7 +494,7 @@ function NarrowRow({ container, arrived, now, ...rest }: RowProps) {
             )}
           </p>
           <div className="flex h-5 min-w-0 items-center">
-            <PortList ports={container.exposure ?? []} max={2} />
+            <PortList ports={container.exposure ?? []} containerId={container.id} max={2} />
           </div>
         </div>
       </Identity>

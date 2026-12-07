@@ -64,6 +64,9 @@ type Teardown struct {
 	RemoveRoute      func(ctx context.Context, name string) error
 	RemovePath       func(path string) error
 	WithdrawPreviews func(ctx context.Context) (int, error)
+	// WithdrawShares takes the container ports shared on the tailnet from
+	// the Docker pages off it, with their fronts.
+	WithdrawShares   func(ctx context.Context) (int, error)
 	RemoveIngressDir func() error
 	// RemoveTailnetGateDir removes the tailnet gate's Caddyfile once the
 	// gate itself is gone.
@@ -233,6 +236,13 @@ func (t Teardown) Remove(ctx context.Context, owned Owned, out io.Writer) []stri
 			fail("the previews' tailnet addresses", err)
 		} else if n > 0 {
 			fmt.Fprintf(out, "withdrew %d preview address%s from the tailnet\n", n, plural(n, "", "es"))
+		}
+	}
+	if t.WithdrawShares != nil {
+		if n, err := t.WithdrawShares(ctx); err != nil {
+			fail("the ports shared on the tailnet", err)
+		} else if n > 0 {
+			fmt.Fprintf(out, "withdrew %d shared port%s from the tailnet\n", n, plural(n, "", "s"))
 		}
 	}
 	for _, c := range owned.Containers {

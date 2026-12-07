@@ -197,7 +197,7 @@ export function ContainerCompany({
                   </TableCell>
                   {wide && (
                     <TableCell className="py-2.5 pr-5">
-                      <PortList ports={one.exposure ?? []} max={2} />
+                      <PortList ports={one.exposure ?? []} containerId={one.id} max={2} />
                     </TableCell>
                   )}
                 </TableRow>

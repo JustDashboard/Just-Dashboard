@@ -384,6 +384,14 @@ type RenameResult struct {
 // hostnames.
 const deploymentRoutePrefix = "just-dashboard-env-"
 
+// reservedRouteName says whether a site name is one the dashboard writes by
+// name on its own: a deployment's route, or a shared container port's front
+// (TailnetShareRouteName). Neither may be written, renamed onto or away from
+// by hand, since the owner would write it again beside the copy.
+func reservedRouteName(name string) bool {
+	return strings.HasPrefix(name, deploymentRoutePrefix) || strings.HasPrefix(name, tailnetSharePrefix)
+}
+
 // RenameSite moves a site's file to a new name as one change: the file, every
 // link in sites-enabled that serves it — its own moves with it, one under
 // another name is re-pointed — and, for a file the form wrote and still
@@ -403,8 +411,8 @@ func (s *Service) RenameSite(ctx context.Context, from, to string, reload bool) 
 		return nil, nil, fmt.Errorf("a site name is up to 64 lower-case letters, digits, dots, dashes and underscores, starting with a letter or digit, and not ending like a backup")
 	}
 	for _, name := range []string{from, to} {
-		if strings.HasPrefix(name, deploymentRoutePrefix) {
-			return nil, nil, fmt.Errorf("%s is the name a deployment gives its route — a deploy writes that file by name, so renaming onto or away from it leaves two copies serving the same hostnames", name)
+		if reservedRouteName(name) {
+			return nil, nil, fmt.Errorf("%s is the name a deployment gives its route or the dashboard its tailnet front — a deploy writes that file by name, so renaming onto or away from it leaves two copies serving the same hostnames", name)
 		}
 	}
 

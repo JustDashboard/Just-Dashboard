@@ -21,10 +21,14 @@ import (
 
 // Preview ports are tailscaled's to serve on the dashboard's behalf
 // (selfcfg.TailnetPortMin..Max), each to a loopback upstream and never
-// funnelled.
+// funnelled. So are the container ports shared from the Docker pages, from a
+// range of their own beside them (selfcfg.TailnetSharePortMin..Max), and the
+// previews' check holds them to the same.
 const (
 	previewPortMin = 21000
 	previewPortMax = 21999
+	sharePortMin   = 22000
+	sharePortMax   = 22999
 	// tailscaledPort is the UDP port tailscaled listens on for direct
 	// WireGuard connections; refused, peers fall back to DERP relays.
 	tailscaledPort = "41641"
@@ -223,13 +227,19 @@ func previewCheck(in BoundaryInput) BoundaryCheck {
 		return c
 	}
 	var bad []string
-	plain := 0
+	plain, shared := 0, 0
 	for _, p := range in.Previews {
-		if p.Port < previewPortMin || p.Port > previewPortMax {
+		preview := p.Port >= previewPortMin && p.Port <= previewPortMax
+		share := p.Port >= sharePortMin && p.Port <= sharePortMax
+		if !preview && !share {
 			continue
 		}
 		if p.Upstream == 0 {
 			bad = append(bad, fmt.Sprintf("%d is funnelled or serves something other than a loopback port", p.Port))
+			continue
+		}
+		if share {
+			shared++
 			continue
 		}
 		plain++
@@ -240,6 +250,10 @@ func previewCheck(in BoundaryInput) BoundaryCheck {
 	}
 	c.State = BoundaryHeld
 	c.Detail = fmt.Sprintf("%d preview %s served on the tailnet, each to a loopback port and none funnelled.", plain, map[bool]string{true: "port", false: "ports"}[plain == 1])
+	if shared > 0 {
+		c.Detail = fmt.Sprintf("%d preview %s and %d shared container %s served on the tailnet, each to a loopback port and none funnelled.",
+			plain, map[bool]string{true: "port", false: "ports"}[plain == 1], shared, map[bool]string{true: "port", false: "ports"}[shared == 1])
+	}
 	return c
 }
 
@@ -366,7 +380,8 @@ func refusedSourceImpacts(b AccessBoundary, target, port, what string) []Boundar
 	}
 	if b.TailnetIP != "" && (everywhere || refused.Overlaps(netip.MustParsePrefix("100.64.0.0/10"))) && ruleCoversPreviews(port) {
 		out = append(out, BoundaryImpact{Boundary: "previews", Level: ImpactAffects,
-			Text: fmt.Sprintf("%s overlaps the tailnet that previews are served to on ports %d–%d.", targetWords(target), previewPortMin, previewPortMax)})
+			Text: fmt.Sprintf("%s overlaps the tailnet that previews and shared container ports are served to on ports %d–%d and %d–%d.",
+				targetWords(target), previewPortMin, previewPortMax, sharePortMin, sharePortMax)})
 	}
 	return out
 }
@@ -461,7 +476,7 @@ func ruleCoversPort(port, want string) bool {
 }
 
 // ruleCoversPreviews reports whether a rule naming port reaches any port in
-// the preview range.
+// the preview range or the shared ports' range.
 func ruleCoversPreviews(port string) bool {
 	entries := rulePortEntries(port)
 	if entries == nil {
@@ -474,7 +489,7 @@ func ruleCoversPreviews(port string) bool {
 		}
 		l, lerr := strconv.Atoi(lo)
 		h, herr := strconv.Atoi(hi)
-		if lerr == nil && herr == nil && l <= previewPortMax && h >= previewPortMin {
+		if lerr == nil && herr == nil && (l <= previewPortMax && h >= previewPortMin || l <= sharePortMax && h >= sharePortMin) {
 			return true
 		}
 	}

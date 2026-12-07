@@ -1,9 +1,13 @@
 "use client"
 
+import { useSyncExternalStore } from "react"
 import { External } from "@/components/icons"
+import { onThisServer } from "@/hooks/use-tailnet-shares"
 import type { useConfirm } from "@/components/confirm-dialog"
 import { FormNote } from "@/components/form"
 import { Tag } from "@/components/tag"
+
+const noSubscription = () => () => {}
 
 /**
  * The small things every Docker tab needs: the confirmation opener handed down
@@ -25,12 +29,21 @@ export type ConfirmFn = ReturnType<typeof useConfirm>["confirm"]
  * the port, and an operator's next move after "it is running on 3000" is
  * always to open it. Only loopback and explicit addresses become links —
  * a port on every interface has no single URL that is right, so it stays a
- * label rather than guessing one that leads somewhere else.
+ * label rather than guessing one that leads somewhere else, and so does a
+ * loopback address seen from another machine.
  */
 export function PortLink({ ip, port, target }: { ip?: string; port: number; target: number }) {
   const label = `${port} → ${target}`
+  const local = useSyncExternalStore(
+    noSubscription,
+    () => onThisServer(window.location.hostname),
+    () => false,
+  )
   const host = !ip || ip === "0.0.0.0" || ip === "::" ? "" : ip
-  if (!host) {
+  // A loopback address is this server's alone: a link to it from another
+  // machine opens that machine. The container's own row offers it on the
+  // tailnet instead (exposure.tsx).
+  if (!host || (!local && onThisServer(host))) {
     return <Tag mono>{label}</Tag>
   }
   return (
