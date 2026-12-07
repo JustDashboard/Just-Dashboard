@@ -95,10 +95,19 @@ export function noProjectNode(hint: string): WireFlowNode {
  * A project's mark while the fleet is read: the grey tile at the size a
  * `ProjectMark` lands at, 32px in a phone's row of marks where the default
  * waiting tile is 36, so a row of projects under the hub does not land 4px
- * short and move the list under the picture (#660). Wide, the default tile.
+ * short and move the list under the picture (#660). Wide, the default tile at
+ * each size (`WireFlow`'s 44px, 56px at `lg`).
  */
 export const PROJECT_WAITING: WireFlowWaiting = {
   mark: (size) => (
-    <Skeleton className={size === "sm" ? "size-8 rounded-lg" : "size-11 rounded-xl"} />
+    <Skeleton
+      className={
+        size === "sm"
+          ? "size-8 rounded-lg"
+          : size === "lg"
+            ? "size-14 rounded-xl"
+            : "size-11 rounded-xl"
+      }
+    />
   ),
 }

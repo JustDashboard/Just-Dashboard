@@ -1778,13 +1778,6 @@ for (const [label, viewport] of [
       await expect(page.locator("[data-slot=container-ghosts]")).toHaveCount(0)
       await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined)
       await risen(page)
-      console.log(
-        "PLACE",
-        path,
-        viewport.width,
-        JSON.stringify(loading),
-        JSON.stringify(await placeOf(page, part)),
-      )
       expect(await placeOf(page, part), `${path}'s ${part} moved as its reads landed`).toEqual(
         loading,
       )
