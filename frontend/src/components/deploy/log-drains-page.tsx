@@ -322,7 +322,9 @@ export function LogDrainsPage() {
             // Named, so a plain network failure offers Try again too.
             <ErrorState error={drains.error} what="the log drains" onRetry={drains.refresh} />
           ) : !list ? (
-            <ChoiceListSkeleton rows={2} />
+            // A row's host under its name, and on a phone its state over its
+            // reach and figure, as `DrainRow` draws them.
+            <ChoiceListSkeleton rows={2} lines={2} band={2} />
           ) : list.length === 0 ? (
             admin ? (
               // The empty page is the sheet's first question: which format.
@@ -530,6 +532,9 @@ function DrainsPicture({
         mark: (size) => <WireHost size={size} />,
         eyebrow: "This server",
         title: "Deployments' logs",
+        // Its line of detail waits too, on a phone as well, so the drains'
+        // marks under it stand where they land.
+        loadingLines: { hint: 1 },
         hint:
           copying.length === 0
             ? "copied nowhere yet"
@@ -618,7 +623,10 @@ function DrainRow({
     >
       {!wide && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 text-hint text-muted-foreground">
-          <div className="basis-full">{state}</div>
+          {/* A flex line, so the state is its own 16px: as a word in a line of
+              hint it sat on that line's baseline and made it a pixel taller
+              than the ghost row's (#660). */}
+          <div className="flex basis-full">{state}</div>
           <span className="min-w-0 flex-1 truncate">{reach}</span>
           {reading}
         </div>
@@ -649,7 +657,7 @@ function DrainStatus({ drain }: { drain: LogDrain }) {
     <Popover>
       <PopoverTrigger
         aria-label={`${word.label}: how ${drain.name} is doing`}
-        className="rounded-sm focus-ring"
+        className="flex rounded-sm focus-ring"
       >
         <Status tone={word.tone} label={word.label} />
       </PopoverTrigger>

@@ -1660,14 +1660,15 @@ for (const [path, mock] of IDENTITY_SURFACES.slice(2, 8)) {
  *
  * `today` names what a page still does wrong, at both widths or at one: the
  * test is expected to fail until the fix lands, and then fails until the line
- * is taken out. What fails today: on a phone the drains' and secret stores'
- * ghosts are one line where their rows carry a second band (`band` on
- * `ChoiceListSkeleton`), and a `WireFlow` drawn as `marks` waits 15px shorter
- * than it lands, which moves the list under it; Notifications' picture waits
- * 4px short at a desk. On `/proxy/ports` the picture lands over the list and
- * moves it down. (`/proxy` was here until 0.9.1: its band moved 12px at a
- * desk and 13px on a phone, because a grey block of another height stood in
- * for the route picture, which now waits as itself.)
+ * is taken out. Nothing fails today. Until 0.9.3 four pages did (#660): on a
+ * phone the drains' and secret stores' ghosts were one line where their rows
+ * carry a second band (`band` on `ChoiceListSkeleton`), and the drains',
+ * stores' and channels' pictures waited 15px short on a phone, their hub
+ * without its line of detail (`loadingLines` on the hub); and `/proxy/ports`
+ * waited without its picture, list head and toolbar, which landed over the
+ * list and moved it 350px down. (`/proxy` was here until 0.9.1: its band moved
+ * 12px at a desk and 13px on a phone, because a grey block of another height
+ * stood in for the route picture, which now waits as itself.)
  */
 type Holding = {
   path: string
@@ -1684,11 +1685,6 @@ const SHELL_READS =
 
 /** Docker's reads but the engine's answer, which the section waits on before it draws. */
 const DOCKER_READS = /^\/docker\/(?!ping)/
-
-const GHOST_ROW =
-  "on a phone a ghost row is one line where its row is two (ChoiceListSkeleton band)"
-const MARKS =
-  'on a phone the picture\'s marks wait 15px shorter than they land (WireFlow phone="marks")'
 
 const HOLDING: Holding[] = [
   { path: "/docker", mock: (page) => mockDockerHost(page), part: "row", hold: DOCKER_READS },
@@ -1707,30 +1703,14 @@ const HOLDING: Holding[] = [
     part: "band",
     hold: /^\/(proxy\/(vhosts|streams|alerts)|certificates\/|ports)/,
   },
-  {
-    path: "/deploy/drains",
-    mock: (page) => mockSections(page),
-    part: "row",
-    today: { phone: `${GHOST_ROW}, and ${MARKS}` },
-  },
-  {
-    path: "/deploy/secret-stores",
-    mock: (page) => mockSections(page),
-    part: "row",
-    today: { phone: `${GHOST_ROW}, and ${MARKS}` },
-  },
+  { path: "/deploy/drains", mock: (page) => mockSections(page), part: "row" },
+  { path: "/deploy/secret-stores", mock: (page) => mockSections(page), part: "row" },
   {
     path: "/deploy/notifications",
     mock: (page) => mockProject(page, { showcase: true }),
     part: "row",
-    today: { phone: MARKS },
   },
-  {
-    path: "/proxy/ports",
-    mock: (page) => mockProxy(page, { included: true }),
-    part: "row",
-    today: "a block lands over the list and moves it 350 to 440px down",
-  },
+  { path: "/proxy/ports", mock: (page) => mockProxy(page, { included: true }), part: "row" },
 ]
 
 /** Holds the page's GET reads (or those `hold` names) until the returned function is called. */
@@ -1798,6 +1778,13 @@ for (const [label, viewport] of [
       await expect(page.locator("[data-slot=container-ghosts]")).toHaveCount(0)
       await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined)
       await risen(page)
+      console.log(
+        "PLACE",
+        path,
+        viewport.width,
+        JSON.stringify(loading),
+        JSON.stringify(await placeOf(page, part)),
+      )
       expect(await placeOf(page, part), `${path}'s ${part} moved as its reads landed`).toEqual(
         loading,
       )

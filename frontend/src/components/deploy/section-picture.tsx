@@ -7,7 +7,8 @@ import { CloudUpload, Rocket } from "@/components/icons"
 import { ProductLogo } from "@/components/product-logo"
 import { ProjectMark } from "@/components/project-mark"
 import { WirePlaceholder } from "@/components/wire/wire"
-import type { WireFlowNode, WireLine } from "@/components/wire/wire-flow"
+import type { WireFlowNode, WireFlowWaiting, WireLine } from "@/components/wire/wire-flow"
+import { Skeleton } from "@/components/ui/skeleton"
 
 /**
  * What the section pages beside Notifications share in their pictures: the
@@ -88,4 +89,16 @@ export function noProjectNode(hint: string): WireFlowNode {
     hint,
     line: { state: "idle" },
   }
+}
+
+/**
+ * A project's mark while the fleet is read: the grey tile at the size a
+ * `ProjectMark` lands at, 32px in a phone's row of marks where the default
+ * waiting tile is 36, so a row of projects under the hub does not land 4px
+ * short and move the list under the picture (#660). Wide, the default tile.
+ */
+export const PROJECT_WAITING: WireFlowWaiting = {
+  mark: (size) => (
+    <Skeleton className={size === "sm" ? "size-8 rounded-lg" : "size-11 rounded-xl"} />
+  ),
 }

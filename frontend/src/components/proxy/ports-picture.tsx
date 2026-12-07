@@ -13,6 +13,8 @@ import { WireLane } from "@/components/wire/wire-lane"
 import { MoreTile, WireMarks } from "@/components/wire/wire-marks"
 import { useMotionHeld } from "@/components/wire/use-motion-held"
 import { useBreakpoint } from "@/lib/breakpoints"
+import { Bone } from "@/components/bone"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   LANE_WORDS,
   laneFilter,
@@ -259,6 +261,78 @@ export function PortsPicture({
             )}
           </WireLane>
         </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The picture while the list is read: its two columns, grey, at the shape a
+ * picture waits in (`WireFlow` waits at three rows a side): two networks and
+ * three programs, which is a host with a public port and a few services on
+ * loopback. Drawn by the page in the picture's place, so the list under it
+ * stands where it lands rather than 350px higher, under nothing.
+ */
+export function PortsPictureWaiting() {
+  const wide = useBreakpoint("lg")
+  const lanes = ["a", "b"]
+  const owners = ["a", "b", "c"]
+  if (!wide)
+    return (
+      <WireMarks
+        data-slot="ports-picture"
+        data-loading
+        aria-busy
+        tiers={[
+          {
+            title: "Who can reach it",
+            heading: "above",
+            nodes: lanes.map((id) => ({
+              id: `l:${id}`,
+              mark: <Skeleton className="size-9 rounded-xl" />,
+              anonymous: true,
+            })),
+          },
+          {
+            title: "What listens",
+            heading: "below",
+            nodes: owners.map((id) => ({
+              id: `o:${id}`,
+              mark: <Skeleton className="size-9 rounded-xl" />,
+              anonymous: true,
+            })),
+          },
+        ]}
+        wires={[]}
+      />
+    )
+  return (
+    <div data-slot="ports-picture" data-loading aria-busy className="relative pt-6 pb-2">
+      <div className="relative grid gap-y-8 lg:grid-cols-[minmax(0,1fr)_clamp(4rem,14vw,14rem)_minmax(0,1fr)] lg:items-center">
+        <WireLane title="Who can reach it" align="end" float className="lg:py-4">
+          {lanes.map((id, at) => (
+            <li key={id} className="min-w-0">
+              <WireNode
+                align="end"
+                mark={<Skeleton className="size-11 rounded-xl" />}
+                title={<Bone className={at === 0 ? "w-28" : "w-20"} />}
+                hint={<Bone className="w-16" />}
+              />
+            </li>
+          ))}
+        </WireLane>
+        <div aria-hidden className="max-lg:hidden" />
+        <WireLane title="What listens" float dense className="lg:py-4">
+          {owners.map((id, at) => (
+            <li key={id} className="min-w-0">
+              <WireNode
+                mark={<Skeleton className="size-9 rounded-xl" />}
+                title={<Bone className={["w-24", "w-32", "w-20"][at]} />}
+                hint={<Bone className="w-12" />}
+              />
+            </li>
+          ))}
+        </WireLane>
       </div>
     </div>
   )

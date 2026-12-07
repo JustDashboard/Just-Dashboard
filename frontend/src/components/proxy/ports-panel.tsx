@@ -81,7 +81,7 @@ import { isNew } from "@/components/proxy/ports-history"
 import { NewMark, PortChanges } from "@/components/proxy/port-changes"
 import { addressLine, NAT_WORDS, ProcessMark, ReachWord } from "@/components/proxy/port-marks"
 import { socketMenuLabel, useSocketVerbs } from "@/components/proxy/port-verbs"
-import { PortsPicture } from "@/components/proxy/ports-picture"
+import { PortsPicture, PortsPictureWaiting } from "@/components/proxy/ports-picture"
 import { useProxy } from "@/components/proxy/proxy-context"
 import type { Reading } from "@/components/proxy/freshness"
 import { Button } from "@/components/ui/button"
@@ -153,7 +153,12 @@ export function PortsPage() {
   )
 }
 
-/** The page's shape while the list is read: the identity line where it will stand. */
+/**
+ * The page's shape while the list is read: the identity line, the picture,
+ * the list's head and its toolbar where they will stand, and grey rows under
+ * them. It was the line and the rows alone, and the picture and the toolbar
+ * landed over the first row and moved it 350px down at a desk, 440 on a phone.
+ */
 function PortsLoading() {
   return (
     <Page>
@@ -162,8 +167,64 @@ function PortsLoading() {
         state={<Status tone="unknown" label="Reading" />}
         facts={<TextShimmer>Reading the sockets…</TextShimmer>}
       />
-      <ChoiceListSkeleton rows={7} />
+      <PortsPictureWaiting />
+      <Panel plain>
+        <PanelHeader title="Listening sockets" />
+        <ListToolbar
+          className="mb-3"
+          search={
+            <SearchInput
+              disabled
+              placeholder="Port, process, user or address"
+              aria-label="Search sockets"
+            />
+          }
+          sort={
+            <Select disabled value={sortParam(DEFAULT_SORT)}>
+              <SelectTrigger size="sm" className="w-48" aria-label="Sort">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SORT_CHOICES.map((choice) => (
+                  <SelectItem key={choice.value} value={choice.value}>
+                    {choice.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          }
+          chips={
+            <ChipStrip>
+              <FilterChip selected disabled>
+                {REACH_LABEL.all}
+              </FilterChip>
+              <FilterChip disabled>Group by application</FilterChip>
+            </ChipStrip>
+          }
+        />
+        <PanelBody flush>
+          <ChoiceListSkeleton rows={7} />
+        </PanelBody>
+      </Panel>
     </Page>
+  )
+}
+
+/**
+ * A group of the toolbar's chips, inside the one strip that scrolls sideways
+ * on a phone, as every list's chips do (`ListToolbar`). The groups were
+ * strips of their own that wrapped onto one line or two by how many networks
+ * a host has, so the list under them could not wait where it would land.
+ */
+function ChipGroup({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="flex shrink-0 items-center gap-1.5 sm:shrink sm:flex-wrap"
+    >
+      {children}
+    </div>
   )
 }
 
@@ -559,8 +620,9 @@ function PortsView() {
               </Select>
             }
             chips={
-              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-                <ChipStrip role="group" aria-label="Reach">
+              // One strip on a phone, which scrolls (`ChipGroup`).
+              <ChipStrip className="gap-x-3 sm:gap-y-2">
+                <ChipGroup label="Reach">
                   {(Object.keys(REACH_LABEL) as ReachFilter[])
                     .filter((key) => key === "all" || key === reach || facets.reach[key] > 0)
                     .map((key) => (
@@ -574,8 +636,8 @@ function PortsView() {
                         {REACH_LABEL[key]} <ChipCount>{facets.reach[key]}</ChipCount>
                       </FilterChip>
                     ))}
-                </ChipStrip>
-                <ChipStrip role="group" aria-label="Protocol">
+                </ChipGroup>
+                <ChipGroup label="Protocol">
                   {(Object.keys(PROTO_LABEL) as Exclude<ProtoFilter, "all">[])
                     .filter((key) => key === proto || facets.proto[key] > 0)
                     .map((key) => (
@@ -588,7 +650,7 @@ function PortsView() {
                         {PROTO_LABEL[key]} <ChipCount>{facets.proto[key]}</ChipCount>
                       </FilterChip>
                     ))}
-                </ChipStrip>
+                </ChipGroup>
                 <FilterChip selected={grouped} onClick={() => setGrouped(!grouped)}>
                   Group by application
                 </FilterChip>
@@ -610,7 +672,7 @@ function PortsView() {
                     Hide loopback ephemeral ports <ChipCount>{facets.ephemeral}</ChipCount>
                   </FilterChip>
                 )}
-              </div>
+              </ChipStrip>
             }
           />
         )}
