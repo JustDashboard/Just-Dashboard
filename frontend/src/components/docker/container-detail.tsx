@@ -8,15 +8,12 @@ import { get, post, ApiError } from "@/lib/api"
 import type { ContainerDetail, DockerEventFeed, PortRoute } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
-import { dockerSource, journalSource, stackSource } from "@/lib/log/sources"
-import { kindViews } from "@/components/logs/kind-views"
-import { ServiceLogs, type ServiceLogSource } from "@/components/logs/service-logs"
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { ContainerUsageTab } from "@/components/docker/container-usage-tab"
 import { ContainerShellTab } from "@/components/docker/container-shell-tab"
+import { ContainerLogsTab } from "@/components/docker/container-logs-tab"
 import { useContainerControl, useContainerVerbs } from "@/components/docker/container-actions"
-import { containerEventsView } from "@/components/docker/container-events"
 import type { ConfirmFn } from "@/components/docker/shared"
 import { containerVerdict, killedForMemory, type Verdict } from "@/components/docker/container"
 import { oomKilledIds, recentEntries } from "@/components/docker/containers"
@@ -25,7 +22,6 @@ import { ContainerOverview, OVERVIEW_WAITING } from "@/components/docker/contain
 import { ContainerConfiguration } from "@/components/docker/container-configuration"
 import { ContainerStorageTab } from "@/components/docker/container-storage-tab"
 import { ContainerEnvironmentTab } from "@/components/docker/container-env-tab"
-import { containerProduct } from "@/components/product-logo"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Page, PageContext } from "@/components/page"
 import { useDetailTab } from "@/components/detail-page"
@@ -281,7 +277,7 @@ function ContainerBody({
 
           {/* The workbenches: the window's height, the sheet's edges. */}
           <TabsContent value="logs" className={WORKBENCH_PANE}>
-            {tab === "logs" && <ContainerLogs detail={detail} view={logView} />}
+            {tab === "logs" && <ContainerLogsTab detail={detail} view={logView} />}
           </TabsContent>
 
           <TabsContent value="mounts" className={WORKBENCH_PANE}>
@@ -318,68 +314,6 @@ function ContainerBody({
  * and owns its scrolling (`recipes/workbench.md`).
  */
 const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
-
-/**
- * The container's output, read where the container is: Live and History over
- * its whole log, and Events, what Docker did to it. A stack's container also
- * offers the stack's merged output, and every one the Docker daemon's journal.
- */
-function ContainerLogs({
-  detail,
-  view,
-}: {
-  detail: ContainerDetail
-  /** A view a press elsewhere on the page asked for: Events, from the Overview's Recent. */
-  view?: string
-}) {
-  const product = containerProduct(detail)
-  const stack = detail.composeStack
-  const sources = useMemo<ServiceLogSource[]>(
-    () => [
-      {
-        id: dockerSource(detail.id),
-        label: detail.name,
-        kind: "docker",
-        status: detail.state,
-        product,
-      },
-      ...(stack
-        ? [
-            {
-              id: stackSource(stack),
-              label: stack,
-              kind: "stack" as const,
-              product: "docker-compose",
-              detail: "Every container of this stack, merged by time",
-            },
-          ]
-        : []),
-      {
-        id: journalSource("docker.service"),
-        label: "docker.service",
-        kind: "journal",
-        product: "docker",
-        detail: "The Docker daemon's own log",
-      },
-    ],
-    [detail.id, detail.name, detail.state, product, stack],
-  )
-  const views = (source: ServiceLogSource) =>
-    source.id === dockerSource(detail.id)
-      ? [containerEventsView({ containerId: detail.id, healthcheck: detail.hasHealthcheck })]
-      : kindViews(source)
-  return (
-    <ServiceLogs
-      sources={sources}
-      storageKey={`docker.container.${detail.id}.logs`}
-      modes={["live", "search"]}
-      views={views}
-      view={view}
-      flush
-      className="min-h-0 flex-1"
-    />
-  )
-}
 
 /**
  * The line the container's page opens on, with its verbs: the first of its

@@ -926,13 +926,14 @@ Each of its other views then took the pass of the page it stands in for, so a re
 that page has learned the tab. Usage is a project Runtime's charts (`deploy/runtime-usage.tsx`),
 with the container's own crashes and folded restart loops as its markers, under four reading lines
 in place of the Runtime's tiles (8 Dec 2026, below). Storage is the file manager's workbench, a rail of mounts drawn as
-their kinds beside the listing in one frame. Logs is the logs page's own pane. Configuration and
+their kinds beside the listing in one frame. Logs is a deployment's Logs page (0.9.3): a
+workbench of Output and Events with no readings over it. Configuration and
 Inspect became one tab on 8 Dec 2026 (0.9.3), the operator finding they "kind of do the same thing":
 Settings reads the inspect document as a settings page (the Overview's How it runs moved there),
 Inspect is the run page's Details shape, a rail of the document's sections beside the picked one in
 the `CODE` hues, and Edit is the specification in the code editor with its edited fields in
-`--git-modified`, previewed as compose before a confirmed replacement. Shell is the deploy Console's,
-its strip saying the account and the directory and its first commands typing themselves in. The
+`--git-modified`, previewed as compose before a confirmed replacement. Shell is a workbench, its
+strip saying the account and the directory and its first commands on the keys' strip. The
 Environment tab colours each value in its kind's code hue.
 
 **Usage and Environment read for what they are opened for (8 Dec 2026).** The operator asked for

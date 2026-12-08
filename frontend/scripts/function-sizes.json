@@ -147,7 +147,7 @@
       "Palette": 626
     },
     "src/components/xterm-pane.tsx": {
-      "XtermPane": 1445,
+      "XtermPane": 1430,
       "XtermPane › useEffect(…)": 612,
       "XtermPane › useEffect(…) › (async () => { const [ { Terminal }, { F(…)": 596
     }

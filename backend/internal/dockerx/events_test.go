@@ -159,3 +159,31 @@ func TestEventLogCoversOnlyWhatItStillHolds(t *testing.T) {
 		t.Fatal("a disconnected log is not listening")
 	}
 }
+
+// Once the ring has overwritten its oldest events, the record starts at the
+// oldest one it still holds, not when the stream was first followed: the
+// page's "since" is a claim that nothing between then and now went unseen.
+func TestKeptSinceFollowsTheRing(t *testing.T) {
+	log := New("unix:///nonexistent").NewEventLog(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if got := log.KeptSince(); !got.IsZero() {
+		t.Fatalf("before the stream is followed, KeptSince = %v, want zero", got)
+	}
+	log.setRunning(true)
+	followed := log.KeptSince()
+	if followed.IsZero() {
+		t.Fatal("a followed stream keeps from when it was first followed")
+	}
+	base := followed.Add(time.Minute)
+	for i := 0; i < eventBufferSize; i++ {
+		log.record(Event{Type: "container", Action: "start", Time: base.Add(time.Duration(i) * time.Second)})
+	}
+	// A full ring cannot tell whether it has lost anything yet, so it says
+	// only what it holds.
+	if got := log.KeptSince(); !got.Equal(base) {
+		t.Fatalf("a full ring keeps from its oldest event %v, got %v", base, got)
+	}
+	log.record(Event{Type: "container", Action: "start", Time: base.Add(time.Duration(eventBufferSize) * time.Second)})
+	if got, want := log.KeptSince(), base.Add(time.Second); !got.Equal(want) {
+		t.Fatalf("after the first overwrite KeptSince = %v, want the oldest kept %v", got, want)
+	}
+}

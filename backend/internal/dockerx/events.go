@@ -386,6 +386,22 @@ func (e *EventLog) Status() (running bool, since time.Time, buffered int) {
 	return e.running, e.since, count
 }
 
+// KeptSince is when the record a reader is shown starts: when the stream was
+// first followed, or, once the ring has overwritten its oldest events, the
+// oldest event it still holds. "Watching since" the first moment claimed a
+// week of history a busy host's ring had already dropped. Zero before the
+// stream has been followed at all.
+func (e *EventLog) KeptSince() time.Time {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if e.filled {
+		if oldest := e.buffer[e.next].Time; oldest.After(e.since) {
+			return oldest
+		}
+	}
+	return e.since
+}
+
 // Covers reports whether the buffer still holds everything the daemon said
 // from t until now: the stream has been followed since before t and the ring
 // has not overwritten anything that old. Only then is an event missing from

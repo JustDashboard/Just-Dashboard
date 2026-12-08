@@ -1125,7 +1125,7 @@ that does something.
   the reachability join (published port + the proxy site pointing at it turns "running on 3000" into a
   URL), the writable-layer investigator, and its logs through the lens its
   image names with an Events view beside them (`container-events.tsx`: the health check's probes,
-  Docker's events for the container with crash loops folded and an exit's last lines under it),
+  Docker's events for the container with crash loops folded and an exit's last lines in a popover),
   editable limits, raw inspect, every verb `container-actions.tsx` declares (the lifecycle as words
   beside the way back; Pause, Update, Copy id and Remove behind its menu) and Rename — behind a
   statement of consequence when compose owns the container, because the next deploy silently undoes
@@ -1170,8 +1170,13 @@ that does something.
   rail's foot counts how many mounts outlive the container, and the writable-layer investigator stays
   under the frame. With more than one to look in, the rows are the switch; a tmpfs row never is.
   Storage that looks like a database's own files is named as such above it while the container runs
-  (`docker/shared.tsx`). **Logs** is the logs page's own `ServiceLogs`, read through the lens the image
-  names, the lens's readings as tiles over the pane where it has them. **Configuration**
+  (`docker/shared.tsx`). **Logs** (`container-logs-tab.tsx`, 0.9.3) is a workbench drawn as a deployment's Logs page: one
+  strip of two views, **Output** and **Events** (Events counting the hour's failed exits, OOM kills
+  and restarts in amber, `disruptionsSince`), then Output's own row (the source — this container,
+  "All services" of its stack where it has one, the Docker daemon's journal — Live or History, the
+  filter and the lens's chips) and the lines; no readings over the pane and no Insights. An exit on
+  Events offers *Last lines* in a popover and *Output around this*, History on the minute either side;
+  a phone has one pane with the two views on a `PaneBar`. **Configuration**
   (`container-configuration.tsx`, since 0.9.3 also what was the Inspect tab; `?tab=inspect` opens its
   Inspect view) is a workbench: a strip with `Segments` (Settings · Inspect), a Reveal where a view
   masks credentials, and the tab's one verb, Edit, at its end — the stack's Compose tab for a compose
@@ -1189,10 +1194,11 @@ that does something.
   refusal while it is not a specification the server takes (name kept, image and limits required),
   beside the compose equivalent once previewed; Preview and Replace are the strip's verbs, Replace is
   confirmed and refused for an auto-remove container or without `destructive`. On a phone the two
-  panes are one each over a `PaneBar`. **Shell** (`container-shell-tab.tsx`) is the deploy Console's: one pane, its strip saying
-  `account@container` (root in amber) and the working directory, the run-as switch where the image
-  declares a user, and read-only first commands (`id`, `ls -la`, `ps aux`, `df -h`, the OS release)
-  that type themselves into the session — no `env`, which would print every credential the
+  panes are one each over a `PaneBar`. **Shell** (`container-shell-tab.tsx`) is a workbench: the terminal flush to the sheet's edges, its
+  40px strip (one height with the Logs strip) saying `account@container` (root in amber) and the
+  working directory, the run-as switch where the image declares a user, and one strip at the foot —
+  the control keys, then read-only first commands (`id`, `ls -la`, `ps aux`, `df -h`, the OS release,
+  `XtermPane`'s `keysAside`) that type themselves into the session — no `env`, which would print every credential the
   Environment tab hides. `build-dialog.tsx` is where the
   git panel and Docker stop being two products: a repository we already pull is a build context.
 
