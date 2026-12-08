@@ -104,6 +104,8 @@ export function MountList({
               tone={state === "socket" ? "danger" : undefined}
               name={mount.destination}
               where={mountWhere(mount)}
+              // The container cannot write there: not the answer one expects.
+              readOnly={!mount.rw && mount.type !== "tmpfs"}
               active={current === key}
               // Unread yet is not closed: the row waits in its final shape.
               closed={sources ? whyClosed(state) : undefined}
@@ -136,6 +138,7 @@ function PlaceRow({
   name,
   mono = true,
   where,
+  readOnly,
   active,
   closed,
   onPick,
@@ -146,6 +149,7 @@ function PlaceRow({
   /** A path is set in the code face; a word is not. */
   mono?: boolean
   where: string
+  readOnly?: boolean
   active: boolean
   /** Why it cannot be opened, when it cannot. */
   closed?: string
@@ -190,7 +194,10 @@ function PlaceRow({
         >
           {name}
         </span>
-        <span className="block truncate text-hint text-faint">{where}</span>
+        <span className="flex min-w-0 gap-1 text-hint text-faint">
+          <span className="truncate">{where}</span>
+          {readOnly && <span className="shrink-0">· read-only</span>}
+        </span>
       </span>
     </button>
   )

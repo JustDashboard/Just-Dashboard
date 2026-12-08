@@ -1166,7 +1166,8 @@ that does something.
   (`container-storage-tab.tsx`) is the Files manager itself, held inside the mounts: `FileManager`
   (`components/files/file-manager.tsx`, the component `/files` renders) with a `scope`. Its sidebar is
   the mounts (`storage-mounts.tsx`): each a fixed two-line row, the path *inside* the container as
-  the name and the volume's name or the host path as the quiet second line, its glyph its kind
+  the name and the volume's name or the host path as the quiet second line (with *read-only* where
+  the container cannot write), its glyph its kind
   (volume, folder, file, memory, socket). The row's source is asked of `/files/stat`, so a tmpfs, a
   source missing on disk, one outside `JD_FILE_ROOTS` and Docker's socket are listed but not opened,
   the reason on hover (`storage.ts` `whyClosed`). A folder mount opens as a full Files listing —

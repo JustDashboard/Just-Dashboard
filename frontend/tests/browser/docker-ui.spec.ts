@@ -1698,35 +1698,37 @@ test("the storage browser draws a directory the way the file manager does", asyn
 
 /**
  * The Storage tab named every mount and showed the contents of none, and then
- * showed them only once a row was expanded.
- *
- * The one mount there is to look in is open with the tab, and with nothing to
- * choose between its row is not a control. A tmpfs row never grows one either:
- * it is memory in the container's namespace and there is nothing on this
- * filesystem to list.
+ * showed them only once a row was expanded. It is the Files manager now, held
+ * inside the mounts: the first one there is to look in is open with the tab,
+ * and a tmpfs is listed but never opened — it is memory in the container's
+ * namespace, and there is nothing on this filesystem to list.
  */
+const volumeRow = (page: Page, name: string) =>
+  page.locator(
+    `[data-file-listing] [data-entry-path="/var/lib/docker/volumes/app-data/_data/${name}"]`,
+  )
+
 test("the storage tab opens onto what is in a mount", async ({ page }) => {
   await mockDocker(page)
   await mockVolumeFiles(page)
   await page.route("**/api/v1/docker/containers/1111111111111111", (route) => json(route, detail))
   await page.goto("/docker/containers/1111111111111111")
-  await page.getByRole("tab", { name: "Storage" }).click()
+  await page.getByRole("tab", { name: /^Storage/ }).click()
 
-  await expect(page.getByRole("button", { name: "postgresql.conf" })).toBeVisible()
-  const mounts = page.getByRole("list", { name: "Mounts" })
-  await expect(mounts.getByText("/usr/share/nginx/html")).toBeVisible()
-  await expect(mounts.getByRole("button", { pressed: true })).toHaveCount(0)
-  await expect(mounts.getByRole("button").filter({ hasText: "/usr/share/nginx/html" })).toHaveCount(
-    0,
-  )
+  await expect(volumeRow(page, "postgresql.conf")).toBeVisible()
+  const mounts = page.getByRole("navigation", { name: "Mounts" })
+  await expect(mounts.locator("[aria-current=location]")).toContainText("/usr/share/nginx/html")
+  await expect(mounts.getByText("app-data")).toBeVisible()
 
   // Temporary memory names itself and offers nothing to open.
-  await expect(page.getByRole("button").filter({ hasText: "Temporary memory" })).toHaveCount(0)
-  await expect(page.getByText("Temporary memory")).toBeVisible()
+  const memory = mounts.getByRole("button").filter({ hasText: "/tmp" })
+  await expect(memory).toHaveAttribute("aria-disabled", "true")
+  await expect(memory).toContainText("Memory")
 })
 
 /**
- * With two mounts to look in, the rows choose which one the listing shows.
+ * With two mounts to look in, the rows choose which one the listing shows, and
+ * a mount the container cannot write to says so.
  */
 test("the storage tab switches the listing between mounts", async ({ page }) => {
   await mockDocker(page)
@@ -1749,23 +1751,33 @@ test("the storage tab switches the listing between mounts", async ({ page }) => 
   )
   await page.route("**/api/v1/files/list?*", (route, request) =>
     new URL(request.url()).searchParams.get("path") === "/srv/site/config"
-      ? json(route, { path: "/srv/site/config", entries: [entry("default.conf", false, 512)] })
+      ? json(route, {
+          path: "/srv/site/config",
+          parent: "/srv/site",
+          entries: [
+            { ...entry("default.conf", false, 512), path: "/srv/site/config/default.conf" },
+          ],
+          roots: ["/"],
+        })
       : route.fallback(),
   )
   await page.goto("/docker/containers/1111111111111111")
-  await page.getByRole("tab", { name: "Storage" }).click()
+  await page.getByRole("tab", { name: /^Storage/ }).click()
 
-  const mounts = page.getByRole("list", { name: "Mounts" })
+  const mounts = page.getByRole("navigation", { name: "Mounts" })
   const volume = mounts.getByRole("button").filter({ hasText: "/usr/share/nginx/html" })
   const bind = mounts.getByRole("button").filter({ hasText: "/etc/nginx/conf.d" })
-  await expect(volume).toHaveAttribute("aria-pressed", "true")
-  await expect(page.getByRole("button", { name: "postgresql.conf" })).toBeVisible()
+  await expect(volume).toHaveAttribute("aria-current", "location")
+  await expect(volumeRow(page, "postgresql.conf")).toBeVisible()
+  await expect(bind).toContainText("read-only")
+  await expect(volume).not.toContainText("read-only")
 
   await bind.click()
-  await expect(bind).toHaveAttribute("aria-pressed", "true")
-  await expect(page.getByRole("button", { name: "default.conf" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "postgresql.conf" })).toHaveCount(0)
-  await expect(mounts.getByText("read-only")).toBeVisible()
+  await expect(bind).toHaveAttribute("aria-current", "location")
+  await expect(
+    page.locator('[data-file-listing] [data-entry-path="/srv/site/config/default.conf"]'),
+  ).toBeVisible()
+  await expect(volumeRow(page, "postgresql.conf")).toHaveCount(0)
 })
 
 function usageSample(second: number, received: number) {
