@@ -192,6 +192,10 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   it is empty (`[]`): the first frame is how a page knows its stream is live again after a drop.
   `Event.Service` is the compose service (`db`, where the event's name is `shop-db-1`), which is what
   a stack's log calls a container.
+  `GET /docker/events` answers `since` from `KeptSince()`: when the stream was first followed, or,
+  once the 2000-event ring has overwritten its oldest, the oldest event it still holds, and nothing
+  before the stream is followed — "watching since" the first moment claimed history a busy host had
+  already dropped.
   `Covers(t)` says whether the ring still holds everything since `t` — followed since before it and
   nothing that old overwritten — which is when a kill missing from it is evidence; the host alerts'
   `container_down` reads it, with `exit.go`'s `LastExit` (one inspect of a stopped container for its

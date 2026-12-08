@@ -1173,9 +1173,16 @@ func (s *Server) handleDockerEvents(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return err
 	}
-	running, since, buffered := s.modules.dockerEvents.Status()
+	running, _, buffered := s.modules.dockerEvents.Status()
 	events := s.modules.dockerEvents.Find(atoiDefault(q.Get("limit"), 200), filter)
 	s.correlateEvents(r, events)
+	// Where the record shown starts, which is later than when the stream was
+	// first followed once the ring has dropped its oldest events; absent
+	// before it has been followed at all, rather than the year one.
+	var since *time.Time
+	if kept := s.modules.dockerEvents.KeptSince(); !kept.IsZero() {
+		since = &kept
+	}
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"events": events,
 		// A feed with nothing in it means one of two very different things,

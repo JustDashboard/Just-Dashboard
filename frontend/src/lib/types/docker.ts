@@ -553,7 +553,8 @@ export type DockerEvent = {
 export type DockerEventFeed = {
   events: DockerEvent[]
   listening: boolean
-  since: string
+  /** Where the record starts; absent before the stream has been followed. */
+  since?: string | null
   buffered: number
 }
 
