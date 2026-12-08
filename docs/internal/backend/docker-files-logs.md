@@ -202,6 +202,14 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   ended has one, and the log covers the window it followed.
   `Event.Container` is the container a network's `connect` or `disconnect` moved, by id — Docker puts
   nothing else of it in the event, so the Networks page names it from the container listing.
+- **A container's inspect names its image's defaults.** `handleContainerInspect` reads the image's
+  `Config.Env` (`Client.ImageEnv`, one image inspect cached per image id — the id is the
+  configuration's digest, so an entry never goes stale; the cache holds 256) and sends `imageEnv`,
+  the names in `env` the image already set to the same value (`ImageEnvKeys`), so the Environment
+  tab can put what the container was given above PATH and the runtime's version. The split compares
+  the real values, so it runs before `RedactEnv`; below `system.admin` a credential-shaped name is
+  dropped from `imageEnv` (`WithoutSecretKeys`), because saying a hidden value equals the image's
+  hidden one still says something about it. A failed image read leaves `imageEnv` out (`envView`).
 - **A container's and a stack's output are log sources**, `docker:<id>` and `stack:<project>` on the
   `/logs/*` routes (see [Logs](#logs)). `GET /docker/containers/{id}/logs`, its `/logs/stream` and
   `GET /docker/stacks/{name}/logs/stream` are gone: a second reader of the same lines with no lens and no

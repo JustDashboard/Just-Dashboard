@@ -24,7 +24,7 @@ import { ContainerIdentity, ContainerIdentityWaiting } from "@/components/docker
 import { ContainerOverview, OVERVIEW_WAITING } from "@/components/docker/container-overview"
 import { ContainerConfiguration } from "@/components/docker/container-configuration"
 import { ContainerStorageTab } from "@/components/docker/container-storage-tab"
-import { EnvironmentTable } from "@/components/docker/container-tables"
+import { ContainerEnvironmentTab } from "@/components/docker/container-env-tab"
 import { containerProduct } from "@/components/product-logo"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Page, PageContext } from "@/components/page"
@@ -186,7 +186,13 @@ function ContainerBody({
         { key: "overview", label: "Overview" },
         { key: "usage", label: "Usage" },
         { key: "logs", label: "Logs" },
-        { key: "env", label: "Environment", count: detail.env.length },
+        {
+          key: "env",
+          label: "Environment",
+          // What the container was given, as the tab's own head counts it:
+          // the image's defaults are folded away under them.
+          count: detail.env.length - (detail.imageEnv?.length ?? 0),
+        },
         { key: "mounts", label: "Storage", count: detail.mounts.length },
         { key: "configure", label: "Configuration" },
         ...(shell ? [{ key: "shell", label: "Shell" }] : []),
@@ -269,7 +275,7 @@ function ContainerBody({
 
           <TabsContent value="env" className={reading("env")}>
             <div className={cn("mx-auto w-full max-w-[1440px] py-6 md:py-8", GUTTER)}>
-              <EnvironmentTable env={detail.env} />
+              <ContainerEnvironmentTab detail={detail} onConfigure={() => setTab("configure")} />
             </div>
           </TabsContent>
 

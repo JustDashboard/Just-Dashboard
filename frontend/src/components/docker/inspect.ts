@@ -1,4 +1,4 @@
-import { isSecretEnvKey } from "@/components/docker/container-tables"
+import { isSecretEnvKey } from "@/components/docker/container-env"
 
 /**
  * The Engine's inspect document as the Inspect tab reads it: masked where it

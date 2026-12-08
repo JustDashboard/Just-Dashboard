@@ -38,6 +38,7 @@ import {
 import { CODE } from "@/components/deploy/run-evidence"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { hueFor, LANES } from "@/lib/hue"
+import { isSecretEnvKey } from "@/components/docker/container-env"
 
 /** What a firewall's verdict means for a port Docker published, in words. */
 function firewallWords(route: PortRoute | undefined): { word: string; tone?: "warning" } {
@@ -254,48 +255,6 @@ export function NetworksTable({
       </Table>
     </Panel>
   )
-}
-
-/**
- * Names that conventionally hold a credential. The server already withholds
- * these values from anyone below system.admin; this list is what decides
- * whether an admin's copy is printed on screen or kept behind a click, so it
- * errs towards hiding — a needless extra click costs less than a key read over
- * someone's shoulder or captured in a screen share.
- */
-const SECRET_ENV_HINTS = [
-  "SECRET",
-  "PASSWORD",
-  "PASSWD",
-  "TOKEN",
-  "CREDENTIAL",
-  "PRIVATE",
-  "SALT",
-  "SIGNATURE",
-  "CIPHER",
-  "APIKEY",
-  "API_KEY",
-  "AUTH",
-  "DSN",
-  "_KEY",
-  "KEY_",
-  "MASTER_KEY",
-  "ACCESS",
-  "SESSION",
-  // A connection string carries the password inside it, so the variable name
-  // gives no hint that the value is a credential — DATABASE_URL is the single
-  // most common way a password ends up on somebody's screen.
-  "JWT",
-  "DATABASE_URL",
-  "DB_URL",
-  "CONNECTION_STRING",
-  "_URI",
-  "WEBHOOK",
-]
-
-export function isSecretEnvKey(name: string) {
-  const upper = name.toUpperCase()
-  return upper === "KEY" || SECRET_ENV_HINTS.some((hint) => upper.includes(hint))
 }
 
 /** Each kind's value in the hue the product already gives it in code (`CODE`). */

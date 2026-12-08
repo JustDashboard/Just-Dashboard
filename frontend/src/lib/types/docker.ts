@@ -188,6 +188,12 @@ export type Container = {
 
 export type ContainerDetail = Container & {
   env: string[]
+  /**
+   * The names in `env` the image already sets to the same value: its
+   * defaults, as against what the container was given. Absent when the image
+   * could not be read; below system.admin a credential is never named here.
+   */
+  imageEnv?: string[]
   mounts: {
     type: string
     name?: string

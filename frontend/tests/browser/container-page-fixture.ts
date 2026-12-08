@@ -238,7 +238,14 @@ const ENV = [
   "N8N_METRICS=true",
   "N8N_RUNNERS_ENABLED=true",
   "N8N_RUNNERS_AUTH_TOKEN=runner-shared-secret",
+  "NODE_VERSION=20.19.0",
+  "YARN_VERSION=1.22.22",
+  "N8N_VERSION=1.98.2",
+  "SHELL=/bin/sh",
 ]
+
+/** What n8n's image already sets to the same value: its defaults, apart from what it was given. */
+const IMAGE_ENV = ["PATH", "NODE_ENV", "NODE_VERSION", "YARN_VERSION", "N8N_VERSION", "SHELL"]
 
 function baseDetailOf(container: Listed) {
   const n8n = container.id === N8N
@@ -248,6 +255,7 @@ function baseDetailOf(container: Listed) {
     env: n8n
       ? ENV
       : ["PATH=/usr/local/bin:/usr/bin:/bin", "N8N_RUNNERS_TASK_BROKER_URI=http://n8n:5679"],
+    imageEnv: n8n ? IMAGE_ENV : ["PATH"],
     mounts: n8n
       ? [
           {

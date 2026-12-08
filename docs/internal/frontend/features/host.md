@@ -1144,18 +1144,23 @@ that does something.
   page is the container alone, Page `fill="workspace"`, its views the whole width under the
   identity line. Overview, Usage and Environment read in the page's gutter; Logs, Storage,
   Configuration and Shell are workbenches that run to the sheet's edges and take the window under
-  the views. The tables are `container-tables.tsx`, which also draws the
-  Environment tab: each name's namespace in its lane hue, each value in its kind's code hue, and
-  the kinds — credentials, addresses, paths, switches, numbers — as chips that count and narrow, beside
-  a filter that never searches a hidden value). Each other view is the overhauled page it stands in
-  for. **Usage** (`container-usage-tab.tsx`) is a project Runtime's `deploy/runtime-usage.tsx` — the
-  Metrics page's five readings over the same chart panels, a Live range off the stats socket beside
-  the recorded ones, the processes chart and the data it has moved since it started — with the container's own exits, OOM kills
-  and folded restart loops as the charts' markers (`usage-markers.ts`), then the Metrics page's
-  breakdowns read off the same frame: the memory allocation as one bar of programs, active files,
-  reclaimable cache and headroom, the quota, host share, throttling and task count as tiles, the
-  memory and CPU limits drawn beside the change that sets them, and the interfaces as a framed table
-  with an in/out bar per row. `RuntimeUsage` takes `running={false}` for a stopped container: no
+  the views. The tables are `container-tables.tsx` (ports, networks, and the
+  environment table the process and service pages still use). **Environment**
+  (`container-env-tab.tsx`, its arithmetic in `container-env.ts`) is the variables the container
+  was given, then the image's defaults (the inspect's `imageEnv`) folded into one line that opens on
+  demand; one line per row in every state, a credential masked with a reveal in place and a copy, a
+  filter that never searches a masked value, Copy as a `.env` that keeps the masks, and Edit to the
+  stack's compose file or the Configuration tab. The view strip counts what it was given. Each other
+  view is the overhauled page it stands in
+  for. **Usage** (`container-usage-tab.tsx`, its words in `container-usage-model.ts`) is a project
+  Runtime's `deploy/runtime-usage.tsx` — a Live range off the stats socket beside the recorded ones,
+  the chart panels, the processes chart and the data it has moved since it started — with the
+  container's own exits, OOM kills and folded restart loops as the charts' markers
+  (`usage-markers.ts`) and, in place of the Runtime's tiles, four reading lines: memory and processor
+  against their limits in words, kills and crashes, processes. Limits is the head's verb, a dialog
+  (`container-limits.tsx`); a missing memory limit earns a notice only where it cost or threatens
+  something; the interfaces (`container-interfaces.tsx`) are a table only with two or more.
+  `RuntimeUsage` takes `running={false}` for a stopped container: no
   socket, the recorded hour, and "Not running" rather than a socket waiting forever. Pause and Export
   CSV are the Metrics page's, and a pinned moment holds its inspector over the charts. **Storage**
   (`container-storage-tab.tsx`) is the file manager's workbench: one frame around a rail of the mounts

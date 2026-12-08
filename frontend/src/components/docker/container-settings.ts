@@ -1,6 +1,6 @@
 import type { ContainerSpec } from "@/lib/types"
 import { bytes, duration } from "@/lib/format"
-import { isSecretEnvKey } from "@/components/docker/container-tables"
+import { isSecretEnvKey } from "@/components/docker/container-env"
 import { MASK } from "@/components/docker/inspect"
 
 /**

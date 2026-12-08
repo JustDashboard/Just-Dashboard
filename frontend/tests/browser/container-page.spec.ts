@@ -132,23 +132,18 @@ test("the environment is a table that keeps credentials hidden from its filter",
   await mockContainerPage(page)
   await page.goto(`/docker/containers/${N8N}?tab=env`)
 
-  await expect(page.getByRole("tab", { name: /Environment/ })).toContainText("17")
-  const table = page.getByRole("table")
-  await expect(table.getByRole("row").filter({ hasText: "N8N_HOST" })).toContainText(
+  // The strip counts what the container was given; the image's six defaults fold away.
+  await expect(page.getByRole("tab", { name: /Environment/ })).toContainText("15")
+  const own = page.getByRole("table", { name: "Set for this container" })
+  await expect(own.getByRole("row").filter({ hasText: "N8N_HOST" })).toContainText(
     "automations.example.test",
   )
   await expect(page.getByText("correct-horse-battery")).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Reveal DB_POSTGRESDB_PASSWORD" })).toBeVisible()
 
-  // The kinds count and narrow, as the deployment Variables page's do.
-  const kinds = page.getByLabel("Kinds of value")
-  await kinds.getByRole("button", { name: /^Credentials/ }).click()
-  await expect(table.getByRole("row")).toHaveCount(5)
-  await kinds.getByRole("button", { name: /^All/ }).click()
-
   const filter = page.getByRole("textbox", { name: "Filter the environment" })
   await filter.fill("redis")
-  await expect(table.getByRole("row")).toHaveCount(2)
+  await expect(own.getByRole("row")).toHaveCount(1)
   // A hidden value is not searched: a match would say what it contains.
   await filter.fill("correct-horse")
   await expect(page.getByText("Nothing in the environment matches.")).toBeVisible()
@@ -222,6 +217,10 @@ test("usage marks the restart loop on the runner's charts and says it is not run
   await page.goto(`/docker/containers/${RUNNER}?tab=usage`)
   await expect(page.getByText("Not running", { exact: true }).first()).toBeVisible()
   await expect(page.getByRole("heading", { name: "Utilisation", exact: true })).toBeVisible()
+  // The loop's exits, counted where the readings are.
+  await expect(
+    page.getByTestId("usage-readings").locator("[data-slot=reading-line]", { hasText: "Exits" }),
+  ).toContainText("Crashed 23 times")
 })
 
 for (const width of [390, 1280]) {
