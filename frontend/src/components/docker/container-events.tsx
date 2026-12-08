@@ -176,7 +176,9 @@ export function ContainerEvents({
         {!data ? (
           <LoadingRows rows={5} />
         ) : entries.length === 0 ? (
-          <EmptyState {...emptyReading({ since: data.since ?? undefined, stack: Boolean(stack) })} />
+          <EmptyState
+            {...emptyReading({ since: data.since ?? undefined, stack: Boolean(stack) })}
+          />
         ) : (
           <section
             aria-label={stack ? "Stack events" : "Container events"}
