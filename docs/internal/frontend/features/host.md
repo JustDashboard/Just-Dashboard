@@ -1185,7 +1185,9 @@ that does something.
   strip of two views, **Output** and **Events** (Events counting the hour's failed exits, OOM kills
   and restarts in amber, `disruptionsSince`), then Output's own row (the source — this container,
   "All services" of its stack where it has one, the Docker daemon's journal — Live or History, the
-  filter and the lens's chips) and the lines; no readings over the pane and no Insights. An exit on
+  filter and the lens's chips) and the lines; no readings over the pane and no Insights. One
+  container's events are said in their own words ("Exited with status 1", `ownWords`), its name being
+  the pane's; a stack's keep each container's name. An exit on
   Events offers *Last lines* in a popover and *Output around this*, History on the minute either side;
   a phone has one pane with the two views on a `PaneBar`. **Configuration**
   (`container-configuration.tsx`, since 0.9.3 also what was the Inspect tab; `?tab=inspect` opens its

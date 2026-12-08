@@ -4,7 +4,13 @@ import { useCallback, useMemo, useState } from "react"
 import { ArrowRight } from "@/components/icons"
 import { get } from "@/lib/api"
 import { clock, relativeTime, timestamp } from "@/lib/format"
-import { dedupeEvents, foldRestarts, spanWords, type EventEntry } from "@/lib/docker-events"
+import {
+  dedupeEvents,
+  foldRestarts,
+  ownWords,
+  spanWords,
+  type EventEntry,
+} from "@/lib/docker-events"
 import type { ContainerDetail, DockerEvent, DockerEventFeed } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
@@ -105,17 +111,6 @@ export function ContainerRecent({
       )}
     </Panel>
   )
-}
-
-/**
- * An event's sentence without the container's own name in front: every row
- * here is about this container, so "automations-n8n-1 is healthy" reads as
- * "Healthy" under a page already named for it.
- */
-export function ownWords(message: string, name: string) {
-  if (!name || !message.startsWith(`${name} `)) return message
-  const rest = message.slice(name.length + 1).replace(/^(is|was) /, "")
-  return rest.charAt(0).toUpperCase() + rest.slice(1)
 }
 
 function RecentRow({

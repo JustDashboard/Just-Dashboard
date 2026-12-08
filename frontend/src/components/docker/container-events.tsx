@@ -12,6 +12,7 @@ import {
   foldRestarts,
   healthOf,
   lastLinesSearch,
+  ownWords,
   spanWords,
   type ContainerHealth,
   type EventEntry,
@@ -345,7 +346,11 @@ function EventItem({
     ? `Restarted ×${loop.times} in ${spanWords(Date.parse(loop.until) - Date.parse(loop.since))}${
         loop.exitCode ? ` · exit ${loop.exitCode}` : ""
       }${loop.oom ? " · out of memory" : ""}`
-    : (oom ?? event).message
+    : named
+      ? (oom ?? event).message
+      : // One container's feed: its name in front of every sentence says
+        // nothing the pane does not.
+        ownWords((oom ?? event).message, event.name)
   // The row's verbs sit on its facts line, so the sentence keeps its width
   // whatever the pane's: at the edge they squeezed it to nothing.
   const verbs = (

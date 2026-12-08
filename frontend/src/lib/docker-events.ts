@@ -273,6 +273,17 @@ export function lastLinesSearch(time: string) {
 }
 
 /** "40 s", "12 min", "2 h 5 min": how long a loop has been going. */
+/**
+ * An event's sentence without the container's own name in front, where every
+ * row is about that one container: "automations-n8n-1 is healthy" reads as
+ * "Healthy" under a page or a pane already named for it.
+ */
+export function ownWords(message: string, name: string) {
+  if (!name || !message.startsWith(`${name} `)) return message
+  const rest = message.slice(name.length + 1).replace(/^(is|was) /, "")
+  return rest.charAt(0).toUpperCase() + rest.slice(1)
+}
+
 export function spanWords(ms: number) {
   const seconds = Math.max(0, Math.round(ms / 1000))
   if (seconds < 60) return `${seconds} s`

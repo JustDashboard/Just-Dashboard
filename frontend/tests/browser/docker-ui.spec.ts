@@ -1246,8 +1246,10 @@ test("a container's events fold its restart loop under its health check", async 
 
   const events = page.getByRole("region", { name: "Container events" })
   await expect(events.getByText(/^Restarted ×3 in 2 min · exit 1$/)).toBeVisible()
-  // Three exits folded, and the one that ended the loop still its own row.
-  await expect(events.getByText("db exited with status 1")).toHaveCount(1)
+  // Three exits folded, and the one that ended the loop still its own row,
+  // said without the container's name the pane is already about.
+  await expect(events.getByText("Exited with status 1", { exact: true })).toHaveCount(1)
+  await expect(events.getByText("db exited with status 1")).toHaveCount(0)
   await events.getByRole("button", { name: "Show the 6 events" }).click()
   const folded = page.getByRole("dialog", { name: "The 6 events" })
   await expect(folded.getByText("db exited with status 1")).toHaveCount(3)
@@ -1256,7 +1258,7 @@ test("a container's events fold its restart loop under its health check", async 
   expect(mocks.searches.filter((s) => s.get("limit") === LAST_LINES_LIMIT)).toHaveLength(0)
 
   // The minute before each failure, read as the pane reads them.
-  const exit = events.getByRole("listitem").filter({ hasText: "db exited with status 1" })
+  const exit = events.getByRole("listitem").filter({ hasText: "Exited with status 1" })
   await exit.getByRole("button", { name: "Last lines" }).click()
   const minute = page.getByRole("dialog", { name: "Last lines, the minute before it exited" })
   await expect(minute.getByText(/has invalid permissions/)).toBeVisible()

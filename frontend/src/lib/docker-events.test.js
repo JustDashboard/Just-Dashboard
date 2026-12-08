@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test"
 import {
   LAST_LINES,
   axisTicks,
@@ -13,6 +13,7 @@ import {
   isFailure,
   lastLinesSearch,
   outcomeOf,
+  ownWords,
   perSlice,
   settleAskedExits,
   spanWords,
@@ -484,4 +485,18 @@ test("a container's disruptions are failed exits, OOM kills and restarts, one ea
   // Only what happened after the moment asked about.
   expect(disruptionsSince(events, base + 35_000)).toBe(3)
   expect(disruptionsSince([], base)).toBe(0)
+})
+
+describe("ownWords", () => {
+  test("drops the container's own name and the verb's helper from the front", () => {
+    expect(ownWords("automations-n8n-1 is healthy", "automations-n8n-1")).toBe("Healthy")
+    expect(ownWords("db was created", "db")).toBe("Created")
+    expect(ownWords("db exited with status 1", "db")).toBe("Exited with status 1")
+  })
+
+  test("leaves a sentence about something else alone", () => {
+    expect(ownWords("Pulled nginx:1.27", "web")).toBe("Pulled nginx:1.27")
+    expect(ownWords("web-2 started", "web")).toBe("web-2 started")
+    expect(ownWords("web started", "")).toBe("web started")
+  })
 })
