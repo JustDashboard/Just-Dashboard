@@ -2190,6 +2190,17 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     (page) => mockProject(page, { showcase: true }),
     (page) => page.locator("[data-slot=request-list-end]"),
   ],
+  // A container's workbench views run to the sheet's edges under its views.
+  [
+    `/docker/containers/${N8N}?tab=configure`,
+    (page) => mockContainerPage(page),
+    (page) => page.getByRole("heading", { name: "Compose", exact: true }),
+  ],
+  [
+    `/docker/containers/${N8N}?tab=shell`,
+    (page) => mockContainerPage(page),
+    (page) => page.locator(".xterm-scrollable-element"),
+  ],
   [
     "/databases/1/data?schema=public&table=orders",
     mockLoadedDatabases,
