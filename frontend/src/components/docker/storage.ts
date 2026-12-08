@@ -1,0 +1,92 @@
+import type { ContainerDetail, FileChange } from "@/lib/types"
+
+export type Mount = ContainerDetail["mounts"][number]
+
+/**
+ * What a mount's source is on this server, as far as the file manager is
+ * concerned: a folder it can hold the listing in, a single file it can open,
+ * or one of the reasons it cannot be opened at all.
+ */
+export type MountState = "folder" | "file" | "memory" | "socket" | "missing" | "outside" | "unknown"
+
+/** Stable across reads of the container, unlike an index. */
+export const mountKey = (mount: Mount) => `${mount.type}:${mount.destination}`
+
+/**
+ * The quiet second line of a mount: where it really is, in the form a person
+ * would go looking for it. A volume by its name — the handle every other
+ * screen and command uses, not the directory Docker keeps it in.
+ */
+export function mountWhere(mount: Mount): string {
+  if (mount.type === "volume") return mount.name || mount.source
+  if (mount.type === "tmpfs") return "Memory"
+  if (isSocket(mount)) return "Docker's own socket"
+  return mount.source
+}
+
+export const isSocket = (mount: Mount) => mount.type === "bind" && /\.sock$/.test(mount.source)
+
+/** What can be read without asking the server: memory and sockets are never openable. */
+export function knownState(mount: Mount): MountState | null {
+  if (mount.type === "tmpfs" || !mount.source) return "memory"
+  if (isSocket(mount)) return "socket"
+  if (mount.type !== "volume" && mount.type !== "bind") return "unknown"
+  return null
+}
+
+export const openable = (state: MountState | undefined) => state === "folder" || state === "file"
+
+/** Why a mount cannot be opened, said on hover. */
+export function whyClosed(state: MountState | undefined): string | undefined {
+  switch (state) {
+    case "memory":
+      return "Memory inside the container: nothing on this server's disk to open"
+    case "socket":
+      return "A socket, not a folder"
+    case "missing":
+      return "Its source is not on this server's disk"
+    case "outside":
+      return "Outside the folders this dashboard may open (JD_FILE_ROOTS)"
+    case "unknown":
+      return "Its source could not be read"
+  }
+}
+
+/** The mount opened with the tab: the first folder there is, else the first file. */
+export function firstOpen(mounts: Mount[], states: (MountState | undefined)[]): number {
+  const folder = states.findIndex((state) => state === "folder")
+  return folder >= 0 ? folder : states.findIndex((state) => state === "file")
+}
+
+/** Where a container writes as a matter of course, and nobody means to keep. */
+const NOISE =
+  /^\/(tmp|run|proc|sys|dev|var\/(run|log|cache|tmp|lib\/(apt|dpkg))|etc\/(hosts|hostname|resolv\.conf|mtab))(\/|$)/
+
+export type NotKept = { path: string; kind: "added" | "modified" }
+
+/**
+ * What a container has written into its own filesystem with nothing keeping
+ * it, from `docker diff`, said as few paths as say it.
+ *
+ * `docker diff` lists every folder above a change as changed too — `/home`,
+ * `/home/node`, `/home/node/.cache` for one new cache folder — so a folder is
+ * dropped when it is changed only by what is under it, and an added folder
+ * stands for everything added inside it: fifty files under a new
+ * `/var/lib/postgresql/data` is one fact, not fifty.
+ */
+export function notKeptPaths(changes: FileChange[], limit = 200): NotKept[] {
+  const live = changes.filter((c) => c.kind !== "deleted" && !NOISE.test(c.path))
+  const added = new Set(live.filter((c) => c.kind === "added").map((c) => c.path))
+  const ancestors = new Set<string>()
+  for (const change of live) {
+    for (let at = change.path.lastIndexOf("/"); at > 0; at = change.path.lastIndexOf("/", at - 1)) {
+      ancestors.add(change.path.slice(0, at))
+    }
+  }
+  const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/"
+  return live
+    .filter((c) => (c.kind === "added" ? !added.has(parentOf(c.path)) : !ancestors.has(c.path)))
+    .map((c) => ({ path: c.path, kind: c.kind as NotKept["kind"] }))
+    .sort((a, b) => a.path.localeCompare(b.path))
+    .slice(0, limit)
+}

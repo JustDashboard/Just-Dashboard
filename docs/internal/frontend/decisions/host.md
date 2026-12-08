@@ -925,8 +925,10 @@ container has — it used to draw only the inline three, so pausing or removing 
 Each of its other views then took the pass of the page it stands in for, so a reader who has learned
 that page has learned the tab. Usage is a project Runtime's charts (`deploy/runtime-usage.tsx`),
 with the container's own crashes and folded restart loops as its markers, under four reading lines
-in place of the Runtime's tiles (8 Dec 2026, below). Storage is the file manager's workbench, a rail of mounts drawn as
-their kinds beside the listing in one frame. Logs is a deployment's Logs page (0.9.3): a
+in place of the Runtime's tiles (8 Dec 2026, below). Storage is the Files manager held inside the
+mounts (0.9.3): the same `FileManager` as `/files`, scoped to the picked mount, so a volume is
+worked on with every Files verb rather than a smaller browser; the mounts are its sidebar and what
+the container keeps only in its own layer is a place there, *Not kept*. Logs is a deployment's Logs page (0.9.3): a
 workbench of Output and Events with no readings over it. Configuration and
 Inspect became one tab on 8 Dec 2026 (0.9.3), the operator finding they "kind of do the same thing":
 Settings reads the inspect document as a settings page (the Overview's How it runs moved there),

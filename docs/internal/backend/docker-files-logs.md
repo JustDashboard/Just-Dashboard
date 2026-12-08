@@ -176,7 +176,10 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   dangling image unopenable, since an id is its only handle.
 - **`writable.go` measures container storage.** `AnalyzeWritableLayer` runs `du` through `ExecCheck`
   with explicit argv and reports its own failures. `PlanMigration` prepares steps and commands without
-  executing them. These requested storage tools remain independent of the removed advisory scans.
+  executing them. Its copy streams the directory out of the stopped container
+  (`docker cp NAME:PATH/. - | docker run --rm -i -v VOL:/dest alpine tar -xf - -C /dest`), which keeps
+  each entry's owner; `--volumes-from`, which it used before 0.9.3, shares only volumes and so never
+  reached the writable layer the path lives in. These requested storage tools remain independent of the removed advisory scans.
 - **`events.go` keeps what Docker throws away**, so "why did this restart at 04:00" has an answer. An
   in-memory ring: an event log worth keeping across restarts belongs in the audit table. `oom` and
   `health_status: unhealthy` justify the feature alone. `EventFilter{Kinds, Search, Container, Stack}`
@@ -922,7 +925,7 @@ script and logs, and the dashboard's own data and install folder.
   times and the link to the page that owns it; the sentence is the page's
   (`components/files/server-context-words.ts`). The route is read-only and not audited.
 
-On the page, `useServerContextFeed` (called once in `files/page.tsx`) asks after the listing is
+On the page, `useServerContextFeed` (called once in `components/files/file-manager.tsx`) asks after the listing is
 drawn and again whenever the listing is read again; a failure, a refusal or an answer of another
 shape is no facts, and the rows are drawn as they would be without it. `EntryContextPhrase` puts
 the most telling own fact after a row's name with its logo: it has no intrinsic width (`w-0 grow`),

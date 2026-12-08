@@ -376,23 +376,10 @@ func (c *Client) PlanMigration(ctx context.Context, id, path string) (*Migration
 		},
 	}
 
-	quoted := shellQuote(path)
-	plan.Commands = []string{
-		"docker volume create " + shellQuote(plan.Volume),
-		"docker stop " + shellQuote(detail.Name),
-		"# copy the existing data into the new volume, using a throwaway container",
-		"docker run --rm -v " + shellQuote(plan.Volume) + ":/dest --volumes-from " + shellQuote(detail.Name) +
-			" alpine sh -c " + shellQuote("cp -a "+quoted+"/. /dest/"),
-		"# then add the mount and start the service again",
-	}
+	plan.Commands = migrationCommands(detail.Name, plan.Volume, path, plan.Stack != "", plan.Service)
 	if plan.Stack != "" {
 		plan.ComposePatch = "services:\n  " + plan.Service + ":\n    volumes:\n      - " +
 			plan.Volume + ":" + path + "\n\nvolumes:\n  " + plan.Volume + ":\n"
-		plan.Commands = append(plan.Commands,
-			"docker compose up -d "+shellQuote(plan.Service))
-	} else {
-		plan.Commands = append(plan.Commands,
-			"# recreate the container with -v "+plan.Volume+":"+path)
 	}
 
 	if detail.State == "running" {
@@ -406,4 +393,26 @@ func (c *Client) PlanMigration(ctx context.Context, id, path string) (*Migration
 	plan.Warnings = append(plan.Warnings,
 		"Nothing here has been carried out. These are the steps and the exact commands; run them yourself so you can stop between any two of them.")
 	return plan, nil
+}
+
+// migrationCommands is the plan as a script. The copy streams the directory out
+// of the stopped container with docker cp rather than reaching it through
+// --volumes-from: that shares only the container's volumes, and a path that
+// needs moving lives in its writable layer, so the copy found nothing. The
+// trailing "/." archives the directory's contents, and tar running as root in
+// the throwaway container keeps each entry's owner, so the service still owns
+// its files once they are on the volume.
+func migrationCommands(container, volume, path string, compose bool, service string) []string {
+	commands := []string{
+		"docker volume create " + shellQuote(volume),
+		"docker stop " + shellQuote(container),
+		"# copy the existing data into the new volume, using a throwaway container",
+		"docker cp " + shellQuote(container+":"+path+"/.") + " - | docker run --rm -i -v " +
+			shellQuote(volume) + ":/dest alpine tar -xf - -C /dest",
+		"# then add the mount and start the service again",
+	}
+	if compose {
+		return append(commands, "docker compose up -d "+shellQuote(service))
+	}
+	return append(commands, "# recreate the container with -v "+volume+":"+path)
 }
