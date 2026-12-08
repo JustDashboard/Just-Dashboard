@@ -72,7 +72,7 @@ const NOT_YET = [
     why: "A raw single ToggleGroup still to become Segments (PRM-07).",
     ids: ["toggle-group"],
     files: [
-      "src/app/(dashboard)/files/page.tsx",
+      "src/components/files/file-manager-strip.tsx",
       "src/app/(dashboard)/metrics/page.tsx",
       "src/components/account/api-keys.tsx",
       "src/components/database/fleet/mcp-server-dialog.tsx",
