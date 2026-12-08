@@ -279,9 +279,14 @@ test("the views are in the address, and an old Inspect link opens Configuration"
 test("Logs, Storage and the shell take the window under the views", async ({ page }) => {
   await mockContainerPage(page)
   await page.setViewportSize({ width: 1440, height: 900 })
-  for (const tab of ["logs", "mounts", "shell"]) {
+  for (const [tab, name] of [
+    ["logs", /^Logs/],
+    ["mounts", /^Storage/],
+    ["shell", /^Shell/],
+  ] as const) {
     await page.goto(`/docker/containers/${N8N}?tab=${tab}`)
-    const panel = page.getByRole("tabpanel")
+    // The page's own panel: Logs holds a strip of views of its own.
+    const panel = page.getByRole("tabpanel", { name })
     await expect(panel).toBeVisible()
     const sheet = (await page.locator("[data-slot=page]").boundingBox())!
     const box = (await panel.boundingBox())!

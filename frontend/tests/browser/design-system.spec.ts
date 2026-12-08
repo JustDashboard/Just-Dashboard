@@ -17,6 +17,7 @@ import { mockNetworkPage } from "./docker-network-page-fixture"
 import { mockHost as mockPackages } from "./packages-fixture"
 import { mockDNSServicePage } from "./network-dns-services-fixture"
 import { mockContainerPage, N8N } from "./container-page-fixture"
+import { mockContainerStorage } from "./container-storage-fixture"
 import { mockStackDetail } from "./stack-detail-fixture"
 import { mockGitHubRepo } from "./github-repo-fixture"
 import { mockStacks } from "./stacks-fixture"
@@ -2191,6 +2192,19 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     (page) => page.locator("[data-slot=request-list-end]"),
   ],
   // A container's workbench views run to the sheet's edges under its views.
+  [
+    `/docker/containers/${N8N}?tab=logs`,
+    (page) => mockContainerPage(page),
+    (page) => page.getByRole("tab", { name: /^Events/ }),
+  ],
+  [
+    `/docker/containers/${N8N}?tab=mounts`,
+    async (page) => {
+      await mockContainerPage(page)
+      await mockContainerStorage(page)
+    },
+    (page) => page.locator("[data-file-listing]"),
+  ],
   [
     `/docker/containers/${N8N}?tab=configure`,
     (page) => mockContainerPage(page),
