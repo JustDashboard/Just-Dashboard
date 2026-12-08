@@ -1571,7 +1571,7 @@ test("a restart loop and a kill for memory are said on their rows", async ({ pag
   await expect(page.getByRole("button", { name: /^Failing/ })).toContainText("1")
 })
 
-test("the inspect tab does not undo the masking the environment tab applies", async ({ page }) => {
+test("the inspect view does not undo the masking the environment tab applies", async ({ page }) => {
   await mockDocker(page)
   await page.route("**/api/v1/docker/containers/1111111111111111", (route) => json(route, detail))
   await page.route("**/api/v1/docker/containers/1111111111111111/raw", (route) =>
@@ -1581,19 +1581,20 @@ test("the inspect tab does not undo the masking the environment tab applies", as
   await page.getByRole("button", { name: "web", exact: true }).first().click()
 
   // The Environment tab's own gate still works.
-  await page.getByRole("tab", { name: "Environment" }).click()
-  await expect(page.getByText(/values look like a credential/)).toBeVisible()
+  await page.getByRole("tab", { name: /Environment/ }).click()
+  await expect(page.getByRole("button", { name: "Reveal JD_MASTER_KEY" })).toBeVisible()
   await expect(page.getByText("s3cr3t-master")).toHaveCount(0)
 
-  // And one tab over, the same values are still not on screen.
-  await page.getByRole("tab", { name: "Inspect" }).click()
+  // And in Configuration's Inspect view, the same values are still not on screen.
+  await page.getByRole("tab", { name: "Configuration" }).click()
+  await page.getByRole("radio", { name: "Inspect" }).click()
+  await page.getByRole("button", { name: /^Config/ }).click()
   await expect(page.getByText(/JD_MASTER_KEY/).first()).toBeVisible()
   await expect(page.getByText("s3cr3t-master")).toHaveCount(0)
   await expect(page.getByText("hunter2")).toHaveCount(0)
-  await expect(page.getByText(/are hidden here too/)).toBeVisible()
 
   // A deliberate reveal still shows them — an admin may read their own keys.
-  await page.getByRole("button", { name: "Reveal" }).click()
+  await page.getByRole("button", { name: /^Reveal \d/ }).click()
   await expect(page.getByText(/s3cr3t-master/)).toBeVisible()
 
   // Values that are not credential-shaped were never touched.
@@ -1977,14 +1978,11 @@ for (const width of [1280, 1720, 390]) {
   })
 }
 
-test("workspace: container name typing, adjacent details and Back retain list focus", async ({
+test("workspace: container name typing, the detail and Back retain list focus", async ({
   page,
 }) => {
   await mockDocker(page)
   await page.route("**/api/v1/docker/containers/1111111111111111", (route) => json(route, detail))
-  await page.route("**/api/v1/docker/containers/2222222222222222", (route) =>
-    json(route, { ...detail, id: "2222222222222222", name: "db" }),
-  )
   await page.goto("/docker/containers")
   await expect(page.locator("[data-workspace-item]").first()).toBeVisible()
   await page.locator("[data-workspace-item] [data-workspace-primary]").first().focus()
@@ -1996,14 +1994,9 @@ test("workspace: container name typing, adjacent details and Back retain list fo
   await expect(web).toBeFocused()
   await page.keyboard.press("Enter")
   await expect(page).toHaveURL(/1111111111111111$/)
-  // Both are running, so the table lists them by name: db, then web.
-  await expect(page.getByRole("button", { name: "Next container" })).toBeDisabled()
-  const previous = page.getByRole("button", { name: "Previous container" })
-  await expect(previous).toBeEnabled()
-  await previous.click()
-  await expect(page).toHaveURL(/2222222222222222/)
-  await page.goBack()
-  await expect(page).toHaveURL(/1111111111111111$/)
+  // The container is the whole page (0.9.3): no walk to the one beside it.
+  await expect(page.locator("[data-slot=host-identity]")).toContainText("web")
+  await expect(page.getByRole("button", { name: "Next container" })).toHaveCount(0)
   await page.goBack()
   await expect(page).toHaveURL(/\/docker\/containers$/)
   await expect(web).toBeFocused()
@@ -2193,24 +2186,23 @@ test("container identity polls external changes and retains the selected view", 
     reads += 1
     return json(route, latest)
   })
-  await page.goto(`/docker/containers/${detail.id}?tab=inspect`)
-  await expect(page.getByRole("tab", { name: "Inspect", exact: true })).toHaveAttribute(
+  await page.goto(`/docker/containers/${detail.id}?tab=env`)
+  await expect(page.getByRole("tab", { name: /Environment/ })).toHaveAttribute(
     "aria-selected",
     "true",
   )
   latest = { ...latest, name: "externally-renamed" }
   await expect.poll(() => reads, { timeout: 15000 }).toBeGreaterThan(1)
   await expect(page.locator("[data-slot=host-identity]")).toContainText("externally-renamed")
-  await expect(page.getByRole("tab", { name: "Inspect", exact: true })).toHaveAttribute(
+  await expect(page.getByRole("tab", { name: /Environment/ })).toHaveAttribute(
     "aria-selected",
     "true",
   )
 })
 
-// A phone has no keyboard to walk the containers with, and the pair of bare
-// chevrons had wrapped onto a line of its own under the verbs. They are a
-// laptop's; on a phone the way to another container is the back arrow.
-test("a phone's container page draws no walk chevrons", async ({ page }) => {
+// The pair of bare chevrons that walked the containers went with the rail in
+// 0.9.3: at every width the way to another container is the back arrow.
+test("a container's page draws no walk chevrons at any width", async ({ page }) => {
   await mockDocker(page)
   await page.route("**/api/v1/docker/containers/1111111111111111", (route) => json(route, detail))
   await page.setViewportSize({ width: 390, height: 844 })
@@ -2220,5 +2212,5 @@ test("a phone's container page draws no walk chevrons", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Previous container" })).toBeHidden()
   await expect(page.getByRole("link", { name: "Containers" }).first()).toBeVisible()
   await page.setViewportSize({ width: 1280, height: 900 })
-  await expect(page.getByRole("button", { name: "Next container" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Next container" })).toHaveCount(0)
 })
