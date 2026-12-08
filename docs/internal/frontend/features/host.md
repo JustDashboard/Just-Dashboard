@@ -836,8 +836,8 @@ tester run on the page and draw no working bar.
   re-render. A dropped socket ends the run and says so.
 - Docker pages display native state, usage, events and manually editable configuration. The attention
   list, per-container issue badges, advisory Configuration cards and anomaly/failure suggestion panels
-  were removed in 0.7.5. `container-configuration.tsx` retains reviewed manual replacement; Compose
-  configuration remains owned by its stack. No page polls the deleted advisory endpoints.
+  were removed in 0.7.5. `container-configuration.tsx` retains reviewed manual replacement (its Edit
+  view); Compose configuration remains owned by its stack. No page polls the deleted advisory endpoints.
 - The containers page (`app/(dashboard)/docker/containers/page.tsx`) is the engine's identity line
   and then the list, with no band over it and no frame round it (since 0.9.2; the containers band
   `containers-band.tsx` (removed) and the framed table `containers-table.tsx` (removed) went at the
@@ -1167,14 +1167,25 @@ that does something.
   under the frame. With more than one to look in, the rows are the switch; a tmpfs row never is.
   Storage that looks like a database's own files is named as such above it while the container runs
   (`docker/shared.tsx`). **Logs** is the logs page's own `ServiceLogs`, read through the lens the image
-  names, the lens's readings as tiles over the pane where it has them. **Inspect**
-  (`container-inspect-tab.tsx`, logic in `inspect.ts`) is the run page's Details shape: one frame
-  around a rail of the inspect document's sections and the picked one as coloured JSON in the `CODE`
-  hues, folding, filterable, credentials still masked and never matched by the filter.
-  **Configuration** (`container-configuration.tsx`) opens the owning Compose file or presents the
-  administrator's manual replacement specification. The framed editor names edited fields and previews
-  the submitted specification before replacement is confirmed; it preserves the reviewed credentials
-  and mounts. A `BorderBeam` and "Replacing…" show the in-flight operation. **Shell** (`container-shell-tab.tsx`) is the deploy Console's: one pane, its strip saying
+  names, the lens's readings as tiles over the pane where it has them. **Configuration**
+  (`container-configuration.tsx`, since 0.9.3 also what was the Inspect tab; `?tab=inspect` opens its
+  Inspect view) is a workbench: a strip with `Segments` (Settings · Inspect), a Reveal where a view
+  masks credentials, and the tab's one verb, Edit, at its end — the stack's Compose tab for a compose
+  container, the specification for a standalone one (administrators only). *Settings*
+  (`container-config-settings.tsx`, readings in `container-settings.ts`) reads the inspect document as
+  a settings page in one centred column: a compose container's own service block from its file at the
+  file's line numbers, credentials masked; then Runs (the command as `ShellWords`, working dir, user,
+  restart, restarts, last exit, created), Health check, Limits, Network, Security and Logging, each only
+  where it is not Docker's own answer, and the labels other than compose's behind a Show popover.
+  *Inspect* (`container-inspect-tab.tsx`, logic in `inspect.ts`) is the run page's Details shape inside
+  the workbench: a rail of the inspect document's sections from `lg` (a section picker below it) and
+  the picked one as coloured JSON in the `CODE` hues, folding, filterable, a Copy of what is shown,
+  credentials still masked and never matched by the filter. *Edit* (`container-spec-editor.tsx`) is the
+  specification as JSON in the code editor, its edited fields as tags at its head and one line of
+  refusal while it is not a specification the server takes (name kept, image and limits required),
+  beside the compose equivalent once previewed; Preview and Replace are the strip's verbs, Replace is
+  confirmed and refused for an auto-remove container or without `destructive`. On a phone the two
+  panes are one each over a `PaneBar`. **Shell** (`container-shell-tab.tsx`) is the deploy Console's: one pane, its strip saying
   `account@container` (root in amber) and the working directory, the run-as switch where the image
   declares a user, and read-only first commands (`id`, `ls -la`, `ps aux`, `df -h`, the OS release)
   that type themselves into the session — no `env`, which would print every credential the

@@ -93,8 +93,9 @@ release name) is cut to the same width. `shortSha(sha, length = 7)` is for commi
 ## Code
 
 `components/code.tsx` is how code is drawn. `CodeBlock({ title, mark?, copy, lines?, children })` is
-the recessed well with its caption, line count and copy. `CodeLines({ lines, render?, wrap? })`
-numbers lines in the faint ink with a gutter as wide as the last number (`gutterCh`). `CODE` is the
+the recessed well with its caption, line count and copy. `CodeLines({ lines, render?, wrap?, start? })`
+numbers lines in the faint ink with a gutter as wide as the last number (`gutterCh`); `start` numbers
+an excerpt as its file does (a compose service's block on a container's Configuration). `CODE` is the
 one palette: the `--tag-*` rung the log console's tokens sit on and none of the status hues, since
 a string is not a success. `DOCKERFILE_HUE` maps a Dockerfile's pieces onto it
 (`dockerfileLines(source)` for a whole file, `tokenDockerfile(line)` for one line,
