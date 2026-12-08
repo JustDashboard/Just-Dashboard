@@ -935,6 +935,27 @@ its strip saying the account and the directory and its first commands typing the
 Environment tab colours each name's namespace in its lane hue and each value in its kind's code hue,
 its kinds chips that count and narrow, as the deployment Variables page's do.
 
+**0.9.3: the container alone.** On 8 Dec 2026 the operator asked for the page again: no rail of
+the other containers ("no need for it"), no illustrations ("remove this … don't use them
+anywhere", pointing at the picture of how it is reached and what it keeps), every view with a
+clearer order and fewer words. The page is `Page fill="workspace"`: the back line, the identity
+line, the views under a hairline, and the open view the full width. The rail went with its
+Alt+↑/↓ walk, `container-rail.tsx` and the rail's columns; `container-picture.tsx` went too, and
+"how it runs" (the command, the entrypoint, the restart policy) moved to Configuration, which is
+where they are changed. The identity line lost what it said that the reader did not need: the
+registry in front of an image, the image itself when the project built it (the project already
+says so), the id (it is in Configuration and the menu copies it), and the restart policy, which
+it now names only when nothing brings the container back; a container that keeps restarting
+counts its restarts, amber from five. The Overview is the readings, what just happened — each
+event in its own words, "Started" rather than the container's name before every line — how it is
+reached as two tables (its published ports with the proxy site, the firewall's word and
+**Trace**; its networks), and the containers beside it. A published port the firewall cannot
+close is one warning line, its reason in the title, where it was a notice with a paragraph. The
+reading views (Overview, Usage, Environment) keep the page's gutter; the workbench views (Logs,
+Storage, Configuration, Shell) run to the sheet's edges and take the window under the views, as
+Files and a project's logs do. Inspect is not a view any more: it said what Configuration says,
+and `?tab=inspect` opens Configuration.
+
 **A stack's own page took the Services page's shape on 2026-10-08**, at the operator's request,
 because it had no life: a `MetricStrip` of three facts over a filled tab list and a column of grey
 cards that each said a state word, so a worker in a restart loop read "restarting" beside a

@@ -164,15 +164,15 @@ the listing), its state with
 how much of it is up, summed CPU and memory and published ports in columns that line up, Deploy for
 a stack that is down, an arrow and a menu (View, Files, Open shell); nothing expands in place, and a
 stack found by a service's name or image says which matched. A stack's page reads in a container
-page's order (the band, the ports-and-networks picture, the services table), and both detail pages
-keep their list beside them from `xl` (`stack-rail.tsx`, `container-rail.tsx`, copies of
-`procs/process-rail.tsx`): the list's own search, chips and order from its session keys, the item
-on screen filled (and drawn first when the filter does not hold it), Alt+↑ and Alt+↓ and the two
-arrows walking it with `?tab=` carried. The column itself is one component for a container, a
-stack, an image, a volume and a network (the shared `Rail` and `RailRow`, `components/rail.tsx`);
-each `*-rail.tsx` is its row and where its list comes from.
-Beside the rail the blocks that went side by side at 1280px
-and 1536px do so at 1600px and 1856px (`beside-rail.ts`)
+page's older order (the band, the ports-and-networks picture, the services table), and keeps its
+list beside it from `xl` (`stack-rail.tsx`, a copy of `procs/process-rail.tsx`): the list's own
+search, chips and order from its session keys, the item on screen filled (and drawn first when the
+filter does not hold it), Alt+↑ and Alt+↓ and the two arrows walking it with `?tab=` carried. A
+container's page has had no rail since 0.9.3: the operator asked for the container alone, its views
+the whole width. The column itself is one component for a stack, an image, a volume and a network
+(the shared `Rail` and `RailRow`, `components/rail.tsx`); each `*-rail.tsx` is its row and where its
+list comes from. Beside the rail the blocks that went side by side at 1280px and 1536px do so at
+1600px and 1856px (`beside-rail.ts`)
 
 An image is a page of its own, `/docker/images/[id]` (`image-page.tsx`; the old `?image=` address
 redirects there): its identity line with Pull or Tag and the rest in a menu, a picture of its
@@ -1130,22 +1130,21 @@ that does something.
   beside the way back; Pause, Update, Copy id and Remove behind its menu) and Rename — behind a
   statement of consequence when compose owns the container, because the next deploy silently undoes
   it days later. The page opens on the container's identity line (`container-identity.tsx`: its
-  product with its state in the tile's corner, image, project, ticking uptime, restart policy in
-  words, the id, and the verdict from `container.ts`, which reads a crash loop and a failing health
+  product with its state in the tile's corner, the image without its registry — left out when the
+  project built it, since the project says so — the project and service, ticking uptime, the
+  restarts when there are any, "never restarted" only when no policy brings it back, and the verdict from `container.ts`, which reads a crash loop and a failing health
   check as failing where Docker says "restarting" and "running"), and its Overview on four live
-  readings off its stats socket with their last hour (`container-readings.tsx`), a picture of how it is reached and what it keeps (`container-picture.tsx`), the
-  containers of its compose project — or of its own networks — as a live table
-  (`container-company.tsx`), its recent events with loops folded (`container-recent.tsx`), how it
-  runs, and its ports and networks as tables. From `xl` the Containers list stands beside the page
-  as a rail (`container-rail.tsx`: the list's search, state chip, project and order from its session
-  keys, each row named and marked by its owner as the list names and marks it, "no project" in its
-  caption for the containers of nobody, and its processor as a figure in cores ("0.10", the
-  word in the figure's title, where "0.10 cores" cut the names short in the 288px column), Alt+↑ and
-  Alt+↓ to walk it with the view carried), and a stack's page keeps the Stacks list the same
-  way (`stack-rail.tsx`); the column every detail page shares is `Rail` (`components/rail.tsx`), and each
-  `*-rail.tsx` is its row and its list;
-  `beside-rail.ts` says where the two pages' blocks go side by side now that
-  the rail takes its width. The tables are `container-tables.tsx`, which also draws the
+  readings off its stats socket with their last hour (`container-readings.tsx`), its recent events
+  with loops folded and each said in its own words ("Started", not the container's name again;
+  `container-recent.tsx`), how it is reached as two tables — its published ports with the proxy
+  site, the firewall's word and **Trace**, and its networks — and the containers of its compose
+  project, or of its own networks, as a live table (`container-company.tsx`). The overview is
+  `container-overview.tsx`. Since 0.9.3 there is no picture of how it is reached and what it keeps
+  (the operator: no illustrations), no "how it runs" block (Configuration says it), and no rail: the
+  page is the container alone, Page `fill="workspace"`, its views the whole width under the
+  identity line. Overview, Usage and Environment read in the page's gutter; Logs, Storage,
+  Configuration and Shell are workbenches that run to the sheet's edges and take the window under
+  the views. `?tab=inspect`, the old raw view's address, opens Configuration. The tables are `container-tables.tsx`, which also draws the
   Environment tab: each name's namespace in its lane hue, each value in its kind's code hue, and
   the kinds — credentials, addresses, paths, switches, numbers — as chips that count and narrow, beside
   a filter that never searches a hidden value). Each other view is the overhauled page it stands in

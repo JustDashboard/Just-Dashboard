@@ -174,8 +174,9 @@ columns draw their headings with it.
 </WireLane>
 ```
 
-Its users: `docker/container-picture.tsx`, `docker/stack-map.tsx`, `procs/wiring-picture.tsx` and
-`proxy/ports-picture.tsx`; a project's runtime map still carries its own copy. Until 0.9.1 the
+Its users: `docker/stack-map.tsx`, `procs/wiring-picture.tsx` and `proxy/ports-picture.tsx` (the
+container page's `container-picture.tsx` went in 0.9.3: the operator wants no illustrations, and no
+new user is added — [`../standard.md`](../standard.md), *No illustrations*); a project's runtime map still carries its own copy. Until 0.9.1 the
 proxy's route and stream pictures were two more, which are `WireFlow`s now.
 
 ## WireMarks
