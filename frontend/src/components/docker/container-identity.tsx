@@ -47,7 +47,7 @@ export function ContainerMark({
 /**
  * Whether the image's name says nothing the project and service beside it do
  * not: compose names an image it built `<project>-<service>` (or with `_`
- * before v2), so "bet-bot-tracker · bet-bot · tracker" said one thing three
+ * before v2), so "shop-api · shop · api" said one thing three
  * times.
  */
 export function builtByProject(image: string, stack?: string, service?: string) {

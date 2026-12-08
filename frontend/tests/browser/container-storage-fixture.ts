@@ -132,6 +132,21 @@ export async function mockContainerStorage(
       })
     }
     if (path === "/files/preview" || path === "/files/read") {
+      // A folder the manager stands in (a mount's own root among them) is
+      // read as a folder, as the server reads it.
+      if (path === "/files/preview" && tree.has(at))
+        return json(route, {
+          path: at,
+          name: at.split("/").pop(),
+          modified: now,
+          modeOctal: "0755",
+          kind: "dir",
+          size: 0,
+          editable: false,
+          childCount: tree.get(at)!.length,
+          dirCount: tree.get(at)!.filter((node) => node.isDir).length,
+          fileCount: tree.get(at)!.filter((node) => !node.isDir).length,
+        })
       const node = find(at)
       if (!node) return notFound(route)
       const base = { path: at, name: node.name, modified: now, modeOctal: "0644" }
