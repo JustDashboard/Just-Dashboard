@@ -725,3 +725,27 @@ export function foldBursts(entries: EventEntry[]): FeedEntry[] {
 
   return out.sort((a, b) => b.time - a.time).map((e) => e.entry)
 }
+
+/**
+ * How many times a container was disrupted since `from`: exits that failed,
+ * OOM kills and restarts — what a container's Events tab counts in amber, as
+ * a deployment's does. A clean exit is a stop or a release swap, not a
+ * disruption, and an OOM kill with the exit it caused is one, not two.
+ */
+export function disruptionsSince(events: DockerEvent[], from: number): number {
+  const recent = events.filter((event) => event.type === "container" && at(event) > from)
+  const exits = recent.filter((event) => event.action === "die")
+  return recent.filter((event) => {
+    if (event.action === "restart") return true
+    if (event.action === "die") return event.level === "error"
+    if (event.action !== "oom") return false
+    // Counted with the exit it caused, where that exit is in the record.
+    const owner = event.id ?? event.name
+    return !exits.some(
+      (exit) =>
+        (exit.id ?? exit.name) === owner &&
+        exit.level === "error" &&
+        Math.abs(at(exit) - at(event)) <= OOM_EXIT_MS,
+    )
+  }).length
+}

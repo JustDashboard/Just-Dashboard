@@ -10,16 +10,13 @@ import { useViewState } from "@/lib/view-state"
 import type { Container, ContainerDetail, PortRoute } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
-import { dockerSource, journalSource, stackSource } from "@/lib/log/sources"
-import { kindViews } from "@/components/logs/kind-views"
-import { ServiceLogs, type ServiceLogSource } from "@/components/logs/service-logs"
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { ContainerUsageTab } from "@/components/docker/container-usage-tab"
 import { ContainerInspectTab } from "@/components/docker/container-inspect-tab"
 import { ContainerShellTab } from "@/components/docker/container-shell-tab"
+import { ContainerLogsTab } from "@/components/docker/container-logs-tab"
 import { useContainerControl, useContainerVerbs } from "@/components/docker/container-actions"
-import { containerEventsView } from "@/components/docker/container-events"
 import { Definition } from "@/components/docker/explain"
 import type { ConfirmFn } from "@/components/docker/shared"
 import {
@@ -38,7 +35,6 @@ import { ContainerRecent } from "@/components/docker/container-recent"
 import { ContainerConfiguration } from "@/components/docker/container-configuration"
 import { ContainerStorageTab } from "@/components/docker/container-storage-tab"
 import { EnvironmentTable, NetworksTable, PortsTable } from "@/components/docker/container-tables"
-import { containerProduct } from "@/components/product-logo"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Page, PageContext } from "@/components/page"
 import { Detail, DetailList } from "@/components/detail-list"
@@ -400,10 +396,9 @@ function ContainerDetailPanel({
             <ContainerUsageTab key={detail.id} detail={detail} onLimitsSaved={changed} />
           </TabsContent>
 
-          {/* Scrolls on a phone, where the readings and a pane worth reading
-              are taller than what is left of the window under the facts. */}
-          <TabsContent value="logs" className="min-h-0 flex-1 overflow-y-auto pt-4">
-            <ContainerLogs detail={detail} view={logView} />
+          {/* A workbench: it runs the tab's height and owns its scrolling. */}
+          <TabsContent value="logs" className="flex min-h-0 flex-1 flex-col pt-4">
+            {tab === "logs" && <ContainerLogsTab detail={detail} view={logView} />}
           </TabsContent>
 
           <TabsContent value="env" className="min-h-0 flex-1 overflow-y-auto pt-4">
@@ -426,7 +421,7 @@ function ContainerDetailPanel({
           </TabsContent>
 
           {shell && (
-            <TabsContent value="shell" className="min-h-0 flex-1 pt-4">
+            <TabsContent value="shell" className="flex min-h-0 flex-1 flex-col pt-4">
               {tab === "shell" && <ContainerShellTab detail={detail} />}
             </TabsContent>
           )}
@@ -534,91 +529,6 @@ function HowItRuns({ detail }: { detail: ContainerDetail }) {
         </div>
       </div>
     </Panel>
-  )
-}
-
-/**
- * The container's output, read where the container is.
- *
- * It was a raw tail — the text, a filter box and Save — which could not
- * look further back than the socket's first five hundred lines, read every
- * line as the same grey string, and saved only what happened to be on
- * screen. It is the service logs every page embeds now, on this container:
- * Live, History and Insights over its whole log, read through the lens its
- * image names (a Postgres container's lines as Postgres events, an nginx
- * one's as requests), the lens's readings above it, and Events — what
- * Docker did to it — as a view of its own beside them, so an exit and the
- * lines that led to it are one page. A stack's container also offers the
- * stack's merged output, and every one the Docker daemon's journal, for what
- * the runtime did before the container had a log to write.
- *
- * The failure diagnosis's window is the one question worth a chip: a
- * container that is looping or has died is read at the failure, because by
- * the time anybody looks the tail is the next attempt starting up.
- */
-function ContainerLogs({
-  detail,
-  view,
-}: {
-  detail: ContainerDetail
-  /** A view a press elsewhere on the page asked for: Events, from the Overview's Recent. */
-  view?: string
-}) {
-  const product = containerProduct(detail)
-  const stack = detail.composeStack
-  const sources = useMemo<ServiceLogSource[]>(
-    () => [
-      {
-        id: dockerSource(detail.id),
-        label: detail.name,
-        kind: "docker",
-        status: detail.state,
-        product,
-      },
-      // The stack's neighbours explain a container that waits on one, and the
-      // daemon's journal what a container's own output cannot: an image that
-      // would not pull, a start the runtime refused.
-      ...(stack
-        ? [
-            {
-              id: stackSource(stack),
-              label: stack,
-              kind: "stack" as const,
-              product: "docker-compose",
-              detail: "Every container of this stack, merged by time",
-            },
-          ]
-        : []),
-      {
-        id: journalSource("docker.service"),
-        label: "docker.service",
-        kind: "journal",
-        product: "docker",
-        detail: "The Docker daemon's own log",
-      },
-    ],
-    [detail.id, detail.name, detail.state, product, stack],
-  )
-  // This container's Events know its health check; the others' are the
-  // plain ones.
-  const views = (source: ServiceLogSource) =>
-    source.id === dockerSource(detail.id)
-      ? [containerEventsView({ containerId: detail.id, healthcheck: detail.hasHealthcheck })]
-      : kindViews(source)
-  return (
-    <div className="flex h-full min-h-0 flex-col gap-3">
-      <ServiceLogs
-        sources={sources}
-        // Kept for the tab, per container: the Environment tab and back is
-        // not a reason to lose the question on screen.
-        storageKey={`docker.container.${detail.id}.logs`}
-        readings="lines"
-        views={views}
-        view={view}
-        className="min-h-0 flex-1"
-        paneClassName="min-h-[30rem]"
-      />
-    </div>
   )
 }
 

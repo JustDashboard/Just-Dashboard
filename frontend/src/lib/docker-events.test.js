@@ -5,6 +5,7 @@ import {
   comebacks,
   containerActivity,
   dedupeEvents,
+  disruptionsSince,
   failureCount,
   foldBursts,
   foldRestarts,
@@ -463,4 +464,24 @@ test("a container's events moments apart are one row, titled by what they amount
     "die",
     "kill",
   ])
+})
+
+test("a container's disruptions are failed exits, OOM kills and restarts, one each", () => {
+  const events = [
+    ev(10, "die", { exitCode: "0" }),
+    ev(20, "start"),
+    ev(30, "die", { exitCode: "1" }),
+    ev(40, "restart"),
+    // The kernel's kill and the exit it caused are one disruption.
+    ev(50, "oom"),
+    ev(50.4, "die", { exitCode: "137" }),
+    // A kill whose exit is not in the record still counts.
+    ev(70, "oom", { id: "web222222222", name: "shop-web-1" }),
+    ev(80, "health_status: unhealthy"),
+    ev(90, "die", { exitCode: "1", type: "network" }),
+  ]
+  expect(disruptionsSince(events, base)).toBe(4)
+  // Only what happened after the moment asked about.
+  expect(disruptionsSince(events, base + 35_000)).toBe(3)
+  expect(disruptionsSince([], base)).toBe(0)
 })

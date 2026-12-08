@@ -100,8 +100,8 @@ test("Recent's way to every event opens the logs on Events", async ({ page }) =>
   await page.goto(`/docker/containers/${N8N}?tab=overview`)
   await page.getByRole("button", { name: "All events" }).click()
   await expect(page.getByRole("tab", { name: "Logs" })).toHaveAttribute("data-state", "active")
-  await expect(page.getByRole("button", { name: "Events", exact: true })).toHaveAttribute(
-    "aria-pressed",
+  await expect(page.getByRole("tab", { name: "Events", exact: true })).toHaveAttribute(
+    "aria-selected",
     "true",
   )
 })

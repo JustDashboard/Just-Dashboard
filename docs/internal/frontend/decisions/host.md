@@ -927,11 +927,12 @@ page's five readings over its chart panels, with the container's own crashes and
 then the Metrics page's breakdowns of the same frame — memory as one allocation bar, quota, share,
 throttling and tasks as tiles, the limits beside the change that sets them, interfaces as a framed
 table with an in/out bar per row. Storage is the file manager's workbench, a rail of mounts drawn as
-their kinds beside the listing in one frame. Logs is the logs page's own pane. Inspect is the run
+their kinds beside the listing in one frame. Logs is a deployment's Logs page (0.9.3): a workbench of Output and Events with no readings over
+it. Inspect is the run
 page's Details shape, a rail of the document's sections beside the picked one in the `CODE` hues.
 Configuration is Health's, each finding a lit card on its level's wash that prepares its own change
-and the editor's head naming the edited fields in `--git-modified`. Shell is the deploy Console's,
-its strip saying the account and the directory and its first commands typing themselves in. The
+and the editor's head naming the edited fields in `--git-modified`. Shell is a workbench,
+its strip saying the account and the directory and its first commands on the keys' strip. The
 Environment tab colours each name's namespace in its lane hue and each value in its kind's code hue,
 its kinds chips that count and narrow, as the deployment Variables page's do.
 

@@ -1209,24 +1209,19 @@ test("a container's logs read as what its image writes", async ({ page }) => {
   await expect(lines.getByText("deadlock", { exact: true })).toHaveClass(/text-destructive/)
   await expect(lines.getByText("auth failed", { exact: true })).toBeVisible()
   expect(mocks.sockets.at(-1)?.get("source")).toBe(`docker:${DB}`)
-  // Postgres's own questions, one press each, and its readings above the pane.
+  // Postgres's own questions, one press each, as the lens's chips: no readings
+  // over the pane, as tiles or as reading lines (0.9.3).
   await expect(page.getByRole("button", { name: /^Slow\b/ })).toBeVisible()
-  // Said as reading lines, as Security says the same readings: no tile row (D4).
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
-  await expect(page.locator("[data-slot=reading-line]")).toHaveCount(5)
-  await expect(page.getByText("Deadlocks & lock waits")).toBeVisible()
-  // A question a tile answers is counted once, by the tile over its hour:
-  // its chip carries no second figure from the lines on screen. One no tile
-  // asks keeps its count.
-  await expect(page.getByRole("button", { name: "Errors", exact: true })).toBeVisible()
+  await expect(page.locator("[data-slot=reading-line]")).toHaveCount(0)
   await expect(page.getByRole("button", { name: /^Maintenance\s*\d/ })).toBeVisible()
 })
 
 /**
  * Events is what Docker did to the container, beside its lines: the health
  * check's probes first because they say why "unhealthy", a restart loop as
- * one row rather than eight, and the minute before each failed exit inline.
- * The failure's window is one press from the pane itself.
+ * one row rather than eight. A row keeps one height: the loop's events and
+ * the minute before an exit open in a popover beside it.
  */
 test("a container's events fold its restart loop under its health check", async ({ page }) => {
   await mockDocker(page)
@@ -1234,9 +1229,9 @@ test("a container's events fold its restart loop under its health check", async 
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto(`/docker/containers/${DB}?tab=logs`)
 
-  await page.getByRole("button", { name: "Events", exact: true }).click()
-  await expect(page.getByRole("button", { name: "Events", exact: true })).toHaveAttribute(
-    "aria-pressed",
+  await page.getByRole("tab", { name: "Events", exact: true }).click()
+  await expect(page.getByRole("tab", { name: "Events", exact: true })).toHaveAttribute(
+    "aria-selected",
     "true",
   )
   expect(mocks.events.at(-1)?.get("container")).toBe(DB)
@@ -1254,20 +1249,33 @@ test("a container's events fold its restart loop under its health check", async 
   // Three exits folded, and the one that ended the loop still its own row.
   await expect(events.getByText("db exited with status 1")).toHaveCount(1)
   await events.getByRole("button", { name: "Show the 6 events" }).click()
-  await expect(events.getByText("db exited with status 1")).toHaveCount(4)
+  const folded = page.getByRole("dialog", { name: "The 6 events" })
+  await expect(folded.getByText("db exited with status 1")).toHaveCount(3)
+  await page.keyboard.press("Escape")
+  // Nothing is read until a row's last lines are asked for.
+  expect(mocks.searches.filter((s) => s.get("limit") === LAST_LINES_LIMIT)).toHaveLength(0)
 
-  // The minute before the last two failures, read as the pane reads them.
-  await expect(events.getByText("the minute before it exited")).toBeVisible()
-  await expect(events.getByText("the minute before its last exit")).toBeVisible()
-  await expect(events.getByText(/has invalid permissions/)).toHaveCount(2)
+  // The minute before each failure, read as the pane reads them.
+  const exit = events.getByRole("listitem").filter({ hasText: "db exited with status 1" })
+  await exit.getByRole("button", { name: "Last lines" }).click()
+  const minute = page.getByRole("dialog", { name: "Last lines, the minute before it exited" })
+  await expect(minute.getByText(/has invalid permissions/)).toBeVisible()
   // Up to the exit and no further: the next attempt's start-up is not why it died.
-  await expect(events.getByText(/the next attempt, starting up/)).toHaveCount(0)
+  await expect(minute.getByText(/the next attempt, starting up/)).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  const loop = events.getByRole("listitem").filter({ hasText: /^Restarted ×3/ })
+  await loop.getByRole("button", { name: "Last lines" }).click()
+  await expect(
+    page
+      .getByRole("dialog", { name: "Last lines, the minute before its last exit" })
+      .getByText(/has invalid permissions/),
+  ).toBeVisible()
   const before = mocks.searches.filter((s) => s.get("limit") === LAST_LINES_LIMIT)
   expect(before).toHaveLength(2)
   expect(before.map((s) => s.get("source"))).toEqual([`docker:${DB}`, `docker:${DB}`])
   // The minute runs to the exit itself, as the event wrote it.
-  const exit = Date.parse(dbEvents[0].time)
-  const last = before.find((s) => Date.parse(s.get("since")!) === exit - 60_000)
+  const at = Date.parse(dbEvents[0].time)
+  const last = before.find((s) => Date.parse(s.get("since")!) === at - 60_000)
   expect(last?.get("until")).toBe(dbEvents[0].time)
 
   await expect(page.getByRole("button", { name: "Crash window" })).toHaveCount(0)
@@ -1361,7 +1369,11 @@ for (const width of [320, 390, 640, 768, 1024, 1280, 1600]) {
     await page.goto(`/docker/containers/${DB}?tab=logs`)
     await expect(page.getByLabel("Log lines").getByText("deadlock", { exact: true })).toBeVisible()
     expect(await overflow(), `the container's logs overflow at ${width}px`).toBeLessThanOrEqual(1)
-    await page.getByRole("button", { name: "Events", exact: true }).click()
+    // A phone has the views on the bar at the pane's foot, a desk in the strip.
+    await page
+      .getByRole(width < 768 ? "button" : "tab", { name: /^Events/ })
+      .first()
+      .click()
     await expect(page.getByText(/^Restarted ×3/)).toBeVisible()
     expect(await overflow(), `the container's events overflow at ${width}px`).toBeLessThanOrEqual(1)
 
