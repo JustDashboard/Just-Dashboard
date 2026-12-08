@@ -332,6 +332,11 @@ type ContainerDetail struct {
 	WorkingDir  string            `json:"workingDir"`
 	User        string            `json:"user"`
 	Annotations map[string]string `json:"annotations,omitempty"`
+
+	// ImageEnv names the variables in Env that the image already sets to the
+	// same value, so a reader sees what the container was given apart from
+	// the image's defaults. Filled by the inspect handler, not by Inspect.
+	ImageEnv []string `json:"imageEnv,omitempty"`
 }
 
 type MountPoint struct {

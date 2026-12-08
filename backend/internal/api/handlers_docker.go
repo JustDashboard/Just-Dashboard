@@ -336,11 +336,35 @@ func (s *Server) handleContainerInspect(w http.ResponseWriter, r *http.Request) 
 	// narrowing that is a decision about the product, not about this
 	// handler. The decision, and what narrowing it would take, are in
 	// docs/internal/security/invariants.md ("What a role is").
-	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
-		detail.Env = dockerx.RedactEnv(detail.Env)
+	//
+	// Which variables the image already set is read from the image under the
+	// container, cached per image id. A failed read leaves the split out and
+	// every variable reads as the container's own, which is what the page
+	// showed before it knew.
+	imageEnv, err := s.modules.docker.ImageEnv(r.Context(), detail.ImageID)
+	if err != nil {
+		imageEnv = nil
 	}
+	envView(detail, imageEnv, httpx.MustPrincipal(r).Can(auth.CapSystemAdmin))
 	httpx.JSON(w, http.StatusOK, detail)
 	return nil
+}
+
+// envView splits a container's environment into what its image set and what
+// it was given, then redacts it for a principal below system.admin. The split
+// compares the real values, so it runs first; below admin a credential is
+// never named as the image's, since that would say its hidden value equals the
+// image's hidden one.
+func envView(detail *dockerx.ContainerDetail, imageEnv []string, admin bool) {
+	if imageEnv != nil {
+		detail.ImageEnv = dockerx.ImageEnvKeys(detail.Env, imageEnv)
+	}
+	if !admin {
+		detail.Env = dockerx.RedactEnv(detail.Env)
+		if detail.ImageEnv != nil {
+			detail.ImageEnv = dockerx.WithoutSecretKeys(detail.ImageEnv)
+		}
+	}
 }
 
 // statsMaxAge is how old the shared sampler's previous reading may be and
