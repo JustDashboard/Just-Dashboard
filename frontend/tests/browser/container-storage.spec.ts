@@ -73,6 +73,14 @@ test("the manager cannot go above the mount", async ({ page }) => {
   await page.getByRole("button", { name: "Back to previous folder" }).click()
   await expect(row(page, `${VOLUME}/nodes/package.json`)).toBeVisible()
   expect(new URL(page.url()).searchParams.get("tab")).toBe("mounts")
+  // Alt+↑ is the parent row's key, and stops at the mount the same way.
+  await row(page, `${VOLUME}/nodes/package.json`).click()
+  await page.keyboard.press("Alt+ArrowUp")
+  await expect(row(page, `${VOLUME}/database.sqlite`)).toBeVisible()
+  await expect(up).toBeDisabled()
+  await page.keyboard.press("Alt+ArrowUp")
+  await expect(row(page, `${VOLUME}/database.sqlite`)).toBeVisible()
+  expect(new URL(page.url()).pathname).toMatch(/^\/docker\/containers\//)
 })
 
 test("a file dropped from the desktop uploads into the open folder", async ({ page }) => {
