@@ -198,22 +198,21 @@ test("inspect reads the document a section at a time, coloured and still masked"
   page,
 }) => {
   await mockContainerPage(page)
+  // The old address opens Inspect as a view of Configuration.
   await page.goto(`/docker/containers/${N8N}?tab=inspect`)
-  await expect(page.getByText(/are hidden here too/)).toBeVisible()
+  await expect(page.getByRole("button", { name: "Reveal 4" })).toBeVisible()
   await expect(page.getByText("correct-horse-battery")).toHaveCount(0)
   await expect(page.getByText(/N8N_HOST=automations\.example\.test/)).toBeVisible()
   await page.getByRole("button", { name: /^State/ }).click()
-  await expect(page.getByText('"running"')).toBeVisible()
+  await expect(page.getByText('"running"').first()).toBeVisible()
 })
 
 test("a standalone container's configuration keeps the manual specification", async ({ page }) => {
   await mockContainerPage(page)
   await page.goto(`/docker/containers/${STANDALONE}?tab=configure`)
-  await expect(page.getByText("uptime-kuma follows the moving tag :1")).toHaveCount(0)
-  await expect(page.getByLabel("Replacement specification", { exact: true })).toHaveValue(
-    /louislam\/uptime-kuma:1/,
-  )
-  await expect(page.getByRole("button", { name: "Preview replacement", exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Edit", exact: true }).click()
+  await expect(page.locator(".monaco-editor")).toContainText("uptime-kuma:1", { timeout: 20_000 })
+  await expect(page.getByRole("button", { name: "Preview", exact: true })).toBeVisible()
 })
 
 test("usage marks the restart loop on the runner's charts and says it is not running", async ({

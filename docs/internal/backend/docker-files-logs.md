@@ -1440,10 +1440,21 @@ including symlink resolution; custom PM2 log directories require explicit admini
 
 ## Container configuration
 
-The Configuration tab uses `components/docker/container-configuration.tsx` for manual editing.
-Compose containers open their owning Compose file. Standalone specifications are read only for an
-administrator, include the supported credentials and host settings, and are previewed before a
-confirmed replacement. The previous configuration is restored if replacement fails. The editor does
+The Configuration tab (`components/docker/container-configuration.tsx`) reads `/{id}/raw` for its
+Settings and Inspect views and `/docker/stacks/{name}/config` for a compose container's service block;
+its Edit view reads `/{id}/spec`. Compose containers are edited in their owning Compose file.
+Standalone specifications are edited only by an administrator, include the supported credentials and
+host settings, and are previewed (`POST /preview`) before a confirmed replacement (`POST
+/{id}/recreate`).
+
+`SpecOf` reads a container back as the specification it is replaced from. Since 0.9.3 it carries a
+health check set on the container (`--health-cmd`, `--no-healthcheck`) and a swap limit somebody chose
+(`spec_readback.go`): the Engine copies the image's HEALTHCHECK into the container's config, so a check
+equal to the image's is left to the image (a replacement from a newer tag gets the newer image's), and
+swap at the daemon's default of twice the memory, or unlimited (`-1`, no spec form), stays the default.
+It still does not carry network aliases and static addresses, `--tmpfs` given as `HostConfig.Tmpfs`,
+CPU shares, cpusets, memory reservation, security options, PID/IPC/user-namespace modes, the runtime
+or the stop timeout; Inspect shows them, and a replacement resets them to Docker's defaults. The previous configuration is restored if replacement fails. The editor does
 not scan for changes to recommend. Restart policy, resource updates, cleanup and storage APIs retain
 capability, audit, confirmation and ownership checks. Resource updates use the existing PATCH route.
 

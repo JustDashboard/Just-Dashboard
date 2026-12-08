@@ -14,7 +14,6 @@ import { ServiceLogs, type ServiceLogSource } from "@/components/logs/service-lo
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { ContainerUsageTab } from "@/components/docker/container-usage-tab"
-import { ContainerInspectTab } from "@/components/docker/container-inspect-tab"
 import { ContainerShellTab } from "@/components/docker/container-shell-tab"
 import { useContainerControl, useContainerVerbs } from "@/components/docker/container-actions"
 import { containerEventsView } from "@/components/docker/container-events"
@@ -285,7 +284,12 @@ function ContainerBody({
 
           <TabsContent value="configure" className={WORKBENCH_PANE}>
             {tab === "configure" && (
-              <ConfigurationViews detail={detail} confirm={confirm} onChanged={changed} />
+              <ContainerConfiguration
+                detail={detail}
+                confirm={confirm}
+                onChanged={changed}
+                initialView={asked === "inspect" ? "inspect" : "settings"}
+              />
             )}
           </TabsContent>
 
@@ -308,27 +312,6 @@ function ContainerBody({
  * and owns its scrolling (`recipes/workbench.md`).
  */
 const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
-
-/**
- * Configuration and Inspect as one view. A stand-in until the merged view
- * lands: the specification over the engine's document.
- */
-function ConfigurationViews({
-  detail,
-  confirm,
-  onChanged,
-}: {
-  detail: ContainerDetail
-  confirm: ConfirmFn
-  onChanged: () => void
-}) {
-  return (
-    <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 py-6 md:px-8">
-      <ContainerConfiguration detail={detail} confirm={confirm} onChanged={onChanged} />
-      <ContainerInspectTab containerId={detail.id} />
-    </div>
-  )
-}
 
 /**
  * The container's output, read where the container is: Live and History over
