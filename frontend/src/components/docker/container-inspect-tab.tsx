@@ -6,8 +6,6 @@ import {
   ChevronRight,
   CodeBracket,
   Copy,
-  Eye,
-  EyeOff,
   FolderClosed,
   Hash,
   Heart,
@@ -15,19 +13,21 @@ import {
   NetworkDevice,
   Servers,
   SettingsSliders,
-  ShieldOff,
   type Icon,
 } from "@/components/icons"
-import { get } from "@/lib/api"
-import { copyText } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
-import { usePoll } from "@/hooks/use-poll"
-import { SearchInput } from "@/components/search-input"
-import { Pane, PaneHeader } from "@/components/panel"
-import { EmptyNote, ErrorState } from "@/components/state"
-import { LoadingRows } from "@/components/loading"
+import { copyText } from "@/lib/clipboard"
 import { Button } from "@/components/ui/button"
-import { CODE } from "@/components/deploy/run-evidence"
+import { Pane } from "@/components/panel"
+import { EmptyNote } from "@/components/state"
+import { CODE } from "@/components/code"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import {
   EVERYTHING,
   MASK,
@@ -35,7 +35,6 @@ import {
   filterJson,
   inspectSections,
   leaves,
-  maskInspect,
   openingSection,
   sizeOf,
   stringKind,
@@ -56,91 +55,103 @@ const GLYPH: Record<string, Icon> = {
 }
 
 /**
- * The Engine's own inspect output, as a workbench rather than a wall.
+ * The Engine's own inspect output, a section at a time: the Configuration
+ * tab's second view, over the same document its Settings view reads.
  *
- * Every panel on this page is a chosen subset of something, and eventually
- * somebody needs the field nobody chose. This is also the check on the rest
- * of the page: an operator who suspects the dashboard is misreporting
- * something can see what it was reading.
+ * Every view on the page is a chosen subset of something, and eventually
+ * somebody needs the field nobody chose; it is also the check on the rest of
+ * the page, for an operator who suspects the dashboard misreports something.
+ * It is the run page's Details shape (§7) inside the tab's workbench: a rail
+ * of the document's sections — the container's own fields, Config, State,
+ * HostConfig, NetworkSettings, Mounts and the rest, with the whole document
+ * last — beside the picked one, coloured as code in the `CODE` hues with each
+ * object and list folding to its size. Below `lg` the rail is a picker in the
+ * section's head, so a phone shows one pane. The filter in the tab's strip
+ * narrows every section at once and the rail counts what each still holds.
  *
- * It was one well of white JSON, two hundred lines of it for a running
- * container, with HostConfig's sixty fields between the reader and the one
- * they came for. It is the run page's Details shape now (§7): one frame, a
- * rail of the document's sections — the container's own fields, Config,
- * State, HostConfig, NetworkSettings, Mounts and the rest, with the whole
- * document last — and an inspector of the picked one, coloured as code in the
- * `CODE` hues with each object and list folding to its size. A filter over
- * the strip narrows every section at once and the rail counts what each still
- * holds, so "where is the restart policy" is one word rather than a scroll.
- *
- * Credential-shaped environment values are masked on the server for anyone
- * below system.admin — the raw route is not a way around that — and masked
- * again here for the admin who is allowed to read them, so that opening a tab
- * is never by itself what puts a master key on screen. The filter reads what
- * is drawn, so a hidden value cannot be found by searching for it either.
+ * `doc` arrives masked unless the reader revealed it (`maskInspect`, in the
+ * tab), and the filter reads what is drawn, so a hidden value cannot be found
+ * by searching for it either.
  */
-export function ContainerInspectTab({ containerId }: { containerId: string }) {
-  const { data, error, loading } = usePoll<Record<string, unknown>>(
-    (signal) =>
-      get<Record<string, unknown>>(`/docker/containers/${containerId}/raw`, undefined, signal),
-    0,
-    [containerId],
-  )
-  const [revealed, setRevealed] = useState(false)
-  const [query, setQuery] = useState("")
-  const [picked, setPicked] = useState<string>()
-  const masked = useMemo(() => (data ? maskInspect(data) : undefined), [data])
-  const shown = (revealed ? data : masked?.doc) as Record<string, Json> | undefined
-  const sections = useMemo(() => (shown ? inspectSections(shown) : []), [shown])
-
-  if (error) return <ErrorState error={error} />
-  if (loading || !shown || !masked) return <LoadingRows />
-
+export function InspectView({
+  doc,
+  query,
+  current: picked,
+  onPick,
+  masked,
+}: {
+  doc: Record<string, Json>
+  query: string
+  /** The section on screen, kept by the tab so Settings and back keeps it. */
+  current?: string
+  onPick: (key: string) => void
+  /** Whether `doc` has credentials masked, for what a copy says it took. */
+  masked: boolean
+}) {
+  const sections = useMemo(() => inspectSections(doc), [doc])
   const opening = openingSection(sections)
   const current =
     sections.find((section) => section.key === picked) ??
     sections.find((section) => section.key === opening)!
   const filtering = query.trim() !== ""
   const narrowed = filterJson(current.value, query)
-  const hidden = masked.masked > 0 && !revealed
+  const found = (section: InspectSection) =>
+    filtering ? leaves(filterJson(section.value, query)) : undefined
 
   return (
-    <div className="flex h-full min-h-[28rem] min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
-      <PaneHeader className="flex-wrap gap-x-3 gap-y-2 px-3 py-2">
-        <SearchInput
-          dense
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Filter fields and values"
-          aria-label="Filter the inspect document"
-          containerClassName="sm:w-64"
-        />
-        {masked.masked > 0 && (
-          <p className="flex min-w-0 flex-1 basis-64 items-center gap-2 text-hint text-muted-foreground">
-            <ShieldOff aria-hidden className="size-3.5 shrink-0" />
-            <span>
-              {revealed
-                ? `${masked.masked} credential-shaped ${masked.masked === 1 ? "value is" : "values are"} on screen. Hide ${masked.masked === 1 ? "it" : "them"} before sharing it.`
-                : `${masked.masked} ${masked.masked === 1 ? "value looks" : "values look"} like a credential and ${masked.masked === 1 ? "is" : "are"} hidden here too, the same as on the Environment tab.`}
+    <div className="flex min-h-0 flex-1">
+      <Pane flush className="w-60 shrink-0 border-r border-hairline max-lg:hidden">
+        <nav
+          aria-label="Sections of the inspect document"
+          className="flex min-h-0 flex-col gap-1 overflow-y-auto p-2"
+        >
+          {sections.map((section) => (
+            <SectionButton
+              key={section.key}
+              section={section}
+              selected={section.key === current.key}
+              found={found(section)}
+              onSelect={() => onPick(section.key)}
+            />
+          ))}
+        </nav>
+      </Pane>
+
+      <Pane flush className="flex-1">
+        <div className="flex min-h-10 min-w-0 shrink-0 items-center gap-2 border-b border-hairline px-4 py-1.5">
+          <span className="truncate text-body font-medium max-lg:hidden">{current.label}</span>
+          <Select value={current.key} onValueChange={onPick}>
+            <SelectTrigger size="sm" aria-label="Section" className="min-w-0 lg:hidden">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {sections.map((section) => (
+                <SelectItem key={section.key} value={section.key}>
+                  {section.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {current.hint && (
+            <span className="min-w-0 truncate text-hint text-muted-foreground max-md:hidden">
+              {current.hint}
             </span>
-          </p>
-        )}
-        <div className="ml-auto flex shrink-0 items-center gap-1">
-          {masked.masked > 0 && (
-            <Button size="xs" variant="ghost" onClick={() => setRevealed((on) => !on)}>
-              {revealed ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
-              {revealed ? "Hide" : "Reveal"}
-            </Button>
           )}
+          <span className="numeric ml-auto shrink-0 text-hint text-muted-foreground">
+            {filtering
+              ? `${leaves(narrowed)} found`
+              : `${sizeOf(current.value)} ${sizeOf(current.value) === 1 ? "field" : "fields"}`}
+          </span>
           {/* Copies what is on screen, masked included: a raw inspect pasted
               into a ticket is the other way these values get away. */}
           <Button
             size="xs"
-            variant="outline"
+            variant="ghost"
+            className="-mr-2 shrink-0"
             onClick={() =>
               void copyText(
                 JSON.stringify(narrowed ?? null, null, 2),
-                hidden ? "Copied, credentials masked" : "Copied",
+                masked ? "Copied, credentials masked" : "Copied",
               )
             }
           >
@@ -148,63 +159,28 @@ export function ContainerInspectTab({ containerId }: { containerId: string }) {
             Copy
           </Button>
         </div>
-      </PaneHeader>
-
-      <div className="grid min-h-0 flex-1 max-lg:grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
-        <Pane flush className="max-lg:border-b lg:border-r">
-          <nav
-            aria-label="Sections of the inspect document"
-            className="flex min-h-0 [scrollbar-width:none] gap-1 overflow-x-auto p-2 lg:flex-col lg:overflow-y-auto [&::-webkit-scrollbar]:hidden"
-          >
-            {sections.map((section) => (
-              <SectionButton
-                key={section.key}
-                section={section}
-                selected={section.key === current.key}
-                found={filtering ? leaves(filterJson(section.value, query)) : undefined}
-                onSelect={() => setPicked(section.key)}
-              />
-            ))}
-          </nav>
-        </Pane>
-
-        <Pane flush>
-          <div className="flex min-w-0 shrink-0 items-baseline gap-2 border-b border-hairline px-4 py-2.5">
-            <span className="truncate text-body font-medium">{current.label}</span>
-            {current.hint && (
-              <span className="min-w-0 truncate text-hint text-muted-foreground max-sm:hidden">
-                {current.hint}
-              </span>
-            )}
-            <span className="numeric ml-auto shrink-0 text-hint text-muted-foreground">
-              {filtering
-                ? `${leaves(narrowed)} found`
-                : `${sizeOf(current.value)} ${sizeOf(current.value) === 1 ? "field" : "fields"}`}
-            </span>
-          </div>
-          <div className="min-h-0 flex-1 overflow-auto px-4 py-3 font-mono text-xs leading-relaxed">
-            {narrowed === undefined ? (
-              <EmptyNote className="font-sans">
-                Nothing in {current.label} matches &ldquo;{query.trim()}&rdquo;.
-              </EmptyNote>
-            ) : (
-              <JsonInspector
-                // A section of its own folds afresh: what was opened in one is
-                // no guide to what is wanted in the next.
-                key={current.key}
-                value={narrowed}
-                openDepth={current.key === EVERYTHING ? 1 : 2}
-                forced={filtering}
-              />
-            )}
-          </div>
-        </Pane>
-      </div>
+        <div className="min-h-0 flex-1 overflow-auto px-4 py-3 font-mono text-xs leading-relaxed">
+          {narrowed === undefined ? (
+            <EmptyNote className="font-sans">
+              Nothing in {current.label} matches &ldquo;{query.trim()}&rdquo;.
+            </EmptyNote>
+          ) : (
+            <JsonInspector
+              // A section of its own folds afresh: what was opened in one is
+              // no guide to what is wanted in the next.
+              key={current.key}
+              value={narrowed}
+              openDepth={current.key === EVERYTHING ? 1 : 2}
+              forced={filtering}
+            />
+          )}
+        </div>
+      </Pane>
     </div>
   )
 }
 
-/** One section on the rail: its glyph, its name, what it holds, and how many fields. */
+/** One section on the rail, one line: its glyph, its name and how many fields; what it holds on hover. */
 function SectionButton({
   section,
   selected,
@@ -224,23 +200,21 @@ function SectionButton({
       type="button"
       aria-pressed={selected}
       onClick={onSelect}
+      title={section.hint}
       className={cn(
-        "flex min-w-0 shrink-0 items-center gap-2.5 rounded-lg px-2.5 py-2 text-left focus-ring-inset transition-colors lg:w-full",
+        "flex h-8 w-full min-w-0 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left focus-ring-inset transition-colors",
         selected ? "bg-accent" : "hover:bg-row-hover",
-        found === 0 && "opacity-50",
       )}
     >
       <Glyph
         aria-hidden
         className={cn("size-4 shrink-0", selected ? "text-brand" : "text-muted-foreground")}
       />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-body font-medium">{section.label}</span>
-        {section.hint && (
-          <span className="block truncate text-hint text-muted-foreground max-lg:hidden">
-            {section.hint}
-          </span>
-        )}
+      {/* A section the filter emptied steps back to the faint ink, never by opacity. */}
+      <span
+        className={cn("min-w-0 flex-1 truncate text-body font-medium", found === 0 && "text-faint")}
+      >
+        {section.label}
       </span>
       <span className="numeric shrink-0 text-hint text-muted-foreground">{count}</span>
     </button>

@@ -1,242 +1,192 @@
 "use client"
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
-import { get, post } from "@/lib/api"
-import { notify } from "@/lib/toast"
-import type { ContainerDetail, ContainerSpec, CreateResult, SpecPreview } from "@/lib/types"
-import { changedSpecFields } from "@/lib/container-configuration"
+import { Eye, EyeOff } from "@/components/icons"
+import { get } from "@/lib/api"
+import type { ContainerDetail } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
-import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
-import { ErrorState, Notice } from "@/components/state"
+import { PaneHeader } from "@/components/panel"
+import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { Tag } from "@/components/tag"
-import { Textarea } from "@/components/ui/textarea"
+import { SearchInput } from "@/components/search-input"
+import { Segments } from "@/components/segments"
 import { Button } from "@/components/ui/button"
-import { BorderBeam } from "@/components/ui/border-beam"
-import { TextShimmer } from "@/components/ui/text-shimmer"
+import { maskInspect, type Json } from "@/components/docker/inspect"
+import { maskComposeLines, serviceExcerpt } from "@/components/docker/container-settings"
+import { ContainerSettings, type ComposeBlock } from "@/components/docker/container-config-settings"
+import { InspectView } from "@/components/docker/container-inspect-tab"
+import { SpecEditor, SpecTools, useSpecEditor } from "@/components/docker/container-spec-editor"
 import type { ConfirmFn } from "./shared"
 
-export function ContainerConfiguration(props: {
-  detail: ContainerDetail
-  confirm: ConfirmFn
-  onChanged: () => void
-}) {
-  const { can } = useAuth()
-  if (props.detail.composeStack)
-    return (
-      <Button variant="outline" asChild>
-        <Link href={`/docker/stacks/${encodeURIComponent(props.detail.composeStack)}?tab=compose`}>
-          Open Compose file
-        </Link>
-      </Button>
-    )
-  if (!can("system.admin"))
-    return (
-      <Notice title="Administrator required">
-        An administrator can edit the replacement specification. Inspect shows the current
-        configuration.
-      </Notice>
-    )
-  return <StandaloneConfiguration {...props} />
-}
+export type ConfigurationView = "settings" | "inspect" | "edit"
 
-function StandaloneConfiguration({
+/**
+ * A container's configuration, one tab where there were two: what it runs
+ * with read as settings, the Engine's whole inspect document, and for a
+ * standalone container the specification it can be replaced from.
+ *
+ * Configuration and Inspect were neighbouring tabs that answered the same
+ * question twice — one a button or a JSON textarea under paragraphs, the
+ * other the raw document — and the facts of how it runs sat on the Overview
+ * as a third answer. They are one workbench now: a strip with the view and
+ * the tab's one verb at its end (Edit: the stack's compose file for a compose
+ * container, the specification for a standalone one), over the view.
+ *
+ * It is a workbench box (`flex min-h-0 flex-1 flex-col`, no frame): the page
+ * gives it the sheet's width and the height left under the view strip, and
+ * every view owns its scrolling.
+ */
+export function ContainerConfiguration({
   detail,
   confirm,
   onChanged,
+  initialView = "settings",
 }: {
   detail: ContainerDetail
   confirm: ConfirmFn
+  /** The page reads the container again after a replacement. */
   onChanged: () => void
+  /** Where it opens: `inspect` for the old `?tab=inspect` address. */
+  initialView?: "settings" | "inspect"
 }) {
   const { can } = useAuth()
-  const router = useRouter()
-  const source = usePoll(
-    (signal) => get<ContainerSpec>(`/docker/containers/${detail.id}/spec`, undefined, signal),
+  const admin = can("system.admin")
+  const stack = detail.composeStack
+  const [view, setView] = useState<ConfigurationView>(initialView)
+  const [revealed, setRevealed] = useState(false)
+  const [query, setQuery] = useState("")
+  const [section, setSection] = useState<string>()
+  // The specification is read only once Edit is opened, and kept after.
+  const [editing, setEditing] = useState(false)
+  const editor = useSpecEditor({
+    detail,
+    confirm,
+    onChanged,
+    enabled: editing && !stack && admin,
+  })
+
+  const raw = usePoll(
+    (signal) =>
+      get<Record<string, unknown>>(`/docker/containers/${detail.id}/raw`, undefined, signal),
     0,
     [detail.id],
   )
-  const [draft, setDraft] = useState<string>()
-  const [error, setError] = useState("")
-  const [preview, setPreview] = useState<{
-    spec: ContainerSpec
-    content: string
-    rendered: SpecPreview
-  }>()
-  const [busy, setBusy] = useState(false)
-  const [replacing, setReplacing] = useState(false)
-  const content = draft ?? (source.data ? JSON.stringify(source.data, null, 2) : "")
-  const edit = (next: string) => {
-    setDraft(next)
-    setPreview(undefined)
-    setError("")
-  }
-  const review = async () => {
-    setBusy(true)
-    setError("")
-    try {
-      const spec = JSON.parse(content) as ContainerSpec
-      if (
-        !spec ||
-        Array.isArray(spec) ||
-        typeof spec !== "object" ||
-        !spec.image?.trim() ||
-        !spec.limits
-      )
-        throw new Error("A specification with an image and limits is required")
-      if (spec.name !== source.data?.name)
-        throw new Error("Keep the original container name; use Rename separately")
-      const rendered = await post<SpecPreview>("/docker/containers/preview", spec)
-      setPreview({ spec, content, rendered })
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-  const apply = () => {
-    if (!preview || preview.content !== content || !source.data || source.error) return
-    const spec = preview.spec
-    confirm({
-      title: `Replace ${detail.name}`,
-      confirmLabel: "Replace container",
-      description: `Changed fields: ${changedSpecFields(source.data, spec).join(", ")}. This starts a replacement and interrupts the service. Mounts and volumes in the reviewed specification remain; the old logs and data stored only in its writable layer are permanently lost. Move required data to a volume first. A running replacement does not prove application readiness.`,
-      action: async () => {
-        setReplacing(true)
-        try {
-          const result = await post<CreateResult>(`/docker/containers/${detail.id}/recreate`, {
-            spec,
-          })
-          if (result.warnings?.length)
-            notify.warning("Replacement started with caveats", {
-              description: result.warnings.join("; "),
-            })
-          else notify.success("Replacement started; check its health and logs")
-          onChanged()
-          router.push(`/docker/containers/${encodeURIComponent(result.id)}`)
-          return "reported"
-        } finally {
-          setReplacing(false)
-        }
-      },
-    })
-  }
-  if (source.loading && !source.data) return <LoadingRows />
-  if (source.error) return <ErrorState error={source.error} onRetry={source.refresh} />
-  if (!source.data) return null
-  let changed: string[] = []
-  try {
-    changed = changedSpecFields(source.data, JSON.parse(content))
-  } catch {
-    /* The editor reports invalid JSON when the draft is reviewed. */
-  }
-  return (
-    <div className="flex min-w-0 flex-col gap-8 pb-4">
-      {/* One frame around the draft: it is a working region, and its head is
-          where the draft says what it changes. */}
-      <section className="relative min-w-0">
-        {replacing && (
-          <span aria-hidden className="pointer-events-none absolute -inset-px rounded-xl">
-            <BorderBeam size={120} duration={4} />
-          </span>
-        )}
-        <Panel
-          // Framed: the replacement's border beam runs along its edge.
-          framed
-        >
-          <PanelHeader
-            title={<label htmlFor="remedy-spec">Replacement specification</label>}
-            actions={
-              replacing ? (
-                <TextShimmer className="text-hint font-medium">Replacing…</TextShimmer>
-              ) : changed.length > 0 ? (
-                <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
-                  <span className="text-hint text-muted-foreground">Edited</span>
-                  {changed.map((field) => (
-                    <Tag key={field} mono hue="var(--git-modified)">
-                      {field}
-                    </Tag>
-                  ))}
-                </span>
-              ) : (
-                <span className="text-hint text-muted-foreground">As it runs now</span>
-              )
-            }
-          />
-          <PanelBody className="space-y-3">
-            <p className="text-hint text-muted-foreground">
-              Edit the specification here; nothing runs until you review and confirm. It contains
-              credentials, so keep it private. It holds the settings the dashboard can carry across
-              a replacement; compare Inspect for anything else the Engine keeps. The name is
-              retained, and the replacement starts the service.
-            </p>
-            <Textarea
-              id="remedy-spec"
-              className="min-h-80 font-mono text-hint"
-              value={content}
-              onChange={(event) => edit(event.target.value)}
-              spellCheck={false}
-              aria-invalid={error ? true : undefined}
-            />
-            {error && (
-              <p role="alert" className="text-hint text-destructive">
-                {error}
-              </p>
-            )}
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant={preview ? "outline" : "default"}
-                pending={busy}
-                disabled={!changed.length || busy}
-                onClick={review}
-              >
-                Preview replacement
-              </Button>
-              {!changed.length && (
-                <span className="text-hint text-muted-foreground">
-                  Change a field to review a replacement.
-                </span>
-              )}
-            </div>
-          </PanelBody>
-        </Panel>
-      </section>
+  // The service's block, read from the file the stack page edits, when the
+  // container's project has one this dashboard can read.
+  const file = usePoll(
+    (signal) =>
+      get<{ path: string; content: string }>(
+        `/docker/stacks/${encodeURIComponent(stack ?? "")}/config`,
+        undefined,
+        signal,
+      ),
+    0,
+    [stack],
+    { enabled: Boolean(stack && detail.composeService) },
+  )
 
-      {preview && (
-        <Panel plain className="animate-rise">
-          <PanelHeader title="Reviewed Compose equivalent" />
-          <PanelBody className="space-y-3">
-            <Well className="max-h-80 overflow-auto text-xs leading-relaxed break-all whitespace-pre-wrap">
-              <code>{preview.rendered.compose}</code>
-            </Well>
-            <p className="text-hint text-muted-foreground">
-              Docker validates the submitted settings when creating the replacement. Preview shows
-              the settings; it cannot prove the application will work.
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                disabled={!can("destructive") || !!source.data.autoRemove || replacing}
-                onClick={apply}
+  const masked = useMemo(() => (raw.data ? maskInspect(raw.data) : undefined), [raw.data])
+  const doc = revealed ? raw.data : masked?.doc
+  const excerpt = useMemo(() => {
+    if (!file.data || !detail.composeService) return undefined
+    const cut = serviceExcerpt(file.data.content, detail.composeService)
+    return cut && { ...cut, path: file.data.path, ...maskComposeLines(cut.lines) }
+  }, [file.data, detail.composeService])
+  const compose: ComposeBlock | undefined = excerpt && {
+    path: excerpt.path,
+    start: excerpt.start,
+    lines: revealed
+      ? serviceExcerpt(file.data!.content, detail.composeService!)!.lines
+      : excerpt.lines,
+  }
+  const hidden =
+    view === "inspect" ? (masked?.masked ?? 0) : view === "settings" ? (excerpt?.masked ?? 0) : 0
+
+  const open = (next: ConfigurationView) => {
+    if (next === "edit") setEditing(true)
+    setView(next)
+  }
+
+  return (
+    <div data-slot="container-configuration" className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <PaneHeader className="min-h-11 flex-wrap gap-x-2 gap-y-1.5 px-3">
+        <Segments
+          size="inline"
+          label="Configuration view"
+          value={view === "edit" ? "" : view}
+          options={[
+            { value: "settings", label: "Settings" },
+            { value: "inspect", label: "Inspect" },
+          ]}
+          onChange={open}
+        />
+        {view === "inspect" && (
+          <SearchInput
+            dense
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Filter fields and values"
+            aria-label="Filter the inspect document"
+            containerClassName="max-sm:order-last max-sm:basis-full sm:w-60"
+          />
+        )}
+        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+          {hidden > 0 && (
+            <Button
+              size="xs"
+              variant="ghost"
+              title={
+                revealed
+                  ? "Hide the values that look like credentials"
+                  : `${hidden} ${hidden === 1 ? "value looks" : "values look"} like a credential`
+              }
+              onClick={() => setRevealed((on) => !on)}
+            >
+              {revealed ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
+              {revealed ? "Hide" : `Reveal ${hidden}`}
+            </Button>
+          )}
+          {view === "edit" ? (
+            <SpecTools editor={editor} />
+          ) : stack && admin ? (
+            <Button size="xs" variant="outline" asChild>
+              <Link
+                href={`/docker/stacks/${encodeURIComponent(stack)}?tab=compose`}
+                aria-label={`Edit ${stack}'s compose file`}
               >
-                Replace with reviewed configuration
-              </Button>
-              {source.data.autoRemove && (
-                <span className="text-hint text-muted-foreground">
-                  This auto-remove container cannot be replaced in place. Create a replacement under
-                  a new name so the original remains recoverable.
-                </span>
-              )}
-              {!can("destructive") && (
-                <span className="text-hint text-muted-foreground">
-                  Destructive capability is required to apply.
-                </span>
-              )}
-            </div>
-          </PanelBody>
-        </Panel>
+                Edit
+              </Link>
+            </Button>
+          ) : !stack && admin ? (
+            <Button size="xs" variant="outline" onClick={() => open("edit")}>
+              Edit
+            </Button>
+          ) : null}
+        </span>
+      </PaneHeader>
+
+      {view === "edit" ? (
+        <SpecEditor editor={editor} />
+      ) : raw.error ? (
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
+          <ErrorState error={raw.error} onRetry={raw.refresh} />
+        </div>
+      ) : !doc ? (
+        <div className="mx-auto w-full max-w-3xl min-w-0 flex-1 px-4 pt-6 md:px-6">
+          <LoadingRows />
+        </div>
+      ) : view === "inspect" ? (
+        <InspectView
+          doc={doc as Record<string, Json>}
+          query={query}
+          current={section}
+          onPick={setSection}
+          masked={!revealed && (masked?.masked ?? 0) > 0}
+        />
+      ) : (
+        <ContainerSettings detail={detail} doc={doc} compose={compose} />
       )}
     </div>
   )

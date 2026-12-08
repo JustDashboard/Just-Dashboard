@@ -16,7 +16,6 @@ import { ServiceLogs, type ServiceLogSource } from "@/components/logs/service-lo
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { ContainerUsageTab } from "@/components/docker/container-usage-tab"
-import { ContainerInspectTab } from "@/components/docker/container-inspect-tab"
 import { ContainerShellTab } from "@/components/docker/container-shell-tab"
 import { useContainerControl, useContainerVerbs } from "@/components/docker/container-actions"
 import { containerEventsView } from "@/components/docker/container-events"
@@ -245,10 +244,12 @@ function ContainerDetailPanel({
   const [requestedTab, setTabState] = useState(focusTab ?? remembered)
   const running = detail?.state === "running"
   const shell = can("terminal") && running
+  // Inspect is a view of Configuration now; its old address opens it there.
+  const asked = requestedTab === "inspect" ? "configure" : requestedTab
   const tab =
-    ["overview", "usage", "logs", "env", "mounts", "inspect", "configure"].includes(requestedTab) ||
-    (requestedTab === "shell" && shell)
-      ? requestedTab
+    ["overview", "usage", "logs", "env", "mounts", "configure"].includes(asked) ||
+    (asked === "shell" && shell)
+      ? asked
       : "overview"
   // The logs' view a press asked for — Events, from the Overview's Recent —
   // handed to the pane once, as a window is.
@@ -310,7 +311,6 @@ function ContainerDetailPanel({
         { key: "logs", label: "Logs" },
         { key: "env", label: "Environment", count: detail.env.length },
         { key: "mounts", label: "Storage", count: detail.mounts.length },
-        { key: "inspect", label: "Inspect" },
         { key: "configure", label: "Configuration" },
         ...(shell ? [{ key: "shell", label: "Shell" }] : []),
       ]
@@ -416,13 +416,19 @@ function ContainerDetailPanel({
             <ContainerStorageTab detail={detail} />
           </TabsContent>
 
-          <TabsContent value="configure" className="min-h-0 flex-1 overflow-y-auto pt-4">
+          {/* A workbench: it runs to the sheet's edges under the strip and owns its scrolling. */}
+          <TabsContent
+            value="configure"
+            className="-mx-(--page-inset) -mb-6 flex min-h-0 flex-1 flex-col md:-mb-8 xl:ml-0"
+          >
             {tab === "configure" && (
-              <ContainerConfiguration detail={detail} confirm={confirm} onChanged={changed} />
+              <ContainerConfiguration
+                detail={detail}
+                confirm={confirm}
+                onChanged={changed}
+                initialView={requestedTab === "inspect" ? "inspect" : "settings"}
+              />
             )}
-          </TabsContent>
-          <TabsContent value="inspect" className="min-h-0 flex-1 pt-4">
-            {tab === "inspect" && <ContainerInspectTab containerId={detail.id} />}
           </TabsContent>
 
           {shell && (
