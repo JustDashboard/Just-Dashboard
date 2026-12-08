@@ -1159,14 +1159,24 @@ that does something.
   with an in/out bar per row. `RuntimeUsage` takes `running={false}` for a stopped container: no
   socket, the recorded hour, and "Not running" rather than a socket waiting forever. Pause and Export
   CSV are the Metrics page's, and a pinned moment holds its inspector over the charts. **Storage**
-  (`container-storage-tab.tsx`) is the file manager's workbench: one frame around a rail of the mounts
-  — each the path *inside* the container, drawn as its kind in that kind's hue (a database's volume as
-  its engine, Docker's socket in red) with where it really lives under it, a tmpfs marked *not kept* —
-  and beside it the picked mount open in `files/inline-browser.tsx`, flush, at the tab's height; the
-  rail's foot counts how many mounts outlive the container, and the writable-layer investigator stays
-  under the frame. With more than one to look in, the rows are the switch; a tmpfs row never is.
-  Storage that looks like a database's own files is named as such above it while the container runs
-  (`docker/shared.tsx`). **Logs** is the logs page's own `ServiceLogs`, read through the lens the image
+  (`container-storage-tab.tsx`) is the Files manager itself, held inside the mounts: `FileManager`
+  (`components/files/file-manager.tsx`, the component `/files` renders) with a `scope`. Its sidebar is
+  the mounts (`storage-mounts.tsx`): each a fixed two-line row, the path *inside* the container as
+  the name and the volume's name or the host path as the quiet second line, its glyph its kind
+  (volume, folder, file, memory, socket). The row's source is asked of `/files/stat`, so a tmpfs, a
+  source missing on disk, one outside `JD_FILE_ROOTS` and Docker's socket are listed but not opened,
+  the reason on hover (`storage.ts` `whyClosed`). A folder mount opens as a full Files listing —
+  drag and drop, uploads, rename, the Trash with Undo, the editor and viewer, quick-open — held to the
+  mount: the crumbs start at the mount's path, Back is the tab's own trail in memory
+  (`use-scoped-navigation.ts`, `scope.ts`), the parent row and Alt+↑ stop at the mount, the path
+  cannot be typed, and no `/files` session key or `?tab=` is written; its layout keys are
+  `docker.storage.*`. "Open in Files" goes to `/files?path=`. A file bind opens in the editor or the
+  viewer. Below the mounts, when `docker diff` has paths, is *Not kept* (`storage-not-kept.tsx`):
+  what the container wrote to its own layer (`notKeptPaths`: the topmost added folders and the
+  changed files, never a changed parent like `/home`), Measure for the sizes, and Plan for the steps
+  and commands that move a path onto a volume. A running database's files are named in one quiet
+  line over the listing. With nothing mounted the tab says so in one sentence, with Not kept under it.
+  On a phone it is one pane at a time: Mounts, Folder, Details. **Logs** is the logs page's own `ServiceLogs`, read through the lens the image
   names, the lens's readings as tiles over the pane where it has them. **Inspect**
   (`container-inspect-tab.tsx`, logic in `inspect.ts`) is the run page's Details shape: one frame
   around a rail of the inspect document's sections and the picked one as coloured JSON in the `CODE`

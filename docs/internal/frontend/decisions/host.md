@@ -926,8 +926,10 @@ that page has learned the tab. Usage is a project Runtime's (`deploy/runtime-usa
 page's five readings over its chart panels, with the container's own crashes and folded restart loops as its markers,
 then the Metrics page's breakdowns of the same frame — memory as one allocation bar, quota, share,
 throttling and tasks as tiles, the limits beside the change that sets them, interfaces as a framed
-table with an in/out bar per row. Storage is the file manager's workbench, a rail of mounts drawn as
-their kinds beside the listing in one frame. Logs is the logs page's own pane. Inspect is the run
+table with an in/out bar per row. Storage is the Files manager held inside the mounts (0.9.3): the same
+`FileManager` as `/files`, scoped to the picked mount, so a volume is worked on with every Files
+verb rather than a smaller browser; the mounts are its sidebar and what the container keeps only in
+its own layer is a place there, *Not kept*. Logs is the logs page's own pane. Inspect is the run
 page's Details shape, a rail of the document's sections beside the picked one in the `CODE` hues.
 Configuration is Health's, each finding a lit card on its level's wash that prepares its own change
 and the editor's head naming the edited fields in `--git-modified`. Shell is the deploy Console's,

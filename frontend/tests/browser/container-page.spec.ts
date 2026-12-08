@@ -8,6 +8,7 @@ import {
   inventory,
   mockContainerPage,
 } from "./container-page-fixture"
+import { mockContainerStorage } from "./container-storage-fixture"
 import { box, released } from "./docker-containers-bulk-fixture"
 import { showcaseFleet } from "./deploy-fixture"
 
@@ -149,21 +150,24 @@ test("the environment is a table that keeps credentials hidden from its filter",
   await expect(page.getByText("Nothing in the environment matches.")).toBeVisible()
 })
 
-test("storage is a rail of mounts beside the listing of the one picked", async ({ page }) => {
-  await mockContainerPage(page)
+test("storage is the file manager held inside the mounts", async ({ page }) => {
+  await mockContainerStorage(page)
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto(`/docker/containers/${N8N}?tab=mounts`)
 
-  const mounts = page.getByRole("list", { name: "Mounts" })
-  await expect(mounts.getByRole("listitem")).toHaveCount(4)
-  await expect(mounts.getByText("Temporary memory · in RAM")).toBeVisible()
-  await expect(mounts.getByText("not kept")).toBeVisible()
-  await expect(page.getByText("3 of 4 outlive the container")).toBeVisible()
-  // The volume is open with the tab, and a folder is a press away.
-  await expect(mounts.getByRole("button", { pressed: true })).toContainText("/home/node/.n8n")
+  // The mounts are the manager's places; the volume is open with the tab.
+  const mounts = page.getByRole("navigation", { name: "Mounts" })
+  await expect(mounts.getByRole("listitem")).toHaveCount(5)
+  await expect(mounts.getByText("Memory", { exact: true })).toBeVisible()
+  await expect(mounts.locator("[aria-current=location]")).toContainText("/home/node/.n8n")
   await expect(page.getByRole("button", { name: "database.sqlite" })).toBeVisible()
-  await mounts.getByRole("button").filter({ hasText: "/files" }).click()
-  await expect(mounts.getByRole("button", { pressed: true })).toContainText("/files")
+  await mounts
+    .getByRole("button")
+    .filter({ hasText: /^\/files/ })
+    .click()
+  await expect(mounts.locator("[aria-current=location]")).toContainText("/files")
+  // What it wrote where nothing keeps it is a place under the mounts.
+  await expect(mounts.getByRole("button").filter({ hasText: "Not kept" })).toBeVisible()
 })
 
 /**

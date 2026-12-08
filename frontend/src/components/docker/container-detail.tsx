@@ -410,9 +410,9 @@ function ContainerDetailPanel({
             <EnvironmentTable env={detail.env} />
           </TabsContent>
 
-          {/* The listing takes the tab's height and scrolls inside itself, so
-              the tab only scrolls once a writable-layer report outgrows it. */}
-          <TabsContent value="mounts" className="min-h-0 flex-1 overflow-y-auto pt-4">
+          {/* A workbench: the file manager takes the tab's whole box and
+              scrolls inside itself. */}
+          <TabsContent value="mounts" className="flex min-h-0 flex-1 flex-col pt-4">
             <ContainerStorageTab detail={detail} />
           </TabsContent>
 
