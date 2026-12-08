@@ -853,6 +853,7 @@ func (c *Client) SpecOf(ctx context.Context, id string) (*ContainerSpec, error) 
 		if hc.PidsLimit != nil {
 			spec.Limits.PidsLimit = *hc.PidsLimit
 		}
+		spec.Limits.MemorySwapMB = chosenSwapMB(hc.Memory, hc.MemorySwap)
 		for _, d := range hc.Devices {
 			spec.Devices = append(spec.Devices, DeviceSpec{
 				Host: d.PathOnHost, Container: d.PathInContainer, Permissions: d.CgroupPermissions,
@@ -903,6 +904,9 @@ func (c *Client) SpecOf(ctx context.Context, id string) (*ContainerSpec, error) 
 				Target: m.Destination, ReadOnly: !m.RW,
 			})
 		}
+	}
+	if insp.Config != nil {
+		spec.Health = c.chosenHealth(ctx, insp.Image, insp.Config.Healthcheck)
 	}
 	if insp.NetworkSettings != nil && spec.NetworkMode == "" {
 		for name := range insp.NetworkSettings.Networks {
