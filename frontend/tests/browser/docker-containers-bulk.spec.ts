@@ -85,13 +85,14 @@ test("Restart reaches what runs, lets go of the choice, and hands the keyboard t
   await expect(nameOf(page, "shop-api")).toBeFocused()
 
   // Opened at once, the container's page is not handed this page's landing:
-  // its rail's search is the next page's first control, not the reader's.
+  // no field on the next page takes the keyboard the reader pressed Enter with.
   await page.keyboard.press("Enter")
   await expect(page).toHaveURL(/\/docker\/containers\/[0-9a-f]+/)
-  const rail = page.locator("[data-slot=container-rail]")
-  await expect(rail).toBeVisible()
+  await expect(page.locator("[data-slot=page-context]")).toBeVisible()
   await page.waitForTimeout(1_000)
-  await expect(rail.getByPlaceholder("Name, image or project")).not.toBeFocused()
+  expect(
+    await page.evaluate(() => Boolean(document.activeElement?.matches("input, textarea"))),
+  ).toBe(false)
 })
 
 test("Clear and Escape let go from the bar, and the keyboard lands on the list", async ({
@@ -417,7 +418,7 @@ test("a big fleet is asked once about an id nobody names, environments only, a b
   // Opening a container asks nobody again: the tab knows every project answered.
   await nameOf(page, "jd-e999-r1").click()
   await expect(page).toHaveURL(/\/docker\/containers\/[0-9a-f]{64}/)
-  await expect(page.locator("[data-slot=container-rail]")).toContainText("jd-e999-r1")
+  await expect(page.locator("[data-slot=page-context]")).toBeVisible()
   await page.waitForTimeout(1_500)
   expect(mocks.lookups.length).toBe(projects.length)
 })

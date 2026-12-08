@@ -7,8 +7,6 @@ import { Box } from "@/components/icons"
 import type { Container, ContainerStats } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useArrivals } from "@/hooks/use-arrivals"
-import { useMediaQuery } from "@/hooks/use-mobile"
-import { WIDE_BESIDE_RAIL } from "@/components/docker/beside-rail"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { Panel, PanelHeader } from "@/components/panel"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
@@ -64,8 +62,9 @@ export function ContainerCompany({
   tab: string
 }) {
   const router = useRouter()
-  // The ports take a column only where the four before it keep their width.
-  const wide = useMediaQuery(WIDE_BESIDE_RAIL)
+  // The ports take a column only where the four before it keep their width:
+  // the page's whole width from `xl`, now that no rail stands beside it.
+  const wide = useBreakpoint("xl")
   const phone = !useBreakpoint("sm")
   const [inventory, setInventory] = useState<Container[]>()
   const [stats, setStats] = useState<Record<string, ContainerStats>>({})

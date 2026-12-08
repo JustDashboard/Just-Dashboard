@@ -1,15 +1,5 @@
 import { expect, test } from "@playwright/test"
-import {
-  N8N,
-  POSTGRES,
-  RUNNER,
-  STANDALONE,
-  WORKER,
-  inventory,
-  mockContainerPage,
-} from "./container-page-fixture"
-import { box, released } from "./docker-containers-bulk-fixture"
-import { showcaseFleet } from "./deploy-fixture"
+import { N8N, POSTGRES, RUNNER, STANDALONE, mockContainerPage } from "./container-page-fixture"
 
 /**
  * One container's page after the 2026-10-08 overhaul, against n8n in a
@@ -27,9 +17,15 @@ test("a container opens on its identity, its live readings and the project it ru
   await expect(identity.getByText("automations-n8n-1", { exact: true })).toBeVisible()
   // The tab says which container, not only "Docker".
   await expect(page).toHaveTitle("automations-n8n-1 · Containers · Just Dashboard")
+  // The image as a person quotes it, without the registry's host.
+  await expect(identity.getByText("n8nio/n8n", { exact: true })).toBeVisible()
   await expect(identity.getByText(":1.98.2")).toBeVisible()
-  await expect(identity.getByText("restarted unless stopped")).toBeVisible()
+  await expect(identity.getByText(/docker\.n8n\.io/)).toHaveCount(0)
   await expect(identity.getByText(/^up 4d/)).toBeVisible()
+  // Only the facts that are not the expected answer: a policy that brings it
+  // back is what a service has, and the id is Copy id in the ⋯.
+  await expect(identity.getByText("restarted unless stopped")).toHaveCount(0)
+  await expect(identity.getByText("a1b2c3d4e5f6", { exact: true })).toHaveCount(0)
   // The verdict, with what qualifies it.
   await expect(identity.getByText("Running", { exact: true })).toBeVisible()
   await expect(identity.getByText("healthy", { exact: true })).toBeVisible()
@@ -53,28 +49,37 @@ test("a container opens on its identity, its live readings and the project it ru
   await expect(page).toHaveURL(new RegExp(`/docker/containers/${POSTGRES}\\?tab=overview$`))
 })
 
-test("the picture draws how it is reached and what it keeps", async ({ page }) => {
+test("the overview says how it is reached in words and tables, not a picture", async ({ page }) => {
   await mockContainerPage(page)
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto(`/docker/containers/${N8N}?tab=overview`)
 
-  const ways = page.getByRole("list", { name: "Reached at" })
-  await expect(ways.getByRole("link", { name: "automations.example.test" })).toBeVisible()
-  await expect(ways.getByText("Every interface")).toBeVisible()
-  await expect(ways.getByText(/the firewall's deny does not apply/)).toBeVisible()
-  await expect(ways.getByText("proxy", { exact: true })).toBeVisible()
+  // The operator took the wiring picture out (8 Dec 2026), and How it runs
+  // went to Configuration with the rest of its settings.
+  await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
+  await expect(page.getByRole("list", { name: "Reached at" })).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "How it runs" })).toHaveCount(0)
 
-  const keeps = page.getByRole("list", { name: "Keeps" })
-  await expect(keeps.getByText("automations_n8n_data")).toBeVisible()
-  await expect(keeps.getByText("/srv/automations/files")).toBeVisible()
-  await expect(keeps.getByText("gone when it stops")).toBeVisible()
-
-  // The same ports, read down a table with the firewall's answer beside each.
+  // The ports, read down a table with the firewall's answer beside each, and
+  // what that answer means as one line rather than a paragraph.
   const ports = page.getByRole("table").filter({ hasText: "Firewall" })
   await expect(ports.getByRole("row").filter({ hasText: "9464" })).toContainText(
     "ufw denies it, and Docker goes around",
   )
-  await expect(page.getByText("The firewall does not apply to these ports")).toBeVisible()
+  await expect(ports.getByRole("row").filter({ hasText: "5678" })).toContainText(
+    "through automations.example.test",
+  )
+  await expect(page.getByText("The firewall cannot close a published port.")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Trace the path to port 9464/tcp" })).toHaveText(
+    "Trace",
+  )
+  const networks = page.getByRole("table").filter({ hasText: "Reached as" })
+  await expect(networks.getByRole("row").filter({ hasText: "proxy" })).toContainText("172.18.0.7")
+
+  // Recent says what happened without the container's name before each line.
+  const recent = page.getByRole("list", { name: "Recent events" })
+  await expect(recent.getByText("Healthy", { exact: true })).toBeVisible()
+  await expect(recent.getByText(/^automations-n8n-1 /)).toHaveCount(0)
 })
 
 test("a crash loop remains visible in native state and events", async ({ page }) => {
@@ -225,103 +230,63 @@ for (const width of [390, 1280]) {
     await mockContainerPage(page)
     await page.setViewportSize({ width, height: 900 })
     await page.goto(`/docker/containers/${N8N}?tab=overview`)
-    await expect(page.getByRole("list", { name: "Keeps" })).toBeVisible()
+    await expect(page.getByRole("list", { name: "Recent events" })).toBeVisible()
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true)
   })
 }
 
-test("the containers stand beside the page, and Alt+↓ walks them with the view carried", async ({
-  page,
-}) => {
+test("the page is the container alone: no rail beside it and no walk", async ({ page }) => {
   await mockContainerPage(page)
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto(`/docker/containers/${N8N}?tab=env`)
 
-  const rail = page.locator("[data-slot=container-rail]")
-  await expect(rail).toBeVisible()
-  const rows = rail.getByRole("list", { name: "Containers to open" }).getByRole("link")
-  await expect(rows).toHaveCount(6)
-  // The table's own order: what is failing first, then by name.
-  expect(
-    await rows.evaluateAll((all) => all.map((each) => each.getAttribute("aria-label"))),
-  ).toEqual([
-    "automations-runner-1",
-    "automations-n8n-1",
-    "automations-postgres-1",
-    "automations-redis-1",
-    "automations-worker-1",
-    "uptime-kuma",
-  ])
-  const current = rail.getByRole("link", { name: "automations-n8n-1", exact: true })
-  await expect(current).toHaveAttribute("aria-current", "page")
-  await expect(current).toContainText("automations")
-  await expect(rail.getByRole("link", { name: "automations-runner-1" })).toContainText("restarting")
-  await expect(rail.getByText("6 containers · failing first")).toBeVisible()
-
-  // A running row with readings and a restarting one without are one height.
-  const heights = await rows.evaluateAll((all) =>
-    all.map((each) => each.getBoundingClientRect().height),
-  )
-  expect(new Set(heights).size).toBe(1)
-
+  // The operator took the Containers rail away on 8 Dec 2026; the list is
+  // one press back, and the walk that followed its order went with it.
+  await expect(page.locator("[data-slot=host-identity]")).toContainText("automations-n8n-1")
+  await expect(page.locator("[data-slot=container-rail]")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Next container" })).toHaveCount(0)
   await page.keyboard.press("Alt+ArrowDown")
-  await expect(page).toHaveURL(new RegExp(`/docker/containers/${POSTGRES}\\?tab=env$`), {
-    timeout: 15_000,
-  })
-  await expect(
-    rail.getByRole("link", { name: "automations-postgres-1", exact: true }),
-  ).toHaveAttribute("aria-current", "page")
-  await page.getByRole("button", { name: "Previous container" }).click()
   await expect(page).toHaveURL(new RegExp(`/docker/containers/${N8N}\\?tab=env$`))
-  await rail.getByRole("link", { name: "automations-worker-1" }).click()
-  await expect(page).toHaveURL(new RegExp(`/docker/containers/${WORKER}\\?tab=env$`))
+  await page.locator("[data-slot=page-context]").getByRole("link", { name: "Containers" }).click()
+  await expect(page).toHaveURL(/\/docker\/containers$/)
 })
 
-test("the rail keeps the table's filters, and still names the container on screen", async ({
+test("the views are in the address, and an old Inspect link opens Configuration", async ({
   page,
 }) => {
   await mockContainerPage(page)
-  // The Containers table was left on its Failing chip.
-  await page.addInitScript(() =>
-    sessionStorage.setItem(
-      "jd.session.state.entry.docker.containers.state.075",
-      JSON.stringify("failing"),
-    ),
+  await page.goto(`/docker/containers/${N8N}?tab=inspect`)
+  await expect(page.getByRole("tab", { name: "Configuration" })).toHaveAttribute(
+    "data-state",
+    "active",
   )
-  await page.setViewportSize({ width: 1440, height: 1000 })
-  await page.goto(`/docker/containers/${N8N}?tab=overview`)
+  await expect(page.getByRole("tab", { name: "Inspect" })).toHaveCount(0)
+  await page.getByRole("tab", { name: "Usage" }).click()
+  await expect(page).toHaveURL(new RegExp(`/docker/containers/${N8N}\\?tab=usage$`))
+  // The first view is the bare address.
+  await page.getByRole("tab", { name: "Overview" }).click()
+  await expect(page).toHaveURL(new RegExp(`/docker/containers/${N8N}$`))
+})
 
-  const rail = page.locator("[data-slot=container-rail]")
-  const rows = rail.getByRole("list", { name: "Containers to open" }).getByRole("link")
-  await expect(rows).toHaveCount(2)
-  // The container on screen first, set apart from what the filter holds.
-  await expect(rows.first()).toHaveAttribute("aria-label", "automations-n8n-1")
-  await expect(rows.first()).toHaveAttribute("aria-current", "page")
-  await expect(rows.nth(1)).toHaveAttribute("aria-label", "automations-runner-1")
-  await expect(rail.getByText("1 of 6 · failing")).toBeVisible()
-
-  await rail.getByRole("button", { name: "Clear filters" }).click()
-  await expect(rows).toHaveCount(6)
-  // Each row names whose it is as the list does: a compose project with its
-  // service, a container of nobody's by its image; its processor in cores.
-  const postgres = rail.getByRole("link", { name: "automations-postgres-1", exact: true })
-  await expect(postgres).toContainText("automations/postgres")
-  // In cores, with the word in the figure's title rather than beside it.
-  await expect(postgres).toContainText(/\d\.\d+|idle/)
-  await expect(
-    postgres.locator('[title$=" cores of processor"], [title="Processor idle"]'),
-  ).toHaveCount(1)
-  await expect(rail.getByRole("link", { name: "uptime-kuma", exact: true })).toContainText(
-    "louislam/uptime-kuma:1",
-  )
-  await expect(rail.getByRole("list", { name: "Containers to open" })).not.toContainText("%")
-  await rail.getByPlaceholder("Name, image or project").fill("kuma")
-  await expect(rows).toHaveCount(2)
-  await expect(rows.nth(1)).toHaveAttribute("aria-label", "uptime-kuma")
-  await rail.getByPlaceholder("Name, image or project").fill("no-such-container")
-  await expect(rows).toHaveCount(1)
+/**
+ * The working views run to the sheet's edges with the window's height, as a
+ * deployment's Logs does: no box inside the page, no frame along the sheet.
+ */
+test("Logs, Storage and the shell take the window under the views", async ({ page }) => {
+  await mockContainerPage(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  for (const tab of ["logs", "mounts", "shell"]) {
+    await page.goto(`/docker/containers/${N8N}?tab=${tab}`)
+    const panel = page.getByRole("tabpanel")
+    await expect(panel).toBeVisible()
+    const sheet = (await page.locator("[data-slot=page]").boundingBox())!
+    const box = (await panel.boundingBox())!
+    expect(Math.round(box.x)).toBe(Math.round(sheet.x))
+    expect(Math.round(box.width)).toBe(Math.round(sheet.width))
+    expect(Math.round(box.y + box.height)).toBe(Math.round(sheet.y + sheet.height))
+  }
 })
 
 test("on a phone the container's page is one pane with no rail", async ({ page }) => {
@@ -330,123 +295,14 @@ test("on a phone the container's page is one pane with no rail", async ({ page }
   await page.goto(`/docker/containers/${N8N}?tab=overview`)
 
   await expect(page.locator("[data-slot=host-identity]")).toContainText("automations-n8n-1")
-  await expect(page.locator("[data-slot=container-rail]")).toBeHidden()
-  await expect(page.getByRole("button", { name: "Next container" })).toBeHidden()
+  await expect(page.locator("[data-slot=container-rail]")).toHaveCount(0)
+  // The one command is its icon on a phone, and the line is one row.
+  await expect(page.getByRole("button", { name: "Restart", exact: true })).toBeVisible()
 })
 
-test("beside the rail at 1280 the overview's blocks stack rather than squeeze", async ({
-  page,
-}) => {
-  await mockContainerPage(page)
-  await page.setViewportSize({ width: 1280, height: 1000 })
-  await page.goto(`/docker/containers/${N8N}?tab=overview`)
-
-  await expect(page.locator("[data-slot=container-rail]")).toBeVisible()
-  const recent = page.getByRole("heading", { name: "Recent" })
-  const how = page.getByRole("heading", { name: "How it runs" })
-  await expect(how).toBeVisible()
-  // One under the other: side by side they had 330px each for a list of dates and paths.
-  expect((await how.boundingBox())!.y).toBeGreaterThan((await recent.boundingBox())!.y + 100)
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  )
-  expect(overflow).toBeLessThanOrEqual(1)
-})
-
-test("the rail names a staging environment's container by its project, as the list does", async ({
-  page,
-}) => {
-  await mockContainerPage(page)
-  const created = new Date().toISOString()
-  const staging = box("jd-e120-r3", 40, { labels: released(120, 3) })
-  const production = box("jd-e110-r7", 41, { labels: released(110, 7) })
-  // Killed for memory, known by Docker's flag on the listing: the fixture's
-  // event log has nothing of it.
-  const eater = box("eater", 42, {
-    state: "exited",
-    status: "Exited (137) 3 minutes ago",
-    oomKilled: true,
-  })
-  // Over the page's own socket: its containers, and a release of a project's
-  // production and of its staging beside them.
-  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (socket) => {
-    socket.send(
-      JSON.stringify({ type: "containers", data: [...inventory, production, staging, eater] }),
-    )
-  })
-  await page.route(/\/api\/v1\/deploy\/\?view=fleet$/, (route) =>
-    route.fulfill({
-      json: {
-        deployments: showcaseFleet,
-        activeWork: [],
-        slots: { heavyUsed: 0, heavyCapacity: 1, lightUsed: 0, lightCapacity: 4 },
-      },
-    }),
-  )
-  await page.route(/\/api\/v1\/deploy\/(\d+)\/(environments|previews)$/, (route) => {
-    const [, id, kind] = new URL(route.request().url()).pathname.match(
-      /\/deploy\/(\d+)\/(environments|previews)$/,
-    )!
-    const staged =
-      id === "10" && kind === "environments"
-        ? [
-            {
-              id: 110,
-              name: "Production",
-              slug: "production",
-              kind: "production",
-              createdAt: created,
-            },
-            { id: 120, name: "Staging", slug: "staging", kind: "staging", createdAt: created },
-          ]
-        : []
-    return route.fulfill({ json: staged })
-  })
-  await page.setViewportSize({ width: 1440, height: 1000 })
-  await page.goto(`/docker/containers/${N8N}?tab=overview`)
-
-  const rail = page.locator("[data-slot=container-rail]")
-  await expect(rail.getByRole("link", { name: "jd-e120-r3", exact: true })).toContainText(
-    "status-page · Staging",
-  )
-  // Production by the fleet's name, as the list says it.
-  await expect(rail.getByRole("link", { name: "jd-e110-r7", exact: true })).toContainText(
-    "status-page",
-  )
-  // The listing's verdict where the log has none, as the list reads it.
-  await expect(rail.getByRole("link", { name: "eater", exact: true })).toContainText(
-    "out of memory",
-  )
-})
-
-test("the rail says when the containers' feed stops", async ({ page }) => {
-  await mockContainerPage(page)
-  let beats = 0
-  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (socket) => {
-    // Four beats two seconds apart, then an open socket that sends nothing.
-    const send = () => {
-      socket.send(JSON.stringify({ type: "containers", data: inventory }))
-      beats += 1
-    }
-    send()
-    const timer = setInterval(() => {
-      if (beats >= 4) return clearInterval(timer)
-      send()
-    }, 2_000)
-    socket.onClose(() => clearInterval(timer))
-  })
-  await page.setViewportSize({ width: 1440, height: 1000 })
-  await page.goto(`/docker/containers/${N8N}?tab=overview`)
-
-  const rail = page.locator("[data-slot=container-rail]")
-  await expect(rail.getByText("6 containers · failing first")).toBeVisible()
-  await expect(rail.getByText("not updating")).toBeVisible({ timeout: 30_000 })
-  expect(beats).toBe(4)
-})
-
-// The line reads its exit by the rail's set once the rail has its list, and
-// until then by Docker's flag off the page's own inspect: it said Stopped, in
-// grey, and turned red a moment later, on every open of a container the
+// The line reads its exit by the container's own event log once that is read,
+// and until then by Docker's flag off the page's own inspect: it said Stopped,
+// in grey, and turned red a moment later, on every open of a container the
 // kernel killed for memory.
 test("a container killed for memory opened directly never reads as stopped", async ({ page }) => {
   // Every word the line's state says, from the first paint.
@@ -460,15 +316,14 @@ test("a container killed for memory opened directly never reads as stopped", asy
       if (word && said.at(-1) !== word) said.push(word)
     }).observe(document, { subtree: true, childList: true, characterData: true })
   })
-  // The rail's feed answers two seconds after the page's own inspect.
-  await mockContainerPage(page, { killed: true, hold: 2_000 })
+  await mockContainerPage(page, { killed: true })
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto(`/docker/containers/${STANDALONE}`)
 
   const identity = page.locator("[data-slot=host-identity]")
   await expect(identity.getByText("Out of memory", { exact: true })).toBeVisible()
   await expect(identity.getByText("killed for memory", { exact: true })).toBeVisible()
-  // Past the feed's first frame, two seconds after the page opened.
+  // Past the event log's first read.
   await page.waitForTimeout(3_000)
   const said = await page.evaluate(() => (window as unknown as { lineSaid: string[] }).lineSaid)
   expect(said.filter((word) => /Stopped/.test(word))).toEqual([])

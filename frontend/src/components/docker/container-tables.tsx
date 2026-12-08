@@ -8,7 +8,7 @@ import type { ContainerDetail, PortRoute } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { Panel, PanelHeader, PanelToolbar } from "@/components/panel"
 import { SearchInput } from "@/components/search-input"
-import { EmptyNote, Notice } from "@/components/state"
+import { EmptyNote } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { IconAction } from "@/components/icon-action"
@@ -21,7 +21,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { FormNote } from "@/components/form"
 import { Definition } from "@/components/docker/explain"
 import {
   bindingFamily,
@@ -159,7 +158,7 @@ export function PortsTable({
                         }
                       >
                         <Route className="size-3" />
-                        Trace the path
+                        Trace
                       </Button>
                     </TableCell>
                   )}
@@ -174,19 +173,26 @@ export function PortsTable({
         binding={tracing}
         onClose={() => setTracing(null)}
       />
+      {/* The two facts that change what an operator does, one line each,
+          with the reasoning on hover: a paragraph under the table was read
+          once and skipped every visit after. */}
       {bypassed && (
-        <Notice title="The firewall does not apply to these ports" icon={Warning} tone="warning">
-          Docker publishes a port by writing NAT rules that are consulted before the firewall&apos;s
-          own filter chain, so a rule denying the port has no effect on it. The way to close a
-          published port is to bind it to 127.0.0.1 rather than to deny it in the firewall.
-        </Notice>
+        <p
+          className="flex items-start gap-2 text-hint text-warning"
+          title="Docker publishes a port with NAT rules that run before the firewall's own filter chain, so a rule denying the port has no effect on it."
+        >
+          <Warning aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          The firewall cannot close a published port. Bind it to 127.0.0.1 instead.
+        </p>
       )}
       {skippable && (
-        <FormNote>
-          A port that is both published on every interface <em>and</em> proxied can be reached
-          directly, skipping whatever the proxy site enforces in front of it. Binding it to
-          127.0.0.1 leaves the proxy as the only way in.
-        </FormNote>
+        <p
+          className="flex items-start gap-2 text-hint text-muted-foreground"
+          title="A port published on every interface and proxied can be reached directly, skipping what the proxy site enforces in front of it."
+        >
+          <Warning aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          Reachable around the proxy. Bind it to 127.0.0.1 to leave the proxy the only way in.
+        </p>
       )}
     </div>
   )

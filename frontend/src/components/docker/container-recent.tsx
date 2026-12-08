@@ -36,7 +36,7 @@ export function ContainerRecent({
   detail,
   onEvents,
 }: {
-  detail: Pick<ContainerDetail, "id" | "image" | "labels">
+  detail: Pick<ContainerDetail, "id" | "name" | "image" | "labels">
   /** Opens the logs on their Events view, where every event is. */
   onEvents: () => void
 }) {
@@ -97,6 +97,7 @@ export function ContainerRecent({
               key={entry.key}
               entry={entry}
               product={product}
+              name={detail.name}
               arrived={arrived.has(entry.key)}
             />
           ))}
@@ -106,13 +107,27 @@ export function ContainerRecent({
   )
 }
 
+/**
+ * An event's sentence without the container's own name in front: every row
+ * here is about this container, so "automations-n8n-1 is healthy" reads as
+ * "Healthy" under a page already named for it.
+ */
+export function ownWords(message: string, name: string) {
+  if (!name || !message.startsWith(`${name} `)) return message
+  const rest = message.slice(name.length + 1).replace(/^(is|was) /, "")
+  return rest.charAt(0).toUpperCase() + rest.slice(1)
+}
+
 function RecentRow({
   entry,
   product,
+  name,
   arrived,
 }: {
   entry: EventEntry
   product: string
+  /** The container's name, left off the front of each sentence. */
+  name: string
   arrived: boolean
 }) {
   const loop = entry.kind === "loop" ? entry : undefined
@@ -121,7 +136,7 @@ function RecentRow({
   const oom = entry.kind === "event" ? entry.oom : undefined
   const title = loop
     ? `Restarted ×${loop.times} in ${spanWords(Date.parse(loop.until) - Date.parse(loop.since))}`
-    : (oom ?? event).message
+    : ownWords((oom ?? event).message, name)
   const at = loop ? loop.until : event.time
   const exit = loop ? loop.exitCode : event.exitCode
   return (
@@ -144,9 +159,13 @@ function RecentRow({
             exit {exit}
           </Tag>
         )}
-        <span className="max-sm:hidden">
-          <EventWho event={event} />
-        </span>
+        {/* Who did it only when somebody did: Docker acting on its own
+            (a restart policy, a health check) is every other row. */}
+        {event.trigger && (
+          <span className="max-sm:hidden">
+            <EventWho event={event} />
+          </span>
+        )}
       </div>
     </li>
   )
