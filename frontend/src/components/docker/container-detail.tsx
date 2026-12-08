@@ -37,7 +37,8 @@ import { ContainerCompany } from "@/components/docker/container-company"
 import { ContainerRecent } from "@/components/docker/container-recent"
 import { ContainerConfiguration } from "@/components/docker/container-configuration"
 import { ContainerStorageTab } from "@/components/docker/container-storage-tab"
-import { EnvironmentTable, NetworksTable, PortsTable } from "@/components/docker/container-tables"
+import { NetworksTable, PortsTable } from "@/components/docker/container-tables"
+import { ContainerEnvironmentTab } from "@/components/docker/container-env-tab"
 import { containerProduct } from "@/components/product-logo"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Page, PageContext } from "@/components/page"
@@ -407,7 +408,7 @@ function ContainerDetailPanel({
           </TabsContent>
 
           <TabsContent value="env" className="min-h-0 flex-1 overflow-y-auto pt-4">
-            <EnvironmentTable env={detail.env} />
+            <ContainerEnvironmentTab detail={detail} onConfigure={() => setTab("configure")} />
           </TabsContent>
 
           {/* The listing takes the tab's height and scrolls inside itself, so

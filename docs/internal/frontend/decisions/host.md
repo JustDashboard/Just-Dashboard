@@ -918,22 +918,44 @@ as a live framed table (`container-company.tsx`, its project or failing that its
 the containers socket, this container the selected row); then what just happened to it
 (`container-recent.tsx`, Docker's events with a loop folded to one row) beside how it runs (the
 command coloured by `ShellWords`), and its ports and networks as framed tables. The Environment tab
-is a framed table with a filter that does not search a hidden value. The page draws every verb the
+is the variables the container was given over its image's defaults, with a filter that does not search
+a hidden value (8 Dec 2026, below). The page draws every verb the
 container has — it used to draw only the inline three, so pausing or removing it meant the list.
 
 Each of its other views then took the pass of the page it stands in for, so a reader who has learned
-that page has learned the tab. Usage is a project Runtime's (`deploy/runtime-usage.tsx`): the Metrics
-page's five readings over its chart panels, with the container's own crashes and folded restart loops as its markers,
-then the Metrics page's breakdowns of the same frame — memory as one allocation bar, quota, share,
-throttling and tasks as tiles, the limits beside the change that sets them, interfaces as a framed
-table with an in/out bar per row. Storage is the file manager's workbench, a rail of mounts drawn as
+that page has learned the tab. Usage is a project Runtime's charts (`deploy/runtime-usage.tsx`),
+with the container's own crashes and folded restart loops as its markers, under four reading lines
+in place of the Runtime's tiles (8 Dec 2026, below). Storage is the file manager's workbench, a rail of mounts drawn as
 their kinds beside the listing in one frame. Logs is the logs page's own pane. Inspect is the run
 page's Details shape, a rail of the document's sections beside the picked one in the `CODE` hues.
 Configuration is Health's, each finding a lit card on its level's wash that prepares its own change
 and the editor's head naming the edited fields in `--git-modified`. Shell is the deploy Console's,
 its strip saying the account and the directory and its first commands typing themselves in. The
-Environment tab colours each name's namespace in its lane hue and each value in its kind's code hue,
-its kinds chips that count and narrow, as the deployment Variables page's do.
+Environment tab colours each value in its kind's code hue.
+
+**Usage and Environment read for what they are opened for (8 Dec 2026).** The operator asked for
+every tab of a container's page to show what matters and hide what is useless. Usage opened on the
+Metrics page's five tiles over the charts and closed on a Breakdown of four more panels (an
+allocation bar, a quota grid of tiles, a limits block with its own form, an interface table), each
+with a paragraph, so the one figure a reader came for — is it near what it is allowed — was said
+three times a screen apart. Now `RuntimeUsage` takes the container's own `readings` in place of the
+tiles: four `ReadingLine`s, memory and processor *against their limits in words* ("684 MB of 2.0 GB
+allowed", "0.42 of 2 cores allowed", throttling as the processor's detail when the quota bites),
+how often it was killed for memory or crashed (`exitCounts`), and its processes. Limits is the
+head's one verb, a small dialog rather than a form that grew the block. A missing memory limit is
+said only where it cost something or is about to (killed for memory, or a quarter of the server),
+with the fix where the limit lives: the stack's compose file, or the dialog. The definitions are
+behind `?`s; the paragraphs are gone; the interface table stands only with two interfaces or more,
+since one is the Network chart said again. A stopped container keeps the shape: each line is the
+newest recorded row's figure with its minute, and "Not running" is the head's, once.
+
+Environment was a framed table of every variable, kind chips over it and a sentence about
+credentials, with an image's twenty defaults mixed among the three the container was given. The
+inspect handler now names the variables the image already set to the same value (`imageEnv`), and
+the tab shows what the container was given first, the image's defaults folded into one quiet line
+under them. Every row is one line in every state: a reveal puts the value in the mask's place.
+Copy hands over a `.env` with unrevealed credentials still masked, and Edit goes where the
+variables are set, the stack's compose file or the container's Configuration.
 
 **A stack's own page took the Services page's shape on 2026-10-08**, at the operator's request,
 because it had no life: a `MetricStrip` of three facts over a filled tab list and a column of grey

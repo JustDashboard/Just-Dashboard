@@ -1880,27 +1880,28 @@ async function mockUsage(
 }
 
 /**
- * The Usage tab reads a container the way a project's Runtime reads a
- * release — the Metrics page's row of readings over its charts — and breaks
- * those readings down under the charts the way the Metrics page breaks the
- * host down.
+ * The Usage tab reads a container for what a reader opens it to learn: each
+ * reading against what the container is allowed, in words, over the project
+ * Runtime page's charts. No row of tiles repeats the charts' figures, and no
+ * breakdown under them says the same figure a third time.
  */
-test("usage reads as the Metrics page does and breaks the readings down", async ({ page }) => {
+test("usage says each reading against its limit, in words, over the charts", async ({ page }) => {
   const feed = await mockUsage(page)
   const usage = page.getByTestId("container-usage")
   await feed.send(0, 1024 * 1024)
   await feed.send(2, 1024 * 1024 + 4096)
   await expect(usage.getByText("Live", { exact: true }).first()).toBeVisible()
-  // The five readings, as on Metrics: a share of a core against its quota, and
-  // a rate, which needs two frames.
-  const readings = usage.locator("[data-slot=stat-grid]").first()
-  await expect(readings.locator("[data-slot=stat-tile]")).toHaveCount(5)
-  await expect(readings.locator("[data-slot=stat-tile]", { hasText: "CPU" })).toContainText(
-    "150.0%",
-  )
-  await expect(readings.getByText("of a 2-core quota")).toBeVisible()
-  await expect(readings.getByText("of 512.0 MB")).toBeVisible()
-  await expect(usage.getByText("2.0 KB/s").first()).toBeVisible()
+  await expect(usage.locator("[data-slot=stat-tile]")).toHaveCount(0)
+
+  const readings = usage.getByTestId("usage-readings")
+  const line = (name: string) => readings.locator("[data-slot=reading-line]", { hasText: name })
+  await expect(line("Memory")).toContainText("100.0 MB of 512.0 MB allowed")
+  await expect(line("Memory")).toContainText("20% of its limit")
+  // A share of a core against its quota, and how often the quota bit, which
+  // needs two frames.
+  await expect(line("Processor")).toContainText("1.5 of 2 cores allowed")
+  await expect(line("Processor")).toContainText("throttled in 10% of periods")
+  await expect(line("Processes")).toContainText("12 of 256 allowed")
 
   // The counters since it started are what moved, not a table of limits: one
   // bar each for the network and the disk, on one scale.
@@ -1913,23 +1914,12 @@ test("usage reads as the Metrics page does and breaks the readings down", async 
   await expect(moved.getByRole("img", { name: /read, .* written/ })).toBeVisible()
   await expect(moved.getByText(/quota|limit/)).toHaveCount(0)
 
-  // The line that used to end the block, said nowhere now.
-  await expect(usage.getByText(/Live from Docker's stats stream|Recorded every/)).toHaveCount(0)
-
-  // Where the memory is: the inactive cache apart from the working set.
-  await expect(usage.getByRole("heading", { name: "Allocation", exact: true })).toBeVisible()
-  await expect(usage.getByText("28.0 MB", { exact: true })).toBeVisible()
-  await expect(usage.getByText("Left to its limit")).toBeVisible()
-
-  // Of the 2-core quota, of the machine, and how often the quota bit.
-  const tile = (name: RegExp) => usage.locator("[data-slot=stat-tile]").filter({ hasText: name })
-  await expect(tile(/of its quota/i)).toContainText("75.0%")
-  await expect(tile(/throttled/i)).toContainText("10.0%")
-
-  // Each interface as a row with its traffic bar.
-  await expect(usage.getByRole("heading", { name: "Interfaces", exact: true })).toBeVisible()
-  await expect(usage.getByRole("cell", { name: "eth0", exact: true })).toBeVisible()
-  await expect(usage.getByRole("img", { name: /in, .* out/ }).first()).toBeVisible()
+  // The breakdown that said each figure again, and its paragraphs, are gone;
+  // one interface is the Network chart, so it has no table of its own.
+  for (const gone of ["Breakdown", "Allocation", "Quota and share", "Interfaces"]) {
+    await expect(usage.getByRole("heading", { name: gone, exact: true })).toHaveCount(0)
+  }
+  await expect(usage.getByText(/Throttled periods are the share/)).toHaveCount(0)
 })
 
 test("usage keeps its figures with history disabled and says when they go stale", async ({
@@ -1942,7 +1932,7 @@ test("usage keeps its figures with history disabled and says when they go stale"
   const usage = page.getByTestId("container-usage")
   await expect(usage.getByText("Live", { exact: true }).first()).toBeVisible()
   await expect(page.getByText(/History is not being recorded/)).toBeVisible()
-  await expect(usage.getByText("28.0 MB", { exact: true })).toBeVisible()
+  await expect(usage.getByText("100.0 MB of 512.0 MB allowed")).toBeVisible()
   await page.clock.fastForward(12000)
   await expect(usage.getByText("Readings stale", { exact: true })).toBeVisible()
 })
@@ -1952,17 +1942,18 @@ test("a stopped container keeps its history and opens no socket", async ({ page 
   const usage = page.getByTestId("container-usage")
   await expect(usage.getByText("Not running", { exact: true })).toBeVisible()
   await expect(usage.getByRole("heading", { name: "Utilisation", exact: true })).toBeVisible()
-  await expect(usage.getByText("Not running. These are read while it runs.").first()).toBeVisible()
+  // Where it stood when it was last recorded, marked with the minute.
+  const memory = usage.locator("[data-slot=reading-line]", { hasText: "Memory" })
+  await expect(memory).toContainText("of 512.0 MB allowed")
+  await expect(memory).toContainText(/as of /)
   expect(stopped.connections()).toBe(0)
 })
 
-test("host networking says why it has no interfaces and where the traffic is", async ({ page }) => {
+test("host networking has no interfaces to show and draws no table for them", async ({ page }) => {
   const feed = await mockUsage(page, { host: true })
   await feed.send(0, 0)
-  await expect(page.getByRole("link", { name: "View host network usage" })).toHaveAttribute(
-    "href",
-    "/metrics",
-  )
+  await expect(page.getByTestId("usage-readings")).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Interfaces", exact: true })).toHaveCount(0)
   await expect(page.getByRole("cell", { name: "eth0", exact: true })).toHaveCount(0)
 })
 
@@ -1974,7 +1965,7 @@ for (const width of [1280, 1720, 390]) {
     const feed = await mockUsage(page)
     await feed.send(0, 1024 * 1024)
     await feed.send(2, 1024 * 1024 + 4096)
-    await expect(page.getByRole("heading", { name: "Interfaces", exact: true })).toBeVisible()
+    await expect(page.getByTestId("usage-readings")).toContainText("of 2 cores allowed")
     await expect(page.getByRole("heading", { name: "Data moved", exact: true })).toBeVisible()
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),

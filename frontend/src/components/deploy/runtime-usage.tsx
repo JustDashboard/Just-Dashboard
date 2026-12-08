@@ -92,6 +92,8 @@ export function RuntimeUsage({
   events: projectEvents,
   onStats,
   running = true,
+  readings,
+  verbs,
 }: {
   containerId: string
   name: string
@@ -101,6 +103,15 @@ export function RuntimeUsage({
   events: MetricEvent[]
   onStats?: (stats: ContainerStats) => void
   running?: boolean
+  /**
+   * What stands under the head in place of the five tiles: a container's own
+   * page says its readings against its limits in words (`ReadingLines`), from
+   * the rows the charts draw, the window they cover, and whether the recorded
+   * ones are still on their way.
+   */
+  readings?: (rows: ContainerRow[], over: string, loading: boolean) => React.ReactNode
+  /** Verbs on the head's line before Export: a container's Limits. */
+  verbs?: React.ReactNode
 }) {
   const feed = useContainerLive(running ? containerId : undefined, onStats)
   const stats = running
@@ -197,6 +208,7 @@ export function RuntimeUsage({
               />
             )}
             <div className="flex max-w-full flex-wrap items-center gap-2">
+              {verbs}
               {streaming && (
                 <IconAction
                   label={frozen ? "Resume live feed" : "Pause live feed"}
@@ -235,14 +247,18 @@ export function RuntimeUsage({
           </div>
         }
       >
-        <Readings
-          containerId={containerId}
-          initial={fallback}
-          off={!running}
-          rows={rows}
-          limit={limit}
-          over={span.over}
-        />
+        {readings ? (
+          readings(rows, span.over, usage.loading)
+        ) : (
+          <Readings
+            containerId={containerId}
+            initial={fallback}
+            off={!running}
+            rows={rows}
+            limit={limit}
+            over={span.over}
+          />
+        )}
       </Section>
 
       {disabled ? (

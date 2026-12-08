@@ -461,7 +461,8 @@ are dated evidence, not proof of current attachment ownership.
   magnitude, and a chart drawing twenty coarse points and a hundred fine ones at equal spacing lies about
   when things happened. A container's Usage tab is a project Runtime's `RuntimeUsage`: its Live range
   is the stats socket's last five minutes bucketed apart from the recorded ranges, never joined to
-  them, and its breakdowns read the newest frame of that same socket (`useContainerFrame`). The rate
+  them, and its reading lines and interfaces read the newest frame of that same socket
+  (`useContainerFrame`). The rate
   helper differences Docker timestamps and per-interface counters, rejects resets and gaps, and
   establishes a new baseline after reconnects; a ten-second-stale feed says so without hiding
   recorded history, and a stopped container opens no socket at all. The Overview tab's four readings
