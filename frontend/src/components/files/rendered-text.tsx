@@ -218,10 +218,16 @@ function MarkdownFile({
   )
 }
 
+/** How many of a rendered file's pictures are asked about at once. */
+const PICTURES_AT_ONCE = 4
+
 /**
  * Held in a place, which of a rendered file's pictures the server finds inside
  * it (`staysIn`). A picture asks while the file is drawn; the asking is done
- * once the drawing is, a path once.
+ * once the drawing is, a path once, a few at a time in the order they are
+ * drawn, each few answered together: a file of hundreds of pictures is
+ * neither hundreds of requests at once ahead of the page's own nor the file
+ * drawn again for every answer.
  */
 function useHeldPictures(held: HeldPlace | null) {
   const [judged, setJudged] = useState<{ held: HeldPlace | null; map: Map<string, boolean> }>({
@@ -230,22 +236,33 @@ function useHeldPictures(held: HeldPlace | null) {
   })
   const wanted = useRef(new Set<string>())
   const asked = useRef(new Set<string>())
+  // The place still being asked about: the asking for one gone stops.
+  const asking = useRef<HeldPlace | null>(null)
   if (judged.held !== held) setJudged({ held, map: new Map() })
   useEffect(() => {
     asked.current = new Set()
+    asking.current = held
+    return () => {
+      asking.current = null
+    }
   }, [held])
   useEffect(() => {
-    if (!held) return
-    for (const path of wanted.current) {
-      if (asked.current.has(path)) continue
-      asked.current.add(path)
-      void staysIn(held, path).then((stays) =>
-        setJudged((now) =>
-          now.held === held ? { held, map: new Map(now.map).set(path, stays) } : now,
-        ),
-      )
-    }
+    const paths = [...wanted.current].filter((path) => !asked.current.has(path))
     wanted.current.clear()
+    if (!held || paths.length === 0) return
+    for (const path of paths) asked.current.add(path)
+    void (async () => {
+      for (let at = 0; at < paths.length && asking.current === held; at += PICTURES_AT_ONCE) {
+        const some = paths.slice(at, at + PICTURES_AT_ONCE)
+        const stays = await Promise.all(some.map((path) => staysIn(held, path)))
+        setJudged((now) => {
+          if (now.held !== held) return now
+          const map = new Map(now.map)
+          some.forEach((path, index) => map.set(path, stays[index]))
+          return { held, map }
+        })
+      }
+    })()
   })
   const ask = useMemo(() => (path: string) => void wanted.current.add(path), [])
   return { judged: judged.map, ask }
