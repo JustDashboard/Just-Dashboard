@@ -196,7 +196,9 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `GET /docker/containers/{id}/writable-layer` measures those paths instead of the fixed scan roots
   (`writable_paths.go` `MeasureWrittenPaths`): only paths `docker diff` lists as written are kept,
   cleaned, never one a mount covers (`docker diff` lists every mount point as added, and a volume's or a
-  host folder's contents are not what *Not kept* is about), never one inside another asked for (du
+  host folder's contents are not what *Not kept* is about; `ContainerDetail.KeptBy` is the mounts and
+  the `--tmpfs` ones, which Docker keeps in `HostConfig.Tmpfs` and the detail carries as `tmpfs`, and
+  the plan refuses a path either covers), never one inside another asked for (du
   walks what it has seen once, so nested paths read as nothing or the sum counts twice), at most 200
   and 32 KiB of paths, so the Storage tab's *Not kept* sizes are the rows it shows. Only `du`'s
   standard output is read, up to 64 KiB, and only complete `SIZE<TAB>PATH` lines naming an asked path:

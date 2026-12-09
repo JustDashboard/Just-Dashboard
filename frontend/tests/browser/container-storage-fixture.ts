@@ -83,6 +83,8 @@ export async function mockContainerStorage(
   options: Parameters<typeof mockContainerPage>[1] & {
     /** n8n's mounts, changed: a read-only bind, say. */
     mounts?: (mounts: Mount[]) => Mount[]
+    /** Where n8n's `--tmpfs` memory mounts sit, which Docker keeps apart from its mounts. */
+    tmpfs?: string[]
     /** The bind's source is a link to BIND_REAL, so the server lists it there. */
     linkedBind?: boolean
     /** What `docker diff` says n8n wrote. */
@@ -93,9 +95,13 @@ export async function mockContainerStorage(
 ) {
   await mockContainerPage(page, options)
   const n8n = inventory.find((one) => one.id === N8N)!
-  if (options.mounts) {
+  if (options.mounts || options.tmpfs) {
     const detail = baseDetailOf(n8n)
-    const changed = { ...detail, mounts: options.mounts(detail.mounts) }
+    const changed = {
+      ...detail,
+      mounts: options.mounts ? options.mounts(detail.mounts) : detail.mounts,
+      tmpfs: options.tmpfs,
+    }
     await page.route(`**/api/v1/docker/containers/${N8N}`, (route) => json(route, changed))
   }
   if (options.changes) {

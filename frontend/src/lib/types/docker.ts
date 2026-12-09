@@ -212,6 +212,11 @@ export type ContainerDetail = Container & {
     mode: string
     rw: boolean
   }[]
+  /**
+   * Where the memory mounts given as `--tmpfs` (compose's `tmpfs:`) sit.
+   * Docker keeps them apart from `mounts`; absent when there are none.
+   */
+  tmpfs?: string[]
   networkMode: string
   networkDetails: {
     name: string

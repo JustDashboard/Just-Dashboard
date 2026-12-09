@@ -67,7 +67,7 @@ func (c *Client) MeasureWrittenPaths(ctx context.Context, id string, asked []str
 		out.Reason = "Docker would not say what the container has written: " + err.Error()
 		return out, nil
 	}
-	wanted := writtenPaths(asked, changes, detail.Mounts)
+	wanted := writtenPaths(asked, changes, detail.KeptBy())
 	out.Method = "`du -x -s -k` run inside the container"
 	if len(wanted) == 0 {
 		out.State = "measured"

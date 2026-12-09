@@ -334,6 +334,25 @@ type ContainerDetail struct {
 	// same value, so a reader sees what the container was given apart from
 	// the image's defaults. Filled by the inspect handler, not by Inspect.
 	ImageEnv []string `json:"imageEnv,omitempty"`
+
+	// Tmpfs is where the memory mounts given as `--tmpfs` (compose's
+	// `tmpfs:`) sit, sorted. Docker keeps them in HostConfig, not in Mounts,
+	// yet `docker diff` lists each one's mount point as written, so what the
+	// container wrote is read against these as against Mounts (KeptBy).
+	Tmpfs []string `json:"tmpfs,omitempty"`
+}
+
+// KeptBy is every mount laid over the container's own filesystem: Mounts and
+// the `--tmpfs` ones. A path at or under one is not in the writable layer.
+func (d *ContainerDetail) KeptBy() []MountPoint {
+	if len(d.Tmpfs) == 0 {
+		return d.Mounts
+	}
+	out := append(make([]MountPoint, 0, len(d.Mounts)+len(d.Tmpfs)), d.Mounts...)
+	for _, path := range d.Tmpfs {
+		out = append(out, MountPoint{Type: "tmpfs", Destination: path, RW: true})
+	}
+	return out
 }
 
 type MountPoint struct {
@@ -475,6 +494,10 @@ func (c *Client) Inspect(ctx context.Context, id string) (*ContainerDetail, erro
 		d.RestartPol = string(insp.HostConfig.RestartPolicy.Name)
 		d.Privileged = insp.HostConfig.Privileged
 		d.CapAdd = orEmpty(insp.HostConfig.CapAdd)
+		for path := range insp.HostConfig.Tmpfs {
+			d.Tmpfs = append(d.Tmpfs, path)
+		}
+		sort.Strings(d.Tmpfs)
 	}
 	d.RestartNum = insp.RestartCount
 	for _, m := range insp.Mounts {

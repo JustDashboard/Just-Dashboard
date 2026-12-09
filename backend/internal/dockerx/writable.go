@@ -166,7 +166,7 @@ func (c *Client) analyzeWritableLayer(ctx context.Context, id string) (*Writable
 	for path, size := range sizes {
 		entry := WritableEntry{Path: path, Size: size, Kind: classifyPath(path)}
 		entry.Persistent = entry.Kind == "data"
-		entry.Mounted = coveringMount(detail.Mounts, path)
+		entry.Mounted = coveringMount(detail.KeptBy(), path)
 		out.Entries = append(out.Entries, entry)
 		if entry.Mounted == "" {
 			out.Accounted += size
@@ -338,7 +338,7 @@ func (c *Client) PlanMigration(ctx context.Context, id, path string) (*Migration
 	if strings.ContainsFunc(path, unsafeInPlan) {
 		return nil, errors.New("a path with a control character or an invisible formatting character in it cannot be written into a plan safely")
 	}
-	if dest := coveringMount(detail.Mounts, path); dest != "" {
+	if dest := coveringMount(detail.KeptBy(), path); dest != "" {
 		return nil, errors.New(path + " is already backed by the mount at " + dest)
 	}
 	if err := c.planableDirectory(ctx, detail.ID, path); err != nil {

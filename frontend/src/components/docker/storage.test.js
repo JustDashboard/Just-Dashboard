@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import {
+  containerMounts,
   firstOpen,
   joinReports,
   knownState,
@@ -76,7 +77,7 @@ test("what is not kept is said in as few paths as say it", () => {
     { path: "/var/lib/app", kind: "added" },
   ])
   expect(notKeptPaths([])).toEqual([])
-  expect(notKeptPaths(changes, 1)).toHaveLength(1)
+  expect(notKeptPaths(changes, [], 1)).toHaveLength(1)
 })
 
 test("a source is a folder by what it leads to, not by being a link", () => {
@@ -116,6 +117,85 @@ test("a folder changed only by noise or deletions under it is not a path of its 
     { path: "/srv/app.db", kind: "added" },
   ]
   expect(notKeptPaths(changes)).toEqual([{ path: "/srv/app.db", kind: "added" }])
+})
+
+test("a mount point is kept by its mount, and a folder made to hold one holds nothing", () => {
+  // As a real daemon's `docker diff` lists a volume at /vol, a bind at /hostmnt,
+  // a --tmpfs at /scratchx, a --mount type=tmpfs at /scratchm and an anonymous
+  // volume at /data/anon, beside what the container wrote in /srv/out.
+  const changes = [
+    { path: "/vol", kind: "added" },
+    { path: "/srv", kind: "modified" },
+    { path: "/srv/out", kind: "added" },
+    { path: "/srv/out/a", kind: "added" },
+    { path: "/scratchx", kind: "added" },
+    { path: "/data", kind: "added" },
+    { path: "/data/anon", kind: "added" },
+    { path: "/hostmnt", kind: "added" },
+    { path: "/scratchm", kind: "added" },
+  ]
+  const mounted = ["/vol", "/hostmnt", "/scratchm", "/data/anon", "/scratchx"]
+  expect(notKeptPaths(changes, mounted)).toEqual([{ path: "/srv/out", kind: "added" }])
+  // Without the mounts, each mount point reads as written.
+  expect(notKeptPaths(changes).map((c) => c.path)).toEqual([
+    "/data",
+    "/hostmnt",
+    "/scratchm",
+    "/scratchx",
+    "/srv/out",
+    "/vol",
+  ])
+  // What is written under a mount is the mount's, however deep, and a
+  // destination written with a slash at its end is the same place.
+  expect(
+    notKeptPaths(
+      [
+        { path: "/home/node/.n8n", kind: "modified" },
+        { path: "/home/node/.n8n/database.sqlite", kind: "added" },
+        { path: "/home/node/.n8nother", kind: "added" },
+      ],
+      ["/home/node/.n8n/"],
+    ),
+  ).toEqual([{ path: "/home/node/.n8nother", kind: "added" }])
+})
+
+test("a folder that holds a mount and something written is still listed", () => {
+  const changes = [
+    { path: "/data", kind: "added" },
+    { path: "/data/anon", kind: "added" },
+    { path: "/data/export.csv", kind: "added" },
+    // Folders made only to reach a mount, however many deep.
+    { path: "/opt", kind: "added" },
+    { path: "/opt/app", kind: "added" },
+    { path: "/opt/app/media", kind: "added" },
+  ]
+  expect(notKeptPaths(changes, ["/data/anon", "/opt/app/media"])).toEqual([
+    { path: "/data", kind: "added" },
+  ])
+  // A folder above a mount, written into deeper down, stands for what was written.
+  expect(
+    notKeptPaths(
+      [
+        { path: "/opt", kind: "added" },
+        { path: "/opt/app", kind: "added" },
+        { path: "/opt/app/media", kind: "added" },
+        { path: "/opt/app/cache", kind: "added" },
+      ],
+      ["/opt/app/media"],
+    ),
+  ).toEqual([{ path: "/opt", kind: "added" }])
+})
+
+test("a memory mount given as --tmpfs is a mount of the container's", () => {
+  const detail = { mounts: [volume], tmpfs: ["/scratch", "/data"] }
+  // /data is a volume already: Docker refuses two mounts there, but nothing is listed twice.
+  expect(containerMounts(detail)).toEqual([
+    volume,
+    { type: "tmpfs", source: "", destination: "/scratch", mode: "", rw: true },
+  ])
+  expect(containerMounts({ mounts: [volume] })).toEqual([volume])
+  expect(knownState(containerMounts(detail)[1])).toBe("memory")
+  expect(mountWhere(containerMounts(detail)[1])).toBe("Memory")
 })
 
 test("the tab holds still until it has what it chooses between", () => {
