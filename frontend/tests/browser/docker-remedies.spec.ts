@@ -1,7 +1,46 @@
 import { expect, test, type Page } from "@playwright/test"
 import { iso, json, mockHost, now } from "./host-fixture"
 
-/** Reviewed manual container configuration preserves the submitted data and confirms replacement. */
+/**
+ * A container's configuration as the Configuration tab changes it: a
+ * standalone container's specification read back with its credentials,
+ * previewed before anything runs and replaced only after a confirmation that
+ * says what is lost; a compose container sent to its compose file instead.
+ */
+
+/** The inspect document, as small as Settings reads it. */
+const RAW = {
+  Id: "web-id",
+  Name: "/web",
+  Config: { Image: "nginx:1.27", Env: ["TOKEN=preserved-fixture"], Cmd: ["nginx"] },
+  HostConfig: { NetworkMode: "bridge", LogConfig: { Type: "json-file", Config: {} } },
+  State: { Status: "running" },
+}
+
+const COMPOSE_FILE = `services:
+  web:
+    image: nginx:1.27
+    environment:
+      TOKEN: preserved-fixture
+`
+
+/** What the code editor holds; Monaco draws only the lines in view. */
+function editorValue(page: Page) {
+  return page.evaluate(() => {
+    type Editor = { getValue(): string }
+    const monaco = (window as unknown as { monaco?: { editor: { getEditors(): Editor[] } } }).monaco
+    return monaco?.editor.getEditors()[0]?.getValue() ?? ""
+  })
+}
+
+/** Puts a whole draft in the editor, as a paste would. */
+function setEditorValue(page: Page, text: string) {
+  return page.evaluate((next) => {
+    type Editor = { setValue(value: string): void }
+    const monaco = (window as unknown as { monaco: { editor: { getEditors(): Editor[] } } }).monaco
+    monaco.editor.getEditors()[0].setValue(next)
+  }, text)
+}
 
 async function mockDockerRemedies(page: Page, compose = false) {
   await mockHost(page)
@@ -14,7 +53,9 @@ async function mockDockerRemedies(page: Page, compose = false) {
     state: "running",
     status: "Up 2 hours",
     ports: [],
-    labels: {},
+    labels: compose
+      ? { "com.docker.compose.project": "website", "com.docker.compose.service": "web" }
+      : {},
     networks: [],
     createdAt: iso(now),
     memoryLimit: 0,
@@ -89,10 +130,21 @@ async function mockDockerRemedies(page: Page, compose = false) {
       })
     if (path === "/docker/containers/web-id/spec")
       return json(route, { name: "web", image: "nginx:1.27", start: true })
+    // The page reads the container's own events for a kill for memory; an
+    // empty record is a feed, not a list.
+    if (path === "/docker/events") return json(route, { listening: true, buffered: 0, events: [] })
+    if (path === "/docker/containers/web-id/raw") return json(route, RAW)
+    if (path === "/docker/stacks/website/config")
+      return json(route, { path: "/srv/website/compose.yaml", content: COMPOSE_FILE })
     if (path === "/docker/containers/web-id")
       return json(route, {
         ...container,
         composeStack: compose ? "website" : undefined,
+        composeService: compose ? "web" : undefined,
+        entrypoint: [],
+        command: "nginx",
+        restartPolicy: "",
+        restartCount: 0,
         env: [],
         mounts: [],
         writableBytes: 0,
@@ -123,7 +175,7 @@ async function mockDockerRemedies(page: Page, compose = false) {
 test("reviewed configuration replacement preserves credentials and needs explicit confirmation", async ({
   page,
 }) => {
-  await mockDockerRemedies(page)
+  const writes = await mockDockerRemedies(page)
   const spec = {
     name: "web",
     image: "nginx:latest",
@@ -132,15 +184,35 @@ test("reviewed configuration replacement preserves credentials and needs explici
     mounts: [{ type: "volume", source: "web-data", target: "/data" }],
     start: true,
   }
+  const previews: unknown[] = []
   const mutations: { path: string; body: unknown }[] = []
+  const detail = (id: string) => ({
+    id,
+    name: "web",
+    image: spec.image,
+    state: "running",
+    entrypoint: [],
+    command: "nginx",
+    env: ["TOKEN=preserved-fixture"],
+    mounts: spec.mounts,
+    ports: [],
+    labels: {},
+    networks: [],
+    restartPolicy: "",
+    restartCount: 0,
+    memoryLimit: 268435456,
+  })
   await page.route("**/api/v1/docker/containers/**", async (route) => {
     const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "")
     if (path.endsWith("/spec")) return json(route, spec)
-    if (path.endsWith("/preview"))
+    if (path.endsWith("/preview")) {
+      previews.push(route.request().postDataJSON())
       return json(route, {
         run: "docker run reviewed",
         compose: "services:\n  web:\n    image: nginx:1.27.5",
+        dropped: ["network aliases"],
       })
+    }
     if (path.endsWith("/recreate")) {
       mutations.push({ path, body: route.request().postDataJSON() })
       return json(route, { id: "replacement-id", name: "web", warnings: [], started: true })
@@ -157,52 +229,68 @@ test("reviewed configuration replacement preserves credentials and needs explici
         restarts: { count: 0, recent: 0, looping: false },
         suggestions: [],
       })
-    if (path.endsWith("/web-id"))
-      return json(route, {
-        id: "web-id",
-        name: "web",
-        image: spec.image,
-        state: "running",
-        env: [],
-        mounts: spec.mounts,
-        ports: [],
-        labels: {},
-        networks: [],
-        memoryLimit: 268435456,
-      })
+    if (path.endsWith("/web-id")) return json(route, detail("web-id"))
+    if (path.endsWith("/replacement-id")) return json(route, detail("replacement-id"))
     return route.fallback()
   })
   await page.goto("/docker/containers/web-id?tab=configure")
-  const editor = page.getByLabel("Replacement specification", { exact: true })
-  await expect(editor).toHaveValue(/preserved-fixture/)
+  // Settings first; the specification is read only once Edit is opened.
+  await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible()
+  await page.getByRole("button", { name: "Edit", exact: true }).click()
+  await expect(page.locator(".monaco-editor")).toBeVisible({ timeout: 20_000 })
+  // The specification read back keeps the credential, so the replacement does too.
+  await expect.poll(() => editorValue(page)).toContain("preserved-fixture")
+  expect(JSON.parse(await editorValue(page))).toEqual(spec)
+
   const edited = { ...spec, image: "nginx:1.27.5" }
-  await editor.fill(JSON.stringify(edited, null, 2))
-  await page.getByRole("button", { name: "Preview replacement", exact: true }).click()
-  await expect(page.getByText("Reviewed Compose equivalent", { exact: true })).toBeVisible()
+  await setEditorValue(page, JSON.stringify(edited, null, 2))
+  await page.getByRole("button", { name: "Preview", exact: true }).click()
+  await expect(page.getByText("image: nginx:1.27.5")).toBeVisible()
+  // What the replacement will not carry is said before it is asked for.
+  await expect(page.getByText("Not carried: network aliases")).toBeVisible()
+  expect(previews).toEqual([edited])
   expect(mutations).toHaveLength(0)
-  await page
-    .getByRole("button", { name: "Replace with reviewed configuration", exact: true })
-    .click()
+  expect(writes).toHaveLength(0)
+
+  await page.getByRole("button", { name: "Replace", exact: true }).click()
   const dialog = page.getByRole("dialog", { name: "Replace web", exact: true })
-  await expect(dialog.getByText(/permanently lost/)).toBeVisible()
+  await expect(dialog).toContainText("Changes image.")
+  await expect(dialog).toContainText(/anything written only inside it are lost/)
+  await expect(dialog).toContainText("Not carried: network aliases.")
   expect(mutations).toHaveLength(0)
-  await dialog.getByRole("button", { name: "Replace container", exact: true }).click()
+  expect(writes).toHaveLength(0)
+  await dialog.getByRole("button", { name: "Replace", exact: true }).click()
   await expect.poll(() => mutations.length).toBe(1)
   expect(mutations[0]).toEqual({
     path: "/docker/containers/web-id/recreate",
     body: { spec: edited },
   })
-  await expect(page).toHaveURL(/\/docker\/containers\/replacement-id$/)
+  expect(writes).toHaveLength(0)
+  await expect(page).toHaveURL(/\/docker\/containers\/replacement-id\?tab=configure$/)
 })
 
 test("Compose configuration opens its owning file without recommendation cards", async ({
   page,
 }) => {
-  await mockDockerRemedies(page, true)
+  const specs: string[] = []
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.endsWith("/spec")) specs.push(request.url())
+  })
+  const writes = await mockDockerRemedies(page, true)
   await page.goto("/docker/containers/web-id?tab=configure")
-  await expect(page.getByRole("link", { name: "Open Compose file" })).toHaveAttribute(
+  // Its settings are its service's block in the compose file, and Edit opens that file.
+  await expect(page.getByLabel("The web service in compose.yaml")).toContainText(
+    "image: nginx:1.27",
+  )
+  await expect(page.getByRole("link", { name: "Edit website's compose file" })).toHaveAttribute(
     "href",
     "/docker/stacks/website?tab=compose",
   )
-  await expect(page.getByLabel("Replacement specification", { exact: true })).toHaveCount(0)
+  // No specification to replace it from: compose would put its own back.
+  await expect(page.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0)
+  await expect(page.locator(".monaco-editor")).toHaveCount(0)
+  await expect(page.getByText("web has no restart policy")).toHaveCount(0)
+  await expect(page.getByText("web has written 500 MB of logs")).toHaveCount(0)
+  expect(specs).toEqual([])
+  expect(writes).toEqual([])
 })
