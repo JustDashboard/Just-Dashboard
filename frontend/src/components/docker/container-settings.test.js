@@ -404,9 +404,16 @@ describe("stopWaitLine", () => {
   test("says how long a long stop is given, up to the replacement's own deadline", () => {
     expect(stopWaitLine(90)).toBe("It is given up to 90 seconds to stop, as it asks.")
     expect(stopWaitLine(600)).toBe("It is given up to 10 minutes to stop, as it asks.")
-    expect(stopWaitLine(3600)).toBe("It is given up to 14 minutes to stop, as it asks.")
+    expect(stopWaitLine(840)).toBe("It is given up to 14 minutes to stop, as it asks.")
     expect(stopWaitLine(-1)).toBe(
       "It asks to be waited for as long as it takes to stop, and is given up to 14 minutes.",
     )
+  })
+  test("does not say a stop is given what it asks when it asks for more than the deadline allows", () => {
+    expect(stopWaitLine(900)).toBe("It asks for 15 minutes to stop, and is given up to 14 minutes.")
+    expect(stopWaitLine(3600)).toBe(
+      "It asks for 60 minutes to stop, and is given up to 14 minutes.",
+    )
+    expect(stopWaitLine(86400)).toBe("It asks for 24 hours to stop, and is given up to 14 minutes.")
   })
 })

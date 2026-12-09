@@ -431,17 +431,26 @@ export function readDraft(
 /** The longest a replacement waits on the old container's stop: the request's quarter hour less a minute (backend dockerx stopWait). */
 const LONGEST_STOP_WAIT = 14 * 60
 
+/** A stop's wait in words: seconds under two minutes, minutes under two hours, then hours. */
+function waitWords(seconds: number): string {
+  if (seconds < 120) return `${seconds} seconds`
+  if (seconds < 7200) return `${Math.round(seconds / 60)} minutes`
+  return `${Math.round(seconds / 3600)} hours`
+}
+
 /**
  * The confirm's word on the old container's stop, only when it is long
  * enough to be taken for a replacement that hangs: a stop timeout past a
  * minute, or as long as it takes (-1), which the replacement honours up to
- * its own deadline.
+ * its own deadline. One that asks for longer than that is told it is not
+ * given all of it.
  */
 export function stopWaitLine(seconds: number | undefined): string | undefined {
   if (seconds === undefined || (seconds >= 0 && seconds <= 60)) return undefined
-  const wait = seconds < 0 ? LONGEST_STOP_WAIT : Math.min(seconds, LONGEST_STOP_WAIT)
-  const words = wait < 120 ? `${wait} seconds` : `${Math.round(wait / 60)} minutes`
-  return seconds < 0
-    ? `It asks to be waited for as long as it takes to stop, and is given up to ${words}.`
-    : `It is given up to ${words} to stop, as it asks.`
+  const given = waitWords(seconds < 0 ? LONGEST_STOP_WAIT : Math.min(seconds, LONGEST_STOP_WAIT))
+  if (seconds < 0)
+    return `It asks to be waited for as long as it takes to stop, and is given up to ${given}.`
+  if (seconds > LONGEST_STOP_WAIT)
+    return `It asks for ${waitWords(seconds)} to stop, and is given up to ${given}.`
+  return `It is given up to ${given} to stop, as it asks.`
 }
