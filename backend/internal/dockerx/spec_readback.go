@@ -78,11 +78,17 @@ func wholeSeconds(d time.Duration) int {
 // default. With a memory limit and no swap the daemon stores swap as twice
 // the memory; carrying that figure would hold a replacement whose memory was
 // edited to the old swap, so only a figure the default did not produce is
-// read back. Unlimited swap (-1) has no spec form and stays the default, and
-// swap without a memory limit (none, or one lifted in place) is no limit the
-// Engine would take at creation.
+// read back. Unlimited swap beside a memory limit (--memory-swap -1) reads as
+// NoLimit, so a replacement keeps it rather than getting the default's twice
+// the memory; swap without a memory limit (none, or one lifted in place) is
+// no limit the Engine would take at creation.
 func chosenSwapMB(memory, swap int64) int64 {
-	if memory <= 0 || swap <= 0 || swap == 2*memory {
+	switch {
+	case memory <= 0:
+		return 0
+	case swap == -1:
+		return NoLimit
+	case swap <= 0 || swap == 2*memory:
 		return 0
 	}
 	return swap / (1024 * 1024)

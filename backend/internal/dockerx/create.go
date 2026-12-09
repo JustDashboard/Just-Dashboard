@@ -290,7 +290,10 @@ func CappedLogging() LogConfig {
 // ResourceLimits are the ceilings. Zero means "no limit", which is Docker's
 // default and is also how a single container takes a server down.
 type ResourceLimits struct {
-	MemoryMB     int64   `json:"memoryMb,omitempty"`
+	MemoryMB int64 `json:"memoryMb,omitempty"`
+	// MemorySwapMB is memory and swap together, as --memory-swap says it.
+	// Beside a memory limit at creation, NoLimit is unlimited swap (-1); a
+	// limits update in place takes only a figure.
 	MemorySwapMB int64   `json:"memorySwapMb,omitempty"`
 	CPUs         float64 `json:"cpus,omitempty"`
 	PidsLimit    int64   `json:"pidsLimit,omitempty"`
@@ -738,8 +741,13 @@ func (s ContainerSpec) toEngine() (*container.Config, *container.HostConfig, *ne
 	if s.Limits.MemoryMB > 0 {
 		hostCfg.Memory = s.Limits.MemoryMB * 1024 * 1024
 	}
-	if s.Limits.MemorySwapMB > 0 {
+	switch {
+	case s.Limits.MemorySwapMB > 0:
 		hostCfg.MemorySwap = s.Limits.MemorySwapMB * 1024 * 1024
+	case s.Limits.MemorySwapMB == NoLimit && s.Limits.MemoryMB > 0:
+		// --memory-swap -1: the memory is limited and the swap beside it is
+		// not. With no memory limit there is no swap limit to lift.
+		hostCfg.MemorySwap = -1
 	}
 	if err := s.Limits.applyCPU(&hostCfg.Resources); err != nil {
 		return nil, nil, nil, nil, err

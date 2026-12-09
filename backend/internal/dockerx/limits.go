@@ -100,7 +100,8 @@ func quotaForm(hc *container.HostConfig) bool {
 // goes with no memory limit, which Docker refuses a swap limit without, and a
 // new figure keeps the swap the container had beyond its memory, where
 // keeping the old memory-and-swap total could leave it under the new memory.
-// A swap left to Docker's default (zero here) stays its default.
+// A swap left to Docker's default (zero here) stays its default, and
+// unlimited swap (NoLimit) stays unlimited beside a new figure.
 func (l *ResourceLimits) SetMemory(mb int64) {
 	switch {
 	case mb <= 0:

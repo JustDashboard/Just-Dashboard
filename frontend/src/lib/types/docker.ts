@@ -866,6 +866,7 @@ export type HealthSpec = {
 
 export type ResourceLimits = {
   memoryMb?: number
+  /** Memory and swap together; -1 beside a memory limit is unlimited swap. */
   memorySwapMb?: number
   cpus?: number
   pidsLimit?: number

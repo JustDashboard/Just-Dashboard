@@ -106,6 +106,8 @@ func (s ContainerSpec) RunCommand() string {
 	}
 	if s.Limits.MemorySwapMB > 0 {
 		add("--memory-swap", fmt.Sprintf("%dm", s.Limits.MemorySwapMB))
+	} else if s.unlimitedSwap() {
+		add("--memory-swap", "-1")
 	}
 	if s.Limits.MemoryReservationMB > 0 {
 		add("--memory-reservation", fmt.Sprintf("%dm", s.Limits.MemoryReservationMB))
@@ -811,6 +813,8 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 	}
 	if s.Limits.MemorySwapMB > 0 {
 		w(4, "memswap_limit: %dM", s.Limits.MemorySwapMB)
+	} else if s.unlimitedSwap() {
+		w(4, "memswap_limit: -1")
 	}
 	if s.Limits.ShmSizeMB > 0 {
 		w(4, "shm_size: %dM", s.Limits.ShmSizeMB)
@@ -868,6 +872,12 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 		}
 	}
 	return b.String()
+}
+
+// unlimitedSwap is --memory-swap -1 as toEngine takes it: beside a memory
+// limit, and nowhere else.
+func (s ContainerSpec) unlimitedSwap() bool {
+	return s.Limits.MemorySwapMB == NoLimit && s.Limits.MemoryMB > 0
 }
 
 func yamlList(items []string) string {
