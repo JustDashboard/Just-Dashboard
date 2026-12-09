@@ -39,14 +39,11 @@ const KIND_HUE: Record<EnvKind, string> = {
  * reader opens the tab to check, and what its image already set (PATH, LANG,
  * the runtime's version) folded into one line under it that opens on demand.
  *
- * Every row is one line at every width and in every state: a credential's
- * value is masked, and its reveal puts the value in the mask's place, cut to
- * the line, rather than wrapping it under the name. The filter never searches
- * a masked value, and Copy hands over a `.env` with the masks still in it.
- *
  * Where to change them is the title line's verb: a compose service's
  * environment lives in its stack's compose file, a standalone container's in
- * its own configuration (`onConfigure`, the page's Configuration tab).
+ * its own configuration (`onConfigure`, the page's Configuration tab). Both are
+ * an administrator's (editing the compose file, replacing the container), so
+ * below one the verb is not offered.
  *
  * It was a framed table of every variable with kind chips over it and a
  * sentence about credentials, the image's twenty defaults mixed in among the
@@ -61,13 +58,51 @@ export function ContainerEnvironmentTab({
   onConfigure?: () => void
 }) {
   const { can } = useAuth()
+  return (
+    <EnvironmentSection
+      // Docker sends no list for a container whose image set none.
+      env={detail.env ?? []}
+      imageEnv={detail.imageEnv}
+      label="Set for this container"
+      empty="No environment variables."
+      verb={can("system.admin") && <EditVerb detail={detail} onConfigure={onConfigure} />}
+    />
+  )
+}
+
+/**
+ * An environment as every page with one reads it — a container's, a
+ * process's, a service unit's: a section with the count, Copy as a `.env`
+ * and the page's own verb on its title line, a filter, then the variables.
+ * With `imageEnv` (a container's), what the image already set is folded into
+ * one line under the rest.
+ *
+ * Every row is one line at every width and in every state: a credential's
+ * value is masked, and its reveal puts the value in the mask's place, cut to
+ * the line, rather than wrapping it under the name. The filter never searches
+ * a masked value, and Copy hands over a `.env` with the masks still in it.
+ */
+export function EnvironmentSection({
+  env,
+  imageEnv,
+  label,
+  empty,
+  verb,
+}: {
+  env: string[]
+  /** The names the image already set to the same value; a container's only. */
+  imageEnv?: string[]
+  /** The table's name: what the variables are, "Set for this container". */
+  label: string
+  /** The one line said when there are none. */
+  empty: string
+  /** The page's verb on the title line: where the variables are changed. */
+  verb?: React.ReactNode
+}) {
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set())
   const [query, setQuery] = useState("")
   const [opened, setOpened] = useState(false)
-  const { own, image } = useMemo(
-    () => envGroups(detail.env, detail.imageEnv),
-    [detail.env, detail.imageEnv],
-  )
+  const { own, image } = useMemo(() => envGroups(env, imageEnv), [env, imageEnv])
   const needle = query.trim()
   const shows = (row: EnvRow) => envMatches(row, needle, revealed.has(row.name))
   const ownShown = own.filter(shows)
@@ -78,10 +113,6 @@ export function ContainerEnvironmentTab({
       if (!next.delete(name)) next.add(name)
       return next
     })
-
-  if (detail.env.length === 0) return <EmptyNote>No environment variables.</EmptyNote>
-
-  const edit = can("service.control") && <EditVerb detail={detail} onConfigure={onConfigure} />
 
   return (
     <Section
@@ -101,42 +132,41 @@ export function ContainerEnvironmentTab({
           {own.length > 0 && (
             <CopyButton text={dotenv(own, (name) => revealed.has(name))} label="Copy as .env" />
           )}
-          {edit}
+          {verb}
         </div>
       }
     >
-      <div data-testid="container-env" className="flex min-w-0 flex-col gap-3">
-        <SearchInput
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Filter by name or value"
-          aria-label="Filter the environment"
-          className="sm:max-w-sm"
-        />
-        {own.length === 0 ? (
-          <EmptyNote>Nothing set beyond the image&rsquo;s defaults.</EmptyNote>
-        ) : ownShown.length > 0 ? (
-          <EnvTable
-            label="Set for this container"
-            rows={ownShown}
-            revealed={revealed}
-            onToggle={toggle}
+      {env.length === 0 ? (
+        <EmptyNote>{empty}</EmptyNote>
+      ) : (
+        <div data-testid="container-env" className="flex min-w-0 flex-col gap-3">
+          <SearchInput
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Filter by name or value"
+            aria-label="Filter the environment"
+            className="sm:max-w-sm"
           />
-        ) : null}
-        {image.length > 0 && (
-          <ImageDefaults
-            rows={imageShown}
-            total={image.length}
-            opened={opened}
-            onOpen={() => setOpened(!opened)}
-            revealed={revealed}
-            onToggle={toggle}
-          />
-        )}
-        {needle && ownShown.length === 0 && imageShown.length === 0 && (
-          <EmptyNote>Nothing in the environment matches.</EmptyNote>
-        )}
-      </div>
+          {own.length === 0 ? (
+            <EmptyNote>Nothing set beyond the image&rsquo;s defaults.</EmptyNote>
+          ) : ownShown.length > 0 ? (
+            <EnvTable label={label} rows={ownShown} revealed={revealed} onToggle={toggle} />
+          ) : null}
+          {image.length > 0 && (
+            <ImageDefaults
+              rows={imageShown}
+              total={image.length}
+              opened={opened}
+              onOpen={() => setOpened(!opened)}
+              revealed={revealed}
+              onToggle={toggle}
+            />
+          )}
+          {needle && ownShown.length === 0 && imageShown.length === 0 && (
+            <EmptyNote>Nothing in the environment matches.</EmptyNote>
+          )}
+        </div>
+      )}
     </Section>
   )
 }

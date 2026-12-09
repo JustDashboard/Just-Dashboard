@@ -1,17 +1,13 @@
 "use client"
 
-import { useMemo, useState } from "react"
-import { Copy, Eye, EyeOff, Route, ShieldOff, Warning } from "@/components/icons"
+import { useState } from "react"
+import { Route, Warning } from "@/components/icons"
 import { useAuth } from "@/hooks/use-auth"
-import { copyText } from "@/lib/clipboard"
 import type { ContainerDetail, PortRoute } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { Panel, PanelHeader, PanelToolbar } from "@/components/panel"
-import { SearchInput } from "@/components/search-input"
-import { EmptyNote } from "@/components/state"
+import { Panel, PanelHeader } from "@/components/panel"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
-import { IconAction } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
 import {
   Table,
@@ -27,18 +23,7 @@ import {
   PublishedPathSheet,
   type PublishedBinding,
 } from "@/components/docker/published-path"
-import {
-  envKind,
-  envPrefix,
-  ENV_KINDS,
-  portRows,
-  reachWords,
-  type EnvKind,
-} from "@/components/docker/container"
-import { CODE } from "@/components/deploy/run-evidence"
-import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
-import { hueFor, LANES } from "@/lib/hue"
-import { isSecretEnvKey } from "@/components/docker/container-env"
+import { portRows, reachWords } from "@/components/docker/container"
 
 /** What a firewall's verdict means for a port Docker published, in words. */
 function firewallWords(route: PortRoute | undefined): { word: string; tone?: "warning" } {
@@ -253,184 +238,6 @@ export function NetworksTable({
           })}
         </TableBody>
       </Table>
-    </Panel>
-  )
-}
-
-/** Each kind's value in the hue the product already gives it in code (`CODE`). */
-const KIND_HUE: Record<EnvKind, string> = {
-  credential: "text-muted-foreground",
-  address: CODE.path,
-  path: CODE.path,
-  flag: CODE.literal,
-  number: CODE.number,
-  text: CODE.string,
-}
-
-/**
- * The environment as a table: the name in its own column, the value beside
- * it, and Copy and Reveal at the row's end where a credential has them.
- *
- * It was a column of grey `NAME= value` lines with the two buttons a screen's
- * width away at the right edge, so which row a Reveal belonged to was a
- * matter of following a line across the page. Each name's namespace — the
- * `DB` of `DB_POSTGRESDB_HOST` — takes its lane hue, so the variables that
- * set one part of the application are seen together; each value takes the
- * hue its kind has in code; and the kinds are chips that count and narrow,
- * the deployment Variables page's answer, beside a filter that never
- * searches a hidden value.
- */
-export function EnvironmentTable({ env }: { env: string[] }) {
-  const [revealed, setRevealed] = useState<Record<string, boolean>>({})
-  const [query, setQuery] = useState("")
-  const [only, setOnly] = useState<EnvKind>()
-  const rows = useMemo(
-    () =>
-      env.map((line) => {
-        const eq = line.indexOf("=")
-        const name = eq === -1 ? line : line.slice(0, eq)
-        const value = eq === -1 ? "" : line.slice(eq + 1)
-        const secret = isSecretEnvKey(name)
-        return { line, name, value, secret, kind: envKind(value, secret) }
-      }),
-    [env],
-  )
-  const counts = new Map<EnvKind, number>()
-  for (const row of rows) counts.set(row.kind, (counts.get(row.kind) ?? 0) + 1)
-  const secretCount = counts.get("credential") ?? 0
-  const needle = query.trim().toLowerCase()
-  // A hidden value is not searched: matching on it would say what it contains.
-  const shown = rows.filter(
-    (row) =>
-      (!only || row.kind === only) &&
-      (!needle ||
-        row.name.toLowerCase().includes(needle) ||
-        (!row.secret && row.value.toLowerCase().includes(needle))),
-  )
-
-  if (rows.length === 0) {
-    return <EmptyNote>No environment variables set.</EmptyNote>
-  }
-
-  return (
-    <Panel
-      // Framed: a table: the frame is the edge of its scroll (§2).
-      framed
-      className="max-h-full min-h-0 animate-rise"
-    >
-      <PanelHeader
-        title="Environment"
-        actions={
-          <span className="numeric text-hint text-muted-foreground">
-            {shown.length === rows.length ? rows.length : `${shown.length} of ${rows.length}`}
-          </span>
-        }
-      />
-      <PanelToolbar className="flex-wrap gap-y-2">
-        <SearchInput
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Filter by name or value"
-          aria-label="Filter the environment"
-        />
-        <ChipStrip aria-label="Kinds of value">
-          <FilterChip selected={!only} onClick={() => setOnly(undefined)}>
-            All <ChipCount>{rows.length}</ChipCount>
-          </FilterChip>
-          {ENV_KINDS.filter(({ kind }) => counts.has(kind)).map(({ kind, label }) => (
-            <FilterChip
-              key={kind}
-              selected={only === kind}
-              onClick={() => setOnly(only === kind ? undefined : kind)}
-            >
-              {kind === "credential" && <ShieldOff aria-hidden className="size-3" />}
-              {label} <ChipCount>{counts.get(kind)}</ChipCount>
-            </FilterChip>
-          ))}
-        </ChipStrip>
-      </PanelToolbar>
-      {secretCount > 0 && (
-        <p className="flex min-w-0 items-center gap-2 border-b border-hairline px-5 py-2 text-hint text-muted-foreground">
-          <ShieldOff className="size-3.5 shrink-0" />
-          <span>
-            {secretCount} {secretCount === 1 ? "value looks" : "values look"} like a credential and
-            {secretCount === 1 ? " is" : " are"} hidden. Reveal only when nobody is watching your
-            screen.
-          </span>
-        </p>
-      )}
-      <Table className="table-fixed" containerClassName="min-h-0">
-        <colgroup>
-          <col className="w-[34%]" />
-          <col />
-          <col className="w-20" />
-        </colgroup>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="pl-5">Name</TableHead>
-            <TableHead>Value</TableHead>
-            <TableHead className="pr-5">
-              <span className="sr-only">Actions</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {shown.map((row) => {
-            const show = !row.secret || revealed[row.name]
-            const prefix = envPrefix(row.name)
-            return (
-              <TableRow key={row.line} className="group">
-                <TableCell className="py-2 pl-5 align-top font-mono break-all whitespace-normal">
-                  <span style={{ color: hueFor(prefix, LANES) }}>{prefix}</span>
-                  <span className="text-muted-foreground">{row.name.slice(prefix.length)}</span>
-                </TableCell>
-                <TableCell
-                  className={cn(
-                    "py-2 align-top font-mono break-all whitespace-normal",
-                    show &&
-                      KIND_HUE[row.kind === "credential" ? envKind(row.value, false) : row.kind],
-                  )}
-                >
-                  {show ? (
-                    row.value || <span className="text-muted-foreground">empty</span>
-                  ) : (
-                    <span className="text-muted-foreground select-none">••••••••••••</span>
-                  )}
-                </TableCell>
-                <TableCell className="py-0 pr-5 text-right align-top">
-                  {/*
-                    Copy sits beside Reveal so the common case — pasting a
-                    credential into a client — does not require putting it on
-                    screen first. The value goes to the clipboard and nowhere
-                    else: it is never logged, notified with, or sent anywhere.
-                  */}
-                  {row.secret && (
-                    <span className="inline-flex h-8 items-center gap-0.5">
-                      <IconAction
-                        label={`Copy ${row.name}`}
-                        onClick={() => void copyText(row.value, `${row.name} copied`)}
-                      >
-                        <Copy />
-                      </IconAction>
-                      <IconAction
-                        label={`${revealed[row.name] ? "Hide" : "Reveal"} ${row.name}`}
-                        onClick={() =>
-                          setRevealed((prev) => ({ ...prev, [row.name]: !prev[row.name] }))
-                        }
-                      >
-                        {revealed[row.name] ? <EyeOff /> : <Eye />}
-                      </IconAction>
-                    </span>
-                  )}
-                </TableCell>
-              </TableRow>
-            )
-          })}
-        </TableBody>
-      </Table>
-      {shown.length === 0 && (
-        <EmptyNote className="px-5 py-4">Nothing in the environment matches.</EmptyNote>
-      )}
     </Panel>
   )
 }

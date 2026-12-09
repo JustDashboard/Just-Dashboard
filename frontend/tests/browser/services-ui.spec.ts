@@ -373,6 +373,13 @@ test("every view of a unit", async ({ page }) => {
   await expect(page.getByRole("main")).toContainText("NGINX_WORKERS")
   await expect(page.getByRole("main")).toContainText("Europe/Paris")
   await expect(page.getByRole("main")).not.toContainText("tk_live_7f3a9c21")
+  const own = page.getByRole("table", { name: "Set by its unit file" })
+  await expect(own.getByRole("row")).toHaveCount(3)
+  await own.getByRole("button", { name: "Reveal UPSTREAM_TOKEN" }).click()
+  await expect(own.getByRole("row").filter({ hasText: "UPSTREAM_TOKEN" })).toContainText(
+    "tk_live_7f3a9c21",
+  )
+  await own.getByRole("button", { name: "Hide UPSTREAM_TOKEN" }).click()
   await expect(page.getByRole("link", { name: "/etc/default/nginx" })).toBeVisible()
   await expect(page.getByText("skipped if missing")).toBeVisible()
   await expect(

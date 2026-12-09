@@ -3,7 +3,6 @@ import {
   companyOf,
   containerVerdict,
   envKind,
-  envPrefix,
   killedForMemory,
   peak,
   portRows,
@@ -256,11 +255,5 @@ describe("envKind", () => {
     expect(envKind("Europe/Chisinau", false)).toBe("text")
     expect(envKind("queue", false)).toBe("text")
     expect(envKind("https://hooks.example/abc", true)).toBe("credential")
-  })
-
-  test("names the namespace a variable opens with", () => {
-    expect(envPrefix("DB_POSTGRESDB_HOST")).toBe("DB")
-    expect(envPrefix("PATH")).toBe("PATH")
-    expect(envPrefix("_HIDDEN")).toBe("_HIDDEN")
   })
 })

@@ -1369,9 +1369,13 @@ test("every view of a process reads what the kernel keeps about it", async ({ pa
 
   await page.getByRole("tab", { name: /Environment/ }).click()
   await expect(page.getByRole("cell", { name: "NODE_ENV" })).toBeVisible()
-  await expect(page.getByText("hunter2")).toHaveCount(0)
+  // The container page's rows: a credential masked until revealed, in its own row.
+  const own = page.getByRole("table", { name: "Its environment" })
+  await expect(own).not.toContainText("hunter2")
   await page.getByRole("button", { name: "Reveal DATABASE_URL" }).click()
-  await expect(page.getByText(/hunter2/)).toBeVisible()
+  await expect(own.getByRole("row").filter({ hasText: "DATABASE_URL" })).toContainText(
+    "postgres://api:hunter2@127.0.0.1/api",
+  )
 
   await page.getByRole("tab", { name: "Limits and privileges" }).click()
   await expect(page.getByRole("cell", { name: /open files/ })).toContainText("1020 open now")

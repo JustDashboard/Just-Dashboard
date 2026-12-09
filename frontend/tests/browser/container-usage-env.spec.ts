@@ -112,6 +112,58 @@ test("Edit goes where the variables are set: the compose file, or Configuration"
   await expect(page.getByRole("tab", { name: "Configuration", selected: true })).toBeVisible()
 })
 
+test("a URL's password is a credential whatever the variable is called, and stays out of the copy", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  await mockContainerPage(page, {
+    standaloneEnv: [
+      "CACHE_URL=redis://:url-pass@cache:6379/0",
+      "GREETING=hello world",
+      "PRICE=costs $5",
+    ],
+  })
+  await page.goto(`/docker/containers/${STANDALONE}?tab=env`)
+  const own = page.getByRole("table", { name: "Set for this container" })
+  await expect(own.getByRole("row")).toHaveCount(3)
+  await expect(own).not.toContainText("url-pass")
+  await expect(page.getByRole("button", { name: "Reveal CACHE_URL" })).toBeVisible()
+  await page.getByRole("button", { name: "Copy as .env" }).click()
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe("CACHE_URL=••••••••••\nGREETING='hello world'\nPRICE='costs $5'\n")
+  await page.getByRole("button", { name: "Reveal CACHE_URL" }).click()
+  await expect(own).toContainText("redis://:url-pass@cache:6379/0")
+})
+
+test("an empty environment keeps its head and its way to change it", async ({ page }) => {
+  await mockContainerPage(page, { standaloneEnv: [] })
+  await page.goto(`/docker/containers/${STANDALONE}?tab=env`)
+  await expect(page.getByRole("heading", { name: /Environment/ })).toBeVisible()
+  await expect(page.getByText("No environment variables.")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Edit in Configuration" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Copy as .env" })).toHaveCount(0)
+  await expect(page.getByRole("textbox", { name: "Filter the environment" })).toHaveCount(0)
+})
+
+test("below an administrator the environment offers no Edit, and a withheld value nothing to reveal", async ({
+  page,
+}) => {
+  await mockContainerPage(page, {
+    readonly: true,
+    standaloneEnv: ["API_TOKEN=••• hidden", "CACHE_URL=••• hidden", "HOME=/data"],
+  })
+  await page.goto(`/docker/containers/${STANDALONE}?tab=env`)
+  const own = page.getByRole("table", { name: "Set for this container" })
+  await expect(own.getByRole("row")).toHaveCount(3)
+  await expect(own.getByRole("row").filter({ hasText: "CACHE_URL" })).toContainText("hidden")
+  await expect(page.getByRole("button", { name: /^Reveal / })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^Copy (API_TOKEN|CACHE_URL)/ })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Edit in Configuration" })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: /^Edit in/ })).toHaveCount(0)
+})
+
 test("usage says each limit beside the reading it limits, and Limits changes them", async ({
   page,
 }) => {

@@ -549,7 +549,7 @@ supervises it and its parent on the left and what it started — copies of one p
 its listening sockets and its open files on the right, each node opening what it is; the command;
 who it runs as and how it is scheduled; and its memory as one strip and a list that does not grow),
 **Threads**, **Files** (descriptors by kind and the libraries it loaded), **Network**,
-**Environment** (the container's table, credentials hidden), **Limits and privileges** (its cgroup's
+**Environment** (the container page's rows, `EnvironmentSection`, credentials hidden), **Limits and privileges** (its cgroup's
 limits, every rlimit, capabilities, seccomp, and the signals it handles, ignores and holds),
 **Control** (`process-views.tsx`: its supervisor's own verbs — the unit's, the PM2 application's or
 the container's — every signal with what it will do to *this* process from its signal masks and a
@@ -645,7 +645,7 @@ needs, what it starts, start order, what it cannot run with, reloads — each wi
 `systemctl show` of them all, a down requirement in red, a service opening its page and a timer its
 schedule), **Unit file** (the file and each drop-in as systemd reads them, coloured as a unit file,
 each opening in Files, with Reload unit files when they changed on disk), **Environment** (its
-`Environment=` in the container's table, credentials hidden, then the files it reads, what it passes
+`Environment=` in the container page's rows (`EnvironmentSection`), credentials hidden, then the files it reads, what it passes
 through or removes, and a link to its main process's live environment), **Limits and security**
 (`systemd-analyze security`'s exposure score and verdict in its tone, each setting most exposed
 first, then what its cgroup lets it use against what it uses and each process's limits) and
@@ -1144,13 +1144,17 @@ that does something.
   page is the container alone, Page `fill="workspace"`, its views the whole width under the
   identity line. Overview, Usage and Environment read in the page's gutter; Logs, Storage,
   Configuration and Shell are workbenches that run to the sheet's edges and take the window under
-  the views. The tables are `container-tables.tsx` (ports, networks, and the
-  environment table the process and service pages still use). **Environment**
+  the views. The tables are `container-tables.tsx` (ports and networks). **Environment**
   (`container-env-tab.tsx`, its arithmetic in `container-env.ts`) is the variables the container
   was given, then the image's defaults (the inspect's `imageEnv`) folded into one line that opens on
-  demand; one line per row in every state, a credential masked with a reveal in place and a copy, a
-  filter that never searches a masked value, Copy as a `.env` that keeps the masks, and Edit to the
-  stack's compose file or the Configuration tab. The view strip counts what it was given. Each other
+  demand; one line per row in every state, a credential — by its name, or a URL with a password in
+  its value — masked with a reveal in place and a copy, a value the server withheld below
+  `system.admin` saying "hidden" with neither, a filter that never searches a masked value, Copy as a
+  `.env` that keeps the masks and quotes what a shell would split, and Edit (administrators only) to
+  the stack's compose file or the Configuration tab. No variable at all keeps the section's head and
+  Edit over one line. The section is `EnvironmentSection`, which a process's, a service's and a PM2
+  application's Environment tab draw too, with their own table label and empty line. The view strip
+  counts what it was given. Each other
   view is the overhauled page it stands in
   for. **Usage** (`container-usage-tab.tsx`, its words in `container-usage-model.ts`) is a project
   Runtime's `deploy/runtime-usage.tsx` — a Live range off the stats socket beside the recorded ones,
@@ -1196,17 +1200,24 @@ that does something.
   container, the specification for a standalone one (administrators only). *Settings*
   (`container-config-settings.tsx`, readings in `container-settings.ts`) reads the inspect document as
   a settings page in one centred column: a compose container's own service block from its file at the
-  file's line numbers, credentials masked; then Runs (the command as `ShellWords`, working dir, user,
+  file's line numbers as it is on disk now, credentials
+  masked — by a variable's or label's name, a URL's password, a secret flag's argument, a block
+  scalar under a secret key, never a `${VAR}` reference; then Runs (the command as `ShellWords`, working dir, user,
   restart, restarts, last exit, created), Health check, Limits, Network, Security and Logging, each only
   where it is not Docker's own answer, and the labels other than compose's behind a Show popover.
   *Inspect* (`container-inspect-tab.tsx`, logic in `inspect.ts`) is the run page's Details shape inside
   the workbench: a rail of the inspect document's sections from `lg` (a section picker below it) and
   the picked one as coloured JSON in the `CODE` hues, folding, filterable, a Copy of what is shown,
-  credentials still masked and never matched by the filter. *Edit* (`container-spec-editor.tsx`) is the
+  credentials still masked and never matched by the filter (`maskInspect`: the environment, the
+  command, entrypoint and arguments, the health check and the labels; the Reveal counts what the view
+  on screen hides). *Edit* (`container-spec-editor.tsx`) is the
   specification as JSON in the code editor, its edited fields as tags at its head and one line of
   refusal while it is not a specification the server takes (name kept, image and limits required),
-  beside the compose equivalent once previewed; Preview and Replace are the strip's verbs, Replace is
-  confirmed and refused for an auto-remove container or without `destructive`. On a phone the two
+  beside the compose equivalent once previewed, with one *Not carried* line naming what the
+  preview's `dropped` says the replacement will not have; Preview and Replace are the strip's verbs,
+  Replace is confirmed in a dialog that says what changes, what is lost and what is not carried, and
+  refused for an auto-remove container or without `destructive`; the page then moves to the
+  replacement's id. On a phone the two
   panes are one each over a `PaneBar`. **Shell** (`container-shell-tab.tsx`) is a workbench: the terminal flush to the sheet's edges, its
   40px strip (one height with the Logs strip) saying `account@container` (root in amber) and the
   working directory, the run-as switch where the image declares a user, and one strip at the foot —
