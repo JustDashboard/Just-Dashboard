@@ -634,7 +634,12 @@ member through `ResolveEntry` so that a selected symlink is archived as the link
 member that is not under the base. Resolving members through `Resolve` used to put a link's *target*
 into the archive under a name computed from wherever the target lived, which for a link out of the base
 was an entry beginning `../`: an archive this server writes must never carry the traversal its own
-extractor refuses. `Compress` then streams what was resolved and checks nothing itself.
+extractor refuses. `Compress` then streams what was resolved and checks no path itself. It walks with
+`WalkDir` (whose folder opens use `O_DIRECTORY`), keeps a pipe or a device as the tar entry it is
+without reading it, leaves a socket out (tar has no form for one, and `archive/tar` refused the whole
+download over it), and opens each regular member with `O_NOFOLLOW|O_NONBLOCK`, leaving it out unless
+what opened is still the file the walk found; a member's bytes are its size when opened, so a log
+growing meanwhile no longer overruns its tar header.
 
 `internal/files` used to be a listing, a reader and a writer, with a page that answered every click by
 loading the file into Monaco — right for a config file, wrong for a picture, a tarball, a video and a
@@ -647,9 +652,19 @@ two-gigabyte log.
   the rest (a `.log` is sometimes a rotated binary; a file with no extension is usually a script).
   `imageSize` parses webp and svg by hand: half of what a web root holds, and neither has a stdlib decoder.
   A device, a pipe or a socket is never opened here: it previews as `binary`, and `Read` and `Open`
-  (a download, `/files/raw`, a thumbnail) refuse it (`ErrNotRegular`, `400 wrong_type`; `Open` opens
-  without waiting and checks what it opened), since `/dev/urandom` read as a file never ends and a pipe
-  with no writer never answers.
+  (a download, `/files/raw`, a thumbnail), `Checksum` and `Extract` (an archive path) refuse it
+  (`ErrNotRegular`, `400 wrong_type`), since `/dev/urandom` read as a file never ends and a pipe with no
+  writer never answers. Every route that reads a client's file opens it through `openRegular`
+  (`files.go`): looked at before the open (a device may act on one), opened with `O_NONBLOCK`, and looked
+  at again through the opened descriptor, so a pipe swapped in between is refused rather than waited on;
+  `Read` then reads at most its 8 MiB limit from that descriptor. The image editor's snapshot looks first
+  too and keeps its `409 content_conflict`. A save (`Write`) over a device, a pipe or a socket is refused
+  with `ErrNotRegular` rather than renamed over it, as an upload already refused. A preview reads a link
+  at its end, and only through `Resolve`: a link out of the roots previews as `binary` (or a folder with
+  no counts), where it used to show the head of whatever it pointed at. A copy (and a move between roots
+  or filesystems) refuses a special file as before and opens a regular one without waiting, only while
+  it is still the file it looked at. Folder reads cannot wait on a pipe: `os.ReadDir` opens with
+  `O_DIRECTORY`, and `ContextPaths` and the name index do the same.
 - **A link's entry says where it ends.** `linkTarget` is the link's own text; `linkEnd` is where the
   server lands after following every link on the way, set only when that is under a root. The Storage
   tab's Files judges a link that leads out of a mount by it, so a link to a link is caught where a
@@ -1082,7 +1097,9 @@ off keeps what arrived: `next` is the first missing byte, where the page carries
 not audited (a large file is thousands), a refused one is. Each piece reaches the staging file through
 its folder found again by path and checked to be the same folder (device and inode) and the same file
 with one link, so a moved or swapped folder, a link or a hard link put in the staging name is a
-conflict, never a write elsewhere. `POST /files/pieces/{id}/complete` publishes through the code
+conflict, never a write elsewhere; it is opened with `O_NONBLOCK`, so a pipe put there is a conflict
+too rather than a wait for a reader with the session's lock held (which held its listing), and a
+cancel removes only a regular file. `POST /files/pieces/{id}/complete` publishes through the code
 `UploadChecked` uses, now factored out of it in `staged.go` (`openUploadTarget`, `seal`,
 `publishStaged`): the parent pinned through the allowed root, the expected-revision check, the owner
 and mode, the no-replace rename or deliberate overwrite, all under the path lock. A refused completion

@@ -450,22 +450,22 @@ func (s *Service) Read(path string) (*FileContent, error) {
 	if err != nil {
 		return nil, err
 	}
-	st, err := os.Stat(full)
+	f, st, err := openRegular(full, path)
 	if err != nil {
 		return nil, err
 	}
-	if st.IsDir() {
-		return nil, ErrIsDir
-	}
-	if !st.Mode().IsRegular() {
-		return nil, fmt.Errorf("%w: %s", ErrNotRegular, path)
-	}
+	defer f.Close()
 	if st.Size() > maxEditBytes {
 		return nil, fmt.Errorf("%w: %d bytes exceeds the %d byte limit", ErrTooLarge, st.Size(), maxEditBytes)
 	}
-	b, err := os.ReadFile(full)
+	// From what was opened, and no further than the limit: a file that grew
+	// after it was looked at is still one the editor does not load.
+	b, err := io.ReadAll(io.LimitReader(f, maxEditBytes+1))
 	if err != nil {
 		return nil, err
+	}
+	if int64(len(b)) > maxEditBytes {
+		return nil, fmt.Errorf("%w: it exceeds the %d byte limit", ErrTooLarge, maxEditBytes)
 	}
 	fc := &FileContent{
 		Path: full, Size: int64(len(b)), Revision: contentguard.Revision(string(b)),
@@ -528,6 +528,11 @@ func (s *Service) writeChecked(path, content string, expected *string, kept *Rep
 	if st, err := os.Stat(full); err == nil {
 		if st.IsDir() {
 			return ErrIsDir
+		}
+		// Renamed over, a device, a pipe or a socket would be gone for a file
+		// of its name; an upload refuses to replace one too.
+		if !st.Mode().IsRegular() {
+			return fmt.Errorf("%w: %s", ErrNotRegular, path)
 		}
 		perm = st.Mode().Perm()
 		if sys, ok := st.Sys().(*syscall.Stat_t); ok {
@@ -957,6 +962,44 @@ func (s *Service) Open(path string) (*os.File, os.FileInfo, error) {
 		return nil, nil, fmt.Errorf("%w: %s", ErrNotRegular, path)
 	}
 	return f, st, nil
+}
+
+// openRegular opens a file to read its bytes, and only a regular file: a
+// folder is ErrIsDir, and a device, a pipe or a socket ErrNotRegular, named
+// by path. It is looked at before the open, which a device may answer with an
+// act of its own, opened without waiting for a pipe's writer, and looked at
+// again through what was opened, so one swapped in between is refused rather
+// than waited on or read without end.
+func openRegular(full, path string) (*os.File, os.FileInfo, error) {
+	st, err := os.Stat(full)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := regularOnly(st, path); err != nil {
+		return nil, nil, err
+	}
+	f, err := os.OpenFile(full, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	if st, err = f.Stat(); err == nil {
+		err = regularOnly(st, path)
+	}
+	if err != nil {
+		f.Close()
+		return nil, nil, err
+	}
+	return f, st, nil
+}
+
+func regularOnly(st os.FileInfo, path string) error {
+	switch {
+	case st.IsDir():
+		return ErrIsDir
+	case !st.Mode().IsRegular():
+		return fmt.Errorf("%w: %s", ErrNotRegular, path)
+	}
+	return nil
 }
 
 // Upload writes r to path: a new file, or a replacement for an existing
