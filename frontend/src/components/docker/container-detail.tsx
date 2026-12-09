@@ -235,7 +235,7 @@ function ContainerBody({
       {!detail && !error && (
         // The strip's own box (its margin, its 40px and its hairline across
         // the sheet) and the Overview's padding, so neither moves when the
-        // container lands: the hairline sat 3px lower, and inside the gutter.
+        // container lands: the hairline sat 4px lower, and inside the gutter.
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-slot="container-waiting">
           <div
             aria-hidden

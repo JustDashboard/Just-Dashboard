@@ -801,6 +801,8 @@ export async function mockContainerPage(
      * 137 with Docker's flag, on its inspect and on the listing.
      */
     killed?: boolean
+    /** The compose project the killed Uptime Kuma is a service of, where it is one. */
+    killedIn?: string
     /** Hold the containers socket's first frame this long, as a feed that is listing. */
     hold?: number
     /** Signed in with the read-only role: no administrator, nothing destructive. */
@@ -826,7 +828,12 @@ export async function mockContainerPage(
     : baseInventory
   const detailOf = (container: Listed) =>
     container.id === STANDALONE && options.killed
-      ? { ...baseDetailOf(container), exitCode: 137, oomKilled: true }
+      ? {
+          ...baseDetailOf(container),
+          exitCode: 137,
+          oomKilled: true,
+          ...(options.killedIn ? { composeStack: options.killedIn } : {}),
+        }
       : baseDetailOf(container)
   await mockHost(page)
   await mockContainerExec(page)

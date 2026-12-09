@@ -245,15 +245,17 @@ function NoLimitNotice({ detail, onEdit }: { detail: ContainerDetail; onEdit?: (
       <Warning aria-hidden className="mt-0.5 size-3.5 shrink-0" />
       <span>
         No memory limit: when memory runs short, the kernel can kill anything on this server.{" "}
-        {detail.composeStack ? (
-          <Link
-            className="font-medium text-foreground underline underline-offset-2"
-            href={`/docker/stacks/${encodeURIComponent(detail.composeStack)}?tab=compose&remedy=nomemorylimit`}
-          >
-            Set one in compose
-          </Link>
-        ) : (
-          onEdit && (
+        {/* The fix is offered only to a reader who may change limits, as the
+            Limits verb is; a read-only reader is told, with nothing to press. */}
+        {onEdit &&
+          (detail.composeStack ? (
+            <Link
+              className="font-medium text-foreground underline underline-offset-2"
+              href={`/docker/stacks/${encodeURIComponent(detail.composeStack)}?tab=compose&remedy=nomemorylimit`}
+            >
+              Set one in compose
+            </Link>
+          ) : (
             <button
               type="button"
               onClick={onEdit}
@@ -261,8 +263,7 @@ function NoLimitNotice({ detail, onEdit }: { detail: ContainerDetail; onEdit?: (
             >
               Set one
             </button>
-          )
-        )}
+          ))}
       </span>
     </p>
   )

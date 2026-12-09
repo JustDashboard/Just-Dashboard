@@ -166,6 +166,26 @@ test("a container killed for memory with no limit says so once, with the fix", a
   await expect(page.getByRole("dialog", { name: "Limits" })).toBeVisible()
 })
 
+test("the missing limit's fix is offered only to a reader who may set one", async ({ page }) => {
+  const notice = page.getByTestId("no-memory-limit")
+  // A compose service: the limit lives in its file.
+  await mockContainerPage(page, { killed: true, killedIn: "monitoring" })
+  await page.goto(`/docker/containers/${STANDALONE}?tab=usage`)
+  await expect(notice.getByRole("link", { name: "Set one in compose" })).toHaveAttribute(
+    "href",
+    "/docker/stacks/monitoring?tab=compose&remedy=nomemorylimit",
+  )
+
+  // A read-only reader is told, with nothing to press, compose or not.
+  for (const killedIn of ["monitoring", undefined]) {
+    await mockContainerPage(page, { killed: true, killedIn, readonly: true })
+    await page.goto(`/docker/containers/${STANDALONE}?tab=usage`)
+    await expect(notice).toContainText("No memory limit")
+    await expect(notice.getByRole("link")).toHaveCount(0)
+    await expect(notice.getByRole("button")).toHaveCount(0)
+  }
+})
+
 test("a stopped container's usage holds the running shape and says it once", async ({ page }) => {
   await mockContainerPage(page)
   await page.setViewportSize({ width: 1440, height: 900 })
