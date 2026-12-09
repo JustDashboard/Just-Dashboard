@@ -334,7 +334,7 @@ volumes:
 `
 
 /** The Engine's inspect document, with the settings the Configuration tab reads. */
-function rawOf(container: Listed, env: string[]) {
+function rawOf(container: Listed, detail: ReturnType<typeof baseDetailOf>) {
   const standalone = container.id === STANDALONE
   return {
     Id: container.id,
@@ -342,7 +342,11 @@ function rawOf(container: Listed, env: string[]) {
     Config: {
       Image: container.image,
       Hostname: container.id.slice(0, 12),
-      Env: env,
+      Env: detail.env,
+      // As the Engine keeps them: the entrypoint and the command apart, each
+      // a list of words, null when the image's own is used.
+      Entrypoint: detail.entrypoint.length ? detail.entrypoint : null,
+      Cmd: detail.command ? String(detail.command).split(" ") : null,
       WorkingDir: standalone ? "/app" : "/home/node",
       User: standalone ? "" : "node",
       Labels: {
@@ -802,6 +806,8 @@ export async function mockContainerPage(
     readonly?: boolean
     /** Every replacement asked for, as the specification it was sent. */
     replaced?: unknown[]
+    /** Uptime Kuma's environment in place of its own, none of it the image's. */
+    standaloneEnv?: string[]
   } = {},
 ) {
   const frames = options.frames ?? 600
@@ -819,10 +825,15 @@ export async function mockContainerPage(
           : one,
       )
     : baseInventory
-  const detailOf = (container: Listed) =>
-    container.id === STANDALONE && options.killed
-      ? { ...baseDetailOf(container), exitCode: 137, oomKilled: true }
-      : baseDetailOf(container)
+  const detailOf = (container: Listed) => {
+    const detail = baseDetailOf(container)
+    if (container.id !== STANDALONE) return detail
+    return {
+      ...detail,
+      ...(options.killed ? { exitCode: 137, oomKilled: true } : {}),
+      ...(options.standaloneEnv ? { env: options.standaloneEnv, imageEnv: [] } : {}),
+    }
+  }
   await mockHost(page)
   await mockContainerExec(page)
 
@@ -1030,7 +1041,7 @@ export async function mockContainerPage(
         return json(route, id === N8N ? [{ path: "/home/node/.cache/n8n", kind: "added" }] : [])
       if (rest === "/anomalies") return json(route, { anomalies: [] })
       if (rest === "/stats/history") return json(route, historyOf(id, url))
-      if (rest === "/raw") return json(route, rawOf(container, detailOf(container).env))
+      if (rest === "/raw") return json(route, rawOf(container, detailOf(container)))
       if (rest === "/recreate") {
         options.replaced?.push((route.request().postDataJSON() as { spec: unknown }).spec)
         return json(route, { id, name: container.name, ports: [], warnings: [], started: true })

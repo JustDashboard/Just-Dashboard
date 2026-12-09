@@ -4,7 +4,12 @@ import {
   ENV_MASK,
   envGroups,
   envMatches,
+  hasUrlPassword,
   isSecretEnvKey,
+  isSecretFlag,
+  isSecretLabel,
+  maskCredentials,
+  maskWords,
   REDACTED_ENV_VALUE,
 } from "./container-env"
 
@@ -30,6 +35,24 @@ describe("envGroups", () => {
 
   test("a value the server withheld is a secret with nothing to reveal", () => {
     const [row] = envGroups([`API_TOKEN=${REDACTED_ENV_VALUE}`]).own
+    expect(row.secret).toBe(true)
+    expect(row.withheld).toBe(true)
+  })
+
+  test("a URL's password makes a value a credential, whatever its name", () => {
+    const [url, reference, plain] = envGroups([
+      "BROKER_URL=amqp://jobs:queue-pass@mq:5672//",
+      "CACHE_URL=redis://:${CACHE_PASSWORD}@cache:6379",
+      "UPSTREAM=https://upstream.example.test/api",
+    ]).own
+    expect(url.secret).toBe(true)
+    expect(envMatches(url, "queue-pass", false)).toBe(false)
+    expect(reference.secret).toBe(false)
+    expect(plain.secret).toBe(false)
+  })
+
+  test("whatever the server withheld is withheld, whatever its name", () => {
+    const [row] = envGroups([`BROKER_URL=${REDACTED_ENV_VALUE}`]).own
     expect(row.secret).toBe(true)
     expect(row.withheld).toBe(true)
   })
@@ -74,11 +97,27 @@ describe("dotenv", () => {
     )
   })
 
-  test("quotes a value a .env would split", () => {
-    expect(dotenv(own, () => false)).toContain('GREETING="hello world"\n')
+  test("quotes a value so a .env reads it back as it is", () => {
+    expect(dotenv(own, () => false)).toContain("GREETING='hello world'\n")
     expect(dotenv(own, () => false)).toContain("N8N_HOST=automations.example.test\n")
-    const [quoted] = envGroups(['MOTD=say "hi"\\n']).own
-    expect(dotenv([quoted], () => false)).toBe('MOTD="say \\"hi\\"\\\\n"\n')
+    const rows = envGroups([
+      "JOIN=a=b=c",
+      'MOTD=say "hi"\\n',
+      "PRICE=costs $5 #today",
+      'QUOTE=it\'s "fine" at $HOME\\x',
+      "LINES=one\ntwo",
+    ]).own
+    expect(dotenv(rows, () => false)).toBe(
+      [
+        "JOIN=a=b=c",
+        // Single quotes are taken literally: no escape, no `$` filled in.
+        "MOTD='say \"hi\"\\n'",
+        "PRICE='costs $5 #today'",
+        'QUOTE="it\'s \\"fine\\" at \\$HOME\\\\x"',
+        'LINES="one\\ntwo"',
+        "",
+      ].join("\n"),
+    )
   })
 
   test("a withheld value stays masked even when revealed", () => {
@@ -88,5 +127,46 @@ describe("dotenv", () => {
 
   test("nothing is an empty file", () => {
     expect(dotenv([], () => false)).toBe("")
+  })
+})
+
+describe("credentials on a command line and in labels", () => {
+  test("a flag that takes a credential, and not one that names a file or a mode", () => {
+    for (const flag of ["--password", "--requirepass", "--api-key", "-token", "--db-pass"])
+      expect(isSecretFlag(flag)).toBe(true)
+    for (const flag of ["--access-log", "--auth-mode", "--key-file", "--port", "--passthrough"])
+      expect(isSecretFlag(flag)).toBe(false)
+  })
+
+  test("masks the value in each form a command writes it", () => {
+    expect(maskCredentials("app --password=s3cret --port 80", "•").text).toBe(
+      "app --password=• --port 80",
+    )
+    expect(maskCredentials("app --token 's3 cret' -v", "•").text).toBe("app --token '•' -v")
+    expect(maskCredentials('["app", "--api-key", "abc"]', "•").text).toBe(
+      '["app", "--api-key", "•"]',
+    )
+    // A flag with no value of its own leaves the next flag alone.
+    expect(maskCredentials("app --password --verbose", "•").masked).toBe(0)
+    expect(maskCredentials("app --password $DB_PASSWORD", "•").masked).toBe(0)
+    expect(maskWords(["app", "--requirepass", "s3cret", "--port", "80"], "•")).toEqual({
+      words: ["app", "--requirepass", "•", "--port", "80"],
+      masked: 1,
+    })
+  })
+
+  test("a URL's password runs to the last @ before the host", () => {
+    expect(maskCredentials("postgres://app:p@ss@db:5432/app", "•").text).toBe(
+      "postgres://app:•@db:5432/app",
+    )
+    expect(hasUrlPassword("https://user@example.test/")).toBe(false)
+    expect(hasUrlPassword("postgres://app:${PG_PASSWORD}@db/app")).toBe(false)
+  })
+
+  test("a label is a credential by a part of its name, not by a word inside one", () => {
+    expect(isSecretLabel("traefik.http.middlewares.auth.basicauth.users")).toBe(true)
+    expect(isSecretLabel("app.webhook.secret")).toBe(true)
+    expect(isSecretLabel("org.opencontainers.image.authors")).toBe(false)
+    expect(isSecretLabel("com.docker.compose.config-hash")).toBe(false)
   })
 })

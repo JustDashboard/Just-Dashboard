@@ -94,12 +94,62 @@ test("a standalone container is edited, refused while wrong, previewed and repla
   await preview.click()
   await expect(page.getByText("image: louislam/uptime-kuma:2")).toBeVisible()
 
+  // Nothing the replacement drops, so nothing is said about it.
+  await expect(page.getByText(/Not carried/)).toHaveCount(0)
+
   await page.getByRole("button", { name: "Replace", exact: true }).click()
   const dialog = page.getByRole("dialog", { name: "Replace uptime-kuma" })
   await expect(dialog).toContainText("Replace uptime-kuma")
+  await expect(dialog).not.toContainText("Not carried")
   await dialog.getByRole("button", { name: "Replace", exact: true }).click()
   await expect.poll(() => replaced.length).toBe(1)
   expect(replaced[0]).toMatchObject({ name: "uptime-kuma", image: "louislam/uptime-kuma:2" })
+})
+
+test("a credential on the command line or in a label is masked on Settings and Inspect until revealed", async ({
+  page,
+}) => {
+  await mockContainerPage(page)
+  await page.route(`**/api/v1/docker/containers/${STANDALONE}/raw`, (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        Id: STANDALONE,
+        Name: "/uptime-kuma",
+        Path: "redis-server",
+        Args: ["--requirepass", "flag-pass"],
+        Config: {
+          Env: ["CACHE_URL=redis://:url-pass@cache:6379/0"],
+          Cmd: ["redis-server", "--requirepass", "flag-pass"],
+          Labels: { "traefik.http.middlewares.auth.basicauth.users": "admin:label-hash" },
+        },
+        State: { Status: "running" },
+        HostConfig: { NetworkMode: "bridge" },
+      }),
+    }),
+  )
+  await page.goto(`/docker/containers/${STANDALONE}?tab=configure`)
+  const runs = page.locator("section").filter({ has: page.getByRole("heading", { name: "Runs" }) })
+  await expect(runs).toContainText("redis-server --requirepass")
+  await expect(runs).not.toContainText("flag-pass")
+  await page.getByRole("button", { name: "Show" }).click()
+  await expect(page.getByRole("list", { name: "Labels" })).not.toContainText("label-hash")
+  await page.keyboard.press("Escape")
+  // The command and the label: what Settings draws, not the environment it does not.
+  await page.getByRole("button", { name: "Reveal 2" }).click()
+  await expect(runs).toContainText("redis-server --requirepass flag-pass")
+  await page.getByRole("button", { name: "Hide", exact: true }).click()
+  await expect(runs).not.toContainText("flag-pass")
+
+  await strip(page).getByRole("radio", { name: "Inspect" }).click()
+  await page.getByRole("button", { name: /^Everything/ }).click()
+  await expect(page.getByText(/redis-server/).first()).toBeVisible()
+  for (const secret of ["flag-pass", "url-pass", "label-hash"])
+    await expect(page.getByText(new RegExp(secret))).toHaveCount(0)
+  // Args, the environment, the command and the label.
+  await expect(page.getByRole("button", { name: "Reveal 4" })).toBeVisible()
+  await page.getByLabel("Filter the inspect document").fill("url-pass")
+  await expect(page.getByText(/Nothing in .* matches/)).toBeVisible()
 })
 
 test("a read-only reader sees the settings and the document, with nothing to edit", async ({

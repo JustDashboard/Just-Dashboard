@@ -1,4 +1,11 @@
-import { isSecretEnvKey } from "@/components/docker/container-env"
+import {
+  REDACTED_ENV_VALUE,
+  hasUrlPassword,
+  isSecretEnvKey,
+  isSecretLabel,
+  maskCredentials,
+  maskWords,
+} from "@/components/docker/container-env"
 
 /**
  * The Engine's inspect document as the Inspect tab reads it: masked where it
@@ -12,7 +19,11 @@ export type Json = null | boolean | number | string | Json[] | { [key: string]: 
 export const MASK = "••••••••••••"
 
 /**
- * Masks credential-shaped environment values inside a decoded inspect document.
+ * Masks the credentials inside a decoded inspect document: what the
+ * environment holds under a credential's name or as a URL's password, and on
+ * the command line, the health check and the labels the value of a flag that
+ * takes one (`--requirepass`), a URL's password and a label that is one
+ * (Traefik's basic auth users).
  *
  * Mirrors what the server does for anyone below system.admin. For an admin the
  * server sends the real values — correctly, they are allowed to see them — but
@@ -20,34 +31,77 @@ export const MASK = "••••••••••••"
  * over printing the same secrets unprompted made that gesture worthless. The
  * threat here is a screen, not a permission.
  *
- * Only the place the Engine puts an environment is walked, not every string in
- * the document: a blanket scrub mangles labels and commands that legitimately
- * contain the word "key".
+ * Only the places the Engine puts these are walked, by their shape, not every
+ * string in the document: a blanket scrub mangles labels and commands that
+ * legitimately contain the word "key". A value the server already withheld
+ * (`REDACTED_ENV_VALUE`) is not counted: there is nothing to reveal.
+ *
+ * `masked` counts every value hidden; `settings` those the Settings view
+ * draws (the command, the health check, the labels).
  */
 export function maskInspect(doc: Record<string, unknown>): {
   doc: Record<string, unknown>
   masked: number
+  settings: number
 } {
   let masked = 0
-  const config = doc.Config
-  if (!config || typeof config !== "object") return { doc, masked }
-  const env = (config as Record<string, unknown>).Env
-  if (!Array.isArray(env)) return { doc, masked }
-
-  const maskedEnv = env.map((entry) => {
-    if (typeof entry !== "string") return entry
-    const eq = entry.indexOf("=")
-    if (eq === -1) return entry
-    const name = entry.slice(0, eq)
-    if (!isSecretEnvKey(name)) return entry
-    masked++
-    return `${name}=${MASK}`
-  })
-  if (masked === 0) return { doc, masked }
-  return {
-    doc: { ...doc, Config: { ...(config as Record<string, unknown>), Env: maskedEnv } },
-    masked,
+  let settings = 0
+  const out: Record<string, unknown> = { ...doc }
+  const words = (value: unknown, shown: boolean) => {
+    if (!Array.isArray(value) || !value.every((word) => typeof word === "string")) return value
+    const read = maskWords(value, MASK)
+    masked += read.masked
+    if (shown) settings += read.masked
+    return read.masked ? read.words : value
   }
+  if (typeof doc.Path === "string") {
+    const read = maskCredentials(doc.Path, MASK)
+    masked += read.masked
+    out.Path = read.text
+  }
+  out.Args = words(doc.Args, false)
+
+  const config = doc.Config
+  if (config && typeof config === "object" && !Array.isArray(config)) {
+    const c: Record<string, unknown> = { ...(config as Record<string, unknown>) }
+    if (Array.isArray(c.Env))
+      c.Env = c.Env.map((entry) => {
+        if (typeof entry !== "string") return entry
+        const eq = entry.indexOf("=")
+        if (eq === -1) return entry
+        const name = entry.slice(0, eq)
+        const value = entry.slice(eq + 1)
+        if (value === REDACTED_ENV_VALUE) return entry
+        if (!isSecretEnvKey(name) && !hasUrlPassword(value)) return entry
+        masked++
+        return `${name}=${MASK}`
+      })
+    c.Cmd = words(c.Cmd, true)
+    c.Entrypoint = words(c.Entrypoint, true)
+    const check = c.Healthcheck
+    if (check && typeof check === "object" && !Array.isArray(check)) {
+      const h = check as Record<string, unknown>
+      c.Healthcheck = { ...h, Test: words(h.Test, true) }
+    }
+    const labels = c.Labels
+    if (labels && typeof labels === "object" && !Array.isArray(labels)) {
+      const kept: Record<string, unknown> = {}
+      for (const [name, value] of Object.entries(labels as Record<string, unknown>)) {
+        if (typeof value !== "string" || value === "") {
+          kept[name] = value
+          continue
+        }
+        const read = isSecretLabel(name) ? { text: MASK, masked: 1 } : maskCredentials(value, MASK)
+        masked += read.masked
+        settings += read.masked
+        kept[name] = read.text
+      }
+      c.Labels = kept
+    }
+    out.Config = c
+  }
+  if (masked === 0) return { doc, masked, settings }
+  return { doc: out, masked, settings }
 }
 
 export type InspectSection = {

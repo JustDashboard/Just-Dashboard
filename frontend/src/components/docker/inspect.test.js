@@ -45,9 +45,47 @@ describe("maskInspect", () => {
   })
 
   test("leaves a document with nothing to hide as it is", () => {
-    const plain = { Config: { Env: ["PATH=/usr/bin"] } }
-    expect(maskInspect(plain)).toEqual({ doc: plain, masked: 0 })
+    const plain = { Config: { Env: ["PATH=/usr/bin"], Cmd: ["nginx", "-g", "daemon off;"] } }
+    expect(maskInspect(plain)).toEqual({ doc: plain, masked: 0, settings: 0 })
     expect(maskInspect({ Id: "x" }).masked).toBe(0)
+    expect(maskInspect([]).masked).toBe(0)
+  })
+
+  test("hides a URL's password, a flag's credential and a credential label wherever they sit", () => {
+    const raw = {
+      Path: "redis-server",
+      Args: ["--requirepass", "flag-pass", "--port", "6379"],
+      Config: {
+        Env: ["CACHE_URL=redis://:url-pass@cache:6379/0", "HOME=/data"],
+        Entrypoint: ["docker-entrypoint.sh"],
+        Cmd: ["redis-server", "--requirepass", "flag-pass", "--port", "6379"],
+        Healthcheck: { Test: ["CMD-SHELL", "redis-cli --pass health-pass ping"] },
+        Labels: {
+          "traefik.http.middlewares.auth.basicauth.users": "admin:$apr1$hash",
+          "org.opencontainers.image.authors": "Example Team",
+          "app.upstream": "https://svc:label-pass@upstream.example.test",
+        },
+      },
+    }
+    const { doc: masked, masked: count, settings } = maskInspect(raw)
+    const text = JSON.stringify(masked)
+    for (const secret of ["flag-pass", "url-pass", "health-pass", "apr1", "label-pass"])
+      expect(text).not.toContain(secret)
+    expect(masked.Config.Env).toEqual([`CACHE_URL=${MASK}`, "HOME=/data"])
+    expect(masked.Config.Cmd).toEqual(["redis-server", "--requirepass", MASK, "--port", "6379"])
+    expect(masked.Config.Healthcheck.Test[1]).toBe(`redis-cli --pass ${MASK} ping`)
+    expect(masked.Config.Labels["org.opencontainers.image.authors"]).toBe("Example Team")
+    expect(masked.Config.Labels["app.upstream"]).toBe(`https://svc:${MASK}@upstream.example.test`)
+    // Args, the env, the command, the health check and two labels.
+    expect(count).toBe(6)
+    // What Settings draws: the command, the health check, the labels.
+    expect(settings).toBe(4)
+    expect(raw.Config.Cmd[2]).toBe("flag-pass")
+  })
+
+  test("a value the server already withheld has nothing to reveal and is not counted", () => {
+    const { masked } = maskInspect({ Config: { Env: ["DB_PASSWORD=••• hidden", "A=1"] } })
+    expect(masked).toBe(0)
   })
 })
 
