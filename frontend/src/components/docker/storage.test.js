@@ -88,6 +88,24 @@ test("a source is a folder by what it leads to, not by being a link", () => {
   expect(sourceState({ isDir: false, isSymlink: true, linkBroken: true })).toBe("missing")
 })
 
+test("a device, a pipe or a socket bound in is not a file to open", () => {
+  // As Go writes a stat's mode: the kind's letters, then the permissions.
+  expect(sourceState({ isDir: false, mode: "-rw-r--r--" })).toBe("file")
+  expect(sourceState({ isDir: false, mode: "urwxr-xr-x" })).toBe("file")
+  // /dev/urandom bound in as the container's /dev/random, /dev/fuse, a disk.
+  expect(sourceState({ isDir: false, mode: "Dcrw-rw-rw-" })).toBe("device")
+  expect(sourceState({ isDir: false, mode: "Drw-rw----" })).toBe("device")
+  expect(sourceState({ isDir: false, mode: "prw-r--r--" })).toBe("device")
+  // A socket not named `.sock`: dbus's system_bus_socket.
+  expect(sourceState({ isDir: false, mode: "Srwxrwxrwx" })).toBe("device")
+  // A link goes by what it ends at; with that unread, it is tried as a file.
+  const link = { isDir: false, isSymlink: true, mode: "Lrwxrwxrwx" }
+  expect(sourceState(link, { mode: "Dcrw-rw-rw-" })).toBe("device")
+  expect(sourceState(link, { mode: "-rw-r--r--" })).toBe("file")
+  expect(sourceState(link)).toBe("file")
+  expect(whyClosed("device")).toMatch(/^A device, a pipe or a socket/)
+})
+
 test("a folder changed only by noise or deletions under it is not a path of its own", () => {
   const changes = [
     { path: "/var", kind: "modified" },

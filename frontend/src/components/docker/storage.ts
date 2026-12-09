@@ -7,7 +7,8 @@ export type Mount = ContainerDetail["mounts"][number]
  * concerned: a folder it can hold the listing in, a single file it can open,
  * or one of the reasons it cannot be opened at all.
  */
-export type MountState = "folder" | "file" | "memory" | "socket" | "missing" | "outside" | "unknown"
+export type MountState =
+  "folder" | "file" | "memory" | "socket" | "device" | "missing" | "outside" | "unknown"
 
 /** Stable across reads of the container, unlike an index. */
 export const mountKey = (mount: Mount) => `${mount.type}:${mount.destination}`
@@ -35,14 +36,33 @@ export function knownState(mount: Mount): MountState | null {
 }
 
 /**
+ * Whether a stat's mode is a device, a pipe or a socket: Go writes those as
+ * `D`, `c`, `p`, `S` (or `?`) before the nine permission letters.
+ */
+export function isSpecialMode(mode: string | undefined): boolean {
+  return mode !== undefined && /[DcpS?]/.test(mode.slice(0, Math.max(0, mode.length - 9)))
+}
+
+/**
  * What a mount's source is, from `/files/stat` of it. The stat is of the
  * source itself, not what it points at, so a link says where it leads by
  * `isDir`: `/etc/localtime` is a link to a zone file on most servers, and
  * reading every link as a folder opened that bind as a listing that failed.
+ * What a link to something that is not a folder ends at is `target`, the
+ * stat of its end.
+ *
+ * Only a file is opened as one. A device bound in (`/dev/urandom` as the
+ * container's `/dev/random`, `/dev/fuse`), a pipe, or a socket not named
+ * `.sock` read as a file sent the editor to read it: a device never ends,
+ * and a pipe never starts.
  */
-export function sourceState(entry: Pick<FileEntry, "isDir" | "linkBroken">): MountState {
+export function sourceState(
+  entry: Pick<FileEntry, "isDir" | "linkBroken" | "isSymlink" | "mode">,
+  target?: Pick<FileEntry, "mode">,
+): MountState {
   if (entry.isDir) return "folder"
-  return entry.linkBroken ? "missing" : "file"
+  if (entry.linkBroken) return "missing"
+  return isSpecialMode(entry.isSymlink ? target?.mode : entry.mode) ? "device" : "file"
 }
 
 export const openable = (state: MountState | undefined) => state === "folder" || state === "file"
@@ -54,6 +74,8 @@ export function whyClosed(state: MountState | undefined): string | undefined {
       return "Memory inside the container: nothing on this server's disk to open"
     case "socket":
       return "A socket, not a folder"
+    case "device":
+      return "A device, a pipe or a socket: nothing to read as a file"
     case "missing":
       return "Its source is not on this server's disk"
     case "outside":

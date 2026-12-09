@@ -23,7 +23,15 @@ const PNG = Buffer.from(
   "base64",
 )
 
-type Node = { name: string; isDir: boolean; size: number; text?: string; link?: string }
+type Node = {
+  name: string
+  isDir: boolean
+  size: number
+  text?: string
+  link?: string
+  /** Where the server says a link ends, every link on the way followed. */
+  end?: string
+}
 type Call = { method: string; path: string; query: URLSearchParams; body: unknown }
 
 const dir = (name: string): Node => ({ name, isDir: true, size: 0 })
@@ -33,11 +41,12 @@ const file = (name: string, size: number, text?: string): Node => ({
   size,
   text,
 })
-const link = (name: string, target: string, isDir: boolean): Node => ({
+const link = (name: string, target: string, isDir: boolean, end?: string): Node => ({
   name,
   isDir,
   size: target.length,
   link: target,
+  end,
 })
 
 function entryOf(parent: string, node: Node) {
@@ -50,6 +59,7 @@ function entryOf(parent: string, node: Node) {
     isDir: node.isDir,
     isSymlink: node.link !== undefined,
     linkTarget: node.link,
+    linkEnd: node.end,
     modified: now,
     owner: "node",
     group: "node",
@@ -77,6 +87,8 @@ export async function mockContainerStorage(
     linkedBind?: boolean
     /** What `docker diff` says n8n wrote. */
     changes?: { path: string; kind: string }[]
+    /** The bind's source is a device on this server, as `/dev/urandom` bound in is. */
+    deviceBind?: boolean
   } = {},
 ) {
   await mockContainerPage(page, options)
@@ -135,7 +147,16 @@ export async function mockContainerStorage(
     ],
     [OUTSIDE, [file("outside.txt", 9, "not n8n's\n")]],
     [`${VOLUME}/binaryData`, []],
-    [`${VOLUME}/nodes`, [file("package.json", 120, '{ "name": "installed-nodes" }\n')]],
+    [
+      `${VOLUME}/nodes`,
+      [
+        file("package.json", 120, '{ "name": "installed-nodes" }\n'),
+        // A link to a link that leads out, which its own target does not say,
+        // and a picture out of the volume.
+        link("hop", "../backups", true, "/srv/backups"),
+        link("shot.png", "/srv/shots/shot.png", false, "/srv/shots/shot.png"),
+      ],
+    ],
     [BIND, [file("invoices.csv", 2048, "date,total\n2026-12-01,40\n"), dir("exports")]],
     [`${BIND}/exports`, []],
   ])
@@ -186,6 +207,8 @@ export async function mockContainerStorage(
     if (path === "/files/places")
       return json(route, { home: "/root", roots: ["/"], places: [], bookmarks: [], colours: {} })
     if (path === "/files/stat") {
+      if (options.deviceBind && at === BIND)
+        return json(route, { ...entryOf(split(at)[0], file(split(at)[1], 0)), mode: "Dcrw-rw-rw-" })
       if (tree.has(at)) return json(route, entryOf(split(at)[0], dir(split(at)[1])))
       // As on most servers, the zone file bound in is a link to the zone.
       if (at === "/etc/localtime")
@@ -305,7 +328,28 @@ export async function mockContainerStorage(
     }
     if (path === "/files/changes") return json(route, { path: at, fingerprint: "steady" })
     if (path === "/files/context") return notFound(route)
-    if (path === "/files/find" || path === "/files/search")
+    if (path === "/files/find") {
+      // Every name under the folder asked about that holds the words.
+      const q = (url.searchParams.get("q") ?? "").toLowerCase()
+      const hits = [...tree.entries()]
+        .filter(([folder]) => folder === at || folder.startsWith(`${at}/`))
+        .flatMap(([folder, nodes]) =>
+          nodes
+            .filter((node) => q && node.name.toLowerCase().includes(q))
+            .map((node) => ({
+              path: `${folder}/${node.name}`,
+              name: node.name,
+              rel: `${folder}/${node.name}`.slice(at.length + 1),
+              dir: folder.slice(at.length + 1) || ".",
+              isDir: node.isDir,
+              size: node.size,
+              modified: now,
+              score: 1,
+            })),
+        )
+      return json(route, { root: at, hits, truncated: false, visited: 9, elapsedMs: 1 })
+    }
+    if (path === "/files/search")
       return json(route, { root: at, hits: [], truncated: false, visited: 3, elapsedMs: 1 })
     return json(route, [])
   })

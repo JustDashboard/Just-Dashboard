@@ -37,7 +37,15 @@ export function useMountSources(containerId: string, mounts: Mount[]) {
           if (known) return { state: known }
           try {
             const entry = await get<FileEntry>("/files/stat", { path: mount.source }, signal)
-            return { state: sourceState(entry), entry }
+            // A link to something not a folder: what it ends at decides
+            // whether it is a file to open.
+            const end =
+              entry.isSymlink && !entry.isDir && entry.linkEnd
+                ? await get<FileEntry>("/files/stat", { path: entry.linkEnd }, signal).catch(
+                    () => undefined,
+                  )
+                : undefined
+            return { state: sourceState(entry, end), entry }
           } catch (err) {
             if (err instanceof ApiError && err.status === 404) return { state: "missing" }
             if (err instanceof ApiError && err.code === "outside_root") return { state: "outside" }
@@ -65,7 +73,7 @@ function glyphOf(mount: Mount, state: MountState | undefined): Icon {
   if (state === "socket") return GLYPH.socket
   if (mount.type === "tmpfs") return GLYPH.memory
   if (mount.type === "volume") return GLYPH.volume
-  return state === "file" ? GLYPH.file : GLYPH.folder
+  return state === "file" || state === "device" ? GLYPH.file : GLYPH.folder
 }
 
 /**
