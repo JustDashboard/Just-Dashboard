@@ -265,6 +265,9 @@ type NetworkDetail struct {
 	// MembersError is the container listing failing: the members' states,
 	// stacks and other networks are then unknown, not empty.
 	MembersError string `json:"membersError,omitempty"`
+	// Remote are a swarm overlay's service tasks on other nodes: on the
+	// network, but not containers this server has.
+	Remote []RemoteTask `json:"remote,omitempty"`
 }
 
 type NetworkMember struct {
@@ -277,8 +280,13 @@ type NetworkMember struct {
 	IPv6    string   `json:"ipv6,omitempty"`
 	MAC     string   `json:"mac,omitempty"`
 	Aliases []string `json:"aliases"`
-	State   string   `json:"state,omitempty"`
-	Stack   string   `json:"stack,omitempty"`
+	// DNSNames are the names the network's DNS resolves to it, as Docker 25
+	// and later report them: its name, its aliases, its short ID and its
+	// hostname. Absent on an older Engine, and on the default bridge, which
+	// resolves no names.
+	DNSNames []string `json:"dnsNames,omitempty"`
+	State    string   `json:"state,omitempty"`
+	Stack    string   `json:"stack,omitempty"`
 	// Unread is a member whose own inspect failed, so its aliases are
 	// unknown rather than none.
 	Unread bool `json:"unread,omitempty"`
@@ -334,23 +342,10 @@ func (c *Client) NetworkDetail(ctx context.Context, id string) (*NetworkDetail, 
 	} else {
 		d.MembersError = listErr.Error()
 	}
-	// A member whose own inspect fails is marked unread: its aliases are not
-	// known, which is not the same as having none.
-	aliases := func(m *NetworkMember) {
-		member, err := cli.ContainerInspect(ctx, m.ID)
-		switch {
-		case err != nil:
-			m.Unread = true
-		case member.NetworkSettings != nil:
-			if eps := member.NetworkSettings.Networks[d.Name]; eps != nil {
-				m.Aliases = append(m.Aliases, eps.Aliases...)
-				if m.MAC == "" {
-					m.MAC = eps.MacAddress
-				}
-			}
-		}
-	}
 	for memberID, ep := range insp.Containers {
+		if !isContainerKey(memberID) {
+			continue
+		}
 		m := NetworkMember{
 			ID: memberID, Name: strings.TrimPrefix(ep.Name, "/"),
 			IPv4: ep.IPv4Address, IPv6: ep.IPv6Address, MAC: ep.MacAddress,
@@ -366,9 +361,7 @@ func (c *Client) NetworkDetail(ctx context.Context, id string) (*NetworkDetail, 
 				}
 			}
 		}
-		aliases(&m)
 		d.Members = append(d.Members, m)
-		d.UsedBy = append(d.UsedBy, m.Name)
 	}
 	// The inspect lists endpoints, and a stopped container holds none, so it
 	// is missing there while it still names this network and rejoins it on
@@ -378,11 +371,38 @@ func (c *Client) NetworkDetail(ctx context.Context, id string) (*NetworkDetail, 
 		if _, ok := insp.Containers[ct.ID]; ok || !slices.Contains(ct.Networks, d.Name) {
 			continue
 		}
-		m := NetworkMember{ID: ct.ID, Name: ct.Name, Aliases: []string{}, State: ct.State, Stack: ct.ComposeStack}
-		aliases(&m)
-		d.Members = append(d.Members, m)
+		d.Members = append(d.Members, NetworkMember{ID: ct.ID, Name: ct.Name, Aliases: []string{}, State: ct.State, Stack: ct.ComposeStack, Networks: []string{}})
+	}
+	// Aliases and the names DNS answers to are not in the network inspect,
+	// only in each container's — which is why this joins rather than reads
+	// one endpoint. A member whose own inspect fails is marked unread: its
+	// names are not known, which is not the same as having none.
+	ids := make([]string, len(d.Members))
+	for i, m := range d.Members {
+		ids[i] = m.ID
+	}
+	for i, read := range inspectMembers(ctx, cli, ids) {
+		m := &d.Members[i]
+		switch {
+		case read.err != nil:
+			m.Unread = true
+		case read.detail.NetworkSettings != nil:
+			if eps := read.detail.NetworkSettings.Networks[d.Name]; eps != nil {
+				m.Aliases = append(m.Aliases, eps.Aliases...)
+				// Docker 25 and later say exactly which names its DNS
+				// answers for the endpoint; older Engines leave it out, and
+				// the page derives them from the name and the aliases.
+				if len(eps.DNSNames) > 0 {
+					m.DNSNames = append([]string{}, eps.DNSNames...)
+				}
+				if m.MAC == "" {
+					m.MAC = eps.MacAddress
+				}
+			}
+		}
 		d.UsedBy = append(d.UsedBy, m.Name)
 	}
+	d.Remote = remoteTasks(insp)
 	d.Containers = len(d.Members)
 	sort.Slice(d.Members, func(i, j int) bool { return d.Members[i].Name < d.Members[j].Name })
 	sort.Strings(d.UsedBy)
