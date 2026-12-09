@@ -423,7 +423,8 @@ func ownedByEnvironment(events []dockerx.Event, environmentID int64, since time.
 // in it; the store is what reaches past the ring's bound and past the last
 // restart of this process. A store that cannot be read costs the history and
 // not the feed: the ring's answer stands alone, as it did before there was a
-// store.
+// store. Below system.admin the labels each event carries are withheld
+// (withholdEvents): the page, its stream and the assistant's tool all read it.
 func (s *Server) deploymentLifecycleEvents(r *http.Request, environmentID int64, query lifecycleQuery, limit int) []dockerx.Event {
 	if limit <= 0 {
 		limit = 100
@@ -436,9 +437,9 @@ func (s *Server) deploymentLifecycleEvents(r *http.Request, environmentID int64,
 		dockerx.EventFilter{Kinds: query.kinds, Search: query.search}, query.since, limit)
 	if err != nil {
 		s.Log.Warn("deployment events could not be read from the store", "environment", environmentID, "error", err)
-		return recent
+		return withholdEvents(r, recent)
 	}
-	return mergeLifecycleEvents(recent, kept, limit)
+	return withholdEvents(r, mergeLifecycleEvents(recent, kept, limit))
 }
 
 // mergeLifecycleEvents joins the ring's slice and the store's into one list,
@@ -556,7 +557,7 @@ func (s *Server) handleDeploymentLifecycleStream(w http.ResponseWriter, r *http.
 			if !ownsEvent(ev, environmentID) {
 				continue
 			}
-			if err := conn.Send("events", []dockerx.Event{ev}); err != nil {
+			if err := conn.Send("events", withholdEvents(r, []dockerx.Event{ev})); err != nil {
 				return nil
 			}
 		}

@@ -54,6 +54,11 @@ func (s *Server) handleContainerCreate(w http.ResponseWriter, r *http.Request) e
 		return err
 	}
 	spec := req.ContainerSpec
+	// The mask the spec route shows below system.admin is never a value: a
+	// container made from a read-back spec would run with it in its place.
+	if field := dockerx.MaskedField(&spec); field != "" {
+		return httpx.BadRequest("%s holds the mask shown in place of its value, not its value", field)
+	}
 	if err := s.authoriseSpec(r, &spec); err != nil {
 		return err
 	}
@@ -374,29 +379,57 @@ func (s *Server) handleContainerRaw(w http.ResponseWriter, r *http.Request) erro
 // applies — the same secrets, one route over. It walks the places container
 // inspect puts them, by their shape, rather than every string in the
 // document: a blanket scrub would mangle labels and commands that
-// legitimately contain the word "key". Config.Env by IsSecretEnv; Path, Args,
-// Config.Cmd, Config.Entrypoint and Config.Healthcheck.Test as command lines;
-// Config.Labels, HostConfig.Annotations and HostConfig.LogConfig.Config as
-// labels (dockerx.MaskLabels).
+// legitimately contain the word "key". Config.Env by IsSecretEnv; Path with
+// Args and Config.Entrypoint with Config.Cmd, each pair as the one argv it
+// runs as, Config.Healthcheck.Test, and State.Error, which can quote the
+// command, as command lines; Config.Labels, HostConfig.Annotations,
+// HostConfig.LogConfig.Config and a mount's volume driver options and labels
+// (HostConfig.Mounts[].VolumeOptions: a CIFS share's `o` holds its password)
+// as labels (dockerx.MaskLabels).
 func redactRawInspect(doc map[string]any) {
-	if path, ok := doc["Path"].(string); ok {
-		doc["Path"] = dockerx.MaskCommandText(path)
+	rawArgv(rawField{doc, "Path"}, rawField{doc, "Args"})
+	if state, ok := doc["State"].(map[string]any); ok {
+		if text, ok := state["Error"].(string); ok {
+			state["Error"] = dockerx.MaskCommandText(text)
+		}
+		// What a health check printed can quote what it ran with
+		// (`curl -v` prints its Authorization header).
+		if health, ok := state["Health"].(map[string]any); ok {
+			runs, _ := health["Log"].([]any)
+			for _, run := range runs {
+				if entry, ok := run.(map[string]any); ok {
+					if text, ok := entry["Output"].(string); ok {
+						entry["Output"] = dockerx.MaskCommandText(text)
+					}
+				}
+			}
+		}
 	}
-	rawWords(doc, "Args")
 	if host, ok := doc["HostConfig"].(map[string]any); ok {
 		rawLabels(host, "Annotations")
 		if logging, ok := host["LogConfig"].(map[string]any); ok {
 			rawLabels(logging, "Config")
+		}
+		mounts, _ := host["Mounts"].([]any)
+		for _, mount := range mounts {
+			m, _ := mount.(map[string]any)
+			volume, ok := m["VolumeOptions"].(map[string]any)
+			if !ok {
+				continue
+			}
+			rawLabels(volume, "Labels")
+			if driver, ok := volume["DriverConfig"].(map[string]any); ok {
+				rawLabels(driver, "Options")
+			}
 		}
 	}
 	cfg, ok := doc["Config"].(map[string]any)
 	if !ok {
 		return
 	}
-	rawWords(cfg, "Cmd")
-	rawWords(cfg, "Entrypoint")
+	rawArgv(rawField{cfg, "Entrypoint"}, rawField{cfg, "Cmd"})
 	if check, ok := cfg["Healthcheck"].(map[string]any); ok {
-		rawWords(check, "Test")
+		rawArgv(rawField{check, "Test"})
 	}
 	rawLabels(cfg, "Labels")
 	env, ok := cfg["Env"].([]any)
@@ -415,27 +448,49 @@ func redactRawInspect(doc map[string]any) {
 	}
 }
 
-// rawWords reads parent[key] as an argv when it is a list of strings, as
-// the Engine writes one; anything else is left as it is.
-func rawWords(parent map[string]any, key string) {
-	list, ok := parent[key].([]any)
-	if !ok {
-		return
-	}
-	words := make([]string, len(list))
-	for i, item := range list {
-		word, ok := item.(string)
-		if !ok {
-			return
+// rawField is one field of a decoded inspect document.
+type rawField struct {
+	parent map[string]any
+	key    string
+}
+
+// rawArgv reads the fields as the one argv they run as (dockerx.MaskCommandParts):
+// a list of strings as the Engine writes one, or a string (Path) as one word.
+// A field that is neither is left as it is and read as no part of it.
+func rawArgv(fields ...rawField) {
+	parts := make([][]string, len(fields))
+	for i, f := range fields {
+		switch value := f.parent[f.key].(type) {
+		case string:
+			parts[i] = []string{value}
+		case []any:
+			words := make([]string, len(value))
+			for k, item := range value {
+				word, ok := item.(string)
+				if !ok {
+					words = nil
+					break
+				}
+				words[k] = word
+			}
+			parts[i] = words
 		}
-		words[i] = word
 	}
-	masked := dockerx.MaskCommandWords(words)
-	out := make([]any, len(masked))
-	for i, word := range masked {
-		out[i] = word
+	masked := dockerx.MaskCommandParts(parts...)
+	for i, f := range fields {
+		if parts[i] == nil {
+			continue
+		}
+		if _, ok := f.parent[f.key].(string); ok {
+			f.parent[f.key] = masked[i][0]
+			continue
+		}
+		out := make([]any, len(masked[i]))
+		for k, word := range masked[i] {
+			out[k] = word
+		}
+		f.parent[f.key] = out
 	}
-	parent[key] = out
 }
 
 // rawLabels reads parent[key] as labels when it is a map of strings.
@@ -1275,6 +1330,15 @@ func eventFilterFrom(q url.Values) (dockerx.EventFilter, error) {
 	return f, nil
 }
 
+// withholdEvents withholds, below system.admin, the labels the events read
+// for this request carry (dockerx.WithholdEvents).
+func withholdEvents(r *http.Request, events []dockerx.Event) []dockerx.Event {
+	if httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		return events
+	}
+	return dockerx.WithholdEvents(events)
+}
+
 // eventContainer is what Docker accepts as a container name, which an id is
 // one of.
 var eventContainer = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
@@ -1288,6 +1352,7 @@ func (s *Server) handleDockerEvents(w http.ResponseWriter, r *http.Request) erro
 	running, _, buffered := s.modules.dockerEvents.Status()
 	events := s.modules.dockerEvents.Find(atoiDefault(q.Get("limit"), 200), filter)
 	s.correlateEvents(r, events)
+	withholdEvents(r, events)
 	// Where the record shown starts, which is later than when the stream was
 	// first followed once the ring has dropped its oldest events; absent
 	// before it has been followed at all, rather than the year one.
@@ -1431,7 +1496,7 @@ func (s *Server) handleDockerEventStream(w http.ResponseWriter, r *http.Request)
 	// container that died at 03:00. Sent when it is empty too, as `[]`: the
 	// first frame is how a page knows the feed is live again after a drop,
 	// and on a quiet host there was none until something happened.
-	if err := conn.Send("events", s.modules.dockerEvents.Find(200, filter)); err != nil {
+	if err := conn.Send("events", withholdEvents(r, s.modules.dockerEvents.Find(200, filter))); err != nil {
 		return nil
 	}
 	for {
@@ -1445,7 +1510,7 @@ func (s *Server) handleDockerEventStream(w http.ResponseWriter, r *http.Request)
 			if !filter.Match(ev) {
 				continue
 			}
-			if err := conn.Send("events", []dockerx.Event{ev}); err != nil {
+			if err := conn.Send("events", withholdEvents(r, []dockerx.Event{ev})); err != nil {
 				return nil
 			}
 		}
