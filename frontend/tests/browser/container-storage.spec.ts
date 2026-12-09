@@ -138,7 +138,8 @@ test("a link that leads out of the mount is not followed", async ({ page }) => {
   await page.getByRole("button", { name: "Back to previous folder" }).click()
   // One that reads as inside but the server lists elsewhere shows nothing of there.
   await row(page, `${VOLUME}/cache`).dblclick()
-  await expect(page.getByText("Leads out of /home/node/.n8n")).toBeVisible()
+  // Said in place of the rows; the toasts above say it of one link each.
+  await expect(page.getByText("Leads out of /home/node/.n8n", { exact: true })).toBeVisible()
   await expect(row(page, `${OUTSIDE}/outside.txt`)).toHaveCount(0)
 })
 
@@ -169,6 +170,50 @@ test("a bound file that is a link, as /etc/localtime is, opens as a file", async
   await expect(page.getByRole("dialog")).toContainText("localtime")
   // The listing behind it is the volume's still, not a folder that failed to list.
   await expect(row(page, `${VOLUME}/database.sqlite`)).toBeAttached()
+})
+
+test("the tab opens nothing until it has read its mounts, then the first folder", async ({
+  page,
+}) => {
+  await mockContainerStorage(page)
+  // The mounts' sources are asked of the server and held; what is not kept is answered.
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route("**/api/v1/files/stat**", async (route) => {
+    await held
+    await route.fallback()
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(STORAGE)
+  await expect(mounts(page).getByRole("button").filter({ hasText: "Not kept" })).toBeVisible()
+  // Not kept is listed, and not opened for the moment before a mount is.
+  await expect(page.getByRole("table", { name: "Paths not kept" })).toHaveCount(0)
+  release()
+  await expect(row(page, `${VOLUME}/database.sqlite`)).toBeVisible()
+  await expect(page.getByRole("table", { name: "Paths not kept" })).toHaveCount(0)
+})
+
+test("with only a file to open, the tab says to pick it", async ({ page }) => {
+  await mockContainerStorage(page, {
+    mounts: (all) => all.filter((m) => m.destination === "/etc/localtime" || m.type === "tmpfs"),
+    changes: [],
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(STORAGE)
+  await expect(page.getByText("Pick a mount to open it.")).toBeVisible()
+  await expect(page.getByText("Nothing here can be opened on this server.")).toHaveCount(0)
+  await mounts(page).getByRole("button").filter({ hasText: "/etc/localtime" }).click()
+  await expect(page.getByRole("dialog")).toContainText("localtime")
+})
+
+test("with nothing it can open, the tab says so", async ({ page }) => {
+  await mockContainerStorage(page, {
+    mounts: (all) => all.filter((m) => m.type === "tmpfs"),
+    changes: [],
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(STORAGE)
+  await expect(page.getByText("Nothing here can be opened on this server.")).toBeVisible()
 })
 
 test("a file dropped from the desktop uploads into the open folder", async ({ page }) => {
@@ -254,6 +299,29 @@ test("Measure sizes the very paths that are not kept", async ({ page }) => {
   await page.getByRole("button", { name: "Measure" }).click()
   await expect(cache).toContainText("12")
   expect(measured.at(-1)?.getAll("path")).toEqual(["/home/node/.cache/n8n"])
+})
+
+test("a plan the server will not write says why, in the dialog", async ({ page }) => {
+  await openStorage(page)
+  // A file: a volume is mounted over a folder, so there is no plan to give.
+  const why = "/home/node/.cache/n8n is a file, and a volume is mounted over a folder"
+  await page.route("**/api/v1/docker/containers/*/migration-plan**", (route) =>
+    route.fulfill({
+      status: 400,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "bad_request", message: why } }),
+    }),
+  )
+  await mounts(page).getByRole("button").filter({ hasText: "Not kept" }).click()
+  const table = page.getByRole("table", { name: "Paths not kept" })
+  await table
+    .getByRole("row")
+    .filter({ hasText: "/home/node/.cache/n8n" })
+    .getByRole("button", { name: "Plan" })
+    .click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText(why)
+  await expect(dialog.getByRole("button", { name: "Copy the commands" })).toHaveCount(0)
 })
 
 test("a container with nothing mounted says what that costs in one sentence", async ({ page }) => {
