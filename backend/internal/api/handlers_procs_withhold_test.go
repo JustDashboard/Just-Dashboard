@@ -79,11 +79,14 @@ printf '%s\n' 'FragmentPath=` + fragment + `' 'DropInPaths=' 'NeedDaemonReload=n
 }
 
 // What a reader below system.admin is shown in place of a value is never
-// saved as one, with or without the revision it was read at.
+// saved as one, with or without the revision it was read at. The route
+// writes through the host's crontab, so the account named is one no host
+// has: were the refusal ever lost, a run as root would fail on the account
+// rather than replace root's crontab.
 func TestSavingACrontabRefusesTheMask(t *testing.T) {
 	admin, _ := newClient(t)
 	body, _ := json.Marshal(map[string]string{"content": "0 3 * * * pg_dump --password=" + dockerx.RedactedEnvValue + " app\n"})
-	w := admin.do(http.MethodPut, "/api/v1/cron/user/root", string(body), nil)
+	w := admin.do(http.MethodPut, "/api/v1/cron/user/jd-no-such-account", string(body), nil)
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "mask") {
 		t.Fatalf("save with the mask: %d %s", w.Code, w.Body.String())
 	}
