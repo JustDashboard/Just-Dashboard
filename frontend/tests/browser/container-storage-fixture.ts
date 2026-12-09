@@ -34,6 +34,17 @@ type Node = {
 }
 type Call = { method: string; path: string; query: URLSearchParams; body: unknown }
 
+/** `gallery.md` and the pictures it draws, `p0.png` onwards, each on a line of its own. */
+function gallery(count: number): Node[] {
+  if (count === 0) return []
+  const names = Array.from({ length: count }, (_, index) => `p${index}.png`)
+  const text = names.map((name) => `![${name}](${name})`).join("\n\n")
+  return [
+    { name: "gallery.md", isDir: false, size: text.length, text },
+    ...names.map((name) => ({ name, isDir: false, size: PNG.length })),
+  ]
+}
+
 const dir = (name: string): Node => ({ name, isDir: true, size: 0 })
 const file = (name: string, size: number, text?: string): Node => ({
   name,
@@ -91,6 +102,8 @@ export async function mockContainerStorage(
     changes?: { path: string; kind: string }[]
     /** The bind's source is a device on this server, as `/dev/urandom` bound in is. */
     deviceBind?: boolean
+    /** A Markdown file in `binaryData` drawing this many pictures beside it (`gallery.md`). */
+    gallery?: number
   } = {},
 ) {
   await mockContainerPage(page, options)
@@ -152,7 +165,7 @@ export async function mockContainerStorage(
       ],
     ],
     [OUTSIDE, [file("outside.txt", 9, "not n8n's\n")]],
-    [`${VOLUME}/binaryData`, []],
+    [`${VOLUME}/binaryData`, gallery(options.gallery ?? 0)],
     [
       `${VOLUME}/nodes`,
       [

@@ -227,6 +227,37 @@ test("a rendered file's pictures and links stay in the mount", async ({ page }) 
   expect([...new Set(raw)]).toEqual([`${VOLUME}/logo.png`])
 })
 
+test("a rendered file's many pictures are asked about a few at a time, each once", async ({
+  page,
+}) => {
+  await mockContainerStorage(page, { gallery: 40 })
+  // Each picture's stat answered after a moment, so how many wait together shows.
+  const asked: string[] = []
+  let waiting = 0
+  let most = 0
+  await page.route("**/api/v1/files/stat**", async (route) => {
+    const path = new URL(route.request().url()).searchParams.get("path") ?? ""
+    if (!path.startsWith(`${VOLUME}/binaryData/p`)) return route.fallback()
+    asked.push(path)
+    most = Math.max(most, ++waiting)
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    waiting--
+    return route.fallback()
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(STORAGE)
+  await row(page, `${VOLUME}/binaryData`).dblclick()
+  await row(page, `${VOLUME}/binaryData/gallery.md`).click()
+  const inspector = page.locator("[data-files-inspector]")
+  // Every one is drawn, once the server has said it stays in.
+  await expect(inspector.locator("img[src*='/files/raw']")).toHaveCount(40)
+  await expect(inspector.locator("[data-picture-pending]")).toHaveCount(0)
+  // Forty pictures are not forty requests at once, and none is asked twice.
+  expect(asked).toHaveLength(40)
+  expect(new Set(asked).size).toBe(40)
+  expect(most).toBeLessThanOrEqual(4)
+})
+
 test("a device bound in is not opened as a file", async ({ page }) => {
   await mockContainerStorage(page, { deviceBind: true })
   const read: string[] = []
