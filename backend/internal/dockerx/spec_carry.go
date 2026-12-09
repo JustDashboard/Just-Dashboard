@@ -338,8 +338,9 @@ func unpinnedPublications(bindings nat.PortMap) []string {
 			out = append(out, fmt.Sprintf("publishing port %s on %s", port, where))
 		}
 	}
+	// One line for one port published on two addresses Docker picks for.
 	sort.Strings(out)
-	return out
+	return slices.Compact(out)
 }
 
 func hasPort(ports []PortMapping, port nat.Port) bool {

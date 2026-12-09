@@ -43,3 +43,33 @@ func TestUnlimitedSwapIsCarried(t *testing.T) {
 		t.Fatalf("swap with no memory limit: %d", hc.MemorySwap)
 	}
 }
+
+// What the run line and the compose file say is what the CLI and compose
+// read (Docker CLI 29, Compose 5.6): a working directory with " #" is not cut
+// at a comment, a key YAML would read as a mapping is quoted, a memory
+// mount's size is kept, and an entrypoint of several words is one program
+// (--entrypoint does not split) with its other words before the command.
+func TestTheRenderSaysWhatTheCLIAndComposeRead(t *testing.T) {
+	spec := ContainerSpec{
+		Name: "web", Image: "postgres:17", Command: []string{"postgres"},
+		Entrypoint: []string{"tini", "--", "docker-entrypoint.sh"},
+		WorkingDir: "/app #1",
+		Env:        []EnvVar{{Name: "PGDATA", Value: "/data"}, {Name: "D#1", Value: "x"}},
+		Labels:     []LabelSpec{{Name: "com.example.role", Value: "db"}, {Name: "a: b", Value: "c"}},
+		Mounts:     []MountSpec{{Type: "tmpfs", Target: "/scratch", SizeMB: 8}},
+	}
+	compose := spec.ComposeService("web")
+	for _, want := range []string{
+		"    working_dir: \"/app #1\"\n", "      PGDATA: /data\n", "      \"D#1\": x\n",
+		"      com.example.role: db\n", "      \"a: b\": c\n", "    tmpfs:\n      - \"/scratch:size=8m\"\n",
+		"    entrypoint: [\"tini\", \"--\", \"docker-entrypoint.sh\"]\n",
+	} {
+		if !strings.Contains(compose, want) {
+			t.Errorf("compose lacks %q:\n%s", want, compose)
+		}
+	}
+	run := spec.RunCommand()
+	if !strings.Contains(run, "  --entrypoint tini \\\n") || !strings.HasSuffix(run, "  postgres:17 -- docker-entrypoint.sh postgres") {
+		t.Errorf("run:\n%s", run)
+	}
+}

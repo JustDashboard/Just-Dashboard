@@ -209,8 +209,11 @@ func (s ContainerSpec) RunCommand() string {
 	if s.StopTimeoutSec != nil {
 		add("--stop-timeout", strconv.Itoa(*s.StopTimeoutSec))
 	}
+	// --entrypoint is one word, the program, which the CLI does not split:
+	// the entrypoint's other words go ahead of the command (after the image),
+	// and the Engine runs the same line.
 	if len(s.Entrypoint) > 0 {
-		add("--entrypoint", shellQuote(strings.Join(s.Entrypoint, " ")))
+		add("--entrypoint", shellQuote(s.Entrypoint[0]))
 	}
 	if s.Health != nil && s.Health.Disable {
 		add("--no-healthcheck")
@@ -239,6 +242,11 @@ func (s ContainerSpec) RunCommand() string {
 	// line — which put the image on the end of `--memory 256m` and made the
 	// most important token in the command the easiest one to miss.
 	image := []string{shellQuote(s.Image)}
+	if len(s.Entrypoint) > 1 {
+		for _, word := range s.Entrypoint[1:] {
+			image = append(image, shellQuote(word))
+		}
+	}
 	for _, c := range s.Command {
 		image = append(image, shellQuote(c))
 	}
@@ -513,7 +521,8 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 		w(4, "user: %q", s.User)
 	}
 	if s.WorkingDir != "" {
-		w(4, "working_dir: %s", s.WorkingDir)
+		// Quoted where YAML would read part of it otherwise: " #" starts a comment.
+		w(4, "working_dir: %s", yamlScalar(s.WorkingDir))
 	}
 	if s.Hostname != "" {
 		w(4, "hostname: %s", yamlScalar(s.Hostname))
@@ -559,7 +568,7 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 	if len(s.Env) > 0 {
 		w(4, "environment:")
 		for _, e := range s.Env {
-			w(6, "%s: %s", e.Name, yamlScalar(e.Value))
+			w(6, "%s: %s", yamlScalar(e.Name), yamlScalar(e.Value))
 		}
 	}
 	named := map[string]bool{}
@@ -569,7 +578,12 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 		for _, m := range s.Mounts {
 			switch mountType(m.Type) {
 			case "tmpfs":
-				tmpfs = append(tmpfs, m.Target)
+				// Its size as --mount's tmpfs-size says it, in compose's own form.
+				target := m.Target
+				if m.SizeMB > 0 {
+					target = tmpfsFlag(m.Target, fmt.Sprintf("size=%dm", m.SizeMB))
+				}
+				tmpfs = append(tmpfs, target)
 			default:
 				line := m.Source + ":" + m.Target
 				if m.Source == "" {
@@ -661,7 +675,7 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 	if len(s.Labels) > 0 {
 		w(4, "labels:")
 		for _, l := range s.Labels {
-			w(6, "%s: %s", l.Name, yamlScalar(l.Value))
+			w(6, "%s: %s", yamlScalar(l.Name), yamlScalar(l.Value))
 		}
 	}
 	if len(s.CapAdd) > 0 {
