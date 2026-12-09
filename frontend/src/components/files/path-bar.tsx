@@ -16,6 +16,7 @@ import {
 import { IconAction } from "@/components/icon-action"
 import { useDropTarget, type DropMode } from "@/components/files/dnd"
 import { filesOwnKeyboard, isTypingTarget } from "@/components/files/keyboard"
+import { scopedCrumbs, type ScopeRoot } from "@/components/files/scope"
 
 const clean = (p: string) => p.replace(/\/+$/, "") || "/"
 
@@ -35,10 +36,15 @@ const clean = (p: string) => p.replace(/\/+$/, "") || "/"
  *
  * Every crumb is also a drop target, so a row dragged up onto `www` lands in
  * /var/www — the one move a tree beside the listing does not make easy.
+ *
+ * Held inside one place (`root`, the embedded manager's), the crumbs start at
+ * that place under its own name and there is no field to type a path into: a
+ * typed path is the server's, and the place is somewhere inside it.
  */
 export function PathBar({
   path,
   home,
+  root,
   onNavigate,
   onDropPaths,
   onDropFiles,
@@ -46,6 +52,7 @@ export function PathBar({
 }: {
   path: string
   home?: string
+  root?: ScopeRoot
   onNavigate: (path: string) => void
   onDropPaths?: (paths: string[], dir: string, mode: DropMode) => void
   onDropFiles?: (transfer: DataTransfer, dir: string) => void
@@ -53,7 +60,9 @@ export function PathBar({
 }) {
   const [editing, setEditing] = useState(false)
 
+  const typed = !root
   useEffect(() => {
+    if (!typed) return
     const onKey = (event: KeyboardEvent) => {
       if (!filesOwnKeyboard(event) || isTypingTarget(event.target)) return
       if (event.key.toLowerCase() !== "l" || !(event.metaKey || event.ctrlKey) || event.shiftKey) {
@@ -66,9 +75,10 @@ export function PathBar({
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [])
+  }, [typed])
 
   const crumbs = useMemo(() => {
+    if (root) return scopedCrumbs(path, root)
     const parts = clean(path).split("/").filter(Boolean)
     const out: { label: string; href: string }[] = []
     let acc = ""
@@ -77,7 +87,7 @@ export function PathBar({
       out.push({ label: part, href: acc })
     }
     return out
-  }, [path])
+  }, [path, root])
 
   // Where you are is the last crumb, so a path longer than its field shows
   // its end: it used to open on `/` and leave the open folder off the edge,
@@ -112,25 +122,27 @@ export function PathBar({
 
   return (
     <div className={cn("group/path flex min-w-0 items-center gap-0.5", className)}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground focus-ring-inset transition-colors hover:bg-accent hover:text-accent-foreground"
-            onClick={() => onNavigate(home ?? "/")}
-          >
-            <Home className="size-3.5" />
-            <span className="sr-only">Home</span>
-          </button>
-        </TooltipTrigger>
-        <TooltipContent>{home ? `Home — ${home}` : "Root"}</TooltipContent>
-      </Tooltip>
+      {!root && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground focus-ring-inset transition-colors hover:bg-accent hover:text-accent-foreground"
+              onClick={() => onNavigate(home ?? "/")}
+            >
+              <Home className="size-3.5" />
+              <span className="sr-only">Home</span>
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>{home ? `Home — ${home}` : "Root"}</TooltipContent>
+        </Tooltip>
+      )}
 
       <div
         ref={trail}
         className="flex min-w-0 flex-1 [scrollbar-width:none] items-center overflow-x-auto"
       >
-        <SiblingMenu dir="/" onNavigate={onNavigate} />
+        {!root && <SiblingMenu dir="/" onNavigate={onNavigate} />}
         {crumbs.map((crumb, i) => (
           <div key={crumb.href} className="flex shrink-0 items-center">
             <Crumb
@@ -146,17 +158,19 @@ export function PathBar({
         ))}
       </div>
 
-      <IconAction
-        size="icon-xs"
-        label="Type a path"
-        tooltip="Type a path (Ctrl+L)"
-        className="size-7 shrink-0 text-muted-foreground [&_svg:not([class*='size-'])]:size-3"
-        reveal
-        revealGroup="path"
-        onClick={() => setEditing(true)}
-      >
-        <Pencil />
-      </IconAction>
+      {typed && (
+        <IconAction
+          size="icon-xs"
+          label="Type a path"
+          tooltip="Type a path (Ctrl+L)"
+          className="size-7 shrink-0 text-muted-foreground [&_svg:not([class*='size-'])]:size-3"
+          reveal
+          revealGroup="path"
+          onClick={() => setEditing(true)}
+        >
+          <Pencil />
+        </IconAction>
+      )}
     </div>
   )
 }

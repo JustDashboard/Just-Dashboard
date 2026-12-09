@@ -271,6 +271,7 @@ func (s *Service) RepairDrift(ctx context.Context, req DriftRepairRequest, clien
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer s.firewallMayHaveChanged()
 	for _, path := range []string{s.paths.Dir, filepath.Join(s.paths.Dir, ".change.lock"), filepath.Join(s.paths.Dir, recoveryFile)} {
 		if err := driftNoSymlinkPath(path); err != nil {
 			return nil, guarded("selected repair metadata ownership cannot be established: %s", err)

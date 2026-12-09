@@ -326,3 +326,48 @@ func TestOOMKillsAreTheLiveReleases(t *testing.T) {
 		t.Errorf("no live release = %d", got)
 	}
 }
+
+// The OOM count's "since" is where the event log's record starts, as the
+// Events feed says it: once the ring has overwritten its oldest events, a
+// kill older than the oldest one kept would not be counted, so the figure
+// must not claim to cover the time since the stream was first followed.
+func TestSizingOOMsSinceIsWhereTheKeptRecordStarts(t *testing.T) {
+	s := testServer(t)
+	more := serveFakeEventEngine(t, s, engineEvent(time.Now(), "image", "pull", "nginx:1.27", map[string]string{"name": "nginx:1.27"}))
+	_, followed, _ := s.modules.dockerEvents.Status()
+	if got := s.liveOOMKills(deploy.SizingTarget{}, time.Time{}); got.Since == nil || !got.Since.Equal(followed) {
+		t.Fatalf("before the ring wraps Since = %v, want when the stream was first followed %v", got.Since, followed)
+	}
+	// Two thousand later events wrap the ring past the first one.
+	base := followed.Add(time.Hour)
+	for i := 0; i < 2000; i++ {
+		more <- engineEvent(base.Add(time.Duration(i)*time.Second), "container", "start", "cccc", map[string]string{"name": "busy"})
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for !s.modules.dockerEvents.KeptSince().After(followed) {
+		if time.Now().After(deadline) {
+			t.Fatal("the ring never wrapped")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	got := s.liveOOMKills(deploy.SizingTarget{}, time.Time{})
+	if got.Since == nil || got.Since.Before(base) {
+		t.Fatalf("after the ring wrapped Since = %v, want no earlier than the oldest kept %v", got.Since, base)
+	}
+}
+
+// A read that stopped at its bound covers only as far back as the oldest
+// event it reached, whatever the log still holds before it.
+func TestSizingOOMsSinceStopsWhereTheReadStopped(t *testing.T) {
+	kept := time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)
+	events := []dockerx.Event{{Time: kept.Add(3 * time.Hour)}, {Time: kept.Add(2 * time.Hour)}}
+	if got := oomRecordSince(events, kept, 2); !got.Equal(kept.Add(2 * time.Hour)) {
+		t.Fatalf("a full read: since = %v, want its oldest event %v", got, kept.Add(2*time.Hour))
+	}
+	if got := oomRecordSince(events, kept, 3); !got.Equal(kept) {
+		t.Fatalf("a read short of its bound: since = %v, want where the record starts %v", got, kept)
+	}
+	if got := oomRecordSince(nil, time.Time{}, 0); !got.IsZero() {
+		t.Fatalf("nothing followed: since = %v, want none", got)
+	}
+}

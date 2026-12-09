@@ -207,6 +207,7 @@ type step struct {
 // written puts the runtime change back, so the files never describe a network
 // that did not work. The caller holds s.mu.
 func (s *Service) commit(ctx context.Context, sp *Spec, st step) error {
+	defer s.firewallMayHaveChanged()
 	lock, err := lockChange(s.paths.Dir)
 	if err != nil {
 		return err

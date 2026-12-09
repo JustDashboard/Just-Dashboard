@@ -164,15 +164,15 @@ exit, Docker's flag on the listing) with how many declared services are up, summ
 memory, from `2xl` network and ports, and the row's verbs and menu; nothing expands in place, and a
 stack found by a service's name or image says which matched. The overview's compose projects keep
 the one-line cards (`stack-row.tsx`). A stack's page reads in a container
-page's order (the band, the ports-and-networks picture, the services table), and both detail pages
-keep their list beside them from `xl` (`stack-rail.tsx`, `container-rail.tsx`, copies of
-`procs/process-rail.tsx`): the list's own search, chips and order from its session keys, the item
-on screen filled (and drawn first when the filter does not hold it), Alt+↑ and Alt+↓ and the two
-arrows walking it with `?tab=` carried. The column itself is one component for a container, a
-stack, an image, a volume and a network (the shared `Rail` and `RailRow`, `components/rail.tsx`);
-each `*-rail.tsx` is its row and where its list comes from.
-Beside the rail the blocks that went side by side at 1280px
-and 1536px do so at 1600px and 1856px (`beside-rail.ts`)
+page's older order (the band, the ports-and-networks picture, the services table), and keeps its
+list beside it from `xl` (`stack-rail.tsx`, a copy of `procs/process-rail.tsx`): the list's own
+search, chips and order from its session keys, the item on screen filled (and drawn first when the
+filter does not hold it), Alt+↑ and Alt+↓ and the two arrows walking it with `?tab=` carried. A
+container's page has had no rail since 0.9.3: the operator asked for the container alone, its views
+the whole width. The column itself is one component for a stack, an image, a volume and a network
+(the shared `Rail` and `RailRow`, `components/rail.tsx`); each `*-rail.tsx` is its row and where its
+list comes from. Beside the rail the blocks that went side by side at 1280px and 1536px do so at
+1600px and 1856px (`beside-rail.ts`)
 
 An image is a page of its own, `/docker/images/[id]` (`image-page.tsx`; the old `?image=` address
 redirects there): its identity line with Pull or Tag and the rest in a menu, a picture of its
@@ -549,7 +549,7 @@ supervises it and its parent on the left and what it started — copies of one p
 its listening sockets and its open files on the right, each node opening what it is; the command;
 who it runs as and how it is scheduled; and its memory as one strip and a list that does not grow),
 **Threads**, **Files** (descriptors by kind and the libraries it loaded), **Network**,
-**Environment** (the container's table, credentials hidden), **Limits and privileges** (its cgroup's
+**Environment** (the container page's rows, `EnvironmentSection`, credentials hidden), **Limits and privileges** (its cgroup's
 limits, every rlimit, capabilities, seccomp, and the signals it handles, ignores and holds),
 **Control** (`process-views.tsx`: its supervisor's own verbs — the unit's, the PM2 application's or
 the container's — every signal with what it will do to *this* process from its signal masks and a
@@ -645,7 +645,7 @@ needs, what it starts, start order, what it cannot run with, reloads — each wi
 `systemctl show` of them all, a down requirement in red, a service opening its page and a timer its
 schedule), **Unit file** (the file and each drop-in as systemd reads them, coloured as a unit file,
 each opening in Files, with Reload unit files when they changed on disk), **Environment** (its
-`Environment=` in the container's table, credentials hidden, then the files it reads, what it passes
+`Environment=` in the container page's rows (`EnvironmentSection`), credentials hidden, then the files it reads, what it passes
 through or removes, and a link to its main process's live environment), **Limits and security**
 (`systemd-analyze security`'s exposure score and verdict in its tone, each setting most exposed
 first, then what its cgroup lets it use against what it uses and each process's limits) and
@@ -836,8 +836,8 @@ tester run on the page and draw no working bar.
   re-render. A dropped socket ends the run and says so.
 - Docker pages display native state, usage, events and manually editable configuration. The attention
   list, per-container issue badges, advisory Configuration cards and anomaly/failure suggestion panels
-  were removed in 0.7.5. `container-configuration.tsx` retains reviewed manual replacement; Compose
-  configuration remains owned by its stack. No page polls the deleted advisory endpoints.
+  were removed in 0.7.5. `container-configuration.tsx` retains reviewed manual replacement (its Edit
+  view); Compose configuration remains owned by its stack. No page polls the deleted advisory endpoints.
 - The containers page (`app/(dashboard)/docker/containers/page.tsx`) is the engine's identity line
   and then the list, with no band over it and no frame round it (since 0.9.2; the containers band
   `containers-band.tsx` (removed) and the framed table `containers-table.tsx` (removed) went at the
@@ -913,9 +913,9 @@ tester run on the page and draw no working bar.
   (failing, starting, running, paused, stopped — failing being a restart loop, a dead container, a
   failed health check, a crash exit or an exit the event log says the OOM killer caused, since
   `docker stop` also leaves 137), the exit words, the sort, the network rate from two frames of
-  Docker's cumulative counters, and who owns a container (`ownerKey`, `ownerOf`; the page and the
-  rail both read it through `use-container-owners.ts`, so the two name a project alike). A
-  deployment is read from the `io.just-dashboard.environment-id` its release stamps, taken only on
+  Docker's cumulative counters, and who owns a container (`ownerKey`, `ownerOf`, which the list
+  reads through `use-container-owners.ts`). A deployment is read from the
+  `io.just-dashboard.environment-id` its release stamps, taken only on
   a container the runtime named for that environment (`jd-e<id>-…`, the compose project `jd-e<id>`,
   `jd-preview-e<id>-…`), because a container inherits its image's labels; production is named from
   the fleet, and staging and previews by their project and which one they are, from
@@ -1133,59 +1133,167 @@ that does something.
   the reachability join (published port + the proxy site pointing at it turns "running on 3000" into a
   URL), the writable-layer investigator, and its logs through the lens its
   image names with an Events view beside them (`container-events.tsx`: the health check's probes,
-  Docker's events for the container with crash loops folded and an exit's last lines under it),
+  Docker's events for the container with crash loops folded and an exit's last lines in a popover),
   editable limits, raw inspect, every verb `container-actions.tsx` declares (the lifecycle as words
-  beside the way back; Pause, Update, Copy id and Remove behind its menu) and Rename — behind a
+  beside the way back — a container Docker is restarting is offered Restart and Stop, never a Start
+  Docker would answer with nothing; Pause, Update, Copy id and Remove behind its menu, and only the
+  menu where a reader has no lifecycle verb) and Rename — behind a
   statement of consequence when compose owns the container, because the next deploy silently undoes
   it days later. The page opens on the container's identity line (`container-identity.tsx`: its
-  product with its state in the tile's corner, image, project, ticking uptime, restart policy in
-  words, the id, and the verdict from `container.ts`, which reads a crash loop and a failing health
+  product with its state in the tile's corner, the image without its registry — left out when the
+  project built it, since the project says so — the project and service, ticking uptime, the
+  restarts when there are any, "never restarted" only when no policy brings it back, and the verdict from `container.ts`, which reads a crash loop and a failing health
   check as failing where Docker says "restarting" and "running"), and its Overview on four live
-  readings off its stats socket with their last hour (`container-readings.tsx`), a picture of how it is reached and what it keeps (`container-picture.tsx`), the
-  containers of its compose project — or of its own networks — as a live table
-  (`container-company.tsx`), its recent events with loops folded (`container-recent.tsx`), how it
-  runs, and its ports and networks as tables. From `xl` the Containers list stands beside the page
-  as a rail (`container-rail.tsx`: the list's search, state chip, project and order from its session
-  keys, each row named and marked by its owner as the list names and marks it, "no project" in its
-  caption for the containers of nobody, and its processor as a figure in cores ("0.10", the
-  word in the figure's title, where "0.10 cores" cut the names short in the 288px column), Alt+↑ and
-  Alt+↓ to walk it with the view carried), and a stack's page keeps the Stacks list the same
-  way (`stack-rail.tsx`); the column every detail page shares is `Rail` (`components/rail.tsx`), and each
-  `*-rail.tsx` is its row and its list;
-  `beside-rail.ts` says where the two pages' blocks go side by side now that
-  the rail takes its width. The tables are `container-tables.tsx`, which also draws the
-  Environment tab: each name's namespace in its lane hue, each value in its kind's code hue, and
-  the kinds — credentials, addresses, paths, switches, numbers — as chips that count and narrow, beside
-  a filter that never searches a hidden value). Each other view is the overhauled page it stands in
-  for. **Usage** (`container-usage-tab.tsx`) is a project Runtime's `deploy/runtime-usage.tsx` — the
-  Metrics page's five readings over the same chart panels, a Live range off the stats socket beside
-  the recorded ones, the processes chart and the data it has moved since it started — with the container's own exits, OOM kills
-  and folded restart loops as the charts' markers (`usage-markers.ts`), then the Metrics page's
-  breakdowns read off the same frame: the memory allocation as one bar of programs, active files,
-  reclaimable cache and headroom, the quota, host share, throttling and task count as tiles, the
-  memory and CPU limits drawn beside the change that sets them, and the interfaces as a framed table
-  with an in/out bar per row. `RuntimeUsage` takes `running={false}` for a stopped container: no
+  readings off its stats socket with their last hour (`container-readings.tsx`), its recent events
+  with loops folded and each said in its own words ("Started", not the container's name again;
+  `container-recent.tsx`), how it is reached as two tables — its published ports with the proxy
+  site (the first one, and a quiet "+N" that lists the rest in a popover when several forward to
+  the port, so the row keeps its height), the firewall's word and **Trace**, and its networks. Each
+  table reads its own panel's width (container queries `@container/ports` and `/networks`), not the
+  window's, since beside each other on a wide screen they are narrower than alone on a laptop: under
+  56rem the inside port and the firewall's word are a ports row's second line, under 36rem the
+  gateway goes; the words that remain are cut rather than wrapped (a network's name and aliases
+  whole in a title, a port's reasoning on its row), so every row is one height and nothing scrolls
+  sideways at any width — and the containers of its compose
+  project, or of its own networks, as a live table (`container-company.tsx`). The overview is
+  `container-overview.tsx`. Since 0.9.3 there is no picture of how it is reached and what it keeps
+  (the operator: no illustrations), no "how it runs" block (Configuration says it), and no rail: the
+  page is the container alone, Page `fill="workspace"`, its views the whole width under the
+  identity line. Overview, Usage and Environment read in the page's gutter; Logs, Storage,
+  Configuration and Shell are workbenches that run to the sheet's edges and take the window under
+  the views. The tables are `container-tables.tsx` (ports and networks). **Environment**
+  (`container-env-tab.tsx`, its arithmetic in `container-env.ts`) is the variables the container
+  was given, then the image's defaults (the inspect's `imageEnv`) folded into one line that opens on
+  demand; one line per row in every state, a credential — by its name, or a URL with a password in
+  its value — masked with a reveal in place and a copy, a value the server withheld below
+  `system.admin` saying "hidden" with neither, a filter that never searches a masked value, Copy as a
+  `.env` that keeps the masks and quotes what a shell would split, and Edit (administrators only) to
+  the stack's compose file or the Configuration tab. No variable at all keeps the section's head and
+  Edit over one line. The section is `EnvironmentSection`, which a process's, a service's and a PM2
+  application's Environment tab draw too, with their own table label and empty line (a PM2 cluster's
+  says whose beside the title, "of worker #0", the reasoning on hover). The view strip
+  counts what it was given. Each other
+  view is the overhauled page it stands in
+  for. **Usage** (`container-usage-tab.tsx`, its words in `container-usage-model.ts`) is a project
+  Runtime's `deploy/runtime-usage.tsx` — a Live range off the stats socket beside the recorded ones,
+  the chart panels, the processes chart and the data it has moved since it started — with the
+  container's own exits, OOM kills and folded restart loops as the charts' markers
+  (`usage-markers.ts`) and, in place of the Runtime's tiles, four reading lines: memory and processor
+  against their limits in words, kills and crashes, processes. Limits is the head's verb, a dialog
+  (`container-limits.tsx`, `container-limits-model.ts`): each field opens holding its limit, an
+  emptied one lifts it, and what Docker would refuse (not a whole number of MiB, under 6 MiB, under
+  a hundredth of a core, more cores than the server has once a reading has said how many) is said
+  on the field's line with Apply off; on a compose container it says
+  the next deploy resets it, with the way to the compose file for an administrator. A missing memory
+  limit earns one warning line under the memory reading, its reason on hover, only where it cost or
+  threatens something; its fix is the compose file for an administrator and the limit in place for
+  anyone else who may change limits. Sizes keep three figures ("690 MB of 2.0 GB allowed", "0.98
+  GB" rather than "1000 MB") and a processor quota is said at two places ("0.30 of 1.5 cores
+  allowed"); the interfaces (`container-interfaces.tsx`) are a table only with two or more.
+  `RuntimeUsage` takes `running={false}` for a stopped container: no
   socket, the recorded hour, and "Not running" rather than a socket waiting forever. Pause and Export
   CSV are the Metrics page's, and a pinned moment holds its inspector over the charts. **Storage**
-  (`container-storage-tab.tsx`) is the file manager's workbench: one frame around a rail of the mounts
-  — each the path *inside* the container, drawn as its kind in that kind's hue (a database's volume as
-  its engine, Docker's socket in red) with where it really lives under it, a tmpfs marked *not kept* —
-  and beside it the picked mount open in `files/inline-browser.tsx`, flush, at the tab's height; the
-  rail's foot counts how many mounts outlive the container, and the writable-layer investigator stays
-  under the frame. With more than one to look in, the rows are the switch; a tmpfs row never is.
-  Storage that looks like a database's own files is named as such above it while the container runs
-  (`docker/shared.tsx`). **Logs** is the logs page's own `ServiceLogs`, read through the lens the image
-  names, the lens's readings as tiles over the pane where it has them. **Inspect**
-  (`container-inspect-tab.tsx`, logic in `inspect.ts`) is the run page's Details shape: one frame
-  around a rail of the inspect document's sections and the picked one as coloured JSON in the `CODE`
-  hues, folding, filterable, credentials still masked and never matched by the filter.
-  **Configuration** (`container-configuration.tsx`) opens the owning Compose file or presents the
-  administrator's manual replacement specification. The framed editor names edited fields and previews
-  the submitted specification before replacement is confirmed; it preserves the reviewed credentials
-  and mounts. A `BorderBeam` and "Replacing…" show the in-flight operation. **Shell** (`container-shell-tab.tsx`) is the deploy Console's: one pane, its strip saying
-  `account@container` (root in amber) and the working directory, the run-as switch where the image
-  declares a user, and read-only first commands (`id`, `ls -la`, `ps aux`, `df -h`, the OS release)
-  that type themselves into the session — no `env`, which would print every credential the
+  (`container-storage-tab.tsx`) is the Files manager itself, held inside the mounts: `FileManager`
+  (`components/files/file-manager.tsx`, the component `/files` renders) with a `scope`. Its sidebar is
+  the mounts (`storage-mounts.tsx`; `containerMounts`: Docker's list and the `--tmpfs` ones, which
+  the detail carries apart as `tmpfs`, so the view strip's count says both): each a fixed two-line
+  row, the path *inside* the container as the name and the volume's name or the host path as the
+  quiet second line (with *read-only* where the container cannot write), its glyph its kind
+  (volume, folder, file, memory, socket). The row's source is asked of `/files/stat`, so a tmpfs, a
+  source missing on disk, one outside `JD_FILE_ROOTS`, Docker's socket and a device, pipe or socket
+  bound in (`/dev/urandom` as `/dev/random`: read as a file it never ends) are listed but not opened,
+  the reason on hover (`storage.ts` `whyClosed`); a source that is a link on the host is opened by
+  what it leads to (`sourceState`, with a stat of the link's end). A folder mount opens as a full Files listing —
+  drag and drop, uploads, rename, the Trash with Undo, the editor and viewer, quick-open — held to the
+  mount: the crumbs start at the mount's path, Back is the tab's own trail in memory
+  (`use-scoped-navigation.ts`, `scope.ts`), the parent row and Alt+↑ stop at the mount, the path
+  cannot be typed, there is no Star, and no `/files` session key or `?tab=` is written; its layout
+  keys are `docker.storage.*`. A linked source is learned once from the first listing (the server
+  answers with the real path), so the crumbs keep the mount's path. A link *inside* the mount that
+  leads out of it is not followed, since it is resolved on this server's disk, not the container's.
+  Where it leads is the server's `linkEnd` (every link on the way followed, so a link to a link that
+  leads out is caught), else its target read as the server would. Opening, editing, viewing, a
+  search's hit and a drop onto it say "… leads out of …" with where it leads (`scope-guard.ts`); its
+  thumbnail, the inspector's head and picture, its download, extract, shell and Git verbs are not
+  offered (`HeldPlaceContext`), and what acts on the link itself — rename, copy, cut, delete — is; a
+  rendered file's picture out of the mount is named and not fetched, and its link out says so —
+  out by its words, or by the server's stat of it (`staysIn`: the path with every folder on the way
+  followed), so a picture through a folder link that leads out is caught too; a picture is drawn
+  once the stat says it stays, blank and unnamed until then. A
+  folder the server lists outside anyway is stepped back from with the same words
+  (`leaveScoped`), so no New, Upload, paste or drop is left standing in it. "Open in Files" goes
+  to `/files?path=` and follows links there. A file bind opens in the editor or the viewer. A
+  read-only mount is still written as Files writes, and one quiet line with a lock says *Read-only
+  inside the container* over the listing. The tab opens on the first folder mount, else on Not kept
+  once the diff is read, else on one sentence (*Pick a mount to open it.* where a file bind can be
+  picked), and never flips between them while loading (`shownPlace`). Below the mounts, when
+  `docker diff` has paths, is *Not kept* (`storage-not-kept.tsx`): what the container wrote to its
+  own layer (`notKeptPaths`: the topmost added folders and the changed files, never a changed parent
+  like `/home`, nothing at or under a mount — `docker diff` lists every mount point as added — and
+  no folder Docker made only to hold mount points, `/data` for a volume at `/data/anon`), Measure
+  for the sizes of exactly those paths (`writable-layer?path=`, `du` inside the container, sent in
+  groups that fit an address: `measureGroups`), and Plan for the steps and commands that move a
+  path onto a volume (a file is refused, with the reason). A running database's files are named in
+  one quiet line over the listing. With nothing mounted the tab says
+  so in one sentence, with Not kept under it. On a phone it is one pane at a time: Mounts, Folder
+  (*Not kept* when that is open), Details. **Logs** (`container-logs-tab.tsx`, 0.9.3) is a workbench drawn as a deployment's Logs page: one
+  strip of two views, **Output** and **Events** (Events counting the hour's failed exits, OOM kills
+  and restarts in amber, `disruptionsSince`; an exit somebody asked for, a stop's 143, is read as the
+  stop it was by `settleAskedExits` there, on the rows and on the Overview's Recent, as on the Events
+  page: a kill moments before it that ends a process — TERM, KILL, INT, QUIT, not a reload's HUP — or
+  Docker's `stop` beside it, just before or just after, with no start or other exit between, so a
+  restart that crashes on boot stays a crash; a deployment's pages get the same from the server), then Output's own row (the source — this container,
+  "All services" of its stack where it has one, the Docker daemon's journal — Live or History, the
+  filter and the lens's chips) and the lines; no readings over the pane and no Insights. One
+  container's events are said in their own words ("Exited with status 1", `ownWords`), its name being
+  the pane's; a stack's keep each container's name. An exit on
+  Events offers *Last lines* in a popover (held on the exit it was opened on while a loop goes on,
+  saying its time once it is no longer the last; a container's earliest loop is keyed by the
+  container, so the record letting its oldest events go does not draw the row anew, and a later loop
+  by its first event, so a new loop draws no older one anew; which popover is open is held above the
+  hour groups, so a loop that goes on past the hour keeps it open in its new group) and
+  *Output around this*, History on the minute either side on this container until another source is
+  picked, its label dated when it is not today's; an empty record says where it starts rather than
+  "nothing happened" when the stream is not followed; a phone has one pane with the two views on a `PaneBar`. **Configuration**
+  (`container-configuration.tsx`, since 0.9.3 also what was the Inspect tab; `?tab=inspect` opens its
+  Inspect view) is a workbench: a strip with `Segments` (Settings · Inspect), a Reveal where a view
+  masks credentials, and the tab's one verb, Edit, at its end — the stack's Compose tab for a compose
+  container, the specification for a standalone one (administrators only). *Settings*
+  (`container-config-settings.tsx`, readings in `container-settings.ts`) reads the inspect document as
+  a settings page in one centred column: a compose container's own service block from its file at the
+  file's line numbers as it is on disk now, credentials
+  masked — by a variable's or label's name, a URL's password, a secret flag's argument (not a
+  `--password-file` path), a named client's password (`redis-cli -a`, `mysql -px`), a credential
+  header (`Authorization: Bearer` keeps its scheme), a JSON or YAML field named for one, a block
+  scalar under a secret key, never a `${VAR}` reference; a value the server already withheld
+  below `system.admin` is printed as sent and not counted for Reveal; then Runs (the command as `ShellWords`, working dir, user,
+  restart, restarts, last exit, created), Health check, Limits, Network, Security and Logging, each only
+  where it is not Docker's own answer, and the labels other than compose's behind a Show popover.
+  *Inspect* (`container-inspect-tab.tsx`, logic in `inspect.ts`) is the run page's Details shape inside
+  the workbench: a rail of the inspect document's sections from `lg` (a section picker below it) and
+  the picked one as coloured JSON in the `CODE` hues, folding, filterable, a Copy of what is shown,
+  credentials still masked and never matched by the filter (`maskInspect`: the environment, by a
+  variable's name or by its value read as a command line (`isSecretEnv`), the program with its
+  arguments and the entrypoint with its command each read as one argv (`maskParts`), the health
+  check, the labels, the annotations, the log options, a start's error and an inline mount's
+  options; the Reveal counts what the view on screen hides). The lists are the server's, held
+  together by `backend/internal/dockerx/testdata/credentials.json`. *Edit* (`container-spec-editor.tsx`) is the
+  specification as JSON in the code editor, its edited fields as tags at its head and one line of
+  refusal while it is not a specification the server takes (name kept, image and limits required),
+  beside the compose equivalent once previewed (`POST /docker/containers/preview?replacing=<id>`, so
+  it is previewed as this container's replacement), with one *Not carried* line naming what the
+  preview's `dropped` says the replacement will not have; Preview and Replace are the strip's verbs,
+  Replace is confirmed in a dialog that says what changes, what is lost and what is not carried, and
+  refused for an auto-remove container or without `destructive`; the page then moves to the
+  replacement's id (the server removes the old container just before it answers, so while a
+  replacement is made the page does not take the old id's 404 for the container going away,
+  `onReplacing`). On a phone the two
+  panes are one each over a `PaneBar`. **Shell** (`container-shell-tab.tsx`) is a workbench: the terminal flush to the sheet's edges, its
+  40px strip (one height with the Logs strip) saying `account@container` (root in amber) and the
+  working directory, the run-as switch where the image declares a user, and one strip at the foot —
+  the control keys, then read-only first commands (`id`, `ls -la`, `ps aux`, `df -h`, the OS release,
+  `XtermPane`'s `keysAside`), scrolling sideways with no scrollbar and its edge shaded where it runs
+  on (`useEdgeFade`), that type themselves into the session — no `env`, which would print every credential the
   Environment tab hides. `build-dialog.tsx` is where the
   git panel and Docker stop being two products: a repository we already pull is a build context.
 

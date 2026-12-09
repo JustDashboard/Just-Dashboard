@@ -493,7 +493,12 @@ func (s *Service) openStage(u *UploadSession, flag int) (*os.Root, *os.File, err
 		parent.Close()
 		return nil, nil, contentguard.ErrConflict
 	}
-	f, err := parent.OpenFile(u.Stage, flag|syscall.O_NOFOLLOW, 0)
+	// Without waiting: a pipe put in the staging file's place, by anyone who
+	// can write the folder, held the upload's lock waiting for a reader.
+	f, err := parent.OpenFile(u.Stage, flag|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if errors.Is(err, syscall.ENXIO) {
+		err = contentguard.ErrConflict
+	}
 	if err != nil {
 		parent.Close()
 		return nil, nil, err
@@ -604,7 +609,7 @@ func (s *Service) dropStage(u *UploadSession, held *os.Root) error {
 		return nil
 	}
 	if held != nil {
-		f, err := held.OpenFile(u.Stage, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+		f, err := held.OpenFile(u.Stage, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
@@ -616,7 +621,9 @@ func (s *Service) dropStage(u *UploadSession, held *os.Root) error {
 		if err != nil {
 			return err
 		}
-		if dev, ino := devIno(st); dev != u.StageDev || ino != u.StageIno {
+		// A pipe in its place can carry the inode number of the file it
+		// replaced; the file this made was a regular one.
+		if dev, ino := devIno(st); dev != u.StageDev || ino != u.StageIno || !st.Mode().IsRegular() {
 			return nil
 		}
 		return held.Remove(u.Stage)

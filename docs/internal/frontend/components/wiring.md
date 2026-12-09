@@ -22,8 +22,7 @@ shape. In 0.9.0 the account's access picture and the link picture (Settings → 
 Hub) moved onto it, and in 0.9.1 the pictures that had been one column a side by hand: the alerts
 pictures (`alerts/kit.tsx`), the proxy's route picture (`proxy/route-picture.tsx`), the stream
 picture (`proxy/stream-picture.tsx`) and Remote Desktop's (`remote-desktop/picture.tsx`). The
-others the 0.9.0 pass looked at stay laid by hand on purpose: a container's
-picture (ways in, the container, what it keeps, with its faces), the procs wiring picture, the stack
+others the 0.9.0 pass looked at stay laid by hand on purpose: the procs wiring picture, the stack
 map (many to many), a project's runtime lanes, the routing decision's two columns, the ports
 picture (networks to programs). Porting those would either lose what they show or grow `WireFlow`
 into a layout engine.
@@ -174,8 +173,9 @@ columns draw their headings with it.
 </WireLane>
 ```
 
-Its users: `docker/container-picture.tsx`, `docker/stack-map.tsx`, `procs/wiring-picture.tsx` and
-`proxy/ports-picture.tsx`; a project's runtime map still carries its own copy. Until 0.9.1 the
+Its users: `docker/stack-map.tsx`, `procs/wiring-picture.tsx` and `proxy/ports-picture.tsx` (the
+container page's `container-picture.tsx` went in 0.9.3: the operator wants no illustrations, and no
+new user is added — [`../standard.md`](../standard.md), *No illustrations*); a project's runtime map still carries its own copy. Until 0.9.1 the
 proxy's route and stream pictures were two more, which are `WireFlow`s now.
 
 ## WireMarks

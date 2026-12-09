@@ -19,8 +19,9 @@ import (
 )
 
 // The unit's Environment property carries credentials as a container's
-// environment does: an administrator reads them, anybody else reads them
-// masked, in the property's own format.
+// environment does, and its Exec* command lines as a container's command
+// does: an administrator reads them, anybody else reads them masked, in the
+// property's own format.
 func TestUnitShowMasksTheEnvironmentForAnyoneButAnAdministrator(t *testing.T) {
 	s, _ := engineHost(t, map[string]string{"systemctl": `
 printf '%s\n' 'Id=app.service' 'ActiveState=active' 'Environment=A=1 DB_PASSWORD=hunter2 "GREETING=hello world"' 'ExecStart={ path=/usr/bin/app ; argv[]=/usr/bin/app --token=t0k ; }'
@@ -35,8 +36,9 @@ printf '%s\n' 'Id=app.service' 'ActiveState=active' 'Environment=A=1 DB_PASSWORD
 		return body.Properties
 	}
 	admin := &client{t: t, h: s.Routes(), cookie: signIn(t, s)}
-	if got := read(admin)["Environment"]; got != `A=1 DB_PASSWORD=hunter2 "GREETING=hello world"` {
-		t.Fatalf("administrator's Environment = %s", got)
+	if got := read(admin); got["Environment"] != `A=1 DB_PASSWORD=hunter2 "GREETING=hello world"` ||
+		got["ExecStart"] != "{ path=/usr/bin/app ; argv[]=/usr/bin/app --token=t0k ; }" {
+		t.Fatalf("administrator's properties = %v", got)
 	}
 	for _, role := range []auth.Role{auth.RoleLimited, auth.RoleReadOnly} {
 		c := &client{t: t, h: s.Routes(), cookie: signInAs(t, s, "show-"+string(role), role)}
@@ -46,9 +48,8 @@ printf '%s\n' 'Id=app.service' 'ActiveState=active' 'Environment=A=1 DB_PASSWORD
 			!slices.Contains(procs.SplitEnvironment(env), "GREETING=hello world") {
 			t.Fatalf("%s Environment = %s, want the password masked and the rest kept", role, env)
 		}
-		// Commands are left as they are.
-		if !strings.Contains(props["ExecStart"], "--token=t0k") {
-			t.Fatalf("%s ExecStart = %s", role, props["ExecStart"])
+		if want := "{ path=/usr/bin/app ; argv[]=/usr/bin/app --token=" + dockerx.RedactedEnvValue + " ; }"; props["ExecStart"] != want {
+			t.Fatalf("%s ExecStart = %s, want %s", role, props["ExecStart"], want)
 		}
 	}
 }
@@ -63,7 +64,8 @@ func TestUnitFilesAreReadAndMaskedForAnyoneButAnAdministrator(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(dropIn), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	const unit = "[Service]\nEnvironment=DB_PASSWORD=hunter2 PORT=8080\nEnvironmentFile=/etc/app/secrets.env\nExecStart=/usr/bin/app\n"
+	const unit = "[Service]\nEnvironment=DB_PASSWORD=hunter2 PORT=8080\nEnvironmentFile=/etc/app/secrets.env\nExecStart=/usr/bin/app\n" +
+		"ExecStartPre=/usr/bin/app migrate \\\n  --database-password hunter2 \\\n  --verbose\nExecReload=/bin/kill -HUP $MAINPID\n"
 	if err := os.WriteFile(fragment, []byte(unit), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -101,6 +103,13 @@ printf '%s\n' 'FragmentPath=` + fragment + `' 'DropInPaths="` + dropIn + `"' 'Ne
 	if strings.Contains(masked, "hunter2") || !strings.Contains(masked, `Environment="DB_PASSWORD=`+dockerx.RedactedEnvValue+`" PORT=8080`) ||
 		!strings.Contains(masked, "EnvironmentFile=/etc/app/secrets.env\n") {
 		t.Fatalf("limited fragment = %q", masked)
+	}
+	// A continued command line is read whole and written as one line, with
+	// the lines it ran onto left blank so the numbers still match.
+	if !strings.Contains(masked, "ExecStart=/usr/bin/app\nExecStartPre=/usr/bin/app migrate    --database-password "+
+		dockerx.RedactedEnvValue+"    --verbose\n\n\nExecReload=/bin/kill -HUP $MAINPID\n") ||
+		strings.Count(masked, "\n") != strings.Count(unit, "\n") {
+		t.Fatalf("limited fragment's commands = %q", masked)
 	}
 	if got := limited.Files[1].Content; strings.Contains(got, "hunter2") || !strings.Contains(got, "SetCredential=dbpass:"+dockerx.RedactedEnvValue) {
 		t.Fatalf("limited drop-in = %q", got)

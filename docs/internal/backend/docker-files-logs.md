@@ -150,14 +150,45 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
 - **`Recreate` is the verb Docker lacks.** Editing means destroy-and-recreate, which is fine until the
   create fails and the operator has nothing where their service was — so the old container is renamed
   aside (`<name>_jd_replaced_<random>`), restored if anything later fails, and removed only once the replacement
-  runs. Compose-managed containers are refused with `ErrComposeManaged`. `UpdateResources` is separate
-  because limits genuinely can change in place. `UpdateRestartPolicy` also uses an Engine update,
+  is in its place. Compose-managed containers are refused with `ErrComposeManaged`, and a second
+  replacement of a container whose first is still under way with `ErrBeingReplaced` (409
+  `being_replaced`). The image is pulled (or found on the server) **before** anything is touched, so a
+  slow pull lengthens no outage and a failed one (a missing tag, a rate limit said in the pull's
+  stream) leaves the container running as it was. The Docker page's replace and update set
+  `KeepRunState`: a stopped container is replaced and left created, a running (or paused, or
+  restarting) one is started, and `ReplacementSpec` reads `start` as the container's run state; the
+  database paths leave it unset and start the replacement, which they go on to reach. The old
+  container is stopped with ten seconds' grace, or its own stop timeout when that is longer, as long
+  as it takes (`-1`) included, but never past the caller's deadline less a minute for the replacement
+  (`stopWait`). From the parking rename on, the replacement is carried through without the caller's
+  cancellation, held to its deadline (`carriedThrough`; a quarter of an hour when it has none): the
+  daemon carries a stop on after the request gives up, so a replacement cut short by a closed tab
+  would put back a container that then stops. `UpdateResources` is separate
+  because limits genuinely can change in place. Docker's update has no "none": zero leaves a figure as
+  it is, memory under 6 MiB and a negative CPU count are refused (Engine 29, API 1.51–1.56). So
+  `-1` (`NoLimit`) lifts a memory or CPU limit by raising it past the machine (`limits.go`): memory to
+  4 EiB with swap to match, a `--cpus` limit to every core, a quota to `-1`; every reader takes a figure
+  that high as no limit (`memoryLimitOf`, `cpuLimitOf`; the Configuration tab's Settings takes the
+  detail's `cpuLimit`, and a process's cgroup in the process inspector reads a `memory.max` past a
+  pebibyte or a `cpu.max` of every core as none). A CPU figure is written in the form the
+  container already holds (`quotaForm`), since Docker refuses `--cpus` beside a quota and the reverse.
+  The figures only creation sets (reservation, weight, pinning, period) are refused by an update. `UpdateRestartPolicy` also uses an Engine update,
   preserves the running process, and refuses Compose ownership and incompatible auto-remove settings.
   The service-control route is `PATCH /docker/containers/{id}/restart-policy`; mutations are audited.
 - **`render.go` keeps the form from being a black box**: a spec back into the `docker run` line and the
   compose service, rendered **on the server** so "what does this spec mean" has one implementation. The
   YAML is hand-written, not marshalled — key order carries meaning and a marshaller would sort it into
-  something correct and unreadable.
+  something correct and unreadable. Both are held to what Docker and `docker compose config` accept
+  (Engine 29.9, Compose 5.6): a health test renders behind its `CMD`/`CMD-SHELL` marker, an exec
+  form's words quoted on `--health-cmd`; a process limit goes under `deploy.resources.limits` when
+  that block is written (compose refuses a `pids_limit` beside it); a `--mount` or long `--network`
+  field with a comma or a quote is CSV-quoted; `--cpuset-mems`, which compose has no key for, is a
+  comment; a working directory, an environment name or a label key YAML would read otherwise (` #`,
+  `: `) is quoted; a memory mount's size is kept (`/scratch:size=8m`); and an entrypoint of several
+  words is `--entrypoint <program>` with its other words ahead of the command, since the CLI does not
+  split `--entrypoint`. Unlimited swap beside a memory limit reads back as `NoLimit` and renders as
+  `--memory-swap -1` / `memswap_limit: -1`, so a replacement (and a database's memory change through
+  `SetMemory`) keeps it.
 - Docker inventory reports the Engine's container state, health checks and recorded events.
   The advisory diagnosis and anomaly scans, `/docker/health`, `/containers/{id}/failure` and
   `/containers/{id}/anomalies` were removed in 0.7.5. Pages do not collect or display attention findings.
@@ -175,8 +206,88 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   *invalid reference format: repository name (library/sha256…) must be lowercase* — which made every
   dangling image unopenable, since an id is its only handle.
 - **`writable.go` measures container storage.** `AnalyzeWritableLayer` runs `du` through `ExecCheck`
-  with explicit argv and reports its own failures. `PlanMigration` prepares steps and commands without
-  executing them. These requested storage tools remain independent of the removed advisory scans.
+  with explicit argv and reports its own failures. Given `?path=` (repeated),
+  `GET /docker/containers/{id}/writable-layer` measures those paths instead of the fixed scan roots
+  (`writable_paths.go` `MeasureWrittenPaths`): only paths `docker diff` lists as written are kept,
+  cleaned, never one a mount covers (`docker diff` lists every mount point as added, and a volume's or a
+  host folder's contents are not what *Not kept* is about; the mounts are Docker's `Mounts` and the
+  `--tmpfs` folders, which Docker keeps only in `HostConfig.Tmpfs` and the detail carries as `tmpfs`,
+  `ContainerDetail.keepingMounts`, and the plan refuses a path either covers), never one inside
+  another asked for (du
+  walks what it has seen once, so nested paths read as nothing or the sum counts twice), at most 200
+  and 32 KiB of paths, so the Storage tab's *Not kept* sizes are the rows it shows. Only `du`'s
+  standard output is read, up to 64 KiB, and only complete `SIZE<TAB>PATH` lines naming an asked path:
+  its complaints about a path gone since `docker diff` arrive unbuffered on standard error and, read
+  together, could land inside a buffered line. An exit of 126 or 127 with no line read says `du`
+  could not be run there. `GET /docker/containers/{id}/changes`, which the Storage tab's *Not kept*
+  lists, is `WrittenChanges`: `docker diff` without what a mount keeps — a mount point, what is under
+  one, and a folder made only to hold one (`/var/lib` for a volume at `/var/lib/appvol`) — so a volume's
+  own folder is no longer listed as data the next recreate loses. `PlanMigration` prepares steps and
+  commands without executing them. Its copy streams the directory out of the stopped container into
+  `VOL.tar` and fills the volume from that file:
+  `(set -C && docker cp NAME:PATH/. - > VOL.tar) && docker run --rm -i -v VOL:/dest alpine tar -xf - -C /dest < VOL.tar`.
+  tar keeps each entry's numeric owner, the volume root's too, but leaves a symbolic link itself owned by
+  root (busybox does not `lchown` one; `docker cp -a` into the volume would keep it but sets the root
+  folder to root, which is worse). `--volumes-from`, which it used before 0.9.3, shares only volumes and
+  so never reached the writable layer the path lives in. The archive is the copy the plan says to keep,
+  since recreating the container — which `docker compose up` does once the file changes — removes the
+  writable layer and the original with it; written first, it is whole or the line stops (`tee` beside the
+  copy, round 2, went on past a file it could not write, the line still succeeding), and `set -C`
+  refuses one already there. A compose service is started again by its project's name, files and
+  environment files as compose recorded them (`cd WORKDIR && docker compose -p PROJECT -f FILE…
+  --env-file ENV… up -d SERVICE`, the last from `com.docker.compose.project.environment_file`): from the
+  folder alone, a project started with `-p` was not found and compose started a second copy of the
+  service under the folder's name, and one started with `--env-file` came back with what the folder's
+  `.env` said instead (both proved live). A compose label with a control or invisible
+  formatting character refuses the plan, as the path does. The volume's name is the suggested one or the first free
+  `-2` … `-20` after it (`docker volume create` on a name in use changes nothing, and the copy would
+  land on that volume's data). The compose patch uses the long syntax with an `external: true`
+  volume: the short `VOL:PATH` read a second colon as options (`/srv/a: b` mounted at `/srv/a`, proved
+  with `docker compose config`), and a non-external volume is one compose makes itself, named after
+  the project and empty. The standalone line is `-v VOL:PATH`, or `--mount` with a CSV-quoted target
+  for a path with a colon. Every value in the commands is shell-quoted and every compose value a YAML
+  scalar, so a path with spaces or quotes stays one argument. The path is cleaned and taken as asked
+  (a trailing space docker diff listed is part of it); one with a control, line-separator or invisible
+  formatting character (a right-to-left override would show a different path than the one pasted) is
+  refused, and so is one that is not a folder in the container (a file, a link to one, or nothing
+  there — read with Docker's archive stat), since `PATH/.` copies only a folder's contents. These requested storage tools remain independent of the removed advisory scans.
+- **`exec.go` is a container's shell, and closing it ends what it started.** Docker leaves an exec'd
+  process running when its connection closes, and has no call to signal one, so before 0.9.3 a closed
+  tab left its shell, and whatever ran in it, in the container for good (Engine 29). `ExecSession.Close`
+  therefore hangs up the shell's terminal session, as closing a terminal window does
+  (`exec_hangup.go`): the exec runs on a TTY, so its process leads a session, and every process of that
+  session gets SIGHUP. The shell, its foreground program and its background jobs end; a job started with
+  `nohup` ignores the signal and one that called `setsid` is in a session of its own, so both keep
+  running. The PIDs come from the Engine and are signalled on the host, so it acts only when it is sure
+  they name the exec's processes, and otherwise leaves the shell running as Docker would:
+  - The Engine's numbers mean the same processes here only when this process shares its PID namespace
+    (`pid: host` in `docker-compose.yml`, or installed on the host). `engineInThisPIDNamespace` asks the
+    kernel who is at the other end of the Engine's unix socket (`SO_PEERCRED`, given in this process's
+    namespace, 0 when it cannot see it) and compares that process's `ns/pid` with its own. A TCP, SSH or
+    named-pipe Engine, a container without `pid: host`, a rootless Engine in a namespace of its own and
+    Docker in Docker all answer no. Round 1 trusted the cgroup alone, and in a container without
+    `pid: host` whose cgroup paths show the container's id (cgroup v1, or `--cgroupns=host`) a shell
+    opened into the dashboard's own container hung up an unrelated process that happened to hold the
+    exec's host PID (reproduced live, 9 Dec 2026).
+  - The socket's other end proves less than it seems: a unix-socket proxy in this namespace (socat, an
+    SSH forward, a VM's forwarded socket) in front of an Engine in another one passes it, and then the
+    exec's number is another process here (proved live, 9 Dec 2026: a session leader in the dashboard's
+    own container given the shell's host PID was hung up). So the process at that number must also
+    have *begun while the session was opening*: its start (`/proc/PID/stat`, boot clock ticks of 10 ms)
+    no earlier than the request that created the exec and no later than the first `ExecInspect` that
+    named its PID (`execStartedBy`, at most two seconds after the attach; unseen, nothing is ever
+    signalled for that session).
+  - The exec must still run, its process must lead its own session, and every process signalled must be
+    in that session and have a cgroup naming the container's full 64-character id.
+  - Each process is held by a pidfd before it is judged and is signalled through it, and the exec is
+    read again once its leader is held, so a number handed to another process meanwhile is never the one
+    signalled. A kernel without pidfds (before 5.3) leaves the shell running.
+  `exec_hangup_test.go` holds the rules over a fake process table and Engine;
+  `TestLiveClosingAShellHangsUpOnlyWhatItStarted` (`JD_HANGUP_DOCKER_LIVE=1`) closes a real shell and
+  passed as root on the host and in containers with `--pid=host` (cgroup namespace private and host), and
+  without it, where everything kept running; run as a non-root user, `ns/pid` of the Engine cannot be read
+  and nothing is signalled. `TestLiveAProxiedEngineHangsUpNothingElse` (`JD_HANGUP_PROXY_LIVE=1`) is the
+  proxy case above, and fails on the code before the start check.
 - **`events.go` keeps what Docker throws away**, so "why did this restart at 04:00" has an answer. An
   in-memory ring: an event log worth keeping across restarts belongs in the audit table. `oom` and
   `health_status: unhealthy` justify the feature alone. `EventFilter{Kinds, Search, Container, Stack}`
@@ -192,6 +303,10 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   it is empty (`[]`): the first frame is how a page knows its stream is live again after a drop.
   `Event.Service` is the compose service (`db`, where the event's name is `shop-db-1`), which is what
   a stack's log calls a container.
+  `GET /docker/events` answers `since` from `KeptSince()`: when the stream was first followed, or,
+  once the 2000-event ring has overwritten its oldest, the oldest event it still holds, and nothing
+  before the stream is followed — "watching since" the first moment claimed history a busy host had
+  already dropped.
   `Covers(t)` says whether the ring still holds everything since `t` — followed since before it and
   nothing that old overwritten — which is when a kill missing from it is evidence; the host alerts'
   `container_down` reads it, with `exit.go`'s `LastExit` (one inspect of a stopped container for its
@@ -200,8 +315,79 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `JD_DEPLOY_LIVE=1 go test ./internal/dockerx -run TestLiveLastExitAndEventsTellACrashFromAStop -count=1 -v`
   asks a real daemon: a container that exits 3 on its own has no kill in the log, one `docker stop`
   ended has one, and the log covers the window it followed.
+  **Which exit was asked for** is one rule everywhere it is drawn (`events_asked.go`, the browser's
+  `settleAskedExits` in `lib/docker-events.ts`, round 3 of 0.9.3): a `kill` of the same container up
+  to 30 s before the exit whose signal ends a process (`KillEndsProcess`: TERM, KILL, INT, QUIT by
+  number or name, or none said), or Docker's `stop` within 2 s of it on either side, with no start
+  or other exit of the container between. A HUP or USR1 asks for a reload, so the crash after one is
+  a crash; a restart's TERM is answered by the restart's own exit, so a new process crashing on boot
+  is a crash. Docker 29.9 writes the `stop` a few milliseconds *before* the `die` (`kill 15`, `stop`,
+  `die 143`, `start`, `restart` for a `docker restart`, read off a throwaway container), which the
+  older "stop just after the exit" rule missed. `SettleAskedExits` settles a list (a deployment's
+  feed and the assistant's lifecycle tool), `ExitSettler` a stream as it passes (the deployment
+  feed's socket: by what came before an exit), the event store's `requested` column records the same
+  verdict, and `judgeStop` asks it of the ring for the host alerts.
   `Event.Container` is the container a network's `connect` or `disconnect` moved, by id — Docker puts
   nothing else of it in the event, so the Networks page names it from the container listing.
+- **A container's inspect names its image's defaults.** `handleContainerInspect` reads the image's
+  `Config.Env` (`Client.ImageEnv`, one image inspect cached per image id — the id is the
+  configuration's digest, so an entry never goes stale; the cache holds 256) and sends `imageEnv`,
+  the names in `env` the image already set to the same value (`ImageEnvKeys`), so the Environment
+  tab can put what the container was given above PATH and the runtime's version. The split compares
+  the real values, so it runs before `RedactEnv`; below `system.admin` a variable `RedactEnv` hid is
+  dropped from `imageEnv` (`KeysNotRedacted`), because saying a hidden value equals the image's
+  hidden one still says something about it. A failed image read leaves `imageEnv` out (`envView`).
+  `RedactEnv` (and the raw inspect's and the specification's redaction) hides a variable by its name
+  (`IsSecretEnvKey`, including a name ending PASS or `_PWD` but not `PWD` itself) or by its value read
+  as a command line holding a credential (`IsSecretEnv`: a URL's password, `REDIS_ARGS=--requirepass
+  x`, `JAVA_OPTS=-D…password=x`, a JSON value's `"password"` field, a header), and Docker's absent
+  environment is sent as an empty list, never `null`.
+- **Command lines and labels are withheld below `system.admin` too**, by the rules in
+  `redact_command.go`. `redact_views.go` applies them to the views:
+  - **What is withheld.** The value of a flag named for a credential (`IsSecretFlag`: a name ending
+    PASS or holding a word of `secretFlagHints`, PASSWORD, SECRET, TOKEN, API_KEY and the like, but
+    not one ending `-file`, `-path` or `-dir`). A `KEY=value` under a credential's name: an upper-case key reads by the
+    environment's list, any other by the label rule. A named client's password flag
+    (`CLIENT_PASSWORD_FLAGS`: `mysql -px` attached only, `redis-cli -a`, `mongosh -p`, `sqlcmd -P`,
+    `sshpass -p`, the password half of `curl -u`). A header that carries a credential
+    (`Authorization: Bearer x` keeps the scheme and withholds the token; `Proxy-Authorization`,
+    `Cookie`, and a header named for a credential such as `X-Api-Key`), and a JSON or YAML field
+    named for one (`{"password":"x"}`, `password: x`, a registry's `"auth"`). A name with neither
+    quotes nor a space after its colon is not read as a field (`secret:latest`). A URL's password
+    (`urlPasswords`, word by word: from the colon after the user to the word's last `@`, with or
+    without a scheme, so Azure's `user@server:pw@host`, a Go DSN's `app:pw@tcp(db)/app` and a
+    proxy's `user:pw@proxy:3128` are read; an image digest's `@sha256:`, `mailto:`/`sip:` and other
+    addresses, a Windows drive's path (`C:\app\…\@types`, `d:/art/logo@2x.png`), an empty
+    password and a reference are not). A label whose dotted part is a
+    credential's name or `basicauth`/`digestauth` (`IsSecretLabel`).
+  - **What is left.** A `$VAR` or `${VAR}` reference, the server's own placeholder, and everything
+    else as it was.
+  - **Shapes.** An argv (`MaskCommandWords`) has the word after a credential flag withheld whole. A
+    one-line command (`MaskCommandText`) is read in one left-to-right pass that never takes one
+    item of a list for another's value. `sh -c '…'` is read as one more line, without expanding or
+    unescaping anything; a value quoted inside it (`\"…\"`) runs to its closing escaped quote. A
+    setting or flag that takes no credential consumes only its name, so its value is read in turn
+    and a line is read once: every rule is linear in the line's length (`TestReadingAValueIsLinear`
+    holds 20 shapes of half a megabyte to it; a process's argv is anyone's to write). An argv the
+    Engine keeps in parts (entrypoint and command, path and args) is read as the one argv it runs as
+    (`MaskCommandParts`), so `ENTRYPOINT ["redis-cli"]` with `CMD ["-a", "x"]` is read together.
+  - **The views.** The container listing and its stream (`WithheldContainers`, a new slice: the
+    listing snapshot and the feed's one broadcast value are shared). The detail
+    (`WithholdDetail`: command, path, args, entrypoint, labels, annotations, a start's error). The
+    raw inspect (`redactRawInspect`: `Path` with `Args`, `Entrypoint` with `Cmd`,
+    `Healthcheck.Test`, `Labels`, `HostConfig.Annotations`, `LogConfig.Config`, each inline mount's
+    `VolumeOptions.Labels` and `DriverConfig.Options`, `State.Error` and each health check's
+    `Output`). The specification (`WithholdSpec`: env, command, entrypoint, health check, labels,
+    log options). The image list's labels. An image's detail (`WithholdImageDetail`: env, labels,
+    command, entrypoint, and history lines such as `ENV DB_PASSWORD=…`). A volume's labels and
+    options (a CIFS `o=…,password=…`) on the list and the inspect, a network's labels and options.
+    The events' `owner` labels on the list, its stream and a deployment's lifecycle feed
+    (`WithholdEvents`). The daemon's report on `/docker/info` (`WithholdInfo`: its labels, a
+    proxy's and a registry mirror's address).
+  - **Replacement and creation.** `POST /{id}/recreate` and `POST /docker/containers` refuse a
+    specification still holding the placeholder in any of those fields (`MaskedField`).
+  - **Tests.** `testdata/credentials.json` is the vectors `redact_command_test.go` and the
+    frontend's `container-env.test.js` both run, with the lists each side compares against its own.
 - **A container's and a stack's output are log sources**, `docker:<id>` and `stack:<project>` on the
   `/logs/*` routes (see [Logs](#logs)). `GET /docker/containers/{id}/logs`, its `/logs/stream` and
   `GET /docker/stacks/{name}/logs/stream` are gone: a second reader of the same lines with no lens and no
@@ -520,7 +706,12 @@ member through `ResolveEntry` so that a selected symlink is archived as the link
 member that is not under the base. Resolving members through `Resolve` used to put a link's *target*
 into the archive under a name computed from wherever the target lived, which for a link out of the base
 was an entry beginning `../`: an archive this server writes must never carry the traversal its own
-extractor refuses. `Compress` then streams what was resolved and checks nothing itself.
+extractor refuses. `Compress` then streams what was resolved and checks no path itself. It walks with
+`WalkDir` (whose folder opens use `O_DIRECTORY`), keeps a pipe or a device as the tar entry it is
+without reading it, leaves a socket out (tar has no form for one, and `archive/tar` refused the whole
+download over it), and opens each regular member with `O_NOFOLLOW|O_NONBLOCK`, leaving it out unless
+what opened is still the file the walk found; a member's bytes are its size when opened, so a log
+growing meanwhile no longer overruns its tar header.
 
 `internal/files` used to be a listing, a reader and a writer, with a page that answered every click by
 loading the file into Monaco — right for a config file, wrong for a picture, a tarball, a video and a
@@ -532,6 +723,24 @@ two-gigabyte log.
   offer a Save that writes those hundred lines over it. Extensions decide media kinds, **bytes** decide
   the rest (a `.log` is sometimes a rotated binary; a file with no extension is usually a script).
   `imageSize` parses webp and svg by hand: half of what a web root holds, and neither has a stdlib decoder.
+  A device, a pipe or a socket is never opened here: it previews as `binary`, and `Read` and `Open`
+  (a download, `/files/raw`, a thumbnail), `Checksum` and `Extract` (an archive path) refuse it
+  (`ErrNotRegular`, `400 wrong_type`), since `/dev/urandom` read as a file never ends and a pipe with no
+  writer never answers. Every route that reads a client's file opens it through `openRegular`
+  (`files.go`): looked at before the open (a device may act on one), opened with `O_NONBLOCK`, and looked
+  at again through the opened descriptor, so a pipe swapped in between is refused rather than waited on;
+  `Read` then reads at most its 8 MiB limit from that descriptor. The image editor's snapshot looks first
+  too and keeps its `409 content_conflict`. A save (`Write`) over a device, a pipe or a socket is refused
+  with `ErrNotRegular` rather than renamed over it, as an upload already refused. A preview reads a link
+  at its end, and only through `Resolve`: a link out of the roots previews as `binary` (or a folder with
+  no counts), where it used to show the head of whatever it pointed at. A copy (and a move between roots
+  or filesystems) refuses a special file as before and opens a regular one without waiting, only while
+  it is still the file it looked at. Folder reads cannot wait on a pipe: `os.ReadDir` opens with
+  `O_DIRECTORY`, and `ContextPaths` and the name index do the same.
+- **A link's entry says where it ends.** `linkTarget` is the link's own text; `linkEnd` is where the
+  server lands after following every link on the way, set only when that is under a root. The Storage
+  tab's Files judges a link that leads out of a mount by it, so a link to a link is caught where a
+  reading of the first target alone would pass it.
 - **`MediaType` is a security boundary.** `GET /files/raw` returns a file's bytes with a content type the
   browser acts on, on the same origin as a session that drives the Docker socket — so it is a closed
   allowlist (images, video, audio, PDF) and everything else is refused rather than sniffed. **HTML is not
@@ -910,7 +1119,7 @@ script and logs, and the dashboard's own data and install folder.
   times and the link to the page that owns it; the sentence is the page's
   (`components/files/server-context-words.ts`). The route is read-only and not audited.
 
-On the page, `useServerContextFeed` (called once in `files/page.tsx`) asks after the listing is
+On the page, `useServerContextFeed` (called once in `components/files/file-manager.tsx`) asks after the listing is
 drawn and again whenever the listing is read again; a failure, a refusal or an answer of another
 shape is no facts, and the rows are drawn as they would be without it. `EntryContextPhrase` puts
 the most telling own fact after a row's name with its logo: it has no intrinsic width (`w-0 grow`),
@@ -960,7 +1169,9 @@ off keeps what arrived: `next` is the first missing byte, where the page carries
 not audited (a large file is thousands), a refused one is. Each piece reaches the staging file through
 its folder found again by path and checked to be the same folder (device and inode) and the same file
 with one link, so a moved or swapped folder, a link or a hard link put in the staging name is a
-conflict, never a write elsewhere. `POST /files/pieces/{id}/complete` publishes through the code
+conflict, never a write elsewhere; it is opened with `O_NONBLOCK`, so a pipe put there is a conflict
+too rather than a wait for a reader with the session's lock held (which held its listing), and a
+cancel removes only a regular file. `POST /files/pieces/{id}/complete` publishes through the code
 `UploadChecked` uses, now factored out of it in `staged.go` (`openUploadTarget`, `seal`,
 `publishStaged`): the parent pinned through the allowed root, the expected-revision check, the owner
 and mode, the no-replace rename or deliberate overwrite, all under the path lock. A refused completion
@@ -1440,12 +1651,57 @@ including symlink resolution; custom PM2 log directories require explicit admini
 
 ## Container configuration
 
-The Configuration tab uses `components/docker/container-configuration.tsx` for manual editing.
-Compose containers open their owning Compose file. Standalone specifications are read only for an
-administrator, include the supported credentials and host settings, and are previewed before a
-confirmed replacement. The previous configuration is restored if replacement fails. The editor does
-not scan for changes to recommend. Restart policy, resource updates, cleanup and storage APIs retain
-capability, audit, confirmation and ownership checks. Resource updates use the existing PATCH route.
+The Configuration tab (`components/docker/container-configuration.tsx`) reads `/{id}/raw` for its
+Settings and Inspect views and `/docker/stacks/{name}/config` for a compose container's service block;
+its Edit view reads `/{id}/spec`. Compose containers are edited in their owning Compose file.
+Standalone specifications are edited only by an administrator, include the supported credentials and
+host settings, and are previewed (`POST /preview`) before a confirmed replacement (`POST
+/{id}/recreate`).
+
+`SpecOf` reads a container back as the settings somebody chose. Since 0.9.3 it carries a health check
+set on the container (`--health-cmd`, `--no-healthcheck`, its start interval included) and a swap limit
+somebody chose (`spec_readback.go`): the Engine copies the image's HEALTHCHECK into the container's
+config, so a check equal to the image's is left to the image (a replacement from a newer tag gets the
+newer image's), and swap at the daemon's default of twice the memory, or unlimited (`-1`, no spec
+form), stays the default. It also carries the domain name, stop timeout (any negative one as `-1`,
+which the Engine reads them all as), `--tmpfs` mounts (`tmpfs`,
+apart from `mounts`, as Docker keeps them), DNS search and options, and the memory reservation, CPU
+weight, pinning and quota period (`limits.cpuPeriodUs` keeps a `--cpu-quota` limit in that form). A
+memory mount's `bind`, `rbind` or `remount` option is refused: the Engine hands those to the runtime
+as mount flags.
+Every caller that makes another container from a spec (a database copy, a rehearsal, a pooler) reads
+this.
+
+Replacing a container in place reads more (`ReplacementSpec`, `spec_carry.go`), and it is what
+`GET /{id}/spec`, `POST /preview?replacing=<id>` and `POST /{id}/recreate` use: the names it answers by
+and its fixed addresses on each network (`networkEndpoints`, with a MAC address it was created with — API 1.51, the newest the client speaks,
+reports one chosen as `Config.MacAddress` and nothing when Docker chose it; a copy beside the container
+must not take them, so `SpecOf` leaves them out), every mount including a `-v` beside `--mount`s and the anonymous
+volumes holding its data, the ports it exposes beyond its image's, and `Kept` — security options,
+PID/IPC/UTS/user/cgroup namespaces, the runtime, extra groups, device cgroup rules, other device
+requests (a CDI device renders as `--device`), the OOM score and killer. `Kept`, the ulimits, sysctls and GPUs have no JSON name: the editor
+cannot send them, and the recreate route gives an edited spec its container's own exactly
+(`KeepHostSettings`), never one a request names. An edited spec whose variable still holds the mask
+`GET /{id}/spec` shows below system.admin is refused before anything changes: the mask is never a
+value, and the old container, which has the real one, goes with the replacement. Those that widen the container's reach of the host
+(`KeptSettings.WidensHostAccess`, and GPUs) need system.admin in `authoriseSpec`, like a privileged
+spec. What no field holds — links, publish-all, swappiness, disk I/O limits, real-time CPU, storage
+options, annotations, a volume driver, a network's driver options, link-local addresses or gateway
+priority, a port published on a host port Docker picks or on a range of them (the spec's host port
+is one number, zero being "exposed only"), and mount options (propagation, recursion, a volume's
+sub-folder, a memory mount's mode, an SELinux label) — is named in plain words: the preview answers `{"run", "compose", "dropped": [...]}`
+(`dropped` only when replacing and there is something), and the recreate adds it to its warnings, a
+MAC address whose network the container has left among them. A MAC address chosen on a network joined
+later reads the same as one Docker generated, and is neither carried nor named. The preview's
+`run` and `compose` render every carried field, so the line an operator copies is the container that
+will exist. The editor previews as the replacement (`?replacing=` its own id) and shows `dropped`
+as a *Not carried* line and in the confirm; the recreate route reads what it keeps itself, from the
+id the inspect resolved, so a preview can only describe it. Database replacements (TLS, access,
+resources, PITR) still recreate from `SpecOf`, as before; the resources route's lift moves a swap
+limit read back with the memory (`ResourceLimits.SetMemory`), since Docker refuses swap without a
+memory limit. The previous configuration is restored if replacement fails. The editor does not scan for
+changes to recommend. Restart policy, resource updates, cleanup and storage APIs retain capability,
+audit, confirmation and ownership checks. Resource updates use the existing PATCH route.
 
 ### Advanced network native acceptance
 

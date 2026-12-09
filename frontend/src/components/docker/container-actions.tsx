@@ -295,6 +295,10 @@ export function useContainerVerbs({
     const verbs: ContainerVerb[] = []
     const running = container.state === "running"
     const paused = container.state === "paused"
+    // A crash loop between two of its starts: Docker answers Start with 304
+    // and does nothing, while Stop ends the loop and Restart begins it again
+    // at once, so a restarting container is offered what a running one is.
+    const restarting = container.state === "restarting"
 
     if (can("service.control")) {
       if (paused) {
@@ -306,7 +310,7 @@ export function useContainerVerbs({
           inline: true,
           run: () => void act(container, "unpause", "Resuming").catch(() => undefined),
         })
-      } else if (!running) {
+      } else if (!running && !restarting) {
         verbs.push({
           key: "start",
           progressive: "Starting",
@@ -318,7 +322,7 @@ export function useContainerVerbs({
       }
     }
 
-    if (running && can("destructive")) {
+    if ((running || restarting) && can("destructive")) {
       verbs.push({
         key: "restart",
         progressive: "Restarting",

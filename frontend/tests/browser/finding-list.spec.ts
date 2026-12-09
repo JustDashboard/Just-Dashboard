@@ -41,7 +41,7 @@ for (const width of [390, 1280]) {
     }
     await mockContainerPage(page)
     await page.goto(`/docker/containers/${N8N}`)
-    await expect(page.getByRole("tab", { name: "Inspect", exact: true })).toBeVisible()
+    await expect(page.getByRole("tab", { name: "Configuration", exact: true })).toBeVisible()
     await expectNoAttention(page)
     expect(requests).toEqual([])
   })

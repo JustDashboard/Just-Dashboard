@@ -70,7 +70,8 @@ export function Markdown({
 export type MarkdownFiles = {
   href: (ref: string) => string | undefined
   open: (ref: string) => void
-  image: (ref: string) => string | undefined
+  /** The picture's address; undefined when it is not drawn, null while that is not yet known. */
+  image: (ref: string) => string | null | undefined
 }
 
 type Links = {
@@ -249,6 +250,8 @@ const LINK =
 function FilePicture({ src, alt, files }: { src: string; alt: string; files: MarkdownFiles }) {
   const remote = safeHref(src)
   const local = remote ? undefined : files.image(src)
+  // Asked about first: neither named as left out nor drawn, for the moment.
+  if (local === null) return <span data-picture-pending aria-busy className="inline-block" />
   if (local) {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- our own raw route

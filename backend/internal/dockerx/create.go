@@ -8,11 +8,15 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"net"
+	"net/netip"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/portalloc"
 
@@ -60,16 +64,25 @@ type ContainerSpec struct {
 	// NetworkAliases are further names the container answers by on the
 	// first of Networks.
 	NetworkAliases []string `json:"networkAliases,omitempty"`
+	// NetworkEndpoints are the container's own settings on each network it
+	// joins, by the network's name: the further names it answers by there
+	// and a fixed address. A container read back for replacing carries them
+	// (ReplacementSpec), so a replacement keeps the names other containers
+	// reach it by. A network that is not in Networks is refused.
+	NetworkEndpoints map[string]EndpointSpec `json:"networkEndpoints,omitempty"`
 	// NetworkMode is "bridge", "host", "none" or a container:<id>. It is
 	// mutually exclusive with Networks; the UI presents it as a choice of
 	// "its own network" / "the host's network" rather than as a mode string.
 	NetworkMode string `json:"networkMode,omitempty"`
 	Hostname    string `json:"hostname,omitempty"`
+	Domainname  string `json:"domainname,omitempty"`
 	// ExtraHosts are "name:ip" entries added to /etc/hosts. The common use is
 	// host.docker.internal, which is how a container reaches a service on the
 	// server itself.
 	ExtraHosts []string `json:"extraHosts,omitempty"`
 	DNS        []string `json:"dns,omitempty"`
+	DNSSearch  []string `json:"dnsSearch,omitempty"`
+	DNSOptions []string `json:"dnsOptions,omitempty"`
 
 	// RestartPolicy is "no", "on-failure", "unless-stopped" or "always".
 	// Empty means "no", matching the Engine; the UI defaults it to
@@ -91,6 +104,13 @@ type ContainerSpec struct {
 	WorkingDir string `json:"workingDir,omitempty"`
 	User       string `json:"user,omitempty"`
 	StopSignal string `json:"stopSignal,omitempty"`
+	// StopTimeoutSec is how long a stop waits for the process before killing
+	// it; nil is Docker's ten seconds, and -1 waits for as long as it takes.
+	StopTimeoutSec *int `json:"stopTimeoutSeconds,omitempty"`
+	// Tmpfs are memory mounts given as --tmpfs gives them, by path, with
+	// their mount options ("rw,size=16m,mode=1777"). Docker keeps these apart
+	// from Mounts and reads them back apart, so the spec does too.
+	Tmpfs map[string]string `json:"tmpfs,omitempty"`
 
 	// Privileged and CapAdd hand the container the host. They are here
 	// because some workloads genuinely need them and refusing outright would
@@ -119,6 +139,9 @@ type ContainerSpec struct {
 	Ulimits []Ulimit          `json:"-"`
 	Sysctls map[string]string `json:"-"`
 	GPUs    *GPURequest       `json:"-"`
+	// Kept is what a replacement keeps of its container's access to the host
+	// exactly as it was (spec_carry.go). No request can set it.
+	Kept *KeptSettings `json:"-"`
 
 	// Pull is "missing" (default) or "always". Always is what an operator
 	// means by "update it" and is the difference between redeploying and
@@ -143,6 +166,16 @@ type ContainerFile struct {
 	Content []byte
 	// Mode is the file's permission bits; zero is 0644.
 	Mode int64
+}
+
+// EndpointSpec is a container's own settings on one network.
+type EndpointSpec struct {
+	Aliases     []string `json:"aliases,omitempty"`
+	IPv4Address string   `json:"ipv4Address,omitempty"`
+	IPv6Address string   `json:"ipv6Address,omitempty"`
+	// MacAddress is one the container was given rather than one Docker
+	// chose, which a replacement keeps.
+	MacAddress string `json:"macAddress,omitempty"`
 }
 
 type EnvVar struct {
@@ -226,7 +259,9 @@ type HealthSpec struct {
 	IntervalSec    int      `json:"intervalSeconds,omitempty"`
 	TimeoutSec     int      `json:"timeoutSeconds,omitempty"`
 	StartPeriodSec int      `json:"startPeriodSeconds,omitempty"`
-	Retries        int      `json:"retries,omitempty"`
+	// StartIntervalSec is how often the check runs during the start period.
+	StartIntervalSec int `json:"startIntervalSeconds,omitempty"`
+	Retries          int `json:"retries,omitempty"`
 	// Disable turns off a healthcheck the image defined.
 	Disable bool `json:"disable,omitempty"`
 }
@@ -255,11 +290,38 @@ func CappedLogging() LogConfig {
 // ResourceLimits are the ceilings. Zero means "no limit", which is Docker's
 // default and is also how a single container takes a server down.
 type ResourceLimits struct {
-	MemoryMB     int64   `json:"memoryMb,omitempty"`
+	MemoryMB int64 `json:"memoryMb,omitempty"`
+	// MemorySwapMB is memory and swap together, as --memory-swap says it.
+	// Beside a memory limit at creation, NoLimit is unlimited swap (-1); a
+	// limits update in place takes only a figure.
 	MemorySwapMB int64   `json:"memorySwapMb,omitempty"`
 	CPUs         float64 `json:"cpus,omitempty"`
 	PidsLimit    int64   `json:"pidsLimit,omitempty"`
 	ShmSizeMB    int64   `json:"shmSizeMb,omitempty"`
+
+	// The rest are set when a container is made and read back so a
+	// replacement keeps them; a limits update in place refuses them.
+
+	// MemoryReservationMB is the soft limit the kernel reclaims the container
+	// down to when the server runs short.
+	MemoryReservationMB int64 `json:"memoryReservationMb,omitempty"`
+	// CPUShares is the container's weight against the others when the
+	// processors are contended; 1024 is an even share.
+	CPUShares int64 `json:"cpuShares,omitempty"`
+	// CpusetCPUs and CpusetMems pin the container to processors and memory
+	// nodes, as "0-3" or "0,2".
+	CpusetCPUs string `json:"cpusetCpus,omitempty"`
+	CpusetMems string `json:"cpusetMems,omitempty"`
+	// CPUPeriodUs keeps CPUs in the quota form (--cpu-period and
+	// --cpu-quota) over this period in microseconds, as a container made
+	// that way had it, rather than as --cpus. It applies only beside CPUs.
+	CPUPeriodUs int64 `json:"cpuPeriodUs,omitempty"`
+}
+
+// createOnly says a limits update names a figure only creation sets.
+func (l ResourceLimits) createOnly() bool {
+	return l.MemoryReservationMB != 0 || l.CPUShares != 0 || l.CpusetCPUs != "" ||
+		l.CpusetMems != "" || l.CPUPeriodUs != 0
 }
 
 // CreateResult is what the caller needs to show the operator afterwards: the
@@ -336,23 +398,8 @@ func (c *Client) create(ctx context.Context, spec ContainerSpec, progress chan<-
 		}
 	}
 
-	if spec.Pull == "always" || !c.imagePresent(ctx, spec.Image) {
-		if progress != nil {
-			if err := c.PullImage(ctx, spec.Image, progress); err != nil {
-				return nil, fmt.Errorf("pull %s: %w", spec.Image, err)
-			}
-		} else {
-			sink := make(chan PullProgress, 16)
-			go func() {
-				for range sink {
-				}
-			}()
-			err := c.PullImage(ctx, spec.Image, sink)
-			close(sink)
-			if err != nil {
-				return nil, fmt.Errorf("pull %s: %w", spec.Image, err)
-			}
-		}
+	if err := c.ensureImage(ctx, spec.Image, spec.Pull == "always", progress); err != nil {
+		return nil, err
 	}
 
 	cfg, hostCfg, netCfg, warnings, err := spec.toEngine()
@@ -370,7 +417,7 @@ func (c *Client) create(ctx context.Context, spec ContainerSpec, progress chan<-
 		// Networks beyond the first: the create call takes exactly one, and
 		// passing more is accepted and ignored, which is worse than an error.
 		for _, extra := range extraNetworks(spec) {
-			if err := cli.NetworkConnect(ctx, extra, created.ID, nil); err != nil {
+			if err := cli.NetworkConnect(ctx, extra, created.ID, spec.endpoint(extra)); err != nil {
 				warnings = append(warnings, fmt.Sprintf("created, but could not attach network %s: %v", extra, err))
 			}
 		}
@@ -467,6 +514,44 @@ func (c *Client) ImagePresent(ctx context.Context, ref string) bool {
 	return c.imagePresent(ctx, ImageRef(ref))
 }
 
+// ensureImage pulls ref when asked to (always), or when the server does not
+// have it. Recreate calls it before it touches the container, so a pull that
+// is slow lengthens no outage and one that fails leaves the container running.
+func (c *Client) ensureImage(ctx context.Context, ref string, always bool, progress chan<- PullProgress) error {
+	if !always && c.imagePresent(ctx, ref) {
+		return nil
+	}
+	if progress != nil {
+		if err := c.PullImage(ctx, ref, progress); err != nil {
+			return fmt.Errorf("pull %s: %w", ref, err)
+		}
+		return nil
+	}
+	// The daemon says some failures (a rate limit, a layer that would not
+	// download) in the stream rather than as the call's error. Read with
+	// nobody watching, the first of them is the pull's answer: a container
+	// is not to be replaced from the copy that was there before.
+	sink, read, said := make(chan PullProgress, 16), make(chan struct{}), ""
+	go func() {
+		defer close(read)
+		for p := range sink {
+			if said == "" && p.Error != "" {
+				said = p.Error
+			}
+		}
+	}()
+	err := c.PullImage(ctx, ref, sink)
+	close(sink)
+	<-read
+	switch {
+	case err != nil:
+		return fmt.Errorf("pull %s: %w", ref, err)
+	case said != "":
+		return fmt.Errorf("pull %s: %s", ref, said)
+	}
+	return nil
+}
+
 func (c *Client) imagePresent(ctx context.Context, ref string) bool {
 	cli, err := c.api()
 	if err != nil {
@@ -484,6 +569,7 @@ func (s ContainerSpec) toEngine() (*container.Config, *container.HostConfig, *ne
 	cfg := &container.Config{
 		Image:        s.Image,
 		Hostname:     s.Hostname,
+		Domainname:   s.Domainname,
 		User:         s.User,
 		WorkingDir:   s.WorkingDir,
 		Tty:          s.TTY,
@@ -514,6 +600,13 @@ func (s ContainerSpec) toEngine() (*container.Config, *container.HostConfig, *ne
 	if s.Health != nil {
 		cfg.Healthcheck = s.Health.toEngine()
 	}
+	if s.StopTimeoutSec != nil {
+		if *s.StopTimeoutSec < -1 {
+			return nil, nil, nil, nil, errors.New("a stop timeout is a number of seconds, or -1 to wait for as long as it takes")
+		}
+		timeout := *s.StopTimeoutSec
+		cfg.StopTimeout = &timeout
+	}
 
 	hostCfg := &container.HostConfig{
 		Privileged:     s.Privileged,
@@ -523,6 +616,8 @@ func (s ContainerSpec) toEngine() (*container.Config, *container.HostConfig, *ne
 		ReadonlyRootfs: s.ReadOnly,
 		ExtraHosts:     s.ExtraHosts,
 		DNS:            s.DNS,
+		DNSSearch:      s.DNSSearch,
+		DNSOptions:     s.DNSOptions,
 		PortBindings:   nat.PortMap{},
 		Mounts:         []mount.Mount{},
 		Resources:      container.Resources{},
@@ -594,6 +689,26 @@ func (s ContainerSpec) toEngine() (*container.Config, *container.HostConfig, *ne
 		hostCfg.Mounts = append(hostCfg.Mounts, mnt)
 	}
 
+	for path, options := range s.Tmpfs {
+		if !strings.HasPrefix(path, "/") || strings.ContainsAny(path, ":,") ||
+			strings.ContainsFunc(path+options, unicode.IsControl) {
+			return nil, nil, nil, nil, fmt.Errorf("memory mount %q must be an absolute path inside the container, with its options on one line", path)
+		}
+		// The Engine passes these to the runtime as mount flags, and a
+		// memory mount made a bind or a remount is a mount of something
+		// else: none of them is a memory mount's option.
+		for _, option := range strings.Split(options, ",") {
+			switch strings.TrimSpace(option) {
+			case "bind", "rbind", "remount":
+				return nil, nil, nil, nil, fmt.Errorf("memory mount %q cannot take the option %s", path, strings.TrimSpace(option))
+			}
+		}
+		if hostCfg.Tmpfs == nil {
+			hostCfg.Tmpfs = map[string]string{}
+		}
+		hostCfg.Tmpfs[path] = options
+	}
+
 	for _, d := range s.Devices {
 		perms := d.Permissions
 		if perms == "" {
@@ -626,14 +741,19 @@ func (s ContainerSpec) toEngine() (*container.Config, *container.HostConfig, *ne
 	if s.Limits.MemoryMB > 0 {
 		hostCfg.Memory = s.Limits.MemoryMB * 1024 * 1024
 	}
-	if s.Limits.MemorySwapMB > 0 {
+	switch {
+	case s.Limits.MemorySwapMB > 0:
 		hostCfg.MemorySwap = s.Limits.MemorySwapMB * 1024 * 1024
+	case s.Limits.MemorySwapMB == NoLimit && s.Limits.MemoryMB > 0:
+		// --memory-swap -1: the memory is limited and the swap beside it is
+		// not. With no memory limit there is no swap limit to lift.
+		hostCfg.MemorySwap = -1
 	}
-	if s.Limits.CPUs > 0 {
-		// NanoCPUs is the modern quota: 1.5 means one and a half cores, which
-		// is the unit `docker run --cpus` takes and the only one an operator
-		// should have to think in.
-		hostCfg.NanoCPUs = int64(s.Limits.CPUs * 1e9)
+	if err := s.Limits.applyCPU(&hostCfg.Resources); err != nil {
+		return nil, nil, nil, nil, err
+	}
+	if err := s.Limits.applyCreateOnly(&hostCfg.Resources); err != nil {
+		return nil, nil, nil, nil, err
 	}
 	if s.Limits.PidsLimit > 0 {
 		limit := s.Limits.PidsLimit
@@ -655,8 +775,12 @@ func (s ContainerSpec) toEngine() (*container.Config, *container.HostConfig, *ne
 		}
 	case len(s.Networks) > 0:
 		hostCfg.NetworkMode = container.NetworkMode(s.Networks[0])
-		netCfg.EndpointsConfig[s.Networks[0]] = &network.EndpointSettings{Aliases: append([]string(nil), s.NetworkAliases...)}
+		netCfg.EndpointsConfig[s.Networks[0]] = s.endpoint(s.Networks[0])
 	}
+	if err := s.validateEndpoints(); err != nil {
+		return nil, nil, nil, nil, err
+	}
+	s.Kept.apply(hostCfg)
 
 	if s.Privileged {
 		warnings = append(warnings, "privileged containers can reach every device on the server and are equivalent to root on the host.")
@@ -694,7 +818,116 @@ func (h *HealthSpec) toEngine() *container.HealthConfig {
 	if h.StartPeriodSec > 0 {
 		cfg.StartPeriod = time.Duration(h.StartPeriodSec) * time.Second
 	}
+	if h.StartIntervalSec > 0 {
+		cfg.StartInterval = time.Duration(h.StartIntervalSec) * time.Second
+	}
 	return cfg
+}
+
+// applyCPU sets the CPU limit in the form the spec holds it: --cpus, or a
+// quota over CPUPeriodUs. Docker refuses the two together.
+func (l ResourceLimits) applyCPU(res *container.Resources) error {
+	if l.CPUs <= 0 {
+		return nil
+	}
+	period, quota := l.quota()
+	if period == 0 {
+		// NanoCPUs is the modern quota: 1.5 means one and a half cores, which
+		// is the unit `docker run --cpus` takes and the only one an operator
+		// should have to think in.
+		res.NanoCPUs = int64(l.CPUs * 1e9)
+		return nil
+	}
+	if period < 1000 || period > 1000000 || quota < 1000 {
+		return errors.New("a CPU period is between 1000 and 1000000 microseconds, and the CPU limit has to come to at least 1000 of them")
+	}
+	res.CPUPeriod, res.CPUQuota = period, quota
+	return nil
+}
+
+// applyCreateOnly sets the reservation, weight and pinning, which Docker
+// takes in the same units the spec gives them.
+func (l ResourceLimits) applyCreateOnly(res *container.Resources) error {
+	if l.MemoryReservationMB < 0 || l.CPUShares < 0 || l.CPUPeriodUs < 0 {
+		return errors.New("a memory reservation, CPU weight or CPU period cannot be negative")
+	}
+	if l.MemoryReservationMB > 0 {
+		if l.MemoryReservationMB < 6 || l.MemoryReservationMB > math.MaxInt64/(1024*1024) {
+			return errors.New("a memory reservation is at least 6 MiB")
+		}
+		if l.MemoryMB > 0 && l.MemoryReservationMB > l.MemoryMB {
+			return errors.New("a memory reservation cannot be above the memory limit")
+		}
+		res.MemoryReservation = l.MemoryReservationMB * 1024 * 1024
+	}
+	res.CPUShares = l.CPUShares
+	for _, set := range []string{l.CpusetCPUs, l.CpusetMems} {
+		if set != "" && !cpusetRe.MatchString(set) {
+			return fmt.Errorf("%q is not a list of processors or memory nodes, such as 0-3 or 0,2", set)
+		}
+	}
+	res.CpusetCpus, res.CpusetMems = l.CpusetCPUs, l.CpusetMems
+	return nil
+}
+
+var cpusetRe = regexp.MustCompile(`^[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*$`)
+
+// endpoint is the create call's settings for one network the spec joins:
+// its aliases (NetworkAliases too, on the first) and its fixed addresses.
+func (s ContainerSpec) endpoint(name string) *network.EndpointSettings {
+	own := s.NetworkEndpoints[name]
+	settings := &network.EndpointSettings{}
+	if len(s.Networks) > 0 && name == s.Networks[0] {
+		settings.Aliases = append(settings.Aliases, s.NetworkAliases...)
+	}
+	for _, alias := range own.Aliases {
+		if !slices.Contains(settings.Aliases, alias) {
+			settings.Aliases = append(settings.Aliases, alias)
+		}
+	}
+	if own.IPv4Address != "" || own.IPv6Address != "" {
+		settings.IPAMConfig = &network.EndpointIPAMConfig{IPv4Address: own.IPv4Address, IPv6Address: own.IPv6Address}
+	}
+	settings.MacAddress = own.MacAddress
+	return settings
+}
+
+// endpointSet says an endpoint has settings of its own, which only the long
+// form of --network and the map form of compose's networks can say.
+func endpointSet(ep *network.EndpointSettings) bool {
+	return len(ep.Aliases) > 0 || ep.IPAMConfig != nil || ep.MacAddress != ""
+}
+
+// validateEndpoints refuses settings for a network the container does not
+// join, an address that is not one of its family, and a MAC address that is
+// not one an Ethernet interface takes.
+func (s ContainerSpec) validateEndpoints() error {
+	for name, own := range s.NetworkEndpoints {
+		if s.NetworkMode != "" || !slices.Contains(s.Networks, name) {
+			return fmt.Errorf("there are settings for the network %s, which the container does not join", name)
+		}
+		for _, alias := range own.Aliases {
+			if strings.TrimSpace(alias) == "" || strings.ContainsFunc(alias, unicode.IsSpace) {
+				return fmt.Errorf("a name on the network %s has to be one word", name)
+			}
+		}
+		if own.IPv4Address != "" {
+			if addr, err := netip.ParseAddr(own.IPv4Address); err != nil || !addr.Is4() {
+				return fmt.Errorf("%q is not an IPv4 address", own.IPv4Address)
+			}
+		}
+		if own.IPv6Address != "" {
+			if addr, err := netip.ParseAddr(own.IPv6Address); err != nil || !addr.Is6() || addr.Is4In6() {
+				return fmt.Errorf("%q is not an IPv6 address", own.IPv6Address)
+			}
+		}
+		if own.MacAddress != "" {
+			if hw, err := net.ParseMAC(own.MacAddress); err != nil || len(hw) != 6 {
+				return fmt.Errorf("%q is not a MAC address", own.MacAddress)
+			}
+		}
+	}
+	return nil
 }
 
 func (m MountSpec) toEngine() (mount.Mount, string, error) {
@@ -791,6 +1024,10 @@ func (c *Client) SpecOf(ctx context.Context, id string) (*ContainerSpec, error) 
 	if err != nil {
 		return nil, err
 	}
+	return c.specFrom(ctx, insp), nil
+}
+
+func (c *Client) specFrom(ctx context.Context, insp container.InspectResponse) *ContainerSpec {
 	spec := &ContainerSpec{
 		Name:     strings.TrimPrefix(insp.Name, "/"),
 		Env:      []EnvVar{},
@@ -804,6 +1041,14 @@ func (c *Client) SpecOf(ctx context.Context, id string) (*ContainerSpec, error) 
 	if insp.Config != nil {
 		spec.Image = insp.Config.Image
 		spec.Hostname = insp.Config.Hostname
+		spec.Domainname = insp.Config.Domainname
+		if insp.Config.StopTimeout != nil {
+			// The Engine takes any negative figure (--stop-timeout -5) and
+			// reads each as -1 does, waiting as long as it takes; the spec
+			// says that one way, so a replacement is not refused for it.
+			timeout := max(*insp.Config.StopTimeout, -1)
+			spec.StopTimeoutSec = &timeout
+		}
 		spec.User = insp.Config.User
 		spec.WorkingDir = insp.Config.WorkingDir
 		spec.TTY = insp.Config.Tty
@@ -835,6 +1080,11 @@ func (c *Client) SpecOf(ctx context.Context, id string) (*ContainerSpec, error) 
 		spec.ReadOnly = hc.ReadonlyRootfs
 		spec.ExtraHosts = hc.ExtraHosts
 		spec.DNS = hc.DNS
+		spec.DNSSearch = hc.DNSSearch
+		spec.DNSOptions = hc.DNSOptions
+		if len(hc.Tmpfs) > 0 {
+			spec.Tmpfs = maps.Clone(hc.Tmpfs)
+		}
 		spec.RestartPolicy = string(hc.RestartPolicy.Name)
 		spec.MaxRetries = hc.RestartPolicy.MaximumRetryCount
 		// Read back so an edit-and-recreate keeps it. Without this the round
@@ -845,14 +1095,25 @@ func (c *Client) SpecOf(ctx context.Context, id string) (*ContainerSpec, error) 
 		if hc.Init != nil {
 			spec.Init = *hc.Init
 		}
+		// Read as every page reads them (limits.go): a lifted limit is none,
+		// and a quota set with --cpu-quota is cores like a --cpus.
+		memory := memoryLimitOf(hc)
 		spec.Limits = ResourceLimits{
-			MemoryMB:  hc.Memory / (1024 * 1024),
-			CPUs:      float64(hc.NanoCPUs) / 1e9,
-			ShmSizeMB: hc.ShmSize / (1024 * 1024),
+			MemoryMB:            memory / (1024 * 1024),
+			CPUs:                c.cpuLimit(ctx, hc),
+			ShmSizeMB:           hc.ShmSize / (1024 * 1024),
+			MemoryReservationMB: hc.MemoryReservation / (1024 * 1024),
+			CPUShares:           hc.CPUShares,
+			CpusetCPUs:          hc.CpusetCpus,
+			CpusetMems:          hc.CpusetMems,
+		}
+		if spec.Limits.CPUs > 0 && quotaForm(hc) {
+			spec.Limits.CPUPeriodUs = cpuPeriodOf(hc)
 		}
 		if hc.PidsLimit != nil {
 			spec.Limits.PidsLimit = *hc.PidsLimit
 		}
+		spec.Limits.MemorySwapMB = chosenSwapMB(memory, hc.MemorySwap)
 		for _, d := range hc.Devices {
 			spec.Devices = append(spec.Devices, DeviceSpec{
 				Host: d.PathOnHost, Container: d.PathInContainer, Permissions: d.CgroupPermissions,
@@ -904,6 +1165,9 @@ func (c *Client) SpecOf(ctx context.Context, id string) (*ContainerSpec, error) 
 			})
 		}
 	}
+	if insp.Config != nil {
+		spec.Health = c.chosenHealth(ctx, insp.Image, insp.Config.Healthcheck)
+	}
 	if insp.NetworkSettings != nil && spec.NetworkMode == "" {
 		for name := range insp.NetworkSettings.Networks {
 			spec.Networks = append(spec.Networks, name)
@@ -912,7 +1176,7 @@ func (c *Client) SpecOf(ctx context.Context, id string) (*ContainerSpec, error) 
 	}
 	sort.Slice(spec.Ports, func(i, j int) bool { return spec.Ports[i].ContainerPort < spec.Ports[j].ContainerPort })
 	sort.Slice(spec.Mounts, func(i, j int) bool { return spec.Mounts[i].Target < spec.Mounts[j].Target })
-	return spec, nil
+	return spec
 }
 
 // gpuRequest says a device request asks for GPUs, as --gpus writes one.
@@ -959,7 +1223,18 @@ type RecreateOptions struct {
 	Spec *ContainerSpec `json:"spec,omitempty"`
 	// BeforeStart is run on the replacement before it is started.
 	BeforeStart BeforeStart `json:"-"`
+	// KeepRunState starts the replacement only if the container was running,
+	// and leaves the replacement of a stopped one created, as `docker create`
+	// would: the Docker page's replace and update, which change a container
+	// and not whether it runs. Unset, the replacement is started whatever the
+	// container was, which the database paths need of a server they go on to
+	// reach. Never a request's to set: the route decides it.
+	KeepRunState bool `json:"-"`
 }
+
+// ErrBeingReplaced is a second replacement of a container asked for while
+// the first is still under way (a long stop, a slow start).
+var ErrBeingReplaced = errors.New("this container is being replaced already")
 
 // Recreate replaces a container with a new one from the same (or an edited)
 // configuration.
@@ -970,7 +1245,7 @@ type RecreateOptions struct {
 // operator is left with nothing where their service used to be. So the old
 // container is renamed aside rather than removed, and is restored if anything
 // after that point goes wrong. It is only deleted once the replacement is
-// running.
+// in its place: running, or created and left stopped (KeepRunState).
 func (c *Client) Recreate(ctx context.Context, id string, opts RecreateOptions, progress chan<- PullProgress) (*CreateResult, error) {
 	defer c.forgetDiskUsage()
 	cli, err := c.api()
@@ -991,17 +1266,28 @@ func (c *Client) Recreate(ctx context.Context, id string, opts RecreateOptions, 
 		return nil, fmt.Errorf("%w (%s). Redeploying the stack is what keeps compose and the Engine agreeing about what exists",
 			ErrComposeManaged, insp.Config.Labels[labelProject])
 	}
+	// One replacement of a container at a time. A second, asked for while
+	// the first waits on a long stop, would read the container under its
+	// parking name and leave two replacements running on the same volumes.
+	if _, busy := c.replacing.LoadOrStore(id, struct{}{}); busy {
+		// By the name it is known by, not the parking name it has meanwhile.
+		known, _, _ := strings.Cut(strings.TrimPrefix(insp.Name, "/"), "_jd_replaced_")
+		return nil, fmt.Errorf("%w: %s. Wait for that one to finish", ErrBeingReplaced, known)
+	}
+	defer c.replacing.Delete(id)
+	wasRunning := insp.State != nil && insp.State.Running
 
 	spec := opts.Spec
 	if spec == nil {
-		spec, err = c.SpecOf(ctx, id)
+		spec, _, err = c.ReplacementSpec(ctx, id)
 		if err != nil {
 			return nil, err
 		}
 	}
 	name := strings.TrimPrefix(insp.Name, "/")
 	spec.Name = name
-	spec.Start = true
+	// A paused or restarting container reads as running, and is started.
+	spec.Start = wasRunning || !opts.KeepRunState
 	if opts.PullLatest {
 		spec.Pull = "always"
 	}
@@ -1022,6 +1308,24 @@ func (c *Client) Recreate(ctx context.Context, id string, opts RecreateOptions, 
 		return nil, fmt.Errorf(
 			"%s is set to remove itself when it stops, so it cannot be replaced in place — there would be nothing to put back if the new one failed to start. Create the replacement under a new name instead", name)
 	}
+
+	// The image before anything is touched, while the container still runs
+	// in its place: a slow pull lengthens no outage, and one that fails (a
+	// tag that does not exist, a registry that is down) leaves the container
+	// as it was. create then finds it on the server and pulls nothing.
+	spec.Image = ImageRef(spec.Image)
+	if err := c.ensureImage(ctx, spec.Image, spec.Pull == "always", progress); err != nil {
+		return nil, fmt.Errorf("%w; %s was left as it was", err, name)
+	}
+	spec.Pull = "missing"
+
+	// From the rename on, the replacement is carried to its end or put back
+	// whether or not the caller is still there to hear it: the daemon
+	// finishes a stop after the request asking for it gives up, so one cut
+	// short at the stop would put back a container that then stops, and say
+	// it was restored. The caller's deadline still bounds it (stopWait).
+	ctx, cancel := carriedThrough(ctx)
+	defer cancel()
 
 	// Docker's rename atomically reserves a fresh parking name. A collision is
 	// retried; it never grants permission to remove the container owning it.
@@ -1044,7 +1348,6 @@ func (c *Client) Recreate(ctx context.Context, id string, opts RecreateOptions, 
 		return nil, fmt.Errorf("could not reserve a parking name for %s: %w", name, err)
 	}
 
-	wasRunning := insp.State != nil && insp.State.Running
 	restore := func(cause error, candidate *CreateResult) error {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
@@ -1064,7 +1367,7 @@ func (c *Client) Recreate(ctx context.Context, id string, opts RecreateOptions, 
 		return fmt.Errorf("original container restored after replacement failed: %w", cause)
 	}
 	if wasRunning {
-		timeout := 10
+		timeout := stopWait(ctx, insp.Config)
 		if err := cli.ContainerStop(ctx, id, container.StopOptions{Timeout: &timeout}); err != nil {
 			return nil, restore(fmt.Errorf("could not stop %s: %w", name, err), nil)
 		}
@@ -1079,16 +1382,67 @@ func (c *Client) Recreate(ctx context.Context, id string, opts RecreateOptions, 
 	// held data is unrecoverable once removed.
 	if err := cli.ContainerRemove(ctx, id, container.RemoveOptions{Force: true}); err != nil {
 		res.Warnings = append(res.Warnings,
-			fmt.Sprintf("the replacement is running, but the old container could not be removed and is parked as %s: %v", parked, err))
+			fmt.Sprintf("the replacement is in its place, but the old container could not be removed and is parked as %s: %v", parked, err))
 	}
 	return res, nil
 }
 
-func ValidateResourceUpdate(limits ResourceLimits) error {
-	if limits.MemoryMB < 0 || (limits.MemoryMB > 0 && limits.MemoryMB < 6) || limits.MemoryMB > math.MaxInt64/(2*1024*1024) || limits.MemorySwapMB < 0 || limits.MemorySwapMB > math.MaxInt64/(1024*1024) || limits.CPUs < 0 || math.IsNaN(limits.CPUs) || math.IsInf(limits.CPUs, 0) || limits.CPUs >= float64(math.MaxInt64)/1e9 || limits.PidsLimit < 0 {
-		return errors.New("limits must be valid positive values; memory must be at least 6 MiB")
+// carriedThrough is ctx without its cancellation, held to its deadline, or to
+// a quarter of an hour (the Docker page's own) when it has none: a stop that
+// waits as long as it takes is then never waited on for good.
+func carriedThrough(ctx context.Context) (context.Context, context.CancelFunc) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		deadline = time.Now().Add(15 * time.Minute)
 	}
-	if limits.MemoryMB == 0 && limits.MemorySwapMB == 0 && limits.CPUs == 0 && limits.PidsLimit == 0 {
+	return context.WithDeadline(context.WithoutCancel(ctx), deadline)
+}
+
+// stopWait is how long a replacement gives the old container to stop, in
+// seconds: ten, or longer when the container asked for longer, as long as it
+// takes (-1) included, since a database given a minute to flush is not to be
+// killed at ten because it is being replaced rather than stopped. Never past
+// the caller's deadline less a minute for the replacement itself: the daemon
+// carries a stop on after the request gives up, and the container put back
+// would go on stopping, and stay stopped, after it was said to be restored.
+func stopWait(ctx context.Context, cfg *container.Config) int {
+	const least, forReplacement = 10, 60 * time.Second
+	wait, forever := least, false
+	if cfg != nil && cfg.StopTimeout != nil {
+		forever = *cfg.StopTimeout < 0
+		wait = max(wait, *cfg.StopTimeout)
+	}
+	deadline, bounded := ctx.Deadline()
+	if !bounded {
+		if forever {
+			return -1
+		}
+		return wait
+	}
+	left := int((time.Until(deadline) - forReplacement) / time.Second)
+	if forever || wait > left {
+		wait = max(least, left)
+	}
+	return wait
+}
+
+// ValidateResourceUpdate checks a limits update before anything is read: each
+// figure is positive, zero for "leave it", or NoLimit for memory and CPU.
+func ValidateResourceUpdate(limits ResourceLimits) error {
+	memory, cpus := limits.MemoryMB, limits.CPUs
+	if memory < NoLimit || (memory > 0 && memory < 6) || memory > math.MaxInt64/(2*1024*1024) ||
+		limits.MemorySwapMB < 0 || limits.MemorySwapMB > math.MaxInt64/(1024*1024) ||
+		math.IsNaN(cpus) || math.IsInf(cpus, 0) || (cpus < 0 && cpus != NoLimit) || cpus >= float64(math.MaxInt64)/1e9 ||
+		limits.PidsLimit < 0 {
+		return errors.New("limits must be valid positive values, or -1 to lift a memory or CPU limit; memory must be at least 6 MiB")
+	}
+	if limits.createOnly() {
+		return errors.New("a memory reservation, CPU weight, CPU pinning or CPU period is set when the container is made; edit the container to change one")
+	}
+	if memory == NoLimit && limits.MemorySwapMB > 0 {
+		return errors.New("a swap limit needs a memory limit beside it")
+	}
+	if memory == 0 && limits.MemorySwapMB == 0 && cpus == 0 && limits.PidsLimit == 0 {
 		return errors.New("choose a memory, CPU, swap or process limit")
 	}
 	return nil
@@ -1099,7 +1453,7 @@ func ValidateResourceUpdate(limits ResourceLimits) error {
 // Docker can change resources and restart policies in place. Exposing limits
 // separately from Recreate means an operator who put a memory limit on
 // something and got it wrong should not have to destroy the container to fix
-// the number.
+// the number, or to take it off (NoLimit; limits.go says how).
 func (c *Client) UpdateResources(ctx context.Context, id string, limits ResourceLimits) ([]string, error) {
 	if err := ValidateResourceUpdate(limits); err != nil {
 		return nil, err
@@ -1108,36 +1462,20 @@ func (c *Client) UpdateResources(ctx context.Context, id string, limits Resource
 	if err != nil {
 		return nil, err
 	}
+	inspected, err := cli.ContainerInspect(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	hc := inspected.HostConfig
+	if hc == nil {
+		hc = &container.HostConfig{}
+	}
 	res := container.Resources{}
-	if limits.MemoryMB > 0 {
-		res.Memory = limits.MemoryMB * 1024 * 1024
-		if limits.MemorySwapMB == 0 {
-			// Engine update validates against the old total memory+swap limit.
-			// Preserve existing swap headroom, or Docker's equal-RAM default on
-			// a previously unlimited container, when only RAM was selected.
-			inspected, err := cli.ContainerInspect(ctx, id)
-			if err != nil {
-				return nil, err
-			}
-			hc := inspected.HostConfig
-			res.MemorySwap = 2 * res.Memory
-			if hc != nil && hc.MemorySwap == -1 {
-				res.MemorySwap = -1
-			}
-			if hc != nil && hc.MemorySwap > 0 {
-				headroom := max(int64(0), hc.MemorySwap-hc.Memory)
-				if headroom > math.MaxInt64-res.Memory {
-					return nil, errors.New("combined memory and swap limit is too large")
-				}
-				res.MemorySwap = res.Memory + headroom
-			}
-		}
+	if err := memoryUpdate(&res, hc, limits); err != nil {
+		return nil, err
 	}
-	if limits.MemorySwapMB > 0 {
-		res.MemorySwap = limits.MemorySwapMB * 1024 * 1024
-	}
-	if limits.CPUs > 0 {
-		res.NanoCPUs = int64(limits.CPUs * 1e9)
+	if err := c.cpuUpdate(ctx, &res, hc, limits.CPUs); err != nil {
+		return nil, err
 	}
 	if limits.PidsLimit > 0 {
 		pids := limits.PidsLimit
@@ -1148,6 +1486,72 @@ func (c *Client) UpdateResources(ctx context.Context, id string, limits Resource
 		return nil, err
 	}
 	return orEmpty(out.Warnings), nil
+}
+
+// memoryUpdate is the memory half of a limits update.
+func memoryUpdate(res *container.Resources, hc *container.HostConfig, limits ResourceLimits) error {
+	switch {
+	case limits.MemoryMB == NoLimit:
+		if memoryLimitOf(hc) > 0 {
+			res.Memory, res.MemorySwap = liftedMemory, liftedSwap
+		}
+		return nil
+	case limits.MemoryMB > 0:
+		res.Memory = limits.MemoryMB * 1024 * 1024
+		if limits.MemorySwapMB == 0 {
+			// Engine update validates against the old total memory+swap limit.
+			// Preserve existing swap headroom, or Docker's twice-the-memory
+			// default on a container with no limit (lifted ones included),
+			// when only RAM was selected.
+			res.MemorySwap = 2 * res.Memory
+			switch {
+			case hc.MemorySwap == -1:
+				res.MemorySwap = -1
+			case memoryLimitOf(hc) > 0 && hc.MemorySwap > 0:
+				headroom := max(int64(0), hc.MemorySwap-hc.Memory)
+				if headroom > math.MaxInt64-res.Memory {
+					return errors.New("combined memory and swap limit is too large")
+				}
+				res.MemorySwap = res.Memory + headroom
+			}
+		}
+	}
+	if limits.MemorySwapMB > 0 {
+		res.MemorySwap = limits.MemorySwapMB * 1024 * 1024
+	}
+	return nil
+}
+
+// cpuUpdate is the processor half, in the form the container already holds
+// its limit in (quotaForm): Docker refuses --cpus on a container with a quota
+// and the reverse.
+func (c *Client) cpuUpdate(ctx context.Context, res *container.Resources, hc *container.HostConfig, cpus float64) error {
+	switch {
+	case cpus == NoLimit && hc.NanoCPUs > 0:
+		// --cpus cannot go back to zero; every core the machine has is the
+		// same as none, and is the most the daemon accepts.
+		_, hostCPUs := c.HostCapacity(ctx)
+		if hostCPUs <= 0 {
+			return errors.New("the server's processor count could not be read, so the CPU limit cannot be lifted")
+		}
+		if every := int64(hostCPUs) * 1e9; hc.NanoCPUs < every {
+			res.NanoCPUs = every
+		}
+	case cpus == NoLimit:
+		if hc.CPUQuota > 0 {
+			res.CPUQuota = -1
+		}
+	case cpus > 0 && quotaForm(hc):
+		period := hc.CPUPeriod
+		if period <= 0 {
+			period = defaultCPUPeriod
+			res.CPUPeriod = period
+		}
+		res.CPUQuota = int64(math.Round(cpus * float64(period)))
+	case cpus > 0:
+		res.NanoCPUs = int64(cpus * 1e9)
+	}
+	return nil
 }
 
 func ValidateRestartPolicyUpdate(name string, retries int) error {

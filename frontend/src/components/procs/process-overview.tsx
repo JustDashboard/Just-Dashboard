@@ -251,12 +251,10 @@ function ProcessNotices({ process: row, gone, inspect, onOpen, onTab }: Overview
 }
 
 /**
- * Where the process sits, drawn the way the container page draws how a
- * container is reached (`docker/container-picture`): on the left what
- * supervises it — the unit, the PM2 application or the container that would
- * start it again — and its parent; the process in the middle as the product
- * it is, with its state in the mark's corner; on the right what it started and
- * every socket it listens on.
+ * Where the process sits: on the left what supervises it — the unit, the PM2
+ * application or the container that would start it again — and its parent;
+ * the process in the middle as the product it is, with its state in the
+ * mark's corner; on the right what it started and every socket it listens on.
  *
  * A child's line pulses while it is busy, a port's while connections are open
  * on it; a supervisor's line is the brand's, because that is where the remedy

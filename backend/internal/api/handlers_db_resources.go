@@ -357,7 +357,9 @@ func (s *Server) handleDBResourcesUpdate(w http.ResponseWriter, r *http.Request)
 		if err != nil {
 			return s.dockerErr(err)
 		}
-		spec.Limits.MemoryMB, spec.Limits.CPUs = plan.after.MemoryBytes/mib, plan.after.CPUs
+		// The swap limit read back beside the memory goes or moves with it.
+		spec.Limits.SetMemory(plan.after.MemoryBytes / mib)
+		spec.Limits.CPUs = plan.after.CPUs
 		// Everyone reading the connection sees it restarting until it
 		// answers again, as they would for a restart from the power route.
 		change, carriedOut := s.dbConns.begin(id, "restart"), false

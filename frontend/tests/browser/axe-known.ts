@@ -62,16 +62,6 @@ export const KNOWN: Record<string, Record<string, Record<string, number>>> = {
       'button "Show the failed deployments"': 2,
     },
   },
-  docker__containers__id: {
-    "label-content-name-mismatch": {
-      'a "automations-n8n-1"': 1,
-      'a "automations-postgres-1"': 1,
-      'a "automations-redis-1"': 1,
-      'a "automations-runner-1"': 1,
-      'a "automations-worker-1"': 1,
-      'a "uptime-kuma"': 1,
-    },
-  },
   docker__events: {
     "label-content-name-mismatch": {
       'button "Where this event came from"': 8,

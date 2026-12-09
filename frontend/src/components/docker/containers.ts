@@ -172,7 +172,7 @@ export function sortContainers(
   })
 }
 
-/** Where the Containers page keeps its search, its chips and its order, which a container's rail reads too. */
+/** Where the Containers page keeps its search, its chips and its order for the session. */
 export const CONTAINER_FILTER_KEYS = {
   query: "docker.containers.query",
   state: "docker.containers.state.075",
@@ -187,18 +187,9 @@ export const DEFAULT_CONTAINER_SORT: ContainerSort = { key: "state", dir: "asc" 
 /** The owner key of the containers nobody owns, the project menu's "No project"; brackets are not a project name. */
 export const STANDALONE = "(standalone)"
 
-/** The list's order in words, for the rail's caption; the list says it with its heading's chevron. */
-export const SORT_WORDS: Record<SortKey, string> = {
-  state: "failing first, then by name",
-  name: "by name",
-  cpu: "by processor",
-  memory: "by memory",
-}
-
 /**
  * The containers a search, a state chip and a project leave, unordered: the
- * Containers list's own filter, which the rail beside a container's page
- * applies to the same remembered values. `stack` is an owner's key
+ * Containers list's own filter. `stack` is an owner's key
  * (`ownerKey`): a compose project's name, a deployment's, the dashboard's or
  * `STANDALONE`. `ownerFor` is the list's own owners, so a deployment is found
  * by the project's name as well as by the `jd-e…` its containers are called,

@@ -537,8 +537,15 @@ a strip, swipe and a slideshow; audio plays as a queue whose player is one line 
 foot and keeps playing across folders (`audio-queue.tsx`); a video the browser cannot play says so
 and offers Download (`playable-video.tsx`). Checked by `tests/browser/files-viewing.spec.ts`
 
-**Implementation:** files page and `components/files/`, the page's keys decided in the unit-tested
-`keymap.ts`; checked by `tests/browser/files-ui.spec.ts` and `tests/browser/files-transfer.spec.ts`;
+**Implementation:** the route renders `FileManager` (`components/files/file-manager.tsx`, with
+`file-manager-strip.tsx`, `file-manager-listing.tsx`, `file-manager-verbs.ts`,
+`use-file-operations.ts` and `use-files-keys.ts`); given a `scope` the same manager is held to one
+folder for a container's Storage tab, with its own trail in memory and no `/files` session keys,
+and a link that leads out of that folder is not followed, read through or written through — judged
+by the server's `linkEnd` where it gives one — and a folder listed outside is stepped back from
+(`scope.ts`, `scope-guard.ts`, `use-scoped-navigation.ts`, checked by
+`tests/browser/container-storage.spec.ts`). On `/files` itself every link is followed as before. The
+page's keys are decided in the unit-tested `keymap.ts`; checked by `tests/browser/files-ui.spec.ts` and `tests/browser/files-transfer.spec.ts`;
 backend contract in [`../backend/docker-files-logs.md`](../../backend/docker-files-logs.md#files)
 
 A delete moves to the Trash (`delete-flow.tsx`): before the confirmation opens it asks
@@ -615,9 +622,9 @@ in [`../backend/git-backups-users.md`](../../backend/git-backups-users.md#git-wo
 
 Every log source in one place: a source rail (`source-rail.tsx`) beside one pane with Live, History
 and Insights (`log-workspace.tsx`), the same readings and views a service's own page reads through
-`service-logs.tsx`. Over a container's or a stack's logs a lens's readings are reading lines
+`service-logs.tsx`. Over a stack's logs a lens's readings are reading lines
 (`readings="lines"`, `logs/lens-reading-line.tsx`, the lines Security draws the same readings as),
-not a row of tiles; a database's and a scheduled job's put them on the lens row's chips. In
+not a row of tiles; a container's own page draws none (its Logs tab is a workbench, 0.9.3); a database's and a scheduled job's put them on the lens row's chips. In
 Insights a breakdown of one or two values is a ranked line each, not a framed table. The whole journal's identity line carries the systemd logo, how many units
 write to it, its size on disk and its oldest line (`GET /logs/source?source=journal:`, asked once
 the journal is the source on screen; the two facts keep their room while they are asked). A kind

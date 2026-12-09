@@ -1,18 +1,16 @@
 "use client"
 
-import { useMemo, useState } from "react"
-import { Copy, Eye, EyeOff, Route, ShieldOff, Warning } from "@/components/icons"
+import { useState } from "react"
+import Link from "next/link"
+import { Route, Warning } from "@/components/icons"
 import { useAuth } from "@/hooks/use-auth"
-import { copyText } from "@/lib/clipboard"
-import type { ContainerDetail, PortRoute } from "@/lib/types"
+import type { ContainerDetail, PortRoute, PortSite } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { Panel, PanelHeader, PanelToolbar } from "@/components/panel"
-import { SearchInput } from "@/components/search-input"
-import { EmptyNote, Notice } from "@/components/state"
+import { Panel, PanelHeader } from "@/components/panel"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
-import { IconAction } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import {
   Table,
   TableBody,
@@ -21,24 +19,24 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { FormNote } from "@/components/form"
 import { Definition } from "@/components/docker/explain"
 import {
   bindingFamily,
   PublishedPathSheet,
   type PublishedBinding,
 } from "@/components/docker/published-path"
-import {
-  envKind,
-  envPrefix,
-  ENV_KINDS,
-  portRows,
-  reachWords,
-  type EnvKind,
-} from "@/components/docker/container"
-import { CODE } from "@/components/deploy/run-evidence"
-import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
-import { hueFor, LANES } from "@/lib/hue"
+import { portRows, reachWords } from "@/components/docker/container"
+
+/**
+ * Whether the ports have room for Inside and Firewall as columns of their own,
+ * read from the panel's width rather than the window's: beside Networks on a
+ * wide screen the panel is narrower than alone on a laptop. Narrower, each is
+ * the second line under its neighbour, every row two lines; wider, Reached and
+ * Firewall share what is left and cut their words, so no row wraps to a third
+ * line and nothing scrolls sideways.
+ */
+const OWN_COLUMN = "hidden @4xl/ports:table-cell"
+const SECOND_LINE = "@4xl/ports:hidden"
 
 /** What a firewall's verdict means for a port Docker published, in words. */
 function firewallWords(route: PortRoute | undefined): { word: string; tone?: "warning" } {
@@ -91,7 +89,7 @@ export function PortsTable({
   const skippable = (routes ?? []).some((route) => route.reach === "external" && route.vhost)
 
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className="@container/ports flex min-w-0 flex-col gap-3">
       <Panel
         // Framed: a table: the frame is the edge of its scroll (§2).
         framed
@@ -104,9 +102,9 @@ export function PortsTable({
           <TableHeader>
             <TableRow>
               <TableHead className="pl-5">Published</TableHead>
-              <TableHead>Inside</TableHead>
-              <TableHead>Reached</TableHead>
-              <TableHead className={cn(!trace && "pr-5")}>Firewall</TableHead>
+              <TableHead className={OWN_COLUMN}>Inside</TableHead>
+              <TableHead className={cn(!trace && "pr-5 @4xl/ports:pr-4")}>Reached</TableHead>
+              <TableHead className={cn(OWN_COLUMN, !trace && "pr-5")}>Firewall</TableHead>
               {trace && (
                 <TableHead className="pr-5">
                   <span className="sr-only">Actions</span>
@@ -122,24 +120,55 @@ export function PortsTable({
                 <TableRow key={row.key} title={row.route?.reasoning}>
                   <TableCell className="py-2.5 pl-5 font-mono whitespace-nowrap">
                     {row.published}
-                  </TableCell>
-                  <TableCell className="numeric py-2.5 font-mono whitespace-nowrap text-muted-foreground">
-                    {row.containerPort}/{row.protocol}
-                  </TableCell>
-                  <TableCell className="py-2.5 whitespace-normal">
-                    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                      <Status tone={reach.tone} label={reach.word} />
-                      {row.route?.inferred && <Tag>inferred</Tag>}
+                    <span className={cn("block text-hint text-muted-foreground", SECOND_LINE)}>
+                      {row.containerPort}/{row.protocol}
                     </span>
                   </TableCell>
                   <TableCell
                     className={cn(
-                      "py-2.5 whitespace-normal",
+                      "numeric py-2.5 font-mono whitespace-nowrap text-muted-foreground",
+                      OWN_COLUMN,
+                    )}
+                  >
+                    {row.containerPort}/{row.protocol}
+                  </TableCell>
+                  <TableCell
+                    className={cn(
+                      "w-full max-w-0 py-2.5 @4xl/ports:w-1/2",
+                      !trace && "pr-5 @4xl/ports:pr-4",
+                    )}
+                  >
+                    <span className="flex min-w-0 items-center gap-x-2">
+                      <Status tone={reach.tone} label={reach.word} truncate className="min-w-0" />
+                      {row.route?.reach === "proxied" && (row.route.sites?.length ?? 0) > 1 && (
+                        <MoreSites
+                          sites={row.route.sites!}
+                          port={`${row.hostPort}/${row.protocol}`}
+                        />
+                      )}
+                      {row.route?.inferred && (
+                        <Tag className="hidden @lg/ports:inline-flex">inferred</Tag>
+                      )}
+                    </span>
+                    <span
+                      className={cn(
+                        "block truncate text-hint",
+                        SECOND_LINE,
+                        firewall.tone === "warning" ? "text-warning" : "text-muted-foreground",
+                      )}
+                    >
+                      {firewall.word}
+                    </span>
+                  </TableCell>
+                  <TableCell
+                    className={cn(
+                      "max-w-0 py-2.5 @4xl/ports:w-1/2",
+                      OWN_COLUMN,
                       !trace && "pr-5",
                       firewall.tone === "warning" ? "text-warning" : "text-muted-foreground",
                     )}
                   >
-                    {firewall.word}
+                    <span className="block truncate">{firewall.word}</span>
                   </TableCell>
                   {trace && (
                     <TableCell className="py-2 pr-5 text-right whitespace-nowrap">
@@ -159,7 +188,7 @@ export function PortsTable({
                         }
                       >
                         <Route className="size-3" />
-                        Trace the path
+                        <span className="sr-only @lg/ports:not-sr-only">Trace</span>
                       </Button>
                     </TableCell>
                   )}
@@ -174,21 +203,68 @@ export function PortsTable({
         binding={tracing}
         onClose={() => setTracing(null)}
       />
+      {/* The two facts that change what an operator does, one line each,
+          with the reasoning on hover: a paragraph under the table was read
+          once and skipped every visit after. */}
       {bypassed && (
-        <Notice title="The firewall does not apply to these ports" icon={Warning} tone="warning">
-          Docker publishes a port by writing NAT rules that are consulted before the firewall&apos;s
-          own filter chain, so a rule denying the port has no effect on it. The way to close a
-          published port is to bind it to 127.0.0.1 rather than to deny it in the firewall.
-        </Notice>
+        <p
+          className="flex items-start gap-2 text-hint text-warning"
+          title="Docker publishes a port with NAT rules that run before the firewall's own filter chain, so a rule denying the port has no effect on it."
+        >
+          <Warning aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          The firewall cannot close a published port. Bind it to 127.0.0.1 instead.
+        </p>
       )}
       {skippable && (
-        <FormNote>
-          A port that is both published on every interface <em>and</em> proxied can be reached
-          directly, skipping whatever the proxy site enforces in front of it. Binding it to
-          127.0.0.1 leaves the proxy as the only way in.
-        </FormNote>
+        <p
+          className="flex items-start gap-2 text-hint text-muted-foreground"
+          title="A port published on every interface and proxied can be reached directly, skipping what the proxy site enforces in front of it."
+        >
+          <Warning aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          Reachable around the proxy. Bind it to 127.0.0.1 to leave the proxy the only way in.
+        </p>
       )}
     </div>
+  )
+}
+
+/**
+ * Every proxy site in front of a port, behind a quiet "+N" after the first:
+ * two domains on one port are both a way in, and the row stays one line
+ * with the first one named (rows never grow; the rest are a press away).
+ */
+function MoreSites({ sites, port }: { sites: PortSite[]; port: string }) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={`${sites.length} proxy sites forward to port ${port}`}
+          className="numeric shrink-0 rounded-sm text-hint text-muted-foreground focus-ring hover:text-foreground"
+        >
+          +{sites.length - 1}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-[min(22rem,calc(100vw-2rem))] p-2">
+        <ul aria-label={`Proxy sites for port ${port}`} className="flex flex-col">
+          {sites.map((site) => (
+            <li key={site.name}>
+              <Link
+                href={`/proxy/sites/${encodeURIComponent(site.name)}`}
+                className="flex min-w-0 flex-col rounded-md px-2 py-1.5 focus-ring hover:bg-row-hover"
+              >
+                <span className="truncate text-body font-medium">{site.name}</span>
+                {site.url && (
+                  <span className="truncate font-mono text-hint text-muted-foreground">
+                    {site.url}
+                  </span>
+                )}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -208,6 +284,9 @@ export function NetworksTable({
     <Panel
       // Framed: a table: the frame is the edge of its scroll (§2).
       framed
+      // Its width, not the window's, says whether the gateway has room:
+      // beside Ports on a wide screen it is narrower than on a tablet.
+      className="@container/networks"
     >
       <PanelHeader
         title={<Definition name="network">Networks</Definition>}
@@ -222,7 +301,7 @@ export function NetworksTable({
           <TableRow>
             <TableHead className="pl-5">Network</TableHead>
             <TableHead>Address</TableHead>
-            <TableHead>Gateway</TableHead>
+            <TableHead className="hidden @xl/networks:table-cell">Gateway</TableHead>
             <TableHead className="pr-5">Reached as</TableHead>
           </TableRow>
         </TableHeader>
@@ -231,241 +310,30 @@ export function NetworksTable({
             const aliases = network.aliases.filter((name) => name !== short)
             return (
               <TableRow key={network.networkId || network.name}>
-                <TableCell className="py-2.5 pl-5 font-medium">{network.name}</TableCell>
+                {/* The name is held to a width and the aliases take what is
+                    left, each cut and whole in its title, so the addresses sit
+                    by the name and a long one never scrolls the table. */}
+                <TableCell className="max-w-40 py-2.5 pl-5 font-medium @xl/networks:max-w-60">
+                  <span className="block truncate" title={network.name}>
+                    {network.name}
+                  </span>
+                </TableCell>
                 <TableCell className="numeric py-2.5 font-mono">
                   {network.ipAddress || <span className="text-muted-foreground">none</span>}
                 </TableCell>
-                <TableCell className="numeric py-2.5 font-mono text-muted-foreground">
+                <TableCell className="numeric hidden py-2.5 font-mono text-muted-foreground @xl/networks:table-cell">
                   {network.gateway || "—"}
                 </TableCell>
-                <TableCell className="py-2.5 pr-5 font-mono text-muted-foreground">
-                  {aliases.length > 0 ? aliases.join(", ") : "—"}
+                <TableCell className="w-full max-w-0 py-2.5 pr-5 font-mono text-muted-foreground">
+                  <span className="block truncate" title={aliases.join(", ") || undefined}>
+                    {aliases.length > 0 ? aliases.join(", ") : "—"}
+                  </span>
                 </TableCell>
               </TableRow>
             )
           })}
         </TableBody>
       </Table>
-    </Panel>
-  )
-}
-
-/**
- * Names that conventionally hold a credential. The server already withholds
- * these values from anyone below system.admin; this list is what decides
- * whether an admin's copy is printed on screen or kept behind a click, so it
- * errs towards hiding — a needless extra click costs less than a key read over
- * someone's shoulder or captured in a screen share.
- */
-const SECRET_ENV_HINTS = [
-  "SECRET",
-  "PASSWORD",
-  "PASSWD",
-  "TOKEN",
-  "CREDENTIAL",
-  "PRIVATE",
-  "SALT",
-  "SIGNATURE",
-  "CIPHER",
-  "APIKEY",
-  "API_KEY",
-  "AUTH",
-  "DSN",
-  "_KEY",
-  "KEY_",
-  "MASTER_KEY",
-  "ACCESS",
-  "SESSION",
-  // A connection string carries the password inside it, so the variable name
-  // gives no hint that the value is a credential — DATABASE_URL is the single
-  // most common way a password ends up on somebody's screen.
-  "JWT",
-  "DATABASE_URL",
-  "DB_URL",
-  "CONNECTION_STRING",
-  "_URI",
-  "WEBHOOK",
-]
-
-export function isSecretEnvKey(name: string) {
-  const upper = name.toUpperCase()
-  return upper === "KEY" || SECRET_ENV_HINTS.some((hint) => upper.includes(hint))
-}
-
-/** Each kind's value in the hue the product already gives it in code (`CODE`). */
-const KIND_HUE: Record<EnvKind, string> = {
-  credential: "text-muted-foreground",
-  address: CODE.path,
-  path: CODE.path,
-  flag: CODE.literal,
-  number: CODE.number,
-  text: CODE.string,
-}
-
-/**
- * The environment as a table: the name in its own column, the value beside
- * it, and Copy and Reveal at the row's end where a credential has them.
- *
- * It was a column of grey `NAME= value` lines with the two buttons a screen's
- * width away at the right edge, so which row a Reveal belonged to was a
- * matter of following a line across the page. Each name's namespace — the
- * `DB` of `DB_POSTGRESDB_HOST` — takes its lane hue, so the variables that
- * set one part of the application are seen together; each value takes the
- * hue its kind has in code; and the kinds are chips that count and narrow,
- * the deployment Variables page's answer, beside a filter that never
- * searches a hidden value.
- */
-export function EnvironmentTable({ env }: { env: string[] }) {
-  const [revealed, setRevealed] = useState<Record<string, boolean>>({})
-  const [query, setQuery] = useState("")
-  const [only, setOnly] = useState<EnvKind>()
-  const rows = useMemo(
-    () =>
-      env.map((line) => {
-        const eq = line.indexOf("=")
-        const name = eq === -1 ? line : line.slice(0, eq)
-        const value = eq === -1 ? "" : line.slice(eq + 1)
-        const secret = isSecretEnvKey(name)
-        return { line, name, value, secret, kind: envKind(value, secret) }
-      }),
-    [env],
-  )
-  const counts = new Map<EnvKind, number>()
-  for (const row of rows) counts.set(row.kind, (counts.get(row.kind) ?? 0) + 1)
-  const secretCount = counts.get("credential") ?? 0
-  const needle = query.trim().toLowerCase()
-  // A hidden value is not searched: matching on it would say what it contains.
-  const shown = rows.filter(
-    (row) =>
-      (!only || row.kind === only) &&
-      (!needle ||
-        row.name.toLowerCase().includes(needle) ||
-        (!row.secret && row.value.toLowerCase().includes(needle))),
-  )
-
-  if (rows.length === 0) {
-    return <EmptyNote>No environment variables set.</EmptyNote>
-  }
-
-  return (
-    <Panel
-      // Framed: a table: the frame is the edge of its scroll (§2).
-      framed
-      className="max-h-full min-h-0 animate-rise"
-    >
-      <PanelHeader
-        title="Environment"
-        actions={
-          <span className="numeric text-hint text-muted-foreground">
-            {shown.length === rows.length ? rows.length : `${shown.length} of ${rows.length}`}
-          </span>
-        }
-      />
-      <PanelToolbar className="flex-wrap gap-y-2">
-        <SearchInput
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Filter by name or value"
-          aria-label="Filter the environment"
-        />
-        <ChipStrip aria-label="Kinds of value">
-          <FilterChip selected={!only} onClick={() => setOnly(undefined)}>
-            All <ChipCount>{rows.length}</ChipCount>
-          </FilterChip>
-          {ENV_KINDS.filter(({ kind }) => counts.has(kind)).map(({ kind, label }) => (
-            <FilterChip
-              key={kind}
-              selected={only === kind}
-              onClick={() => setOnly(only === kind ? undefined : kind)}
-            >
-              {kind === "credential" && <ShieldOff aria-hidden className="size-3" />}
-              {label} <ChipCount>{counts.get(kind)}</ChipCount>
-            </FilterChip>
-          ))}
-        </ChipStrip>
-      </PanelToolbar>
-      {secretCount > 0 && (
-        <p className="flex min-w-0 items-center gap-2 border-b border-hairline px-5 py-2 text-hint text-muted-foreground">
-          <ShieldOff className="size-3.5 shrink-0" />
-          <span>
-            {secretCount} {secretCount === 1 ? "value looks" : "values look"} like a credential and
-            {secretCount === 1 ? " is" : " are"} hidden. Reveal only when nobody is watching your
-            screen.
-          </span>
-        </p>
-      )}
-      <Table className="table-fixed" containerClassName="min-h-0">
-        <colgroup>
-          <col className="w-[34%]" />
-          <col />
-          <col className="w-20" />
-        </colgroup>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="pl-5">Name</TableHead>
-            <TableHead>Value</TableHead>
-            <TableHead className="pr-5">
-              <span className="sr-only">Actions</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {shown.map((row) => {
-            const show = !row.secret || revealed[row.name]
-            const prefix = envPrefix(row.name)
-            return (
-              <TableRow key={row.line} className="group">
-                <TableCell className="py-2 pl-5 align-top font-mono break-all whitespace-normal">
-                  <span style={{ color: hueFor(prefix, LANES) }}>{prefix}</span>
-                  <span className="text-muted-foreground">{row.name.slice(prefix.length)}</span>
-                </TableCell>
-                <TableCell
-                  className={cn(
-                    "py-2 align-top font-mono break-all whitespace-normal",
-                    show &&
-                      KIND_HUE[row.kind === "credential" ? envKind(row.value, false) : row.kind],
-                  )}
-                >
-                  {show ? (
-                    row.value || <span className="text-muted-foreground">empty</span>
-                  ) : (
-                    <span className="text-muted-foreground select-none">••••••••••••</span>
-                  )}
-                </TableCell>
-                <TableCell className="py-0 pr-5 text-right align-top">
-                  {/*
-                    Copy sits beside Reveal so the common case — pasting a
-                    credential into a client — does not require putting it on
-                    screen first. The value goes to the clipboard and nowhere
-                    else: it is never logged, notified with, or sent anywhere.
-                  */}
-                  {row.secret && (
-                    <span className="inline-flex h-8 items-center gap-0.5">
-                      <IconAction
-                        label={`Copy ${row.name}`}
-                        onClick={() => void copyText(row.value, `${row.name} copied`)}
-                      >
-                        <Copy />
-                      </IconAction>
-                      <IconAction
-                        label={`${revealed[row.name] ? "Hide" : "Reveal"} ${row.name}`}
-                        onClick={() =>
-                          setRevealed((prev) => ({ ...prev, [row.name]: !prev[row.name] }))
-                        }
-                      >
-                        {revealed[row.name] ? <EyeOff /> : <Eye />}
-                      </IconAction>
-                    </span>
-                  )}
-                </TableCell>
-              </TableRow>
-            )
-          })}
-        </TableBody>
-      </Table>
-      {shown.length === 0 && (
-        <EmptyNote className="px-5 py-4">Nothing in the environment matches.</EmptyNote>
-      )}
     </Panel>
   )
 }

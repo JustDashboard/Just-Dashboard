@@ -78,6 +78,12 @@ type Client struct {
 	// Docker's OOM verdict for each stopped container that exited 137, kept
 	// until it next starts (oom_verdict.go).
 	oom oomVerdicts
+
+	// Each image's baked-in environment, by image id (image_env.go).
+	imageEnv imageEnvCache
+
+	// The containers being replaced now, by id (Recreate).
+	replacing sync.Map
 }
 
 // HostCapacity is the memory and CPU this server has, as Docker sees it.

@@ -346,7 +346,8 @@ test("/logs offers a container's Events and, for a saved database's server, its 
   await events.click()
   await expect(events).toHaveAttribute("aria-pressed", "true")
   const feed = page.getByRole("region", { name: "Container events" })
-  await expect(feed.getByText("shop-db exited with status 1")).toBeVisible()
+  // One container's feed: its name is the log's, not each sentence's.
+  await expect(feed.getByText("Exited with status 1", { exact: true }).first()).toBeVisible()
   const asked = mocks.asked.find((url) => url.pathname.endsWith("/docker/events"))!
   expect(asked.searchParams.get("container")).toBe(DB_ID)
   await expect(page).toHaveURL(/[?&]mode=events/)

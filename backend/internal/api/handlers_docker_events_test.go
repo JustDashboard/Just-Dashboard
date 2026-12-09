@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/gorilla/websocket"
 )
@@ -254,5 +255,41 @@ func TestDockerEventStreamOpensWithItsPastEvenWhenEmpty(t *testing.T) {
 	kind, data := readFrame(t, conn)
 	if kind != "events" || string(data) != "[]" {
 		t.Fatalf("the first frame = %s %s, want events []", kind, data)
+	}
+}
+
+// The dashboard's own labels an event carries are a namespace anyone can
+// label a container under: below system.admin they are read as labels are,
+// on the list and on the stream, and an administrator reads them whole.
+func TestDockerEventsWithholdTheirLabelsBelowAnAdministrator(t *testing.T) {
+	s := testServer(t)
+	at := time.Now().Add(-time.Minute)
+	labelled := shopContainerEvent(at, "start", eventsWebID, "shop-web-1",
+		"io.just-dashboard.environment-id", "7", "io.just-dashboard.webhook.token", "s3cret-owner")
+	serveFakeEventEngine(t, s, labelled)
+	admin := &client{t: t, h: s.Routes(), cookie: signIn(t, s)}
+	reader := &client{t: t, h: s.Routes(), cookie: signInAs(t, s, "reader", auth.RoleReadOnly)}
+
+	if body := admin.do(http.MethodGet, "/api/v1/docker/events", "", nil).Body.String(); !strings.Contains(body, "s3cret-owner") {
+		t.Fatalf("an administrator lost the label: %s", body)
+	}
+	rec := reader.do(http.MethodGet, "/api/v1/docker/events", "", nil)
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "s3cret-owner") ||
+		!strings.Contains(rec.Body.String(), `"environment-id":"7"`) {
+		t.Fatalf("readonly events: %d %s", rec.Code, rec.Body)
+	}
+
+	srv := httptest.NewServer(s.Routes())
+	defer srv.Close()
+	stream := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/v1/docker/events/stream"
+	conn, _, err := websocket.DefaultDialer.Dial(stream, http.Header{"Cookie": {reader.cookie}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	if kind, data := readFrame(t, conn); kind != "events" || strings.Contains(string(data), "s3cret-owner") ||
+		!strings.Contains(string(data), `"environment-id":"7"`) {
+		t.Fatalf("readonly stream: %s %s", kind, data)
 	}
 }

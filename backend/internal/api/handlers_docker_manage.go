@@ -54,6 +54,11 @@ func (s *Server) handleContainerCreate(w http.ResponseWriter, r *http.Request) e
 		return err
 	}
 	spec := req.ContainerSpec
+	// The mask the spec route shows below system.admin is never a value: a
+	// container made from a read-back spec would run with it in its place.
+	if field := dockerx.MaskedField(&spec); field != "" {
+		return httpx.BadRequest("%s holds the mask shown in place of its value, not its value", field)
+	}
 	if err := s.authoriseSpec(r, &spec); err != nil {
 		return err
 	}
@@ -101,6 +106,14 @@ func (s *Server) authoriseSpec(r *http.Request, spec *dockerx.ContainerSpec) err
 	if len(spec.Devices) > 0 && !admin {
 		return httpx.Err(http.StatusForbidden, "requires_admin",
 			"giving a container a device from the server needs an administrator")
+	}
+	if spec.GPUs != nil && !admin {
+		return httpx.Err(http.StatusForbidden, "requires_admin",
+			"giving a container the server's GPUs needs an administrator")
+	}
+	if spec.Kept.WidensHostAccess() && !admin {
+		return httpx.Err(http.StatusForbidden, "requires_admin",
+			"this container has security options, shared namespaces, a runtime or device rules of its own, and a replacement that keeps them needs an administrator")
 	}
 	if spec.NetworkMode != "" && spec.NetworkMode != "bridge" && spec.NetworkMode != "default" && spec.NetworkMode != "none" && !admin {
 		return httpx.Err(http.StatusForbidden, "requires_admin",
@@ -189,26 +202,39 @@ func (s *Server) handleContainerPreview(w http.ResponseWriter, r *http.Request) 
 	// the command for a privileged container while the create route explains
 	// why it is refused would be a worse experience than showing both.
 	httpx.SkipAudit(r)
-	httpx.JSON(w, http.StatusOK, map[string]any{
-		"run":     spec.RunCommand(),
-		"compose": spec.ComposeService(spec.Name),
-	})
+	out := map[string]any{}
+	// ?replacing=<id> previews the spec as that container's replacement:
+	// with what the replacement keeps of it on its own (spec_carry.go), and
+	// what it cannot keep, in plain words, before the old one goes.
+	if id := strings.TrimSpace(r.URL.Query().Get("replacing")); id != "" {
+		current, dropped, err := s.modules.docker.ReplacementSpec(r.Context(), id)
+		if err != nil {
+			return s.dockerErr(err)
+		}
+		spec.KeepHostSettings(current)
+		if len(dropped) > 0 {
+			out["dropped"] = dropped
+		}
+	}
+	out["run"], out["compose"] = spec.RunCommand(), spec.ComposeService(spec.Name)
+	httpx.JSON(w, http.StatusOK, out)
 	return nil
 }
 
+// handleContainerSpec is the container read back for editing and replacing
+// in place, which is all the Docker page asks it for: the names it answers by
+// and its fixed addresses on each network, every volume it has, the ports it
+// exposes beyond its image's.
 func (s *Server) handleContainerSpec(w http.ResponseWriter, r *http.Request) error {
-	spec, err := s.modules.docker.SpecOf(r.Context(), httpx.URLParam(r, "id"))
+	spec, _, err := s.modules.docker.ReplacementSpec(r.Context(), httpx.URLParam(r, "id"))
 	if err != nil {
 		return s.dockerErr(err)
 	}
-	// The same rule as container inspect: a spec carries the environment, and
-	// the environment carries credentials.
+	// The same rule as container inspect: a spec carries the environment, the
+	// command line, the health check, the labels and the log options, and
+	// each of them can carry a credential.
 	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
-		for i, e := range spec.Env {
-			if dockerx.IsSecretEnvKey(e.Name) {
-				spec.Env[i].Value = dockerx.RedactedEnvValue
-			}
-		}
+		dockerx.WithholdSpec(spec)
 	}
 	httpx.JSON(w, http.StatusOK, spec)
 	return nil
@@ -230,15 +256,38 @@ func (s *Server) handleContainerRecreate(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	edited := opts.Spec != nil
-	if opts.Spec == nil {
-		opts.Spec, err = s.modules.docker.SpecOf(r.Context(), id)
-		if err != nil {
-			return s.dockerErr(err)
+	// The mask the spec route shows below system.admin is never a value: a
+	// replacement holding it would lose the real one with the old container.
+	// Only an administrator holds the destructive permission today, and reads
+	// every value, so this holds the rule rather than the roles.
+	if edited {
+		if field := dockerx.MaskedField(opts.Spec); field != "" {
+			return httpx.BadRequest("%s holds the mask shown in place of its value, not its value, and a replacement with it would lose the real one", field)
 		}
+	}
+	// Read as a replacement reads it, and an edited spec given what no
+	// request can carry (KeepHostSettings): a replacement keeps exactly what
+	// the container had of the host, and is told what it cannot keep. By the
+	// id the inspect resolved, not the name asked for: what is read and what
+	// is replaced are one container even if the name moves in between.
+	if detail.ID != "" {
+		id = detail.ID
+	}
+	current, dropped, err := s.modules.docker.ReplacementSpec(r.Context(), id)
+	if err != nil {
+		return s.dockerErr(err)
+	}
+	if opts.Spec == nil {
+		opts.Spec = current
+	} else {
+		opts.Spec.KeepHostSettings(current)
 	}
 	if err := s.authoriseSpec(r, opts.Spec); err != nil {
 		return err
 	}
+	// The replacement changes the container, not whether it runs: a stopped
+	// one is replaced and left stopped (created), whatever the spec says.
+	opts.KeepRunState = true
 	ctx, cancel := timeoutCtx(r, 15*time.Minute)
 	defer cancel()
 
@@ -250,6 +299,9 @@ func (s *Server) handleContainerRecreate(w http.ResponseWriter, r *http.Request)
 			return httpx.Err(http.StatusConflict, "compose_managed", err.Error())
 		}
 		return s.dockerErr(err)
+	}
+	if len(dropped) > 0 {
+		res.Warnings = append(res.Warnings, "The replacement could not keep "+strings.Join(dropped, ", ")+".")
 	}
 	httpx.SetAudit(r, "docker.container.recreate", detail.Name, map[string]any{
 		"id": id, "newId": res.ID, "pulled": opts.PullLatest, "edited": edited,
@@ -317,24 +369,72 @@ func (s *Server) handleContainerRaw(w http.ResponseWriter, r *http.Request) erro
 		return s.dockerErr(err)
 	}
 	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
-		redactRawEnv(detail)
+		redactRawInspect(detail)
 	}
 	httpx.JSON(w, http.StatusOK, detail)
 	return nil
 }
 
-// redactRawEnv masks the environment inside a decoded inspect document.
+// redactRawInspect withholds the credentials inside a decoded inspect
+// document, as the typed view withholds them.
 //
 // The raw view would otherwise be a way around the redaction the typed view
-// applies — the same secrets, one route over. It walks Config.Env, the one
-// place container inspect puts an environment, rather than every string in the
-// document: a blanket scrub would mangle labels and commands that legitimately
-// contain the word "key".
-func redactRawEnv(doc map[string]any) {
+// applies — the same secrets, one route over. It walks the places container
+// inspect puts them, by their shape, rather than every string in the
+// document: a blanket scrub would mangle labels and commands that
+// legitimately contain the word "key". Config.Env by IsSecretEnv; Path with
+// Args and Config.Entrypoint with Config.Cmd, each pair as the one argv it
+// runs as, Config.Healthcheck.Test, and State.Error, which can quote the
+// command, as command lines; Config.Labels, HostConfig.Annotations,
+// HostConfig.LogConfig.Config and a mount's volume driver options and labels
+// (HostConfig.Mounts[].VolumeOptions: a CIFS share's `o` holds its password)
+// as labels (dockerx.MaskLabels).
+func redactRawInspect(doc map[string]any) {
+	rawArgv(rawField{doc, "Path"}, rawField{doc, "Args"})
+	if state, ok := doc["State"].(map[string]any); ok {
+		if text, ok := state["Error"].(string); ok {
+			state["Error"] = dockerx.MaskCommandText(text)
+		}
+		// What a health check printed can quote what it ran with
+		// (`curl -v` prints its Authorization header).
+		if health, ok := state["Health"].(map[string]any); ok {
+			runs, _ := health["Log"].([]any)
+			for _, run := range runs {
+				if entry, ok := run.(map[string]any); ok {
+					if text, ok := entry["Output"].(string); ok {
+						entry["Output"] = dockerx.MaskCommandText(text)
+					}
+				}
+			}
+		}
+	}
+	if host, ok := doc["HostConfig"].(map[string]any); ok {
+		rawLabels(host, "Annotations")
+		if logging, ok := host["LogConfig"].(map[string]any); ok {
+			rawLabels(logging, "Config")
+		}
+		mounts, _ := host["Mounts"].([]any)
+		for _, mount := range mounts {
+			m, _ := mount.(map[string]any)
+			volume, ok := m["VolumeOptions"].(map[string]any)
+			if !ok {
+				continue
+			}
+			rawLabels(volume, "Labels")
+			if driver, ok := volume["DriverConfig"].(map[string]any); ok {
+				rawLabels(driver, "Options")
+			}
+		}
+	}
 	cfg, ok := doc["Config"].(map[string]any)
 	if !ok {
 		return
 	}
+	rawArgv(rawField{cfg, "Entrypoint"}, rawField{cfg, "Cmd"})
+	if check, ok := cfg["Healthcheck"].(map[string]any); ok {
+		rawArgv(rawField{check, "Test"})
+	}
+	rawLabels(cfg, "Labels")
 	env, ok := cfg["Env"].([]any)
 	if !ok {
 		return
@@ -344,11 +444,80 @@ func redactRawEnv(doc map[string]any) {
 		if !ok {
 			continue
 		}
-		name, _, found := strings.Cut(line, "=")
-		if found && dockerx.IsSecretEnvKey(name) {
+		name, value, found := strings.Cut(line, "=")
+		if found && dockerx.IsSecretEnv(name, value) {
 			env[i] = name + "=" + dockerx.RedactedEnvValue
 		}
 	}
+}
+
+// rawField is one field of a decoded inspect document.
+type rawField struct {
+	parent map[string]any
+	key    string
+}
+
+// rawArgv reads the fields as the one argv they run as (dockerx.MaskCommandParts):
+// a list of strings as the Engine writes one, or a string (Path) as one word.
+// A field that is neither is left as it is and read as no part of it.
+func rawArgv(fields ...rawField) {
+	parts := make([][]string, len(fields))
+	for i, f := range fields {
+		switch value := f.parent[f.key].(type) {
+		case string:
+			parts[i] = []string{value}
+		case []any:
+			words := make([]string, len(value))
+			for k, item := range value {
+				word, ok := item.(string)
+				if !ok {
+					words = nil
+					break
+				}
+				words[k] = word
+			}
+			parts[i] = words
+		}
+	}
+	masked := dockerx.MaskCommandParts(parts...)
+	for i, f := range fields {
+		if parts[i] == nil {
+			continue
+		}
+		if _, ok := f.parent[f.key].(string); ok {
+			f.parent[f.key] = masked[i][0]
+			continue
+		}
+		out := make([]any, len(masked[i]))
+		for k, word := range masked[i] {
+			out[k] = word
+		}
+		f.parent[f.key] = out
+	}
+}
+
+// rawLabels reads parent[key] as labels when it is a map of strings.
+func rawLabels(parent map[string]any, key string) {
+	labels, ok := parent[key].(map[string]any)
+	if !ok {
+		return
+	}
+	plain := make(map[string]string, len(labels))
+	for name, value := range labels {
+		if text, ok := value.(string); ok {
+			plain[name] = text
+		}
+	}
+	masked := dockerx.MaskLabels(plain)
+	out := make(map[string]any, len(labels))
+	for name, value := range labels {
+		if text, ok := masked[name]; ok {
+			out[name] = text
+			continue
+		}
+		out[name] = value
+	}
+	parent[key] = out
 }
 
 // handleContainerChanges lists what the container has written to its own
@@ -357,9 +526,11 @@ func redactRawEnv(doc map[string]any) {
 // This is the evidence behind the "data in the writable layer" finding: a
 // container with a database in /var/lib/postgresql and no volume mounted there
 // shows exactly that here, and that data is destroyed the next time the
-// container is recreated.
+// container is recreated. What a mount keeps is left out (WrittenChanges):
+// docker diff lists every mount point as added, and the Storage tab's Not kept
+// listed a volume's own folder as data the next recreate would lose.
 func (s *Server) handleContainerChanges(w http.ResponseWriter, r *http.Request) error {
-	changes, err := s.modules.docker.Changes(r.Context(), httpx.URLParam(r, "id"))
+	changes, err := s.modules.docker.WrittenChanges(r.Context(), httpx.URLParam(r, "id"))
 	if err != nil {
 		return s.dockerErr(err)
 	}
@@ -377,9 +548,10 @@ func (s *Server) handleImageDetail(w http.ResponseWriter, r *http.Request) error
 	// An image's baked-in environment carries secrets about as often as a
 	// container's — a Dockerfile that turned a build ARG into an ENV is a
 	// common enough mistake that this should not be the thing that publishes
-	// it.
+	// it. Its history says the same `ENV` line again, and its command and
+	// labels are read as a container's (dockerx.WithholdImageDetail).
 	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
-		detail.Env = dockerx.RedactEnv(detail.Env)
+		dockerx.WithholdImageDetail(detail)
 	}
 	httpx.JSON(w, http.StatusOK, detail)
 	return nil
@@ -1163,6 +1335,15 @@ func eventFilterFrom(q url.Values) (dockerx.EventFilter, error) {
 	return f, nil
 }
 
+// withholdEvents withholds, below system.admin, the labels the events read
+// for this request carry (dockerx.WithholdEvents).
+func withholdEvents(r *http.Request, events []dockerx.Event) []dockerx.Event {
+	if httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		return events
+	}
+	return dockerx.WithholdEvents(events)
+}
+
 // eventContainer is what Docker accepts as a container name, which an id is
 // one of.
 var eventContainer = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
@@ -1173,9 +1354,17 @@ func (s *Server) handleDockerEvents(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return err
 	}
-	running, since, buffered := s.modules.dockerEvents.Status()
+	running, _, buffered := s.modules.dockerEvents.Status()
 	events := s.modules.dockerEvents.Find(atoiDefault(q.Get("limit"), 200), filter)
 	s.correlateEvents(r, events)
+	withholdEvents(r, events)
+	// Where the record shown starts, which is later than when the stream was
+	// first followed once the ring has dropped its oldest events; absent
+	// before it has been followed at all, rather than the year one.
+	var since *time.Time
+	if kept := s.modules.dockerEvents.KeptSince(); !kept.IsZero() {
+		since = &kept
+	}
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"events": events,
 		// A feed with nothing in it means one of two very different things,
@@ -1312,7 +1501,7 @@ func (s *Server) handleDockerEventStream(w http.ResponseWriter, r *http.Request)
 	// container that died at 03:00. Sent when it is empty too, as `[]`: the
 	// first frame is how a page knows the feed is live again after a drop,
 	// and on a quiet host there was none until something happened.
-	if err := conn.Send("events", s.modules.dockerEvents.Find(200, filter)); err != nil {
+	if err := conn.Send("events", withholdEvents(r, s.modules.dockerEvents.Find(200, filter))); err != nil {
 		return nil
 	}
 	for {
@@ -1326,7 +1515,7 @@ func (s *Server) handleDockerEventStream(w http.ResponseWriter, r *http.Request)
 			if !filter.Match(ev) {
 				continue
 			}
-			if err := conn.Send("events", []dockerx.Event{ev}); err != nil {
+			if err := conn.Send("events", withholdEvents(r, []dockerx.Event{ev})); err != nil {
 				return nil
 			}
 		}
@@ -1438,10 +1627,15 @@ type PortRoute struct {
 	Scope   string `json:"scope"`
 	Label   string `json:"label"`
 	Binding string `json:"binding"`
-	// VHost and URL are set when a reverse-proxy site forwards to this port.
+	// VHost and URL are set when a reverse-proxy site forwards to this port:
+	// the first such site, which the reasoning names.
 	VHost string `json:"vhost,omitempty"`
 	URL   string `json:"url,omitempty"`
 	TLS   bool   `json:"tls,omitempty"`
+	// Sites is every enabled site forwarding to this port, the first being
+	// VHost's. Two domains in front of one port are both a way in, and the
+	// page that showed only the first hid the other.
+	Sites []PortSite `json:"sites,omitempty"`
 
 	// Firewall is what the host firewall says about this port, and Reach is
 	// the conclusion drawn from the binding, the proxy and the firewall
@@ -1456,6 +1650,32 @@ type PortRoute struct {
 	Reasoning string `json:"reasoning"`
 	// Inferred marks a verdict the dashboard worked out rather than read.
 	Inferred bool `json:"inferred"`
+}
+
+// PortSite is one reverse-proxy site forwarding to a published port: its
+// name as the proxy pages know it, and where it answers.
+type PortSite struct {
+	Name string `json:"name"`
+	URL  string `json:"url,omitempty"`
+	TLS  bool   `json:"tls,omitempty"`
+}
+
+// portSites is the sites in front of a port as the route reports them, each
+// at its first server name.
+func portSites(vhosts []proxysvc.VHost) []PortSite {
+	out := make([]PortSite, 0, len(vhosts))
+	for _, v := range vhosts {
+		site := PortSite{Name: v.Name, TLS: v.TLS}
+		if len(v.ServerNames) > 0 {
+			scheme := "http"
+			if v.TLS {
+				scheme = "https"
+			}
+			site.URL = scheme + "://" + v.ServerNames[0]
+		}
+		out = append(out, site)
+	}
+	return out
 }
 
 // FirewallView is the host firewall's opinion of one port.
@@ -1497,8 +1717,12 @@ func (s *Server) handleContainerRoutes(w http.ResponseWriter, r *http.Request) e
 	// one, and produces routes with no vhost rather than an error. The same
 	// goes for the firewall: a host with none is not a host with a broken
 	// dashboard, it is a host whose reachability the dashboard cannot judge.
+	//
+	// The page polls this every ten seconds, so the firewall is read through
+	// RecentStatus: one read shared for a few seconds, and dropped whenever
+	// the dashboard changes a rule. The verdict below only reads it.
 	vhosts, _ := s.modules.proxy.ListVHosts(r.Context())
-	fw, fwErr := s.modules.netsec.Status(r.Context())
+	fw, fwErr := s.modules.netsec.RecentStatus(r.Context())
 	if fwErr != nil {
 		fw = nil
 	}
@@ -1519,16 +1743,12 @@ func (s *Server) handleContainerRoutes(w http.ResponseWriter, r *http.Request) e
 			Binding:       p.Summary,
 			URL:           p.URL(),
 		}
-		if sites := proxysvc.SitesForUpstreamPort(vhosts, p.HostPort, p.HostIP); len(sites) > 0 {
-			v := sites[0]
-			route.VHost = v.Name
-			route.TLS = v.TLS
-			if len(v.ServerNames) > 0 {
-				scheme := "http"
-				if v.TLS {
-					scheme = "https"
-				}
-				route.URL = scheme + "://" + v.ServerNames[0]
+		if sites := portSites(proxysvc.SitesForUpstreamPort(vhosts, p.HostPort, p.HostIP)); len(sites) > 0 {
+			route.Sites = sites
+			route.VHost = sites[0].Name
+			route.TLS = sites[0].TLS
+			if sites[0].URL != "" {
+				route.URL = sites[0].URL
 			}
 		}
 		route.Firewall = firewallViewFor(fw, p)

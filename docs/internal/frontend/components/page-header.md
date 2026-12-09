@@ -12,7 +12,7 @@ page about one thing opens on (D1).
 
 ```
 ┌ PageContext ──────────────────────────────────────────────────────────────┐
-│ ← Containers                                         ⌃ ⌄  ?  (walk, help) │  back line
+│ ← Stacks                                             ⌃ ⌄  ?  (walk, help) │  back line
 └───────────────────────────────────────────────────────────────────────────┘
 ┌ IdentityHeader ───────────────────────────────────────────────────────────┐
 │ [tile]  name  ● Running                                  [Restart]  ⋯     │  identity line

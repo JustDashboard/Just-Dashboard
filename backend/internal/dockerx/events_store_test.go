@@ -125,32 +125,157 @@ func TestEventStoreAnswersTheFeedsFilter(t *testing.T) {
 	}
 }
 
-// An exit that followed a stop or a kill of the same container was asked for;
-// one that did not is the process falling over, which is the distinction the
-// availability figure and the reader both want on a `die`.
+// An exit a kill that ends its process explains, or the stop just after it
+// names, was asked for; one that neither does is the process falling over,
+// which is the distinction a reader of the feed wants on a `die`. A kill and
+// a stop are always asked of the daemon, whatever they sent.
 func TestEventStoreSaysWhetherAnExitWasAskedFor(t *testing.T) {
 	s := testEventStore(t, 0)
 	at := time.Date(2026, 9, 27, 4, 0, 0, 0, time.UTC)
-	keep(t, s, Event{Time: at, Type: "container", Action: "die", Name: "api-r3", ID: webID, ExitCode: "1", Owner: owned("7", "21")})
-	keep(t, s, Event{Time: at.Add(time.Minute), Type: "container", Action: "kill", Name: "api-r3", ID: webID, Signal: "15", Owner: owned("7", "21")})
-	keep(t, s, Event{Time: at.Add(time.Minute + 2*time.Second), Type: "container", Action: "die", Name: "api-r3", ID: webID, ExitCode: "0", Owner: owned("7", "21")})
-	// Another container's kill explains nothing about this one, and a kill
-	// an hour ago does not explain an exit now.
-	keep(t, s, Event{Time: at.Add(2 * time.Hour), Type: "container", Action: "kill", Name: "db-r3", ID: dbID, Signal: "9", Owner: owned("7", "21")})
-	keep(t, s, Event{Time: at.Add(2*time.Hour + 5*time.Second), Type: "container", Action: "die", Name: "api-r3", ID: webID, ExitCode: "137", Owner: owned("7", "21")})
-
+	api := func(after time.Duration, action, exit, signal string) Event {
+		return Event{Time: at.Add(after), Type: "container", Action: action, Name: "api-r3", ID: webID, ExitCode: exit, Signal: signal, Owner: owned("7", "21")}
+	}
+	events := []struct {
+		ev   Event
+		want bool
+	}{
+		{api(0, "die", "1", ""), false},
+		// docker stop: its TERM, and the exit it asked for.
+		{api(time.Minute, "kill", "", "15"), true},
+		{api(time.Minute+2*time.Second, "die", "0", ""), true},
+		// Another container's kill explains nothing about this one, and a
+		// kill an hour ago does not explain an exit now.
+		{Event{Time: at.Add(2 * time.Hour), Type: "container", Action: "kill", Name: "db-r3", ID: dbID, Signal: "9", Owner: owned("7", "21")}, true},
+		{api(2*time.Hour+5*time.Second, "die", "137", ""), false},
+		// A reload's HUP was asked of the daemon; the exit after it is the
+		// program's own.
+		{api(3*time.Hour, "kill", "", "SIGHUP"), true},
+		{api(3*time.Hour+10*time.Second, "die", "1", ""), false},
+		// docker restart, and the new process crashing on boot: the TERM
+		// asked the old process to end, not the one the start began.
+		{api(4*time.Hour, "kill", "", "15"), true},
+		{api(4*time.Hour+time.Second, "die", "143", ""), true},
+		{api(4*time.Hour+time.Second+10*time.Millisecond, "stop", "", ""), true},
+		{api(4*time.Hour+2*time.Second, "start", "", ""), false},
+		{api(4*time.Hour+5*time.Second, "die", "1", ""), false},
+		// An image's own stop signal, a WINCH: no kill explains the exit, and
+		// the stop Docker writes once it is down marks it — after the exit,
+		// as Docker wrote it before 29, or before it, as Docker 29 does.
+		{api(5*time.Hour, "kill", "", "28"), true},
+		{api(5*time.Hour+3*time.Second, "die", "130", ""), true},
+		{api(5*time.Hour+3*time.Second+50*time.Millisecond, "stop", "", ""), true},
+		{api(5*time.Hour+time.Minute, "start", "", ""), false},
+		{api(5*time.Hour+2*time.Minute, "kill", "", "28"), true},
+		{api(5*time.Hour+2*time.Minute+3*time.Second, "stop", "", ""), true},
+		{api(5*time.Hour+2*time.Minute+3*time.Second+17*time.Millisecond, "die", "130", ""), true},
+		// A stop long after a crash does not reach back to it.
+		{api(6*time.Hour, "die", "1", ""), false},
+		{api(6*time.Hour+10*time.Second, "stop", "", ""), true},
+		// Nor does one moments after it, when the restart policy started the
+		// container again between: that stop answered the new process.
+		{api(7*time.Hour, "die", "1", ""), false},
+		{api(7*time.Hour+100*time.Millisecond, "start", "", ""), false},
+		{api(7*time.Hour+500*time.Millisecond, "kill", "", "15"), true},
+		{api(7*time.Hour+600*time.Millisecond, "stop", "", ""), true},
+		{api(7*time.Hour+610*time.Millisecond, "die", "143", ""), true},
+	}
+	for _, e := range events {
+		keep(t, s, e.ev)
+	}
 	timeline, err := s.Timeline(context.Background(), 7, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []bool{false, true, true, true, false}
+	if len(timeline) != len(events) {
+		t.Fatalf("kept %d rows of %d", len(timeline), len(events))
+	}
 	for i, ev := range timeline {
-		if ev.Requested != want[i] {
-			t.Errorf("%s %s at %s: requested = %v, want %v", ev.Name, ev.Action, ev.Time.Format("15:04:05"), ev.Requested, want[i])
+		if ev.Requested != events[i].want {
+			t.Errorf("%s %s at +%s: requested = %v, want %v", ev.Name, ev.Action, ev.Time.Sub(at), ev.Requested, events[i].want)
 		}
 	}
 	if timeline[1].Signal != "15" {
 		t.Errorf("the signal a kill sent is kept: %q", timeline[1].Signal)
+	}
+}
+
+// The stop that names an exit is heard even when the sampling drops the stop
+// itself: a crash loop's bucket is no reason to read a stop as a crash.
+func TestEventStoreMarksTheExitAStopNamesEvenWhenTheStopIsNotKept(t *testing.T) {
+	s := testEventStore(t, 0)
+	at := time.Date(2026, 9, 27, 4, 0, 0, 0, time.UTC)
+	i := 0
+	for ; i < eventBurst-1; i++ {
+		keep(t, s, Event{Time: at.Add(time.Duration(i) * time.Millisecond), Type: "container", Action: "start", Name: "api-r3", ID: webID, Owner: owned("7", "21")})
+	}
+	exit := at.Add(time.Duration(i) * time.Millisecond)
+	if !keep(t, s, Event{Time: exit, Type: "container", Action: "die", Name: "api-r3", ID: webID, ExitCode: "0", Owner: owned("7", "21")}) {
+		t.Fatal("the bucket's last token keeps the exit")
+	}
+	if keep(t, s, Event{Time: exit.Add(time.Millisecond), Type: "container", Action: "stop", Name: "api-r3", ID: webID, Owner: owned("7", "21")}) {
+		t.Fatal("the bucket is empty, so the stop itself is not kept")
+	}
+	got, err := s.Find(context.Background(), 7, EventFilter{}, exit, 10)
+	if err != nil || len(got) != 1 || got[0].Action != "die" || !got[0].Requested {
+		t.Fatalf("the exit the dropped stop named = %+v %v, want it asked for", got, err)
+	}
+}
+
+// The availability figure starts a stop's downtime at its kill but only once
+// the exit follows (deploy/availability.go), so an exit somebody asked for is
+// kept past the sample: a crash loop's bucket with one token left keeps
+// docker stop's TERM and would otherwise drop its exit, and the stopped
+// container read as serving until it next started.
+func TestEventStoreKeepsAnAskedForExitPastTheSample(t *testing.T) {
+	s := testEventStore(t, 0)
+	at := time.Date(2026, 9, 27, 4, 0, 0, 0, time.UTC)
+	api := func(after time.Duration, action, exit, signal string) Event {
+		return Event{Time: at.Add(after), Type: "container", Action: action, Name: "api-r3", ID: webID, ExitCode: exit, Signal: signal, Owner: owned("7", "21")}
+	}
+	i := 0
+	for ; i < eventBurst-1; i++ {
+		keep(t, s, api(time.Duration(i)*time.Millisecond, "start", "", ""))
+	}
+	stop := time.Duration(i) * time.Millisecond
+	// Docker 29's order for docker stop: the TERM, the stop, then the exit.
+	if !keep(t, s, api(stop, "kill", "", "15")) {
+		t.Fatal("the bucket's last token keeps the kill")
+	}
+	if keep(t, s, api(stop+3*time.Millisecond, "stop", "", "")) {
+		t.Fatal("the bucket is empty, so the stop itself is not kept")
+	}
+	if !keep(t, s, api(stop+6*time.Millisecond, "die", "143", "")) {
+		t.Fatal("the exit the kept kill asked for was dropped by the sample")
+	}
+	// A crash is still sampled: only an asked-for exit passes the bucket.
+	if keep(t, s, api(stop+10*time.Millisecond, "start", "", "")) {
+		t.Fatal("a start in an empty bucket was kept")
+	}
+	if keep(t, s, api(stop+20*time.Millisecond, "die", "1", "")) {
+		t.Fatal("a crash in an empty bucket was kept")
+	}
+	got, err := s.Find(context.Background(), 7, EventFilter{}, at.Add(stop), 10)
+	if err != nil || !slices.Equal(actions(got), []string{"api-r3 die", "api-r3 kill"}) || !got[0].Requested {
+		t.Fatalf("after the stop: %v %+v %v, want the kill and its asked-for exit", actions(got), got, err)
+	}
+}
+
+// A mark that cannot be written costs that exit's word, never the stop's own
+// row: the record of what happened outranks the verdict on it.
+func TestEventStoreKeepsTheStopWhenItsMarkCannotBeWritten(t *testing.T) {
+	s := testEventStore(t, 0)
+	if _, err := s.db.Exec(`CREATE TRIGGER refuse_marks BEFORE UPDATE ON deploy_container_events
+		BEGIN SELECT RAISE(ABORT, 'refused'); END`); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 9, 27, 4, 0, 0, 0, time.UTC)
+	keep(t, s, Event{Time: at, Type: "container", Action: "die", Name: "api-r3", ID: webID, ExitCode: "130", Owner: owned("7", "21")})
+	if !keep(t, s, Event{Time: at.Add(20 * time.Millisecond), Type: "container", Action: "stop", Name: "api-r3", ID: webID, Owner: owned("7", "21")}) {
+		t.Fatal("the stop is kept")
+	}
+	got, err := s.Timeline(context.Background(), 7, time.Time{})
+	if err != nil || !slices.Equal(actions(got), []string{"api-r3 die", "api-r3 stop"}) {
+		t.Fatalf("timeline = %v %v", actions(got), err)
 	}
 }
 

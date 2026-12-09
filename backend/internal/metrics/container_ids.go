@@ -39,6 +39,20 @@ const (
 	// containerIdentity is the id a sample was taken from, however the row
 	// spells it: empty for a row from before ids were recorded at all.
 	containerIdentity = `COALESCE(i.container_id, s.container_id)`
+	// containerOwnFirst is when the container whose id is ?2 was first
+	// sampled, under whatever name it had then; the largest integer when it
+	// never was (or ?2 is empty, as for a container that is gone). Two
+	// lookups, one per spelling, each the first entry of its index.
+	containerOwnFirst = `MIN(
+		COALESCE((SELECT MIN(ts) FROM metric_container_samples WHERE ?2 <> '' AND container_id = ?2), 9223372036854775807),
+		COALESCE((SELECT MIN(ts) FROM metric_container_samples
+		  WHERE container_ref = (SELECT id FROM metric_container_ids WHERE container_id = ?2)), 9223372036854775807))`
+	// containerEarliest is the first sample ContainerRange can show for the
+	// name ?1 and the id ?2: the name's first, or the container's own under
+	// an earlier name.
+	containerEarliest = `SELECT NULLIF(MIN(
+		COALESCE((SELECT MIN(ts) FROM metric_container_samples WHERE name = ?1), 9223372036854775807),
+		` + containerOwnFirst + `), 9223372036854775807)`
 	// containerIDCacheLimit bounds the ids the recorder remembers the numbers
 	// of. Every redeploy brings new ids; past the limit it forgets them all
 	// and asks the store again.

@@ -30,7 +30,7 @@ import type {
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
-import { EnvironmentTable } from "@/components/docker/container-tables"
+import { EnvironmentSection } from "@/components/docker/container-env-tab"
 import { IconAction } from "@/components/icon-action"
 import { ServiceLogs, type ServiceLogSource } from "@/components/logs/service-logs"
 import { Detail, DetailList } from "@/components/detail-list"
@@ -451,8 +451,9 @@ function UnitFileText({ content }: { content: string }) {
 
 /**
  * The environment its unit file gives it (`Environment=`), in the container
- * page's table — credential-shaped values hidden until revealed, and masked
- * by the server for anyone below system.admin — then the files it reads more
+ * page's rows (`EnvironmentSection`) — credential-shaped values hidden until
+ * revealed, and masked by the server for anyone below system.admin, one line
+ * each — then the files it reads more
  * from and the variables it passes through or drops. What its main process
  * actually holds, those files included, is on that process's page.
  */
@@ -469,13 +470,11 @@ export function ServiceEnvironment({
   const unset = words(p.UnsetEnvironment)
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-8 pb-6">
-      <div className="flex min-h-0 min-w-0 flex-col gap-3">
-        {env.length > 0 ? (
-          <EnvironmentTable env={env} />
-        ) : (
-          <EmptyNote>Its unit file sets no variable of its own.</EmptyNote>
-        )}
-      </div>
+      <EnvironmentSection
+        env={env}
+        label="Set by its unit file"
+        empty="Its unit file sets no variable of its own."
+      />
       {(files.length > 0 || pass.length > 0 || unset.length > 0 || unit.mainPid) && (
         <Section title="Also read">
           <DetailList>

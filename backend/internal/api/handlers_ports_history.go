@@ -64,6 +64,7 @@ func (s *Server) handlePortHistory(w http.ResponseWriter, r *http.Request) error
 		sockets[i] = history.Events[i].Listener
 	}
 	placeListeners(sockets, netsec.ReadHostNetwork(ctx), <-firewall)
+	withholdListenerCmdlines(r, sockets)
 	for i := range history.Events {
 		history.Events[i].Listener = sockets[i]
 	}

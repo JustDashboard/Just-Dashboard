@@ -102,11 +102,20 @@ func copyRootEntry(source *os.Root, src string, target *os.Root, dst string, mad
 	case !st.Mode().IsRegular():
 		return fmt.Errorf("only regular files, directories and symlinks can be copied")
 	default:
-		in, err := source.OpenFile(src, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+		// Without waiting on a pipe swapped in since the look above, and
+		// only while what opened is still the file it found: a pipe with no
+		// writer held the copy open for good, and one with a writer that
+		// never stops would fill the disk.
+		in, err := source.OpenFile(src, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 		if err != nil {
 			return err
 		}
 		defer in.Close()
+		if opened, err := in.Stat(); err != nil {
+			return err
+		} else if !opened.Mode().IsRegular() || !os.SameFile(st, opened) {
+			return fmt.Errorf("%s changed while it was being copied", src)
+		}
 		var destinationACL []byte
 		if destination != nil && destination.Mode().IsRegular() {
 			existing, err := target.OpenFile(dst, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)

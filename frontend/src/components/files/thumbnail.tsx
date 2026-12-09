@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 import type { FileEntry } from "@/lib/types"
 import { FileIcon } from "@/components/file-icon"
 import { hasServerThumbnail, rawUrl, thumbnailKind, thumbnailSrc } from "@/components/files/media"
+import { useLeavesPlace } from "@/components/files/scope-guard"
 
 /**
  * What a file looks like, at the size of a row or a tile.
@@ -39,8 +40,11 @@ export function Thumbnail({
 }) {
   const [broken, setBroken] = useState(false)
   const [copyFailed, setCopyFailed] = useState(false)
+  // A link out of the place the manager is held in is drawn as what it is,
+  // not as the picture it reaches on this server (`scope-guard.ts`).
+  const away = useLeavesPlace()(entry)
   const src = thumbnailSrc(entry, copyFailed)
-  const kind = broken ? null : thumbnailKind(entry)
+  const kind = broken || away ? null : thumbnailKind(entry)
   const box =
     size === "row"
       ? "size-7 rounded-sm"
