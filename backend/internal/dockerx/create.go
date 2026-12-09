@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"net"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -172,6 +173,9 @@ type EndpointSpec struct {
 	Aliases     []string `json:"aliases,omitempty"`
 	IPv4Address string   `json:"ipv4Address,omitempty"`
 	IPv6Address string   `json:"ipv6Address,omitempty"`
+	// MacAddress is one the container was given rather than one Docker
+	// chose, which a replacement keeps.
+	MacAddress string `json:"macAddress,omitempty"`
 }
 
 type EnvVar struct {
@@ -844,11 +848,19 @@ func (s ContainerSpec) endpoint(name string) *network.EndpointSettings {
 	if own.IPv4Address != "" || own.IPv6Address != "" {
 		settings.IPAMConfig = &network.EndpointIPAMConfig{IPv4Address: own.IPv4Address, IPv6Address: own.IPv6Address}
 	}
+	settings.MacAddress = own.MacAddress
 	return settings
 }
 
+// endpointSet says an endpoint has settings of its own, which only the long
+// form of --network and the map form of compose's networks can say.
+func endpointSet(ep *network.EndpointSettings) bool {
+	return len(ep.Aliases) > 0 || ep.IPAMConfig != nil || ep.MacAddress != ""
+}
+
 // validateEndpoints refuses settings for a network the container does not
-// join, and an address that is not one of its family.
+// join, an address that is not one of its family, and a MAC address that is
+// not one an Ethernet interface takes.
 func (s ContainerSpec) validateEndpoints() error {
 	for name, own := range s.NetworkEndpoints {
 		if s.NetworkMode != "" || !slices.Contains(s.Networks, name) {
@@ -867,6 +879,11 @@ func (s ContainerSpec) validateEndpoints() error {
 		if own.IPv6Address != "" {
 			if addr, err := netip.ParseAddr(own.IPv6Address); err != nil || !addr.Is6() || addr.Is4In6() {
 				return fmt.Errorf("%q is not an IPv6 address", own.IPv6Address)
+			}
+		}
+		if own.MacAddress != "" {
+			if hw, err := net.ParseMAC(own.MacAddress); err != nil || len(hw) != 6 {
+				return fmt.Errorf("%q is not a MAC address", own.MacAddress)
 			}
 		}
 	}

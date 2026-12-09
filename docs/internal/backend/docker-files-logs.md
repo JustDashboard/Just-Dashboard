@@ -1496,11 +1496,12 @@ this.
 
 Replacing a container in place reads more (`ReplacementSpec`, `spec_carry.go`), and it is what
 `GET /{id}/spec`, `POST /preview?replacing=<id>` and `POST /{id}/recreate` use: the names it answers by
-and its fixed addresses on each network (`networkEndpoints`; a copy beside the container must not take
-them, so `SpecOf` leaves them out), every mount including a `-v` beside `--mount`s and the anonymous
+and its fixed addresses on each network (`networkEndpoints`, with a MAC address it was created with — API 1.51, the newest the client speaks,
+reports one chosen as `Config.MacAddress` and nothing when Docker chose it; a copy beside the container
+must not take them, so `SpecOf` leaves them out), every mount including a `-v` beside `--mount`s and the anonymous
 volumes holding its data, the ports it exposes beyond its image's, and `Kept` — security options,
 PID/IPC/UTS/user/cgroup namespaces, the runtime, extra groups, device cgroup rules, other device
-requests, the OOM score and killer. `Kept`, the ulimits, sysctls and GPUs have no JSON name: the editor
+requests (a CDI device renders as `--device`), the OOM score and killer. `Kept`, the ulimits, sysctls and GPUs have no JSON name: the editor
 cannot send them, and the recreate route gives an edited spec its container's own exactly
 (`KeepHostSettings`), never one a request names. Those that widen the container's reach of the host
 (`KeptSettings.WidensHostAccess`, and GPUs) need system.admin in `authoriseSpec`, like a privileged
@@ -1508,8 +1509,9 @@ spec. What no field holds — links, publish-all, swappiness, disk I/O limits, r
 options, annotations, a volume driver, a network's driver options, link-local addresses or gateway
 priority, and mount options (propagation, recursion, a volume's sub-folder, a memory mount's mode, an
 SELinux label) — is named in plain words: the preview answers `{"run", "compose", "dropped": [...]}`
-(`dropped` only when replacing and there is something), and the recreate adds it to its warnings. A
-MAC address set on a network cannot be told from a generated one and is not carried. The preview's
+(`dropped` only when replacing and there is something), and the recreate adds it to its warnings, a
+MAC address whose network the container has left among them. A MAC address chosen on a network joined
+later reads the same as one Docker generated, and is neither carried nor named. The preview's
 `run` and `compose` render every carried field, so the line an operator copies is the container that
 will exist. Database replacements (TLS, access, resources, PITR) still recreate from `SpecOf`, as
 before. The previous configuration is restored if replacement fails. The editor does not scan for

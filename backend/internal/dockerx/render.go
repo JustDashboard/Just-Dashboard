@@ -151,8 +151,9 @@ func (s ContainerSpec) RunCommand() string {
 	if s.Privileged {
 		add("--privileged")
 	}
-	// What a replacement keeps of the host (spec_carry.go). A device request
-	// other than GPUs has no flag, and is kept all the same.
+	// What a replacement keeps of the host (spec_carry.go). A CDI device is a
+	// --device; another driver's device request has no flag, and is kept all
+	// the same.
 	if k := s.Kept; k != nil {
 		for _, opt := range k.SecurityOpt {
 			add("--security-opt", shellQuote(opt))
@@ -174,6 +175,9 @@ func (s ContainerSpec) RunCommand() string {
 		}
 		for _, rule := range k.DeviceCgroupRules {
 			add("--device-cgroup-rule", shellQuote(rule))
+		}
+		for _, id := range k.cdiDevices() {
+			add("--device", shellQuote(id))
 		}
 		if k.OomScoreAdj != 0 {
 			add("--oom-score-adj", strconv.Itoa(k.OomScoreAdj))
@@ -310,7 +314,7 @@ func mountFlag(m MountSpec) string {
 // container's own settings there (Docker 25 and later).
 func (s ContainerSpec) networkFlag(name string) string {
 	ep := s.endpoint(name)
-	if len(ep.Aliases) == 0 && ep.IPAMConfig == nil {
+	if !endpointSet(ep) {
 		return name
 	}
 	fields := []string{"name=" + name}
@@ -323,12 +327,15 @@ func (s ContainerSpec) networkFlag(name string) string {
 	if ep.IPAMConfig != nil && ep.IPAMConfig.IPv6Address != "" {
 		fields = append(fields, "ip6="+ep.IPAMConfig.IPv6Address)
 	}
+	if ep.MacAddress != "" {
+		fields = append(fields, "mac-address="+ep.MacAddress)
+	}
 	return strings.Join(fields, ",")
 }
 
 func (s ContainerSpec) hasEndpointSettings() bool {
 	for _, n := range s.Networks {
-		if ep := s.endpoint(n); len(ep.Aliases) > 0 || ep.IPAMConfig != nil {
+		if endpointSet(s.endpoint(n)) {
 			return true
 		}
 	}
@@ -582,7 +589,7 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 			// and one form for the whole list.
 			for _, n := range s.Networks {
 				ep := s.endpoint(n)
-				if len(ep.Aliases) == 0 && ep.IPAMConfig == nil {
+				if !endpointSet(ep) {
 					w(6, "%s: {}", n)
 					continue
 				}
@@ -598,6 +605,9 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 				}
 				if ep.IPAMConfig != nil && ep.IPAMConfig.IPv6Address != "" {
 					w(8, "ipv6_address: %q", ep.IPAMConfig.IPv6Address)
+				}
+				if ep.MacAddress != "" {
+					w(8, "mac_address: %q", ep.MacAddress)
 				}
 			}
 		}
@@ -642,10 +652,13 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 	if s.Privileged {
 		w(4, "privileged: true")
 	}
-	if len(s.Devices) > 0 {
+	if cdi := s.Kept.cdiDevices(); len(s.Devices) > 0 || len(cdi) > 0 {
 		w(4, "devices:")
 		for _, d := range s.Devices {
 			w(6, "- %q", deviceFlag(d))
+		}
+		for _, id := range cdi {
+			w(6, "- %q", id)
 		}
 	}
 	if k := s.Kept; k != nil {

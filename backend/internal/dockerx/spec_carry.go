@@ -121,6 +121,21 @@ func (k *KeptSettings) apply(hc *container.HostConfig) {
 	}
 }
 
+// cdiDevices are the kept device requests a CDI name made (--device
+// vendor.com/class=name), the only ones a flag can say.
+func (k *KeptSettings) cdiDevices() []string {
+	if k == nil {
+		return nil
+	}
+	var ids []string
+	for _, request := range k.DeviceRequests {
+		if request.Driver == "cdi" {
+			ids = append(ids, request.DeviceIDs...)
+		}
+	}
+	return ids
+}
+
 // WidensHostAccess says the kept settings give the container more of the
 // host than a plain one has, which is the API's to gate as it gates a
 // privileged spec. No-new-privileges narrows, and a shareable IPC namespace
@@ -229,6 +244,28 @@ func (c *Client) ReplacementSpec(ctx context.Context, id string) (*ContainerSpec
 			if ep.GwPriority != 0 {
 				dropped = append(dropped, "the gateway priority on the network "+name)
 			}
+		}
+	}
+
+	// A MAC address it was given. API 1.51, the newest this client speaks,
+	// reports the one asked for at creation as Config.MacAddress, for the
+	// network it was created on, and nothing when Docker chose one; 1.52
+	// dropped the field. One chosen for a network joined later reads the
+	// same as one Docker chose, so only this one can be kept.
+	if mac := configMAC(insp.Config); mac != "" && insp.HostConfig != nil {
+		primary := string(insp.HostConfig.NetworkMode)
+		if primary == "default" {
+			primary = "bridge"
+		}
+		if spec.NetworkMode == "" && slices.Contains(spec.Networks, primary) {
+			if spec.NetworkEndpoints == nil {
+				spec.NetworkEndpoints = map[string]EndpointSpec{}
+			}
+			own := spec.NetworkEndpoints[primary]
+			own.MacAddress = mac
+			spec.NetworkEndpoints[primary] = own
+		} else {
+			dropped = append(dropped, "the MAC address "+mac)
 		}
 	}
 
@@ -367,4 +404,13 @@ func uncarriedMountOptions(hc *container.HostConfig, points []container.MountPoi
 		}
 	}
 	return out
+}
+
+// configMAC is the MAC address a container was created with, which API 1.51
+// still reports in its deprecated place.
+func configMAC(cfg *container.Config) string {
+	if cfg == nil {
+		return ""
+	}
+	return cfg.MacAddress //nolint:staticcheck // the only place 1.51 says it
 }

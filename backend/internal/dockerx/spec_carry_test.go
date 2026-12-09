@@ -24,11 +24,12 @@ const carryID = "d4cbcf07067c5dc87ab0207a343eaf324d0024287c372f18f9eea7d239927b3
 // address on two networks, a --tmpfs, a CPU weight, pinning and quota, a
 // memory reservation, a stop timeout, a domain, a health start interval, DNS
 // search and options, a port exposed beyond its image's, an anonymous volume
-// and a -v folder beside a --mount, and what it was given of the host. And
-// what it has that no spec can say: a link, every port published, a
+// and a -v folder beside a --mount, what it was given of the host, a MAC
+// address (where API 1.51 reports one chosen) and a CDI device. And what it
+// has that no spec can say: a link, every port published, a
 // propagation, a sub-folder, an SELinux label, a network's driver options.
 const carryInspect = `{"Id":"` + carryID + `","Name":"/full","Image":"sha256:img",
-	"Config":{"Image":"alpine:3.20","Hostname":"box","Domainname":"example.test","StopTimeout":30,
+	"Config":{"Image":"alpine:3.20","Hostname":"box","Domainname":"example.test","StopTimeout":30,"MacAddress":"02:42:c0:00:02:0a",
 		"ExposedPorts":{"9000/tcp":{},"80/tcp":{}},
 		"Healthcheck":{"Test":["CMD-SHELL","true"],"StartInterval":2000000000}},
 	"HostConfig":{"NetworkMode":"net","Tmpfs":{"/run/cache":"rw,size=16m,mode=1777"},
@@ -36,6 +37,7 @@ const carryInspect = `{"Id":"` + carryID + `","Name":"/full","Image":"sha256:img
 		"Memory":134217728,"MemorySwap":201326592,"MemoryReservation":67108864,
 		"SecurityOpt":["no-new-privileges","seccomp=unconfined"],"IpcMode":"shareable","CgroupnsMode":"private","Runtime":"runc",
 		"GroupAdd":["33"],"OomScoreAdj":200,"DnsSearch":["example.test"],"DnsOptions":["ndots:2"],
+		"DeviceRequests":[{"Driver":"cdi","DeviceIDs":["example.com/class=name"]}],
 		"Links":["/db:/full/database"],"PublishAllPorts":true,
 		"Mounts":[{"Type":"bind","Source":"/srv/media","Target":"/media","BindOptions":{"Propagation":"rshared"}},
 			{"Type":"volume","Source":"vol","Target":"/data","VolumeOptions":{"Subpath":"app"}}]},
@@ -47,13 +49,15 @@ const carryInspect = `{"Id":"` + carryID + `","Name":"/full","Image":"sha256:img
 		"net":{"Aliases":["api","api.internal"],"IPAMConfig":{"IPv4Address":"192.0.2.50"}},
 		"net2":{"Aliases":["other","d4cbcf07067c"],"DriverOpts":{"com.example.opt":"1"}}}}}`
 
-func carryClient(t *testing.T) *Client {
+func carryClient(t *testing.T) *Client { return carryClientOf(t, carryInspect) }
+
+func carryClientOf(t *testing.T, inspect string) *Client {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/containers/full/json"):
-			fmt.Fprint(w, carryInspect)
+			fmt.Fprint(w, inspect)
 		case strings.HasSuffix(r.URL.Path, "/images/sha256:img/json"):
 			fmt.Fprint(w, `{"Id":"sha256:img","Config":{"ExposedPorts":{"80/tcp":{}}}}`)
 		default:
@@ -88,8 +92,9 @@ func TestReplacementSpecCarriesWhatTheContainerWasMadeWith(t *testing.T) {
 	if spec.Health == nil || spec.Health.StartIntervalSec != 2 {
 		t.Fatalf("health = %+v", spec.Health)
 	}
-	// The short id the Engine adds to the aliases itself is not a chosen name.
-	if fmt.Sprint(spec.NetworkEndpoints) != "map[net:{[api api.internal] 192.0.2.50 } net2:{[other]  }]" {
+	// The short id the Engine adds to the aliases itself is not a chosen name,
+	// and the MAC address is the one of the network it was created on.
+	if fmt.Sprint(spec.NetworkEndpoints) != "map[net:{[api api.internal] 192.0.2.50  02:42:c0:00:02:0a} net2:{[other]   }]" {
 		t.Fatalf("endpoints = %v", spec.NetworkEndpoints)
 	}
 	var targets []string
@@ -107,7 +112,8 @@ func TestReplacementSpecCarriesWhatTheContainerWasMadeWith(t *testing.T) {
 	}
 	k := spec.Kept
 	if k == nil || !slices.Equal(k.SecurityOpt, []string{"no-new-privileges", "seccomp=unconfined"}) || k.IpcMode != "shareable" ||
-		!slices.Equal(k.GroupAdd, []string{"33"}) || k.OomScoreAdj != 200 || k.Runtime != "" || k.CgroupnsMode != "" {
+		!slices.Equal(k.GroupAdd, []string{"33"}) || k.OomScoreAdj != 200 || k.Runtime != "" || k.CgroupnsMode != "" ||
+		len(k.DeviceRequests) != 1 || k.DeviceRequests[0].Driver != "cdi" {
 		t.Fatalf("kept = %+v", k)
 	}
 	want := []string{
@@ -136,7 +142,7 @@ func TestReplacementSpecCarriesWhatTheContainerWasMadeWith(t *testing.T) {
 		t.Fatalf("engine config %+v host %+v", cfg, host)
 	}
 	if ep := netCfg.EndpointsConfig["net"]; ep == nil || !slices.Equal(ep.Aliases, []string{"api", "api.internal"}) ||
-		ep.IPAMConfig == nil || ep.IPAMConfig.IPv4Address != "192.0.2.50" {
+		ep.IPAMConfig == nil || ep.IPAMConfig.IPv4Address != "192.0.2.50" || ep.MacAddress != "02:42:c0:00:02:0a" {
 		t.Fatalf("first network = %+v", netCfg.EndpointsConfig)
 	}
 
@@ -152,6 +158,17 @@ func TestReplacementSpecCarriesWhatTheContainerWasMadeWith(t *testing.T) {
 	}
 	if plain.Domainname != "example.test" || plain.Limits.CPUShares != 512 || plain.Tmpfs == nil {
 		t.Fatalf("plain read lost the container's own settings: %+v", plain)
+	}
+
+	// A MAC address given on a network the container has since left has
+	// nowhere to go, and is said.
+	left := strings.Replace(carryInspect, `"NetworkMode":"net"`, `"NetworkMode":"gone"`, 1)
+	spec, dropped, err = carryClientOf(t, left).ReplacementSpec(context.Background(), "full")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spec.NetworkEndpoints["net"].MacAddress != "" || !slices.Contains(dropped, "the MAC address 02:42:c0:00:02:0a") {
+		t.Fatalf("endpoints %v dropped %q", spec.NetworkEndpoints, dropped)
 	}
 }
 
@@ -238,6 +255,8 @@ func TestNewSpecFieldsAreRefusedWhenTheEngineWouldMisreadThem(t *testing.T) {
 		"a v6 address as v4":                {Networks: []string{"net"}, NetworkEndpoints: map[string]EndpointSpec{"net": {IPv4Address: "2001:db8::1"}}},
 		"a v4 address as v6":                {Networks: []string{"net"}, NetworkEndpoints: map[string]EndpointSpec{"net": {IPv6Address: "192.0.2.1"}}},
 		"an alias of two words":             {Networks: []string{"net"}, NetworkEndpoints: map[string]EndpointSpec{"net": {Aliases: []string{"a b"}}}},
+		"a MAC address cut short":           {Networks: []string{"net"}, NetworkEndpoints: map[string]EndpointSpec{"net": {MacAddress: "02:42:c0:00:02"}}},
+		"an EUI-64 as a MAC address":        {Networks: []string{"net"}, NetworkEndpoints: map[string]EndpointSpec{"net": {MacAddress: "02:42:c0:00:02:0a:0b:0c"}}},
 		"a relative memory mount":           {Tmpfs: map[string]string{"run": ""}},
 		"options over two lines":            {Tmpfs: map[string]string{"/run": "size=1m\nexec"}},
 		"a reservation above the limit":     {Limits: ResourceLimits{MemoryMB: 64, MemoryReservationMB: 128}},
@@ -303,7 +322,7 @@ func TestExtraNetworksJoinWithTheirOwnSettings(t *testing.T) {
 		Networks: []string{"net", "net2"}, NetworkAliases: []string{"web"},
 		NetworkEndpoints: map[string]EndpointSpec{
 			"net":  {Aliases: []string{"web", "api"}},
-			"net2": {Aliases: []string{"other"}, IPv4Address: "192.0.2.9"},
+			"net2": {Aliases: []string{"other"}, IPv4Address: "192.0.2.9", MacAddress: "02:42:c0:00:02:0b"},
 		}}
 	if _, err := (&Client{cli: api}).Create(context.Background(), spec, nil); err != nil {
 		t.Fatal(err)
@@ -325,12 +344,14 @@ func TestExtraNetworksJoinWithTheirOwnSettings(t *testing.T) {
 		EndpointConfig struct {
 			Aliases    []string
 			IPAMConfig struct{ IPv4Address string }
+			MacAddress string
 		}
 	}
 	if err := json.Unmarshal([]byte(bodies["/networks/net2/connect"]), &joined); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(joined.EndpointConfig.Aliases, []string{"other"}) || joined.EndpointConfig.IPAMConfig.IPv4Address != "192.0.2.9" {
+	if !slices.Equal(joined.EndpointConfig.Aliases, []string{"other"}) || joined.EndpointConfig.IPAMConfig.IPv4Address != "192.0.2.9" ||
+		joined.EndpointConfig.MacAddress != "02:42:c0:00:02:0b" {
 		t.Fatalf("second network join = %s", bodies["/networks/net2/connect"])
 	}
 }
@@ -348,7 +369,8 @@ func TestThePreviewRendersWhatTheReplacementKeeps(t *testing.T) {
 	spec.GPUs = &GPURequest{Count: -1}
 	run := spec.RunCommand()
 	for _, want := range []string{
-		"--network name=net,alias=api,alias=api.internal,ip=192.0.2.50", "--network name=net2,alias=other",
+		"--network name=net,alias=api,alias=api.internal,ip=192.0.2.50,mac-address=02:42:c0:00:02:0a", "--network name=net2,alias=other",
+		"--device example.com/class=name",
 		"--domainname example.test", "--dns-search example.test", "--dns-option ndots:2",
 		"--tmpfs /run/cache:rw,size=16m,mode=1777", "--memory 128m", "--memory-swap 192m", "--memory-reservation 64m",
 		"--cpu-period 100000", "--cpu-quota 50000", "--cpu-shares 512", "--cpuset-cpus 0-1",
@@ -366,7 +388,8 @@ func TestThePreviewRendersWhatTheReplacementKeeps(t *testing.T) {
 	}
 	compose := spec.ComposeService("full")
 	for _, want := range []string{
-		"    networks:\n      net:\n        aliases:\n          - api\n          - api.internal\n        ipv4_address: 192.0.2.50\n      net2:\n        aliases:\n          - other\n",
+		"    networks:\n      net:\n        aliases:\n          - api\n          - api.internal\n        ipv4_address: 192.0.2.50\n        mac_address: \"02:42:c0:00:02:0a\"\n      net2:\n        aliases:\n          - other\n",
+		"    devices:\n      - \"example.com/class=name\"\n",
 		"    domainname: example.test\n", "    stop_grace_period: 30s\n",
 		"    dns_search:\n      - example.test\n", "    dns_opt:\n      - \"ndots:2\"\n",
 		"    tmpfs:\n      - \"/run/cache:rw,size=16m,mode=1777\"\n",
