@@ -1252,7 +1252,9 @@ test("a container's events fold its restart loop under its health check", async 
   await expect(events.getByText("db exited with status 1")).toHaveCount(0)
   await events.getByRole("button", { name: "Show the 6 events" }).click()
   const folded = page.getByRole("dialog", { name: "The 6 events" })
-  await expect(folded.getByText("db exited with status 1")).toHaveCount(3)
+  // A loop is one container's: its events in their own words there too.
+  await expect(folded.getByText("Exited with status 1", { exact: true })).toHaveCount(3)
+  await expect(folded.getByText("db exited with status 1")).toHaveCount(0)
   await page.keyboard.press("Escape")
   // Nothing is read until a row's last lines are asked for.
   expect(mocks.searches.filter((s) => s.get("limit") === LAST_LINES_LIMIT)).toHaveLength(0)

@@ -13,6 +13,7 @@ import {
   healthOf,
   lastLinesSearch,
   ownWords,
+  settleAskedExits,
   spanWords,
   type ContainerHealth,
   type EventEntry,
@@ -146,7 +147,12 @@ export function ContainerEvents({
   const health = useMemo(() => healthOf(inspect.data), [inspect.data])
 
   const data = feed.data
-  const all = useMemo(() => dedupeEvents([...(data?.events ?? []), ...live]), [data?.events, live])
+  // An exit that answered a stop or a restart is read as the stop it was, as
+  // the Events page reads it and the Logs tab's count does.
+  const all = useMemo(
+    () => settleAskedExits(dedupeEvents([...(data?.events ?? []), ...live])),
+    [data?.events, live],
+  )
   const entries = useMemo(() => foldRestarts(all), [all])
   const arrived = useArrivals(entries.map((entry) => entry.key))
 
@@ -164,7 +170,7 @@ export function ContainerEvents({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-auto px-4 py-3 sm:px-5">
         {health && <HealthProbes health={health} />}
-        {data && !data.listening && (
+        {data && !data.listening && entries.length > 0 && (
           <Notice
             tone="warning"
             icon={Warning}
@@ -178,7 +184,11 @@ export function ContainerEvents({
           <LoadingRows rows={5} />
         ) : entries.length === 0 ? (
           <EmptyState
-            {...emptyReading({ since: data.since ?? undefined, stack: Boolean(stack) })}
+            {...emptyReading({
+              since: data.since ?? undefined,
+              stack: Boolean(stack),
+              listening: data.listening,
+            })}
           />
         ) : (
           <section
@@ -212,28 +222,32 @@ export function ContainerEvents({
         )}
       </div>
 
-      {data && (
-        <PaneFooter className="gap-x-3 gap-y-1 px-3 text-hint text-muted-foreground sm:gap-x-2">
-          <Status {...socketReading(socket.state)} className="text-hint" />
-          <WrapDot />
-          <span className="numeric whitespace-nowrap">{plural(all.length, "event")}</span>
-          {data.since && (
-            <>
-              <WrapDot />
-              <span className="flex items-center gap-1 whitespace-nowrap">
-                <span title={timestamp(data.since)}>
-                  since <span className="numeric">{sinceWords(data.since)}</span>
-                </span>
-                <InfoTip label="How long this record is kept">
-                  Docker keeps no record of what it did. The dashboard listens and keeps the recent
-                  past in its own memory, bounded, so a restart of the dashboard starts the record
-                  again.
-                </InfoTip>
+      {/* Drawn while the feed is read too, so the list above it does not
+          lose its foot when the answer lands. */}
+      <PaneFooter className="gap-x-3 gap-y-1 px-3 text-hint text-muted-foreground sm:gap-x-2">
+        <Status {...socketReading(socket.state)} className="text-hint" />
+        {data && (
+          <>
+            <WrapDot />
+            <span className="numeric whitespace-nowrap">{plural(all.length, "event")}</span>
+          </>
+        )}
+        {data?.since && (
+          <>
+            <WrapDot />
+            <span className="flex items-center gap-1 whitespace-nowrap">
+              <span title={timestamp(data.since)}>
+                since <span className="numeric">{sinceWords(data.since)}</span>
               </span>
-            </>
-          )}
-        </PaneFooter>
-      )}
+              <InfoTip label="How long this record is kept">
+                Docker keeps no record of what it did. The dashboard listens and keeps the recent
+                past in its own memory, bounded, so a restart of the dashboard starts the record
+                again.
+              </InfoTip>
+            </span>
+          </>
+        )}
+      </PaneFooter>
     </div>
   )
 }
@@ -400,7 +414,8 @@ function EventItem({
             {/* An exit code is the one fact that changes what you do next, so
                 it stays on the row at every width rather than in the sentence. */}
             {!loop && event.exitCode && event.exitCode !== "0" && (
-              <Tag tone="danger" mono>
+              // Red only for an exit nobody asked for: a stop's 143 is its answer.
+              <Tag tone={event.level === "error" ? "danger" : "default"} mono>
                 exit {event.exitCode}
               </Tag>
             )}
@@ -415,7 +430,11 @@ function EventItem({
   )
 }
 
-/** A loop's events, in a popover anchored to its button, as the Events page's folded rows. */
+/**
+ * A loop's events, in a popover anchored to its button, as the Events page's
+ * folded rows. A loop is one container's, named on its row or by the pane, so
+ * each is said in its own words.
+ */
 function FoldedEvents({ events }: { events: DockerEvent[] }) {
   return (
     <Popover>
@@ -430,7 +449,11 @@ function FoldedEvents({ events }: { events: DockerEvent[] }) {
           {plural(events.length, "event")}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" aria-label={`The ${events.length} events`} className="w-96 p-0">
+      <PopoverContent
+        align="end"
+        aria-label={`The ${events.length} events`}
+        className="w-[min(24rem,calc(100vw-2rem))] p-0"
+      >
         <ul className="max-h-80 overflow-y-auto px-3 py-2">
           {events.map((folded) => (
             <li
@@ -440,7 +463,9 @@ function FoldedEvents({ events }: { events: DockerEvent[] }) {
               <span className="numeric shrink-0" title={timestamp(folded.time)}>
                 {clock(folded.time)}
               </span>
-              <span className="min-w-0 truncate text-foreground">{folded.message}</span>
+              <span className="min-w-0 truncate text-foreground">
+                {ownWords(folded.message, folded.name)}
+              </span>
             </li>
           ))}
         </ul>
@@ -456,14 +481,18 @@ function FoldedEvents({ events }: { events: DockerEvent[] }) {
  * output with it, and says so.
  */
 function LastLines({ event, loop }: { event: DockerEvent; loop: boolean }) {
-  const [open, setOpen] = useState(false)
+  // The exit it was opened on: a loop's last exit moves on each time the
+  // container restarts, and the lines being read should not change under
+  // the reader to the next attempt's.
+  const [opened, setOpened] = useState<DockerEvent | null>(null)
+  const shown = opened ?? event
   const before = loop
     ? "the minute before its last exit"
-    : event.action === "oom"
+    : shown.action === "oom"
       ? "the minute before the kill"
       : "the minute before it exited"
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={opened !== null} onOpenChange={(open) => setOpened(open ? event : null)}>
       <PopoverTrigger asChild>
         <Button
           size="xs"
@@ -484,7 +513,7 @@ function LastLines({ event, loop }: { event: DockerEvent; loop: boolean }) {
         <p className="border-b border-hairline px-3 py-2 text-hint text-muted-foreground">
           {before.charAt(0).toUpperCase() + before.slice(1)}
         </p>
-        {open && <LastLinesBody event={event} before={before} />}
+        {opened && <LastLinesBody event={opened} before={before} />}
       </PopoverContent>
     </Popover>
   )
@@ -580,24 +609,37 @@ function byHour(entries: EventEntry[]) {
 }
 
 /**
- * Why there is nothing to show. The record is this process's, so a dashboard
- * that restarted a few minutes ago has not yet seen anything — which is not
- * the steadiness "nothing happened" would claim.
+ * Why there is nothing to show. The record is this process's memory, so one
+ * that starts a few minutes ago — the dashboard restarted, or a busy host's
+ * events pushed the older ones out — has not yet seen enough to stand for
+ * the steadiness "nothing happened" would claim, and a stream that is not
+ * being followed has seen nothing at all.
  */
-function emptyReading({ since, stack }: { since?: string; stack: boolean }) {
+function emptyReading({
+  since,
+  stack,
+  listening,
+}: {
+  since?: string
+  stack: boolean
+  listening: boolean
+}) {
+  if (!listening) {
+    return { icon: Warning, title: "The Docker event stream is not connected" }
+  }
   const subject = stack ? "these containers" : "this container"
   const startedAt = since ? Date.parse(since) : NaN
   if (Number.isFinite(startedAt) && Date.now() - startedAt < RECENTLY_STARTED_MS) {
     return {
       icon: ClockRewind,
-      title: "Nothing since the dashboard started",
-      description: `The record starts with the dashboard, ${relativeTime(since!)}.`,
+      title: "Nothing recorded yet",
+      description: `The record starts ${relativeTime(since!)}.`,
     }
   }
   return {
     icon: CheckCircle,
     title: `Nothing has happened to ${subject}`,
-    description: since ? `Watching since ${timestamp(since)}.` : undefined,
+    description: since ? `The record starts ${timestamp(since)}.` : undefined,
   }
 }
 
