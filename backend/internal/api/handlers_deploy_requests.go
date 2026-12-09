@@ -428,7 +428,9 @@ func ownedByEnvironment(events []dockerx.Event, environmentID int64, since time.
 // An exit somebody asked for comes back settled as the stop it was
 // (dockerx.SettleAskedExits), the rule the container and stack pages draw in
 // the browser, so a `docker restart`'s 143 is not a crash on the deployment's
-// pages while it is a stop on the container's.
+// pages while it is a stop on the container's. Below system.admin the labels
+// each event carries are then withheld (withholdEvents): the page, its stream
+// and the assistant's tool all read it.
 func (s *Server) deploymentLifecycleEvents(r *http.Request, environmentID int64, query lifecycleQuery, limit int) []dockerx.Event {
 	if limit <= 0 {
 		limit = 100
@@ -441,9 +443,9 @@ func (s *Server) deploymentLifecycleEvents(r *http.Request, environmentID int64,
 		dockerx.EventFilter{Kinds: query.kinds, Search: query.search}, query.since, limit)
 	if err != nil {
 		s.Log.Warn("deployment events could not be read from the store", "environment", environmentID, "error", err)
-		return dockerx.SettleAskedExits(recent)
+		return withholdEvents(r, dockerx.SettleAskedExits(recent))
 	}
-	return dockerx.SettleAskedExits(mergeLifecycleEvents(recent, kept, limit))
+	return withholdEvents(r, dockerx.SettleAskedExits(mergeLifecycleEvents(recent, kept, limit)))
 }
 
 // mergeLifecycleEvents joins the ring's slice and the store's into one list,
@@ -569,7 +571,7 @@ func (s *Server) handleDeploymentLifecycleStream(w http.ResponseWriter, r *http.
 				continue
 			}
 			ev = settler.Settle(ev)
-			if err := conn.Send("events", []dockerx.Event{ev}); err != nil {
+			if err := conn.Send("events", withholdEvents(r, []dockerx.Event{ev})); err != nil {
 				return nil
 			}
 		}

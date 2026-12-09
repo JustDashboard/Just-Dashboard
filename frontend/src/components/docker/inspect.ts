@@ -1,9 +1,9 @@
 import {
   REDACTED_ENV_VALUE,
-  hasUrlPassword,
-  isSecretEnvKey,
+  isSecretEnv,
   maskCredentials,
   maskLabelValue,
+  maskParts,
   maskWords,
 } from "@/components/docker/container-env"
 
@@ -20,11 +20,14 @@ export const MASK = "••••••••••••"
 
 /**
  * Masks the credentials inside a decoded inspect document: what the
- * environment holds under a credential's name or as a URL's password; on the
- * command line and in the health check the value of a flag that takes one
- * (`--requirepass`), a `KEY=value` under a credential's name, a named client's
- * password (`redis-cli -a`) and a URL's password; and a label, an annotation
- * or a log option that is one (Traefik's basic auth users, `splunk-token`).
+ * environment holds under a credential's name or in what its value carries
+ * (`isSecretEnv`); on the command line and in the health check the value of a
+ * flag that takes one (`--requirepass`), a `KEY=value` under a credential's
+ * name, a named client's password (`redis-cli -a`) and a URL's password, the
+ * program with its arguments and the entrypoint with its command each read as
+ * the one argv they run as; a start's error, which can quote the command; and
+ * a label, an annotation, a log option or a mount's volume driver option that
+ * is one (Traefik's basic auth users, `splunk-token`, a CIFS share's `o`).
  *
  * Mirrors what the server does for anyone below system.admin
  * (`handlers_docker_manage.go`, `redactRawInspect`). For an admin the
@@ -39,7 +42,8 @@ export const MASK = "••••••••••••"
  * (`REDACTED_ENV_VALUE`) is not counted: there is nothing to reveal.
  *
  * `masked` counts every value hidden; `settings` those the Settings view
- * draws (the command, the health check, the labels, the log driver's options).
+ * draws (the command, the health check, the labels, the log driver's options),
+ * not a start's error, a health check's output or a mount's options.
  */
 export function maskInspect(doc: Record<string, unknown>): {
   doc: Record<string, unknown>
@@ -67,12 +71,69 @@ export function maskInspect(doc: Record<string, unknown>): {
     }
     return kept
   }
-  if (typeof doc.Path === "string") {
-    const read = maskCredentials(doc.Path, MASK)
+  // Fields of the copy that run as one argv, read as it (`maskParts`): a
+  // string (Path) is one word. A field of any other shape is left as it is.
+  const argv = (copy: Record<string, unknown>, keys: string[], shown: boolean) => {
+    const parts = keys.map((key) => {
+      const value = copy[key]
+      if (typeof value === "string") return [value]
+      if (Array.isArray(value) && value.every((word) => typeof word === "string"))
+        return value as string[]
+      return undefined
+    })
+    const read = maskParts(
+      parts.map((part) => part ?? []),
+      MASK,
+    )
+    if (!read.masked) return
     masked += read.masked
-    out.Path = read.text
+    if (shown) settings += read.masked
+    keys.forEach((key, i) => {
+      if (parts[i]) copy[key] = typeof copy[key] === "string" ? read.parts[i][0] : read.parts[i]
+    })
   }
-  out.Args = words(doc.Args, false)
+  // A mount's volume driver options and labels: a CIFS share's `o` holds
+  // its password. Settings does not draw them.
+  const mountOptions = (mount: unknown) => {
+    if (!mount || typeof mount !== "object" || Array.isArray(mount)) return mount
+    const m = mount as Record<string, unknown>
+    const volume = m.VolumeOptions
+    if (!volume || typeof volume !== "object" || Array.isArray(volume)) return mount
+    const v: Record<string, unknown> = { ...(volume as Record<string, unknown>) }
+    if ("Labels" in v) v.Labels = labels(v.Labels, false)
+    const driver = v.DriverConfig
+    if (driver && typeof driver === "object" && !Array.isArray(driver)) {
+      const d = driver as Record<string, unknown>
+      if ("Options" in d) v.DriverConfig = { ...d, Options: labels(d.Options, false) }
+    }
+    return { ...m, VolumeOptions: v }
+  }
+  // Text read as a command line: a start's error, a health check's output
+  // (`curl -v` prints its Authorization header). Settings draws neither.
+  const text = (value: unknown) => {
+    if (typeof value !== "string") return value
+    const read = maskCredentials(value, MASK)
+    masked += read.masked
+    return read.text
+  }
+  argv(out, ["Path", "Args"], false)
+  const state = doc.State
+  if (state && typeof state === "object" && !Array.isArray(state)) {
+    const before = masked
+    const s: Record<string, unknown> = { ...(state as Record<string, unknown>) }
+    if ("Error" in s) s.Error = text(s.Error)
+    const health = s.Health as Record<string, unknown> | null | undefined
+    if (health && typeof health === "object" && Array.isArray(health.Log))
+      s.Health = {
+        ...health,
+        Log: health.Log.map((run: unknown) =>
+          run && typeof run === "object" && "Output" in run
+            ? { ...run, Output: text((run as { Output: unknown }).Output) }
+            : run,
+        ),
+      }
+    if (masked > before) out.State = s
+  }
   const host = doc.HostConfig
   if (host && typeof host === "object" && !Array.isArray(host)) {
     const h: Record<string, unknown> = { ...(host as Record<string, unknown>) }
@@ -83,6 +144,7 @@ export function maskInspect(doc: Record<string, unknown>): {
       // Settings draws the log driver's options.
       h.LogConfig = { ...l, Config: labels(l.Config, true) }
     }
+    if (Array.isArray(h.Mounts)) h.Mounts = h.Mounts.map(mountOptions)
     out.HostConfig = h
   }
 
@@ -97,12 +159,11 @@ export function maskInspect(doc: Record<string, unknown>): {
         const name = entry.slice(0, eq)
         const value = entry.slice(eq + 1)
         if (value === REDACTED_ENV_VALUE) return entry
-        if (!isSecretEnvKey(name) && !hasUrlPassword(value)) return entry
+        if (!isSecretEnv(name, value)) return entry
         masked++
         return `${name}=${MASK}`
       })
-    c.Cmd = words(c.Cmd, true)
-    c.Entrypoint = words(c.Entrypoint, true)
+    argv(c, ["Entrypoint", "Cmd"], true)
     const check = c.Healthcheck
     if (check && typeof check === "object" && !Array.isArray(check)) {
       const h = check as Record<string, unknown>

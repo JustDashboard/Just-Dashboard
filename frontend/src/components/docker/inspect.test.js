@@ -166,6 +166,66 @@ describe("maskInspect", () => {
   })
 })
 
+describe("maskInspect reads what runs together as one", () => {
+  const split = {
+    Path: "redis-cli",
+    Args: ["-h", "cache", "-a", "s3cret-split", "ping"],
+    State: {
+      Status: "exited",
+      Error: 'exec: "redis-cli --pass s3cret-error": not found',
+      Health: {
+        Status: "unhealthy",
+        Log: [{ ExitCode: 1, Output: "> Authorization: Bearer s3cret-health\n< HTTP/1.1 401" }],
+      },
+    },
+    Config: {
+      Env: [
+        "REDIS_ARGS=--requirepass s3cret-args",
+        "JAVA_OPTS=-Xmx1g",
+        "RABBITMQ_DEFAULT_PASS=guest",
+      ],
+      Entrypoint: ["redis-cli"],
+      Cmd: ["-h", "cache", "-a", "s3cret-split", "ping"],
+    },
+    HostConfig: {
+      Mounts: [
+        {
+          Type: "volume",
+          Target: "/data",
+          VolumeOptions: {
+            DriverConfig: { Name: "local", Options: { o: "addr=nas,password=s3cret-cifs" } },
+          },
+        },
+      ],
+    },
+  }
+
+  test("a client in the entrypoint and its password in the command", () => {
+    const { doc: out, masked, settings } = maskInspect(split)
+    expect(out.Config.Cmd).toEqual(["-h", "cache", "-a", MASK, "ping"])
+    expect(out.Config.Entrypoint).toEqual(["redis-cli"])
+    expect(out.Path).toBe("redis-cli")
+    expect(out.Args).toEqual(["-h", "cache", "-a", MASK, "ping"])
+    expect(out.Config.Env).toEqual([
+      `REDIS_ARGS=${MASK}`,
+      "JAVA_OPTS=-Xmx1g",
+      `RABBITMQ_DEFAULT_PASS=${MASK}`,
+    ])
+    expect(out.State.Error).toBe(`exec: "redis-cli --pass ${MASK}": not found`)
+    expect(out.State.Health.Log[0].Output).toBe(`> Authorization: Bearer ${MASK}\n< HTTP/1.1 401`)
+    expect(out.State.Health.Status).toBe("unhealthy")
+    expect(out.HostConfig.Mounts[0].VolumeOptions.DriverConfig.Options.o).toBe(
+      `addr=nas,password=${MASK}`,
+    )
+    expect(JSON.stringify(out)).not.toContain("s3cret")
+    // Args, two variables, the error, the health check's output and the
+    // mount; the command is what Settings draws.
+    expect([masked, settings]).toEqual([7, 1])
+    // The document given is not written to.
+    expect(split.Config.Cmd[3]).toBe("s3cret-split")
+  })
+})
+
 describe("inspectSections", () => {
   test("gathers the scalar fields, then the nested ones in the order they are read", () => {
     const sections = inspectSections(doc)

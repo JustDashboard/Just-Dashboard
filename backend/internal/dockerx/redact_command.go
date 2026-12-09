@@ -22,7 +22,10 @@ import (
 //     `-e TOKEN=…`), how a setting is passed (`-c password=…`), and how a
 //     URL's query carries a token (`?access_token=…`);
 //   - the password flag of a database or HTTP client named in the same line
-//     (clientPasswordFlags): `mysqladmin -psecret`, `redis-cli -a secret`.
+//     (clientPasswordFlags): `mysqladmin -psecret`, `redis-cli -a secret`;
+//   - `name: value` where name is a credential's: a header passed to a
+//     client (`-H "Authorization: Bearer …"`, `X-Api-Key: …`, `Cookie: …`)
+//     and a JSON or YAML field (`{"password":"…"}`, `password: …`).
 //
 // A `sh -c` string is not parsed as a shell would: it is one more line read
 // the same way, word by word at whitespace and quotes, so what a shell would
@@ -37,7 +40,7 @@ import (
 // hiding them would hide how the program runs.
 var secretFlagHints = []string{
 	"PASSWORD", "PASSWD", "SECRET", "TOKEN", "APIKEY", "API_KEY",
-	"ACCESS_KEY", "PRIVATE_KEY", "CREDENTIAL", "MASTERAUTH",
+	"ACCESS_KEY", "PRIVATE_KEY", "CREDENTIAL", "MASTERAUTH", "BEARER",
 }
 
 // IsSecretFlag reports whether a command-line flag takes a credential:
@@ -123,15 +126,18 @@ const commandSpace = "\t\n\v\f\r "
 
 func isCommandSpace(c byte) bool { return strings.IndexByte(commandSpace, c) >= 0 }
 
-// isFlagLead: a flag starts a line, or follows a space, a quote, "[" or ",".
+// isFlagLead: a flag starts a line, or follows a space, a quote, "[" or ",",
+// or the "=" of a setting that takes no credential, whose value is read in
+// turn (`JAVA_OPTS=-Dspring.datasource.password=…`).
 func isFlagLead(c byte) bool {
-	return isCommandSpace(c) || c == '"' || c == '\'' || c == '[' || c == ','
+	return isCommandSpace(c) || c == '"' || c == '\'' || c == '[' || c == ',' || c == '='
 }
 
-// isKeyLead adds where a URL's query or a shell's next command starts, and
-// the "=" after a flag that takes no credential (`--log-opt=splunk-token=…`).
+// isKeyLead adds where a URL's query, a shell's next command or a JSON
+// object starts (`--log-opt=splunk-token=…` follows the "=" of a flag that
+// takes none).
 func isKeyLead(c byte) bool {
-	return isFlagLead(c) || c == '?' || c == '&' || c == ';' || c == '='
+	return isFlagLead(c) || c == '?' || c == '&' || c == ';' || c == '{'
 }
 
 func isNameStart(c byte) bool {
@@ -164,20 +170,32 @@ func clientsIn(text string) []clientPasswordFlag {
 }
 
 // valueEnd is where a value starting at v ends: a withheld value whole, a
-// quoted one at its closing quote, a bare one at whitespace, a quote, a
-// comma, "]" or one of stops. ok is false where there is no value.
+// quoted one at its closing quote (past a backslashed one inside double
+// quotes, `"a\"b"`), one quoted inside a shell's string (`\"…\"`) at the
+// next such quote, a bare one at whitespace, a quote, a comma, "]" or one of
+// stops. ok is false where there is no value.
 func valueEnd(text string, v int, mask, stops string) (int, bool) {
 	switch {
 	case v >= len(text):
 		return v, false
 	case strings.HasPrefix(text[v:], mask):
 		return v + len(mask), true
-	case text[v] == '"' || text[v] == '\'':
-		closing := strings.IndexByte(text[v+1:], text[v])
+	case strings.HasPrefix(text[v:], `\"`) || strings.HasPrefix(text[v:], `\'`):
+		closing := strings.Index(text[v+2:], text[v:v+2])
 		if closing < 0 {
 			return v, false
 		}
-		return v + closing + 2, true
+		return v + closing + 4, true
+	case text[v] == '"' || text[v] == '\'':
+		for e := v + 1; e < len(text); e++ {
+			switch {
+			case text[e] == '\\' && text[v] == '"':
+				e++
+			case text[e] == text[v]:
+				return e + 1, true
+			}
+		}
+		return v, false
 	}
 	end := v
 	for end < len(text) && !isCommandSpace(text[end]) && !strings.ContainsRune("\"',]"+stops, rune(text[end])) {
@@ -191,7 +209,11 @@ func valueEnd(text string, v int, mask, stops string) (int, bool) {
 func hidden(value, mask string, userinfo bool) (string, bool) {
 	quote := ""
 	inner := value
-	if len(value) >= 2 && (value[0] == '"' || value[0] == '\'') && value[len(value)-1] == value[0] {
+	switch {
+	case len(value) >= 4 && value[0] == '\\' && (value[1] == '"' || value[1] == '\'') &&
+		strings.HasSuffix(value, value[:2]):
+		quote, inner = value[:2], value[2:len(value)-2]
+	case len(value) >= 2 && (value[0] == '"' || value[0] == '\'') && value[len(value)-1] == value[0]:
 		quote, inner = value[:1], value[1:len(value)-1]
 	}
 	head := ""
@@ -273,7 +295,9 @@ func (s *commandScan) client(i int) int {
 
 // flag reads `--flag=value` or `--flag value` at i: the end of what it
 // consumed, or -1. A flag that takes no credential consumes only its name,
-// so its value is read in turn (`--env TOKEN=…`, `--label …basicauth…=…`).
+// so its value is read in turn (`--env TOKEN=…`, `--label …basicauth…=…`),
+// and its value is not scanned for an end first: a line of such flags is
+// read once, not once for each of them.
 func (s *commandScan) flag(i int) int {
 	j := i + 1
 	if j < len(s.text) && s.text[j] == '-' {
@@ -298,15 +322,17 @@ func (s *commandScan) flag(i int) int {
 	default:
 		return -1
 	}
-	if v >= len(s.text) || s.text[v] == '-' || closesLead(s.text, i, v) {
-		return -1
-	}
-	end, ok := valueEnd(s.text, v, s.mask, "")
-	if !ok {
+	// After a space a "-" is the next flag (`--password --verbose`); after
+	// "=" it is the value's (`--password=-x`).
+	if v >= len(s.text) || (s.text[v] == '-' && s.text[j] != '=') || closesLead(s.text, i, v) {
 		return -1
 	}
 	if !IsSecretFlag(s.text[i:j]) {
 		return j
+	}
+	end, ok := valueEnd(s.text, v, s.mask, "")
+	if !ok {
+		return -1
 	}
 	s.replace(v, end, false)
 	return end
@@ -314,17 +340,33 @@ func (s *commandScan) flag(i int) int {
 
 // setting reads `KEY=value` at i: the end of what it consumed, or -1. In a
 // URL's query ("?" or "&" before it) the value ends where the next one
-// starts.
+// starts. A KEY that names no credential consumes only its name, as a flag
+// does, so its value is read in turn (`JAVA_OPTS=-D…password=…`) and
+// `a=a=a=…` is read once.
 func (s *commandScan) setting(i int) int {
 	j := i
 	for j < len(s.text) && isNameChar(s.text[j]) {
 		j++
 	}
-	if j >= len(s.text) || s.text[j] != '=' {
+	if j >= len(s.text) {
 		return -1
+	}
+	if s.text[j] != '=' {
+		return s.field(i, j)
 	}
 	if closesLead(s.text, i, j+1) {
 		return -1
+	}
+	if isCredentialHeader(s.text[i:j]) { // `authorization=Bearer …`
+		from, end, ok := headerValue(s.text, j+1, 0, s.mask)
+		if !ok {
+			return -1
+		}
+		s.replace(from, end, false)
+		return end
+	}
+	if !isSecretArgKey(s.text[i:j]) {
+		return j
 	}
 	stops := ""
 	if i > 0 && (s.text[i-1] == '?' || s.text[i-1] == '&') {
@@ -334,10 +376,152 @@ func (s *commandScan) setting(i int) int {
 	if !ok {
 		return -1
 	}
-	if !isSecretArgKey(s.text[i:j]) {
-		return j + 1
-	}
 	s.replace(j+1, end, false)
+	return end
+}
+
+// credentialHeaders are the headers whose whole value is a credential: a
+// scheme and its token, or a session's cookies.
+var credentialHeaders = []string{"authorization", "proxy-authorization", "cookie"}
+
+// authSchemes start an Authorization value and stay shown: the credential is
+// what follows them.
+var authSchemes = []string{"basic", "bearer", "digest", "token", "negotiate", "ntlm", "bot", "apikey"}
+
+func isCredentialHeader(name string) bool { return isAnyFold(name, credentialHeaders) }
+
+// isSecretFieldKey reads a field's name as a setting's, and `auth`, which a
+// registry's config.json keys its user:password by.
+func isSecretFieldKey(name string) bool {
+	return isSecretArgKey(name) || isAnyFold(name, []string{"auth"})
+}
+
+// isSchemeWord: a word that may be an Authorization scheme, followed by its
+// credential.
+func isSchemeWord(word string) bool {
+	if word == "" || len(word) > 20 {
+		return false
+	}
+	for k := 0; k < len(word); k++ {
+		if !isNameStart(word[k]) || word[k] == '_' {
+			return false
+		}
+	}
+	return true
+}
+
+// schemeEnd is where the credential starts in an Authorization value that
+// names its scheme (`Bearer …`), or 0.
+func schemeEnd(value string) int {
+	w := 0
+	for w < len(value) && isNameStart(value[w]) {
+		w++
+	}
+	if w == 0 || w >= len(value) || !isAnyFold(value[:w], authSchemes) {
+		return 0
+	}
+	v := w
+	for v < len(value) && (value[v] == ' ' || value[v] == '\t') {
+		v++
+	}
+	if v == w || v >= len(value) {
+		return 0
+	}
+	return v
+}
+
+// headerValue is the credential of a header whose value starts at v: up to
+// the quote that opened the header (`-H "Cookie: a=1; b=2"`), or else a
+// word, with the credential after a scheme (`Authorization: Bearer …`) and a
+// cookie's next pairs (`a=1; b=2`) read on. A named scheme stays shown.
+func headerValue(text string, v int, quote byte, mask string) (int, int, bool) {
+	end := -1
+	if quote != 0 {
+		if c := strings.IndexByte(text[v:], quote); c > 0 {
+			end = v + c
+		}
+	}
+	if end < 0 {
+		var ok bool
+		if end, ok = valueEnd(text, v, mask, ""); !ok {
+			return 0, 0, false
+		}
+		for first := true; end < len(text) && isCommandSpace(text[end]); first = false {
+			pair := text[end-1] == ';'
+			if !pair && !(first && isSchemeWord(text[v:end])) {
+				break
+			}
+			w := end
+			for w < len(text) && (text[w] == ' ' || text[w] == '\t') {
+				w++
+			}
+			next, ok := valueEnd(text, w, mask, "")
+			if !ok {
+				break
+			}
+			end = next
+		}
+	}
+	from := v + schemeEnd(text[v:end])
+	return from, end, from < end
+}
+
+// field reads `name: value` at i, the name ending at j: a header given to a
+// client, a JSON or YAML field. The end of what it consumed, or -1. A name
+// neither quoted nor followed by a space is not a field's
+// (`secret:latest`, `cookie:1.0`), unless it is a credential header's that
+// starts its word or a flag's value (`--header=Authorization:Bearer …`).
+func (s *commandScan) field(i, j int) int {
+	text := s.text
+	var quote byte
+	if i > 0 && (text[i-1] == '"' || text[i-1] == '\'') {
+		quote = text[i-1]
+	}
+	k := j
+	switch {
+	case quote == 0:
+	case text[k] == quote: // "password":
+		k++
+	case i > 1 && text[i-2] == '\\' && strings.HasPrefix(text[k:], string([]byte{'\\', quote})):
+		k += 2 // \"password\": inside a shell's string
+	}
+	opened := quote != 0 && k == j // -H "Authorization: …"
+	if k >= len(text) || text[k] != ':' {
+		return -1
+	}
+	name := text[i:j]
+	header := isCredentialHeader(name)
+	v := k + 1
+	for v < len(text) && (text[v] == ' ' || text[v] == '\t') {
+		v++
+	}
+	if v == k+1 && quote == 0 && !(header && (i == 0 || text[i-1] == '=')) {
+		return -1
+	}
+	if v >= len(text) || (!header && !isSecretFieldKey(name)) {
+		return k
+	}
+	var from, end int
+	var ok bool
+	if header {
+		var open byte
+		if opened {
+			open = quote
+		}
+		from, end, ok = headerValue(text, v, open, s.mask)
+	} else {
+		// A bare value ends at the "}" closing its object, not a reference's.
+		stops := "}"
+		if strings.HasPrefix(text[v:], "${") {
+			stops = ""
+		}
+		from = v
+		end, ok = valueEnd(text, v, s.mask, stops)
+	}
+	if !ok {
+		return k
+	}
+	s.replace(from, end, false)
 	return end
 }
 
@@ -345,17 +529,13 @@ func (s *commandScan) setting(i int) int {
 // elsewhere (the other words of the same argv) given.
 func maskCommandText(text, mask string, clients []clientPasswordFlag) (string, int) {
 	masked := 0
-	if found := urlPassword.FindAllStringSubmatchIndex(text, -1); found != nil {
+	if found := urlPasswords(text, mask); found != nil {
 		var b strings.Builder
 		copied := 0
-		for _, m := range found {
-			password := text[m[4]:m[5]]
-			if password == mask || envReference.MatchString(password) {
-				continue
-			}
-			b.WriteString(text[copied:m[4]])
+		for _, span := range found {
+			b.WriteString(text[copied:span[0]])
 			b.WriteString(mask)
-			copied = m[5]
+			copied = span[1]
 			masked++
 		}
 		b.WriteString(text[copied:])
@@ -392,7 +572,15 @@ func maskCommandText(text, mask string, clients []clientPasswordFlag) (string, i
 // alone after a flag that takes a credential (`--requirepass`, `secret`) or
 // after a named client's password flag (`redis-cli`, `-a`, `secret`).
 func maskCommandWords(words []string, mask string) ([]string, int) {
-	clients := clientsIn(strings.Join(words, " "))
+	return maskCommandWordsNaming(words, mask, nil)
+}
+
+// maskCommandWordsNaming is maskCommandWords with the clients named
+// elsewhere given: Docker keeps a container's program apart from its
+// arguments (Path and Args), so `-a secret` is read as redis-cli's only with
+// the program beside it.
+func maskCommandWordsNaming(words []string, mask string, named []clientPasswordFlag) ([]string, int) {
+	clients := append(clientsIn(strings.Join(words, " ")), named...)
 	out := make([]string, len(words))
 	masked := 0
 	for k, word := range words {
@@ -463,6 +651,35 @@ func MaskCommandWords(words []string) []string {
 	}
 	out, _ := maskCommandWords(words, RedactedEnvValue)
 	return out
+}
+
+// MaskCommandParts withholds the credentials in one argv the Engine keeps in
+// parts: an entrypoint and the command after it, a program and its
+// arguments. They are read as the one argv they run as, so a client one part
+// names (`ENTRYPOINT ["redis-cli"]`, `CMD ["-a", "secret"]`) and a flag
+// ending one part whose value starts the next are read as they run. Each
+// part comes back as its own slice, nil where it was nil; none given is
+// written to.
+func MaskCommandParts(parts ...[]string) [][]string {
+	out, _ := maskCommandParts(RedactedEnvValue, parts...)
+	return out
+}
+
+func maskCommandParts(mask string, parts ...[]string) ([][]string, int) {
+	var all []string
+	for _, part := range parts {
+		all = append(all, part...)
+	}
+	masked, n := maskCommandWords(all, mask)
+	out := make([][]string, len(parts))
+	at := 0
+	for i, part := range parts {
+		if part != nil {
+			out[i] = masked[at : at+len(part) : at+len(part)]
+		}
+		at += len(part)
+	}
+	return out, n
 }
 
 // MaskLabels withholds the credentials in a label map (or any map read as

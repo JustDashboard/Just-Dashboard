@@ -1248,7 +1248,8 @@ that does something.
   a settings page in one centred column: a compose container's own service block from its file at the
   file's line numbers as it is on disk now, credentials
   masked — by a variable's or label's name, a URL's password, a secret flag's argument (not a
-  `--password-file` path), a named client's password (`redis-cli -a`, `mysql -px`), a block
+  `--password-file` path), a named client's password (`redis-cli -a`, `mysql -px`), a credential
+  header (`Authorization: Bearer` keeps its scheme), a JSON or YAML field named for one, a block
   scalar under a secret key, never a `${VAR}` reference; a value the server already withheld
   below `system.admin` is printed as sent and not counted for Reveal; then Runs (the command as `ShellWords`, working dir, user,
   restart, restarts, last exit, created), Health check, Limits, Network, Security and Logging, each only
@@ -1256,8 +1257,10 @@ that does something.
   *Inspect* (`container-inspect-tab.tsx`, logic in `inspect.ts`) is the run page's Details shape inside
   the workbench: a rail of the inspect document's sections from `lg` (a section picker below it) and
   the picked one as coloured JSON in the `CODE` hues, folding, filterable, a Copy of what is shown,
-  credentials still masked and never matched by the filter (`maskInspect`: the environment, the
-  command, entrypoint and arguments, the health check, the labels, the annotations and the log
+  credentials still masked and never matched by the filter (`maskInspect`: the environment, by a
+  variable's name or by its value read as a command line (`isSecretEnv`), the program with its
+  arguments and the entrypoint with its command each read as one argv (`maskParts`), the health
+  check, the labels, the annotations, the log options, a start's error and an inline mount's
   options; the Reveal counts what the view on screen hides). The lists are the server's, held
   together by `backend/internal/dockerx/testdata/credentials.json`. *Edit* (`container-spec-editor.tsx`) is the
   specification as JSON in the code editor, its edited fields as tags at its head and one line of

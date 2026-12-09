@@ -112,8 +112,11 @@ socket-activated service's port.
   `PGPASSWORD=x`, `redis-cli -a x` and a URL's password become `dockerx.RedactedEnvValue`
   (`dockerx.MaskCommandText`, rules in [Docker](docker-files-logs.md)). This covers the process list
   and inventory, a process's detail, the ancestors and children of its tree, and a port owner's
-  command line on `GET /ports` and its history. The inventory withholds before `?q=` is matched, so a
-  search cannot test a guess at a password. PM2's list carries no arguments, only the script's path. Every block carries `ready` false
+  command line on `GET /ports` and its history. A process's `name` is read the same way: gopsutil
+  takes it from argv[0] when the kernel's 15-character name is cut short, so a process that rewrote
+  its title (`setproctitle`, Node's `process.title`) carries its arguments in it. The inventory
+  withholds before `?q=` is matched, so a search cannot test a guess at a password. The rule is
+  linear in a line's length, so an argv any local user writes cannot slow the list. PM2's list carries no arguments, only the script's path. Every block carries `ready` false
   where the account cannot read it, and every list is a list. `InspectAt` reads under any root, so
   `inspect_test.go` runs it over a directory laid out as `/proc`.
 - `PUT /processes/{pid}/oom` sets the out-of-memory killer's bias (−1000…1000) by writing
@@ -221,7 +224,9 @@ socket-activated service's port.
   (space-separated, an entry with a space, quote or control character double-quoted with C-style
   escapes) and `JoinEnvironment` writes it back the same way, so the masked property still parses;
   a list with nothing to hide is returned byte for byte. `ExecStart` and the other `Exec*`
-  properties are read by the container's command rule (`dockerx.MaskCommandText`).
+  properties, and a mount's `What`, `Options` (a CIFS `password=`) and `LogExtraFields`, are read by
+  the container's command rule (`dockerx.MaskCommandText`); every `SetCredential*` value is
+  withheld whole.
 - The service page (`/processes/services/{unit}`, "Service" in the assistant's change links) reads
   three more things, all `read`:
   - `GET /systemd/{name}/files` (`Systemd.Files`) is `{files: [{path, dropIn, content, size,
@@ -238,9 +243,11 @@ socket-activated service's port.
     continued line that had something hidden is written as one line and the lines it continued onto
     left blank, so line numbers still match the host's) and hides every `SetCredential=` value,
     which is a credential in plain text whatever its name, and reads `ExecStart=` and the other
-    `Exec*=` lines by the container's command rule, continuations as one line; `EnvironmentFile=`,
-    `PassEnvironment=` and `LoadCredential=` name files and variables and are left alone. A file
-    with nothing to hide is unchanged.
+    `Exec*=`, `What=`, `Options=` and `LogExtraFields=` lines by the container's command rule,
+    continuations as one line; `EnvironmentFile=`, `PassEnvironment=` and `LoadCredential=` name
+    files and variables and are left alone. A file with nothing to hide is unchanged; one that had
+    something hidden reports the withheld text's `size`, since the real one would say how long
+    the hidden value is.
   - `GET /systemd/{name}/security` (`Systemd.Security`) is `{available, score?, verdict?, checks:
     [{name, field, description, set, exposure}], reason?}`: `systemd-analyze security --json=short`
     for the checks (`set` and `exposure` null where systemd gives null; most exposing first, nulls
@@ -276,9 +283,13 @@ socket-activated service's port.
 - User cron inventory and edits run the host's `crontab` through `hostexec.CommandOnHost`.
   Below `system.admin`, `GET /cron/user/{user}` and `/cron/system` withhold credentials
   (`procs.MaskCrontab`): a variable as a container's environment is, each job's command line as a
-  container's command is, and the raw text line for line. The revision becomes the withheld text's
-  hash, since the real one would check a guess; saving needs `system.admin`, so nothing withheld is
-  written back.
+  container's command is, and the raw text line for line, comments included (`#PGPASSWORD=…`, a
+  commented-out job) and every line the parser did not reach (after one over 64 KiB). The revision
+  becomes the withheld text's hash, since the real one would check a guess; saving needs
+  `system.admin`, so nothing withheld is written back, and `PUT /cron/user/{user}` refuses a
+  crontab holding the placeholder (`dockerx.HoldsMask`) all the same. The server map's scheduled
+  items (`GET /map`, any reader) carry a cron job's command withheld the same way before it is cut
+  to its first 57 characters, at a character's boundary.
   Per-job enable, disable, edit, add and remove are edits to the crontab's text made in the browser
   (`lib/crontab.ts`: only the job's own line and the comment the parser attached to it change) and
   written back through the same wholesale `PUT`, so the row controls and the text editor are two

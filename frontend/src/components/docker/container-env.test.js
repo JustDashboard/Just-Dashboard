@@ -231,6 +231,19 @@ describe("the shared credential vectors", () => {
       })
     })
 
+  test("there are enough URLs to mean something", () => {
+    expect(vectors.urls.length).toBeGreaterThanOrEqual(30)
+  })
+
+  for (const vector of vectors.urls)
+    test(`url: ${vector.name}`, () => {
+      const read = maskCredentials(vector.text, vectors.mask)
+      expect(read).toEqual({ text: vector.out, masked: vector.masked })
+      expect(hasUrlPassword(vector.text)).toBe(vector.masked > 0)
+      // What was hidden is hidden for good: read again, nothing is.
+      expect(maskCredentials(read.text, vectors.mask)).toEqual({ text: read.text, masked: 0 })
+    })
+
   for (const vector of vectors.labels)
     test(`label: ${vector.name}`, () => {
       expect(maskLabelValue(vector.label, vector.value, vectors.mask)).toEqual({
@@ -249,4 +262,44 @@ describe("what the server withheld", () => {
     expect(maskCredentials(`redis://:${REDACTED_ENV_VALUE}@cache`, ENV_MASK).masked).toBe(0)
     expect(maskLabelValue("app.webhook.secret", REDACTED_ENV_VALUE, ENV_MASK).masked).toBe(0)
   })
+})
+
+// Reading a value is linear in its length, however it is built: each shape
+// here was once, or would be with a careless rule, read once for every place
+// a value could start. The server holds the same shapes to the same bound
+// (redact_value_test.go).
+describe("reading a value", () => {
+  test("is linear in its length", () => {
+    const size = 1 << 19
+    for (const value of [
+      "a://".repeat(size / 4) + "@x",
+      "a:".repeat(size / 2) + "@",
+      "://".repeat(size / 3),
+      "a://b/".repeat(size / 6) + "@",
+      "@".repeat(size),
+      "x:$A".repeat(size / 4) + "@",
+      "=a:".repeat(size / 3) + "@",
+      "a=".repeat(size / 2),
+      "-a=".repeat(size / 3),
+      "--x=a=".repeat(size / 6),
+      '"-a '.repeat(size / 4),
+      '--password "'.repeat(size / 12),
+      "redis-cli " + "-a ".repeat(size / 3),
+      "Authorization: Bearer ".repeat(size / 22),
+      "'Cookie: a=1; ".repeat(size / 14),
+      '{"password":"\\'.repeat(size / 14),
+      '\\"token\\":\\"'.repeat(size / 12),
+      '"a: '.repeat(size / 4),
+      "password: ".repeat(size / 10),
+      'PASSWORD="\\'.repeat(size / 11),
+    ]) {
+      const start = performance.now()
+      hasUrlPassword(value)
+      maskCredentials(value, ENV_MASK)
+      maskWords(["redis-cli", value], ENV_MASK)
+      maskLabelValue("com.example.value", value, ENV_MASK)
+      const took = performance.now() - start
+      expect([value.slice(0, 12), took < 5000]).toEqual([value.slice(0, 12), true])
+    }
+  }, 120_000)
 })

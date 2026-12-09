@@ -335,8 +335,10 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   dropped from `imageEnv` (`KeysNotRedacted`), because saying a hidden value equals the image's
   hidden one still says something about it. A failed image read leaves `imageEnv` out (`envView`).
   `RedactEnv` (and the raw inspect's and the specification's redaction) hides a variable by its name
-  or by a URL's password in its value (`IsSecretEnv`), and Docker's absent environment is sent as an
-  empty list, never `null`.
+  (`IsSecretEnvKey`, including a name ending PASS or `_PWD` but not `PWD` itself) or by its value read
+  as a command line holding a credential (`IsSecretEnv`: a URL's password, `REDIS_ARGS=--requirepass
+  x`, `JAVA_OPTS=-D…password=x`, a JSON value's `"password"` field, a header), and Docker's absent
+  environment is sent as an empty list, never `null`.
 - **Command lines and labels are withheld below `system.admin` too**, by the rules in
   `redact_command.go`. `redact_views.go` applies them to the views:
   - **What is withheld.** The value of a flag named for a credential (`IsSecretFlag`: a name ending
@@ -344,24 +346,42 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
     not one ending `-file`, `-path` or `-dir`). A `KEY=value` under a credential's name: an upper-case key reads by the
     environment's list, any other by the label rule. A named client's password flag
     (`CLIENT_PASSWORD_FLAGS`: `mysql -px` attached only, `redis-cli -a`, `mongosh -p`, `sqlcmd -P`,
-    `sshpass -p`, the password half of `curl -u`). A URL's password. A label whose dotted part is a
+    `sshpass -p`, the password half of `curl -u`). A header that carries a credential
+    (`Authorization: Bearer x` keeps the scheme and withholds the token; `Proxy-Authorization`,
+    `Cookie`, and a header named for a credential such as `X-Api-Key`), and a JSON or YAML field
+    named for one (`{"password":"x"}`, `password: x`, a registry's `"auth"`). A name with neither
+    quotes nor a space after its colon is not read as a field (`secret:latest`). A URL's password
+    (`urlPasswords`, word by word: from the colon after the user to the word's last `@`, with or
+    without a scheme, so Azure's `user@server:pw@host`, a Go DSN's `app:pw@tcp(db)/app` and a
+    proxy's `user:pw@proxy:3128` are read; an image digest's `@sha256:`, `mailto:`/`sip:` and other
+    addresses, an empty password and a reference are not). A label whose dotted part is a
     credential's name or `basicauth`/`digestauth` (`IsSecretLabel`).
   - **What is left.** A `$VAR` or `${VAR}` reference, the server's own placeholder, and everything
     else as it was.
   - **Shapes.** An argv (`MaskCommandWords`) has the word after a credential flag withheld whole. A
     one-line command (`MaskCommandText`) is read in one left-to-right pass that never takes one
     item of a list for another's value. `sh -c '…'` is read as one more line, without expanding or
-    unescaping anything.
+    unescaping anything; a value quoted inside it (`\"…\"`) runs to its closing escaped quote. A
+    setting or flag that takes no credential consumes only its name, so its value is read in turn
+    and a line is read once: every rule is linear in the line's length (`TestReadingAValueIsLinear`
+    holds 20 shapes of half a megabyte to it; a process's argv is anyone's to write). An argv the
+    Engine keeps in parts (entrypoint and command, path and args) is read as the one argv it runs as
+    (`MaskCommandParts`), so `ENTRYPOINT ["redis-cli"]` with `CMD ["-a", "x"]` is read together.
   - **The views.** The container listing and its stream (`WithheldContainers`, a new slice: the
     listing snapshot and the feed's one broadcast value are shared). The detail
-    (`WithholdDetail`: command, path, args, entrypoint, labels, annotations). The raw inspect
-    (`redactRawInspect`: `Path`, `Args`, `Cmd`, `Entrypoint`, `Healthcheck.Test`, `Labels`,
-    `HostConfig.Annotations`, `LogConfig.Config`). The specification (`WithholdSpec`: env,
-    command, entrypoint, health check, labels, log options). The image list's labels. An image's
-    detail (`WithholdImageDetail`: env, labels, command, entrypoint, and history lines such as
-    `ENV DB_PASSWORD=…`).
-  - **Replacement.** `POST /{id}/recreate` refuses a specification still holding the placeholder in
-    any of those fields (`MaskedField`).
+    (`WithholdDetail`: command, path, args, entrypoint, labels, annotations, a start's error). The
+    raw inspect (`redactRawInspect`: `Path` with `Args`, `Entrypoint` with `Cmd`,
+    `Healthcheck.Test`, `Labels`, `HostConfig.Annotations`, `LogConfig.Config`, each inline mount's
+    `VolumeOptions.Labels` and `DriverConfig.Options`, `State.Error` and each health check's
+    `Output`). The specification (`WithholdSpec`: env, command, entrypoint, health check, labels,
+    log options). The image list's labels. An image's detail (`WithholdImageDetail`: env, labels,
+    command, entrypoint, and history lines such as `ENV DB_PASSWORD=…`). A volume's labels and
+    options (a CIFS `o=…,password=…`) on the list and the inspect, a network's labels and options.
+    The events' `owner` labels on the list, its stream and a deployment's lifecycle feed
+    (`WithholdEvents`). The daemon's report on `/docker/info` (`WithholdInfo`: its labels, a
+    proxy's and a registry mirror's address).
+  - **Replacement and creation.** `POST /{id}/recreate` and `POST /docker/containers` refuse a
+    specification still holding the placeholder in any of those fields (`MaskedField`).
   - **Tests.** `testdata/credentials.json` is the vectors `redact_command_test.go` and the
     frontend's `container-env.test.js` both run, with the lists each side compares against its own.
 - **A container's and a stack's output are log sources**, `docker:<id>` and `stack:<project>` on the

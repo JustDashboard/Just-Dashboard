@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/contentguard"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
@@ -210,20 +211,30 @@ func parseCrontabIn(content string, withUser bool, zone string) *Crontab {
 
 // MaskCrontab hides credentials in a crontab read by someone who may not
 // write it: a variable secret reports, written NAME=placeholder, and what
-// command hides on each job's command line, a disabled job's included. Raw is
-// rewritten line for line, so its line numbers still match the jobs'. The
-// revision becomes the masked text's: a hash of the real file would let a
-// guess at what was hidden be checked against it.
+// command hides on each job's command line, a disabled job's included. Every
+// other line is read both ways too, a comment's text after its "#" as well:
+// `#PGPASSWORD=…` is a variable put aside, and the parser stops at a line
+// too long for it, so what follows one is no job it parsed. Raw is rewritten
+// line for line, so its line numbers still match the jobs'. The revision
+// becomes the masked text's: a hash of the real file would let a guess at
+// what was hidden be checked against it.
 func MaskCrontab(ct *Crontab, secret func(name, value string) bool, command func(string) string, placeholder string) {
+	text := func(line string) string {
+		return command(maskCronEnvironment(line, secret, placeholder))
+	}
 	jobs := map[int]string{}
 	for i := range ct.Jobs {
 		job := &ct.Jobs[i]
 		job.Command = command(job.Command)
 		job.Raw = command(job.Raw)
+		job.Comment = text(job.Comment)
 		jobs[job.Line] = job.Raw
 	}
 	for i, entry := range ct.Env {
-		ct.Env[i] = maskCronEnvironment(entry, secret, placeholder)
+		ct.Env[i] = text(entry)
+	}
+	for i, comment := range ct.Comment {
+		ct.Comment[i] = text(comment)
 	}
 	lines := strings.Split(ct.Raw, "\n")
 	for i, line := range lines {
@@ -231,8 +242,12 @@ func MaskCrontab(ct *Crontab, secret func(name, value string) bool, command func
 		body, cr := strings.CutSuffix(line, "\r")
 		if raw, ok := jobs[i+1]; ok {
 			body = raw
-		} else if trimmed := strings.TrimSpace(body); trimmed != "" && !strings.HasPrefix(trimmed, "#") {
-			body = body[:strings.Index(body, trimmed)] + maskCronEnvironment(trimmed, secret, placeholder)
+		} else if trimmed := strings.TrimSpace(body); trimmed != "" {
+			// What leads the line (its indent, a comment's "#") and what
+			// trails it are kept as they are, and what is between is read.
+			start := strings.Index(body, trimmed)
+			rest := strings.TrimLeftFunc(strings.TrimPrefix(trimmed, "#"), unicode.IsSpace)
+			body = body[:start+len(trimmed)-len(rest)] + text(rest) + body[start+len(trimmed):]
 		}
 		if cr {
 			body += "\r"

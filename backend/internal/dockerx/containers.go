@@ -329,6 +329,9 @@ type ContainerDetail struct {
 	WorkingDir  string            `json:"workingDir"`
 	User        string            `json:"user"`
 	Annotations map[string]string `json:"annotations,omitempty"`
+	// cmd is the command as words, which Command joins: WithholdDetail reads
+	// it with the entrypoint as the one argv they run as.
+	cmd []string
 
 	// ImageEnv names the variables in Env that the image already sets to the
 	// same value, so a reader sees what the container was given apart from
@@ -396,10 +399,12 @@ var secretEnvHints = []string{
 }
 
 // IsSecretEnvKey reports whether an environment variable name conventionally
-// carries a credential.
+// carries a credential. A name ending PASS (RABBITMQ_DEFAULT_PASS, DB_PASS) or
+// _PWD (MYSQL_PWD, which the mysql client reads) is one too; PWD and OLDPWD,
+// the shell's working directory, are not.
 func IsSecretEnvKey(name string) bool {
 	upper := strings.ToUpper(name)
-	if upper == "KEY" {
+	if upper == "KEY" || strings.HasSuffix(upper, "PASS") || strings.HasSuffix(upper, "_PWD") {
 		return true
 	}
 	for _, hint := range secretEnvHints {
@@ -470,6 +475,7 @@ func (c *Client) Inspect(ctx context.Context, id string) (*ContainerDetail, erro
 		d.WorkingDir = insp.Config.WorkingDir
 		d.User = insp.Config.User
 		d.Command = strings.Join(insp.Config.Cmd, " ")
+		d.cmd = orEmpty(insp.Config.Cmd)
 		d.ComposeStack = insp.Config.Labels["com.docker.compose.project"]
 		d.ComposeSvc = insp.Config.Labels["com.docker.compose.service"]
 	}

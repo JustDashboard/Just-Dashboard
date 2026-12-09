@@ -946,8 +946,9 @@ them as one:
 The redactions below `system.admin` (a container's environment in `handleContainerInspect`, the
 dashboard's own environment on the process page) raise the cost of reading a secret off a page. They do
 not keep it from a role, and must not be described as if they did. A variable is hidden by its name or,
-since 0.9.3, by a URL's password in its value whatever the name (`dockerx.IsSecretEnv`: `REDIS_URL`, a
-broker's address); the container's raw inspect and its replacement specification hide the same ones. The
+since 0.9.3, by its value whatever the name, read as a command line holding a credential
+(`dockerx.IsSecretEnv`: a URL's password in `REDIS_URL` or a broker's address, `REDIS_ARGS=--requirepass
+x`, `JAVA_OPTS=-D…password=x`, a JSON value's password field); the container's raw inspect and its replacement specification hide the same ones. The
 same handler's `imageEnv` (which variables the image set to the same value) is computed from the real
 values before redaction, and below `system.admin` never names a variable it hid (`KeysNotRedacted`), so it
 says nothing about a hidden value.
@@ -957,29 +958,40 @@ Since 0.9.3 the same readers get command lines and labels the same way, with the
 
 - **Command lines.** A command line is a container's command, entrypoint, arguments and health check,
   an image's command, entrypoint and history, a process's command line and argv, a service's `Exec*`
-  properties and unit-file lines, a crontab's jobs, or a port owner's command line. In one, three
-  things are withheld:
+  properties and unit-file lines (and a mount's `What`/`Options`), a crontab's jobs and comments, a
+  scheduled item on the server map, a process's name, or a port owner's command line. In one, these
+  are withheld:
   - the value of a flag named for a credential (`--requirepass x`, `--password=x`,
     `-Dspring.datasource.password=x`);
   - a `KEY=value` whose key is one (`PGPASSWORD=x`, `-e TOKEN=x`);
   - a named client's password flag (`redis-cli -a`, `mysql -px`, `sshpass -p`, the part of
-    `curl -u` after the colon).
+    `curl -u` after the colon), with the client named anywhere in the same argv, even in the other
+    half Docker keeps apart (entrypoint and command, path and arguments);
+  - a header that carries a credential (`-H "Authorization: Bearer x"` keeps the scheme, `Cookie:`,
+    `X-Api-Key:`) and a JSON or YAML field named for one (`{"password":"x"}`, `password: x`).
 - **Labels.** A label, an annotation or a log option named for a credential (by any dotted part:
-  `…basicauth.users`, `splunk-token`) is withheld whole.
-- **Everywhere.** A URL's password is withheld wherever it sits. A crontab's variables are withheld as
-  a container's environment is.
+  `…basicauth.users`, `splunk-token`) is withheld whole; any other is read as a command line. A
+  volume's and a network's labels and options (a CIFS `password=`), an inline mount's driver options,
+  the events' `owner` labels and the daemon's own labels (`/docker/info`) are read as labels.
+- **Everywhere.** A URL's password is withheld wherever it sits, with or without a scheme
+  (`user:pw@host`, a Go DSN's `app:pw@tcp(db)/app`), from the colon after the user to the word's last
+  `@`. A crontab's variables are withheld as a container's environment is.
 - **Left as they are.** A `$VAR` or `${VAR}` reference is never withheld. Neither is a flag that names
-  where a credential is kept (`--password-file`).
+  where a credential is kept (`--password-file`), an image digest (`nginx@sha256:…`), an address
+  (`mailto:`, `sip:`) or an empty password.
 
 `sh -c '…'` is read as one more line, word by word at whitespace and quotes; nothing is expanded or
 unescaped. Process search runs on the withheld text, so it cannot test a guess, and a crontab's
-revision is the withheld text's hash for the same reason. Replacing a container refuses a
-specification that still carries the placeholder in its environment, command, entrypoint, health
-check, labels or log options (`dockerx.MaskedField`), so a reader's copy cannot write the placeholder
-over the real value. The frontend's on-screen masks for an administrator (`container-env.ts`) run the
+revision is the withheld text's hash for the same reason, as is a masked unit file's size. Every rule
+is linear in the length of what it reads: a process's argv is anyone's to write, and the list reads
+every one each few seconds. Creating or replacing a container refuses a specification that still
+carries the placeholder in its environment, command, entrypoint, health check, labels or log options
+(`dockerx.MaskedField`), and saving a crontab refuses one holding it (`dockerx.HoldsMask`), so a
+reader's copy cannot write the placeholder over the real value. The frontend's on-screen masks for an administrator (`container-env.ts`) run the
 same lists. `dockerx/testdata/credentials.json` pins the two together: `redact_command_test.go` and
-`container-env.test.js` both read it. A compose file read whole (`/stacks/{name}/config`), a file
-under Files and a log line are not rewritten. As above, none of this keeps a secret from a role that
+`container-env.test.js` both read it. A compose file read whole (`/stacks/{name}/config`, a recorded
+deployment's file at `/stacks/{name}/deployments/{id}` and the deploy preview's diff), a file under
+Files and a log line are not rewritten. As above, none of this keeps a secret from a role that
 can read the file it came from.
 
 **Where the operator is told.** The Roles section of `SECURITY.md`, and the sentences shown wherever a

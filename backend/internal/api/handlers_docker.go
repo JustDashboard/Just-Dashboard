@@ -301,6 +301,11 @@ func (s *Server) handleDockerInfo(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return s.dockerErr(err)
 	}
+	// The daemon's labels and a mirror's or a proxy's address are read as a
+	// container's are.
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		dockerx.WithholdInfo(&info)
+	}
 	httpx.JSON(w, http.StatusOK, info)
 	return nil
 }
@@ -864,6 +869,12 @@ func (s *Server) handleVolumeList(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return s.dockerErr(err)
 	}
+	// Labels are read below system.admin as a container's are.
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		for i := range list {
+			list[i].Labels = dockerx.MaskLabels(list[i].Labels)
+		}
+	}
 	httpx.JSON(w, http.StatusOK, list)
 	return nil
 }
@@ -872,6 +883,13 @@ func (s *Server) handleVolumeInspect(w http.ResponseWriter, r *http.Request) err
 	v, err := s.modules.docker.VolumeDetail(r.Context(), httpx.URLParam(r, "name"))
 	if err != nil {
 		return s.dockerErr(err)
+	}
+	// A volume's driver options carry what a container's labels can: a CIFS
+	// or SSHFS share's `o` holds its password. Below system.admin they and
+	// the labels are read as a container's labels are.
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		v.Options = dockerx.MaskLabels(v.Options)
+		v.Labels = dockerx.MaskLabels(v.Labels)
 	}
 	httpx.JSON(w, http.StatusOK, v)
 	return nil
@@ -921,6 +939,12 @@ func (s *Server) handleNetworkList(w http.ResponseWriter, r *http.Request) error
 		self = s.selfProject(containers)
 	}
 	s.annotateNetworkOwners(r.Context(), list, self)
+	// Labels are read below system.admin as a container's are.
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		for i := range list {
+			list[i].Labels = dockerx.MaskLabels(list[i].Labels)
+		}
+	}
 	httpx.JSON(w, http.StatusOK, list)
 	return nil
 }
@@ -943,6 +967,12 @@ func (s *Server) handleNetworkInspect(w http.ResponseWriter, r *http.Request) er
 	n.Owner = networks[0].Owner
 	for i := range n.Members {
 		n.Members[i].Dashboard = self != "" && n.Members[i].Stack == self
+	}
+	// Labels and driver options are read below system.admin as a
+	// container's labels are.
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		n.Labels = dockerx.MaskLabels(n.Labels)
+		n.Options = dockerx.MaskLabels(n.Options)
 	}
 	httpx.JSON(w, http.StatusOK, n)
 	return nil
