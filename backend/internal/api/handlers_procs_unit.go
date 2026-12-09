@@ -13,8 +13,9 @@ import (
 
 // handleUnitFiles is the unit's fragment and drop-ins as the host has them.
 // A unit file's Environment= lines carry what the Environment property does,
-// and SetCredential= carries a credential outright, so both are masked for
-// anybody without system.admin, as handleUnitShow masks the property.
+// SetCredential= carries a credential outright, and ExecStart= and the other
+// Exec*= lines are command lines, so all three are masked for anybody
+// without system.admin, as handleUnitShow masks the properties.
 func (s *Server) handleUnitFiles(w http.ResponseWriter, r *http.Request) error {
 	files, err := s.modules.systemd.Files(r.Context(), chi.URLParam(r, "name"))
 	if err != nil {
@@ -23,7 +24,7 @@ func (s *Server) handleUnitFiles(w http.ResponseWriter, r *http.Request) error {
 	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
 		for i := range files.Files {
 			files.Files[i].Content = procs.MaskUnitFileSecrets(files.Files[i].Content,
-				dockerx.IsSecretEnv, dockerx.RedactedEnvValue)
+				dockerx.IsSecretEnv, dockerx.MaskCommandText, dockerx.RedactedEnvValue)
 		}
 	}
 	httpx.JSON(w, http.StatusOK, files)

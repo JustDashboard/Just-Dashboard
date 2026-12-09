@@ -321,14 +321,25 @@ func (s *Server) handleDaemonReload(w http.ResponseWriter, r *http.Request) erro
 // handleUnitShow is one unit's state and every property systemd reports.
 // The Environment property carries credentials as a container's environment
 // does, so credential-shaped values are masked for anybody without
-// system.admin, by the same rule, in the property's own format.
+// system.admin, by the same rule, in the property's own format; the Exec*
+// command lines are read as a container's command is.
 func (s *Server) handleUnitShow(w http.ResponseWriter, r *http.Request) error {
 	unit, props, err := s.modules.systemd.Detail(r.Context(), chi.URLParam(r, "name"))
 	if err != nil {
 		return mapProcsError(err)
 	}
-	if env, ok := props["Environment"]; ok && !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
-		props["Environment"] = procs.MaskEnvironment(env, dockerx.IsSecretEnv, dockerx.RedactedEnvValue)
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		if env, ok := props["Environment"]; ok {
+			props["Environment"] = procs.MaskEnvironment(env, dockerx.IsSecretEnv, dockerx.RedactedEnvValue)
+		}
+		// ExecStart and the other Exec* properties are the unit's command
+		// lines, `{ path=… ; argv[]=… ; … }`, and carry a credential as a
+		// container's command does.
+		for name, value := range props {
+			if strings.HasPrefix(name, "Exec") {
+				props[name] = dockerx.MaskCommandText(value)
+			}
+		}
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"unit": unit, "properties": props})
 	return nil
@@ -381,6 +392,11 @@ func (s *Server) processInventory(r *http.Request) (procs.ProcessList, error) {
 	// The two pages a person reads ask for the GPU's share; the recorder's
 	// workloads carry no GPU figure, so its sampler is left without the read.
 	procs.MarkGPUMemory(rows, sysinfo.ReadGPUs(ctx).MemoryByPID())
+	// Before the search: ?q= matched against the withheld text would answer
+	// whether a guess at a password is right.
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		withholdCmdlines(rows)
+	}
 	q := r.URL.Query()
 	limit := atoiDefault(q.Get("limit"), 200)
 	if limit < 50 {
@@ -408,8 +424,23 @@ func (s *Server) handleProcessDetail(w http.ResponseWriter, r *http.Request) err
 	rows := []procs.Process{*p}
 	s.labelProcesses(r.Context(), rows)
 	procs.MarkGPUMemory(rows, sysinfo.ReadGPUs(r.Context()).MemoryByPID())
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		withholdCmdlines(rows)
+	}
 	httpx.JSON(w, http.StatusOK, rows[0])
 	return nil
+}
+
+// withholdCmdlines reads each process's command line for credentials, as a
+// container's command is read, for a principal below system.admin. A
+// process's argv carries `--password` and `PGPASSWORD=` as a container's
+// does; every account on the host can read /proc/<pid>/cmdline, but a
+// dashboard account is not a host account, and its environment is withheld
+// on the same page.
+func withholdCmdlines(rows []procs.Process) {
+	for i := range rows {
+		rows[i].Cmdline = dockerx.MaskCommandText(rows[i].Cmdline)
+	}
 }
 
 func (s *Server) handleProcessTree(w http.ResponseWriter, r *http.Request) error {
@@ -423,6 +454,13 @@ func (s *Server) handleProcessTree(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return httpx.ErrNotFound
 	}
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		for _, links := range [][]procs.ProcessLink{tree.Ancestors, tree.Children} {
+			for i := range links {
+				links[i].Cmdline = dockerx.MaskCommandText(links[i].Cmdline)
+			}
+		}
+	}
 	httpx.JSON(w, http.StatusOK, tree)
 	return nil
 }
@@ -430,8 +468,8 @@ func (s *Server) handleProcessTree(w http.ResponseWriter, r *http.Request) error
 // handleProcessInspect reads everything else the kernel keeps about one
 // process — identity, scheduling, memory, limits, signals, descriptors,
 // threads and environment — for the process page's slower read. Its
-// environment carries credentials as a container's does, so credential-shaped
-// values are masked for anybody without system.admin, by the same rule.
+// environment and its argv carry credentials as a container's do, so they
+// are masked for anybody without system.admin, by the same rules.
 func (s *Server) handleProcessInspect(w http.ResponseWriter, r *http.Request) error {
 	pid, err := strconv.ParseInt(chi.URLParam(r, "pid"), 10, 32)
 	if err != nil {
@@ -448,6 +486,9 @@ func (s *Server) handleProcessInspect(w http.ResponseWriter, r *http.Request) er
 	// administrators too.
 	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) || inspect.PID == int32(os.Getpid()) {
 		inspect.Environment = dockerx.RedactEnv(inspect.Environment)
+	}
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		inspect.Argv = dockerx.MaskCommandWords(inspect.Argv)
 	}
 	httpx.JSON(w, http.StatusOK, inspect)
 	return nil
@@ -708,8 +749,22 @@ func (s *Server) handleCronSystem(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return httpx.Internal(err)
 	}
+	for i := range files {
+		withholdCrontab(r, &files[i])
+	}
 	httpx.JSON(w, http.StatusOK, files)
 	return nil
+}
+
+// withholdCrontab reads a crontab for a principal below system.admin as a
+// container is read: a variable under a credential's name or holding a URL's
+// password (`PGPASSWORD=`), and what a job's command line carries
+// (`--password x`). Writing a crontab needs system.admin, so nothing
+// withheld here is saved back.
+func withholdCrontab(r *http.Request, ct *procs.Crontab) {
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		procs.MaskCrontab(ct, dockerx.IsSecretEnv, dockerx.MaskCommandText, dockerx.RedactedEnvValue)
+	}
 }
 
 func (s *Server) handleCronUserGet(w http.ResponseWriter, r *http.Request) error {
@@ -717,6 +772,7 @@ func (s *Server) handleCronUserGet(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return mapProcsError(err)
 	}
+	withholdCrontab(r, ct)
 	httpx.JSON(w, http.StatusOK, ct)
 	return nil
 }

@@ -195,20 +195,22 @@ func maskEntries(entries []string, secret func(name, value string) bool, placeho
 }
 
 // unitSecretLine is an assignment in a unit file whose value can carry a
-// credential: Environment= holds variables, and SetCredential= holds the
-// credential itself in plain text. EnvironmentFile=, PassEnvironment= and
-// LoadCredential= name files and variables, not values, and are left alone.
-// systemd allows whitespace around the "=".
-var unitSecretLine = regexp.MustCompile(`^([ \t]*)(Environment|SetCredential)[ \t]*=[ \t]*(.*)$`)
+// credential: Environment= holds variables, SetCredential= holds the
+// credential itself in plain text, and ExecStart= and the other Exec*= lines
+// are command lines. EnvironmentFile=, PassEnvironment= and LoadCredential=
+// name files and variables, not values, and are left alone. systemd allows
+// whitespace around the "=".
+var unitSecretLine = regexp.MustCompile(`^([ \t]*)(Environment|SetCredential|Exec[A-Za-z]+)[ \t]*=[ \t]*(.*)$`)
 
 // MaskUnitFileSecrets hides credentials in a unit file's text: in every
 // Environment= line, the value of each variable secret reports;
-// in every SetCredential= line, the credential, whatever its name. A line
-// continued with a trailing backslash is read whole, and when something in it
-// is hidden it is written as one line, with the lines it continued onto left
-// blank so the file's line numbers still match the host's. Lines with nothing
-// to hide are kept exactly.
-func MaskUnitFileSecrets(content string, secret func(name, value string) bool, placeholder string) string {
+// in every SetCredential= line, the credential, whatever its name; in every
+// Exec*= line, what command reads as one on a command line (nil leaves them).
+// A line continued with a trailing backslash is read whole, and when
+// something in it is hidden it is written as one line, with the lines it
+// continued onto left blank so the file's line numbers still match the
+// host's. Lines with nothing to hide are kept exactly.
+func MaskUnitFileSecrets(content string, secret func(name, value string) bool, command func(string) string, placeholder string) string {
 	lines := strings.Split(content, "\n")
 	out := make([]string, 0, len(lines))
 	for i := 0; i < len(lines); i++ {
@@ -240,7 +242,7 @@ func MaskUnitFileSecrets(content string, secret func(name, value string) bool, p
 			if id, _, ok := strings.Cut(value, ":"); ok {
 				rewritten = indent + key + "=" + id + ":" + placeholder
 			}
-		default:
+		case "Environment":
 			entries, masked := maskEntries(SplitEnvironment(value), secret, placeholder)
 			if !masked {
 				out = append(out, lines[i:end+1]...)
@@ -248,6 +250,17 @@ func MaskUnitFileSecrets(content string, secret func(name, value string) bool, p
 				continue
 			}
 			rewritten = indent + key + "=" + JoinEnvironment(entries)
+		default:
+			masked := value
+			if command != nil {
+				masked = command(value)
+			}
+			if masked == value {
+				out = append(out, lines[i:end+1]...)
+				i = end
+				continue
+			}
+			rewritten = indent + key + "=" + masked
 		}
 		out = append(out, rewritten)
 		for j := i + 1; j <= end; j++ {
