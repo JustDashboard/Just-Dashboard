@@ -34,6 +34,7 @@ export function size(value: number) {
 
 /** Each unit `bytes` says and the one above it. */
 const NEXT_UNIT: Record<string, string | undefined> = {
+  B: "KB",
   KB: "MB",
   MB: "GB",
   GB: "TB",

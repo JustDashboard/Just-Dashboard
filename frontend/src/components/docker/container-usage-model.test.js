@@ -50,6 +50,7 @@ describe("memoryReading", () => {
     expect(size(GiB)).toBe("1.0 GB")
     expect(size(999.4 * MiB)).toBe("999 MB")
     expect(size(512)).toBe("512 B")
+    expect(size(1000)).toBe("0.98 KB")
   })
 
   test("without a limit the server is the denominator", () => {
