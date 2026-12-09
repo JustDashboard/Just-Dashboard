@@ -176,3 +176,30 @@ func TestLimitsReadALiftedLimitAsNone(t *testing.T) {
 		t.Errorf("unknown machine: cpus %v", got)
 	}
 }
+
+// A spec read back carries a swap limit somebody chose; a replacement that
+// changes the memory beside it keeps the swap fitting it, as `docker update`
+// does: lifted with the memory (Docker refuses swap with no memory limit),
+// moved by the same amount otherwise.
+func TestSettingASpecsMemoryKeepsItsSwapFitting(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		before       ResourceLimits
+		mb           int64
+		memory, swap int64
+	}{
+		{"lifted, swap off", ResourceLimits{MemoryMB: 1024, MemorySwapMB: 1024}, 0, 0, 0},
+		{"lifted, swap chosen", ResourceLimits{MemoryMB: 1024, MemorySwapMB: 3072}, 0, 0, 0},
+		{"raised past the old swap", ResourceLimits{MemoryMB: 1024, MemorySwapMB: 1024}, 2048, 2048, 2048},
+		{"raised, headroom kept", ResourceLimits{MemoryMB: 1024, MemorySwapMB: 1536}, 2048, 2048, 2560},
+		{"lowered, headroom kept", ResourceLimits{MemoryMB: 1024, MemorySwapMB: 1536}, 256, 256, 768},
+		{"swap left to Docker", ResourceLimits{MemoryMB: 1024}, 2048, 2048, 0},
+		{"a first limit", ResourceLimits{}, 512, 512, 0},
+	} {
+		l := c.before
+		l.SetMemory(c.mb)
+		if l.MemoryMB != c.memory || l.MemorySwapMB != c.swap {
+			t.Errorf("%s: memory %d swap %d, want %d and %d", c.name, l.MemoryMB, l.MemorySwapMB, c.memory, c.swap)
+		}
+	}
+}

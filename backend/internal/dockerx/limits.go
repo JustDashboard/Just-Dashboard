@@ -94,3 +94,20 @@ func cpuPeriodOf(hc *container.HostConfig) int64 {
 func quotaForm(hc *container.HostConfig) bool {
 	return hc != nil && hc.NanoCPUs <= 0 && (hc.CPUQuota != 0 || hc.CPUPeriod > 0)
 }
+
+// SetMemory changes a spec's memory limit (MiB, zero for none) the way a
+// limits update does, so the swap limit read back beside it still fits: none
+// goes with no memory limit, which Docker refuses a swap limit without, and a
+// new figure keeps the swap the container had beyond its memory, where
+// keeping the old memory-and-swap total could leave it under the new memory.
+// A swap left to Docker's default (zero here) stays its default.
+func (l *ResourceLimits) SetMemory(mb int64) {
+	switch {
+	case mb <= 0:
+		l.MemorySwapMB = 0
+		mb = 0
+	case l.MemorySwapMB > 0:
+		l.MemorySwapMB = mb + max(0, l.MemorySwapMB-l.MemoryMB)
+	}
+	l.MemoryMB = mb
+}
