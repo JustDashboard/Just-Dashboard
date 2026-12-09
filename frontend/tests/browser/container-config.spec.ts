@@ -10,6 +10,24 @@ import { N8N, STANDALONE, mockContainerPage } from "./container-page-fixture"
 
 const strip = (page: Page) => page.getByRole("radiogroup", { name: "Configuration view" })
 
+/** What the code editor holds; Monaco draws only the lines in view. */
+function editorValue(page: Page) {
+  return page.evaluate(() => {
+    type Editor = { getValue(): string }
+    const monaco = (window as unknown as { monaco?: { editor: { getEditors(): Editor[] } } }).monaco
+    return monaco?.editor.getEditors()[0]?.getValue() ?? ""
+  })
+}
+
+/** Puts a whole draft in the editor, as a paste would. */
+function setEditorValue(page: Page, text: string) {
+  return page.evaluate((next) => {
+    type Editor = { setValue(value: string): void }
+    const monaco = (window as unknown as { monaco: { editor: { getEditors(): Editor[] } } }).monaco
+    monaco.editor.getEditors()[0].setValue(next)
+  }, text)
+}
+
 test("a compose container reads its settings beside its service's block, with the way to edit it", async ({
   page,
 }) => {
@@ -104,6 +122,56 @@ test("a standalone container is edited, refused while wrong, previewed and repla
   await dialog.getByRole("button", { name: "Replace", exact: true }).click()
   await expect.poll(() => replaced.length).toBe(1)
   expect(replaced[0]).toMatchObject({ name: "uptime-kuma", image: "louislam/uptime-kuma:2" })
+})
+
+test("a refused preview says why, and a container gone before Replace stays where it was", async ({
+  page,
+}) => {
+  await mockContainerPage(page)
+  let refuse = true
+  const recreated: string[] = []
+  await page.route("**/api/v1/docker/containers/preview", (route) =>
+    refuse
+      ? route.fulfill({
+          status: 400,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { code: "invalid", message: "image louislam/uptime-kuma:9 was not found" },
+          }),
+        })
+      : route.fallback(),
+  )
+  await page.route(`**/api/v1/docker/containers/${STANDALONE}/recreate`, (route) => {
+    recreated.push(route.request().url())
+    return route.fulfill({
+      status: 404,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "not_found", message: "no such container" } }),
+    })
+  })
+  await page.goto(`/docker/containers/${STANDALONE}?tab=configure`)
+  await page.getByRole("button", { name: "Edit", exact: true }).click()
+  await expect(page.locator(".monaco-editor")).toBeVisible({ timeout: 20_000 })
+  await expect.poll(() => editorValue(page)).toContain("uptime-kuma:1")
+  await setEditorValue(page, (await editorValue(page)).replace("uptime-kuma:1", "uptime-kuma:9"))
+  const preview = page.getByRole("button", { name: "Preview", exact: true })
+  await preview.click()
+  const refusal = page.locator("[data-slot=container-configuration] p[role=alert]")
+  await expect(refusal).toContainText("image louislam/uptime-kuma:9 was not found")
+  await expect(page.getByRole("button", { name: "Replace", exact: true })).toHaveCount(0)
+  await expect(preview).toBeEnabled()
+
+  refuse = false
+  await preview.click()
+  await expect(refusal).toHaveCount(0)
+  await page.getByRole("button", { name: "Replace", exact: true }).click()
+  await page
+    .getByRole("dialog", { name: "Replace uptime-kuma" })
+    .getByRole("button", { name: "Replace", exact: true })
+    .click()
+  await expect(page.getByText("Replace uptime-kuma failed")).toBeVisible()
+  expect(recreated).toHaveLength(1)
+  await expect(page).toHaveURL(new RegExp(`/docker/containers/${STANDALONE}\\?tab=configure$`))
 })
 
 test("a credential on the command line or in a label is masked on Settings and Inspect until revealed", async ({
