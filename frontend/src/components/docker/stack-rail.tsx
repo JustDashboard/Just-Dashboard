@@ -24,6 +24,7 @@ import {
   stackLines,
   stackName,
   stackOwner,
+  stackSortOf,
   type StackBucket,
   type StackKind,
   type StackLine,
@@ -32,7 +33,7 @@ import {
 import { oomKilledIds } from "@/components/docker/containers"
 import { useContainerOwners } from "@/components/docker/use-container-owners"
 import { stackProducts, stateWords } from "@/components/docker/stack-row"
-import { stackLabel, stackTone } from "@/components/docker/stack-state"
+import { stackLabel } from "@/components/docker/stack-state"
 
 const BUCKETS = new Set<string>(["running", "failing", "stopped", "undeployed"])
 const KINDS = new Set<string>(STACK_KINDS)
@@ -75,7 +76,8 @@ export function useStackRail() {
   const [remembered, setState] = useSessionState(STACK_FILTER_KEYS.state, "")
   const state = (BUCKETS.has(remembered) ? remembered : "") as StackBucket | ""
   const [rememberedKind, setKind] = useSessionState(STACK_FILTER_KEYS.kind, "")
-  const [sort] = useSessionState<StackSort>(STACK_FILTER_KEYS.sort, DEFAULT_STACK_SORT)
+  const [storedSort] = useSessionState<StackSort>(STACK_FILTER_KEYS.sort, DEFAULT_STACK_SORT)
+  const sort = useMemo(() => stackSortOf(storedSort), [storedSort])
   const list = useStacks()
   const [containers, setContainers] = useState<Container[]>([])
   const [stats, setStats] = useState<Record<string, ContainerStats>>({})
@@ -123,7 +125,7 @@ export function useStackRail() {
       : "Reading the stacks…"
     : narrowedBy.length > 0 || query.trim()
       ? `${matching.length} of ${lines.length}${narrowedBy.map((word) => ` · ${word}`).join("")}`
-      : `${plural(lines.length, "stack")} · ${STACK_SORT_WORDS[sort.key]}`
+      : `${plural(lines.length, "stack")} · ${STACK_SORT_WORDS[sort.key][sort.dir]}`
   return {
     all: lines,
     nameOf,
@@ -245,7 +247,7 @@ function StackRow({
   const { stack } = line
   const words = stateWords(line)
   const failing = line.bucket === "failing"
-  const tone = failing ? "danger" : stackTone(stack.state)
+  const tone = words.tone
   return (
     <RailRow
       item={`stack:${stack.name}`}

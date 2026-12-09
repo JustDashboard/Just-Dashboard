@@ -57,6 +57,8 @@ import {
   stackLines,
   stackName,
   stackOwner,
+  stackSortOf,
+  publishedCount,
   type StackBucket,
   type StackKind,
   type StackLine,
@@ -129,7 +131,11 @@ export function StacksTab() {
   const [remembered, setState] = useSessionState(STACK_FILTER_KEYS.state, "")
   const state = (BUCKETS.has(remembered) ? remembered : "") as StackBucket | ""
   const [rememberedKind, setKind] = useSessionState(STACK_FILTER_KEYS.kind, "")
-  const [sort, setSort] = useSessionState<StackSort>(STACK_FILTER_KEYS.sort, DEFAULT_STACK_SORT)
+  const [storedSort, setSort] = useSessionState<StackSort>(
+    STACK_FILTER_KEYS.sort,
+    DEFAULT_STACK_SORT,
+  )
+  const sort = useMemo(() => stackSortOf(storedSort), [storedSort])
 
   const list = usePoll(
     (signal) => get<ComposeStack[]>("/docker/stacks/", undefined, signal),
@@ -329,16 +335,7 @@ export function StacksTab() {
   // The services the files declare: a leftover container is said on its row, not counted here.
   const services = lines.reduce((n, line) => n + declaredCount(line), 0)
   const up = lines.reduce((n, line) => n + declaredUp(line), 0)
-  const published = lines.reduce(
-    (n, line) =>
-      n +
-      line.lines.reduce(
-        (m, s) =>
-          m + (s.state === "running" ? s.service.ports.filter((p) => p.publicPort).length : 0),
-        0,
-      ),
-    0,
-  )
+  const published = publishedCount(lines)
 
   return (
     <Workspace
