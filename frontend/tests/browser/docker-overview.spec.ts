@@ -1109,7 +1109,9 @@ for (const width of [1280, 390]) {
     await expect(shop.getByRole("img", { name: /worker killed for memory/ })).toHaveCount(
       width === 390 ? 0 : 1,
     )
-    await expect(shop).toContainText("Partially running")
+    // A service killed for memory makes the project Failing, as the Stacks list says it.
+    await expect(shop).toContainText("Failing")
+    await expect(shop).not.toContainText("Partially running")
     await shop.getByRole("link", { name: "Open shop" }).click()
     await expect(page).toHaveURL(/\/docker\/stacks\/shop$/, NAVIGATION)
   })
