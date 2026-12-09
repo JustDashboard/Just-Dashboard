@@ -7,6 +7,7 @@ import {
   dedupeEvents,
   foldRestarts,
   ownWords,
+  settleAskedExits,
   spanWords,
   type EventEntry,
 } from "@/lib/docker-events"
@@ -56,7 +57,9 @@ export function ContainerRecent({
 
   const entries = useMemo(
     () =>
-      foldRestarts(dedupeEvents([...(feed.data?.events ?? []), ...live]))
+      // An exit that answered a stop or a restart is the stop it was, as the
+      // Logs tab's Events reads it (`settleAskedExits`).
+      foldRestarts(settleAskedExits(dedupeEvents([...(feed.data?.events ?? []), ...live])))
         // An exec is a health probe or somebody's shell: not something that happened to it.
         .filter((entry) => entry.kind === "loop" || !entry.event.action.startsWith("exec_"))
         .slice(0, SHOWN),
@@ -145,7 +148,8 @@ function RecentRow({
       <div className="flex shrink-0 items-center gap-2">
         {(oom || loop?.oom) && <Tag tone="danger">out of memory</Tag>}
         {exit && exit !== "0" && (
-          <Tag tone="danger" mono>
+          // Red only for an exit nobody asked for: a stop's 143 is its answer.
+          <Tag tone={event.level === "error" ? "danger" : "default"} mono>
             exit {exit}
           </Tag>
         )}

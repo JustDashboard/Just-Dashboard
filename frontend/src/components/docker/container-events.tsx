@@ -486,8 +486,13 @@ function LastLines({ event, loop }: { event: DockerEvent; loop: boolean }) {
   // the reader to the next attempt's.
   const [opened, setOpened] = useState<DockerEvent | null>(null)
   const shown = opened ?? event
+  // Once the loop has gone round again, the exit being read is no longer
+  // its last, and says when it was.
+  const movedOn = opened !== null && eventKey(opened) !== eventKey(event)
   const before = loop
-    ? "the minute before its last exit"
+    ? movedOn
+      ? `the minute before its exit at ${clock(shown.time)}`
+      : "the minute before its last exit"
     : shown.action === "oom"
       ? "the minute before the kill"
       : "the minute before it exited"

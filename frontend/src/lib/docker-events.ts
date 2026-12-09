@@ -155,9 +155,10 @@ export function foldRestarts(events: DockerEvent[]): EventEntry[] {
 
   const entries: { time: number; entry: EventEntry }[] = []
 
-  for (const list of byContainer.values()) {
+  for (const [owner, list] of byContainer) {
     // The container's events that stay rows of their own.
     const singles: DockerEvent[] = []
+    const loops: Extract<EventEntry, { kind: "loop" }>[] = []
     const single = (event: DockerEvent) => singles.push(event)
     let run: Cycle[] = []
     // Health verdicts seen since the run's last cycle: folded into it if
@@ -169,21 +170,20 @@ export function foldRestarts(events: DockerEvent[]): EventEntry[] {
         const exit = run[run.length - 1].exit
         const first = folded[0]
         const last = folded[folded.length - 1]
-        entries.push({
-          time: at(last),
-          entry: {
-            kind: "loop",
-            key: `loop|${eventKey(first)}`,
-            name: exit.name,
-            times: run.length,
-            exitCode: exit.exitCode,
-            oom: folded.some((e) => e.action === "oom"),
-            since: first.time,
-            until: last.time,
-            exit,
-            events: [...folded].reverse(),
-          },
-        })
+        const loop: Extract<EventEntry, { kind: "loop" }> = {
+          kind: "loop",
+          key: "",
+          name: exit.name,
+          times: run.length,
+          exitCode: exit.exitCode,
+          oom: folded.some((e) => e.action === "oom"),
+          since: first.time,
+          until: last.time,
+          exit,
+          events: [...folded].reverse(),
+        }
+        loops.push(loop)
+        entries.push({ time: at(last), entry: loop })
       } else {
         for (const cycle of run) cycle.events.forEach(single)
       }
@@ -217,6 +217,17 @@ export function foldRestarts(events: DockerEvent[]): EventEntry[] {
       run.push(item.cycle)
     }
     close()
+    // The record lets its oldest events go as new ones come, so the
+    // container's earliest loop loses its first events while it goes on: a
+    // key from them changed with every restart, and its row was drawn anew
+    // each time — rising again, and closing the Last lines being read on it.
+    // It is keyed by the container instead; a later loop starts behind it,
+    // out of the trimming's reach, and keeps the key of its first event, so a
+    // new loop draws no older one anew.
+    loops.forEach((loop, i) => {
+      loop.key =
+        i === 0 ? `loop|${owner}|earliest` : `loop|${eventKey(loop.events[loop.events.length - 1])}`
+    })
     entries.push(...withOomExits(singles))
   }
 
@@ -374,34 +385,66 @@ export function healthOf(inspect: unknown): ContainerHealth | undefined {
 /** How long after a kill its exit is still the one that was asked for: a stop's grace period, with room. */
 const ASKED_EXIT_MS = 30_000
 
+/** How soon after an exit Docker writes the `stop` it answered: the moment the container is down. */
+const STOP_AFTER_EXIT_MS = 2_000
+
+/**
+ * Whether a kill asked for the process to end: KILL, TERM, INT and QUIT, by
+ * number or name, as Docker writes the signal it sent. A HUP or a USR1 asks
+ * for a reload, and the exit a minute later is the program's own. A kill
+ * with no signal said is from a record that did not keep it, and counts.
+ */
+function endsProcess(signal: string | undefined) {
+  if (!signal) return true
+  const name = signal.trim().toUpperCase().replace(/^SIG/, "")
+  return ["2", "3", "9", "15", "INT", "QUIT", "KILL", "TERM"].includes(name)
+}
+
 /**
  * The record with the exits somebody asked for read as the stops they were.
  *
  * The server calls any exit status but 0 an error, and most programs answer
  * the SIGTERM of `docker stop` or `docker restart` with 143 — so a restart
- * pressed in this dashboard read as a crash. Docker sends `kill` before
- * every exit it was asked for, and none before an exit nobody asked for (a
- * crash, or the kernel's OOM kill, which is `oom` and then `die`), so a
- * failing exit moments after a kill of the same container comes back as a
- * notice: drawn, counted and folded as a stop, its status still said.
+ * pressed in this dashboard read as a crash. An exit was asked for when one
+ * of two things Docker writes only for a request names it:
+ *
+ * - a `kill` of the same container moments before it that ends a process
+ *   (`endsProcess`), as `docker stop`, `docker restart` and `docker kill`
+ *   send — none comes before a crash, or the kernel's OOM kill (`oom`);
+ * - the `stop` Docker writes as soon as a stopped container is down, which
+ *   names a stop whose grace outran the kill's window and a stop signal of
+ *   the image's own (`STOPSIGNAL SIGWINCH`).
+ *
+ * A settled exit comes back as a notice: drawn, counted and folded as a
+ * stop, its status still said. An exit 143 nobody asked for stays a crash.
  */
 export function settleAskedExits(events: DockerEvent[]): DockerEvent[] {
   const kills = new Map<string, number[]>()
+  const stops = new Map<string, number[]>()
   for (const event of events) {
-    if (event.type !== "container" || event.action !== "kill") continue
+    if (event.type !== "container") continue
+    const asked =
+      event.action === "kill" && endsProcess(event.signal)
+        ? kills
+        : event.action === "stop"
+          ? stops
+          : null
+    if (!asked) continue
     const key = event.id || event.name
-    kills.set(key, [...(kills.get(key) ?? []), at(event)])
+    asked.set(key, [...(asked.get(key) ?? []), at(event)])
   }
-  if (kills.size === 0) return events
+  if (kills.size === 0 && stops.size === 0) return events
   return events.map((event) => {
     if (event.type !== "container" || event.action !== "die" || event.level !== "error") {
       return event
     }
     const time = at(event)
-    const asked = kills
-      .get(event.id || event.name)
-      ?.some((kill) => kill <= time && time - kill <= ASKED_EXIT_MS)
-    return asked ? { ...event, level: "notice" } : event
+    const key = event.id || event.name
+    const killed = kills.get(key)?.some((kill) => kill <= time && time - kill <= ASKED_EXIT_MS)
+    const stopped = stops
+      .get(key)
+      ?.some((stop) => stop >= time && stop - time <= STOP_AFTER_EXIT_MS)
+    return killed || stopped ? { ...event, level: "notice" } : event
   })
 }
 

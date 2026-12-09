@@ -522,3 +522,63 @@ describe("ownWords", () => {
     expect(ownWords("web started", "")).toBe("web started")
   })
 })
+
+test("a loop keeps its key while the record lets its oldest events go", () => {
+  const cycle = (s) => [ev(s, "die", { exitCode: "1" }), ev(s + 1, "start")]
+  const record = [0, 30, 60, 90, 120].flatMap(cycle)
+  const keyOf = (events) => foldRestarts(events).find((e) => e.kind === "loop")?.key
+  const first = keyOf(record)
+  // A new cycle in, the oldest out, as a feed capped at its newest does.
+  expect(keyOf([...record.slice(2), ...cycle(150)])).toBe(first)
+  expect(keyOf([...record.slice(4), ...cycle(150), ...cycle(180)])).toBe(first)
+  // Two loops of one container are two keys; another container's, its own.
+  const two = foldRestarts([
+    ...[0, 30].flatMap(cycle),
+    ...[3600, 3630].flatMap(cycle),
+    ...[0, 30].flatMap((s) => [
+      ev(s, "die", { exitCode: "1", id: "web222222222", name: "shop-web-1" }),
+      ev(s + 1, "start", { id: "web222222222", name: "shop-web-1" }),
+    ]),
+  ])
+  const keys = two.filter((e) => e.kind === "loop").map((e) => e.key)
+  expect(new Set(keys).size).toBe(3)
+  // A new loop of the same container draws neither loop anew: the older keeps
+  // its key as the newer forms, and both keep theirs as the oldest events go.
+  const loopKeys = (events) =>
+    foldRestarts(events)
+      .filter((e) => e.kind === "loop")
+      .map((e) => e.key)
+  const [older] = loopKeys(record)
+  const later = [3600, 3630].flatMap(cycle)
+  const both = loopKeys([...record, ...later])
+  expect(both).toContain(older)
+  expect(both).toHaveLength(2)
+  expect(loopKeys([...record.slice(4), ...later, ...cycle(3660)])).toEqual(both)
+})
+
+test("only a kill that ends a process, or Docker's stop after the exit, says it was asked", () => {
+  const exit = (s, code = "143") => ev(s, "die", { exitCode: code })
+  const levels = (events) =>
+    settleAskedExits(events)
+      .filter((e) => e.action === "die")
+      .map((e) => e.level)
+  // `docker kill -s TERM` from anywhere: asked, by name or by number.
+  expect(levels([{ ...ev(0, "kill"), signal: "SIGTERM" }, exit(1)])).toEqual(["notice"])
+  expect(levels([{ ...ev(0, "kill"), signal: "9" }, exit(1, "137")])).toEqual(["notice"])
+  // A HUP asks for a reload: the exit a moment later is the program's own.
+  expect(levels([{ ...ev(0, "kill"), signal: "1" }, exit(5, "1")])).toEqual(["error"])
+  expect(levels([{ ...ev(0, "kill"), signal: "SIGHUP" }, exit(5, "129")])).toEqual(["error"])
+  // A stop whose grace outran the kill's window: Docker's stop names the exit.
+  expect(levels([ev(0, "kill"), exit(45), ev(45.05, "stop")])).toEqual(["notice"])
+  // A stop signal of the image's own, a WINCH: the stop still names it.
+  expect(levels([{ ...ev(0, "kill"), signal: "28" }, exit(3), ev(3.01, "stop")])).toEqual([
+    "notice",
+  ])
+  // 143 with nothing asked: a crash, whatever the status says.
+  expect(levels([exit(10)])).toEqual(["error"])
+  // A stop long after a crash does not reach back to it.
+  expect(levels([exit(10, "1"), ev(20, "stop")])).toEqual(["error"])
+  // Another container's kill or stop is not this one's.
+  const web = { id: "web222222222", name: "shop-web-1" }
+  expect(levels([ev(0, "kill", web), ev(1.01, "stop", web), exit(1)])).toEqual(["error"])
+})
