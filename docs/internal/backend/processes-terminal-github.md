@@ -208,9 +208,9 @@ socket-activated service's port.
   unit routes, and "run now" is `start` on the service the timer activates. The unit's page offers
   reload only when `systemctl show` reports `CanReload=yes`.
 - **A unit's environment is masked below `system.admin`.** `GET /systemd/{name}` rewrites the
-  `Environment` property for anybody without `system.admin`: each entry whose name
-  `dockerx.IsSecretEnvKey` matches has its value replaced with `dockerx.RedactedEnvValue`, the rule
-  a container's and a process's environment use. `procs.SplitEnvironment` reads systemd's format
+  `Environment` property for anybody without `system.admin`: each entry `dockerx.IsSecretEnv`
+  matches (a credential-shaped name, or a URL's password in the value) has its value replaced with
+  `dockerx.RedactedEnvValue`, the rule a container's and a process's environment use. `procs.SplitEnvironment` reads systemd's format
   (space-separated, an entry with a space, quote or control character double-quoted with C-style
   escapes) and `JoinEnvironment` writes it back the same way, so the masked property still parses;
   a list with nothing to hide is returned byte for byte. Commands (`ExecStart` and the rest) are not

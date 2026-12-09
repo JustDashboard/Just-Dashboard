@@ -868,4 +868,13 @@ export type CreateResult = {
   started: boolean
 }
 
-export type SpecPreview = { run: string; compose: string }
+export type SpecPreview = {
+  run: string
+  compose: string
+  /**
+   * Each setting the running container has that a replacement from this
+   * specification will not carry, in plain words ("network aliases"); empty
+   * or absent when nothing is lost.
+   */
+  dropped?: string[]
+}

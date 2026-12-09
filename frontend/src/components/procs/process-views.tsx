@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import type { ConfirmFn } from "@/components/docker/shared"
-import { EnvironmentTable } from "@/components/docker/container-tables"
+import { EnvironmentSection } from "@/components/docker/container-env-tab"
 import { useContainerControl, useContainerVerbs } from "@/components/docker/container-actions"
 import { ServiceLogs, type ServiceLogSource } from "@/components/logs/service-logs"
 import { Detail, DetailList } from "@/components/detail-list"
@@ -886,7 +886,13 @@ export function ProcessEnvironment({ inspect }: { inspect?: ProcessInspect }) {
       />
     )
   }
-  return <EnvironmentTable env={inspect.environment} />
+  return (
+    <EnvironmentSection
+      env={inspect.environment ?? []}
+      label="Its environment"
+      empty="No environment variables."
+    />
+  )
 }
 
 /** Every limit the kernel holds it to, and what it may do beyond an ordinary user. */

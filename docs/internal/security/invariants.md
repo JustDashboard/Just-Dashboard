@@ -945,9 +945,12 @@ them as one:
 
 The redactions below `system.admin` (a container's environment in `handleContainerInspect`, the
 dashboard's own environment on the process page) raise the cost of reading a secret off a page. They do
-not keep it from a role, and must not be described as if they did. The same handler's `imageEnv` (which
-variables the image set to the same value) is computed from the real values before redaction, and below
-`system.admin` never names a credential-shaped variable, so it says nothing about a hidden value.
+not keep it from a role, and must not be described as if they did. A variable is hidden by its name or,
+since 0.9.3, by a URL's password in its value whatever the name (`dockerx.IsSecretEnv`: `REDIS_URL`, a
+broker's address); the container's raw inspect and its replacement specification hide the same ones. The
+same handler's `imageEnv` (which variables the image set to the same value) is computed from the real
+values before redaction, and below `system.admin` never names a variable it hid (`KeysNotRedacted`), so it
+says nothing about a hidden value.
 
 **Where the operator is told.** The Roles section of `SECURITY.md`, and the sentences shown wherever a
 role is handed out or read: the new-user and new-key forms, the picker on each account's card and the

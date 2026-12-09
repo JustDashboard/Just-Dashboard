@@ -20,6 +20,8 @@ func TestRedactRawEnvMasksOnlyCredentials(t *testing.T) {
 				"JD_MASTER_KEY=real-key",
 				"DATABASE_URL=postgres://user:pw@host/db",
 				"LOG_LEVEL=debug",
+				// A URL's password, under a name that gives no hint of it.
+				"CACHE_URL=redis://:url-pass@cache:6379/0",
 				// Not a KEY=VALUE pair at all, and must survive untouched.
 				"MALFORMED",
 			},
@@ -36,6 +38,7 @@ func TestRedactRawEnvMasksOnlyCredentials(t *testing.T) {
 		"JD_MASTER_KEY=" + dockerx.RedactedEnvValue,
 		"DATABASE_URL=" + dockerx.RedactedEnvValue,
 		"LOG_LEVEL=debug",
+		"CACHE_URL=" + dockerx.RedactedEnvValue,
 		"MALFORMED",
 	}
 	for i, expected := range want {

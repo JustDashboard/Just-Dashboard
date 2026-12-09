@@ -101,8 +101,14 @@ export function ContainerConfiguration({
       ? serviceExcerpt(file.data!.content, detail.composeService!)!.lines
       : excerpt.lines,
   }
+  // What is hidden on the view on screen: Settings draws the service's block,
+  // the command, the health check and the labels; Inspect the whole document.
   const hidden =
-    view === "inspect" ? (masked?.masked ?? 0) : view === "settings" ? (excerpt?.masked ?? 0) : 0
+    view === "inspect"
+      ? (masked?.masked ?? 0)
+      : view === "settings"
+        ? (excerpt?.masked ?? 0) + (masked?.settings ?? 0)
+        : 0
 
   const open = (next: ConfigurationView) => {
     if (next === "edit") setEditing(true)

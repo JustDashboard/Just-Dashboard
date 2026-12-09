@@ -5,22 +5,26 @@ import {
   readDraft,
   readSettings,
   serviceExcerpt,
+  shellLine,
   yamlPieces,
 } from "./container-settings"
 import { MASK } from "./inspect"
 
 const ID = "f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5"
-const detail = {
-  id: ID,
-  entrypoint: ["/usr/bin/dumb-init", "--"],
-  command: "extra/entrypoint.sh",
-}
+const detail = { id: ID }
 
 describe("readSettings", () => {
   test("leaves Docker's own answers unsaid", () => {
     const read = readSettings(
       {
-        Config: { WorkingDir: "/", Hostname: ID.slice(0, 12), StopSignal: "SIGTERM", Labels: {} },
+        Config: {
+          WorkingDir: "/",
+          Hostname: ID.slice(0, 12),
+          StopSignal: "SIGTERM",
+          Labels: {},
+          Entrypoint: ["/usr/bin/dumb-init", "--"],
+          Cmd: ["extra/entrypoint.sh"],
+        },
         HostConfig: {
           Memory: 0,
           MemorySwap: 0,
@@ -102,6 +106,16 @@ describe("readSettings", () => {
     ])
   })
 
+  test("reads the command from the document, quoted as a shell would take it", () => {
+    const read = readSettings(
+      { Config: { Entrypoint: null, Cmd: ["sh", "-c", "npm run start && echo it's up"] } },
+      detail,
+    )
+    expect(read.command).toBe("sh -c 'npm run start && echo it'\\''s up'")
+    // A document without a command says none, rather than throwing.
+    expect(readSettings({}, detail).command).toBe("")
+  })
+
   test("a swap limit somebody chose, and unlimited swap, are said", () => {
     const at = (swap) =>
       readSettings({ HostConfig: { Memory: 512 * 1024 * 1024, MemorySwap: swap } }, detail).limits
@@ -141,6 +155,9 @@ describe("healthOf", () => {
       shell: false,
       rhythm: "every 1m · 5s timeout · 1 try · 1m 30s to start",
     })
+    expect(healthOf({ Test: ["CMD", "sh", "-c", "pg_isready -U app"] }).command).toBe(
+      "sh -c 'pg_isready -U app'",
+    )
     expect(healthOf({ Test: ["NONE"] })).toEqual({ disabled: true })
     expect(healthOf(undefined)).toBeUndefined()
     expect(healthOf({ Test: [] })).toBeUndefined()
@@ -179,6 +196,32 @@ describe("serviceExcerpt", () => {
     expect(postgres?.lines.at(-1)).toBe("      - POSTGRES_DB=n8n")
   })
 
+  test("a comment at any indent stays inside the block it sits in", () => {
+    const file = [
+      "x-common: &common",
+      "  restart: always",
+      "services:",
+      "  api:",
+      "    <<: *common",
+      "    image: api:1",
+      "# kept off while the port is in use",
+      '#   ports: ["80:80"]',
+      "    environment:",
+      "      LOG_LEVEL: debug",
+      "  web:",
+      "    extends: { service: api }",
+    ].join("\n")
+    const api = serviceExcerpt(file, "api")
+    expect(api?.start).toBe(4)
+    expect(api?.lines.at(-1)).toBe("      LOG_LEVEL: debug")
+    expect(api?.lines).toContain("    <<: *common")
+    const web = serviceExcerpt(file, "web")
+    expect(web?.start).toBe(11)
+    expect(web?.lines).toEqual(["  web:", "    extends: { service: api }"])
+    // Line endings written on Windows read the same.
+    expect(serviceExcerpt(file.replaceAll("\n", "\r\n"), "web")?.start).toBe(11)
+  })
+
   test("a key under a service is never taken for a service", () => {
     expect(serviceExcerpt(COMPOSE, "image")).toBeUndefined()
     expect(serviceExcerpt(COMPOSE, "redis")).toBeUndefined()
@@ -196,6 +239,65 @@ describe("maskComposeLines", () => {
     expect(list.masked).toBe(1)
     expect(list.lines).toContain(`      - POSTGRES_PASSWORD=${MASK}`)
     expect(list.lines.join("\n")).not.toContain("correct-horse-battery")
+  })
+
+  test("masks a URL's password, a flag's credential, a labelled one and a block scalar", () => {
+    const { lines, masked } = maskComposeLines([
+      "  worker:",
+      "    command: redis-server --requirepass s3cret-pass --appendonly yes",
+      '    entrypoint: ["celery", "--broker", "amqp://jobs:queue-pass@mq:5672//"]',
+      "    healthcheck:",
+      '      test: ["CMD", "app", "--api-key", "abc-key-123"]',
+      "    environment:",
+      "      BROKER_URL: redis://:url-pass@redis:6379/0",
+      "      TLS_PRIVATE_KEY: |",
+      "        -----BEGIN KEY-----",
+      "        block-secret",
+      "",
+      "      DB_PASSWORD: ${DB_PASSWORD}",
+      "      LOG_LEVEL: debug",
+      "    labels:",
+      "      - traefik.http.middlewares.auth.basicauth.users=admin:$$apr1$$hash",
+      "      - org.opencontainers.image.authors=Example Team",
+      "    command:",
+      "      - --requirepass",
+      "      - list-pass",
+      "      - --port",
+      "      - '6379'",
+    ])
+    const text = lines.join("\n")
+    for (const secret of [
+      "s3cret-pass",
+      "queue-pass",
+      "abc-key-123",
+      "url-pass",
+      "block-secret",
+      "BEGIN KEY",
+      "apr1",
+      "list-pass",
+    ])
+      expect(text).not.toContain(secret)
+    expect(masked).toBe(7)
+    // The line numbers are the file's: nothing is added or taken away.
+    expect(lines).toHaveLength(21)
+    expect(lines[1]).toBe(`    command: redis-server --requirepass ${MASK} --appendonly yes`)
+    expect(lines[6]).toBe(`      BROKER_URL: redis://:${MASK}@redis:6379/0`)
+    expect(lines[7]).toBe("      TLS_PRIVATE_KEY: |")
+    // What only names a variable, and what is not a credential, stay as written.
+    expect(text).toContain("DB_PASSWORD: ${DB_PASSWORD}")
+    expect(text).toContain("LOG_LEVEL: debug")
+    expect(text).toContain("image.authors=Example Team")
+    expect(text).toContain("- '6379'")
+  })
+})
+
+describe("shellLine", () => {
+  test("quotes only the words a shell would split or read", () => {
+    expect(shellLine(["nginx", "-g", "daemon off;"])).toBe("nginx -g 'daemon off;'")
+    expect(shellLine(["echo", ""])).toBe("echo ''")
+    expect(shellLine(["/docker-entrypoint.sh", "--port=5678"])).toBe(
+      "/docker-entrypoint.sh --port=5678",
+    )
   })
 })
 

@@ -2,6 +2,7 @@ package api
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
@@ -19,6 +20,7 @@ func TestEnvViewSplitsTheImageDefaultsAndKeepsRedactionAsStrict(t *testing.T) {
 		"LANG=C.UTF-8",
 		"POSTGRES_PASSWORD=postgres",
 		"PGDATA=/var/lib/postgresql/data",
+		"CACHE_URL=redis://:image-pass@cache:6379",
 	}
 	env := func() []string {
 		return []string{
@@ -27,12 +29,13 @@ func TestEnvViewSplitsTheImageDefaultsAndKeepsRedactionAsStrict(t *testing.T) {
 			"POSTGRES_PASSWORD=postgres",
 			"PGDATA=/srv/pg",
 			"APP_SECRET=real-secret",
+			"CACHE_URL=redis://:image-pass@cache:6379",
 		}
 	}
 
 	admin := &dockerx.ContainerDetail{Env: env()}
 	envView(admin, image, true)
-	if want := []string{"PATH", "LANG", "POSTGRES_PASSWORD"}; !slices.Equal(admin.ImageEnv, want) {
+	if want := []string{"PATH", "LANG", "POSTGRES_PASSWORD", "CACHE_URL"}; !slices.Equal(admin.ImageEnv, want) {
 		t.Fatalf("admin imageEnv = %v, want %v", admin.ImageEnv, want)
 	}
 	if !slices.Equal(admin.Env, env()) {
@@ -45,7 +48,8 @@ func TestEnvViewSplitsTheImageDefaultsAndKeepsRedactionAsStrict(t *testing.T) {
 		t.Fatalf("reader imageEnv = %v, want %v: a credential's origin says something about its value", reader.ImageEnv, want)
 	}
 	for _, entry := range reader.Env {
-		if entry == "POSTGRES_PASSWORD=postgres" || entry == "APP_SECRET=real-secret" {
+		if entry == "POSTGRES_PASSWORD=postgres" || entry == "APP_SECRET=real-secret" ||
+			strings.Contains(entry, "image-pass") {
 			t.Fatalf("a credential reached a reader below system.admin: %q", entry)
 		}
 	}

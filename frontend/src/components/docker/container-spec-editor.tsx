@@ -95,10 +95,15 @@ export function useSpecEditor({
   const apply = () => {
     if (!preview || !original || refusal) return
     const spec = preview.spec
+    const dropped = preview.rendered.dropped ?? []
     confirm({
       title: `Replace ${detail.name}`,
       confirmLabel: "Replace",
-      description: `Changes ${changedSpecFields(original, spec).join(", ")}. The service stops while a new container takes its place; volumes stay, anything written only inside the old container is lost.`,
+      description: [
+        `Changes ${changedSpecFields(original, spec).join(", ")}.`,
+        "The service stops while a new container takes its place; volumes stay, its logs and anything written only inside it are lost.",
+        ...(dropped.length ? [`Not carried: ${dropped.join(", ")}.`] : []),
+      ].join(" "),
       action: async () => {
         setReplacing(true)
         try {
@@ -108,7 +113,10 @@ export function useSpecEditor({
           if (result.warnings?.length)
             notify.warning("Replaced with caveats", { description: result.warnings.join("; ") })
           else notify.success("Replaced; check its health and logs")
-          onChanged()
+          // The replacement has an id of its own and the old one is gone: a
+          // read of the old one now answers 404, and the page sends a 404 to
+          // the list, racing this move to the replacement.
+          if (result.id === detail.id) onChanged()
           router.push(`/docker/containers/${encodeURIComponent(result.id)}?tab=configure`)
           return "reported"
         } finally {
@@ -247,6 +255,7 @@ export function SpecEditor({ editor }: { editor: SpecEditorState }) {
 
 function Review({ editor }: { editor: SpecEditorState }) {
   const compose = editor.preview?.rendered.compose
+  const dropped = editor.preview?.rendered.dropped ?? []
   const lines = useMemo(() => compose?.replace(/\n$/, "").split("\n") ?? [], [compose])
   return (
     <>
@@ -263,6 +272,14 @@ function Review({ editor }: { editor: SpecEditorState }) {
       {editor.refusal && (
         <p className="shrink-0 border-b border-hairline px-4 py-1.5 text-hint text-warning">
           {editor.refusal}
+        </p>
+      )}
+      {dropped.length > 0 && (
+        <p
+          title="Settings the running container has that the specification has no field for"
+          className="shrink-0 border-b border-hairline px-4 py-1.5 text-hint text-warning"
+        >
+          Not carried: {dropped.join(", ")}
         </p>
       )}
       <div className="min-h-0 flex-1 overflow-auto px-4 py-3 font-mono text-xs leading-relaxed">

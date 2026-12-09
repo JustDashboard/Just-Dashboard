@@ -1,6 +1,11 @@
 import type { ContainerSpec } from "@/lib/types"
 import { bytes, duration } from "@/lib/format"
-import { isSecretEnvKey } from "@/components/docker/container-env"
+import {
+  isSecretEnvKey,
+  isSecretFlag,
+  isSecretLabel,
+  maskCredentials,
+} from "@/components/docker/container-env"
 import { MASK } from "@/components/docker/inspect"
 
 /**
@@ -55,6 +60,23 @@ function nanos(value: number, fallback: number): string {
 }
 
 /**
+ * Argv as the one command line a shell would run it from: a word with a
+ * space or a character the shell reads quoted, so `sh -c 'npm start'` does
+ * not read as four words.
+ */
+export function shellLine(words: string[]): string {
+  return words
+    .map((word) =>
+      word === ""
+        ? "''"
+        : /^[\w@%+=:,./-]+$/.test(word)
+          ? word
+          : `'${word.replace(/'/g, "'\\''")}'`,
+    )
+    .join(" ")
+}
+
+/**
  * The health check as the container has it, image's or its own. Docker's
  * marker words stay out of the command: CMD-SHELL's line is run by a shell,
  * CMD's words are the argv.
@@ -66,6 +88,7 @@ export function healthOf(check: unknown): HealthReading | undefined {
   const c = obj(check)
   const shell = test[0] === "CMD-SHELL"
   const words = test[0] === "CMD" || shell ? test.slice(1) : test
+  const command = shell ? words.join(" ") : shellLine(words)
   const retries = num(c.Retries) || 3
   const start = num(c.StartPeriod)
   const rhythm = [
@@ -74,19 +97,17 @@ export function healthOf(check: unknown): HealthReading | undefined {
     `${retries} ${retries === 1 ? "try" : "tries"}`,
     ...(start > 0 ? [`${nanos(start, 0)} to start`] : []),
   ].join(" · ")
-  return { disabled: false, command: words.join(" "), shell, rhythm }
+  return { disabled: false, command, shell, rhythm }
 }
 
 /**
- * The inspect document as the settings it holds. Only facts with an answer
+ * The inspect document (masked as the reader chose) as the settings it
+ * holds. Only facts with an answer
  * worth saying: a working directory of `/`, no limit, Docker's own shared
  * memory and stop signal are left out, and a setting that widens what the
  * container can do to the server carries its tone.
  */
-export function readSettings(
-  doc: Doc,
-  detail: { id: string; entrypoint: string[]; command: string },
-): SettingsReading {
+export function readSettings(doc: Doc, detail: { id: string }): SettingsReading {
   const config = obj(doc.Config)
   const host = obj(doc.HostConfig)
 
@@ -189,7 +210,9 @@ export function readSettings(
     .sort(([a], [b]) => a.localeCompare(b))
 
   return {
-    command: [...detail.entrypoint, detail.command].filter(Boolean).join(" "),
+    // From the document, so a credential on the command line is masked as
+    // Inspect masks it until Reveal.
+    command: shellLine([...strings(config.Entrypoint), ...strings(config.Cmd)]),
     runs,
     health: healthOf(config.Healthcheck),
     limits,
@@ -243,31 +266,69 @@ export function serviceExcerpt(content: string, service: string): ServiceExcerpt
   for (; to < lines.length; to++) {
     const line = lines[to]
     const body = line.trim()
-    if (!body) continue
+    // A comment may stand at any indent, so only a key or a value ends the block.
+    if (!body || body.startsWith("#")) continue
     if (indentOf(line) <= childIndent) break
-    if (!body.startsWith("#")) last = to
+    last = to
   }
   return { lines: lines.slice(from, last + 1), start: from + 1 }
 }
 
+/** A variable's name or a label's, by its shape: a label is dotted. */
+const secretName = (name: string) =>
+  name.includes(".") ? isSecretLabel(name) : isSecretEnvKey(name)
+
+/** A value that only names a variable to be filled in, which says nothing of what it holds. */
+const REFERENCE = /^["']?\$(\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)["']?$/
+
 /**
- * Masks credential-shaped values in compose lines, as the Environment tab
- * and Inspect do: `KEY: value` under a map and `- KEY=value` in a list.
+ * Masks the credentials in compose lines, as the Environment tab and Inspect
+ * do: a `KEY: value` or `- KEY=value` under a credential's name (a block
+ * scalar's lines with it), a URL's password anywhere, and the value of a flag
+ * that takes one on a command line, in one line or as the list item after
+ * it. A value that only names a variable (`${DB_PASSWORD}`) is left: it says
+ * where the password is, not what it is.
  */
 export function maskComposeLines(lines: string[]): { lines: string[]; masked: number } {
   let masked = 0
+  // A block scalar under a credential's name: its lines run while indented past it.
+  let blockIndent = -1
+  // The list item after a lone `- --requirepass` is its value.
+  let flagged = false
   const out = lines.map((line) => {
+    const body = line.trim()
+    if (blockIndent >= 0) {
+      if (!body || indentOf(line) > blockIndent)
+        return body ? `${" ".repeat(indentOf(line))}${MASK}` : line
+      blockIndent = -1
+    }
+    const item = /^(\s*-\s+)(["']?)(.*?)\2\s*$/.exec(line)
+    if (flagged && item && !item[3].startsWith("-") && !REFERENCE.test(item[3])) {
+      flagged = false
+      masked++
+      return `${item[1]}${item[2]}${MASK}${item[2]}`
+    }
+    flagged = Boolean(
+      item && /^--?[A-Za-z]/.test(item[3]) && !item[3].includes("=") && isSecretFlag(item[3]),
+    )
+
     const listed = /^(\s*-\s*["']?)([A-Za-z_][A-Za-z0-9_.-]*)=(.+?)(["']?\s*)$/.exec(line)
-    if (listed && isSecretEnvKey(listed[2])) {
+    if (listed && secretName(listed[2]) && !REFERENCE.test(listed[3])) {
       masked++
       return `${listed[1]}${listed[2]}=${MASK}${listed[4]}`
     }
-    const mapped = /^(\s+)([A-Za-z_][A-Za-z0-9_.-]*)(:\s+)(\S.*)$/.exec(line)
-    if (mapped && isSecretEnvKey(mapped[2]) && !/^[|>]/.test(mapped[4])) {
+    const mapped = /^(\s+)(["']?)([A-Za-z_][A-Za-z0-9_.-]*)\2(:\s+)(\S.*)$/.exec(line)
+    if (mapped && secretName(mapped[3]) && !REFERENCE.test(mapped[5].replace(/\s+#.*$/, ""))) {
       masked++
-      return `${mapped[1]}${mapped[2]}${mapped[3]}${MASK}`
+      if (/^[|>]/.test(mapped[5])) {
+        blockIndent = mapped[1].length
+        return line
+      }
+      return `${mapped[1]}${mapped[2]}${mapped[3]}${mapped[2]}${mapped[4]}${MASK}`
     }
-    return line
+    const read = maskCredentials(line, MASK)
+    masked += read.masked
+    return read.text
   })
   return { lines: out, masked }
 }

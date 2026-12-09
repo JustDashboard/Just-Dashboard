@@ -41,6 +41,120 @@ export function isSecretEnvKey(name: string) {
   return upper === "KEY" || SECRET_ENV_HINTS.some((hint) => upper.includes(hint))
 }
 
+/**
+ * A URL's password, `scheme://user:password@host`. The password runs to the
+ * last `@` before the path, since an unencoded `@` in a password is common.
+ * A bare `$VAR` or `${VAR}` there is a reference to somewhere else, not the
+ * password, and is left as written.
+ */
+const URL_PASSWORD = /([a-z][a-z0-9+.-]*:\/\/[^\s:/@"'`]*:)([^\s/"'`]+)(@)/gi
+const REFERENCE = /^\$(\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)$/
+
+/**
+ * Whether a value carries a URL with a password in it, whatever the
+ * variable is called: REDIS_URL, a broker's address, a webhook's.
+ */
+export function hasUrlPassword(text: string) {
+  for (const match of text.matchAll(URL_PASSWORD)) if (!REFERENCE.test(match[2])) return true
+  return false
+}
+
+/** Names on a command line that take a credential as their value: `--password`, `--requirepass`. */
+const SECRET_FLAG_HINTS = [
+  "PASSWORD",
+  "PASSWD",
+  "SECRET",
+  "TOKEN",
+  "APIKEY",
+  "API_KEY",
+  "ACCESS_KEY",
+  "PRIVATE_KEY",
+  "CREDENTIAL",
+  "MASTERAUTH",
+]
+
+/**
+ * Whether a command-line flag takes a credential. Narrower than the
+ * environment's list: `--access-log`, `--auth-mode` and `--key-file` name a
+ * file or a mode, and hiding them would hide how the program runs.
+ */
+export function isSecretFlag(flag: string) {
+  const name = flag.replace(/^-+/, "").replace(/-/g, "_").toUpperCase()
+  if (!/^[A-Z]/.test(name)) return false
+  return /PASS$/.test(name) || SECRET_FLAG_HINTS.some((hint) => name.includes(hint))
+}
+
+/** `--flag=value` and `--flag value`, as a word or inside a shell line; a quoted value whole. */
+const FLAG_VALUE = /(^|[\s"'[,])(--?[A-Za-z][\w.-]*)(=|\s+)(?!-)("[^"]*"|'[^']*'|[^\s"',\]]+)/g
+/** A flag and its value as two quoted items of a list: `"--requirepass", "value"`. */
+const FLAG_ITEM = /(["'])(--?[A-Za-z][\w.-]*)\1(\s*,\s*)(["'])([^"']*)\4/g
+
+/**
+ * A command line, a list item or a label with its credentials masked: a
+ * URL's password, and the value of a flag that takes one. What it masked is
+ * counted, for the Reveal that puts them back.
+ */
+export function maskCredentials(text: string, mask: string): { text: string; masked: number } {
+  let masked = 0
+  const out = text
+    .replace(URL_PASSWORD, (whole, head: string, password: string, at: string) => {
+      if (REFERENCE.test(password)) return whole
+      masked++
+      return `${head}${mask}${at}`
+    })
+    .replace(FLAG_VALUE, (whole, lead: string, flag: string, joint: string, value: string) => {
+      if (!isSecretFlag(flag) || value === mask || REFERENCE.test(value)) return whole
+      masked++
+      const quote = /^["']/.test(value) ? value[0] : ""
+      return `${lead}${flag}${joint}${quote}${mask}${quote}`
+    })
+    .replace(FLAG_ITEM, (whole, q: string, flag: string, comma: string, q2: string, value) => {
+      if (!isSecretFlag(flag) || value === mask || REFERENCE.test(value)) return whole
+      masked++
+      return `${q}${flag}${q}${comma}${q2}${mask}${q2}`
+    })
+  return { text: out, masked }
+}
+
+/**
+ * A command's words with their credentials masked: each word as
+ * `maskCredentials` reads it, and the word after a flag that takes a
+ * credential and stands alone (`["--requirepass", "value"]`).
+ */
+export function maskWords(words: string[], mask: string): { words: string[]; masked: number } {
+  let masked = 0
+  const out = words.map((word, index) => {
+    const before = words[index - 1]
+    if (
+      before !== undefined &&
+      !before.includes("=") &&
+      isSecretFlag(before) &&
+      /^-/.test(before) &&
+      !word.startsWith("-") &&
+      !REFERENCE.test(word)
+    ) {
+      masked++
+      return mask
+    }
+    const read = maskCredentials(word, mask)
+    masked += read.masked
+    return read.text
+  })
+  return { words: out, masked }
+}
+
+/**
+ * Whether a label holds a credential: one of its dotted parts is a flag's
+ * credential word, or Traefik's basic or digest auth users. Labels are named
+ * by namespace, so the environment's broad list would hide
+ * `org.opencontainers.image.authors` for its AUTH.
+ */
+export function isSecretLabel(name: string) {
+  return name
+    .split(".")
+    .some((part) => /^(basic|digest)auth$/i.test(part) || (part !== "" && isSecretFlag(part)))
+}
+
 /** What the server sends in place of a credential to a reader below system.admin. */
 export const REDACTED_ENV_VALUE = "••• hidden"
 
@@ -52,7 +166,7 @@ export type EnvRow = {
   line: string
   name: string
   value: string
-  /** Kept behind a reveal: the name says it is a credential. */
+  /** Kept behind a reveal: its name, or a URL's password in its value, says it is a credential. */
   secret: boolean
   /** The server withheld the value: there is nothing to reveal or copy. */
   withheld: boolean
@@ -62,8 +176,10 @@ function rowOf(line: string): EnvRow {
   const eq = line.indexOf("=")
   const name = eq === -1 ? line : line.slice(0, eq)
   const value = eq === -1 ? "" : line.slice(eq + 1)
-  const secret = isSecretEnvKey(name)
-  return { line, name, value, secret, withheld: secret && value === REDACTED_ENV_VALUE }
+  // Whatever the server withheld is a credential to it, so it is one here.
+  const withheld = value === REDACTED_ENV_VALUE
+  const secret = withheld || isSecretEnvKey(name) || hasUrlPassword(value)
+  return { line, name, value, secret, withheld }
 }
 
 /**
@@ -98,10 +214,22 @@ export function envMatches(row: EnvRow, needle: string, revealed: boolean) {
   return row.value.toLowerCase().includes(lower)
 }
 
-/** A value as a `.env` line takes it: bare when it can be, double-quoted when not. */
+/**
+ * A value as a `.env` line takes it, read back as it was by compose and the
+ * dotenv readers: bare when nothing in it is special, single-quoted (taken
+ * literally, `$` included) when it holds no quote or line break, and
+ * double-quoted with `\\`, `"`, `$` and line breaks escaped otherwise.
+ */
 function dotenvValue(value: string) {
   if (value === "" || /^[\w@%+=:,./-]+$/.test(value)) return value
-  return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n")}"`
+  if (!/['\n\r]/.test(value)) return `'${value}'`
+  const escaped = value
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/\$/g, "\\$")
+    .replace(/\r/g, "\\r")
+    .replace(/\n/g, "\\n")
+  return `"${escaped}"`
 }
 
 /**

@@ -71,18 +71,3 @@ func ImageEnvKeys(env, imageEnv []string) []string {
 	}
 	return keys
 }
-
-// WithoutSecretKeys drops the credential-shaped names from a list of keys.
-// Below system.admin a credential's value is hidden on both the container and
-// its image, and saying that the two are equal would still say something about
-// it — that a password is the image's published default, for one — so such a
-// variable is left among the container's own.
-func WithoutSecretKeys(keys []string) []string {
-	out := make([]string, 0, len(keys))
-	for _, key := range keys {
-		if !IsSecretEnvKey(key) {
-			out = append(out, key)
-		}
-	}
-	return out
-}

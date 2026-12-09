@@ -170,11 +170,12 @@ func quoteEnvironmentEntry(entry string) string {
 }
 
 // MaskEnvironment replaces the value of every entry of an environment list
-// whose name secret reports with placeholder. A list with nothing to hide is
+// that secret reports (by its name, or by its value: a URL's password) with
+// placeholder. A list with nothing to hide is
 // returned exactly as given; one with something is rewritten in the same
 // format, so a reader of the property cannot tell masking from the original
 // by its shape.
-func MaskEnvironment(value string, secret func(name string) bool, placeholder string) string {
+func MaskEnvironment(value string, secret func(name, value string) bool, placeholder string) string {
 	entries, masked := maskEntries(SplitEnvironment(value), secret, placeholder)
 	if !masked {
 		return value
@@ -182,10 +183,10 @@ func MaskEnvironment(value string, secret func(name string) bool, placeholder st
 	return JoinEnvironment(entries)
 }
 
-func maskEntries(entries []string, secret func(string) bool, placeholder string) ([]string, bool) {
+func maskEntries(entries []string, secret func(name, value string) bool, placeholder string) ([]string, bool) {
 	masked := false
 	for i, entry := range entries {
-		if name, _, ok := strings.Cut(entry, "="); ok && secret(name) {
+		if name, value, ok := strings.Cut(entry, "="); ok && secret(name, value) {
 			entries[i] = name + "=" + placeholder
 			masked = true
 		}
@@ -201,13 +202,13 @@ func maskEntries(entries []string, secret func(string) bool, placeholder string)
 var unitSecretLine = regexp.MustCompile(`^([ \t]*)(Environment|SetCredential)[ \t]*=[ \t]*(.*)$`)
 
 // MaskUnitFileSecrets hides credentials in a unit file's text: in every
-// Environment= line, the value of each variable whose name secret reports;
+// Environment= line, the value of each variable secret reports;
 // in every SetCredential= line, the credential, whatever its name. A line
 // continued with a trailing backslash is read whole, and when something in it
 // is hidden it is written as one line, with the lines it continued onto left
 // blank so the file's line numbers still match the host's. Lines with nothing
 // to hide are kept exactly.
-func MaskUnitFileSecrets(content string, secret func(name string) bool, placeholder string) string {
+func MaskUnitFileSecrets(content string, secret func(name, value string) bool, placeholder string) string {
 	lines := strings.Split(content, "\n")
 	out := make([]string, 0, len(lines))
 	for i := 0; i < len(lines); i++ {
