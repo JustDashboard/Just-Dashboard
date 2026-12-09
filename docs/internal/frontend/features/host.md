@@ -1250,7 +1250,9 @@ that does something.
   preview's `dropped` says the replacement will not have; Preview and Replace are the strip's verbs,
   Replace is confirmed in a dialog that says what changes, what is lost and what is not carried, and
   refused for an auto-remove container or without `destructive`; the page then moves to the
-  replacement's id. On a phone the two
+  replacement's id (the server removes the old container just before it answers, so while a
+  replacement is made the page does not take the old id's 404 for the container going away,
+  `onReplacing`). On a phone the two
   panes are one each over a `PaneBar`. **Shell** (`container-shell-tab.tsx`) is a workbench: the terminal flush to the sheet's edges, its
   40px strip (one height with the Logs strip) saying `account@container` (root in amber) and the
   working directory, the run-as switch where the image declares a user, and one strip at the foot —

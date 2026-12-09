@@ -42,12 +42,15 @@ export function ContainerConfiguration({
   detail,
   confirm,
   onChanged,
+  onReplacing,
   initialView = "settings",
 }: {
   detail: ContainerDetail
   confirm: ConfirmFn
   /** The page reads the container again after a replacement. */
   onChanged: () => void
+  /** While a replacement is made, the old container's 404 is expected. */
+  onReplacing?: (replacing: boolean) => void
   /** Where it opens: `inspect` for the old `?tab=inspect` address. */
   initialView?: "settings" | "inspect"
 }) {
@@ -64,6 +67,7 @@ export function ContainerConfiguration({
     detail,
     confirm,
     onChanged,
+    onReplacing,
     enabled: editing && !stack && admin,
   })
 

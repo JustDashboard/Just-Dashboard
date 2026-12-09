@@ -158,9 +158,16 @@ function ContainerBody({
   // Whether this page has ever had its container, so a 404 can be told apart
   // from a bad address.
   const loaded = useRef(false)
+  // Set while Configuration replaces it: the old container is removed just
+  // before the server answers, and a read of it answered 404 then sent the
+  // page to the list, racing the move to the replacement.
+  const replacing = useRef(false)
+  const onReplacing = useCallback((on: boolean) => {
+    replacing.current = on
+  }, [])
   useEffect(() => {
     if (detail) loaded.current = true
-    if (error instanceof ApiError && error.status === 404 && loaded.current) {
+    if (error instanceof ApiError && error.status === 404 && loaded.current && !replacing.current) {
       router.replace("/docker/containers")
     }
   }, [detail, error, router])
@@ -304,6 +311,7 @@ function ContainerBody({
                 detail={detail}
                 confirm={confirm}
                 onChanged={changed}
+                onReplacing={onReplacing}
                 initialView={asked === "inspect" ? "inspect" : "settings"}
               />
             )}
