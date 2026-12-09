@@ -1395,3 +1395,23 @@ test("containers that cannot be read leave the page on Docker's line with a way 
   await expect(cards(page)).toHaveCount(5)
   await expect(identity).toContainText("10 of 12 containers running")
 })
+
+// The Stacks page, its rail and the overview read the stacks in one order:
+// a stack with a failing service first, then running, stopped and never
+// deployed, each by name.
+test("the compose projects stand failing first, as the Stacks page orders them", async ({
+  page,
+}) => {
+  await mockDockerEngine(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker")
+  const projects = page
+    .getByRole("list", { name: "Compose projects" })
+    .locator("[data-slot=choice-row]")
+  await expect(projects).toHaveCount(DOCKER_STACKS.length)
+  const names = () =>
+    projects.evaluateAll((all) =>
+      all.map((each) => each.querySelector("a[aria-label^='Open ']")!.getAttribute("aria-label")),
+    )
+  await expect.poll(names).toEqual(["Open monitoring", "Open shop", "Open automation", "Open blog"])
+})

@@ -595,12 +595,19 @@ export type StackMocks = {
   actions: string[]
   /** The phrase each action was confirmed with, by `name/action`, where it carried one. */
   phrases: Record<string, string>
+  /** Every stack action answered, with its status, in the order they were sent. */
+  calls: { key: string; status: number }[]
+  /** The most stack actions in flight at once. */
+  peak: number
 }
 
 /**
  * The server behind the Stacks page. `stacks` replaces the list, for a spec
  * that needs a server with nothing on it; `fleet: false` refuses the fleet,
- * so a deployment's stack keeps its compose name.
+ * so a deployment's stack keeps its compose name. For the bulk verbs:
+ * `slowMs` holds each answer that long, `refusals` has the destructive budget
+ * refuse a stack's first calls with a 429 and `Retry-After: 1`, as `destrLim`
+ * answers, and `failing` has compose fail on a stack with that message.
  */
 export async function mockStacks(
   page: Page,
@@ -610,9 +617,14 @@ export async function mockStacks(
     stats?: object[]
     events?: object[]
     fleet?: boolean
+    slowMs?: number
+    refusals?: Record<string, number>
+    failing?: Record<string, string>
   } = {},
 ): Promise<StackMocks> {
-  const mocks: StackMocks = { actions: [], phrases: {} }
+  const mocks: StackMocks = { actions: [], phrases: {}, calls: [], peak: 0 }
+  const refusals = { ...options.refusals }
+  let inFlight = 0
   await page.routeWebSocket("**/api/v1/system/stream**", (socket) => {
     socket.send(JSON.stringify({ type: "host", data: HOST }))
     socket.send(JSON.stringify({ type: "metrics", data: SNAPSHOT }))
@@ -665,7 +677,37 @@ export async function mockStacks(
       /^\/docker\/stacks\/([^/]+)\/(up|run|start|stop|restart|update|recreate|down)$/,
     )
     if (action && method === "POST") {
-      const key = `${decodeURIComponent(action[1])}/${action[2]}`
+      const name = decodeURIComponent(action[1])
+      const key = `${name}/${action[2]}`
+      if ((refusals[name] ?? 0) > 0) {
+        refusals[name]--
+        mocks.calls.push({ key, status: 429 })
+        return route.fulfill({
+          status: 429,
+          contentType: "application/json",
+          headers: { "Retry-After": "1" },
+          body: JSON.stringify({
+            error: { code: "rate_limited", message: "too many requests, slow down" },
+          }),
+        })
+      }
+      inFlight++
+      mocks.peak = Math.max(mocks.peak, inFlight)
+      try {
+        if (options.slowMs) await new Promise((r) => setTimeout(r, options.slowMs))
+      } finally {
+        inFlight--
+      }
+      const failure = options.failing?.[name]
+      if (failure !== undefined) {
+        mocks.calls.push({ key, status: 500 })
+        return route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ error: { code: "docker_error", message: failure } }),
+        })
+      }
+      mocks.calls.push({ key, status: 200 })
       mocks.actions.push(key)
       const phrase = route.request().headers()["x-confirm"]
       if (phrase) mocks.phrases[key] = decodeURIComponent(phrase)
