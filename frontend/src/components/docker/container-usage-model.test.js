@@ -5,6 +5,7 @@ import {
   memoryReading,
   needsMemoryLimit,
   processorReading,
+  size,
 } from "./container-usage-model"
 
 const MiB = 2 ** 20
@@ -36,6 +37,19 @@ describe("memoryReading", () => {
     expect(memoryReading(690.2 * MiB, 2 * GiB).words).toBe("690 MB of 2.0 GB allowed")
     expect(memoryReading(64.25 * MiB, 128 * MiB).words).toBe("64.3 MB of 128 MB allowed")
     expect(memoryReading(1.5 * GiB, 0).words).toBe("1.5 GB · no limit")
+  })
+
+  test("never says four figures at the edges of a unit", () => {
+    // A tenth that rounds up to a hundred is the whole number.
+    expect(size(99.97 * MiB)).toBe("100 MB")
+    expect(size(99.9 * MiB)).toBe("99.9 MB")
+    // A thousand and more of a unit is under one of the next.
+    expect(size(1000 * MiB)).toBe("0.98 GB")
+    expect(size(1018 * MiB)).toBe("0.99 GB")
+    expect(size(1023.9 * MiB)).toBe("1.0 GB")
+    expect(size(GiB)).toBe("1.0 GB")
+    expect(size(999.4 * MiB)).toBe("999 MB")
+    expect(size(512)).toBe("512 B")
   })
 
   test("without a limit the server is the denominator", () => {

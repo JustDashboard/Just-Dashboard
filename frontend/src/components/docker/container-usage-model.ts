@@ -20,7 +20,24 @@ export function shareTone(share: number | undefined): Tone {
  * second.
  */
 export function size(value: number) {
-  return bytes(value, byteParts(value).value >= 100 ? 0 : 1)
+  const { value: figure, unit } = byteParts(value)
+  // 1000 to 1023 of a unit is four figures in it and under one of the next,
+  // which says it in three ("0.98 GB"); a tenth that rounds up to 100 is the
+  // whole number ("100 MB", not "100.0 MB").
+  const next = NEXT_UNIT[unit]
+  if (figure >= 999.5 && next) {
+    const up = figure / 1024
+    return up >= 0.995 ? `1.0 ${next}` : `${up.toFixed(2)} ${next}`
+  }
+  return bytes(value, figure >= 99.95 ? 0 : 1)
+}
+
+/** Each unit `bytes` says and the one above it. */
+const NEXT_UNIT: Record<string, string | undefined> = {
+  KB: "MB",
+  MB: "GB",
+  GB: "TB",
+  TB: "PB",
 }
 
 /**
