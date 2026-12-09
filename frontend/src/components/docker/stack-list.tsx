@@ -25,7 +25,11 @@ import type { ConfirmFn } from "@/components/docker/shared"
 import type { NetRate } from "@/components/docker/containers"
 import { stackLabel, stackTone } from "@/components/docker/stack-state"
 import { ServiceStrip, stackProducts } from "@/components/docker/stack-row"
-import { useStackRowVerbs, type StackPending } from "@/components/docker/stack-actions"
+import {
+  useStackRowVerbs,
+  type StackAct,
+  type StackPending,
+} from "@/components/docker/stack-actions"
 import type { StackRow } from "@/components/docker/stack-bulk"
 import {
   choosable,
@@ -63,7 +67,7 @@ import { useBreakpoint } from "@/lib/breakpoints"
 export type StackListProps = {
   pending: StackPending
   confirm: ConfirmFn
-  act: (name: string, action: string, progressive: string, phrase?: string) => Promise<void>
+  act: StackAct
   onOpen: (name: string) => void
   /** Each container's last hour of processor, by its name. */
   trends: Map<string, { cpu: number[] }>
@@ -285,7 +289,9 @@ function pressRow(event: React.MouseEvent<HTMLElement>, onOpen: (name: string) =
 function useRowVerbs(row: StackRow, rest: StackListProps) {
   return useStackRowVerbs({
     stack: row.line.stack,
+    label: row.name,
     own: row.owner.kind === "dashboard",
+    busy: rest.pending[row.line.stack.name],
     confirm: rest.confirm,
     act: rest.act,
   })
