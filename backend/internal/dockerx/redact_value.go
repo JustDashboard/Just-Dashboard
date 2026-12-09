@@ -26,7 +26,9 @@ import (
 //   - without a scheme, the user starts the word or follows one of =,;"'( and
 //     holds none of :/@"'=,;() or a space. A "//" after its ":" is a URL's
 //     authority (read above), and mailto:, sip: and the other schemes written
-//     without "//" (notCredentials) name an address, not a user.
+//     without "//" (notCredentials) name an address, not a user. Nor is one
+//     letter before ":\" or ":/" a user: it is a Windows drive
+//     (C:\app\node_modules\@types, C:/art/logo@2x.png), and a path follows.
 //
 // What follows a word's last "@" as an image's digest (nginx:1.25@sha256:…)
 // is no host, and such a word holds no password. Nor does a password that is
@@ -90,7 +92,8 @@ func wordPassword(word, mask string) (int, int, bool) {
 			colon++
 		}
 		if colon == u || word[colon] != ':' || strings.HasPrefix(word[colon+1:], "//") ||
-			isAnyFold(word[u:colon], notCredentials) || !isPassword(word[colon+1:at], mask) {
+			isDrive(word, u, colon) || isAnyFold(word[u:colon], notCredentials) ||
+			!isPassword(word[colon+1:at], mask) {
 			continue
 		}
 		// The first that reads is the earliest of its kind.
@@ -147,6 +150,14 @@ func hasScheme(before string) bool {
 		}
 	}
 	return false
+}
+
+// isDrive reports whether word[u:colon] is a Windows drive's letter: one
+// ASCII letter, and a path's "\" or "/" after the colon.
+func isDrive(word string, u, colon int) bool {
+	c := word[u]
+	return colon-u == 1 && ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) &&
+		colon+1 < len(word) && (word[colon+1] == '\\' || word[colon+1] == '/')
 }
 
 // isNotUserChar ends the user of a password written without a scheme.

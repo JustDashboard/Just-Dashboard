@@ -83,7 +83,8 @@ const REFERENCE = /^\$(\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)$/
  *   - after a scheme's "://", the user runs to the first ":" and has no "/";
  *   - without a scheme, the user starts the word or follows one of =,;"'( and
  *     holds none of :/@"'=,;(); a "//" after its ":" is a URL's authority,
- *     and mailto:, sip: and the like name an address.
+ *     mailto:, sip: and the like name an address, and one letter before
+ *     ":\" or ":/" is a Windows drive (`C:\app\node_modules\@types`).
  *
  * A word whose last "@" is an image's digest's holds no password, nor does an
  * empty one, one already withheld, or a reference. Linear in the length.
@@ -128,6 +129,10 @@ function schemePassword(word: string, at: number, mask: string) {
   return -1
 }
 
+/** Whether word[u:colon] is a Windows drive's letter: one ASCII letter, and a path's `\` or `/` after the colon. */
+const isDrive = (word: string, u: number, colon: number) =>
+  colon - u === 1 && isLetter(word[u]) && (word[colon + 1] === "\\" || word[colon + 1] === "/")
+
 const isNotUserChar = (c: string) => isSpace(c) || ":/@\"'=,;()".includes(c)
 const asciiLower = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase())
 
@@ -146,6 +151,7 @@ function wordPassword(word: string, mask: string): [number, number] | undefined 
       colon === u ||
       word[colon] !== ":" ||
       word.startsWith("//", colon + 1) ||
+      isDrive(word, u, colon) ||
       NOT_CREDENTIALS.includes(asciiLower(word.slice(u, colon))) ||
       !isPasswordText(word.slice(colon + 1, at), mask)
     )
