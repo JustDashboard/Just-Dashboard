@@ -45,7 +45,8 @@ export type FileActions = {
   /** Delete without the Trash: Shift+Delete. */
   onDeleteForGood?: () => void
   onEditImage: () => void
-  onToggleStar: () => void
+  /** Left out where a star means nothing: a place held inside another page. */
+  onToggleStar?: () => void
   starred: boolean
   /** The colour a folder is drawn in, and the way to change it. */
   colour: FolderColour
@@ -194,11 +195,13 @@ export function fileVerbs(entry: FileEntry, caps: RowCaps, actions: FileActions)
       },
     ]
     if (caps.write) {
-      go.push({
-        id: "star",
-        label: actions.starred ? "Unstar folder" : "Star folder",
-        onSelect: actions.onToggleStar,
-      })
+      if (actions.onToggleStar) {
+        go.push({
+          id: "star",
+          label: actions.starred ? "Unstar folder" : "Star folder",
+          onSelect: actions.onToggleStar,
+        })
+      }
       go.push(colourVerb(actions.colour, actions.onColour))
     }
     groups.push(go)

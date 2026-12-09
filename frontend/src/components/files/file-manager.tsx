@@ -39,7 +39,8 @@ import { ImageEditorSheet } from "@/components/files/image-editor"
 import { MediaViewer } from "@/components/files/media-viewer"
 import { useFolderNavigation } from "@/components/files/use-folder-navigation"
 import { useScopedNavigation } from "@/components/files/use-scoped-navigation"
-import { scopedParent, type ScopeRoot } from "@/components/files/scope"
+import { scopedName, scopedParent, type ScopeRoot } from "@/components/files/scope"
+import { useScopedListing, useScopeGuard } from "@/components/files/scope-guard"
 import { moveIndex, type MoveKey } from "@/components/files/keymap"
 import { FilesShortcuts } from "@/components/files/shortcuts-dialog"
 import { PaneBar, paneShown, type PaneStop } from "@/components/phone-panes"
@@ -68,7 +69,11 @@ import { ResizeHandle } from "@/components/resize-handle"
 
 type FilesPane = "places" | "folder" | "details"
 type FolderVisit = { active: string | null; selected: string[]; scroll: number; view: ViewMode }
-type Navigation = ReturnType<typeof useFolderNavigation>
+type Navigation = ReturnType<typeof useFolderNavigation> & {
+  /** Where the server listed the place's top, when held inside one (`use-scoped-navigation.ts`). */
+  real?: string
+  settle?: (listed: string) => void
+}
 
 const RAIL = { base: 264, min: 200, max: 440 }
 const INSPECTOR = { base: 320, min: 260, max: 560 }
@@ -95,6 +100,8 @@ export type FileManagerScope = {
   }
   /** Drawn in place of the folder, for a place the embedding page shows itself. */
   body?: ReactNode
+  /** What the phone's bar calls that body, in place of "Folder". */
+  bodyLabel?: string
   /** A line above the rows. */
   notice?: ReactNode
   /** What a refused listing says instead of the server's words. */
@@ -171,7 +178,14 @@ function ManagerBody({
     () => ({ write: canWrite, destruct: canDestruct, admin: canAdmin }),
     [canWrite, canDestruct, canAdmin],
   )
-  const root = scope?.root ?? null
+  const rootPath = scope?.root?.path ?? null
+  const rootLabel = scope?.root?.label ?? ""
+  // The place with where the server says it really is: the scope's own object
+  // is new on every render of the page that holds it.
+  const root = useMemo<ScopeRoot | null>(
+    () => (rootPath === null ? null : { path: rootPath, label: rootLabel, real: navigation.real }),
+    [rootPath, rootLabel, navigation.real],
+  )
   // The embed keeps its furniture under its own keys: a sort chosen on a
   // container's Storage tab is not a sort chosen on /files.
   const kept = (name: string) => `${scope ? scope.storageKey : "files"}.${name}`
@@ -269,7 +283,12 @@ function ManagerBody({
     follow.mode === "off" ? 20_000 : 0,
     [path],
   )
-  const listing = useFollowedListing(polled, follow)
+  const listing = useScopedListing(
+    useFollowedListing(polled, follow),
+    root,
+    path,
+    navigation.settle,
+  )
   const refreshListing = listing.refresh
   useServerContextFeed(path, showHidden, listing.data)
   const firstHidden = useRef(true)
@@ -407,8 +426,12 @@ function ManagerBody({
     }
   }, [path, view, listing.data, visit, activeEntry])
   const names = useMemo(() => new Set(entries.map((e) => e.name)), [entries])
+  const guard = useScopeGuard(root, byPath)
   // The viewer walks the folder's files in the order the listing shows them.
-  const viewable = useMemo(() => entries.filter((e) => !e.isDir), [entries])
+  const viewable = useMemo(
+    () => entries.filter((e) => !e.isDir && !guard.leaves(e)),
+    [entries, guard],
+  )
   const dimmed = useMemo(() => new Set(clip?.mode === "cut" ? clip.paths : []), [clip])
   const bookmarks = useMemo(() => places.data?.bookmarks ?? [], [places.data])
   const starred = path !== null && bookmarks.some((b) => b.path === path)
@@ -423,7 +446,7 @@ function ManagerBody({
   const parentPath = listing.data?.parent ?? (path ? parentOf(path) : null)
   const parent = parentPath !== path ? parentPath : null
   const up = root
-    ? path && scopedParent(path, root.path)
+    ? path && scopedParent(path, root)
     : parent !== null &&
         (listing.data?.roots ?? places.data?.roots ?? []).some((top) => isWithin(parent, top))
       ? parent
@@ -532,11 +555,12 @@ function ManagerBody({
   }
 
   const viewEntry = useCallback(
-    (entry: FileEntry) => {
-      const index = viewable.findIndex((e) => e.path === entry.path)
-      if (index >= 0) setViewing(index)
-    },
-    [viewable],
+    (entry: FileEntry) =>
+      guard.checked(entry, () => {
+        const index = viewable.findIndex((e) => e.path === entry.path)
+        if (index >= 0) setViewing(index)
+      }),
+    [viewable, guard],
   )
 
   // A link in a rendered file: a folder is entered, a file is shown where it lives.
@@ -546,12 +570,13 @@ function ManagerBody({
   // everything else goes to the editor — which says so if the bytes turn out
   // not to be text.
   const openEntry = useCallback(
-    (entry: FileEntry) => {
-      if (entry.isDir) navigate(entry.path)
-      else if (mediaKind(entry.name)) viewEntry(entry)
-      else setEditing(entry.path)
-    },
-    [navigate, viewEntry],
+    (entry: FileEntry) =>
+      guard.checked(entry, () => {
+        if (entry.isDir) navigate(entry.path)
+        else if (mediaKind(entry.name)) viewEntry(entry)
+        else setEditing(entry.path)
+      }),
+    [navigate, viewEntry, guard],
   )
 
   // --- operations ---
@@ -604,7 +629,7 @@ function ManagerBody({
   const actionsFor = (entry: FileEntry): FileActions => ({
     onOpen: () => openEntry(entry),
     onView: () => viewEntry(entry),
-    onEdit: () => setEditing(entry.path),
+    onEdit: () => guard.checked(entry, () => setEditing(entry.path)),
     onRename: () => ops.rename(entry),
     onDuplicate: () => void ops.duplicate(entry),
     onCopy: () => ops.cutCopy("copy", selected.has(entry.path) ? [...selected] : [entry.path]),
@@ -617,8 +642,9 @@ function ManagerBody({
       selected.has(entry.path) && selected.size > 1
         ? ops.bulkDelete(true)
         : ops.deleteEntry(entry, true),
-    onEditImage: () => setEditingImage(entry.path),
-    onToggleStar: () => toggleStar(entry.path, entry.name),
+    onEditImage: () => guard.checked(entry, () => setEditingImage(entry.path)),
+    // A star is a place in Files' own sidebar: not something a place held here adds.
+    onToggleStar: scope ? undefined : () => toggleStar(entry.path, entry.name),
     starred: bookmarks.some((b) => b.path === entry.path),
     colour: folderColourOf(colours, entry.path, entry.name, defaultColour),
     onColour: (colour) => void setColour(entry, colour),
@@ -776,8 +802,12 @@ function ManagerBody({
     onFocusEntry: activateEntry,
     onOpen: openEntry,
     onDragStart: dragStart,
-    onDropPaths: (paths, dir, mode) => void ops.movePaths(paths, dir, mode),
-    onDropFiles: (transfer, dir) => void ops.dropFiles(transfer, dir),
+    onDropPaths: (paths, dir, mode) => {
+      if (guard.into(dir)) void ops.movePaths(paths, dir, mode)
+    },
+    onDropFiles: (transfer, dir) => {
+      if (guard.into(dir)) void ops.dropFiles(transfer, dir)
+    },
     actionsFor,
   })
 
@@ -785,7 +815,7 @@ function ManagerBody({
     scope
       ? { key: "places", label: scope.side.label, icon: scope.side.icon }
       : { key: "places", label: "Places", icon: <Location /> },
-    { key: "folder", label: "Folder", icon: <FolderOpen /> },
+    { key: "folder", label: (scope?.body && scope.bodyLabel) || "Folder", icon: <FolderOpen /> },
     ...(scope?.body ? [] : [{ key: "details" as const, label: "Details", icon: <Information /> }]),
   ]
   // A place the embedding page draws itself has no folder and no details.
@@ -964,6 +994,7 @@ function ManagerBody({
               cutCopy={ops.cutCopy}
               paste={() => ops.paste()}
               bulkDelete={ops.bulkDelete}
+              where={root && path ? scopedName(path, root) : path}
               notice={scope?.notice}
               explainError={scope?.explainError}
             />
@@ -997,9 +1028,9 @@ function ManagerBody({
                 folder={here}
                 canWrite={canWrite}
                 onColour={(entry, colour) => void setColour(entry, colour)}
-                onOpen={(p) => setEditing(p)}
+                onOpen={(p) => guard.at(p, () => setEditing(p))}
                 onView={viewEntry}
-                onEditImage={(p) => setEditingImage(p)}
+                onEditImage={(p) => guard.at(p, () => setEditingImage(p))}
                 onNavigate={navigate}
                 onOpenPath={openPath}
                 className="flex-1"
@@ -1018,82 +1049,31 @@ function ManagerBody({
   )
 
   const sheets = (
-    <>
-      <FilesShortcuts open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
-      <QuickOpen
-        open={quickOpen}
-        onOpenChange={setQuickOpen}
-        root={path ?? "/"}
-        places={places.data}
-        entries={listing.data?.entries}
-        initialMode={quickMode}
-        within={root ?? undefined}
-        onOpenPath={(p, isDir, line) => {
-          if (isDir) navigate(p)
-          else {
-            setSearchLocation({ path: p, line })
-            setEditing(p)
-          }
-        }}
-      />
-      <MediaViewer
-        items={viewable}
-        index={viewing}
-        canWrite={canWrite}
-        onClose={() => setViewing(null)}
-        onIndexChange={(i) => {
-          setViewing(i)
-          const entry = viewable[i]
-          if (entry) setActive({ dir: path ?? "/", entry })
-        }}
-        onEditImage={(p) => {
-          setViewing(null)
-          setEditingImage(p)
-        }}
-        onOpenEditor={(p) => {
-          setViewing(null)
-          setEditing(p)
-        }}
-        onOpenPath={openPath}
-      />
-      <FileEditorSheet
-        grouped
-        path={editing}
-        root={path ?? undefined}
-        revealLine={searchLocation?.path === editing ? searchLocation.line : undefined}
-        onOpenChange={(open) => !open && setEditing(null)}
-        onSaved={(saved, identities) => {
-          // A save leaves a new file at the name: an undo waiting on the one
-          // it replaced follows it.
-          undo.saved(saved, identities?.previousIdentity, identities?.identity)
-          reload()
-        }}
-      />
-      <ImageEditorSheet
-        path={editingImage}
-        root={path ?? undefined}
-        modified={activeEntry?.path === editingImage ? activeEntry?.modified : undefined}
-        onOpenChange={(open) => !open && setEditingImage(null)}
-        onSaved={() => {
-          setActive({ dir: path ?? "/", entry: null })
-          reload()
-        }}
-      />
-      <PermissionsDialog
-        entry={permsEntry}
-        onOpenChange={(open) => !open && setPermsEntry(null)}
-        onDone={reload}
-      />
-      <SymlinkDialog
-        open={symlinkOpen}
-        dir={path ?? "/"}
-        onOpenChange={setSymlinkOpen}
-        onDone={reload}
-      />
+    <ManagerSheets
+      path={path}
+      root={root}
+      places={places.data}
+      listed={listing.data?.entries}
+      canWrite={canWrite}
+      viewable={viewable}
+      activeEntry={activeEntry}
+      quick={{ open: quickOpen, mode: quickMode, setOpen: setQuickOpen }}
+      shortcuts={{ open: shortcutsOpen, setOpen: setShortcutsOpen }}
+      viewing={{ index: viewing, set: setViewing }}
+      editing={{ path: editing, set: setEditing, at: searchLocation, setAt: setSearchLocation }}
+      editingImage={{ path: editingImage, set: setEditingImage }}
+      perms={{ entry: permsEntry, set: setPermsEntry }}
+      symlink={{ open: symlinkOpen, setOpen: setSymlinkOpen }}
+      navigate={navigate}
+      setActive={setActive}
+      openPath={openPath}
+      undo={undo}
+      reload={reload}
+    >
       {dialog}
       {promptDialog}
       {conflicts.dialog}
-    </>
+    </ManagerSheets>
   )
 
   // Embedded, the host page lays out the box: the manager fills it and owns
@@ -1115,6 +1095,139 @@ function ManagerBody({
       {surface}
       {sheets}
     </Page>
+  )
+}
+
+type Toggle = { open: boolean; setOpen: (open: boolean) => void }
+
+/**
+ * What opens over the manager: the shortcuts, quick-open, the viewer, the
+ * text and image editors, permissions and the symlink dialog, with the
+ * confirmations the manager asks for as its children.
+ */
+function ManagerSheets({
+  path,
+  root,
+  places,
+  listed,
+  canWrite,
+  viewable,
+  activeEntry,
+  quick,
+  shortcuts,
+  viewing,
+  editing,
+  editingImage,
+  perms,
+  symlink,
+  navigate,
+  setActive,
+  openPath,
+  undo,
+  reload,
+  children,
+}: {
+  path: string | null
+  root: ScopeRoot | null
+  places: FilePlaces | undefined
+  listed: FileEntry[] | undefined
+  canWrite: boolean
+  viewable: FileEntry[]
+  activeEntry: FileEntry | null
+  quick: { open: boolean; mode: FileSearchMode; setOpen: (open: boolean) => void }
+  shortcuts: Toggle
+  viewing: { index: number | null; set: (index: number | null) => void }
+  editing: {
+    path: string | null
+    set: (path: string | null) => void
+    at: { path: string; line?: number } | undefined
+    setAt: (at: { path: string; line?: number }) => void
+  }
+  editingImage: { path: string | null; set: (path: string | null) => void }
+  perms: { entry: FileEntry | null; set: (entry: FileEntry | null) => void }
+  symlink: Toggle
+  navigate: (path: string) => void
+  setActive: (active: ActiveEntry) => void
+  openPath: ReturnType<typeof useLinkedFile>
+  undo: ReturnType<typeof useFileUndo>
+  reload: () => void
+  children: ReactNode
+}) {
+  return (
+    <>
+      <FilesShortcuts open={shortcuts.open} onOpenChange={shortcuts.setOpen} />
+      <QuickOpen
+        open={quick.open}
+        onOpenChange={quick.setOpen}
+        root={path ?? "/"}
+        places={places}
+        entries={listed}
+        initialMode={quick.mode}
+        within={root ?? undefined}
+        onOpenPath={(p, isDir, line) => {
+          if (isDir) navigate(p)
+          else {
+            editing.setAt({ path: p, line })
+            editing.set(p)
+          }
+        }}
+      />
+      <MediaViewer
+        items={viewable}
+        index={viewing.index}
+        canWrite={canWrite}
+        onClose={() => viewing.set(null)}
+        onIndexChange={(i) => {
+          viewing.set(i)
+          const entry = viewable[i]
+          if (entry) setActive({ dir: path ?? "/", entry })
+        }}
+        onEditImage={(p) => {
+          viewing.set(null)
+          editingImage.set(p)
+        }}
+        onOpenEditor={(p) => {
+          viewing.set(null)
+          editing.set(p)
+        }}
+        onOpenPath={openPath}
+      />
+      <FileEditorSheet
+        grouped
+        path={editing.path}
+        root={path ?? undefined}
+        revealLine={editing.at?.path === editing.path ? editing.at.line : undefined}
+        onOpenChange={(open) => !open && editing.set(null)}
+        onSaved={(saved, identities) => {
+          // A save leaves a new file at the name: an undo waiting on the one
+          // it replaced follows it.
+          undo.saved(saved, identities?.previousIdentity, identities?.identity)
+          reload()
+        }}
+      />
+      <ImageEditorSheet
+        path={editingImage.path}
+        root={path ?? undefined}
+        modified={activeEntry?.path === editingImage.path ? activeEntry?.modified : undefined}
+        onOpenChange={(open) => !open && editingImage.set(null)}
+        onSaved={() => {
+          setActive({ dir: path ?? "/", entry: null })
+          reload()
+        }}
+      />
+      <PermissionsDialog
+        entry={perms.entry}
+        onOpenChange={(open) => !open && perms.set(null)}
+        onDone={reload}
+      />
+      <SymlinkDialog
+        open={symlink.open}
+        dir={path ?? "/"}
+        onOpenChange={symlink.setOpen}
+        onDone={reload}
+      />
+      {children}
+    </>
   )
 }
 

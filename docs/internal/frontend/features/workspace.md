@@ -540,8 +540,9 @@ and offers Download (`playable-video.tsx`). Checked by `tests/browser/files-view
 **Implementation:** the route renders `FileManager` (`components/files/file-manager.tsx`, with
 `file-manager-strip.tsx`, `file-manager-listing.tsx`, `file-manager-verbs.ts`,
 `use-file-operations.ts` and `use-files-keys.ts`); given a `scope` the same manager is held to one
-folder for a container's Storage tab, with its own trail in memory and no `/files` session keys
-(`scope.ts`, `use-scoped-navigation.ts`, checked by `tests/browser/container-storage.spec.ts`). The
+folder for a container's Storage tab, with its own trail in memory and no `/files` session keys,
+and a link that leads out of that folder is not followed (`scope.ts`, `scope-guard.ts`,
+`use-scoped-navigation.ts`, checked by `tests/browser/container-storage.spec.ts`). The
 page's keys are decided in the unit-tested `keymap.ts`; checked by `tests/browser/files-ui.spec.ts` and `tests/browser/files-transfer.spec.ts`;
 backend contract in [`../backend/docker-files-logs.md`](../../backend/docker-files-logs.md#files)
 

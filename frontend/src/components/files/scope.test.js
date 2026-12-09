@@ -1,5 +1,15 @@
 import { expect, test } from "bun:test"
-import { inScope, scopedCrumbs, scopedName, scopedParent, trailFor, visitScoped } from "./scope"
+import {
+  inScope,
+  leavesScope,
+  linkLeadsTo,
+  scopedCrumbs,
+  scopedName,
+  scopedParent,
+  settleScoped,
+  trailFor,
+  visitScoped,
+} from "./scope"
 
 const VOLUME = "/var/lib/docker/volumes/app_data/_data"
 const root = { path: VOLUME, label: "/data" }
@@ -66,4 +76,59 @@ test("Back and Forward are the embed's own, and stay inside the place", () => {
     index: 0,
   })
   expect(trailFor(trail, null)).toEqual({ root: null, paths: [], index: 0 })
+})
+
+// A bind whose source is a link: the server lists it where the link leads.
+const LINK = "/srv/app/files"
+const REAL = "/mnt/disk2/app-files"
+const linked = { path: LINK, label: "/files", real: REAL }
+
+test("a place whose source is a link is the place under both names", () => {
+  expect(inScope(LINK, linked)).toBe(true)
+  expect(inScope(`${REAL}/exports`, linked)).toBe(true)
+  expect(inScope("/mnt/disk2", linked)).toBe(false)
+  expect(scopedParent(REAL, linked)).toBe(null)
+  expect(scopedParent(LINK, linked)).toBe(null)
+  expect(scopedParent(`${REAL}/exports`, linked)).toBe(REAL)
+  expect(scopedCrumbs(`${REAL}/exports/2026`, linked)).toEqual([
+    { label: "/files", href: LINK },
+    { label: "exports", href: `${REAL}/exports` },
+    { label: "2026", href: `${REAL}/exports/2026` },
+  ])
+  expect(scopedName(`${REAL}/exports`, linked)).toBe("/files/exports")
+})
+
+test("the place's top is learnt as the server lists it, once", () => {
+  const trail = trailFor({ root: null, paths: [], index: 0 }, LINK)
+  // Listed under its own path, nothing is learnt.
+  expect(settleScoped(trail, LINK)).toBe(trail)
+  const settled = settleScoped(trail, `${REAL}/`)
+  expect(settled.real).toBe(REAL)
+  expect(settleScoped(settled, "/elsewhere")).toBe(settled)
+  // Its folders are then the place's, and visited.
+  const visited = visitScoped(settled, `${REAL}/exports`)
+  expect(visited.paths).toEqual([LINK, `${REAL}/exports`])
+  expect(visited.real).toBe(REAL)
+  // Before it is learnt, they are not.
+  expect(visitScoped(trail, `${REAL}/exports`)).toBe(trail)
+  // Another place forgets it.
+  expect(trailFor(visited, "/srv/other").real).toBe(undefined)
+})
+
+test("a link is read where the server would follow it", () => {
+  const entry = (name, linkTarget) => ({
+    path: `${VOLUME}/${name}`,
+    isSymlink: true,
+    linkTarget,
+  })
+  expect(linkLeadsTo({ path: `${VOLUME}/a`, isSymlink: false })).toBe(null)
+  expect(linkLeadsTo(entry("current", "releases/3"))).toBe(`${VOLUME}/releases/3`)
+  expect(linkLeadsTo(entry("current", "./releases/../releases/3/"))).toBe(`${VOLUME}/releases/3`)
+  expect(linkLeadsTo(entry("up", "../../x"))).toBe("/var/lib/docker/volumes/x")
+  // An absolute target is this server's path, not the container's.
+  expect(leavesScope(entry("data", "/data/releases/3"), root)).toBe(true)
+  expect(leavesScope(entry("token", "../../../secrets/token"), root)).toBe(true)
+  expect(leavesScope(entry("current", "releases/3"), root)).toBe(false)
+  expect(leavesScope(entry("self", `${VOLUME}/logs`), root)).toBe(false)
+  expect(leavesScope({ path: `${VOLUME}/plain`, isSymlink: false }, root)).toBe(false)
 })
