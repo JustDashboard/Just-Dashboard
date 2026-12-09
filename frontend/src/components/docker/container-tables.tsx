@@ -1,14 +1,16 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
 import { Route, Warning } from "@/components/icons"
 import { useAuth } from "@/hooks/use-auth"
-import type { ContainerDetail, PortRoute } from "@/lib/types"
+import type { ContainerDetail, PortRoute, PortSite } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { Panel, PanelHeader } from "@/components/panel"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import {
   Table,
   TableBody,
@@ -89,9 +91,11 @@ export function PortsTable({
           <TableHeader>
             <TableRow>
               <TableHead className="pl-5">Published</TableHead>
-              <TableHead>Inside</TableHead>
-              <TableHead>Reached</TableHead>
-              <TableHead className={cn(!trace && "pr-5")}>Firewall</TableHead>
+              <TableHead secondary>Inside</TableHead>
+              <TableHead className={cn(!trace && "max-sm:pr-5")}>Reached</TableHead>
+              <TableHead secondary className={cn(!trace && "pr-5")}>
+                Firewall
+              </TableHead>
               {trace && (
                 <TableHead className="pr-5">
                   <span className="sr-only">Actions</span>
@@ -107,17 +111,43 @@ export function PortsTable({
                 <TableRow key={row.key} title={row.route?.reasoning}>
                   <TableCell className="py-2.5 pl-5 font-mono whitespace-nowrap">
                     {row.published}
-                  </TableCell>
-                  <TableCell className="numeric py-2.5 font-mono whitespace-nowrap text-muted-foreground">
-                    {row.containerPort}/{row.protocol}
-                  </TableCell>
-                  <TableCell className="py-2.5 whitespace-normal">
-                    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                      <Status tone={reach.tone} label={reach.word} />
-                      {row.route?.inferred && <Tag>inferred</Tag>}
+                    {/* A phone has no room for the Inside and Firewall
+                        columns: each is the second line under its neighbour,
+                        every row two lines, and nothing scrolls sideways. */}
+                    <span className="block text-hint text-muted-foreground sm:hidden">
+                      {row.containerPort}/{row.protocol}
                     </span>
                   </TableCell>
                   <TableCell
+                    secondary
+                    className="numeric py-2.5 font-mono whitespace-nowrap text-muted-foreground"
+                  >
+                    {row.containerPort}/{row.protocol}
+                  </TableCell>
+                  <TableCell
+                    className={cn("py-2.5 max-sm:w-full max-sm:max-w-0", !trace && "max-sm:pr-5")}
+                  >
+                    <span className="flex min-w-0 items-center gap-x-2">
+                      <Status tone={reach.tone} label={reach.word} truncate className="min-w-0" />
+                      {row.route?.reach === "proxied" && (row.route.sites?.length ?? 0) > 1 && (
+                        <MoreSites
+                          sites={row.route.sites!}
+                          port={`${row.hostPort}/${row.protocol}`}
+                        />
+                      )}
+                      {row.route?.inferred && <Tag className="max-sm:hidden">inferred</Tag>}
+                    </span>
+                    <span
+                      className={cn(
+                        "block truncate text-hint sm:hidden",
+                        firewall.tone === "warning" ? "text-warning" : "text-muted-foreground",
+                      )}
+                    >
+                      {firewall.word}
+                    </span>
+                  </TableCell>
+                  <TableCell
+                    secondary
                     className={cn(
                       "py-2.5 whitespace-normal",
                       !trace && "pr-5",
@@ -144,7 +174,7 @@ export function PortsTable({
                         }
                       >
                         <Route className="size-3" />
-                        Trace
+                        <span className="max-sm:sr-only">Trace</span>
                       </Button>
                     </TableCell>
                   )}
@@ -185,6 +215,46 @@ export function PortsTable({
 }
 
 /**
+ * Every proxy site in front of a port, behind a quiet "+N" after the first:
+ * two domains on one port are both a way in, and the row stays one line
+ * with the first one named (rows never grow; the rest are a press away).
+ */
+function MoreSites({ sites, port }: { sites: PortSite[]; port: string }) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={`${sites.length} proxy sites forward to port ${port}`}
+          className="numeric shrink-0 rounded-sm text-hint text-muted-foreground focus-ring hover:text-foreground"
+        >
+          +{sites.length - 1}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-[min(22rem,calc(100vw-2rem))] p-2">
+        <ul aria-label={`Proxy sites for port ${port}`} className="flex flex-col">
+          {sites.map((site) => (
+            <li key={site.name}>
+              <Link
+                href={`/proxy/sites/${encodeURIComponent(site.name)}`}
+                className="flex min-w-0 flex-col rounded-md px-2 py-1.5 focus-ring hover:bg-row-hover"
+              >
+                <span className="truncate text-body font-medium">{site.name}</span>
+                {site.url && (
+                  <span className="truncate font-mono text-hint text-muted-foreground">
+                    {site.url}
+                  </span>
+                )}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/**
  * The networks it is joined to, with the address and the names other
  * containers reach it by there. The container's own short id is always an
  * alias and says nothing, so it is left out.
@@ -214,7 +284,7 @@ export function NetworksTable({
           <TableRow>
             <TableHead className="pl-5">Network</TableHead>
             <TableHead>Address</TableHead>
-            <TableHead>Gateway</TableHead>
+            <TableHead secondary>Gateway</TableHead>
             <TableHead className="pr-5">Reached as</TableHead>
           </TableRow>
         </TableHeader>
@@ -223,15 +293,23 @@ export function NetworksTable({
             const aliases = network.aliases.filter((name) => name !== short)
             return (
               <TableRow key={network.networkId || network.name}>
-                <TableCell className="py-2.5 pl-5 font-medium">{network.name}</TableCell>
+                {/* On a phone the name and the aliases are cut to the
+                    width left beside the address, whole in their titles. */}
+                <TableCell className="py-2.5 pl-5 font-medium max-sm:max-w-36">
+                  <span className="block truncate" title={network.name}>
+                    {network.name}
+                  </span>
+                </TableCell>
                 <TableCell className="numeric py-2.5 font-mono">
                   {network.ipAddress || <span className="text-muted-foreground">none</span>}
                 </TableCell>
-                <TableCell className="numeric py-2.5 font-mono text-muted-foreground">
+                <TableCell secondary className="numeric py-2.5 font-mono text-muted-foreground">
                   {network.gateway || "—"}
                 </TableCell>
-                <TableCell className="py-2.5 pr-5 font-mono text-muted-foreground">
-                  {aliases.length > 0 ? aliases.join(", ") : "—"}
+                <TableCell className="py-2.5 pr-5 font-mono text-muted-foreground max-sm:w-full max-sm:max-w-0">
+                  <span className="block truncate" title={aliases.join(", ") || undefined}>
+                    {aliases.length > 0 ? aliases.join(", ") : "—"}
+                  </span>
                 </TableCell>
               </TableRow>
             )

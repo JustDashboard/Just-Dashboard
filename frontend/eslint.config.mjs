@@ -132,7 +132,6 @@ const NOT_YET = [
     files: [
       "src/components/database/data/index.tsx",
       "src/components/docker/beside-rail.ts",
-      "src/components/docker/container-detail.tsx",
       "src/components/docker/container-storage-tab.tsx",
       "src/components/docker/network-views.tsx",
       "src/components/docker/stack-preview.tsx",

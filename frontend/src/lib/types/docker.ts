@@ -114,6 +114,13 @@ export type TailnetShare = {
 
 export type TailnetShares = { status: TailnetShareStatus; shares: TailnetShare[] }
 
+/** A reverse-proxy site forwarding to a published port: its name and where it answers. */
+export type PortSite = {
+  name: string
+  url?: string
+  tls?: boolean
+}
+
 /** One published port traced from the container out to the firewall. */
 export type PortRoute = {
   hostIp?: string
@@ -124,9 +131,12 @@ export type PortRoute = {
   scope: PortScope
   label: string
   binding: string
+  /** The first proxy site forwarding to it, which `reasoning` names. */
   vhost?: string
   url?: string
   tls?: boolean
+  /** Every enabled proxy site forwarding to it, the first being `vhost`. */
+  sites?: PortSite[]
   firewall: {
     known: boolean
     backend?: string

@@ -1489,10 +1489,15 @@ type PortRoute struct {
 	Scope   string `json:"scope"`
 	Label   string `json:"label"`
 	Binding string `json:"binding"`
-	// VHost and URL are set when a reverse-proxy site forwards to this port.
+	// VHost and URL are set when a reverse-proxy site forwards to this port:
+	// the first such site, which the reasoning names.
 	VHost string `json:"vhost,omitempty"`
 	URL   string `json:"url,omitempty"`
 	TLS   bool   `json:"tls,omitempty"`
+	// Sites is every enabled site forwarding to this port, the first being
+	// VHost's. Two domains in front of one port are both a way in, and the
+	// page that showed only the first hid the other.
+	Sites []PortSite `json:"sites,omitempty"`
 
 	// Firewall is what the host firewall says about this port, and Reach is
 	// the conclusion drawn from the binding, the proxy and the firewall
@@ -1507,6 +1512,32 @@ type PortRoute struct {
 	Reasoning string `json:"reasoning"`
 	// Inferred marks a verdict the dashboard worked out rather than read.
 	Inferred bool `json:"inferred"`
+}
+
+// PortSite is one reverse-proxy site forwarding to a published port: its
+// name as the proxy pages know it, and where it answers.
+type PortSite struct {
+	Name string `json:"name"`
+	URL  string `json:"url,omitempty"`
+	TLS  bool   `json:"tls,omitempty"`
+}
+
+// portSites is the sites in front of a port as the route reports them, each
+// at its first server name.
+func portSites(vhosts []proxysvc.VHost) []PortSite {
+	out := make([]PortSite, 0, len(vhosts))
+	for _, v := range vhosts {
+		site := PortSite{Name: v.Name, TLS: v.TLS}
+		if len(v.ServerNames) > 0 {
+			scheme := "http"
+			if v.TLS {
+				scheme = "https"
+			}
+			site.URL = scheme + "://" + v.ServerNames[0]
+		}
+		out = append(out, site)
+	}
+	return out
 }
 
 // FirewallView is the host firewall's opinion of one port.
@@ -1574,16 +1605,12 @@ func (s *Server) handleContainerRoutes(w http.ResponseWriter, r *http.Request) e
 			Binding:       p.Summary,
 			URL:           p.URL(),
 		}
-		if sites := proxysvc.SitesForUpstreamPort(vhosts, p.HostPort, p.HostIP); len(sites) > 0 {
-			v := sites[0]
-			route.VHost = v.Name
-			route.TLS = v.TLS
-			if len(v.ServerNames) > 0 {
-				scheme := "http"
-				if v.TLS {
-					scheme = "https"
-				}
-				route.URL = scheme + "://" + v.ServerNames[0]
+		if sites := portSites(proxysvc.SitesForUpstreamPort(vhosts, p.HostPort, p.HostIP)); len(sites) > 0 {
+			route.Sites = sites
+			route.VHost = sites[0].Name
+			route.TLS = sites[0].TLS
+			if sites[0].URL != "" {
+				route.URL = sites[0].URL
 			}
 		}
 		route.Firewall = firewallViewFor(fw, p)

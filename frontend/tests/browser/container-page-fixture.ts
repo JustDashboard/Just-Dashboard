@@ -434,6 +434,11 @@ const routes: Record<string, unknown[]> = {
       vhost: "automations.example.test",
       url: "https://automations.example.test",
       tls: true,
+      // Two sites in front of one port: the webhooks have a domain of their own.
+      sites: [
+        { name: "automations.example.test", url: "https://automations.example.test", tls: true },
+        { name: "hooks.example.test", url: "https://hooks.example.test", tls: true },
+      ],
       firewall: { known: true, backend: "ufw", enabled: true, verdict: "default" },
       reach: "proxied",
       reasoning: "Bound to loopback; Caddy forwards automations.example.test to it over HTTPS.",
@@ -800,6 +805,8 @@ export async function mockContainerPage(
      * 137 with Docker's flag, on its inspect and on the listing.
      */
     killed?: boolean
+    /** The compose project the killed Uptime Kuma is a service of, where it is one. */
+    killedIn?: string
     /** Hold the containers socket's first frame this long, as a feed that is listing. */
     hold?: number
     /** Signed in with the read-only role: no administrator, nothing destructive. */
@@ -830,7 +837,13 @@ export async function mockContainerPage(
     if (container.id !== STANDALONE) return detail
     return {
       ...detail,
-      ...(options.killed ? { exitCode: 137, oomKilled: true } : {}),
+      ...(options.killed
+        ? {
+            exitCode: 137,
+            oomKilled: true,
+            ...(options.killedIn ? { composeStack: options.killedIn } : {}),
+          }
+        : {}),
       ...(options.standaloneEnv ? { env: options.standaloneEnv, imageEnv: [] } : {}),
     }
   }

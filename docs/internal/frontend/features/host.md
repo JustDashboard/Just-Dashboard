@@ -913,9 +913,9 @@ tester run on the page and draw no working bar.
   (failing, starting, running, paused, stopped — failing being a restart loop, a dead container, a
   failed health check, a crash exit or an exit the event log says the OOM killer caused, since
   `docker stop` also leaves 137), the exit words, the sort, the network rate from two frames of
-  Docker's cumulative counters, and who owns a container (`ownerKey`, `ownerOf`; the page and the
-  rail both read it through `use-container-owners.ts`, so the two name a project alike). A
-  deployment is read from the `io.just-dashboard.environment-id` its release stamps, taken only on
+  Docker's cumulative counters, and who owns a container (`ownerKey`, `ownerOf`, which the list
+  reads through `use-container-owners.ts`). A deployment is read from the
+  `io.just-dashboard.environment-id` its release stamps, taken only on
   a container the runtime named for that environment (`jd-e<id>-…`, the compose project `jd-e<id>`,
   `jd-preview-e<id>-…`), because a container inherits its image's labels; production is named from
   the fleet, and staging and previews by their project and which one they are, from
@@ -1127,7 +1127,9 @@ that does something.
   image names with an Events view beside them (`container-events.tsx`: the health check's probes,
   Docker's events for the container with crash loops folded and an exit's last lines in a popover),
   editable limits, raw inspect, every verb `container-actions.tsx` declares (the lifecycle as words
-  beside the way back; Pause, Update, Copy id and Remove behind its menu) and Rename — behind a
+  beside the way back — a container Docker is restarting is offered Restart and Stop, never a Start
+  Docker would answer with nothing; Pause, Update, Copy id and Remove behind its menu, and only the
+  menu where a reader has no lifecycle verb) and Rename — behind a
   statement of consequence when compose owns the container, because the next deploy silently undoes
   it days later. The page opens on the container's identity line (`container-identity.tsx`: its
   product with its state in the tile's corner, the image without its registry — left out when the
@@ -1137,7 +1139,10 @@ that does something.
   readings off its stats socket with their last hour (`container-readings.tsx`), its recent events
   with loops folded and each said in its own words ("Started", not the container's name again;
   `container-recent.tsx`), how it is reached as two tables — its published ports with the proxy
-  site, the firewall's word and **Trace**, and its networks — and the containers of its compose
+  site (the first one, and a quiet "+N" that lists the rest in a popover when several forward to
+  the port, so the row keeps its height), the firewall's word and **Trace**, and its networks; on a
+  phone each keeps to the screen's width, the inside port and the firewall's word as a row's second
+  line — and the containers of its compose
   project, or of its own networks, as a live table (`container-company.tsx`). The overview is
   `container-overview.tsx`. Since 0.9.3 there is no picture of how it is reached and what it keeps
   (the operator: no illustrations), no "how it runs" block (Configuration says it), and no rail: the
@@ -1162,8 +1167,10 @@ that does something.
   container's own exits, OOM kills and folded restart loops as the charts' markers
   (`usage-markers.ts`) and, in place of the Runtime's tiles, four reading lines: memory and processor
   against their limits in words, kills and crashes, processes. Limits is the head's verb, a dialog
-  (`container-limits.tsx`); a missing memory limit earns a notice only where it cost or threatens
-  something; the interfaces (`container-interfaces.tsx`) are a table only with two or more.
+  (`container-limits.tsx`); a missing memory limit earns one warning line under the memory
+  reading, its reason on hover, only where it cost or threatens something. Sizes keep three
+  figures ("690 MB of 2.0 GB allowed") and a processor quota is said at two places ("0.30 of 1.5
+  cores allowed"); the interfaces (`container-interfaces.tsx`) are a table only with two or more.
   `RuntimeUsage` takes `running={false}` for a stopped container: no
   socket, the recorded hour, and "Not running" rather than a socket waiting forever. Pause and Export
   CSV are the Metrics page's, and a pinned moment holds its inspector over the charts. **Storage**

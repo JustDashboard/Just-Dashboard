@@ -12,9 +12,10 @@ import { ProductLogo, containerProduct } from "@/components/product-logo"
 import { Status, StatusDot } from "@/components/status-dot"
 import { useNow } from "@/hooks/use-now"
 import {
+  builtByProject,
+  imageWords,
   restartWords,
   sinceWords,
-  splitImage,
   upWords,
   type Verdict,
 } from "@/components/docker/container"
@@ -42,34 +43,6 @@ export function ContainerMark({
       <StatusDot tone={verdict.tone} live={verdict.live} corner="lg" />
     </span>
   )
-}
-
-/**
- * Whether the image's name says nothing the project and service beside it do
- * not: compose names an image it built `<project>-<service>` (or with `_`
- * before v2), so "shop-api · shop · api" said one thing three
- * times.
- */
-export function builtByProject(image: string, stack?: string, service?: string) {
-  if (!stack || !service) return false
-  const [repository, tag] = splitImage(image)
-  const name = repository.slice(repository.lastIndexOf("/") + 1)
-  return (
-    (tag === undefined || tag === "latest") &&
-    (name === `${stack}-${service}` || name === `${stack}_${service}`)
-  )
-}
-
-/**
- * An image as a person quotes it: without the registry's host, which is the
- * long and least telling part (`docker.n8n.io/n8nio/n8n` is `n8nio/n8n`).
- * Docker Hub's own `library/` goes too. The whole reference is the title.
- */
-export function shortImage(repository: string) {
-  const parts = repository.split("/")
-  const host = parts.length > 1 && /[.:]|^localhost$/.test(parts[0])
-  const rest = host ? parts.slice(1) : parts
-  return (rest[0] === "library" && rest.length > 1 ? rest.slice(1) : rest).join("/")
 }
 
 /**
@@ -102,7 +75,7 @@ export function ContainerIdentity({
       ? upWords(detail.startedAt, now)
       : sinceWords(detail.state, detail.status)
   const stack = detail.composeStack
-  const [repository, tag] = splitImage(detail.image)
+  const image = imageWords(detail.image)
   const ownImage = builtByProject(detail.image, stack, detail.composeService)
   const policy = (detail.restartPolicy ?? "").split(":")[0]
   const neverRestarted = !policy || policy === "no"
@@ -118,8 +91,14 @@ export function ContainerIdentity({
           {!ownImage && (
             <Fact>
               <span className="inline-flex min-w-0 items-baseline font-mono" title={detail.image}>
-                <span className="truncate">{shortImage(repository)}</span>
-                {tag && <span className="shrink-0 text-foreground">:{tag}</span>}
+                <span className="truncate">{image.name}</span>
+                {/* A tag is short; a CI's `sha-…` one is cut at a length a
+                    line of facts can hold rather than pushing the rest off. */}
+                {image.tag && (
+                  <span className="max-w-[24ch] shrink-0 truncate text-foreground">
+                    {image.tag}
+                  </span>
+                )}
               </span>
             </Fact>
           )}

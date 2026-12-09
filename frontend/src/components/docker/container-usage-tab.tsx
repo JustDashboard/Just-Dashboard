@@ -3,17 +3,14 @@
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { Cpu, Gauge, Layers, RefreshClockwise, Warning } from "@/components/icons"
-import { get } from "@/lib/api"
 import { minuteAt, relativeTime } from "@/lib/format"
 import { containerRates } from "@/lib/container-usage"
 import type { ContainerRow } from "@/lib/metrics/range"
-import type { ContainerDetail, ContainerStats, DockerEventFeed } from "@/lib/types"
+import type { ContainerDetail, ContainerStats } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
-import { usePoll } from "@/hooks/use-poll"
 import { useContainerFrame } from "@/hooks/use-container-live"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { TileTrend } from "@/components/sparkline"
-import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { HUE } from "@/components/live-figure"
 import { RuntimeUsage } from "@/components/deploy/runtime-usage"
@@ -31,6 +28,7 @@ import {
 } from "@/components/docker/container-usage-model"
 import { ContainerInterfaces } from "@/components/docker/container-interfaces"
 import { LimitsDialog } from "@/components/docker/container-limits"
+import { useContainerEvents } from "@/components/docker/use-container-events"
 
 /**
  * What the container is using, read for what a reader opens Usage to learn:
@@ -57,12 +55,7 @@ export function ContainerUsageTab({
   const { can } = useAuth()
   const [editing, setEditing] = useState(false)
   const running = detail.state === "running"
-  const feed = usePoll<DockerEventFeed>(
-    (signal) =>
-      get<DockerEventFeed>("/docker/events", { container: detail.id, limit: 200 }, signal),
-    30_000,
-    [detail.id],
-  )
+  const feed = useContainerEvents(detail.id)
   const events = feed.data?.events
   const markers = useMemo(() => usageMarkers(events ?? []), [events])
   const exits = useMemo(
@@ -236,32 +229,42 @@ function UsageReadings({
 }
 
 /**
- * The one case a missing memory limit is worth a sentence: it was killed for
- * memory, or it holds a quarter of the server. The fix is where the limit
- * lives: a compose service's file, or this container's own limits.
+ * The one case a missing memory limit is worth a line: it was killed for
+ * memory, or it holds a quarter of the server. One warning line, as the
+ * Overview says a port the firewall cannot close, rather than a titled box
+ * over a sentence; the fix is where the limit lives: a compose service's
+ * file, or this container's own limits.
  */
 function NoLimitNotice({ detail, onEdit }: { detail: ContainerDetail; onEdit?: () => void }) {
   return (
-    <Notice tone="warning" icon={Warning} title="No memory limit" data-testid="no-memory-limit">
-      <span>When memory runs short, the kernel can kill anything on this server. </span>
-      {detail.composeStack ? (
-        <Link
-          className="font-medium text-foreground underline underline-offset-2"
-          href={`/docker/stacks/${encodeURIComponent(detail.composeStack)}?tab=compose&remedy=nomemorylimit`}
-        >
-          Set one in compose
-        </Link>
-      ) : (
-        onEdit && (
-          <button
-            type="button"
-            onClick={onEdit}
-            className="font-medium text-foreground underline underline-offset-2 focus-ring"
-          >
-            Set one
-          </button>
-        )
-      )}
-    </Notice>
+    <p
+      data-testid="no-memory-limit"
+      className="flex items-start gap-2 text-hint text-warning"
+      title="Without a limit, a container short of memory takes it from the whole server, and the kernel then picks what to kill from everything running here."
+    >
+      <Warning aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+      <span>
+        No memory limit: when memory runs short, the kernel can kill anything on this server.{" "}
+        {/* The fix is offered only to a reader who may change limits, as the
+            Limits verb is; a read-only reader is told, with nothing to press. */}
+        {onEdit &&
+          (detail.composeStack ? (
+            <Link
+              className="font-medium text-foreground underline underline-offset-2"
+              href={`/docker/stacks/${encodeURIComponent(detail.composeStack)}?tab=compose&remedy=nomemorylimit`}
+            >
+              Set one in compose
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={onEdit}
+              className="font-medium text-foreground underline underline-offset-2 focus-ring"
+            >
+              Set one
+            </button>
+          ))}
+      </span>
+    </p>
   )
 }

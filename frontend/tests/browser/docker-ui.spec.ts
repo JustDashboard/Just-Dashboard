@@ -1924,7 +1924,7 @@ test("usage says each reading against its limit, in words, over the charts", asy
 
   const readings = usage.getByTestId("usage-readings")
   const line = (name: string) => readings.locator("[data-slot=reading-line]", { hasText: name })
-  await expect(line("Memory")).toContainText("100.0 MB of 512.0 MB allowed")
+  await expect(line("Memory")).toContainText("100 MB of 512 MB allowed")
   await expect(line("Memory")).toContainText("20% of its limit")
   // A share of a core against its quota, and how often the quota bit, which
   // needs two frames.
@@ -1961,7 +1961,7 @@ test("usage keeps its figures with history disabled and says when they go stale"
   const usage = page.getByTestId("container-usage")
   await expect(usage.getByText("Live", { exact: true }).first()).toBeVisible()
   await expect(page.getByText(/History is not being recorded/)).toBeVisible()
-  await expect(usage.getByText("100.0 MB of 512.0 MB allowed")).toBeVisible()
+  await expect(usage.getByText("100 MB of 512 MB allowed")).toBeVisible()
   await page.clock.fastForward(12000)
   await expect(usage.getByText("Readings stale", { exact: true })).toBeVisible()
 })
@@ -1973,7 +1973,7 @@ test("a stopped container keeps its history and opens no socket", async ({ page 
   await expect(usage.getByRole("heading", { name: "Utilisation", exact: true })).toBeVisible()
   // Where it stood when it was last recorded, marked with the minute.
   const memory = usage.locator("[data-slot=reading-line]", { hasText: "Memory" })
-  await expect(memory).toContainText("of 512.0 MB allowed")
+  await expect(memory).toContainText("of 512 MB allowed")
   await expect(memory).toContainText(/as of /)
   expect(stopped.connections()).toBe(0)
 })

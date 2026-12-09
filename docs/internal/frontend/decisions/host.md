@@ -371,9 +371,9 @@ the socket, stated with the feed ([`docker-files-logs.md`](../../backend/docker-
 it has been quiet that long, the feed hands a page that reconnects nothing. The page keeps the pace
 across a reconnect, as it is the host's. The dots breathe only while frames arrive: they stop at a
 close or at that silence, and an open that brings no frame does not start them again. The Containers
-page and the rail beside a container read the same feed by the same rule (`useFeedDropped`): the
-list's dots stand still and its toolbar says *Not updating* in place of Live, and the rail's caption
-says *not updating*.
+page read the feed by that rule (`useFeedDropped`): the list's dots stand still and its toolbar says
+*Not updating* in place of Live (the rail beside a container said *not updating* too, until the
+rail went in 0.9.3).
 
 **Activity** (`overview-activity.tsx`) is the band's Recent as the host Overview's Recent activity
 reads: one row a container, its product, its name over its image, what it did as a dot and a word
@@ -408,8 +408,8 @@ child's too, so a `docker stop` after a worker's kill is a 137 it marks: where t
 its word wins, and the flag answers only for an exit the log has lost or not seen yet (its latest
 word a start, as the Stacks page's log, polled every fifteen seconds, can be beside the listing's
 two). A kill for memory therefore reads red after a restart of the dashboard too, on the overview,
-the Containers page, a container's rail and its own line, the Stacks page's strip and a stack's own
-page alike. A deployment's runtime, which inspects its own stopped containers, reads the same flag.
+the Containers page, a container's own line (from its own event log since its rail went in
+0.9.3), the Stacks page's strip and a stack's own page alike. A deployment's runtime, which inspects its own stopped containers, reads the same flag.
 
 **Disk.** The picture's other half, the networks and the volumes, is a press away in the rail; the
 page no longer reads either list. A volume nothing mounts is named for every reader: the cleanup's
@@ -428,11 +428,12 @@ than running out of it), which is what it waits as next time. So a host with two
 quiet day does not wait as five and five and then jump. On a browser's first visit the containers
 and Activity wait as five and the projects as three, and move once.
 
-**A rail beside a page that was laid out without one** (`docker/beside-rail.ts`). A container's
-and a stack's pages keep their list beside them from `xl`, as a process's does. Both were laid
+**A rail beside a page that was laid out without one** (`docker/beside-rail.ts`). A stack's
+page keeps its list beside it from `xl`, as a process's does, and a container's did until 0.9.3
+(*0.9.3: the container alone*, below). Both were laid
 out for the page's whole width, and a rail and its gap take 312px of it: at 1280px the stack's
 services table, which fixes its columns, was left with no width for its first one. So inside
-those two pages a block that went side by side at 1280px does so at 1600px, and one that waited
+a stack's page a block that went side by side at 1280px does so at 1600px, and one that waited
 for 1536px waits for 1856px; between, the column is as wide as a tablet's and draws what a
 tablet draws. A page built with its rail (a process, a service, a volume) sizes its blocks for
 the column from the start and needs none of this.
