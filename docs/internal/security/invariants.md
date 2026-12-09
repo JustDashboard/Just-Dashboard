@@ -978,7 +978,7 @@ Since 0.9.3 the same readers get command lines and labels the same way, with the
   `@`. A crontab's variables are withheld as a container's environment is.
 - **Left as they are.** A `$VAR` or `${VAR}` reference is never withheld. Neither is a flag that names
   where a credential is kept (`--password-file`), an image digest (`nginx@sha256:…`), an address
-  (`mailto:`, `sip:`) or an empty password.
+  (`mailto:`, `sip:`), a Windows drive's path (`C:\app\node_modules\@types`) or an empty password.
 
 `sh -c '…'` is read as one more line, word by word at whitespace and quotes; nothing is expanded or
 unescaped. Process search runs on the withheld text, so it cannot test a guess, and a crontab's

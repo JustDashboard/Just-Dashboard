@@ -357,7 +357,8 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
     (`urlPasswords`, word by word: from the colon after the user to the word's last `@`, with or
     without a scheme, so Azure's `user@server:pw@host`, a Go DSN's `app:pw@tcp(db)/app` and a
     proxy's `user:pw@proxy:3128` are read; an image digest's `@sha256:`, `mailto:`/`sip:` and other
-    addresses, an empty password and a reference are not). A label whose dotted part is a
+    addresses, a Windows drive's path (`C:\app\…\@types`, `d:/art/logo@2x.png`), an empty
+    password and a reference are not). A label whose dotted part is a
     credential's name or `basicauth`/`digestauth` (`IsSecretLabel`).
   - **What is left.** A `$VAR` or `${VAR}` reference, the server's own placeholder, and everything
     else as it was.
