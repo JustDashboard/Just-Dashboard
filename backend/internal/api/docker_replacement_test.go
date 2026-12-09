@@ -24,6 +24,9 @@ type replacedEngine struct {
 	renamed bool
 	calls   []string
 	bodies  map[string]string
+	// byName counts the reads of the container by its name before it is
+	// set aside (after, the name is free and the replacement checks so).
+	byName int
 }
 
 func (e *replacedEngine) body(path string) string {
@@ -55,11 +58,13 @@ func replacementRouter(t *testing.T, role auth.Role) (http.Handler, *replacedEng
 		if r.Method != http.MethodGet {
 			e.calls = append(e.calls, r.Method+" "+path+"?"+r.URL.RawQuery)
 			e.bodies[path] = string(body)
+		} else if path == "/containers/web/json" && !e.renamed {
+			e.byName++
 		}
 		switch {
 		case r.Method == http.MethodGet && (path == "/containers/"+replacedID+"/json" || (path == "/containers/web/json" && !e.renamed)):
 			_, _ = w.Write([]byte(inspect))
-		case r.Method == http.MethodGet && (path == "/images/sha256:img/json" || path == "/images/alpine:3.21/json"):
+		case r.Method == http.MethodGet && (path == "/images/sha256:img/json" || path == "/images/alpine:3.21/json" || path == "/images/alpine:3.20/json"):
 			_, _ = w.Write([]byte(`{"Id":"sha256:img","Config":{}}`))
 		case r.Method == http.MethodGet && path == "/networks/net":
 			_, _ = w.Write([]byte(`{"Id":"n1","Name":"net","Driver":"bridge"}`))
@@ -214,5 +219,21 @@ func TestAuthoriseSpecGatesKeptHostAccessAndGPUs(t *testing.T) {
 	narrowing := dockerx.ContainerSpec{Image: "alpine", Kept: &dockerx.KeptSettings{SecurityOpt: []string{"no-new-privileges"}, IpcMode: "shareable"}}
 	if err := s.authoriseSpec(specRequest(t, auth.RoleLimited), &narrowing); err != nil {
 		t.Fatalf("what narrows or shares nothing of the host: %v", err)
+	}
+}
+
+// A replacement asked for by name reads and replaces the one container the
+// name resolved to first: the name is looked up once, so a rename in between
+// cannot make it replace one container with another's settings.
+func TestAReplacementByNameResolvesTheNameOnce(t *testing.T) {
+	router, engine := replacementRouter(t, auth.RoleAdmin)
+	rec := gwDo(router, http.MethodPost, "/docker/containers/web/recreate", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("recreate: %d %s", rec.Code, rec.Body.String())
+	}
+	engine.mu.Lock()
+	defer engine.mu.Unlock()
+	if engine.byName != 1 || !slices.Contains(engine.calls, "POST /containers/"+replacedID+"/stop?t=30") {
+		t.Fatalf("read by name %d times; calls %q", engine.byName, engine.calls)
 	}
 }

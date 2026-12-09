@@ -267,7 +267,12 @@ func (s *Server) handleContainerRecreate(w http.ResponseWriter, r *http.Request)
 	}
 	// Read as a replacement reads it, and an edited spec given what no
 	// request can carry (KeepHostSettings): a replacement keeps exactly what
-	// the container had of the host, and is told what it cannot keep.
+	// the container had of the host, and is told what it cannot keep. By the
+	// id the inspect resolved, not the name asked for: what is read and what
+	// is replaced are one container even if the name moves in between.
+	if detail.ID != "" {
+		id = detail.ID
+	}
 	current, dropped, err := s.modules.docker.ReplacementSpec(r.Context(), id)
 	if err != nil {
 		return s.dockerErr(err)
