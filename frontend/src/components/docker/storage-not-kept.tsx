@@ -29,9 +29,11 @@ const WHAT =
  * the Storage workbench: read-only rows, the layer's size on request, and per
  * row the one thing to do about it — a plan for moving it onto a volume.
  *
- * The size is measured by running `du` inside the container, so it is asked
- * for rather than read with the tab, and a container that is stopped or ships
- * no `du` says so in place of the figure.
+ * The size is measured by running `du` inside the container on these very
+ * paths (`writable-layer?path=`), so it is asked for rather than read with the
+ * tab, and a container that is stopped or ships no `du` says so in place of
+ * the figure. The layer's fixed roots (`/var/lib`, `/home`) are almost never
+ * the paths listed, so measuring them left every row without one.
  */
 export function NotKeptView({ containerId, paths }: { containerId: string; paths: NotKept[] }) {
   const [report, setReport] = useState<WritableLayerReport | null>(null)
@@ -53,10 +55,9 @@ export function NotKeptView({ containerId, paths }: { containerId: string; paths
     setMeasuring(true)
     try {
       setReport(
-        await get<WritableLayerReport>(
-          `/docker/containers/${containerId}/writable-layer`,
-          report ? { refresh: true } : undefined,
-        ),
+        await get<WritableLayerReport>(`/docker/containers/${containerId}/writable-layer`, {
+          path: paths.map((item) => item.path),
+        }),
       )
     } catch (err) {
       notify.error("Could not measure the layer", err)
@@ -140,8 +141,8 @@ function LayerSize({ report }: { report: WritableLayerReport }) {
       {/* Two measurements that agree only roughly: Docker's diff accounting
           and `du` counting allocated blocks. Said where it is asked about. */}
       <Explain label="How it was measured">
-        Docker counts {bytes(report.total)} for the whole layer; {report.method} accounts for{" "}
-        {bytes(report.accounted)} outside the mounts. The two count differently, so they agree only
+        Docker counts {bytes(report.total)} for the whole layer; {report.method} counts{" "}
+        {bytes(report.accounted)} in the paths listed. The two count differently, so they agree only
         roughly.
       </Explain>
     </span>

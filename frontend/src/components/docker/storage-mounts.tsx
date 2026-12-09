@@ -10,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import {
   knownState,
   mountKey,
+  sourceState,
   mountWhere,
   openable,
   whyClosed,
@@ -35,7 +36,7 @@ export function useMountSources(containerId: string, mounts: Mount[]) {
           if (known) return { state: known }
           try {
             const entry = await get<FileEntry>("/files/stat", { path: mount.source }, signal)
-            return { state: entry.isDir || entry.isSymlink ? "folder" : "file", entry }
+            return { state: sourceState(entry), entry }
           } catch (err) {
             if (err instanceof ApiError && err.status === 404) return { state: "missing" }
             if (err instanceof ApiError && err.code === "outside_root") return { state: "outside" }

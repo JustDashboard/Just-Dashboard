@@ -1,4 +1,4 @@
-import type { ContainerDetail, FileChange } from "@/lib/types"
+import type { ContainerDetail, FileChange, FileEntry } from "@/lib/types"
 
 export type Mount = ContainerDetail["mounts"][number]
 
@@ -32,6 +32,17 @@ export function knownState(mount: Mount): MountState | null {
   if (isSocket(mount)) return "socket"
   if (mount.type !== "volume" && mount.type !== "bind") return "unknown"
   return null
+}
+
+/**
+ * What a mount's source is, from `/files/stat` of it. The stat is of the
+ * source itself, not what it points at, so a link says where it leads by
+ * `isDir`: `/etc/localtime` is a link to a zone file on most servers, and
+ * reading every link as a folder opened that bind as a listing that failed.
+ */
+export function sourceState(entry: Pick<FileEntry, "isDir" | "linkBroken">): MountState {
+  if (entry.isDir) return "folder"
+  return entry.linkBroken ? "missing" : "file"
 }
 
 export const openable = (state: MountState | undefined) => state === "folder" || state === "file"
@@ -77,8 +88,10 @@ export type NotKept = { path: string; kind: "added" | "modified" }
 export function notKeptPaths(changes: FileChange[], limit = 200): NotKept[] {
   const live = changes.filter((c) => c.kind !== "deleted" && !NOISE.test(c.path))
   const added = new Set(live.filter((c) => c.kind === "added").map((c) => c.path))
+  // Every change marks the folders above it, the noise and the deletions too:
+  // `/var` changed only by a log under `/var/log` is not a path of its own.
   const ancestors = new Set<string>()
-  for (const change of live) {
+  for (const change of changes) {
     for (let at = change.path.lastIndexOf("/"); at > 0; at = change.path.lastIndexOf("/", at - 1)) {
       ancestors.add(change.path.slice(0, at))
     }

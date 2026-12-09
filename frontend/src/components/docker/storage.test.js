@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { firstOpen, knownState, mountWhere, notKeptPaths, whyClosed } from "./storage"
+import { firstOpen, knownState, mountWhere, notKeptPaths, sourceState, whyClosed } from "./storage"
 
 const volume = {
   type: "volume",
@@ -66,4 +66,25 @@ test("what is not kept is said in as few paths as say it", () => {
   ])
   expect(notKeptPaths([])).toEqual([])
   expect(notKeptPaths(changes, 1)).toHaveLength(1)
+})
+
+test("a source is a folder by what it leads to, not by being a link", () => {
+  expect(sourceState({ isDir: true })).toBe("folder")
+  expect(sourceState({ isDir: false })).toBe("file")
+  // /etc/localtime: a link to a zone file.
+  expect(sourceState({ isDir: false, isSymlink: true })).toBe("file")
+  expect(sourceState({ isDir: true, isSymlink: true })).toBe("folder")
+  expect(sourceState({ isDir: false, isSymlink: true, linkBroken: true })).toBe("missing")
+})
+
+test("a folder changed only by noise or deletions under it is not a path of its own", () => {
+  const changes = [
+    { path: "/var", kind: "modified" },
+    { path: "/var/log", kind: "modified" },
+    { path: "/var/log/nginx/access.log", kind: "added" },
+    { path: "/usr", kind: "modified" },
+    { path: "/usr/share/doc", kind: "deleted" },
+    { path: "/srv/app.db", kind: "added" },
+  ]
+  expect(notKeptPaths(changes)).toEqual([{ path: "/srv/app.db", kind: "added" }])
 })
