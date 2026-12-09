@@ -24,13 +24,21 @@ test("the page is the stack alone: no rail beside it and no walk", async ({ page
   await expect(page).toHaveURL(/\/docker\/stacks$/)
 })
 
-test("the views are in the address, and the old ones land where they went", async ({ page }) => {
+test("the views are in the address", async ({ page }) => {
   await mockStackDetail(page)
   const strip = page.getByRole("tablist", { name: `Views of ${STACK}` })
-
   await page.goto(`/docker/stacks/${STACK}`)
   await expect(strip.getByRole("tab")).toHaveText(["Overview", "Logs", "Files", "Compose"])
+  await strip.getByRole("tab", { name: "Logs" }).click()
+  await expect(page).toHaveURL(new RegExp(`/docker/stacks/${STACK}\\?tab=logs$`))
+  // The first view is the bare address.
+  await strip.getByRole("tab", { name: "Overview" }).click()
+  await expect(page).toHaveURL(new RegExp(`/docker/stacks/${STACK}$`))
+})
 
+test("the old views' addresses land where they went", async ({ page }) => {
+  await mockStackDetail(page)
+  const strip = page.getByRole("tablist", { name: `Views of ${STACK}` })
   // Services was the Overview, Deploy preview and History are Compose's.
   for (const [old, now] of [
     ["services", "Overview"],
@@ -40,12 +48,6 @@ test("the views are in the address, and the old ones land where they went", asyn
     await page.goto(`/docker/stacks/${STACK}?tab=${old}`)
     await expect(strip.getByRole("tab", { name: now })).toHaveAttribute("data-state", "active")
   }
-
-  await strip.getByRole("tab", { name: "Logs" }).click()
-  await expect(page).toHaveURL(new RegExp(`/docker/stacks/${STACK}\\?tab=logs$`))
-  // The first view is the bare address.
-  await strip.getByRole("tab", { name: "Overview" }).click()
-  await expect(page).toHaveURL(new RegExp(`/docker/stacks/${STACK}$`))
 })
 
 test("a stack with no directory has no Files", async ({ page }) => {
@@ -77,9 +79,10 @@ test("a stack nothing here can act on says so on its line, not in a paragraph", 
   await mockStackDetail(page, { detail: { ...DETAIL, managed: false } })
   await page.goto(`/docker/stacks/${STACK}`)
   const line = page.locator("[data-slot=host-identity]")
-  const fact = line.locator("[data-slot=fact]", { hasText: "Read-only" })
-  await expect(fact).toBeVisible()
-  await expect(fact).toHaveAttribute("title", /No compose file for this stack is reachable/)
+  // The reason is the fact's title, read on hover.
+  await expect(line.getByTitle(/No compose file for this stack is reachable/)).toHaveText(
+    "Read-only",
+  )
   await expect(page.getByText("Read-only here")).toHaveCount(0)
   await expect(line.getByRole("button", { name: "Deploy" })).toHaveCount(0)
 })
