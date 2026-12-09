@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -508,10 +509,10 @@ func (c *Client) planableDirectory(ctx context.Context, id, path string) error {
 
 // migrationStack is the compose project a container was made by, read from
 // the labels compose writes: the project's name, the service, the folder it
-// was run from and the files it read.
+// was run from, the files it read and the environment files it was given.
 type migrationStack struct {
 	project, service, workdir string
-	files                     []string
+	files, envFiles           []string
 }
 
 // migrationStackOf is the container's compose project, nil for a container
@@ -526,13 +527,18 @@ func migrationStackOf(detail *ContainerDetail) *migrationStack {
 			stack.files = append(stack.files, file)
 		}
 	}
+	for _, file := range splitConfigFiles(detail.Labels[labelEnvironmentFile]) {
+		if file = strings.TrimSpace(file); file != "" {
+			stack.envFiles = append(stack.envFiles, file)
+		}
+	}
 	return stack
 }
 
 // unsafe says a value the compose line carries could not be pasted as it is
 // shown (unsafeInPlan).
 func (st *migrationStack) unsafe() bool {
-	for _, v := range append([]string{st.project, st.service, st.workdir}, st.files...) {
+	for _, v := range slices.Concat([]string{st.project, st.service, st.workdir}, st.files, st.envFiles) {
 		if strings.ContainsFunc(v, unsafeInPlan) {
 			return true
 		}
@@ -541,16 +547,22 @@ func (st *migrationStack) unsafe() bool {
 }
 
 // up is the line that starts the service again from its compose file: the
-// project by its name and its files by theirs, as compose recorded them, so
-// the line finds the project however it was started (`-p`, another file
-// name, COMPOSE_PROJECT_NAME). From the folder alone, a project started
-// with -p was not found, and compose started a second copy of the service
-// under the folder's name. It runs from the folder too, where compose reads
-// .env and the file's relative paths from.
+// project by its name, its files by theirs and the environment files it was
+// given (`--env-file`), as compose recorded them, so the line finds the
+// project however it was started (`-p`, another file name,
+// COMPOSE_PROJECT_NAME) and starts it with the values it had. From the
+// folder alone, a project started with -p was not found, and compose started
+// a second copy of the service under the folder's name; without the
+// environment file, compose read the folder's .env and started the service
+// with what that said instead. It runs from the folder too, where compose
+// reads .env and the file's relative paths from.
 func (st *migrationStack) up() string {
 	line := "docker compose -p " + shellQuote(st.project)
 	for _, file := range st.files {
 		line += " -f " + shellQuote(file)
+	}
+	for _, file := range st.envFiles {
+		line += " --env-file " + shellQuote(file)
 	}
 	line += " up -d " + shellQuote(st.service)
 	if st.workdir != "" {

@@ -233,10 +233,12 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   since recreating the container — which `docker compose up` does once the file changes — removes the
   writable layer and the original with it; written first, it is whole or the line stops (`tee` beside the
   copy, round 2, went on past a file it could not write, the line still succeeding), and `set -C`
-  refuses one already there. A compose service is started again by its project's name and files as
-  compose recorded them (`cd WORKDIR && docker compose -p PROJECT -f FILE… up -d SERVICE`): from the
+  refuses one already there. A compose service is started again by its project's name, files and
+  environment files as compose recorded them (`cd WORKDIR && docker compose -p PROJECT -f FILE…
+  --env-file ENV… up -d SERVICE`, the last from `com.docker.compose.project.environment_file`): from the
   folder alone, a project started with `-p` was not found and compose started a second copy of the
-  service under the folder's name (proved live). A compose label with a control or invisible
+  service under the folder's name, and one started with `--env-file` came back with what the folder's
+  `.env` said instead (both proved live). A compose label with a control or invisible
   formatting character refuses the plan, as the path does. The volume's name is the suggested one or the first free
   `-2` … `-20` after it (`docker volume create` on a name in use changes nothing, and the copy would
   land on that volume's data). The compose patch uses the long syntax with an `external: true`
