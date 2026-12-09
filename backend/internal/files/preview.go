@@ -149,6 +149,12 @@ func (s *Service) Preview(path string) (*Preview, error) {
 		return p, nil
 	}
 
+	// A device, a pipe or a socket has no head to read: opening a pipe
+	// waits for a writer, and a device's bytes never end.
+	if st, err := os.Stat(full); err != nil || !st.Mode().IsRegular() {
+		p.Kind = KindBinary
+		return p, nil
+	}
 	p.Mime = MediaType(entry.Name)
 	p.Kind = kindOf(entry.Name, p.Mime)
 

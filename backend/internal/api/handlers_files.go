@@ -83,7 +83,8 @@ func mapFileError(err error) error {
 	case errors.Is(err, files.ErrArchiveTooLarge), errors.Is(err, files.ErrArchiveTooManyEntries),
 		errors.Is(err, files.ErrArchiveNoSpace):
 		return httpx.Err(http.StatusRequestEntityTooLarge, "archive_limit", err.Error())
-	case errors.Is(err, files.ErrIsDir), errors.Is(err, files.ErrNotDir):
+	case errors.Is(err, files.ErrIsDir), errors.Is(err, files.ErrNotDir),
+		errors.Is(err, files.ErrNotRegular):
 		return httpx.Err(http.StatusBadRequest, "wrong_type", err.Error())
 	case errors.Is(err, fs.ErrNotExist):
 		return httpx.ErrNotFound
