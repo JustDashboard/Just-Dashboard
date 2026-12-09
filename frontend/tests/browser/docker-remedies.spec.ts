@@ -207,10 +207,13 @@ test("reviewed configuration replacement preserves credentials and needs explici
     if (path.endsWith("/spec")) return json(route, spec)
     if (path.endsWith("/preview")) {
       previews.push(route.request().postDataJSON())
+      // Only a preview made as this container's replacement can say what the
+      // replacement keeps and what it cannot.
+      const replacing = new URL(route.request().url()).searchParams.get("replacing")
       return json(route, {
         run: "docker run reviewed",
         compose: "services:\n  web:\n    image: nginx:1.27.5",
-        dropped: ["network aliases"],
+        ...(replacing === "web-id" ? { dropped: ["network aliases"] } : {}),
       })
     }
     if (path.endsWith("/recreate")) {

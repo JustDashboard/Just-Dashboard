@@ -82,7 +82,12 @@ export function useSpecEditor({
     setBusy(true)
     setFailure("")
     try {
-      const rendered = await post<SpecPreview>("/docker/containers/preview", read.spec)
+      // As this container's replacement: with what the replacement keeps of
+      // it on its own, and the settings it cannot carry (`dropped`).
+      const rendered = await post<SpecPreview>(
+        `/docker/containers/preview?replacing=${encodeURIComponent(detail.id)}`,
+        read.spec,
+      )
       setReviewed({ spec: read.spec, content, rendered })
       return true
     } catch (err) {

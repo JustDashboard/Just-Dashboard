@@ -130,16 +130,22 @@ test("a refused preview says why, and a container gone before Replace stays wher
   await mockContainerPage(page)
   let refuse = true
   const recreated: string[] = []
-  await page.route("**/api/v1/docker/containers/preview", (route) =>
-    refuse
-      ? route.fulfill({
-          status: 400,
-          contentType: "application/json",
-          body: JSON.stringify({
-            error: { code: "invalid", message: "image louislam/uptime-kuma:9 was not found" },
-          }),
-        })
-      : route.fallback(),
+  // Each preview is made as this container's replacement (`?replacing=`).
+  const replacing: (string | null)[] = []
+  await page.route(
+    (url) => url.pathname === "/api/v1/docker/containers/preview",
+    (route) => {
+      replacing.push(new URL(route.request().url()).searchParams.get("replacing"))
+      return refuse
+        ? route.fulfill({
+            status: 400,
+            contentType: "application/json",
+            body: JSON.stringify({
+              error: { code: "invalid", message: "image louislam/uptime-kuma:9 was not found" },
+            }),
+          })
+        : route.fallback()
+    },
   )
   await page.route(`**/api/v1/docker/containers/${STANDALONE}/recreate`, (route) => {
     recreated.push(route.request().url())
@@ -171,6 +177,7 @@ test("a refused preview says why, and a container gone before Replace stays wher
     .click()
   await expect(page.getByText("Replace uptime-kuma failed")).toBeVisible()
   expect(recreated).toHaveLength(1)
+  expect(replacing).toEqual([STANDALONE, STANDALONE])
   await expect(page).toHaveURL(new RegExp(`/docker/containers/${STANDALONE}\\?tab=configure$`))
 })
 
