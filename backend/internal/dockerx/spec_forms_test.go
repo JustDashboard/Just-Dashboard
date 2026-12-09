@@ -3,6 +3,8 @@ package dockerx
 import (
 	"strings"
 	"testing"
+
+	"github.com/docker/go-connections/nat"
 )
 
 // Unlimited swap beside a memory limit (--memory-swap -1) is kept by a
@@ -71,5 +73,17 @@ func TestTheRenderSaysWhatTheCLIAndComposeRead(t *testing.T) {
 	run := spec.RunCommand()
 	if !strings.Contains(run, "  --entrypoint tini \\\n") || !strings.HasSuffix(run, "  postgres:17 -- docker-entrypoint.sh postgres") {
 		t.Errorf("run:\n%s", run)
+	}
+}
+
+// A port published on two addresses Docker picks a host port for is one
+// line among what a replacement drops.
+func TestAPortDockerPicksForTwiceIsSaidOnce(t *testing.T) {
+	got := unpinnedPublications(nat.PortMap{
+		"8080/tcp": {{HostIP: "127.0.0.1"}, {HostIP: "::1"}},
+		"9000/tcp": {{HostIP: "127.0.0.1", HostPort: "9000"}},
+	})
+	if len(got) != 1 || got[0] != "publishing port 8080/tcp on a host port Docker picks" {
+		t.Fatalf("dropped %q", got)
 	}
 }
