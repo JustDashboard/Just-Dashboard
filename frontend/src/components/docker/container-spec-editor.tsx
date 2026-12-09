@@ -135,8 +135,13 @@ export function useSpecEditor({
           const result = await post<CreateResult>(`/docker/containers/${detail.id}/recreate`, {
             spec,
           })
+          // Most replacements carry a caveat (no memory limit, a setting not
+          // carried), so the title says a stopped one was left stopped too.
           if (result.warnings?.length)
-            notify.warning("Replaced with caveats", { description: result.warnings.join("; ") })
+            notify.warning(
+              result.started ? "Replaced with caveats" : "Replaced and left stopped, with caveats",
+              { description: result.warnings.join("; ") },
+            )
           else
             notify.success(
               result.started ? "Replaced; check its health and logs" : "Replaced, and left stopped",

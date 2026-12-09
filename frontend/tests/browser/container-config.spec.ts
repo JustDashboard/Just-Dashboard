@@ -144,6 +144,39 @@ test("a stopped container is replaced and left stopped, and the confirm says so"
   expect(replaced[0]).toMatchObject({ image: "louislam/uptime-kuma:2", start: false })
 })
 
+test("a stopped container replaced with a caveat is still said to be left stopped", async ({
+  page,
+}) => {
+  await mockContainerPage(page, { killed: true })
+  // As the server answers a container with no memory limit: with its caveat.
+  await page.route(`**/api/v1/docker/containers/${STANDALONE}/recreate`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: STANDALONE,
+        name: "uptime-kuma",
+        ports: [],
+        warnings: ["no memory limit is set"],
+        started: false,
+      }),
+    }),
+  )
+  await page.goto(`/docker/containers/${STANDALONE}?tab=configure`)
+  await page.getByRole("button", { name: "Edit", exact: true }).click()
+  await expect(page.locator(".monaco-editor")).toBeVisible({ timeout: 20_000 })
+  await expect.poll(() => editorValue(page)).toContain('"start": false')
+  await setEditorValue(page, (await editorValue(page)).replace("uptime-kuma:1", "uptime-kuma:2"))
+  await page.getByRole("button", { name: "Preview", exact: true }).click()
+  await page.getByRole("button", { name: "Replace", exact: true }).click()
+  await page
+    .getByRole("dialog", { name: "Replace uptime-kuma" })
+    .getByRole("button", { name: "Replace", exact: true })
+    .click()
+  await expect(page.getByText("Replaced and left stopped, with caveats")).toBeVisible()
+  await expect(page.getByText("no memory limit is set")).toBeVisible()
+})
+
 test("a refused preview says why, and a container gone before Replace stays where it was", async ({
   page,
 }) => {
