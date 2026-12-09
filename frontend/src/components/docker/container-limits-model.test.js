@@ -76,4 +76,25 @@ describe("the Limits dialog's change", () => {
       cpus: 0.01,
     })
   })
+
+  test("takes no more cores than the server has, once a reading has said how many", () => {
+    // Docker: "range of CPUs is from 0.01 to 12.00, as there are only 12 CPUs available".
+    const current = limitFields(0, 0)
+    expect(limitErrors({ memory: "", cpus: "16" }, current, 12)).toEqual({
+      cpus: "At most 12 cores, the server's count",
+    })
+    expect(limitErrors({ memory: "", cpus: "2" }, current, 1).cpus).toBe(
+      "At most 1 core, the server's count",
+    )
+    expect(limitsChange({ memory: "", cpus: "16" }, current, 12)).toBeUndefined()
+    expect(limitsChange({ memory: "", cpus: "12" }, current, 12)).toEqual({
+      memoryMb: undefined,
+      cpus: 12,
+    })
+    // Not yet read: the server says it, as before.
+    expect(limitsChange({ memory: "", cpus: "16" }, current)).toEqual({
+      memoryMb: undefined,
+      cpus: 16,
+    })
+  })
 })

@@ -64,6 +64,8 @@ export function ContainerUsageTab({
   )
   const control = can("service.control")
   const edit = control ? () => setEditing(true) : undefined
+  // The live frame says the server's cores, the most a limit may be.
+  const frame = useContainerFrame(detail.id)
 
   return (
     <div className="flex min-w-0 flex-col gap-8" data-testid="container-usage">
@@ -94,6 +96,7 @@ export function ContainerUsageTab({
       <ContainerInterfaces detail={detail} running={running} />
       <LimitsDialog
         detail={detail}
+        hostCpus={frame.stats?.hostCpus}
         open={editing}
         onClose={() => setEditing(false)}
         onSaved={onLimitsSaved}

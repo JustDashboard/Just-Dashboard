@@ -19,8 +19,10 @@ type Fields = { memory: string; cpus: string }
  * Why a field cannot be applied, in the words its line says it, or undefined
  * when it can: left as it opened, emptied (which lifts the limit), or a limit
  * Docker takes. Said on the field, so Apply is never off without a reason.
+ * `hostCpus`, when known, is the most cores Docker takes: it refuses more
+ * than the server has ("range of CPUs is from 0.01 to 12.00").
  */
-export function limitErrors(fields: Fields, current: Fields): Partial<Fields> {
+export function limitErrors(fields: Fields, current: Fields, hostCpus?: number): Partial<Fields> {
   const errors: Partial<Fields> = {}
   const memory = fields.memory.trim()
   if (memory !== current.memory && memory !== "") {
@@ -33,6 +35,8 @@ export function limitErrors(fields: Fields, current: Fields): Partial<Fields> {
     const n = Number(cpus)
     if (!Number.isFinite(n) || n <= 0) errors.cpus = "A number of cores above 0"
     else if (n < LEAST_CPUS) errors.cpus = `At least ${LEAST_CPUS} cores`
+    else if (hostCpus && n > hostCpus)
+      errors.cpus = `At most ${hostCpus} ${hostCpus === 1 ? "core" : "cores"}, the server's count`
   }
   return errors
 }
@@ -46,8 +50,9 @@ export function limitErrors(fields: Fields, current: Fields): Partial<Fields> {
 export function limitsChange(
   fields: Fields,
   current: Fields,
+  hostCpus?: number,
 ): { memoryMb?: number; cpus?: number } | undefined {
-  const errors = limitErrors(fields, current)
+  const errors = limitErrors(fields, current, hostCpus)
   if (errors.memory || errors.cpus) return undefined
   const read = (value: string, was: string) => {
     const text = value.trim()
