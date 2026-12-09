@@ -1,4 +1,4 @@
-import { expect, test, type Page, type WebSocketRoute } from "@playwright/test"
+import { expect, test, type Locator, type Page, type WebSocketRoute } from "@playwright/test"
 import { N8N, RUNNER, STANDALONE, mockContainerPage } from "./container-page-fixture"
 import { framesAlongTheSheet } from "./sheet-frame"
 
@@ -19,6 +19,25 @@ function searches(page: Page) {
 }
 
 const workbench = (page: Page) => page.locator("[data-slot=logs-workbench]")
+
+/**
+ * Where a row stands and how tall it is, once it has stopped moving: read
+ * while the list rises into place it is a fraction of a pixel off.
+ */
+async function atRest(row: Locator) {
+  let last = ""
+  await expect
+    .poll(async () => {
+      const box = await row.boundingBox()
+      const now = JSON.stringify(box && [box.y, box.height])
+      const still = now === last
+      last = now
+      return still
+    })
+    .toBe(true)
+  const box = (await row.boundingBox())!
+  return { y: box.y, height: box.height }
+}
 
 /** One of n8n's events, `minutes` before now, in the shape `/docker/events` sends. */
 function n8nEvent(minutes: number, action: string, extra: Record<string, unknown> = {}) {
@@ -120,8 +139,9 @@ test("an exit's Output around this opens History on the minute either side", asy
 
   const events = page.getByRole("region", { name: "Container events" })
   const loop = events.getByRole("listitem").filter({ hasText: /^Restarted ×/ })
-  // Its rows keep one height: the loop's events and its last lines open beside it.
-  const before = (await loop.boundingBox())!.height
+  // Its rows keep their place and height: the loop's events and its last
+  // lines open beside it.
+  const before = await atRest(loop)
   await loop.getByRole("button", { name: /^Show the \d+ events$/ }).click()
   await expect(page.getByRole("dialog", { name: /^The \d+ events$/ })).toBeVisible()
   await page.keyboard.press("Escape")
@@ -129,7 +149,7 @@ test("an exit's Output around this opens History on the minute either side", asy
   await expect(
     page.getByRole("dialog", { name: "Last lines, the minute before its last exit" }),
   ).toBeVisible()
-  expect((await loop.boundingBox())!.height).toBe(before)
+  expect(await atRest(loop)).toEqual(before)
   await page.keyboard.press("Escape")
 
   await loop.getByRole("button", { name: "Output around this" }).click()
