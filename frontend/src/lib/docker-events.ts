@@ -272,18 +272,22 @@ export function lastLinesSearch(time: string) {
   }
 }
 
-/** "40 s", "12 min", "2 h 5 min": how long a loop has been going. */
 /**
  * An event's sentence without the container's own name in front, where every
  * row is about that one container: "automations-n8n-1 is healthy" reads as
- * "Healthy" under a page or a pane already named for it.
+ * "Healthy" under a page or a pane already named for it. The server says a
+ * few with the name as a possessive or before a colon ("db's limits were
+ * changed", "db: health_status: starting"), and those lose it too.
  */
 export function ownWords(message: string, name: string) {
-  if (!name || !message.startsWith(`${name} `)) return message
-  const rest = message.slice(name.length + 1).replace(/^(is|was) /, "")
+  if (!name) return message
+  const lead = [`${name} `, `${name}'s `, `${name}: `].find((one) => message.startsWith(one))
+  if (!lead) return message
+  const rest = message.slice(lead.length).replace(/^(is|was) /, "")
   return rest.charAt(0).toUpperCase() + rest.slice(1)
 }
 
+/** "40 s", "12 min", "2 h 5 min": how long a loop has been going. */
 export function spanWords(ms: number) {
   const seconds = Math.max(0, Math.round(ms / 1000))
   if (seconds < 60) return `${seconds} s`
@@ -742,9 +746,16 @@ export function foldBursts(entries: EventEntry[]): FeedEntry[] {
  * OOM kills and restarts — what a container's Events tab counts in amber, as
  * a deployment's does. A clean exit is a stop or a release swap, not a
  * disruption, and an OOM kill with the exit it caused is one, not two.
+ *
+ * An exit somebody asked for is not a failed one whatever its status
+ * (`settleAskedExits`): most programs answer `docker stop`'s SIGTERM with
+ * 143, so a Stop pressed on the page counted as a crash, and a Restart as
+ * two disruptions, its exit and the restart.
  */
 export function disruptionsSince(events: DockerEvent[], from: number): number {
-  const recent = events.filter((event) => event.type === "container" && at(event) > from)
+  const recent = settleAskedExits(events).filter(
+    (event) => event.type === "container" && at(event) > from,
+  )
   const exits = recent.filter((event) => event.action === "die")
   return recent.filter((event) => {
     if (event.action === "restart") return true
