@@ -1,0 +1,53 @@
+import { expect, test } from "@playwright/test"
+import { N8N, mockContainerPage } from "./container-page-fixture"
+
+/**
+ * The Limits dialog on a container's Usage tab: each field opens holding the
+ * limit as it stands, and emptying one lifts that limit (`-1`), which Docker's
+ * update has no other way to say.
+ */
+
+test("Limits opens holding each limit, and an emptied field lifts it", async ({ page }) => {
+  await mockContainerPage(page)
+  const sent: unknown[] = []
+  await page.route(`**/api/v1/docker/containers/${N8N}/resources`, async (route) => {
+    sent.push(route.request().postDataJSON())
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ warnings: [] }),
+    })
+  })
+  await page.goto(`/docker/containers/${N8N}?tab=usage`)
+
+  await page.getByRole("button", { name: "Change limits" }).click()
+  const dialog = page.getByRole("dialog", { name: "Limits" })
+  const memory = dialog.getByRole("spinbutton", { name: /Memory in MiB/ })
+  const cpus = dialog.getByRole("spinbutton", { name: /Processor in cores/ })
+  await expect(memory).toHaveValue("2048")
+  await expect(cpus).toHaveValue("2")
+  await expect(dialog.getByText("Now 2.0 GB")).toBeVisible()
+  // Nothing differs from how it opened, so there is nothing to apply.
+  await expect(dialog.getByRole("button", { name: "Apply" })).toBeDisabled()
+
+  const before = await dialog.boundingBox()
+  await memory.fill("")
+  await expect(memory).toHaveAttribute("placeholder", "No limit")
+  await expect(dialog.getByText("Lifts the limit of 2.0 GB")).toBeVisible()
+  // The line changes its words, not the dialog's height.
+  expect((await dialog.boundingBox())?.height).toBe(before?.height)
+
+  await dialog.getByRole("button", { name: "Apply" }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(sent).toEqual([{ memoryMb: -1 }])
+
+  // Opened again, it starts from the limits as they stand, and both lift.
+  await page.getByRole("button", { name: "Change limits" }).click()
+  await expect(memory).toHaveValue("2048")
+  await memory.fill("")
+  await cpus.fill("")
+  await expect(dialog.getByText("Lifts the limit of 2 cores")).toBeVisible()
+  await dialog.getByRole("button", { name: "Apply" }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(sent).toEqual([{ memoryMb: -1 }, { memoryMb: -1, cpus: -1 }])
+})

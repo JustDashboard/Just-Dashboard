@@ -108,6 +108,15 @@ describe("readSettings", () => {
     expect(at(768 * 1024 * 1024).map((f) => f.label)).toEqual(["Memory", "Memory + swap"])
     expect(at(-1).find((f) => f.label === "Swap")?.value).toBe("unlimited")
   })
+
+  test("a memory limit lifted in place is no limit", () => {
+    // What the backend's NoLimit update sets, since Docker's update has no "none".
+    const lifted = readSettings(
+      { HostConfig: { Memory: 2 ** 62, MemorySwap: 2 ** 63 - 4096, CpuQuota: -1 } },
+      detail,
+    ).limits
+    expect(lifted.map((f) => f.label)).toEqual([])
+  })
 })
 
 describe("healthOf", () => {

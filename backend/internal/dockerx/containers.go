@@ -227,6 +227,9 @@ func (c *Client) listContainerSummaries(ctx context.Context, options container.L
 // already reports, so the listing takes it from there and the two agree.
 func (c *Client) enrichUptime(ctx context.Context, list []Container, inspectStopped bool) {
 	now := time.Now()
+	// Read once, for the first running container: a CPU limit of every core
+	// the machine has is none (cpuLimitOf).
+	hostCPUs := -1
 	for i := range list {
 		unnamed := IsImageID(list[i].Image)
 		if list[i].State != "exited" {
@@ -257,7 +260,10 @@ func (c *Client) enrichUptime(ctx context.Context, list []Container, inspectStop
 		if list[i].State != "running" || insp.State == nil {
 			continue
 		}
-		enrichContainer(&list[i], insp)
+		if hostCPUs < 0 {
+			_, hostCPUs = c.HostCapacity(ctx)
+		}
+		enrichContainer(&list[i], insp, hostCPUs)
 	}
 }
 
@@ -277,7 +283,7 @@ func recordLastRun(ct *Container, insp container.InspectResponse) {
 	}
 }
 
-func enrichContainer(ct *Container, insp container.InspectResponse) {
+func enrichContainer(ct *Container, insp container.InspectResponse, hostCPUs int) {
 	if insp.State == nil {
 		return
 	}
@@ -292,15 +298,10 @@ func enrichContainer(ct *Container, insp container.InspectResponse) {
 	}
 	ct.HasHealthchk = healthFactsOf(insp).hasCheck
 	if insp.HostConfig != nil {
-		ct.MemoryLimit = insp.HostConfig.Memory
+		ct.MemoryLimit = memoryLimitOf(insp.HostConfig)
 		ct.RestartPolicy = string(insp.HostConfig.RestartPolicy.Name)
 		ct.Privileged = insp.HostConfig.Privileged
-		switch {
-		case insp.HostConfig.NanoCPUs > 0:
-			ct.CPULimit = float64(insp.HostConfig.NanoCPUs) / 1e9
-		case insp.HostConfig.CPUQuota > 0 && insp.HostConfig.CPUPeriod > 0:
-			ct.CPULimit = float64(insp.HostConfig.CPUQuota) / float64(insp.HostConfig.CPUPeriod)
-		}
+		ct.CPULimit = cpuLimitOf(insp.HostConfig, hostCPUs)
 	}
 }
 
@@ -518,13 +519,9 @@ func (c *Client) Inspect(ctx context.Context, id string) (*ContainerDetail, erro
 	d.Inspected = true
 	d.HasHealthchk = healthFactsOf(insp).hasCheck
 	if insp.HostConfig != nil {
-		d.MemoryLimit = insp.HostConfig.Memory
-		switch {
-		case insp.HostConfig.NanoCPUs > 0:
-			d.CPULimit = float64(insp.HostConfig.NanoCPUs) / 1e9
-		case insp.HostConfig.CPUQuota > 0 && insp.HostConfig.CPUPeriod > 0:
-			d.CPULimit = float64(insp.HostConfig.CPUQuota) / float64(insp.HostConfig.CPUPeriod)
-		}
+		_, hostCPUs := c.HostCapacity(ctx)
+		d.MemoryLimit = memoryLimitOf(insp.HostConfig)
+		d.CPULimit = cpuLimitOf(insp.HostConfig, hostCPUs)
 	}
 	return d, nil
 }

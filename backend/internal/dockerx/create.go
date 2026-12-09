@@ -845,15 +845,19 @@ func (c *Client) SpecOf(ctx context.Context, id string) (*ContainerSpec, error) 
 		if hc.Init != nil {
 			spec.Init = *hc.Init
 		}
+		// Read as every page reads them (limits.go): a lifted limit is none,
+		// and a quota set with --cpu-quota is cores like a --cpus.
+		_, hostCPUs := c.HostCapacity(ctx)
+		memory := memoryLimitOf(hc)
 		spec.Limits = ResourceLimits{
-			MemoryMB:  hc.Memory / (1024 * 1024),
-			CPUs:      float64(hc.NanoCPUs) / 1e9,
+			MemoryMB:  memory / (1024 * 1024),
+			CPUs:      cpuLimitOf(hc, hostCPUs),
 			ShmSizeMB: hc.ShmSize / (1024 * 1024),
 		}
 		if hc.PidsLimit != nil {
 			spec.Limits.PidsLimit = *hc.PidsLimit
 		}
-		spec.Limits.MemorySwapMB = chosenSwapMB(hc.Memory, hc.MemorySwap)
+		spec.Limits.MemorySwapMB = chosenSwapMB(memory, hc.MemorySwap)
 		for _, d := range hc.Devices {
 			spec.Devices = append(spec.Devices, DeviceSpec{
 				Host: d.PathOnHost, Container: d.PathInContainer, Permissions: d.CgroupPermissions,
@@ -1088,11 +1092,20 @@ func (c *Client) Recreate(ctx context.Context, id string, opts RecreateOptions, 
 	return res, nil
 }
 
+// ValidateResourceUpdate checks a limits update before anything is read: each
+// figure is positive, zero for "leave it", or NoLimit for memory and CPU.
 func ValidateResourceUpdate(limits ResourceLimits) error {
-	if limits.MemoryMB < 0 || (limits.MemoryMB > 0 && limits.MemoryMB < 6) || limits.MemoryMB > math.MaxInt64/(2*1024*1024) || limits.MemorySwapMB < 0 || limits.MemorySwapMB > math.MaxInt64/(1024*1024) || limits.CPUs < 0 || math.IsNaN(limits.CPUs) || math.IsInf(limits.CPUs, 0) || limits.CPUs >= float64(math.MaxInt64)/1e9 || limits.PidsLimit < 0 {
-		return errors.New("limits must be valid positive values; memory must be at least 6 MiB")
+	memory, cpus := limits.MemoryMB, limits.CPUs
+	if memory < NoLimit || (memory > 0 && memory < 6) || memory > math.MaxInt64/(2*1024*1024) ||
+		limits.MemorySwapMB < 0 || limits.MemorySwapMB > math.MaxInt64/(1024*1024) ||
+		math.IsNaN(cpus) || math.IsInf(cpus, 0) || (cpus < 0 && cpus != NoLimit) || cpus >= float64(math.MaxInt64)/1e9 ||
+		limits.PidsLimit < 0 {
+		return errors.New("limits must be valid positive values, or -1 to lift a memory or CPU limit; memory must be at least 6 MiB")
 	}
-	if limits.MemoryMB == 0 && limits.MemorySwapMB == 0 && limits.CPUs == 0 && limits.PidsLimit == 0 {
+	if memory == NoLimit && limits.MemorySwapMB > 0 {
+		return errors.New("a swap limit needs a memory limit beside it")
+	}
+	if memory == 0 && limits.MemorySwapMB == 0 && cpus == 0 && limits.PidsLimit == 0 {
 		return errors.New("choose a memory, CPU, swap or process limit")
 	}
 	return nil
@@ -1103,7 +1116,7 @@ func ValidateResourceUpdate(limits ResourceLimits) error {
 // Docker can change resources and restart policies in place. Exposing limits
 // separately from Recreate means an operator who put a memory limit on
 // something and got it wrong should not have to destroy the container to fix
-// the number.
+// the number, or to take it off (NoLimit; limits.go says how).
 func (c *Client) UpdateResources(ctx context.Context, id string, limits ResourceLimits) ([]string, error) {
 	if err := ValidateResourceUpdate(limits); err != nil {
 		return nil, err
@@ -1112,36 +1125,20 @@ func (c *Client) UpdateResources(ctx context.Context, id string, limits Resource
 	if err != nil {
 		return nil, err
 	}
+	inspected, err := cli.ContainerInspect(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	hc := inspected.HostConfig
+	if hc == nil {
+		hc = &container.HostConfig{}
+	}
 	res := container.Resources{}
-	if limits.MemoryMB > 0 {
-		res.Memory = limits.MemoryMB * 1024 * 1024
-		if limits.MemorySwapMB == 0 {
-			// Engine update validates against the old total memory+swap limit.
-			// Preserve existing swap headroom, or Docker's equal-RAM default on
-			// a previously unlimited container, when only RAM was selected.
-			inspected, err := cli.ContainerInspect(ctx, id)
-			if err != nil {
-				return nil, err
-			}
-			hc := inspected.HostConfig
-			res.MemorySwap = 2 * res.Memory
-			if hc != nil && hc.MemorySwap == -1 {
-				res.MemorySwap = -1
-			}
-			if hc != nil && hc.MemorySwap > 0 {
-				headroom := max(int64(0), hc.MemorySwap-hc.Memory)
-				if headroom > math.MaxInt64-res.Memory {
-					return nil, errors.New("combined memory and swap limit is too large")
-				}
-				res.MemorySwap = res.Memory + headroom
-			}
-		}
+	if err := memoryUpdate(&res, hc, limits); err != nil {
+		return nil, err
 	}
-	if limits.MemorySwapMB > 0 {
-		res.MemorySwap = limits.MemorySwapMB * 1024 * 1024
-	}
-	if limits.CPUs > 0 {
-		res.NanoCPUs = int64(limits.CPUs * 1e9)
+	if err := c.cpuUpdate(ctx, &res, hc, limits.CPUs); err != nil {
+		return nil, err
 	}
 	if limits.PidsLimit > 0 {
 		pids := limits.PidsLimit
@@ -1152,6 +1149,72 @@ func (c *Client) UpdateResources(ctx context.Context, id string, limits Resource
 		return nil, err
 	}
 	return orEmpty(out.Warnings), nil
+}
+
+// memoryUpdate is the memory half of a limits update.
+func memoryUpdate(res *container.Resources, hc *container.HostConfig, limits ResourceLimits) error {
+	switch {
+	case limits.MemoryMB == NoLimit:
+		if memoryLimitOf(hc) > 0 {
+			res.Memory, res.MemorySwap = liftedMemory, liftedSwap
+		}
+		return nil
+	case limits.MemoryMB > 0:
+		res.Memory = limits.MemoryMB * 1024 * 1024
+		if limits.MemorySwapMB == 0 {
+			// Engine update validates against the old total memory+swap limit.
+			// Preserve existing swap headroom, or Docker's twice-the-memory
+			// default on a container with no limit (lifted ones included),
+			// when only RAM was selected.
+			res.MemorySwap = 2 * res.Memory
+			switch {
+			case hc.MemorySwap == -1:
+				res.MemorySwap = -1
+			case memoryLimitOf(hc) > 0 && hc.MemorySwap > 0:
+				headroom := max(int64(0), hc.MemorySwap-hc.Memory)
+				if headroom > math.MaxInt64-res.Memory {
+					return errors.New("combined memory and swap limit is too large")
+				}
+				res.MemorySwap = res.Memory + headroom
+			}
+		}
+	}
+	if limits.MemorySwapMB > 0 {
+		res.MemorySwap = limits.MemorySwapMB * 1024 * 1024
+	}
+	return nil
+}
+
+// cpuUpdate is the processor half, in the form the container already holds
+// its limit in (quotaForm): Docker refuses --cpus on a container with a quota
+// and the reverse.
+func (c *Client) cpuUpdate(ctx context.Context, res *container.Resources, hc *container.HostConfig, cpus float64) error {
+	switch {
+	case cpus == NoLimit && hc.NanoCPUs > 0:
+		// --cpus cannot go back to zero; every core the machine has is the
+		// same as none, and is the most the daemon accepts.
+		_, hostCPUs := c.HostCapacity(ctx)
+		if hostCPUs <= 0 {
+			return errors.New("the server's processor count could not be read, so the CPU limit cannot be lifted")
+		}
+		if every := int64(hostCPUs) * 1e9; hc.NanoCPUs < every {
+			res.NanoCPUs = every
+		}
+	case cpus == NoLimit:
+		if hc.CPUQuota > 0 {
+			res.CPUQuota = -1
+		}
+	case cpus > 0 && quotaForm(hc):
+		period := hc.CPUPeriod
+		if period <= 0 {
+			period = defaultCPUPeriod
+			res.CPUPeriod = period
+		}
+		res.CPUQuota = int64(math.Round(cpus * float64(period)))
+	case cpus > 0:
+		res.NanoCPUs = int64(cpus * 1e9)
+	}
+	return nil
 }
 
 func ValidateRestartPolicyUpdate(name string, retries int) error {

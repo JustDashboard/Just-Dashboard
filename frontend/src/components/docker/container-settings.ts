@@ -45,6 +45,7 @@ const strings = (value: unknown): string[] =>
 
 /** Docker's own answer for each, which the view leaves unsaid. */
 const DEFAULT_SHM = 64 * 1024 * 1024
+const LIFTED_MEMORY = 2 ** 50
 const DEFAULT_STOP = new Set(["", "SIGTERM", "15", "TERM"])
 const COMPOSE_LABEL = "com.docker.compose."
 
@@ -104,11 +105,14 @@ export function readSettings(
   if (host.Init === true) runs.push({ label: "Init", value: "tini as PID 1" })
 
   const limits: SettingFact[] = []
-  const memory = num(host.Memory)
+  // A figure past any machine is a limit lifted in place, which Docker's
+  // update can only do that way (backend dockerx/limits.go): none.
+  const lifted = num(host.Memory) >= LIFTED_MEMORY
+  const memory = lifted ? 0 : num(host.Memory)
   if (memory > 0) limits.push({ label: "Memory", value: bytes(memory) })
   const reservation = num(host.MemoryReservation)
   if (reservation > 0) limits.push({ label: "Reserved", value: bytes(reservation) })
-  const swap = num(host.MemorySwap)
+  const swap = lifted ? 0 : num(host.MemorySwap)
   if (swap === -1) limits.push({ label: "Swap", value: "unlimited" })
   else if (swap > 0 && swap !== 2 * memory)
     limits.push({ label: "Memory + swap", value: bytes(swap) })

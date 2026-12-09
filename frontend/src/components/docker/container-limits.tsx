@@ -10,12 +10,15 @@ import { Field, FormNote } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { limitFields, limitsChange } from "./container-limits-model"
 
 /**
  * The container's memory limit and processor quota, changed in place: the one
  * thing about a container Docker lets change without replacing it, applied to
- * the running cgroup at once (`PATCH /docker/containers/{id}/resources`). A
- * field left empty is left as it is.
+ * the running cgroup at once (`PATCH /docker/containers/{id}/resources`). Each
+ * field opens holding the limit as it stands; a field emptied lifts its limit
+ * (`-1`, which the backend turns into a figure past the machine since Docker's
+ * update has no "none"), and a field left as it opened is not sent.
  *
  * It was a form that opened inside the Limits block and grew it by two fields,
  * two buttons and a paragraph; a small dialog keeps the readings where they
@@ -32,28 +35,37 @@ export function LimitsDialog({
   onClose: () => void
   onSaved: () => void
 }) {
-  const [memory, setMemory] = useState("")
-  const [cpus, setCpus] = useState("")
-  const [busy, setBusy] = useState(false)
-  // The first field, so a number can be typed the moment it opens.
-  const first = useRef<HTMLInputElement>(null)
   const memoryLimit = detail.memoryLimit ?? 0
   const cpuLimit = detail.cpuLimit ?? 0
-  const memoryMb = Number(memory) || undefined
-  const cores = Number(cpus) || undefined
+  const current = limitFields(memoryLimit, cpuLimit)
+  const [memory, setMemory] = useState(current.memory)
+  const [cpus, setCpus] = useState(current.cpus)
+  const [busy, setBusy] = useState(false)
+  // Each opening starts from the limits as they stand now, not as they
+  // stood when the dialog was last closed.
+  const [shown, setShown] = useState(open)
+  if (open !== shown) {
+    setShown(open)
+    if (open) {
+      setMemory(current.memory)
+      setCpus(current.cpus)
+    }
+  }
+  // The first field, so a number can be typed the moment it opens.
+  const first = useRef<HTMLInputElement>(null)
+  const change = limitsChange({ memory, cpus }, current)
 
   const close = () => {
     if (busy) return
-    setMemory("")
-    setCpus("")
     onClose()
   }
   const save = async () => {
+    if (!change) return
     setBusy(true)
     try {
       const res = await patch<{ warnings: string[] }>(
         `/docker/containers/${detail.id}/resources`,
-        { memoryMb, cpus: cores },
+        change,
         {},
       )
       if (res.warnings?.length) {
@@ -61,8 +73,6 @@ export function LimitsDialog({
       } else {
         notify.success("Limits updated")
       }
-      setMemory("")
-      setCpus("")
       onClose()
       onSaved()
     } catch (err) {
@@ -86,11 +96,7 @@ export function LimitsDialog({
           <Button variant="outline" onClick={close} disabled={busy}>
             Cancel
           </Button>
-          <Button
-            onClick={() => void save()}
-            disabled={memoryMb === undefined && cores === undefined}
-            pending={busy}
-          >
+          <Button onClick={() => void save()} disabled={!change} pending={busy}>
             Apply
           </Button>
         </>
@@ -100,13 +106,13 @@ export function LimitsDialog({
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault()
-          if (memoryMb !== undefined || cores !== undefined) void save()
+          void save()
         }}
       >
         <Field
           label="Memory in MiB"
           htmlFor="limit-memory"
-          hint={memoryLimit > 0 ? `Now ${bytes(memoryLimit)}` : "Now no limit"}
+          hint={limitHint(memoryLimit > 0 ? bytes(memoryLimit) : "", memory)}
         >
           <Input
             ref={first}
@@ -115,7 +121,7 @@ export function LimitsDialog({
             min={6}
             inputMode="numeric"
             value={memory}
-            placeholder={memoryLimit > 0 ? String(Math.round(memoryLimit / 2 ** 20)) : "No limit"}
+            placeholder="No limit"
             onChange={(event) => setMemory(event.target.value)}
             className="font-mono"
           />
@@ -123,18 +129,19 @@ export function LimitsDialog({
         <Field
           label="Processor in cores"
           htmlFor="limit-cpus"
-          hint={
-            cpuLimit > 0 ? `Now ${cpuLimit} ${cpuLimit === 1 ? "core" : "cores"}` : "Now no quota"
-          }
+          hint={limitHint(
+            cpuLimit > 0 ? `${cpuLimit} ${cpuLimit === 1 ? "core" : "cores"}` : "",
+            cpus,
+          )}
         >
           <Input
             id="limit-cpus"
             type="number"
             min={0.01}
-            step="0.5"
+            step="any"
             inputMode="decimal"
             value={cpus}
-            placeholder={cpuLimit > 0 ? String(cpuLimit) : "No quota"}
+            placeholder="No limit"
             onChange={(event) => setCpus(event.target.value)}
             className="font-mono"
           />
@@ -153,4 +160,13 @@ export function LimitsDialog({
       </form>
     </Modal>
   )
+}
+
+/**
+ * A field's line: the limit as it stands, or, once the field is emptied on a
+ * container that has one, that Apply lifts it.
+ */
+function limitHint(now: string, value: string) {
+  if (!now) return "Now no limit"
+  return value.trim() === "" ? `Lifts the limit of ${now}` : `Now ${now}`
 }
