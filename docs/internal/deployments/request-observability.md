@@ -584,8 +584,13 @@ one event to the feed and to the browser's `eventKey`), the typed columns the co
 dashboard caused an event is read from the audit log when the row is shown, as it is for the ring.
 
 `requested` is what the stream can say about intent: a `stop` or a `kill` was asked of the daemon,
-and a `die` within thirty seconds of a kill of the same container is that kill taking effect rather
-than a crash. A container in a tight restart loop is sampled rather than kept whole — a token bucket
+whatever it sent, and a `die` is when the rule every page draws names it
+([docker-files-logs](../backend/docker-files-logs.md), `dockerx/events_asked.go`): a kill that ends a
+process up to thirty seconds before it, or the `stop` Docker writes within two seconds of it, with no
+start or other exit of the container between. Docker 29 writes the stop just before the exit, and the
+exit is judged as it arrives; when the stop comes after, the store sets the flag on the exit's row
+then (`markStoppedExit`, never on a row from before the container's last start). A reload's HUP is
+asked for; the exit after it is not. A container in a tight restart loop is sampled rather than kept whole — a token bucket
 of 30 events per container, refilled one every ten seconds, which is still every restart Docker's own
 backoff allows once it reaches its one-minute ceiling — so thirty days of one broken container is not
 ten million rows; the ring keeps every one for the hour.
@@ -598,7 +603,13 @@ after each hour (`eventPruneEvery`), a DELETE by `ts_nano` over an index of its 
 
 `deploymentLifecycleEvents` merges the two halves (`mergeLifecycleEvents`): the ring's owned slice
 first, the store's `Find` with the same kinds, search, window and limit second, deduped on the
-nanosecond, kind, action, id and name, newest first, cut at the limit. A store that cannot be read
+nanosecond, kind, action, id and name — the ring's copy kept, with the store's `requested` — newest
+first, cut at the limit. Then it settles the exits somebody asked for (`dockerx.SettleAskedExits`),
+the rule the container and stack pages draw in the browser: an asked exit comes back a `notice` with
+`requested` set, its status still said, so a restart's 143 is a stop on the deployment's Events tab,
+traffic strip and chart marks as it is on the container's page, and a reload that crashed is a crash
+on both. The socket settles each exit by the kill or stop heard before it (`ExitSettler`); an exit
+only a later stop names is settled by the next poll, whose copy the page prefers. A store that cannot be read
 costs the history and not the feed. The response carries `recordSince` (the store's oldest row for
 any deployment — an environment with no events has been steady only as long as somebody was
 listening) and `retentionDays`; `since` is still the stream's own connection time, which the feed
@@ -612,8 +623,12 @@ running and healthy. Two records answer it. `OrchestrationStore.ReleaseSpans` re
 `activated_at` (its readiness checks passing and the route switched to it) to its `retired_at` or
 `rolled_back_at`, whichever came first, open while it is live — the time the environment was meant to
 be serving. `EventStore.Timeline` is the environment's container events oldest first, and
-`ComputeAvailability` walks them per container: `die`, `oom`, `kill`, `pause` and `health_status:
-unhealthy` open a down interval, `start`, `unpause` and `health_status: healthy` close it, a `destroy`
+`ComputeAvailability` walks them per container: `die`, `pause` and `health_status: unhealthy` open a
+down interval, `start`, `unpause` and `health_status: healthy` close it; a `kill` whose signal ends a
+process, or an `oom`, is where the exit that follows it within thirty seconds began its downtime (a
+server stops taking connections when it is told to stop) and nothing on its own — until round 3 of
+0.9.3 any kill opened downtime, so a reload's HUP, or the kernel taking a worker the main process
+starts again, read as the deployment down from that moment to its next start; a `destroy`
 while down keeps the release down until another of its containers starts, and an interval is clipped
 to its release's live span, so the old release's exit after a blue/green cutover is nobody's downtime
 and a candidate that failed its readiness checks never counts. Overlapping intervals of two containers
@@ -801,7 +816,8 @@ headers** and the entry itself, folded. Copy as JSON carries the record with the
 What the container did is the Events tab's: its count is the hour's disruptions — an exit
 that was not clean, an OOM kill, a restart. An exit with status 0 is not a disruption: it is a
 routine stop or the old container of a release swap, which the server already logs as a notice, and
-the Events tab does not count it. A kill is not counted either, because Docker reports the exit
+the Events tab does not count it; nor is an exit somebody asked for — a restart's 143 — which the
+feed serves settled as a notice (`SettleAskedExits`, above). A kill is not counted either, because Docker reports the exit
 that follows it and one stop would read as two. The chart
 carries marks through the house chart's `events`: a release going live (`releases[].activatedAt`,
 the Metrics page's deploy colour), a container exit that was not clean or an OOM kill (danger), a
