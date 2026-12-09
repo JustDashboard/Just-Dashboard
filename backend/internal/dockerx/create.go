@@ -668,6 +668,15 @@ func (s ContainerSpec) toEngine() (*container.Config, *container.HostConfig, *ne
 			strings.ContainsFunc(path+options, unicode.IsControl) {
 			return nil, nil, nil, nil, fmt.Errorf("memory mount %q must be an absolute path inside the container, with its options on one line", path)
 		}
+		// The Engine passes these to the runtime as mount flags, and a
+		// memory mount made a bind or a remount is a mount of something
+		// else: none of them is a memory mount's option.
+		for _, option := range strings.Split(options, ",") {
+			switch strings.TrimSpace(option) {
+			case "bind", "rbind", "remount":
+				return nil, nil, nil, nil, fmt.Errorf("memory mount %q cannot take the option %s", path, strings.TrimSpace(option))
+			}
+		}
 		if hostCfg.Tmpfs == nil {
 			hostCfg.Tmpfs = map[string]string{}
 		}

@@ -486,3 +486,18 @@ func TestAReplacementWaitsForTheStopTheContainerAskedFor(t *testing.T) {
 		}
 	}
 }
+
+// A memory mount made a bind or a remount is a mount of something else; the
+// Engine would hand those words to the runtime as mount flags.
+func TestAMemoryMountRefusesTheOptionsThatMakeItAnotherMount(t *testing.T) {
+	for _, options := range []string{"rbind", "size=16m,bind", "remount, ro"} {
+		spec := ContainerSpec{Image: "alpine", Tmpfs: map[string]string{"/x": options}}
+		if _, _, _, _, err := spec.toEngine(); err == nil || !strings.Contains(err.Error(), "cannot take the option") {
+			t.Errorf("%q: %v", options, err)
+		}
+	}
+	spec := ContainerSpec{Image: "alpine", Tmpfs: map[string]string{"/x": "rw,exec,size=16m,mode=1777,uid=1000"}}
+	if _, host, _, _, err := spec.toEngine(); err != nil || host.Tmpfs["/x"] != "rw,exec,size=16m,mode=1777,uid=1000" {
+		t.Fatalf("a memory mount's own options: %v", err)
+	}
+}
