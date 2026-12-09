@@ -1158,7 +1158,8 @@ that does something.
   `.env` that keeps the masks and quotes what a shell would split, and Edit (administrators only) to
   the stack's compose file or the Configuration tab. No variable at all keeps the section's head and
   Edit over one line. The section is `EnvironmentSection`, which a process's, a service's and a PM2
-  application's Environment tab draw too, with their own table label and empty line. The view strip
+  application's Environment tab draw too, with their own table label and empty line (a PM2 cluster's
+  says whose beside the title, "of worker #0", the reasoning on hover). The view strip
   counts what it was given. Each other
   view is the overhauled page it stands in
   for. **Usage** (`container-usage-tab.tsx`, its words in `container-usage-model.ts`) is a project
@@ -1167,10 +1168,15 @@ that does something.
   container's own exits, OOM kills and folded restart loops as the charts' markers
   (`usage-markers.ts`) and, in place of the Runtime's tiles, four reading lines: memory and processor
   against their limits in words, kills and crashes, processes. Limits is the head's verb, a dialog
-  (`container-limits.tsx`); a missing memory limit earns one warning line under the memory
-  reading, its reason on hover, only where it cost or threatens something. Sizes keep three
-  figures ("690 MB of 2.0 GB allowed") and a processor quota is said at two places ("0.30 of 1.5
-  cores allowed"); the interfaces (`container-interfaces.tsx`) are a table only with two or more.
+  (`container-limits.tsx`, `container-limits-model.ts`): each field opens holding its limit, an
+  emptied one lifts it, and what Docker would refuse (not a whole number of MiB, under 6 MiB, under
+  a hundredth of a core) is said on the field's line with Apply off; on a compose container it says
+  the next deploy resets it, with the way to the compose file for an administrator. A missing memory
+  limit earns one warning line under the memory reading, its reason on hover, only where it cost or
+  threatens something; its fix is the compose file for an administrator and the limit in place for
+  anyone else who may change limits. Sizes keep three figures ("690 MB of 2.0 GB allowed", "0.98
+  GB" rather than "1000 MB") and a processor quota is said at two places ("0.30 of 1.5 cores
+  allowed"); the interfaces (`container-interfaces.tsx`) are a table only with two or more.
   `RuntimeUsage` takes `running={false}` for a stopped container: no
   socket, the recorded hour, and "Not running" rather than a socket waiting forever. Pause and Export
   CSV are the Metrics page's, and a pinned moment holds its inspector over the charts. **Storage**
@@ -1231,11 +1237,12 @@ that does something.
   the workbench: a rail of the inspect document's sections from `lg` (a section picker below it) and
   the picked one as coloured JSON in the `CODE` hues, folding, filterable, a Copy of what is shown,
   credentials still masked and never matched by the filter (`maskInspect`: the environment, the
-  command, entrypoint and arguments, the health check and the labels; the Reveal counts what the view
-  on screen hides). *Edit* (`container-spec-editor.tsx`) is the
+  command, entrypoint and arguments, the health check, the labels and the log driver's options; the
+  Reveal counts what the view on screen hides). *Edit* (`container-spec-editor.tsx`) is the
   specification as JSON in the code editor, its edited fields as tags at its head and one line of
   refusal while it is not a specification the server takes (name kept, image and limits required),
-  beside the compose equivalent once previewed, with one *Not carried* line naming what the
+  beside the compose equivalent once previewed (`POST /docker/containers/preview?replacing=<id>`, so
+  it is previewed as this container's replacement), with one *Not carried* line naming what the
   preview's `dropped` says the replacement will not have; Preview and Replace are the strip's verbs,
   Replace is confirmed in a dialog that says what changes, what is lost and what is not carried, and
   refused for an auto-remove container or without `destructive`; the page then moves to the
