@@ -65,8 +65,8 @@ end (`end`).
 
 ## Use when, and when not
 
-- **Use it** for the sibling list beside any item's detail page: a process, a unit, a container, a
-  site, an account, a device.
+- **Use it** for the sibling list beside any item's detail page: a process, a unit, a stack, a
+  site, an account, a device. Not a container's page, which the operator wanted alone (0.9.3).
 - **Not** for a workbench's own panes (the terminal's sessions, the schema rail, the logs
   sources, the map). They have heads, actions and grouped rows of their own: `WorkbenchSide` and
   the workbench rail parts.
