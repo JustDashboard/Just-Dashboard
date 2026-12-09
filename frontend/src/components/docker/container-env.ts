@@ -417,8 +417,9 @@ function headerValue(text: string, v: number, quote: string, mask: string) {
  * (`-H "Authorization: Bearer …"`, `X-Api-Key: …`), a JSON or YAML field
  * (`{"password":"…"}`, `password: …`). What it consumed and the span to
  * mask, or next -1. A name neither quoted nor followed by a space is not a
- * field's (`secret:latest`, `vault:8200`), unless it is a credential
- * header's.
+ * field's (`secret:latest`, `cookie:1.0`), unless it is a credential
+ * header's that starts its word or a flag's value
+ * (`--header=Authorization:Bearer …`).
  */
 function fieldAt(text: string, i: number, j: number, mask: string) {
   const quote = text[i - 1] === '"' || text[i - 1] === "'" ? text[i - 1] : ""
@@ -432,7 +433,8 @@ function fieldAt(text: string, i: number, j: number, mask: string) {
   const header = isCredentialHeader(name)
   let v = k + 1
   while (text[v] === " " || text[v] === "\t") v++
-  if (v === k + 1 && quote === "" && !header) return { next: -1 }
+  if (v === k + 1 && quote === "" && !(header && (i === 0 || text[i - 1] === "=")))
+    return { next: -1 }
   if (v >= text.length || (!header && !isSecretFieldKey(name))) return { next: k }
   if (header) {
     const span = headerValue(text, v, opened ? quote : "", mask)

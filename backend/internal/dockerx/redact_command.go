@@ -469,7 +469,8 @@ func headerValue(text string, v int, quote byte, mask string) (int, int, bool) {
 // field reads `name: value` at i, the name ending at j: a header given to a
 // client, a JSON or YAML field. The end of what it consumed, or -1. A name
 // neither quoted nor followed by a space is not a field's
-// (`secret:latest`, `vault:8200`), unless it is a credential header's.
+// (`secret:latest`, `cookie:1.0`), unless it is a credential header's that
+// starts its word or a flag's value (`--header=Authorization:Bearer …`).
 func (s *commandScan) field(i, j int) int {
 	text := s.text
 	var quote byte
@@ -494,7 +495,7 @@ func (s *commandScan) field(i, j int) int {
 	for v < len(text) && (text[v] == ' ' || text[v] == '\t') {
 		v++
 	}
-	if v == k+1 && quote == 0 && !header {
+	if v == k+1 && quote == 0 && !(header && (i == 0 || text[i-1] == '=')) {
 		return -1
 	}
 	if v >= len(text) || (!header && !isSecretFieldKey(name)) {
