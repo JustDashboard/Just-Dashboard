@@ -9,6 +9,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"image"
+	"image/png"
 	"io"
 	"io/fs"
 	"net"
@@ -477,5 +479,113 @@ func TestAPreviewReadsNothingPastTheRoots(t *testing.T) {
 	}
 	if _, err := s.Read(filepath.Join(root, "peek.txt")); !errors.Is(err, ErrOutsideRoot) {
 		t.Errorf("Read through the link error = %v, want ErrOutsideRoot", err)
+	}
+}
+
+// What the refusals must leave alone, route by route, for ordinary files: a
+// file past the editor's limit, one in a subfolder, a picture, and links to
+// them inside the roots are checked, archived, unpacked again (through a link
+// to the archive), previewed at the link's end, copied and saved exactly as
+// before. The folder's archive is read back byte for byte.
+func TestOrdinaryFilesGoThroughEveryRouteAsBefore(t *testing.T) {
+	root := t.TempDir()
+	s := New([]string{root})
+	ctx := context.Background()
+	tree := filepath.Join(root, "tree")
+	if err := os.MkdirAll(filepath.Join(tree, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Past the 8 MiB Read reads, and past what one read of the descriptor returns.
+	big := bytes.Repeat([]byte("0123456789abcdef"), maxEditBytes/16+4096)
+	bigPath := filepath.Join(tree, "big.bin")
+	if err := os.WriteFile(bigPath, big, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	notes := filepath.Join(tree, "sub", "notes.txt")
+	writeFile(t, notes, "hello\n", 0o640)
+	notesLink := filepath.Join(tree, "notes-link")
+	if err := os.Symlink("sub/notes.txt", notesLink); err != nil {
+		t.Fatal(err)
+	}
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 3, 2))); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(root, "pic.png"), picture.String(), 0o644)
+	if err := os.Symlink("pic.png", filepath.Join(root, "pic-link.png")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Read refuses a file past its limit, as before; Checksum reads it whole.
+	if _, err := s.Read(bigPath); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("Read(big.bin) error = %v, want ErrTooLarge", err)
+	}
+	sum := sha256.Sum256(big)
+	if got, err := s.Checksum(ctx, bigPath, "sha256"); err != nil || got.Sum != hex.EncodeToString(sum[:]) || got.Size != int64(len(big)) {
+		t.Errorf("Checksum(big.bin) = %+v, %v", got, err)
+	}
+	if p, err := s.Preview(filepath.Join(root, "pic-link.png")); err != nil || p.Kind != KindImage || p.Width != 3 || p.Height != 2 || !p.IsSymlink {
+		t.Errorf("Preview(pic-link.png) = %+v, %v", p, err)
+	}
+
+	base, members, err := s.ResolveArchive(root, []string{tree})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, format := range []ArchiveFormat{FormatTarGz, FormatZip} {
+		var buf bytes.Buffer
+		if err := s.Compress(&buf, base, members, format); err != nil {
+			t.Fatalf("Compress as %s: %v", format, err)
+		}
+		got := archived(t, format, buf.Bytes())
+		if got["tree/big.bin"] != string(big) || got["tree/sub/notes.txt"] != "hello\n" {
+			t.Errorf("%s: big.bin has %d bytes of %d, notes.txt = %q", format, len(got["tree/big.bin"]), len(big), got["tree/sub/notes.txt"])
+		}
+		name := "tree.tar.gz"
+		if format == FormatZip {
+			name = "tree.zip"
+		}
+		writeFile(t, filepath.Join(root, name), buf.String(), 0o644)
+		via := filepath.Join(root, "via-"+name)
+		if err := os.Symlink(name, via); err != nil {
+			t.Fatal(err)
+		}
+		// The preview of a link to it lists what is inside the archive it leads to.
+		if p, err := s.Preview(via); err != nil || p.Kind != KindArchive || p.EntryCount == 0 || p.ArchiveError != "" {
+			t.Errorf("Preview(%s) = %+v, %v", filepath.Base(via), p, err)
+		}
+		out := filepath.Join(root, "out-"+string(format))
+		if _, err := s.Extract(ctx, via, out); err != nil {
+			t.Fatalf("Extract(%s): %v", filepath.Base(via), err)
+		}
+		if b, err := os.ReadFile(filepath.Join(out, "tree", "big.bin")); err != nil || !bytes.Equal(b, big) {
+			t.Errorf("%s unpacked big.bin with %d bytes of %d, %v", format, len(b), len(big), err)
+		}
+		if b, err := os.ReadFile(filepath.Join(out, "tree", "sub", "notes.txt")); err != nil || string(b) != "hello\n" {
+			t.Errorf("%s unpacked notes.txt = %q, %v", format, b, err)
+		}
+	}
+
+	// A copy of the large file is the same bytes.
+	copied := filepath.Join(root, "copied.bin")
+	if err := s.Copy(bigPath, copied, false); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(copied); err != nil || !bytes.Equal(b, big) {
+		t.Errorf("Copy wrote %d bytes of %d, %v", len(b), len(big), err)
+	}
+	// A save through a link inside the roots writes the file it leads to,
+	// keeping its mode, and leaves the link a link.
+	if err := s.Write(notesLink, "changed\n"); err != nil {
+		t.Fatalf("Write through a link: %v", err)
+	}
+	if b, err := os.ReadFile(notes); err != nil || string(b) != "changed\n" {
+		t.Errorf("notes.txt = %q, %v", b, err)
+	}
+	if info, err := os.Lstat(notesLink); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("the link was replaced: %v %v", info, err)
+	}
+	if info, err := os.Stat(notes); err != nil || info.Mode().Perm() != 0o640 {
+		t.Errorf("notes.txt mode = %v, %v, want 0640", info, err)
 	}
 }
