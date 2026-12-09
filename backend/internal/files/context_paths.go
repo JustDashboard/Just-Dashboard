@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // ContextPaths is the folder on screen as the server-context read compares
@@ -53,7 +54,9 @@ func (s *Service) ContextPaths(path string, showHidden bool, known []string, lim
 	if !st.IsDir() {
 		return nil, ErrNotDir
 	}
-	f, err := os.Open(dir)
+	// O_DIRECTORY: a pipe swapped in since the look above answers at once
+	// rather than waiting for a writer.
+	f, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_DIRECTORY, 0)
 	if err != nil {
 		return nil, err
 	}

@@ -70,6 +70,23 @@ export function useLeavesPlace(): (entry: FileEntry) => boolean {
   return useContext(HeldPlaceContext)?.leaves ?? NOWHERE
 }
 
+/**
+ * Whether the server finds a path inside the held place: `/files/stat` says
+ * the path with every folder on the way followed, and of the last step whether
+ * it is a link and where it ends. A path inside the place by its words may run
+ * through a link in it that leads out (`nodes/hop/pic.png`, with `hop →
+ * /srv/backups`), and the server reads it there. Anything the stat cannot say
+ * does not stay.
+ */
+export async function staysIn(held: HeldPlace, path: string): Promise<boolean> {
+  try {
+    const found = await get<FileEntry>("/files/stat", { path })
+    return held.holds(found.path) && !held.leaves(found)
+  } catch {
+    return false
+  }
+}
+
 /** The held place's name, where a page says what an entry leads out of. */
 export function useHeldPlace(): HeldPlace | null {
   return useContext(HeldPlaceContext)

@@ -218,6 +218,12 @@ test("a rendered file's pictures and links stay in the mount", async ({ page }) 
   await out.click()
   await expect(page.getByText("backups leads out of /home/node/.n8n")).toBeVisible()
   await expect(row(page, `${VOLUME}/nodes/package.json`)).toBeVisible()
+  // Inside by its words, but through a link the server follows out: the
+  // server's stat says where it is, so it is named and not fetched, and its
+  // link says it leads out.
+  await expect(inspector.getByText("[Picture hop/pic.png not shown: hopped]")).toBeVisible()
+  await inspector.getByRole("link", { name: "the hopped notes" }).click()
+  await expect(page.getByText("notes.txt leads out of /home/node/.n8n")).toBeVisible()
   expect([...new Set(raw)]).toEqual([`${VOLUME}/logo.png`])
 })
 
@@ -385,6 +391,65 @@ test("what the container wrote with nothing keeping it is a place of its own", a
   const plan = page.getByRole("dialog")
   await expect(plan).toContainText("Move /home/node/.cache/n8n to a volume")
   await expect(plan).toContainText("docker volume create automations_n8n_cache")
+})
+
+test("a mount point docker diff lists as written is kept by its mount", async ({ page }) => {
+  // As a real daemon lists them: each mount point added, the folder Docker made
+  // to hold an anonymous volume's, and the one path n8n wrote where nothing is.
+  const { measured } = await mockContainerStorage(page, {
+    mounts: (all) => [
+      ...all,
+      {
+        type: "volume",
+        name: "3f9c0a7d",
+        source: "/var/lib/docker/volumes/3f9c0a7d/_data",
+        destination: "/data/anon",
+        mode: "",
+        rw: true,
+      },
+    ],
+    tmpfs: ["/scratch"],
+    changes: [
+      { path: "/home/node/.n8n", kind: "added" },
+      { path: "/files", kind: "added" },
+      { path: "/scratch", kind: "added" },
+      { path: "/data", kind: "added" },
+      { path: "/data/anon", kind: "added" },
+      { path: "/home/node/.cache", kind: "added" },
+      { path: "/home/node/.cache/n8n", kind: "added" },
+    ],
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(STORAGE)
+  // The --tmpfs is a mount like the --mount one: listed, as memory, not opened.
+  await expect(mounts(page).getByRole("listitem").filter({ hasText: "/scratch" })).toContainText(
+    "Memory",
+  )
+  await expect(page.getByRole("tab", { name: /^Storage/ })).toContainText("6")
+  const notKept = mounts(page).getByRole("button").filter({ hasText: "Not kept" })
+  await expect(notKept).toContainText("1 path")
+  await notKept.click()
+  const table = page.getByRole("table", { name: "Paths not kept" })
+  // One row, so one Plan: none offers to move a volume onto a volume.
+  const rows = table.locator("tbody tr")
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first().getByRole("cell").first()).toHaveText("/home/node/.cache")
+  await page.getByRole("button", { name: "Measure" }).click()
+  await expect.poll(() => measured.at(-1)?.getAll("path")).toEqual(["/home/node/.cache"])
+})
+
+test("with nothing written but its mount points, there is no Not kept", async ({ page }) => {
+  await mockContainerStorage(page, {
+    changes: [
+      { path: "/home/node/.n8n", kind: "added" },
+      { path: "/files", kind: "added" },
+      { path: "/tmp", kind: "added" },
+    ],
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(STORAGE)
+  await expect(row(page, `${VOLUME}/database.sqlite`)).toBeVisible()
+  await expect(mounts(page).getByRole("button").filter({ hasText: "Not kept" })).toHaveCount(0)
 })
 
 test("Measure sizes the very paths that are not kept", async ({ page }) => {

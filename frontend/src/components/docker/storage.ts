@@ -14,6 +14,21 @@ export type MountState =
 export const mountKey = (mount: Mount) => `${mount.type}:${mount.destination}`
 
 /**
+ * Every mount laid over the container's own filesystem: Docker's list, and
+ * the memory mounts given as `--tmpfs` (compose's `tmpfs:`), which Docker
+ * keeps apart from it. One is as much a mount as a `--mount type=tmpfs`, so
+ * it is listed as one, and what is written there is kept by it.
+ */
+export function containerMounts(detail: Pick<ContainerDetail, "mounts" | "tmpfs">): Mount[] {
+  if (!detail.tmpfs?.length) return detail.mounts
+  const listed = new Set(detail.mounts.map((mount) => mount.destination))
+  const memory = detail.tmpfs
+    .filter((destination) => !listed.has(destination))
+    .map((destination) => ({ type: "tmpfs", source: "", destination, mode: "", rw: true }))
+  return [...detail.mounts, ...memory]
+}
+
+/**
  * The quiet second line of a mount: where it really is, in the form a person
  * would go looking for it. A volume by its name — the handle every other
  * screen and command uses, not the directory Docker keeps it in.
@@ -124,18 +139,47 @@ const NOISE =
 
 export type NotKept = { path: string; kind: "added" | "modified" }
 
+const isUnder = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`)
+
 /**
  * What a container has written into its own filesystem with nothing keeping
- * it, from `docker diff`, said as few paths as say it.
+ * it, from `docker diff`, said as few paths as say it. `mounted` is where its
+ * mounts sit (`containerMounts`).
  *
  * `docker diff` lists every folder above a change as changed too — `/home`,
  * `/home/node`, `/home/node/.cache` for one new cache folder — so a folder is
  * dropped when it is changed only by what is under it, and an added folder
  * stands for everything added inside it: fifty files under a new
  * `/var/lib/postgresql/data` is one fact, not fifty.
+ *
+ * It lists every mount point as added too (`A /vol` for a volume, a bind's
+ * and a tmpfs's alike), and the folders Docker made to hold one (`A /data`
+ * for a volume at `/data/anon`). A mount keeps what is at or under it, and a
+ * folder made only to hold mount points holds nothing written: listed, a
+ * volume read as not kept, and Plan offered to move it onto a volume.
  */
-export function notKeptPaths(changes: FileChange[], limit = 200): NotKept[] {
-  const live = changes.filter((c) => c.kind !== "deleted" && !NOISE.test(c.path))
+export function notKeptPaths(
+  changes: FileChange[],
+  mounted: string[] = [],
+  limit = 200,
+): NotKept[] {
+  const points = mounted.map((destination) => destination.replace(/\/+$/, "")).filter(Boolean)
+  const holdsMount = (path: string) => points.some((point) => point.startsWith(`${path}/`))
+  const live = changes.filter(
+    (c) =>
+      c.kind !== "deleted" &&
+      !NOISE.test(c.path) &&
+      !points.some((point) => isUnder(c.path, point)),
+  )
+  // The folders above something written that is not a mount's holder.
+  const holdsWritten = new Set<string>()
+  for (const change of live) {
+    if (holdsMount(change.path)) continue
+    for (let at = change.path.lastIndexOf("/"); at > 0; at = change.path.lastIndexOf("/", at - 1)) {
+      holdsWritten.add(change.path.slice(0, at))
+    }
+  }
+  const madeForMounts = (path: string) => holdsMount(path) && !holdsWritten.has(path)
   const added = new Set(live.filter((c) => c.kind === "added").map((c) => c.path))
   // Every change marks the folders above it, the noise and the deletions too:
   // `/var` changed only by a log under `/var/log` is not a path of its own.
@@ -147,7 +191,11 @@ export function notKeptPaths(changes: FileChange[], limit = 200): NotKept[] {
   }
   const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/"
   return live
-    .filter((c) => (c.kind === "added" ? !added.has(parentOf(c.path)) : !ancestors.has(c.path)))
+    .filter((c) =>
+      c.kind === "added"
+        ? !added.has(parentOf(c.path)) && !madeForMounts(c.path)
+        : !ancestors.has(c.path),
+    )
     .map((c) => ({ path: c.path, kind: c.kind as NotKept["kind"] }))
     .sort((a, b) => a.path.localeCompare(b.path))
     .slice(0, limit)

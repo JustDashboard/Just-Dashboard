@@ -27,11 +27,14 @@ import { limitErrors, limitFields, limitsChange } from "./container-limits-model
  */
 export function LimitsDialog({
   detail,
+  hostCpus,
   open,
   onClose,
   onSaved,
 }: {
   detail: Pick<ContainerDetail, "id" | "name" | "memoryLimit" | "cpuLimit" | "composeStack">
+  /** The server's cores, when a reading has said them: Docker takes no more. */
+  hostCpus?: number
   open: boolean
   onClose: () => void
   onSaved: () => void
@@ -55,8 +58,8 @@ export function LimitsDialog({
   }
   // The first field, so a number can be typed the moment it opens.
   const first = useRef<HTMLInputElement>(null)
-  const change = limitsChange({ memory, cpus }, current)
-  const errors = limitErrors({ memory, cpus }, current)
+  const change = limitsChange({ memory, cpus }, current, hostCpus)
+  const errors = limitErrors({ memory, cpus }, current, hostCpus)
   // As the Usage tab says them: three figures, a quota to the hundredth.
   const cores = Number(cpuLimit.toFixed(2))
 

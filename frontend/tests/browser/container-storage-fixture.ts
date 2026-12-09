@@ -83,6 +83,8 @@ export async function mockContainerStorage(
   options: Parameters<typeof mockContainerPage>[1] & {
     /** n8n's mounts, changed: a read-only bind, say. */
     mounts?: (mounts: Mount[]) => Mount[]
+    /** Where n8n's `--tmpfs` memory mounts sit, which Docker keeps apart from its mounts. */
+    tmpfs?: string[]
     /** The bind's source is a link to BIND_REAL, so the server lists it there. */
     linkedBind?: boolean
     /** What `docker diff` says n8n wrote. */
@@ -93,9 +95,13 @@ export async function mockContainerStorage(
 ) {
   await mockContainerPage(page, options)
   const n8n = inventory.find((one) => one.id === N8N)!
-  if (options.mounts) {
+  if (options.mounts || options.tmpfs) {
     const detail = baseDetailOf(n8n)
-    const changed = { ...detail, mounts: options.mounts(detail.mounts) }
+    const changed = {
+      ...detail,
+      mounts: options.mounts ? options.mounts(detail.mounts) : detail.mounts,
+      tmpfs: options.tmpfs,
+    }
     await page.route(`**/api/v1/docker/containers/${N8N}`, (route) => json(route, changed))
   }
   if (options.changes) {
@@ -167,6 +173,9 @@ export async function mockContainerStorage(
             "",
             "Kept in [the backups](/srv/backups).",
             "",
+            // Inside by its words, but through `hop`, which the server follows out.
+            "![hopped](hop/pic.png) See [the hopped notes](hop/notes.txt).",
+            "",
           ].join("\n"),
         ),
       ],
@@ -221,6 +230,9 @@ export async function mockContainerStorage(
     if (path === "/files/places")
       return json(route, { home: "/root", roots: ["/"], places: [], bookmarks: [], colours: {} })
     if (path === "/files/stat") {
+      // The server says a path with every folder on the way followed.
+      if (at.startsWith(`${VOLUME}/nodes/hop/`))
+        return json(route, entryOf("/srv/backups", file(split(at)[1], 2048)))
       if (options.deviceBind && at === BIND)
         return json(route, { ...entryOf(split(at)[0], file(split(at)[1], 0)), mode: "Dcrw-rw-rw-" })
       if (tree.has(at)) return json(route, entryOf(split(at)[0], dir(split(at)[1])))

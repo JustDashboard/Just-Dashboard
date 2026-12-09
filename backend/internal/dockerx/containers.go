@@ -338,24 +338,25 @@ type ContainerDetail struct {
 	// the image's defaults. Filled by the inspect handler, not by Inspect.
 	ImageEnv []string `json:"imageEnv,omitempty"`
 
-	// tmpfs are the folders mounted with --tmpfs (HostConfig.Tmpfs), which
-	// Docker leaves out of Mounts: a mount --mount type=tmpfs makes is in
-	// Mounts, one --tmpfs makes is not. Only keepingMounts reads them; Mounts
-	// stays Docker's list, which every other reader recreates a container
-	// from.
-	tmpfs []string
+	// Tmpfs is where the memory mounts given as `--tmpfs` (compose's
+	// `tmpfs:`) sit, sorted. Docker keeps them in HostConfig, not in Mounts,
+	// yet `docker diff` lists each one's mount point as written, so what the
+	// container wrote is read against these as against Mounts
+	// (keepingMounts). Mounts stays Docker's list, which every other reader
+	// recreates a container from.
+	Tmpfs []string `json:"tmpfs,omitempty"`
 }
 
 // keepingMounts is every mount that keeps a path out of the container's
 // writable layer: Docker's list and the --tmpfs folders it leaves out of it.
 // docker diff lists each of their mount points as added.
 func (d *ContainerDetail) keepingMounts() []MountPoint {
-	if len(d.tmpfs) == 0 {
+	if len(d.Tmpfs) == 0 {
 		return d.Mounts
 	}
-	out := append([]MountPoint(nil), d.Mounts...)
-	for _, dest := range d.tmpfs {
-		out = append(out, MountPoint{Type: "tmpfs", Destination: dest})
+	out := append(make([]MountPoint, 0, len(d.Mounts)+len(d.Tmpfs)), d.Mounts...)
+	for _, path := range d.Tmpfs {
+		out = append(out, MountPoint{Type: "tmpfs", Destination: path, RW: true})
 	}
 	return out
 }
@@ -502,10 +503,10 @@ func (c *Client) Inspect(ctx context.Context, id string) (*ContainerDetail, erro
 		d.RestartPol = string(insp.HostConfig.RestartPolicy.Name)
 		d.Privileged = insp.HostConfig.Privileged
 		d.CapAdd = orEmpty(insp.HostConfig.CapAdd)
-		for dest := range insp.HostConfig.Tmpfs {
-			d.tmpfs = append(d.tmpfs, dest)
+		for path := range insp.HostConfig.Tmpfs {
+			d.Tmpfs = append(d.Tmpfs, path)
 		}
-		sort.Strings(d.tmpfs)
+		sort.Strings(d.Tmpfs)
 	}
 	d.RestartNum = insp.RestartCount
 	for _, m := range insp.Mounts {

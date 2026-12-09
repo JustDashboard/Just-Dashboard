@@ -21,6 +21,7 @@ import { ContainerIdentity, ContainerIdentityWaiting } from "@/components/docker
 import { ContainerOverview, OVERVIEW_WAITING } from "@/components/docker/container-overview"
 import { ContainerConfiguration } from "@/components/docker/container-configuration"
 import { ContainerStorageTab } from "@/components/docker/container-storage-tab"
+import { containerMounts } from "@/components/docker/storage"
 import { ContainerEnvironmentTab } from "@/components/docker/container-env-tab"
 import { useContainerEvents } from "@/components/docker/use-container-events"
 import { useConfirm } from "@/components/confirm-dialog"
@@ -204,7 +205,7 @@ function ContainerBody({
           // the image's defaults are folded away under them.
           count: detail.env.length - (detail.imageEnv?.length ?? 0),
         },
-        { key: "mounts", label: "Storage", count: detail.mounts.length },
+        { key: "mounts", label: "Storage", count: containerMounts(detail).length },
         { key: "configure", label: "Configuration" },
         ...(shell ? [{ key: "shell", label: "Shell" }] : []),
       ]

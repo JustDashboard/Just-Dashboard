@@ -16,6 +16,7 @@ import { looksLikeDatabase } from "@/components/docker/shared"
 import { MountList, useMountSources } from "@/components/docker/storage-mounts"
 import { NotKeptView } from "@/components/docker/storage-not-kept"
 import {
+  containerMounts,
   mountKey,
   NOT_KEPT,
   notKeptPaths,
@@ -39,14 +40,22 @@ import {
  * owns its scrolling.
  */
 export function ContainerStorageTab({ detail }: { detail: ContainerDetail }) {
-  const mounts = detail.mounts
+  const mounts = containerMounts(detail)
   const sources = useMountSources(detail.id, mounts)
   const changes = usePoll<FileChange[]>(
     (signal) => get<FileChange[]>(`/docker/containers/${detail.id}/changes`, undefined, signal),
     0,
     [detail.id],
   )
-  const notKept = useMemo(() => notKeptPaths(changes.data ?? []), [changes.data])
+  // A mount point is listed by `docker diff` as written; its mount keeps it.
+  const notKept = useMemo(
+    () =>
+      notKeptPaths(
+        changes.data ?? [],
+        mounts.map((mount) => mount.destination),
+      ),
+    [changes.data, mounts],
+  )
   const [chosen, setChosen] = useState<string | null>(null)
   // A mount that is one file opens in the viewer or the editor, over the tab.
   const [file, setFile] = useState<FileEntry | null>(null)

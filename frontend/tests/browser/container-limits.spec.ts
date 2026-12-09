@@ -86,6 +86,10 @@ test("Limits says on the field why it cannot apply, and never reads a bad number
   await cpus.fill("0")
   await expect(dialog.getByText("A number of cores above 0")).toBeVisible()
   await expect(apply).toBeDisabled()
+  // More than the server has, which Docker refuses, once a reading has said it.
+  await cpus.fill("16")
+  await expect(dialog.getByText("At most 8 cores, the server's count")).toBeVisible()
+  await expect(apply).toBeDisabled()
   // The error takes the hint's line: the dialog keeps its height.
   expect((await dialog.boundingBox())?.height).toBe(before?.height)
 
