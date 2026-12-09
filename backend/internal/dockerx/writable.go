@@ -3,11 +3,15 @@ package dockerx
 import (
 	"context"
 	"errors"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+
+	cerrdefs "github.com/containerd/errdefs"
 )
 
 // Where the writable layer went.
@@ -324,8 +328,17 @@ func (c *Client) PlanMigration(ctx context.Context, id, path string) (*Migration
 	if path == "/" {
 		return nil, errors.New("a directory inside the container is required")
 	}
+	// The plan is text a person pastes into a shell and a compose file, and a
+	// directory name is chosen by whatever runs in the container. A line
+	// break would end the comment it is quoted in and start a command.
+	if strings.ContainsFunc(path, unicode.IsControl) {
+		return nil, errors.New("a path with a control character in it cannot be written into a plan safely")
+	}
 	if dest := coveringMount(detail.Mounts, path); dest != "" {
 		return nil, errors.New(path + " is already backed by the mount at " + dest)
+	}
+	if err := c.planableDirectory(ctx, detail.ID, path); err != nil {
+		return nil, err
 	}
 
 	plan := &MigrationPlan{
@@ -376,10 +389,11 @@ func (c *Client) PlanMigration(ctx context.Context, id, path string) (*Migration
 		},
 	}
 
-	plan.Commands = migrationCommands(detail.Name, plan.Volume, path, plan.Stack != "", plan.Service)
+	plan.Commands = migrationCommands(detail.Name, plan.Volume, path, plan.Stack != "", plan.Service,
+		detail.Labels["com.docker.compose.project.working_dir"])
 	if plan.Stack != "" {
-		plan.ComposePatch = "services:\n  " + plan.Service + ":\n    volumes:\n      - " +
-			plan.Volume + ":" + path + "\n\nvolumes:\n  " + plan.Volume + ":\n"
+		plan.ComposePatch = "services:\n  " + yamlScalar(plan.Service) + ":\n    volumes:\n      - " +
+			yamlScalar(plan.Volume+":"+path) + "\n\nvolumes:\n  " + yamlScalar(plan.Volume) + ":\n"
 	}
 
 	if detail.State == "running" {
@@ -395,14 +409,48 @@ func (c *Client) PlanMigration(ctx context.Context, id, path string) (*Migration
 	return plan, nil
 }
 
+// planableDirectory refuses a path the copy could not move: one that is not
+// there, or a file, which a volume cannot be mounted over. The script would
+// otherwise stop the service and create the volume before its copy failed. A
+// symbolic link is judged by where it leads, as the copy's "PATH/." follows
+// it; a stat that fails for any other reason leaves the plan to be written.
+func (c *Client) planableDirectory(ctx context.Context, id, path string) error {
+	cli, err := c.api()
+	if err != nil {
+		return nil
+	}
+	stat, err := cli.ContainerStatPath(ctx, id, path)
+	switch {
+	case cerrdefs.IsNotFound(err):
+		return errors.New("there is nothing at " + path + " inside this container")
+	case err != nil:
+		return nil
+	case stat.Mode.IsDir():
+		return nil
+	case stat.Mode&os.ModeSymlink == 0:
+		return errors.New(path + " is a file, and a volume is mounted over a folder")
+	}
+	// Docker answers a stat through a link to a file with a bare server
+	// error, since its "not a directory" has no status of its own.
+	if _, err := cli.ContainerStatPath(ctx, id, path+"/."); err != nil {
+		if cerrdefs.IsNotFound(err) {
+			return errors.New(path + " is a link to nothing inside this container")
+		}
+		return errors.New(path + " is a link to a file, and a volume is mounted over a folder")
+	}
+	return nil
+}
+
 // migrationCommands is the plan as a script. The copy streams the directory out
 // of the stopped container with docker cp rather than reaching it through
 // --volumes-from: that shares only the container's volumes, and a path that
 // needs moving lives in its writable layer, so the copy found nothing. The
-// trailing "/." archives the directory's contents, and tar running as root in
-// the throwaway container keeps each entry's owner, so the service still owns
-// its files once they are on the volume.
-func migrationCommands(container, volume, path string, compose bool, service string) []string {
+// trailing "/." archives the directory's contents, its own entry included,
+// and tar running as root in the throwaway container restores each entry's
+// numeric owner (docker cp writes no user names), so the service still owns
+// its files, and the volume's root, once they are on the volume. Every name
+// and path is quoted, the comment's too, so a pasted line is one command.
+func migrationCommands(container, volume, path string, compose bool, service, workdir string) []string {
 	commands := []string{
 		"docker volume create " + shellQuote(volume),
 		"docker stop " + shellQuote(container),
@@ -412,7 +460,13 @@ func migrationCommands(container, volume, path string, compose bool, service str
 		"# then add the mount and start the service again",
 	}
 	if compose {
-		return append(commands, "docker compose up -d "+shellQuote(service))
+		// Compose finds the service through the file in the folder it is run
+		// from, so the line starts there when the stack says where that is.
+		up := "docker compose up -d " + shellQuote(service)
+		if workdir != "" {
+			up = "cd " + shellQuote(workdir) + " && " + up
+		}
+		return append(commands, up)
 	}
-	return append(commands, "# recreate the container with -v "+volume+":"+path)
+	return append(commands, "# recreate the container with -v "+shellQuote(volume+":"+path))
 }
