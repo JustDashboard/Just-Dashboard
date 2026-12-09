@@ -640,6 +640,8 @@ test("Deploy reaches what is not wholly up without asking; Restart names what it
 }) => {
   const mocks = await mockStacks(page)
   await open(page)
+  // The dialog lists the names the rows had at the press: wait for the fleet's.
+  await expect(row(page, "jd-e111")).toContainText("shop-stack")
 
   await page.getByRole("checkbox", { name: "Choose every stack shown" }).click()
   await bar(page).getByRole("button", { name: "Restart 5 stacks" }).click()
@@ -758,4 +760,37 @@ test("a containers feed that goes silent says not updating", async ({ page }) =>
   expect(beats).toBe(4)
   await expect(rows(page).locator(".animate-breathe")).toHaveCount(0)
   await expect(rows(page)).toHaveCount(8)
+})
+
+test("a remembered kind holds while the containers say who runs what", async ({ page }) => {
+  await mockStacks(page)
+  // The containers socket says who owns a stack; this one waits to be let go.
+  let release = () => {}
+  let held = false
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
+    const send = () => {
+      ws.send(JSON.stringify({ type: "containers", data: CONTAINERS }))
+      ws.send(JSON.stringify({ type: "stats", data: STATS }))
+    }
+    if (held) release = send
+    else send()
+  })
+  await open(page)
+  await page.getByRole("button", { name: "Kind: every stack" }).click()
+  await page.getByRole("menuitemradio", { name: /^Deployments/ }).click()
+  await expect(page.getByRole("menu")).toHaveCount(0)
+  await expect(rows(page)).toHaveCount(1)
+
+  held = true
+  await page.reload()
+  // The stacks are read, but not yet whose they are: the kind stays chosen
+  // and the list waits in its ghosts rather than showing every stack.
+  await expect(page.getByRole("button", { name: "Kind: Deployments" })).toBeVisible({
+    timeout: 20_000,
+  })
+  await expect(page.locator("[data-slot=stack-list][aria-busy=true]")).toBeVisible()
+  await expect(rows(page)).toHaveCount(0)
+  release()
+  await expect(rows(page)).toHaveCount(1)
+  await expect(row(page, "jd-e111")).toContainText("shop-stack")
 })

@@ -34,6 +34,8 @@ test("a deployment's stack is named by its project in its confirmation and its t
 }) => {
   const mocks = await mockStacks(page)
   await open(page)
+  // The title is set at the press: wait for the fleet to have named the project.
+  await expect(row(page, "jd-e111")).toContainText("shop-stack")
 
   await row(page, "jd-e111").getByRole("button", { name: "Stop", exact: true }).click()
   const dialog = page.getByRole("dialog")
