@@ -1732,31 +1732,104 @@ func (s *Server) handleContainerRoutes(w http.ResponseWriter, r *http.Request) e
 		if p.HostPort == 0 {
 			continue
 		}
-		route := PortRoute{
-			HostIP:        p.HostIP,
-			HostPort:      p.HostPort,
-			ContainerPort: p.ContainerPort,
-			Protocol:      p.Protocol,
-			Public:        p.Scope == dockerx.ScopeAll,
-			Scope:         string(p.Scope),
-			Label:         p.Label,
-			Binding:       p.Summary,
-			URL:           p.URL(),
-		}
-		if sites := portSites(proxysvc.SitesForUpstreamPort(vhosts, p.HostPort, p.HostIP)); len(sites) > 0 {
-			route.Sites = sites
-			route.VHost = sites[0].Name
-			route.TLS = sites[0].TLS
-			if sites[0].URL != "" {
-				route.URL = sites[0].URL
-			}
-		}
-		route.Firewall = firewallViewFor(fw, p)
-		route.Reach, route.Reasoning, route.Inferred = judgeReach(p, route)
-		out = append(out, route)
+		out = append(out, portRouteFor(p, vhosts, fw))
 	}
 	httpx.JSON(w, http.StatusOK, out)
 	return nil
+}
+
+// portRouteFor traces one published binding out through the reverse proxy and
+// the firewall: the container's routes and a stack's read it the same way, so
+// the two pages say the same thing about one port.
+func portRouteFor(p dockerx.PortExposure, vhosts []proxysvc.VHost, fw *netsec.FirewallStatus) PortRoute {
+	route := PortRoute{
+		HostIP:        p.HostIP,
+		HostPort:      p.HostPort,
+		ContainerPort: p.ContainerPort,
+		Protocol:      p.Protocol,
+		Public:        p.Scope == dockerx.ScopeAll,
+		Scope:         string(p.Scope),
+		Label:         p.Label,
+		Binding:       p.Summary,
+		URL:           p.URL(),
+	}
+	if sites := portSites(proxysvc.SitesForUpstreamPort(vhosts, p.HostPort, p.HostIP)); len(sites) > 0 {
+		route.Sites = sites
+		route.VHost = sites[0].Name
+		route.TLS = sites[0].TLS
+		if sites[0].URL != "" {
+			route.URL = sites[0].URL
+		}
+	}
+	route.Firewall = firewallViewFor(fw, p)
+	route.Reach, route.Reasoning, route.Inferred = judgeReach(p, route)
+	return route
+}
+
+// StackPortRoute is one of a stack's published bindings traced as a
+// container's is, with the service that answers it.
+type StackPortRoute struct {
+	PortRoute
+	Service string `json:"service"`
+}
+
+// handleStackRoutes is the container's routes for every container of a stack
+// in one read: the proxy's sites and the firewall are read once rather than
+// once a service, and the bindings come from the listing the stack is made
+// of, so nothing is inspected. Read at the stack detail's own capability, as
+// the container's routes are at the container's.
+func (s *Server) handleStackRoutes(w http.ResponseWriter, r *http.Request) error {
+	stack, err := s.findStack(r, httpx.URLParam(r, "name"))
+	if err != nil {
+		return err
+	}
+	// Absent proxies and firewalls are the ordinary case, as for a container.
+	vhosts, _ := s.modules.proxy.ListVHosts(r.Context())
+	fw, fwErr := s.modules.netsec.RecentStatus(r.Context())
+	if fwErr != nil {
+		fw = nil
+	}
+	httpx.JSON(w, http.StatusOK, stackPortRoutes(stack.Services, vhosts, fw))
+	return nil
+}
+
+// stackPortRoutes traces every published binding of a stack's services. A
+// scaled service lists each replica, and a binding two replicas share (or the
+// IPv4 and IPv6 halves of one on every interface) is one way in, so each
+// binding is traced once a service.
+func stackPortRoutes(services []dockerx.ComposeService, vhosts []proxysvc.VHost, fw *netsec.FirewallStatus) []StackPortRoute {
+	out := []StackPortRoute{}
+	seen := map[string]bool{}
+	for _, svc := range services {
+		if svc.Missing {
+			continue
+		}
+		for _, p := range dockerx.DescribePorts(svc.Ports) {
+			if p.HostPort == 0 {
+				continue
+			}
+			bound := p.HostIP
+			if p.Scope == dockerx.ScopeAll {
+				bound = "*"
+			}
+			key := svc.Name + "|" + bound + "|" + strconv.Itoa(p.HostPort) + "/" + p.Protocol + ">" + strconv.Itoa(p.ContainerPort)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			out = append(out, StackPortRoute{PortRoute: portRouteFor(p, vhosts, fw), Service: svc.Name})
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].HostPort != out[j].HostPort {
+			return out[i].HostPort < out[j].HostPort
+		}
+		if out[i].Protocol != out[j].Protocol {
+			return out[i].Protocol < out[j].Protocol
+		}
+		return out[i].Service < out[j].Service
+	})
+	return out
 }
 
 // firewallViewFor finds the rule, if any, that names this port.

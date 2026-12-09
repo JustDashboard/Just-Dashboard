@@ -162,6 +162,9 @@ func (s *Server) mountDockerRoutes(r chi.Router) {
 			r.Method(http.MethodGet, "/", s.handle(s.handleStackList))
 			r.Method(http.MethodGet, "/{name}", s.handle(s.handleStackDetail))
 			r.Method(http.MethodGet, "/{name}/config", s.handle(s.handleStackConfig))
+			// Where each published port of the stack is reached from, as a
+			// container's routes say it for one container.
+			r.Method(http.MethodGet, "/{name}/routes", s.handle(s.handleStackRoutes))
 			// What a deploy would do, and what the last few did. Read-only:
 			// the preview changes nothing and the history is a record.
 			r.Method(http.MethodGet, "/{name}/preview", s.handle(s.handleStackPreview))

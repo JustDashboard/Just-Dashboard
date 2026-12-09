@@ -57,20 +57,19 @@ const (
 // file is reachable — which is itself the answer, not a failure.
 func describeStack(st *ComposeStack) (StackState, string) {
 	declared := len(st.Declared)
-	withContainers := 0
-	running, unhealthy := 0, 0
+	// Containers, for the answers about containers: whether Docker holds
+	// anything for the project, and what it holds when no file says more.
+	withContainers, runningContainers := 0, 0
 	for _, svc := range st.Services {
 		if svc.Missing {
 			continue
 		}
 		withContainers++
 		if svc.State == "running" {
-			running++
-			if svc.Health == "unhealthy" {
-				unhealthy++
-			}
+			runningContainers++
 		}
 	}
+	_, running, unhealthy := countServices(st)
 
 	switch {
 	case withContainers == 0 && declared == 0:
@@ -82,10 +81,10 @@ func describeStack(st *ComposeStack) (StackState, string) {
 	case declared == 0:
 		// Containers exist and carry the label, but the file is somewhere this
 		// dashboard cannot see. Report what is true and do not invent a total.
-		if running == 0 {
+		if runningContainers == 0 {
 			return StackStopped, "Stopped · " + plural(withContainers, "container", "containers") + " · compose file not found"
 		}
-		return StackUnknown, itoa(running) + " of " + plural(withContainers, "container running", "containers running") + " · compose file not found"
+		return StackUnknown, itoa(runningContainers) + " of " + plural(withContainers, "container running", "containers running") + " · compose file not found"
 	case running == 0:
 		return StackStopped, "Stopped · " + itoa(declared) + " services defined"
 	case running < declared:
@@ -96,6 +95,48 @@ func describeStack(st *ComposeStack) (StackState, string) {
 	default:
 		return StackRunning, "Running · " + itoa(running) + "/" + itoa(declared) + " services"
 	}
+}
+
+// countServices counts a stack's services rather than its containers: a
+// service scaled to three is one service, so "3/2 services" stops being a
+// stack whose second service is down reading as running. Where the file is
+// read, only the services it declares are counted against it: a container an
+// old service left running (an orphan) is not the service that is missing.
+// A service runs while any of its containers does, and fails its check while
+// any running one does.
+func countServices(st *ComposeStack) (services, running, unhealthy int) {
+	declared := map[string]bool{}
+	for _, name := range st.Declared {
+		declared[name] = true
+	}
+	type seen struct{ running, unhealthy bool }
+	byName := map[string]*seen{}
+	for _, svc := range st.Services {
+		if svc.Missing || (len(declared) > 0 && !declared[svc.Name]) {
+			continue
+		}
+		at := byName[svc.Name]
+		if at == nil {
+			at = &seen{}
+			byName[svc.Name] = at
+		}
+		if svc.State == "running" {
+			at.running = true
+			if svc.Health == "unhealthy" {
+				at.unhealthy = true
+			}
+		}
+	}
+	for _, at := range byName {
+		services++
+		if at.running {
+			running++
+		}
+		if at.unhealthy {
+			unhealthy++
+		}
+	}
+	return services, running, unhealthy
 }
 
 // RestateStack recomputes a stack's orphans, state and summary after its
