@@ -326,3 +326,32 @@ func TestOOMKillsAreTheLiveReleases(t *testing.T) {
 		t.Errorf("no live release = %d", got)
 	}
 }
+
+// The OOM count's "since" is where the event log's record starts, as the
+// Events feed says it: once the ring has overwritten its oldest events, a
+// kill older than the oldest one kept would not be counted, so the figure
+// must not claim to cover the time since the stream was first followed.
+func TestSizingOOMsSinceIsWhereTheKeptRecordStarts(t *testing.T) {
+	s := testServer(t)
+	more := serveFakeEventEngine(t, s, engineEvent(time.Now(), "image", "pull", "nginx:1.27", map[string]string{"name": "nginx:1.27"}))
+	_, followed, _ := s.modules.dockerEvents.Status()
+	if got := s.liveOOMKills(deploy.SizingTarget{}, time.Time{}); got.Since == nil || !got.Since.Equal(followed) {
+		t.Fatalf("before the ring wraps Since = %v, want when the stream was first followed %v", got.Since, followed)
+	}
+	// Two thousand later events wrap the ring past the first one.
+	base := followed.Add(time.Hour)
+	for i := 0; i < 2000; i++ {
+		more <- engineEvent(base.Add(time.Duration(i)*time.Second), "container", "start", "cccc", map[string]string{"name": "busy"})
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for !s.modules.dockerEvents.KeptSince().After(followed) {
+		if time.Now().After(deadline) {
+			t.Fatal("the ring never wrapped")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	got := s.liveOOMKills(deploy.SizingTarget{}, time.Time{})
+	if got.Since == nil || got.Since.Before(base) {
+		t.Fatalf("after the ring wrapped Since = %v, want no earlier than the oldest kept %v", got.Since, base)
+	}
+}

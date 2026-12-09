@@ -42,8 +42,9 @@ type environmentSizing struct {
 
 // sizingOOMs is what the Docker event log saw of the live release's memory.
 type sizingOOMs struct {
-	// Watching says the event log is following the daemon; Since is when it
-	// began. Before then, and with Watching false, a kill would not be here.
+	// Watching says the event log is following the daemon; Since is where
+	// the record it still holds begins. Before then, and with Watching false,
+	// a kill would not be here.
 	Watching bool       `json:"watching"`
 	Since    *time.Time `json:"since"`
 	Kills    int        `json:"kills"`
@@ -172,16 +173,18 @@ func (s *Server) sizeEnvironment(ctx context.Context, target deploy.SizingTarget
 // liveOOMKills counts the kernel's OOM kills of the live release's
 // containers that the Docker event log holds since from. The log is the
 // in-memory ring the Events feed reads, so it knows only what happened while
-// it was listening; Since says from when.
+// it was listening and what its bound still keeps; Since says from when, as
+// GET /docker/events does — once the ring has dropped its oldest events, from
+// the oldest it holds rather than from when it was first followed.
 func (s *Server) liveOOMKills(target deploy.SizingTarget, from time.Time) sizingOOMs {
 	out := sizingOOMs{}
 	if s.modules.dockerEvents == nil {
 		return out
 	}
-	running, since, _ := s.modules.dockerEvents.Status()
+	running, _, _ := s.modules.dockerEvents.Status()
 	out.Watching = running
-	if !since.IsZero() {
-		out.Since = &since
+	if kept := s.modules.dockerEvents.KeptSince(); !kept.IsZero() {
+		out.Since = &kept
 	}
 	events := s.modules.dockerEvents.Find(eventScanWidth, dockerx.EventFilter{Kinds: []string{"container"}})
 	out.Kills = countOOMKills(events, target.LiveReleaseID, target.LiveContainerIDs, from)
