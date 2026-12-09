@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test"
 import {
   inScope,
+  leaveScoped,
   leavesScope,
   linkLeadsTo,
+  refusalOf,
   scopedCrumbs,
   scopedName,
   scopedParent,
@@ -131,4 +133,48 @@ test("a link is read where the server would follow it", () => {
   expect(leavesScope(entry("current", "releases/3"), root)).toBe(false)
   expect(leavesScope(entry("self", `${VOLUME}/logs`), root)).toBe(false)
   expect(leavesScope({ path: `${VOLUME}/plain`, isSymlink: false }, root)).toBe(false)
+})
+
+test("a link to a link is judged by where the server says it ends", () => {
+  // `hop → out`, and `out` leads out: the target alone reads as inside.
+  const hop = { path: `${VOLUME}/hop`, isSymlink: true, linkTarget: "out" }
+  expect(leavesScope(hop, root)).toBe(false)
+  expect(leavesScope({ ...hop, linkEnd: "/etc/shadow" }, root)).toBe(true)
+  // A `..` that climbs out of a folder that is itself a link.
+  const climb = { path: `${VOLUME}/cache`, isSymlink: true, linkTarget: "nodes/../store" }
+  expect(linkLeadsTo(climb)).toBe(`${VOLUME}/store`)
+  expect(leavesScope({ ...climb, linkEnd: "/var/cache/store" }, root)).toBe(true)
+  // And one that ends inside, however it gets there, stays in.
+  expect(leavesScope({ ...hop, linkEnd: `${VOLUME}/releases/3/` }, root)).toBe(false)
+  expect(linkLeadsTo({ ...hop, linkEnd: `${VOLUME}/releases/3/` })).toBe(`${VOLUME}/releases/3`)
+  // In a linked mount, an end in either of its names is the place.
+  expect(leavesScope({ ...hop, path: `${REAL}/hop`, linkEnd: `${REAL}/a` }, linked)).toBe(false)
+})
+
+test("a folder listed outside is taken off the trail, and the trail goes back", () => {
+  let trail = trailFor({ root: null, paths: [], index: 0 }, VOLUME)
+  trail = visitScoped(trail, `${VOLUME}/a`)
+  trail = visitScoped(trail, `${VOLUME}/a/out`)
+  trail = visitScoped(trail, `${VOLUME}/b`)
+  const outside = { ...trail, index: 2 }
+  const left = leaveScoped(outside, `${VOLUME}/a/out/`)
+  expect(left.paths).toEqual([VOLUME, `${VOLUME}/a`, `${VOLUME}/b`])
+  expect(left.index).toBe(1)
+  // Only the folder it is on: a stale call changes nothing.
+  expect(leaveScoped(left, `${VOLUME}/a/out`)).toBe(left)
+  // At the top there is nowhere further back: the top stays.
+  const top = trailFor({ root: null, paths: [], index: 0 }, VOLUME)
+  expect(leaveScoped(top, VOLUME)).toEqual({ root: VOLUME, paths: [VOLUME], index: 0 })
+})
+
+test("a refusal says where the link leads, or why the container reads it elsewhere", () => {
+  expect(refusalOf("backups", root, "/srv/backups", "/srv/backups")).toEqual({
+    title: "backups leads out of /data",
+    description: "On this server it leads to /srv/backups. Open in Files follows it there.",
+  })
+  // The container reads /data/releases/3 inside its mount; this server does not.
+  expect(refusalOf("current", root, "/data/releases/3", "/data/releases/3").description).toBe(
+    "The container reads /data/releases/3 inside /data; this server reads its own.",
+  )
+  expect(refusalOf("x", root, null).description).toBe("Open in Files follows it there.")
 })

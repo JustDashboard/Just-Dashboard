@@ -11,6 +11,7 @@ import { rowReveal } from "@/components/icon-action"
 import { useDropTarget } from "@/components/files/dnd"
 import type { EntryHandlers } from "@/components/files/entry-handlers"
 import { TileContextMark } from "@/components/files/server-context"
+import { useLeavesPlace } from "@/components/files/scope-guard"
 
 export type TileSize = "sm" | "md" | "lg"
 
@@ -92,8 +93,10 @@ const Tile = memo(function Tile({
   handlers: EntryHandlers
 }) {
   const [viewportRef, near] = useNearViewport<HTMLDivElement>()
+  // A link out of the place the manager is held in takes no drop.
+  const away = useLeavesPlace()(entry)
   const drop = useDropTarget({
-    dir: entry.isDir ? entry.path : null,
+    dir: entry.isDir && !away ? entry.path : null,
     onDropPaths: caps.write ? handlers.onDropPaths : undefined,
     onDropFiles: caps.write ? handlers.onDropFiles : undefined,
   })

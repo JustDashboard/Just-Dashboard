@@ -12,7 +12,6 @@ import { FileManager, type FileManagerScope } from "@/components/files/file-mana
 import { FileEditorSheet } from "@/components/files/file-editor"
 import { MediaViewer } from "@/components/files/media-viewer"
 import { mediaKind } from "@/components/files/media"
-import { ScopeExit } from "@/components/files/scope"
 import { looksLikeDatabase } from "@/components/docker/shared"
 import { MountList, useMountSources } from "@/components/docker/storage-mounts"
 import { NotKeptView } from "@/components/docker/storage-not-kept"
@@ -227,19 +226,6 @@ function ReadOnlyLine() {
 
 /** A mount the server would not list, said as what it means rather than as a 403. */
 function Unreachable({ error }: { error: Error }) {
-  if (error instanceof ScopeExit) {
-    return (
-      <Quiet>
-        <span className="inline-flex items-center gap-1.5">
-          Leads out of {error.place}
-          <Explain label="Why it is not followed">
-            A link is followed on this server&apos;s disk, not inside the container, so it does not
-            lead where the container&apos;s does. Open in Files follows it there.
-          </Explain>
-        </span>
-      </Quiet>
-    )
-  }
   if (error instanceof ApiError && error.code === "outside_root") {
     return (
       <Quiet>
