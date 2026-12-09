@@ -1195,13 +1195,16 @@ that does something.
   so in one sentence, with Not kept under it. On a phone it is one pane at a time: Mounts, Folder
   (*Not kept* when that is open), Details. **Logs** (`container-logs-tab.tsx`, 0.9.3) is a workbench drawn as a deployment's Logs page: one
   strip of two views, **Output** and **Events** (Events counting the hour's failed exits, OOM kills
-  and restarts in amber, `disruptionsSince`), then Output's own row (the source — this container,
+  and restarts in amber, `disruptionsSince`; an exit somebody asked for, a stop's 143, is read as the
+  stop it was by `settleAskedExits` there and on the rows, as on the Events page), then Output's own row (the source — this container,
   "All services" of its stack where it has one, the Docker daemon's journal — Live or History, the
   filter and the lens's chips) and the lines; no readings over the pane and no Insights. One
   container's events are said in their own words ("Exited with status 1", `ownWords`), its name being
   the pane's; a stack's keep each container's name. An exit on
-  Events offers *Last lines* in a popover and *Output around this*, History on the minute either side;
-  a phone has one pane with the two views on a `PaneBar`. **Configuration**
+  Events offers *Last lines* in a popover (held on the exit it was opened on while a loop goes on) and
+  *Output around this*, History on the minute either side on this container until another source is
+  picked, its label dated when it is not today's; an empty record says where it starts rather than
+  "nothing happened" when the stream is not followed; a phone has one pane with the two views on a `PaneBar`. **Configuration**
   (`container-configuration.tsx`, since 0.9.3 also what was the Inspect tab; `?tab=inspect` opens its
   Inspect view) is a workbench: a strip with `Segments` (Settings · Inspect), a Reveal where a view
   masks credentials, and the tab's one verb, Edit, at its end — the stack's Compose tab for a compose

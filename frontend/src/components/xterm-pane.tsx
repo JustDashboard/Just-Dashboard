@@ -1768,8 +1768,11 @@ function ControlKeys({
   /** The page's own presses after the keys, past a rule. */
   aside?: React.ReactNode
 }) {
+  // It scrolls along itself where the keys and the page's presses outrun the
+  // width, without a scrollbar: a desktop's classic one made the strip taller
+  // exactly where it overflowed.
   return (
-    <div className="flex shrink-0 items-center gap-0.5 overflow-x-auto border-t border-hairline bg-surface-header px-2 py-1">
+    <div className="flex shrink-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto border-t border-hairline bg-surface-header px-2 py-1 [&::-webkit-scrollbar]:hidden">
       {CONTROL_KEYS.map((key) => (
         <Tooltip key={key.label}>
           <TooltipTrigger asChild>

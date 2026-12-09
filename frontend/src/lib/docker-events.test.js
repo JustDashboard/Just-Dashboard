@@ -487,11 +487,33 @@ test("a container's disruptions are failed exits, OOM kills and restarts, one ea
   expect(disruptionsSince([], base)).toBe(0)
 })
 
+test("a stop or a restart somebody asked for is not counted as a crash", () => {
+  // `docker stop`: SIGTERM, answered with 143.
+  const stopped = [ev(10, "kill"), ev(11, "die", { exitCode: "143" }), ev(11.1, "stop")]
+  expect(disruptionsSince(stopped, base)).toBe(0)
+  // `docker restart`: one restart, not its exit as well.
+  const restarted = [
+    ev(20, "kill"),
+    ev(21, "die", { exitCode: "143" }),
+    ev(21.1, "stop"),
+    ev(21.5, "start"),
+    ev(21.6, "restart"),
+  ]
+  expect(disruptionsSince(restarted, base)).toBe(1)
+  // A crash nobody asked for still counts.
+  expect(disruptionsSince([...stopped, ev(60, "die", { exitCode: "1" })], base)).toBe(1)
+})
+
 describe("ownWords", () => {
   test("drops the container's own name and the verb's helper from the front", () => {
     expect(ownWords("automations-n8n-1 is healthy", "automations-n8n-1")).toBe("Healthy")
     expect(ownWords("db was created", "db")).toBe("Created")
     expect(ownWords("db exited with status 1", "db")).toBe("Exited with status 1")
+  })
+
+  test("drops the name where the server says it as a possessive or before a colon", () => {
+    expect(ownWords("db's limits were changed", "db")).toBe("Limits were changed")
+    expect(ownWords("db: health_status: starting", "db")).toBe("Health_status: starting")
   })
 
   test("leaves a sentence about something else alone", () => {
