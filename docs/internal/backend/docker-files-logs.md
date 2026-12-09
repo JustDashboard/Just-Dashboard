@@ -150,11 +150,20 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
 - **`Recreate` is the verb Docker lacks.** Editing means destroy-and-recreate, which is fine until the
   create fails and the operator has nothing where their service was — so the old container is renamed
   aside (`<name>_jd_replaced_<random>`), restored if anything later fails, and removed only once the replacement
-  runs. Compose-managed containers are refused with `ErrComposeManaged`. The old container is stopped
-  with ten seconds' grace, or its own stop timeout when that is longer, as long as it takes (`-1`)
-  included, but never past the caller's deadline less a minute for the replacement (`stopWait`): the
-  daemon carries a stop on after the request gives up, and the container put back would go on
-  stopping after it was said to be restored. `UpdateResources` is separate
+  is in its place. Compose-managed containers are refused with `ErrComposeManaged`, and a second
+  replacement of a container whose first is still under way with `ErrBeingReplaced` (409
+  `being_replaced`). The image is pulled (or found on the server) **before** anything is touched, so a
+  slow pull lengthens no outage and a failed one (a missing tag, a rate limit said in the pull's
+  stream) leaves the container running as it was. The Docker page's replace and update set
+  `KeepRunState`: a stopped container is replaced and left created, a running (or paused, or
+  restarting) one is started, and `ReplacementSpec` reads `start` as the container's run state; the
+  database paths leave it unset and start the replacement, which they go on to reach. The old
+  container is stopped with ten seconds' grace, or its own stop timeout when that is longer, as long
+  as it takes (`-1`) included, but never past the caller's deadline less a minute for the replacement
+  (`stopWait`). From the parking rename on, the replacement is carried through without the caller's
+  cancellation, held to its deadline (`carriedThrough`; a quarter of an hour when it has none): the
+  daemon carries a stop on after the request gives up, so a replacement cut short by a closed tab
+  would put back a container that then stops. `UpdateResources` is separate
   because limits genuinely can change in place. Docker's update has no "none": zero leaves a figure as
   it is, memory under 6 MiB and a negative CPU count are refused (Engine 29, API 1.51–1.56). So
   `-1` (`NoLimit`) lifts a memory or CPU limit by raising it past the machine (`limits.go`): memory to
@@ -174,7 +183,12 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   form's words quoted on `--health-cmd`; a process limit goes under `deploy.resources.limits` when
   that block is written (compose refuses a `pids_limit` beside it); a `--mount` or long `--network`
   field with a comma or a quote is CSV-quoted; `--cpuset-mems`, which compose has no key for, is a
-  comment.
+  comment; a working directory, an environment name or a label key YAML would read otherwise (` #`,
+  `: `) is quoted; a memory mount's size is kept (`/scratch:size=8m`); and an entrypoint of several
+  words is `--entrypoint <program>` with its other words ahead of the command, since the CLI does not
+  split `--entrypoint`. Unlimited swap beside a memory limit reads back as `NoLimit` and renders as
+  `--memory-swap -1` / `memswap_limit: -1`, so a replacement (and a database's memory change through
+  `SetMemory`) keeps it.
 - Docker inventory reports the Engine's container state, health checks and recorded events.
   The advisory diagnosis and anomaly scans, `/docker/health`, `/containers/{id}/failure` and
   `/containers/{id}/anomalies` were removed in 0.7.5. Pages do not collect or display attention findings.
