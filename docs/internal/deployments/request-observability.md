@@ -593,7 +593,9 @@ then (`markStoppedExit`, never on a row from before the container's last start).
 asked for; the exit after it is not. A container in a tight restart loop is sampled rather than kept whole — a token bucket
 of 30 events per container, refilled one every ten seconds, which is still every restart Docker's own
 backoff allows once it reaches its one-minute ceiling — so thirty days of one broken container is not
-ten million rows; the ring keeps every one for the hour.
+ten million rows; the ring keeps every one for the hour. An exit somebody asked for is kept past the
+bucket: the availability figure starts a stop's downtime at its kill only once that exit follows, and an
+emptied bucket would keep the kill and drop the exit, so the stopped container read as serving.
 
 Retention is `max(30 days, JD_METRICS_RETENTION)` (`dockerx.DefaultEventRetention`): the thirty-day
 availability figure is read from these rows, so a week of samples must not shorten them, and a longer

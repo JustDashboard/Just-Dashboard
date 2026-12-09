@@ -221,6 +221,45 @@ func TestEventStoreMarksTheExitAStopNamesEvenWhenTheStopIsNotKept(t *testing.T) 
 	}
 }
 
+// The availability figure starts a stop's downtime at its kill but only once
+// the exit follows (deploy/availability.go), so an exit somebody asked for is
+// kept past the sample: a crash loop's bucket with one token left keeps
+// docker stop's TERM and would otherwise drop its exit, and the stopped
+// container read as serving until it next started.
+func TestEventStoreKeepsAnAskedForExitPastTheSample(t *testing.T) {
+	s := testEventStore(t, 0)
+	at := time.Date(2026, 9, 27, 4, 0, 0, 0, time.UTC)
+	api := func(after time.Duration, action, exit, signal string) Event {
+		return Event{Time: at.Add(after), Type: "container", Action: action, Name: "api-r3", ID: webID, ExitCode: exit, Signal: signal, Owner: owned("7", "21")}
+	}
+	i := 0
+	for ; i < eventBurst-1; i++ {
+		keep(t, s, api(time.Duration(i)*time.Millisecond, "start", "", ""))
+	}
+	stop := time.Duration(i) * time.Millisecond
+	// Docker 29's order for docker stop: the TERM, the stop, then the exit.
+	if !keep(t, s, api(stop, "kill", "", "15")) {
+		t.Fatal("the bucket's last token keeps the kill")
+	}
+	if keep(t, s, api(stop+3*time.Millisecond, "stop", "", "")) {
+		t.Fatal("the bucket is empty, so the stop itself is not kept")
+	}
+	if !keep(t, s, api(stop+6*time.Millisecond, "die", "143", "")) {
+		t.Fatal("the exit the kept kill asked for was dropped by the sample")
+	}
+	// A crash is still sampled: only an asked-for exit passes the bucket.
+	if keep(t, s, api(stop+10*time.Millisecond, "start", "", "")) {
+		t.Fatal("a start in an empty bucket was kept")
+	}
+	if keep(t, s, api(stop+20*time.Millisecond, "die", "1", "")) {
+		t.Fatal("a crash in an empty bucket was kept")
+	}
+	got, err := s.Find(context.Background(), 7, EventFilter{}, at.Add(stop), 10)
+	if err != nil || !slices.Equal(actions(got), []string{"api-r3 die", "api-r3 kill"}) || !got[0].Requested {
+		t.Fatalf("after the stop: %v %+v %v, want the kill and its asked-for exit", actions(got), got, err)
+	}
+}
+
 // A mark that cannot be written costs that exit's word, never the stop's own
 // row: the record of what happened outranks the verdict on it.
 func TestEventStoreKeepsTheStopWhenItsMarkCannotBeWritten(t *testing.T) {
