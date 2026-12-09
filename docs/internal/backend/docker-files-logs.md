@@ -196,11 +196,20 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   executing them. Its copy streams the directory out of the stopped container
   (`docker cp NAME:PATH/. - | docker run --rm -i -v VOL:/dest alpine tar -xf - -C /dest`), which keeps
   each entry's owner; `--volumes-from`, which it used before 0.9.3, shares only volumes and so never
-  reached the writable layer the path lives in. Every value in the commands is shell-quoted and the
-  compose patch's line is a YAML scalar, so a path with spaces or quotes stays one argument; a path
-  with a control character is refused, and so is one that is not a folder in the container (a file, a
-  link to one, or nothing there — read with Docker's archive stat), since `PATH/.` copies only a
-  folder's contents. These requested storage tools remain independent of the removed advisory scans.
+  reached the writable layer the path lives in. The copy is also kept as `VOL.tar` (`tee`), since
+  recreating the container — which `docker compose up` does once the file changes — removes the
+  writable layer and the original with it. The volume's name is the suggested one or the first free
+  `-2` … `-20` after it (`docker volume create` on a name in use changes nothing, and the copy would
+  land on that volume's data). The compose patch uses the long syntax with an `external: true`
+  volume: the short `VOL:PATH` read a second colon as options (`/srv/a: b` mounted at `/srv/a`, proved
+  with `docker compose config`), and a non-external volume is one compose makes itself, named after
+  the project and empty. The standalone line is `-v VOL:PATH`, or `--mount` with a CSV-quoted target
+  for a path with a colon. Every value in the commands is shell-quoted and every compose value a YAML
+  scalar, so a path with spaces or quotes stays one argument. The path is cleaned and taken as asked
+  (a trailing space docker diff listed is part of it); one with a control, line-separator or invisible
+  formatting character (a right-to-left override would show a different path than the one pasted) is
+  refused, and so is one that is not a folder in the container (a file, a link to one, or nothing
+  there — read with Docker's archive stat), since `PATH/.` copies only a folder's contents. These requested storage tools remain independent of the removed advisory scans.
 - **`exec.go` is a container's shell, and closing it ends what it started.** Docker leaves an exec'd
   process running when its connection closes, and has no call to signal one, so before 0.9.3 a closed
   tab left its shell, and whatever ran in it, in the container for good (Engine 29). `ExecSession.Close`
