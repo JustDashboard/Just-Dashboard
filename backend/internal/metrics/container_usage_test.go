@@ -326,3 +326,49 @@ func TestContainerRangeReadsByIndex(t *testing.T) {
 		}
 	}
 }
+
+// A container replaced under its name keeps the name's line: a compose
+// recreate (the old one stopped and set aside under another name, the new one
+// created under the name) and the page's Recreate (the old one renamed aside
+// while the new one starts) both read as the old container up to the new
+// one's first sample and the new one after it, with the old one's samples
+// under the name it was set aside as left out.
+func TestContainerHistoryKeepsTheLineThroughAReplacement(t *testing.T) {
+	old, replacement := strings.Repeat("o", 64), strings.Repeat("n", 64)
+	base := time.Unix(1_800_000_000, 0).UTC()
+	sample := func(i int, id, name string, mib uint64) dockerx.ContainerStats {
+		return dockerx.ContainerStats{ID: id, Name: name, TS: base.Add(time.Duration(i) * 5 * time.Second), MemUsage: mib << 20}
+	}
+	for _, numbered := range []bool{false, true} {
+		r := testRecorder(t, 5*time.Second, time.Hour)
+		r.numberIDs = numbered
+		for i := range 16 {
+			batch := []dockerx.ContainerStats{}
+			switch {
+			case i < 8:
+				batch = append(batch, sample(i, old, "web", 100))
+			case i < 10: // set aside while the replacement starts
+				batch = append(batch, sample(i, old, "web-replaced", 150), sample(i, replacement, "web", 200))
+			default:
+				batch = append(batch, sample(i, replacement, "web", 200))
+			}
+			if err := r.writeContainers(t.Context(), batch[0].TS, batch); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want := "0:100 1:100 2:100 3:100 4:100 5:100 6:100 7:100 8:200 9:200 10:200 11:200 12:200 13:200 14:200 15:200"
+		for _, id := range []string{replacement, ""} {
+			series, err := r.ContainerRange(t.Context(), "web", id, base, base.Add(2*time.Minute), 100)
+			if err != nil {
+				t.Fatal(err)
+			}
+			line := []string{}
+			for _, p := range series.Points {
+				line = append(line, fmt.Sprintf("%d:%d", p.TS.Sub(base)/(5*time.Second), p.MemBytes>>20))
+			}
+			if got := strings.Join(line, " "); got != want {
+				t.Errorf("numbered=%v id=%q:\n got %s\nwant %s", numbered, id, got, want)
+			}
+		}
+	}
+}
