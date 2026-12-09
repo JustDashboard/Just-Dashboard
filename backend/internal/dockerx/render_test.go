@@ -264,3 +264,40 @@ func TestComposeHoldsTheProcessLimitWhereComposeTakesIt(t *testing.T) {
 		t.Errorf("memory-node pinning is not said:\n%s", got)
 	}
 }
+
+// Compose reads `$NAME` in any value as one of its own variables and some
+// plain scalars as numbers or dates, so the file has to say each value as the
+// container has it: a password with a dollar in it, Traefik's `$apr1$` hash,
+// a shell's `$HOME`, and the strings 0x1F, 0o17, 1_000, 2024-01-01 and .inf.
+func TestComposeKeepsDollarsAndNumberLikeStringsAsWritten(t *testing.T) {
+	spec := ContainerSpec{
+		Image:   "alpine",
+		Command: []string{"sh", "-c", "echo $HOME"},
+		Env: []EnvVar{
+			{Name: "PASSWORD", Value: "pa$word"},
+			{Name: "HEX", Value: "0x1F"},
+			{Name: "OCTAL", Value: "0o17"},
+			{Name: "GROUPED", Value: "1_000"},
+			{Name: "DAY", Value: "2024-01-01"},
+			{Name: "INFINITE", Value: ".inf"},
+			{Name: "FLAG", Value: "-v"},
+		},
+		Labels: []LabelSpec{{Name: "traefik.http.middlewares.auth.basicauth.users", Value: "admin:$apr1$x$y"}},
+	}
+	got := spec.ComposeService("app")
+	for _, want := range []string{
+		`command: ["sh", "-c", "echo $$HOME"]`,
+		`PASSWORD: pa$$word`,
+		`HEX: "0x1F"`,
+		`OCTAL: "0o17"`,
+		`GROUPED: "1_000"`,
+		`DAY: "2024-01-01"`,
+		`INFINITE: ".inf"`,
+		`FLAG: "-v"`,
+		`traefik.http.middlewares.auth.basicauth.users: "admin:$$apr1$$x$$y"`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+}

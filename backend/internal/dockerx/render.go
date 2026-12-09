@@ -568,7 +568,7 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 	if len(s.Env) > 0 {
 		w(4, "environment:")
 		for _, e := range s.Env {
-			w(6, "%s: %s", yamlScalar(e.Name), yamlScalar(e.Value))
+			w(6, "%s: %s", yamlKey(e.Name), yamlScalar(e.Value))
 		}
 	}
 	named := map[string]bool{}
@@ -675,7 +675,7 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 	if len(s.Labels) > 0 {
 		w(4, "labels:")
 		for _, l := range s.Labels {
-			w(6, "%s: %s", yamlScalar(l.Name), yamlScalar(l.Value))
+			w(6, "%s: %s", yamlKey(l.Name), yamlScalar(l.Value))
 		}
 	}
 	if len(s.CapAdd) > 0 {
@@ -897,15 +897,29 @@ func (s ContainerSpec) unlimitedSwap() bool {
 func yamlList(items []string) string {
 	quoted := make([]string, 0, len(items))
 	for _, i := range items {
-		quoted = append(quoted, strconv.Quote(i))
+		quoted = append(quoted, strconv.Quote(composeLiteral(i)))
 	}
 	return "[" + strings.Join(quoted, ", ") + "]"
 }
 
-// yamlScalar quotes a value unless it is unambiguously a plain string. YAML's
-// implicit typing is the classic source of a config that reads "no" as false
-// and a version number as a float.
+// composeLiteral doubles each `$`: compose reads `$NAME` and `${NAME}` in any
+// value as one of its own variables, so a password `pa$word` or Traefik's
+// `$apr1$` hash would reach the container cut short, and `$$` is its dollar.
+func composeLiteral(v string) string {
+	return strings.ReplaceAll(v, "$", "$$")
+}
+
+// yamlScalar is a compose value: its dollars kept as dollars
+// (composeLiteral), then quoted as yamlKey does.
 func yamlScalar(v string) string {
+	return yamlKey(composeLiteral(v))
+}
+
+// yamlKey quotes a value unless it is unambiguously a plain string. YAML's
+// implicit typing is the classic source of a config that reads "no" as false
+// and a version number as a float. Compose does not read its variables in a
+// key, so a key's dollars stay as they are.
+func yamlKey(v string) string {
 	if v == "" {
 		return `""`
 	}
@@ -915,6 +929,13 @@ func yamlScalar(v string) string {
 		return strconv.Quote(v)
 	}
 	if strings.ContainsAny(v, ":#{}[],&*?|<>=!%@`\"'\\\n\t") || strings.TrimSpace(v) != v {
+		return strconv.Quote(v)
+	}
+	// A plain scalar that starts with a digit, a sign or a dot can be read as
+	// something other than a string in one of the YAML versions compose has
+	// spoken: 0x1F and 0o17 as numbers, 1_000 as a thousand, 2024-01-01 as a
+	// date, .inf as infinity.
+	if c := v[0]; c >= '0' && c <= '9' || c == '-' || c == '+' || c == '.' {
 		return strconv.Quote(v)
 	}
 	if _, err := strconv.ParseFloat(v, 64); err == nil {

@@ -470,9 +470,9 @@ func migrationArchive(volume string) string {
 // created, so it is external: compose would otherwise make one of its own,
 // named after the project and empty, and remove it on "down -v".
 func migrationComposePatch(service, volume, target string) string {
-	return "services:\n  " + yamlScalar(service) + ":\n    volumes:\n" +
+	return "services:\n  " + yamlKey(service) + ":\n    volumes:\n" +
 		"      - type: volume\n        source: " + yamlScalar(volume) + "\n        target: " + yamlScalar(target) +
-		"\n\nvolumes:\n  " + yamlScalar(volume) + ":\n    external: true\n"
+		"\n\nvolumes:\n  " + yamlKey(volume) + ":\n    external: true\n"
 }
 
 // planableDirectory refuses a path the copy could not move: one that is not
