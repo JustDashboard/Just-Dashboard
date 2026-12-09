@@ -793,14 +793,14 @@ const notMocked = (route: Route) =>
     body: JSON.stringify({ error: { code: "not_available", message: "Not mocked" } }),
   })
 
+/** Docker's `State.Running`, which a paused or restarting container has too. */
+const runs = (state: string) => ["running", "paused", "restarting"].includes(state)
+
 /**
  * Everything one container's page reads, over the Metrics page's mocked host
  * for the shell. `frames` is how many live frames each socket sends, one a
  * second; a screenshot wants a few so the trends have a shape.
  */
-/** Docker's `State.Running`, which a paused or restarting container has too. */
-const runs = (state: string) => ["running", "paused", "restarting"].includes(state)
-
 export async function mockContainerPage(
   page: Page,
   options: {
