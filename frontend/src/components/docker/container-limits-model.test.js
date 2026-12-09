@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { limitFields, limitsChange } from "./container-limits-model"
+import { limitErrors, limitFields, limitsChange } from "./container-limits-model"
 
 const GB = 2 ** 30
 
@@ -40,10 +40,38 @@ describe("the Limits dialog's change", () => {
       { memory: "0", cpus: "" },
       { memory: "-1", cpus: "" },
       { memory: "512.5", cpus: "" },
+      { memory: "4", cpus: "" },
       { memory: "", cpus: "abc" },
       { memory: "", cpus: "-2" },
+      { memory: "", cpus: "0" },
+      { memory: "", cpus: "0.001" },
+      // A good figure beside a bad one is not applied half.
+      { memory: "512", cpus: "abc" },
     ]) {
       expect(limitsChange(fields, current)).toBeUndefined()
     }
+  })
+
+  test("says on the field why it cannot be applied", () => {
+    const current = limitFields(2 * GB, 2)
+    expect(limitErrors(current, current)).toEqual({})
+    expect(limitErrors({ memory: "", cpus: "" }, current)).toEqual({})
+    expect(limitErrors({ memory: "1e3", cpus: "0.25" }, current)).toEqual({})
+    expect(limitErrors({ memory: "abc", cpus: "0" }, current)).toEqual({
+      memory: "A whole number of MiB",
+      cpus: "A number of cores above 0",
+    })
+    expect(limitErrors({ memory: "512.5", cpus: "-1" }, current)).toEqual({
+      memory: "A whole number of MiB",
+      cpus: "A number of cores above 0",
+    })
+    expect(limitErrors({ memory: "5", cpus: "0.005" }, current)).toEqual({
+      memory: "At least 6 MiB",
+      cpus: "At least 0.01 cores",
+    })
+    expect(limitsChange({ memory: "6", cpus: "0.01" }, current)).toEqual({
+      memoryMb: 6,
+      cpus: 0.01,
+    })
   })
 })

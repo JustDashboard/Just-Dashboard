@@ -236,6 +236,11 @@ function UsageReadings({
  * file, or this container's own limits.
  */
 function NoLimitNotice({ detail, onEdit }: { detail: ContainerDetail; onEdit?: () => void }) {
+  const { can } = useAuth()
+  // The compose file is edited by an administrator (the stack's Compose tab
+  // writes a file on the server); anyone else who may change limits sets one
+  // here, in place, which the Limits dialog says the next deploy resets.
+  const compose = detail.composeStack && can("system.admin") ? detail.composeStack : undefined
   return (
     <p
       data-testid="no-memory-limit"
@@ -248,10 +253,10 @@ function NoLimitNotice({ detail, onEdit }: { detail: ContainerDetail; onEdit?: (
         {/* The fix is offered only to a reader who may change limits, as the
             Limits verb is; a read-only reader is told, with nothing to press. */}
         {onEdit &&
-          (detail.composeStack ? (
+          (compose ? (
             <Link
               className="font-medium text-foreground underline underline-offset-2"
-              href={`/docker/stacks/${encodeURIComponent(detail.composeStack)}?tab=compose&remedy=nomemorylimit`}
+              href={`/docker/stacks/${encodeURIComponent(compose)}?tab=compose&remedy=nomemorylimit`}
             >
               Set one in compose
             </Link>
