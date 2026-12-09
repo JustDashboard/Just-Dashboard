@@ -1,0 +1,49 @@
+package api
+
+import (
+	"net/http"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
+)
+
+// handleVolumeRaw is a volume's escape hatch, as handleContainerRaw is a
+// container's: the Engine's inspect document, unmodified for an
+// administrator and masked below one as the typed read masks it.
+func (s *Server) handleVolumeRaw(w http.ResponseWriter, r *http.Request) error {
+	doc, err := s.modules.docker.VolumeInspectRaw(r.Context(), httpx.URLParam(r, "name"))
+	if err != nil {
+		return s.dockerErr(err)
+	}
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		redactRawVolume(doc)
+	}
+	httpx.JSON(w, http.StatusOK, doc)
+	return nil
+}
+
+// redactRawVolume withholds the credentials inside a decoded volume inspect
+// document, so the raw read is no way around the typed one
+// (handleVolumeInspect). The driver options are read as labels
+// (dockerx.MaskLabels): an option named for a credential (`sftp-pass`,
+// `password`) is withheld whole, and any other is read as a line, which
+// finds the `password=`, `pass=`, `credentials=` and `secret=` parts of a
+// CIFS or Ceph share's `o` and a URL's password in a `device`. A cluster
+// volume's contexts are maps a CSI plugin fills in, read the same way.
+func redactRawVolume(doc map[string]any) {
+	rawLabels(doc, "Options")
+	rawLabels(doc, "Labels")
+	cluster, ok := doc["ClusterVolume"].(map[string]any)
+	if !ok {
+		return
+	}
+	if info, ok := cluster["Info"].(map[string]any); ok {
+		rawLabels(info, "VolumeContext")
+	}
+	published, _ := cluster["PublishStatus"].([]any)
+	for _, entry := range published {
+		if status, ok := entry.(map[string]any); ok {
+			rawLabels(status, "PublishContext")
+		}
+	}
+}

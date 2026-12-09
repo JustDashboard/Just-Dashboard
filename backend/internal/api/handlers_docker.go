@@ -122,6 +122,7 @@ func (s *Server) mountDockerRoutes(r chi.Router) {
 		r.Route("/volumes", func(r chi.Router) {
 			r.Method(http.MethodGet, "/", s.handle(s.handleVolumeList))
 			r.Method(http.MethodGet, "/{name}", s.handle(s.handleVolumeInspect))
+			r.Method(http.MethodGet, "/{name}/raw", s.handle(s.handleVolumeRaw))
 			r.Group(func(r chi.Router) {
 				r.Use(httpx.RequireCapability(auth.CapServiceControl))
 				r.Method(http.MethodPost, "/", s.handle(s.handleVolumeCreate))
