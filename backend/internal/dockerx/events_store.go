@@ -50,9 +50,6 @@ const (
 	eventRefill = 10 * time.Second
 )
 
-// A kill explains the exit that follows it, if the exit follows soon enough.
-const killExplainsExitWithin = 30 * time.Second
-
 // eventTimelineLimit bounds what the availability figure reads: two hundred
 // thousand rows is more than a month of a container looping at the sampled
 // rate, and a figure read over fewer rows than that is still a figure.
@@ -67,9 +64,10 @@ type EventStore struct {
 
 	mu        sync.Mutex
 	lastPrune time.Time
-	// kills remembers the last kill asked of each container, so the exit
-	// that follows one is written down as requested rather than as a crash.
-	kills map[string]time.Time
+	// asked remembers, per container, the last kill that asked its process
+	// to end and the last stop, so the exit that follows one is written down
+	// as requested rather than as a crash (events_asked.go).
+	asked askedLedger
 	// buckets is the per-container rate limit; a container not seen for a
 	// while is forgotten, so a host that churns containers does not keep a
 	// bucket for every one it ever ran.
@@ -93,7 +91,7 @@ func NewEventStore(db *sql.DB, log *slog.Logger, retention time.Duration) *Event
 	}
 	return &EventStore{
 		db: db, log: log, retention: retention, now: time.Now,
-		kills: map[string]time.Time{}, buckets: map[string]*eventBucket{},
+		asked: askedLedger{}, buckets: map[string]*eventBucket{},
 	}
 }
 
@@ -169,6 +167,11 @@ func (s *EventStore) Record(ctx context.Context, ev Event) (bool, error) {
 		key = ev.Type + ":" + ev.Name
 	}
 	requested := s.noteRequest(key, ev)
+	// Whether or not the stop itself is kept: the sampling that may drop it
+	// is no reason to leave the exit it names reading as a crash.
+	if err := s.markStoppedExit(ctx, environmentID, key, ev); err != nil {
+		return false, err
+	}
 	if !s.admit(key, ev.Time) {
 		return false, nil
 	}
@@ -194,39 +197,45 @@ func (s *EventStore) Record(ctx context.Context, ev Event) (bool, error) {
 }
 
 // noteRequest says whether this event was asked for through the daemon: a
-// stop or a kill always was, and an exit within a few seconds of a kill of
-// the same container is that kill taking effect rather than a crash. The
-// distinction is the one the availability figure and a reader of the feed
-// both want on a `die`: somebody stopped it, or it fell over.
+// stop or a kill always was, whatever it sent, and an exit is when a kill
+// just before it asked the process to end, or the stop Docker wrote as it
+// went down came first (events_asked.go). A HUP's exit a minute later is the
+// program's own. The distinction is the one a reader of the feed wants on a
+// `die`: somebody stopped it, or it fell over. An exit whose stop comes after
+// it is marked when that stop arrives (markStoppedExit).
 func (s *EventStore) noteRequest(key string, ev Event) bool {
 	if ev.Type != "container" {
 		return false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	switch ev.Action {
-	case "kill", "stop":
-		s.kills[key] = ev.Time
-		s.forgetOldKills(ev.Time)
-		return true
-	case "die":
-		at, ok := s.kills[key]
-		return ok && !ev.Time.Before(at) && ev.Time.Sub(at) <= killExplainsExitWithin
-	case "destroy":
-		delete(s.kills, key)
-	}
-	return false
+	asked := s.asked.note(key, ev)
+	return asked || ev.Action == "kill" || ev.Action == "stop"
 }
 
-func (s *EventStore) forgetOldKills(now time.Time) {
-	if len(s.kills) < 1024 {
-		return
+// markStoppedExit marks the exit a `stop` answered as asked for when the
+// exit was written first: a row of the same container's within
+// StopNamesExitWithin before the stop. That is what names a stop whose grace
+// outran the kill's window, and an image's own stop signal, which no kill
+// before the exit could. Only an exit since the container last started: one
+// before that start was another process's — a crash the restart policy
+// answered moments before somebody stopped the container. Docker writes no
+// stop for a container already down, so the row in that window is the one.
+func (s *EventStore) markStoppedExit(ctx context.Context, environmentID int64, key string, ev Event) error {
+	if ev.Type != "container" || ev.Action != "stop" || ev.ID == "" {
+		return nil
 	}
-	for key, at := range s.kills {
-		if now.Sub(at) > killExplainsExitWithin {
-			delete(s.kills, key)
-		}
+	from := ev.Time.Add(-StopNamesExitWithin)
+	s.mu.Lock()
+	if started := s.asked.startedAt(key); started.After(from) {
+		from = started
 	}
+	s.mu.Unlock()
+	_, err := s.db.ExecContext(ctx, `UPDATE deploy_container_events SET requested = 1
+		WHERE environment_id = ? AND ts_nano BETWEEN ? AND ? AND kind = 'container' AND action = 'die'
+		AND container_id = ? AND requested = 0`,
+		environmentID, from.UnixNano(), ev.Time.UnixNano(), ev.ID)
+	return err
 }
 
 // admit is the per-container rate limit: a token bucket of eventBurst,

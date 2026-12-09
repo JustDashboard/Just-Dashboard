@@ -385,8 +385,12 @@ export function healthOf(inspect: unknown): ContainerHealth | undefined {
 /** How long after a kill its exit is still the one that was asked for: a stop's grace period, with room. */
 const ASKED_EXIT_MS = 30_000
 
-/** How soon after an exit Docker writes the `stop` it answered: the moment the container is down. */
-const STOP_AFTER_EXIT_MS = 2_000
+/**
+ * How far from an exit, before or after it, Docker writes the `stop` it
+ * answered: the moment the container is down. Two goroutines write the pair,
+ * and Docker 29 writes the stop a few milliseconds before the die.
+ */
+const STOP_NEAR_EXIT_MS = 2_000
 
 /**
  * Whether a kill asked for the process to end: KILL, TERM, INT and QUIT, by
@@ -411,9 +415,14 @@ function endsProcess(signal: string | undefined) {
  * - a `kill` of the same container moments before it that ends a process
  *   (`endsProcess`), as `docker stop`, `docker restart` and `docker kill`
  *   send — none comes before a crash, or the kernel's OOM kill (`oom`);
- * - the `stop` Docker writes as soon as a stopped container is down, which
- *   names a stop whose grace outran the kill's window and a stop signal of
- *   the image's own (`STOPSIGNAL SIGWINCH`).
+ * - the `stop` Docker writes as the stopped container goes down, just before
+ *   or just after its exit, which names a stop whose grace outran the kill's
+ *   window and a stop signal of the image's own (`STOPSIGNAL SIGWINCH`).
+ *
+ * Neither reaches across a start of the container or another exit: the
+ * process a restart began is not the one its kill asked to end, so a restart
+ * that crashes on boot stays a crash. The server settles a deployment's feed
+ * by the same rule (`dockerx.SettleAskedExits`).
  *
  * A settled exit comes back as a notice: drawn, counted and folded as a
  * stop, its status still said. An exit 143 nobody asked for stays a crash.
@@ -421,29 +430,40 @@ function endsProcess(signal: string | undefined) {
 export function settleAskedExits(events: DockerEvent[]): DockerEvent[] {
   const kills = new Map<string, number[]>()
   const stops = new Map<string, number[]>()
+  const turns = new Map<string, number[]>()
   for (const event of events) {
     if (event.type !== "container") continue
-    const asked =
+    const marks =
       event.action === "kill" && endsProcess(event.signal)
         ? kills
         : event.action === "stop"
           ? stops
-          : null
-    if (!asked) continue
+          : event.action === "start" || event.action === "die"
+            ? turns
+            : null
+    if (!marks) continue
     const key = event.id || event.name
-    asked.set(key, [...(asked.get(key) ?? []), at(event)])
+    marks.set(key, [...(marks.get(key) ?? []), at(event)])
   }
   if (kills.size === 0 && stops.size === 0) return events
+  const turnedBetween = (key: string, a: number, b: number) =>
+    turns.get(key)?.some((turn) => turn > Math.min(a, b) && turn < Math.max(a, b)) ?? false
   return events.map((event) => {
     if (event.type !== "container" || event.action !== "die" || event.level !== "error") {
       return event
     }
     const time = at(event)
     const key = event.id || event.name
-    const killed = kills.get(key)?.some((kill) => kill <= time && time - kill <= ASKED_EXIT_MS)
+    const killed = kills
+      .get(key)
+      ?.some(
+        (kill) => kill <= time && time - kill <= ASKED_EXIT_MS && !turnedBetween(key, kill, time),
+      )
     const stopped = stops
       .get(key)
-      ?.some((stop) => stop >= time && stop - time <= STOP_AFTER_EXIT_MS)
+      ?.some(
+        (stop) => Math.abs(stop - time) <= STOP_NEAR_EXIT_MS && !turnedBetween(key, stop, time),
+      )
     return killed || stopped ? { ...event, level: "notice" } : event
   })
 }

@@ -51,10 +51,12 @@ type Event struct {
 	// stop's TERM and the OOM reaper's KILL are the same action with a
 	// different number in here.
 	Signal string `json:"signal,omitempty"`
-	// Requested is set on a row read back from the store: the stop or kill
-	// was asked of the daemon, or this exit followed one within seconds — as
-	// against a process that fell over on its own. The ring does not carry
-	// it; the store works it out as the stream passes.
+	// Requested is set on a row read back from the store, and on an exit a
+	// deployment's feed settles: the stop or kill was asked of the daemon, or
+	// this exit was asked for — a kill that ends a process just before it or
+	// the stop just after it (events_asked.go) — as against a process that
+	// fell over on its own. The ring does not carry it; the store works it
+	// out as the stream passes.
 	Requested bool `json:"requested,omitempty"`
 	// Service is the compose service, which is what a stack's log names a
 	// container by: `db`, where the event's name is `shop-db-1`.

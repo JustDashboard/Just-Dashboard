@@ -1226,7 +1226,8 @@ that does something.
   and restarts in amber, `disruptionsSince`; an exit somebody asked for, a stop's 143, is read as the
   stop it was by `settleAskedExits` there, on the rows and on the Overview's Recent, as on the Events
   page: a kill moments before it that ends a process — TERM, KILL, INT, QUIT, not a reload's HUP — or
-  Docker's `stop` just after it), then Output's own row (the source — this container,
+  Docker's `stop` beside it, just before or just after, with no start or other exit between, so a
+  restart that crashes on boot stays a crash; a deployment's pages get the same from the server), then Output's own row (the source — this container,
   "All services" of its stack where it has one, the Docker daemon's journal — Live or History, the
   filter and the lens's chips) and the lines; no readings over the pane and no Insights. One
   container's events are said in their own words ("Exited with status 1", `ownWords`), its name being

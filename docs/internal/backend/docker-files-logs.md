@@ -298,6 +298,18 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `JD_DEPLOY_LIVE=1 go test ./internal/dockerx -run TestLiveLastExitAndEventsTellACrashFromAStop -count=1 -v`
   asks a real daemon: a container that exits 3 on its own has no kill in the log, one `docker stop`
   ended has one, and the log covers the window it followed.
+  **Which exit was asked for** is one rule everywhere it is drawn (`events_asked.go`, the browser's
+  `settleAskedExits` in `lib/docker-events.ts`, round 3 of 0.9.3): a `kill` of the same container up
+  to 30 s before the exit whose signal ends a process (`KillEndsProcess`: TERM, KILL, INT, QUIT by
+  number or name, or none said), or Docker's `stop` within 2 s of it on either side, with no start
+  or other exit of the container between. A HUP or USR1 asks for a reload, so the crash after one is
+  a crash; a restart's TERM is answered by the restart's own exit, so a new process crashing on boot
+  is a crash. Docker 29.9 writes the `stop` a few milliseconds *before* the `die` (`kill 15`, `stop`,
+  `die 143`, `start`, `restart` for a `docker restart`, read off a throwaway container), which the
+  older "stop just after the exit" rule missed. `SettleAskedExits` settles a list (a deployment's
+  feed and the assistant's lifecycle tool), `ExitSettler` a stream as it passes (the deployment
+  feed's socket: by what came before an exit), the event store's `requested` column records the same
+  verdict, and `judgeStop` asks it of the ring for the host alerts.
   `Event.Container` is the container a network's `connect` or `disconnect` moved, by id — Docker puts
   nothing else of it in the event, so the Networks page names it from the container listing.
 - **A container's inspect names its image's defaults.** `handleContainerInspect` reads the image's
