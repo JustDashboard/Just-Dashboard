@@ -276,7 +276,7 @@ func TestContainerHistorySurvivesARecreate(t *testing.T) {
 		})
 	}
 
-	series, err := r.ContainerRange(ctx, "api", base.Add(-time.Minute), time.Now(), 4)
+	series, err := r.ContainerRange(ctx, "api", "", base.Add(-time.Minute), time.Now(), 4)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,7 +320,7 @@ func TestContainerHistoryIsPerContainer(t *testing.T) {
 		t.Fatalf("recorded containers = %v, want [api db] and no nameless row", names)
 	}
 
-	db, err := r.ContainerRange(ctx, "db", at.Add(-time.Hour), time.Now(), 100)
+	db, err := r.ContainerRange(ctx, "db", "", at.Add(-time.Hour), time.Now(), 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,7 +339,7 @@ func TestPruneDropsExpiredContainerSamples(t *testing.T) {
 	if err := r.prune(ctx); err != nil {
 		t.Fatal(err)
 	}
-	series, err := r.ContainerRange(ctx, "api", now.Add(-24*time.Hour), now, 2000)
+	series, err := r.ContainerRange(ctx, "api", "", now.Add(-24*time.Hour), now, 2000)
 	if err != nil {
 		t.Fatal(err)
 	}

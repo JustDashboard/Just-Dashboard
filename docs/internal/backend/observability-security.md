@@ -76,6 +76,12 @@ since a tab was opened, and charts that start empty every visit cannot show last
 - Containers are sampled into `metric_container_samples`, keyed by **name, not id** — a compose redeploy
   replaces the container and seeing across the restart is the point. Docker being absent is logged once,
   not an error. `/docker/containers/stats/history` serves a sparkline per table row in one query.
+  One container's chart (`/docker/containers/{id}/stats/history`, `ContainerRange`) also follows a
+  rename, by the id: its own samples under any name it had, and the name's samples from before it was
+  first sampled (the containers it replaced); the name's samples of another container from then on (one
+  that held the name alongside it before this one was renamed into it) are left out, so two containers
+  are never drawn as one line. The read is three index lookups (the name's, the id's in both spellings),
+  pinned by `TestContainerRangeReadsByIndex`. The table's sparklines still go by name.
 - Every sample of a container spells the container's 64-character id out, in the row and again in the
   `(container_id, ts)` index, which is about half of the largest table in the store. The short form
   writes an id once, in `metric_container_ids`, and has a sample hold that row's number in

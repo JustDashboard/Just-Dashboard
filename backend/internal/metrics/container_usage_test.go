@@ -1,7 +1,9 @@
 package metrics
 
 import (
+	"fmt"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,7 +23,7 @@ func TestContainerUsageRatesCrossBucketBoundaries(t *testing.T) {
 	}
 	// The predecessor lies outside the requested range; each bucket has just
 	// one sample. Neither condition should discard a measurable interval.
-	series, err := r.ContainerRange(t.Context(), "web", base.Add(5*time.Second), base.Add(15*time.Second), 20)
+	series, err := r.ContainerRange(t.Context(), "web", "", base.Add(5*time.Second), base.Add(15*time.Second), 20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +52,7 @@ func TestContainerUsageKeepsFractionalSampleTime(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s, err := r.ContainerRange(t.Context(), "web", base, base.Add(time.Minute), 20)
+	s, err := r.ContainerRange(t.Context(), "web", "", base, base.Add(time.Minute), 20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +74,7 @@ func TestContainerUsageUsesElapsedTimeAndPreservesPeaks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	series, err := r.ContainerRange(t.Context(), "web", base, base.Add(60*time.Second), 1)
+	series, err := r.ContainerRange(t.Context(), "web", "", base, base.Add(60*time.Second), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +119,7 @@ func TestContainerUsageRejectsResetsGapsAndAbsentCounters(t *testing.T) {
 			if err := r.writeContainers(t.Context(), base.Add(elapsed), []dockerx.ContainerStats{after}); err != nil {
 				t.Fatal(err)
 			}
-			series, err := r.ContainerRange(t.Context(), "web", base.Add(elapsed), base.Add(elapsed+time.Second), 10)
+			series, err := r.ContainerRange(t.Context(), "web", "", base.Add(elapsed), base.Add(elapsed+time.Second), 10)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -145,7 +147,7 @@ func TestContainerUsageDoesNotInventLegacyAvailabilityOrLimits(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	series, err := r.ContainerRange(t.Context(), "old", base, base.Add(time.Minute), 20)
+	series, err := r.ContainerRange(t.Context(), "old", "", base, base.Add(time.Minute), 20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +161,7 @@ func TestContainerUsageDoesNotInventLegacyAvailabilityOrLimits(t *testing.T) {
 		if err := r.writeContainers(t.Context(), base, []dockerx.ContainerStats{st}); err != nil {
 			t.Fatal(err)
 		}
-		s, err := r.ContainerRange(t.Context(), "new", base, base.Add(time.Second), 1)
+		s, err := r.ContainerRange(t.Context(), "new", "", base, base.Add(time.Second), 1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -187,7 +189,7 @@ func TestContainerUsageLeavesUnmeasuredCPUNull(t *testing.T) {
 		}
 	}
 	// One point per sample, so each reports its own reading.
-	series, err := r.ContainerRange(t.Context(), "web", base.Add(5*time.Second), base.Add(15*time.Second), 1000)
+	series, err := r.ContainerRange(t.Context(), "web", "", base.Add(5*time.Second), base.Add(15*time.Second), 1000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +216,7 @@ func TestContainerUsageReportsPeakPIDs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	series, err := r.ContainerRange(t.Context(), "web", base, base.Add(time.Minute), 1)
+	series, err := r.ContainerRange(t.Context(), "web", "", base, base.Add(time.Minute), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,3 +229,100 @@ func TestContainerUsageReportsPeakPIDs(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// A container's chart follows it through a rename: its own samples under the
+// name it had, and the name's from before it existed (the container it
+// replaced), but not those of another container that held the new name
+// alongside it, which would interleave two containers in one line.
+func TestContainerHistoryFollowsARename(t *testing.T) {
+	x, y, z := strings.Repeat("x", 64), strings.Repeat("y", 64), strings.Repeat("z", 64)
+	base := time.Unix(1_800_000_000, 0).UTC()
+	sample := func(i int, id, name string, mib uint64) dockerx.ContainerStats {
+		return dockerx.ContainerStats{ID: id, Name: name, TS: base.Add(time.Duration(i) * 5 * time.Second), MemUsage: mib << 20}
+	}
+	batches := [][]dockerx.ContainerStats{}
+	for i := range 25 {
+		batch := []dockerx.ContainerStats{}
+		switch {
+		case i < 5: // z was "b" before x existed
+			batch = append(batch, sample(i, z, "b", 100))
+		case i < 15: // x runs as "a", and y as "b" for half of it
+			batch = append(batch, sample(i, x, "a", 300))
+			if i < 10 {
+				batch = append(batch, sample(i, y, "b", 200))
+			}
+		default: // y is gone and x is renamed "b"
+			batch = append(batch, sample(i, x, "b", 300))
+		}
+		batches = append(batches, batch)
+	}
+	for _, numbered := range []bool{false, true} {
+		r := testRecorder(t, 5*time.Second, time.Hour)
+		r.numberIDs = numbered
+		for _, batch := range batches {
+			if err := r.writeContainers(t.Context(), batch[0].TS, batch); err != nil {
+				t.Fatal(err)
+			}
+		}
+		read := func(name, id string) string {
+			t.Helper()
+			series, err := r.ContainerRange(t.Context(), name, id, base, base.Add(2*time.Minute), 100)
+			if err != nil {
+				t.Fatal(err)
+			}
+			line := []string{}
+			for _, p := range series.Points {
+				line = append(line, fmt.Sprintf("%d:%d", p.TS.Sub(base)/(5*time.Second), p.MemBytes>>20))
+			}
+			if series.Window.Earliest == nil || !series.Window.Earliest.Equal(base) {
+				t.Errorf("earliest = %v", series.Window.Earliest)
+			}
+			return strings.Join(line, " ")
+		}
+		followed := "0:100 1:100 2:100 3:100 4:100 5:300 6:300 7:300 8:300 9:300 10:300 11:300 12:300 13:300 14:300 " +
+			"15:300 16:300 17:300 18:300 19:300 20:300 21:300 22:300 23:300 24:300"
+		if got := read("b", x); got != followed {
+			t.Errorf("numbered=%v, x renamed to b:\n got %s\nwant %s", numbered, got, followed)
+		}
+		// Gone, or asked by name alone, the name's samples are what there is.
+		byName := "0:100 1:100 2:100 3:100 4:100 5:200 6:200 7:200 8:200 9:200 " +
+			"15:300 16:300 17:300 18:300 19:300 20:300 21:300 22:300 23:300 24:300"
+		if got := read("b", ""); got != byName {
+			t.Errorf("numbered=%v, b by name:\n got %s\nwant %s", numbered, got, byName)
+		}
+	}
+}
+
+// The read stays on the indexes: the name's, and the id's in both
+// spellings, never every sample in the window.
+func TestContainerRangeReadsByIndex(t *testing.T) {
+	r := testRecorder(t, 5*time.Second, time.Hour)
+	for _, query := range []string{containerRangeQuery, containerEarliest} {
+		rows, err := r.st.DB.Query(`EXPLAIN QUERY PLAN `+query, "web", strings.Repeat("a", 64), 0, 1, 15, 0, 5)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan := []string{}
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			plan = append(plan, detail)
+		}
+		rows.Close()
+		whole := strings.Join(plan, "\n")
+		t.Logf("plan:\n%s", whole)
+		if strings.Contains(whole, "SCAN s\n") || strings.HasSuffix(whole, "SCAN s") ||
+			strings.Contains(whole, "SCAN metric_container_samples") || strings.Contains(whole, "idx_container_samples_ts") {
+			t.Errorf("the read walks every container's samples:\n%s", whole)
+		}
+		for _, index := range []string{"sqlite_autoindex_metric_container_samples_1 (name=?",
+			"idx_container_samples_identity_ts (container_id=?", "idx_container_samples_ref_ts (container_ref=?"} {
+			if !strings.Contains(whole, index) {
+				t.Errorf("the read does not use %s:\n%s", index, whole)
+			}
+		}
+	}
+}

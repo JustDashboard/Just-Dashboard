@@ -452,15 +452,23 @@ func (s *Server) handleContainerStatsHistory(w http.ResponseWriter, r *http.Requ
 		return httpx.Err(http.StatusServiceUnavailable, "metrics_history_disabled",
 			"metrics history is not being recorded on this host (JD_METRICS_RETENTION=0)")
 	}
-	name := s.containerName(r.Context(), httpx.URLParam(r, "id"))
-	if name == "" {
+	ref := httpx.URLParam(r, "id")
+	if ref == "" {
 		return httpx.BadRequest("a container id or name is required")
+	}
+	// By its name, as the history is kept, and by its id, so a rename does
+	// not start the chart again. One that no longer exists cannot be
+	// inspected; its history is exactly what someone asking about it wants,
+	// so the reference is read as its name.
+	name, id := ref, ""
+	if detail, err := s.modules.docker.Inspect(r.Context(), ref); err == nil && detail.Name != "" {
+		name, id = detail.Name, detail.ID
 	}
 	from, to, points, err := historyWindow(r)
 	if err != nil {
 		return err
 	}
-	series, err := s.modules.metrics.ContainerRange(r.Context(), name, from, to, points)
+	series, err := s.modules.metrics.ContainerRange(r.Context(), name, id, from, to, points)
 	if err != nil {
 		return httpx.Internal(err)
 	}
@@ -498,20 +506,6 @@ func (s *Server) handleContainerSparklines(w http.ResponseWriter, r *http.Reques
 	}
 	httpx.JSON(w, http.StatusOK, lines)
 	return nil
-}
-
-// containerName resolves an id to the name the history is keyed by, and passes
-// anything it cannot resolve through unchanged — a container that no longer
-// exists cannot be inspected, and its history is exactly what someone asking
-// about it wants.
-func (s *Server) containerName(ctx context.Context, ref string) string {
-	if ref == "" {
-		return ""
-	}
-	if detail, err := s.modules.docker.Inspect(ctx, ref); err == nil && detail.Name != "" {
-		return detail.Name
-	}
-	return ref
 }
 
 // handleContainerStream is the `docker stats`-equivalent feed backing the
