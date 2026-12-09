@@ -1185,11 +1185,12 @@ that does something.
   read-only mount is still written as Files writes, and one quiet line with a lock says *Read-only
   inside the container* over the listing. The tab opens on the first folder mount, else on Not kept
   once the diff is read, else on one sentence (*Pick a mount to open it.* where a file bind can be
-  picked), and never flips between them while loading. Below the mounts, when `docker diff` has
-  paths, is *Not kept* (`storage-not-kept.tsx`): what the container wrote to its own layer
-  (`notKeptPaths`: the topmost added folders and the changed files, never a changed parent like
-  `/home`), Measure for the sizes of exactly those paths (`writable-layer?path=`, `du` inside the
-  container), and Plan for the steps and commands that move a path onto a volume. A running
+  picked), and never flips between them while loading (`shownPlace`). Below the mounts, when
+  `docker diff` has paths, is *Not kept* (`storage-not-kept.tsx`): what the container wrote to its
+  own layer (`notKeptPaths`: the topmost added folders and the changed files, never a changed parent
+  like `/home`), Measure for the sizes of exactly those paths (`writable-layer?path=`, `du` inside the
+  container, sent in groups that fit an address: `measureGroups`), and Plan for the steps and
+  commands that move a path onto a volume (a file is refused, with the reason). A running
   database's files are named in one quiet line over the listing. With nothing mounted the tab says
   so in one sentence, with Not kept under it. On a phone it is one pane at a time: Mounts, Folder
   (*Not kept* when that is open), Details. **Logs** (`container-logs-tab.tsx`, 0.9.3) is a workbench drawn as a deployment's Logs page: one
