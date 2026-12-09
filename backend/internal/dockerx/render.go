@@ -307,7 +307,22 @@ func mountFlag(m MountSpec) string {
 	if m.Type == "tmpfs" && m.SizeMB > 0 {
 		fields = append(fields, fmt.Sprintf("tmpfs-size=%dm", m.SizeMB))
 	}
-	return strings.Join(fields, ",")
+	return csvLine(fields)
+}
+
+// csvLine joins the fields of a flag the CLI reads as one line of CSV
+// (--mount, the long form of --network): a field holding a comma or a quote
+// is quoted, its quotes doubled, so a folder or a name with a comma in it is
+// still one field.
+func csvLine(fields []string) string {
+	out := make([]string, len(fields))
+	for i, field := range fields {
+		out[i] = field
+		if strings.ContainsAny(field, ",\"\r\n") || strings.TrimSpace(field) != field {
+			out[i] = `"` + strings.ReplaceAll(field, `"`, `""`) + `"`
+		}
+	}
+	return strings.Join(out, ",")
 }
 
 // networkFlag is one --network: the bare name, or the form that carries the
@@ -330,7 +345,7 @@ func (s ContainerSpec) networkFlag(name string) string {
 	if ep.MacAddress != "" {
 		fields = append(fields, "mac-address="+ep.MacAddress)
 	}
-	return strings.Join(fields, ",")
+	return csvLine(fields)
 }
 
 func (s ContainerSpec) hasEndpointSettings() bool {
@@ -388,18 +403,28 @@ func deviceFlag(d DeviceSpec) string {
 	return spec
 }
 
+// healthCommand is the test as --health-cmd takes it, one line a shell
+// runs: CMD-SHELL's line as it is, and each word of an exec form (CMD, or
+// several words with no marker, as HealthSpec.toEngine reads them) quoted, so
+// a word with a space is still one word.
 func healthCommand(test []string) string {
 	if len(test) == 0 {
 		return ""
 	}
-	switch test[0] {
-	case "CMD-SHELL":
+	words := test
+	switch {
+	case test[0] == "CMD-SHELL":
 		return strings.Join(test[1:], " ")
-	case "CMD":
-		return strings.Join(test[1:], " ")
-	default:
-		return strings.Join(test, " ")
+	case len(test) == 1:
+		return test[0]
+	case test[0] == "CMD":
+		words = test[1:]
 	}
+	quoted := make([]string, 0, len(words))
+	for _, word := range words {
+		quoted = append(quoted, shellQuote(word))
+	}
+	return strings.Join(quoted, " ")
 }
 
 // shellQuote quotes a token for a shell only when it needs it, so the common
@@ -745,7 +770,9 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 		if s.Health.Disable {
 			w(6, "disable: true")
 		} else {
-			w(6, "test: %s", yamlList(s.Health.Test))
+			// The test as the Engine is given it (HealthSpec.toEngine): compose
+			// takes a list only behind its CMD or CMD-SHELL marker.
+			w(6, "test: %s", yamlList(s.Health.toEngine().Test))
 			if s.Health.IntervalSec > 0 {
 				w(6, "interval: %ds", s.Health.IntervalSec)
 			}
@@ -775,20 +802,23 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 	if s.Limits.CpusetCPUs != "" {
 		w(4, "cpuset: %q", s.Limits.CpusetCPUs)
 	}
+	if s.Limits.CpusetMems != "" {
+		// Said rather than left out: a stack made from this would not pin.
+		w(4, "# compose has no key for --cpuset-mems %s; as a service it may use every memory node", s.Limits.CpusetMems)
+	}
 	if s.Limits.MemoryReservationMB > 0 {
 		w(4, "mem_reservation: %dM", s.Limits.MemoryReservationMB)
 	}
 	if s.Limits.MemorySwapMB > 0 {
 		w(4, "memswap_limit: %dM", s.Limits.MemorySwapMB)
 	}
-	if s.Limits.PidsLimit > 0 {
-		w(4, "pids_limit: %d", s.Limits.PidsLimit)
-	}
 	if s.Limits.ShmSizeMB > 0 {
 		w(4, "shm_size: %dM", s.Limits.ShmSizeMB)
 	}
 	// Compose expresses limits under deploy.resources on the v2 schema, which
 	// the compose plugin honours on a plain Docker host too.
+	// A process limit goes beside them when there are any: compose refuses
+	// a pids_limit beside a deploy.resources.limits that does not say it too.
 	cpus := s.Limits.CPUs > 0 && period == 0
 	if s.Limits.MemoryMB > 0 || cpus {
 		w(4, "deploy:")
@@ -800,6 +830,11 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 		if s.Limits.MemoryMB > 0 {
 			w(10, "memory: %dM", s.Limits.MemoryMB)
 		}
+		if s.Limits.PidsLimit > 0 {
+			w(10, "pids: %d", s.Limits.PidsLimit)
+		}
+	} else if s.Limits.PidsLimit > 0 {
+		w(4, "pids_limit: %d", s.Limits.PidsLimit)
 	}
 
 	if len(named) > 0 {

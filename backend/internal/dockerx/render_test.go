@@ -183,3 +183,84 @@ func TestLogOptionsRenderInAStableOrder(t *testing.T) {
 		}
 	}
 }
+
+// Compose takes a health test as a list only behind its marker; the spec's
+// one-word test is a shell line (HealthSpec.toEngine), several words are an
+// exec form. `docker compose config` refuses `test: ["true"]`.
+func TestComposeHealthTestCarriesItsMarker(t *testing.T) {
+	for _, c := range []struct {
+		test []string
+		want string
+	}{
+		{[]string{"curl -f http://localhost/"}, `test: ["CMD-SHELL", "curl -f http://localhost/"]`},
+		{[]string{"pg_isready", "-U", "app"}, `test: ["CMD", "pg_isready", "-U", "app"]`},
+		{[]string{"CMD", "true"}, `test: ["CMD", "true"]`},
+		{[]string{"CMD-SHELL", "true"}, `test: ["CMD-SHELL", "true"]`},
+	} {
+		spec := ContainerSpec{Image: "alpine", Health: &HealthSpec{Test: c.test, IntervalSec: 5}}
+		if got := spec.ComposeService("web"); !strings.Contains(got, "      "+c.want+"\n") {
+			t.Errorf("%q: compose lacks %s:\n%s", c.test, c.want, got)
+		}
+	}
+}
+
+// --health-cmd is one line a shell runs, so the words of an exec form are
+// quoted: a word with a space stays one word.
+func TestRunLineQuotesTheWordsOfAnExecHealthTest(t *testing.T) {
+	for _, c := range []struct {
+		test []string
+		want string
+	}{
+		{[]string{"CMD", "sh", "-c", "test -f /ready"}, `--health-cmd 'sh -c '\''test -f /ready'\'''`},
+		{[]string{"pg_isready", "-U", "app user"}, `--health-cmd 'pg_isready -U '\''app user'\'''`},
+		{[]string{"curl -f http://localhost/"}, `--health-cmd 'curl -f http://localhost/'`},
+		{[]string{"CMD-SHELL", "curl -f http://localhost/ || exit 1"}, `--health-cmd 'curl -f http://localhost/ || exit 1'`},
+	} {
+		spec := ContainerSpec{Image: "alpine", Health: &HealthSpec{Test: c.test}}
+		if got := spec.RunCommand(); !strings.Contains(got, c.want) {
+			t.Errorf("%q: run lacks %s:\n%s", c.test, c.want, got)
+		}
+	}
+}
+
+// --mount and the long --network are one line of CSV to the CLI, so a field
+// with a comma or a quote is quoted: Docker takes an alias such as "a,b".
+func TestRunLineQuotesACommaInAMountOrNetworkField(t *testing.T) {
+	spec := ContainerSpec{
+		Image:            "alpine",
+		Networks:         []string{"net"},
+		NetworkEndpoints: map[string]EndpointSpec{"net": {Aliases: []string{"a,b", `c"d`, "plain"}}},
+		Mounts:           []MountSpec{{Type: "volume", Source: "vol", Target: "/data,old"}},
+	}
+	got := spec.RunCommand()
+	for _, want := range []string{
+		`--network 'name=net,"alias=a,b","alias=c""d",alias=plain'`,
+		`--mount 'type=volume,source=vol,"target=/data,old"'`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("run lacks %s:\n%s", want, got)
+		}
+	}
+	plain := ContainerSpec{Image: "alpine", Mounts: []MountSpec{{Type: "volume", Source: "vol", Target: "/data"}}}
+	if got := plain.RunCommand(); !strings.Contains(got, "--mount type=volume,source=vol,target=/data") {
+		t.Errorf("a plain mount is quoted:\n%s", got)
+	}
+}
+
+// Compose refuses a pids_limit beside a deploy.resources.limits that does
+// not hold the same figure, so the figure goes with the other limits when
+// there are any. Memory-node pinning has no compose key and is said.
+func TestComposeHoldsTheProcessLimitWhereComposeTakesIt(t *testing.T) {
+	alone := ContainerSpec{Image: "alpine", Limits: ResourceLimits{PidsLimit: 100}}
+	if got := alone.ComposeService("web"); !strings.Contains(got, "    pids_limit: 100\n") || strings.Contains(got, "deploy:") {
+		t.Errorf("a process limit alone:\n%s", got)
+	}
+	beside := ContainerSpec{Image: "alpine", Limits: ResourceLimits{MemoryMB: 128, PidsLimit: 100, CpusetMems: "0"}}
+	got := beside.ComposeService("web")
+	if !strings.Contains(got, "        limits:\n          memory: 128M\n          pids: 100\n") || strings.Contains(got, "pids_limit") {
+		t.Errorf("a process limit beside a memory limit:\n%s", got)
+	}
+	if !strings.Contains(got, "    # compose has no key for --cpuset-mems 0;") {
+		t.Errorf("memory-node pinning is not said:\n%s", got)
+	}
+}
