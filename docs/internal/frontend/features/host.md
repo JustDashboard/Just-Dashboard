@@ -1076,7 +1076,9 @@ that does something.
   its verbs (`stack-actions.tsx`) — Deploy, Restart and Stop inline, and a menu of Open, Logs,
   Compose file, Files, Open a shell here, Pull & redeploy and Stop & remove stack, the last with the
   stack's name typed. The dashboard's own stack has no compose verbs on its row. Below `xl` the rows
-  are drawn down, two lines each. It sorts by name, state, services, CPU and memory, and a stack
+  are drawn down: one mark, the name and whose it is with the verbs beside them, then the state, a
+  line of figures (the orphans apart) and the ports. It sorts by name, state, CPU and memory (the
+  services' strip is not a sort), and a stack
   with nothing running has no figures and goes last either way; by default failing comes first,
   then running, stopped and never deployed, each by name. Chosen stacks are deployed, restarted or
   stopped together from a bar at the foot, three at a time through the destructive budget (a

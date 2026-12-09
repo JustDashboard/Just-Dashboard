@@ -119,7 +119,7 @@ export function StackList({
   const wide = useBreakpoint("xl")
   if (!wide) {
     return (
-      <div data-slot="stack-list" className="min-w-0">
+      <div data-slot="stack-list" aria-busy={loading || undefined} className="min-w-0">
         {loading ? (
           <NarrowGhosts />
         ) : (
