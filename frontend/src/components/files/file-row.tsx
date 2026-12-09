@@ -78,11 +78,12 @@ export const FileRow = memo(function FileRow({
   const [focusedControls, setFocusedControls] = useState<boolean | null>(null)
   // A viewport update must not replace the button the keyboard is on.
   const fullControls = focusedControls ?? (near || active)
-  // A link out of the place the manager is held in takes no drop, and no
-  // download reads through it (`scope-guard.ts`).
+  // No download reads through a link out of the place the manager is held
+  // in (`scope-guard.ts`). It stays a drop target, so a drop on it is refused
+  // in words rather than landing in the folder around it.
   const away = useLeavesPlace()(entry)
   const drop = useDropTarget({
-    dir: entry.isDir && !away ? entry.path : null,
+    dir: entry.isDir ? entry.path : null,
     onDropPaths: caps.write ? handlers.onDropPaths : undefined,
     onDropFiles: caps.write ? handlers.onDropFiles : undefined,
   })
