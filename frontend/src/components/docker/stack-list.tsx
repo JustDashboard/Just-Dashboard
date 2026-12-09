@@ -119,7 +119,7 @@ export function StackList({
   const wide = useBreakpoint("xl")
   if (!wide) {
     return (
-      <div data-slot="stack-list" className="min-w-0">
+      <div data-slot="stack-list" aria-busy={loading || undefined} className="min-w-0">
         {loading ? (
           <NarrowGhosts />
         ) : (
@@ -321,8 +321,11 @@ function WideRow({ row, columns, arrived, now, ...rest }: RowProps & { columns: 
             )}
             title={can ? undefined : notChoosable(row)}
           >
+            {/* The reason is the box's description too: a title on the label
+                alone reached a pointer, never a keyboard or a screen reader. */}
             <Checkbox
               aria-label={`Choose ${row.name}`}
+              aria-description={can ? undefined : notChoosable(row)}
               checked={chosen}
               disabled={!can}
               onCheckedChange={(on) => rest.onChoose?.([name], on === true)}
@@ -331,7 +334,7 @@ function WideRow({ row, columns, arrived, now, ...rest }: RowProps & { columns: 
         </div>
       )}
       <div role="cell" className="min-w-0">
-        <Identity row={row} {...rest} />
+        <Identity row={row} {...rest} filled={chosen} />
       </div>
       <div role="cell" className="min-w-0" data-stack-state>
         <State line={line} busy={rest.pending[name]} now={now} live={rest.live} />
@@ -376,6 +379,7 @@ function NarrowRow({ row, arrived, now, ...rest }: RowProps) {
   const name = line.stack.name
   const verbs = useRowVerbs(row, rest)
   const running = line.stack.running > 0
+  const orphans = line.stack.orphans.length
   return (
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the pointer's larger target: the row's name is the link a keyboard opens it by
     <li
@@ -403,7 +407,10 @@ function NarrowRow({ row, arrived, now, ...rest }: RowProps) {
         <State line={line} busy={rest.pending[name]} now={now} live={rest.live} inline />
         {/* Always a line, so a stopped stack's row is as tall as a running one's. */}
         <p className="numeric flex h-4 min-w-0 items-center gap-x-3 overflow-hidden text-muted-foreground [&>span]:whitespace-nowrap">
-          <span>{servicesWords(line)}</span>
+          <span>
+            {servicesWords(line)}
+            {orphans > 0 && <span className="text-warning"> · {orphanWords(orphans)}</span>}
+          </span>
           {running && line.measured && <span>{cores(line.cpu)}</span>}
           {running && line.memory > 0 && <span>{bytes(line.memory)}</span>}
         </p>
@@ -426,15 +433,24 @@ function Identity({
   onOpen,
   matched,
   compact,
+  filled,
 }: Pick<StackListProps, "onOpen" | "matched"> & {
   row: StackRow
   /** One mark rather than the services' products, on a row drawn down a phone. */
   compact?: boolean
+  /** The row is chosen: its fill, which the tiles' cut is drawn in. */
+  filled?: boolean
 }) {
   const { line, owner } = row
   const { stack } = line
   const found = matched.get(stack.name)
   const where = stack.workingDir || "no compose directory"
+  // Which of its services a search found, said on the line in place of where
+  // it lives, whoever runs it: a deployment found by its database's image
+  // stood in the list with nothing to say why.
+  const matches = found && found.length > 0 && (
+    <span className="min-w-0 truncate">matches {found.join(", ")}</span>
+  )
   return (
     <div className="flex min-w-0 flex-1 items-center gap-3">
       <span className={compact ? MARK : MARKS}>
@@ -445,7 +461,18 @@ function Identity({
         ) : compact ? (
           <ProductLogo id={stackProducts(stack)[0]} size="sm" fallback={Layers} />
         ) : (
-          <ProductLogos ids={stackProducts(stack)} ring="ring-background" room={3} />
+          // The ring cuts each tile from the one under it in the row's own
+          // ground, which a hover washes and a choice fills; in the page's
+          // ground it drew a dark ring round each tile on a marked row.
+          <ProductLogos
+            ids={stackProducts(stack)}
+            ring={
+              filled
+                ? "ring-accent"
+                : "ring-background group-hover:ring-row-hover group-has-aria-expanded:ring-row-hover"
+            }
+            room={3}
+          />
         )}
       </span>
       <div className="min-w-0 flex-1">
@@ -463,25 +490,25 @@ function Identity({
                 {owner.preview ? "Preview" : "Deployment"}
               </span>
               <span aria-hidden>·</span>
-              <span className="min-w-0 truncate font-mono">{stack.name}</span>
+              {matches || <span className="min-w-0 truncate font-mono">{stack.name}</span>}
             </>
           )}
           {owner.kind === "dashboard" && (
             <>
               <span className="shrink-0 text-foreground">This dashboard</span>
               <span aria-hidden>·</span>
-              <span className="min-w-0 truncate font-mono" title={where}>
-                {where}
-              </span>
+              {matches || (
+                <span className="min-w-0 truncate font-mono" title={where}>
+                  {where}
+                </span>
+              )}
             </>
           )}
           {owner.kind !== "deployment" && owner.kind !== "dashboard" && (
             <>
               {!stack.managed && <span className="shrink-0 text-foreground">read-only</span>}
               {!stack.managed && <span aria-hidden>·</span>}
-              {found && found.length > 0 ? (
-                <span className="min-w-0 truncate">matches {found.join(", ")}</span>
-              ) : (
+              {matches || (
                 <span className="min-w-0 truncate font-mono" title={where}>
                   {where}
                 </span>
@@ -572,12 +599,17 @@ function Services({ line }: { line: StackLine }) {
             title={`${line.stack.orphans.join(", ")} ${orphans === 1 ? "runs" : "run"} under this project name and ${orphans === 1 ? "is" : "are"} no longer in the compose file. A deploy removes ${orphans === 1 ? "it" : "them"}.`}
           >
             {" "}
-            · {orphans} orphan{orphans === 1 ? "" : "s"}
+            · {orphanWords(orphans)}
           </span>
         )}
       </p>
     </div>
   )
+}
+
+/** A leftover container is counted apart from the services the file declares, on either shape of row. */
+function orphanWords(orphans: number) {
+  return `${orphans} orphan${orphans === 1 ? "" : "s"}`
 }
 
 /**

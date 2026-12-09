@@ -175,6 +175,10 @@ for (const width of [1440, 390]) {
       expect(new Set(await edge("[data-workspace-primary]", "left")).size).toBe(1)
     } else {
       await expect(narrowRows(page).filter({ hasText: "shop" }).first()).toContainText("4 of 4 up")
+      // A leftover container is said on a phone's row as on a wide one.
+      await expect(page.locator('li[data-workspace-item="stack:analytics"]')).toContainText(
+        "2 of 2 up · 1 orphan",
+      )
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       )
@@ -383,6 +387,10 @@ test("chosen stacks are stopped together, never the dashboard's own", async ({ p
   await open(page)
 
   await expect(row(page, "just-dashboard").getByRole("checkbox")).toBeDisabled()
+  // Why it cannot be chosen reaches a keyboard and a screen reader, not only a pointer's title.
+  await expect(row(page, "just-dashboard").getByRole("checkbox")).toHaveAccessibleDescription(
+    /dashboard's own stack/,
+  )
   await page.getByRole("checkbox", { name: "Choose every stack shown" }).click()
   await expect(bar(page)).toContainText("7 stacks chosen")
   // Deploy reaches what is not wholly up; Restart and Stop what runs.
@@ -400,6 +408,32 @@ test("chosen stacks are stopped together, never the dashboard's own", async ({ p
     .toEqual(["analytics", "jd-e111", "monitoring", "n8n", "shop"].map((name) => `${name}/stop`))
   expect(mocks.actions.some((each) => each.startsWith("just-dashboard"))).toBe(false)
   await expect(bar(page)).toHaveCount(0)
+})
+
+test("a chosen row's product tiles are cut in its fill, not the page's ground", async ({
+  page,
+}) => {
+  await mockStacks(page)
+  await open(page)
+
+  const shop = row(page, "shop")
+  await shop.getByRole("checkbox").click()
+  await expect(shop).toHaveAttribute("data-chosen", "true")
+  await expect
+    .poll(() =>
+      shop.evaluate((each) => {
+        const fill = getComputedStyle(each).backgroundColor
+        // The tiles are what draws a ring in the stack's cell: shop's three products.
+        const cell = each.querySelector("[role=cell]:has([data-workspace-primary])")!
+        const tiles = [...cell.querySelectorAll("span")].filter(
+          (tile) => getComputedStyle(tile).boxShadow !== "none",
+        )
+        return (
+          tiles.length > 1 && tiles.every((tile) => getComputedStyle(tile).boxShadow.includes(fill))
+        )
+      }),
+    )
+    .toBe(true)
 })
 
 test("Escape lets go of the chosen stacks before the filters", async ({ page }) => {
@@ -428,6 +462,9 @@ test("searching an image finds the stacks running it, and each says which servic
   await expect(rows(page)).toHaveCount(3)
   await expect(row(page, "shop")).toContainText("matches db")
   await expect(row(page, "n8n")).toContainText("matches postgres")
+  // A deployment found by a service says which too, after whose it is.
+  await expect(row(page, "jd-e111")).toContainText("Deployment·matches db")
+  await expect(row(page, "jd-e111")).not.toContainText("jd-e111")
   // Said on the line the directory was on: the row is no taller for it.
   await expect(row(page, "shop")).not.toContainText("/srv/shop")
   expect((await row(page, "shop").boundingBox())!.height).toBe(height)
