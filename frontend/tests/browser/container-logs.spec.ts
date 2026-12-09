@@ -424,7 +424,7 @@ test("a moment that is not today's says its day", async ({ page }) => {
   await page
     .getByRole("region", { name: "Container events" })
     .getByRole("listitem")
-    .filter({ hasText: "Exited with status 0" })
+    .filter({ hasText: "Exited cleanly" })
     .getByRole("button", { name: "Output around this" })
     .click()
   await expect(page.getByText(/^Around [A-Z][a-z]{2} \d{1,2}, \d/)).toBeVisible()

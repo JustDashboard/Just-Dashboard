@@ -594,9 +594,11 @@ function eventsOf(id: string) {
           confidence: "likely",
         },
       }),
+      // As the server says an exit with status 0 (`describeEvent`): a notice.
       ev(4 * 24 * 60 + 6 * 60 + 12.1, "die", {
         exitCode: "0",
-        message: `${container.name} exited with status 0`,
+        level: "notice",
+        message: `${container.name} exited cleanly`,
         source: "dashboard",
       }),
       ev(6 * 24 * 60 - 1, "start"),
