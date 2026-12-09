@@ -67,9 +67,31 @@ test("the overview says how it is reached in words and tables, not a picture", a
   await expect(ports.getByRole("row").filter({ hasText: "9464" })).toContainText(
     "ufw denies it, and Docker goes around",
   )
-  await expect(ports.getByRole("row").filter({ hasText: "5678" })).toContainText(
-    "through automations.example.test",
+  const proxied = ports.getByRole("row").filter({ hasText: "5678" })
+  await expect(proxied).toContainText("through automations.example.test")
+  // Two sites forward to 5678: the second is a quiet +1 that opens the list,
+  // and the row keeps its height and its one line.
+  const height = (await proxied.boundingBox())!.height
+  const more = proxied.getByRole("button", { name: "2 proxy sites forward to port 5678/tcp" })
+  await expect(more).toHaveText("+1")
+  await more.click()
+  const sites = page.getByRole("list", { name: "Proxy sites for port 5678/tcp" })
+  await expect(sites.getByRole("link")).toHaveCount(2)
+  await expect(sites.getByRole("link", { name: /hooks\.example\.test/ }).first()).toHaveAttribute(
+    "href",
+    "/proxy/sites/hooks.example.test",
   )
+  await expect(sites.getByRole("link").first()).not.toHaveAttribute("target", /.*/)
+  expect((await proxied.boundingBox())!.height).toBe(height)
+  await page.keyboard.press("Escape")
+  await expect(sites).toHaveCount(0)
+  // One site is said on the row alone.
+  await expect(
+    ports
+      .getByRole("row")
+      .filter({ hasText: "9464" })
+      .getByRole("button", { name: /proxy sites/ }),
+  ).toHaveCount(0)
   await expect(page.getByText("The firewall cannot close a published port.")).toBeVisible()
   await expect(page.getByRole("button", { name: "Trace the path to port 9464/tcp" })).toHaveText(
     "Trace",
@@ -233,9 +255,25 @@ for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto(`/docker/containers/${N8N}?tab=overview`)
     await expect(page.getByRole("list", { name: "Recent events" })).toBeVisible()
+    await expect(page.getByRole("row").filter({ hasText: "through" })).toBeVisible()
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true)
+    // Nor do its tables inside their frames: on a phone the ports and the
+    // networks scrolled sideways for their own columns, and a wrapped
+    // firewall word made a row three lines.
+    for (const name of ["Firewall", "Reached as"]) {
+      const table = page.getByRole("table").filter({ hasText: name })
+      const sideways = await table.evaluate((el) => {
+        const scroller = el.parentElement!
+        return scroller.scrollWidth - scroller.clientWidth
+      })
+      expect(sideways, `${name}'s table at ${width}px`).toBeLessThanOrEqual(0)
+      const heights = await table
+        .locator("tbody tr")
+        .evaluateAll((rows) => rows.map((row) => Math.round(row.getBoundingClientRect().height)))
+      expect(new Set(heights).size, `${name}'s rows at ${width}px: ${heights}`).toBe(1)
+    }
   })
 }
 
@@ -276,6 +314,114 @@ test("the views are in the address, and an old Inspect link opens Configuration"
  * The working views run to the sheet's edges with the window's height, as a
  * deployment's Logs does: no box inside the page, no frame along the sheet.
  */
+test("an unknown view opens the Overview, and the shell only where it can open", async ({
+  page,
+}) => {
+  await mockContainerPage(page)
+  await page.goto(`/docker/containers/${N8N}?tab=settings`)
+  await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute("data-state", "active")
+  // The runner is between two of its starts: nothing to open a shell in.
+  await page.goto(`/docker/containers/${RUNNER}?tab=shell`)
+  await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute("data-state", "active")
+  await expect(page.getByRole("tab", { name: "Shell" })).toHaveCount(0)
+})
+
+test("a read-only reader has no Shell view and no command in the brand face", async ({ page }) => {
+  await mockContainerPage(page, { readonly: true })
+  await page.goto(`/docker/containers/${STANDALONE}?tab=shell`)
+  const identity = page.locator("[data-slot=host-identity]")
+  await expect(identity).toContainText("uptime-kuma")
+  await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute("data-state", "active")
+  await expect(page.getByRole("tab", { name: "Shell" })).toHaveCount(0)
+  // Copy id is not the page's next step: with no lifecycle verb to offer,
+  // every verb is behind the ⋯ and nothing takes the brand face.
+  await expect(identity.getByRole("button", { name: "Copy container id" })).toHaveCount(0)
+  await page.getByRole("button", { name: "More actions for uptime-kuma" }).click()
+  await expect(page.getByRole("menuitem", { name: "Copy container id" })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: "Remove" })).toHaveCount(0)
+})
+
+test("a crash loop is offered Restart and Stop, never a Start that does nothing", async ({
+  page,
+}) => {
+  await mockContainerPage(page)
+  await page.goto(`/docker/containers/${RUNNER}`)
+  const identity = page.locator("[data-slot=host-identity]")
+  await expect(identity.getByText("Restarting", { exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Restart", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Start", exact: true })).toHaveCount(0)
+  await page.getByRole("button", { name: "More actions for automations-runner-1" }).click()
+  await expect(page.getByRole("menuitem", { name: "Stop" })).toBeVisible()
+  await page.keyboard.press("Escape")
+  // Its restarts are amber from five; one is said in the plain ink.
+  await expect(identity.getByText("23 restarts")).toHaveClass(/text-warning/)
+  await page.goto(`/docker/containers/${N8N}`)
+  await expect(identity.getByText("1 restart", { exact: true })).not.toHaveClass(/text-warning/)
+})
+
+test("a container that goes away sends the page back to the list; a bad address says so", async ({
+  page,
+}) => {
+  await mockContainerPage(page)
+  let gone = false
+  await page.route(`**/api/v1/docker/containers/${N8N}`, (route) =>
+    gone
+      ? route.fulfill({
+          status: 404,
+          contentType: "application/json",
+          body: JSON.stringify({ error: { code: "not_found", message: "No such container" } }),
+        })
+      : route.fallback(),
+  )
+  await page.goto(`/docker/containers/${N8N}?tab=env`)
+  await expect(page.locator("[data-slot=host-identity]")).toContainText("automations-n8n-1")
+  gone = true
+  // The page's refresh key reads it again at once rather than in ten seconds.
+  await page.keyboard.press("F5")
+  await expect(page).toHaveURL(/\/docker\/containers$/)
+
+  // An address that never named a container stays, and says so.
+  const missing = "0".repeat(64)
+  await page.route(`**/api/v1/docker/containers/${missing}`, (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "not_found", message: "No such container" } }),
+    }),
+  )
+  await page.goto(`/docker/containers/${missing}`)
+  await expect(page.locator("[data-slot=notice]")).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/docker/containers/${missing}$`))
+  await expect(page.locator("[data-slot=view-tabs]")).toHaveCount(0)
+})
+
+// D11: the strip's hairline lands where it waited, across the sheet.
+for (const width of [390, 1440]) {
+  test(`the views' strip holds still while the container is read at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mockContainerPage(page)
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(`**/api/v1/docker/containers/${N8N}`, async (route) => {
+      await held
+      await route.fallback()
+    })
+    await page.goto(`/docker/containers/${N8N}`)
+    const waiting = page.locator("[data-slot=container-waiting] > div").first()
+    await expect(waiting).toBeVisible()
+    const before = (await waiting.boundingBox())!
+    release()
+    const strip = page.locator("[data-slot=view-tabs]")
+    await expect(strip).toBeVisible()
+    const after = (await strip.boundingBox())!
+    expect(Math.round(after.y + after.height)).toBe(Math.round(before.y + before.height))
+    expect(Math.round(after.x)).toBe(Math.round(before.x))
+    expect(Math.round(after.width)).toBe(Math.round(before.width))
+  })
+}
+
 test("Logs, Storage and the shell take the window under the views", async ({ page }) => {
   await mockContainerPage(page)
   await page.setViewportSize({ width: 1440, height: 900 })
