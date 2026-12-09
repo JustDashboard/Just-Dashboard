@@ -2,7 +2,12 @@ package dockerx
 
 import (
 	"context"
+	"fmt"
+	"io"
+	"net"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -116,5 +121,121 @@ func TestLiveClosingAShellHangsUpOnlyWhatItStarted(t *testing.T) {
 	}
 	if insp.Running == shares {
 		t.Fatalf("the shell is running=%v, want %v", insp.Running, !shares)
+	}
+}
+
+// TestLiveAProxiedEngineHangsUpNothingElse is the case the socket's peer
+// cannot tell apart: this process in a container without the host's PID
+// namespace, reaching the host's Engine through a unix-socket proxy of its
+// own, so the socket's other end is in this namespace while the Engine is
+// not. A shell is opened into this very container, and a decoy that leads a
+// session of its own is given the shell's host PID as its number here (with
+// ns_last_pid). The decoy passes the namespace, session, cgroup and re-read
+// checks; it did not begin while the shell was being opened, so it keeps
+// running.
+//
+// Opt-in: JD_HANGUP_PROXY_LIVE=1, run in a privileged container whose cgroup
+// paths name its id (cgroup v1, or --cgroupns=host) without --pid=host, with
+// the host's socket at /var/run/host-docker.sock:
+//
+//	docker run --rm --privileged --cgroupns=host \
+//	  -v /var/run/docker.sock:/var/run/host-docker.sock \
+//	  -v "$PWD/dockerx.test:/dockerx.test:ro" -e JD_HANGUP_PROXY_LIVE=1 \
+//	  alpine:3.20 /dockerx.test -test.run TestLiveAProxiedEngineHangsUpNothingElse -test.v
+func TestLiveAProxiedEngineHangsUpNothingElse(t *testing.T) {
+	if os.Getenv("JD_HANGUP_PROXY_LIVE") != "1" {
+		t.Skip("set JD_HANGUP_PROXY_LIVE=1 inside the container described above")
+	}
+	proxy := filepath.Join(t.TempDir(), "engine.sock")
+	listener, err := net.Listen("unix", proxy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	go func() {
+		for {
+			in, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			out, err := net.Dial("unix", "/var/run/host-docker.sock")
+			if err != nil {
+				in.Close()
+				continue
+			}
+			go func() { _, _ = io.Copy(out, in); out.Close() }()
+			go func() { _, _ = io.Copy(in, out); in.Close() }()
+		}
+	}()
+
+	c := New("unix://" + proxy)
+	cli, err := c.api()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	if !engineInThisPIDNamespace(ctx, cli.DaemonHost()) {
+		t.Fatal("the proxy in this namespace was not taken for the Engine: nothing here to prove")
+	}
+	hostname, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	self, err := cli.ContainerInspect(ctx, hostname)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cgroup, _ := os.ReadFile("/proc/self/cgroup")
+	if !strings.Contains(string(cgroup), self.ID) {
+		t.Skipf("this container's cgroup path does not name it (%q): run it with --cgroupns=host", strings.TrimSpace(string(cgroup)))
+	}
+
+	// The decoy is forked by a shell straight after it sets the number, so
+	// that no thread of this process takes the number first; a try that
+	// misses opens another shell and tries again.
+	for try := 1; ; try++ {
+		sess, err := c.Exec(ctx, self.ID, []string{"sh"}, "", 24, 80)
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() { _, _ = io.Copy(io.Discard, sess.Conn) }()
+		insp, err := cli.ContainerExecInspect(ctx, sess.ID)
+		if err != nil || insp.Pid <= 1 {
+			t.Fatalf("the shell's PID: %d, %v", insp.Pid, err)
+		}
+		// A start is read in ticks of ten milliseconds: a decoy forked in the
+		// tick the shell's opening ended in would be taken for the shell.
+		time.Sleep(100 * time.Millisecond)
+		place := fmt.Sprintf("echo %d > /proc/sys/kernel/ns_last_pid; setsid sleep 7781 & wait", insp.Pid-1)
+		if err := exec.Command("sh", "-c", place).Start(); err != nil {
+			t.Fatal(err)
+		}
+		decoy := func() bool {
+			stat, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", insp.Pid))
+			return err == nil && strings.Contains(string(stat), "(sleep)") && sessionOf("/proc", insp.Pid) == insp.Pid
+		}
+		deadline := time.Now().Add(2 * time.Second)
+		for !decoy() && time.Now().Before(deadline) {
+			time.Sleep(20 * time.Millisecond)
+		}
+		if !decoy() {
+			_ = sess.Close()
+			if try == 5 {
+				t.Skip("no decoy could be given a shell's number")
+			}
+			continue
+		}
+		if err := sess.Close(); err != nil {
+			t.Fatal(err)
+		}
+		for range 20 {
+			time.Sleep(100 * time.Millisecond)
+			if !decoy() {
+				t.Fatalf("closing the shell ended the decoy holding its number %d", insp.Pid)
+			}
+		}
+		t.Logf("the decoy at %d, a session leader in this container, is still running", insp.Pid)
+		return
 	}
 }

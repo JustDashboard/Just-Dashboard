@@ -238,6 +238,14 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
     `pid: host` whose cgroup paths show the container's id (cgroup v1, or `--cgroupns=host`) a shell
     opened into the dashboard's own container hung up an unrelated process that happened to hold the
     exec's host PID (reproduced live, 9 Dec 2026).
+  - The socket's other end proves less than it seems: a unix-socket proxy in this namespace (socat, an
+    SSH forward, a VM's forwarded socket) in front of an Engine in another one passes it, and then the
+    exec's number is another process here (proved live, 9 Dec 2026: a session leader in the dashboard's
+    own container given the shell's host PID was hung up). So the process at that number must also
+    have *begun while the session was opening*: its start (`/proc/PID/stat`, boot clock ticks of 10 ms)
+    no earlier than the request that created the exec and no later than the first `ExecInspect` that
+    named its PID (`execStartedBy`, at most two seconds after the attach; unseen, nothing is ever
+    signalled for that session).
   - The exec must still run, its process must lead its own session, and every process signalled must be
     in that session and have a cgroup naming the container's full 64-character id.
   - Each process is held by a pidfd before it is judged and is signalled through it, and the exec is
@@ -246,7 +254,9 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `exec_hangup_test.go` holds the rules over a fake process table and Engine;
   `TestLiveClosingAShellHangsUpOnlyWhatItStarted` (`JD_HANGUP_DOCKER_LIVE=1`) closes a real shell and
   passed as root on the host and in containers with `--pid=host` (cgroup namespace private and host), and
-  without it, where everything kept running.
+  without it, where everything kept running; run as a non-root user, `ns/pid` of the Engine cannot be read
+  and nothing is signalled. `TestLiveAProxiedEngineHangsUpNothingElse` (`JD_HANGUP_PROXY_LIVE=1`) is the
+  proxy case above, and fails on the code before the start check.
 - **`events.go` keeps what Docker throws away**, so "why did this restart at 04:00" has an answer. An
   in-memory ring: an event log worth keeping across restarts belongs in the audit table. `oom` and
   `health_status: unhealthy` justify the feature alone. `EventFilter{Kinds, Search, Container, Stack}`
