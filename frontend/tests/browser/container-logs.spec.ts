@@ -244,6 +244,77 @@ test("the shell fills the tab with no frame of its own", async ({ page }) => {
   await expect(shell.getByRole("link")).toHaveCount(0)
 })
 
+test("the keys' strip runs on past a phone's width with its edge shaded, every press reachable", async ({
+  page,
+}) => {
+  await mockContainerPage(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/docker/containers/${N8N}?tab=shell`)
+  const strip = page.locator("[data-slot=control-keys]")
+  const last = strip.getByRole("button", { name: "Run cat /etc/os-release" })
+  await expect(last).toBeAttached()
+  const read = () =>
+    strip.evaluate((node) => ({
+      over: node.scrollWidth > node.clientWidth,
+      left: node.scrollLeft,
+      mask: getComputedStyle(node).maskImage,
+      height: node.getBoundingClientRect().height,
+    }))
+  // No scrollbar to say there is more: the far edge fades instead.
+  const before = await read()
+  expect(before.over).toBe(true)
+  expect(before.mask).toContain("linear-gradient")
+  // The last press is in the Tab order, and focusing it brings it clear of the shade.
+  expect(await last.getAttribute("tabindex")).not.toBe("-1")
+  await last.focus()
+  await expect.poll(async () => (await read()).left).toBeGreaterThan(0)
+  const [press, box] = [(await last.boundingBox())!, (await strip.boundingBox())!]
+  expect(press.x + press.width).toBeLessThanOrEqual(box.x + box.width - 24)
+  // And the strip is the same height scrolled as at rest.
+  expect((await read()).height).toBe(before.height)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  )
+})
+
+test("an exit after a reload's HUP is the program's own, on the Overview as on Events", async ({
+  page,
+}) => {
+  await mockContainerPage(page)
+  await eventsAre(page, [
+    // A HUP to reload, and a fall a moment later that it did not ask for.
+    n8nEvent(2, "die", {
+      exitCode: "1",
+      level: "error",
+      message: "automations-n8n-1 exited with status 1",
+    }),
+    n8nEvent(2.2, "kill", { signal: "1" }),
+    // Stopped: SIGTERM, by number, answered with 143.
+    n8nEvent(5, "stop"),
+    n8nEvent(5.05, "die", {
+      exitCode: "143",
+      level: "error",
+      message: "automations-n8n-1 exited with status 143",
+    }),
+    n8nEvent(5.1, "kill", { signal: "15" }),
+  ])
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/docker/containers/${N8N}`)
+  // The Overview's Recent reads them as the Logs tab does.
+  const recent = page.getByRole("list", { name: "Recent events" })
+  await expect(recent.getByText("exit 1", { exact: true })).toHaveClass(/text-destructive/)
+  await expect(recent.getByText("exit 143", { exact: true })).toBeVisible()
+  await expect(recent.getByText("exit 143", { exact: true })).not.toHaveClass(/text-destructive/)
+
+  await page.goto(`/docker/containers/${N8N}?tab=logs`)
+  const strip = page.getByRole("tablist", { name: "Log view" })
+  await expect(strip.locator("[data-slot=disruptions]")).toHaveText("1")
+  await strip.getByRole("tab", { name: "Events" }).click()
+  const events = page.getByRole("region", { name: "Container events" })
+  await expect(events.getByText("exit 1", { exact: true })).toHaveClass(/text-destructive/)
+  await expect(events.getByText("exit 143", { exact: true })).not.toHaveClass(/text-destructive/)
+})
+
 test("a stop or a restart somebody asked for is no crash, in the count or on its row", async ({
   page,
 }) => {
@@ -390,8 +461,12 @@ test("a loop's last lines stay on the exit they were opened on as it restarts", 
     }),
   )
   await expect(loop.getByText(/^Restarted ×23 in/)).toBeVisible()
-  // The popover is still the minute it was opened on, not read again for the next attempt.
-  await expect(lines).toBeVisible()
+  // The popover is still the minute it was opened on, not read again for the
+  // next attempt, and says when that exit was now that it is not the last.
+  const held = page.getByRole("dialog", {
+    name: /^Last lines, the minute before its exit at \d{1,2}:\d{2}/,
+  })
+  await expect(held).toBeVisible()
   await page.waitForTimeout(500)
   expect(lastLines().map((one) => one.get("until"))).toEqual([opened])
 })

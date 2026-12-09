@@ -51,6 +51,7 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Slider } from "@/components/ui/slider"
+import { useEdgeFade } from "@/components/tabs"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -1770,9 +1771,20 @@ function ControlKeys({
 }) {
   // It scrolls along itself where the keys and the page's presses outrun the
   // width, without a scrollbar: a desktop's classic one made the strip taller
-  // exactly where it overflowed.
+  // exactly where it overflowed. The edge it runs on past fades instead, and
+  // a press reached by Tab is scrolled clear of it.
+  const { ref, onScroll, onFocus, className: edge } = useEdgeFade<HTMLDivElement>()
   return (
-    <div className="flex shrink-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto border-t border-hairline bg-surface-header px-2 py-1 [&::-webkit-scrollbar]:hidden">
+    <div
+      ref={ref}
+      data-slot="control-keys"
+      onScroll={onScroll}
+      onFocus={onFocus}
+      className={cn(
+        "flex shrink-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto border-t border-hairline bg-surface-header px-2 py-1 [&::-webkit-scrollbar]:hidden",
+        edge,
+      )}
+    >
       {CONTROL_KEYS.map((key) => (
         <Tooltip key={key.label}>
           <TooltipTrigger asChild>
