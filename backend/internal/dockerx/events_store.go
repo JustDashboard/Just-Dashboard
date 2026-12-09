@@ -168,9 +168,10 @@ func (s *EventStore) Record(ctx context.Context, ev Event) (bool, error) {
 	}
 	requested := s.noteRequest(key, ev)
 	// Whether or not the stop itself is kept: the sampling that may drop it
-	// is no reason to leave the exit it names reading as a crash.
+	// is no reason to leave the exit it names reading as a crash. A mark
+	// that cannot be written costs that exit's word, not the stop's row.
 	if err := s.markStoppedExit(ctx, environmentID, key, ev); err != nil {
-		return false, err
+		s.warn("an asked-for exit could not be marked", err)
 	}
 	if !s.admit(key, ev.Time) {
 		return false, nil

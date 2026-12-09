@@ -221,6 +221,25 @@ func TestEventStoreMarksTheExitAStopNamesEvenWhenTheStopIsNotKept(t *testing.T) 
 	}
 }
 
+// A mark that cannot be written costs that exit's word, never the stop's own
+// row: the record of what happened outranks the verdict on it.
+func TestEventStoreKeepsTheStopWhenItsMarkCannotBeWritten(t *testing.T) {
+	s := testEventStore(t, 0)
+	if _, err := s.db.Exec(`CREATE TRIGGER refuse_marks BEFORE UPDATE ON deploy_container_events
+		BEGIN SELECT RAISE(ABORT, 'refused'); END`); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 9, 27, 4, 0, 0, 0, time.UTC)
+	keep(t, s, Event{Time: at, Type: "container", Action: "die", Name: "api-r3", ID: webID, ExitCode: "130", Owner: owned("7", "21")})
+	if !keep(t, s, Event{Time: at.Add(20 * time.Millisecond), Type: "container", Action: "stop", Name: "api-r3", ID: webID, Owner: owned("7", "21")}) {
+		t.Fatal("the stop is kept")
+	}
+	got, err := s.Timeline(context.Background(), 7, time.Time{})
+	if err != nil || !slices.Equal(actions(got), []string{"api-r3 die", "api-r3 stop"}) {
+		t.Fatalf("timeline = %v %v", actions(got), err)
+	}
+}
+
 func TestEventStorePrunesPastItsRetentionWhichIsThirtyDaysAtLeast(t *testing.T) {
 	// A week of metrics history does not shorten the events to a week.
 	s := testEventStore(t, 7*24*time.Hour)
