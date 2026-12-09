@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
 import { Fact, FactLine } from "@/components/fact-line"
 import { CheckCircle, ChevronRight, ClockRewind, Warning } from "@/components/icons"
 import { cn } from "@/lib/utils"
@@ -155,6 +155,11 @@ export function ContainerEvents({
   )
   const entries = useMemo(() => foldRestarts(all), [all])
   const arrived = useArrivals(entries.map((entry) => entry.key))
+  const [held, hold] = useState<Held>(null)
+  // Let go with its row: a key the record no longer holds may come back on
+  // another row, which must not open by itself.
+  if (held !== null && !entries.some((entry) => entry.key === held.row)) hold(null)
+  const holding = useMemo(() => ({ held, hold }), [held])
 
   if (feed.error && !data) {
     return (
@@ -195,29 +200,31 @@ export function ContainerEvents({
             aria-label={stack ? "Stack events" : "Container events"}
             className="@container flex flex-col gap-3"
           >
-            {groups.map((group) => (
-              <div key={group.key} className="min-w-0">
-                <GroupRule label={group.label} count={group.entries.length} />
-                <ul className="relative mt-1">
-                  {/* The rail down the marks: an exit and the start a moment
+            <HeldRows.Provider value={holding}>
+              {groups.map((group) => (
+                <div key={group.key} className="min-w-0">
+                  <GroupRule label={group.label} count={group.entries.length} />
+                  <ul className="relative mt-1">
+                    {/* The rail down the marks: an exit and the start a moment
                       later read as one run rather than separate rows. */}
-                  <span
-                    aria-hidden
-                    className="absolute top-2 bottom-2 left-4 w-px -translate-x-1/2 bg-hairline"
-                  />
-                  {group.entries.map((entry) => (
-                    <EventItem
-                      key={entry.key}
-                      entry={entry}
-                      product={product}
-                      named={Boolean(stack)}
-                      arrived={arrived.has(entry.key)}
-                      onOutput={onOutput}
+                    <span
+                      aria-hidden
+                      className="absolute top-2 bottom-2 left-4 w-px -translate-x-1/2 bg-hairline"
                     />
-                  ))}
-                </ul>
-              </div>
-            ))}
+                    {group.entries.map((entry) => (
+                      <EventItem
+                        key={entry.key}
+                        entry={entry}
+                        product={product}
+                        named={Boolean(stack)}
+                        arrived={arrived.has(entry.key)}
+                        onOutput={onOutput}
+                      />
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </HeldRows.Provider>
           </section>
         )}
       </div>
@@ -369,8 +376,8 @@ function EventItem({
   // whatever the pane's: at the edge they squeezed it to nothing.
   const verbs = (
     <>
-      {loop && <FoldedEvents events={loop.events} />}
-      {exited && event.id && <LastLines event={event} loop={Boolean(loop)} />}
+      {loop && <FoldedEvents row={entry.key} events={loop.events} />}
+      {exited && event.id && <LastLines row={entry.key} event={event} loop={Boolean(loop)} />}
       {exited && onOutput && (
         <Button
           size="xs"
@@ -431,13 +438,44 @@ function EventItem({
 }
 
 /**
+ * Which row's popover is open, and on what. Held above the hour groups: a
+ * loop's row moves to the next hour's group when it goes on past the hour,
+ * and a row drawn anew there would close what was being read on it.
+ */
+type Held = { row: string; what: "lines" | "events"; event?: DockerEvent } | null
+
+const HeldRows = createContext<{
+  held: Held
+  hold: (next: Held | ((current: Held) => Held)) => void
+}>({ held: null, hold: () => {} })
+
+/** One row's popover, open while it is the one held. */
+function useHeldOpen(row: string, what: "lines" | "events") {
+  const { held, hold } = useContext(HeldRows)
+  const mine = held !== null && held.row === row && held.what === what ? held : null
+  const setOpen = useCallback(
+    (open: boolean, event?: DockerEvent) =>
+      hold((current) =>
+        open
+          ? { row, what, event }
+          : current?.row === row && current.what === what
+            ? null
+            : current,
+      ),
+    [hold, row, what],
+  )
+  return [mine, setOpen] as const
+}
+
+/**
  * A loop's events, in a popover anchored to its button, as the Events page's
  * folded rows. A loop is one container's, named on its row or by the pane, so
  * each is said in its own words.
  */
-function FoldedEvents({ events }: { events: DockerEvent[] }) {
+function FoldedEvents({ row, events }: { row: string; events: DockerEvent[] }) {
+  const [open, setOpen] = useHeldOpen(row, "events")
   return (
-    <Popover>
+    <Popover open={open !== null} onOpenChange={(next) => setOpen(next)}>
       <PopoverTrigger asChild>
         <Button
           size="xs"
@@ -480,11 +518,12 @@ function FoldedEvents({ events }: { events: DockerEvent[] }) {
  * only when it is opened; a container that has since been removed took its
  * output with it, and says so.
  */
-function LastLines({ event, loop }: { event: DockerEvent; loop: boolean }) {
+function LastLines({ row, event, loop }: { row: string; event: DockerEvent; loop: boolean }) {
   // The exit it was opened on: a loop's last exit moves on each time the
   // container restarts, and the lines being read should not change under
   // the reader to the next attempt's.
-  const [opened, setOpened] = useState<DockerEvent | null>(null)
+  const [held, setOpen] = useHeldOpen(row, "lines")
+  const opened = held?.event ?? null
   const shown = opened ?? event
   // Once the loop has gone round again, the exit being read is no longer
   // its last, and says when it was.
@@ -497,7 +536,7 @@ function LastLines({ event, loop }: { event: DockerEvent; loop: boolean }) {
       ? "the minute before the kill"
       : "the minute before it exited"
   return (
-    <Popover open={opened !== null} onOpenChange={(open) => setOpened(open ? event : null)}>
+    <Popover open={opened !== null} onOpenChange={(open) => setOpen(open, event)}>
       <PopoverTrigger asChild>
         <Button
           size="xs"

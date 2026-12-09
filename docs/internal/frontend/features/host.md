@@ -1223,7 +1223,8 @@ that does something.
   Events offers *Last lines* in a popover (held on the exit it was opened on while a loop goes on,
   saying its time once it is no longer the last; a container's earliest loop is keyed by the
   container, so the record letting its oldest events go does not draw the row anew, and a later loop
-  by its first event, so a new loop draws no older one anew) and
+  by its first event, so a new loop draws no older one anew; which popover is open is held above the
+  hour groups, so a loop that goes on past the hour keeps it open in its new group) and
   *Output around this*, History on the minute either side on this container until another source is
   picked, its label dated when it is not today's; an empty record says where it starts rather than
   "nothing happened" when the stream is not followed; a phone has one pane with the two views on a `PaneBar`. **Configuration**
