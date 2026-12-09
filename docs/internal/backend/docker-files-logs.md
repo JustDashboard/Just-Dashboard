@@ -151,12 +151,17 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   create fails and the operator has nothing where their service was — so the old container is renamed
   aside (`<name>_jd_replaced_<random>`), restored if anything later fails, and removed only once the replacement
   runs. Compose-managed containers are refused with `ErrComposeManaged`. The old container is stopped
-  with ten seconds' grace, or its own stop timeout when that is longer. `UpdateResources` is separate
+  with ten seconds' grace, or its own stop timeout when that is longer, as long as it takes (`-1`)
+  included, but never past the caller's deadline less a minute for the replacement (`stopWait`): the
+  daemon carries a stop on after the request gives up, and the container put back would go on
+  stopping after it was said to be restored. `UpdateResources` is separate
   because limits genuinely can change in place. Docker's update has no "none": zero leaves a figure as
   it is, memory under 6 MiB and a negative CPU count are refused (Engine 29, API 1.51–1.56). So
   `-1` (`NoLimit`) lifts a memory or CPU limit by raising it past the machine (`limits.go`): memory to
   4 EiB with swap to match, a `--cpus` limit to every core, a quota to `-1`; every reader takes a figure
-  that high as no limit (`memoryLimitOf`, `cpuLimitOf`). A CPU figure is written in the form the
+  that high as no limit (`memoryLimitOf`, `cpuLimitOf`; the Configuration tab's Settings takes the
+  detail's `cpuLimit`, and a process's cgroup in the process inspector reads a `memory.max` past a
+  pebibyte or a `cpu.max` of every core as none). A CPU figure is written in the form the
   container already holds (`quotaForm`), since Docker refuses `--cpus` beside a quota and the reverse.
   The figures only creation sets (reservation, weight, pinning, period) are refused by an update. `UpdateRestartPolicy` also uses an Engine update,
   preserves the running process, and refuses Compose ownership and incompatible auto-remove settings.
@@ -164,7 +169,12 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
 - **`render.go` keeps the form from being a black box**: a spec back into the `docker run` line and the
   compose service, rendered **on the server** so "what does this spec mean" has one implementation. The
   YAML is hand-written, not marshalled — key order carries meaning and a marshaller would sort it into
-  something correct and unreadable.
+  something correct and unreadable. Both are held to what Docker and `docker compose config` accept
+  (Engine 29.9, Compose 5.6): a health test renders behind its `CMD`/`CMD-SHELL` marker, an exec
+  form's words quoted on `--health-cmd`; a process limit goes under `deploy.resources.limits` when
+  that block is written (compose refuses a `pids_limit` beside it); a `--mount` or long `--network`
+  field with a comma or a quote is CSV-quoted; `--cpuset-mems`, which compose has no key for, is a
+  comment.
 - Docker inventory reports the Engine's container state, health checks and recorded events.
   The advisory diagnosis and anomaly scans, `/docker/health`, `/containers/{id}/failure` and
   `/containers/{id}/anomalies` were removed in 0.7.5. Pages do not collect or display attention findings.
@@ -1494,9 +1504,12 @@ set on the container (`--health-cmd`, `--no-healthcheck`, its start interval inc
 somebody chose (`spec_readback.go`): the Engine copies the image's HEALTHCHECK into the container's
 config, so a check equal to the image's is left to the image (a replacement from a newer tag gets the
 newer image's), and swap at the daemon's default of twice the memory, or unlimited (`-1`, no spec
-form), stays the default. It also carries the domain name, stop timeout, `--tmpfs` mounts (`tmpfs`,
+form), stays the default. It also carries the domain name, stop timeout (any negative one as `-1`,
+which the Engine reads them all as), `--tmpfs` mounts (`tmpfs`,
 apart from `mounts`, as Docker keeps them), DNS search and options, and the memory reservation, CPU
-weight, pinning and quota period (`limits.cpuPeriodUs` keeps a `--cpu-quota` limit in that form).
+weight, pinning and quota period (`limits.cpuPeriodUs` keeps a `--cpu-quota` limit in that form). A
+memory mount's `bind`, `rbind` or `remount` option is refused: the Engine hands those to the runtime
+as mount flags.
 Every caller that makes another container from a spec (a database copy, a rehearsal, a pooler) reads
 this.
 
@@ -1515,14 +1528,19 @@ value, and the old container, which has the real one, goes with the replacement.
 (`KeptSettings.WidensHostAccess`, and GPUs) need system.admin in `authoriseSpec`, like a privileged
 spec. What no field holds — links, publish-all, swappiness, disk I/O limits, real-time CPU, storage
 options, annotations, a volume driver, a network's driver options, link-local addresses or gateway
-priority, and mount options (propagation, recursion, a volume's sub-folder, a memory mount's mode, an
-SELinux label) — is named in plain words: the preview answers `{"run", "compose", "dropped": [...]}`
+priority, a port published on a host port Docker picks or on a range of them (the spec's host port
+is one number, zero being "exposed only"), and mount options (propagation, recursion, a volume's
+sub-folder, a memory mount's mode, an SELinux label) — is named in plain words: the preview answers `{"run", "compose", "dropped": [...]}`
 (`dropped` only when replacing and there is something), and the recreate adds it to its warnings, a
 MAC address whose network the container has left among them. A MAC address chosen on a network joined
 later reads the same as one Docker generated, and is neither carried nor named. The preview's
 `run` and `compose` render every carried field, so the line an operator copies is the container that
-will exist. Database replacements (TLS, access, resources, PITR) still recreate from `SpecOf`, as
-before. The previous configuration is restored if replacement fails. The editor does not scan for
+will exist. The editor previews as the replacement (`?replacing=` its own id) and shows `dropped`
+as a *Not carried* line and in the confirm; the recreate route reads what it keeps itself, from the
+id the inspect resolved, so a preview can only describe it. Database replacements (TLS, access,
+resources, PITR) still recreate from `SpecOf`, as before; the resources route's lift moves a swap
+limit read back with the memory (`ResourceLimits.SetMemory`), since Docker refuses swap without a
+memory limit. The previous configuration is restored if replacement fails. The editor does not scan for
 changes to recommend. Restart policy, resource updates, cleanup and storage APIs retain capability,
 audit, confirmation and ownership checks. Resource updates use the existing PATCH route.
 
