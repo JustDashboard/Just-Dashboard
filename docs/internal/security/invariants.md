@@ -952,6 +952,36 @@ same handler's `imageEnv` (which variables the image set to the same value) is c
 values before redaction, and below `system.admin` never names a variable it hid (`KeysNotRedacted`), so it
 says nothing about a hidden value.
 
+Since 0.9.3 the same readers get command lines and labels the same way, with the same placeholder
+(`dockerx.RedactedEnvValue`), from one file of rules (`dockerx/redact_command.go`):
+
+- **Command lines.** A command line is a container's command, entrypoint, arguments and health check,
+  an image's command, entrypoint and history, a process's command line and argv, a service's `Exec*`
+  properties and unit-file lines, a crontab's jobs, or a port owner's command line. In one, three
+  things are withheld:
+  - the value of a flag named for a credential (`--requirepass x`, `--password=x`,
+    `-Dspring.datasource.password=x`);
+  - a `KEY=value` whose key is one (`PGPASSWORD=x`, `-e TOKEN=x`);
+  - a named client's password flag (`redis-cli -a`, `mysql -px`, `sshpass -p`, the part of
+    `curl -u` after the colon).
+- **Labels.** A label, an annotation or a log option named for a credential (by any dotted part:
+  `…basicauth.users`, `splunk-token`) is withheld whole.
+- **Everywhere.** A URL's password is withheld wherever it sits. A crontab's variables are withheld as
+  a container's environment is.
+- **Left as they are.** A `$VAR` or `${VAR}` reference is never withheld. Neither is a flag that names
+  where a credential is kept (`--password-file`).
+
+`sh -c '…'` is read as one more line, word by word at whitespace and quotes; nothing is expanded or
+unescaped. Process search runs on the withheld text, so it cannot test a guess, and a crontab's
+revision is the withheld text's hash for the same reason. Replacing a container refuses a
+specification that still carries the placeholder in its environment, command, entrypoint, health
+check, labels or log options (`dockerx.MaskedField`), so a reader's copy cannot write the placeholder
+over the real value. The frontend's on-screen masks for an administrator (`container-env.ts`) run the
+same lists. `dockerx/testdata/credentials.json` pins the two together: `redact_command_test.go` and
+`container-env.test.js` both read it. A compose file read whole (`/stacks/{name}/config`), a file
+under Files and a log line are not rewritten. As above, none of this keeps a secret from a role that
+can read the file it came from.
+
 **Where the operator is told.** The Roles section of `SECURITY.md`, and the sentences shown wherever a
 role is handed out or read: the new-user and new-key forms, the picker on each account's card and the
 role ladder on the profile, where since 0.8.7 each is the tooltip of the rung's or the power's name

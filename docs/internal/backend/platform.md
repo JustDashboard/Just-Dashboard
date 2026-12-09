@@ -73,7 +73,10 @@ settings in `PGOPTIONS`, and its MySQL ping takes root's password from `MYSQL_PW
 still to change: the legacy `mongo` shell (gone since MongoDB 6.0, used only where `mongosh` is missing)
 cannot read its environment and gets the new account's password in its `--eval` script. `dockerx.RedactEnv` masks
 credential-shaped container env (by name, or a URL's password in the value), because that is where deployments keep secrets and container detail is
-not a `system.admin` route.
+not a `system.admin` route. Below `system.admin` a command line and a label are read by the same rules
+(`dockerx/redact_command.go`: a credential flag's value, a credential-named `KEY=value`, a named client's
+password flag, a URL's password, a credential-named label), on containers, images, processes, services,
+crontabs and port owners.
 
 **Agent mode** (`JD_AGENT_MODE` / `-agent`) swaps the human login surface for mutual TLS: no password
 route, no session, no 2FA. `httpx.HubOnly` admits only the enrolled hub's certificate. Two routes answer

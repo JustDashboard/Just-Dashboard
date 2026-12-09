@@ -1223,16 +1223,19 @@ that does something.
   (`container-config-settings.tsx`, readings in `container-settings.ts`) reads the inspect document as
   a settings page in one centred column: a compose container's own service block from its file at the
   file's line numbers as it is on disk now, credentials
-  masked — by a variable's or label's name, a URL's password, a secret flag's argument, a block
-  scalar under a secret key, never a `${VAR}` reference; then Runs (the command as `ShellWords`, working dir, user,
+  masked — by a variable's or label's name, a URL's password, a secret flag's argument (not a
+  `--password-file` path), a named client's password (`redis-cli -a`, `mysql -px`), a block
+  scalar under a secret key, never a `${VAR}` reference; a value the server already withheld
+  below `system.admin` is printed as sent and not counted for Reveal; then Runs (the command as `ShellWords`, working dir, user,
   restart, restarts, last exit, created), Health check, Limits, Network, Security and Logging, each only
   where it is not Docker's own answer, and the labels other than compose's behind a Show popover.
   *Inspect* (`container-inspect-tab.tsx`, logic in `inspect.ts`) is the run page's Details shape inside
   the workbench: a rail of the inspect document's sections from `lg` (a section picker below it) and
   the picked one as coloured JSON in the `CODE` hues, folding, filterable, a Copy of what is shown,
   credentials still masked and never matched by the filter (`maskInspect`: the environment, the
-  command, entrypoint and arguments, the health check and the labels; the Reveal counts what the view
-  on screen hides). *Edit* (`container-spec-editor.tsx`) is the
+  command, entrypoint and arguments, the health check, the labels, the annotations and the log
+  options; the Reveal counts what the view on screen hides). The lists are the server's, held
+  together by `backend/internal/dockerx/testdata/credentials.json`. *Edit* (`container-spec-editor.tsx`) is the
   specification as JSON in the code editor, its edited fields as tags at its head and one line of
   refusal while it is not a specification the server takes (name kept, image and limits required),
   beside the compose equivalent once previewed, with one *Not carried* line naming what the

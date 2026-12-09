@@ -244,6 +244,33 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `RedactEnv` (and the raw inspect's and the specification's redaction) hides a variable by its name
   or by a URL's password in its value (`IsSecretEnv`), and Docker's absent environment is sent as an
   empty list, never `null`.
+- **Command lines and labels are withheld below `system.admin` too**, by the rules in
+  `redact_command.go`. `redact_views.go` applies them to the views:
+  - **What is withheld.** The value of a flag named for a credential (`IsSecretFlag`: a name ending
+    PASS or holding a word of `secretFlagHints`, PASSWORD, SECRET, TOKEN, API_KEY and the like, but
+    not one ending `-file`, `-path` or `-dir`). A `KEY=value` under a credential's name: an upper-case key reads by the
+    environment's list, any other by the label rule. A named client's password flag
+    (`CLIENT_PASSWORD_FLAGS`: `mysql -px` attached only, `redis-cli -a`, `mongosh -p`, `sqlcmd -P`,
+    `sshpass -p`, the password half of `curl -u`). A URL's password. A label whose dotted part is a
+    credential's name or `basicauth`/`digestauth` (`IsSecretLabel`).
+  - **What is left.** A `$VAR` or `${VAR}` reference, the server's own placeholder, and everything
+    else as it was.
+  - **Shapes.** An argv (`MaskCommandWords`) has the word after a credential flag withheld whole. A
+    one-line command (`MaskCommandText`) is read in one left-to-right pass that never takes one
+    item of a list for another's value. `sh -c '…'` is read as one more line, without expanding or
+    unescaping anything.
+  - **The views.** The container listing and its stream (`WithheldContainers`, a new slice: the
+    listing snapshot and the feed's one broadcast value are shared). The detail
+    (`WithholdDetail`: command, path, args, entrypoint, labels, annotations). The raw inspect
+    (`redactRawInspect`: `Path`, `Args`, `Cmd`, `Entrypoint`, `Healthcheck.Test`, `Labels`,
+    `HostConfig.Annotations`, `LogConfig.Config`). The specification (`WithholdSpec`: env,
+    command, entrypoint, health check, labels, log options). The image list's labels. An image's
+    detail (`WithholdImageDetail`: env, labels, command, entrypoint, and history lines such as
+    `ENV DB_PASSWORD=…`).
+  - **Replacement.** `POST /{id}/recreate` refuses a specification still holding the placeholder in
+    any of those fields (`MaskedField`).
+  - **Tests.** `testdata/credentials.json` is the vectors `redact_command_test.go` and the
+    frontend's `container-env.test.js` both run, with the lists each side compares against its own.
 - **A container's and a stack's output are log sources**, `docker:<id>` and `stack:<project>` on the
   `/logs/*` routes (see [Logs](#logs)). `GET /docker/containers/{id}/logs`, its `/logs/stream` and
   `GET /docker/stacks/{name}/logs/stream` are gone: a second reader of the same lines with no lens and no
