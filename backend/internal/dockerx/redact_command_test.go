@@ -50,6 +50,14 @@ type credentialVectors struct {
 		Out    string `json:"out"`
 		Masked int    `json:"masked"`
 	} `json:"labels"`
+	// URLs are read as texts are, and each says whether HasURLPassword
+	// finds a password in it: masked is 1 or 0.
+	URLs []struct {
+		Name   string `json:"name"`
+		Text   string `json:"text"`
+		Out    string `json:"out"`
+		Masked int    `json:"masked"`
+	} `json:"urls"`
 }
 
 func readCredentialVectors(t *testing.T) credentialVectors {
@@ -90,8 +98,8 @@ func TestTheCredentialListsAreTheSharedOnes(t *testing.T) {
 
 func TestTheSharedCredentialVectors(t *testing.T) {
 	v := readCredentialVectors(t)
-	if len(v.Words)+len(v.Texts)+len(v.Labels) < 60 {
-		t.Fatalf("too few vectors to mean anything: %d", len(v.Words)+len(v.Texts)+len(v.Labels))
+	if len(v.Words)+len(v.Texts)+len(v.Labels) < 60 || len(v.URLs) < 30 {
+		t.Fatalf("too few vectors to mean anything: %d, %d URLs", len(v.Words)+len(v.Texts)+len(v.Labels), len(v.URLs))
 	}
 	for _, e := range v.Env {
 		if got := IsSecretEnv(e.Name, e.Value); got != e.Secret {
@@ -125,6 +133,21 @@ func TestTheSharedCredentialVectors(t *testing.T) {
 			got, masked := maskCommandText(c.Text, v.Mask, nil)
 			if got != c.Out || masked != c.Masked {
 				t.Errorf("maskCommandText(%q)\n got %q (%d)\nwant %q (%d)", c.Text, got, masked, c.Out, c.Masked)
+			}
+		})
+	}
+	for _, c := range v.URLs {
+		t.Run("url/"+c.Name, func(t *testing.T) {
+			got, masked := maskCommandText(c.Text, v.Mask, nil)
+			if got != c.Out || masked != c.Masked {
+				t.Errorf("maskCommandText(%q)\n got %q (%d)\nwant %q (%d)", c.Text, got, masked, c.Out, c.Masked)
+			}
+			if found := HasURLPassword(c.Text); found != (c.Masked > 0) {
+				t.Errorf("HasURLPassword(%q) = %v, want %v", c.Text, found, c.Masked > 0)
+			}
+			// What was hidden is hidden for good: read again, nothing is.
+			if again, n := maskCommandText(got, v.Mask, nil); again != got || n != 0 {
+				t.Errorf("maskCommandText(%q) again = %q (%d)", got, again, n)
 			}
 		})
 	}

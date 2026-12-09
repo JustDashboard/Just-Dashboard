@@ -2,7 +2,9 @@ package dockerx
 
 import (
 	"slices"
+	"strings"
 	"testing"
+	"time"
 )
 
 // A URL's password is a credential whatever the variable is called; a URL
@@ -44,5 +46,46 @@ func TestKeysNotRedactedDropsWhatWasHidden(t *testing.T) {
 	got := KeysNotRedacted([]string{"PATH", "CACHE_URL", "API_TOKEN"}, env)
 	if want := []string{"PATH"}; !slices.Equal(got, want) {
 		t.Fatalf("KeysNotRedacted = %v, want %v", got, want)
+	}
+}
+
+// Reading a value is linear in its length, however it is built: a process's
+// command line is read for every process on each refresh of the list, and
+// any account on the host chooses its own arguments; a container's labels and
+// command are whatever it was given. Each shape here was once, or would be
+// with a careless rule, read once for every place a value could start.
+func TestReadingAValueIsLinear(t *testing.T) {
+	// Half a megabyte: a quadratic reading of it takes many minutes.
+	const size = 1 << 19
+	for _, value := range []string{
+		strings.Repeat("a://", size/4) + "@x",
+		strings.Repeat("a:", size/2) + "@",
+		strings.Repeat("://", size/3),
+		strings.Repeat("a://b/", size/6) + "@",
+		strings.Repeat("@", size),
+		strings.Repeat("x:$A", size/4) + "@",
+		strings.Repeat("=a:", size/3) + "@",
+		strings.Repeat("a=", size/2),
+		strings.Repeat("-a=", size/3),
+		strings.Repeat("--x=a=", size/6),
+		strings.Repeat("\"-a ", size/4),
+		strings.Repeat("--password \"", size/12),
+		"redis-cli " + strings.Repeat("-a ", size/3),
+		strings.Repeat("Authorization: Bearer ", size/22),
+		strings.Repeat("'Cookie: a=1; ", size/14),
+		strings.Repeat(`{"password":"\`, size/14),
+		strings.Repeat(`\"token\":\"`, size/12),
+		strings.Repeat(`"a: `, size/4),
+		strings.Repeat("password: ", size/10),
+		strings.Repeat(`PASSWORD="\`, size/11),
+	} {
+		start := time.Now()
+		HasURLPassword(value)
+		MaskCommandText(value)
+		MaskCommandWords([]string{"redis-cli", value})
+		MaskLabels(map[string]string{"com.example.value": value})
+		if took := time.Since(start); took > 5*time.Second {
+			t.Errorf("a %d-byte value (%q…) took %v", len(value), value[:12], took)
+		}
 	}
 }

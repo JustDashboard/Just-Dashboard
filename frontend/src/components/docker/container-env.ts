@@ -37,27 +37,143 @@ export const SECRET_ENV_HINTS = [
   "WEBHOOK",
 ]
 
+/**
+ * A name ending PASS (RABBITMQ_DEFAULT_PASS) or _PWD (MYSQL_PWD) is one too;
+ * PWD and OLDPWD, the shell's working directory, are not.
+ */
 export function isSecretEnvKey(name: string) {
   const upper = name.toUpperCase()
-  return upper === "KEY" || SECRET_ENV_HINTS.some((hint) => upper.includes(hint))
+  return (
+    upper === "KEY" ||
+    upper.endsWith("PASS") ||
+    upper.endsWith("_PWD") ||
+    SECRET_ENV_HINTS.some((hint) => upper.includes(hint))
+  )
 }
 
 /**
- * A URL's password, `scheme://user:password@host`. The password runs to the
- * last `@` before the path, since an unencoded `@` in a password is common.
- * A bare `$VAR` or `${VAR}` there is a reference to somewhere else, not the
- * password, and is left as written.
+ * Whether a variable holds a credential: by its name, or by what its value
+ * carries whatever the variable is called, read as a command line is
+ * (`maskCredentials`): a URL's password, `REDIS_ARGS=--requirepass x`,
+ * `JAVA_OPTS=-D…Password=x`. The server's rule (`dockerx.IsSecretEnv`).
  */
-const URL_PASSWORD = /([A-Za-z][A-Za-z0-9+.-]*:\/\/[^\t\n\v\f\r :/@"'`]*:)([^\t\n\v\f\r /"'`]+)@/g
+export function isSecretEnv(name: string, value: string) {
+  return isSecretEnvKey(name) || maskCredentials(value, REDACTED_ENV_VALUE).masked > 0
+}
+
+/** A command line's whitespace, spelled out as the server's (`dockerx.commandSpace`). */
+const SPACE = "\t\n\v\f\r "
+const isSpace = (c: string | undefined) => c !== undefined && c !== "" && SPACE.includes(c)
+
+/** A value that only names a variable (`$DB_PASSWORD`, `${DB_PASSWORD}`): where a password is kept, not what it is. */
 const REFERENCE = /^\$(\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)$/
 
-/**
- * Whether a value carries a URL with a password in it, whatever the
- * variable is called: REDIS_URL, a broker's address, a webhook's.
+/*
+ * A URL's password, as the server reads one (`dockerx.urlPasswords`): in
+ * scheme://user:password@host, and in user:password@host written without a
+ * scheme, as a Go MySQL DSN (app:pw@tcp(db:3306)/app) or a proxy setting
+ * (--proxy=user:pass@proxy:3128) has it.
+ *
+ * A value is read a word at a time, a word running to whitespace. In a word,
+ * the password runs from the ":" after the user to the word's last "@", since
+ * a password is often not encoded: an "@", a "/", a quote, a "#" stays inside
+ * it, and so does an "@" in the user (Azure's user@server). Of the places a
+ * password could start, the earliest is taken:
+ *
+ *   - after a scheme's "://", the user runs to the first ":" and has no "/";
+ *   - without a scheme, the user starts the word or follows one of =,;"'( and
+ *     holds none of :/@"'=,;(); a "//" after its ":" is a URL's authority,
+ *     and mailto:, sip: and the like name an address.
+ *
+ * A word whose last "@" is an image's digest's holds no password, nor does an
+ * empty one, one already withheld, or a reference. Linear in the length.
  */
-export function hasUrlPassword(text: string) {
-  for (const match of text.matchAll(URL_PASSWORD)) if (!REFERENCE.test(match[2])) return true
+const NOT_CREDENTIALS = ["mailto", "sip", "sips", "xmpp", "im", "pres", "tel"]
+const DIGEST_ALGORITHMS = ["sha256:", "sha384:", "sha512:"]
+const isLetter = (c: string) => (c >= "A" && c <= "Z") || (c >= "a" && c <= "z")
+
+function isPasswordText(password: string, mask: string) {
+  return (
+    password !== "" &&
+    password !== mask &&
+    password !== REDACTED_ENV_VALUE &&
+    !REFERENCE.test(password)
+  )
+}
+
+/** Whether word[0:end] ends in a scheme: letters, digits, `+`, `.` and `-`, one of them a letter. */
+function hasScheme(word: string, end: number) {
+  for (let i = end - 1; i >= 0; i--) {
+    const c = word[i]
+    if (isLetter(c)) return true
+    if (!((c >= "0" && c <= "9") || c === "+" || c === "." || c === "-")) return false
+  }
   return false
+}
+
+/** Where the password after a scheme's `://` starts, for the first scheme before `at` that has one; -1 if none. */
+function schemePassword(word: string, at: number, mask: string) {
+  for (let i = 0; i < at;) {
+    const k = word.indexOf("://", i)
+    if (k < 0 || k + 3 > at) return -1
+    const authority = k + 3
+    i = authority
+    if (!hasScheme(word, k)) continue
+    const colon = word.indexOf(":", authority)
+    // Every later "://" has a ":" of its own.
+    if (colon < 0 || colon >= at) return -1
+    if (word.slice(authority, colon).includes("/")) continue
+    if (isPasswordText(word.slice(colon + 1, at), mask)) return colon + 1
+  }
+  return -1
+}
+
+const isNotUserChar = (c: string) => isSpace(c) || ":/@\"'=,;()".includes(c)
+const asciiLower = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase())
+
+/** Where the password in one word starts and ends. */
+function wordPassword(word: string, mask: string): [number, number] | undefined {
+  const at = word.lastIndexOf("@")
+  if (at < 0 || DIGEST_ALGORITHMS.some((algorithm) => word.startsWith(algorithm, at + 1)))
+    return undefined
+  let from = schemePassword(word, at, mask)
+  for (let u = 0; u < at; u++) {
+    if (from >= 0 && u >= from) break
+    if (u > 0 && !`=,;"'(`.includes(word[u - 1])) continue
+    let colon = u
+    while (colon < at && !isNotUserChar(word[colon])) colon++
+    if (
+      colon === u ||
+      word[colon] !== ":" ||
+      word.startsWith("//", colon + 1) ||
+      NOT_CREDENTIALS.includes(asciiLower(word.slice(u, colon))) ||
+      !isPasswordText(word.slice(colon + 1, at), mask)
+    )
+      continue
+    // The first that reads is the earliest of its kind.
+    if (from < 0 || colon + 1 < from) from = colon + 1
+    break
+  }
+  return from < 0 ? undefined : [from, at]
+}
+
+/** The passwords in text as [start, end) offsets, in order, one at most for each word. */
+export function urlPasswords(text: string, mask: string): [number, number][] {
+  if (!text.includes("@")) return []
+  const spans: [number, number][] = []
+  for (let i = 0; i < text.length;) {
+    while (i < text.length && isSpace(text[i])) i++
+    const start = i
+    while (i < text.length && !isSpace(text[i])) i++
+    const found = wordPassword(text.slice(start, i), mask)
+    if (found) spans.push([start + found[0], start + found[1]])
+  }
+  return spans
+}
+
+/** Whether a value carries a URL's password, or user:password@host without a scheme. */
+export function hasUrlPassword(text: string) {
+  return urlPasswords(text, REDACTED_ENV_VALUE).length > 0
 }
 
 /*
@@ -85,6 +201,7 @@ export const SECRET_FLAG_HINTS = [
   "PRIVATE_KEY",
   "CREDENTIAL",
   "MASTERAUTH",
+  "BEARER",
 ]
 
 /**
@@ -165,12 +282,15 @@ export const CLIENT_PASSWORD_FLAGS: ClientPasswordFlag[] = [
   { programs: ["curl"], flag: "-u", attachedOnly: false, userinfo: true },
 ]
 
-const SPACE = "\t\n\v\f\r "
-const isSpace = (c: string | undefined) => c !== undefined && c !== "" && SPACE.includes(c)
-/** A flag starts a line, or follows a space, a quote, `[` or `,`. */
-const isFlagLead = (c: string) => isSpace(c) || c === '"' || c === "'" || c === "[" || c === ","
-/** A setting also starts a URL's query, a shell's next command, or a value after `=`. */
-const isKeyLead = (c: string) => isFlagLead(c) || c === "?" || c === "&" || c === ";" || c === "="
+/**
+ * A flag starts a line, or follows a space, a quote, `[` or `,`, or the `=`
+ * of a setting that takes no credential, whose value is read in turn
+ * (`JAVA_OPTS=-Dspring.datasource.password=…`).
+ */
+const isFlagLead = (c: string) =>
+  isSpace(c) || c === '"' || c === "'" || c === "[" || c === "," || c === "="
+/** A setting also starts a URL's query, a shell's next command or a JSON object. */
+const isKeyLead = (c: string) => isFlagLead(c) || c === "?" || c === "&" || c === ";" || c === "{"
 const isNameStart = (c: string | undefined) => c !== undefined && /^[A-Za-z_]$/.test(c)
 const isNameChar = (c: string | undefined) => c !== undefined && /^[A-Za-z0-9_.-]$/.test(c)
 
@@ -183,16 +303,25 @@ export function clientsIn(text: string): ClientPasswordFlag[] {
 
 /**
  * Where a value starting at v ends: a withheld value whole, a quoted one at
- * its closing quote, a bare one at whitespace, a quote, a comma, `]` or one
- * of stops; -1 where there is none.
+ * its closing quote (past a backslashed one inside double quotes, `"a\"b"`),
+ * one quoted inside a shell's string (`\"…\"`) at the next such quote, a
+ * bare one at whitespace, a quote, a comma, `]` or one of stops; -1 where
+ * there is none.
  */
 function valueEnd(text: string, v: number, mask: string, stops: string) {
   if (v >= text.length) return -1
   for (const whole of [mask, REDACTED_ENV_VALUE])
     if (text.startsWith(whole, v)) return v + whole.length
+  if (text[v] === "\\" && (text[v + 1] === '"' || text[v + 1] === "'")) {
+    const closing = text.indexOf(text.slice(v, v + 2), v + 2)
+    return closing < 0 ? -1 : closing + 2
+  }
   if (text[v] === '"' || text[v] === "'") {
-    const closing = text.indexOf(text[v], v + 1)
-    return closing < 0 ? -1 : closing + 1
+    for (let e = v + 1; e < text.length; e++) {
+      if (text[e] === "\\" && text[v] === '"') e++
+      else if (text[e] === text[v]) return e + 1
+    }
+    return -1
   }
   let end = v
   while (end < text.length && !isSpace(text[end]) && !`"',]${stops}`.includes(text[end])) end++
@@ -203,7 +332,15 @@ function valueEnd(text: string, v: number, mask: string, stops: string) {
 function hidden(value: string, mask: string, userinfo: boolean) {
   let quote = ""
   let inner = value
-  if (value.length >= 2 && (value[0] === '"' || value[0] === "'") && value.at(-1) === value[0]) {
+  const escaped = value.slice(0, 2)
+  if (value.length >= 4 && (escaped === '\\"' || escaped === "\\'") && value.endsWith(escaped)) {
+    quote = escaped
+    inner = value.slice(2, -2)
+  } else if (
+    value.length >= 2 &&
+    (value[0] === '"' || value[0] === "'") &&
+    value.at(-1) === value[0]
+  ) {
     quote = value[0]
     inner = value.slice(1, -1)
   }
@@ -225,6 +362,86 @@ const closesLead = (text: string, i: number, v: number) =>
   v < text.length &&
   (text[i - 1] === '"' || text[i - 1] === "'") &&
   text[v] === text[i - 1]
+
+/** Headers whose whole value is a credential: a scheme and its token, or a session's cookies. */
+const CREDENTIAL_HEADERS = ["authorization", "proxy-authorization", "cookie"]
+/** Words an Authorization value starts with, shown as they are: the credential follows. */
+const AUTH_SCHEMES = ["basic", "bearer", "digest", "token", "negotiate", "ntlm", "bot", "apikey"]
+const isCredentialHeader = (name: string) => CREDENTIAL_HEADERS.includes(asciiLower(name))
+/** A field's name, read as a setting's, and `auth`, which a registry's config.json keys its user:password by. */
+const isSecretFieldKey = (name: string) => isSecretArgKey(name) || asciiLower(name) === "auth"
+/** A word that may be an Authorization scheme, followed by its credential. */
+const isSchemeWord = (word: string) => /^[A-Za-z]{1,20}$/.test(word)
+
+/** Where the credential starts in an Authorization value that names its scheme (`Bearer …`), or 0. */
+function schemeEnd(value: string) {
+  let w = 0
+  while (w < value.length && isLetter(value[w])) w++
+  if (w === 0 || w >= value.length || !AUTH_SCHEMES.includes(asciiLower(value.slice(0, w))))
+    return 0
+  let v = w
+  while (value[v] === " " || value[v] === "\t") v++
+  return v === w || v >= value.length ? 0 : v
+}
+
+/**
+ * The credential of a header whose value starts at v: up to the quote that
+ * opened the header (`-H "Cookie: a=1; b=2"`), or else a word, with the
+ * credential after a scheme (`Authorization: Bearer …`) and a cookie's next
+ * pairs (`a=1; b=2`) read on. A named scheme stays shown.
+ */
+function headerValue(text: string, v: number, quote: string, mask: string) {
+  let end = -1
+  if (quote !== "") {
+    const closing = text.indexOf(quote, v)
+    if (closing > v) end = closing
+  }
+  if (end < 0) {
+    end = valueEnd(text, v, mask, "")
+    if (end < 0) return undefined
+    for (let first = true; end < text.length && isSpace(text[end]); first = false) {
+      if (text[end - 1] !== ";" && !(first && isSchemeWord(text.slice(v, end)))) break
+      let w = end
+      while (text[w] === " " || text[w] === "\t") w++
+      const next = valueEnd(text, w, mask, "")
+      if (next < 0) break
+      end = next
+    }
+  }
+  const from = v + schemeEnd(text.slice(v, end))
+  return from < end ? ([from, end] as const) : undefined
+}
+
+/**
+ * `name: value` at i, the name ending at j: a header given to a client
+ * (`-H "Authorization: Bearer …"`, `X-Api-Key: …`), a JSON or YAML field
+ * (`{"password":"…"}`, `password: …`). What it consumed and the span to
+ * mask, or next -1. A name neither quoted nor followed by a space is not a
+ * field's (`secret:latest`, `vault:8200`), unless it is a credential
+ * header's.
+ */
+function fieldAt(text: string, i: number, j: number, mask: string) {
+  const quote = text[i - 1] === '"' || text[i - 1] === "'" ? text[i - 1] : ""
+  let k = j
+  if (quote !== "" && text[k] === quote)
+    k++ // "password":
+  else if (quote !== "" && text[i - 2] === "\\" && text.startsWith(`\\${quote}`, k)) k += 2
+  const opened = quote !== "" && k === j // -H "Authorization: …"
+  if (text[k] !== ":") return { next: -1 }
+  const name = text.slice(i, j)
+  const header = isCredentialHeader(name)
+  let v = k + 1
+  while (text[v] === " " || text[v] === "\t") v++
+  if (v === k + 1 && quote === "" && !header) return { next: -1 }
+  if (v >= text.length || (!header && !isSecretFieldKey(name))) return { next: k }
+  if (header) {
+    const span = headerValue(text, v, opened ? quote : "", mask)
+    return span ? { next: span[1], span } : { next: k }
+  }
+  // A bare value ends at the "}" closing its object, not a reference's.
+  const end = valueEnd(text, v, mask, text.startsWith("${", v) ? "" : "}")
+  return end < 0 ? { next: k } : { next: end, span: [v, end] as const }
+}
 
 /** The one pass over a line, after its URLs: client flags, flags, settings. */
 function scanLine(text: string, mask: string, clients: ClientPasswordFlag[]) {
@@ -268,24 +485,43 @@ function scanLine(text: string, mask: string, clients: ClientPasswordFlag[]) {
     let v = j + 1
     if (isSpace(text[j])) while (isSpace(text[v])) v++
     else if (text[j] !== "=") return -1
-    if (v >= text.length || text[v] === "-" || closesLead(text, i, v)) return -1
+    // After a space a "-" is the next flag (`--password --verbose`); after
+    // "=" it is the value's (`--password=-x`).
+    if (v >= text.length || (text[v] === "-" && text[j] !== "=") || closesLead(text, i, v))
+      return -1
+    // A flag that takes no credential consumes only its name, so its value
+    // is read in turn (`--env TOKEN=…`), and is not scanned for an end first:
+    // a line of such flags is read once, not once for each of them.
+    if (!isSecretFlag(text.slice(i, j))) return j
     const end = valueEnd(text, v, mask, "")
     if (end < 0) return -1
-    // A flag that takes no credential consumes only its name, so its value
-    // is read in turn (`--env TOKEN=…`).
-    if (!isSecretFlag(text.slice(i, j))) return j
     replace(v, end, false)
     return end
   }
   const setting = (i: number) => {
     let j = i
     while (isNameChar(text[j])) j++
-    if (text[j] !== "=" || closesLead(text, i, j + 1)) return -1
+    if (j >= text.length) return -1
+    if (text[j] !== "=") {
+      const field = fieldAt(text, i, j, mask)
+      if (field.span) replace(field.span[0], field.span[1], false)
+      return field.next
+    }
+    if (closesLead(text, i, j + 1)) return -1
+    if (isCredentialHeader(text.slice(i, j))) {
+      // `authorization=Bearer …`
+      const span = headerValue(text, j + 1, "", mask)
+      if (!span) return -1
+      replace(span[0], span[1], false)
+      return span[1]
+    }
+    // A KEY that names no credential consumes only its name, as a flag does,
+    // so its value is read in turn and `a=a=a=…` is read once.
+    if (!isSecretArgKey(text.slice(i, j))) return j
     // In a URL's query the value ends where the next one starts.
     const stops = text[i - 1] === "?" || text[i - 1] === "&" ? "&#" : ""
     const end = valueEnd(text, j + 1, mask, stops)
     if (end < 0) return -1
-    if (!isSecretArgKey(text.slice(i, j))) return j + 1
     replace(j + 1, end, false)
     return end
   }
@@ -323,11 +559,18 @@ export function maskCredentials(
   clients: ClientPasswordFlag[] = [],
 ): { text: string; masked: number } {
   let masked = 0
-  const urls = text.replace(URL_PASSWORD, (whole, head: string, password: string) => {
-    if (password === mask || REFERENCE.test(password)) return whole
-    masked++
-    return `${head}${mask}@`
-  })
+  let urls = text
+  const spans = urlPasswords(text, mask)
+  if (spans.length > 0) {
+    let out = ""
+    let copied = 0
+    for (const [from, to] of spans) {
+      out += text.slice(copied, from) + mask
+      copied = to
+      masked++
+    }
+    urls = out + text.slice(copied)
+  }
   const read = scanLine(urls, mask, [...clientsIn(urls), ...clients])
   return { text: read.text, masked: masked + read.masked }
 }
@@ -365,6 +608,26 @@ export function maskWords(words: string[], mask: string): { words: string[]; mas
 }
 
 /**
+ * One argv the Engine keeps in parts — an entrypoint and the command after
+ * it, a program and its arguments — read as the one argv it runs as
+ * (`dockerx.MaskCommandParts`): a client one part names
+ * (`ENTRYPOINT ["redis-cli"]`) and its password in the other are read as
+ * they run. Each part comes back as long as it came.
+ */
+export function maskParts(parts: string[][], mask: string): { parts: string[][]; masked: number } {
+  const read = maskWords(parts.flat(), mask)
+  let at = 0
+  return {
+    parts: parts.map((part) => {
+      const out = read.words.slice(at, at + part.length)
+      at += part.length
+      return out
+    }),
+    masked: read.masked,
+  }
+}
+
+/**
  * A label's value masked: all of it when its name says it is a credential,
  * otherwise read as a line. What the server withheld is left and not counted.
  */
@@ -390,7 +653,7 @@ export type EnvRow = {
   line: string
   name: string
   value: string
-  /** Kept behind a reveal: its name, or a URL's password in its value, says it is a credential. */
+  /** Kept behind a reveal: its name, or what its value carries, says it is a credential (`isSecretEnv`). */
   secret: boolean
   /** The server withheld the value: there is nothing to reveal or copy. */
   withheld: boolean
@@ -402,7 +665,7 @@ function rowOf(line: string): EnvRow {
   const value = eq === -1 ? "" : line.slice(eq + 1)
   // Whatever the server withheld is a credential to it, so it is one here.
   const withheld = value === REDACTED_ENV_VALUE
-  const secret = withheld || isSecretEnvKey(name) || hasUrlPassword(value)
+  const secret = withheld || isSecretEnv(name, value)
   return { line, name, value, secret, withheld }
 }
 
