@@ -214,9 +214,12 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   configuration's digest, so an entry never goes stale; the cache holds 256) and sends `imageEnv`,
   the names in `env` the image already set to the same value (`ImageEnvKeys`), so the Environment
   tab can put what the container was given above PATH and the runtime's version. The split compares
-  the real values, so it runs before `RedactEnv`; below `system.admin` a credential-shaped name is
-  dropped from `imageEnv` (`WithoutSecretKeys`), because saying a hidden value equals the image's
+  the real values, so it runs before `RedactEnv`; below `system.admin` a variable `RedactEnv` hid is
+  dropped from `imageEnv` (`KeysNotRedacted`), because saying a hidden value equals the image's
   hidden one still says something about it. A failed image read leaves `imageEnv` out (`envView`).
+  `RedactEnv` (and the raw inspect's and the specification's redaction) hides a variable by its name
+  or by a URL's password in its value (`IsSecretEnv`), and Docker's absent environment is sent as an
+  empty list, never `null`.
 - **A container's and a stack's output are log sources**, `docker:<id>` and `stack:<project>` on the
   `/logs/*` routes (see [Logs](#logs)). `GET /docker/containers/{id}/logs`, its `/logs/stream` and
   `GET /docker/stacks/{name}/logs/stream` are gone: a second reader of the same lines with no lens and no

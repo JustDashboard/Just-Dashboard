@@ -6,11 +6,12 @@ import (
 	"testing"
 )
 
-// secretForTest stands in for dockerx.IsSecretEnvKey, which the api package
+// secretForTest stands in for dockerx.IsSecretEnv, which the api package
 // passes; the rule itself is tested there.
-func secretForTest(name string) bool {
+func secretForTest(name, value string) bool {
 	upper := strings.ToUpper(name)
-	return strings.Contains(upper, "PASSWORD") || strings.Contains(upper, "TOKEN") || strings.Contains(upper, "SECRET")
+	return strings.Contains(upper, "PASSWORD") || strings.Contains(upper, "TOKEN") ||
+		strings.Contains(upper, "SECRET") || strings.Contains(value, ":url-pass@")
 }
 
 const hidden = "\u2022\u2022\u2022 hidden"
@@ -62,8 +63,8 @@ func TestJoinEnvironmentRoundTrips(t *testing.T) {
 }
 
 func TestMaskEnvironmentHidesSecretValuesInTheSameFormat(t *testing.T) {
-	got := MaskEnvironment(`A=1 DB_PASSWORD=hunter2 "API_TOKEN=two words" "GREETING=hello world"`, secretForTest, hidden)
-	want := `A=1 "DB_PASSWORD=` + hidden + `" "API_TOKEN=` + hidden + `" "GREETING=hello world"`
+	got := MaskEnvironment(`A=1 DB_PASSWORD=hunter2 "API_TOKEN=two words" "GREETING=hello world" CACHE=redis://:url-pass@cache`, secretForTest, hidden)
+	want := `A=1 "DB_PASSWORD=` + hidden + `" "API_TOKEN=` + hidden + `" "GREETING=hello world" "CACHE=` + hidden + `"`
 	if got != want {
 		t.Fatalf("masked = %s, want %s", got, want)
 	}

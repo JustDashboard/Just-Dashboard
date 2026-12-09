@@ -23,7 +23,7 @@ func (s *Server) handleUnitFiles(w http.ResponseWriter, r *http.Request) error {
 	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
 		for i := range files.Files {
 			files.Files[i].Content = procs.MaskUnitFileSecrets(files.Files[i].Content,
-				dockerx.IsSecretEnvKey, dockerx.RedactedEnvValue)
+				dockerx.IsSecretEnv, dockerx.RedactedEnvValue)
 		}
 	}
 	httpx.JSON(w, http.StatusOK, files)

@@ -392,7 +392,8 @@ func IsSecretEnvKey(name string) bool {
 	return false
 }
 
-// RedactEnv masks credential-shaped values in a container's environment.
+// RedactEnv masks credential-shaped values in a container's environment: by
+// the variable's name, or by a URL's password in its value (IsSecretEnv).
 //
 // Container inspect output routinely carries the dashboard's own master key,
 // database passwords and deploy credentials. Every authenticated role may read
@@ -402,8 +403,8 @@ func IsSecretEnvKey(name string) bool {
 func RedactEnv(env []string) []string {
 	out := make([]string, 0, len(env))
 	for _, entry := range env {
-		name, _, found := strings.Cut(entry, "=")
-		if found && IsSecretEnvKey(name) {
+		name, value, found := strings.Cut(entry, "=")
+		if found && IsSecretEnv(name, value) {
 			out = append(out, name+"="+RedactedEnvValue)
 			continue
 		}
@@ -440,7 +441,9 @@ func (c *Client) Inspect(ctx context.Context, id string) (*ContainerDetail, erro
 	}
 	if insp.Config != nil {
 		d.Image = insp.Config.Image
-		d.Env = insp.Config.Env
+		// Docker sends no list for a container whose image and run set no
+		// variable at all; the page reads an empty one.
+		d.Env = orEmpty(insp.Config.Env)
 		d.Labels = insp.Config.Labels
 		if d.Labels == nil {
 			d.Labels = map[string]string{}

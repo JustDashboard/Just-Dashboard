@@ -328,7 +328,7 @@ func (s *Server) handleUnitShow(w http.ResponseWriter, r *http.Request) error {
 		return mapProcsError(err)
 	}
 	if env, ok := props["Environment"]; ok && !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
-		props["Environment"] = procs.MaskEnvironment(env, dockerx.IsSecretEnvKey, dockerx.RedactedEnvValue)
+		props["Environment"] = procs.MaskEnvironment(env, dockerx.IsSecretEnv, dockerx.RedactedEnvValue)
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"unit": unit, "properties": props})
 	return nil

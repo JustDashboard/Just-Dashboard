@@ -33,10 +33,3 @@ func TestImageEnvKeysNamesOnlyUnchangedImageDefaults(t *testing.T) {
 		t.Fatalf("no image environment should name nothing, as an empty list: %#v", got)
 	}
 }
-
-func TestWithoutSecretKeysKeepsOnlyPlainNames(t *testing.T) {
-	got := WithoutSecretKeys([]string{"PATH", "POSTGRES_PASSWORD", "LANG", "API_TOKEN"})
-	if want := []string{"PATH", "LANG"}; !slices.Equal(got, want) {
-		t.Fatalf("WithoutSecretKeys = %v, want %v", got, want)
-	}
-}

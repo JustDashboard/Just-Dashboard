@@ -205,7 +205,7 @@ func (s *Server) handleContainerSpec(w http.ResponseWriter, r *http.Request) err
 	// the environment carries credentials.
 	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
 		for i, e := range spec.Env {
-			if dockerx.IsSecretEnvKey(e.Name) {
+			if dockerx.IsSecretEnv(e.Name, e.Value) {
 				spec.Env[i].Value = dockerx.RedactedEnvValue
 			}
 		}
@@ -344,8 +344,8 @@ func redactRawEnv(doc map[string]any) {
 		if !ok {
 			continue
 		}
-		name, _, found := strings.Cut(line, "=")
-		if found && dockerx.IsSecretEnvKey(name) {
+		name, value, found := strings.Cut(line, "=")
+		if found && dockerx.IsSecretEnv(name, value) {
 			env[i] = name + "=" + dockerx.RedactedEnvValue
 		}
 	}

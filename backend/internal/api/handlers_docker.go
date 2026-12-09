@@ -362,7 +362,7 @@ func envView(detail *dockerx.ContainerDetail, imageEnv []string, admin bool) {
 	if !admin {
 		detail.Env = dockerx.RedactEnv(detail.Env)
 		if detail.ImageEnv != nil {
-			detail.ImageEnv = dockerx.WithoutSecretKeys(detail.ImageEnv)
+			detail.ImageEnv = dockerx.KeysNotRedacted(detail.ImageEnv, detail.Env)
 		}
 	}
 }
