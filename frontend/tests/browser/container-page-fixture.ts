@@ -430,6 +430,11 @@ const routes: Record<string, unknown[]> = {
       vhost: "automations.example.test",
       url: "https://automations.example.test",
       tls: true,
+      // Two sites in front of one port: the webhooks have a domain of their own.
+      sites: [
+        { name: "automations.example.test", url: "https://automations.example.test", tls: true },
+        { name: "hooks.example.test", url: "https://hooks.example.test", tls: true },
+      ],
       firewall: { known: true, backend: "ufw", enabled: true, verdict: "default" },
       reach: "proxied",
       reasoning: "Bound to loopback; Caddy forwards automations.example.test to it over HTTPS.",
