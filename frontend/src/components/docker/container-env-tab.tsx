@@ -89,6 +89,7 @@ export function EnvironmentSection({
   label,
   empty,
   explained,
+  scope,
   verb,
 }: {
   env: string[]
@@ -100,6 +101,11 @@ export function EnvironmentSection({
   empty: string
   /** Docker's definition of a container's variables beside the title; a container's only. */
   explained?: boolean
+  /**
+   * Whose environment it is, after the title in the quiet ink, where the
+   * page reads one of several ("worker #0"); the reasoning goes in its title.
+   */
+  scope?: React.ReactNode
   /** The page's verb on the title line: where the variables are changed. */
   verb?: React.ReactNode
 }) {
@@ -123,6 +129,7 @@ export function EnvironmentSection({
       title={
         <span className="inline-flex items-center gap-1.5">
           Environment
+          {scope && <span className="font-normal text-muted-foreground">{scope}</span>}
           {explained && <Definition name="env" />}
         </span>
       }
@@ -150,6 +157,11 @@ export function EnvironmentSection({
             placeholder="Filter by name or value"
             aria-label="Filter the environment"
             className="sm:max-w-sm"
+            // A page's box takes a phone toolbar's whole row (`basis-full`);
+            // in this column that basis is the height, and on a process,
+            // service or PM2 page, whose column has one, the box swallowed
+            // it and cut the variables under it to two rows.
+            containerClassName="max-sm:basis-auto"
           />
           {own.length === 0 ? (
             <EmptyNote>Nothing set beyond the image&rsquo;s defaults.</EmptyNote>

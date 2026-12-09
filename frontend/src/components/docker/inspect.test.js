@@ -83,6 +83,45 @@ describe("maskInspect", () => {
     expect(raw.Config.Cmd[2]).toBe("flag-pass")
   })
 
+  test("hides a log driver's token and its URL's password, and counts them for Settings", () => {
+    const raw = {
+      HostConfig: {
+        Memory: 0,
+        LogConfig: {
+          Type: "loki",
+          Config: {
+            "loki-url": "https://12345:glc_push-pass@logs.example.test/loki/api/v1/push",
+            "splunk-token": "splunk-pass",
+            "loki-batch-size": "400",
+            "max-file": "",
+          },
+        },
+      },
+    }
+    const { doc: masked, masked: count, settings } = maskInspect(raw)
+    const text = JSON.stringify(masked)
+    for (const secret of ["glc_push-pass", "splunk-pass"]) expect(text).not.toContain(secret)
+    expect(masked.HostConfig.LogConfig).toEqual({
+      Type: "loki",
+      Config: {
+        "loki-url": `https://12345:${MASK}@logs.example.test/loki/api/v1/push`,
+        "splunk-token": MASK,
+        "loki-batch-size": "400",
+        "max-file": "",
+      },
+    })
+    expect(masked.HostConfig.Memory).toBe(0)
+    expect(count).toBe(2)
+    expect(settings).toBe(2)
+    // The original is untouched, for the deliberate reveal.
+    expect(raw.HostConfig.LogConfig.Config["splunk-token"]).toBe("splunk-pass")
+    // A driver with nothing secret in its options leaves the document as it is.
+    const plain = {
+      HostConfig: { LogConfig: { Type: "json-file", Config: { "max-size": "10m" } } },
+    }
+    expect(maskInspect(plain)).toEqual({ doc: plain, masked: 0, settings: 0 })
+  })
+
   test("a value the server already withheld has nothing to reveal and is not counted", () => {
     const { masked } = maskInspect({ Config: { Env: ["DB_PASSWORD=••• hidden", "A=1"] } })
     expect(masked).toBe(0)

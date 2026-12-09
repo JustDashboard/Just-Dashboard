@@ -875,7 +875,14 @@ export function ProcessNetwork({ row, inspect }: { row: ProcessRow; inspect?: Pr
   )
 }
 
-export function ProcessEnvironment({ inspect }: { inspect?: ProcessInspect }) {
+export function ProcessEnvironment({
+  inspect,
+  scope,
+}: {
+  inspect?: ProcessInspect
+  /** Whose it is, beside the title, where the page reads one of several. */
+  scope?: React.ReactNode
+}) {
   if (!inspect) return <EmptyNote>Reading its environment…</EmptyNote>
   if (!inspect.environmentReadable) {
     return (
@@ -891,6 +898,7 @@ export function ProcessEnvironment({ inspect }: { inspect?: ProcessInspect }) {
       env={inspect.environment ?? []}
       label="Its environment"
       empty="No environment variables."
+      scope={scope}
     />
   )
 }

@@ -185,6 +185,9 @@ test("reviewed configuration replacement preserves credentials and needs explici
     start: true,
   }
   const previews: unknown[] = []
+  // The container each preview was asked as the replacement of: the server
+  // says what will not be carried only when it knows which one is replaced.
+  const replacing: (string | null)[] = []
   const mutations: { path: string; body: unknown }[] = []
   const detail = (id: string) => ({
     id,
@@ -209,11 +212,12 @@ test("reviewed configuration replacement preserves credentials and needs explici
       previews.push(route.request().postDataJSON())
       // Only a preview made as this container's replacement can say what the
       // replacement keeps and what it cannot.
-      const replacing = new URL(route.request().url()).searchParams.get("replacing")
+      const asked = new URL(route.request().url()).searchParams.get("replacing")
+      replacing.push(asked)
       return json(route, {
         run: "docker run reviewed",
         compose: "services:\n  web:\n    image: nginx:1.27.5",
-        ...(replacing === "web-id" ? { dropped: ["network aliases"] } : {}),
+        ...(asked === "web-id" ? { dropped: ["network aliases"] } : {}),
       })
     }
     if (path.endsWith("/recreate")) {
@@ -252,6 +256,7 @@ test("reviewed configuration replacement preserves credentials and needs explici
   // What the replacement will not carry is said before it is asked for.
   await expect(page.getByText("Not carried: network aliases")).toBeVisible()
   expect(previews).toEqual([edited])
+  expect(replacing).toEqual(["web-id"])
   expect(mutations).toHaveLength(0)
   expect(writes).toHaveLength(0)
 
@@ -269,6 +274,75 @@ test("reviewed configuration replacement preserves credentials and needs explici
     body: { spec: edited },
   })
   expect(writes).toHaveLength(0)
+  await expect(page).toHaveURL(/\/docker\/containers\/replacement-id\?tab=configure$/)
+})
+
+test("a read of the old container that is gone as the replacement lands keeps the page on the replacement", async ({
+  page,
+}) => {
+  await mockDockerRemedies(page)
+  const spec = { name: "web", image: "nginx:latest", limits: {}, start: true }
+  const detail = (id: string) => ({
+    id,
+    name: "web",
+    image: spec.image,
+    state: "running",
+    entrypoint: [],
+    command: "nginx",
+    env: [],
+    mounts: [],
+    ports: [],
+    labels: {},
+    networks: [],
+    restartPolicy: "",
+    restartCount: 0,
+  })
+  // The server removes the old container last, just before it answers: a
+  // poll of the old one in flight then is answered 404, and the page's "gone,
+  // back to the list" raced the move to the replacement.
+  let recreate: (() => Promise<void>) | undefined
+  let oldRead: (() => Promise<void>) | undefined
+  await page.route("**/api/v1/docker/containers/**", async (route) => {
+    const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "")
+    if (path.endsWith("/spec")) return json(route, spec)
+    if (path.endsWith("/preview"))
+      return json(route, { run: "docker run", compose: "services:\n  web:\n    image: nginx:1" })
+    if (path.endsWith("/recreate")) {
+      recreate = () => json(route, { id: "replacement-id", name: "web", warnings: [] })
+      return
+    }
+    if (path.endsWith("/web-id")) {
+      if (!recreate) return json(route, detail("web-id"))
+      oldRead = () =>
+        route.fulfill({
+          status: 404,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "No such container" }),
+        })
+      return
+    }
+    if (path.endsWith("/replacement-id")) return json(route, detail("replacement-id"))
+    return route.fallback()
+  })
+  await page.goto("/docker/containers/web-id?tab=configure")
+  await page.getByRole("button", { name: "Edit", exact: true }).click()
+  await expect(page.locator(".monaco-editor")).toBeVisible({ timeout: 20_000 })
+  await expect.poll(() => editorValue(page)).toContain("nginx:latest")
+  await setEditorValue(page, JSON.stringify({ ...spec, image: "nginx:1" }, null, 2))
+  await page.getByRole("button", { name: "Preview", exact: true }).click()
+  await expect(page.getByText("image: nginx:1")).toBeVisible()
+  await page.getByRole("button", { name: "Replace", exact: true }).click()
+  await page
+    .getByRole("dialog", { name: "Replace web", exact: true })
+    .getByRole("button", { name: "Replace", exact: true })
+    .click()
+  // The page's next read of the old container (every 10 s) is held, then
+  // answered "gone" just after the replacement is.
+  await expect.poll(() => Boolean(recreate && oldRead), { timeout: 15_000 }).toBe(true)
+  await recreate!()
+  await oldRead!()
+  await expect(page).toHaveURL(/\/docker\/containers\/replacement-id\?tab=configure$/)
+  await page.waitForTimeout(1500)
   await expect(page).toHaveURL(/\/docker\/containers\/replacement-id\?tab=configure$/)
 })
 

@@ -811,6 +811,11 @@ export async function mockContainerPage(
     hold?: number
     /** Signed in with the read-only role: no administrator, nothing destructive. */
     readonly?: boolean
+    /**
+     * Signed in with the limited role: may start, stop gently and change
+     * limits (`service.control`), write files, and nothing an administrator does.
+     */
+    limited?: boolean
     /** Every replacement asked for, as the specification it was sent. */
     replaced?: unknown[]
     /** Uptime Kuma's environment in place of its own, none of it the image's. */
@@ -909,7 +914,13 @@ export async function mockContainerPage(
         route,
         options.readonly
           ? { ...user, capabilities: ["read"], user: { ...user.user, role: "readonly" } }
-          : user,
+          : options.limited
+            ? {
+                ...user,
+                capabilities: ["read", "service.control", "file.write", "metrics.read"],
+                user: { ...user.user, role: "limited" },
+              }
+            : user,
       )
     if (path === "/docker/stacks/automations/config")
       return json(route, { path: "/srv/automations/compose.yaml", content: COMPOSE_FILE })

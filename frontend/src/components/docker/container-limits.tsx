@@ -3,14 +3,15 @@
 import { useRef, useState } from "react"
 import Link from "next/link"
 import { patch, ApiError } from "@/lib/api"
-import { bytes } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { ContainerDetail } from "@/lib/types"
 import { Field, FormNote } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { limitFields, limitsChange, limitsProblems } from "./container-limits-model"
+import { useAuth } from "@/hooks/use-auth"
+import { size } from "@/components/docker/container-usage-model"
+import { limitErrors, limitFields, limitsChange } from "./container-limits-model"
 
 /**
  * The container's memory limit and processor quota, changed in place: the one
@@ -35,6 +36,7 @@ export function LimitsDialog({
   onClose: () => void
   onSaved: () => void
 }) {
+  const { can } = useAuth()
   const memoryLimit = detail.memoryLimit ?? 0
   const cpuLimit = detail.cpuLimit ?? 0
   const current = limitFields(memoryLimit, cpuLimit)
@@ -54,7 +56,9 @@ export function LimitsDialog({
   // The first field, so a number can be typed the moment it opens.
   const first = useRef<HTMLInputElement>(null)
   const change = limitsChange({ memory, cpus }, current)
-  const problems = limitsProblems({ memory, cpus }, current)
+  const errors = limitErrors({ memory, cpus }, current)
+  // As the Usage tab says them: three figures, a quota to the hundredth.
+  const cores = Number(cpuLimit.toFixed(2))
 
   const close = () => {
     if (busy) return
@@ -110,18 +114,20 @@ export function LimitsDialog({
           void save()
         }}
       >
+        {/* Text fields, not number ones: a number field hands back nothing
+            for what it cannot parse, which read as an emptied field and
+            offered to lift the limit. */}
         <Field
           label="Memory in MiB"
           htmlFor="limit-memory"
-          hint={limitHint(memoryLimit > 0 ? bytes(memoryLimit) : "", memory)}
-          error={problems.memory}
+          hint={limitHint(memoryLimit > 0 ? size(memoryLimit) : "", memory)}
+          error={errors.memory}
         >
           <Input
             ref={first}
             id="limit-memory"
-            type="number"
-            min={6}
             inputMode="numeric"
+            autoComplete="off"
             value={memory}
             placeholder="No limit"
             onChange={(event) => setMemory(event.target.value)}
@@ -131,18 +137,13 @@ export function LimitsDialog({
         <Field
           label="Processor in cores"
           htmlFor="limit-cpus"
-          hint={limitHint(
-            cpuLimit > 0 ? `${cpuLimit} ${cpuLimit === 1 ? "core" : "cores"}` : "",
-            cpus,
-          )}
-          error={problems.cpus}
+          hint={limitHint(cpuLimit > 0 ? `${cores} ${cores === 1 ? "core" : "cores"}` : "", cpus)}
+          error={errors.cpus}
         >
           <Input
             id="limit-cpus"
-            type="number"
-            min={0.01}
-            step="any"
             inputMode="decimal"
+            autoComplete="off"
             value={cpus}
             placeholder="No limit"
             onChange={(event) => setCpus(event.target.value)}
@@ -152,12 +153,16 @@ export function LimitsDialog({
         {detail.composeStack && (
           <FormNote>
             The next deploy of {detail.composeStack} resets it.{" "}
-            <Link
-              className="font-medium text-foreground underline underline-offset-2"
-              href={`/docker/stacks/${encodeURIComponent(detail.composeStack)}?tab=compose&remedy=nomemorylimit`}
-            >
-              Set it in compose
-            </Link>
+            {/* The compose file is an administrator's to edit, as the
+                stack's Compose tab is. */}
+            {can("system.admin") && (
+              <Link
+                className="font-medium text-foreground underline underline-offset-2"
+                href={`/docker/stacks/${encodeURIComponent(detail.composeStack)}?tab=compose&remedy=nomemorylimit`}
+              >
+                Set it in compose
+              </Link>
+            )}
           </FormNote>
         )}
       </form>

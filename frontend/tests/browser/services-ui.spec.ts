@@ -401,6 +401,30 @@ test("every view of a unit", async ({ page }) => {
   await expect(each).toContainText("524288")
 })
 
+// The environment's filter is one field high on a phone too. Its page box
+// took a phone toolbar's whole row, which in the section's column is its
+// height: the box swallowed the column and cut the variables to two rows.
+test("on a phone a unit's environment shows every variable under a one-line filter", async ({
+  page,
+}) => {
+  await mockServices(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/processes/services/nginx.service?tab=environment")
+  const own = page.getByRole("table", { name: "Set by its unit file" })
+  await expect(own.getByRole("row")).toHaveCount(3)
+  const filter = page.getByLabel("Filter the environment")
+  const field = (await filter.boundingBox())!
+  const box = (await filter.locator("xpath=..").boundingBox())!
+  expect(box.height).toBeLessThanOrEqual(field.height + 1)
+  // The table's scroller holds all three rows: nothing is cut off under it.
+  const cut = await own.evaluate((table) => {
+    const scroller = table.parentElement!
+    return scroller.scrollHeight - scroller.clientHeight
+  })
+  expect(cut).toBeLessThanOrEqual(1)
+  await expect(own.getByRole("row").filter({ hasText: "UPSTREAM_TOKEN" })).toBeInViewport()
+})
+
 test("Control says what each verb and signal does, and sends them through systemd", async ({
   page,
 }) => {

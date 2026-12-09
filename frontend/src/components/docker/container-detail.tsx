@@ -131,9 +131,12 @@ function ContainerBody({
     },
     [setAsked],
   )
-  // Where each published port is reached from, for the Overview's ports, and
-  // only while the Overview is open: each answer reads the host's firewall,
-  // which the other views never show.
+  // Where each published port is reached from, for the Overview's ports. Read
+  // once when the page opens, whatever the view, and polled only while the
+  // Overview is open: each answer reads the host's firewall, which the other
+  // views never show. Not read at all until the Overview opened, its first
+  // look said "from every interface" in amber and moved the warning lines in
+  // a moment later.
   const routes = usePoll<PortRoute[]>(
     (signal) =>
       get<PortRoute[]>(
@@ -141,22 +144,30 @@ function ContainerBody({
         undefined,
         signal,
       ),
-    10_000,
+    tab === "overview" ? 10_000 : 0,
     [containerId],
-    { enabled: tab === "overview" },
   )
   // Its own events, for one question the inspect cannot answer alone: whether
   // an exit was the kernel's kill for memory (`oomKilledIds`, where the event
   // log's word wins over Docker's flag). Undefined while reading, so the line
-  // never says Stopped, grey, and turns red a moment later.
-  const events = useContainerEvents(detail?.id)
+  // never says Stopped, grey, and turns red a moment later. Only an exited
+  // container's line asks it (`killedForMemory`), so a running one's views
+  // other than the Overview and Usage, which read the same feed, read none.
+  const events = useContainerEvents(detail?.state === "exited" ? detail.id : undefined)
 
   // Whether this page has ever had its container, so a 404 can be told apart
   // from a bad address.
   const loaded = useRef(false)
+  // Set while Configuration replaces it: the old container is removed just
+  // before the server answers, and a read of it answered 404 then sent the
+  // page to the list, racing the move to the replacement.
+  const replacing = useRef(false)
+  const onReplacing = useCallback((on: boolean) => {
+    replacing.current = on
+  }, [])
   useEffect(() => {
     if (detail) loaded.current = true
-    if (error instanceof ApiError && error.status === 404 && loaded.current) {
+    if (error instanceof ApiError && error.status === 404 && loaded.current && !replacing.current) {
       router.replace("/docker/containers")
     }
   }, [detail, error, router])
@@ -300,6 +311,7 @@ function ContainerBody({
                 detail={detail}
                 confirm={confirm}
                 onChanged={changed}
+                onReplacing={onReplacing}
                 initialView={asked === "inspect" ? "inspect" : "settings"}
               />
             )}

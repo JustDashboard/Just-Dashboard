@@ -39,7 +39,7 @@ export const MASK = "••••••••••••"
  * (`REDACTED_ENV_VALUE`) is not counted: there is nothing to reveal.
  *
  * `masked` counts every value hidden; `settings` those the Settings view
- * draws (the command, the health check, the labels).
+ * draws (the command, the health check, the labels, the log driver's options).
  */
 export function maskInspect(doc: Record<string, unknown>): {
   doc: Record<string, unknown>

@@ -6,65 +6,56 @@ export function limitFields(memoryLimit: number, cpuLimit: number) {
   }
 }
 
-type LimitFields = { memory: string; cpus: string }
-
-/** Docker's floor for a memory limit, which the backend holds an update to. */
+/**
+ * The least each limit may be, as Docker takes them: the Engine refuses a
+ * memory limit under 6 MiB, and a processor limit under a hundredth of a core.
+ */
 const LEAST_MEMORY_MB = 6
+const LEAST_CPUS = 0.01
+
+type Fields = { memory: string; cpus: string }
 
 /**
- * Each field as Apply would send it: undefined when it is as it opened, `-1`
- * when it was emptied (which lifts the limit), the number when it is a
- * limit, and NaN when it holds something that is not one.
+ * Why a field cannot be applied, in the words its line says it, or undefined
+ * when it can: left as it opened, emptied (which lifts the limit), or a limit
+ * Docker takes. Said on the field, so Apply is never off without a reason.
  */
-function readFields(fields: LimitFields, current: LimitFields) {
-  const read = (value: string, was: string, valid: (n: number) => boolean) => {
-    const text = value.trim()
-    if (text === was) return undefined
-    if (text === "") return -1
-    const n = Number(text)
-    return Number.isFinite(n) && valid(n) ? n : Number.NaN
+export function limitErrors(fields: Fields, current: Fields): Partial<Fields> {
+  const errors: Partial<Fields> = {}
+  const memory = fields.memory.trim()
+  if (memory !== current.memory && memory !== "") {
+    const n = Number(memory)
+    if (!Number.isInteger(n) || n <= 0) errors.memory = "A whole number of MiB"
+    else if (n < LEAST_MEMORY_MB) errors.memory = `At least ${LEAST_MEMORY_MB} MiB`
   }
-  return {
-    memoryMb: read(
-      fields.memory,
-      current.memory,
-      (n) => Number.isInteger(n) && n >= LEAST_MEMORY_MB,
-    ),
-    cpus: read(fields.cpus, current.cpus, (n) => n > 0),
+  const cpus = fields.cpus.trim()
+  if (cpus !== current.cpus && cpus !== "") {
+    const n = Number(cpus)
+    if (!Number.isFinite(n) || n <= 0) errors.cpus = "A number of cores above 0"
+    else if (n < LEAST_CPUS) errors.cpus = `At least ${LEAST_CPUS} cores`
   }
+  return errors
 }
 
 /**
  * What Apply sends: each field that differs from how it opened, a number as
  * the new limit and an emptied one as `-1`, which lifts it. Undefined when
- * nothing differs, or a field holds something that is not a limit.
+ * nothing differs, or a field holds something that is not a limit Docker
+ * takes (`limitErrors` says which and why).
  */
 export function limitsChange(
-  fields: LimitFields,
-  current: LimitFields,
+  fields: Fields,
+  current: Fields,
 ): { memoryMb?: number; cpus?: number } | undefined {
-  const { memoryMb, cpus } = readFields(fields, current)
-  if (Number.isNaN(memoryMb) || Number.isNaN(cpus)) return undefined
+  const errors = limitErrors(fields, current)
+  if (errors.memory || errors.cpus) return undefined
+  const read = (value: string, was: string) => {
+    const text = value.trim()
+    if (text === was) return undefined
+    return text === "" ? -1 : Number(text)
+  }
+  const memoryMb = read(fields.memory, current.memory)
+  const cpus = read(fields.cpus, current.cpus)
   if (memoryMb === undefined && cpus === undefined) return undefined
   return { memoryMb, cpus }
-}
-
-/**
- * Why Apply holds back, by field: what a field that is not a limit should
- * hold, said where the field's line is, rather than a button that stays
- * disabled for no reason given.
- */
-export function limitsProblems(
-  fields: LimitFields,
-  current: LimitFields,
-): { memory?: string; cpus?: string } {
-  const { memoryMb, cpus } = readFields(fields, current)
-  return {
-    memory: Number.isNaN(memoryMb)
-      ? `A whole number of MiB, ${LEAST_MEMORY_MB} or more; empty for no limit`
-      : undefined,
-    cpus: Number.isNaN(cpus)
-      ? "A number of cores above 0, such as 0.5; empty for no limit"
-      : undefined,
-  }
 }

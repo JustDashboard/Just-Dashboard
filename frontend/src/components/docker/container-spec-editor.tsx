@@ -38,11 +38,19 @@ export function useSpecEditor({
   detail,
   confirm,
   onChanged,
+  onReplacing,
   enabled,
 }: {
   detail: ContainerDetail
   confirm: ConfirmFn
   onChanged: () => void
+  /**
+   * Said before the replacement is asked for, and again if it fails: the
+   * server removes the old container just before it answers, so a read of
+   * the old one in flight then is answered 404, and the page must not take
+   * that for the container going away.
+   */
+  onReplacing?: (replacing: boolean) => void
   enabled: boolean
 }) {
   const { can } = useAuth()
@@ -111,6 +119,8 @@ export function useSpecEditor({
       ].join(" "),
       action: async () => {
         setReplacing(true)
+        onReplacing?.(true)
+        let moved = false
         try {
           const result = await post<CreateResult>(`/docker/containers/${detail.id}/recreate`, {
             spec,
@@ -122,10 +132,12 @@ export function useSpecEditor({
           // read of the old one now answers 404, and the page sends a 404 to
           // the list, racing this move to the replacement.
           if (result.id === detail.id) onChanged()
+          else moved = true
           router.push(`/docker/containers/${encodeURIComponent(result.id)}?tab=configure`)
           return "reported"
         } finally {
           setReplacing(false)
+          if (!moved) onReplacing?.(false)
         }
       },
     })

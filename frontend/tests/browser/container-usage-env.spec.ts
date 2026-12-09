@@ -194,7 +194,7 @@ test("usage says each limit beside the reading it limits, and Limits changes the
   await page.getByRole("button", { name: "Change limits" }).click()
   const dialog = page.getByRole("dialog", { name: "Limits" })
   await expect(dialog.getByRole("button", { name: "Apply" })).toBeDisabled()
-  await dialog.getByRole("spinbutton", { name: /Memory in MiB/ }).fill("1024")
+  await dialog.getByRole("textbox", { name: /Memory in MiB/ }).fill("1024")
   await expect(dialog.getByRole("link", { name: "Set it in compose" })).toHaveAttribute(
     "href",
     "/docker/stacks/automations?tab=compose&remedy=nomemorylimit",
@@ -228,6 +228,17 @@ test("the missing limit's fix is offered only to a reader who may set one", asyn
     "href",
     "/docker/stacks/monitoring?tab=compose&remedy=nomemorylimit",
   )
+
+  // Below an administrator the compose file is not theirs to edit: the fix
+  // is the limit set in place, whose dialog says the next deploy resets it.
+  await mockContainerPage(page, { killed: true, killedIn: "monitoring", limited: true })
+  await page.goto(`/docker/containers/${STANDALONE}?tab=usage`)
+  await expect(notice.getByRole("link")).toHaveCount(0)
+  await notice.getByRole("button", { name: "Set one" }).click()
+  const dialog = page.getByRole("dialog", { name: "Limits" })
+  await expect(dialog).toContainText("The next deploy of monitoring resets it.")
+  await expect(dialog.getByRole("link", { name: "Set it in compose" })).toHaveCount(0)
+  await dialog.getByRole("button", { name: "Cancel" }).click()
 
   // A read-only reader is told, with nothing to press, compose or not.
   for (const killedIn of ["monitoring", undefined]) {
