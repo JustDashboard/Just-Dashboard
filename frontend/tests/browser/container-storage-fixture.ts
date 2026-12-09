@@ -173,6 +173,9 @@ export async function mockContainerStorage(
             "",
             "Kept in [the backups](/srv/backups).",
             "",
+            // Inside by its words, but through `hop`, which the server follows out.
+            "![hopped](hop/pic.png) See [the hopped notes](hop/notes.txt).",
+            "",
           ].join("\n"),
         ),
       ],
@@ -227,6 +230,9 @@ export async function mockContainerStorage(
     if (path === "/files/places")
       return json(route, { home: "/root", roots: ["/"], places: [], bookmarks: [], colours: {} })
     if (path === "/files/stat") {
+      // The server says a path with every folder on the way followed.
+      if (at.startsWith(`${VOLUME}/nodes/hop/`))
+        return json(route, entryOf("/srv/backups", file(split(at)[1], 2048)))
       if (options.deviceBind && at === BIND)
         return json(route, { ...entryOf(split(at)[0], file(split(at)[1], 0)), mode: "Dcrw-rw-rw-" })
       if (tree.has(at)) return json(route, entryOf(split(at)[0], dir(split(at)[1])))

@@ -218,6 +218,12 @@ test("a rendered file's pictures and links stay in the mount", async ({ page }) 
   await out.click()
   await expect(page.getByText("backups leads out of /home/node/.n8n")).toBeVisible()
   await expect(row(page, `${VOLUME}/nodes/package.json`)).toBeVisible()
+  // Inside by its words, but through a link the server follows out: the
+  // server's stat says where it is, so it is named and not fetched, and its
+  // link says it leads out.
+  await expect(inspector.getByText("[Picture hop/pic.png not shown: hopped]")).toBeVisible()
+  await inspector.getByRole("link", { name: "the hopped notes" }).click()
+  await expect(page.getByText("notes.txt leads out of /home/node/.n8n")).toBeVisible()
   expect([...new Set(raw)]).toEqual([`${VOLUME}/logo.png`])
 })
 

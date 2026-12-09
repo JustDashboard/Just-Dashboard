@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { CodeBracket, Eye } from "@/components/icons"
 import { bytes, plural } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -12,7 +12,7 @@ import { IconAction } from "@/components/icon-action"
 import { baseOf, mediaKind, parentOf, rawUrl } from "@/components/files/media"
 import { TextHead } from "@/components/files/preview-bits"
 import { HighlightedCode } from "@/components/files/code-highlight"
-import { useHeldPlace } from "@/components/files/scope-guard"
+import { staysIn, useHeldPlace, type HeldPlace } from "@/components/files/scope-guard"
 import { refusalOf } from "@/components/files/scope"
 import { notify } from "@/lib/toast"
 import {
@@ -163,10 +163,15 @@ function MarkdownFile({
   stage?: boolean
 }) {
   const held = useHeldPlace()
+  const { judged, ask } = useHeldPictures(held)
   const files = useMemo<MarkdownFiles>(() => {
     const within = (ref: string) => {
       const target = resolveRef(path, ref)
       return target && (!held || held.holds(target.path)) ? target : null
+    }
+    const refuse = (place: HeldPlace, out: string, leadsTo: string | null) => {
+      const { title, description } = refusalOf(baseOf(out), place, leadsTo)
+      notify.warning(title, { description })
     }
     return {
       // The address is the Files page's, which follows a link out where it
@@ -181,19 +186,28 @@ function MarkdownFile({
       },
       open: (ref) => {
         const target = within(ref)
-        if (target) return onOpenPath?.(target.path, target.folder)
+        if (target && !held) return onOpenPath?.(target.path, target.folder)
+        if (target && held) {
+          // Inside by its words, it may still run through a link that leads out.
+          void staysIn(held, target.path).then((stays) =>
+            stays ? onOpenPath?.(target.path, target.folder) : refuse(held, target.path, null),
+          )
+          return
+        }
         const out = resolveRef(path, ref)
-        if (!out || !held) return
-        const { title, description } = refusalOf(baseOf(out.path), held, out.path)
-        notify.warning(title, { description })
+        if (out && held) refuse(held, out.path, out.path)
       },
       image: (ref) => {
         const target = within(ref)
         if (!target || target.folder || mediaKind(baseOf(target.path)) !== "image") return undefined
-        return rawUrl(target.path)
+        if (!held) return rawUrl(target.path)
+        // Drawn once the server has said it stays in; named if it does not.
+        ask(target.path)
+        const stays = judged.get(target.path)
+        return stays === undefined ? null : stays ? rawUrl(target.path) : undefined
       },
     }
-  }, [path, onOpenPath, held])
+  }, [path, onOpenPath, held, judged, ask])
   return (
     <Markdown
       source={text}
@@ -202,6 +216,39 @@ function MarkdownFile({
       className={cn(stage && "mx-auto w-full max-w-3xl")}
     />
   )
+}
+
+/**
+ * Held in a place, which of a rendered file's pictures the server finds inside
+ * it (`staysIn`). A picture asks while the file is drawn; the asking is done
+ * once the drawing is, a path once.
+ */
+function useHeldPictures(held: HeldPlace | null) {
+  const [judged, setJudged] = useState<{ held: HeldPlace | null; map: Map<string, boolean> }>({
+    held,
+    map: new Map(),
+  })
+  const wanted = useRef(new Set<string>())
+  const asked = useRef(new Set<string>())
+  if (judged.held !== held) setJudged({ held, map: new Map() })
+  useEffect(() => {
+    asked.current = new Set()
+  }, [held])
+  useEffect(() => {
+    if (!held) return
+    for (const path of wanted.current) {
+      if (asked.current.has(path)) continue
+      asked.current.add(path)
+      void staysIn(held, path).then((stays) =>
+        setJudged((now) =>
+          now.held === held ? { held, map: new Map(now.map).set(path, stays) } : now,
+        ),
+      )
+    }
+    wanted.current.clear()
+  })
+  const ask = useMemo(() => (path: string) => void wanted.current.add(path), [])
+  return { judged: judged.map, ask }
 }
 
 /**
