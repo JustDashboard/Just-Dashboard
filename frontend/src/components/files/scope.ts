@@ -83,36 +83,59 @@ function walked(path: string): string {
   return `/${parts.join("/")}`
 }
 
+type Link = Pick<FileEntry, "path" | "isSymlink" | "linkTarget" | "linkEnd">
+
 /**
- * Where a link leads, read from its target as the server would follow it:
- * an absolute target from the server's own root, a relative one from the
- * link's folder. Null for an entry that is not a link.
+ * Where a link leads on this server. The server's own answer (`linkEnd`)
+ * follows every link on the way: a link to a link, or a target whose `..`
+ * climbs out of a folder that is itself a link, ends somewhere its target
+ * does not say. Without one — an end past the roots, which the server will
+ * not open anyway — it is read from the target: an absolute one from the
+ * server's root, a relative one from the link's folder. Null for an entry
+ * that is not a link.
  */
-export function linkLeadsTo(entry: Pick<FileEntry, "path" | "isSymlink" | "linkTarget">) {
-  if (!entry.isSymlink || !entry.linkTarget) return null
+export function linkLeadsTo(entry: Link) {
+  if (!entry.isSymlink) return null
+  if (entry.linkEnd) return cleanPath(entry.linkEnd)
+  if (!entry.linkTarget) return null
   const target = entry.linkTarget
   return walked(target.startsWith("/") ? target : `${parentOf(entry.path)}/${target}`)
 }
 
 /**
- * Whether opening an entry would leave the place: a link whose target lies
- * outside it. The server follows a link on its own disk, so `/data/current →
+ * Whether opening an entry would leave the place: a link that leads outside
+ * it. The server follows a link on its own disk, so `/data/current →
  * /data/releases/3` in a volume leads to this server's `/data`, not to the
  * container's: a different folder, or none.
  */
-export function leavesScope(
-  entry: Pick<FileEntry, "path" | "isSymlink" | "linkTarget">,
-  place: Place,
-): boolean {
+export function leavesScope(entry: Link, place: Place): boolean {
   const target = linkLeadsTo(entry)
   return target !== null && !inScope(target, place)
 }
 
-/** A folder the server listed outside the place, reached through a link inside it. */
-export class ScopeExit extends Error {
-  constructor(readonly place: string) {
-    super(`This link leads out of ${place}`)
-    this.name = "ScopeExit"
+/**
+ * The refusal of a link that leads out, in words: where it leads on this
+ * server, or, for a target the container reads inside the place (`/data/x`
+ * in a volume mounted at `/data`), why this server reads somewhere else.
+ */
+export function refusalOf(
+  name: string,
+  place: { label: string },
+  leadsTo: string | null,
+  target?: string,
+): { title: string; description: string } {
+  const title = `${name} leads out of ${place.label}`
+  if (target?.startsWith("/") && isWithin(cleanPath(target), cleanPath(place.label))) {
+    return {
+      title,
+      description: `The container reads ${target} inside ${place.label}; this server reads its own.`,
+    }
+  }
+  return {
+    title,
+    description: leadsTo
+      ? `On this server it leads to ${leadsTo}. Open in Files follows it there.`
+      : "Open in Files follows it there.",
   }
 }
 
@@ -136,6 +159,19 @@ export function settleScoped(trail: ScopedTrail, listed: string): ScopedTrail {
   if (trail.root === null || trail.real !== undefined) return trail
   const real = cleanPath(listed)
   return real === cleanPath(trail.root) ? trail : { ...trail, real }
+}
+
+/**
+ * The trail without a folder the server listed outside the place — a link
+ * inside it that leads out, found only once listed: back where it was before
+ * it, as if it had never been visited, so no verb acts on the folder out there.
+ */
+export function leaveScoped(trail: ScopedTrail, at: string): ScopedTrail {
+  const here = cleanPath(at)
+  if (trail.root === null || trail.paths[trail.index] !== here) return trail
+  const paths = trail.paths.filter((_, i) => i !== trail.index)
+  if (paths.length === 0) return { ...trail, paths: [cleanPath(trail.root)], index: 0 }
+  return { ...trail, paths, index: Math.max(0, trail.index - 1) }
 }
 
 /** The trail for a place, fresh when the place changes. */

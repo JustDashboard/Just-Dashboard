@@ -40,7 +40,12 @@ import { MediaViewer } from "@/components/files/media-viewer"
 import { useFolderNavigation } from "@/components/files/use-folder-navigation"
 import { useScopedNavigation } from "@/components/files/use-scoped-navigation"
 import { scopedName, scopedParent, type ScopeRoot } from "@/components/files/scope"
-import { useScopedListing, useScopeGuard } from "@/components/files/scope-guard"
+import {
+  HeldPlaceContext,
+  useScopedListing,
+  useScopeGuard,
+  type HeldPlace,
+} from "@/components/files/scope-guard"
 import { moveIndex, type MoveKey } from "@/components/files/keymap"
 import { FilesShortcuts } from "@/components/files/shortcuts-dialog"
 import { PaneBar, paneShown, type PaneStop } from "@/components/phone-panes"
@@ -73,6 +78,8 @@ type Navigation = ReturnType<typeof useFolderNavigation> & {
   /** Where the server listed the place's top, when held inside one (`use-scoped-navigation.ts`). */
   real?: string
   settle?: (listed: string) => void
+  /** Steps back from a folder the server listed outside the place. */
+  leave?: (path: string) => void
 }
 
 const RAIL = { base: 264, min: 200, max: 440 }
@@ -288,6 +295,7 @@ function ManagerBody({
     root,
     path,
     navigation.settle,
+    navigation.leave,
   )
   const refreshListing = listing.refresh
   useServerContextFeed(path, showHidden, listing.data)
@@ -643,6 +651,7 @@ function ManagerBody({
         ? ops.bulkDelete(true)
         : ops.deleteEntry(entry, true),
     onEditImage: () => guard.checked(entry, () => setEditingImage(entry.path)),
+    leaves: guard.leaves(entry),
     // A star is a place in Files' own sidebar: not something a place held here adds.
     onToggleStar: scope ? undefined : () => toggleStar(entry.path, entry.name),
     starred: bookmarks.some((b) => b.path === entry.path),
@@ -1064,6 +1073,7 @@ function ManagerBody({
       editingImage={{ path: editingImage, set: setEditingImage }}
       perms={{ entry: permsEntry, set: setPermsEntry }}
       symlink={{ open: symlinkOpen, setOpen: setSymlinkOpen }}
+      guarded={guard.at}
       navigate={navigate}
       setActive={setActive}
       openPath={openPath}
@@ -1076,17 +1086,8 @@ function ManagerBody({
     </ManagerSheets>
   )
 
-  // Embedded, the host page lays out the box: the manager fills it and owns
-  // its scrolling, with no page of its own around it.
-  if (scope) {
-    return (
-      <div data-files-workspace className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <AudioQueueHost entries={entries} />
-        {surface}
-        {sheets}
-      </div>
-    )
-  }
+  if (scope)
+    return <Embedded held={guard.held} entries={viewable} surface={surface} sheets={sheets} />
   return (
     <Page fill="workspace" data-files-workspace className="gap-2">
       {/* A workbench draws no page header, so its name is said, not drawn. */}
@@ -1105,6 +1106,34 @@ type Toggle = { open: boolean; setOpen: (open: boolean) => void }
  * text and image editors, permissions and the symlink dialog, with the
  * confirmations the manager asks for as its children.
  */
+/**
+ * Embedded, the host page lays out the box: the manager fills it and owns its
+ * scrolling, with no page of its own around it. What draws an entry deep
+ * inside — a thumbnail, the inspector, a row's download — reads the place from
+ * here, and reads no link that leads out.
+ */
+function Embedded({
+  held,
+  entries,
+  surface,
+  sheets,
+}: {
+  held: HeldPlace | null
+  entries: FileEntry[]
+  surface: React.ReactNode
+  sheets: React.ReactNode
+}) {
+  return (
+    <div data-files-workspace className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <HeldPlaceContext.Provider value={held}>
+        <AudioQueueHost entries={entries} />
+        {surface}
+        {sheets}
+      </HeldPlaceContext.Provider>
+    </div>
+  )
+}
+
 function ManagerSheets({
   path,
   root,
@@ -1120,6 +1149,7 @@ function ManagerSheets({
   editingImage,
   perms,
   symlink,
+  guarded,
   navigate,
   setActive,
   openPath,
@@ -1146,6 +1176,8 @@ function ManagerSheets({
   editingImage: { path: string | null; set: (path: string | null) => void }
   perms: { entry: FileEntry | null; set: (entry: FileEntry | null) => void }
   symlink: Toggle
+  /** Runs an opening unless the path is a link that leads out of the place. */
+  guarded: (path: string, go: () => void) => void
   navigate: (path: string) => void
   setActive: (active: ActiveEntry) => void
   openPath: ReturnType<typeof useLinkedFile>
@@ -1165,10 +1197,13 @@ function ManagerSheets({
         initialMode={quick.mode}
         within={root ?? undefined}
         onOpenPath={(p, isDir, line) => {
+          // A folder that leads out is stepped back from once listed.
           if (isDir) navigate(p)
           else {
-            editing.setAt({ path: p, line })
-            editing.set(p)
+            guarded(p, () => {
+              editing.setAt({ path: p, line })
+              editing.set(p)
+            })
           }
         }}
       />

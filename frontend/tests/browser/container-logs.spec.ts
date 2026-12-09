@@ -244,6 +244,98 @@ test("the shell fills the tab with no frame of its own", async ({ page }) => {
   await expect(shell.getByRole("link")).toHaveCount(0)
 })
 
+test("the keys' strip runs on past a phone's width with its edge shaded, every press reachable", async ({
+  page,
+}) => {
+  await mockContainerPage(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/docker/containers/${N8N}?tab=shell`)
+  const strip = page.locator("[data-slot=control-keys]")
+  const last = strip.getByRole("button", { name: "Run cat /etc/os-release" })
+  await expect(last).toBeAttached()
+  const read = () =>
+    strip.evaluate((node) => ({
+      over: node.scrollWidth > node.clientWidth,
+      left: node.scrollLeft,
+      atEnd: node.scrollLeft + node.clientWidth >= node.scrollWidth - 1,
+      mask: getComputedStyle(node).maskImage,
+      height: node.getBoundingClientRect().height,
+    }))
+  // No scrollbar to say there is more: the far edge fades instead.
+  const before = await read()
+  expect(before.over).toBe(true)
+  // Chromium writes the shade's way in degrees: 90 fades the far end, 270 the near.
+  expect(before.mask).toMatch(/^linear-gradient\(90deg, rgb\(0, 0, 0\) calc/)
+  // A press the shade cuts is brought clear of it when Tab reaches it.
+  const cut = await strip.evaluate((node) => {
+    const edge = node.getBoundingClientRect().right - 32
+    const presses = [...node.querySelectorAll("button")]
+    return presses.findIndex(
+      (one, i) => i < presses.length - 1 && one.getBoundingClientRect().right > edge,
+    )
+  })
+  expect(cut).toBeGreaterThan(-1)
+  const middle = strip.locator("button").nth(cut)
+  await middle.focus()
+  await expect
+    .poll(async () => {
+      const [press, box] = [(await middle.boundingBox())!, (await strip.boundingBox())!]
+      return box.x + box.width - (press.x + press.width)
+    })
+    .toBeGreaterThanOrEqual(31)
+  // The last press is in the Tab order too; there the strip has run out, and
+  // only the edge it came from is shaded.
+  expect(await last.getAttribute("tabindex")).not.toBe("-1")
+  await last.focus()
+  await expect.poll(async () => (await read()).atEnd).toBe(true)
+  expect((await read()).mask).toMatch(/^linear-gradient\(270deg, rgb\(0, 0, 0\) calc/)
+  const [press, box] = [(await last.boundingBox())!, (await strip.boundingBox())!]
+  expect(press.x + press.width).toBeLessThanOrEqual(box.x + box.width)
+  // And the strip is the same height scrolled as at rest.
+  expect((await read()).height).toBe(before.height)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  )
+})
+
+test("an exit after a reload's HUP is the program's own, on the Overview as on Events", async ({
+  page,
+}) => {
+  await mockContainerPage(page)
+  await eventsAre(page, [
+    // A HUP to reload, and a fall a moment later that it did not ask for.
+    n8nEvent(2, "die", {
+      exitCode: "1",
+      level: "error",
+      message: "automations-n8n-1 exited with status 1",
+    }),
+    n8nEvent(2.2, "kill", { signal: "1" }),
+    // Stopped: SIGTERM, by number, answered with 143.
+    n8nEvent(5, "stop"),
+    n8nEvent(5.05, "die", {
+      exitCode: "143",
+      level: "error",
+      message: "automations-n8n-1 exited with status 143",
+    }),
+    n8nEvent(5.1, "kill", { signal: "15" }),
+  ])
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/docker/containers/${N8N}`)
+  // The Overview's Recent reads them as the Logs tab does.
+  const recent = page.getByRole("list", { name: "Recent events" })
+  await expect(recent.getByText("exit 1", { exact: true })).toHaveClass(/text-destructive/)
+  await expect(recent.getByText("exit 143", { exact: true })).toBeVisible()
+  await expect(recent.getByText("exit 143", { exact: true })).not.toHaveClass(/text-destructive/)
+
+  await page.goto(`/docker/containers/${N8N}?tab=logs`)
+  const strip = page.getByRole("tablist", { name: "Log view" })
+  await expect(strip.locator("[data-slot=disruptions]")).toHaveText("1")
+  await strip.getByRole("tab", { name: "Events" }).click()
+  const events = page.getByRole("region", { name: "Container events" })
+  await expect(events.getByText("exit 1", { exact: true })).toHaveClass(/text-destructive/)
+  await expect(events.getByText("exit 143", { exact: true })).not.toHaveClass(/text-destructive/)
+})
+
 test("a stop or a restart somebody asked for is no crash, in the count or on its row", async ({
   page,
 }) => {
@@ -390,8 +482,79 @@ test("a loop's last lines stay on the exit they were opened on as it restarts", 
     }),
   )
   await expect(loop.getByText(/^Restarted ×23 in/)).toBeVisible()
-  // The popover is still the minute it was opened on, not read again for the next attempt.
-  await expect(lines).toBeVisible()
+  // The popover is still the minute it was opened on, not read again for the
+  // next attempt, and says when that exit was now that it is not the last.
+  const held = page.getByRole("dialog", {
+    name: /^Last lines, the minute before its exit at \d{1,2}:\d{2}/,
+  })
+  await expect(held).toBeVisible()
   await page.waitForTimeout(500)
   expect(lastLines().map((one) => one.get("until"))).toEqual([opened])
+})
+
+test("what is open on a loop stays open as the loop goes on past the hour", async ({ page }) => {
+  await mockContainerPage(page)
+  // The loop's restarts straddle the top of an hour (browsers run in UTC):
+  // its row moves to the next hour's group as it goes on.
+  const top = Math.floor((Date.now() - 3 * 60_000) / 3_600_000) * 3_600_000
+  const runner = (at: number, action: string, extra: Record<string, unknown> = {}) => ({
+    time: new Date(at).toISOString(),
+    type: "container",
+    action,
+    id: RUNNER,
+    name: "automations-runner-1",
+    stack: "automations",
+    service: "runner",
+    message: `automations-runner-1 ${action}`,
+    level: "info",
+    source: "daemon",
+    ...extra,
+  })
+  const cycle = (at: number) => [
+    runner(at, "die", {
+      exitCode: "1",
+      level: "error",
+      message: "automations-runner-1 exited with status 1",
+    }),
+    runner(at + 2_000, "start"),
+  ]
+  await page.route(/\/api\/v1\/docker\/events(\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        listening: true,
+        since: new Date(top - 3_600_000).toISOString(),
+        buffered: 6,
+        events: [-90_000, -60_000, -30_000].flatMap((d) => cycle(top + d)).reverse(),
+      },
+    }),
+  )
+  let feed: WebSocketRoute | undefined
+  await page.routeWebSocket(/\/api\/v1\/docker\/events\/stream/, (socket) => {
+    feed = socket
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/docker/containers/${RUNNER}?tab=logs`)
+  await page.getByRole("tab", { name: "Events" }).click()
+
+  const events = page.getByRole("region", { name: "Container events" })
+  const loop = events.getByRole("listitem").filter({ hasText: /^Restarted ×/ })
+  await expect(loop.getByText(/^Restarted ×3 in/)).toBeVisible()
+  await loop.getByRole("button", { name: "Last lines" }).click()
+  await expect(
+    page.getByRole("dialog", { name: "Last lines, the minute before its last exit" }),
+  ).toBeVisible()
+
+  await expect.poll(() => feed !== undefined).toBe(true)
+  feed!.send(JSON.stringify({ type: "events", data: cycle(top + 5_000).reverse() }))
+  await expect(loop.getByText(/^Restarted ×4 in/)).toBeVisible()
+  // Drawn under the next hour now, and still open on the exit it was opened on.
+  await expect(
+    page.getByRole("dialog", { name: /^Last lines, the minute before its exit at \d{1,2}:\d{2}/ }),
+  ).toBeVisible()
+  // Closed, it stays closed when the loop goes round once more.
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  feed!.send(JSON.stringify({ type: "events", data: cycle(top + 35_000).reverse() }))
+  await expect(loop.getByText(/^Restarted ×5 in/)).toBeVisible()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
 })

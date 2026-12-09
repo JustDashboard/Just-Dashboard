@@ -27,6 +27,10 @@ var (
 	ErrTooLarge    = errors.New("file is too large for the in-browser editor")
 	ErrIsDir       = errors.New("path is a directory")
 	ErrNotDir      = errors.New("path is not a directory")
+	// ErrNotRegular is a device, a pipe or a socket: read as a file, one
+	// never ends (/dev/urandom) and another never starts (a pipe nobody
+	// writes to).
+	ErrNotRegular = errors.New("path is a device, a pipe or a socket, not a file")
 )
 
 // maxEditBytes bounds what the editor will load. Monaco is not usable beyond
@@ -198,6 +202,11 @@ func (s *Service) within(abs string) bool {
 	return false
 }
 
+// Entry is one file, folder or link. For a link, LinkTarget is what it says
+// and LinkEnd where it ends, every link on the way followed, when that is
+// inside the roots: a page holding the file manager inside one folder (a
+// container's mount) checks a link against LinkEnd, so a link to a link that
+// leads out is caught as surely as one that leads out at once.
 type Entry struct {
 	Name       string    `json:"name"`
 	Path       string    `json:"path"`
@@ -207,6 +216,7 @@ type Entry struct {
 	IsDir      bool      `json:"isDir"`
 	IsSymlink  bool      `json:"isSymlink"`
 	LinkTarget string    `json:"linkTarget,omitempty"`
+	LinkEnd    string    `json:"linkEnd,omitempty"`
 	LinkBroken bool      `json:"linkBroken,omitempty"`
 	Modified   time.Time `json:"modified,omitzero"`
 	Owner      string    `json:"owner"`
@@ -294,6 +304,10 @@ func (s *Service) entryWithNames(full, name string, owners entryNames) (*Entry, 
 		} else {
 			e.IsDir = target.IsDir()
 			e.Size = target.Size()
+			// Outside the roots it is left out: nothing here opens it there.
+			if end, err := filepath.EvalSymlinks(full); err == nil && s.within(end) {
+				e.LinkEnd = end
+			}
 		}
 	} else {
 		e.IsDir = li.IsDir()
@@ -442,6 +456,9 @@ func (s *Service) Read(path string) (*FileContent, error) {
 	}
 	if st.IsDir() {
 		return nil, ErrIsDir
+	}
+	if !st.Mode().IsRegular() {
+		return nil, fmt.Errorf("%w: %s", ErrNotRegular, path)
 	}
 	if st.Size() > maxEditBytes {
 		return nil, fmt.Errorf("%w: %d bytes exceeds the %d byte limit", ErrTooLarge, st.Size(), maxEditBytes)
@@ -919,7 +936,14 @@ func (s *Service) Open(path string) (*os.File, os.FileInfo, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	f, err := os.Open(full)
+	// A device, a pipe or a socket is no file to send: /dev/zero never ends,
+	// and a pipe with no writer held the request open for good. Looked at
+	// before the open, which a device may answer with an act of its own, and
+	// again on what was opened, without waiting for a writer.
+	if st, err := os.Stat(full); err == nil && !st.IsDir() && !st.Mode().IsRegular() {
+		return nil, nil, fmt.Errorf("%w: %s", ErrNotRegular, path)
+	}
+	f, err := os.OpenFile(full, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -927,6 +951,10 @@ func (s *Service) Open(path string) (*os.File, os.FileInfo, error) {
 	if err != nil {
 		f.Close()
 		return nil, nil, err
+	}
+	if !st.IsDir() && !st.Mode().IsRegular() {
+		f.Close()
+		return nil, nil, fmt.Errorf("%w: %s", ErrNotRegular, path)
 	}
 	return f, st, nil
 }

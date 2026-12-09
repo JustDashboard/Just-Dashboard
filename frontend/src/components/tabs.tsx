@@ -134,6 +134,45 @@ function reveal(list: HTMLElement, tab: HTMLElement) {
   else if (at.right > box.right - FADE_ROOM) list.scrollLeft += at.right - (box.right - FADE_ROOM)
 }
 
+/**
+ * The same shade for a strip that is not a tab list but scrolls sideways
+ * with its scrollbar hidden — the terminal's control keys: the edge it runs
+ * on past fades, so a mouse with no sideways wheel still sees there is more,
+ * and a press reached by Tab is brought clear of the shade.
+ */
+export function useEdgeFade<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  const [fade, setFade] = useState<Fade>("none")
+  const measure = useCallback(() => {
+    const node = ref.current
+    if (node) setFade(fadeOf(node))
+  }, [])
+  useLayoutEffect(() => {
+    const node = ref.current
+    if (!node) return
+    measure()
+    const resized = new ResizeObserver(measure)
+    resized.observe(node)
+    // Presses the page adds later lengthen it without changing its box.
+    const grown = new MutationObserver(measure)
+    grown.observe(node, { childList: true, subtree: true })
+    return () => {
+      resized.disconnect()
+      grown.disconnect()
+    }
+  }, [measure])
+  const onFocus = useCallback(
+    (event: React.FocusEvent<T>) => {
+      const node = ref.current
+      if (!node || !(event.target instanceof HTMLElement) || event.target === node) return
+      reveal(node, event.target)
+      measure()
+    },
+    [measure],
+  )
+  return { ref, onScroll: measure, onFocus, className: FADE[fade] }
+}
+
 type StripProps<T extends string> = {
   /** The strip's accessible name: "Views of nginx.service". */
   label: string

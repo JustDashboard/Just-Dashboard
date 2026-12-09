@@ -617,6 +617,14 @@ two-gigabyte log.
   offer a Save that writes those hundred lines over it. Extensions decide media kinds, **bytes** decide
   the rest (a `.log` is sometimes a rotated binary; a file with no extension is usually a script).
   `imageSize` parses webp and svg by hand: half of what a web root holds, and neither has a stdlib decoder.
+  A device, a pipe or a socket is never opened here: it previews as `binary`, and `Read` and `Open`
+  (a download, `/files/raw`, a thumbnail) refuse it (`ErrNotRegular`, `400 wrong_type`; `Open` opens
+  without waiting and checks what it opened), since `/dev/urandom` read as a file never ends and a pipe
+  with no writer never answers.
+- **A link's entry says where it ends.** `linkTarget` is the link's own text; `linkEnd` is where the
+  server lands after following every link on the way, set only when that is under a root. The Storage
+  tab's Files judges a link that leads out of a mount by it, so a link to a link is caught where a
+  reading of the first target alone would pass it.
 - **`MediaType` is a security boundary.** `GET /files/raw` returns a file's bytes with a content type the
   browser acts on, on the same origin as a session that drives the Docker socket — so it is a closed
   allowlist (images, video, audio, PDF) and everything else is refused rather than sniffed. **HTML is not

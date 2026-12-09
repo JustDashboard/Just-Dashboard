@@ -136,11 +136,108 @@ test("a link that leads out of the mount is not followed", async ({ page }) => {
   await row(page, `${VOLUME}/current`).dblclick()
   await expect(row(page, `${VOLUME}/nodes/package.json`)).toBeVisible()
   await page.getByRole("button", { name: "Back to previous folder" }).click()
-  // One that reads as inside but the server lists elsewhere shows nothing of there.
+  // One that reads as inside but the server lists elsewhere is stepped back
+  // from, as a refused link is: nothing of there is drawn, and no New, Upload
+  // or paste is left standing in a folder out there.
   await row(page, `${VOLUME}/cache`).dblclick()
-  // Said in place of the rows; the toasts above say it of one link each.
-  await expect(page.getByText("Leads out of /home/node/.n8n", { exact: true })).toBeVisible()
+  await expect(page.getByText("cache leads out of /home/node/.n8n")).toBeVisible()
+  await expect(page.getByText(`On this server it leads to ${OUTSIDE}.`)).toBeVisible()
+  await expect(row(page, `${VOLUME}/database.sqlite`)).toBeVisible()
   await expect(row(page, `${OUTSIDE}/outside.txt`)).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Forward to next folder" })).toBeDisabled()
+})
+
+test("nothing is read through a link that leads out: a link to one, a picture, a search's hit", async ({
+  page,
+}) => {
+  await openStorage(page)
+  const read: string[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (/\/api\/v1\/files\/(read|raw|thumbnail|preview|download)$/.test(url.pathname))
+      read.push(url.searchParams.get("path") ?? "")
+  })
+  await row(page, `${VOLUME}/nodes`).dblclick()
+  await expect(row(page, `${VOLUME}/nodes/package.json`)).toBeVisible()
+  // A link to a link that leads out: its own target, `../backups`, reads as inside.
+  await row(page, `${VOLUME}/nodes/hop`).dblclick()
+  await expect(page.getByText("hop leads out of /home/node/.n8n")).toBeVisible()
+  await expect(row(page, `${VOLUME}/nodes/package.json`)).toBeVisible()
+
+  // A picture out of the volume is drawn as a link, and its details read nothing there.
+  const shot = row(page, `${VOLUME}/nodes/shot.png`)
+  await shot.click()
+  const inspector = page.locator("[data-files-inspector]")
+  await expect(inspector.getByText("Leads out of /home/node/.n8n")).toBeVisible()
+  await expect(inspector.getByText("/srv/shots/shot.png")).toBeVisible()
+  await expect(shot.getByRole("link", { name: "Download" })).toHaveCount(0)
+  await expect(
+    row(page, `${VOLUME}/nodes/package.json`).getByRole("link", { name: "Download" }),
+  ).toHaveCount(1)
+  // Its menu acts on the link alone.
+  await shot.click({ button: "right" })
+  const menu = page.getByRole("menu")
+  await expect(menu.getByRole("menuitem", { name: "Rename" })).toBeVisible()
+  for (const name of ["Download", "View", "Open in editor", "Edit image…"]) {
+    await expect(menu.getByRole("menuitem", { name, exact: true })).toHaveCount(0)
+  }
+  await page.keyboard.press("Escape")
+  await expect(menu).toHaveCount(0)
+
+  // A search's hit in another folder is asked about before it opens.
+  await page.getByRole("button", { name: "Parent folder", exact: true }).click()
+  await expect(row(page, `${VOLUME}/database.sqlite`)).toBeVisible()
+  await page.getByRole("button", { name: "Find", exact: true }).click()
+  await page.getByRole("combobox", { name: "Find by name" }).fill("shot")
+  await page.getByRole("option").filter({ hasText: "shot.png" }).click()
+  await expect(page.getByText("shot.png leads out of /home/node/.n8n")).toBeVisible()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  expect(read.filter((path) => /\/(hop|shot\.png)$/.test(path))).toEqual([])
+})
+
+test("a rendered file's pictures and links stay in the mount", async ({ page }) => {
+  await openStorage(page)
+  const raw: string[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.pathname.endsWith("/api/v1/files/raw")) raw.push(url.searchParams.get("path") ?? "")
+  })
+  await row(page, `${VOLUME}/nodes`).dblclick()
+  await row(page, `${VOLUME}/nodes/readme.md`).click()
+  const inspector = page.locator("[data-files-inspector]")
+  // The picture beside it in the volume is drawn; those out of it are named.
+  await expect(inspector.getByRole("img", { name: "logo" })).toBeVisible()
+  await expect(inspector.getByText("[Picture /srv/shots/shot.png not shown: shot]")).toBeVisible()
+  await expect(
+    inspector.getByText("[Picture ../../../../etc/os.png not shown: above]"),
+  ).toBeVisible()
+  // A link out of it says so rather than reading this server's folder; its
+  // address is the Files page's, which follows it there.
+  const out = inspector.getByRole("link", { name: "the backups" })
+  await expect(out).toHaveAttribute("href", /^\/files\?/)
+  await out.click()
+  await expect(page.getByText("backups leads out of /home/node/.n8n")).toBeVisible()
+  await expect(row(page, `${VOLUME}/nodes/package.json`)).toBeVisible()
+  expect([...new Set(raw)]).toEqual([`${VOLUME}/logo.png`])
+})
+
+test("a device bound in is not opened as a file", async ({ page }) => {
+  await mockContainerStorage(page, { deviceBind: true })
+  const read: string[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.pathname.endsWith("/files/read")) read.push(url.searchParams.get("path") ?? "")
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(STORAGE)
+  await row(page, `${VOLUME}/database.sqlite`).waitFor()
+  const device = mounts(page).getByRole("button").filter({ hasText: "/files" })
+  await expect(device).toHaveAttribute("aria-disabled", "true")
+  await device.hover()
+  await expect(page.getByRole("tooltip")).toContainText("A device, a pipe or a socket")
+  await device.click({ force: true })
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  expect(read).toEqual([])
 })
 
 test("a read-only mount says so over its rows, where this server still writes", async ({

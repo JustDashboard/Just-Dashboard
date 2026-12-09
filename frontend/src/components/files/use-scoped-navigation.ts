@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useState } from "react"
-import { settleScoped, trailFor, visitScoped, type ScopedTrail } from "./scope"
+import { leaveScoped, settleScoped, trailFor, visitScoped, type ScopedTrail } from "./scope"
 
 /**
  * The embedded file manager's way about: the same answer as
@@ -17,6 +17,7 @@ import { settleScoped, trailFor, visitScoped, type ScopedTrail } from "./scope"
  *
  * `settle` is handed what the server listed the place's top as; `real` is
  * that, when it is somewhere else than the place's own path (`scope.ts`).
+ * `leave` takes a folder the server listed outside the place off the trail.
  */
 export function useScopedNavigation(root: string | null) {
   // Started from no place, so a place known on the first render opens at its top.
@@ -44,6 +45,10 @@ export function useScopedNavigation(root: string | null) {
     (listed: string) => setHeld((previous) => settleScoped(trailFor(previous, root), listed)),
     [root],
   )
+  const leave = useCallback(
+    (at: string) => setHeld((previous) => leaveScoped(trailFor(previous, root), at)),
+    [root],
+  )
   const back = useCallback(() => step(-1), [step])
   const forward = useCallback(() => step(1), [step])
 
@@ -56,5 +61,6 @@ export function useScopedNavigation(root: string | null) {
     canForward: trail.index < trail.paths.length - 1,
     real: trail.real,
     settle,
+    leave,
   }
 }
