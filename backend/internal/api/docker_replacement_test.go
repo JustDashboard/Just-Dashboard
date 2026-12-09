@@ -174,6 +174,25 @@ func TestAReplacementKeepsWhatTheContainerHadAndSaysWhatItCannot(t *testing.T) {
 	}
 }
 
+// A spec read back below system.admin shows a mask in place of each
+// credential; sent back, it would replace the container's real value, and the
+// old container goes with the replacement. It is refused before anything is
+// changed.
+func TestAReplacementRefusesTheMaskForAValue(t *testing.T) {
+	router, engine := replacementRouter(t, auth.RoleAdmin)
+	spec := `{"spec":{"name":"web","image":"alpine:3.21","limits":{},"networks":["net"],
+		"env":[{"name":"DB_PASSWORD","value":"` + dockerx.RedactedEnvValue + `"}]}}`
+	rec := gwDo(router, http.MethodPost, "/docker/containers/web/recreate", spec)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "DB_PASSWORD") {
+		t.Fatalf("recreate with a mask: %d %s", rec.Code, rec.Body.String())
+	}
+	engine.mu.Lock()
+	defer engine.mu.Unlock()
+	if len(engine.calls) != 0 {
+		t.Fatalf("the container was touched: %q", engine.calls)
+	}
+}
+
 // A replacement that keeps what widens the container's reach of the host is
 // an administrator's, as creating it was.
 func TestAuthoriseSpecGatesKeptHostAccessAndGPUs(t *testing.T) {

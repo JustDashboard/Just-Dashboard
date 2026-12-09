@@ -1503,7 +1503,9 @@ volumes holding its data, the ports it exposes beyond its image's, and `Kept` â€
 PID/IPC/UTS/user/cgroup namespaces, the runtime, extra groups, device cgroup rules, other device
 requests (a CDI device renders as `--device`), the OOM score and killer. `Kept`, the ulimits, sysctls and GPUs have no JSON name: the editor
 cannot send them, and the recreate route gives an edited spec its container's own exactly
-(`KeepHostSettings`), never one a request names. Those that widen the container's reach of the host
+(`KeepHostSettings`), never one a request names. An edited spec whose variable still holds the mask
+`GET /{id}/spec` shows below system.admin is refused before anything changes: the mask is never a
+value, and the old container, which has the real one, goes with the replacement. Those that widen the container's reach of the host
 (`KeptSettings.WidensHostAccess`, and GPUs) need system.admin in `authoriseSpec`, like a privileged
 spec. What no field holds â€” links, publish-all, swappiness, disk I/O limits, real-time CPU, storage
 options, annotations, a volume driver, a network's driver options, link-local addresses or gateway

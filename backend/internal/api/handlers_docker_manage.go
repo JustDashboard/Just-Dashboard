@@ -254,6 +254,17 @@ func (s *Server) handleContainerRecreate(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	edited := opts.Spec != nil
+	// The mask the spec route shows below system.admin is never a value: a
+	// replacement holding it would lose the real one with the old container.
+	// Only an administrator holds the destructive permission today, and reads
+	// every value, so this holds the rule rather than the roles.
+	if edited {
+		for _, e := range opts.Spec.Env {
+			if e.Value == dockerx.RedactedEnvValue {
+				return httpx.BadRequest("%s holds the mask shown in place of its value, not its value, and a replacement with it would lose the real one", e.Name)
+			}
+		}
+	}
 	// Read as a replacement reads it, and an edited spec given what no
 	// request can carry (KeepHostSettings): a replacement keeps exactly what
 	// the container had of the host, and is told what it cannot keep.
