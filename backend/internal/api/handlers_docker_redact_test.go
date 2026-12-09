@@ -30,7 +30,7 @@ func TestRedactRawEnvMasksOnlyCredentials(t *testing.T) {
 			"Labels": map[string]any{"description": "holds the key to the cache"},
 		},
 	}
-	redactRawEnv(doc)
+	redactRawInspect(doc)
 
 	env := doc["Config"].(map[string]any)["Env"].([]any)
 	want := []string{
@@ -69,7 +69,7 @@ func TestRedactRawEnvSurvivesUnexpectedShapes(t *testing.T) {
 		"empty":            {},
 	} {
 		t.Run(name, func(t *testing.T) {
-			redactRawEnv(doc) // must not panic
+			redactRawInspect(doc) // must not panic
 		})
 	}
 }

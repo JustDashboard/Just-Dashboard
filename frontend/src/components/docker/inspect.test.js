@@ -86,6 +86,44 @@ describe("maskInspect", () => {
   test("a value the server already withheld has nothing to reveal and is not counted", () => {
     const { masked } = maskInspect({ Config: { Env: ["DB_PASSWORD=••• hidden", "A=1"] } })
     expect(masked).toBe(0)
+    // Below system.admin the server withholds the command line's and the
+    // labels' credentials too (redact_command.go).
+    const withheld = {
+      Path: "redis-server",
+      Args: ["--requirepass", "••• hidden"],
+      Config: {
+        Cmd: ["redis-server", "--requirepass", "••• hidden"],
+        Healthcheck: { Test: ["CMD-SHELL", "redis-cli -a '••• hidden' ping"] },
+        Labels: { "traefik.http.middlewares.auth.basicauth.users": "••• hidden" },
+      },
+      HostConfig: { LogConfig: { Type: "splunk", Config: { "splunk-token": "••• hidden" } } },
+    }
+    expect(maskInspect(withheld)).toEqual({ doc: withheld, masked: 0, settings: 0 })
+  })
+
+  test("hides a log driver's token and a credential annotation", () => {
+    const raw = {
+      HostConfig: {
+        Annotations: { "io.example.registry-password": "annot-pass", "io.example.team": "web" },
+        LogConfig: {
+          Type: "splunk",
+          Config: { "splunk-token": "log-token", "splunk-url": "https://splunk.example.test" },
+        },
+      },
+    }
+    const { doc: masked, masked: count, settings } = maskInspect(raw)
+    expect(masked.HostConfig.Annotations).toEqual({
+      "io.example.registry-password": MASK,
+      "io.example.team": "web",
+    })
+    expect(masked.HostConfig.LogConfig).toEqual({
+      Type: "splunk",
+      Config: { "splunk-token": MASK, "splunk-url": "https://splunk.example.test" },
+    })
+    expect(count).toBe(2)
+    // Settings draws the log driver's options, not the annotations.
+    expect(settings).toBe(1)
+    expect(raw.HostConfig.LogConfig.Config["splunk-token"]).toBe("log-token")
   })
 })
 

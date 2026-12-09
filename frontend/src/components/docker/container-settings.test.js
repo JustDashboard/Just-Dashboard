@@ -8,6 +8,7 @@ import {
   shellLine,
   yamlPieces,
 } from "./container-settings"
+import { REDACTED_ENV_VALUE } from "./container-env"
 import { MASK } from "./inspect"
 
 const ID = "f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5"
@@ -300,6 +301,36 @@ describe("maskComposeLines", () => {
     expect(text).toContain("image.authors=Example Team")
     expect(text).toContain("- '6379'")
   })
+
+  test("masks a named client's password, as an item or in one line", () => {
+    const { lines, masked } = maskComposeLines([
+      "  cache:",
+      "    healthcheck:",
+      '      test: ["CMD", "redis-cli", "-a", "flow-pass", "ping"]',
+      "  db:",
+      "    healthcheck:",
+      '      test: ["CMD-SHELL", "mysqladmin ping -uroot -pline-pass"]',
+      "    command:",
+      "      - redis-cli",
+      "      - -a",
+      "      - block-pass",
+      "      - -p",
+      "      - '6379'",
+    ])
+    const text = lines.join("\n")
+    for (const secret of ["flow-pass", "line-pass", "block-pass"])
+      expect(text).not.toContain(secret)
+    expect(masked).toBe(3)
+    expect(lines[2]).toBe(`      test: ["CMD", "redis-cli", "-a", "${MASK}", "ping"]`)
+    expect(lines[5]).toBe(`      test: ["CMD-SHELL", "mysqladmin ping -uroot -p${MASK}"]`)
+    // redis-cli's -p is its port.
+    expect(lines[11]).toBe("      - '6379'")
+  })
+
+  test("leaves a flag's value in a list alone when no client names it", () => {
+    const line = '    command: ["server", "-a", "eth0", "-p", "8080"]'
+    expect(maskComposeLines([line])).toEqual({ lines: [line], masked: 0 })
+  })
 })
 
 describe("shellLine", () => {
@@ -308,6 +339,12 @@ describe("shellLine", () => {
     expect(shellLine(["echo", ""])).toBe("echo ''")
     expect(shellLine(["/docker-entrypoint.sh", "--port=5678"])).toBe(
       "/docker-entrypoint.sh --port=5678",
+    )
+  })
+
+  test("prints what the server withheld as it was sent, not quoted as a word", () => {
+    expect(shellLine(["redis-server", "--requirepass", REDACTED_ENV_VALUE])).toBe(
+      `redis-server --requirepass ${REDACTED_ENV_VALUE}`,
     )
   })
 })

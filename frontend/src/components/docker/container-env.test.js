@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import {
+  CLIENT_PASSWORD_FLAGS,
   dotenv,
   ENV_MASK,
   envGroups,
@@ -9,8 +12,11 @@ import {
   isSecretFlag,
   isSecretLabel,
   maskCredentials,
+  maskLabelValue,
   maskWords,
   REDACTED_ENV_VALUE,
+  SECRET_ENV_HINTS,
+  SECRET_FLAG_HINTS,
 } from "./container-env"
 
 const ENV = [
@@ -143,9 +149,10 @@ describe("credentials on a command line and in labels", () => {
       "app --password=• --port 80",
     )
     expect(maskCredentials("app --token 's3 cret' -v", "•").text).toBe("app --token '•' -v")
-    expect(maskCredentials('["app", "--api-key", "abc"]', "•").text).toBe(
-      '["app", "--api-key", "•"]',
-    )
+    // A flow list's two quoted items are the compose block's to read
+    // (maskComposeLines); a line read here never takes one item for another's
+    // value.
+    expect(maskCredentials('["redis-cli", "-a", "TOKEN=", "x"]', "•").masked).toBe(0)
     // A flag with no value of its own leaves the next flag alone.
     expect(maskCredentials("app --password --verbose", "•").masked).toBe(0)
     expect(maskCredentials("app --password $DB_PASSWORD", "•").masked).toBe(0)
@@ -168,5 +175,78 @@ describe("credentials on a command line and in labels", () => {
     expect(isSecretLabel("app.webhook.secret")).toBe(true)
     expect(isSecretLabel("org.opencontainers.image.authors")).toBe(false)
     expect(isSecretLabel("com.docker.compose.config-hash")).toBe(false)
+  })
+})
+
+// The server withholds below system.admin what this file masks on screen
+// (backend/internal/dockerx/redact_command.go); both suites run one set of
+// vectors and compare their lists with it, so a rule that drifts on either
+// side fails here or in Go.
+const vectors = JSON.parse(
+  readFileSync(
+    join(import.meta.dir, "../../../../backend/internal/dockerx/testdata/credentials.json"),
+    "utf8",
+  ),
+)
+
+describe("the shared credential vectors", () => {
+  test("the lists are the server's", () => {
+    expect(vectors.mask).toBe(REDACTED_ENV_VALUE)
+    expect(SECRET_ENV_HINTS).toEqual(vectors.envHints)
+    expect(SECRET_FLAG_HINTS).toEqual(vectors.flagHints)
+    expect(CLIENT_PASSWORD_FLAGS).toEqual(vectors.clients)
+  })
+
+  test("there are enough of them to mean something", () => {
+    expect(vectors.words.length + vectors.texts.length + vectors.labels.length).toBeGreaterThan(60)
+  })
+
+  test("flags", () => {
+    for (const flag of vectors.flags.secret)
+      expect([flag, isSecretFlag(flag)]).toEqual([flag, true])
+    for (const flag of vectors.flags.plain)
+      expect([flag, isSecretFlag(flag)]).toEqual([flag, false])
+  })
+
+  test("environment variables", () => {
+    for (const { name, value, secret } of vectors.env) {
+      const [row] = envGroups([`${name}=${value}`]).own
+      expect([name, value, row.secret]).toEqual([name, value, secret])
+    }
+  })
+
+  for (const vector of vectors.words)
+    test(`words: ${vector.name}`, () => {
+      expect(maskWords(vector.words, vectors.mask)).toEqual({
+        words: vector.out,
+        masked: vector.masked,
+      })
+    })
+
+  for (const vector of vectors.texts)
+    test(`text: ${vector.name}`, () => {
+      expect(maskCredentials(vector.text, vectors.mask)).toEqual({
+        text: vector.out,
+        masked: vector.masked,
+      })
+    })
+
+  for (const vector of vectors.labels)
+    test(`label: ${vector.name}`, () => {
+      expect(maskLabelValue(vector.label, vector.value, vectors.mask)).toEqual({
+        text: vector.out,
+        masked: vector.masked,
+      })
+    })
+})
+
+describe("what the server withheld", () => {
+  test("is neither masked again nor counted for Reveal", () => {
+    const words = ["redis-server", "--requirepass", REDACTED_ENV_VALUE, "--port", "6379"]
+    expect(maskWords(words, ENV_MASK)).toEqual({ words, masked: 0 })
+    const line = `sh -c "PGPASSWORD=${REDACTED_ENV_VALUE} pg_dump -h db"`
+    expect(maskCredentials(line, ENV_MASK)).toEqual({ text: line, masked: 0 })
+    expect(maskCredentials(`redis://:${REDACTED_ENV_VALUE}@cache`, ENV_MASK).masked).toBe(0)
+    expect(maskLabelValue("app.webhook.secret", REDACTED_ENV_VALUE, ENV_MASK).masked).toBe(0)
   })
 })
