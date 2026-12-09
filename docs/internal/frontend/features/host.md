@@ -1180,18 +1180,24 @@ that does something.
   the name and the volume's name or the host path as the quiet second line (with *read-only* where
   the container cannot write), its glyph its kind
   (volume, folder, file, memory, socket). The row's source is asked of `/files/stat`, so a tmpfs, a
-  source missing on disk, one outside `JD_FILE_ROOTS` and Docker's socket are listed but not opened,
+  source missing on disk, one outside `JD_FILE_ROOTS`, Docker's socket and a device, pipe or socket
+  bound in (`/dev/urandom` as `/dev/random`: read as a file it never ends) are listed but not opened,
   the reason on hover (`storage.ts` `whyClosed`); a source that is a link on the host is opened by
-  what it leads to (`sourceState`). A folder mount opens as a full Files listing —
+  what it leads to (`sourceState`, with a stat of the link's end). A folder mount opens as a full Files listing —
   drag and drop, uploads, rename, the Trash with Undo, the editor and viewer, quick-open — held to the
   mount: the crumbs start at the mount's path, Back is the tab's own trail in memory
   (`use-scoped-navigation.ts`, `scope.ts`), the parent row and Alt+↑ stop at the mount, the path
   cannot be typed, there is no Star, and no `/files` session key or `?tab=` is written; its layout
   keys are `docker.storage.*`. A linked source is learned once from the first listing (the server
   answers with the real path), so the crumbs keep the mount's path. A link *inside* the mount that
-  leads out of it is not followed (`scope-guard.ts`: opening, editing, viewing and dropping onto it
-  say "… leads out of …" instead), since it is resolved on this server's disk, not the container's;
-  a listing that lands outside anyway says *Leads out of* in place of the rows. "Open in Files" goes
+  leads out of it is not followed, since it is resolved on this server's disk, not the container's.
+  Where it leads is the server's `linkEnd` (every link on the way followed, so a link to a link that
+  leads out is caught), else its target read as the server would. Opening, editing, viewing, a
+  search's hit and a drop onto it say "… leads out of …" with where it leads (`scope-guard.ts`); its
+  thumbnail, the inspector's head and picture, its download, extract, shell and Git verbs are not
+  offered (`HeldPlaceContext`), and what acts on the link itself — rename, copy, cut, delete — is. A
+  folder the server lists outside anyway is stepped back from with the same words
+  (`leaveScoped`), so no New, Upload, paste or drop is left standing in it. "Open in Files" goes
   to `/files?path=` and follows links there. A file bind opens in the editor or the viewer. A
   read-only mount is still written as Files writes, and one quiet line with a lock says *Read-only
   inside the container* over the listing. The tab opens on the first folder mount, else on Not kept
@@ -1207,12 +1213,17 @@ that does something.
   (*Not kept* when that is open), Details. **Logs** (`container-logs-tab.tsx`, 0.9.3) is a workbench drawn as a deployment's Logs page: one
   strip of two views, **Output** and **Events** (Events counting the hour's failed exits, OOM kills
   and restarts in amber, `disruptionsSince`; an exit somebody asked for, a stop's 143, is read as the
-  stop it was by `settleAskedExits` there and on the rows, as on the Events page), then Output's own row (the source — this container,
+  stop it was by `settleAskedExits` there, on the rows and on the Overview's Recent, as on the Events
+  page: a kill moments before it that ends a process — TERM, KILL, INT, QUIT, not a reload's HUP — or
+  Docker's `stop` just after it), then Output's own row (the source — this container,
   "All services" of its stack where it has one, the Docker daemon's journal — Live or History, the
   filter and the lens's chips) and the lines; no readings over the pane and no Insights. One
   container's events are said in their own words ("Exited with status 1", `ownWords`), its name being
   the pane's; a stack's keep each container's name. An exit on
-  Events offers *Last lines* in a popover (held on the exit it was opened on while a loop goes on) and
+  Events offers *Last lines* in a popover (held on the exit it was opened on while a loop goes on,
+  saying its time once it is no longer the last; a container's earliest loop is keyed by the
+  container, so the record letting its oldest events go does not draw the row anew, and a later loop
+  by its first event, so a new loop draws no older one anew) and
   *Output around this*, History on the minute either side on this container until another source is
   picked, its label dated when it is not today's; an empty record says where it starts rather than
   "nothing happened" when the stream is not followed; a phone has one pane with the two views on a `PaneBar`. **Configuration**
@@ -1244,7 +1255,8 @@ that does something.
   40px strip (one height with the Logs strip) saying `account@container` (root in amber) and the
   working directory, the run-as switch where the image declares a user, and one strip at the foot —
   the control keys, then read-only first commands (`id`, `ls -la`, `ps aux`, `df -h`, the OS release,
-  `XtermPane`'s `keysAside`) that type themselves into the session — no `env`, which would print every credential the
+  `XtermPane`'s `keysAside`), scrolling sideways with no scrollbar and its edge shaded where it runs
+  on (`useEdgeFade`), that type themselves into the session — no `env`, which would print every credential the
   Environment tab hides. `build-dialog.tsx` is where the
   git panel and Docker stop being two products: a repository we already pull is a build context.
 
