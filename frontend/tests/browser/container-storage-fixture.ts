@@ -1,5 +1,5 @@
 import type { Page, Route } from "@playwright/test"
-import { mockContainerPage } from "./container-page-fixture"
+import { baseDetailOf, inventory, mockContainerPage, N8N } from "./container-page-fixture"
 
 /**
  * A container's Storage tab against a small file system the mock keeps in
@@ -11,6 +11,10 @@ import { mockContainerPage } from "./container-page-fixture"
 
 export const VOLUME = "/var/lib/docker/volumes/automations_n8n_data/_data"
 export const BIND = "/srv/automations/files"
+/** Where the bind's source leads when it is a link (`linkedBind`). */
+export const BIND_REAL = "/mnt/disk2/automations-files"
+/** Where the volume's `cache` link is listed: outside the volume, on this server. */
+export const OUTSIDE = "/var/cache/elsewhere"
 
 const now = new Date().toISOString()
 // A 1×1 transparent PNG: all the viewer needs to show a picture.
@@ -19,7 +23,7 @@ const PNG = Buffer.from(
   "base64",
 )
 
-type Node = { name: string; isDir: boolean; size: number; text?: string }
+type Node = { name: string; isDir: boolean; size: number; text?: string; link?: string }
 type Call = { method: string; path: string; query: URLSearchParams; body: unknown }
 
 const dir = (name: string): Node => ({ name, isDir: true, size: 0 })
@@ -28,6 +32,12 @@ const file = (name: string, size: number, text?: string): Node => ({
   isDir: false,
   size,
   text,
+})
+const link = (name: string, target: string, isDir: boolean): Node => ({
+  name,
+  isDir,
+  size: target.length,
+  link: target,
 })
 
 function entryOf(parent: string, node: Node) {
@@ -38,7 +48,8 @@ function entryOf(parent: string, node: Node) {
     mode: node.isDir ? "drwxr-xr-x" : "-rw-r--r--",
     modeOctal: node.isDir ? "0755" : "0644",
     isDir: node.isDir,
-    isSymlink: false,
+    isSymlink: node.link !== undefined,
+    linkTarget: node.link,
     modified: now,
     owner: "node",
     group: "node",
@@ -55,11 +66,52 @@ async function json(route: Route, body: unknown, status = 200) {
 const notFound = (route: Route) =>
   json(route, { error: { code: "not_found", message: "not found" } }, 404)
 
+type Mount = ReturnType<typeof baseDetailOf>["mounts"][number]
+
 export async function mockContainerStorage(
   page: Page,
-  options: Parameters<typeof mockContainerPage>[1] = {},
+  options: Parameters<typeof mockContainerPage>[1] & {
+    /** n8n's mounts, changed: a read-only bind, say. */
+    mounts?: (mounts: Mount[]) => Mount[]
+    /** The bind's source is a link to BIND_REAL, so the server lists it there. */
+    linkedBind?: boolean
+    /** What `docker diff` says n8n wrote. */
+    changes?: { path: string; kind: string }[]
+  } = {},
 ) {
   await mockContainerPage(page, options)
+  const n8n = inventory.find((one) => one.id === N8N)!
+  if (options.mounts) {
+    const detail = baseDetailOf(n8n)
+    const changed = { ...detail, mounts: options.mounts(detail.mounts) }
+    await page.route(`**/api/v1/docker/containers/${N8N}`, (route) => json(route, changed))
+  }
+  if (options.changes) {
+    const changes = options.changes
+    await page.route(`**/api/v1/docker/containers/${N8N}/changes`, (route) => json(route, changes))
+  }
+  const measured: URLSearchParams[] = []
+  await page.route(`**/api/v1/docker/containers/${N8N}/writable-layer**`, (route) => {
+    const query = new URL(route.request().url()).searchParams
+    measured.push(query)
+    const paths = query.getAll("path")
+    return json(route, {
+      containerId: N8N,
+      name: "automations-n8n-1",
+      measuredAt: now,
+      total: 96 * 1024 * 1024,
+      accounted: paths.length * 12 * 1024 * 1024,
+      state: "measured",
+      method: "`du -x -s -k` run inside the container",
+      entries: paths.map((path) => ({
+        path,
+        size: 12 * 1024 * 1024,
+        persistent: true,
+        kind: "data",
+      })),
+      unbacked: [],
+    })
+  })
   const MB = 1024 * 1024
   const tree = new Map<string, Node[]>([
     [
@@ -72,13 +124,31 @@ export async function mockContainerStorage(
         file("n8nEventLog.log", 3 * MB),
         file("notes.md", 64, "# Workflows\n\nBackups run nightly at 02:00.\n"),
         file("logo.png", PNG.length),
+        // A link inside the volume to a folder beside it, one out of it by an
+        // absolute path, a file out of it by a relative one, and one whose
+        // target reads as inside but which the server lists somewhere else.
+        link("current", "nodes", true),
+        link("backups", "/srv/backups", true),
+        link("token", "../../../secrets/n8n-token", false),
+        link("cache", "nodes/../cache-store", true),
       ],
     ],
+    [OUTSIDE, [file("outside.txt", 9, "not n8n's\n")]],
     [`${VOLUME}/binaryData`, []],
     [`${VOLUME}/nodes`, [file("package.json", 120, '{ "name": "installed-nodes" }\n')]],
     [BIND, [file("invoices.csv", 2048, "date,total\n2026-12-01,40\n"), dir("exports")]],
     [`${BIND}/exports`, []],
   ])
+  // A path the browser asks about, as the tree keeps it: a linked bind's
+  // folders are listed under where the link leads, and asked for there.
+  const real = options.linkedBind ? BIND_REAL : null
+  const keyOf = (path: string) =>
+    real && (path === real || path.startsWith(`${real}/`)) ? BIND + path.slice(real.length) : path
+  const listedAs = (path: string) =>
+    real && (path === BIND || path.startsWith(`${BIND}/`)) ? real + path.slice(BIND.length) : path
+  // A link to a folder is listed at the folder it leads to.
+  const resolved = (path: string) =>
+    path === `${VOLUME}/cache` ? OUTSIDE : path === `${VOLUME}/current` ? `${VOLUME}/nodes` : path
   const calls: Call[] = []
   const trash: { id: string; from: string; node: Node }[] = []
   const split = (path: string) => [path.slice(0, path.lastIndexOf("/")), path.split("/").pop()!]
@@ -102,7 +172,7 @@ export async function mockContainerStorage(
     const request = route.request()
     const url = new URL(request.url())
     const path = url.pathname.replace(/^\/api\/v1/, "")
-    const at = url.searchParams.get("path") ?? ""
+    const at = resolved(keyOf(url.searchParams.get("path") ?? ""))
     const method = request.method()
     if (method !== "GET") {
       let body: unknown = null
@@ -117,18 +187,21 @@ export async function mockContainerStorage(
       return json(route, { home: "/root", roots: ["/"], places: [], bookmarks: [], colours: {} })
     if (path === "/files/stat") {
       if (tree.has(at)) return json(route, entryOf(split(at)[0], dir(split(at)[1])))
-      if (at === "/etc/localtime") return json(route, entryOf("/etc", file("localtime", 118)))
+      // As on most servers, the zone file bound in is a link to the zone.
+      if (at === "/etc/localtime")
+        return json(route, entryOf("/etc", link("localtime", "/usr/share/zoneinfo/Etc/UTC", false)))
       const node = find(at)
       return node ? json(route, entryOf(split(at)[0], node)) : notFound(route)
     }
     if (path === "/files/list") {
       const nodes = tree.get(at)
       if (!nodes) return notFound(route)
+      const shown = listedAs(at)
       return json(route, {
-        path: at,
-        parent: split(at)[0] || "/",
+        path: shown,
+        parent: split(shown)[0] || "/",
         roots: ["/"],
-        entries: nodes.map((node) => entryOf(at, node)),
+        entries: nodes.map((node) => entryOf(shown, node)),
       })
     }
     if (path === "/files/preview" || path === "/files/read") {
@@ -260,5 +333,5 @@ export async function mockContainerStorage(
       warnings: ["Nothing here has been carried out."],
     }),
   )
-  return { calls, trash, tree }
+  return { calls, trash, tree, measured }
 }

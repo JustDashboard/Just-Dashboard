@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { N8N, STANDALONE } from "./container-page-fixture"
-import { BIND, mockContainerStorage, VOLUME } from "./container-storage-fixture"
+import { BIND, BIND_REAL, mockContainerStorage, OUTSIDE, VOLUME } from "./container-storage-fixture"
 
 /**
  * A container's Storage tab is the Files manager held inside its mounts: the
@@ -39,6 +39,10 @@ test("the first mount's folder is open with the tab, named as the container sees
   // What only Files does is not offered here.
   await expect(page.getByRole("button", { name: "Star this folder" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Places" })).toHaveCount(0)
+  // Nor on a folder's own menu: a star is a place in Files' sidebar.
+  await row(page, `${VOLUME}/nodes`).click({ button: "right" })
+  await expect(page.getByRole("menuitem", { name: "Colour" })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: /Star folder/ })).toHaveCount(0)
 })
 
 test("picking another mount opens it, and memory says why it cannot be opened", async ({
@@ -83,6 +87,90 @@ test("the manager cannot go above the mount", async ({ page }) => {
   expect(new URL(page.url()).pathname).toMatch(/^\/docker\/containers\//)
 })
 
+test("a bind whose source is a link is the mount under both names", async ({ page }) => {
+  await mockContainerStorage(page, { linkedBind: true })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(STORAGE)
+  await row(page, `${VOLUME}/database.sqlite`).waitFor()
+  await mounts(page).getByRole("button").filter({ hasText: "/files" }).click()
+  // The server lists the folder the link leads to, under that folder's path.
+  await expect(row(page, `${BIND_REAL}/invoices.csv`)).toBeVisible()
+  const up = page.getByRole("button", { name: "Go to parent folder" })
+  await expect(up).toBeDisabled()
+  // A folder in it opens: it is the mount, though not under the name Docker was given.
+  await row(page, `${BIND_REAL}/exports`).dblclick()
+  await expect(page.getByText("This folder is empty")).toBeVisible()
+  const strip = page.locator("[data-files-workspace] [data-slot=pane-header]").first()
+  await expect(strip.getByRole("button", { name: "/files", exact: true })).toBeVisible()
+  await expect(strip.getByRole("button", { name: "exports", exact: true })).toBeVisible()
+  await expect(up).toBeEnabled()
+  await page.getByRole("button", { name: "Parent folder", exact: true }).click()
+  await expect(row(page, `${BIND_REAL}/invoices.csv`)).toBeVisible()
+  await expect(up).toBeDisabled()
+})
+
+test("a link that leads out of the mount is not followed", async ({ page }) => {
+  const { calls } = await openStorage(page)
+  // Out by an absolute path, which the server would read on its own disk.
+  await row(page, `${VOLUME}/backups`).dblclick()
+  await expect(page.getByText("backups leads out of /home/node/.n8n")).toBeVisible()
+  await expect(row(page, `${VOLUME}/database.sqlite`)).toBeVisible()
+  // A file out by a relative one is neither viewed nor edited.
+  await row(page, `${VOLUME}/token`).dblclick()
+  await expect(page.getByText("token leads out of /home/node/.n8n")).toBeVisible()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  // Nor does a link that leads out take a drop.
+  const transfer = await page.evaluateHandle(() => {
+    const data = new DataTransfer()
+    data.items.add(new File(["x"], "dropped.txt", { type: "text/plain" }))
+    return data
+  })
+  const backups = row(page, `${VOLUME}/backups`)
+  await backups.dispatchEvent("dragenter", { dataTransfer: transfer })
+  await backups.dispatchEvent("dragover", { dataTransfer: transfer })
+  await backups.dispatchEvent("drop", { dataTransfer: transfer })
+  await expect(page.getByText("backups leads out of /home/node/.n8n").first()).toBeVisible()
+  expect(calls.filter((c) => c.path === "/files/upload")).toHaveLength(0)
+
+  // A link to a folder beside it in the volume opens as that folder.
+  await row(page, `${VOLUME}/current`).dblclick()
+  await expect(row(page, `${VOLUME}/nodes/package.json`)).toBeVisible()
+  await page.getByRole("button", { name: "Back to previous folder" }).click()
+  // One that reads as inside but the server lists elsewhere shows nothing of there.
+  await row(page, `${VOLUME}/cache`).dblclick()
+  await expect(page.getByText("Leads out of /home/node/.n8n")).toBeVisible()
+  await expect(row(page, `${OUTSIDE}/outside.txt`)).toHaveCount(0)
+})
+
+test("a read-only mount says so over its rows, where this server still writes", async ({
+  page,
+}) => {
+  await mockContainerStorage(page, {
+    mounts: (all) =>
+      all.map((mount) =>
+        mount.destination === "/files" ? { ...mount, rw: false, mode: "ro" } : mount,
+      ),
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(STORAGE)
+  await row(page, `${VOLUME}/database.sqlite`).waitFor()
+  await expect(page.getByText("Read-only inside the container")).toHaveCount(0)
+  const bind = mounts(page).getByRole("button").filter({ hasText: "/files" })
+  await expect(bind).toContainText("read-only")
+  await bind.click()
+  await expect(row(page, `${BIND}/invoices.csv`)).toBeVisible()
+  await expect(page.getByText("Read-only inside the container")).toBeVisible()
+  await expect(page.getByRole("button", { name: "New", exact: true })).toBeVisible()
+})
+
+test("a bound file that is a link, as /etc/localtime is, opens as a file", async ({ page }) => {
+  await openStorage(page)
+  await mounts(page).getByRole("button").filter({ hasText: "/etc/localtime" }).click()
+  await expect(page.getByRole("dialog")).toContainText("localtime")
+  // The listing behind it is the volume's still, not a folder that failed to list.
+  await expect(row(page, `${VOLUME}/database.sqlite`)).toBeAttached()
+})
+
 test("a file dropped from the desktop uploads into the open folder", async ({ page }) => {
   const { calls } = await openStorage(page)
   const listing = page.locator("[data-file-listing]")
@@ -92,7 +180,8 @@ test("a file dropped from the desktop uploads into the open folder", async ({ pa
     return data
   })
   await listing.dispatchEvent("dragenter", { dataTransfer: transfer })
-  await expect(page.getByText("Drop to upload to")).toBeVisible()
+  // Said as the container names the folder.
+  await expect(page.getByText("Drop to upload to /home/node/.n8n")).toBeVisible()
   await listing.dispatchEvent("drop", { dataTransfer: transfer })
   await expect
     .poll(() => calls.find((c) => c.path === "/files/upload")?.query.get("path"))
@@ -156,6 +245,17 @@ test("what the container wrote with nothing keeping it is a place of its own", a
   await expect(plan).toContainText("docker volume create automations_n8n_cache")
 })
 
+test("Measure sizes the very paths that are not kept", async ({ page }) => {
+  const { measured } = await openStorage(page)
+  await mounts(page).getByRole("button").filter({ hasText: "Not kept" }).click()
+  const table = page.getByRole("table", { name: "Paths not kept" })
+  const cache = table.getByRole("row").filter({ hasText: "/home/node/.cache/n8n" })
+  await expect(cache).toBeVisible()
+  await page.getByRole("button", { name: "Measure" }).click()
+  await expect(cache).toContainText("12")
+  expect(measured.at(-1)?.getAll("path")).toEqual(["/home/node/.cache/n8n"])
+})
+
 test("a container with nothing mounted says what that costs in one sentence", async ({ page }) => {
   await mockContainerStorage(page)
   await page.goto(`/docker/containers/${STANDALONE}?tab=mounts`)
@@ -182,6 +282,11 @@ test("on a phone the tab is one pane at a time with the bar at its foot", async 
   await mounts(page).getByRole("button").filter({ hasText: "/files" }).click()
   await expect(row(page, `${BIND}/invoices.csv`)).toBeVisible()
   await expect(mounts(page)).toBeHidden()
+  // Not kept is a pane of its own, named for what it is.
+  await bar.getByRole("button", { name: "Mounts" }).click()
+  await mounts(page).getByRole("button").filter({ hasText: "Not kept" }).click()
+  await expect(bar.getByRole("button", { name: "Not kept" })).toBeVisible()
+  await expect(page.getByRole("table", { name: "Paths not kept" })).toBeVisible()
 })
 
 for (const [width, height] of [
