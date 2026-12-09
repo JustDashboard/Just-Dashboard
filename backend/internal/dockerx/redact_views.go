@@ -1,6 +1,12 @@
 package dockerx
 
-import "strings"
+import (
+	"slices"
+	"strings"
+
+	"github.com/docker/docker/api/types/registry"
+	"github.com/docker/docker/api/types/system"
+)
 
 // The views a reader below system.admin is sent, with every credential the
 // rules in redact_command.go and IsSecretEnv find withheld. Each returns or
@@ -170,4 +176,72 @@ func WithholdEvents(events []Event) []Event {
 		events[i].Owner = MaskLabels(events[i].Owner)
 	}
 	return events
+}
+
+// WithholdInfo withholds what the daemon's own report carries below
+// system.admin: its labels, written as `key=value` lines, read as a
+// container's are, and a password in a proxy's or a registry mirror's
+// address. The registry configuration is replaced, not written to.
+func WithholdInfo(info *system.Info) {
+	info.Labels = maskLabelLines(info.Labels)
+	info.HTTPProxy = MaskCommandText(info.HTTPProxy)
+	info.HTTPSProxy = MaskCommandText(info.HTTPSProxy)
+	if info.RegistryConfig == nil {
+		return
+	}
+	config := *info.RegistryConfig
+	config.Mirrors = maskLines(config.Mirrors)
+	if config.IndexConfigs != nil {
+		config.IndexConfigs = make(map[string]*registry.IndexInfo, len(info.RegistryConfig.IndexConfigs))
+		for name, index := range info.RegistryConfig.IndexConfigs {
+			if index != nil {
+				copied := *index
+				copied.Mirrors = maskLines(index.Mirrors)
+				index = &copied
+			}
+			config.IndexConfigs[name] = index
+		}
+	}
+	info.RegistryConfig = &config
+}
+
+// maskLabelLines is MaskLabels for labels written as `key=value` lines, in
+// their order: the same slice when nothing is hidden, a new one otherwise.
+func maskLabelLines(labels []string) []string {
+	var out []string
+	for i, line := range labels {
+		name, value, _ := strings.Cut(line, "=")
+		masked, n := maskLabelValue(name, value, RedactedEnvValue)
+		if n == 0 {
+			continue
+		}
+		if out == nil {
+			out = slices.Clone(labels)
+		}
+		out[i] = name + "=" + masked
+	}
+	if out == nil {
+		return labels
+	}
+	return out
+}
+
+// maskLines reads each line as a command line, into a new slice when
+// anything is hidden.
+func maskLines(lines []string) []string {
+	var out []string
+	for i, line := range lines {
+		masked := MaskCommandText(line)
+		if masked == line {
+			continue
+		}
+		if out == nil {
+			out = slices.Clone(lines)
+		}
+		out[i] = masked
+	}
+	if out == nil {
+		return lines
+	}
+	return out
 }

@@ -19,11 +19,12 @@ const splitID = "c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d
 // a client's password in the half of an argv the Engine keeps apart from the
 // program, a start's error quoting the command, a share's password in a
 // mount's driver options and in a volume's, a volume's and a network's
-// labels and options, and a health check's output quoting its header.
+// labels and options, a health check's output quoting its header, and the
+// daemon's labels, proxy and registry mirror.
 var splitSecrets = []string{
 	"s3cret-split", "s3cret-error", "s3cret-cifs", "s3cret-mountlabel",
 	"s3cret-volume", "s3cret-vlabel", "s3cret-netlabel", "s3cret-netopt", "s3cret-image",
-	"s3cret-health",
+	"s3cret-health", "s3cret-daemon", "s3cret-proxy", "s3cret-mirror",
 }
 
 // splitRouter serves the Docker routes as role against an engine holding a
@@ -60,6 +61,11 @@ func splitEngine(t *testing.T) string {
 		"Options":{"type":"cifs","device":"//nas/share","o":"addr=nas,username=bob,password=s3cret-volume"}}`
 	network := `{"Id":"n1","Name":"net","Driver":"bridge","Scope":"local","IPAM":{"Config":[]},
 		"Labels":{"app.token":"s3cret-netlabel"},"Options":{"com.example.password":"s3cret-netopt"}}`
+	info := `{"ID":"d1","Labels":["com.example.token=s3cret-daemon","env=prod"],
+		"HttpProxy":"http://u:s3cret-proxy@proxy:3128","RegistryConfig":{
+			"Mirrors":["https://u:s3cret-mirror@mirror.example.test/"],
+			"IndexConfigs":{"docker.io":{"Name":"docker.io","Mirrors":["https://u:s3cret-mirror@mirror.example.test/"],
+				"Secure":true,"Official":true}}}}`
 	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/_ping" {
 			w.Header().Set("API-Version", "1.47")
@@ -83,6 +89,8 @@ func splitEngine(t *testing.T) string {
 			_, _ = w.Write([]byte(`[` + network + `]`))
 		case "/networks/n1":
 			_, _ = w.Write([]byte(network))
+		case "/info":
+			_, _ = w.Write([]byte(info))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"message":"No such object"}`))
@@ -101,6 +109,7 @@ var splitReads = []string{
 	"/docker/volumes/data",
 	"/docker/networks/",
 	"/docker/networks/n1",
+	"/docker/info",
 }
 
 // A client named in one part of an argv and its password in the other (an
@@ -170,6 +179,17 @@ func TestDockerReadsWithholdWhatTheirPartsSayTogether(t *testing.T) {
 	}
 	if vol.Options["o"] != "addr=nas,username=bob,password="+mask || vol.Labels["com.docker.compose.project"] != "shop" {
 		t.Errorf("volume options %v, labels %v", vol.Options, vol.Labels)
+	}
+	var info struct {
+		Labels    []string
+		HTTPProxy string `json:"HttpProxy"`
+	}
+	if err := json.Unmarshal(gwDo(reader, http.MethodGet, "/docker/info", "").Body.Bytes(), &info); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(info.Labels, ",") != "com.example.token="+mask+",env=prod" ||
+		info.HTTPProxy != "http://u:"+mask+"@proxy:3128" {
+		t.Errorf("daemon labels %q, proxy %q", info.Labels, info.HTTPProxy)
 	}
 }
 

@@ -328,7 +328,8 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
     command, entrypoint, and history lines such as `ENV DB_PASSWORD=…`). A volume's labels and
     options (a CIFS `o=…,password=…`) on the list and the inspect, a network's labels and options.
     The events' `owner` labels on the list, its stream and a deployment's lifecycle feed
-    (`WithholdEvents`).
+    (`WithholdEvents`). The daemon's report on `/docker/info` (`WithholdInfo`: its labels, a
+    proxy's and a registry mirror's address).
   - **Replacement and creation.** `POST /{id}/recreate` and `POST /docker/containers` refuse a
     specification still holding the placeholder in any of those fields (`MaskedField`).
   - **Tests.** `testdata/credentials.json` is the vectors `redact_command_test.go` and the

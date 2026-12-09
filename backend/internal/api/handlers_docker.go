@@ -291,6 +291,11 @@ func (s *Server) handleDockerInfo(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return s.dockerErr(err)
 	}
+	// The daemon's labels and a mirror's or a proxy's address are read as a
+	// container's are.
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		dockerx.WithholdInfo(&info)
+	}
 	httpx.JSON(w, http.StatusOK, info)
 	return nil
 }
