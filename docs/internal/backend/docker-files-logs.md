@@ -185,7 +185,14 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   with explicit argv and reports its own failures. Given `?path=` (repeated),
   `GET /docker/containers/{id}/writable-layer` measures those paths instead of the fixed scan roots
   (`writable_paths.go` `MeasureWrittenPaths`): only paths `docker diff` lists as written are kept,
-  cleaned, at most 200, so the Storage tab's *Not kept* sizes are the rows it shows. `PlanMigration` prepares steps and commands without
+  cleaned, never one a mount covers (`docker diff` lists every mount point as added, and a volume's or a
+  host folder's contents are not what *Not kept* is about), never one inside another asked for (du
+  walks what it has seen once, so nested paths read as nothing or the sum counts twice), at most 200
+  and 32 KiB of paths, so the Storage tab's *Not kept* sizes are the rows it shows. Only `du`'s
+  standard output is read, up to 64 KiB, and only complete `SIZE<TAB>PATH` lines naming an asked path:
+  its complaints about a path gone since `docker diff` arrive unbuffered on standard error and, read
+  together, could land inside a buffered line. An exit of 126 or 127 with no line read says `du`
+  could not be run there. `PlanMigration` prepares steps and commands without
   executing them. Its copy streams the directory out of the stopped container
   (`docker cp NAME:PATH/. - | docker run --rm -i -v VOL:/dest alpine tar -xf - -C /dest`), which keeps
   each entry's owner; `--volumes-from`, which it used before 0.9.3, shares only volumes and so never
