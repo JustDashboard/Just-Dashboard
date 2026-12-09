@@ -175,16 +175,26 @@ func TestAReplacementKeepsWhatTheContainerHadAndSaysWhatItCannot(t *testing.T) {
 }
 
 // A spec read back below system.admin shows a mask in place of each
-// credential; sent back, it would replace the container's real value, and the
-// old container goes with the replacement. It is refused before anything is
-// changed.
+// credential, in its environment, its command line, its health check, its
+// labels and its log options; sent back, it would replace the container's
+// real value, and the old container goes with the replacement. It is refused
+// before anything is changed.
 func TestAReplacementRefusesTheMaskForAValue(t *testing.T) {
 	router, engine := replacementRouter(t, auth.RoleAdmin)
-	spec := `{"spec":{"name":"web","image":"alpine:3.21","limits":{},"networks":["net"],
-		"env":[{"name":"DB_PASSWORD","value":"` + dockerx.RedactedEnvValue + `"}]}}`
-	rec := gwDo(router, http.MethodPost, "/docker/containers/web/recreate", spec)
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "DB_PASSWORD") {
-		t.Fatalf("recreate with a mask: %d %s", rec.Code, rec.Body.String())
+	mask := dockerx.RedactedEnvValue
+	for field, names := range map[string]string{
+		`"env":[{"name":"DB_PASSWORD","value":"` + mask + `"}]`:                                   "DB_PASSWORD",
+		`"command":["redis-server","--requirepass","` + mask + `"]`:                               "The command",
+		`"entrypoint":["/entry.sh","--token=` + mask + `"]`:                                       "The entrypoint",
+		`"health":{"test":["CMD-SHELL","redis-cli -a ` + mask + ` ping"]}`:                        "The health check",
+		`"labels":[{"name":"traefik.http.middlewares.a.basicauth.users","value":"` + mask + `"}]`: "Label traefik.http.middlewares.a.basicauth.users",
+		`"logging":{"driver":"splunk","options":{"splunk-token":"` + mask + `"}}`:                 "Log option splunk-token",
+	} {
+		spec := `{"spec":{"name":"web","image":"alpine:3.21","limits":{},"networks":["net"],` + field + `}}`
+		rec := gwDo(router, http.MethodPost, "/docker/containers/web/recreate", spec)
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), names) {
+			t.Fatalf("recreate with a mask in %s: %d %s", names, rec.Code, rec.Body.String())
+		}
 	}
 	engine.mu.Lock()
 	defer engine.mu.Unlock()

@@ -5,10 +5,11 @@ import (
 	"strings"
 )
 
-// urlPassword finds the password in a URL, scheme://user:password@host. It
-// runs to the last "@" before the path, since an unencoded "@" in a password
-// is common enough.
-var urlPassword = regexp.MustCompile("[A-Za-z][A-Za-z0-9+.-]*://[^\\s:/@\"'`]*:([^\\s/\"'`]+)@")
+// urlPassword finds the password in a URL, scheme://user:password@host, as
+// its second group. It runs to the last "@" before the path, since an
+// unencoded "@" in a password is common enough. Whitespace is spelled out so
+// the frontend's copy (container-env.ts) stops at the same characters.
+var urlPassword = regexp.MustCompile("([A-Za-z][A-Za-z0-9+.-]*://[^\t\n\v\f\r :/@\"'`]*:)([^\t\n\v\f\r /\"'`]+)@")
 
 // envReference is a value that only names another variable ($VAR, ${VAR}):
 // it says where a password is kept, not what it is.
@@ -17,7 +18,7 @@ var envReference = regexp.MustCompile(`^\$(\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][
 // HasURLPassword reports whether a value carries a URL with a password in it.
 func HasURLPassword(value string) bool {
 	for _, match := range urlPassword.FindAllStringSubmatch(value, -1) {
-		if !envReference.MatchString(match[1]) {
+		if !envReference.MatchString(match[2]) {
 			return true
 		}
 	}

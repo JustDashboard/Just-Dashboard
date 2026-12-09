@@ -225,14 +225,11 @@ func (s *Server) handleContainerSpec(w http.ResponseWriter, r *http.Request) err
 	if err != nil {
 		return s.dockerErr(err)
 	}
-	// The same rule as container inspect: a spec carries the environment, and
-	// the environment carries credentials.
+	// The same rule as container inspect: a spec carries the environment, the
+	// command line, the health check, the labels and the log options, and
+	// each of them can carry a credential.
 	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
-		for i, e := range spec.Env {
-			if dockerx.IsSecretEnv(e.Name, e.Value) {
-				spec.Env[i].Value = dockerx.RedactedEnvValue
-			}
-		}
+		dockerx.WithholdSpec(spec)
 	}
 	httpx.JSON(w, http.StatusOK, spec)
 	return nil
@@ -259,10 +256,8 @@ func (s *Server) handleContainerRecreate(w http.ResponseWriter, r *http.Request)
 	// Only an administrator holds the destructive permission today, and reads
 	// every value, so this holds the rule rather than the roles.
 	if edited {
-		for _, e := range opts.Spec.Env {
-			if e.Value == dockerx.RedactedEnvValue {
-				return httpx.BadRequest("%s holds the mask shown in place of its value, not its value, and a replacement with it would lose the real one", e.Name)
-			}
+		if field := dockerx.MaskedField(opts.Spec); field != "" {
+			return httpx.BadRequest("%s holds the mask shown in place of its value, not its value, and a replacement with it would lose the real one", field)
 		}
 	}
 	// Read as a replacement reads it, and an edited spec given what no
@@ -361,24 +356,44 @@ func (s *Server) handleContainerRaw(w http.ResponseWriter, r *http.Request) erro
 		return s.dockerErr(err)
 	}
 	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
-		redactRawEnv(detail)
+		redactRawInspect(detail)
 	}
 	httpx.JSON(w, http.StatusOK, detail)
 	return nil
 }
 
-// redactRawEnv masks the environment inside a decoded inspect document.
+// redactRawInspect withholds the credentials inside a decoded inspect
+// document, as the typed view withholds them.
 //
 // The raw view would otherwise be a way around the redaction the typed view
-// applies — the same secrets, one route over. It walks Config.Env, the one
-// place container inspect puts an environment, rather than every string in the
-// document: a blanket scrub would mangle labels and commands that legitimately
-// contain the word "key".
-func redactRawEnv(doc map[string]any) {
+// applies — the same secrets, one route over. It walks the places container
+// inspect puts them, by their shape, rather than every string in the
+// document: a blanket scrub would mangle labels and commands that
+// legitimately contain the word "key". Config.Env by IsSecretEnv; Path, Args,
+// Config.Cmd, Config.Entrypoint and Config.Healthcheck.Test as command lines;
+// Config.Labels, HostConfig.Annotations and HostConfig.LogConfig.Config as
+// labels (dockerx.MaskLabels).
+func redactRawInspect(doc map[string]any) {
+	if path, ok := doc["Path"].(string); ok {
+		doc["Path"] = dockerx.MaskCommandText(path)
+	}
+	rawWords(doc, "Args")
+	if host, ok := doc["HostConfig"].(map[string]any); ok {
+		rawLabels(host, "Annotations")
+		if logging, ok := host["LogConfig"].(map[string]any); ok {
+			rawLabels(logging, "Config")
+		}
+	}
 	cfg, ok := doc["Config"].(map[string]any)
 	if !ok {
 		return
 	}
+	rawWords(cfg, "Cmd")
+	rawWords(cfg, "Entrypoint")
+	if check, ok := cfg["Healthcheck"].(map[string]any); ok {
+		rawWords(check, "Test")
+	}
+	rawLabels(cfg, "Labels")
 	env, ok := cfg["Env"].([]any)
 	if !ok {
 		return
@@ -393,6 +408,53 @@ func redactRawEnv(doc map[string]any) {
 			env[i] = name + "=" + dockerx.RedactedEnvValue
 		}
 	}
+}
+
+// rawWords reads parent[key] as an argv when it is a list of strings, as
+// the Engine writes one; anything else is left as it is.
+func rawWords(parent map[string]any, key string) {
+	list, ok := parent[key].([]any)
+	if !ok {
+		return
+	}
+	words := make([]string, len(list))
+	for i, item := range list {
+		word, ok := item.(string)
+		if !ok {
+			return
+		}
+		words[i] = word
+	}
+	masked := dockerx.MaskCommandWords(words)
+	out := make([]any, len(masked))
+	for i, word := range masked {
+		out[i] = word
+	}
+	parent[key] = out
+}
+
+// rawLabels reads parent[key] as labels when it is a map of strings.
+func rawLabels(parent map[string]any, key string) {
+	labels, ok := parent[key].(map[string]any)
+	if !ok {
+		return
+	}
+	plain := make(map[string]string, len(labels))
+	for name, value := range labels {
+		if text, ok := value.(string); ok {
+			plain[name] = text
+		}
+	}
+	masked := dockerx.MaskLabels(plain)
+	out := make(map[string]any, len(labels))
+	for name, value := range labels {
+		if text, ok := masked[name]; ok {
+			out[name] = text
+			continue
+		}
+		out[name] = value
+	}
+	parent[key] = out
 }
 
 // handleContainerChanges lists what the container has written to its own
@@ -421,9 +483,10 @@ func (s *Server) handleImageDetail(w http.ResponseWriter, r *http.Request) error
 	// An image's baked-in environment carries secrets about as often as a
 	// container's — a Dockerfile that turned a build ARG into an ENV is a
 	// common enough mistake that this should not be the thing that publishes
-	// it.
+	// it. Its history says the same `ENV` line again, and its command and
+	// labels are read as a container's (dockerx.WithholdImageDetail).
 	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
-		detail.Env = dockerx.RedactEnv(detail.Env)
+		dockerx.WithholdImageDetail(detail)
 	}
 	httpx.JSON(w, http.StatusOK, detail)
 	return nil

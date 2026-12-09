@@ -313,6 +313,13 @@ func (s *Server) handleContainerList(w http.ResponseWriter, r *http.Request) err
 	if err != nil {
 		return s.dockerErr(err)
 	}
+	// A command line and a label carry credentials as the environment does
+	// (`--requirepass`, Traefik's basic auth users), and the listing is every
+	// container's at once; below system.admin they are withheld here, as the
+	// detail withholds them (dockerx.WithheldContainer).
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		list = dockerx.WithheldContainers(list)
+	}
 	httpx.JSON(w, http.StatusOK, list)
 	return nil
 }
@@ -354,7 +361,10 @@ func (s *Server) handleContainerInspect(w http.ResponseWriter, r *http.Request) 
 // it was given, then redacts it for a principal below system.admin. The split
 // compares the real values, so it runs first; below admin a credential is
 // never named as the image's, since that would say its hidden value equals the
-// image's hidden one.
+// image's hidden one. Below admin the command line, the entrypoint, the
+// arguments, the labels and the annotations are read for credentials too
+// (dockerx.WithholdDetail): `--requirepass` is the environment's password
+// one field over.
 func envView(detail *dockerx.ContainerDetail, imageEnv []string, admin bool) {
 	if imageEnv != nil {
 		detail.ImageEnv = dockerx.ImageEnvKeys(detail.Env, imageEnv)
@@ -364,6 +374,7 @@ func envView(detail *dockerx.ContainerDetail, imageEnv []string, admin bool) {
 		if detail.ImageEnv != nil {
 			detail.ImageEnv = dockerx.KeysNotRedacted(detail.ImageEnv, detail.Env)
 		}
+		dockerx.WithholdDetail(detail)
 	}
 }
 
@@ -523,6 +534,9 @@ func (s *Server) handleContainerStream(w http.ResponseWriter, r *http.Request) e
 
 	updates, unsubscribe := s.modules.docker.SubscribeContainers()
 	defer unsubscribe()
+	// The listing's rule: every reader's update is the same value, so a
+	// reader below system.admin is sent a copy with the credentials withheld.
+	admin := httpx.MustPrincipal(r).Can(auth.CapSystemAdmin)
 	for {
 		select {
 		case <-ctx.Done():
@@ -538,6 +552,8 @@ func (s *Server) handleContainerStream(w http.ResponseWriter, r *http.Request) e
 			var data any = update.Containers
 			if update.Kind == "stats" {
 				data = update.Stats
+			} else if !admin {
+				data = dockerx.WithheldContainers(update.Containers)
 			}
 			if err := conn.Send(update.Kind, data); err != nil {
 				return nil
@@ -740,6 +756,14 @@ func (s *Server) handleImageList(w http.ResponseWriter, r *http.Request) error {
 	list, err := s.modules.docker.ListImages(r.Context(), all)
 	if err != nil {
 		return s.dockerErr(err)
+	}
+	// An image's labels are read as a container's are (dockerx.MaskLabels).
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		withheld := make([]dockerx.Image, len(list))
+		for i := range list {
+			withheld[i] = dockerx.WithheldImage(list[i])
+		}
+		list = withheld
 	}
 	httpx.JSON(w, http.StatusOK, list)
 	return nil
