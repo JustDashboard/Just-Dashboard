@@ -1174,7 +1174,8 @@ that does something.
   against their limits in words, kills and crashes, processes. Limits is the head's verb, a dialog
   (`container-limits.tsx`, `container-limits-model.ts`): each field opens holding its limit, an
   emptied one lifts it, and what Docker would refuse (not a whole number of MiB, under 6 MiB, under
-  a hundredth of a core) is said on the field's line with Apply off; on a compose container it says
+  a hundredth of a core, more cores than the server has once a reading has said how many) is said
+  on the field's line with Apply off; on a compose container it says
   the next deploy resets it, with the way to the compose file for an administrator. A missing memory
   limit earns one warning line under the memory reading, its reason on hover, only where it cost or
   threatens something; its fix is the compose file for an administrator and the limit in place for
@@ -1186,9 +1187,10 @@ that does something.
   CSV are the Metrics page's, and a pinned moment holds its inspector over the charts. **Storage**
   (`container-storage-tab.tsx`) is the Files manager itself, held inside the mounts: `FileManager`
   (`components/files/file-manager.tsx`, the component `/files` renders) with a `scope`. Its sidebar is
-  the mounts (`storage-mounts.tsx`): each a fixed two-line row, the path *inside* the container as
-  the name and the volume's name or the host path as the quiet second line (with *read-only* where
-  the container cannot write), its glyph its kind
+  the mounts (`storage-mounts.tsx`; `containerMounts`: Docker's list and the `--tmpfs` ones, which
+  the detail carries apart as `tmpfs`, so the view strip's count says both): each a fixed two-line
+  row, the path *inside* the container as the name and the volume's name or the host path as the
+  quiet second line (with *read-only* where the container cannot write), its glyph its kind
   (volume, folder, file, memory, socket). The row's source is asked of `/files/stat`, so a tmpfs, a
   source missing on disk, one outside `JD_FILE_ROOTS`, Docker's socket and a device, pipe or socket
   bound in (`/dev/urandom` as `/dev/random`: read as a file it never ends) are listed but not opened,
@@ -1206,7 +1208,10 @@ that does something.
   search's hit and a drop onto it say "… leads out of …" with where it leads (`scope-guard.ts`); its
   thumbnail, the inspector's head and picture, its download, extract, shell and Git verbs are not
   offered (`HeldPlaceContext`), and what acts on the link itself — rename, copy, cut, delete — is; a
-  rendered file's picture out of the mount is named and not fetched, and its link out says so. A
+  rendered file's picture out of the mount is named and not fetched, and its link out says so —
+  out by its words, or by the server's stat of it (`staysIn`: the path with every folder on the way
+  followed), so a picture through a folder link that leads out is caught too; a picture is drawn
+  once the stat says it stays, blank and unnamed until then. A
   folder the server lists outside anyway is stepped back from with the same words
   (`leaveScoped`), so no New, Upload, paste or drop is left standing in it. "Open in Files" goes
   to `/files?path=` and follows links there. A file bind opens in the editor or the viewer. A
@@ -1216,10 +1221,12 @@ that does something.
   picked), and never flips between them while loading (`shownPlace`). Below the mounts, when
   `docker diff` has paths, is *Not kept* (`storage-not-kept.tsx`): what the container wrote to its
   own layer (`notKeptPaths`: the topmost added folders and the changed files, never a changed parent
-  like `/home`), Measure for the sizes of exactly those paths (`writable-layer?path=`, `du` inside the
-  container, sent in groups that fit an address: `measureGroups`), and Plan for the steps and
-  commands that move a path onto a volume (a file is refused, with the reason). A running
-  database's files are named in one quiet line over the listing. With nothing mounted the tab says
+  like `/home`, nothing at or under a mount — `docker diff` lists every mount point as added — and
+  no folder Docker made only to hold mount points, `/data` for a volume at `/data/anon`), Measure
+  for the sizes of exactly those paths (`writable-layer?path=`, `du` inside the container, sent in
+  groups that fit an address: `measureGroups`), and Plan for the steps and commands that move a
+  path onto a volume (a file is refused, with the reason). A running database's files are named in
+  one quiet line over the listing. With nothing mounted the tab says
   so in one sentence, with Not kept under it. On a phone it is one pane at a time: Mounts, Folder
   (*Not kept* when that is open), Details. **Logs** (`container-logs-tab.tsx`, 0.9.3) is a workbench drawn as a deployment's Logs page: one
   strip of two views, **Output** and **Events** (Events counting the hour's failed exits, OOM kills
