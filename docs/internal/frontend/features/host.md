@@ -163,16 +163,15 @@ strip of its services' states (`serviceSegments`: an exit reads as the container
 exit, Docker's flag on the listing) with how many declared services are up, summed cores and
 memory, from `2xl` network and ports, and the row's verbs and menu; nothing expands in place, and a
 stack found by a service's name or image says which matched. The overview's compose projects keep
-the one-line cards (`stack-row.tsx`), failing first and saying Failing in red as the list does. A stack's page reads in a container
-page's older order (the band, the ports-and-networks picture, the services table), and keeps its
-list beside it from `xl` (`stack-rail.tsx`, a copy of `procs/process-rail.tsx`): the list's own
-search, chips and order from its session keys, the item on screen filled (and drawn first when the
-filter does not hold it), Alt+↑ and Alt+↓ and the two arrows walking it with `?tab=` carried. A
-container's page has had no rail since 0.9.3: the operator asked for the container alone, its views
-the whole width. The column itself is one component for a stack, an image, a volume and a network
-(the shared `Rail` and `RailRow`, `components/rail.tsx`); each `*-rail.tsx` is its row and where its
-list comes from. Beside the rail the blocks that went side by side at 1280px and 1536px do so at
-1600px and 1856px (`beside-rail.ts`)
+the one-line cards (`stack-row.tsx`), failing first and saying Failing in red as the list does. A stack's page has had no rail since
+0.9.3, as a container's: the operator asked for the stack alone, its views the whole width, and the
+Alt+↑/↓ walk went with the list it walked. Its views are the Overview, read in the page's gutter,
+and Logs, Files and Compose, workbenches that run to the sheet's edges (`stack-detail.tsx`); the old
+`?tab=services`, `?tab=preview` and `?tab=history` land on the Overview and on Compose's Preview and
+History. The rail column itself is one component for an image, a volume and a network (the shared
+`Rail` and `RailRow`, `components/rail.tsx`); each `*-rail.tsx` is its row and where its list comes
+from. Beside the rail the blocks that went side by side at 1280px and 1536px do so at 1600px and
+1856px (`beside-rail.ts`)
 
 An image is a page of its own, `/docker/images/[id]` (`image-page.tsx`; the old `?image=` address
 redirects there): its identity line with Pull or Tag and the rest in a menu, a picture of its

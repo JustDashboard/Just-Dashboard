@@ -10,7 +10,7 @@ item is one press away, Alt+↑ and Alt+↓ walk it, and the view on screen goes
 
 **Retired (0.9.0):** the Docker pages' `DockerRail` and `DockerRailRow`, and the network detail
 pages' old frame, are gone. Each Docker item page draws its rail with `Rail` and `RailRow`
-(`docker/stack-rail.tsx` and its siblings; a container's page has had none since 0.9.3), and the
+(`docker/image-rail.tsx` and its siblings; a container's page and a stack's have had none since 0.9.3), and the
 network section's run and capture pages
 with `ItemRail` (`network/item-rail.tsx`), which is the same parts.
 

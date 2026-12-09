@@ -1,0 +1,107 @@
+import { expect, test } from "@playwright/test"
+import { DETAIL, STACK, mockStackDetail } from "./stack-detail-fixture"
+
+/**
+ * The stack's page as a place of its own (0.9.3): no rail of the other stacks
+ * and no walk, the views in the address, the old addresses landing on the
+ * views that took them in, and the workbenches held to the window. What each
+ * view draws is `stack-detail.spec.ts`'s.
+ */
+
+test("the page is the stack alone: no rail beside it and no walk", async ({ page }) => {
+  await mockStackDetail(page)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto(`/docker/stacks/${STACK}?tab=logs`)
+
+  // The operator took the rail away on 10 Dec 2026, as the container's two
+  // days before; the list is one press back.
+  await expect(page.locator("[data-slot=host-identity]")).toContainText(STACK)
+  await expect(page.locator("[data-slot=stack-rail]")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Next stack" })).toHaveCount(0)
+  await page.keyboard.press("Alt+ArrowDown")
+  await expect(page).toHaveURL(new RegExp(`/docker/stacks/${STACK}\\?tab=logs$`))
+  await page.locator("[data-slot=page-context]").getByRole("link", { name: "Stacks" }).click()
+  await expect(page).toHaveURL(/\/docker\/stacks$/)
+})
+
+test("the views are in the address, and the old ones land where they went", async ({ page }) => {
+  await mockStackDetail(page)
+  const strip = page.getByRole("tablist", { name: `Views of ${STACK}` })
+
+  await page.goto(`/docker/stacks/${STACK}`)
+  await expect(strip.getByRole("tab")).toHaveText(["Overview", "Logs", "Files", "Compose"])
+
+  // Services was the Overview, Deploy preview and History are Compose's.
+  for (const [old, now] of [
+    ["services", "Overview"],
+    ["preview", "Compose"],
+    ["history", "Compose"],
+  ] as const) {
+    await page.goto(`/docker/stacks/${STACK}?tab=${old}`)
+    await expect(strip.getByRole("tab", { name: now })).toHaveAttribute("data-state", "active")
+  }
+
+  await strip.getByRole("tab", { name: "Logs" }).click()
+  await expect(page).toHaveURL(new RegExp(`/docker/stacks/${STACK}\\?tab=logs$`))
+  // The first view is the bare address.
+  await strip.getByRole("tab", { name: "Overview" }).click()
+  await expect(page).toHaveURL(new RegExp(`/docker/stacks/${STACK}$`))
+})
+
+test("a stack with no directory has no Files", async ({ page }) => {
+  await mockStackDetail(page, { detail: { ...DETAIL, workingDir: "" } })
+  await page.goto(`/docker/stacks/${STACK}?tab=files`)
+  const strip = page.getByRole("tablist", { name: `Views of ${STACK}` })
+  await expect(strip.getByRole("tab", { name: "Overview" })).toHaveAttribute("data-state", "active")
+  await expect(strip.getByRole("tab", { name: "Files" })).toHaveCount(0)
+})
+
+test("Logs, Files and Compose take the window under the views", async ({ page }) => {
+  await mockStackDetail(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  for (const tab of ["logs", "files", "compose"] as const) {
+    await page.goto(`/docker/stacks/${STACK}?tab=${tab}`)
+    const panel = page.locator(`[role=tabpanel][data-state=active]`)
+    await expect(panel).toBeVisible()
+    const sheet = (await page.locator("[data-slot=page]").boundingBox())!
+    const box = (await panel.boundingBox())!
+    expect(Math.round(box.x)).toBe(Math.round(sheet.x))
+    expect(Math.round(box.width)).toBe(Math.round(sheet.width))
+    expect(Math.round(box.y + box.height)).toBe(Math.round(sheet.y + sheet.height))
+  }
+})
+
+test("a stack nothing here can act on says so on its line, not in a paragraph", async ({
+  page,
+}) => {
+  await mockStackDetail(page, { detail: { ...DETAIL, managed: false } })
+  await page.goto(`/docker/stacks/${STACK}`)
+  const line = page.locator("[data-slot=host-identity]")
+  const fact = line.locator("[data-slot=fact]", { hasText: "Read-only" })
+  await expect(fact).toBeVisible()
+  await expect(fact).toHaveAttribute("title", /No compose file for this stack is reachable/)
+  await expect(page.getByText("Read-only here")).toHaveCount(0)
+  await expect(line.getByRole("button", { name: "Deploy" })).toHaveCount(0)
+})
+
+test("the line says only what is not the expected answer", async ({ page }) => {
+  await mockStackDetail(page)
+  await page.goto(`/docker/stacks/${STACK}`)
+  const facts = page.locator("[data-slot=host-identity] [data-slot=fact]")
+  await expect(facts.filter({ hasText: `/srv/${STACK}` })).toHaveCount(1)
+  // compose.yaml is the name compose finds on its own.
+  await expect(facts.filter({ hasText: "compose.yaml" })).toHaveCount(0)
+  await expect(facts.filter({ hasText: "published" })).toHaveCount(0)
+})
+
+test("on a phone the stack's page is one pane with no rail", async ({ page }) => {
+  await mockStackDetail(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/docker/stacks/${STACK}`)
+  await expect(page.locator("[data-slot=host-identity]")).toContainText(STACK)
+  await expect(page.locator("[data-slot=stack-rail]")).toHaveCount(0)
+  const scroll = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+  expect(scroll).toBeLessThanOrEqual(0)
+})
