@@ -1,5 +1,5 @@
 import { dedupeEvents, foldRestarts } from "@/lib/docker-events"
-import { bytes, percent } from "@/lib/format"
+import { byteParts, bytes, percent } from "@/lib/format"
 import type { DockerEvent } from "@/lib/types"
 import { cores, coresOf } from "@/components/procs/shared"
 import { crashed } from "@/components/docker/words"
@@ -15,7 +15,16 @@ export function shareTone(share: number | undefined): Tone {
 }
 
 /**
- * Memory in words, against what the container is allowed: "684 MiB of 2 GiB
+ * A size as a reading says it: three figures at most, so "684 MB" and "2.0 GB"
+ * rather than "684.3 MB", whose tenth is noise in a figure that moves every
+ * second.
+ */
+export function size(value: number) {
+  return bytes(value, byteParts(value).value >= 100 ? 0 : 1)
+}
+
+/**
+ * Memory in words, against what the container is allowed: "684 MB of 2.0 GB
  * allowed", and its share of that as the detail. Without a limit Docker
  * reports the machine as the ceiling, and the honest denominator is the
  * server, said as such.
@@ -24,13 +33,13 @@ export function memoryReading(used: number, limit: number, hostPercent?: number)
   if (limit > 0) {
     const share = (used / limit) * 100
     return {
-      words: `${bytes(used)} of ${bytes(limit)} allowed`,
+      words: `${size(used)} of ${size(limit)} allowed`,
       hint: `${percent(share, 0)} of its limit`,
       tone: shareTone(share),
     }
   }
   return {
-    words: `${bytes(used)} · no limit`,
+    words: `${size(used)} · no limit`,
     hint: hostPercent === undefined ? undefined : `${percent(hostPercent)} of this server`,
     tone: "default" as Tone,
   }
@@ -49,7 +58,10 @@ export function processorReading(
   hostCpus: number | undefined,
   throttled: number | null | undefined,
 ) {
-  const words = quota > 0 ? `${coresOf(cpu, quota)} allowed` : `${cores(cpu)} · no quota`
+  // A quota set as a period's share is any fraction (50000 of 150000 µs is
+  // 0.333… cores): said to the hundredth, as the reading beside it is.
+  const words =
+    quota > 0 ? `${coresOf(cpu, Number(quota.toFixed(2)))} allowed` : `${cores(cpu)} · no quota`
   if (quota > 0 && throttled != null && throttled > 0) {
     return {
       words,

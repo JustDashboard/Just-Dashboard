@@ -26,10 +26,16 @@ const ev = (seconds, action, over = {}) => ({
 describe("memoryReading", () => {
   test("says the limit beside the reading it limits", () => {
     const reading = memoryReading(512 * MiB, GiB)
-    expect(reading.words).toBe("512.0 MB of 1.0 GB allowed")
+    expect(reading.words).toBe("512 MB of 1.0 GB allowed")
     expect(reading.hint).toBe("50% of its limit")
     expect(reading.tone).toBe("default")
     expect(memoryReading(950 * MiB, GiB).tone).toBe("danger")
+  })
+
+  test("says three figures at most, the tenth only under a hundred", () => {
+    expect(memoryReading(690.2 * MiB, 2 * GiB).words).toBe("690 MB of 2.0 GB allowed")
+    expect(memoryReading(64.25 * MiB, 128 * MiB).words).toBe("64.3 MB of 128 MB allowed")
+    expect(memoryReading(1.5 * GiB, 0).words).toBe("1.5 GB · no limit")
   })
 
   test("without a limit the server is the denominator", () => {
@@ -45,6 +51,12 @@ describe("processorReading", () => {
     const reading = processorReading(42, 2, 8, 0)
     expect(reading.words).toBe("0.42 of 2 cores allowed")
     expect(reading.hint).toBe("21% of its quota")
+  })
+
+  test("a quota set as a fraction of a period is said to the hundredth", () => {
+    expect(processorReading(30, 50000 / 150000, 8, 0).words).toBe("0.30 of 0.33 cores allowed")
+    expect(processorReading(30, 1, 8, 0).words).toBe("0.30 of 1 core allowed")
+    expect(processorReading(30, 1.5, 8, 0).words).toBe("0.30 of 1.5 cores allowed")
   })
 
   test("throttling outranks the share", () => {
