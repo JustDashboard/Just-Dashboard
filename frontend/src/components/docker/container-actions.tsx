@@ -70,6 +70,8 @@ export type ContainerVerb = {
    */
   progressive?: string
   danger?: boolean
+  /** Drawn where it always is, not pressable for now: a command already running on the row. */
+  disabled?: boolean
 }
 
 /**
@@ -503,6 +505,7 @@ export function ContainerRowActions({
         <IconAction
           key={verb.key}
           label={verb.label}
+          disabled={verb.disabled}
           className={cn(verb.danger && "text-destructive")}
           onClick={(event) => {
             event.stopPropagation()
@@ -553,7 +556,7 @@ export function ContainerMenu({
             {verb.danger && i > 0 && <DropdownMenuSeparator />}
             <DropdownMenuItem
               variant={verb.danger ? "destructive" : "default"}
-              disabled={disabled}
+              disabled={disabled || verb.disabled}
               onSelect={(event) => {
                 event.preventDefault()
                 verb.run()

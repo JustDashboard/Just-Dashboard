@@ -12,6 +12,7 @@ import { deploymentAdvice } from "@/components/docker/containers"
 import type { WorkspaceCommand } from "@/components/workspace/commands"
 import type { ConfirmFn } from "@/components/docker/shared"
 import type { BulkProgress } from "@/components/docker/container-actions"
+import type { StackTarget } from "@/components/docker/stack-actions"
 import { focusInBar, useHandBack } from "@/components/docker/container-bulk"
 import { COMPOSE_ACTIONS } from "@/components/docker/stack-state"
 import {
@@ -25,7 +26,7 @@ import {
 export type StackRow = { line: StackLine; owner: ContainerOwner; name: string }
 
 type ActMany = (
-  names: string[],
+  stacks: StackTarget[],
   action: StackBulkAction,
   progressive: string,
   onProgress?: (progress: BulkProgress) => void,
@@ -120,7 +121,7 @@ export function useStackChoice({
       setBusy({ verb, done: 0, total: apply.length })
       try {
         const failed = await actMany(
-          apply.map((row) => row.line.stack.name),
+          apply.map((row) => ({ name: row.line.stack.name, label: row.name })),
           verb.action,
           verb.progressive,
           ({ done, total }) => {
