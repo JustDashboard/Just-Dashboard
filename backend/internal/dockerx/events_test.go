@@ -187,3 +187,29 @@ func TestKeptSinceFollowsTheRing(t *testing.T) {
 		t.Fatalf("after the first overwrite KeptSince = %v, want the oldest kept %v", got, want)
 	}
 }
+
+// A socket that closes while an event is on its way to it: the send and the
+// close must not meet, or the send panics and takes the process with it.
+func TestStoppingASubscriptionWhileAnEventIsSentDoesNotPanic(t *testing.T) {
+	log := New("unix:///nonexistent").NewEventLog(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				log.record(Event{Type: "container", Action: "start"})
+			}
+		}
+	}()
+	for range 20000 {
+		_, unsubscribe := log.Subscribe()
+		unsubscribe()
+		unsubscribe() // a second stop is harmless
+	}
+	close(stop)
+	<-done
+}

@@ -262,17 +262,19 @@ func (e *EventLog) record(ev Event) {
 	if e.next == 0 {
 		e.filled = true
 	}
-	subs := make([]chan Event, 0, len(e.subs))
-	for _, ch := range e.subs {
-		subs = append(subs, ch)
-	}
 	keepers := e.keepers
 	e.mu.Unlock()
 
 	for _, keep := range keepers {
 		keep(ev)
 	}
-	for _, ch := range subs {
+	// Sent under the read lock: a subscriber that stops closes its channel
+	// under the write lock, so a send never meets a closed channel (which
+	// panics, and took the whole dashboard down when a socket closed while
+	// an event was on its way to it).
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	for _, ch := range e.subs {
 		// Never block on a slow subscriber: a browser tab that has stopped
 		// reading must not stall the recorder for every other reader.
 		select {
@@ -432,11 +434,14 @@ func (e *EventLog) Subscribe() (<-chan Event, func()) {
 	e.nextSub++
 	e.subs[id] = ch
 	e.mu.Unlock()
+	var once sync.Once
 	return ch, func() {
-		e.mu.Lock()
-		delete(e.subs, id)
-		e.mu.Unlock()
-		close(ch)
+		once.Do(func() {
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			delete(e.subs, id)
+			close(ch)
+		})
 	}
 }
 
