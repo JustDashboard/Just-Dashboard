@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { limitFields, limitsChange } from "./container-limits-model"
+import { limitFields, limitsChange, limitsProblems } from "./container-limits-model"
 
 const GB = 2 ** 30
 
@@ -42,8 +42,28 @@ describe("the Limits dialog's change", () => {
       { memory: "512.5", cpus: "" },
       { memory: "", cpus: "abc" },
       { memory: "", cpus: "-2" },
+      // Under Docker's 6 MiB floor, which the backend refuses.
+      { memory: "5", cpus: "" },
+      { memory: "", cpus: "Infinity" },
     ]) {
       expect(limitsChange(fields, current)).toBeUndefined()
     }
+    expect(limitsChange({ memory: "6", cpus: "" }, current)).toEqual({
+      memoryMb: 6,
+      cpus: undefined,
+    })
+  })
+
+  test("says why a field is not a limit, and nothing for one that is", () => {
+    const current = limitFields(2 * GB, 2)
+    expect(limitsProblems(current, current)).toEqual({ memory: undefined, cpus: undefined })
+    expect(limitsProblems({ memory: "", cpus: "" }, current)).toEqual({
+      memory: undefined,
+      cpus: undefined,
+    })
+    const wrong = limitsProblems({ memory: "512.5", cpus: "0" }, current)
+    expect(wrong.memory).toBe("A whole number of MiB, 6 or more; empty for no limit")
+    expect(wrong.cpus).toBe("A number of cores above 0, such as 0.5; empty for no limit")
+    expect(limitsProblems({ memory: "3", cpus: "1" }, current).memory).toContain("6 or more")
   })
 })

@@ -10,7 +10,7 @@ import { Field, FormNote } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { limitFields, limitsChange } from "./container-limits-model"
+import { limitFields, limitsChange, limitsProblems } from "./container-limits-model"
 
 /**
  * The container's memory limit and processor quota, changed in place: the one
@@ -54,6 +54,7 @@ export function LimitsDialog({
   // The first field, so a number can be typed the moment it opens.
   const first = useRef<HTMLInputElement>(null)
   const change = limitsChange({ memory, cpus }, current)
+  const problems = limitsProblems({ memory, cpus }, current)
 
   const close = () => {
     if (busy) return
@@ -113,6 +114,7 @@ export function LimitsDialog({
           label="Memory in MiB"
           htmlFor="limit-memory"
           hint={limitHint(memoryLimit > 0 ? bytes(memoryLimit) : "", memory)}
+          error={problems.memory}
         >
           <Input
             ref={first}
@@ -133,6 +135,7 @@ export function LimitsDialog({
             cpuLimit > 0 ? `${cpuLimit} ${cpuLimit === 1 ? "core" : "cores"}` : "",
             cpus,
           )}
+          error={problems.cpus}
         >
           <Input
             id="limit-cpus"

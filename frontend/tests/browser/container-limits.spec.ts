@@ -51,3 +51,41 @@ test("Limits opens holding each limit, and an emptied field lifts it", async ({ 
   await expect(dialog).toHaveCount(0)
   expect(sent).toEqual([{ memoryMb: -1 }, { memoryMb: -1, cpus: -1 }])
 })
+
+test("Limits says why a figure is not a limit instead of holding Apply back silently", async ({
+  page,
+}) => {
+  await mockContainerPage(page)
+  const sent: unknown[] = []
+  await page.route(`**/api/v1/docker/containers/${N8N}/resources`, async (route) => {
+    sent.push(route.request().postDataJSON())
+    await route.fulfill({ status: 200, contentType: "application/json", body: '{"warnings":[]}' })
+  })
+  await page.goto(`/docker/containers/${N8N}?tab=usage`)
+  await page.getByRole("button", { name: "Change limits" }).click()
+  const dialog = page.getByRole("dialog", { name: "Limits" })
+  const memory = dialog.getByRole("spinbutton", { name: /Memory in MiB/ })
+  const cpus = dialog.getByRole("spinbutton", { name: /Processor in cores/ })
+  const apply = dialog.getByRole("button", { name: "Apply" })
+
+  // Under Docker's floor, and a fraction of a MiB: said on the field's line.
+  await memory.fill("5")
+  await expect(
+    dialog.getByText("A whole number of MiB, 6 or more; empty for no limit"),
+  ).toBeVisible()
+  await expect(memory).toHaveAttribute("aria-invalid", "true")
+  await expect(apply).toBeDisabled()
+  await memory.fill("512.5")
+  await expect(
+    dialog.getByText("A whole number of MiB, 6 or more; empty for no limit"),
+  ).toBeVisible()
+  await cpus.fill("0")
+  await expect(dialog.getByText(/A number of cores above 0/)).toBeVisible()
+
+  await memory.fill("512")
+  await cpus.fill("0.5")
+  await expect(dialog.getByRole("alert")).toHaveCount(0)
+  await apply.click()
+  await expect(dialog).toHaveCount(0)
+  expect(sent).toEqual([{ memoryMb: 512, cpus: 0.5 }])
+})
