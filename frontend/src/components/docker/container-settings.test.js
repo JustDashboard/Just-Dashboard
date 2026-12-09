@@ -131,6 +131,17 @@ describe("readSettings", () => {
     ).limits
     expect(lifted.map((f) => f.label)).toEqual([])
   })
+
+  test("a processor limit is the backend's reading, which knows the machine's cores", () => {
+    // A --cpus lifted in place is every core: the backend reads it as none
+    // and sends no cpuLimit; read from the document alone it was "12".
+    const every = { HostConfig: { NanoCpus: 12e9 } }
+    const cores = (d) => readSettings(every, d).limits.find((f) => f.label === "CPUs")?.value
+    expect(cores({ ...detail, inspected: true })).toBeUndefined()
+    expect(cores({ ...detail, inspected: true, cpuLimit: 1.5 })).toBe("1.5")
+    // Without the backend's reading, the document's own figure.
+    expect(cores(detail)).toBe("12")
+  })
 })
 
 describe("healthOf", () => {

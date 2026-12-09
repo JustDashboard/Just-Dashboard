@@ -107,7 +107,10 @@ export function healthOf(check: unknown): HealthReading | undefined {
  * memory and stop signal are left out, and a setting that widens what the
  * container can do to the server carries its tone.
  */
-export function readSettings(doc: Doc, detail: { id: string }): SettingsReading {
+export function readSettings(
+  doc: Doc,
+  detail: { id: string; inspected?: boolean; cpuLimit?: number },
+): SettingsReading {
   const config = obj(doc.Config)
   const host = obj(doc.HostConfig)
 
@@ -140,7 +143,16 @@ export function readSettings(doc: Doc, detail: { id: string }): SettingsReading 
   const nano = num(host.NanoCpus)
   const quota = num(host.CpuQuota)
   const period = num(host.CpuPeriod) || 100_000
-  const cpus = nano > 0 ? nano / 1e9 : quota > 0 ? quota / period : 0
+  // The backend's reading where it made one: it knows the machine's cores,
+  // and a --cpus of every core is a limit lifted in place, not one of every
+  // core (backend dockerx/limits.go).
+  const cpus = detail.inspected
+    ? (detail.cpuLimit ?? 0)
+    : nano > 0
+      ? nano / 1e9
+      : quota > 0
+        ? quota / period
+        : 0
   if (cpus > 0) limits.push({ label: "CPUs", value: String(Number(cpus.toFixed(2))) })
   const cpuset = str(host.CpusetCpus)
   if (cpuset) limits.push({ label: "Cores", value: cpuset, mono: true })
