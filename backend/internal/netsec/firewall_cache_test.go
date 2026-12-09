@@ -150,3 +150,36 @@ func TestRecentStatusKeepsNoFailedRead(t *testing.T) {
 		t.Fatalf("a failed read was kept: %d reads for two calls", calls)
 	}
 }
+
+// A kept read is as old as its start: one that took longer than the TTL is
+// not handed to the next caller as fresh, and the change another module
+// reports (FirewallChanged) drops the kept read as the module's own do.
+func TestRecentStatusCountsAReadsAgeFromItsStart(t *testing.T) {
+	reads := &countedReads{}
+	s := New()
+	slow := true
+	s.status.read = func(ctx context.Context) (*FirewallStatus, error) {
+		st, err := reads.read(ctx)
+		if slow {
+			s.status.mu.Lock()
+			s.status.flight.started = time.Now().Add(-statusCacheTTL - time.Second)
+			s.status.mu.Unlock()
+		}
+		return st, err
+	}
+	ctx := context.Background()
+	if first, _ := s.RecentStatus(ctx); first.Raw != "1" {
+		t.Fatalf("first read = %q", first.Raw)
+	}
+	slow = false
+	if again, _ := s.RecentStatus(ctx); again.Raw != "2" {
+		t.Fatalf("a read begun past the TTL was reused: %q", again.Raw)
+	}
+	if kept, _ := s.RecentStatus(ctx); kept.Raw != "2" {
+		t.Fatalf("a fresh read was not reused: %q", kept.Raw)
+	}
+	s.FirewallChanged()
+	if after, _ := s.RecentStatus(ctx); after.Raw != "3" {
+		t.Fatalf("after another module's change the answer is %q, want a new read", after.Raw)
+	}
+}

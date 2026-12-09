@@ -89,6 +89,7 @@ func (s *Service) pendingChange(ctx context.Context, id string, userID int64) (*
 		return nil, &ConfirmationError{"This change is no longer awaiting confirmation."}
 	}
 	if j.ExpiresAt.IsZero() || !time.Now().Before(j.ExpiresAt) {
+		defer s.firewallMayHaveChanged()
 		if err := recoverChange(ctx, j); err != nil {
 			return nil, err
 		}
@@ -186,6 +187,7 @@ func (s *Service) RecoverOwnedChange(ctx context.Context, id string, userID int6
 	if userID <= 0 || j.ID != id || j.OwnerUserID != userID || changeTerminal(j.Phase) {
 		return nil, &ConfirmationError{"This account has no recoverable pending change with that ID."}
 	}
+	defer s.firewallMayHaveChanged()
 	if err := recoverChange(ctx, j); err != nil {
 		return &j.ChangeStatus, err
 	}

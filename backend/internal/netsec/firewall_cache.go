@@ -15,13 +15,15 @@ import (
 const statusCacheTTL = 5 * time.Second
 
 // statusReadTimeout bounds the one read every waiting caller shares. It runs
-// detached from the request that started it, so a closed tab does not fail
-// the read for the callers that joined it.
+// detached from the request that started it, and from that request's values,
+// so a closed tab does not fail the read for the callers that joined it and
+// no caller's context shapes the answer the others are given.
 const statusReadTimeout = 30 * time.Second
 
 // statusCache is the last firewall read and the one in flight. gen moves on
 // every change the dashboard makes, so a read begun before a change is never
-// kept or handed to a caller who asked after it.
+// kept or handed to a caller who asked after it. at is when the kept read
+// began: what it says is no older than that.
 type statusCache struct {
 	mu     sync.Mutex
 	gen    uint64
@@ -33,17 +35,20 @@ type statusCache struct {
 }
 
 type statusFlight struct {
-	gen   uint64
-	done  chan struct{}
-	value *FirewallStatus
-	err   error
+	gen     uint64
+	started time.Time
+	done    chan struct{}
+	value   *FirewallStatus
+	err     error
 }
 
-// RecentStatus is Status for a page that polls: a read at most a few seconds
-// old, one read shared by every caller that asks while it runs, and dropped
-// the moment the dashboard changes the firewall (firewallChanged), so the
-// answer after a change is a new read. The Firewall page and every flow that
-// changes a rule read Status itself, which is always fresh.
+// RecentStatus is Status for a page that polls: a read begun at most a few
+// seconds ago, one read shared by every caller that asks while it runs, and
+// dropped the moment the dashboard changes the firewall (FirewallChanged), so
+// the answer after a change is a new read. A change made outside the
+// dashboard (by hand, by the network module's recovery helper after a missed
+// confirmation) shows once the kept read is that old. The Firewall page and
+// every flow that changes a rule read Status itself, which is always fresh.
 //
 // The status is shared between callers and must not be changed by one.
 func (s *Service) RecentStatus(ctx context.Context) (*FirewallStatus, error) {
@@ -55,9 +60,9 @@ func (s *Service) RecentStatus(ctx context.Context) (*FirewallStatus, error) {
 	}
 	flight := s.status.flight
 	if flight == nil || flight.gen != s.status.gen {
-		flight = &statusFlight{gen: s.status.gen, done: make(chan struct{})}
+		flight = &statusFlight{gen: s.status.gen, started: time.Now(), done: make(chan struct{})}
 		s.status.flight = flight
-		go s.readStatus(context.WithoutCancel(ctx), flight)
+		go s.readStatus(flight)
 	}
 	s.status.mu.Unlock()
 
@@ -69,8 +74,8 @@ func (s *Service) RecentStatus(ctx context.Context) (*FirewallStatus, error) {
 	}
 }
 
-func (s *Service) readStatus(ctx context.Context, flight *statusFlight) {
-	ctx, cancel := context.WithTimeout(ctx, statusReadTimeout)
+func (s *Service) readStatus(flight *statusFlight) {
+	ctx, cancel := context.WithTimeout(context.Background(), statusReadTimeout)
 	defer cancel()
 	read := s.status.read
 	if read == nil {
@@ -83,13 +88,20 @@ func (s *Service) readStatus(ctx context.Context, flight *statusFlight) {
 		s.status.flight = nil
 	}
 	// A read that a change overtook answers the callers who asked before
-	// the change, and is not kept for anyone after it.
+	// the change, and is not kept for anyone after it. A kept read is as old
+	// as its start: a slow read says what the firewall was when it began.
 	if flight.err == nil && flight.value != nil && flight.gen == s.status.gen {
-		s.status.value, s.status.at = flight.value, time.Now()
+		s.status.value, s.status.at = flight.value, flight.started
 	}
 	s.status.mu.Unlock()
 	close(flight.done)
 }
+
+// FirewallChanged forgets the kept read, for a module that changes the
+// firewall without this one: the network module calls it after any change or
+// recovery of its own (netx.Service.OnFirewallChange), the owned nftables
+// table's included.
+func (s *Service) FirewallChanged() { s.firewallChanged() }
 
 // firewallChanged forgets the kept read. Every method that changes the
 // firewall defers it, so it runs once the change is made, whether or not the
