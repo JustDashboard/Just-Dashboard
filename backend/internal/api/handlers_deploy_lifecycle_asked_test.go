@@ -3,9 +3,11 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -142,4 +144,80 @@ func TestDeploymentFeedKeepsTheStoresWordOnAnAskedExit(t *testing.T) {
 	if got, want := exitLevelsOf(since.Events), []string{"1 error", "143 notice"}; !slices.Equal(got, want) {
 		t.Fatalf("exits since after the kill %v, want %v", got, want)
 	}
+}
+
+// The feed settles an exit by every event's real owner and only then
+// withholds, below system.admin, the labels each event carries
+// (withholdEvents): a reader is told a restart's 143 was a stop, and is not
+// told the token a label under the dashboard's own namespace holds, on the
+// feed and on its socket alike. An administrator reads the label whole.
+func TestDeploymentFeedWithholdsItsLabelsOnceSettled(t *testing.T) {
+	s := testServer(t)
+	admin := &client{t: t, h: s.Routes(), cookie: signInAs(t, s, "lifecycle-owner-admin", auth.RoleAdmin)}
+	reader := &client{t: t, h: s.Routes(), cookie: signInAs(t, s, "lifecycle-owner-reader", auth.RoleReadOnly)}
+	projectID, environmentID := seedDeployment(t, s, "owner-project")
+	const secret = "s3cret-lifecycle"
+	labelled := func(at time.Time, action, id string, extra ...string) map[string]any {
+		return deployedEvent(at, action, id, environmentID,
+			append([]string{"io.just-dashboard.webhook.token", secret}, extra...)...)
+	}
+	base := time.Now().Add(-10 * time.Minute)
+	at := func(ms int) time.Time { return base.Add(time.Duration(ms) * time.Millisecond) }
+	more := serveFakeEventEngine(t, s,
+		labelled(at(0), "kill", eventsWebID, "signal", "15"),
+		labelled(at(680), "stop", eventsWebID),
+		labelled(at(687), "die", eventsWebID, "exitCode", "143"),
+		labelled(at(1128), "start", eventsWebID),
+	)
+	owner := strconv.FormatInt(environmentID, 10)
+	withheld := func(t *testing.T, events []dockerx.Event) {
+		t.Helper()
+		for _, ev := range events {
+			if ev.Owner["webhook.token"] != dockerx.RedactedEnvValue || ev.Owner["environment-id"] != owner {
+				t.Fatalf("a reader's event %s %s carries owner %v", ev.Action, ev.Name, ev.Owner)
+			}
+		}
+	}
+
+	if body := admin.do(http.MethodGet, fmt.Sprintf("/api/v1/deploy/%d/lifecycle", projectID), "", nil).Body.String(); !strings.Contains(body, secret) {
+		t.Fatalf("an administrator lost the label: %s", body)
+	}
+	feed := readLifecycle(t, reader, projectID, "")
+	if got, want := exitLevelsOf(feed.Events), []string{"143 notice"}; !slices.Equal(got, want) || len(feed.Events) != 4 {
+		t.Fatalf("a reader's exits %v of %d events, want %v of 4", got, len(feed.Events), want)
+	}
+	withheld(t, feed.Events)
+
+	live := httptest.NewServer(s.Routes())
+	t.Cleanup(live.Close)
+	conn := dial(t, live, reader.cookie, fmt.Sprintf("/api/v1/deploy/%d/lifecycle/stream", projectID))
+	defer conn.Close()
+	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	var got []dockerx.Event
+	for len(got) < 6 {
+		_, raw, err := conn.ReadMessage()
+		if err != nil {
+			t.Fatalf("the socket closed after %d of 6 events: %v", len(got), err)
+		}
+		if strings.Contains(string(raw), secret) {
+			t.Fatalf("a reader's socket carried the label: %s", raw)
+		}
+		var envelope struct {
+			Type string          `json:"type"`
+			Data []dockerx.Event `json:"data"`
+		}
+		if json.Unmarshal(raw, &envelope) == nil && envelope.Type == "events" {
+			got = append(got, envelope.Data...)
+		}
+		if len(got) == 4 {
+			// Settled as it passes, by the kill just before it.
+			now := time.Now()
+			more <- labelled(now, "kill", eventsDBID, "signal", "SIGTERM")
+			more <- labelled(now.Add(time.Second), "die", eventsDBID, "exitCode", "143")
+		}
+	}
+	if levels, want := exitLevelsOf(got), []string{"143 notice", "143 notice"}; !slices.Equal(levels, want) {
+		t.Fatalf("streamed exits %v, want %v", levels, want)
+	}
+	withheld(t, got)
 }
