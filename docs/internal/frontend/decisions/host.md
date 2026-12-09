@@ -545,7 +545,7 @@ on the page at all. It had no tiles to take apart; what it lacked was readings. 
 the server's identity line — the Compose mark, Docker's version, stacks deployed, services running,
 ports published — with the attention verdict at its right end, red where a service fails its check
 or exited on an error and amber for the rest, a press of which narrows the table as the chip does.
-Under it `components/docker/stack-band.tsx` is Services' band for applications, in bar readings (§10)
+Under it `components/docker/stack-band.tsx` (removed in 0.9.3) was Services' band for applications, in bar readings (§10)
 that were rows under a `ShareBar` until 0.8.5: the five stacks using the most processor and memory
 on Live's bar the size of the machine, each a sum over the stack's containers from the containers
 socket, a press narrowing the table to that stack; and Recent, the daemon's last starts, exits with

@@ -1075,8 +1075,9 @@ that does something.
   summed cores and memory with its share of the host; from `2xl` its network rates and ports; then
   its verbs (`stack-actions.tsx`) — Deploy, Restart and Stop inline, and a menu of Open, Logs,
   Compose file, Files, Open a shell here, Pull & redeploy and Stop & remove stack, the last with the
-  stack's name typed. The dashboard's own stack has no compose verbs on its row. Below `xl` the rows
-  are drawn down, two lines each. It sorts by name, state, services, CPU and memory, and a stack
+  stack's name typed. The dashboard's own stack has no compose verbs on its row. Below `xl` each row
+  is drawn down: one mark, the name and its verbs, then its state, a line of figures and its
+  ports, and nothing is chosen. It sorts by name, state, services, CPU and memory, and a stack
   with nothing running has no figures and goes last either way; by default failing comes first,
   then running, stopped and never deployed, each by name. Chosen stacks are deployed, restarted or
   stopped together from a bar at the foot, three at a time through the destructive budget (a
