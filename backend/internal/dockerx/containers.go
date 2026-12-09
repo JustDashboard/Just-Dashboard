@@ -334,6 +334,27 @@ type ContainerDetail struct {
 	// same value, so a reader sees what the container was given apart from
 	// the image's defaults. Filled by the inspect handler, not by Inspect.
 	ImageEnv []string `json:"imageEnv,omitempty"`
+
+	// tmpfs are the folders mounted with --tmpfs (HostConfig.Tmpfs), which
+	// Docker leaves out of Mounts: a mount --mount type=tmpfs makes is in
+	// Mounts, one --tmpfs makes is not. Only keepingMounts reads them; Mounts
+	// stays Docker's list, which every other reader recreates a container
+	// from.
+	tmpfs []string
+}
+
+// keepingMounts is every mount that keeps a path out of the container's
+// writable layer: Docker's list and the --tmpfs folders it leaves out of it.
+// docker diff lists each of their mount points as added.
+func (d *ContainerDetail) keepingMounts() []MountPoint {
+	if len(d.tmpfs) == 0 {
+		return d.Mounts
+	}
+	out := append([]MountPoint(nil), d.Mounts...)
+	for _, dest := range d.tmpfs {
+		out = append(out, MountPoint{Type: "tmpfs", Destination: dest})
+	}
+	return out
 }
 
 type MountPoint struct {
@@ -475,6 +496,10 @@ func (c *Client) Inspect(ctx context.Context, id string) (*ContainerDetail, erro
 		d.RestartPol = string(insp.HostConfig.RestartPolicy.Name)
 		d.Privileged = insp.HostConfig.Privileged
 		d.CapAdd = orEmpty(insp.HostConfig.CapAdd)
+		for dest := range insp.HostConfig.Tmpfs {
+			d.tmpfs = append(d.tmpfs, dest)
+		}
+		sort.Strings(d.tmpfs)
 	}
 	d.RestartNum = insp.RestartCount
 	for _, m := range insp.Mounts {

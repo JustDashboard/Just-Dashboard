@@ -196,19 +196,33 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `GET /docker/containers/{id}/writable-layer` measures those paths instead of the fixed scan roots
   (`writable_paths.go` `MeasureWrittenPaths`): only paths `docker diff` lists as written are kept,
   cleaned, never one a mount covers (`docker diff` lists every mount point as added, and a volume's or a
-  host folder's contents are not what *Not kept* is about), never one inside another asked for (du
+  host folder's contents are not what *Not kept* is about; the mounts are Docker's `Mounts` and the
+  `--tmpfs` folders, which Docker keeps only in `HostConfig.Tmpfs`, `ContainerDetail.keepingMounts`),
+  never one inside another asked for (du
   walks what it has seen once, so nested paths read as nothing or the sum counts twice), at most 200
   and 32 KiB of paths, so the Storage tab's *Not kept* sizes are the rows it shows. Only `du`'s
   standard output is read, up to 64 KiB, and only complete `SIZE<TAB>PATH` lines naming an asked path:
   its complaints about a path gone since `docker diff` arrive unbuffered on standard error and, read
   together, could land inside a buffered line. An exit of 126 or 127 with no line read says `du`
-  could not be run there. `PlanMigration` prepares steps and commands without
-  executing them. Its copy streams the directory out of the stopped container
-  (`docker cp NAME:PATH/. - | docker run --rm -i -v VOL:/dest alpine tar -xf - -C /dest`), which keeps
-  each entry's owner; `--volumes-from`, which it used before 0.9.3, shares only volumes and so never
-  reached the writable layer the path lives in. The copy is also kept as `VOL.tar` (`tee`), since
-  recreating the container — which `docker compose up` does once the file changes — removes the
-  writable layer and the original with it. The volume's name is the suggested one or the first free
+  could not be run there. `GET /docker/containers/{id}/changes`, which the Storage tab's *Not kept*
+  lists, is `WrittenChanges`: `docker diff` without what a mount keeps — a mount point, what is under
+  one, and a folder made only to hold one (`/var/lib` for a volume at `/var/lib/appvol`) — so a volume's
+  own folder is no longer listed as data the next recreate loses. `PlanMigration` prepares steps and
+  commands without executing them. Its copy streams the directory out of the stopped container into
+  `VOL.tar` and fills the volume from that file:
+  `(set -C && docker cp NAME:PATH/. - > VOL.tar) && docker run --rm -i -v VOL:/dest alpine tar -xf - -C /dest < VOL.tar`.
+  tar keeps each entry's numeric owner, the volume root's too, but leaves a symbolic link itself owned by
+  root (busybox does not `lchown` one; `docker cp -a` into the volume would keep it but sets the root
+  folder to root, which is worse). `--volumes-from`, which it used before 0.9.3, shares only volumes and
+  so never reached the writable layer the path lives in. The archive is the copy the plan says to keep,
+  since recreating the container — which `docker compose up` does once the file changes — removes the
+  writable layer and the original with it; written first, it is whole or the line stops (`tee` beside the
+  copy, round 2, went on past a file it could not write, the line still succeeding), and `set -C`
+  refuses one already there. A compose service is started again by its project's name and files as
+  compose recorded them (`cd WORKDIR && docker compose -p PROJECT -f FILE… up -d SERVICE`): from the
+  folder alone, a project started with `-p` was not found and compose started a second copy of the
+  service under the folder's name (proved live). A compose label with a control or invisible
+  formatting character refuses the plan, as the path does. The volume's name is the suggested one or the first free
   `-2` … `-20` after it (`docker volume create` on a name in use changes nothing, and the copy would
   land on that volume's data). The compose patch uses the long syntax with an `external: true`
   volume: the short `VOL:PATH` read a second colon as options (`/srv/a: b` mounted at `/srv/a`, proved

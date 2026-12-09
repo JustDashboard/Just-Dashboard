@@ -67,7 +67,8 @@ func (c *Client) MeasureWrittenPaths(ctx context.Context, id string, asked []str
 		out.Reason = "Docker would not say what the container has written: " + err.Error()
 		return out, nil
 	}
-	wanted := writtenPaths(asked, changes, detail.Mounts)
+	mounts := detail.keepingMounts()
+	wanted := writtenPaths(asked, unmountedChanges(changes, mounts), mounts)
 	out.Method = "`du -x -s -k` run inside the container"
 	if len(wanted) == 0 {
 		out.State = "measured"
@@ -102,6 +103,63 @@ func (c *Client) MeasureWrittenPaths(ctx context.Context, id string, asked []str
 	}
 	sort.Slice(out.Entries, func(i, j int) bool { return out.Entries[i].Size > out.Entries[j].Size })
 	return out, nil
+}
+
+// WrittenChanges is docker diff without what a mount keeps, which is what
+// the Storage tab's Not kept lists and Measure measures. docker diff lists
+// every mount point as added — a volume's, a host folder's and a --tmpfs
+// one's alike — and the folders made to hold one as added or changed; none of
+// it is data the container wrote, and what is under a mount point is the
+// mount's.
+func (c *Client) WrittenChanges(ctx context.Context, id string) ([]FileChange, error) {
+	detail, err := c.Inspect(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	changes, err := c.Changes(ctx, detail.ID)
+	if err != nil {
+		return nil, err
+	}
+	return unmountedChanges(changes, detail.keepingMounts()), nil
+}
+
+// unmountedChanges leaves out of changes every path a mount covers, and a
+// folder listed only because a covered path is inside it: one that holds a
+// mount point and nothing else written, changed or deleted, however deep.
+// A folder with something of its own inside stays, for the reader that folds
+// a folder into what is under it.
+func unmountedChanges(changes []FileChange, mounts []MountPoint) []FileChange {
+	if len(mounts) == 0 {
+		return changes
+	}
+	covered := make([]bool, len(changes))
+	holdsCovered := map[string]bool{}
+	for i, change := range changes {
+		if covered[i] = coveringMount(mounts, change.Path) != ""; covered[i] {
+			for dir := path.Dir(change.Path); dir != "/" && dir != "."; dir = path.Dir(dir) {
+				holdsCovered[dir] = true
+			}
+		}
+	}
+	// What the container did itself: neither a mount's nor a folder made to
+	// hold one. Every folder above one of those stays.
+	holdsOwn := map[string]bool{}
+	for i, change := range changes {
+		if covered[i] || holdsCovered[change.Path] {
+			continue
+		}
+		for dir := path.Dir(change.Path); dir != "/" && dir != "."; dir = path.Dir(dir) {
+			holdsOwn[dir] = true
+		}
+	}
+	out := make([]FileChange, 0, len(changes))
+	for i, change := range changes {
+		if covered[i] || (holdsCovered[change.Path] && !holdsOwn[change.Path]) {
+			continue
+		}
+		out = append(out, change)
+	}
+	return out
 }
 
 // measureWritten runs `du` over paths inside the container and reads back

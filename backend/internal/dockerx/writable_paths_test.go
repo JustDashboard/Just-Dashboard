@@ -2,9 +2,13 @@ package dockerx
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/docker/docker/client"
 )
 
 func TestWrittenPathsMeasureOnlyWhatTheContainerWrote(t *testing.T) {
@@ -107,5 +111,95 @@ func TestDuSizesAreReadForThePathsAskedOnly(t *testing.T) {
 	}
 	if got := duSizesOf("12\t/srv/x", asked); len(got) != 0 {
 		t.Fatalf("an unfinished line was read: %v", got)
+	}
+}
+
+// docker diff lists every mount point as added, a --tmpfs one's too, and the
+// folders made to hold one as added or changed (read from Engine 29.9 for
+// -v VOL:/var/lib/appvol, -v HOST:/opt/conf/bound and --tmpfs /srv/cache/tmp).
+// None of that is data the container wrote: what is left is what it did.
+func TestUnmountedChangesLeaveOutWhatAMountKeeps(t *testing.T) {
+	changes := []FileChange{
+		{Path: "/srv", Kind: "modified"},
+		{Path: "/srv/data", Kind: "added"},
+		{Path: "/srv/data/c", Kind: "added"},
+		{Path: "/srv/cache", Kind: "added"},
+		{Path: "/srv/cache/tmp", Kind: "added"},
+		{Path: "/var", Kind: "modified"},
+		{Path: "/var/lib", Kind: "modified"},
+		{Path: "/var/lib/appvol", Kind: "added"},
+		{Path: "/opt", Kind: "modified"},
+		{Path: "/opt/conf", Kind: "added"},
+		{Path: "/opt/conf/bound", Kind: "added"},
+		{Path: "/opt/conf/app.ini", Kind: "added"},
+		{Path: "/etc", Kind: "modified"},
+		{Path: "/etc/gone", Kind: "deleted"},
+	}
+	mounts := []MountPoint{{Destination: "/var/lib/appvol"}, {Destination: "/opt/conf/bound/"}, {Type: "tmpfs", Destination: "/srv/cache/tmp"}}
+	var got []string
+	for _, change := range unmountedChanges(changes, mounts) {
+		got = append(got, change.Kind[:1]+" "+change.Path)
+	}
+	want := []string{"m /srv", "a /srv/data", "a /srv/data/c", "m /opt", "a /opt/conf", "a /opt/conf/app.ini", "m /etc", "d /etc/gone"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("unmountedChanges =\n%q\nwant\n%q", got, want)
+	}
+	if got := unmountedChanges(changes, nil); len(got) != len(changes) {
+		t.Fatalf("with no mount, %d of %d changes were kept", len(got), len(changes))
+	}
+}
+
+// A folder mounted with --tmpfs is in HostConfig.Tmpfs and not in Mounts,
+// which stays Docker's list; the mounts that keep a path out of the writable
+// layer are both.
+func TestKeepingMountsCountTmpfsFolders(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/containers/app/json"):
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"Id":"app","Name":"/app","State":{"Status":"running","Running":true},"Config":{"Image":"app:1"},
+				"HostConfig":{"Tmpfs":{"/srv/cache/tmp":"","/run/scratch":"size=1m"}},
+				"Mounts":[{"Type":"tmpfs","Destination":"/scratchy"},{"Type":"volume","Name":"v","Destination":"/var/lib/appvol"}]}`)
+		case strings.HasSuffix(r.URL.Path, "/containers/app/changes"):
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `[{"Path":"/srv","Kind":0},{"Path":"/srv/cache","Kind":1},{"Path":"/srv/cache/tmp","Kind":1},
+				{"Path":"/scratchy","Kind":1},{"Path":"/var","Kind":0},{"Path":"/var/lib","Kind":0},{"Path":"/var/lib/appvol","Kind":1},
+				{"Path":"/srv/data","Kind":1}]`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			fmt.Fprint(w, `{"message":"not found"}`)
+		}
+	}))
+	defer server.Close()
+	api, err := client.NewClientWithOpts(client.WithHost(server.URL), client.WithVersion("1.47"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer api.Close()
+	c := &Client{cli: api}
+	detail, err := c.Inspect(t.Context(), "app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(detail.Mounts) != 2 {
+		t.Fatalf("Mounts = %+v, want Docker's two", detail.Mounts)
+	}
+	var kept []string
+	for _, m := range detail.keepingMounts() {
+		kept = append(kept, m.Destination)
+	}
+	if want := []string{"/scratchy", "/var/lib/appvol", "/run/scratch", "/srv/cache/tmp"}; !reflect.DeepEqual(kept, want) {
+		t.Fatalf("keepingMounts = %q, want %q", kept, want)
+	}
+	changes, err := c.WrittenChanges(t.Context(), "app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	for _, change := range changes {
+		paths = append(paths, change.Path)
+	}
+	if want := []string{"/srv", "/srv/data"}; !reflect.DeepEqual(paths, want) {
+		t.Fatalf("WrittenChanges = %q, want %q", paths, want)
 	}
 }

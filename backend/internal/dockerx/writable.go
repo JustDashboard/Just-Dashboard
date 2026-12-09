@@ -166,7 +166,7 @@ func (c *Client) analyzeWritableLayer(ctx context.Context, id string) (*Writable
 	for path, size := range sizes {
 		entry := WritableEntry{Path: path, Size: size, Kind: classifyPath(path)}
 		entry.Persistent = entry.Kind == "data"
-		entry.Mounted = coveringMount(detail.Mounts, path)
+		entry.Mounted = coveringMount(detail.keepingMounts(), path)
 		out.Entries = append(out.Entries, entry)
 		if entry.Mounted == "" {
 			out.Accounted += size
@@ -338,8 +338,12 @@ func (c *Client) PlanMigration(ctx context.Context, id, path string) (*Migration
 	if strings.ContainsFunc(path, unsafeInPlan) {
 		return nil, errors.New("a path with a control character or an invisible formatting character in it cannot be written into a plan safely")
 	}
-	if dest := coveringMount(detail.Mounts, path); dest != "" {
+	if dest := coveringMount(detail.keepingMounts(), path); dest != "" {
 		return nil, errors.New(path + " is already backed by the mount at " + dest)
+	}
+	stack := migrationStackOf(detail)
+	if stack != nil && stack.unsafe() {
+		return nil, errors.New("this container's compose labels hold a control character or an invisible formatting character, so its compose command cannot be written into a plan safely")
 	}
 	if err := c.planableDirectory(ctx, detail.ID, path); err != nil {
 		return nil, err
@@ -380,7 +384,7 @@ func (c *Client) PlanMigration(ctx context.Context, id, path string) (*Migration
 		},
 		{
 			Title:      "Copy the data out while the container is stopped",
-			Detail:     "Stopping first is what makes the copy consistent: copying a database that is being written to produces a corrupt copy that looks fine. The same copy is saved as " + migrationArchive(plan.Volume) + " in the folder the commands run from. " + stopped,
+			Detail:     "Stopping first is what makes the copy consistent: copying a database that is being written to produces a corrupt copy that looks fine. The folder is saved as " + migrationArchive(plan.Volume) + " in the folder the commands run from, and the volume is filled from that file; the line stops before either if a file of that name is already there, or if the archive cannot be written whole. " + stopped,
 			Reversible: true,
 		},
 		{
@@ -400,8 +404,7 @@ func (c *Client) PlanMigration(ctx context.Context, id, path string) (*Migration
 		},
 	}
 
-	plan.Commands = migrationCommands(detail.Name, plan.Volume, path, plan.Stack != "", plan.Service,
-		detail.Labels["com.docker.compose.project.working_dir"])
+	plan.Commands = migrationCommands(detail.Name, plan.Volume, path, stack)
 	if plan.Stack != "" {
 		plan.ComposePatch = migrationComposePatch(plan.Service, plan.Volume, path)
 	}
@@ -503,6 +506,59 @@ func (c *Client) planableDirectory(ctx context.Context, id, path string) error {
 	return nil
 }
 
+// migrationStack is the compose project a container was made by, read from
+// the labels compose writes: the project's name, the service, the folder it
+// was run from and the files it read.
+type migrationStack struct {
+	project, service, workdir string
+	files                     []string
+}
+
+// migrationStackOf is the container's compose project, nil for a container
+// compose did not make.
+func migrationStackOf(detail *ContainerDetail) *migrationStack {
+	if detail.ComposeStack == "" {
+		return nil
+	}
+	stack := &migrationStack{project: detail.ComposeStack, service: detail.ComposeSvc, workdir: detail.Labels[labelWorkingDir]}
+	for _, file := range splitConfigFiles(detail.Labels[labelConfigFile]) {
+		if file = strings.TrimSpace(file); file != "" {
+			stack.files = append(stack.files, file)
+		}
+	}
+	return stack
+}
+
+// unsafe says a value the compose line carries could not be pasted as it is
+// shown (unsafeInPlan).
+func (st *migrationStack) unsafe() bool {
+	for _, v := range append([]string{st.project, st.service, st.workdir}, st.files...) {
+		if strings.ContainsFunc(v, unsafeInPlan) {
+			return true
+		}
+	}
+	return false
+}
+
+// up is the line that starts the service again from its compose file: the
+// project by its name and its files by theirs, as compose recorded them, so
+// the line finds the project however it was started (`-p`, another file
+// name, COMPOSE_PROJECT_NAME). From the folder alone, a project started
+// with -p was not found, and compose started a second copy of the service
+// under the folder's name. It runs from the folder too, where compose reads
+// .env and the file's relative paths from.
+func (st *migrationStack) up() string {
+	line := "docker compose -p " + shellQuote(st.project)
+	for _, file := range st.files {
+		line += " -f " + shellQuote(file)
+	}
+	line += " up -d " + shellQuote(st.service)
+	if st.workdir != "" {
+		line = "cd " + shellQuote(st.workdir) + " && " + line
+	}
+	return line
+}
+
 // migrationCommands is the plan as a script. The copy streams the directory out
 // of the stopped container with docker cp rather than reaching it through
 // --volumes-from: that shares only the container's volumes, and a path that
@@ -510,25 +566,27 @@ func (c *Client) planableDirectory(ctx context.Context, id, path string) error {
 // trailing "/." archives the directory's contents, its own entry included,
 // and tar running as root in the throwaway container restores each entry's
 // numeric owner (docker cp writes no user names), so the service still owns
-// its files, and the volume's root, once they are on the volume. Every name
-// and path is quoted, the comment's too, so a pasted line is one command.
-func migrationCommands(container, volume, path string, compose bool, service, workdir string) []string {
+// its files, and the volume's root, once they are on the volume; busybox tar
+// leaves a symbolic link itself owned by root, which nothing but a sticky
+// folder's link rules reads. The archive is written first and whole, and the
+// volume filled from it: the archive is the copy the plan says to keep, and
+// a tee beside the copy carried on past a file it could not write, with the
+// line still succeeding. The subshell's set -C refuses a file already there,
+// an earlier plan's archive perhaps, and && stops the line at any failure.
+// Every name and path is quoted, the comment's too, so a pasted line is one
+// command.
+func migrationCommands(container, volume, path string, stack *migrationStack) []string {
+	archive := shellQuote(migrationArchive(volume))
 	commands := []string{
 		"docker volume create " + shellQuote(volume),
 		"docker stop " + shellQuote(container),
-		"# copy the existing data into the new volume, using a throwaway container, and keep it as " + migrationArchive(volume),
-		"docker cp " + shellQuote(container+":"+path+"/.") + " - | tee " + shellQuote(migrationArchive(volume)) +
-			" | docker run --rm -i -v " + shellQuote(volume) + ":/dest alpine tar -xf - -C /dest",
+		"# copy the folder out of the stopped container into " + migrationArchive(volume) + ", then from it into the new volume through a throwaway container",
+		"(set -C && docker cp " + shellQuote(container+":"+path+"/.") + " - > " + archive + ") && " +
+			"docker run --rm -i -v " + shellQuote(volume) + ":/dest alpine tar -xf - -C /dest < " + archive,
 		"# then add the mount and start the service again",
 	}
-	if compose {
-		// Compose finds the service through the file in the folder it is run
-		// from, so the line starts there when the stack says where that is.
-		up := "docker compose up -d " + shellQuote(service)
-		if workdir != "" {
-			up = "cd " + shellQuote(workdir) + " && " + up
-		}
-		return append(commands, up)
+	if stack != nil {
+		return append(commands, stack.up())
 	}
 	return append(commands, "# recreate the container with "+volumeFlag(volume, path))
 }

@@ -468,9 +468,11 @@ func rawLabels(parent map[string]any, key string) {
 // This is the evidence behind the "data in the writable layer" finding: a
 // container with a database in /var/lib/postgresql and no volume mounted there
 // shows exactly that here, and that data is destroyed the next time the
-// container is recreated.
+// container is recreated. What a mount keeps is left out (WrittenChanges):
+// docker diff lists every mount point as added, and the Storage tab's Not kept
+// listed a volume's own folder as data the next recreate would lose.
 func (s *Server) handleContainerChanges(w http.ResponseWriter, r *http.Request) error {
-	changes, err := s.modules.docker.Changes(r.Context(), httpx.URLParam(r, "id"))
+	changes, err := s.modules.docker.WrittenChanges(r.Context(), httpx.URLParam(r, "id"))
 	if err != nil {
 		return s.dockerErr(err)
 	}

@@ -14,30 +14,38 @@ import (
 )
 
 func TestMigrationCommandsCopyFromTheWritableLayer(t *testing.T) {
-	commands := migrationCommands("automations-n8n-1", "automations_n8n_cache", "/home/node/.cache/n8n", true, "n8n", "")
+	commands := migrationCommands("automations-n8n-1", "automations_n8n_cache", "/home/node/.cache/n8n",
+		&migrationStack{project: "automations", service: "n8n"})
 	script := strings.Join(commands, "\n")
 	// --volumes-from shares only volumes, never the writable layer the path lives in.
 	if strings.Contains(script, "--volumes-from") {
 		t.Fatalf("copy reaches the container through its volumes, which do not hold the path:\n%s", script)
 	}
-	// The copy is kept as an archive too: recreating the container removes the original.
-	want := "docker cp automations-n8n-1:/home/node/.cache/n8n/. - | tee automations_n8n_cache.tar | docker run --rm -i -v automations_n8n_cache:/dest alpine tar -xf - -C /dest"
+	// The archive is written whole, never over a file already there, and the
+	// volume is filled from it: recreating the container removes the original.
+	want := "(set -C && docker cp automations-n8n-1:/home/node/.cache/n8n/. - > automations_n8n_cache.tar) && " +
+		"docker run --rm -i -v automations_n8n_cache:/dest alpine tar -xf - -C /dest < automations_n8n_cache.tar"
 	if commands[3] != want {
 		t.Fatalf("copy command = %q, want %q", commands[3], want)
 	}
-	if commands[len(commands)-1] != "docker compose up -d n8n" {
+	if commands[len(commands)-1] != "docker compose -p automations up -d n8n" {
 		t.Fatalf("compose service does not start again: %q", commands[len(commands)-1])
 	}
-	// Compose reads the file in the folder it runs from, so the line goes there.
-	inStack := migrationCommands("automations-n8n-1", "automations_n8n_cache", "/home/node/.cache/n8n", true, "n8n", "/srv/stacks/my automations")
-	if got := inStack[len(inStack)-1]; got != "cd '/srv/stacks/my automations' && docker compose up -d n8n" {
+	// Compose finds the project by the name and files it recorded, from the
+	// folder it ran in.
+	inStack := migrationCommands("automations-n8n-1", "automations_n8n_cache", "/home/node/.cache/n8n", &migrationStack{
+		project: "automations", service: "n8n", workdir: "/srv/stacks/my automations",
+		files: []string{"/srv/stacks/my automations/compose.yml", "/srv/stacks/my automations/compose.prod.yml"},
+	})
+	if got := inStack[len(inStack)-1]; got != "cd '/srv/stacks/my automations' && docker compose -p automations "+
+		"-f '/srv/stacks/my automations/compose.yml' -f '/srv/stacks/my automations/compose.prod.yml' up -d n8n" {
 		t.Fatalf("compose line from the stack's folder = %q", got)
 	}
 }
 
 func TestMigrationCommandsQuoteAPathWithSpaces(t *testing.T) {
-	commands := migrationCommands("web", "web_data", "/srv/my data", false, "", "")
-	if !strings.HasPrefix(commands[3], `docker cp 'web:/srv/my data/.' - |`) {
+	commands := migrationCommands("web", "web_data", "/srv/my data", nil)
+	if !strings.HasPrefix(commands[3], `(set -C && docker cp 'web:/srv/my data/.' - > web_data.tar) && `) {
 		t.Fatalf("path with a space is not quoted as one argument: %q", commands[3])
 	}
 	if commands[len(commands)-1] != "# recreate the container with -v 'web_data:/srv/my data'" {
@@ -55,7 +63,7 @@ func TestMigrationCommandsMountAPathWithAColon(t *testing.T) {
 		`/srv/say "a:b"`:    `# recreate the container with --mount 'type=volume,source=web_data,"target=/srv/say ""a:b"""'`,
 		"/srv/it's a:place": `# recreate the container with --mount 'type=volume,source=web_data,target=/srv/it'\''s a:place'`,
 	} {
-		commands := migrationCommands("web", "web_data", target, false, "", "")
+		commands := migrationCommands("web", "web_data", target, nil)
 		if got := commands[len(commands)-1]; got != want {
 			t.Fatalf("%q: standalone line = %q, want %q", target, got, want)
 		}
@@ -119,7 +127,15 @@ func TestPlanMigrationRefusesWhatItCannotMove(t *testing.T) {
 			w.Header().Set("Content-Type", "application/json")
 			fmt.Fprint(w, `{"Id":"web","Name":"/web","Image":"sha256:img","State":{"Status":"exited"},
 				"Config":{"Image":"web:1","Labels":{"com.docker.compose.project":"shop","com.docker.compose.service":"web",
-				"com.docker.compose.project.working_dir":"/srv/stacks/shop"}},"HostConfig":{},"Mounts":[]}`)
+				"com.docker.compose.project.working_dir":"/srv/stacks/shop",
+				"com.docker.compose.project.config_files":"/srv/stacks/shop/compose.yml,/srv/stacks/shop/compose.prod.yml"}},
+				"HostConfig":{"Tmpfs":{"/srv/cache":"size=64m"}},
+				"Mounts":[{"Type":"volume","Name":"shop_db","Destination":"/var/lib/db"}]}`)
+		case strings.HasSuffix(r.URL.Path, "/containers/odd/json"):
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"Id":"odd","Name":"/odd","Image":"sha256:img","State":{"Status":"exited"},
+				"Config":{"Image":"odd:1","Labels":{"com.docker.compose.project":"shop","com.docker.compose.service":"odd",
+				"com.docker.compose.project.working_dir":"/srv/stacks/\u202eshop"}},"HostConfig":{},"Mounts":[]}`)
 		case strings.Contains(r.URL.Path, "/volumes/"):
 			name := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
 			if !volumes[name] {
@@ -129,7 +145,7 @@ func TestPlanMigrationRefusesWhatItCannotMove(t *testing.T) {
 			}
 			w.Header().Set("Content-Type", "application/json")
 			fmt.Fprintf(w, `{"Name":%q,"Driver":"local"}`, name)
-		case strings.HasSuffix(r.URL.Path, "/containers/web/archive") && r.Method == http.MethodHead:
+		case strings.Contains(r.URL.Path, "/archive") && r.Method == http.MethodHead:
 			if answer, ok := paths[r.URL.Query().Get("path")]; ok {
 				answer(w)
 				return
@@ -157,6 +173,9 @@ func TestPlanMigrationRefusesWhatItCannotMove(t *testing.T) {
 		"/srv/nothere":        "nothing at /srv/nothere",
 		"/srv/afile":          "is a file",
 		"/srv/filelink":       "link to a file",
+		// A --tmpfs folder is in HostConfig.Tmpfs, not in Mounts.
+		"/srv/cache/x": "already backed by the mount at /srv/cache",
+		"/var/lib/db":  "already backed by the mount at /var/lib/db",
 	} {
 		if _, err := c.PlanMigration(ctx, "web", path); err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("PlanMigration(%q) = %v, want a refusal saying %q", path, err, want)
@@ -183,8 +202,13 @@ func TestPlanMigrationRefusesWhatItCannotMove(t *testing.T) {
 		!strings.Contains(plan.ComposePatch, "web-3:\n    external: true") {
 		t.Fatalf("compose fragment does not mount the path on the filled volume:\n%s", plan.ComposePatch)
 	}
-	if last := plan.Commands[len(plan.Commands)-1]; last != "cd /srv/stacks/shop && docker compose up -d web" {
+	if last := plan.Commands[len(plan.Commands)-1]; last != "cd /srv/stacks/shop && docker compose -p shop "+
+		"-f /srv/stacks/shop/compose.yml -f /srv/stacks/shop/compose.prod.yml up -d web" {
 		t.Fatalf("compose line = %q", last)
+	}
+	// A compose label that would paste as something other than it shows.
+	if _, err := c.PlanMigration(ctx, "odd", "/srv/my data"); err == nil || !strings.Contains(err.Error(), "invisible formatting character") {
+		t.Fatalf("a plan from a working folder with a right-to-left override: %v", err)
 	}
 
 	// The path is the one asked for, cleaned: a space docker diff listed at
