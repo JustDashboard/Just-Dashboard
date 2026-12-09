@@ -45,9 +45,184 @@ describe("maskInspect", () => {
   })
 
   test("leaves a document with nothing to hide as it is", () => {
-    const plain = { Config: { Env: ["PATH=/usr/bin"] } }
-    expect(maskInspect(plain)).toEqual({ doc: plain, masked: 0 })
+    const plain = { Config: { Env: ["PATH=/usr/bin"], Cmd: ["nginx", "-g", "daemon off;"] } }
+    expect(maskInspect(plain)).toEqual({ doc: plain, masked: 0, settings: 0 })
     expect(maskInspect({ Id: "x" }).masked).toBe(0)
+    expect(maskInspect([]).masked).toBe(0)
+  })
+
+  test("hides a URL's password, a flag's credential and a credential label wherever they sit", () => {
+    const raw = {
+      Path: "redis-server",
+      Args: ["--requirepass", "flag-pass", "--port", "6379"],
+      Config: {
+        Env: ["CACHE_URL=redis://:url-pass@cache:6379/0", "HOME=/data"],
+        Entrypoint: ["docker-entrypoint.sh"],
+        Cmd: ["redis-server", "--requirepass", "flag-pass", "--port", "6379"],
+        Healthcheck: { Test: ["CMD-SHELL", "redis-cli --pass health-pass ping"] },
+        Labels: {
+          "traefik.http.middlewares.auth.basicauth.users": "admin:$apr1$hash",
+          "org.opencontainers.image.authors": "Example Team",
+          "app.upstream": "https://svc:label-pass@upstream.example.test",
+        },
+      },
+    }
+    const { doc: masked, masked: count, settings } = maskInspect(raw)
+    const text = JSON.stringify(masked)
+    for (const secret of ["flag-pass", "url-pass", "health-pass", "apr1", "label-pass"])
+      expect(text).not.toContain(secret)
+    expect(masked.Config.Env).toEqual([`CACHE_URL=${MASK}`, "HOME=/data"])
+    expect(masked.Config.Cmd).toEqual(["redis-server", "--requirepass", MASK, "--port", "6379"])
+    expect(masked.Config.Healthcheck.Test[1]).toBe(`redis-cli --pass ${MASK} ping`)
+    expect(masked.Config.Labels["org.opencontainers.image.authors"]).toBe("Example Team")
+    expect(masked.Config.Labels["app.upstream"]).toBe(`https://svc:${MASK}@upstream.example.test`)
+    // Args, the env, the command, the health check and two labels.
+    expect(count).toBe(6)
+    // What Settings draws: the command, the health check, the labels.
+    expect(settings).toBe(4)
+    expect(raw.Config.Cmd[2]).toBe("flag-pass")
+  })
+
+  test("hides a log driver's token and its URL's password, and counts them for Settings", () => {
+    const raw = {
+      HostConfig: {
+        Memory: 0,
+        LogConfig: {
+          Type: "loki",
+          Config: {
+            "loki-url": "https://12345:glc_push-pass@logs.example.test/loki/api/v1/push",
+            "splunk-token": "splunk-pass",
+            "loki-batch-size": "400",
+            "max-file": "",
+          },
+        },
+      },
+    }
+    const { doc: masked, masked: count, settings } = maskInspect(raw)
+    const text = JSON.stringify(masked)
+    for (const secret of ["glc_push-pass", "splunk-pass"]) expect(text).not.toContain(secret)
+    expect(masked.HostConfig.LogConfig).toEqual({
+      Type: "loki",
+      Config: {
+        "loki-url": `https://12345:${MASK}@logs.example.test/loki/api/v1/push`,
+        "splunk-token": MASK,
+        "loki-batch-size": "400",
+        "max-file": "",
+      },
+    })
+    expect(masked.HostConfig.Memory).toBe(0)
+    expect(count).toBe(2)
+    expect(settings).toBe(2)
+    // The original is untouched, for the deliberate reveal.
+    expect(raw.HostConfig.LogConfig.Config["splunk-token"]).toBe("splunk-pass")
+    // A driver with nothing secret in its options leaves the document as it is.
+    const plain = {
+      HostConfig: { LogConfig: { Type: "json-file", Config: { "max-size": "10m" } } },
+    }
+    expect(maskInspect(plain)).toEqual({ doc: plain, masked: 0, settings: 0 })
+  })
+
+  test("a value the server already withheld has nothing to reveal and is not counted", () => {
+    const { masked } = maskInspect({ Config: { Env: ["DB_PASSWORD=••• hidden", "A=1"] } })
+    expect(masked).toBe(0)
+    // Below system.admin the server withholds the command line's and the
+    // labels' credentials too (redact_command.go).
+    const withheld = {
+      Path: "redis-server",
+      Args: ["--requirepass", "••• hidden"],
+      Config: {
+        Cmd: ["redis-server", "--requirepass", "••• hidden"],
+        Healthcheck: { Test: ["CMD-SHELL", "redis-cli -a '••• hidden' ping"] },
+        Labels: { "traefik.http.middlewares.auth.basicauth.users": "••• hidden" },
+      },
+      HostConfig: { LogConfig: { Type: "splunk", Config: { "splunk-token": "••• hidden" } } },
+    }
+    expect(maskInspect(withheld)).toEqual({ doc: withheld, masked: 0, settings: 0 })
+  })
+
+  test("hides a log driver's token and a credential annotation", () => {
+    const raw = {
+      HostConfig: {
+        Annotations: { "io.example.registry-password": "annot-pass", "io.example.team": "web" },
+        LogConfig: {
+          Type: "splunk",
+          Config: { "splunk-token": "log-token", "splunk-url": "https://splunk.example.test" },
+        },
+      },
+    }
+    const { doc: masked, masked: count, settings } = maskInspect(raw)
+    expect(masked.HostConfig.Annotations).toEqual({
+      "io.example.registry-password": MASK,
+      "io.example.team": "web",
+    })
+    expect(masked.HostConfig.LogConfig).toEqual({
+      Type: "splunk",
+      Config: { "splunk-token": MASK, "splunk-url": "https://splunk.example.test" },
+    })
+    expect(count).toBe(2)
+    // Settings draws the log driver's options, not the annotations.
+    expect(settings).toBe(1)
+    expect(raw.HostConfig.LogConfig.Config["splunk-token"]).toBe("log-token")
+  })
+})
+
+describe("maskInspect reads what runs together as one", () => {
+  const split = {
+    Path: "redis-cli",
+    Args: ["-h", "cache", "-a", "s3cret-split", "ping"],
+    State: {
+      Status: "exited",
+      Error: 'exec: "redis-cli --pass s3cret-error": not found',
+      Health: {
+        Status: "unhealthy",
+        Log: [{ ExitCode: 1, Output: "> Authorization: Bearer s3cret-health\n< HTTP/1.1 401" }],
+      },
+    },
+    Config: {
+      Env: [
+        "REDIS_ARGS=--requirepass s3cret-args",
+        "JAVA_OPTS=-Xmx1g",
+        "RABBITMQ_DEFAULT_PASS=guest",
+      ],
+      Entrypoint: ["redis-cli"],
+      Cmd: ["-h", "cache", "-a", "s3cret-split", "ping"],
+    },
+    HostConfig: {
+      Mounts: [
+        {
+          Type: "volume",
+          Target: "/data",
+          VolumeOptions: {
+            DriverConfig: { Name: "local", Options: { o: "addr=nas,password=s3cret-cifs" } },
+          },
+        },
+      ],
+    },
+  }
+
+  test("a client in the entrypoint and its password in the command", () => {
+    const { doc: out, masked, settings } = maskInspect(split)
+    expect(out.Config.Cmd).toEqual(["-h", "cache", "-a", MASK, "ping"])
+    expect(out.Config.Entrypoint).toEqual(["redis-cli"])
+    expect(out.Path).toBe("redis-cli")
+    expect(out.Args).toEqual(["-h", "cache", "-a", MASK, "ping"])
+    expect(out.Config.Env).toEqual([
+      `REDIS_ARGS=${MASK}`,
+      "JAVA_OPTS=-Xmx1g",
+      `RABBITMQ_DEFAULT_PASS=${MASK}`,
+    ])
+    expect(out.State.Error).toBe(`exec: "redis-cli --pass ${MASK}": not found`)
+    expect(out.State.Health.Log[0].Output).toBe(`> Authorization: Bearer ${MASK}\n< HTTP/1.1 401`)
+    expect(out.State.Health.Status).toBe("unhealthy")
+    expect(out.HostConfig.Mounts[0].VolumeOptions.DriverConfig.Options.o).toBe(
+      `addr=nas,password=${MASK}`,
+    )
+    expect(JSON.stringify(out)).not.toContain("s3cret")
+    // Args, two variables, the error, the health check's output and the
+    // mount; the command is what Settings draws.
+    expect([masked, settings]).toEqual([7, 1])
+    // The document given is not written to.
+    expect(split.Config.Cmd[3]).toBe("s3cret-split")
   })
 })
 

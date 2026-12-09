@@ -19,6 +19,9 @@ const (
 	labelService    = "com.docker.compose.service"
 	labelWorkingDir = "com.docker.compose.project.working_dir"
 	labelConfigFile = "com.docker.compose.project.config_files"
+	// labelEnvironmentFile lists the files given as --env-file, comma
+	// separated; empty when compose read the project folder's .env.
+	labelEnvironmentFile = "com.docker.compose.project.environment_file"
 )
 
 type ComposeService struct {

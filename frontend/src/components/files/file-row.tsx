@@ -17,6 +17,7 @@ import type { EntryHandlers } from "@/components/files/entry-handlers"
 import { mediaKind } from "@/components/files/media"
 import { useDropTarget } from "@/components/files/dnd"
 import { EntryContextPhrase } from "@/components/files/server-context"
+import { useLeavesPlace } from "@/components/files/scope-guard"
 
 export { isArchive, type RowCaps } from "@/components/files/file-actions"
 
@@ -77,6 +78,10 @@ export const FileRow = memo(function FileRow({
   const [focusedControls, setFocusedControls] = useState<boolean | null>(null)
   // A viewport update must not replace the button the keyboard is on.
   const fullControls = focusedControls ?? (near || active)
+  // No download reads through a link out of the place the manager is held
+  // in (`scope-guard.ts`). It stays a drop target, so a drop on it is refused
+  // in words rather than landing in the folder around it.
+  const away = useLeavesPlace()(entry)
   const drop = useDropTarget({
     dir: entry.isDir ? entry.path : null,
     onDropPaths: caps.write ? handlers.onDropPaths : undefined,
@@ -181,7 +186,7 @@ export const FileRow = memo(function FileRow({
         </div>
       </TableCell>
       <TableCell className="numeric text-right font-mono whitespace-nowrap text-muted-foreground">
-        {entry.isDir ? "—" : bytes(entry.size)}
+        {entry.isDir || away ? "—" : bytes(entry.size)}
       </TableCell>
       <TableCell
         className={cn("whitespace-nowrap text-muted-foreground", COLUMN.modified)}
@@ -219,7 +224,7 @@ export const FileRow = memo(function FileRow({
                   {media ? <Eye className="size-3.5" /> : <Pencil className="size-3.5" />}
                 </IconAction>
               )}
-              {fullControls ? (
+              {away ? null : fullControls ? (
                 <IconAction label="Download" asChild>
                   <a href={downloadUrl("/files/download", { path: entry.path })} download>
                     <Download />

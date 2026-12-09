@@ -12,6 +12,11 @@ export type FileEntry = {
   isDir: boolean
   isSymlink: boolean
   linkTarget?: string
+  /**
+   * Where a link ends, every link on the way followed, when that is inside
+   * the roots: `linkTarget` is only its first step.
+   */
+  linkEnd?: string
   linkBroken?: boolean
   modified: string
   owner: string

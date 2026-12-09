@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"slices"
@@ -232,6 +233,15 @@ func (s *Server) dockerErr(err error) error {
 			Because("The socket is not there, or this process cannot read it. On most hosts that is the daemon being stopped, or the dashboard's container not having /var/run/docker.sock mounted.", raw).
 			Retry()
 
+	// Ours, not the daemon's: a replacement of the container is under way,
+	// waiting on its stop or its start, and a second one would read it set
+	// aside under its parking name.
+	case errors.Is(err, dockerx.ErrBeingReplaced):
+		return httpx.Err(http.StatusConflict, "being_replaced",
+			"That container is being replaced already.").
+			Because("Another replacement of it, from this page, a database page or another tab, has not finished. Wait for it, then look again.", raw).
+			Retry()
+
 	case strings.Contains(lower, "no such"):
 		return httpx.Err(http.StatusNotFound, "not_found",
 			"Docker does not have that object.").
@@ -291,6 +301,11 @@ func (s *Server) handleDockerInfo(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return s.dockerErr(err)
 	}
+	// The daemon's labels and a mirror's or a proxy's address are read as a
+	// container's are.
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		dockerx.WithholdInfo(&info)
+	}
 	httpx.JSON(w, http.StatusOK, info)
 	return nil
 }
@@ -312,6 +327,13 @@ func (s *Server) handleContainerList(w http.ResponseWriter, r *http.Request) err
 	list, err := s.modules.docker.ListContainers(r.Context(), all)
 	if err != nil {
 		return s.dockerErr(err)
+	}
+	// A command line and a label carry credentials as the environment does
+	// (`--requirepass`, Traefik's basic auth users), and the listing is every
+	// container's at once; below system.admin they are withheld here, as the
+	// detail withholds them (dockerx.WithheldContainer).
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		list = dockerx.WithheldContainers(list)
 	}
 	httpx.JSON(w, http.StatusOK, list)
 	return nil
@@ -336,11 +358,39 @@ func (s *Server) handleContainerInspect(w http.ResponseWriter, r *http.Request) 
 	// narrowing that is a decision about the product, not about this
 	// handler. The decision, and what narrowing it would take, are in
 	// docs/internal/security/invariants.md ("What a role is").
-	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
-		detail.Env = dockerx.RedactEnv(detail.Env)
+	//
+	// Which variables the image already set is read from the image under the
+	// container, cached per image id. A failed read leaves the split out and
+	// every variable reads as the container's own, which is what the page
+	// showed before it knew.
+	imageEnv, err := s.modules.docker.ImageEnv(r.Context(), detail.ImageID)
+	if err != nil {
+		imageEnv = nil
 	}
+	envView(detail, imageEnv, httpx.MustPrincipal(r).Can(auth.CapSystemAdmin))
 	httpx.JSON(w, http.StatusOK, detail)
 	return nil
+}
+
+// envView splits a container's environment into what its image set and what
+// it was given, then redacts it for a principal below system.admin. The split
+// compares the real values, so it runs first; below admin a credential is
+// never named as the image's, since that would say its hidden value equals the
+// image's hidden one. Below admin the command line, the entrypoint, the
+// arguments, the labels and the annotations are read for credentials too
+// (dockerx.WithholdDetail): `--requirepass` is the environment's password
+// one field over.
+func envView(detail *dockerx.ContainerDetail, imageEnv []string, admin bool) {
+	if imageEnv != nil {
+		detail.ImageEnv = dockerx.ImageEnvKeys(detail.Env, imageEnv)
+	}
+	if !admin {
+		detail.Env = dockerx.RedactEnv(detail.Env)
+		if detail.ImageEnv != nil {
+			detail.ImageEnv = dockerx.KeysNotRedacted(detail.ImageEnv, detail.Env)
+		}
+		dockerx.WithholdDetail(detail)
+	}
 }
 
 // statsMaxAge is how old the shared sampler's previous reading may be and
@@ -428,15 +478,23 @@ func (s *Server) handleContainerStatsHistory(w http.ResponseWriter, r *http.Requ
 		return httpx.Err(http.StatusServiceUnavailable, "metrics_history_disabled",
 			"metrics history is not being recorded on this host (JD_METRICS_RETENTION=0)")
 	}
-	name := s.containerName(r.Context(), httpx.URLParam(r, "id"))
-	if name == "" {
+	ref := httpx.URLParam(r, "id")
+	if ref == "" {
 		return httpx.BadRequest("a container id or name is required")
+	}
+	// By its name, as the history is kept, and by its id, so a rename does
+	// not start the chart again. One that no longer exists cannot be
+	// inspected; its history is exactly what someone asking about it wants,
+	// so the reference is read as its name.
+	name, id := ref, ""
+	if detail, err := s.modules.docker.Inspect(r.Context(), ref); err == nil && detail.Name != "" {
+		name, id = detail.Name, detail.ID
 	}
 	from, to, points, err := historyWindow(r)
 	if err != nil {
 		return err
 	}
-	series, err := s.modules.metrics.ContainerRange(r.Context(), name, from, to, points)
+	series, err := s.modules.metrics.ContainerRange(r.Context(), name, id, from, to, points)
 	if err != nil {
 		return httpx.Internal(err)
 	}
@@ -476,20 +534,6 @@ func (s *Server) handleContainerSparklines(w http.ResponseWriter, r *http.Reques
 	return nil
 }
 
-// containerName resolves an id to the name the history is keyed by, and passes
-// anything it cannot resolve through unchanged — a container that no longer
-// exists cannot be inspected, and its history is exactly what someone asking
-// about it wants.
-func (s *Server) containerName(ctx context.Context, ref string) string {
-	if ref == "" {
-		return ""
-	}
-	if detail, err := s.modules.docker.Inspect(ctx, ref); err == nil && detail.Name != "" {
-		return detail.Name
-	}
-	return ref
-}
-
 // handleContainerStream is the `docker stats`-equivalent feed backing the
 // container table: one shared sampling loop, all running containers.
 func (s *Server) handleContainerStream(w http.ResponseWriter, r *http.Request) error {
@@ -505,6 +549,9 @@ func (s *Server) handleContainerStream(w http.ResponseWriter, r *http.Request) e
 
 	updates, unsubscribe := s.modules.docker.SubscribeContainers()
 	defer unsubscribe()
+	// The listing's rule: every reader's update is the same value, so a
+	// reader below system.admin is sent a copy with the credentials withheld.
+	admin := httpx.MustPrincipal(r).Can(auth.CapSystemAdmin)
 	for {
 		select {
 		case <-ctx.Done():
@@ -520,6 +567,8 @@ func (s *Server) handleContainerStream(w http.ResponseWriter, r *http.Request) e
 			var data any = update.Containers
 			if update.Kind == "stats" {
 				data = update.Stats
+			} else if !admin {
+				data = dockerx.WithheldContainers(update.Containers)
 			}
 			if err := conn.Send(update.Kind, data); err != nil {
 				return nil
@@ -723,6 +772,14 @@ func (s *Server) handleImageList(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return s.dockerErr(err)
 	}
+	// An image's labels are read as a container's are (dockerx.MaskLabels).
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		withheld := make([]dockerx.Image, len(list))
+		for i := range list {
+			withheld[i] = dockerx.WithheldImage(list[i])
+		}
+		list = withheld
+	}
 	httpx.JSON(w, http.StatusOK, list)
 	return nil
 }
@@ -812,6 +869,12 @@ func (s *Server) handleVolumeList(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return s.dockerErr(err)
 	}
+	// Labels are read below system.admin as a container's are.
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		for i := range list {
+			list[i].Labels = dockerx.MaskLabels(list[i].Labels)
+		}
+	}
 	httpx.JSON(w, http.StatusOK, list)
 	return nil
 }
@@ -820,6 +883,13 @@ func (s *Server) handleVolumeInspect(w http.ResponseWriter, r *http.Request) err
 	v, err := s.modules.docker.VolumeDetail(r.Context(), httpx.URLParam(r, "name"))
 	if err != nil {
 		return s.dockerErr(err)
+	}
+	// A volume's driver options carry what a container's labels can: a CIFS
+	// or SSHFS share's `o` holds its password. Below system.admin they and
+	// the labels are read as a container's labels are.
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		v.Options = dockerx.MaskLabels(v.Options)
+		v.Labels = dockerx.MaskLabels(v.Labels)
 	}
 	httpx.JSON(w, http.StatusOK, v)
 	return nil
@@ -869,6 +939,12 @@ func (s *Server) handleNetworkList(w http.ResponseWriter, r *http.Request) error
 		self = s.selfProject(containers)
 	}
 	s.annotateNetworkOwners(r.Context(), list, self)
+	// Labels are read below system.admin as a container's are.
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		for i := range list {
+			list[i].Labels = dockerx.MaskLabels(list[i].Labels)
+		}
+	}
 	httpx.JSON(w, http.StatusOK, list)
 	return nil
 }
@@ -891,6 +967,12 @@ func (s *Server) handleNetworkInspect(w http.ResponseWriter, r *http.Request) er
 	n.Owner = networks[0].Owner
 	for i := range n.Members {
 		n.Members[i].Dashboard = self != "" && n.Members[i].Stack == self
+	}
+	// Labels and driver options are read below system.admin as a
+	// container's labels are.
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		n.Labels = dockerx.MaskLabels(n.Labels)
+		n.Options = dockerx.MaskLabels(n.Options)
 	}
 	httpx.JSON(w, http.StatusOK, n)
 	return nil

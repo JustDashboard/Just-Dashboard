@@ -1,4 +1,11 @@
-import { isSecretEnvKey } from "@/components/docker/container-tables"
+import {
+  REDACTED_ENV_VALUE,
+  isSecretEnv,
+  maskCredentials,
+  maskLabelValue,
+  maskParts,
+  maskWords,
+} from "@/components/docker/container-env"
 
 /**
  * The Engine's inspect document as the Inspect tab reads it: masked where it
@@ -12,42 +19,161 @@ export type Json = null | boolean | number | string | Json[] | { [key: string]: 
 export const MASK = "••••••••••••"
 
 /**
- * Masks credential-shaped environment values inside a decoded inspect document.
+ * Masks the credentials inside a decoded inspect document: what the
+ * environment holds under a credential's name or in what its value carries
+ * (`isSecretEnv`); on the command line and in the health check the value of a
+ * flag that takes one (`--requirepass`), a `KEY=value` under a credential's
+ * name, a named client's password (`redis-cli -a`) and a URL's password, the
+ * program with its arguments and the entrypoint with its command each read as
+ * the one argv they run as; a start's error, which can quote the command; and
+ * a label, an annotation, a log option or a mount's volume driver option that
+ * is one (Traefik's basic auth users, `splunk-token`, a CIFS share's `o`).
  *
- * Mirrors what the server does for anyone below system.admin. For an admin the
+ * Mirrors what the server does for anyone below system.admin
+ * (`handlers_docker_manage.go`, `redactRawInspect`). For an admin the
  * server sends the real values — correctly, they are allowed to see them — but
  * the Environment tab still puts them behind a deliberate reveal, and one tab
  * over printing the same secrets unprompted made that gesture worthless. The
  * threat here is a screen, not a permission.
  *
- * Only the place the Engine puts an environment is walked, not every string in
- * the document: a blanket scrub mangles labels and commands that legitimately
- * contain the word "key".
+ * Only the places the Engine puts these are walked, by their shape, not every
+ * string in the document: a blanket scrub mangles labels and commands that
+ * legitimately contain the word "key". A value the server already withheld
+ * (`REDACTED_ENV_VALUE`) is not counted: there is nothing to reveal.
+ *
+ * `masked` counts every value hidden; `settings` those the Settings view
+ * draws (the command, the health check, the labels, the log driver's options),
+ * not a start's error, a health check's output or a mount's options.
  */
 export function maskInspect(doc: Record<string, unknown>): {
   doc: Record<string, unknown>
   masked: number
+  settings: number
 } {
   let masked = 0
-  const config = doc.Config
-  if (!config || typeof config !== "object") return { doc, masked }
-  const env = (config as Record<string, unknown>).Env
-  if (!Array.isArray(env)) return { doc, masked }
-
-  const maskedEnv = env.map((entry) => {
-    if (typeof entry !== "string") return entry
-    const eq = entry.indexOf("=")
-    if (eq === -1) return entry
-    const name = entry.slice(0, eq)
-    if (!isSecretEnvKey(name)) return entry
-    masked++
-    return `${name}=${MASK}`
-  })
-  if (masked === 0) return { doc, masked }
-  return {
-    doc: { ...doc, Config: { ...(config as Record<string, unknown>), Env: maskedEnv } },
-    masked,
+  let settings = 0
+  const out: Record<string, unknown> = { ...doc }
+  const words = (value: unknown, shown: boolean) => {
+    if (!Array.isArray(value) || !value.every((word) => typeof word === "string")) return value
+    const read = maskWords(value, MASK)
+    masked += read.masked
+    if (shown) settings += read.masked
+    return read.masked ? read.words : value
   }
+  const labels = (value: unknown, shown: boolean) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return value
+    const kept: Record<string, unknown> = {}
+    for (const [name, text] of Object.entries(value as Record<string, unknown>)) {
+      const read = typeof text === "string" ? maskLabelValue(name, text, MASK) : undefined
+      kept[name] = read ? read.text : text
+      masked += read?.masked ?? 0
+      if (shown) settings += read?.masked ?? 0
+    }
+    return kept
+  }
+  // Fields of the copy that run as one argv, read as it (`maskParts`): a
+  // string (Path) is one word. A field of any other shape is left as it is.
+  const argv = (copy: Record<string, unknown>, keys: string[], shown: boolean) => {
+    const parts = keys.map((key) => {
+      const value = copy[key]
+      if (typeof value === "string") return [value]
+      if (Array.isArray(value) && value.every((word) => typeof word === "string"))
+        return value as string[]
+      return undefined
+    })
+    const read = maskParts(
+      parts.map((part) => part ?? []),
+      MASK,
+    )
+    if (!read.masked) return
+    masked += read.masked
+    if (shown) settings += read.masked
+    keys.forEach((key, i) => {
+      if (parts[i]) copy[key] = typeof copy[key] === "string" ? read.parts[i][0] : read.parts[i]
+    })
+  }
+  // A mount's volume driver options and labels: a CIFS share's `o` holds
+  // its password. Settings does not draw them.
+  const mountOptions = (mount: unknown) => {
+    if (!mount || typeof mount !== "object" || Array.isArray(mount)) return mount
+    const m = mount as Record<string, unknown>
+    const volume = m.VolumeOptions
+    if (!volume || typeof volume !== "object" || Array.isArray(volume)) return mount
+    const v: Record<string, unknown> = { ...(volume as Record<string, unknown>) }
+    if ("Labels" in v) v.Labels = labels(v.Labels, false)
+    const driver = v.DriverConfig
+    if (driver && typeof driver === "object" && !Array.isArray(driver)) {
+      const d = driver as Record<string, unknown>
+      if ("Options" in d) v.DriverConfig = { ...d, Options: labels(d.Options, false) }
+    }
+    return { ...m, VolumeOptions: v }
+  }
+  // Text read as a command line: a start's error, a health check's output
+  // (`curl -v` prints its Authorization header). Settings draws neither.
+  const text = (value: unknown) => {
+    if (typeof value !== "string") return value
+    const read = maskCredentials(value, MASK)
+    masked += read.masked
+    return read.text
+  }
+  argv(out, ["Path", "Args"], false)
+  const state = doc.State
+  if (state && typeof state === "object" && !Array.isArray(state)) {
+    const before = masked
+    const s: Record<string, unknown> = { ...(state as Record<string, unknown>) }
+    if ("Error" in s) s.Error = text(s.Error)
+    const health = s.Health as Record<string, unknown> | null | undefined
+    if (health && typeof health === "object" && Array.isArray(health.Log))
+      s.Health = {
+        ...health,
+        Log: health.Log.map((run: unknown) =>
+          run && typeof run === "object" && "Output" in run
+            ? { ...run, Output: text((run as { Output: unknown }).Output) }
+            : run,
+        ),
+      }
+    if (masked > before) out.State = s
+  }
+  const host = doc.HostConfig
+  if (host && typeof host === "object" && !Array.isArray(host)) {
+    const h: Record<string, unknown> = { ...(host as Record<string, unknown>) }
+    if ("Annotations" in h) h.Annotations = labels(h.Annotations, false)
+    const logging = h.LogConfig
+    if (logging && typeof logging === "object" && !Array.isArray(logging)) {
+      const l = logging as Record<string, unknown>
+      // Settings draws the log driver's options.
+      h.LogConfig = { ...l, Config: labels(l.Config, true) }
+    }
+    if (Array.isArray(h.Mounts)) h.Mounts = h.Mounts.map(mountOptions)
+    out.HostConfig = h
+  }
+
+  const config = doc.Config
+  if (config && typeof config === "object" && !Array.isArray(config)) {
+    const c: Record<string, unknown> = { ...(config as Record<string, unknown>) }
+    if (Array.isArray(c.Env))
+      c.Env = c.Env.map((entry) => {
+        if (typeof entry !== "string") return entry
+        const eq = entry.indexOf("=")
+        if (eq === -1) return entry
+        const name = entry.slice(0, eq)
+        const value = entry.slice(eq + 1)
+        if (value === REDACTED_ENV_VALUE) return entry
+        if (!isSecretEnv(name, value)) return entry
+        masked++
+        return `${name}=${MASK}`
+      })
+    argv(c, ["Entrypoint", "Cmd"], true)
+    const check = c.Healthcheck
+    if (check && typeof check === "object" && !Array.isArray(check)) {
+      const h = check as Record<string, unknown>
+      c.Healthcheck = { ...h, Test: words(h.Test, true) }
+    }
+    c.Labels = labels(c.Labels, true)
+    out.Config = c
+  }
+  if (masked === 0) return { doc, masked, settings }
+  return { doc: out, masked, settings }
 }
 
 export type InspectSection = {

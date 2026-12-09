@@ -238,9 +238,16 @@ const ENV = [
   "N8N_METRICS=true",
   "N8N_RUNNERS_ENABLED=true",
   "N8N_RUNNERS_AUTH_TOKEN=runner-shared-secret",
+  "NODE_VERSION=20.19.0",
+  "YARN_VERSION=1.22.22",
+  "N8N_VERSION=1.98.2",
+  "SHELL=/bin/sh",
 ]
 
-function baseDetailOf(container: Listed) {
+/** What n8n's image already sets to the same value: its defaults, apart from what it was given. */
+const IMAGE_ENV = ["PATH", "NODE_ENV", "NODE_VERSION", "YARN_VERSION", "N8N_VERSION", "SHELL"]
+
+export function baseDetailOf(container: Listed) {
   const n8n = container.id === N8N
   const runner = container.id === RUNNER
   return {
@@ -248,6 +255,7 @@ function baseDetailOf(container: Listed) {
     env: n8n
       ? ENV
       : ["PATH=/usr/local/bin:/usr/bin:/bin", "N8N_RUNNERS_TASK_BROKER_URI=http://n8n:5679"],
+    imageEnv: n8n ? IMAGE_ENV : ["PATH"],
     mounts: n8n
       ? [
           {
@@ -301,6 +309,66 @@ function baseDetailOf(container: Listed) {
         : [],
     workingDir: n8n ? "/home/node" : "/",
     user: n8n ? "node" : "runner",
+  }
+}
+
+/** The automations project's compose file, as the stack's config route sends it. */
+export const COMPOSE_FILE = `name: automations
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:1.98.2
+    restart: unless-stopped
+    environment:
+      N8N_HOST: automations.example.test
+      DB_POSTGRESDB_PASSWORD: correct-horse-battery
+    ports:
+      - "127.0.0.1:5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+volumes:
+  n8n_data:
+`
+
+/** The Engine's inspect document, with the settings the Configuration tab reads. */
+function rawOf(container: Listed, detail: ReturnType<typeof baseDetailOf>) {
+  const standalone = container.id === STANDALONE
+  return {
+    Id: container.id,
+    Name: `/${container.name}`,
+    Config: {
+      Image: container.image,
+      Hostname: container.id.slice(0, 12),
+      Env: detail.env,
+      // As the Engine keeps them: the entrypoint and the command apart, each
+      // a list of words, null when the image's own is used.
+      Entrypoint: detail.entrypoint.length ? detail.entrypoint : null,
+      Cmd: detail.command ? String(detail.command).split(" ") : null,
+      WorkingDir: standalone ? "/app" : "/home/node",
+      User: standalone ? "" : "node",
+      Labels: {
+        ...(container.labels as Record<string, string>),
+        "org.opencontainers.image.title": standalone ? "Uptime Kuma" : "n8n",
+      },
+      Healthcheck: standalone
+        ? { Test: ["CMD-SHELL", "extra/healthcheck"], Interval: 60e9, Timeout: 30e9, Retries: 5 }
+        : undefined,
+    },
+    State: { Status: container.state, Running: container.state === "running" },
+    HostConfig: {
+      Memory: container.memoryLimit ?? 0,
+      MemorySwap: (container.memoryLimit ?? 0) * 2,
+      NanoCpus: (container.cpuLimit ?? 0) * 1e9,
+      ShmSize: 64 * MB,
+      NetworkMode: standalone ? "bridge" : "automations_default",
+      CapAdd: standalone ? ["NET_RAW"] : null,
+      LogConfig: standalone
+        ? { Type: "json-file", Config: { "max-size": "10m", "max-file": "3" } }
+        : { Type: "json-file", Config: {} },
+    },
   }
 }
 
@@ -366,6 +434,11 @@ const routes: Record<string, unknown[]> = {
       vhost: "automations.example.test",
       url: "https://automations.example.test",
       tls: true,
+      // Two sites in front of one port: the webhooks have a domain of their own.
+      sites: [
+        { name: "automations.example.test", url: "https://automations.example.test", tls: true },
+        { name: "hooks.example.test", url: "https://hooks.example.test", tls: true },
+      ],
       firewall: { known: true, backend: "ufw", enabled: true, verdict: "default" },
       reach: "proxied",
       reasoning: "Bound to loopback; Caddy forwards automations.example.test to it over HTTPS.",
@@ -521,9 +594,11 @@ function eventsOf(id: string) {
           confidence: "likely",
         },
       }),
+      // As the server says an exit with status 0 (`describeEvent`): a notice.
       ev(4 * 24 * 60 + 6 * 60 + 12.1, "die", {
         exitCode: "0",
-        message: `${container.name} exited with status 0`,
+        level: "notice",
+        message: `${container.name} exited cleanly`,
         source: "dashboard",
       }),
       ev(6 * 24 * 60 - 1, "start"),
@@ -718,6 +793,9 @@ const notMocked = (route: Route) =>
     body: JSON.stringify({ error: { code: "not_available", message: "Not mocked" } }),
   })
 
+/** Docker's `State.Running`, which a paused or restarting container has too. */
+const runs = (state: string) => ["running", "paused", "restarting"].includes(state)
+
 /**
  * Everything one container's page reads, over the Metrics page's mocked host
  * for the shell. `frames` is how many live frames each socket sends, one a
@@ -732,8 +810,21 @@ export async function mockContainerPage(
      * 137 with Docker's flag, on its inspect and on the listing.
      */
     killed?: boolean
+    /** The compose project the killed Uptime Kuma is a service of, where it is one. */
+    killedIn?: string
     /** Hold the containers socket's first frame this long, as a feed that is listing. */
     hold?: number
+    /** Signed in with the read-only role: no administrator, nothing destructive. */
+    readonly?: boolean
+    /**
+     * Signed in with the limited role: may start, stop gently and change
+     * limits (`service.control`), write files, and nothing an administrator does.
+     */
+    limited?: boolean
+    /** Every replacement asked for, as the specification it was sent. */
+    replaced?: unknown[]
+    /** Uptime Kuma's environment in place of its own, none of it the image's. */
+    standaloneEnv?: string[]
   } = {},
 ) {
   const frames = options.frames ?? 600
@@ -751,10 +842,21 @@ export async function mockContainerPage(
           : one,
       )
     : baseInventory
-  const detailOf = (container: Listed) =>
-    container.id === STANDALONE && options.killed
-      ? { ...baseDetailOf(container), exitCode: 137, oomKilled: true }
-      : baseDetailOf(container)
+  const detailOf = (container: Listed) => {
+    const detail = baseDetailOf(container)
+    if (container.id !== STANDALONE) return detail
+    return {
+      ...detail,
+      ...(options.killed
+        ? {
+            exitCode: 137,
+            oomKilled: true,
+            ...(options.killedIn ? { composeStack: options.killedIn } : {}),
+          }
+        : {}),
+      ...(options.standaloneEnv ? { env: options.standaloneEnv, imageEnv: [] } : {}),
+    }
+  }
   await mockHost(page)
   await mockContainerExec(page)
 
@@ -812,7 +914,28 @@ export async function mockContainerPage(
   await page.route("**/api/v1/**", async (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname.replace(/^\/api\/v1/, "")
-    if (path === "/auth/session") return json(route, user)
+    if (path === "/auth/session")
+      return json(
+        route,
+        options.readonly
+          ? { ...user, capabilities: ["read"], user: { ...user.user, role: "readonly" } }
+          : options.limited
+            ? {
+                ...user,
+                capabilities: ["read", "service.control", "file.write", "metrics.read"],
+                user: { ...user.user, role: "limited" },
+              }
+            : user,
+      )
+    if (path === "/docker/stacks/automations/config")
+      return json(route, { path: "/srv/automations/compose.yaml", content: COMPOSE_FILE })
+    if (path === "/docker/containers/preview") {
+      const spec = route.request().postDataJSON() as { name: string; image: string }
+      return json(route, {
+        run: `docker run -d --name ${spec.name} ${spec.image}`,
+        compose: `services:\n  ${spec.name}:\n    image: ${spec.image}\n    restart: always\n`,
+      })
+    }
     if (path === "/dashboard/update") return json(route, { current: "0.7.1", latest: "0.7.1" })
     if (path === "/docker/ping") return json(route, { available: true, serverVersion: "28.4.0" })
     if (path === "/docker/health") return json(route, diagnosis)
@@ -941,19 +1064,24 @@ export async function mockContainerPage(
           mounts: [{ type: "volume", source: "uptime-kuma", target: "/app/data" }],
           limits: {},
           restartPolicy: "always",
-          start: true,
+          // A replacement keeps whether the container runs (Docker's State.Running).
+          start: runs(container.state),
         })
       if (rest === "/changes")
         return json(route, id === N8N ? [{ path: "/home/node/.cache/n8n", kind: "added" }] : [])
       if (rest === "/anomalies") return json(route, { anomalies: [] })
       if (rest === "/stats/history") return json(route, historyOf(id, url))
-      if (rest === "/raw")
+      if (rest === "/raw") return json(route, rawOf(container, detailOf(container)))
+      if (rest === "/recreate") {
+        options.replaced?.push((route.request().postDataJSON() as { spec: unknown }).spec)
         return json(route, {
-          Id: id,
-          Name: `/${container.name}`,
-          Config: { Image: container.image, Env: detailOf(container).env },
-          State: { Status: container.state },
+          id,
+          name: container.name,
+          ports: [],
+          warnings: [],
+          started: runs(container.state),
         })
+      }
       return notMocked(route)
     }
     if (path.startsWith("/docker/")) return notMocked(route)

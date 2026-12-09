@@ -51,10 +51,12 @@ type Event struct {
 	// stop's TERM and the OOM reaper's KILL are the same action with a
 	// different number in here.
 	Signal string `json:"signal,omitempty"`
-	// Requested is set on a row read back from the store: the stop or kill
-	// was asked of the daemon, or this exit followed one within seconds — as
-	// against a process that fell over on its own. The ring does not carry
-	// it; the store works it out as the stream passes.
+	// Requested is set on a row read back from the store, and on an exit a
+	// deployment's feed settles: the stop or kill was asked of the daemon, or
+	// this exit was asked for — a kill that ends a process just before it or
+	// the stop just after it (events_asked.go) — as against a process that
+	// fell over on its own. The ring does not carry it; the store works it
+	// out as the stream passes.
 	Requested bool `json:"requested,omitempty"`
 	// Service is the compose service, which is what a stack's log names a
 	// container by: `db`, where the event's name is `shop-db-1`.
@@ -260,17 +262,19 @@ func (e *EventLog) record(ev Event) {
 	if e.next == 0 {
 		e.filled = true
 	}
-	subs := make([]chan Event, 0, len(e.subs))
-	for _, ch := range e.subs {
-		subs = append(subs, ch)
-	}
 	keepers := e.keepers
 	e.mu.Unlock()
 
 	for _, keep := range keepers {
 		keep(ev)
 	}
-	for _, ch := range subs {
+	// Sent under the read lock: a subscriber that stops closes its channel
+	// under the write lock, so a send never meets a closed channel (which
+	// panics, and took the whole dashboard down when a socket closed while
+	// an event was on its way to it).
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	for _, ch := range e.subs {
 		// Never block on a slow subscriber: a browser tab that has stopped
 		// reading must not stall the recorder for every other reader.
 		select {
@@ -386,6 +390,22 @@ func (e *EventLog) Status() (running bool, since time.Time, buffered int) {
 	return e.running, e.since, count
 }
 
+// KeptSince is when the record a reader is shown starts: when the stream was
+// first followed, or, once the ring has overwritten its oldest events, the
+// oldest event it still holds. "Watching since" the first moment claimed a
+// week of history a busy host's ring had already dropped. Zero before the
+// stream has been followed at all.
+func (e *EventLog) KeptSince() time.Time {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if e.filled {
+		if oldest := e.buffer[e.next].Time; oldest.After(e.since) {
+			return oldest
+		}
+	}
+	return e.since
+}
+
 // Covers reports whether the buffer still holds everything the daemon said
 // from t until now: the stream has been followed since before t and the ring
 // has not overwritten anything that old. Only then is an event missing from
@@ -414,11 +434,14 @@ func (e *EventLog) Subscribe() (<-chan Event, func()) {
 	e.nextSub++
 	e.subs[id] = ch
 	e.mu.Unlock()
+	var once sync.Once
 	return ch, func() {
-		e.mu.Lock()
-		delete(e.subs, id)
-		e.mu.Unlock()
-		close(ch)
+		once.Do(func() {
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			delete(e.subs, id)
+			close(ch)
+		})
 	}
 }
 

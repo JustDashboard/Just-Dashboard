@@ -45,11 +45,17 @@ export type FileActions = {
   /** Delete without the Trash: Shift+Delete. */
   onDeleteForGood?: () => void
   onEditImage: () => void
-  onToggleStar: () => void
+  /** Left out where a star means nothing: a place held inside another page. */
+  onToggleStar?: () => void
   starred: boolean
   /** The colour a folder is drawn in, and the way to change it. */
   colour: FolderColour
   onColour: (colour: FolderColour) => void
+  /**
+   * A link that leads out of the place the manager is held in (`scope.ts`):
+   * only what acts on the link itself, and Open, which says why it is not.
+   */
+  leaves?: boolean
 }
 
 /**
@@ -116,6 +122,7 @@ export function archiveHref(base: string, paths: string[], format: "zip" | "tar.
  * and the repository view on a folder.
  */
 export function fileVerbs(entry: FileEntry, caps: RowCaps, actions: FileActions): Verb[][] {
+  if (actions.leaves) return leavingVerbs(entry, caps, actions)
   const kind = entry.isDir ? null : mediaKind(entry.name)
   const groups: Verb[][] = []
 
@@ -194,11 +201,13 @@ export function fileVerbs(entry: FileEntry, caps: RowCaps, actions: FileActions)
       },
     ]
     if (caps.write) {
-      go.push({
-        id: "star",
-        label: actions.starred ? "Unstar folder" : "Star folder",
-        onSelect: actions.onToggleStar,
-      })
+      if (actions.onToggleStar) {
+        go.push({
+          id: "star",
+          label: actions.starred ? "Unstar folder" : "Star folder",
+          onSelect: actions.onToggleStar,
+        })
+      }
       go.push(colourVerb(actions.colour, actions.onColour))
     }
     groups.push(go)
@@ -234,6 +243,49 @@ export function fileVerbs(entry: FileEntry, caps: RowCaps, actions: FileActions)
         danger: true,
         shortcut: "Del",
       },
+      ...(actions.onDeleteForGood
+        ? [
+            {
+              id: "delete-permanently",
+              label: "Delete permanently",
+              onSelect: actions.onDeleteForGood,
+              danger: true,
+              shortcut: "⇧Del",
+            },
+          ]
+        : []),
+    ])
+  }
+  return groups
+}
+
+/**
+ * A link that leads out of the held place: nothing that reads or writes
+ * through it — view, edit, download, extract, a shell or Git there — but what
+ * moves, names or removes the link itself, which stays inside.
+ */
+function leavingVerbs(entry: FileEntry, caps: RowCaps, actions: FileActions): Verb[][] {
+  const groups: Verb[][] = [
+    [{ id: "open", label: "Open", onSelect: actions.onOpen, shortcut: "↵" }],
+    [
+      {
+        id: "path",
+        label: "Copy path",
+        onSelect: () => void copyText(entry.path, "Path copied"),
+      },
+    ],
+  ]
+  if (caps.write) {
+    groups.push([
+      { id: "rename", label: "Rename", onSelect: actions.onRename, shortcut: "F2" },
+      { id: "duplicate", label: "Duplicate", onSelect: actions.onDuplicate },
+      { id: "copy", label: "Copy", onSelect: actions.onCopy, shortcut: "⌃C" },
+      { id: "cut", label: "Cut", onSelect: actions.onCut, shortcut: "⌃X" },
+    ])
+  }
+  if (caps.destruct) {
+    groups.push([
+      { id: "delete", label: "Delete", onSelect: actions.onDelete, danger: true, shortcut: "Del" },
       ...(actions.onDeleteForGood
         ? [
             {

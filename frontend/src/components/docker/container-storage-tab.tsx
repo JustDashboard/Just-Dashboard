@@ -1,541 +1,255 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Cpu, FolderClosed, Information, Servers, Warning, type Icon } from "@/components/icons"
-import { notify } from "@/lib/toast"
-import { get } from "@/lib/api"
-import { bytes, relativeTime } from "@/lib/format"
-import type {
-  ContainerDetail,
-  FileChange,
-  MigrationPlan,
-  WritableEntry,
-  WritableLayerReport,
-} from "@/lib/types"
+import { Database, LockClosed, Warning } from "@/components/icons"
+import { ApiError, get } from "@/lib/api"
 import { cn } from "@/lib/utils"
+import type { ContainerDetail, FileChange, FileEntry } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
-import { FileBrowser } from "@/components/files/inline-browser"
-import { Pane, PaneFooter, PaneHeader, Well } from "@/components/panel"
-import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
-import { ProductLogo, imageProduct } from "@/components/product-logo"
-import { Tag } from "@/components/tag"
-import { Button } from "@/components/ui/button"
-import { FormNote } from "@/components/form"
-import { Definition } from "@/components/docker/explain"
-import { DatabaseStorageWarning, looksLikeDatabase } from "@/components/docker/shared"
+import { Explain } from "@/components/explain"
+import { ErrorState } from "@/components/state"
+import { FileManager, type FileManagerScope } from "@/components/files/file-manager"
+import { FileEditorSheet } from "@/components/files/file-editor"
+import { MediaViewer } from "@/components/files/media-viewer"
+import { mediaKind } from "@/components/files/media"
+import { looksLikeDatabase } from "@/components/docker/shared"
+import { MountList, useMountSources } from "@/components/docker/storage-mounts"
+import { NotKeptView } from "@/components/docker/storage-not-kept"
+import {
+  containerMounts,
+  mountKey,
+  NOT_KEPT,
+  notKeptPaths,
+  shownPlace,
+  type Mount,
+} from "@/components/docker/storage"
 
 /**
- * What this container's storage actually is, said in the order it is asked
- * about.
+ * The container's storage, as the file manager: its mounts where Files has
+ * its places, and each one opened in the very same manager — drag in from the
+ * desktop, drag rows into folders, cut and paste, rename, delete to the Trash
+ * with Undo, the details pane, the viewer and the editors, the keys.
  *
- * This tab used to render each mount as a bare fenced block with two small-caps
- * tags above it — `VOLUME` `READ-WRITE` — and one monospace line reading
- * `/var/lib/docker/volumes/bet-bot_tracker-data/_data → /data`. Every word in
- * that is true and none of it answers the question somebody opens this tab
- * with, which is *where does this container's data live and will it survive*.
- * The arrow even pointed the wrong way round for how it is read: the host path
- * is the least interesting half and it was first and widest.
+ * It replaces a framed read-only browser beside a rail, with the writable
+ * layer's warning in a box under both. The question somebody opens this tab
+ * with — did the backup land, what is in this volume, can I drop a file in —
+ * is answered by doing it here. What the container wrote where nothing keeps
+ * it is a place of its own under the mounts, shown only when there is any.
  *
- * So the path inside the container leads — that is the one the application's
- * own configuration refers to — the kind of storage is stated in words rather
- * than as a Docker noun, and where it actually lives follows it. The
- * consequence, which is the whole point, is one sentence per kind and one
- * hover card away.
- */
-const MOUNT_KIND: Record<
-  string,
-  {
-    label: string
-    term: string
-    /** Where the data really is, in the form a person would go looking for it. */
-    where: (mount: ContainerDetail["mounts"][number]) => string
-    /** Whether it outlives the container. The reason anyone reads this tab. */
-    survives: boolean
-  }
-> = {
-  volume: {
-    label: "Managed volume",
-    term: "volume",
-    // The volume's name, not the directory Docker keeps it in. `_data` under
-    // /var/lib/docker/volumes is an implementation detail of the storage
-    // driver; the name is the handle every other screen and command uses.
-    where: (mount) => mount.name || mount.source,
-    survives: true,
-  },
-  bind: {
-    label: "Folder on this server",
-    term: "bind",
-    where: (mount) => mount.source,
-    survives: true,
-  },
-  tmpfs: {
-    label: "Temporary memory",
-    term: "tmpfs",
-    where: () => "in RAM",
-    survives: false,
-  },
-}
-
-/**
- * Only a volume or a bind has somewhere to look. A tmpfs mount is memory: it
- * exists in the container's namespace and nowhere on this filesystem, so its
- * row never grows a control that could only fail.
- */
-function browsable(mount: ContainerDetail["mounts"][number]) {
-  return (mount.type === "volume" || mount.type === "bind") && Boolean(mount.source)
-}
-
-/**
- * The mounts, and what is in one of them — already open, as the file manager
- * draws a place: the mounts down a rail, the listing of the picked one beside
- * it, one frame around both.
- *
- * Each mount was a row that had to be expanded before it showed anything, and
- * then a line of grey text over a browser of its own. The question somebody
- * opens this tab with — did the backup land, is this the volume with the
- * database in it — was a click and a scroll away on every visit. Now the
- * first mount there is something to look in is open with the tab, the rail
- * draws each mount as the kind of storage it is in that kind's hue, and with
- * more than one to look in, picking a row is what changes the listing, the
- * way the file manager's sidebar does. The rail's foot says how much of what
- * it writes the container keeps.
+ * A workbench: the root runs to the box the page gives it, draws no frame and
+ * owns its scrolling.
  */
 export function ContainerStorageTab({ detail }: { detail: ContainerDetail }) {
-  const mounts = detail.mounts
-  const [selected, setSelected] = useState(() => mounts.findIndex(browsable))
-  const choosing = mounts.filter(browsable).length > 1
-  const mount = mounts[selected]
+  const mounts = containerMounts(detail)
+  const sources = useMountSources(detail.id, mounts)
+  const changes = usePoll<FileChange[]>(
+    (signal) => get<FileChange[]>(`/docker/containers/${detail.id}/changes`, undefined, signal),
+    0,
+    [detail.id],
+  )
+  // A mount point is listed by `docker diff` as written; its mount keeps it.
+  const notKept = useMemo(
+    () =>
+      notKeptPaths(
+        changes.data ?? [],
+        mounts.map((mount) => mount.destination),
+      ),
+    [changes.data, mounts],
+  )
+  const [chosen, setChosen] = useState<string | null>(null)
+  // A mount that is one file opens in the viewer or the editor, over the tab.
+  const [file, setFile] = useState<FileEntry | null>(null)
+
+  const states = sources.data?.map((s) => s.state) ?? []
+  // It holds still while loading (D11): no Not kept for a moment, then a mount.
+  const { current, settled } = shownPlace({
+    chosen,
+    mounts,
+    states: sources.data ? states : undefined,
+    notKept: notKept.length,
+    changesRead: changes.data !== undefined || changes.error !== undefined,
+  })
+  const index = mounts.findIndex((m) => mountKey(m) === current)
+  const mount: Mount | undefined = mounts[index]
+  const open = mount && sources.data?.[index]?.state === "folder" ? mount : undefined
 
   if (mounts.length === 0) {
-    return (
-      <div className="flex flex-col gap-3">
-        <EmptyNote>
-          Nothing is attached, so everything this container writes is destroyed when it is replaced.
-        </EmptyNote>
-        <WritableLayer containerId={detail.id} />
-      </div>
-    )
+    return <NoMounts containerId={detail.id} notKept={notKept} />
+  }
+
+  const pick = (key: string) => {
+    const at = mounts.findIndex((m) => mountKey(m) === key)
+    const source = sources.data?.[at]
+    if (source?.state === "file" && source.entry) setFile(source.entry)
+    else setChosen(key)
   }
 
   // Writing into a live database's own files is how a volume stops being
-  // restorable. A stopped container is not running that database, and telling
-  // somebody to stop what is already stopped is noise.
+  // restorable. A stopped container is not running that database.
   const databaseFiles =
-    mount &&
+    open &&
     detail.state === "running" &&
-    looksLikeDatabase(mount.name, mount.destination, mount.source, detail.image)
-  const kept = mounts.filter((m) => MOUNT_KIND[m.type]?.survives !== false).length
+    looksLikeDatabase(open.name, open.destination, open.source, detail.image)
+  // Read-only is the container's: this server writes there as Files does, and
+  // says so over the rows rather than letting a delete surprise anyone.
+  const readOnly = open && !open.rw
+
+  const scope: FileManagerScope = {
+    root: open ? { path: open.source, label: open.destination } : null,
+    storageKey: "docker.storage",
+    label: "Storage",
+    side: {
+      label: "Mounts",
+      icon: <Database />,
+      content: (shown) => (
+        <MountList
+          mounts={mounts}
+          sources={sources.data}
+          current={current}
+          notKept={notKept.length}
+          onPick={(key) => {
+            pick(key)
+            shown()
+          }}
+        />
+      ),
+    },
+    body:
+      current === NOT_KEPT ? (
+        <NotKeptView containerId={detail.id} paths={notKept} />
+      ) : settled && !open ? (
+        <Quiet>
+          {states.includes("file")
+            ? "Pick a mount to open it."
+            : "Nothing here can be opened on this server."}
+        </Quiet>
+      ) : undefined,
+    bodyLabel: current === NOT_KEPT ? "Not kept" : undefined,
+    notice:
+      databaseFiles || readOnly ? (
+        <>
+          {databaseFiles && <DatabaseLine />}
+          {readOnly && <ReadOnlyLine />}
+        </>
+      ) : undefined,
+    explainError: (error) => <Unreachable error={error} />,
+  }
 
   return (
-    <div className="flex h-full min-h-0 animate-rise flex-col gap-3">
-      {databaseFiles && <DatabaseStorageWarning />}
-      <div className="flex min-h-[30rem] flex-1 flex-col overflow-hidden rounded-xl border bg-card min-[1400px]:flex-row lg:max-xl:flex-row">
-        <Pane
-          flush
-          // Beside the listing from `lg`, except where the page's own rail has
-          // just taken its width (`beside-rail.ts`): there it is over it.
-          className="shrink-0 border-hairline max-lg:max-h-72 max-lg:border-b min-[1400px]:w-80 min-[1400px]:border-r lg:max-xl:w-80 lg:max-xl:border-r xl:max-[1399px]:max-h-72 xl:max-[1399px]:border-b"
-        >
-          <PaneHeader className="justify-between px-3 py-2">
-            <span className="eyebrow">Mounts</span>
-            <span className="numeric text-hint text-muted-foreground">{mounts.length}</span>
-          </PaneHeader>
-          <ul aria-label="Mounts" className="min-h-0 flex-1 space-y-px overflow-auto p-1.5">
-            {mounts.map((m, i) => (
-              <MountRow
-                key={i}
-                mount={m}
-                image={detail.image}
-                selected={choosing && i === selected}
-                onSelect={choosing && browsable(m) ? () => setSelected(i) : undefined}
-              />
-            ))}
-          </ul>
-          <PaneFooter className="px-3 text-hint text-muted-foreground">
-            {kept === mounts.length
-              ? "Every mount outlives the container"
-              : `${kept} of ${mounts.length} outlive the container`}
-          </PaneFooter>
-        </Pane>
-        {mount && browsable(mount) ? (
-          // Flush inside the workbench's one frame, the way the file manager's
-          // listing sits beside its sidebar.
-          <FileBrowser
-            fill
-            className="min-h-80 rounded-none border-0"
-            root={mount.source}
-            label={mount.type === "volume" ? MOUNT_KIND.volume.where(mount) : undefined}
-            emptyNote={
-              mount.type === "volume"
-                ? "Nothing has been written to this volume yet."
-                : "This folder is empty."
-            }
-          />
-        ) : (
-          <EmptyState
-            icon={Cpu}
-            title="Nothing here to look in"
-            description="Its mounts are memory, which exists inside the container and nowhere on this server's disk."
-          />
-        )}
-      </div>
-      <WritableLayer containerId={detail.id} />
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <FileManager scope={scope} />
+      <MountFile entry={file} onClose={() => setFile(null)} />
     </div>
   )
 }
 
-/** Each kind of storage in the hue that names it, the way the file manager colours a folder. */
-const KIND_MARK: Record<string, { glyph: Icon; hue: string }> = {
-  volume: { glyph: Servers, hue: "var(--tag-blue)" },
-  bind: { glyph: FolderClosed, hue: "var(--tag-cyan)" },
-  tmpfs: { glyph: Cpu, hue: "var(--tag-violet)" },
-}
-
 /**
- * One mount: the path the application inside was configured with, and under
- * it what kind of storage that is and where it really lives. Docker's own
- * socket is drawn in red, because a container holding it can control Docker.
+ * One file mounted on its own (`/etc/localtime`, a config file): the viewer
+ * for media, the editor for the rest, as a double-click in Files would.
  */
-function MountRow({
-  mount,
-  image,
-  selected,
-  onSelect,
-}: {
-  mount: ContainerDetail["mounts"][number]
-  image: string
-  selected: boolean
-  /** Set when there is more than one mount to look in and this is one of them. */
-  onSelect?: () => void
-}) {
-  const kind = MOUNT_KIND[mount.type]
-  const where = kind ? kind.where(mount) : mount.source
-  const socket = mount.type === "bind" && /(^|\/)docker\.sock$/.test(mount.source)
-  const database =
-    mount.type === "volume" && looksLikeDatabase(mount.name, mount.destination, mount.source, image)
-  const mark = KIND_MARK[mount.type] ?? KIND_MARK.bind
-  const Glyph = socket ? Warning : mark.glyph
-
-  const facts = (
+function MountFile({ entry, onClose }: { entry: FileEntry | null; onClose: () => void }) {
+  // The viewer's "Open in the editor" hands the same file over.
+  const [edit, setEdit] = useState<string | null>(null)
+  const media = entry && !edit && mediaKind(entry.name)
+  return (
     <>
-      {database ? (
-        <ProductLogo id={imageProduct(image)} size="sm" fallback={Servers} />
-      ) : (
-        <span
-          aria-hidden
-          className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline bg-background"
-          style={{ color: socket ? "var(--destructive)" : mark.hue }}
-        >
-          <Glyph className="size-4" />
-        </span>
-      )}
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-mono text-body" title={mount.destination}>
-          {mount.destination}
-        </span>
-        <span className="block truncate text-hint text-muted-foreground" title={where}>
-          {socket ? "Docker's own socket" : (kind?.label ?? mount.type)} · {where}
-        </span>
-      </span>
+      <MediaViewer
+        items={entry && media ? [entry] : []}
+        index={entry && media ? 0 : null}
+        canWrite={false}
+        onClose={onClose}
+        onIndexChange={() => undefined}
+        onEditImage={setEdit}
+        onOpenEditor={setEdit}
+      />
+      <FileEditorSheet
+        path={entry && !media ? (edit ?? entry.path) : null}
+        onOpenChange={(open) => {
+          if (open) return
+          setEdit(null)
+          onClose()
+        }}
+      />
     </>
   )
-  const row = "flex min-w-0 flex-1 items-center gap-2.5 px-2 py-1.5"
-
-  return (
-    <li
-      className={cn(
-        "group flex min-w-0 items-center gap-1 rounded-md pr-1.5 transition-colors",
-        selected ? "bg-accent text-accent-foreground" : onSelect && "hover:bg-row-hover",
-      )}
-    >
-      {onSelect ? (
-        <button
-          type="button"
-          aria-pressed={selected}
-          onClick={onSelect}
-          className={cn(row, "rounded-md text-left focus-ring-inset")}
-        >
-          {facts}
-        </button>
-      ) : (
-        <span className={row}>{facts}</span>
-      )}
-      <span className="flex shrink-0 flex-col items-end gap-0.5">
-        {!mount.rw && <Tag>read-only</Tag>}
-        {kind?.survives === false && <Tag tone="warning">not kept</Tag>}
-      </span>
-      {kind && <Definition name={kind.term} />}
-    </li>
-  )
 }
 
-/**
- * Where the writable layer went, and whether any of it matters.
- *
- * "This container has written 38.7 GB into itself" is a true sentence nobody
- * can act on. The questions behind it are which directory holds it, whether
- * that directory looks like data somebody meant to keep, and whether anything
- * is mounted at it — because a writable layer is destroyed by every recreate,
- * so 35 GB under /app/data with no volume there is a database that will vanish
- * on the next image update.
- *
- * The breakdown is measured by running `du` inside the container, which means
- * it needs the container running and needs the image to ship `du`. Both
- * failures are reported as themselves rather than as an empty result: an
- * unmeasurable layer is a different thing from an empty one.
- */
-function WritableLayer({ containerId }: { containerId: string }) {
-  const [analyzing, setAnalyzing] = useState(false)
-  const [report, setReport] = useState<WritableLayerReport | null>(null)
-  const [failed, setFailed] = useState<Error | null>(null)
-
-  const changes = usePoll<FileChange[]>(
-    (signal) => get<FileChange[]>(`/docker/containers/${containerId}/changes`, undefined, signal),
-    0,
-    [containerId],
-  )
-
-  const interesting = useMemo(() => {
-    const noise =
-      /^\/(tmp|run|proc|sys|dev|var\/(run|log|cache|tmp|lib\/(apt|dpkg))|etc\/(hosts|hostname|resolv\.conf|mtab))/
-    return (changes.data ?? []).filter((c) => c.kind !== "deleted" && !noise.test(c.path))
-  }, [changes.data])
-
-  // Directories with children collapse to the directory: fifty files under
-  // /var/lib/postgresql/data is one fact, not fifty.
-  const roots = useMemo(() => {
-    const out: string[] = []
-    for (const change of interesting) {
-      if (!out.some((r) => change.path === r || change.path.startsWith(r + "/"))) {
-        out.push(change.path)
-      }
-    }
-    return out.slice(0, 40)
-  }, [interesting])
-
-  const analyze = async (refresh = false) => {
-    setAnalyzing(true)
-    setFailed(null)
-    try {
-      setReport(
-        await get<WritableLayerReport>(
-          `/docker/containers/${containerId}/writable-layer`,
-          refresh ? { refresh: true } : undefined,
-        ),
-      )
-    } catch (err) {
-      setFailed(err as Error)
-    } finally {
-      setAnalyzing(false)
-    }
-  }
-
-  if (changes.loading || (roots.length === 0 && !report)) return null
-
+/** Nothing mounted: the one sentence that matters, and what it has written anyway. */
+function NoMounts({
+  containerId,
+  notKept,
+}: {
+  containerId: string
+  notKept: ReturnType<typeof notKeptPaths>
+}) {
   return (
-    <div className="space-y-3">
-      <Notice
-        title={`${roots.length} ${roots.length === 1 ? "path is" : "paths are"} written with nothing keeping them`}
-        icon={Warning}
-        tone="warning"
-      >
-        <p>
-          Nothing above is mounted at these, so they are in{" "}
-          <Definition name="writableLayer">the container&apos;s own filesystem</Definition>. They
-          are not backed up, and they are destroyed the next time this container is recreated —
-          which includes every image update.
-        </p>
-        <div className="mt-2 flex max-h-28 flex-wrap gap-1 overflow-auto">
-          {roots.map((path) => (
-            <Tag key={path} mono className="text-foreground">
-              {path}
-            </Tag>
-          ))}
-        </div>
-        <Button
-          size="xs"
-          variant="outline"
-          className="mt-2"
-          onClick={() => analyze(Boolean(report))}
-          pending={analyzing}
-        >
-          {report ? "Measure again" : "Measure disk usage"}
-        </Button>
-      </Notice>
-
-      {failed && <ErrorState error={failed} />}
-      {report && <WritableLayerReportView report={report} containerId={containerId} />}
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-card">
+      <Quiet className={notKept.length > 0 ? "flex-none border-b border-hairline py-8" : undefined}>
+        Nothing is mounted: everything it writes is lost when it is replaced.
+      </Quiet>
+      {notKept.length > 0 && <NotKeptView containerId={containerId} paths={notKept} />}
     </div>
   )
 }
 
-function WritableLayerReportView({
-  report,
-  containerId,
-}: {
-  report: WritableLayerReport
-  containerId: string
-}) {
-  if (report.state !== "measured") {
-    return (
-      <Notice
-        title={
-          report.state === "failed"
-            ? "The breakdown could not be measured"
-            : "The breakdown is not available for this container"
-        }
-        icon={Information}
-      >
-        <p>{report.reason}</p>
-        {report.total > 0 && (
-          <p className="mt-1">
-            Docker still reports the total: <b>{bytes(report.total)}</b>.
-          </p>
-        )}
-      </Notice>
-    )
-  }
-
-  const biggest = report.entries.filter((e) => e.size > 0).slice(0, 8)
+function Quiet({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <section className="space-y-2">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="eyebrow">Where it went</p>
-        <p className="text-hint text-muted-foreground">
-          {report.method} · {relativeTime(report.measuredAt)}
-        </p>
-      </div>
-
-      {/* Eight directories as eight rows of a table read down — path, kind,
-          size — with a hairline between them. Framed one by one they were a
-          stack of eight boxes whose figures could not be compared. */}
-      <ul className="divide-y divide-hairline">
-        {biggest.map((entry) => (
-          <li key={entry.path} className="flex min-w-0 items-center gap-2 py-1.5 text-xs">
-            <span className="min-w-0 flex-1 truncate font-mono text-hint">{entry.path}</span>
-            {entry.mounted ? (
-              <Tag>on a mount</Tag>
-            ) : entry.persistent ? (
-              <Tag tone="warning">not backed by storage</Tag>
-            ) : (
-              <Tag>{entry.kind}</Tag>
-            )}
-            <span className="numeric w-16 shrink-0 text-right font-mono text-hint">
-              {bytes(entry.size)}
-            </span>
-          </li>
-        ))}
-      </ul>
-
-      {/*
-        The two figures come from two different measurements — Docker's diff
-        accounting and `du` counting allocated blocks — so they will not match
-        exactly. Stating the gap is more trustworthy than reconciling it
-        silently.
-      */}
-      <FormNote>
-        Docker reports {bytes(report.total)} for the whole layer; the directories above account for{" "}
-        {bytes(report.accounted)}. The two are measured differently — Docker counts the difference
-        from the image, `du` counts allocated blocks — so they agree only approximately.
-      </FormNote>
-
-      {report.unbacked.length > 0 && (
-        <MigrationSuggestion containerId={containerId} entries={report.unbacked} />
+    <div
+      className={cn(
+        "flex min-h-0 flex-1 items-center justify-center px-6 py-12 text-center text-body text-muted-foreground",
+        className,
       )}
-    </section>
+    >
+      <p>{children}</p>
+    </div>
   )
 }
 
-/**
- * A directory holding real data with no volume under it, and what to do about
- * it — described, never performed.
- *
- * The safe version of this migration stops the service, copies data the
- * operator has just been told they cannot afford to lose, edits the compose
- * file and starts it again, with a rollback if any step fails. That is not a
- * thing to do silently behind a button, so the dashboard produces the exact
- * plan and the exact commands and the operator runs them, able to stop between
- * any two.
- */
-function MigrationSuggestion({
-  containerId,
-  entries,
-}: {
-  containerId: string
-  entries: WritableEntry[]
-}) {
-  const [plan, setPlan] = useState<MigrationPlan | null>(null)
-  const [busy, setBusy] = useState(false)
-  const worst = entries[0]
-
-  const build = async () => {
-    setBusy(true)
-    try {
-      setPlan(
-        await get<MigrationPlan>(`/docker/containers/${containerId}/migration-plan`, {
-          path: worst.path,
-        }),
-      )
-    } catch (err) {
-      notify.error("Could not work out a migration plan", err)
-    } finally {
-      setBusy(false)
-    }
-  }
-
+/** A running database's own files are open: one line, the reason behind it on hover. */
+function DatabaseLine() {
   return (
-    <Notice title="This data will not survive a recreate" icon={Warning} tone="warning">
-      <p>
-        <span className="font-mono">{worst.path}</span> holds {bytes(worst.size)} and nothing is
-        mounted there, so it lives in the container&apos;s own filesystem. Every image update
-        replaces that filesystem.
-      </p>
-      {entries.length > 1 && (
-        <p className="mt-1">
-          {entries.length - 1} other {entries.length === 2 ? "directory is" : "directories are"} in
-          the same position:{" "}
-          {entries
-            .slice(1)
-            .map((e) => e.path)
-            .join(", ")}
-          .
-        </p>
-      )}
-      {!plan ? (
-        <Button size="xs" variant="outline" className="mt-2" onClick={build} pending={busy}>
-          Create a migration plan
-        </Button>
-      ) : (
-        <div className="mt-2 space-y-2">
-          <ol className="space-y-1.5 text-hint">
-            {plan.steps.map((step, i) => (
-              <li key={i}>
-                <b>
-                  {i + 1}. {step.title}
-                </b>
-                <span className="block text-muted-foreground">{step.detail}</span>
-              </li>
-            ))}
-          </ol>
-          <div>
-            <p className="eyebrow mb-1">The commands</p>
-            <Well className="max-h-48 font-mono text-micro whitespace-pre">
-              {plan.commands.join("\n")}
-            </Well>
-          </div>
-          {plan.composePatch && (
-            <div>
-              <p className="eyebrow mb-1">Add to the compose file</p>
-              <Well className="font-mono text-micro whitespace-pre">{plan.composePatch}</Well>
-            </div>
-          )}
-          {plan.warnings.map((warning, i) => (
-            <p key={i} className="text-hint text-warning">
-              {warning}
-            </p>
-          ))}
-        </div>
-      )}
-    </Notice>
+    <p className="flex items-center gap-2 border-b border-hairline px-3 py-1.5 text-hint text-warning">
+      <Warning aria-hidden className="size-3.5 shrink-0" />
+      <span className="min-w-0 truncate">A running database&apos;s files</span>
+      <Explain label="Why this matters">
+        Reading is safe. Changing or deleting one underneath a running database corrupts it in ways
+        that only show up later: stop the container first to write here.
+      </Explain>
+    </p>
   )
+}
+
+/** A mount the container cannot write to, open here where it can be written. */
+function ReadOnlyLine() {
+  return (
+    <p className="flex items-center gap-2 border-b border-hairline px-3 py-1.5 text-hint text-muted-foreground">
+      <LockClosed aria-hidden className="size-3.5 shrink-0" />
+      <span className="min-w-0 truncate">Read-only inside the container</span>
+      <Explain label="What read-only means here">
+        The container cannot change these files. This server can, as Files can: what is changed
+        here, the container sees at once.
+      </Explain>
+    </p>
+  )
+}
+
+/** A mount the server would not list, said as what it means rather than as a 403. */
+function Unreachable({ error }: { error: Error }) {
+  if (error instanceof ApiError && error.code === "outside_root") {
+    return (
+      <Quiet>
+        <span className="inline-flex items-center gap-1.5">
+          Outside the folders this dashboard may open
+          <Explain label="Why it cannot be opened">
+            JD_FILE_ROOTS limits the folders the dashboard may open, and this mount&apos;s source is
+            not under any of them. Add it there to work with these files.
+          </Explain>
+        </span>
+      </Quiet>
+    )
+  }
+  if (error instanceof ApiError && error.status === 404) {
+    return <Quiet>This folder is no longer on this server&apos;s disk.</Quiet>
+  }
+  return <ErrorState error={error} className="m-4" />
 }

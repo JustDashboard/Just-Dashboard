@@ -94,7 +94,7 @@ never into `docs/audits/`.
   it to use the existing Playwright worker setting.
 - No function in `frontend/src` may cross 500 lines, and the ones already over it may only get
   shorter. `frontend/scripts/function-sizes.json` records each of them with its length (51 in
-  November 2026, `FilesPage` the longest), and `frontend/scripts/function-sizes.test.js`, part of
+  December 2026, `SiteFormBody` the longest), and `frontend/scripts/function-sizes.test.js`, part of
   the `bun test src scripts` that `scripts/test-changed.sh` runs, fails when a function not in the
   record crosses the limit or a recorded one grows. Split the component, pulling its decisions into
   a pure, unit-tested module the way `components/files/keymap.ts` holds the Files page's keys,

@@ -81,14 +81,14 @@ func everyChart(t *testing.T, r *Recorder, base time.Time) (string, *SizingUsage
 	ids := []string{chartWebFirst, chartWebSecond, chartDatabase}
 	read := map[string]any{}
 	for _, name := range []string{"web", "db", "anonymous"} {
-		series, err := r.ContainerRange(ctx, name, from, to, 60)
+		series, err := r.ContainerRange(ctx, name, "", from, to, 60)
 		if err != nil {
 			t.Fatal(err)
 		}
 		read["range "+name] = series
 		// A window that begins after the replacement, whose first rate needs
 		// the sample before it.
-		late, err := r.ContainerRange(ctx, name, base.Add(25*time.Minute), to, 600)
+		late, err := r.ContainerRange(ctx, name, "", base.Add(25*time.Minute), to, 600)
 		if err != nil {
 			t.Fatal(err)
 		}

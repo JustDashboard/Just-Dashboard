@@ -1,0 +1,323 @@
+"use client"
+
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  FolderOpen,
+  GridSquare,
+  ListUnordered,
+  Location,
+  MagnifyingGlass,
+  PreviewDocument,
+  RefreshClockwise,
+  SidebarLeftClose,
+  SidebarLeftOpen,
+  SidebarRightClose,
+  SidebarRightOpen,
+  Star,
+  StarFill,
+} from "@/components/icons"
+import { cn } from "@/lib/utils"
+import type { FileEntry, FilePlaces } from "@/lib/types"
+import { PaneHeader } from "@/components/panel"
+import { GitHubAccountControl } from "@/components/git/github-account"
+import { FolderIcon, FolderSwatch, type FolderColour } from "@/components/file-icon"
+import { FolderColourMenu } from "@/components/files/folder-colour"
+import type { TileSize } from "@/components/files/grid-view"
+import { PathBar } from "@/components/files/path-bar"
+import { PlacesMenu } from "@/components/files/places-menu"
+import { MoreMenu } from "@/components/files/more-menu"
+import { StripGroup, STRIP_SEGMENT } from "@/components/files/strip"
+import type { FileSearchMode } from "@/components/files/quick-open"
+import { homeFor } from "@/components/files/search"
+import type { Verb } from "@/components/files/file-actions"
+import type { DropMode } from "@/components/files/dnd"
+import type { ScopeRoot } from "@/components/files/scope"
+import {
+  ArrangeMenu,
+  NewMenu,
+  UploadMenu,
+  type Sort,
+  type ViewMode,
+} from "@/components/files/file-manager-parts"
+import { IconAction } from "@/components/icon-action"
+import { Button } from "@/components/ui/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+
+export type StripProps = {
+  /** Set when the manager is held inside one place (`scope.ts`). */
+  root: ScopeRoot | null
+  places: FilePlaces | undefined
+  recent: string[]
+  path: string | null
+  here: FileEntry | null
+  canWrite: boolean
+  showSidebar: boolean
+  setShowSidebar: (v: boolean) => void
+  showInspector: boolean
+  setShowInspector: (v: boolean) => void
+  navigation: {
+    back: () => void
+    forward: () => void
+    canBack: boolean
+    canForward: boolean
+  }
+  navigate: (path: string) => void
+  up: string | null
+  reload: () => void
+  defaultColour: FolderColour | undefined
+  setDefaultColour: (colour: FolderColour) => void
+  starred: boolean
+  toggleStar: (dir: string, name: string) => void
+  search: (mode: FileSearchMode) => void
+  view: ViewMode
+  setView: (v: ViewMode) => void
+  sort: Sort
+  setSort: (s: Sort) => void
+  showHidden: boolean
+  setShowHidden: (v: boolean) => void
+  tile: TileSize
+  setTile: (v: TileSize) => void
+  newFolder: () => void
+  newFile: () => void
+  newSymlink: () => void
+  fetchLink: () => void
+  uploadFiles: () => void
+  uploadFolder: () => void
+  moreVerbs: Verb[][]
+  dropInto?: (paths: string[], dir: string, mode: DropMode) => void
+  dropFilesInto?: (transfer: DataTransfer, dir: string) => void
+  /** The embed's way out to the Files page, at the folder open. */
+  openInFiles?: () => void
+}
+
+/**
+ * Every control in the strip has a face, and the faces come in groups: the
+ * way back and forward, where you are, finding, how the folder is drawn, and
+ * what you can make here. It used to be a row of bare glyphs with three boxed
+ * controls dropped among them, so nothing said which buttons belonged
+ * together and the boxed ones read as the only ones that were buttons.
+ *
+ * Below `lg` there is one row of it and no more: the way back, the path, find
+ * and New, and one button for the rest. Wrapped, it was three rows of glyphs
+ * over a phone's listing; the places and the details it had no room to offer
+ * at all are panes on the bar at the foot.
+ *
+ * Held inside a place, the strip keeps what works there: the places menu, the
+ * star, the colour for every folder and the GitHub account are the Files
+ * page's, and the path cannot be typed past the place's top.
+ */
+export function FileManagerStrip(props: StripProps) {
+  const { root, path, here, canWrite, navigation } = props
+  return (
+    <PaneHeader className="gap-x-2 gap-y-1.5 px-2 py-1.5 lg:flex-wrap">
+      <IconAction
+        variant="outline"
+        label={props.showSidebar ? "Hide the sidebar" : "Show the sidebar"}
+        aria-pressed={props.showSidebar}
+        className="hidden size-8 lg:inline-flex"
+        onClick={() => props.setShowSidebar(!props.showSidebar)}
+      >
+        {props.showSidebar ? <SidebarLeftClose /> : <SidebarLeftOpen />}
+      </IconAction>
+      {/* The sidebar lists the places; put away at a desk, the same
+          list sits behind this button. A phone has them as a pane. */}
+      {!root && (
+        <div className={props.showSidebar ? "hidden" : "max-lg:hidden"}>
+          <PlacesMenu
+            places={props.places}
+            recent={props.recent}
+            current={path ?? "/"}
+            onPick={props.navigate}
+          >
+            {/* PlacesMenu hands this to its DropdownMenuTrigger asChild. */}
+            {/* eslint-disable-next-line retired-apis/retired */}
+            <Button size="icon-sm" variant="outline" aria-label="Places">
+              <Location className="size-3.5" />
+            </Button>
+          </PlacesMenu>
+        </div>
+      )}
+
+      <StripGroup aria-label="Folder navigation">
+        <IconAction
+          label="Back to previous folder"
+          className={STRIP_SEGMENT}
+          disabled={!navigation.canBack}
+          onClick={navigation.back}
+        >
+          <ArrowLeft />
+        </IconAction>
+        <IconAction
+          label="Forward to next folder"
+          className={cn(STRIP_SEGMENT, "max-lg:hidden")}
+          disabled={!navigation.canForward}
+          onClick={navigation.forward}
+        >
+          <ArrowRight />
+        </IconAction>
+        <IconAction
+          label="Go to parent folder"
+          className={cn(STRIP_SEGMENT, "max-lg:hidden")}
+          disabled={!props.up}
+          onClick={() => props.up && props.navigate(props.up)}
+        >
+          <ArrowUp />
+        </IconAction>
+        <IconAction
+          label="Refresh"
+          className={cn(STRIP_SEGMENT, "max-lg:hidden")}
+          onClick={props.reload}
+        >
+          <RefreshClockwise />
+        </IconAction>
+      </StripGroup>
+
+      {/* Where you are, drawn as the field it turns into on Ctrl+L: the
+          folder's colour at its head, the crumbs, and the star at its
+          end, because starring is a fact about this path. */}
+      <div className="flex h-8 min-w-0 flex-1 basis-0 items-center gap-0.5 rounded-md border border-input bg-input/30 pr-0.5 pl-0.5 focus-ring-within lg:basis-64">
+        {here &&
+          (canWrite && !root ? (
+            <FolderColourMenu
+              value={props.defaultColour ?? "blue"}
+              onPick={(c) => props.setDefaultColour(c)}
+              label="Colour all folders"
+            >
+              <button
+                type="button"
+                aria-label="Colour all folders"
+                className="inline-flex size-7 shrink-0 items-center justify-center rounded-md focus-ring-inset transition-colors hover:bg-accent max-lg:hidden"
+              >
+                <FolderSwatch colour={props.defaultColour ?? "blue"} className="size-4" />
+              </button>
+            </FolderColourMenu>
+          ) : (
+            <span className="inline-flex size-7 shrink-0 items-center justify-center max-lg:hidden">
+              <FolderIcon name={here.name} path={here.path} className="size-4" />
+            </span>
+          ))}
+        <PathBar
+          path={path ?? root?.path ?? "/"}
+          home={root ? undefined : homeFor(path ?? "/", props.places)}
+          root={root ?? undefined}
+          onNavigate={props.navigate}
+          onDropPaths={props.dropInto}
+          onDropFiles={props.dropFilesInto}
+          className="min-w-0 flex-1"
+        />
+        {canWrite && here && !root && (
+          <IconAction
+            label={props.starred ? "Unstar this folder" : "Star this folder"}
+            aria-pressed={props.starred}
+            className="size-7 focus-ring-inset max-lg:hidden"
+            onClick={() => props.toggleStar(here.path, here.name)}
+          >
+            {props.starred ? <StarFill className="text-warning" /> : <Star />}
+          </IconAction>
+        )}
+      </div>
+
+      <StripGroup aria-label="Search" className="bg-input/30">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label="Find"
+              className="flex items-center gap-2 px-2.5 text-body text-muted-foreground focus-ring-inset transition-colors hover:bg-accent hover:text-foreground max-lg:w-8 max-lg:justify-center max-lg:px-0 lg:w-44"
+              onClick={() => props.search("names")}
+            >
+              <MagnifyingGlass className="size-4 shrink-0" />
+              <span className="hidden flex-1 text-left lg:inline">Find files</span>
+              <kbd className="hidden rounded-sm border border-hairline px-1 font-mono text-micro lg:inline">
+                Ctrl P
+              </kbd>
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Find files by name · Ctrl+P / ⌘P</TooltipContent>
+        </Tooltip>
+        <IconAction
+          label="Search inside files"
+          className={cn(STRIP_SEGMENT, "max-lg:hidden")}
+          onClick={() => props.search("content")}
+        >
+          <PreviewDocument />
+        </IconAction>
+      </StripGroup>
+
+      <div className="flex shrink-0 items-center gap-2 max-lg:hidden">
+        <ToggleGroup
+          type="single"
+          size="sm"
+          variant="outline"
+          value={props.view}
+          onValueChange={(v) => v && props.setView(v as ViewMode)}
+          aria-label="View"
+        >
+          <ToggleGroupItem value="list" aria-label="Details" className="min-w-8 px-0">
+            <ListUnordered className="size-3.5" />
+          </ToggleGroupItem>
+          <ToggleGroupItem value="grid" aria-label="Tiles" className="min-w-8 px-0">
+            <GridSquare className="size-3.5" />
+          </ToggleGroupItem>
+        </ToggleGroup>
+        <ArrangeMenu
+          sort={props.sort}
+          setSort={props.setSort}
+          showHidden={props.showHidden}
+          setShowHidden={props.setShowHidden}
+          tile={props.tile}
+          setTile={props.setTile}
+          grid={props.view === "grid"}
+        />
+      </div>
+
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        {/* Edits made here are committed somewhere else, so the account
+            those commits will carry belongs on this page too. */}
+        {!root && (
+          <div className="hidden md:contents">
+            <GitHubAccountControl compact="avatar" />
+          </div>
+        )}
+        {props.openInFiles && (
+          <IconAction
+            variant="outline"
+            label="Open in Files"
+            className="hidden size-8 lg:inline-flex"
+            onClick={props.openInFiles}
+          >
+            <FolderOpen />
+          </IconAction>
+        )}
+        {canWrite && (
+          <>
+            <NewMenu
+              onFolder={props.newFolder}
+              onFile={props.newFile}
+              onSymlink={props.newSymlink}
+              onLink={props.fetchLink}
+            />
+            <UploadMenu
+              className="max-lg:hidden"
+              onFiles={props.uploadFiles}
+              onFolder={props.uploadFolder}
+            />
+          </>
+        )}
+        <IconAction
+          variant="outline"
+          label={props.showInspector ? "Hide the details" : "Show the details"}
+          aria-pressed={props.showInspector}
+          className="hidden size-8 xl:inline-flex"
+          onClick={() => props.setShowInspector(!props.showInspector)}
+        >
+          {props.showInspector ? <SidebarRightClose /> : <SidebarRightOpen />}
+        </IconAction>
+        <MoreMenu groups={props.moreVerbs} className="lg:hidden" />
+      </div>
+    </PaneHeader>
+  )
+}

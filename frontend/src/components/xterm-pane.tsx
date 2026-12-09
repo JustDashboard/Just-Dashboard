@@ -51,6 +51,7 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Slider } from "@/components/ui/slider"
+import { useEdgeFade } from "@/components/tabs"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -345,6 +346,7 @@ export function XtermPane({
   actionsRef,
   flush,
   onActivity,
+  keysAside,
 }: {
   path: string
   query?: Query
@@ -359,6 +361,12 @@ export function XtermPane({
    * pane can be titled and marked busy without waiting for a poll.
    */
   onActivity?: (activity: TerminalActivity) => void
+  /**
+   * What the page adds to the control keys' strip, after a rule: a
+   * container's first commands. One strip at the foot rather than a second
+   * one under it.
+   */
+  keysAside?: React.ReactNode
   /** Shown in the pane header instead of the socket path — e.g. who you are. */
   subtitle?: React.ReactNode
   /** Session/window controls embedded in the terminal title bar. */
@@ -1730,29 +1738,7 @@ export function XtermPane({
         )}
       </div>
 
-      {/* The control keys, as buttons. Ctrl+C is unremarkable on a keyboard and
-          impossible on a phone, and this panel is reached from a phone more
-          often than its author would like. */}
-      <div className="flex shrink-0 items-center gap-0.5 overflow-x-auto border-t border-hairline bg-surface-header px-2 py-1">
-        {/* Words on a strip, not a row of framed keycaps: seven bordered boxes
-            under the emulator were the loudest line on the pane, and the
-            monospace label already says what each one is. */}
-        {CONTROL_KEYS.map((key) => (
-          <Tooltip key={key.label}>
-            <TooltipTrigger asChild>
-              <Button
-                size="xs"
-                variant="ghost"
-                className="h-6 shrink-0 rounded-sm px-1.5 font-mono text-hint font-normal text-muted-foreground hover:text-foreground"
-                onClick={() => send(key.bytes)}
-              >
-                {key.label}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{key.hint}</TooltipContent>
-          </Tooltip>
-        ))}
-      </div>
+      <ControlKeys onSend={send} aside={keysAside} />
 
       <PasteConfirmation
         paste={active ? pendingPaste : null}
@@ -1765,6 +1751,62 @@ export function XtermPane({
 
       <ShortcutsDialog open={active && shortcuts} onOpenChange={setShortcuts} />
     </Pane>
+  )
+}
+
+/**
+ * The control keys, as buttons. Ctrl+C is unremarkable on a keyboard and
+ * impossible on a phone, and this panel is reached from a phone more often
+ * than its author would like. Words on a strip, not a row of framed keycaps:
+ * seven bordered boxes under the emulator were the loudest line on the pane,
+ * and the monospace label already says what each one is.
+ */
+function ControlKeys({
+  onSend,
+  aside,
+}: {
+  onSend: (bytes: string) => void
+  /** The page's own presses after the keys, past a rule. */
+  aside?: React.ReactNode
+}) {
+  // It scrolls along itself where the keys and the page's presses outrun the
+  // width, without a scrollbar: a desktop's classic one made the strip taller
+  // exactly where it overflowed. The edge it runs on past fades instead, and
+  // a press reached by Tab is scrolled clear of it.
+  const { ref, onScroll, onFocus, className: edge } = useEdgeFade<HTMLDivElement>()
+  return (
+    <div
+      ref={ref}
+      data-slot="control-keys"
+      onScroll={onScroll}
+      onFocus={onFocus}
+      className={cn(
+        "flex shrink-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto border-t border-hairline bg-surface-header px-2 py-1 [&::-webkit-scrollbar]:hidden",
+        edge,
+      )}
+    >
+      {CONTROL_KEYS.map((key) => (
+        <Tooltip key={key.label}>
+          <TooltipTrigger asChild>
+            <Button
+              size="xs"
+              variant="ghost"
+              className="h-6 shrink-0 rounded-sm px-1.5 font-mono text-hint font-normal text-muted-foreground hover:text-foreground"
+              onClick={() => onSend(key.bytes)}
+            >
+              {key.label}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{key.hint}</TooltipContent>
+        </Tooltip>
+      ))}
+      {aside && (
+        <>
+          <span aria-hidden className="mx-1.5 h-4 w-px shrink-0 bg-hairline" />
+          {aside}
+        </>
+      )}
+    </div>
   )
 }
 

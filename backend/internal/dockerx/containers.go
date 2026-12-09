@@ -257,7 +257,7 @@ func (c *Client) enrichUptime(ctx context.Context, list []Container, inspectStop
 		if list[i].State != "running" || insp.State == nil {
 			continue
 		}
-		enrichContainer(&list[i], insp)
+		enrichContainer(&list[i], insp, c.cpuLimit(ctx, insp.HostConfig))
 	}
 }
 
@@ -277,7 +277,9 @@ func recordLastRun(ct *Container, insp container.InspectResponse) {
 	}
 }
 
-func enrichContainer(ct *Container, insp container.InspectResponse) {
+// enrichContainer fills in what inspect adds to a listing; cpus is the
+// container's processor limit (Client.cpuLimit).
+func enrichContainer(ct *Container, insp container.InspectResponse, cpus float64) {
 	if insp.State == nil {
 		return
 	}
@@ -292,15 +294,10 @@ func enrichContainer(ct *Container, insp container.InspectResponse) {
 	}
 	ct.HasHealthchk = healthFactsOf(insp).hasCheck
 	if insp.HostConfig != nil {
-		ct.MemoryLimit = insp.HostConfig.Memory
+		ct.MemoryLimit = memoryLimitOf(insp.HostConfig)
 		ct.RestartPolicy = string(insp.HostConfig.RestartPolicy.Name)
 		ct.Privileged = insp.HostConfig.Privileged
-		switch {
-		case insp.HostConfig.NanoCPUs > 0:
-			ct.CPULimit = float64(insp.HostConfig.NanoCPUs) / 1e9
-		case insp.HostConfig.CPUQuota > 0 && insp.HostConfig.CPUPeriod > 0:
-			ct.CPULimit = float64(insp.HostConfig.CPUQuota) / float64(insp.HostConfig.CPUPeriod)
-		}
+		ct.CPULimit = cpus
 	}
 }
 
@@ -332,6 +329,36 @@ type ContainerDetail struct {
 	WorkingDir  string            `json:"workingDir"`
 	User        string            `json:"user"`
 	Annotations map[string]string `json:"annotations,omitempty"`
+	// cmd is the command as words, which Command joins: WithholdDetail reads
+	// it with the entrypoint as the one argv they run as.
+	cmd []string
+
+	// ImageEnv names the variables in Env that the image already sets to the
+	// same value, so a reader sees what the container was given apart from
+	// the image's defaults. Filled by the inspect handler, not by Inspect.
+	ImageEnv []string `json:"imageEnv,omitempty"`
+
+	// Tmpfs is where the memory mounts given as `--tmpfs` (compose's
+	// `tmpfs:`) sit, sorted. Docker keeps them in HostConfig, not in Mounts,
+	// yet `docker diff` lists each one's mount point as written, so what the
+	// container wrote is read against these as against Mounts
+	// (keepingMounts). Mounts stays Docker's list, which every other reader
+	// recreates a container from.
+	Tmpfs []string `json:"tmpfs,omitempty"`
+}
+
+// keepingMounts is every mount that keeps a path out of the container's
+// writable layer: Docker's list and the --tmpfs folders it leaves out of it.
+// docker diff lists each of their mount points as added.
+func (d *ContainerDetail) keepingMounts() []MountPoint {
+	if len(d.Tmpfs) == 0 {
+		return d.Mounts
+	}
+	out := append(make([]MountPoint, 0, len(d.Mounts)+len(d.Tmpfs)), d.Mounts...)
+	for _, path := range d.Tmpfs {
+		out = append(out, MountPoint{Type: "tmpfs", Destination: path, RW: true})
+	}
+	return out
 }
 
 type MountPoint struct {
@@ -373,10 +400,12 @@ var secretEnvHints = []string{
 }
 
 // IsSecretEnvKey reports whether an environment variable name conventionally
-// carries a credential.
+// carries a credential. A name ending PASS (RABBITMQ_DEFAULT_PASS, DB_PASS) or
+// _PWD (MYSQL_PWD, which the mysql client reads) is one too; PWD and OLDPWD,
+// the shell's working directory, are not.
 func IsSecretEnvKey(name string) bool {
 	upper := strings.ToUpper(name)
-	if upper == "KEY" {
+	if upper == "KEY" || strings.HasSuffix(upper, "PASS") || strings.HasSuffix(upper, "_PWD") {
 		return true
 	}
 	for _, hint := range secretEnvHints {
@@ -387,7 +416,8 @@ func IsSecretEnvKey(name string) bool {
 	return false
 }
 
-// RedactEnv masks credential-shaped values in a container's environment.
+// RedactEnv masks credential-shaped values in a container's environment: by
+// the variable's name, or by a URL's password in its value (IsSecretEnv).
 //
 // Container inspect output routinely carries the dashboard's own master key,
 // database passwords and deploy credentials. Every authenticated role may read
@@ -397,8 +427,8 @@ func IsSecretEnvKey(name string) bool {
 func RedactEnv(env []string) []string {
 	out := make([]string, 0, len(env))
 	for _, entry := range env {
-		name, _, found := strings.Cut(entry, "=")
-		if found && IsSecretEnvKey(name) {
+		name, value, found := strings.Cut(entry, "=")
+		if found && IsSecretEnv(name, value) {
 			out = append(out, name+"="+RedactedEnvValue)
 			continue
 		}
@@ -435,7 +465,9 @@ func (c *Client) Inspect(ctx context.Context, id string) (*ContainerDetail, erro
 	}
 	if insp.Config != nil {
 		d.Image = insp.Config.Image
-		d.Env = insp.Config.Env
+		// Docker sends no list for a container whose image and run set no
+		// variable at all; the page reads an empty one.
+		d.Env = orEmpty(insp.Config.Env)
 		d.Labels = insp.Config.Labels
 		if d.Labels == nil {
 			d.Labels = map[string]string{}
@@ -444,6 +476,7 @@ func (c *Client) Inspect(ctx context.Context, id string) (*ContainerDetail, erro
 		d.WorkingDir = insp.Config.WorkingDir
 		d.User = insp.Config.User
 		d.Command = strings.Join(insp.Config.Cmd, " ")
+		d.cmd = orEmpty(insp.Config.Cmd)
 		d.ComposeStack = insp.Config.Labels["com.docker.compose.project"]
 		d.ComposeSvc = insp.Config.Labels["com.docker.compose.service"]
 	}
@@ -470,6 +503,10 @@ func (c *Client) Inspect(ctx context.Context, id string) (*ContainerDetail, erro
 		d.RestartPol = string(insp.HostConfig.RestartPolicy.Name)
 		d.Privileged = insp.HostConfig.Privileged
 		d.CapAdd = orEmpty(insp.HostConfig.CapAdd)
+		for path := range insp.HostConfig.Tmpfs {
+			d.Tmpfs = append(d.Tmpfs, path)
+		}
+		sort.Strings(d.Tmpfs)
 	}
 	d.RestartNum = insp.RestartCount
 	for _, m := range insp.Mounts {
@@ -513,13 +550,8 @@ func (c *Client) Inspect(ctx context.Context, id string) (*ContainerDetail, erro
 	d.Inspected = true
 	d.HasHealthchk = healthFactsOf(insp).hasCheck
 	if insp.HostConfig != nil {
-		d.MemoryLimit = insp.HostConfig.Memory
-		switch {
-		case insp.HostConfig.NanoCPUs > 0:
-			d.CPULimit = float64(insp.HostConfig.NanoCPUs) / 1e9
-		case insp.HostConfig.CPUQuota > 0 && insp.HostConfig.CPUPeriod > 0:
-			d.CPULimit = float64(insp.HostConfig.CPUQuota) / float64(insp.HostConfig.CPUPeriod)
-		}
+		d.MemoryLimit = memoryLimitOf(insp.HostConfig)
+		d.CPULimit = c.cpuLimit(ctx, insp.HostConfig)
 	}
 	return d, nil
 }

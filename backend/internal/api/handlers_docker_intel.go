@@ -26,6 +26,10 @@ import (
 // Expensive and therefore explicitly asked for: it runs `du` inside the
 // container. The result is cached in the client for ten minutes; `refresh=true`
 // takes the walk again, which is what "analyze again" after a cleanup means.
+//
+// With `path` (repeated), it sizes those paths instead — the ones the Storage
+// tab lists as not kept — and only those `docker diff` names as written
+// (dockerx.MeasureWrittenPaths). Asked for by a press each time, so uncached.
 func (s *Server) handleWritableLayer(w http.ResponseWriter, r *http.Request) error {
 	refresh, err := httpx.QueryBool(r, "refresh")
 	if err != nil {
@@ -33,7 +37,12 @@ func (s *Server) handleWritableLayer(w http.ResponseWriter, r *http.Request) err
 	}
 	ctx, cancel := timeoutCtx(r, 2*time.Minute)
 	defer cancel()
-	report, err := s.modules.docker.AnalyzeWritableLayer(ctx, httpx.URLParam(r, "id"), refresh)
+	var report *dockerx.WritableLayerReport
+	if paths := r.URL.Query()["path"]; len(paths) > 0 {
+		report, err = s.modules.docker.MeasureWrittenPaths(ctx, httpx.URLParam(r, "id"), paths)
+	} else {
+		report, err = s.modules.docker.AnalyzeWritableLayer(ctx, httpx.URLParam(r, "id"), refresh)
+	}
 	if err != nil {
 		return s.dockerErr(err)
 	}

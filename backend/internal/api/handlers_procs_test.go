@@ -399,3 +399,131 @@ func TestTheOutOfMemoryBiasIsSetAndNeedsSystemAdmin(t *testing.T) {
 		t.Fatalf("oom_score_adj = %q %v, want 500", b, err)
 	}
 }
+
+// A process's command line carries `--password` as a container's does: below
+// system.admin it is withheld on the list, the search, the detail, the tree
+// and the inspect read; an administrator reads it.
+func TestAProcessCommandLineWithholdsCredentialsBelowAnAdministrator(t *testing.T) {
+	probe := startProbe(t, "sh", "-c", "sleep 30; :", "sh", "--password=s3cret-argv", "--port", "8080")
+	pid := strconv.Itoa(probe.Process.Pid)
+	admin, s := newClient(t)
+	reader := &client{t: t, h: s.Routes(), cookie: signInAs(t, s, "argv-reader", auth.RoleReadOnly)}
+	detail := func(c *client) procs.Process {
+		t.Helper()
+		var got procs.Process
+		for range 50 {
+			w := c.do(http.MethodGet, "/api/v1/processes/"+pid, "", nil)
+			if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &got) != nil {
+				t.Fatalf("detail: %d %s", w.Code, w.Body.String())
+			}
+			// The child is a copy of the test until exec lands.
+			if strings.Contains(got.Cmdline, "--port 8080") {
+				return got
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatalf("cmdline = %q, want the probe's", got.Cmdline)
+		return got
+	}
+	if got := detail(admin).Cmdline; !strings.Contains(got, "--password=s3cret-argv") {
+		t.Fatalf("administrator's cmdline = %q", got)
+	}
+	if got := detail(reader).Cmdline; strings.Contains(got, "s3cret-argv") ||
+		!strings.Contains(got, "--password="+dockerx.RedactedEnvValue+" --port 8080") {
+		t.Fatalf("reader's cmdline = %q", got)
+	}
+
+	// The search reads what the reader is shown, so it cannot test a guess.
+	search := func(c *client, q string) bool {
+		t.Helper()
+		w := c.do(http.MethodGet, "/api/v1/processes/inventory?limit=500&q="+q, "", nil)
+		var list procs.ProcessList
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &list) != nil {
+			t.Fatalf("inventory: %d %s", w.Code, w.Body.String())
+		}
+		for _, p := range list.Processes {
+			if p.PID == int32(probe.Process.Pid) {
+				if strings.Contains(p.Cmdline, "s3cret-argv") && c == reader {
+					t.Fatalf("the reader's row holds the password: %q", p.Cmdline)
+				}
+				return true
+			}
+		}
+		return false
+	}
+	if !search(admin, "s3cret-argv") || search(reader, "s3cret-argv") || !search(reader, "8080") {
+		t.Fatal("the search answered a reader's guess at a password, or lost the process")
+	}
+
+	var tree procs.ProcessTree
+	w := reader.do(http.MethodGet, "/api/v1/processes/"+strconv.Itoa(os.Getpid())+"/tree", "", nil)
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &tree) != nil {
+		t.Fatalf("tree: %d %s", w.Code, w.Body.String())
+	}
+	// Only the probe's row: the test's own ancestors are whatever ran it.
+	found := false
+	for _, child := range tree.Children {
+		if child.PID == int32(probe.Process.Pid) {
+			found = true
+			if strings.Contains(child.Cmdline, "s3cret-argv") || !strings.Contains(child.Cmdline, dockerx.RedactedEnvValue) {
+				t.Fatalf("the reader's tree shows the probe as %q", child.Cmdline)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("the tree lost the probe: %+v", tree.Children)
+	}
+
+	var inspect procs.ProcessInspect
+	w = reader.do(http.MethodGet, "/api/v1/processes/"+pid+"/inspect", "", nil)
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &inspect) != nil {
+		t.Fatalf("inspect: %d %s", w.Code, w.Body.String())
+	}
+	if !slices.Contains(inspect.Argv, "--password="+dockerx.RedactedEnvValue) || slices.Contains(inspect.Argv, "--password=s3cret-argv") {
+		t.Fatalf("reader's argv = %q", inspect.Argv)
+	}
+}
+
+// A crontab holds `PGPASSWORD=` and `--password` as a container does: below
+// system.admin both are withheld, in the parsed jobs and variables and in the
+// raw text the editor shows, and its revision is the masked text's; an
+// administrator, who may save it, reads it whole.
+func TestACrontabWithholdsCredentialsBelowAnAdministrator(t *testing.T) {
+	raw := "PGPASSWORD=s3cret-env\nMAILTO=ops@example.test\n" +
+		"0 3 * * * pg_dump --password=s3cret-flag -h db.example.test app\n" +
+		"0 4 * * * curl -fsS https://ops:s3cret-url@hooks.example.test/ping\n"
+	crontab := func() *procs.Crontab {
+		return &procs.Crontab{
+			Raw: raw, Revision: "real", Env: []string{"PGPASSWORD=s3cret-env", "MAILTO=ops@example.test"},
+			Jobs: []procs.CronJob{
+				{Line: 3, Command: "pg_dump --password=s3cret-flag -h db.example.test app", Raw: strings.Split(raw, "\n")[2]},
+				{Line: 4, Command: "curl -fsS https://ops:s3cret-url@hooks.example.test/ping", Raw: strings.Split(raw, "\n")[3]},
+			},
+		}
+	}
+	admin := crontab()
+	withholdCrontab(specRequest(t, auth.RoleAdmin), admin)
+	if admin.Raw != raw || admin.Revision != "real" {
+		t.Fatalf("administrator's crontab changed: %+v", admin)
+	}
+	for _, role := range []auth.Role{auth.RoleLimited, auth.RoleReadOnly} {
+		got := crontab()
+		withholdCrontab(specRequest(t, role), got)
+		text, _ := json.Marshal(got)
+		for _, secret := range []string{"s3cret-env", "s3cret-flag", "s3cret-url"} {
+			if strings.Contains(string(text), secret) {
+				t.Fatalf("%s reads %q: %s", role, secret, text)
+			}
+		}
+		hidden := dockerx.RedactedEnvValue
+		want := "PGPASSWORD=" + hidden + "\nMAILTO=ops@example.test\n" +
+			"0 3 * * * pg_dump --password=" + hidden + " -h db.example.test app\n" +
+			"0 4 * * * curl -fsS https://ops:" + hidden + "@hooks.example.test/ping\n"
+		if got.Raw != want || got.Revision == "real" {
+			t.Fatalf("%s raw = %q, revision %q", role, got.Raw, got.Revision)
+		}
+		if got.Env[1] != "MAILTO=ops@example.test" || got.Jobs[0].Command != "pg_dump --password="+hidden+" -h db.example.test app" {
+			t.Fatalf("%s: %+v", role, got)
+		}
+	}
+}

@@ -260,14 +260,10 @@ export default function ContainersPage() {
   const { pending, act, actMany } = useContainerControl(trends.refresh)
 
   // Who each container belongs to: the deployment's project, the compose
-  // project, the dashboard, or nobody (`useContainerOwners`, the rail's too).
+  // project, the dashboard, or nobody (`useContainerOwners`).
   const { own, ownerFor } = useContainerOwners(containers)
 
-  /**
-   * Goes to one container, optionally straight at a tab. Its page walks the
-   * table's order by reading these same filters for its rail, so nothing is
-   * handed over here.
-   */
+  /** Goes to one container, optionally straight at a tab. */
   const open = useCallback(
     (id: string, tab?: string) => {
       const suffix = tab ? `?tab=${encodeURIComponent(tab)}` : ""

@@ -5,9 +5,6 @@
     "src/app/(dashboard)/dashboard/configuration/page.tsx": {
       "Configuration": 718
     },
-    "src/app/(dashboard)/files/page.tsx": {
-      "FilesPage": 1958
-    },
     "src/app/(dashboard)/logs/page.tsx": {
       "LogsScreen": 613
     },
@@ -98,6 +95,9 @@
     "src/components/files/file-editor.tsx": {
       "FileEditorPanel": 520
     },
+    "src/components/files/file-manager.tsx": {
+      "ManagerBody": 940
+    },
     "src/components/files/image-editor.tsx": {
       "ImageEditor": 736
     },
@@ -147,7 +147,7 @@
       "Palette": 626
     },
     "src/components/xterm-pane.tsx": {
-      "XtermPane": 1445,
+      "XtermPane": 1430,
       "XtermPane › useEffect(…)": 612,
       "XtermPane › useEffect(…) › (async () => { const [ { Terminal }, { F(…)": 596
     }

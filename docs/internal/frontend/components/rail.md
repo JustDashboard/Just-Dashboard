@@ -10,7 +10,8 @@ item is one press away, Alt+↑ and Alt+↓ walk it, and the view on screen goes
 
 **Retired (0.9.0):** the Docker pages' `DockerRail` and `DockerRailRow`, and the network detail
 pages' old frame, are gone. Each Docker item page draws its rail with `Rail` and `RailRow`
-(`docker/container-rail.tsx` and its siblings), and the network section's run and capture pages
+(`docker/stack-rail.tsx` and its siblings; a container's page has had none since 0.9.3), and the
+network section's run and capture pages
 with `ItemRail` (`network/item-rail.tsx`), which is the same parts.
 
 ## Purpose
@@ -64,8 +65,8 @@ end (`end`).
 
 ## Use when, and when not
 
-- **Use it** for the sibling list beside any item's detail page: a process, a unit, a container, a
-  site, an account, a device.
+- **Use it** for the sibling list beside any item's detail page: a process, a unit, a stack, a
+  site, an account, a device. Not a container's page, which the operator wanted alone (0.9.3).
 - **Not** for a workbench's own panes (the terminal's sessions, the schema rail, the logs
   sources, the map). They have heads, actions and grouped rows of their own: `WorkbenchSide` and
   the workbench rail parts.
@@ -166,7 +167,8 @@ There is no rail on a phone. The page is one pane with the way back and the two 
   - a failed list draws `ErrorState` and never "No x matches";
   - the width is `w-rail` whatever a caller asks;
   - no `*-rail.tsx` file draws its own 48px row.
-- The browser specs find each rail by its `data-slot` (`container-rail`, `process-rail`,
+- The browser specs find each rail by its `data-slot` (`container-rail` on a container's traffic
+  page, `process-rail`,
   `account-rail` and others) and its rows by role `link`.
 
 ## Related

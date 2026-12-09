@@ -89,9 +89,14 @@ func TestChangeOwnedFirewallLoadsVerifiesAndPersists(t *testing.T) {
 		on("nft delete table inet jd_firewall", "").
 		fail("nft -j list table inet jd_firewall", "Error: No such file or directory")
 	s := testService(t)
+	told := 0
+	s.OnFirewallChange(func() { told++ })
 	err := s.ChangeOwnedFirewall(context.Background(), OwnedFirewallChange{Op: "add", Rule: &FirewallRuleRequest{Action: "allow", Protocol: "tcp", Ports: "22"}}, "ion")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if told != 1 {
+		t.Fatalf("a committed change told the firewall's readers %d times, want once", told)
 	}
 	if rec.ran("nft -c -f") {
 		t.Fatalf("a switched-off table's removal file needs no check: %v", rec.commands())
@@ -127,6 +132,9 @@ func TestChangeOwnedFirewallLoadsVerifiesAndPersists(t *testing.T) {
 	}
 	if !rec.ran("nft delete table inet jd_firewall") {
 		t.Fatalf("the undo removes the table the old spec did not switch on: %v", rec.commands())
+	}
+	if told != 2 {
+		t.Fatalf("a change its verification undid told the firewall's readers %d times in all, want twice", told)
 	}
 }
 
@@ -386,5 +394,29 @@ func TestRevokingATrustedAddressReloadsTheOwnedTable(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(firewallPath); strings.Contains(string(b), "203.0.113.0/24") || !strings.Contains(before, "203.0.113.0/24") {
 		t.Fatalf("firewall.nft still admits the revoked range:\n%s", b)
+	}
+}
+
+// The firewall status another module keeps is dropped once a guarded change
+// is over: after its recovery too, which runs after the change's own method
+// has already said the firewall changed.
+func TestAGuardedFirewallChangeSaysSoOnceItsRecoveryIsOver(t *testing.T) {
+	root := ufwFixture(t)
+	record(t).on("ufw --force disable", "Firewall stopped").on("systemctl daemon-reload", "")
+	s := testService(t)
+	userRules := filepath.Join(root, "/etc/ufw/user.rules")
+	var told []string
+	s.OnFirewallChange(func() {
+		b, _ := os.ReadFile(userRules)
+		told = append(told, string(b))
+	})
+	err := s.ProtectFirewallChange(context.Background(), FirewallState{Backend: "ufw", Enabled: false}, noCheck,
+		func(context.Context) error { return os.WriteFile(userRules, []byte("candidate\n"), 0o640) },
+		func(context.Context) error { return errors.New("SSH from your address would be refused") })
+	if err == nil {
+		t.Fatal("the refused verification was not returned")
+	}
+	if len(told) != 1 || told[0] != "original user.rules\n" {
+		t.Fatalf("told %q, want once with the files restored", told)
 	}
 }

@@ -165,14 +165,7 @@ func (c *Client) resourceLimitsOf(ctx context.Context, id string) containerLimit
 	if err != nil || insp.HostConfig == nil {
 		return containerLimits{}
 	}
-	out := containerLimits{memory: insp.HostConfig.Memory}
-	switch {
-	case insp.HostConfig.NanoCPUs > 0:
-		out.cpus = float64(insp.HostConfig.NanoCPUs) / 1e9
-	case insp.HostConfig.CPUQuota > 0 && insp.HostConfig.CPUPeriod > 0:
-		out.cpus = float64(insp.HostConfig.CPUQuota) / float64(insp.HostConfig.CPUPeriod)
-	}
-	return out
+	return containerLimits{memory: memoryLimitOf(insp.HostConfig), cpus: c.cpuLimit(ctx, insp.HostConfig)}
 }
 
 // StatsSampler turns Docker's cheap one-shot stats into current utilisation.

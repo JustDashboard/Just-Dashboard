@@ -32,8 +32,9 @@ CREATE TABLE IF NOT EXISTS deploy_container_events (
   container_id   TEXT NOT NULL DEFAULT '',
   exit_code      TEXT NOT NULL DEFAULT '',
   signal         TEXT NOT NULL DEFAULT '',
-  -- A kill that followed a stop asked of the same container, as against a
-  -- signal nobody here sent.
+  -- Asked of the daemon: a stop or a kill, and an exit that a kill ending
+  -- its process just before it, or the stop just after it, names
+  -- (dockerx/events_asked.go) — as against a process that fell over.
   requested      INTEGER NOT NULL DEFAULT 0,
   -- The cause as the feed names it: daemon, compose or docker.
   source         TEXT NOT NULL DEFAULT '',

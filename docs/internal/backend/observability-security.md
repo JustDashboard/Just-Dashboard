@@ -76,6 +76,12 @@ since a tab was opened, and charts that start empty every visit cannot show last
 - Containers are sampled into `metric_container_samples`, keyed by **name, not id** — a compose redeploy
   replaces the container and seeing across the restart is the point. Docker being absent is logged once,
   not an error. `/docker/containers/stats/history` serves a sparkline per table row in one query.
+  One container's chart (`/docker/containers/{id}/stats/history`, `ContainerRange`) also follows a
+  rename, by the id: its own samples under any name it had, and the name's samples from before it was
+  first sampled (the containers it replaced); the name's samples of another container from then on (one
+  that held the name alongside it before this one was renamed into it) are left out, so two containers
+  are never drawn as one line. The read is three index lookups (the name's, the id's in both spellings),
+  pinned by `TestContainerRangeReadsByIndex`. The table's sparklines still go by name.
 - Every sample of a container spells the container's 64-character id out, in the row and again in the
   `(container_id, ts)` index, which is about half of the largest table in the store. The short form
   writes an id once, in `metric_container_ids`, and has a sample hold that row's number in
@@ -336,10 +342,12 @@ proxy's page in the alerts kit (`components/alerts/kit.tsx`, `kinds.ts`, `alert-
   inspected once per stop (`dockerx.LastExit`, cached by id and the exit code its status prints) for its
   start, finish, exit code and OOM verdict. A stop counts only when it finished after the rule began
   watching on its current terms (`watch_from`), so containers stopped long ago, or while the rule was
-  paused, never page. Then `judgeExit`: `dead` and an OOM kill are down; a `kill` or `stop` Docker
-  recorded for the container between its start and its finish (`judgeStop`, from the event log — docker
-  stop's SIGTERM, compose, a deploy's cutover and this dashboard all send one; a crash or the kernel gets
-  only a `die`) is on purpose; exit 0 finished rather than failed; 130 and 143 were signals asking it to
+  paused, never page. Then `judgeExit`: `dead` and an OOM kill are down; an exit the event log says
+  was asked for is on purpose (`judgeStop`, by the rule every page draws, `dockerx/events_asked.go`:
+  since the container's start, a `kill` whose signal ends a process up to 30 s before the finish —
+  docker stop's SIGTERM, compose, a deploy's cutover and this dashboard all send one — or Docker's
+  `stop` written as it went down; a crash or the kernel gets only a `die`, and a reload's HUP or a
+  restart's TERM before the new process crashed on boot is not a stop); exit 0 finished rather than failed; 130 and 143 were signals asking it to
   stop; 137 is down only when the event log was listening and still holds the ten minutes before the
   stop (`EventLog.Covers`) and saw no kill — otherwise it is read as a stop that outlasted its grace
   period, because a false page is worse than a late one; any other code is a crash. A deploy's release
@@ -577,6 +585,20 @@ admits its own connections past these rules by a connection mark, so it needs no
 
 `netsec/firewall.go` dispatches to ufw, firewalld, the network module's owned nftables table or
 iptables (`firewall_{ufw,firewalld,nft,iptables}.go`).
+`RecentStatus` (`firewall_cache.go`) is `Status` for a page that polls it — a container's
+`GET /docker/containers/{id}/routes`, every few seconds from every open container page: a reading begun
+up to five seconds ago is reused (its age counts from the start of the read, so a slow read is not
+passed on as fresh), concurrent callers share one read, and a read runs detached from the request that
+began it and from its values (30-second bound), so a closed tab neither cancels it for the others nor
+starts another. Every change the dashboard makes to the firewall drops the reading, and a read that
+started before the change is not kept; a failed read is never kept. That is netsec's own changes
+(rules, defaults, enable, logging, reset, the owned table, an applied plan) and, through
+`netx.Service.OnFirewallChange` wired to `FirewallChanged` in `api/modules.go`, the network module's:
+every committed network change (the owned table reloads with it), a guarded ufw or firewalld change once
+its recovery is over, and every recovery it runs (a missed confirmation, a reverted change, a drift
+repair). A change made outside the process — by hand, the assistant's shell, or the host's recovery
+timer — shows once the reading is five seconds old. The Firewall page's own reads call `Status` and
+are always fresh.
 **Validation and both lockout guards live in the dispatcher**, so a fourth backend cannot be added
 without them — that placement is the reason the refactor was worth doing. The shared `run` is a
 **variable** so recorded transcripts can stand behind it; the fixtures in the three test files are copied

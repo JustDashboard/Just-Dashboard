@@ -134,9 +134,22 @@ func (s *Service) Preview(path string) (*Preview, error) {
 		p.Kind = KindBinary
 		return p, nil
 	}
+	// A link is read at its end, and only where Read would read it, inside
+	// the roots: the head of whatever a link in a root pointed at, and the
+	// names in a folder outside them, came back here.
+	target := full
+	if entry.IsSymlink {
+		if target, err = s.Resolve(full); err != nil {
+			p.Kind = KindBinary
+			if entry.IsDir {
+				p.Kind = KindDir
+			}
+			return p, nil
+		}
+	}
 	if entry.IsDir {
 		p.Kind = KindDir
-		if names, err := os.ReadDir(full); err == nil {
+		if names, err := os.ReadDir(target); err == nil {
 			p.ChildCount = len(names)
 			for _, d := range names {
 				if d.IsDir() {
@@ -149,14 +162,20 @@ func (s *Service) Preview(path string) (*Preview, error) {
 		return p, nil
 	}
 
+	// A device, a pipe or a socket has no head to read: opening a pipe
+	// waits for a writer, and a device's bytes never end.
+	if st, err := os.Stat(target); err != nil || !st.Mode().IsRegular() {
+		p.Kind = KindBinary
+		return p, nil
+	}
 	p.Mime = MediaType(entry.Name)
 	p.Kind = kindOf(entry.Name, p.Mime)
 
 	switch p.Kind {
 	case KindImage:
-		p.Width, p.Height = imageSize(full)
+		p.Width, p.Height = imageSize(target)
 	case KindArchive:
-		entries, more, err := peekArchive(full)
+		entries, more, err := peekArchive(target, entry.Name)
 		if err != nil {
 			p.ArchiveError = err.Error()
 		}
@@ -168,7 +187,7 @@ func (s *Service) Preview(path string) (*Preview, error) {
 	// uses, because extensions lie in both directions: a `.log` may be a
 	// rotated binary and a file with no extension at all is usually a script.
 	if p.Kind == KindBinary || p.Kind == KindText {
-		head, err := readHead(full, previewTextBytes)
+		head, err := readHead(target, previewTextBytes)
 		if err != nil {
 			return nil, err
 		}
@@ -185,7 +204,7 @@ func (s *Service) Preview(path string) (*Preview, error) {
 }
 
 func readHead(path string, n int) ([]byte, error) {
-	f, err := os.Open(path)
+	f, _, err := openRegular(path, path)
 	if err != nil {
 		return nil, err
 	}
@@ -283,16 +302,20 @@ func kindOf(name, mime string) string {
 // peekArchive lists what is inside without unpacking anything. "What is in
 // this tarball" is otherwise a question that can only be answered by
 // extracting it somewhere and looking, which is how a home directory fills up
-// with half-unpacked releases.
-func peekArchive(path string) ([]ArchiveEntry, bool, error) {
-	lower := strings.ToLower(path)
+// with half-unpacked releases. name, the entry's own, says the format.
+func peekArchive(path, name string) ([]ArchiveEntry, bool, error) {
+	lower := strings.ToLower(name)
 	switch {
 	case strings.HasSuffix(lower, ".zip"), strings.HasSuffix(lower, ".jar"):
-		zr, err := zip.OpenReader(path)
+		f, st, err := openRegular(path, path)
 		if err != nil {
 			return nil, false, err
 		}
-		defer zr.Close()
+		defer f.Close()
+		zr, err := zip.NewReader(f, st.Size())
+		if err != nil {
+			return nil, false, err
+		}
 		out := []ArchiveEntry{}
 		for _, f := range zr.File {
 			if len(out) >= previewArchiveN {
@@ -307,7 +330,7 @@ func peekArchive(path string) ([]ArchiveEntry, bool, error) {
 		return out, false, nil
 	case strings.HasSuffix(lower, ".tar"), strings.HasSuffix(lower, ".tar.gz"),
 		strings.HasSuffix(lower, ".tgz"), strings.HasSuffix(lower, ".tar.bz2"):
-		f, err := os.Open(path)
+		f, _, err := openRegular(path, path)
 		if err != nil {
 			return nil, false, err
 		}
@@ -357,7 +380,7 @@ var svgDimRe = regexp.MustCompile(`(?is)<svg[^>]*?\b(width|height|viewBox)\s*=\s
 // what a web server actually holds and neither has a decoder in the standard
 // library. A format that cannot be read reports nothing rather than guessing.
 func imageSize(path string) (int, int) {
-	f, err := os.Open(path)
+	f, _, err := openRegular(path, path)
 	if err != nil {
 		return 0, 0
 	}
@@ -608,13 +631,13 @@ func (s *Service) Checksum(ctx context.Context, path, algo string) (*Checksum, e
 	if err != nil {
 		return nil, err
 	}
-	st, err := os.Stat(full)
+	// A pipe would hold the request waiting for a writer, and a device's
+	// bytes never end.
+	f, st, err := openRegular(full, path)
 	if err != nil {
 		return nil, err
 	}
-	if st.IsDir() {
-		return nil, ErrIsDir
-	}
+	defer f.Close()
 	var h hash.Hash
 	switch strings.ToLower(algo) {
 	case "", "sha256":
@@ -626,11 +649,6 @@ func (s *Service) Checksum(ctx context.Context, path, algo string) (*Checksum, e
 	default:
 		return nil, fmt.Errorf("unsupported checksum %q: use sha256, sha1 or md5", algo)
 	}
-	f, err := os.Open(full)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
 	if _, err := io.Copy(h, &ctxReader{ctx: ctx, r: f}); err != nil {
 		return nil, err
 	}

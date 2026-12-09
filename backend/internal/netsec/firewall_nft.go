@@ -55,7 +55,10 @@ type OwnedChange struct {
 }
 
 // UseOwnedFirewall offers the network module's table as a backend.
-func (s *Service) UseOwnedFirewall(owned OwnedFirewall) { s.owned = owned }
+func (s *Service) UseOwnedFirewall(owned OwnedFirewall) {
+	defer s.firewallChanged()
+	s.owned = owned
+}
 
 type nftOwnedBackend struct{ owner OwnedFirewall }
 

@@ -17,6 +17,7 @@ import { mockNetworkPage } from "./docker-network-page-fixture"
 import { mockHost as mockPackages } from "./packages-fixture"
 import { mockDNSServicePage } from "./network-dns-services-fixture"
 import { mockContainerPage, N8N } from "./container-page-fixture"
+import { mockContainerStorage } from "./container-storage-fixture"
 import { mockStackDetail } from "./stack-detail-fixture"
 import { mockGitHubRepo } from "./github-repo-fixture"
 import { mockStacks } from "./stacks-fixture"
@@ -1626,7 +1627,8 @@ test("no page fades its words with opacity", async ({ page }) => {
  * heading inside one put a level in the page's outline that no section
  * stands under, and split the list a screen reader reads as one.
  */
-for (const [path, mock] of IDENTITY_SURFACES.slice(2, 8)) {
+// The detail pages with a rail: a container's page has had none since 0.9.3.
+for (const [path, mock] of IDENTITY_SURFACES.slice(3, 8)) {
   test(`${path}'s rail holds no heading`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await mock(page)
@@ -2188,6 +2190,30 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     "/deploy/7/logs",
     (page) => mockProject(page, { showcase: true }),
     (page) => page.locator("[data-slot=request-list-end]"),
+  ],
+  // A container's workbench views run to the sheet's edges under its views.
+  [
+    `/docker/containers/${N8N}?tab=logs`,
+    (page) => mockContainerPage(page),
+    (page) => page.getByRole("tab", { name: /^Events/ }),
+  ],
+  [
+    `/docker/containers/${N8N}?tab=mounts`,
+    async (page) => {
+      await mockContainerPage(page)
+      await mockContainerStorage(page)
+    },
+    (page) => page.locator("[data-file-listing]"),
+  ],
+  [
+    `/docker/containers/${N8N}?tab=configure`,
+    (page) => mockContainerPage(page),
+    (page) => page.getByRole("heading", { name: "Compose", exact: true }),
+  ],
+  [
+    `/docker/containers/${N8N}?tab=shell`,
+    (page) => mockContainerPage(page),
+    (page) => page.locator(".xterm-scrollable-element"),
   ],
   [
     "/databases/1/data?schema=public&table=orders",

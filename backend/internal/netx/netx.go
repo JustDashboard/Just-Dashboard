@@ -138,6 +138,24 @@ type Service struct {
 	// mount namespace (hostexec.OnServerPath when nil). Tests stand in for
 	// that namespace, where a path can name another file than it does here.
 	onServer func(real, mirrored string, fn func(path string) error) error
+	// firewallChanged is told when a change or a recovery of this module's
+	// may have changed what the firewall says (OnFirewallChange).
+	firewallChanged func()
+}
+
+// OnFirewallChange names what to tell when something this module did may
+// have changed the firewall another module reads: every committed change
+// (the owned nftables table is reloaded with the network it belongs to), a
+// ufw or firewalld change it guarded, and every recovery it runs. The API
+// gives it netsec's FirewallChanged, so the firewall status a page polls is
+// read again rather than kept from before. Set once, before the module is
+// used.
+func (s *Service) OnFirewallChange(fn func()) { s.firewallChanged = fn }
+
+func (s *Service) firewallMayHaveChanged() {
+	if s.firewallChanged != nil {
+		s.firewallChanged()
+	}
 }
 
 // Paths are where the module reads and writes on the host. Tests point them

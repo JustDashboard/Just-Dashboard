@@ -456,6 +456,10 @@ func (s *Server) initModules() {
 	// runs.
 	s.modules.netsec.UseHistory(s.Store.DB)
 	s.modules.netsec.UseOwnedFirewall(ownedFirewall{net: s.modules.network})
+	// A network change, or a recovery the network module runs, can change
+	// what the firewall says without going through netsec: its kept status
+	// (RecentStatus) is dropped then too.
+	s.modules.network.OnFirewallChange(s.modules.netsec.FirewallChanged)
 	s.modules.ipam = netipam.New(s.Store, s.ipamInventory)
 	s.modules.jobs = jobs.New(s.Log)
 	// Package commands run as units of the host's systemd, so the Docker

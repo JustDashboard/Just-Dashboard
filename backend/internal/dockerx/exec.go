@@ -20,6 +20,12 @@ type ExecSession struct {
 	ID     string
 	Conn   io.ReadWriteCloser
 	client *Client
+	// startedFrom and startedBy bound when the exec's process began, in the
+	// boot clock's ticks /proc counts a start in: no earlier than the request
+	// that created it, no later than the first answer that named its PID.
+	// startedBy is 0 when no answer did, and then Close hangs nothing up
+	// (exec_hangup.go).
+	startedFrom, startedBy uint64
 }
 
 var ErrNoShell = errors.New("no usable shell found in container (tried bash, sh)")
@@ -38,6 +44,7 @@ func (c *Client) Exec(ctx context.Context, id string, cmd []string, user string,
 		}
 		cmd = []string{shell}
 	}
+	opened := bootTicks()
 	created, err := cli.ContainerExecCreate(ctx, id, container.ExecOptions{
 		AttachStdin:  true,
 		AttachStdout: true,
@@ -54,10 +61,11 @@ func (c *Client) Exec(ctx context.Context, id string, cmd []string, user string,
 	if err != nil {
 		return nil, err
 	}
-	sess := &ExecSession{ID: created.ID, Conn: att.Conn, client: c}
+	sess := &ExecSession{ID: created.ID, Conn: att.Conn, client: c, startedFrom: opened}
 	if rows > 0 && cols > 0 {
 		sess.Resize(ctx, rows, cols)
 	}
+	sess.startedBy = execStartedBy(ctx, cli, created.ID)
 	return sess, nil
 }
 
@@ -178,4 +186,11 @@ func (s *ExecSession) Resize(ctx context.Context, rows, cols uint) error {
 	return cli.ContainerExecResize(ctx, s.ID, container.ResizeOptions{Height: rows, Width: cols})
 }
 
-func (s *ExecSession) Close() error { return s.Conn.Close() }
+// Close ends the session as closing a terminal window ends one: the
+// connection goes, and the shell's terminal session is hung up when the
+// dashboard can tell for certain which processes are its (exec_hangup.go).
+func (s *ExecSession) Close() error {
+	err := s.Conn.Close()
+	s.hangUp()
+	return err
+}

@@ -114,6 +114,13 @@ export type TailnetShare = {
 
 export type TailnetShares = { status: TailnetShareStatus; shares: TailnetShare[] }
 
+/** A reverse-proxy site forwarding to a published port: its name and where it answers. */
+export type PortSite = {
+  name: string
+  url?: string
+  tls?: boolean
+}
+
 /** One published port traced from the container out to the firewall. */
 export type PortRoute = {
   hostIp?: string
@@ -124,9 +131,12 @@ export type PortRoute = {
   scope: PortScope
   label: string
   binding: string
+  /** The first proxy site forwarding to it, which `reasoning` names. */
   vhost?: string
   url?: string
   tls?: boolean
+  /** Every enabled proxy site forwarding to it, the first being `vhost`. */
+  sites?: PortSite[]
   firewall: {
     known: boolean
     backend?: string
@@ -188,6 +198,12 @@ export type Container = {
 
 export type ContainerDetail = Container & {
   env: string[]
+  /**
+   * The names in `env` the image already sets to the same value: its
+   * defaults, as against what the container was given. Absent when the image
+   * could not be read; below system.admin a credential is never named here.
+   */
+  imageEnv?: string[]
   mounts: {
     type: string
     name?: string
@@ -196,6 +212,11 @@ export type ContainerDetail = Container & {
     mode: string
     rw: boolean
   }[]
+  /**
+   * Where the memory mounts given as `--tmpfs` (compose's `tmpfs:`) sit.
+   * Docker keeps them apart from `mounts`; absent when there are none.
+   */
+  tmpfs?: string[]
   networkMode: string
   networkDetails: {
     name: string
@@ -553,7 +574,8 @@ export type DockerEvent = {
 export type DockerEventFeed = {
   events: DockerEvent[]
   listening: boolean
-  since: string
+  /** Where the record starts; absent before the stream has been followed. */
+  since?: string | null
   buffered: number
 }
 
@@ -808,6 +830,8 @@ export type ContainerSpec = {
   workingDir?: string
   user?: string
   stopSignal?: string
+  /** How long a stop waits before it kills; -1 waits as long as it takes. */
+  stopTimeoutSeconds?: number
   privileged?: boolean
   capAdd?: string[]
   capDrop?: string[]
@@ -847,6 +871,7 @@ export type HealthSpec = {
 
 export type ResourceLimits = {
   memoryMb?: number
+  /** Memory and swap together; -1 beside a memory limit is unlimited swap. */
   memorySwapMb?: number
   cpus?: number
   pidsLimit?: number
@@ -861,4 +886,13 @@ export type CreateResult = {
   started: boolean
 }
 
-export type SpecPreview = { run: string; compose: string }
+export type SpecPreview = {
+  run: string
+  compose: string
+  /**
+   * Each setting the running container has that a replacement from this
+   * specification will not carry, in plain words ("network aliases"); empty
+   * or absent when nothing is lost.
+   */
+  dropped?: string[]
+}
