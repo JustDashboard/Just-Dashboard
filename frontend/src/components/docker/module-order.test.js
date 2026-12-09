@@ -33,7 +33,7 @@ const graph = new Map(modules.map((name) => [name, importsOf(name)]))
 
 test("the docker section's modules import each other one way", () => {
   // The check is worth something only while it sees the imports there are.
-  expect([...graph.get("stack-readings")]).toContain("words")
+  expect([...graph.get("stack-readings")]).toContain("containers")
   const loops = []
   for (const start of modules) {
     const walk = (name, path) => {

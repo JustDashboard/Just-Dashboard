@@ -1,28 +1,17 @@
 "use client"
 
-import Link from "next/link"
-import { MoreHorizontal, Play } from "@/components/icons"
-import { useAuth } from "@/hooks/use-auth"
 import { DashboardMark } from "@/components/logo"
 import { ChoiceRow } from "@/components/choice-row"
 import { ProductLogos, imageProducts } from "@/components/product-logo"
-import { Status, StatusDot } from "@/components/status-dot"
+import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { TEXT_TONE } from "@/components/tone"
-import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { TextShimmer } from "@/components/ui/text-shimmer"
-import { bytes, percent, plural } from "@/lib/format"
+import { plural } from "@/lib/format"
 import type { ComposeStack } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { stackLabel, stackTone } from "@/components/docker/stack-state"
 import {
-  serviceSegments,
+  declaredUp,
   stackContainers,
   type ServiceSegment,
   type StackLine,
@@ -30,54 +19,19 @@ import {
 import { isDashboardStack } from "@/components/docker/containers"
 
 /**
- * One compose stack as a card you open (`ChoiceRow`): what it is made of as
- * its services' products, its name in its lane's hue and the directory it was
- * found in, then its readings in columns that line up down the list — its
- * services as a strip of their states, its state and how much of it is up,
- * the processor and memory its containers take together, and the ports it
- * publishes — and at the end the one action worth having on a list (Deploy,
- * for a stack that is down) and a menu of the ways into it.
+ * One compose stack as the Docker overview's card (`ChoiceRow`), half a page
+ * wide: what it is made of as its services' products, its name and the
+ * directory it was found in, its state with how much of it is up, and its
+ * services as a strip of their states.
  *
- * One line and one height in every state. The Stacks page drew each stack as
- * a group row with its containers under it, which pushed the rest of the list
- * down by however many services the stack had; the containers are the stack's
- * own page, a press away. The overview draws the same card without the
- * figures, in half the width.
+ * The Stacks page drew the same card with its figures in columns until
+ * 9 Dec 2026; it is a table now (`stack-list.tsx`), as the Containers page is.
  */
-export function StackChoiceRow({
-  line,
-  figures = true,
-  deploying,
-  onDeploy,
-  matched,
-  arrow = true,
-  oomKilled,
-}: {
-  line: StackLine
-  /** The processor, memory and port columns, and the row's verbs: the Stacks page's. */
-  figures?: boolean
-  /** The compose command running on it from this list, as its participle. */
-  deploying?: string
-  onDeploy?: (stack: string) => void
-  /** The services a search matched, said in place of the directory. */
-  matched?: string[]
-  /** The arrow at the card's end; the overview draws its cards without one. */
-  arrow?: boolean
-  /**
-   * The containers the kernel killed for memory, by id (`oomKilledIds`): the
-   * strip draws them red, where a 137 alone is a stop and grey.
-   */
-  oomKilled?: ReadonlySet<string>
-}) {
+export function StackChoiceRow({ line, arrow = true }: { line: StackLine; arrow?: boolean }) {
   const { stack } = line
   const href = `/docker/stacks/${encodeURIComponent(stack.name)}`
   const words = stateWords(line)
-  const state = deploying ? (
-    <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-      <StatusDot tone="notice" />
-      <TextShimmer>{`${deploying}…`}</TextShimmer>
-    </span>
-  ) : (
+  const state = (
     <Status
       tone={stackTone(stack.state)}
       live={stack.state === "running"}
@@ -89,7 +43,6 @@ export function StackChoiceRow({
       href={href}
       verb={`Open ${stack.name}`}
       workspaceItem={{ id: `stack:${stack.name}`, name: stack.name }}
-      busy={Boolean(deploying)}
       arrow={arrow}
       leading={
         // A fixed box, so every name starts on one edge whether the stack is
@@ -118,122 +71,52 @@ export function StackChoiceRow({
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate">{stack.name}</span>
           <StackTags stack={stack} />
-          {/* A phone has no room for the columns: what the stack holds in
-              memory ends the name's line there, and the state is under it. */}
-          {figures && stack.running > 0 && line.memory > 0 && (
-            <span className="numeric ml-auto shrink-0 pl-1 font-mono text-hint font-normal text-muted-foreground md:hidden">
-              {bytes(line.memory)}
-            </span>
-          )}
         </span>
       }
       description={
         <>
           <span className="numeric md:hidden">
-            <span className={TEXT_TONE[words.tone]}>
-              {deploying ? `${deploying}…` : words.word}
-            </span>
+            <span className={TEXT_TONE[words.tone]}>{words.word}</span>
             {" · "}
             {words.short}
           </span>
           <span className="max-md:hidden">
-            {matched && matched.length > 0 ? (
-              <>matches {matched.join(", ")}</>
-            ) : (
-              <span className="font-mono" title={stack.workingDir}>
-                {stack.workingDir || "no compose directory"}
-              </span>
-            )}
+            <span className="font-mono" title={stack.workingDir}>
+              {stack.workingDir || "no compose directory"}
+            </span>
           </span>
         </>
       }
       trailing={
-        figures ? (
-          <>
-            <span className="flex items-center gap-4 max-md:hidden">
-              <span className="w-24 max-lg:hidden">
-                <ServiceStrip stack={stack} oomKilled={oomKilled} />
-              </span>
-              <span className="w-40 min-w-0" data-stack-state>
-                {state}
-                <span className="numeric block truncate text-hint text-muted-foreground">
-                  {words.detail}
-                  {words.unhealthy > 0 && (
-                    <span className="text-destructive"> · {words.unhealthy} unhealthy</span>
-                  )}
-                </span>
-              </span>
-              <span className="w-14 text-right" data-stack-cpu>
-                <StackFigure line={line} kind="cpu" />
-              </span>
-              <span className="w-[4.5rem] text-right" data-stack-memory>
-                <StackFigure line={line} kind="memory" />
-              </span>
-              <span className="numeric w-28 truncate text-hint text-muted-foreground max-xl:hidden">
-                {publishedWords(line)}
-              </span>
-            </span>
-            {/* A box of one width whether or not the stack can be deployed
-                from here, so the columns before it line up down the list. */}
-            {/* Held open on a phone too, where the memory figure ends the
-                name's line: without it a row with no Deploy let the figure
-                take the button's place, and the figures left their column
-                (PGH-29). */}
-            <span
-              className={cn("flex justify-end md:w-[4.75rem]", onDeploy && "max-md:w-8")}
-              aria-busy={deploying ? true : undefined}
-            >
-              <DeployButton line={line} deploying={deploying} onDeploy={onDeploy} />
-            </span>
-          </>
-        ) : (
-          // Half a page wide, on the overview: the state, how much of it is
-          // up, and the strip under them in place of a second line of words.
-          <span className="w-40 min-w-0 max-md:hidden" data-stack-state>
-            <span className="flex items-center justify-between gap-2">
-              {state}
-              <span className="numeric text-hint text-muted-foreground">{words.short}</span>
-            </span>
-            <span className="mt-2 block">
-              <ServiceStrip stack={stack} oomKilled={oomKilled} />
-            </span>
+        // The state, how much of it is up, and the strip under them in place
+        // of a second line of words.
+        <span className="w-40 min-w-0 max-md:hidden" data-stack-state>
+          <span className="flex items-center justify-between gap-2">
+            {state}
+            <span className="numeric text-hint text-muted-foreground">{words.short}</span>
           </span>
-        )
+          <span className="mt-2 block">
+            <ServiceStrip segments={line.segments} />
+          </span>
+        </span>
       }
-      actions={figures ? <StackMenu stack={stack} /> : undefined}
     />
   )
 }
 
-/**
- * The declared services that are up. `running` counts containers, so a stack
- * still running a service its file dropped read "3 of 2 services up".
- */
-function declaredUp(stack: ComposeStack) {
-  return stack.services.filter((s) => s.state === "running" && !stack.orphans?.includes(s.name))
-    .length
-}
-
-/** A stack's state in the row's words: the word, how much of it is up, and what is failing a check. */
+/** A stack's state in a row's words: the word, how much of it is up, and what is failing a check. */
 export function stateWords(line: StackLine) {
   const { stack } = line
+  const up = declaredUp(line)
   return {
     word: stackLabel(stack.state),
     tone: stackTone(stack.state),
     detail: !stack.deployed
       ? `${plural(stack.total, "service")} defined`
-      : `${declaredUp(stack)} of ${plural(stack.total, "service")} up`,
-    short: !stack.deployed ? `${stack.total} defined` : `${declaredUp(stack)}/${stack.total} up`,
+      : `${up} of ${plural(stack.total, "service")} up`,
+    short: !stack.deployed ? `${stack.total} defined` : `${up}/${stack.total} up`,
     unhealthy: line.lines.filter((s) => s.health === "unhealthy").length,
   }
-}
-
-function publishedWords(line: StackLine) {
-  const ports = line.lines.reduce(
-    (n, s) => n + (s.state === "running" ? s.service.ports.filter((p) => p.publicPort).length : 0),
-    0,
-  )
-  return ports === 0 ? "" : `${plural(ports, "port")} published`
 }
 
 export function stackProducts(stack: ComposeStack) {
@@ -271,104 +154,6 @@ function StackTags({ stack }: { stack: ComposeStack }) {
   )
 }
 
-/**
- * A stack's sum, in its column: nothing for a stack with nothing running, a
- * dash while its containers have no reading yet.
- */
-function StackFigure({ line, kind }: { line: StackLine; kind: "cpu" | "memory" }) {
-  if (line.stack.running === 0) return null
-  if (kind === "cpu") {
-    if (!line.measured) return <span className="font-mono text-faint">—</span>
-    return (
-      <span
-        className="numeric font-mono text-body"
-        title={`${percent(line.cpu)} of one core, summed over its containers`}
-      >
-        {percent(line.cpu)}
-      </span>
-    )
-  }
-  if (line.memory === 0) return <span className="font-mono text-faint">—</span>
-  return (
-    <span className="numeric font-mono text-body" title="Memory, summed over its containers">
-      {bytes(line.memory)}
-    </span>
-  )
-}
-
-/**
- * The one action worth having on the list: an application that is down and
- * should not be. Everything else needs the stack's page, where the output is
- * and a deploy can be previewed.
- */
-function DeployButton({
-  line,
-  deploying,
-  onDeploy,
-}: {
-  line: StackLine
-  deploying?: string
-  onDeploy?: (stack: string) => void
-}) {
-  const { can } = useAuth()
-  const { stack } = line
-  if (
-    !onDeploy ||
-    !can("system.admin") ||
-    !can("service.control") ||
-    !stack.managed ||
-    stack.state === "running"
-  ) {
-    return null
-  }
-  return (
-    <Button
-      size="xs"
-      variant={stack.deployed ? "outline" : "default"}
-      onClick={() => onDeploy(stack.name)}
-      pending={!!deploying}
-    >
-      <Play className="size-3" />
-      {/* The word is the button's name at every width, and drawn from `sm`. */}
-      <span className="max-sm:sr-only">Deploy</span>
-    </Button>
-  )
-}
-
-/** The row's overflow: the things that are navigation rather than an action. */
-function StackMenu({ stack }: { stack: ComposeStack }) {
-  const { can } = useAuth()
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={`More actions for ${stack.name}`}
-          className="[&_svg:not([class*='size-'])]:size-3.5"
-        >
-          <MoreHorizontal />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-44">
-        <DropdownMenuItem asChild>
-          <Link href={`/docker/stacks/${encodeURIComponent(stack.name)}`}>View</Link>
-        </DropdownMenuItem>
-        {stack.workingDir && (
-          <DropdownMenuItem asChild>
-            <Link href={`/files?path=${encodeURIComponent(stack.workingDir)}`}>Files</Link>
-          </DropdownMenuItem>
-        )}
-        {stack.workingDir && can("terminal") && (
-          <DropdownMenuItem asChild>
-            <Link href={`/terminal?cwd=${encodeURIComponent(stack.workingDir)}`}>Open shell</Link>
-          </DropdownMenuItem>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
 const SEGMENT_TONE: Record<ServiceSegment["state"], string> = {
   missing: "bg-meter-track",
   running: "bg-success",
@@ -382,18 +167,7 @@ const SEGMENT_TONE: Record<ServiceSegment["state"], string> = {
  * (`serviceSegments`): up, failing, stopped, or not created. A project that
  * was never deployed is a row of empty track, which is what it is.
  */
-export function ServiceStrip({
-  stack,
-  oomKilled,
-}: {
-  stack: ComposeStack
-  /** The containers the kernel killed for memory, by id (`oomKilledIds`). */
-  oomKilled?: ReadonlySet<string>
-}) {
-  const segments = serviceSegments(stack, oomKilled).map((s) => ({
-    ...s,
-    tone: SEGMENT_TONE[s.state],
-  }))
+export function ServiceStrip({ segments }: { segments: ServiceSegment[] }) {
   if (segments.length === 0) return null
   return (
     <span
@@ -405,7 +179,7 @@ export function ServiceStrip({
         <span
           key={s.name}
           title={`${s.name}: ${s.word}`}
-          className={cn("h-full flex-1 rounded-full transition-colors", s.tone)}
+          className={cn("h-full flex-1 rounded-full transition-colors", SEGMENT_TONE[s.state])}
         />
       ))}
     </span>

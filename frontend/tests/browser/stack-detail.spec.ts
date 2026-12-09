@@ -495,15 +495,16 @@ test("the stacks stand beside the page, and Alt+↓ walks them with the view car
   await expect(rail).toBeVisible()
   const names = rail.getByRole("list", { name: "Stacks to open" }).getByRole("link")
   await expect(names).toHaveCount(5)
-  // The list's own order: running first by name, then stopped, then never deployed.
+  // The list's own order: failing first, then running by name, then stopped, then never
+  // deployed. Shop has a service failing.
   expect(
     await names.evaluateAll((all) => all.map((each) => each.getAttribute("aria-label"))),
-  ).toEqual(["analytics", "monitoring", "shop", "mailserver", "wiki"])
+  ).toEqual(["shop", "analytics", "monitoring", "mailserver", "wiki"])
   const current = rail.getByRole("link", { name: "shop", exact: true })
   await expect(current).toHaveAttribute("aria-current", "page")
-  await expect(current).toContainText("4/6 up")
+  await expect(current).toContainText("4/6 up · failing")
   await expect(rail.getByRole("link", { name: "wiki", exact: true })).toContainText("2 defined")
-  await expect(rail.getByText("5 stacks · running first")).toBeVisible()
+  await expect(rail.getByText("5 stacks · failing first")).toBeVisible()
 
   // Every row is one height, whatever it has to say.
   const heights = await names.evaluateAll((all) =>
@@ -511,13 +512,15 @@ test("the stacks stand beside the page, and Alt+↓ walks them with the view car
   )
   expect(new Set(heights).size).toBe(1)
 
-  await expect(page.getByRole("button", { name: "Previous stack" })).toBeEnabled()
+  // The first of the list has nothing before it.
+  await expect(page.getByRole("button", { name: "Previous stack" })).toBeDisabled()
+  await expect(page.getByRole("button", { name: "Next stack" })).toBeEnabled()
   await page.keyboard.press("Alt+ArrowDown")
-  await expect(page).toHaveURL(/\/docker\/stacks\/mailserver\?tab=history$/, { timeout: 15_000 })
+  await expect(page).toHaveURL(/\/docker\/stacks\/analytics\?tab=history$/, { timeout: 15_000 })
   await page.goBack()
   await expect(page).toHaveURL(/\/docker\/stacks\/shop\?tab=history$/)
-  await rail.getByRole("link", { name: "analytics", exact: true }).click()
-  await expect(page).toHaveURL(/\/docker\/stacks\/analytics\?tab=history$/, { timeout: 15_000 })
+  await rail.getByRole("link", { name: "mailserver", exact: true }).click()
+  await expect(page).toHaveURL(/\/docker\/stacks\/mailserver\?tab=history$/, { timeout: 15_000 })
 })
 
 test("the rail keeps the list's search and state, and still names the stack on screen", async ({
