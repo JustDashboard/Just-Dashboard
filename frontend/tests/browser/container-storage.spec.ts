@@ -301,6 +301,25 @@ test("Measure sizes the very paths that are not kept", async ({ page }) => {
   expect(measured.at(-1)?.getAll("path")).toEqual(["/home/node/.cache/n8n"])
 })
 
+test("Measure sizes a long list in groups that each fit an address", async ({ page }) => {
+  const written = Array.from({ length: 160 }, (_, i) => ({
+    path: `/srv/app/uploads/2026/customer-${i}/attachments.bin`,
+    kind: "added",
+  }))
+  const { measured } = await mockContainerStorage(page, { changes: written })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(STORAGE)
+  await mounts(page).getByRole("button").filter({ hasText: "Not kept" }).click()
+  await page.getByRole("button", { name: "Measure" }).click()
+  const table = page.getByRole("table", { name: "Paths not kept" })
+  const last = table.getByRole("row").filter({ hasText: "customer-159/" })
+  await expect(last).toContainText("12")
+  expect(measured.length).toBeGreaterThan(1)
+  const sent = measured.flatMap((query) => query.getAll("path"))
+  expect(sent.toSorted()).toEqual(written.map((w) => w.path).toSorted())
+  for (const query of measured) expect(query.toString().length).toBeLessThan(4000)
+})
+
 test("a plan the server will not write says why, in the dialog", async ({ page }) => {
   await openStorage(page)
   // A file: a volume is mounted over a folder, so there is no plan to give.

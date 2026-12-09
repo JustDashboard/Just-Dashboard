@@ -1,4 +1,4 @@
-import type { ContainerDetail, FileChange, FileEntry } from "@/lib/types"
+import type { ContainerDetail, FileChange, FileEntry, WritableLayerReport } from "@/lib/types"
 
 export type Mount = ContainerDetail["mounts"][number]
 
@@ -129,4 +129,42 @@ export function notKeptPaths(changes: FileChange[], limit = 200): NotKept[] {
     .map((c) => ({ path: c.path, kind: c.kind as NotKept["kind"] }))
     .sort((a, b) => a.path.localeCompare(b.path))
     .slice(0, limit)
+}
+
+/**
+ * The listed paths in groups whose query stays short. Measure sends them as
+ * `?path=` each, and a proxy in front of the dashboard refuses a request line
+ * past its buffer (8 KB is nginx's default): 200 long paths, escaped, run past
+ * that.
+ */
+export function measureGroups(paths: string[], budget = 4000): string[][] {
+  const groups: string[][] = []
+  let group: string[] = []
+  let length = 0
+  for (const path of paths) {
+    const cost = encodeURIComponent(path).length + "path=&".length
+    if (group.length > 0 && length + cost > budget) {
+      groups.push(group)
+      group = []
+      length = 0
+    }
+    group.push(path)
+    length += cost
+  }
+  if (group.length > 0) groups.push(group)
+  return groups
+}
+
+/**
+ * The groups' measurements as one: every group's rows, what they add up to,
+ * and Docker's total once. With none measured, the first says why.
+ */
+export function joinReports(reports: WritableLayerReport[]): WritableLayerReport | null {
+  const measured = reports.filter((report) => report.state === "measured")
+  if (measured.length === 0) return reports[0] ?? null
+  return {
+    ...measured[0],
+    entries: measured.flatMap((report) => report.entries),
+    accounted: measured.reduce((sum, report) => sum + report.accounted, 0),
+  }
 }

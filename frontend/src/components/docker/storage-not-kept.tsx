@@ -19,7 +19,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import type { NotKept } from "@/components/docker/storage"
+import { joinReports, measureGroups, type NotKept } from "@/components/docker/storage"
 
 const WHAT =
   "Written into the container's own filesystem, with nothing mounted there: not backed up, and lost the next time the container is recreated — which every image update does."
@@ -54,11 +54,16 @@ export function NotKeptView({ containerId, paths }: { containerId: string; paths
   const measure = async () => {
     setMeasuring(true)
     try {
-      setReport(
-        await get<WritableLayerReport>(`/docker/containers/${containerId}/writable-layer`, {
-          path: paths.map((item) => item.path),
-        }),
-      )
+      // One `du` per group, in turn: a long list would not fit one address.
+      const reports: WritableLayerReport[] = []
+      for (const group of measureGroups(paths.map((item) => item.path))) {
+        reports.push(
+          await get<WritableLayerReport>(`/docker/containers/${containerId}/writable-layer`, {
+            path: group,
+          }),
+        )
+      }
+      setReport(joinReports(reports))
     } catch (err) {
       notify.error("Could not measure the layer", err)
     } finally {

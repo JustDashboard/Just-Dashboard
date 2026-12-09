@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test"
 import {
   firstOpen,
+  joinReports,
   knownState,
+  measureGroups,
   mountWhere,
   NOT_KEPT,
   notKeptPaths,
@@ -126,4 +128,48 @@ test("a place picked stays open while the container has it", () => {
   // Gone from the container, or nothing left not kept: the tab opens as it would.
   expect(shownPlace({ ...base, chosen: "bind:/old" }).current).toBe("volume:/data")
   expect(shownPlace({ ...base, chosen: NOT_KEPT, notKept: 0 }).current).toBe("volume:/data")
+})
+
+test("Measure sends a long list in groups that fit an address", () => {
+  expect(measureGroups([])).toEqual([])
+  expect(measureGroups(["/a", "/b"])).toEqual([["/a", "/b"]])
+  const long = Array.from(
+    { length: 200 },
+    (_, i) => `/home/node/.cache/n8n/workflow-${i}/data.json`,
+  )
+  const groups = measureGroups(long)
+  expect(groups.length).toBeGreaterThan(1)
+  expect(groups.flat()).toEqual(long)
+  for (const group of groups) {
+    expect(new URLSearchParams(group.map((path) => ["path", path])).toString().length).toBeLessThan(
+      4000,
+    )
+  }
+  // A path longer than the budget still goes, alone.
+  const huge = `/${"x".repeat(5000)}`
+  expect(measureGroups(["/a", huge, "/b"])).toEqual([["/a"], [huge], ["/b"]])
+})
+
+test("the groups' measurements read as one", () => {
+  const report = (state, entries, accounted) => ({
+    containerId: "c",
+    name: "n8n",
+    measuredAt: "2026-12-09T00:00:00Z",
+    total: 900,
+    accounted,
+    state,
+    reason: state === "measured" ? undefined : "no du",
+    entries,
+    unbacked: [],
+  })
+  const a = { path: "/a", size: 100, persistent: false, kind: "other" }
+  const b = { path: "/b", size: 50, persistent: false, kind: "other" }
+  expect(joinReports([])).toBe(null)
+  const joined = joinReports([report("measured", [a], 100), report("measured", [b], 50)])
+  expect(joined.entries).toEqual([a, b])
+  expect(joined.accounted).toBe(150)
+  expect(joined.total).toBe(900)
+  // One group that failed leaves the others' figures; none measured says why.
+  expect(joinReports([report("failed", [], 0), report("measured", [b], 50)]).entries).toEqual([b])
+  expect(joinReports([report("failed", [], 0)]).reason).toBe("no du")
 })
