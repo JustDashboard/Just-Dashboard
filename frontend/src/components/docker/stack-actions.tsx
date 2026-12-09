@@ -68,9 +68,10 @@ const ALREADY = new Error("it is still running the last command")
  *
  * A stack mid-command takes no second one from here: compose run twice on
  * one project at once races itself, and the first to finish would clear the
- * row's "Stopping…" while the other still ran. The row hides its compose
- * verbs while it is busy (`useStackRowVerbs`); a run over several stacks that
- * reaches one counts it as failed, so it stays chosen to be tried again.
+ * row's "Stopping…" while the other still ran. The row holds its compose
+ * verbs, drawn but not pressable, while it is busy (`useStackRowVerbs`); a
+ * run over several stacks that reaches one counts it as failed, so it stays
+ * chosen to be tried again.
  * The toasts name each stack as the list does (a deployment's by its
  * project), and say compose's own last line where it exited badly.
  */

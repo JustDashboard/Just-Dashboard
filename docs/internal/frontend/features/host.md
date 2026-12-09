@@ -163,7 +163,7 @@ strip of its services' states (`serviceSegments`: an exit reads as the container
 exit, Docker's flag on the listing) with how many declared services are up, summed cores and
 memory, from `2xl` network and ports, and the row's verbs and menu; nothing expands in place, and a
 stack found by a service's name or image says which matched. The overview's compose projects keep
-the one-line cards (`stack-row.tsx`). A stack's page reads in a container
+the one-line cards (`stack-row.tsx`), failing first and saying Failing in red as the list does. A stack's page reads in a container
 page's older order (the band, the ports-and-networks picture, the services table), and keeps its
 list beside it from `xl` (`stack-rail.tsx`, a copy of `procs/process-rail.tsx`): the list's own
 search, chips and order from its session keys, the item on screen filled (and drawn first when the
@@ -1075,7 +1075,11 @@ that does something.
   summed cores and memory with its share of the host; from `2xl` its network rates and ports; then
   its verbs (`stack-actions.tsx`) — Deploy, Restart and Stop inline, and a menu of Open, Logs,
   Compose file, Files, Open a shell here, Pull & redeploy and Stop & remove stack, the last with the
-  stack's name typed. The dashboard's own stack has no compose verbs on its row. Below `xl` the rows
+  stack's name typed (the compose project's, where a deployment's row says its project's). Deploy
+  stands on a row that is not wholly up or has a service failing, as a bulk Deploy reaches it; while
+  a command runs on a stack its compose verbs stay drawn but cannot be pressed, and a bulk run that
+  reaches it counts it as failed. A leftover container never makes a stack Failing; its row counts
+  it apart. The dashboard's own stack has no compose verbs on its row. Below `xl` the rows
   are drawn down: one mark, the name and whose it is with the verbs beside them, then the state, a
   line of figures (the orphans apart) and the ports, and nothing is chosen. It sorts by name, state,
   CPU and memory (the services' strip is not a sort), and a stack
