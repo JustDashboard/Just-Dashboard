@@ -142,7 +142,9 @@ test("the views are in the address and the list beside it carries the view along
 
   await tabs.getByRole("tab", { name: "Environment" }).click()
   await expect(page).toHaveURL(/\/processes\/pm2\/api\?tab=environment$/)
-  await expect(page.getByText("As worker #0 has it.")).toBeVisible()
+  // Which worker's, beside the title, the reasoning on hover; no sentence above it.
+  await expect(page.getByRole("heading", { name: /^Environment\s*of worker #0$/ })).toBeVisible()
+  await expect(page.getByText(/As worker #0 has it/)).toHaveCount(0)
   await expect(page.getByText("NODE_ENV").first()).toBeVisible()
 
   // Alt+↓ walks the list with the view; a fork has no Instances.
