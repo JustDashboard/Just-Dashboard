@@ -16,9 +16,13 @@ import { ScopeExit } from "@/components/files/scope"
 import { looksLikeDatabase } from "@/components/docker/shared"
 import { MountList, useMountSources } from "@/components/docker/storage-mounts"
 import { NotKeptView } from "@/components/docker/storage-not-kept"
-import { firstOpen, mountKey, notKeptPaths, type Mount } from "@/components/docker/storage"
-
-const NOT_KEPT = "not-kept"
+import {
+  mountKey,
+  NOT_KEPT,
+  notKeptPaths,
+  shownPlace,
+  type Mount,
+} from "@/components/docker/storage"
 
 /**
  * The container's storage, as the file manager: its mounts where Files has
@@ -49,17 +53,14 @@ export function ContainerStorageTab({ detail }: { detail: ContainerDetail }) {
   const [file, setFile] = useState<FileEntry | null>(null)
 
   const states = sources.data?.map((s) => s.state) ?? []
-  const opened = sources.data ? firstOpen(mounts, states) : -1
-  const folder = opened >= 0 && states[opened] === "folder" ? mountKey(mounts[opened]) : null
-  // The tab opens on what it settles on, never on Not kept for the moment
-  // before the mounts are read and then on a mount (D11): it waits for the
-  // reads it chooses between.
-  const changesRead = changes.data !== undefined || changes.error !== undefined
-  const settled = !!sources.data && (folder !== null || changesRead)
-  const fallback = !settled ? null : (folder ?? (notKept.length > 0 ? NOT_KEPT : null))
-  // A choice the container no longer has gives way to the one it opens with.
-  const kept = chosen === NOT_KEPT ? notKept.length > 0 : mounts.some((m) => mountKey(m) === chosen)
-  const current = chosen !== null && kept ? chosen : fallback
+  // It holds still while loading (D11): no Not kept for a moment, then a mount.
+  const { current, settled } = shownPlace({
+    chosen,
+    mounts,
+    states: sources.data ? states : undefined,
+    notKept: notKept.length,
+    changesRead: changes.data !== undefined || changes.error !== undefined,
+  })
   const index = mounts.findIndex((m) => mountKey(m) === current)
   const mount: Mount | undefined = mounts[index]
   const open = mount && sources.data?.[index]?.state === "folder" ? mount : undefined

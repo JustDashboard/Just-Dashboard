@@ -1,5 +1,14 @@
 import { expect, test } from "bun:test"
-import { firstOpen, knownState, mountWhere, notKeptPaths, sourceState, whyClosed } from "./storage"
+import {
+  firstOpen,
+  knownState,
+  mountWhere,
+  NOT_KEPT,
+  notKeptPaths,
+  shownPlace,
+  sourceState,
+  whyClosed,
+} from "./storage"
 
 const volume = {
   type: "volume",
@@ -87,4 +96,34 @@ test("a folder changed only by noise or deletions under it is not a path of its 
     { path: "/srv/app.db", kind: "added" },
   ]
   expect(notKeptPaths(changes)).toEqual([{ path: "/srv/app.db", kind: "added" }])
+})
+
+test("the tab holds still until it has what it chooses between", () => {
+  const mounts = [socket, volume, bind]
+  const read = ["socket", "folder", "folder"]
+  const shown = (input) =>
+    shownPlace({ chosen: null, mounts, states: read, notKept: 2, changesRead: true, ...input })
+  // Not kept is read before the mounts are: nothing yet, not Not kept for a moment.
+  expect(shown({ states: undefined })).toEqual({ current: null, settled: false })
+  // A folder mount needs no word from the diff.
+  expect(shown({ changesRead: false })).toEqual({ current: "volume:/data", settled: true })
+  // Without one, Not kept waits for the diff, then opens if anything is in it.
+  const closed = ["socket", "missing", "file"]
+  expect(shown({ states: closed, changesRead: false })).toEqual({ current: null, settled: false })
+  expect(shown({ states: closed })).toEqual({ current: NOT_KEPT, settled: true })
+  expect(shown({ states: closed, notKept: 0 })).toEqual({ current: null, settled: true })
+})
+
+test("a place picked stays open while the container has it", () => {
+  const mounts = [volume, bind]
+  const base = { mounts, states: ["folder", "folder"], notKept: 1, changesRead: true }
+  expect(shownPlace({ ...base, chosen: "bind:/files" }).current).toBe("bind:/files")
+  expect(shownPlace({ ...base, chosen: NOT_KEPT }).current).toBe(NOT_KEPT)
+  // Picked before the reads are in, it is shown at once.
+  expect(shownPlace({ ...base, chosen: "bind:/files", states: undefined }).current).toBe(
+    "bind:/files",
+  )
+  // Gone from the container, or nothing left not kept: the tab opens as it would.
+  expect(shownPlace({ ...base, chosen: "bind:/old" }).current).toBe("volume:/data")
+  expect(shownPlace({ ...base, chosen: NOT_KEPT, notKept: 0 }).current).toBe("volume:/data")
 })

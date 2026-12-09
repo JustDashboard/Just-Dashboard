@@ -69,6 +69,33 @@ export function firstOpen(mounts: Mount[], states: (MountState | undefined)[]): 
   return folder >= 0 ? folder : states.findIndex((state) => state === "file")
 }
 
+/** The key Not kept goes by beside the mounts' keys. */
+export const NOT_KEPT = "not-kept"
+
+/**
+ * What the tab shows, and whether it has settled on it. The place picked,
+ * while the container still has it; else the first folder mount; else Not
+ * kept, when anything is not kept. Until the reads it chooses between are in
+ * it shows nothing, so it never opens on Not kept for a moment and then on a
+ * mount. `states` is undefined until the mounts' sources are read.
+ */
+export function shownPlace(input: {
+  chosen: string | null
+  mounts: Mount[]
+  states: (MountState | undefined)[] | undefined
+  notKept: number
+  changesRead: boolean
+}): { current: string | null; settled: boolean } {
+  const { chosen, mounts, states, notKept, changesRead } = input
+  const opened = states ? firstOpen(mounts, states) : -1
+  const folder = states && states[opened] === "folder" ? mountKey(mounts[opened]) : null
+  const settled = states !== undefined && (folder !== null || changesRead)
+  const kept = chosen === NOT_KEPT ? notKept > 0 : mounts.some((m) => mountKey(m) === chosen)
+  if (chosen !== null && kept) return { current: chosen, settled }
+  if (!settled) return { current: null, settled }
+  return { current: folder ?? (notKept > 0 ? NOT_KEPT : null), settled }
+}
+
 /** Where a container writes as a matter of course, and nobody means to keep. */
 const NOISE =
   /^\/(tmp|run|proc|sys|dev|var\/(run|log|cache|tmp|lib\/(apt|dpkg))|etc\/(hosts|hostname|resolv\.conf|mtab))(\/|$)/

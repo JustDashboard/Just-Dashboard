@@ -10,9 +10,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import {
   knownState,
   mountKey,
-  sourceState,
   mountWhere,
+  NOT_KEPT,
   openable,
+  sourceState,
   whyClosed,
   type Mount,
   type MountState,
@@ -84,7 +85,7 @@ export function MountList({
 }: {
   mounts: Mount[]
   sources: MountSource[] | undefined
-  /** The open mount's key, or "not-kept". */
+  /** The open mount's key, or `NOT_KEPT`. */
   current: string | null
   notKept: number
   onPick: (key: string) => void
@@ -123,8 +124,8 @@ export function MountList({
             name="Not kept"
             mono={false}
             where={`${plural(notKept, "path")} in the container itself`}
-            active={current === "not-kept"}
-            onPick={() => onPick("not-kept")}
+            active={current === NOT_KEPT}
+            onPick={() => onPick(NOT_KEPT)}
           />
         </ul>
       )}
