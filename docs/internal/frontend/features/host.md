@@ -1066,6 +1066,9 @@ that does something.
   is the page. `stack-toolbar.tsx` holds the search (a stack, a service or an image), the count
   shown, Live or Not updating, the state chips (Running, Failing in red, Stopped, Not deployed) and,
   while there is more than one kind, a Kind menu (Deployments, Compose projects, This dashboard).
+  Who owns a stack is known from the containers socket's first frame, so a remembered kind is held,
+  the list in its ghosts and the stack rail with only the stack on screen, until that frame, the
+  feed's drop or six seconds (`OWNERS_WAIT_MS`).
   `stack-list.tsx` is a grid read as a table whose heading holds to the top of the sheet, on
   hairlines with no frame. A row is: a box from `xl` (`stack-bulk.tsx`); the stack's marks and
   name, a deployment's stack named by its project from the fleet with "Deployment · jd-e…" under

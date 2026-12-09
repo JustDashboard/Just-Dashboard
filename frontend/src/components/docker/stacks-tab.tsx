@@ -45,6 +45,7 @@ import { useStackChoice, type StackRow } from "@/components/docker/stack-bulk"
 import { StackList } from "@/components/docker/stack-list"
 import { StackToolbar } from "@/components/docker/stack-toolbar"
 import {
+  OWNERS_WAIT_MS,
   DEFAULT_STACK_SORT,
   declaredCount,
   declaredUp,
@@ -68,9 +69,6 @@ import {
 import { Modal } from "@/components/modal"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-
-/** The longest a remembered kind holds the list in its ghosts for the containers' first frame. */
-const OWNERS_WAIT_MS = 6_000
 
 const BUCKETS = new Set<string>(["running", "failing", "stopped", "undeployed"])
 const KINDS = new Set<string>(STACK_KINDS)

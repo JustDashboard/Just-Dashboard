@@ -577,3 +577,9 @@ export function stackFailureWords(
   const reasons = [...new Set(failed.map((f) => f.reason).filter(Boolean))]
   return { title, description: reasons.length === 1 ? reasons[0] : "" }
 }
+
+/**
+ * The longest a remembered kind holds the list, or the rail beside a stack,
+ * in its ghosts for the containers' first frame, which says who owns a stack.
+ */
+export const OWNERS_WAIT_MS = 6_000

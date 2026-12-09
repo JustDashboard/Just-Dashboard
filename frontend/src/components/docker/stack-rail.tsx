@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { Layers } from "@/components/icons"
 import { get } from "@/lib/api"
 import { bytes, percent, plural } from "@/lib/format"
@@ -15,6 +15,7 @@ import { useInspectionOrder } from "@/components/procs/inspection-order"
 import { Rail, RailFigures, RailLine, RailName, RailRow, railInk } from "@/components/rail"
 import {
   DEFAULT_STACK_SORT,
+  OWNERS_WAIT_MS,
   matchingStacks,
   sortStacks,
   STACK_FILTER_KEYS,
@@ -81,14 +82,25 @@ export function useStackRail() {
   const list = useStacks()
   const [containers, setContainers] = useState<Container[]>([])
   const [stats, setStats] = useState<Record<string, ContainerStats>>({})
+  // Whether the containers socket has said who runs what yet, or given up:
+  // until then a deployment's stack reads as a compose project of its own.
+  const [framed, setFramed] = useState(false)
+  const [ownersWaited, setOwnersWaited] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setOwnersWaited(true), OWNERS_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [])
   const onMessage = useCallback((envelope: Envelope) => {
-    if (envelope.type === "containers") setContainers(envelope.data as Container[])
-    else if (envelope.type === "stats") {
+    if (envelope.type === "containers") {
+      setContainers(envelope.data as Container[])
+      setFramed(true)
+    } else if (envelope.type === "stats") {
       const rows = envelope.data as ContainerStats[]
       setStats(Object.fromEntries(rows.map((r) => [r.id, r])))
     }
   }, [])
-  useSocket("/docker/containers/stream", { onMessage })
+  const onClose = useCallback(() => setOwnersWaited(true), [])
+  useSocket("/docker/containers/stream", { onMessage, onClose })
 
   // Docker's own verdict on the listing: the list reads the event log too.
   const oomKilled = useMemo(() => oomKilledIds([], containers), [containers])
@@ -99,9 +111,14 @@ export function useStackRail() {
   const { own, ownerFor } = useContainerOwners(containers)
   const ownerOf = useCallback((line: StackLine) => stackOwner(line, ownerFor, own), [ownerFor, own])
   const nameOf = useCallback((line: StackLine) => stackName(line, ownerOf(line)), [ownerOf])
-  // A kind with no stack left in it is no filter, as on the list.
+  // A kind with no stack left in it is no filter, as on the list. Before the
+  // containers' first frame (or the socket's close, or `OWNERS_WAIT_MS`) a
+  // remembered kind is held and the column waits in its ghosts, as the list
+  // does: dropped at once, it showed every stack and narrowed a moment later.
+  const ownersPending = KINDS.has(rememberedKind) && !framed && !ownersWaited
   const kind = (
-    KINDS.has(rememberedKind) && lines.some((line) => stackKind(ownerOf(line)) === rememberedKind)
+    KINDS.has(rememberedKind) &&
+    (ownersPending || lines.some((line) => stackKind(ownerOf(line)) === rememberedKind))
       ? rememberedKind
       : ""
   ) as StackKind | ""
@@ -119,19 +136,20 @@ export function useStackRail() {
   )
   const narrowedBy = [state && BUCKET_WORDS[state], kind && KIND_WORDS[kind]].filter(Boolean)
   // A list that failed says so in the column, not in its caption.
-  const caption = !list.data
-    ? list.error
-      ? undefined
-      : "Reading the stacks…"
-    : narrowedBy.length > 0 || query.trim()
-      ? `${matching.length} of ${lines.length}${narrowedBy.map((word) => ` · ${word}`).join("")}`
-      : `${plural(lines.length, "stack")} · ${STACK_SORT_WORDS[sort.key][sort.dir]}`
+  const caption =
+    !list.data || ownersPending
+      ? list.error
+        ? undefined
+        : "Reading the stacks…"
+      : narrowedBy.length > 0 || query.trim()
+        ? `${matching.length} of ${lines.length}${narrowedBy.map((word) => ` · ${word}`).join("")}`
+        : `${plural(lines.length, "stack")} · ${STACK_SORT_WORDS[sort.key][sort.dir]}`
   return {
     all: lines,
     nameOf,
-    rows: inspection.rows,
+    rows: ownersPending ? [] : inspection.rows,
     bindings: inspection.bindings,
-    loading: list.loading && !list.data,
+    loading: (list.loading && !list.data) || ownersPending,
     error: list.data ? undefined : list.error,
     refresh: list.refresh,
     query,
