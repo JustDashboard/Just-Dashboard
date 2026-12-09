@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation"
 import { Layers, Pencil } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { get, post, ApiError } from "@/lib/api"
-import type { ContainerDetail, DockerEventFeed, PortRoute } from "@/lib/types"
+import type { ContainerDetail, PortRoute } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { ErrorState } from "@/components/state"
@@ -22,12 +22,13 @@ import { ContainerOverview, OVERVIEW_WAITING } from "@/components/docker/contain
 import { ContainerConfiguration } from "@/components/docker/container-configuration"
 import { ContainerStorageTab } from "@/components/docker/container-storage-tab"
 import { ContainerEnvironmentTab } from "@/components/docker/container-env-tab"
+import { useContainerEvents } from "@/components/docker/use-container-events"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Page, PageContext } from "@/components/page"
 import { useDetailTab } from "@/components/detail-page"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { ViewTabList } from "@/components/tabs"
-import type { Verb } from "@/components/verbs"
+import { VerbMenu, type Verb } from "@/components/verbs"
 import { IdentityVerbs } from "@/components/identity-header"
 import { usePrompt } from "@/components/prompt-dialog"
 import { cn } from "@/lib/utils"
@@ -130,22 +131,25 @@ function ContainerBody({
     },
     [setAsked],
   )
-  // Where each published port is reached from, for the Overview's ports.
+  // Where each published port is reached from, for the Overview's ports, and
+  // only while the Overview is open: each answer reads the host's firewall,
+  // which the other views never show.
   const routes = usePoll<PortRoute[]>(
-    (signal) => get<PortRoute[]>(`/docker/containers/${containerId}/routes`, undefined, signal),
+    (signal) =>
+      get<PortRoute[]>(
+        `/docker/containers/${encodeURIComponent(containerId)}/routes`,
+        undefined,
+        signal,
+      ),
     10_000,
     [containerId],
+    { enabled: tab === "overview" },
   )
   // Its own events, for one question the inspect cannot answer alone: whether
   // an exit was the kernel's kill for memory (`oomKilledIds`, where the event
   // log's word wins over Docker's flag). Undefined while reading, so the line
   // never says Stopped, grey, and turns red a moment later.
-  const events = usePoll<DockerEventFeed>(
-    (signal) =>
-      get<DockerEventFeed>("/docker/events", { container: containerId, limit: 200 }, signal),
-    30_000,
-    [containerId],
-  )
+  const events = useContainerEvents(detail?.id)
 
   // Whether this page has ever had its container, so a 404 can be told apart
   // from a bad address.
@@ -229,9 +233,15 @@ function ContainerBody({
         </div>
       )}
       {!detail && !error && (
-        <div className={cn("min-h-0 flex-1 overflow-hidden pt-4", GUTTER)}>
-          <div aria-hidden className="h-10 border-b border-hairline" />
-          <div className={OVERVIEW_WAITING}>
+        // The strip's own box (its margin, its 40px and its hairline across
+        // the sheet) and the Overview's padding, so neither moves when the
+        // container lands: the hairline sat 3px lower, and inside the gutter.
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-slot="container-waiting">
+          <div
+            aria-hidden
+            className={cn("mt-3 box-content h-10 shrink-0 border-b border-hairline", GUTTER)}
+          />
+          <div className={cn(OVERVIEW_WAITING, GUTTER)}>
             <LoadingRows rows={6} />
           </div>
         </div>
@@ -400,12 +410,22 @@ function ContainerHead({
     })
   }
 
+  // The command is a lifecycle verb or nothing. Below `service.control` the
+  // only verbs left are the way to the stack and Copy id, and the line drew
+  // "Copy container id" in the brand face as the page's next step.
+  const lead = verbs.some((verb) => verb.inline)
   return (
     <>
       <ContainerIdentity
         detail={detail}
         verdict={verdict}
-        {...IdentityVerbs({ verbs, name: detail.name })}
+        {...(lead
+          ? IdentityVerbs({ verbs, name: detail.name })
+          : {
+              menu: verbs.length > 0 && (
+                <VerbMenu verbs={verbs} label={`More actions for ${detail.name}`} />
+              ),
+            })}
       />
       {dialog}
     </>

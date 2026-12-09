@@ -2,7 +2,6 @@
 
 import { useCallback, useMemo, useState } from "react"
 import { ArrowRight } from "@/components/icons"
-import { get } from "@/lib/api"
 import { clock, relativeTime, timestamp } from "@/lib/format"
 import {
   dedupeEvents,
@@ -11,9 +10,8 @@ import {
   spanWords,
   type EventEntry,
 } from "@/lib/docker-events"
-import type { ContainerDetail, DockerEvent, DockerEventFeed } from "@/lib/types"
+import type { ContainerDetail, DockerEvent } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { usePoll } from "@/hooks/use-poll"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useNow } from "@/hooks/use-now"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
@@ -23,6 +21,7 @@ import { Tag } from "@/components/tag"
 import { EventMark, EventWho } from "@/components/docker/event-marks"
 import { containerProduct } from "@/components/product-logo"
 import { listeningAgo } from "@/components/docker/words"
+import { useContainerEvents } from "@/components/docker/use-container-events"
 
 /** As many as the block shows; the Events view beside the logs has the rest. */
 const SHOWN = 6
@@ -47,11 +46,7 @@ export function ContainerRecent({
   onEvents: () => void
 }) {
   const scope = useMemo(() => ({ container: detail.id }), [detail.id])
-  const feed = usePoll<DockerEventFeed>(
-    (signal) => get<DockerEventFeed>("/docker/events", { ...scope, limit: 200 }, signal),
-    30_000,
-    [detail.id],
-  )
+  const feed = useContainerEvents(detail.id)
   const [live, setLive] = useState<DockerEvent[]>([])
   const onMessage = useCallback((envelope: Envelope) => {
     if (envelope.type !== "events") return
