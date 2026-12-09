@@ -283,13 +283,46 @@ test("a volume is drawn as what mounts it, or as what its stack and name say", (
   expect(volumeProduct(volume("d".repeat(64)), products)).toBeUndefined()
 })
 
-test("a driver option is shown without the password a CIFS mount carries", () => {
-  expect(redactOption("o", "addr=10.0.0.5,username=backup,password=hunter2,vers=3.0")).toBe(
-    "addr=10.0.0.5,username=backup,password=••••••,vers=3.0",
+test("a driver option is shown without the credential each real shape carries", () => {
+  const M = "••••••••••••"
+  // CIFS: the password among the mount flags, the rest kept.
+  expect(redactOption("o", "addr=192.0.2.10,username=backup,password=hunter2,vers=3.0")).toBe(
+    `addr=192.0.2.10,username=backup,password=${M},vers=3.0`,
   )
-  expect(redactOption("o", "addr=10.0.0.2,rw")).toBe("addr=10.0.0.2,rw")
-  expect(redactOption("device", "//nas/share")).toBe("//nas/share")
-  expect(redactOption("secret", "abc")).toBe("••••••")
+  expect(redactOption("o", "addr=192.0.2.10,user=backup,pass=hunter2")).toBe(
+    `addr=192.0.2.10,user=backup,pass=${M}`,
+  )
+  expect(redactOption("o", "PASSWORD=Hunter2")).toBe(`PASSWORD=${M}`)
+  // A credentials file, a Ceph secret, a token: each part named for one.
+  expect(redactOption("o", "credentials=/root/.smbcred,uid=1000")).toBe(`credentials=${M},uid=1000`)
+  expect(redactOption("o", "name=admin,secret=AQBx")).toBe(`name=admin,secret=${M}`)
+  expect(redactOption("o", "token=abc,rw")).toBe(`token=${M},rw`)
+  // SSHFS: a key's path and a flag that reads the password from stdin carry none.
+  expect(redactOption("o", "IdentityFile=/root/.ssh/id_ed25519,password_stdin,allow_other")).toBe(
+    "IdentityFile=/root/.ssh/id_ed25519,password_stdin,allow_other",
+  )
+  // A plugin's option named for a password is withheld whole; a URL's password in place.
+  expect(redactOption("sftp-pass", "abc")).toBe(M)
+  expect(redactOption("secret", "abc")).toBe(M)
+  expect(redactOption("remote", "https://backup:hunter2@dav.example.com/files")).toBe(
+    `https://backup:${M}@dav.example.com/files`,
+  )
+  expect(redactOption("o", "addr=192.0.2.2,rw")).toBe("addr=192.0.2.2,rw")
+  expect(redactOption("device", "//192.0.2.10/share")).toBe("//192.0.2.10/share")
+  // What the server already withheld is left as it sent it.
+  expect(redactOption("o", "password=••• hidden")).toBe("password=••• hidden")
+})
+
+test("a driver option is masked in linear time, however long", () => {
+  const long = "password=x,".repeat(100_000)
+  const started = performance.now()
+  const out = redactOption("o", long)
+  expect(performance.now() - started).toBeLessThan(2000)
+  expect(out).not.toContain("password=x,")
+  const plain = "a".repeat(500_000) + "=" + ",".repeat(500_000)
+  const again = performance.now()
+  redactOption("o", plain)
+  expect(performance.now() - again).toBeLessThan(2000)
 })
 
 test("a volume's page is addressed by its name, and a view other than the first by ?tab=", () => {

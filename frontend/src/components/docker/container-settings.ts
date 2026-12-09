@@ -288,6 +288,119 @@ export function serviceExcerpt(content: string, service: string): ServiceExcerpt
   return { lines: lines.slice(from, last + 1), start: from + 1 }
 }
 
+/** One entry of a compose file's top-level `volumes:`, cut as a service's block is. */
+export type VolumeExcerpt = ServiceExcerpt & {
+  /** Its key under `volumes:`. */
+  key: string
+  /** The Docker volume's name when the entry gives one (`name:`), which wins over the key. */
+  name?: string
+  /** Declared `external`: made outside compose, which only mounts it. */
+  external: boolean
+}
+
+/** A key as written: quotes and an anchor (`pgdata: &vol`) are not part of it. */
+const keyOf = (body: string) =>
+  body
+    .slice(0, body.indexOf(":"))
+    .trim()
+    .replace(/^["']|["']$/g, "")
+const valueOf = (body: string) =>
+  body
+    .slice(body.indexOf(":") + 1)
+    .replace(/(^|\s)#.*$/, "")
+    .trim()
+    .replace(/^["']|["']$/g, "")
+
+/**
+ * Every entry of a compose file's top-level `volumes:` in one pass, cut by
+ * indentation as `serviceExcerpt` cuts a service: the key at the first child
+ * indent and every line under it, trailing blank lines and comments left to
+ * the next. Its own `name:` and `external:` are read at the entry's child
+ * indent; `external:` with a body (the old `external: {name: …}` form) is
+ * external, and its `name:` under it is the volume's.
+ */
+export function volumeEntries(content: string): VolumeExcerpt[] {
+  const lines = content.split("\n")
+  const top = lines.findIndex((line) => /^volumes:\s*(#.*)?$/.test(line.trimEnd()))
+  if (top < 0) return []
+  const entries: VolumeExcerpt[] = []
+  let childIndent = -1
+  let current: VolumeExcerpt | undefined
+  // The entry's last line that is not blank or a comment, and its body's indent.
+  let last = -1
+  let inner = -1
+  // Inside an `external:` that has a body, its `name:` is the volume's.
+  let externalIndent = -1
+  const close = () => {
+    if (current) entries.push({ ...current, lines: lines.slice(current.start - 1, last + 1) })
+    current = undefined
+  }
+  for (let i = top + 1; i < lines.length; i++) {
+    const line = lines[i]
+    const body = line.trim()
+    if (!body || body.startsWith("#")) continue
+    const indent = indentOf(line)
+    if (indent === 0) break
+    if (childIndent < 0) childIndent = indent
+    if (indent < childIndent) break
+    if (indent === childIndent) {
+      close()
+      if (!body.includes(":")) continue
+      current = { key: keyOf(body), lines: [], start: i + 1, external: false }
+      last = i
+      inner = -1
+      externalIndent = -1
+      continue
+    }
+    if (!current) continue
+    last = i
+    if (inner < 0) inner = indent
+    if (externalIndent >= 0 && indent <= externalIndent) externalIndent = -1
+    if (!body.includes(":")) continue
+    const key = keyOf(body)
+    if (indent === inner && key === "external") {
+      const value = valueOf(body)
+      current.external = value === "" || /^(true|yes|on)$/i.test(value) || value.startsWith("{")
+      if (value === "") externalIndent = indent
+      const flow = /\bname:\s*["']?([^"',}\s]+)/.exec(value)
+      if (flow) current.name = flow[1]
+    } else if (key === "name" && (indent === inner || externalIndent >= 0)) {
+      current.name = valueOf(body) || undefined
+    }
+  }
+  close()
+  return entries
+}
+
+/** One volume's entry from a compose file's top-level `volumes:`, by its key. */
+export function volumeExcerpt(content: string, key: string): VolumeExcerpt | undefined {
+  return volumeEntries(content).find((entry) => entry.key === key)
+}
+
+/**
+ * The entry a Docker volume is in a project's file: by the key compose
+ * labelled it with, else by the name the entry gives it, else — an external
+ * one without a name, or one compose named itself — by the key the name is
+ * made from (`<project>_<key>`).
+ */
+export function volumeEntryFor(
+  content: string,
+  volume: { name: string; key?: string; project?: string },
+): VolumeExcerpt | undefined {
+  const entries = volumeEntries(content)
+  if (volume.key) return entries.find((entry) => entry.key === volume.key)
+  return (
+    entries.find((entry) => entry.name === volume.name) ??
+    entries.find(
+      (entry) =>
+        !entry.name &&
+        (entry.external
+          ? entry.key === volume.name
+          : volume.project !== undefined && `${volume.project}_${entry.key}` === volume.name),
+    )
+  )
+}
+
 /** A variable's name or a label's, by its shape: a label is dotted. */
 const secretName = (name: string) =>
   name.includes(".") ? isSecretLabel(name) : isSecretEnvKey(name)
