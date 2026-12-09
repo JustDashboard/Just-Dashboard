@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"slices"
@@ -230,6 +231,15 @@ func (s *Server) dockerErr(err error) error {
 		return httpx.Err(http.StatusServiceUnavailable, "docker_unavailable",
 			"The Docker daemon is not reachable from this dashboard.").
 			Because("The socket is not there, or this process cannot read it. On most hosts that is the daemon being stopped, or the dashboard's container not having /var/run/docker.sock mounted.", raw).
+			Retry()
+
+	// Ours, not the daemon's: a replacement of the container is under way,
+	// waiting on its stop or its start, and a second one would read it set
+	// aside under its parking name.
+	case errors.Is(err, dockerx.ErrBeingReplaced):
+		return httpx.Err(http.StatusConflict, "being_replaced",
+			"That container is being replaced already.").
+			Because("Another replacement of it, from this page, a database page or another tab, has not finished. Wait for it, then look again.", raw).
 			Retry()
 
 	case strings.Contains(lower, "no such"):

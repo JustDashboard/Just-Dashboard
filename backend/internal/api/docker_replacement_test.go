@@ -27,6 +27,8 @@ type replacedEngine struct {
 	// byName counts the reads of the container by its name before it is
 	// set aside (after, the name is free and the replacement checks so).
 	byName int
+	// stopped is the container exited rather than running.
+	stopped bool
 }
 
 func (e *replacedEngine) body(path string) string {
@@ -63,6 +65,10 @@ func replacementRouter(t *testing.T, role auth.Role) (http.Handler, *replacedEng
 		}
 		switch {
 		case r.Method == http.MethodGet && (path == "/containers/"+replacedID+"/json" || (path == "/containers/web/json" && !e.renamed)):
+			if e.stopped {
+				_, _ = w.Write([]byte(strings.Replace(inspect, `"Status":"running","Running":true`, `"Status":"exited","Running":false`, 1)))
+				return
+			}
 			_, _ = w.Write([]byte(inspect))
 		case r.Method == http.MethodGet && (path == "/images/sha256:img/json" || path == "/images/alpine:3.21/json" || path == "/images/alpine:3.20/json"):
 			_, _ = w.Write([]byte(`{"Id":"sha256:img","Config":{}}`))
@@ -73,6 +79,8 @@ func replacementRouter(t *testing.T, role auth.Role) (http.Handler, *replacedEng
 			w.WriteHeader(http.StatusNoContent)
 		case path == "/containers/"+replacedID+"/stop", path == "/containers/new/start":
 			w.WriteHeader(http.StatusNoContent)
+		case path == "/images/create":
+			_, _ = w.Write([]byte(`{"status":"Image is up to date for alpine:3.20"}`))
 		case path == "/containers/create":
 			w.WriteHeader(http.StatusCreated)
 			_, _ = w.Write([]byte(`{"Id":"new","Warnings":[]}`))
@@ -245,5 +253,33 @@ func TestAReplacementByNameResolvesTheNameOnce(t *testing.T) {
 	defer engine.mu.Unlock()
 	if engine.byName != 1 || !slices.Contains(engine.calls, "POST /containers/"+replacedID+"/stop?t=30") {
 		t.Fatalf("read by name %d times; calls %q", engine.byName, engine.calls)
+	}
+}
+
+// The Docker page's replacement changes a container and not whether it runs:
+// a stopped one is read back as not starting, replaced, and left created,
+// with nothing to stop. Asked for without an edit (Update), the same.
+func TestAReplacementOfAStoppedContainerLeavesItStopped(t *testing.T) {
+	for _, body := range []string{"", `{"pullLatest":true}`, "edited"} {
+		router, engine := replacementRouter(t, auth.RoleAdmin)
+		engine.stopped = true
+		read := gwDo(router, http.MethodGet, "/docker/containers/web/spec", "")
+		if read.Code != http.StatusOK || !strings.Contains(read.Body.String(), `"start":false`) {
+			t.Fatalf("spec: %d %s", read.Code, read.Body.String())
+		}
+		if body == "edited" {
+			body = `{"spec":` + strings.Replace(read.Body.String(), `"image":"alpine:3.20"`, `"image":"alpine:3.21"`, 1) + `}`
+		}
+		rec := gwDo(router, http.MethodPost, "/docker/containers/web/recreate", body)
+		var result dockerx.CreateResult
+		if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil || rec.Code != http.StatusOK || result.Started {
+			t.Fatalf("%s: %d %s", body, rec.Code, rec.Body.String())
+		}
+		engine.mu.Lock()
+		calls := strings.Join(engine.calls, "\n")
+		engine.mu.Unlock()
+		if strings.Contains(calls, "/start") || strings.Contains(calls, "/stop") || !strings.Contains(calls, "POST /containers/create") {
+			t.Fatalf("%s: calls %s", body, calls)
+		}
 	}
 }

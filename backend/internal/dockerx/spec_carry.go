@@ -201,6 +201,9 @@ func (c *Client) ReplacementSpec(ctx context.Context, id string) (*ContainerSpec
 		return nil, nil, err
 	}
 	spec := c.specFrom(ctx, insp)
+	// A replacement keeps whether the container runs (KeepRunState), and the
+	// spec the editor reads says so rather than "start" for a stopped one.
+	spec.Start = insp.State != nil && insp.State.Running
 	dropped := []string{}
 
 	if insp.HostConfig != nil {

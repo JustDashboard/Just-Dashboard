@@ -81,6 +81,9 @@ type Client struct {
 
 	// Each image's baked-in environment, by image id (image_env.go).
 	imageEnv imageEnvCache
+
+	// The containers being replaced now, by id (Recreate).
+	replacing sync.Map
 }
 
 // HostCapacity is the memory and CPU this server has, as Docker sees it.

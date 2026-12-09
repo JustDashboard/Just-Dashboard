@@ -395,23 +395,8 @@ func (c *Client) create(ctx context.Context, spec ContainerSpec, progress chan<-
 		}
 	}
 
-	if spec.Pull == "always" || !c.imagePresent(ctx, spec.Image) {
-		if progress != nil {
-			if err := c.PullImage(ctx, spec.Image, progress); err != nil {
-				return nil, fmt.Errorf("pull %s: %w", spec.Image, err)
-			}
-		} else {
-			sink := make(chan PullProgress, 16)
-			go func() {
-				for range sink {
-				}
-			}()
-			err := c.PullImage(ctx, spec.Image, sink)
-			close(sink)
-			if err != nil {
-				return nil, fmt.Errorf("pull %s: %w", spec.Image, err)
-			}
-		}
+	if err := c.ensureImage(ctx, spec.Image, spec.Pull == "always", progress); err != nil {
+		return nil, err
 	}
 
 	cfg, hostCfg, netCfg, warnings, err := spec.toEngine()
@@ -524,6 +509,44 @@ func extraNetworks(spec ContainerSpec) []string {
 // caller that pulls it itself so the pull can be shown.
 func (c *Client) ImagePresent(ctx context.Context, ref string) bool {
 	return c.imagePresent(ctx, ImageRef(ref))
+}
+
+// ensureImage pulls ref when asked to (always), or when the server does not
+// have it. Recreate calls it before it touches the container, so a pull that
+// is slow lengthens no outage and one that fails leaves the container running.
+func (c *Client) ensureImage(ctx context.Context, ref string, always bool, progress chan<- PullProgress) error {
+	if !always && c.imagePresent(ctx, ref) {
+		return nil
+	}
+	if progress != nil {
+		if err := c.PullImage(ctx, ref, progress); err != nil {
+			return fmt.Errorf("pull %s: %w", ref, err)
+		}
+		return nil
+	}
+	// The daemon says some failures (a rate limit, a layer that would not
+	// download) in the stream rather than as the call's error. Read with
+	// nobody watching, the first of them is the pull's answer: a container
+	// is not to be replaced from the copy that was there before.
+	sink, read, said := make(chan PullProgress, 16), make(chan struct{}), ""
+	go func() {
+		defer close(read)
+		for p := range sink {
+			if said == "" && p.Error != "" {
+				said = p.Error
+			}
+		}
+	}()
+	err := c.PullImage(ctx, ref, sink)
+	close(sink)
+	<-read
+	switch {
+	case err != nil:
+		return fmt.Errorf("pull %s: %w", ref, err)
+	case said != "":
+		return fmt.Errorf("pull %s: %s", ref, said)
+	}
+	return nil
 }
 
 func (c *Client) imagePresent(ctx context.Context, ref string) bool {
@@ -1192,7 +1215,18 @@ type RecreateOptions struct {
 	Spec *ContainerSpec `json:"spec,omitempty"`
 	// BeforeStart is run on the replacement before it is started.
 	BeforeStart BeforeStart `json:"-"`
+	// KeepRunState starts the replacement only if the container was running,
+	// and leaves the replacement of a stopped one created, as `docker create`
+	// would: the Docker page's replace and update, which change a container
+	// and not whether it runs. Unset, the replacement is started whatever the
+	// container was, which the database paths need of a server they go on to
+	// reach. Never a request's to set: the route decides it.
+	KeepRunState bool `json:"-"`
 }
+
+// ErrBeingReplaced is a second replacement of a container asked for while
+// the first is still under way (a long stop, a slow start).
+var ErrBeingReplaced = errors.New("this container is being replaced already")
 
 // Recreate replaces a container with a new one from the same (or an edited)
 // configuration.
@@ -1203,7 +1237,7 @@ type RecreateOptions struct {
 // operator is left with nothing where their service used to be. So the old
 // container is renamed aside rather than removed, and is restored if anything
 // after that point goes wrong. It is only deleted once the replacement is
-// running.
+// in its place: running, or created and left stopped (KeepRunState).
 func (c *Client) Recreate(ctx context.Context, id string, opts RecreateOptions, progress chan<- PullProgress) (*CreateResult, error) {
 	defer c.forgetDiskUsage()
 	cli, err := c.api()
@@ -1224,6 +1258,16 @@ func (c *Client) Recreate(ctx context.Context, id string, opts RecreateOptions, 
 		return nil, fmt.Errorf("%w (%s). Redeploying the stack is what keeps compose and the Engine agreeing about what exists",
 			ErrComposeManaged, insp.Config.Labels[labelProject])
 	}
+	// One replacement of a container at a time. A second, asked for while
+	// the first waits on a long stop, would read the container under its
+	// parking name and leave two replacements running on the same volumes.
+	if _, busy := c.replacing.LoadOrStore(id, struct{}{}); busy {
+		// By the name it is known by, not the parking name it has meanwhile.
+		known, _, _ := strings.Cut(strings.TrimPrefix(insp.Name, "/"), "_jd_replaced_")
+		return nil, fmt.Errorf("%w: %s. Wait for that one to finish", ErrBeingReplaced, known)
+	}
+	defer c.replacing.Delete(id)
+	wasRunning := insp.State != nil && insp.State.Running
 
 	spec := opts.Spec
 	if spec == nil {
@@ -1234,7 +1278,8 @@ func (c *Client) Recreate(ctx context.Context, id string, opts RecreateOptions, 
 	}
 	name := strings.TrimPrefix(insp.Name, "/")
 	spec.Name = name
-	spec.Start = true
+	// A paused or restarting container reads as running, and is started.
+	spec.Start = wasRunning || !opts.KeepRunState
 	if opts.PullLatest {
 		spec.Pull = "always"
 	}
@@ -1255,6 +1300,24 @@ func (c *Client) Recreate(ctx context.Context, id string, opts RecreateOptions, 
 		return nil, fmt.Errorf(
 			"%s is set to remove itself when it stops, so it cannot be replaced in place — there would be nothing to put back if the new one failed to start. Create the replacement under a new name instead", name)
 	}
+
+	// The image before anything is touched, while the container still runs
+	// in its place: a slow pull lengthens no outage, and one that fails (a
+	// tag that does not exist, a registry that is down) leaves the container
+	// as it was. create then finds it on the server and pulls nothing.
+	spec.Image = ImageRef(spec.Image)
+	if err := c.ensureImage(ctx, spec.Image, spec.Pull == "always", progress); err != nil {
+		return nil, fmt.Errorf("%w; %s was left as it was", err, name)
+	}
+	spec.Pull = "missing"
+
+	// From the rename on, the replacement is carried to its end or put back
+	// whether or not the caller is still there to hear it: the daemon
+	// finishes a stop after the request asking for it gives up, so one cut
+	// short at the stop would put back a container that then stops, and say
+	// it was restored. The caller's deadline still bounds it (stopWait).
+	ctx, cancel := carriedThrough(ctx)
+	defer cancel()
 
 	// Docker's rename atomically reserves a fresh parking name. A collision is
 	// retried; it never grants permission to remove the container owning it.
@@ -1277,7 +1340,6 @@ func (c *Client) Recreate(ctx context.Context, id string, opts RecreateOptions, 
 		return nil, fmt.Errorf("could not reserve a parking name for %s: %w", name, err)
 	}
 
-	wasRunning := insp.State != nil && insp.State.Running
 	restore := func(cause error, candidate *CreateResult) error {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
@@ -1312,9 +1374,20 @@ func (c *Client) Recreate(ctx context.Context, id string, opts RecreateOptions, 
 	// held data is unrecoverable once removed.
 	if err := cli.ContainerRemove(ctx, id, container.RemoveOptions{Force: true}); err != nil {
 		res.Warnings = append(res.Warnings,
-			fmt.Sprintf("the replacement is running, but the old container could not be removed and is parked as %s: %v", parked, err))
+			fmt.Sprintf("the replacement is in its place, but the old container could not be removed and is parked as %s: %v", parked, err))
 	}
 	return res, nil
+}
+
+// carriedThrough is ctx without its cancellation, held to its deadline, or to
+// a quarter of an hour (the Docker page's own) when it has none: a stop that
+// waits as long as it takes is then never waited on for good.
+func carriedThrough(ctx context.Context) (context.Context, context.CancelFunc) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		deadline = time.Now().Add(15 * time.Minute)
+	}
+	return context.WithDeadline(context.WithoutCancel(ctx), deadline)
 }
 
 // stopWait is how long a replacement gives the old container to stop, in

@@ -280,6 +280,9 @@ func (s *Server) handleContainerRecreate(w http.ResponseWriter, r *http.Request)
 	if err := s.authoriseSpec(r, opts.Spec); err != nil {
 		return err
 	}
+	// The replacement changes the container, not whether it runs: a stopped
+	// one is replaced and left stopped (created), whatever the spec says.
+	opts.KeepRunState = true
 	ctx, cancel := timeoutCtx(r, 15*time.Minute)
 	defer cancel()
 
