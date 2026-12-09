@@ -27,6 +27,17 @@ import {
 } from "@/components/docker/published-path"
 import { portRows, reachWords } from "@/components/docker/container"
 
+/**
+ * Whether the ports have room for Inside and Firewall as columns of their own,
+ * read from the panel's width rather than the window's: beside Networks on a
+ * wide screen the panel is narrower than alone on a laptop. Narrower, each is
+ * the second line under its neighbour, every row two lines; wider, Reached and
+ * Firewall share what is left and cut their words, so no row wraps to a third
+ * line and nothing scrolls sideways.
+ */
+const OWN_COLUMN = "hidden @4xl/ports:table-cell"
+const SECOND_LINE = "@4xl/ports:hidden"
+
 /** What a firewall's verdict means for a port Docker published, in words. */
 function firewallWords(route: PortRoute | undefined): { word: string; tone?: "warning" } {
   if (!route || !route.firewall.known) return { word: "not read" }
@@ -78,7 +89,7 @@ export function PortsTable({
   const skippable = (routes ?? []).some((route) => route.reach === "external" && route.vhost)
 
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className="@container/ports flex min-w-0 flex-col gap-3">
       <Panel
         // Framed: a table: the frame is the edge of its scroll (§2).
         framed
@@ -91,11 +102,9 @@ export function PortsTable({
           <TableHeader>
             <TableRow>
               <TableHead className="pl-5">Published</TableHead>
-              <TableHead secondary>Inside</TableHead>
-              <TableHead className={cn(!trace && "max-sm:pr-5")}>Reached</TableHead>
-              <TableHead secondary className={cn(!trace && "pr-5")}>
-                Firewall
-              </TableHead>
+              <TableHead className={OWN_COLUMN}>Inside</TableHead>
+              <TableHead className={cn(!trace && "pr-5 @4xl/ports:pr-4")}>Reached</TableHead>
+              <TableHead className={cn(OWN_COLUMN, !trace && "pr-5")}>Firewall</TableHead>
               {trace && (
                 <TableHead className="pr-5">
                   <span className="sr-only">Actions</span>
@@ -111,21 +120,23 @@ export function PortsTable({
                 <TableRow key={row.key} title={row.route?.reasoning}>
                   <TableCell className="py-2.5 pl-5 font-mono whitespace-nowrap">
                     {row.published}
-                    {/* A phone has no room for the Inside and Firewall
-                        columns: each is the second line under its neighbour,
-                        every row two lines, and nothing scrolls sideways. */}
-                    <span className="block text-hint text-muted-foreground sm:hidden">
+                    <span className={cn("block text-hint text-muted-foreground", SECOND_LINE)}>
                       {row.containerPort}/{row.protocol}
                     </span>
                   </TableCell>
                   <TableCell
-                    secondary
-                    className="numeric py-2.5 font-mono whitespace-nowrap text-muted-foreground"
+                    className={cn(
+                      "numeric py-2.5 font-mono whitespace-nowrap text-muted-foreground",
+                      OWN_COLUMN,
+                    )}
                   >
                     {row.containerPort}/{row.protocol}
                   </TableCell>
                   <TableCell
-                    className={cn("py-2.5 max-sm:w-full max-sm:max-w-0", !trace && "max-sm:pr-5")}
+                    className={cn(
+                      "w-full max-w-0 py-2.5 @4xl/ports:w-1/2",
+                      !trace && "pr-5 @4xl/ports:pr-4",
+                    )}
                   >
                     <span className="flex min-w-0 items-center gap-x-2">
                       <Status tone={reach.tone} label={reach.word} truncate className="min-w-0" />
@@ -135,11 +146,14 @@ export function PortsTable({
                           port={`${row.hostPort}/${row.protocol}`}
                         />
                       )}
-                      {row.route?.inferred && <Tag className="max-sm:hidden">inferred</Tag>}
+                      {row.route?.inferred && (
+                        <Tag className="hidden @lg/ports:inline-flex">inferred</Tag>
+                      )}
                     </span>
                     <span
                       className={cn(
-                        "block truncate text-hint sm:hidden",
+                        "block truncate text-hint",
+                        SECOND_LINE,
                         firewall.tone === "warning" ? "text-warning" : "text-muted-foreground",
                       )}
                     >
@@ -147,14 +161,14 @@ export function PortsTable({
                     </span>
                   </TableCell>
                   <TableCell
-                    secondary
                     className={cn(
-                      "py-2.5 whitespace-normal",
+                      "max-w-0 py-2.5 @4xl/ports:w-1/2",
+                      OWN_COLUMN,
                       !trace && "pr-5",
                       firewall.tone === "warning" ? "text-warning" : "text-muted-foreground",
                     )}
                   >
-                    {firewall.word}
+                    <span className="block truncate">{firewall.word}</span>
                   </TableCell>
                   {trace && (
                     <TableCell className="py-2 pr-5 text-right whitespace-nowrap">
@@ -174,7 +188,7 @@ export function PortsTable({
                         }
                       >
                         <Route className="size-3" />
-                        <span className="max-sm:sr-only">Trace</span>
+                        <span className="sr-only @lg/ports:not-sr-only">Trace</span>
                       </Button>
                     </TableCell>
                   )}
@@ -270,6 +284,9 @@ export function NetworksTable({
     <Panel
       // Framed: a table: the frame is the edge of its scroll (§2).
       framed
+      // Its width, not the window's, says whether the gateway has room:
+      // beside Ports on a wide screen it is narrower than on a tablet.
+      className="@container/networks"
     >
       <PanelHeader
         title={<Definition name="network">Networks</Definition>}
@@ -284,7 +301,7 @@ export function NetworksTable({
           <TableRow>
             <TableHead className="pl-5">Network</TableHead>
             <TableHead>Address</TableHead>
-            <TableHead secondary>Gateway</TableHead>
+            <TableHead className="hidden @lg/networks:table-cell">Gateway</TableHead>
             <TableHead className="pr-5">Reached as</TableHead>
           </TableRow>
         </TableHeader>
@@ -293,9 +310,10 @@ export function NetworksTable({
             const aliases = network.aliases.filter((name) => name !== short)
             return (
               <TableRow key={network.networkId || network.name}>
-                {/* On a phone the name and the aliases are cut to the
-                    width left beside the address, whole in their titles. */}
-                <TableCell className="py-2.5 pl-5 font-medium max-sm:max-w-36">
+                {/* The name and the aliases are cut to the width left beside
+                    the addresses, whole in their titles, so a long name never
+                    makes the table scroll sideways. */}
+                <TableCell className="max-w-40 py-2.5 pl-5 font-medium @lg/networks:w-3/5 @lg/networks:max-w-0">
                   <span className="block truncate" title={network.name}>
                     {network.name}
                   </span>
@@ -303,10 +321,10 @@ export function NetworksTable({
                 <TableCell className="numeric py-2.5 font-mono">
                   {network.ipAddress || <span className="text-muted-foreground">none</span>}
                 </TableCell>
-                <TableCell secondary className="numeric py-2.5 font-mono text-muted-foreground">
+                <TableCell className="numeric hidden py-2.5 font-mono text-muted-foreground @lg/networks:table-cell">
                   {network.gateway || "—"}
                 </TableCell>
-                <TableCell className="py-2.5 pr-5 font-mono text-muted-foreground max-sm:w-full max-sm:max-w-0">
+                <TableCell className="w-full max-w-0 py-2.5 pr-5 font-mono text-muted-foreground @lg/networks:w-2/5">
                   <span className="block truncate" title={aliases.join(", ") || undefined}>
                     {aliases.length > 0 ? aliases.join(", ") : "—"}
                   </span>

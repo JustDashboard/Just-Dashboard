@@ -1140,9 +1140,13 @@ that does something.
   with loops folded and each said in its own words ("Started", not the container's name again;
   `container-recent.tsx`), how it is reached as two tables — its published ports with the proxy
   site (the first one, and a quiet "+N" that lists the rest in a popover when several forward to
-  the port, so the row keeps its height), the firewall's word and **Trace**, and its networks; on a
-  phone each keeps to the screen's width, the inside port and the firewall's word as a row's second
-  line — and the containers of its compose
+  the port, so the row keeps its height), the firewall's word and **Trace**, and its networks. Each
+  table reads its own panel's width (container queries `@container/ports` and `/networks`), not the
+  window's, since beside each other on a wide screen they are narrower than alone on a laptop: under
+  56rem the inside port and the firewall's word are a ports row's second line, under 32rem the
+  gateway goes; the words that remain are cut rather than wrapped (a network's name and aliases
+  whole in a title, a port's reasoning on its row), so every row is one height and nothing scrolls
+  sideways at any width — and the containers of its compose
   project, or of its own networks, as a live table (`container-company.tsx`). The overview is
   `container-overview.tsx`. Since 0.9.3 there is no picture of how it is reached and what it keeps
   (the operator: no illustrations), no "how it runs" block (Configuration says it), and no rail: the

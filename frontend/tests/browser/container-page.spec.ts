@@ -249,7 +249,11 @@ test("usage marks the restart loop on the runner's charts and says it is not run
   ).toContainText("Crashed 23 times")
 })
 
-for (const width of [390, 1280]) {
+// The tables follow their panel's width, not the window's: at 768 the panel
+// is narrower than a phone's frame plus the rail, at 1024 and 1600 (beside
+// Networks) a wrapped firewall word made one row taller than the other, and
+// at 768 the networks scrolled sideways for their gateway.
+for (const width of [390, 768, 1024, 1280, 1600]) {
   test(`the container page does not scroll sideways at ${width}px`, async ({ page }) => {
     await mockContainerPage(page)
     await page.setViewportSize({ width, height: 900 })
@@ -262,6 +266,7 @@ for (const width of [390, 1280]) {
     // Nor do its tables inside their frames: on a phone the ports and the
     // networks scrolled sideways for their own columns, and a wrapped
     // firewall word made a row three lines.
+    await page.getByRole("table").filter({ hasText: "Reached as" }).scrollIntoViewIfNeeded()
     for (const name of ["Firewall", "Reached as"]) {
       const table = page.getByRole("table").filter({ hasText: name })
       const sideways = await table.evaluate((el) => {
