@@ -407,3 +407,32 @@ func TestThePreviewRendersWhatTheReplacementKeeps(t *testing.T) {
 		t.Errorf("a quota is rendered as cpus too:\n%s", compose)
 	}
 }
+
+// A port published on a host port Docker picks, or on a range of them, has
+// no spec form: the host port is one number, and zero is "exposed only". The
+// replacement exposes it and publishes it nowhere, so it is said.
+func TestAReplacementSaysAPortPublishedOnAHostPortDockerPicks(t *testing.T) {
+	published := strings.Replace(carryInspect, `"PublishAllPorts":true`,
+		`"PortBindings":{"8080/tcp":[{"HostIp":"127.0.0.1","HostPort":""}],"53/udp":[{"HostPort":"5300-5310"}],"81/tcp":[{"HostPort":"0"}],"443/tcp":[{"HostPort":"8443"}]}`, 1)
+	spec, dropped, err := carryClientOf(t, published).ReplacementSpec(context.Background(), "full")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"publishing port 53/udp on one of the host ports 5300-5310",
+		"publishing port 8080/tcp on a host port Docker picks",
+		"publishing port 81/tcp on a host port Docker picks",
+	} {
+		if !slices.Contains(dropped, want) {
+			t.Errorf("dropped lacks %q: %q", want, dropped)
+		}
+	}
+	for _, d := range dropped {
+		if strings.Contains(d, "443") {
+			t.Errorf("a port on a host port of its own is carried, not dropped: %q", d)
+		}
+	}
+	if !slices.Contains(spec.Ports, PortMapping{HostPort: 8443, ContainerPort: 443, Protocol: "tcp"}) {
+		t.Fatalf("ports = %+v", spec.Ports)
+	}
+}

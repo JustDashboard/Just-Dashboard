@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/docker/docker/api/types/container"
@@ -310,7 +311,32 @@ func (c *Client) ReplacementSpec(ctx context.Context, id string) (*ContainerSpec
 		}
 		sort.Slice(spec.Ports, func(i, j int) bool { return spec.Ports[i].ContainerPort < spec.Ports[j].ContainerPort })
 	}
+	if insp.HostConfig != nil {
+		dropped = append(dropped, unpinnedPublications(insp.HostConfig.PortBindings)...)
+	}
 	return spec, dropped, nil
+}
+
+// unpinnedPublications names the ports published on a host port Docker
+// picks (`-p 8080`, `-p 127.0.0.1::8080`) or on a range of them: the spec's
+// host port is one number, and zero is "exposed, not published", so a
+// replacement exposes such a port and publishes it nowhere.
+func unpinnedPublications(bindings nat.PortMap) []string {
+	out := []string{}
+	for port, list := range bindings {
+		for _, b := range list {
+			if n, err := strconv.Atoi(b.HostPort); err == nil && n > 0 {
+				continue
+			}
+			where := "a host port Docker picks"
+			if b.HostPort != "" && b.HostPort != "0" {
+				where = "one of the host ports " + b.HostPort
+			}
+			out = append(out, fmt.Sprintf("publishing port %s on %s", port, where))
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 func hasPort(ports []PortMapping, port nat.Port) bool {
