@@ -1,6 +1,8 @@
 import type { ContainerSpec } from "@/lib/types"
 import { bytes, duration } from "@/lib/format"
 import {
+  REDACTED_ENV_VALUE,
+  clientsIn,
   isSecretEnvKey,
   isSecretFlag,
   isSecretLabel,
@@ -62,14 +64,14 @@ function nanos(value: number, fallback: number): string {
 /**
  * Argv as the one command line a shell would run it from: a word with a
  * space or a character the shell reads quoted, so `sh -c 'npm start'` does
- * not read as four words.
+ * not read as four words. What the server withheld reads as it was sent.
  */
 export function shellLine(words: string[]): string {
   return words
     .map((word) =>
       word === ""
         ? "''"
-        : /^[\w@%+=:,./-]+$/.test(word)
+        : word === REDACTED_ENV_VALUE || /^[\w@%+=:,./-]+$/.test(word)
           ? word
           : `'${word.replace(/'/g, "'\\''")}'`,
     )
@@ -281,16 +283,24 @@ const secretName = (name: string) =>
 /** A value that only names a variable to be filled in, which says nothing of what it holds. */
 const REFERENCE = /^["']?\$(\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)["']?$/
 
+/** A flag and its value as two quoted items of a flow list: `"--requirepass", "value"`. */
+const FLAG_ITEM = /(["'])(--?[A-Za-z][\w.-]*)\1(\s*,\s*)(["'])([^"']*)\4/g
+
 /**
  * Masks the credentials in compose lines, as the Environment tab and Inspect
  * do: a `KEY: value` or `- KEY=value` under a credential's name (a block
  * scalar's lines with it), a URL's password anywhere, and the value of a flag
- * that takes one on a command line, in one line or as the list item after
- * it. A value that only names a variable (`${DB_PASSWORD}`) is left: it says
- * where the password is, not what it is.
+ * that takes one or of a named client's password flag (`redis-cli`, `-a`) on
+ * a command line, in one line, as the item after it in a flow list, or as
+ * the list item after it. A value that only names a variable
+ * (`${DB_PASSWORD}`) is left: it says where the password is, not what it is.
  */
 export function maskComposeLines(lines: string[]): { lines: string[]; masked: number } {
   let masked = 0
+  // A client named anywhere in the block, as an argv's words name it.
+  const clients = clientsIn(lines.join("\n"))
+  const takesSecret = (flag: string) =>
+    isSecretFlag(flag) || clients.some((each) => each.flag === flag && !each.attachedOnly)
   // A block scalar under a credential's name: its lines run while indented past it.
   let blockIndent = -1
   // The list item after a lone `- --requirepass` is its value.
@@ -309,7 +319,7 @@ export function maskComposeLines(lines: string[]): { lines: string[]; masked: nu
       return `${item[1]}${item[2]}${MASK}${item[2]}`
     }
     flagged = Boolean(
-      item && /^--?[A-Za-z]/.test(item[3]) && !item[3].includes("=") && isSecretFlag(item[3]),
+      item && /^--?[A-Za-z]/.test(item[3]) && !item[3].includes("=") && takesSecret(item[3]),
     )
 
     const listed = /^(\s*-\s*["']?)([A-Za-z_][A-Za-z0-9_.-]*)=(.+?)(["']?\s*)$/.exec(line)
@@ -326,9 +336,16 @@ export function maskComposeLines(lines: string[]): { lines: string[]; masked: nu
       }
       return `${mapped[1]}${mapped[2]}${mapped[3]}${mapped[2]}${mapped[4]}${MASK}`
     }
-    const read = maskCredentials(line, MASK)
+    const read = maskCredentials(line, MASK, clients)
     masked += read.masked
-    return read.text
+    return read.text.replace(
+      FLAG_ITEM,
+      (whole, q: string, flag: string, comma: string, q2, value) => {
+        if (!takesSecret(flag) || value === MASK || REFERENCE.test(value)) return whole
+        masked++
+        return `${q}${flag}${q}${comma}${q2}${MASK}${q2}`
+      },
+    )
   })
   return { lines: out, masked }
 }

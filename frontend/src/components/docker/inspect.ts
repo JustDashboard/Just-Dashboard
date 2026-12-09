@@ -2,8 +2,8 @@ import {
   REDACTED_ENV_VALUE,
   hasUrlPassword,
   isSecretEnvKey,
-  isSecretLabel,
   maskCredentials,
+  maskLabelValue,
   maskWords,
 } from "@/components/docker/container-env"
 
@@ -20,12 +20,14 @@ export const MASK = "••••••••••••"
 
 /**
  * Masks the credentials inside a decoded inspect document: what the
- * environment holds under a credential's name or as a URL's password, and on
- * the command line, the health check and the labels the value of a flag that
- * takes one (`--requirepass`), a URL's password and a label that is one
- * (Traefik's basic auth users).
+ * environment holds under a credential's name or as a URL's password; on the
+ * command line and in the health check the value of a flag that takes one
+ * (`--requirepass`), a `KEY=value` under a credential's name, a named client's
+ * password (`redis-cli -a`) and a URL's password; and a label, an annotation
+ * or a log option that is one (Traefik's basic auth users, `splunk-token`).
  *
- * Mirrors what the server does for anyone below system.admin. For an admin the
+ * Mirrors what the server does for anyone below system.admin
+ * (`handlers_docker_manage.go`, `redactRawInspect`). For an admin the
  * server sends the real values — correctly, they are allowed to see them — but
  * the Environment tab still puts them behind a deliberate reveal, and one tab
  * over printing the same secrets unprompted made that gesture worthless. The
@@ -54,12 +56,35 @@ export function maskInspect(doc: Record<string, unknown>): {
     if (shown) settings += read.masked
     return read.masked ? read.words : value
   }
+  const labels = (value: unknown, shown: boolean) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return value
+    const kept: Record<string, unknown> = {}
+    for (const [name, text] of Object.entries(value as Record<string, unknown>)) {
+      const read = typeof text === "string" ? maskLabelValue(name, text, MASK) : undefined
+      kept[name] = read ? read.text : text
+      masked += read?.masked ?? 0
+      if (shown) settings += read?.masked ?? 0
+    }
+    return kept
+  }
   if (typeof doc.Path === "string") {
     const read = maskCredentials(doc.Path, MASK)
     masked += read.masked
     out.Path = read.text
   }
   out.Args = words(doc.Args, false)
+  const host = doc.HostConfig
+  if (host && typeof host === "object" && !Array.isArray(host)) {
+    const h: Record<string, unknown> = { ...(host as Record<string, unknown>) }
+    if ("Annotations" in h) h.Annotations = labels(h.Annotations, false)
+    const logging = h.LogConfig
+    if (logging && typeof logging === "object" && !Array.isArray(logging)) {
+      const l = logging as Record<string, unknown>
+      // Settings draws the log driver's options.
+      h.LogConfig = { ...l, Config: labels(l.Config, true) }
+    }
+    out.HostConfig = h
+  }
 
   const config = doc.Config
   if (config && typeof config === "object" && !Array.isArray(config)) {
@@ -83,21 +108,7 @@ export function maskInspect(doc: Record<string, unknown>): {
       const h = check as Record<string, unknown>
       c.Healthcheck = { ...h, Test: words(h.Test, true) }
     }
-    const labels = c.Labels
-    if (labels && typeof labels === "object" && !Array.isArray(labels)) {
-      const kept: Record<string, unknown> = {}
-      for (const [name, value] of Object.entries(labels as Record<string, unknown>)) {
-        if (typeof value !== "string" || value === "") {
-          kept[name] = value
-          continue
-        }
-        const read = isSecretLabel(name) ? { text: MASK, masked: 1 } : maskCredentials(value, MASK)
-        masked += read.masked
-        settings += read.masked
-        kept[name] = read.text
-      }
-      c.Labels = kept
-    }
+    c.Labels = labels(c.Labels, true)
     out.Config = c
   }
   if (masked === 0) return { doc, masked, settings }
