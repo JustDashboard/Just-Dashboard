@@ -1,5 +1,21 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Locator } from "@playwright/test"
 import { N8N, mockContainerPage } from "./container-page-fixture"
+
+/**
+ * The dialog's box once it has opened. It zooms in as it opens, and a box read
+ * during that is a fraction of a pixel short of every later one.
+ */
+async function opened(dialog: Locator) {
+  await dialog.evaluate((el) =>
+    Promise.all(
+      el
+        .getAnimations({ subtree: true })
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished),
+    ),
+  )
+  return dialog.boundingBox()
+}
 
 /**
  * The Limits dialog on a container's Usage tab: each field opens holding the
@@ -30,7 +46,7 @@ test("Limits opens holding each limit, and an emptied field lifts it", async ({ 
   // Nothing differs from how it opened, so there is nothing to apply.
   await expect(dialog.getByRole("button", { name: "Apply" })).toBeDisabled()
 
-  const before = await dialog.boundingBox()
+  const before = await opened(dialog)
   await memory.fill("")
   await expect(memory).toHaveAttribute("placeholder", "No limit")
   await expect(dialog.getByText("Lifts the limit of 2.0 GB")).toBeVisible()
@@ -71,7 +87,7 @@ test("Limits says on the field why it cannot apply, and never reads a bad number
   const memory = dialog.getByRole("textbox", { name: /Memory in MiB/ })
   const cpus = dialog.getByRole("textbox", { name: /Processor in cores/ })
   const apply = dialog.getByRole("button", { name: "Apply" })
-  const before = await dialog.boundingBox()
+  const before = await opened(dialog)
 
   // Something that is not a number is said to be so, not taken as emptied
   // (which would lift the limit).
