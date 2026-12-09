@@ -2,6 +2,7 @@ import {
   REDACTED_ENV_VALUE,
   hasUrlPassword,
   isSecretEnvKey,
+  isSecretFlag,
   isSecretLabel,
   maskCredentials,
   maskWords,
@@ -18,12 +19,20 @@ export type Json = null | boolean | number | string | Json[] | { [key: string]: 
 
 export const MASK = "••••••••••••"
 
+/** A field of the document as an object, or undefined when it is not one. */
+function record(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined
+}
+
 /**
  * Masks the credentials inside a decoded inspect document: what the
  * environment holds under a credential's name or as a URL's password, and on
  * the command line, the health check and the labels the value of a flag that
  * takes one (`--requirepass`), a URL's password and a label that is one
- * (Traefik's basic auth users).
+ * (Traefik's basic auth users), and a log driver's options (a token, a URL's
+ * password).
  *
  * Mirrors what the server does for anyone below system.admin. For an admin the
  * server sends the real values — correctly, they are allowed to see them — but
@@ -37,7 +46,7 @@ export const MASK = "••••••••••••"
  * (`REDACTED_ENV_VALUE`) is not counted: there is nothing to reveal.
  *
  * `masked` counts every value hidden; `settings` those the Settings view
- * draws (the command, the health check, the labels).
+ * draws (the command, the health check, the labels, the log driver's options).
  */
 export function maskInspect(doc: Record<string, unknown>): {
   doc: Record<string, unknown>
@@ -99,6 +108,26 @@ export function maskInspect(doc: Record<string, unknown>): {
       c.Labels = kept
     }
     out.Config = c
+  }
+
+  // A log driver's options: Loki's URL carries its push credentials and
+  // Splunk's token is one, and Settings draws them on its Logging line.
+  const host = record(doc.HostConfig)
+  const log = record(host?.LogConfig)
+  const options = record(log?.Config)
+  if (host && log && options) {
+    const kept: Record<string, unknown> = {}
+    for (const [name, value] of Object.entries(options)) {
+      if (typeof value !== "string" || value === "") {
+        kept[name] = value
+        continue
+      }
+      const read = isSecretFlag(name) ? { text: MASK, masked: 1 } : maskCredentials(value, MASK)
+      masked += read.masked
+      settings += read.masked
+      kept[name] = read.text
+    }
+    out.HostConfig = { ...host, LogConfig: { ...log, Config: kept } }
   }
   if (masked === 0) return { doc, masked, settings }
   return { doc: out, masked, settings }
