@@ -1143,7 +1143,7 @@ that does something.
   the port, so the row keeps its height), the firewall's word and **Trace**, and its networks. Each
   table reads its own panel's width (container queries `@container/ports` and `/networks`), not the
   window's, since beside each other on a wide screen they are narrower than alone on a laptop: under
-  56rem the inside port and the firewall's word are a ports row's second line, under 32rem the
+  56rem the inside port and the firewall's word are a ports row's second line, under 36rem the
   gateway goes; the words that remain are cut rather than wrapped (a network's name and aliases
   whole in a title, a port's reasoning on its row), so every row is one height and nothing scrolls
   sideways at any width — and the containers of its compose

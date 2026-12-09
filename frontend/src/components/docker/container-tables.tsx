@@ -301,7 +301,7 @@ export function NetworksTable({
           <TableRow>
             <TableHead className="pl-5">Network</TableHead>
             <TableHead>Address</TableHead>
-            <TableHead className="hidden @lg/networks:table-cell">Gateway</TableHead>
+            <TableHead className="hidden @xl/networks:table-cell">Gateway</TableHead>
             <TableHead className="pr-5">Reached as</TableHead>
           </TableRow>
         </TableHeader>
@@ -310,10 +310,10 @@ export function NetworksTable({
             const aliases = network.aliases.filter((name) => name !== short)
             return (
               <TableRow key={network.networkId || network.name}>
-                {/* The name and the aliases are cut to the width left beside
-                    the addresses, whole in their titles, so a long name never
-                    makes the table scroll sideways. */}
-                <TableCell className="max-w-40 py-2.5 pl-5 font-medium @lg/networks:w-3/5 @lg/networks:max-w-0">
+                {/* The name is held to a width and the aliases take what is
+                    left, each cut and whole in its title, so the addresses sit
+                    by the name and a long one never scrolls the table. */}
+                <TableCell className="max-w-40 py-2.5 pl-5 font-medium @xl/networks:max-w-60">
                   <span className="block truncate" title={network.name}>
                     {network.name}
                   </span>
@@ -321,10 +321,10 @@ export function NetworksTable({
                 <TableCell className="numeric py-2.5 font-mono">
                   {network.ipAddress || <span className="text-muted-foreground">none</span>}
                 </TableCell>
-                <TableCell className="numeric hidden py-2.5 font-mono text-muted-foreground @lg/networks:table-cell">
+                <TableCell className="numeric hidden py-2.5 font-mono text-muted-foreground @xl/networks:table-cell">
                   {network.gateway || "—"}
                 </TableCell>
-                <TableCell className="w-full max-w-0 py-2.5 pr-5 font-mono text-muted-foreground @lg/networks:w-2/5">
+                <TableCell className="w-full max-w-0 py-2.5 pr-5 font-mono text-muted-foreground">
                   <span className="block truncate" title={aliases.join(", ") || undefined}>
                     {aliases.length > 0 ? aliases.join(", ") : "—"}
                   </span>
