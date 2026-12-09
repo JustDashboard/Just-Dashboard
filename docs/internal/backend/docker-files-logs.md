@@ -175,7 +175,10 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   *invalid reference format: repository name (library/sha256…) must be lowercase* — which made every
   dangling image unopenable, since an id is its only handle.
 - **`writable.go` measures container storage.** `AnalyzeWritableLayer` runs `du` through `ExecCheck`
-  with explicit argv and reports its own failures. `PlanMigration` prepares steps and commands without
+  with explicit argv and reports its own failures. Given `?path=` (repeated),
+  `GET /docker/containers/{id}/writable-layer` measures those paths instead of the fixed scan roots
+  (`writable_paths.go` `MeasureWrittenPaths`): only paths `docker diff` lists as written are kept,
+  cleaned, at most 200, so the Storage tab's *Not kept* sizes are the rows it shows. `PlanMigration` prepares steps and commands without
   executing them. Its copy streams the directory out of the stopped container
   (`docker cp NAME:PATH/. - | docker run --rm -i -v VOL:/dest alpine tar -xf - -C /dest`), which keeps
   each entry's owner; `--volumes-from`, which it used before 0.9.3, shares only volumes and so never
