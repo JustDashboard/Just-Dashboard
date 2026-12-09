@@ -130,7 +130,7 @@ test("a refused preview says why, and a container gone before Replace stays wher
   await mockContainerPage(page)
   let refuse = true
   const recreated: string[] = []
-  await page.route("**/api/v1/docker/containers/preview", (route) =>
+  await page.route(/\/api\/v1\/docker\/containers\/preview(\?|$)/, (route) =>
     refuse
       ? route.fulfill({
           status: 400,

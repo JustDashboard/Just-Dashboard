@@ -185,6 +185,9 @@ test("reviewed configuration replacement preserves credentials and needs explici
     start: true,
   }
   const previews: unknown[] = []
+  // The container each preview was asked as the replacement of: the server
+  // says what will not be carried only when it knows which one is replaced.
+  const replacing: (string | null)[] = []
   const mutations: { path: string; body: unknown }[] = []
   const detail = (id: string) => ({
     id,
@@ -207,6 +210,7 @@ test("reviewed configuration replacement preserves credentials and needs explici
     if (path.endsWith("/spec")) return json(route, spec)
     if (path.endsWith("/preview")) {
       previews.push(route.request().postDataJSON())
+      replacing.push(new URL(route.request().url()).searchParams.get("replacing"))
       return json(route, {
         run: "docker run reviewed",
         compose: "services:\n  web:\n    image: nginx:1.27.5",
@@ -249,6 +253,7 @@ test("reviewed configuration replacement preserves credentials and needs explici
   // What the replacement will not carry is said before it is asked for.
   await expect(page.getByText("Not carried: network aliases")).toBeVisible()
   expect(previews).toEqual([edited])
+  expect(replacing).toEqual(["web-id"])
   expect(mutations).toHaveLength(0)
   expect(writes).toHaveLength(0)
 
