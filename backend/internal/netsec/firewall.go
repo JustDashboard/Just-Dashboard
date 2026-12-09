@@ -190,6 +190,8 @@ type Service struct {
 	// conns remembers the connection table between reads (connections.go),
 	// which is how a tuple gets an age and a close is noticed at all.
 	conns connTracker
+	// status is the last firewall read, for pages that poll (firewall_cache.go).
+	status statusCache
 }
 
 func New() *Service { return &Service{} }
@@ -380,6 +382,7 @@ var (
 // a separate argument, so nothing the operator types can become part of a
 // different command.
 func (s *Service) AddRule(ctx context.Context, req RuleRequest, callerIP string) (string, error) {
+	defer s.firewallChanged()
 	b, err := s.writable(ctx, func(c FirewallCapabilities) bool { return c.Editable })
 	if err != nil {
 		return "", err
@@ -546,6 +549,7 @@ func guardLockout(action, direction, from, callerIP string) error {
 // add would leave a hole in the firewall, which is the one outcome an edit
 // must never produce.
 func (s *Service) ReplaceRule(ctx context.Context, number int, req RuleRequest, callerIP string) (string, error) {
+	defer s.firewallChanged()
 	b, err := s.writable(ctx, func(c FirewallCapabilities) bool { return c.Editable })
 	if err != nil {
 		return "", err
@@ -701,6 +705,7 @@ type handleRemover interface {
 }
 
 func (s *Service) DeleteRule(ctx context.Context, number int) (string, error) {
+	defer s.firewallChanged()
 	b, err := s.writable(ctx, func(c FirewallCapabilities) bool { return c.Editable })
 	if err != nil {
 		return "", err
@@ -718,6 +723,7 @@ func (s *Service) DeleteRule(ctx context.Context, number int) (string, error) {
 }
 
 func (s *Service) SetEnabled(ctx context.Context, enabled bool) (string, error) {
+	defer s.firewallChanged()
 	b, err := s.writable(ctx, func(c FirewallCapabilities) bool { return c.Toggle })
 	if err != nil {
 		return "", err
@@ -740,6 +746,7 @@ func (s *Service) SetEnabled(ctx context.Context, enabled bool) (string, error) 
 // connection, SSH or Caddy's public ingress where they are admitted now; the
 // no-allow-rule guard below remains for callers without that context.
 func (s *Service) SetDefaultPolicy(ctx context.Context, direction, policy string) (string, error) {
+	defer s.firewallChanged()
 	b, err := s.writable(ctx, func(c FirewallCapabilities) bool { return c.DefaultPolicy })
 	if err != nil {
 		return "", err
@@ -792,6 +799,7 @@ func admitsAnything(rules []Rule) bool {
 // what was refused, and "off" is a choice somebody should have made on purpose
 // rather than inherited.
 func (s *Service) SetLogging(ctx context.Context, level string) (string, error) {
+	defer s.firewallChanged()
 	b, err := s.writable(ctx, func(c FirewallCapabilities) bool { return c.Logging })
 	if err != nil {
 		return "", err
@@ -812,6 +820,7 @@ func (s *Service) SetLogging(ctx context.Context, level string) (string, error) 
 // firewalld's equivalent reloads the default zone's shipped settings and is
 // judged against the access guard like any other change (firewall_reset.go).
 func (s *Service) Reset(ctx context.Context) (string, error) {
+	defer s.firewallChanged()
 	b, err := s.writable(ctx, func(c FirewallCapabilities) bool { return c.Reset })
 	if err != nil {
 		if errors.Is(err, ErrReadOnly) {

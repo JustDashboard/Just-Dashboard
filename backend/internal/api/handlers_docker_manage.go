@@ -1504,8 +1504,12 @@ func (s *Server) handleContainerRoutes(w http.ResponseWriter, r *http.Request) e
 	// one, and produces routes with no vhost rather than an error. The same
 	// goes for the firewall: a host with none is not a host with a broken
 	// dashboard, it is a host whose reachability the dashboard cannot judge.
+	//
+	// The page polls this every ten seconds, so the firewall is read through
+	// RecentStatus: one read shared for a few seconds, and dropped whenever
+	// the dashboard changes a rule. The verdict below only reads it.
 	vhosts, _ := s.modules.proxy.ListVHosts(r.Context())
-	fw, fwErr := s.modules.netsec.Status(r.Context())
+	fw, fwErr := s.modules.netsec.RecentStatus(r.Context())
 	if fwErr != nil {
 		fw = nil
 	}
