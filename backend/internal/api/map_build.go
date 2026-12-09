@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
@@ -236,6 +237,9 @@ type mapInputs struct {
 
 	// absent names the kinds whose module this server does not run.
 	absent map[string]bool
+	// withhold is a reader below system.admin: what the pages a thing links
+	// to withhold from it (a cron job's command line) the map withholds too.
+	withhold bool
 }
 
 // mapBuilder collects the kinds and the lines as the sources are read.
@@ -601,7 +605,7 @@ func buildServerMap(in mapInputs) mapResponse {
 	if in.cron.Have {
 		for _, tab := range in.cron.Value {
 			for _, job := range tab.Jobs {
-				scheduled.Value = append(scheduled.Value, mapCron(tab, job))
+				scheduled.Value = append(scheduled.Value, mapCron(tab, job, in.withhold))
 			}
 		}
 	}
@@ -1415,10 +1419,22 @@ func mapTimer(t procs.Timer, now time.Time) mapItem {
 	return item
 }
 
-func mapCron(tab procs.Crontab, job procs.CronJob) mapItem {
+// mapCron is one cron job as the map names it: by its command line,
+// withheld below system.admin as the Scheduled page withholds it
+// (withholdCrontab) before it is cut short, so a cut never splits a value
+// the rules would have found whole.
+func mapCron(tab procs.Crontab, job procs.CronJob, withhold bool) mapItem {
 	command := strings.TrimSpace(job.Command)
+	if withhold {
+		command = dockerx.MaskCommandText(command)
+	}
 	if len(command) > 60 {
-		command = command[:57] + "…"
+		// At a character's start: the mask's dots are three bytes each.
+		cut := 57
+		for cut > 0 && !utf8.RuneStart(command[cut]) {
+			cut--
+		}
+		command = command[:cut] + "…"
 	}
 	item := mapItem{
 		ID:   mapCronID(tab, job),

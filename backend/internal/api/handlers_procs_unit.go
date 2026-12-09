@@ -13,9 +13,10 @@ import (
 
 // handleUnitFiles is the unit's fragment and drop-ins as the host has them.
 // A unit file's Environment= lines carry what the Environment property does,
-// SetCredential= carries a credential outright, and ExecStart= and the other
-// Exec*= lines are command lines, so all three are masked for anybody
-// without system.admin, as handleUnitShow masks the properties.
+// SetCredential= carries a credential outright, ExecStart= and the other
+// Exec*= lines are command lines, and a mount's What= and Options= and
+// LogExtraFields= are read as one, so all are masked for anybody without
+// system.admin, as handleUnitShow masks the properties.
 func (s *Server) handleUnitFiles(w http.ResponseWriter, r *http.Request) error {
 	files, err := s.modules.systemd.Files(r.Context(), chi.URLParam(r, "name"))
 	if err != nil {
@@ -23,8 +24,15 @@ func (s *Server) handleUnitFiles(w http.ResponseWriter, r *http.Request) error {
 	}
 	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
 		for i := range files.Files {
-			files.Files[i].Content = procs.MaskUnitFileSecrets(files.Files[i].Content,
+			file := &files.Files[i]
+			masked := procs.MaskUnitFileSecrets(file.Content,
 				dockerx.IsSecretEnv, dockerx.MaskCommandText, dockerx.RedactedEnvValue)
+			// The file's size beside its masked text would say how long
+			// what was hidden is; a whole file is as long as what is sent.
+			if masked != file.Content && !file.Truncated {
+				file.Size = int64(len(masked))
+			}
+			file.Content = masked
 		}
 	}
 	httpx.JSON(w, http.StatusOK, files)

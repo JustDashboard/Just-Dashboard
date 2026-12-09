@@ -196,16 +196,18 @@ func maskEntries(entries []string, secret func(name, value string) bool, placeho
 
 // unitSecretLine is an assignment in a unit file whose value can carry a
 // credential: Environment= holds variables, SetCredential= holds the
-// credential itself in plain text, and ExecStart= and the other Exec*= lines
-// are command lines. EnvironmentFile=, PassEnvironment= and LoadCredential=
-// name files and variables, not values, and are left alone. systemd allows
-// whitespace around the "=".
-var unitSecretLine = regexp.MustCompile(`^([ \t]*)(Environment|SetCredential|Exec[A-Za-z]+)[ \t]*=[ \t]*(.*)$`)
+// credential itself in plain text, ExecStart= and the other Exec*= lines
+// are command lines, and a mount's What= and Options= (a CIFS share's
+// `password=`) and LogExtraFields= are read as one. EnvironmentFile=,
+// PassEnvironment= and LoadCredential= name files and variables, not
+// values, and are left alone. systemd allows whitespace around the "=".
+var unitSecretLine = regexp.MustCompile(`^([ \t]*)(Environment|SetCredential|Exec[A-Za-z]+|What|Options|LogExtraFields)[ \t]*=[ \t]*(.*)$`)
 
 // MaskUnitFileSecrets hides credentials in a unit file's text: in every
 // Environment= line, the value of each variable secret reports;
 // in every SetCredential= line, the credential, whatever its name; in every
-// Exec*= line, what command reads as one on a command line (nil leaves them).
+// Exec*=, What=, Options= and LogExtraFields= line, what command reads as one
+// on a command line (nil leaves them).
 // A line continued with a trailing backslash is read whole, and when
 // something in it is hidden it is written as one line, with the lines it
 // continued onto left blank so the file's line numbers still match the

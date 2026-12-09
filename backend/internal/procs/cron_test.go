@@ -204,3 +204,40 @@ func TestMaskCrontabHidesSecretsLineForLine(t *testing.T) {
 		t.Fatal("the revision is the real file's hash, which a guess can be checked against")
 	}
 }
+
+// A comment is read as a line too: a variable put aside (`#PGPASSWORD=…`)
+// and an old command kept as a note carry what the live ones do. The parser
+// stops at a line too long for its scanner, and what follows that line is
+// read by the same rules though no job was parsed from it.
+func TestMaskCrontabReadsCommentsAndWhatTheParserDidNotReach(t *testing.T) {
+	long := strings.Repeat("x", 70<<10)
+	raw := "#PGPASSWORD=s3cret-aside\n" +
+		"  # was: backup --token s3cret-note \t\n" +
+		"0 4 * * * backup\n" +
+		long + "\n" +
+		"0 5 * * * restore --token s3cret-late\r\n"
+	ct := parseCrontabIn(raw, false, "UTC")
+	if len(ct.Jobs) != 1 {
+		t.Fatalf("the parser read %d jobs; this test needs it to stop at the long line", len(ct.Jobs))
+	}
+	secret := func(name, _ string) bool { return strings.Contains(name, "PASSWORD") }
+	command := func(text string) string {
+		return strings.NewReplacer("s3cret-note", "HIDDEN", "s3cret-late", "HIDDEN").Replace(text)
+	}
+	MaskCrontab(ct, secret, command, "HIDDEN")
+
+	want := "#PGPASSWORD=HIDDEN\n" +
+		"  # was: backup --token HIDDEN \t\n" +
+		"0 4 * * * backup\n" +
+		long + "\n" +
+		"0 5 * * * restore --token HIDDEN\r\n"
+	if ct.Raw != want {
+		t.Fatalf("raw:\n%.200q\nwant\n%.200q", ct.Raw, want)
+	}
+	if strings.Join(ct.Comment, "|") != "PGPASSWORD=HIDDEN|was: backup --token HIDDEN" {
+		t.Fatalf("comments %q", ct.Comment)
+	}
+	if ct.Jobs[0].Comment != "was: backup --token HIDDEN" {
+		t.Fatalf("the job's comment %q", ct.Jobs[0].Comment)
+	}
+}
