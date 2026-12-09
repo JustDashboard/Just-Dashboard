@@ -48,7 +48,7 @@ func TestATmpfsGivenAsAFlagKeepsItsPathAsAMountDoes(t *testing.T) {
 	}
 	kept := detail.keepingMounts()
 	if len(kept) != 4 || kept[2].Destination != "/run/app" || kept[3].Type != "tmpfs" {
-		t.Fatalf("KeptBy = %+v", kept)
+		t.Fatalf("keepingMounts = %+v", kept)
 	}
 
 	changes := []FileChange{
@@ -69,6 +69,6 @@ func TestATmpfsGivenAsAFlagKeepsItsPathAsAMountDoes(t *testing.T) {
 func TestADetailWithoutTmpfsKeepsItsMountsAsTheyAre(t *testing.T) {
 	d := &ContainerDetail{Mounts: []MountPoint{{Destination: "/vol"}}}
 	if got := d.keepingMounts(); len(got) != 1 || &got[0] != &d.Mounts[0] {
-		t.Fatalf("KeptBy = %+v, want Mounts itself", got)
+		t.Fatalf("keepingMounts = %+v, want Mounts itself", got)
 	}
 }
