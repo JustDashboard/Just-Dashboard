@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Database, Warning } from "@/components/icons"
+import { Database, LockClosed, Warning } from "@/components/icons"
 import { ApiError, get } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import type { ContainerDetail, FileChange, FileEntry } from "@/lib/types"
@@ -12,12 +12,17 @@ import { FileManager, type FileManagerScope } from "@/components/files/file-mana
 import { FileEditorSheet } from "@/components/files/file-editor"
 import { MediaViewer } from "@/components/files/media-viewer"
 import { mediaKind } from "@/components/files/media"
+import { ScopeExit } from "@/components/files/scope"
 import { looksLikeDatabase } from "@/components/docker/shared"
 import { MountList, useMountSources } from "@/components/docker/storage-mounts"
 import { NotKeptView } from "@/components/docker/storage-not-kept"
-import { firstOpen, mountKey, notKeptPaths, type Mount } from "@/components/docker/storage"
-
-const NOT_KEPT = "not-kept"
+import {
+  mountKey,
+  NOT_KEPT,
+  notKeptPaths,
+  shownPlace,
+  type Mount,
+} from "@/components/docker/storage"
 
 /**
  * The container's storage, as the file manager: its mounts where Files has
@@ -48,14 +53,14 @@ export function ContainerStorageTab({ detail }: { detail: ContainerDetail }) {
   const [file, setFile] = useState<FileEntry | null>(null)
 
   const states = sources.data?.map((s) => s.state) ?? []
-  const opened = sources.data ? firstOpen(mounts, states) : -1
-  const fallback =
-    opened >= 0 && states[opened] === "folder"
-      ? mountKey(mounts[opened])
-      : notKept.length > 0
-        ? NOT_KEPT
-        : null
-  const current = chosen ?? fallback
+  // It holds still while loading (D11): no Not kept for a moment, then a mount.
+  const { current, settled } = shownPlace({
+    chosen,
+    mounts,
+    states: sources.data ? states : undefined,
+    notKept: notKept.length,
+    changesRead: changes.data !== undefined || changes.error !== undefined,
+  })
   const index = mounts.findIndex((m) => mountKey(m) === current)
   const mount: Mount | undefined = mounts[index]
   const open = mount && sources.data?.[index]?.state === "folder" ? mount : undefined
@@ -77,6 +82,9 @@ export function ContainerStorageTab({ detail }: { detail: ContainerDetail }) {
     open &&
     detail.state === "running" &&
     looksLikeDatabase(open.name, open.destination, open.source, detail.image)
+  // Read-only is the container's: this server writes there as Files does, and
+  // says so over the rows rather than letting a delete surprise anyone.
+  const readOnly = open && !open.rw
 
   const scope: FileManagerScope = {
     root: open ? { path: open.source, label: open.destination } : null,
@@ -101,10 +109,21 @@ export function ContainerStorageTab({ detail }: { detail: ContainerDetail }) {
     body:
       current === NOT_KEPT ? (
         <NotKeptView containerId={detail.id} paths={notKept} />
-      ) : sources.data && !open ? (
-        <Quiet>Nothing here can be opened on this server.</Quiet>
+      ) : settled && !open ? (
+        <Quiet>
+          {states.includes("file")
+            ? "Pick a mount to open it."
+            : "Nothing here can be opened on this server."}
+        </Quiet>
       ) : undefined,
-    notice: databaseFiles ? <DatabaseLine /> : undefined,
+    bodyLabel: current === NOT_KEPT ? "Not kept" : undefined,
+    notice:
+      databaseFiles || readOnly ? (
+        <>
+          {databaseFiles && <DatabaseLine />}
+          {readOnly && <ReadOnlyLine />}
+        </>
+      ) : undefined,
     explainError: (error) => <Unreachable error={error} />,
   }
 
@@ -192,8 +211,35 @@ function DatabaseLine() {
   )
 }
 
+/** A mount the container cannot write to, open here where it can be written. */
+function ReadOnlyLine() {
+  return (
+    <p className="flex items-center gap-2 border-b border-hairline px-3 py-1.5 text-hint text-muted-foreground">
+      <LockClosed aria-hidden className="size-3.5 shrink-0" />
+      <span className="min-w-0 truncate">Read-only inside the container</span>
+      <Explain label="What read-only means here">
+        The container cannot change these files. This server can, as Files can: what is changed
+        here, the container sees at once.
+      </Explain>
+    </p>
+  )
+}
+
 /** A mount the server would not list, said as what it means rather than as a 403. */
 function Unreachable({ error }: { error: Error }) {
+  if (error instanceof ScopeExit) {
+    return (
+      <Quiet>
+        <span className="inline-flex items-center gap-1.5">
+          Leads out of {error.place}
+          <Explain label="Why it is not followed">
+            A link is followed on this server&apos;s disk, not inside the container, so it does not
+            lead where the container&apos;s does. Open in Files follows it there.
+          </Explain>
+        </span>
+      </Quiet>
+    )
+  }
   if (error instanceof ApiError && error.code === "outside_root") {
     return (
       <Quiet>
@@ -208,7 +254,7 @@ function Unreachable({ error }: { error: Error }) {
     )
   }
   if (error instanceof ApiError && error.status === 404) {
-    return <Quiet>Its source is no longer on this server&apos;s disk.</Quiet>
+    return <Quiet>This folder is no longer on this server&apos;s disk.</Quiet>
   }
   return <ErrorState error={error} className="m-4" />
 }

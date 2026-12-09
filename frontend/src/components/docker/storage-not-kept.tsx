@@ -19,7 +19,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import type { NotKept } from "@/components/docker/storage"
+import { joinReports, measureGroups, type NotKept } from "@/components/docker/storage"
 
 const WHAT =
   "Written into the container's own filesystem, with nothing mounted there: not backed up, and lost the next time the container is recreated — which every image update does."
@@ -29,9 +29,11 @@ const WHAT =
  * the Storage workbench: read-only rows, the layer's size on request, and per
  * row the one thing to do about it — a plan for moving it onto a volume.
  *
- * The size is measured by running `du` inside the container, so it is asked
- * for rather than read with the tab, and a container that is stopped or ships
- * no `du` says so in place of the figure.
+ * The size is measured by running `du` inside the container on these very
+ * paths (`writable-layer?path=`), so it is asked for rather than read with the
+ * tab, and a container that is stopped or ships no `du` says so in place of
+ * the figure. The layer's fixed roots (`/var/lib`, `/home`) are almost never
+ * the paths listed, so measuring them left every row without one.
  */
 export function NotKeptView({ containerId, paths }: { containerId: string; paths: NotKept[] }) {
   const [report, setReport] = useState<WritableLayerReport | null>(null)
@@ -52,12 +54,16 @@ export function NotKeptView({ containerId, paths }: { containerId: string; paths
   const measure = async () => {
     setMeasuring(true)
     try {
-      setReport(
-        await get<WritableLayerReport>(
-          `/docker/containers/${containerId}/writable-layer`,
-          report ? { refresh: true } : undefined,
-        ),
-      )
+      // One `du` per group, in turn: a long list would not fit one address.
+      const reports: WritableLayerReport[] = []
+      for (const group of measureGroups(paths.map((item) => item.path))) {
+        reports.push(
+          await get<WritableLayerReport>(`/docker/containers/${containerId}/writable-layer`, {
+            path: group,
+          }),
+        )
+      }
+      setReport(joinReports(reports))
     } catch (err) {
       notify.error("Could not measure the layer", err)
     } finally {
@@ -140,8 +146,8 @@ function LayerSize({ report }: { report: WritableLayerReport }) {
       {/* Two measurements that agree only roughly: Docker's diff accounting
           and `du` counting allocated blocks. Said where it is asked about. */}
       <Explain label="How it was measured">
-        Docker counts {bytes(report.total)} for the whole layer; {report.method} accounts for{" "}
-        {bytes(report.accounted)} outside the mounts. The two count differently, so they agree only
+        Docker counts {bytes(report.total)} for the whole layer; {report.method} counts{" "}
+        {bytes(report.accounted)} in the paths listed. The two count differently, so they agree only
         roughly.
       </Explain>
     </span>

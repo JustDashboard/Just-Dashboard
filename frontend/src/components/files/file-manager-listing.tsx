@@ -88,6 +88,8 @@ export type ListingProps = {
   cutCopy: (mode: "cut" | "copy", paths: string[]) => void
   paste: () => Promise<void>
   bulkDelete: (permanent?: boolean) => void
+  /** The open folder as the drop says it: the place's own name for it, when held inside one. */
+  where: string | null
   /** A line above the rows, for what the embedding page knows about this place. */
   notice?: ReactNode
   /** What the embedding page says in place of a listing the server refused. */
@@ -215,7 +217,7 @@ export function FileManagerListing(props: ListingProps) {
           {dropZone.over && (
             <div className="pointer-events-none absolute inset-0 z-raised flex items-center justify-center bg-wash-brand">
               <span className="rounded-lg border border-dashed border-rule-brand bg-card px-4 py-2 text-body font-medium">
-                Drop to upload to {truncateMiddle(path ?? "/", 40)}
+                Drop to upload to {truncateMiddle(props.where ?? "/", 40)}
               </span>
             </div>
           )}

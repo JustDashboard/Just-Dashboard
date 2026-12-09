@@ -11,7 +11,9 @@ import {
   knownState,
   mountKey,
   mountWhere,
+  NOT_KEPT,
   openable,
+  sourceState,
   whyClosed,
   type Mount,
   type MountState,
@@ -35,7 +37,7 @@ export function useMountSources(containerId: string, mounts: Mount[]) {
           if (known) return { state: known }
           try {
             const entry = await get<FileEntry>("/files/stat", { path: mount.source }, signal)
-            return { state: entry.isDir || entry.isSymlink ? "folder" : "file", entry }
+            return { state: sourceState(entry), entry }
           } catch (err) {
             if (err instanceof ApiError && err.status === 404) return { state: "missing" }
             if (err instanceof ApiError && err.code === "outside_root") return { state: "outside" }
@@ -83,7 +85,7 @@ export function MountList({
 }: {
   mounts: Mount[]
   sources: MountSource[] | undefined
-  /** The open mount's key, or "not-kept". */
+  /** The open mount's key, or `NOT_KEPT`. */
   current: string | null
   notKept: number
   onPick: (key: string) => void
@@ -122,8 +124,8 @@ export function MountList({
             name="Not kept"
             mono={false}
             where={`${plural(notKept, "path")} in the container itself`}
-            active={current === "not-kept"}
-            onPick={() => onPick("not-kept")}
+            active={current === NOT_KEPT}
+            onPick={() => onPick(NOT_KEPT)}
           />
         </ul>
       )}

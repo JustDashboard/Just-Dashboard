@@ -1170,18 +1170,30 @@ that does something.
   the container cannot write), its glyph its kind
   (volume, folder, file, memory, socket). The row's source is asked of `/files/stat`, so a tmpfs, a
   source missing on disk, one outside `JD_FILE_ROOTS` and Docker's socket are listed but not opened,
-  the reason on hover (`storage.ts` `whyClosed`). A folder mount opens as a full Files listing —
+  the reason on hover (`storage.ts` `whyClosed`); a source that is a link on the host is opened by
+  what it leads to (`sourceState`). A folder mount opens as a full Files listing —
   drag and drop, uploads, rename, the Trash with Undo, the editor and viewer, quick-open — held to the
   mount: the crumbs start at the mount's path, Back is the tab's own trail in memory
   (`use-scoped-navigation.ts`, `scope.ts`), the parent row and Alt+↑ stop at the mount, the path
-  cannot be typed, and no `/files` session key or `?tab=` is written; its layout keys are
-  `docker.storage.*`. "Open in Files" goes to `/files?path=`. A file bind opens in the editor or the
-  viewer. Below the mounts, when `docker diff` has paths, is *Not kept* (`storage-not-kept.tsx`):
-  what the container wrote to its own layer (`notKeptPaths`: the topmost added folders and the
-  changed files, never a changed parent like `/home`), Measure for the sizes, and Plan for the steps
-  and commands that move a path onto a volume. A running database's files are named in one quiet
-  line over the listing. With nothing mounted the tab says so in one sentence, with Not kept under it.
-  On a phone it is one pane at a time: Mounts, Folder, Details. **Logs** (`container-logs-tab.tsx`, 0.9.3) is a workbench drawn as a deployment's Logs page: one
+  cannot be typed, there is no Star, and no `/files` session key or `?tab=` is written; its layout
+  keys are `docker.storage.*`. A linked source is learned once from the first listing (the server
+  answers with the real path), so the crumbs keep the mount's path. A link *inside* the mount that
+  leads out of it is not followed (`scope-guard.ts`: opening, editing, viewing and dropping onto it
+  say "… leads out of …" instead), since it is resolved on this server's disk, not the container's;
+  a listing that lands outside anyway says *Leads out of* in place of the rows. "Open in Files" goes
+  to `/files?path=` and follows links there. A file bind opens in the editor or the viewer. A
+  read-only mount is still written as Files writes, and one quiet line with a lock says *Read-only
+  inside the container* over the listing. The tab opens on the first folder mount, else on Not kept
+  once the diff is read, else on one sentence (*Pick a mount to open it.* where a file bind can be
+  picked), and never flips between them while loading (`shownPlace`). Below the mounts, when
+  `docker diff` has paths, is *Not kept* (`storage-not-kept.tsx`): what the container wrote to its
+  own layer (`notKeptPaths`: the topmost added folders and the changed files, never a changed parent
+  like `/home`), Measure for the sizes of exactly those paths (`writable-layer?path=`, `du` inside the
+  container, sent in groups that fit an address: `measureGroups`), and Plan for the steps and
+  commands that move a path onto a volume (a file is refused, with the reason). A running
+  database's files are named in one quiet line over the listing. With nothing mounted the tab says
+  so in one sentence, with Not kept under it. On a phone it is one pane at a time: Mounts, Folder
+  (*Not kept* when that is open), Details. **Logs** (`container-logs-tab.tsx`, 0.9.3) is a workbench drawn as a deployment's Logs page: one
   strip of two views, **Output** and **Events** (Events counting the hour's failed exits, OOM kills
   and restarts in amber, `disruptionsSince`), then Output's own row (the source — this container,
   "All services" of its stack where it has one, the Docker daemon's journal — Live or History, the

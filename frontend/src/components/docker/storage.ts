@@ -1,4 +1,4 @@
-import type { ContainerDetail, FileChange } from "@/lib/types"
+import type { ContainerDetail, FileChange, FileEntry, WritableLayerReport } from "@/lib/types"
 
 export type Mount = ContainerDetail["mounts"][number]
 
@@ -34,6 +34,17 @@ export function knownState(mount: Mount): MountState | null {
   return null
 }
 
+/**
+ * What a mount's source is, from `/files/stat` of it. The stat is of the
+ * source itself, not what it points at, so a link says where it leads by
+ * `isDir`: `/etc/localtime` is a link to a zone file on most servers, and
+ * reading every link as a folder opened that bind as a listing that failed.
+ */
+export function sourceState(entry: Pick<FileEntry, "isDir" | "linkBroken">): MountState {
+  if (entry.isDir) return "folder"
+  return entry.linkBroken ? "missing" : "file"
+}
+
 export const openable = (state: MountState | undefined) => state === "folder" || state === "file"
 
 /** Why a mount cannot be opened, said on hover. */
@@ -58,6 +69,33 @@ export function firstOpen(mounts: Mount[], states: (MountState | undefined)[]): 
   return folder >= 0 ? folder : states.findIndex((state) => state === "file")
 }
 
+/** The key Not kept goes by beside the mounts' keys. */
+export const NOT_KEPT = "not-kept"
+
+/**
+ * What the tab shows, and whether it has settled on it. The place picked,
+ * while the container still has it; else the first folder mount; else Not
+ * kept, when anything is not kept. Until the reads it chooses between are in
+ * it shows nothing, so it never opens on Not kept for a moment and then on a
+ * mount. `states` is undefined until the mounts' sources are read.
+ */
+export function shownPlace(input: {
+  chosen: string | null
+  mounts: Mount[]
+  states: (MountState | undefined)[] | undefined
+  notKept: number
+  changesRead: boolean
+}): { current: string | null; settled: boolean } {
+  const { chosen, mounts, states, notKept, changesRead } = input
+  const opened = states ? firstOpen(mounts, states) : -1
+  const folder = states && states[opened] === "folder" ? mountKey(mounts[opened]) : null
+  const settled = states !== undefined && (folder !== null || changesRead)
+  const kept = chosen === NOT_KEPT ? notKept > 0 : mounts.some((m) => mountKey(m) === chosen)
+  if (chosen !== null && kept) return { current: chosen, settled }
+  if (!settled) return { current: null, settled }
+  return { current: folder ?? (notKept > 0 ? NOT_KEPT : null), settled }
+}
+
 /** Where a container writes as a matter of course, and nobody means to keep. */
 const NOISE =
   /^\/(tmp|run|proc|sys|dev|var\/(run|log|cache|tmp|lib\/(apt|dpkg))|etc\/(hosts|hostname|resolv\.conf|mtab))(\/|$)/
@@ -77,8 +115,10 @@ export type NotKept = { path: string; kind: "added" | "modified" }
 export function notKeptPaths(changes: FileChange[], limit = 200): NotKept[] {
   const live = changes.filter((c) => c.kind !== "deleted" && !NOISE.test(c.path))
   const added = new Set(live.filter((c) => c.kind === "added").map((c) => c.path))
+  // Every change marks the folders above it, the noise and the deletions too:
+  // `/var` changed only by a log under `/var/log` is not a path of its own.
   const ancestors = new Set<string>()
-  for (const change of live) {
+  for (const change of changes) {
     for (let at = change.path.lastIndexOf("/"); at > 0; at = change.path.lastIndexOf("/", at - 1)) {
       ancestors.add(change.path.slice(0, at))
     }
@@ -89,4 +129,42 @@ export function notKeptPaths(changes: FileChange[], limit = 200): NotKept[] {
     .map((c) => ({ path: c.path, kind: c.kind as NotKept["kind"] }))
     .sort((a, b) => a.path.localeCompare(b.path))
     .slice(0, limit)
+}
+
+/**
+ * The listed paths in groups whose query stays short. Measure sends them as
+ * `?path=` each, and a proxy in front of the dashboard refuses a request line
+ * past its buffer (8 KB is nginx's default): 200 long paths, escaped, run past
+ * that.
+ */
+export function measureGroups(paths: string[], budget = 4000): string[][] {
+  const groups: string[][] = []
+  let group: string[] = []
+  let length = 0
+  for (const path of paths) {
+    const cost = encodeURIComponent(path).length + "path=&".length
+    if (group.length > 0 && length + cost > budget) {
+      groups.push(group)
+      group = []
+      length = 0
+    }
+    group.push(path)
+    length += cost
+  }
+  if (group.length > 0) groups.push(group)
+  return groups
+}
+
+/**
+ * The groups' measurements as one: every group's rows, what they add up to,
+ * and Docker's total once. With none measured, the first says why.
+ */
+export function joinReports(reports: WritableLayerReport[]): WritableLayerReport | null {
+  const measured = reports.filter((report) => report.state === "measured")
+  if (measured.length === 0) return reports[0] ?? null
+  return {
+    ...measured[0],
+    entries: measured.flatMap((report) => report.entries),
+    accounted: measured.reduce((sum, report) => sum + report.accounted, 0),
+  }
 }

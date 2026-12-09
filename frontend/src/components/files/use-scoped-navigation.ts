@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useState } from "react"
-import { trailFor, visitScoped, type ScopedTrail } from "./scope"
+import { settleScoped, trailFor, visitScoped, type ScopedTrail } from "./scope"
 
 /**
  * The embedded file manager's way about: the same answer as
@@ -14,9 +14,15 @@ import { trailFor, visitScoped, type ScopedTrail } from "./scope"
  * somebody else's — the host page's `?tab=`, its Back button, the Files tab's
  * remembered folder — so the embed walks a trail of its own and leaves the
  * address alone. A new place starts a fresh trail.
+ *
+ * `settle` is handed what the server listed the place's top as; `real` is
+ * that, when it is somewhere else than the place's own path (`scope.ts`).
  */
 export function useScopedNavigation(root: string | null) {
-  const [held, setHeld] = useState<ScopedTrail>(() => trailFor({ root, paths: [], index: 0 }, root))
+  // Started from no place, so a place known on the first render opens at its top.
+  const [held, setHeld] = useState<ScopedTrail>(() =>
+    trailFor({ root: null, paths: [], index: 0 }, root),
+  )
   const trail = trailFor(held, root)
   const path = trail.paths[trail.index] ?? null
 
@@ -34,6 +40,10 @@ export function useScopedNavigation(root: string | null) {
       }),
     [root],
   )
+  const settle = useCallback(
+    (listed: string) => setHeld((previous) => settleScoped(trailFor(previous, root), listed)),
+    [root],
+  )
   const back = useCallback(() => step(-1), [step])
   const forward = useCallback(() => step(1), [step])
 
@@ -44,5 +54,7 @@ export function useScopedNavigation(root: string | null) {
     forward,
     canBack: trail.index > 0,
     canForward: trail.index < trail.paths.length - 1,
+    real: trail.real,
+    settle,
   }
 }

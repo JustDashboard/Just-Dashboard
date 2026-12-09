@@ -247,7 +247,7 @@ const ENV = [
 /** What n8n's image already sets to the same value: its defaults, apart from what it was given. */
 const IMAGE_ENV = ["PATH", "NODE_ENV", "NODE_VERSION", "YARN_VERSION", "N8N_VERSION", "SHELL"]
 
-function baseDetailOf(container: Listed) {
+export function baseDetailOf(container: Listed) {
   const n8n = container.id === N8N
   const runner = container.id === RUNNER
   return {
