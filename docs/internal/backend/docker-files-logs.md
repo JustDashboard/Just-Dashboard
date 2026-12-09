@@ -150,8 +150,15 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
 - **`Recreate` is the verb Docker lacks.** Editing means destroy-and-recreate, which is fine until the
   create fails and the operator has nothing where their service was — so the old container is renamed
   aside (`<name>_jd_replaced_<random>`), restored if anything later fails, and removed only once the replacement
-  runs. Compose-managed containers are refused with `ErrComposeManaged`. `UpdateResources` is separate
-  because limits genuinely can change in place. `UpdateRestartPolicy` also uses an Engine update,
+  runs. Compose-managed containers are refused with `ErrComposeManaged`. The old container is stopped
+  with ten seconds' grace, or its own stop timeout when that is longer. `UpdateResources` is separate
+  because limits genuinely can change in place. Docker's update has no "none": zero leaves a figure as
+  it is, memory under 6 MiB and a negative CPU count are refused (Engine 29, API 1.51–1.56). So
+  `-1` (`NoLimit`) lifts a memory or CPU limit by raising it past the machine (`limits.go`): memory to
+  4 EiB with swap to match, a `--cpus` limit to every core, a quota to `-1`; every reader takes a figure
+  that high as no limit (`memoryLimitOf`, `cpuLimitOf`). A CPU figure is written in the form the
+  container already holds (`quotaForm`), since Docker refuses `--cpus` beside a quota and the reverse.
+  The figures only creation sets (reservation, weight, pinning, period) are refused by an update. `UpdateRestartPolicy` also uses an Engine update,
   preserves the running process, and refuses Compose ownership and incompatible auto-remove settings.
   The service-control route is `PATCH /docker/containers/{id}/restart-policy`; mutations are audited.
 - **`render.go` keeps the form from being a black box**: a spec back into the `docker run` line and the
@@ -179,7 +186,11 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   executing them. Its copy streams the directory out of the stopped container
   (`docker cp NAME:PATH/. - | docker run --rm -i -v VOL:/dest alpine tar -xf - -C /dest`), which keeps
   each entry's owner; `--volumes-from`, which it used before 0.9.3, shares only volumes and so never
-  reached the writable layer the path lives in. These requested storage tools remain independent of the removed advisory scans.
+  reached the writable layer the path lives in. Every value in the commands is shell-quoted and the
+  compose patch's line is a YAML scalar, so a path with spaces or quotes stays one argument; a path
+  with a control character is refused, and so is one that is not a folder in the container (a file, a
+  link to one, or nothing there — read with Docker's archive stat), since `PATH/.` copies only a
+  folder's contents. These requested storage tools remain independent of the removed advisory scans.
 - **`events.go` keeps what Docker throws away**, so "why did this restart at 04:00" has an answer. An
   in-memory ring: an event log worth keeping across restarts belongs in the audit table. `oom` and
   `health_status: unhealthy` justify the feature alone. `EventFilter{Kinds, Search, Container, Stack}`
@@ -1462,16 +1473,38 @@ Standalone specifications are edited only by an administrator, include the suppo
 host settings, and are previewed (`POST /preview`) before a confirmed replacement (`POST
 /{id}/recreate`).
 
-`SpecOf` reads a container back as the specification it is replaced from. Since 0.9.3 it carries a
-health check set on the container (`--health-cmd`, `--no-healthcheck`) and a swap limit somebody chose
-(`spec_readback.go`): the Engine copies the image's HEALTHCHECK into the container's config, so a check
-equal to the image's is left to the image (a replacement from a newer tag gets the newer image's), and
-swap at the daemon's default of twice the memory, or unlimited (`-1`, no spec form), stays the default.
-It still does not carry network aliases and static addresses, `--tmpfs` given as `HostConfig.Tmpfs`,
-CPU shares, cpusets, memory reservation, security options, PID/IPC/user-namespace modes, the runtime
-or the stop timeout; Inspect shows them, and a replacement resets them to Docker's defaults. The previous configuration is restored if replacement fails. The editor does
-not scan for changes to recommend. Restart policy, resource updates, cleanup and storage APIs retain
-capability, audit, confirmation and ownership checks. Resource updates use the existing PATCH route.
+`SpecOf` reads a container back as the settings somebody chose. Since 0.9.3 it carries a health check
+set on the container (`--health-cmd`, `--no-healthcheck`, its start interval included) and a swap limit
+somebody chose (`spec_readback.go`): the Engine copies the image's HEALTHCHECK into the container's
+config, so a check equal to the image's is left to the image (a replacement from a newer tag gets the
+newer image's), and swap at the daemon's default of twice the memory, or unlimited (`-1`, no spec
+form), stays the default. It also carries the domain name, stop timeout, `--tmpfs` mounts (`tmpfs`,
+apart from `mounts`, as Docker keeps them), DNS search and options, and the memory reservation, CPU
+weight, pinning and quota period (`limits.cpuPeriodUs` keeps a `--cpu-quota` limit in that form).
+Every caller that makes another container from a spec (a database copy, a rehearsal, a pooler) reads
+this.
+
+Replacing a container in place reads more (`ReplacementSpec`, `spec_carry.go`), and it is what
+`GET /{id}/spec`, `POST /preview?replacing=<id>` and `POST /{id}/recreate` use: the names it answers by
+and its fixed addresses on each network (`networkEndpoints`; a copy beside the container must not take
+them, so `SpecOf` leaves them out), every mount including a `-v` beside `--mount`s and the anonymous
+volumes holding its data, the ports it exposes beyond its image's, and `Kept` — security options,
+PID/IPC/UTS/user/cgroup namespaces, the runtime, extra groups, device cgroup rules, other device
+requests, the OOM score and killer. `Kept`, the ulimits, sysctls and GPUs have no JSON name: the editor
+cannot send them, and the recreate route gives an edited spec its container's own exactly
+(`KeepHostSettings`), never one a request names. Those that widen the container's reach of the host
+(`KeptSettings.WidensHostAccess`, and GPUs) need system.admin in `authoriseSpec`, like a privileged
+spec. What no field holds — links, publish-all, swappiness, disk I/O limits, real-time CPU, storage
+options, annotations, a volume driver, a network's driver options, link-local addresses or gateway
+priority, and mount options (propagation, recursion, a volume's sub-folder, a memory mount's mode, an
+SELinux label) — is named in plain words: the preview answers `{"run", "compose", "dropped": [...]}`
+(`dropped` only when replacing and there is something), and the recreate adds it to its warnings. A
+MAC address set on a network cannot be told from a generated one and is not carried. The preview's
+`run` and `compose` render every carried field, so the line an operator copies is the container that
+will exist. Database replacements (TLS, access, resources, PITR) still recreate from `SpecOf`, as
+before. The previous configuration is restored if replacement fails. The editor does not scan for
+changes to recommend. Restart policy, resource updates, cleanup and storage APIs retain capability,
+audit, confirmation and ownership checks. Resource updates use the existing PATCH route.
 
 ### Advanced network native acceptance
 

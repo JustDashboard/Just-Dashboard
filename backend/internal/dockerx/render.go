@@ -2,6 +2,7 @@ package dockerx
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -30,6 +31,7 @@ import (
 func (s ContainerSpec) RunCommand() string {
 	parts := []string{"docker", "run", "--detach"}
 	add := func(f ...string) { parts = append(parts, f...) }
+	kept := [][]string{}
 
 	if s.Name != "" {
 		add("--name", shellQuote(s.Name))
@@ -67,7 +69,7 @@ func (s ContainerSpec) RunCommand() string {
 		add("--label", shellQuote(l.Name+"="+l.Value))
 	}
 	for _, n := range s.Networks {
-		add("--network", shellQuote(n))
+		add("--network", shellQuote(s.networkFlag(n)))
 	}
 	if s.NetworkMode != "" {
 		add("--network", shellQuote(s.NetworkMode))
@@ -75,11 +77,20 @@ func (s ContainerSpec) RunCommand() string {
 	if s.Hostname != "" {
 		add("--hostname", shellQuote(s.Hostname))
 	}
+	if s.Domainname != "" {
+		add("--domainname", shellQuote(s.Domainname))
+	}
 	for _, h := range s.ExtraHosts {
 		add("--add-host", shellQuote(h))
 	}
 	for _, d := range s.DNS {
-		add("--dns", d)
+		add("--dns", shellQuote(d))
+	}
+	for _, d := range s.DNSSearch {
+		add("--dns-search", shellQuote(d))
+	}
+	for _, d := range s.DNSOptions {
+		add("--dns-option", shellQuote(d))
 	}
 	if s.User != "" {
 		add("--user", shellQuote(s.User))
@@ -87,17 +98,46 @@ func (s ContainerSpec) RunCommand() string {
 	if s.WorkingDir != "" {
 		add("--workdir", shellQuote(s.WorkingDir))
 	}
+	for _, path := range sortedKeys(s.Tmpfs) {
+		add("--tmpfs", shellQuote(tmpfsFlag(path, s.Tmpfs[path])))
+	}
 	if s.Limits.MemoryMB > 0 {
 		add("--memory", fmt.Sprintf("%dm", s.Limits.MemoryMB))
 	}
-	if s.Limits.CPUs > 0 {
+	if s.Limits.MemorySwapMB > 0 {
+		add("--memory-swap", fmt.Sprintf("%dm", s.Limits.MemorySwapMB))
+	}
+	if s.Limits.MemoryReservationMB > 0 {
+		add("--memory-reservation", fmt.Sprintf("%dm", s.Limits.MemoryReservationMB))
+	}
+	if period, quota := s.Limits.quota(); period > 0 {
+		add("--cpu-period", strconv.FormatInt(period, 10), "--cpu-quota", strconv.FormatInt(quota, 10))
+	} else if s.Limits.CPUs > 0 {
 		add("--cpus", trimFloat(s.Limits.CPUs))
+	}
+	if s.Limits.CPUShares > 0 {
+		add("--cpu-shares", strconv.FormatInt(s.Limits.CPUShares, 10))
+	}
+	if s.Limits.CpusetCPUs != "" {
+		add("--cpuset-cpus", shellQuote(s.Limits.CpusetCPUs))
+	}
+	if s.Limits.CpusetMems != "" {
+		add("--cpuset-mems", shellQuote(s.Limits.CpusetMems))
 	}
 	if s.Limits.PidsLimit > 0 {
 		add("--pids-limit", strconv.FormatInt(s.Limits.PidsLimit, 10))
 	}
 	if s.Limits.ShmSizeMB > 0 {
 		add("--shm-size", fmt.Sprintf("%dm", s.Limits.ShmSizeMB))
+	}
+	for _, u := range s.Ulimits {
+		add("--ulimit", shellQuote(fmt.Sprintf("%s=%d:%d", u.Name, u.Soft, u.Hard)))
+	}
+	for _, k := range sortedKeys(s.Sysctls) {
+		add("--sysctl", shellQuote(k+"="+s.Sysctls[k]))
+	}
+	if s.GPUs != nil {
+		add("--gpus", shellQuote(gpusFlag(*s.GPUs)))
 	}
 	for _, d := range s.Devices {
 		add("--device", shellQuote(deviceFlag(d)))
@@ -110,6 +150,37 @@ func (s ContainerSpec) RunCommand() string {
 	}
 	if s.Privileged {
 		add("--privileged")
+	}
+	// What a replacement keeps of the host (spec_carry.go). A device request
+	// other than GPUs has no flag, and is kept all the same.
+	if k := s.Kept; k != nil {
+		for _, opt := range k.SecurityOpt {
+			add("--security-opt", shellQuote(opt))
+		}
+		for flag, value := range map[string]string{
+			"--pid": k.PidMode, "--ipc": k.IpcMode, "--uts": k.UTSMode, "--userns": k.UsernsMode,
+			"--cgroupns": k.CgroupnsMode, "--runtime": k.Runtime, "--cgroup-parent": k.CgroupParent,
+		} {
+			if value != "" {
+				kept = append(kept, []string{flag, shellQuote(value)})
+			}
+		}
+		sort.Slice(kept, func(i, j int) bool { return kept[i][0] < kept[j][0] })
+		for _, pair := range kept {
+			add(pair...)
+		}
+		for _, g := range k.GroupAdd {
+			add("--group-add", shellQuote(g))
+		}
+		for _, rule := range k.DeviceCgroupRules {
+			add("--device-cgroup-rule", shellQuote(rule))
+		}
+		if k.OomScoreAdj != 0 {
+			add("--oom-score-adj", strconv.Itoa(k.OomScoreAdj))
+		}
+		if k.OomKillDisable {
+			add("--oom-kill-disable")
+		}
 	}
 	if s.Init {
 		add("--init")
@@ -127,7 +198,10 @@ func (s ContainerSpec) RunCommand() string {
 		add("--interactive")
 	}
 	if s.StopSignal != "" {
-		add("--stop-signal", s.StopSignal)
+		add("--stop-signal", shellQuote(s.StopSignal))
+	}
+	if s.StopTimeoutSec != nil {
+		add("--stop-timeout", strconv.Itoa(*s.StopTimeoutSec))
 	}
 	if len(s.Entrypoint) > 0 {
 		add("--entrypoint", shellQuote(strings.Join(s.Entrypoint, " ")))
@@ -136,8 +210,18 @@ func (s ContainerSpec) RunCommand() string {
 		add("--no-healthcheck")
 	} else if s.Health != nil && len(s.Health.Test) > 0 {
 		add("--health-cmd", shellQuote(healthCommand(s.Health.Test)))
-		if s.Health.IntervalSec > 0 {
-			add("--health-interval", fmt.Sprintf("%ds", s.Health.IntervalSec))
+		for _, d := range []struct {
+			flag    string
+			seconds int
+		}{
+			{"--health-interval", s.Health.IntervalSec},
+			{"--health-timeout", s.Health.TimeoutSec},
+			{"--health-start-period", s.Health.StartPeriodSec},
+			{"--health-start-interval", s.Health.StartIntervalSec},
+		} {
+			if d.seconds > 0 {
+				add(d.flag, fmt.Sprintf("%ds", d.seconds))
+			}
 		}
 		if s.Health.Retries > 0 {
 			add("--health-retries", strconv.Itoa(s.Health.Retries))
@@ -220,6 +304,63 @@ func mountFlag(m MountSpec) string {
 		fields = append(fields, fmt.Sprintf("tmpfs-size=%dm", m.SizeMB))
 	}
 	return strings.Join(fields, ",")
+}
+
+// networkFlag is one --network: the bare name, or the form that carries the
+// container's own settings there (Docker 25 and later).
+func (s ContainerSpec) networkFlag(name string) string {
+	ep := s.endpoint(name)
+	if len(ep.Aliases) == 0 && ep.IPAMConfig == nil {
+		return name
+	}
+	fields := []string{"name=" + name}
+	for _, a := range ep.Aliases {
+		fields = append(fields, "alias="+a)
+	}
+	if ep.IPAMConfig != nil && ep.IPAMConfig.IPv4Address != "" {
+		fields = append(fields, "ip="+ep.IPAMConfig.IPv4Address)
+	}
+	if ep.IPAMConfig != nil && ep.IPAMConfig.IPv6Address != "" {
+		fields = append(fields, "ip6="+ep.IPAMConfig.IPv6Address)
+	}
+	return strings.Join(fields, ",")
+}
+
+func (s ContainerSpec) hasEndpointSettings() bool {
+	for _, n := range s.Networks {
+		if ep := s.endpoint(n); len(ep.Aliases) > 0 || ep.IPAMConfig != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func tmpfsFlag(path, options string) string {
+	if options == "" {
+		return path
+	}
+	return path + ":" + options
+}
+
+// gpusFlag is --gpus: all, a count, or the devices named.
+func gpusFlag(g GPURequest) string {
+	switch {
+	case len(g.DeviceIDs) > 0:
+		return `"device=` + strings.Join(g.DeviceIDs, ",") + `"`
+	case g.Count < 0:
+		return "all"
+	default:
+		return strconv.Itoa(g.Count)
+	}
+}
+
+// quota is the CPU limit as a period and quota when the spec keeps that form
+// (applyCPU), and zeros when it does not.
+func (l ResourceLimits) quota() (period, quota int64) {
+	if l.CPUs <= 0 || l.CPUPeriodUs <= 0 {
+		return 0, 0
+	}
+	return l.CPUPeriodUs, int64(math.Round(l.CPUs * float64(l.CPUPeriodUs)))
 }
 
 func mountType(t string) string {
@@ -341,7 +482,16 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 		w(4, "working_dir: %s", s.WorkingDir)
 	}
 	if s.Hostname != "" {
-		w(4, "hostname: %s", s.Hostname)
+		w(4, "hostname: %s", yamlScalar(s.Hostname))
+	}
+	if s.Domainname != "" {
+		w(4, "domainname: %s", yamlScalar(s.Domainname))
+	}
+	if s.StopSignal != "" {
+		w(4, "stop_signal: %s", yamlScalar(s.StopSignal))
+	}
+	if s.StopTimeoutSec != nil && *s.StopTimeoutSec >= 0 {
+		w(4, "stop_grace_period: %ds", *s.StopTimeoutSec)
 	}
 	if len(s.Ports) > 0 {
 		published := false
@@ -406,17 +556,50 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 				w(6, "- %q", v)
 			}
 		}
+		for _, path := range sortedKeys(s.Tmpfs) {
+			tmpfs = append(tmpfs, tmpfsFlag(path, s.Tmpfs[path]))
+		}
 		if len(tmpfs) > 0 {
 			w(4, "tmpfs:")
 			for _, t := range tmpfs {
-				w(6, "- %s", t)
+				w(6, "- %s", yamlScalar(t))
 			}
+		}
+	} else if len(s.Tmpfs) > 0 {
+		w(4, "tmpfs:")
+		for _, path := range sortedKeys(s.Tmpfs) {
+			w(6, "- %s", yamlScalar(tmpfsFlag(path, s.Tmpfs[path])))
 		}
 	}
 	if len(s.Networks) > 0 {
 		w(4, "networks:")
-		for _, n := range s.Networks {
-			w(6, "- %s", n)
+		if !s.hasEndpointSettings() {
+			for _, n := range s.Networks {
+				w(6, "- %s", n)
+			}
+		} else {
+			// Compose takes a network's own settings only in the map form,
+			// and one form for the whole list.
+			for _, n := range s.Networks {
+				ep := s.endpoint(n)
+				if len(ep.Aliases) == 0 && ep.IPAMConfig == nil {
+					w(6, "%s: {}", n)
+					continue
+				}
+				w(6, "%s:", n)
+				if len(ep.Aliases) > 0 {
+					w(8, "aliases:")
+					for _, a := range ep.Aliases {
+						w(10, "- %s", yamlScalar(a))
+					}
+				}
+				if ep.IPAMConfig != nil && ep.IPAMConfig.IPv4Address != "" {
+					w(8, "ipv4_address: %s", ep.IPAMConfig.IPv4Address)
+				}
+				if ep.IPAMConfig != nil && ep.IPAMConfig.IPv6Address != "" {
+					w(8, "ipv6_address: %q", ep.IPAMConfig.IPv6Address)
+				}
+			}
 		}
 	} else if s.NetworkMode != "" {
 		w(4, "network_mode: %s", s.NetworkMode)
@@ -425,6 +608,17 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 		w(4, "extra_hosts:")
 		for _, h := range s.ExtraHosts {
 			w(6, "- %q", h)
+		}
+	}
+	for _, list := range []struct {
+		key   string
+		items []string
+	}{{"dns", s.DNS}, {"dns_search", s.DNSSearch}, {"dns_opt", s.DNSOptions}} {
+		if len(list.items) > 0 {
+			w(4, "%s:", list.key)
+			for _, item := range list.items {
+				w(6, "- %s", yamlScalar(item))
+			}
 		}
 	}
 	if len(s.Labels) > 0 {
@@ -447,6 +641,79 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 	}
 	if s.Privileged {
 		w(4, "privileged: true")
+	}
+	if len(s.Devices) > 0 {
+		w(4, "devices:")
+		for _, d := range s.Devices {
+			w(6, "- %q", deviceFlag(d))
+		}
+	}
+	if k := s.Kept; k != nil {
+		if len(k.SecurityOpt) > 0 {
+			w(4, "security_opt:")
+			for _, opt := range k.SecurityOpt {
+				w(6, "- %s", yamlScalar(opt))
+			}
+		}
+		for _, field := range []struct{ key, value string }{
+			{"pid", k.PidMode}, {"ipc", k.IpcMode}, {"uts", k.UTSMode}, {"userns_mode", k.UsernsMode},
+			{"cgroup", k.CgroupnsMode}, {"runtime", k.Runtime}, {"cgroup_parent", k.CgroupParent},
+		} {
+			if field.value != "" {
+				w(4, "%s: %s", field.key, yamlScalar(field.value))
+			}
+		}
+		if len(k.GroupAdd) > 0 {
+			w(4, "group_add:")
+			for _, g := range k.GroupAdd {
+				w(6, "- %s", yamlScalar(g))
+			}
+		}
+		if len(k.DeviceCgroupRules) > 0 {
+			w(4, "device_cgroup_rules:")
+			for _, rule := range k.DeviceCgroupRules {
+				w(6, "- %s", yamlScalar(rule))
+			}
+		}
+		if k.OomScoreAdj != 0 {
+			w(4, "oom_score_adj: %d", k.OomScoreAdj)
+		}
+		if k.OomKillDisable {
+			w(4, "oom_kill_disable: true")
+		}
+	}
+	if len(s.Ulimits) > 0 {
+		w(4, "ulimits:")
+		for _, u := range s.Ulimits {
+			w(6, "%s:", u.Name)
+			w(8, "soft: %d", u.Soft)
+			w(8, "hard: %d", u.Hard)
+		}
+	}
+	if len(s.Sysctls) > 0 {
+		w(4, "sysctls:")
+		for _, k := range sortedKeys(s.Sysctls) {
+			w(6, "%s: %s", k, yamlScalar(s.Sysctls[k]))
+		}
+	}
+	if g := s.GPUs; g != nil {
+		if g.Count < 0 && len(g.DeviceIDs) == 0 && g.Driver == "" {
+			w(4, "gpus: all")
+		} else {
+			w(4, "gpus:")
+			first := "- "
+			if g.Driver != "" {
+				w(6, "%sdriver: %s", first, yamlScalar(g.Driver))
+				first = "  "
+			}
+			if len(g.DeviceIDs) > 0 {
+				w(6, "%sdevice_ids: %s", first, yamlList(g.DeviceIDs))
+			} else if g.Count < 0 {
+				w(6, "%scount: all", first)
+			} else {
+				w(6, "%scount: %d", first, g.Count)
+			}
+		}
 	}
 	if s.Init {
 		w(4, "init: true")
@@ -478,15 +745,43 @@ func (s ContainerSpec) ComposeService(serviceName string) string {
 			if s.Health.StartPeriodSec > 0 {
 				w(6, "start_period: %ds", s.Health.StartPeriodSec)
 			}
+			if s.Health.StartIntervalSec > 0 {
+				w(6, "start_interval: %ds", s.Health.StartIntervalSec)
+			}
 		}
+	}
+	// The figures deploy.resources has no word for are the service's own.
+	period, quota := s.Limits.quota()
+	if period > 0 {
+		w(4, "cpu_period: %d", period)
+		w(4, "cpu_quota: %d", quota)
+	}
+	if s.Limits.CPUShares > 0 {
+		w(4, "cpu_shares: %d", s.Limits.CPUShares)
+	}
+	if s.Limits.CpusetCPUs != "" {
+		w(4, "cpuset: %q", s.Limits.CpusetCPUs)
+	}
+	if s.Limits.MemoryReservationMB > 0 {
+		w(4, "mem_reservation: %dM", s.Limits.MemoryReservationMB)
+	}
+	if s.Limits.MemorySwapMB > 0 {
+		w(4, "memswap_limit: %dM", s.Limits.MemorySwapMB)
+	}
+	if s.Limits.PidsLimit > 0 {
+		w(4, "pids_limit: %d", s.Limits.PidsLimit)
+	}
+	if s.Limits.ShmSizeMB > 0 {
+		w(4, "shm_size: %dM", s.Limits.ShmSizeMB)
 	}
 	// Compose expresses limits under deploy.resources on the v2 schema, which
 	// the compose plugin honours on a plain Docker host too.
-	if s.Limits.MemoryMB > 0 || s.Limits.CPUs > 0 {
+	cpus := s.Limits.CPUs > 0 && period == 0
+	if s.Limits.MemoryMB > 0 || cpus {
 		w(4, "deploy:")
 		w(6, "resources:")
 		w(8, "limits:")
-		if s.Limits.CPUs > 0 {
+		if cpus {
 			w(10, "cpus: %q", trimFloat(s.Limits.CPUs))
 		}
 		if s.Limits.MemoryMB > 0 {

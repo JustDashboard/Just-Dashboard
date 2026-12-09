@@ -102,6 +102,14 @@ func (s *Server) authoriseSpec(r *http.Request, spec *dockerx.ContainerSpec) err
 		return httpx.Err(http.StatusForbidden, "requires_admin",
 			"giving a container a device from the server needs an administrator")
 	}
+	if spec.GPUs != nil && !admin {
+		return httpx.Err(http.StatusForbidden, "requires_admin",
+			"giving a container the server's GPUs needs an administrator")
+	}
+	if spec.Kept.WidensHostAccess() && !admin {
+		return httpx.Err(http.StatusForbidden, "requires_admin",
+			"this container has security options, shared namespaces, a runtime or device rules of its own, and a replacement that keeps them needs an administrator")
+	}
 	if spec.NetworkMode != "" && spec.NetworkMode != "bridge" && spec.NetworkMode != "default" && spec.NetworkMode != "none" && !admin {
 		return httpx.Err(http.StatusForbidden, "requires_admin",
 			"sharing a host or another container network namespace needs an administrator")
@@ -189,15 +197,31 @@ func (s *Server) handleContainerPreview(w http.ResponseWriter, r *http.Request) 
 	// the command for a privileged container while the create route explains
 	// why it is refused would be a worse experience than showing both.
 	httpx.SkipAudit(r)
-	httpx.JSON(w, http.StatusOK, map[string]any{
-		"run":     spec.RunCommand(),
-		"compose": spec.ComposeService(spec.Name),
-	})
+	out := map[string]any{}
+	// ?replacing=<id> previews the spec as that container's replacement:
+	// with what the replacement keeps of it on its own (spec_carry.go), and
+	// what it cannot keep, in plain words, before the old one goes.
+	if id := strings.TrimSpace(r.URL.Query().Get("replacing")); id != "" {
+		current, dropped, err := s.modules.docker.ReplacementSpec(r.Context(), id)
+		if err != nil {
+			return s.dockerErr(err)
+		}
+		spec.KeepHostSettings(current)
+		if len(dropped) > 0 {
+			out["dropped"] = dropped
+		}
+	}
+	out["run"], out["compose"] = spec.RunCommand(), spec.ComposeService(spec.Name)
+	httpx.JSON(w, http.StatusOK, out)
 	return nil
 }
 
+// handleContainerSpec is the container read back for editing and replacing
+// in place, which is all the Docker page asks it for: the names it answers by
+// and its fixed addresses on each network, every volume it has, the ports it
+// exposes beyond its image's.
 func (s *Server) handleContainerSpec(w http.ResponseWriter, r *http.Request) error {
-	spec, err := s.modules.docker.SpecOf(r.Context(), httpx.URLParam(r, "id"))
+	spec, _, err := s.modules.docker.ReplacementSpec(r.Context(), httpx.URLParam(r, "id"))
 	if err != nil {
 		return s.dockerErr(err)
 	}
@@ -230,11 +254,17 @@ func (s *Server) handleContainerRecreate(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	edited := opts.Spec != nil
+	// Read as a replacement reads it, and an edited spec given what no
+	// request can carry (KeepHostSettings): a replacement keeps exactly what
+	// the container had of the host, and is told what it cannot keep.
+	current, dropped, err := s.modules.docker.ReplacementSpec(r.Context(), id)
+	if err != nil {
+		return s.dockerErr(err)
+	}
 	if opts.Spec == nil {
-		opts.Spec, err = s.modules.docker.SpecOf(r.Context(), id)
-		if err != nil {
-			return s.dockerErr(err)
-		}
+		opts.Spec = current
+	} else {
+		opts.Spec.KeepHostSettings(current)
 	}
 	if err := s.authoriseSpec(r, opts.Spec); err != nil {
 		return err
@@ -250,6 +280,9 @@ func (s *Server) handleContainerRecreate(w http.ResponseWriter, r *http.Request)
 			return httpx.Err(http.StatusConflict, "compose_managed", err.Error())
 		}
 		return s.dockerErr(err)
+	}
+	if len(dropped) > 0 {
+		res.Warnings = append(res.Warnings, "The replacement could not keep "+strings.Join(dropped, ", ")+".")
 	}
 	httpx.SetAudit(r, "docker.container.recreate", detail.Name, map[string]any{
 		"id": id, "newId": res.ID, "pulled": opts.PullLatest, "edited": edited,

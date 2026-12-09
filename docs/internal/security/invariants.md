@@ -48,7 +48,9 @@ A change that weakens any of these has to say so explicitly.
      route has that removes data;
    - the options of an import, where replacing a table's contents is destructive, and the target of
      a restore, where a database to be created needs `system.admin`;
-   - `api.authoriseSpec` for a container spec that is privileged or mounts a host path;
+   - `api.authoriseSpec` for a container spec that is privileged or mounts a host path, and for a
+     replacement that keeps what its container had of the host (`KeptSettings.WidensHostAccess`, GPUs),
+     which no request can name and the server copies from that container exactly;
    - `api.authoriseNetworkSpec` for manual Docker network creation: custom drivers and driver options
      require `system.admin`, reserved ownership labels are refused, and explicit pools may not contain
      the observed dashboard client address;

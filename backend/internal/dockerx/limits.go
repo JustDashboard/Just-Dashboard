@@ -1,6 +1,7 @@
 package dockerx
 
 import (
+	"context"
 	"math"
 
 	"github.com/docker/docker/api/types/container"
@@ -60,13 +61,28 @@ func cpuLimitOf(hc *container.HostConfig, hostCPUs int) float64 {
 		}
 		return float64(hc.NanoCPUs) / 1e9
 	case hc.CPUQuota > 0:
-		period := hc.CPUPeriod
-		if period <= 0 {
-			period = defaultCPUPeriod
-		}
-		return float64(hc.CPUQuota) / float64(period)
+		return float64(hc.CPUQuota) / float64(cpuPeriodOf(hc))
 	}
 	return 0
+}
+
+// cpuLimit is cpuLimitOf with the machine's processor count, which is read
+// (once, and kept) only for a --cpus limit: the one form that can be every
+// core, and the only one that needs it.
+func (c *Client) cpuLimit(ctx context.Context, hc *container.HostConfig) float64 {
+	hostCPUs := 0
+	if hc != nil && hc.NanoCPUs > 0 {
+		_, hostCPUs = c.HostCapacity(ctx)
+	}
+	return cpuLimitOf(hc, hostCPUs)
+}
+
+// cpuPeriodOf is the CFS period a quota is measured over.
+func cpuPeriodOf(hc *container.HostConfig) int64 {
+	if hc.CPUPeriod <= 0 {
+		return defaultCPUPeriod
+	}
+	return hc.CPUPeriod
 }
 
 // quotaForm says the container's CPU limit is held as a quota and period

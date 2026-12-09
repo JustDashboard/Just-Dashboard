@@ -227,9 +227,6 @@ func (c *Client) listContainerSummaries(ctx context.Context, options container.L
 // already reports, so the listing takes it from there and the two agree.
 func (c *Client) enrichUptime(ctx context.Context, list []Container, inspectStopped bool) {
 	now := time.Now()
-	// Read once, for the first running container: a CPU limit of every core
-	// the machine has is none (cpuLimitOf).
-	hostCPUs := -1
 	for i := range list {
 		unnamed := IsImageID(list[i].Image)
 		if list[i].State != "exited" {
@@ -260,10 +257,7 @@ func (c *Client) enrichUptime(ctx context.Context, list []Container, inspectStop
 		if list[i].State != "running" || insp.State == nil {
 			continue
 		}
-		if hostCPUs < 0 {
-			_, hostCPUs = c.HostCapacity(ctx)
-		}
-		enrichContainer(&list[i], insp, hostCPUs)
+		enrichContainer(&list[i], insp, c.cpuLimit(ctx, insp.HostConfig))
 	}
 }
 
@@ -283,7 +277,9 @@ func recordLastRun(ct *Container, insp container.InspectResponse) {
 	}
 }
 
-func enrichContainer(ct *Container, insp container.InspectResponse, hostCPUs int) {
+// enrichContainer fills in what inspect adds to a listing; cpus is the
+// container's processor limit (Client.cpuLimit).
+func enrichContainer(ct *Container, insp container.InspectResponse, cpus float64) {
 	if insp.State == nil {
 		return
 	}
@@ -301,7 +297,7 @@ func enrichContainer(ct *Container, insp container.InspectResponse, hostCPUs int
 		ct.MemoryLimit = memoryLimitOf(insp.HostConfig)
 		ct.RestartPolicy = string(insp.HostConfig.RestartPolicy.Name)
 		ct.Privileged = insp.HostConfig.Privileged
-		ct.CPULimit = cpuLimitOf(insp.HostConfig, hostCPUs)
+		ct.CPULimit = cpus
 	}
 }
 
@@ -519,9 +515,8 @@ func (c *Client) Inspect(ctx context.Context, id string) (*ContainerDetail, erro
 	d.Inspected = true
 	d.HasHealthchk = healthFactsOf(insp).hasCheck
 	if insp.HostConfig != nil {
-		_, hostCPUs := c.HostCapacity(ctx)
 		d.MemoryLimit = memoryLimitOf(insp.HostConfig)
-		d.CPULimit = cpuLimitOf(insp.HostConfig, hostCPUs)
+		d.CPULimit = c.cpuLimit(ctx, insp.HostConfig)
 	}
 	return d, nil
 }

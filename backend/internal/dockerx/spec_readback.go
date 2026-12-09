@@ -42,7 +42,7 @@ func sameHealth(image *dockerspec.HealthcheckConfig, check *container.HealthConf
 	}
 	return slices.Equal(image.Test, check.Test) && image.Interval == check.Interval &&
 		image.Timeout == check.Timeout && image.StartPeriod == check.StartPeriod &&
-		image.Retries == check.Retries
+		image.StartInterval == check.StartInterval && image.Retries == check.Retries
 }
 
 // healthSpecOf is HealthSpec.toEngine backwards: CMD-SHELL's one string is
@@ -56,11 +56,12 @@ func healthSpecOf(check *container.HealthConfig) *HealthSpec {
 		test = test[1:]
 	}
 	return &HealthSpec{
-		Test:           test,
-		IntervalSec:    wholeSeconds(check.Interval),
-		TimeoutSec:     wholeSeconds(check.Timeout),
-		StartPeriodSec: wholeSeconds(check.StartPeriod),
-		Retries:        check.Retries,
+		Test:             test,
+		IntervalSec:      wholeSeconds(check.Interval),
+		TimeoutSec:       wholeSeconds(check.Timeout),
+		StartPeriodSec:   wholeSeconds(check.StartPeriod),
+		StartIntervalSec: wholeSeconds(check.StartInterval),
+		Retries:          check.Retries,
 	}
 }
 
