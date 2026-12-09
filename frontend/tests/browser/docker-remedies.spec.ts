@@ -308,7 +308,8 @@ test("a read of the old container that is gone as the replacement lands keeps th
     if (path.endsWith("/preview"))
       return json(route, { run: "docker run", compose: "services:\n  web:\n    image: nginx:1" })
     if (path.endsWith("/recreate")) {
-      recreate = () => json(route, { id: "replacement-id", name: "web", warnings: [] })
+      recreate = () =>
+        json(route, { id: "replacement-id", name: "web", warnings: [], started: true })
       return
     }
     if (path.endsWith("/web-id")) {

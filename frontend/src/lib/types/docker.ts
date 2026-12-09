@@ -825,6 +825,8 @@ export type ContainerSpec = {
   workingDir?: string
   user?: string
   stopSignal?: string
+  /** How long a stop waits before it kills; -1 waits as long as it takes. */
+  stopTimeoutSeconds?: number
   privileged?: boolean
   capAdd?: string[]
   capDrop?: string[]

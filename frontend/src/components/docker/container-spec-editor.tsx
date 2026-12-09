@@ -19,11 +19,14 @@ import { CopyAction } from "@/components/copy"
 import { PaneBar, paneShown } from "@/components/phone-panes"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import { readDraft } from "@/components/docker/container-settings"
+import { readDraft, stopWaitLine } from "@/components/docker/container-settings"
 import { YamlLines } from "@/components/docker/container-config-settings"
 import type { ConfirmFn } from "./shared"
 
 type Reviewed = { spec: ContainerSpec; content: string; rendered: SpecPreview }
+
+/** Docker's own `State.Running`: a paused or restarting container runs, and its replacement is started. */
+const RUNS = new Set(["running", "paused", "restarting"])
 
 /**
  * The replacement specification of a standalone container, as the
@@ -109,12 +112,19 @@ export function useSpecEditor({
     if (!preview || !original || refusal) return
     const spec = preview.spec
     const dropped = preview.rendered.dropped ?? []
+    // The replacement keeps whether the container runs (the server decides,
+    // from the container as it is when Replace is pressed).
+    const runs = RUNS.has(detail.state)
+    const wait = runs ? stopWaitLine(original.stopTimeoutSeconds) : undefined
     confirm({
       title: `Replace ${detail.name}`,
       confirmLabel: "Replace",
       description: [
         `Changes ${changedSpecFields(original, spec).join(", ")}.`,
-        "The service stops while a new container takes its place; volumes stay, its logs and anything written only inside it are lost.",
+        runs
+          ? "The service stops while a new container takes its place; volumes stay, its logs and anything written only inside it are lost."
+          : "A new container takes its place, stopped as this one is; volumes stay, its logs and anything written only inside it are lost.",
+        ...(wait ? [wait] : []),
         ...(dropped.length ? [`Not carried: ${dropped.join(", ")}.`] : []),
       ].join(" "),
       action: async () => {
@@ -127,7 +137,10 @@ export function useSpecEditor({
           })
           if (result.warnings?.length)
             notify.warning("Replaced with caveats", { description: result.warnings.join("; ") })
-          else notify.success("Replaced; check its health and logs")
+          else
+            notify.success(
+              result.started ? "Replaced; check its health and logs" : "Replaced, and left stopped",
+            )
           // The replacement has an id of its own and the old one is gone: a
           // read of the old one now answers 404, and the page sends a 404 to
           // the list, racing this move to the replacement.

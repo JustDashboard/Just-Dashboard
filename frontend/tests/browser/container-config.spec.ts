@@ -124,6 +124,26 @@ test("a standalone container is edited, refused while wrong, previewed and repla
   expect(replaced[0]).toMatchObject({ name: "uptime-kuma", image: "louislam/uptime-kuma:2" })
 })
 
+test("a stopped container is replaced and left stopped, and the confirm says so", async ({
+  page,
+}) => {
+  const replaced: unknown[] = []
+  await mockContainerPage(page, { killed: true, replaced })
+  await page.goto(`/docker/containers/${STANDALONE}?tab=configure`)
+  await page.getByRole("button", { name: "Edit", exact: true }).click()
+  await expect(page.locator(".monaco-editor")).toBeVisible({ timeout: 20_000 })
+  await expect.poll(() => editorValue(page)).toContain('"start": false')
+  await setEditorValue(page, (await editorValue(page)).replace("uptime-kuma:1", "uptime-kuma:2"))
+  await page.getByRole("button", { name: "Preview", exact: true }).click()
+  await page.getByRole("button", { name: "Replace", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Replace uptime-kuma" })
+  await expect(dialog).toContainText("A new container takes its place, stopped as this one is")
+  await expect(dialog).not.toContainText("The service stops")
+  await dialog.getByRole("button", { name: "Replace", exact: true }).click()
+  await expect(page.getByText("Replaced, and left stopped")).toBeVisible()
+  expect(replaced[0]).toMatchObject({ image: "louislam/uptime-kuma:2", start: false })
+})
+
 test("a refused preview says why, and a container gone before Replace stays where it was", async ({
   page,
 }) => {

@@ -394,8 +394,9 @@ export function yamlPieces(line: string): YamlPiece[] {
 
 /**
  * The draft read as a specification the server will take, or the one line
- * that says why not. The server refuses each of these too; saying it here
- * keeps Preview from being the way to find out.
+ * that says why not. The server refuses each of these, or keeps its own
+ * (the name, and whether the replacement starts); saying it here keeps
+ * Preview from being the way to find out.
  */
 export function readDraft(
   text: string,
@@ -418,5 +419,29 @@ export function readDraft(
     return { error: "Limits are required; {} for none." }
   if (spec.name !== original.name)
     return { error: `Keep the name ${original.name}; rename it from the header.` }
+  // The replacement runs if the container runs and stays stopped if not,
+  // whatever the draft says (backend RecreateOptions.KeepRunState).
+  if (spec.start !== original.start)
+    return {
+      error: `Keep start as ${original.start}; a replacement runs as the container does. Start or stop it from the header.`,
+    }
   return { spec }
+}
+
+/** The longest a replacement waits on the old container's stop: the request's quarter hour less a minute (backend dockerx stopWait). */
+const LONGEST_STOP_WAIT = 14 * 60
+
+/**
+ * The confirm's word on the old container's stop, only when it is long
+ * enough to be taken for a replacement that hangs: a stop timeout past a
+ * minute, or as long as it takes (-1), which the replacement honours up to
+ * its own deadline.
+ */
+export function stopWaitLine(seconds: number | undefined): string | undefined {
+  if (seconds === undefined || (seconds >= 0 && seconds <= 60)) return undefined
+  const wait = seconds < 0 ? LONGEST_STOP_WAIT : Math.min(seconds, LONGEST_STOP_WAIT)
+  const words = wait < 120 ? `${wait} seconds` : `${Math.round(wait / 60)} minutes`
+  return seconds < 0
+    ? `It asks to be waited for as long as it takes to stop, and is given up to ${words}.`
+    : `It is given up to ${words} to stop, as it asks.`
 }

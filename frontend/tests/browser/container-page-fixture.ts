@@ -796,6 +796,9 @@ const notMocked = (route: Route) =>
  * for the shell. `frames` is how many live frames each socket sends, one a
  * second; a screenshot wants a few so the trends have a shape.
  */
+/** Docker's `State.Running`, which a paused or restarting container has too. */
+const runs = (state: string) => ["running", "paused", "restarting"].includes(state)
+
 export async function mockContainerPage(
   page: Page,
   options: {
@@ -1059,7 +1062,8 @@ export async function mockContainerPage(
           mounts: [{ type: "volume", source: "uptime-kuma", target: "/app/data" }],
           limits: {},
           restartPolicy: "always",
-          start: true,
+          // A replacement keeps whether the container runs (Docker's State.Running).
+          start: runs(container.state),
         })
       if (rest === "/changes")
         return json(route, id === N8N ? [{ path: "/home/node/.cache/n8n", kind: "added" }] : [])
@@ -1068,7 +1072,13 @@ export async function mockContainerPage(
       if (rest === "/raw") return json(route, rawOf(container, detailOf(container)))
       if (rest === "/recreate") {
         options.replaced?.push((route.request().postDataJSON() as { spec: unknown }).spec)
-        return json(route, { id, name: container.name, ports: [], warnings: [], started: true })
+        return json(route, {
+          id,
+          name: container.name,
+          ports: [],
+          warnings: [],
+          started: runs(container.state),
+        })
       }
       return notMocked(route)
     }

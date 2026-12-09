@@ -6,6 +6,7 @@ import {
   readSettings,
   serviceExcerpt,
   shellLine,
+  stopWaitLine,
   yamlPieces,
 } from "./container-settings"
 import { REDACTED_ENV_VALUE } from "./container-env"
@@ -385,6 +386,27 @@ describe("readDraft", () => {
     )
     expect(readDraft(JSON.stringify({ ...original, name: "kuma" }), original).error).toBe(
       "Keep the name uptime-kuma; rename it from the header.",
+    )
+  })
+  test("keeps whether the container runs, which the replacement keeps", () => {
+    expect(readDraft(JSON.stringify({ ...original, start: false }), original).error).toBe(
+      "Keep start as true; a replacement runs as the container does. Start or stop it from the header.",
+    )
+    const stopped = { ...original, start: false }
+    expect(readDraft(JSON.stringify(stopped), stopped)).toEqual({ spec: stopped })
+  })
+})
+
+describe("stopWaitLine", () => {
+  test("says nothing of a stop of a minute or less", () => {
+    for (const seconds of [undefined, 0, 10, 30, 60]) expect(stopWaitLine(seconds)).toBeUndefined()
+  })
+  test("says how long a long stop is given, up to the replacement's own deadline", () => {
+    expect(stopWaitLine(90)).toBe("It is given up to 90 seconds to stop, as it asks.")
+    expect(stopWaitLine(600)).toBe("It is given up to 10 minutes to stop, as it asks.")
+    expect(stopWaitLine(3600)).toBe("It is given up to 14 minutes to stop, as it asks.")
+    expect(stopWaitLine(-1)).toBe(
+      "It asks to be waited for as long as it takes to stop, and is given up to 14 minutes.",
     )
   })
 })
