@@ -202,6 +202,40 @@ func TestClosingAShellHangsUpItsSession(t *testing.T) {
 	}
 }
 
+// Every cgroup driver and version spells the container's id into the path:
+// cgroup v1's per-controller lines, v2's systemd scope and its cgroupfs
+// directory, and either seen from inside a cgroup namespace of its own, which
+// prints the path relative to that namespace's root.
+func TestAShellIsHungUpWhateverItsCgroupIsCalled(t *testing.T) {
+	for name, cgroup := range map[string]string{
+		"v1 cgroupfs":         "12:pids:/docker/" + ownerID + "\n11:memory:/docker/" + ownerID + "\n0::/system.slice/containerd.service\n",
+		"v1 systemd":          "4:cpu,cpuacct:/system.slice/docker-" + ownerID + ".scope\n1:name=systemd:/system.slice/docker-" + ownerID + ".scope\n",
+		"v2 systemd":          "0::/system.slice/docker-" + ownerID + ".scope\n",
+		"v2 cgroupfs":         "0::/docker/" + ownerID + "\n",
+		"v2 from a namespace": "0::/../docker-" + ownerID + ".scope\n",
+		"rootless, delegated": "0::/user.slice/user-1000.slice/user@1000.service/docker.service/docker-" + ownerID + ".scope\n",
+	} {
+		h := newHangUpHarness(t)
+		writeProcessTable(t, h.proc, map[int]fakeProcess{
+			4242: {cgroup, "4242 (bash) S 4200 4242 4242 34816 4242 4194560 0 0", shellOpened + 2},
+		})
+		h.execs = map[string][]string{"live": {execAnswer("live", true, 4242, ownerID)}}
+		if got := h.close("live"); got != "[4242]" {
+			t.Errorf("%s: signalled %s, want the shell", name, got)
+		}
+	}
+	// Rootless without delegation keeps every container in the daemon's own
+	// cgroup, which names none of them: nothing is certain, nothing is sent.
+	h := newHangUpHarness(t)
+	writeProcessTable(t, h.proc, map[int]fakeProcess{
+		4242: {"0::/user.slice/user-1000.slice/user@1000.service/app.slice/docker.service\n", "4242 (bash) S 4200 4242 4242 34816 4242 4194560 0 0", shellOpened + 2},
+	})
+	h.execs = map[string][]string{"live": {execAnswer("live", true, 4242, ownerID)}}
+	if got := h.close("live"); got != "[]" {
+		t.Errorf("a cgroup that names no container: signalled %s", got)
+	}
+}
+
 // A PID the Engine reports names the same process here only when this
 // process shares the Engine's PID namespace. Without that, or without a
 // pidfd to hold a process by, nothing is signalled, however well the process
