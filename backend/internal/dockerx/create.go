@@ -1003,7 +1003,10 @@ func (c *Client) specFrom(ctx context.Context, insp container.InspectResponse) *
 		spec.Hostname = insp.Config.Hostname
 		spec.Domainname = insp.Config.Domainname
 		if insp.Config.StopTimeout != nil {
-			timeout := *insp.Config.StopTimeout
+			// The Engine takes any negative figure (--stop-timeout -5) and
+			// reads each as -1 does, waiting as long as it takes; the spec
+			// says that one way, so a replacement is not refused for it.
+			timeout := max(*insp.Config.StopTimeout, -1)
 			spec.StopTimeoutSec = &timeout
 		}
 		spec.User = insp.Config.User
@@ -1285,13 +1288,7 @@ func (c *Client) Recreate(ctx context.Context, id string, opts RecreateOptions, 
 		return fmt.Errorf("original container restored after replacement failed: %w", cause)
 	}
 	if wasRunning {
-		// Ten seconds, or longer when the container asked for longer: a
-		// database given a minute to flush is not killed at ten because it
-		// is being replaced rather than stopped.
-		timeout := 10
-		if insp.Config != nil && insp.Config.StopTimeout != nil && *insp.Config.StopTimeout > timeout {
-			timeout = *insp.Config.StopTimeout
-		}
+		timeout := stopWait(ctx, insp.Config)
 		if err := cli.ContainerStop(ctx, id, container.StopOptions{Timeout: &timeout}); err != nil {
 			return nil, restore(fmt.Errorf("could not stop %s: %w", name, err), nil)
 		}
@@ -1309,6 +1306,34 @@ func (c *Client) Recreate(ctx context.Context, id string, opts RecreateOptions, 
 			fmt.Sprintf("the replacement is running, but the old container could not be removed and is parked as %s: %v", parked, err))
 	}
 	return res, nil
+}
+
+// stopWait is how long a replacement gives the old container to stop, in
+// seconds: ten, or longer when the container asked for longer, as long as it
+// takes (-1) included, since a database given a minute to flush is not to be
+// killed at ten because it is being replaced rather than stopped. Never past
+// the caller's deadline less a minute for the replacement itself: the daemon
+// carries a stop on after the request gives up, and the container put back
+// would go on stopping, and stay stopped, after it was said to be restored.
+func stopWait(ctx context.Context, cfg *container.Config) int {
+	const least, forReplacement = 10, 60 * time.Second
+	wait, forever := least, false
+	if cfg != nil && cfg.StopTimeout != nil {
+		forever = *cfg.StopTimeout < 0
+		wait = max(wait, *cfg.StopTimeout)
+	}
+	deadline, bounded := ctx.Deadline()
+	if !bounded {
+		if forever {
+			return -1
+		}
+		return wait
+	}
+	left := int((time.Until(deadline) - forReplacement) / time.Second)
+	if forever || wait > left {
+		wait = max(least, left)
+	}
+	return wait
 }
 
 // ValidateResourceUpdate checks a limits update before anything is read: each

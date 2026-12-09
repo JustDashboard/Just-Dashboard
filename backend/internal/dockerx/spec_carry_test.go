@@ -436,3 +436,53 @@ func TestAReplacementSaysAPortPublishedOnAHostPortDockerPicks(t *testing.T) {
 		t.Fatalf("ports = %+v", spec.Ports)
 	}
 }
+
+// The Engine takes any negative stop timeout and waits for as long as it
+// takes on each; read back, it is the spec's one way of saying that, so a
+// container made with --stop-timeout -5 can still be replaced (and a
+// database recreated from SpecOf for a new certificate or limit).
+func TestANegativeStopTimeoutReadsAsWaitingForever(t *testing.T) {
+	negative := strings.Replace(carryInspect, `"StopTimeout":30`, `"StopTimeout":-5`, 1)
+	spec, err := carryClientOf(t, negative).SpecOf(context.Background(), "full")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spec.StopTimeoutSec == nil || *spec.StopTimeoutSec != -1 {
+		t.Fatalf("stop timeout = %v", spec.StopTimeoutSec)
+	}
+	cfg, _, _, _, err := spec.toEngine()
+	if err != nil || cfg.StopTimeout == nil || *cfg.StopTimeout != -1 {
+		t.Fatalf("toEngine = %v, %v", cfg, err)
+	}
+}
+
+// A replacement waits for the old container as long as the container asked,
+// never past the caller's deadline less a minute for the replacement.
+func TestAReplacementWaitsForTheStopTheContainerAskedFor(t *testing.T) {
+	seconds := func(n int) *container.Config { return &container.Config{StopTimeout: &n} }
+	free := context.Background()
+	bounded, cancel := context.WithTimeout(free, 15*time.Minute)
+	defer cancel()
+	near, cancelNear := context.WithTimeout(free, 30*time.Second)
+	defer cancelNear()
+	for _, c := range []struct {
+		name     string
+		ctx      context.Context
+		cfg      *container.Config
+		min, max int
+	}{
+		{"nothing asked", bounded, &container.Config{}, 10, 10},
+		{"no config", bounded, nil, 10, 10},
+		{"less than ten", bounded, seconds(3), 10, 10},
+		{"a minute", bounded, seconds(60), 60, 60},
+		{"an hour, held to the deadline", bounded, seconds(3600), 835, 840},
+		{"as long as it takes, held to the deadline", bounded, seconds(-1), 835, 840},
+		{"as long as it takes, no deadline", free, seconds(-1), -1, -1},
+		{"an hour, no deadline", free, seconds(3600), 3600, 3600},
+		{"a deadline nearer than ten seconds of grace", near, seconds(60), 10, 10},
+	} {
+		if got := stopWait(c.ctx, c.cfg); got < c.min || got > c.max {
+			t.Errorf("%s: %d, want %d to %d", c.name, got, c.min, c.max)
+		}
+	}
+}
