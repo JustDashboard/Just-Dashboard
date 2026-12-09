@@ -426,10 +426,29 @@ func redactRawInspect(doc map[string]any) {
 			}
 		}
 	}
-	cfg, ok := doc["Config"].(map[string]any)
-	if !ok {
-		return
+	if cfg, ok := doc["Config"].(map[string]any); ok {
+		redactRawConfig(cfg)
 	}
+}
+
+// redactRawImageInspect withholds what an image's inspect document carries:
+// its Config as a container's is withheld, and the ContainerConfig the
+// classic builder left beside it, which is the configuration of the build's
+// last step (its Cmd is that step's instruction, its Env and Labels the
+// image's own) and so holds the same credentials a second time. The image's
+// history is the typed route's (dockerx.WithholdImageDetail).
+func redactRawImageInspect(doc map[string]any) {
+	for _, key := range []string{"Config", "ContainerConfig"} {
+		if cfg, ok := doc[key].(map[string]any); ok {
+			redactRawConfig(cfg)
+		}
+	}
+}
+
+// redactRawConfig withholds a Config block, a container's or an image's: the
+// entrypoint with the command as the one argv they run as, the health check,
+// the labels and the environment by IsSecretEnv.
+func redactRawConfig(cfg map[string]any) {
 	rawArgv(rawField{cfg, "Entrypoint"}, rawField{cfg, "Cmd"})
 	if check, ok := cfg["Healthcheck"].(map[string]any); ok {
 		rawArgv(rawField{check, "Test"})
@@ -554,6 +573,21 @@ func (s *Server) handleImageDetail(w http.ResponseWriter, r *http.Request) error
 		dockerx.WithholdImageDetail(detail)
 	}
 	httpx.JSON(w, http.StatusOK, detail)
+	return nil
+}
+
+// handleImageRaw is the Engine's own inspect document for an image, the image
+// page's Inspect view. Below system.admin it is withheld as the typed view is
+// (redactRawImageInspect), or the raw view would be the way round it.
+func (s *Server) handleImageRaw(w http.ResponseWriter, r *http.Request) error {
+	doc, err := s.modules.docker.InspectImageRaw(r.Context(), httpx.URLParam(r, "id"))
+	if err != nil {
+		return s.dockerErr(err)
+	}
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		redactRawImageInspect(doc)
+	}
+	httpx.JSON(w, http.StatusOK, doc)
 	return nil
 }
 

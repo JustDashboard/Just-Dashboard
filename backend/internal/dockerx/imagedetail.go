@@ -2,6 +2,7 @@ package dockerx
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -53,6 +54,10 @@ type ImageDetail struct {
 	// mistake that the dashboard should not be the thing that publishes it.
 	Env    []string     `json:"env"`
 	Layers []ImageLayer `json:"layers"`
+	// HistoryError is why Docker's history of the image could not be read.
+	// Without it an image whose history failed read as one that kept none,
+	// and the page said "Docker kept no history" about a daemon error.
+	HistoryError string `json:"historyError,omitempty"`
 	// UsedBy names the containers built from this image, running or not.
 	UsedBy []ImageUser `json:"usedBy"`
 
@@ -157,7 +162,9 @@ func (c *Client) InspectImage(ctx context.Context, ref string) (*ImageDetail, er
 		}
 		sort.Strings(d.VolumePaths)
 	}
-	if hist, err := cli.ImageHistory(ctx, ref); err == nil {
+	if hist, err := cli.ImageHistory(ctx, ref); err != nil {
+		d.HistoryError = err.Error()
+	} else {
 		for _, h := range hist {
 			d.Layers = append(d.Layers, ImageLayer{
 				ID:        h.ID,
@@ -207,27 +214,61 @@ func (d *ImageDetail) describeReference(requested ImageRefKind) {
 // instruction. `/bin/sh -c #(nop) COPY file:abc… in /app` is the same
 // information as `COPY file: in /app` with forty characters of noise in front
 // of it, and the noise is what makes `docker history` unreadable.
+//
+// A RUN the classic builder ran with build arguments in scope is recorded
+// without its `/bin/sh -c` in front: `|2 VERSION=1.2 TARGETARCH=amd64 /bin/sh
+// -c apk add …`, the count and the arguments first. It is a RUN, so it gets
+// its verb, and the arguments stay where they are for the page to read apart
+// from the command (`layerInstruction`). This used to be cut at the `|` as a
+// BuildKit step marker, which it never is, and the line lost its verb and
+// kept `2 VERSION=…` as its text. BuildKit writes `RUN |2 VERSION=… /bin/sh
+// -c …`, already with the verb.
 func cleanHistoryLine(s string) string {
 	s = strings.TrimSpace(s)
 	s = strings.TrimPrefix(s, "/bin/sh -c #(nop) ")
 	if rest, found := strings.CutPrefix(s, "/bin/sh -c "); found {
 		s = "RUN " + rest
-	}
-	// BuildKit records instructions with a leading step marker.
-	if _, rest, found := strings.Cut(s, "|"); found && strings.HasPrefix(s, "|") {
-		s = strings.TrimSpace(rest)
+	} else if strings.HasPrefix(s, "|") {
+		s = "RUN " + s
 	}
 	return strings.TrimSpace(s)
 }
 
+// ImageUsers names the containers made from an image, running or not, for a
+// caller about to remove it: the reference is resolved to the image's id
+// first, and a listing that fails is an error rather than nobody.
+func (c *Client) ImageUsers(ctx context.Context, ref string) ([]ImageUser, error) {
+	cli, err := c.api()
+	if err != nil {
+		return nil, err
+	}
+	insp, err := cli.ImageInspect(ctx, NormalizeImageRef(ref))
+	if err != nil {
+		return nil, err
+	}
+	return c.listImageUsers(ctx, insp.ID)
+}
+
+// imageUsers is listImageUsers for a page that reads on without the answer.
 func (c *Client) imageUsers(ctx context.Context, imageID string) []ImageUser {
+	out, err := c.listImageUsers(ctx, imageID)
+	if err != nil {
+		return []ImageUser{}
+	}
+	return out
+}
+
+func (c *Client) listImageUsers(ctx context.Context, imageID string) ([]ImageUser, error) {
 	out := []ImageUser{}
 	list, err := c.listContainerSummaries(ctx, container.ListOptions{All: true})
 	if err != nil {
-		return out
+		return nil, err
 	}
 	for _, ct := range list {
-		if ct.ImageID != imageID && !strings.HasPrefix(imageID, ct.ImageID) && ct.ImageID != "" {
+		// A container whose image id the listing left empty is nobody's user:
+		// read the other way round it matched every image, and an image page
+		// named it among the containers that would stop it being removed.
+		if ct.ImageID == "" || (ct.ImageID != imageID && !strings.HasPrefix(imageID, ct.ImageID)) {
 			continue
 		}
 		out = append(out, ImageUser{
@@ -235,7 +276,7 @@ func (c *Client) imageUsers(ctx context.Context, imageID string) []ImageUser {
 			Stack: ct.ComposeStack, Service: ct.ComposeSvc,
 		})
 	}
-	return out
+	return out, nil
 }
 
 // UpdateStatus is the answer to the question every self-hoster actually has
@@ -763,6 +804,26 @@ func (c *Client) InspectRaw(ctx context.Context, id string) (map[string]any, err
 	}
 	var doc map[string]any
 	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	return doc, nil
+}
+
+// InspectImageRaw returns the Engine's own inspect document for an image, as
+// InspectRaw does for a container: a map, so a field this dashboard has no
+// type for is still shown. The reference is normalised as InspectImage
+// normalises it, so an id, a digest and a name each mean what they say.
+func (c *Client) InspectImageRaw(ctx context.Context, ref string) (map[string]any, error) {
+	cli, err := c.api()
+	if err != nil {
+		return nil, err
+	}
+	var raw bytes.Buffer
+	if _, err := cli.ImageInspect(ctx, NormalizeImageRef(ref), client.ImageInspectWithRawResponse(&raw)); err != nil {
+		return nil, err
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw.Bytes(), &doc); err != nil {
 		return nil, err
 	}
 	return doc, nil
