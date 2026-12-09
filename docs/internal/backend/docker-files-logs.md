@@ -191,6 +191,16 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   with a control character is refused, and so is one that is not a folder in the container (a file, a
   link to one, or nothing there — read with Docker's archive stat), since `PATH/.` copies only a
   folder's contents. These requested storage tools remain independent of the removed advisory scans.
+- **`exec.go` is a container's shell, and closing it ends what it started.** Docker leaves an exec'd
+  process running when its connection closes, and has no call to signal one, so before 0.9.3 a closed
+  tab left its shell, and whatever ran in it, in the container for good (Engine 29). `ExecSession.Close`
+  therefore hangs up the shell's terminal session, as closing a terminal window does: the exec runs on a
+  TTY, so its process leads a session, and every process of that session gets SIGHUP — read from the
+  host's `/proc`, which the dashboard shares (`pid: host` in `docker-compose.yml`), and only a process
+  whose cgroup names the container's full id. The shell, its foreground program and its background jobs
+  end; a job started with `nohup` ignores the signal and one that called `setsid` is in a session of
+  its own, so both keep running (proved on busybox `sh` and bash). A shell that already exited is left
+  alone. `TestClosingAShellHangsUpItsSession` holds the rule over a fake process table.
 - **`events.go` keeps what Docker throws away**, so "why did this restart at 04:00" has an answer. An
   in-memory ring: an event log worth keeping across restarts belongs in the audit table. `oom` and
   `health_status: unhealthy` justify the feature alone. `EventFilter{Kinds, Search, Container, Stack}`

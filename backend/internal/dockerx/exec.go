@@ -5,6 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
 	"time"
 
 	"github.com/docker/docker/api/types/container"
@@ -178,4 +183,102 @@ func (s *ExecSession) Resize(ctx context.Context, rows, cols uint) error {
 	return cli.ContainerExecResize(ctx, s.ID, container.ResizeOptions{Height: rows, Width: cols})
 }
 
-func (s *ExecSession) Close() error { return s.Conn.Close() }
+// Close ends the session as closing a terminal window ends one: the
+// connection goes, and the shell's terminal session is sent SIGHUP.
+//
+// Docker leaves an exec'd process running when its connection closes, and
+// has no call to signal one, so a closed tab left its shell, and whatever was
+// running in it, in the container for good (seen on Engine 29). The dashboard
+// shares the host's PID namespace (docker-compose.yml: pid: host), so the
+// processes can be signalled directly. Every process of the shell's terminal
+// session is sent SIGHUP, as bash does to its jobs when its window closes:
+// the shell, the program in the foreground and the jobs left in the
+// background end, while a job started with nohup ignores the signal and one
+// that called setsid is in a session of its own, and both keep running.
+func (s *ExecSession) Close() error {
+	err := s.Conn.Close()
+	s.hangUp()
+	return err
+}
+
+// hangUp sends SIGHUP to the session's processes if its shell is still
+// running and is the container's: a PID read from the Engine means a process
+// of this namespace only when the dashboard shares the host's, so a process's
+// cgroup has to name the container before it is signalled.
+func (s *ExecSession) hangUp() {
+	if s.client == nil {
+		return
+	}
+	cli, err := s.client.api()
+	if err != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	insp, err := cli.ContainerExecInspect(ctx, s.ID)
+	if err != nil || !insp.Running || insp.Pid <= 0 || len(insp.ContainerID) < 64 {
+		return
+	}
+	for _, pid := range terminalSession(procRoot, insp.Pid, insp.ContainerID) {
+		_ = signalHangUp(pid)
+	}
+}
+
+// procRoot and signalHangUp are variables so a test can stand a process
+// table and a signal behind them.
+var (
+	procRoot     = "/proc"
+	signalHangUp = func(pid int) error { return syscall.Kill(pid, syscall.SIGHUP) }
+)
+
+// terminalSession lists the processes, in the process table under root, of
+// the session leader leads, the leader last, when it is the container's. An
+// exec with a terminal starts its process as a session leader, and a session
+// id is its leader's PID, so a process whose session is leader's is one the
+// shell started and that has not left with setsid.
+func terminalSession(root string, leader int, containerID string) []int {
+	if !processInContainer(root, leader, containerID) {
+		return nil
+	}
+	var pids []int
+	if entries, err := os.ReadDir(root); err == nil {
+		for _, entry := range entries {
+			pid, err := strconv.Atoi(entry.Name())
+			if err != nil || pid == leader || sessionOf(root, pid) != leader {
+				continue
+			}
+			if processInContainer(root, pid, containerID) {
+				pids = append(pids, pid)
+			}
+		}
+	}
+	return append(pids, leader)
+}
+
+// sessionOf reads the session id from a process's stat line. The command
+// name in it is in parentheses and may hold spaces, so the fields are counted
+// from the last ')': state, parent, group, session.
+func sessionOf(root string, pid int) int {
+	stat, err := os.ReadFile(filepath.Join(root, strconv.Itoa(pid), "stat"))
+	if err != nil {
+		return 0
+	}
+	i := strings.LastIndexByte(string(stat), ')')
+	if i < 0 {
+		return 0
+	}
+	fields := strings.Fields(string(stat[i+1:]))
+	if len(fields) < 4 {
+		return 0
+	}
+	sid, _ := strconv.Atoi(fields[3])
+	return sid
+}
+
+// processInContainer says pid, in the process table under root, belongs to
+// the container: its cgroup path names the container's full id, as every
+// cgroup driver's does (docker-<id>.scope, /docker/<id>).
+func processInContainer(root string, pid int, containerID string) bool {
+	cgroup, err := os.ReadFile(filepath.Join(root, strconv.Itoa(pid), "cgroup"))
+	return err == nil && strings.Contains(string(cgroup), containerID)
+}
