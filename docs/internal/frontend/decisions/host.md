@@ -886,8 +886,9 @@ the project's lane hue and who did it with the audit log's account of how that i
 since the page opened rises. The feed is a plain section since 0.8.7 — a title, a hairline, a
 hairline between rows, scrolling with the page — where it was a framed panel with a scroll of its
 own: it is sentences, and the frame is the table's above it. An exit moments after a `kill` of the same container that ends a
-process (TERM, KILL, INT, QUIT — a reload's HUP does not), or just before Docker's `stop` for it,
-was asked for, and is read as the stop it was (`settleAskedExits`): a restart pressed here used to
+process (TERM, KILL, INT, QUIT — a reload's HUP does not), or within moments of Docker's `stop` for
+it (Docker 29 writes the stop first), with no start or other exit between, was asked for, and is
+read as the stop it was (`settleAskedExits`): a restart pressed here used to
 count as a crash because most programs answer SIGTERM with 143. The colours are the sanctioned ones: state hues on
 outcomes, `--tag-*` for kinds (created or removed in cyan, external in violet), lane hues for
 projects.

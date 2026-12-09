@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/docker/docker/client"
 	"golang.org/x/sys/unix"
 )
 
@@ -39,6 +40,13 @@ import (
 //     PID namespace;
 //   - the exec is running, and its process leads its own session and has a
 //     cgroup that names the container's full id;
+//   - that process began while this session was being opened: after the
+//     request that created the exec and before the first answer that named
+//     its PID. The socket's other end may be a proxy in this namespace in
+//     front of an Engine in another one (socat, an SSH forward, a VM's
+//     socket), and then the number is another process's here; one in the
+//     same container, leading a session of its own, would pass every other
+//     check, but not this one;
 //   - each process is held by a pidfd before it is checked, and signalled
 //     through it, so a number given to another process meanwhile is never
 //     the one signalled; and the exec is read again once the leader is held,
@@ -82,6 +90,12 @@ func (s *ExecSession) hangUp() {
 		return
 	}
 	defer pidfdClose(leader)
+	// Read once the process is held: if the number went to another process
+	// before the pidfd was opened, this judges that one, and if the held
+	// process ends meanwhile, a signal through its pidfd reaches nothing.
+	if !s.startedWhileOpening(procRoot, insp.Pid) {
+		return
+	}
 	// A process is held now, and a number is not handed out again while its
 	// process lives: if the exec still runs under the same number, the held
 	// process is the exec's.
@@ -96,6 +110,74 @@ func (s *ExecSession) hangUp() {
 		}
 	}
 	_ = pidfdSignal(leader)
+}
+
+// startedWhileOpening says pid, in the process table under root, began
+// within the session's opening (startedFrom … startedBy). Unknown bounds, or
+// a start that cannot be read, say no.
+func (s *ExecSession) startedWhileOpening(root string, pid int) bool {
+	start, ok := processStart(root, pid)
+	return ok && s.startedBy != 0 && start >= s.startedFrom && start <= s.startedBy
+}
+
+// userHZ is the unit /proc gives a process's start in: a hundred ticks a
+// second on every architecture Go builds for Linux.
+const userHZ = 100
+
+// bootTicks is now on the clock /proc counts a process's start on (the boot
+// clock, suspended time included), in its ticks; 0 when it cannot be read.
+// A variable so a test can say when now is.
+var bootTicks = func() uint64 {
+	var ts unix.Timespec
+	if err := unix.ClockGettime(unix.CLOCK_BOOTTIME, &ts); err != nil || ts.Nano() <= 0 {
+		return 0
+	}
+	return uint64(ts.Nano()) / (1e9 / userHZ)
+}
+
+// execStartedBy waits for the Engine to name the exec's process and returns
+// the boot clock then, a moment the process cannot have begun after. The
+// Engine starts the process once it has answered the attach, so the first
+// answer may not name it yet; one that does keeps naming it after it ends.
+// 0 when no answer named it within two seconds.
+func execStartedBy(ctx context.Context, cli *client.Client, id string) uint64 {
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		insp, err := cli.ContainerExecInspect(ctx, id)
+		if err != nil {
+			return 0
+		}
+		if insp.Pid > 0 {
+			return bootTicks()
+		}
+		if time.Now().After(deadline) {
+			return 0
+		}
+		select {
+		case <-ctx.Done():
+			return 0
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
+// processStart reads when a process began, in boot clock ticks, from its
+// stat line: the twentieth field after the command name.
+func processStart(root string, pid int) (uint64, bool) {
+	stat, err := os.ReadFile(filepath.Join(root, strconv.Itoa(pid), "stat"))
+	if err != nil {
+		return 0, false
+	}
+	i := strings.LastIndexByte(string(stat), ')')
+	if i < 0 {
+		return 0, false
+	}
+	fields := strings.Fields(string(stat[i+1:]))
+	if len(fields) < 20 {
+		return 0, false
+	}
+	start, err := strconv.ParseUint(fields[19], 10, 64)
+	return start, err == nil
 }
 
 // fullContainerID is a container's id as the Engine spells it in full: the

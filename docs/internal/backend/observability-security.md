@@ -342,10 +342,12 @@ proxy's page in the alerts kit (`components/alerts/kit.tsx`, `kinds.ts`, `alert-
   inspected once per stop (`dockerx.LastExit`, cached by id and the exit code its status prints) for its
   start, finish, exit code and OOM verdict. A stop counts only when it finished after the rule began
   watching on its current terms (`watch_from`), so containers stopped long ago, or while the rule was
-  paused, never page. Then `judgeExit`: `dead` and an OOM kill are down; a `kill` or `stop` Docker
-  recorded for the container between its start and its finish (`judgeStop`, from the event log — docker
-  stop's SIGTERM, compose, a deploy's cutover and this dashboard all send one; a crash or the kernel gets
-  only a `die`) is on purpose; exit 0 finished rather than failed; 130 and 143 were signals asking it to
+  paused, never page. Then `judgeExit`: `dead` and an OOM kill are down; an exit the event log says
+  was asked for is on purpose (`judgeStop`, by the rule every page draws, `dockerx/events_asked.go`:
+  since the container's start, a `kill` whose signal ends a process up to 30 s before the finish —
+  docker stop's SIGTERM, compose, a deploy's cutover and this dashboard all send one — or Docker's
+  `stop` written as it went down; a crash or the kernel gets only a `die`, and a reload's HUP or a
+  restart's TERM before the new process crashed on boot is not a stop); exit 0 finished rather than failed; 130 and 143 were signals asking it to
   stop; 137 is down only when the event log was listening and still holds the ten minutes before the
   stop (`EventLog.Covers`) and saw no kill — otherwise it is read as a stop that outlasted its grace
   period, because a false page is worse than a late one; any other code is a crash. A deploy's release

@@ -210,19 +210,33 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `GET /docker/containers/{id}/writable-layer` measures those paths instead of the fixed scan roots
   (`writable_paths.go` `MeasureWrittenPaths`): only paths `docker diff` lists as written are kept,
   cleaned, never one a mount covers (`docker diff` lists every mount point as added, and a volume's or a
-  host folder's contents are not what *Not kept* is about), never one inside another asked for (du
+  host folder's contents are not what *Not kept* is about; the mounts are Docker's `Mounts` and the
+  `--tmpfs` folders, which Docker keeps only in `HostConfig.Tmpfs`, `ContainerDetail.keepingMounts`),
+  never one inside another asked for (du
   walks what it has seen once, so nested paths read as nothing or the sum counts twice), at most 200
   and 32 KiB of paths, so the Storage tab's *Not kept* sizes are the rows it shows. Only `du`'s
   standard output is read, up to 64 KiB, and only complete `SIZE<TAB>PATH` lines naming an asked path:
   its complaints about a path gone since `docker diff` arrive unbuffered on standard error and, read
   together, could land inside a buffered line. An exit of 126 or 127 with no line read says `du`
-  could not be run there. `PlanMigration` prepares steps and commands without
-  executing them. Its copy streams the directory out of the stopped container
-  (`docker cp NAME:PATH/. - | docker run --rm -i -v VOL:/dest alpine tar -xf - -C /dest`), which keeps
-  each entry's owner; `--volumes-from`, which it used before 0.9.3, shares only volumes and so never
-  reached the writable layer the path lives in. The copy is also kept as `VOL.tar` (`tee`), since
-  recreating the container — which `docker compose up` does once the file changes — removes the
-  writable layer and the original with it. The volume's name is the suggested one or the first free
+  could not be run there. `GET /docker/containers/{id}/changes`, which the Storage tab's *Not kept*
+  lists, is `WrittenChanges`: `docker diff` without what a mount keeps — a mount point, what is under
+  one, and a folder made only to hold one (`/var/lib` for a volume at `/var/lib/appvol`) — so a volume's
+  own folder is no longer listed as data the next recreate loses. `PlanMigration` prepares steps and
+  commands without executing them. Its copy streams the directory out of the stopped container into
+  `VOL.tar` and fills the volume from that file:
+  `(set -C && docker cp NAME:PATH/. - > VOL.tar) && docker run --rm -i -v VOL:/dest alpine tar -xf - -C /dest < VOL.tar`.
+  tar keeps each entry's numeric owner, the volume root's too, but leaves a symbolic link itself owned by
+  root (busybox does not `lchown` one; `docker cp -a` into the volume would keep it but sets the root
+  folder to root, which is worse). `--volumes-from`, which it used before 0.9.3, shares only volumes and
+  so never reached the writable layer the path lives in. The archive is the copy the plan says to keep,
+  since recreating the container — which `docker compose up` does once the file changes — removes the
+  writable layer and the original with it; written first, it is whole or the line stops (`tee` beside the
+  copy, round 2, went on past a file it could not write, the line still succeeding), and `set -C`
+  refuses one already there. A compose service is started again by its project's name and files as
+  compose recorded them (`cd WORKDIR && docker compose -p PROJECT -f FILE… up -d SERVICE`): from the
+  folder alone, a project started with `-p` was not found and compose started a second copy of the
+  service under the folder's name (proved live). A compose label with a control or invisible
+  formatting character refuses the plan, as the path does. The volume's name is the suggested one or the first free
   `-2` … `-20` after it (`docker volume create` on a name in use changes nothing, and the copy would
   land on that volume's data). The compose patch uses the long syntax with an `external: true`
   volume: the short `VOL:PATH` read a second colon as options (`/srv/a: b` mounted at `/srv/a`, proved
@@ -252,6 +266,14 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
     `pid: host` whose cgroup paths show the container's id (cgroup v1, or `--cgroupns=host`) a shell
     opened into the dashboard's own container hung up an unrelated process that happened to hold the
     exec's host PID (reproduced live, 9 Dec 2026).
+  - The socket's other end proves less than it seems: a unix-socket proxy in this namespace (socat, an
+    SSH forward, a VM's forwarded socket) in front of an Engine in another one passes it, and then the
+    exec's number is another process here (proved live, 9 Dec 2026: a session leader in the dashboard's
+    own container given the shell's host PID was hung up). So the process at that number must also
+    have *begun while the session was opening*: its start (`/proc/PID/stat`, boot clock ticks of 10 ms)
+    no earlier than the request that created the exec and no later than the first `ExecInspect` that
+    named its PID (`execStartedBy`, at most two seconds after the attach; unseen, nothing is ever
+    signalled for that session).
   - The exec must still run, its process must lead its own session, and every process signalled must be
     in that session and have a cgroup naming the container's full 64-character id.
   - Each process is held by a pidfd before it is judged and is signalled through it, and the exec is
@@ -260,7 +282,9 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `exec_hangup_test.go` holds the rules over a fake process table and Engine;
   `TestLiveClosingAShellHangsUpOnlyWhatItStarted` (`JD_HANGUP_DOCKER_LIVE=1`) closes a real shell and
   passed as root on the host and in containers with `--pid=host` (cgroup namespace private and host), and
-  without it, where everything kept running.
+  without it, where everything kept running; run as a non-root user, `ns/pid` of the Engine cannot be read
+  and nothing is signalled. `TestLiveAProxiedEngineHangsUpNothingElse` (`JD_HANGUP_PROXY_LIVE=1`) is the
+  proxy case above, and fails on the code before the start check.
 - **`events.go` keeps what Docker throws away**, so "why did this restart at 04:00" has an answer. An
   in-memory ring: an event log worth keeping across restarts belongs in the audit table. `oom` and
   `health_status: unhealthy` justify the feature alone. `EventFilter{Kinds, Search, Container, Stack}`
@@ -288,6 +312,18 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `JD_DEPLOY_LIVE=1 go test ./internal/dockerx -run TestLiveLastExitAndEventsTellACrashFromAStop -count=1 -v`
   asks a real daemon: a container that exits 3 on its own has no kill in the log, one `docker stop`
   ended has one, and the log covers the window it followed.
+  **Which exit was asked for** is one rule everywhere it is drawn (`events_asked.go`, the browser's
+  `settleAskedExits` in `lib/docker-events.ts`, round 3 of 0.9.3): a `kill` of the same container up
+  to 30 s before the exit whose signal ends a process (`KillEndsProcess`: TERM, KILL, INT, QUIT by
+  number or name, or none said), or Docker's `stop` within 2 s of it on either side, with no start
+  or other exit of the container between. A HUP or USR1 asks for a reload, so the crash after one is
+  a crash; a restart's TERM is answered by the restart's own exit, so a new process crashing on boot
+  is a crash. Docker 29.9 writes the `stop` a few milliseconds *before* the `die` (`kill 15`, `stop`,
+  `die 143`, `start`, `restart` for a `docker restart`, read off a throwaway container), which the
+  older "stop just after the exit" rule missed. `SettleAskedExits` settles a list (a deployment's
+  feed and the assistant's lifecycle tool), `ExitSettler` a stream as it passes (the deployment
+  feed's socket: by what came before an exit), the event store's `requested` column records the same
+  verdict, and `judgeStop` asks it of the ring for the host alerts.
   `Event.Container` is the container a network's `connect` or `disconnect` moved, by id — Docker puts
   nothing else of it in the event, so the Networks page names it from the container listing.
 - **A container's inspect names its image's defaults.** `handleContainerInspect` reads the image's

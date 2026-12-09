@@ -556,7 +556,7 @@ test("a loop keeps its key while the record lets its oldest events go", () => {
   expect(loopKeys([...record.slice(4), ...later, ...cycle(3660)])).toEqual(both)
 })
 
-test("only a kill that ends a process, or Docker's stop after the exit, says it was asked", () => {
+test("only a kill that ends a process, or Docker's stop by the exit, says it was asked", () => {
   const exit = (s, code = "143") => ev(s, "die", { exitCode: code })
   const levels = (events) =>
     settleAskedExits(events)
@@ -570,8 +570,24 @@ test("only a kill that ends a process, or Docker's stop after the exit, says it 
   expect(levels([{ ...ev(0, "kill"), signal: "SIGHUP" }, exit(5, "129")])).toEqual(["error"])
   // A stop whose grace outran the kill's window: Docker's stop names the exit.
   expect(levels([ev(0, "kill"), exit(45), ev(45.05, "stop")])).toEqual(["notice"])
-  // A stop signal of the image's own, a WINCH: the stop still names it.
+  // A stop signal of the image's own, a WINCH: the stop still names it —
+  // after the exit, or a few milliseconds before it, as Docker 29 writes it.
   expect(levels([{ ...ev(0, "kill"), signal: "28" }, exit(3), ev(3.01, "stop")])).toEqual([
+    "notice",
+  ])
+  expect(levels([{ ...ev(0, "kill"), signal: "28" }, ev(2.983, "stop"), exit(3)])).toEqual([
+    "notice",
+  ])
+  // A restart's TERM was answered by its own exit: the new process crashing
+  // on boot is a crash, and so is the second of two exits one kill preceded.
+  expect(
+    levels([ev(0, "kill"), ev(0.68, "stop"), exit(0.69), ev(1.13, "start"), exit(2.6, "1")]),
+  ).toEqual(["notice", "error"])
+  expect(levels([ev(0, "kill"), exit(1), exit(3, "1")])).toEqual(["notice", "error"])
+  // A stop answers the process the restart policy started, not the crash
+  // moments before that start.
+  expect(levels([exit(0, "1"), ev(0.1, "start"), ev(0.6, "stop"), exit(0.61)])).toEqual([
+    "error",
     "notice",
   ])
   // 143 with nothing asked: a crash, whatever the status says.

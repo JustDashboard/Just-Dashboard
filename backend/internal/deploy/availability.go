@@ -147,8 +147,22 @@ func (s *OrchestrationStore) ReleaseSpans(ctx context.Context, environmentID int
 // downStart reports whether an action is a container stopping serving, and
 // upAgain whether it is one coming back. The health flips are Docker's own
 // verdict on a container that is running; an exit is a container that is not.
+//
+// A kill and an OOM kill are not on the list: neither is the container
+// down. A HUP or a USR1 asks a running process to reload, and the kernel's
+// OOM killer may take a worker the main process starts again; a kill whose
+// signal ends the process, and an OOM kill, that an exit follows are where
+// that exit's downtime began (downIntervals), because a server stops taking
+// connections when it is told to stop, not when it has finished.
 func downStart(action string) bool {
-	return action == "die" || action == "oom" || action == "kill" || action == "pause" || action == "health_status: unhealthy"
+	return action == "die" || action == "pause" || action == "health_status: unhealthy"
+}
+
+// endingAsk reports whether an event asked a container's process to end: a
+// kill whose signal ends one (dockerx.KillEndsProcess), or the kernel's OOM
+// kill.
+func endingAsk(ev dockerx.Event) bool {
+	return ev.Action == "oom" || ev.Action == "kill" && dockerx.KillEndsProcess(ev.Signal)
 }
 
 func upAgain(action string) bool {
@@ -250,6 +264,10 @@ func downIntervals(now time.Time, spans map[int64]LiveSpan, events []dockerx.Eve
 		since   time.Time
 	}
 	downSince := map[string]open{}
+	// asked is the earliest kill that ends a process, or OOM kill, of each
+	// container still waiting for its exit: the exit's downtime starts there
+	// when it follows within dockerx.KillExplainsExitWithin.
+	asked := map[string]time.Time{}
 	// A container removed while down stays down for its release until
 	// another of the release's containers starts, or the release ends: a
 	// stopped and removed container is still not serving.
@@ -292,9 +310,20 @@ func downIntervals(now time.Time, spans map[int64]LiveSpan, events []dockerx.Eve
 			key = ev.Name
 		}
 		switch {
+		case endingAsk(ev):
+			if at, ok := asked[key]; !ok || ev.Time.Sub(at) > dockerx.KillExplainsExitWithin {
+				asked[key] = ev.Time
+			}
 		case downStart(ev.Action):
-			if _, down := downSince[key]; !down {
-				downSince[key] = open{release, ev.Time}
+			since := ev.Time
+			if ev.Action == "die" {
+				if at, ok := asked[key]; ok && !at.After(ev.Time) && ev.Time.Sub(at) <= dockerx.KillExplainsExitWithin {
+					since = at
+				}
+				delete(asked, key)
+			}
+			if o, down := downSince[key]; !down || since.Before(o.since) {
+				downSince[key] = open{release, since}
 			}
 		case upAgain(ev.Action):
 			if o, down := downSince[key]; down {
@@ -302,12 +331,14 @@ func downIntervals(now time.Time, spans map[int64]LiveSpan, events []dockerx.Eve
 				delete(downSince, key)
 			}
 			if ev.Action == "start" {
+				delete(asked, key)
 				for _, since := range orphans[release] {
 					clip(release, since, ev.Time)
 				}
 				delete(orphans, release)
 			}
 		case ev.Action == "destroy":
+			delete(asked, key)
 			if o, down := downSince[key]; down {
 				orphans[o.release] = append(orphans[o.release], o.since)
 				delete(downSince, key)
