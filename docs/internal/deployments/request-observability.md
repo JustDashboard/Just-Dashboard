@@ -593,7 +593,9 @@ then (`markStoppedExit`, never on a row from before the container's last start).
 asked for; the exit after it is not. A container in a tight restart loop is sampled rather than kept whole — a token bucket
 of 30 events per container, refilled one every ten seconds, which is still every restart Docker's own
 backoff allows once it reaches its one-minute ceiling — so thirty days of one broken container is not
-ten million rows; the ring keeps every one for the hour.
+ten million rows; the ring keeps every one for the hour. An exit somebody asked for is kept past the
+bucket: the availability figure starts a stop's downtime at its kill only once that exit follows, and an
+emptied bucket would keep the kill and drop the exit, so the stopped container read as serving.
 
 Retention is `max(30 days, JD_METRICS_RETENTION)` (`dockerx.DefaultEventRetention`): the thirty-day
 availability figure is read from these rows, so a week of samples must not shorten them, and a longer
@@ -608,8 +610,10 @@ first, cut at the limit. Then it settles the exits somebody asked for (`dockerx.
 the rule the container and stack pages draw in the browser: an asked exit comes back a `notice` with
 `requested` set, its status still said, so a restart's 143 is a stop on the deployment's Events tab,
 traffic strip and chart marks as it is on the container's page, and a reload that crashed is a crash
-on both. The socket settles each exit by the kill or stop heard before it (`ExitSettler`); an exit
-only a later stop names is settled by the next poll, whose copy the page prefers. A store that cannot be read
+on both. The socket settles each exit by the kill or stop heard before it (`ExitSettler`), the past
+it opens with included, so a stop pressed just before the page opened is a stop on the socket too; an
+exit only a later stop names is settled by the next poll, whose copy the page prefers. It subscribes
+before it reads that past, as the host feed does, and does not send an event the past already held. A store that cannot be read
 costs the history and not the feed. The response carries `recordSince` (the store's oldest row for
 any deployment — an environment with no events has been steady only as long as somebody was
 listening) and `retentionDays`; `since` is still the stream's own connection time, which the feed

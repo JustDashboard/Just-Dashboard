@@ -41,6 +41,20 @@ func TestMigrationCommandsCopyFromTheWritableLayer(t *testing.T) {
 		"-f '/srv/stacks/my automations/compose.yml' -f '/srv/stacks/my automations/compose.prod.yml' up -d n8n" {
 		t.Fatalf("compose line from the stack's folder = %q", got)
 	}
+	// Started with --env-file, the project is started again with it: from
+	// the folder alone compose read its .env and the service came back with
+	// other values (live, Compose 5.6).
+	withEnv := migrationCommands("automations-n8n-1", "automations_n8n_cache", "/home/node/.cache/n8n", &migrationStack{
+		project: "automations", service: "n8n", workdir: "/srv/stacks/n8n", files: []string{"/srv/stacks/n8n/compose.yml"},
+		envFiles: []string{"/srv/stacks/n8n/prod.env", "/srv/stacks/n8n/my secrets.env"},
+	})
+	if got := withEnv[len(withEnv)-1]; got != "cd /srv/stacks/n8n && docker compose -p automations -f /srv/stacks/n8n/compose.yml "+
+		"--env-file /srv/stacks/n8n/prod.env --env-file '/srv/stacks/n8n/my secrets.env' up -d n8n" {
+		t.Fatalf("compose line with its environment files = %q", got)
+	}
+	if !(&migrationStack{project: "automations", service: "n8n", envFiles: []string{"/srv/\u202eprod.env"}}).unsafe() {
+		t.Fatal("an environment file with a right-to-left override would be pasted as something other than it shows")
+	}
 }
 
 func TestMigrationCommandsQuoteAPathWithSpaces(t *testing.T) {
@@ -128,7 +142,8 @@ func TestPlanMigrationRefusesWhatItCannotMove(t *testing.T) {
 			fmt.Fprint(w, `{"Id":"web","Name":"/web","Image":"sha256:img","State":{"Status":"exited"},
 				"Config":{"Image":"web:1","Labels":{"com.docker.compose.project":"shop","com.docker.compose.service":"web",
 				"com.docker.compose.project.working_dir":"/srv/stacks/shop",
-				"com.docker.compose.project.config_files":"/srv/stacks/shop/compose.yml,/srv/stacks/shop/compose.prod.yml"}},
+				"com.docker.compose.project.config_files":"/srv/stacks/shop/compose.yml,/srv/stacks/shop/compose.prod.yml",
+				"com.docker.compose.project.environment_file":"/srv/stacks/shop/prod.env"}},
 				"HostConfig":{"Tmpfs":{"/srv/cache":"size=64m"}},
 				"Mounts":[{"Type":"volume","Name":"shop_db","Destination":"/var/lib/db"}]}`)
 		case strings.HasSuffix(r.URL.Path, "/containers/odd/json"):
@@ -203,7 +218,7 @@ func TestPlanMigrationRefusesWhatItCannotMove(t *testing.T) {
 		t.Fatalf("compose fragment does not mount the path on the filled volume:\n%s", plan.ComposePatch)
 	}
 	if last := plan.Commands[len(plan.Commands)-1]; last != "cd /srv/stacks/shop && docker compose -p shop "+
-		"-f /srv/stacks/shop/compose.yml -f /srv/stacks/shop/compose.prod.yml up -d web" {
+		"-f /srv/stacks/shop/compose.yml -f /srv/stacks/shop/compose.prod.yml --env-file /srv/stacks/shop/prod.env up -d web" {
 		t.Fatalf("compose line = %q", last)
 	}
 	// A compose label that would paste as something other than it shows.

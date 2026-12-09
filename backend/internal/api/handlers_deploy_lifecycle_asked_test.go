@@ -143,3 +143,46 @@ func TestDeploymentFeedKeepsTheStoresWordOnAnAskedExit(t *testing.T) {
 		t.Fatalf("exits since after the kill %v, want %v", got, want)
 	}
 }
+
+// A stop pressed just before the page opened: its kill is in the past the
+// socket opens with, and its exit arrives on the socket. The settler has
+// heard that past, so the exit is the stop it was on the socket as on the
+// poll, rather than a crash until the next poll replaces it.
+func TestDeploymentStreamSettlesAnExitWhoseKillCameBeforeItOpened(t *testing.T) {
+	s := testServer(t)
+	c := &client{t: t, h: s.Routes(), cookie: signInAs(t, s, "lifecycle-opened", auth.RoleAdmin)}
+	projectID, environmentID := seedDeployment(t, s, "opened-project")
+	killed := time.Now().Add(-2 * time.Second)
+	more := serveFakeEventEngine(t, s,
+		deployedEvent(killed.Add(-time.Minute), "start", eventsWebID, environmentID),
+		deployedEvent(killed, "kill", eventsWebID, environmentID, "signal", "15"),
+	)
+	live := httptest.NewServer(s.Routes())
+	t.Cleanup(live.Close)
+	conn := dial(t, live, c.cookie, fmt.Sprintf("/api/v1/deploy/%d/lifecycle/stream", projectID))
+	defer conn.Close()
+	got := []dockerx.Event{}
+	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	for sent := false; len(exitLevelsOf(got)) == 0; {
+		_, raw, err := conn.ReadMessage()
+		if err != nil {
+			t.Fatalf("the socket closed after %+v: %v", got, err)
+		}
+		var envelope struct {
+			Type string          `json:"type"`
+			Data []dockerx.Event `json:"data"`
+		}
+		if json.Unmarshal(raw, &envelope) != nil || envelope.Type != "events" {
+			continue
+		}
+		got = append(got, envelope.Data...)
+		if !sent && len(got) >= 2 {
+			// The past is in; the exit the kill asked for comes live.
+			sent = true
+			more <- deployedEvent(killed.Add(1500*time.Millisecond), "die", eventsWebID, environmentID, "exitCode", "143")
+		}
+	}
+	if levels := exitLevelsOf(got); !slices.Equal(levels, []string{"143 notice"}) {
+		t.Fatalf("the streamed exit %v, want the stop it was", levels)
+	}
+}

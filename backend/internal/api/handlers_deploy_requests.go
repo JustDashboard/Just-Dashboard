@@ -460,7 +460,7 @@ func mergeLifecycleEvents(recent, kept []dockerx.Event, limit int) []dockerx.Eve
 	out := make([]dockerx.Event, 0, len(recent)+len(kept))
 	for _, batch := range [][]dockerx.Event{recent, kept} {
 		for _, ev := range batch {
-			key := ev.Time.UTC().Format(time.RFC3339Nano) + "|" + ev.Type + "|" + ev.Action + "|" + ev.ID + "|" + ev.Name
+			key := lifecycleKey(ev)
 			if at, ok := seen[key]; ok {
 				out[at].Requested = out[at].Requested || ev.Requested
 				continue
@@ -474,6 +474,12 @@ func mergeLifecycleEvents(recent, kept []dockerx.Event, limit int) []dockerx.Eve
 		out = out[:limit]
 	}
 	return out
+}
+
+// lifecycleKey is what two copies of one event agree on: the daemon's
+// nanosecond, its kind, its action and the object it happened to.
+func lifecycleKey(ev dockerx.Event) string {
+	return ev.Time.UTC().Format(time.RFC3339Nano) + "|" + ev.Type + "|" + ev.Action + "|" + ev.ID + "|" + ev.Name
 }
 
 // eventScanWidth is the whole ring: the owner filter below it is selective
@@ -548,17 +554,27 @@ func (s *Server) handleDeploymentLifecycleStream(w http.ResponseWriter, r *http.
 	go conn.Keepalive(ctx)
 	go conn.DrainControl(cancel)
 
-	if recent := s.deploymentLifecycleEvents(r, environmentID, query, 200); len(recent) > 0 {
+	// Subscribed before the past is read, as the host feed is, so an event
+	// recorded between the two is sent rather than lost; one the past already
+	// holds is not sent again, since the page keeps the copy that came last.
+	events, unsubscribe := s.modules.dockerEvents.Subscribe()
+	defer unsubscribe()
+	recent := s.deploymentLifecycleEvents(r, environmentID, query, 200)
+	// An exit a kill or a stop just before it asked for is settled as it
+	// passes, the past included, so a stop pressed just before the page
+	// opened is a stop here as on the poll; one only the stop after it names
+	// is settled by the next poll, whose copy the page prefers.
+	settler := dockerx.NewExitSettler()
+	sent := make(map[string]bool, len(recent))
+	for i := len(recent) - 1; i >= 0; i-- {
+		settler.Settle(recent[i])
+		sent[lifecycleKey(recent[i])] = true
+	}
+	if len(recent) > 0 {
 		if err := conn.Send("events", recent); err != nil {
 			return nil
 		}
 	}
-	events, unsubscribe := s.modules.dockerEvents.Subscribe()
-	defer unsubscribe()
-	// An exit a kill just before it asked for is settled as it passes; one
-	// only the stop after it names is settled by the next poll, whose copy
-	// the page prefers.
-	settler := dockerx.NewExitSettler()
 	for {
 		select {
 		case <-ctx.Done():
@@ -567,7 +583,7 @@ func (s *Server) handleDeploymentLifecycleStream(w http.ResponseWriter, r *http.
 			if !ok {
 				return nil
 			}
-			if !ownsEvent(ev, environmentID) {
+			if !ownsEvent(ev, environmentID) || sent[lifecycleKey(ev)] {
 				continue
 			}
 			ev = settler.Settle(ev)

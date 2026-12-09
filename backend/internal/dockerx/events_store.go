@@ -173,7 +173,12 @@ func (s *EventStore) Record(ctx context.Context, ev Event) (bool, error) {
 	if err := s.markStoppedExit(ctx, environmentID, key, ev); err != nil {
 		s.warn("an asked-for exit could not be marked", err)
 	}
-	if !s.admit(key, ev.Time) {
+	// An exit somebody asked for is kept past the sample: the availability
+	// figure starts a stop's downtime at its kill once the exit follows, and
+	// a bucket with one token left keeps the kill and drops the exit, so the
+	// stopped container would read as serving. Asked exits come one to a
+	// request, so they do not grow a crash loop's record.
+	if !s.admit(key, ev.Time) && !(ev.Action == "die" && requested) {
 		return false, nil
 	}
 	// Trigger is left out on purpose: who in this dashboard caused an event
