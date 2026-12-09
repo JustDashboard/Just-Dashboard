@@ -54,7 +54,12 @@ export function useScopedListing(
  * inside it — a thumbnail, the inspector, a row's download — and must not
  * read a link that leads out. Null on /files, where every link is followed.
  */
-export type HeldPlace = { label: string; leaves: (entry: FileEntry) => boolean }
+export type HeldPlace = {
+  label: string
+  leaves: (entry: FileEntry) => boolean
+  /** Whether a path is the place or inside it: a rendered file's link or picture. */
+  holds: (path: string) => boolean
+}
 
 export const HeldPlaceContext = createContext<HeldPlace | null>(null)
 
@@ -83,7 +88,11 @@ export function useScopeGuard(place: ScopeRoot | null, byPath: Map<string, FileE
   )
   // Its own memo: a new listing is no reason to draw every thumbnail again.
   const label = place?.label ?? "here"
-  const held = useMemo(() => (place === null ? null : { label, leaves }), [place, label, leaves])
+  const held = useMemo(
+    () =>
+      place === null ? null : { label, leaves, holds: (path: string) => inScope(path, place) },
+    [place, label, leaves],
+  )
   return useMemo(() => {
     const refuse = (entry: FileEntry) => {
       const { title, description } = refusalOf(

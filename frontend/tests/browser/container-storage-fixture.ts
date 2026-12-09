@@ -155,6 +155,20 @@ export async function mockContainerStorage(
         // and a picture out of the volume.
         link("hop", "../backups", true, "/srv/backups"),
         link("shot.png", "/srv/shots/shot.png", false, "/srv/shots/shot.png"),
+        // Pictures and a link in a rendered file: one beside it in the volume,
+        // the rest on this server outside it.
+        file(
+          "readme.md",
+          160,
+          [
+            "# Nodes",
+            "",
+            "![logo](../logo.png) ![shot](/srv/shots/shot.png) ![above](../../../../etc/os.png)",
+            "",
+            "Kept in [the backups](/srv/backups).",
+            "",
+          ].join("\n"),
+        ),
       ],
     ],
     [BIND, [file("invoices.csv", 2048, "date,total\n2026-12-01,40\n"), dir("exports")]],

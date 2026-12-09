@@ -1195,7 +1195,8 @@ that does something.
   leads out is caught), else its target read as the server would. Opening, editing, viewing, a
   search's hit and a drop onto it say "… leads out of …" with where it leads (`scope-guard.ts`); its
   thumbnail, the inspector's head and picture, its download, extract, shell and Git verbs are not
-  offered (`HeldPlaceContext`), and what acts on the link itself — rename, copy, cut, delete — is. A
+  offered (`HeldPlaceContext`), and what acts on the link itself — rename, copy, cut, delete — is; a
+  rendered file's picture out of the mount is named and not fetched, and its link out says so. A
   folder the server lists outside anyway is stepped back from with the same words
   (`leaveScoped`), so no New, Upload, paste or drop is left standing in it. "Open in Files" goes
   to `/files?path=` and follows links there. A file bind opens in the editor or the viewer. A

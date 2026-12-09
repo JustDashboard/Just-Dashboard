@@ -195,6 +195,32 @@ test("nothing is read through a link that leads out: a link to one, a picture, a
   expect(read.filter((path) => /\/(hop|shot\.png)$/.test(path))).toEqual([])
 })
 
+test("a rendered file's pictures and links stay in the mount", async ({ page }) => {
+  await openStorage(page)
+  const raw: string[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.pathname.endsWith("/api/v1/files/raw")) raw.push(url.searchParams.get("path") ?? "")
+  })
+  await row(page, `${VOLUME}/nodes`).dblclick()
+  await row(page, `${VOLUME}/nodes/readme.md`).click()
+  const inspector = page.locator("[data-files-inspector]")
+  // The picture beside it in the volume is drawn; those out of it are named.
+  await expect(inspector.getByRole("img", { name: "logo" })).toBeVisible()
+  await expect(inspector.getByText("[Picture /srv/shots/shot.png not shown: shot]")).toBeVisible()
+  await expect(
+    inspector.getByText("[Picture ../../../../etc/os.png not shown: above]"),
+  ).toBeVisible()
+  // A link out of it says so rather than reading this server's folder; its
+  // address is the Files page's, which follows it there.
+  const out = inspector.getByRole("link", { name: "the backups" })
+  await expect(out).toHaveAttribute("href", /^\/files\?/)
+  await out.click()
+  await expect(page.getByText("backups leads out of /home/node/.n8n")).toBeVisible()
+  await expect(row(page, `${VOLUME}/nodes/package.json`)).toBeVisible()
+  expect([...new Set(raw)]).toEqual([`${VOLUME}/logo.png`])
+})
+
 test("a device bound in is not opened as a file", async ({ page }) => {
   await mockContainerStorage(page, { deviceBind: true })
   const read: string[] = []

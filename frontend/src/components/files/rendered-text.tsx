@@ -12,6 +12,9 @@ import { IconAction } from "@/components/icon-action"
 import { baseOf, mediaKind, parentOf, rawUrl } from "@/components/files/media"
 import { TextHead } from "@/components/files/preview-bits"
 import { HighlightedCode } from "@/components/files/code-highlight"
+import { useHeldPlace } from "@/components/files/scope-guard"
+import { refusalOf } from "@/components/files/scope"
+import { notify } from "@/lib/toast"
 import {
   indentJson,
   parseDelimited,
@@ -36,6 +39,9 @@ import {
  * one difference: a reference with no scheme is another file. A link to one
  * opens it in Files, a picture beside it is drawn through `GET /files/raw` and
  * its allowlist, and a picture from another site is named and not fetched.
+ * Held in a place (a container's mount), a reference out of it is this
+ * server's file, not the container's: its picture is named and not fetched,
+ * and its link says it leads out.
  */
 
 /** The view this preview gets, or nothing for lines that are only lines. */
@@ -156,8 +162,15 @@ function MarkdownFile({
   onOpenPath?: (path: string, folder: boolean) => void
   stage?: boolean
 }) {
-  const files = useMemo<MarkdownFiles>(
-    () => ({
+  const held = useHeldPlace()
+  const files = useMemo<MarkdownFiles>(() => {
+    const within = (ref: string) => {
+      const target = resolveRef(path, ref)
+      return target && (!held || held.holds(target.path)) ? target : null
+    }
+    return {
+      // The address is the Files page's, which follows a link out where it
+      // leads: a Ctrl-click goes there, a click here says it leads out.
       href: (ref) => {
         const target = resolveRef(path, ref)
         if (!target) return undefined
@@ -167,17 +180,20 @@ function MarkdownFile({
         return `/files?${query}`
       },
       open: (ref) => {
-        const target = resolveRef(path, ref)
-        if (target) onOpenPath?.(target.path, target.folder)
+        const target = within(ref)
+        if (target) return onOpenPath?.(target.path, target.folder)
+        const out = resolveRef(path, ref)
+        if (!out || !held) return
+        const { title, description } = refusalOf(baseOf(out.path), held, out.path)
+        notify.warning(title, { description })
       },
       image: (ref) => {
-        const target = resolveRef(path, ref)
+        const target = within(ref)
         if (!target || target.folder || mediaKind(baseOf(target.path)) !== "image") return undefined
         return rawUrl(target.path)
       },
-    }),
-    [path, onOpenPath],
-  )
+    }
+  }, [path, onOpenPath, held])
   return (
     <Markdown
       source={text}
