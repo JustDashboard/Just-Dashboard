@@ -610,8 +610,10 @@ first, cut at the limit. Then it settles the exits somebody asked for (`dockerx.
 the rule the container and stack pages draw in the browser: an asked exit comes back a `notice` with
 `requested` set, its status still said, so a restart's 143 is a stop on the deployment's Events tab,
 traffic strip and chart marks as it is on the container's page, and a reload that crashed is a crash
-on both. The socket settles each exit by the kill or stop heard before it (`ExitSettler`); an exit
-only a later stop names is settled by the next poll, whose copy the page prefers. A store that cannot be read
+on both. The socket settles each exit by the kill or stop heard before it (`ExitSettler`), the past
+it opens with included, so a stop pressed just before the page opened is a stop on the socket too; an
+exit only a later stop names is settled by the next poll, whose copy the page prefers. It subscribes
+before it reads that past, as the host feed does, and does not send an event the past already held. A store that cannot be read
 costs the history and not the feed. The response carries `recordSince` (the store's oldest row for
 any deployment — an environment with no events has been steady only as long as somebody was
 listening) and `retentionDays`; `since` is still the stream's own connection time, which the feed
