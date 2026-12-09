@@ -116,11 +116,6 @@ export const KNOWN: Record<string, Record<string, Record<string, number>>> = {
       'a "wiki_default"': 1,
     },
   },
-  docker__stacks: {
-    "label-content-name-mismatch": {
-      'a "Open analytics"': 1,
-    },
-  },
   docker__volumes: {
     "label-content-name-mismatch": {
       'button "Only volumes: anonymous, not mounted"': 1,

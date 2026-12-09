@@ -1,22 +1,29 @@
 import { expect, test, type Page } from "@playwright/test"
-import { CONTAINERS, EVENTS, mockStacks, user } from "./stacks-fixture"
+import { CONTAINERS, EVENTS, STACKS, STATS, mockStacks, user } from "./stacks-fixture"
 import { risen } from "./risen"
 
 /**
- * The Stacks page: Docker's identity line with the verdict, the band of what
- * each stack takes of the machine and what just happened, and the stacks as
- * one-line cards that open them.
+ * The Stacks page as the list it is since 9 Dec 2026, drawn as the
+ * Containers page is: no band over it and no frame round it, its heading held
+ * to the top of the sheet, each stack named with whose it is, and stacks
+ * chosen and deployed, restarted or stopped together. The host is
+ * `stacks-fixture`'s: six compose projects, a deployment's and the
+ * dashboard's own.
  */
 
-const rows = (page: Page) =>
-  page.getByRole("list", { name: "Stacks" }).locator("[data-slot=choice-row]")
-const stackRow = (page: Page, name: string) =>
-  rows(page).filter({ has: page.locator(`[data-workspace-item="stack:${name}"]`) })
+const rows = (page: Page) => page.locator("[role=row][data-workspace-item]")
+const row = (page: Page, stack: string) =>
+  page.locator(`[role=row][data-workspace-item="stack:${stack}"]`)
+const narrowRows = (page: Page) => page.locator("li[data-workspace-item]")
+const bar = (page: Page) => page.getByRole("region", { name: "Chosen stacks" })
+const toasts = (page: Page) => page.locator("[data-sonner-toast]")
 
 /** Opens the page and waits for the stacks to land, past the layout's own Docker check. */
-async function open(page: Page) {
+async function open(page: Page, width = 1440) {
+  await page.setViewportSize({ width, height: 900 })
   await page.goto("/docker/stacks")
-  await expect(rows(page).first()).toBeVisible({ timeout: 20_000 })
+  const landed = width >= 1280 ? rows(page) : narrowRows(page)
+  await expect(landed.first()).toBeVisible({ timeout: 20_000 })
 }
 
 /** A press that leaves the page loads the next route's code first. */
@@ -36,90 +43,123 @@ async function readOnly(page: Page) {
   )
 }
 
-test("the page opens on Docker and the native stack states", async ({ page }) => {
+test("the page is the list: no band over it, no frame round it", async ({ page }) => {
   await mockStacks(page)
-  await page.setViewportSize({ width: 1280, height: 900 })
   await open(page)
+
+  await expect(rows(page)).toHaveCount(8)
+  await expect(page.locator("[data-slot=bar-reading]")).toHaveCount(0)
+  await expect(page.locator("[data-slot=stack-band]")).toHaveCount(0)
+  await expect(page.locator("[data-slot=panel][data-framed]")).toHaveCount(0)
+  await expect(page.getByRole("table", { name: "Stacks" })).toBeVisible()
+  for (const name of ["Stack", "State", "Services", "CPU", "Memory"]) {
+    await expect(page.getByRole("columnheader", { name, exact: true })).toBeVisible()
+  }
+  // Below 2xl there is no room for Network and Ports.
+  await expect(page.getByRole("columnheader", { name: "Ports" })).toBeHidden()
 
   const identity = page.locator("[data-slot='host-identity']")
-  await expect(identity).toHaveAttribute("data-layout", "project")
   await expect(identity).toContainText("Docker 29.8.0")
-  await expect(identity).toContainText("4 stacks running")
-  await expect(identity).toContainText("5 of 6 stacks deployed")
-  await expect(identity).not.toContainText("need attention")
+  await expect(identity).toContainText("2 stacks failing")
+  await expect(identity).toContainText("6 of 8 stacks running")
+  // A leftover container is not one of the services the files declare.
+  await expect(identity).toContainText("14 of 19 services up")
   await expect(identity.getByRole("button", { name: "Create stack" })).toBeVisible()
 
-  // Running, stopped and never deployed, each by name.
-  await expect(rows(page)).toHaveCount(6)
-  const order = await page
-    .getByRole("list", { name: "Stacks" })
-    .locator("[data-workspace-item]")
-    .evaluateAll((all) => all.map((each) => each.getAttribute("data-workspace-item")))
-  expect(order).toEqual(
-    ["analytics", "monitoring", "n8n", "shop", "mailserver", "wiki"].map((n) => `stack:${n}`),
-  )
-
-  // The orphan is counted apart from the services the file declares.
-  await expect(stackRow(page, "analytics")).toContainText("2 of 2 services up")
-  await expect(stackRow(page, "analytics")).toContainText("1 orphan")
-  await expect(stackRow(page, "wiki")).toContainText("2 services defined")
-  await expect(page.getByText("0/0")).toHaveCount(0)
-
-  // Cards under a title and a hairline: no tiles, no table, no frame round the section.
-  await expect(page.locator("[data-slot='stat-grid']")).toHaveCount(0)
-  await expect(page.getByRole("table")).toHaveCount(0)
-  await expect(page.getByRole("region", { name: "Stacks", exact: true })).toHaveAttribute(
-    "data-plain",
-    "",
-  )
+  // Failing first, then running, stopped and never deployed, each by what
+  // the row calls it: the deployment by its project, shop-stack.
+  const order = () =>
+    rows(page).evaluateAll((all) => all.map((each) => each.getAttribute("data-workspace-item")))
+  await expect
+    .poll(order)
+    .toEqual(
+      [
+        "monitoring",
+        "n8n",
+        "analytics",
+        "just-dashboard",
+        "shop",
+        "jd-e111",
+        "mailserver",
+        "wiki",
+      ].map((name) => `stack:${name}`),
+    )
 })
 
-test("a stack's card sums its containers and opens the stack", async ({ page }) => {
+test("each row says how the stack is, what is wrong, and what it takes", async ({ page }) => {
   await mockStacks(page)
-  await page.setViewportSize({ width: 1280, height: 900 })
   await open(page)
 
-  const shop = stackRow(page, "shop")
+  const shop = row(page, "shop")
   await expect(shop).toContainText("Running")
-  await expect(shop).toContainText("4 of 4 services up")
-  await expect(shop).toContainText("4 ports published")
+  await expect(shop).toContainText("up 26m")
+  await expect(shop).toContainText("4 of 4 up")
+  // The figure is the stats feed's, which moves between reads.
+  await expect(shop.locator("[data-stack-cpu]")).toContainText(/0\.5\d cores/)
   await expect(shop).toContainText("762.0 MB")
+  await expect(shop).toContainText("9.3% of host")
   await expect(shop).toContainText("/srv/shop")
   await expect(shop.getByRole("img", { name: /api running/ })).toBeVisible()
-  // Up, but failing its own check, is said as what it means.
-  await expect(stackRow(page, "n8n")).toContainText("Degraded")
-  await expect(stackRow(page, "n8n")).toContainText("1 unhealthy")
-  // A stack with nothing running has no figures to give.
-  await expect(stackRow(page, "mailserver").locator("[data-stack-memory]")).toHaveText("")
 
-  await shop.getByRole("link", { name: "Open shop" }).click()
+  // What is wrong is named on the row: the service, and what it is doing.
+  await expect(row(page, "monitoring")).toContainText("Failing")
+  await expect(row(page, "monitoring")).toContainText("alertmanager killed for memory")
+  await expect(row(page, "n8n")).toContainText("n8n failing its check")
+  // A leftover container is counted apart from the services the file declares.
+  await expect(row(page, "analytics")).toContainText("2 of 2 up · 1 orphan")
+  await expect(row(page, "mailserver")).toContainText("stopped 2 days ago")
+  await expect(row(page, "wiki")).toContainText("never deployed")
+  await expect(row(page, "wiki")).toContainText("2 services defined")
+  // A stack with nothing running has no figures to give.
+  await expect(row(page, "mailserver").locator("[data-stack-memory]")).toHaveText("—")
+
+  await shop.getByRole("button", { name: "shop", exact: true }).click()
   await expect(page).toHaveURL(/\/docker\/stacks\/shop$/, NAVIGATION)
 })
 
-for (const width of [1280, 390]) {
-  test(`every stack is one line of one height at ${width}px, and nothing opens in place`, async ({
-    page,
-  }) => {
+test("a deployment's stack is named by its project, and the dashboard's is its own", async ({
+  page,
+}) => {
+  await mockStacks(page)
+  await open(page)
+
+  const deployment = row(page, "jd-e111")
+  await expect(deployment.locator("[data-workspace-primary]")).toHaveText("shop-stack")
+  await expect(deployment).toContainText(/Deployment\s*·\s*jd-e111/)
+  const own = row(page, "just-dashboard")
+  await expect(own).toContainText("This dashboard")
+  await expect(own).toContainText("/opt/just-dashboard")
+
+  // A search finds a deployment by its project's name too.
+  await page.getByPlaceholder("Stack, service or image").fill("shop-stack")
+  await expect(rows(page)).toHaveCount(1)
+  await expect(page.getByText("1 of 8 shown")).toBeVisible()
+})
+
+test("without the fleet, a deployment's stack keeps its compose name", async ({ page }) => {
+  await mockStacks(page, { fleet: false })
+  await open(page)
+  await expect(row(page, "jd-e111").locator("[data-workspace-primary]")).toHaveText("jd-e111")
+})
+
+for (const width of [1440, 390]) {
+  test(`every stack is one row of one height at ${width}px`, async ({ page }) => {
     await mockStacks(page)
-    await page.setViewportSize({ width, height: 900 })
-    await open(page)
+    await open(page, width)
     await risen(page)
 
-    // Four services, one, and none ever created; with Deploy and without.
-    const boxes = await rows(page).evaluateAll((all) =>
-      all.map((row) => {
+    const all = width >= 1280 ? rows(page) : narrowRows(page)
+    const boxes = await all.evaluateAll((each) =>
+      each.map((row) => {
         const box = row.getBoundingClientRect()
         return { top: box.top, height: box.height }
       }),
     )
-    expect(boxes).toHaveLength(6)
-    expect(new Set(boxes.map((box) => box.height)).size).toBe(1)
-    const steps = boxes.slice(1).map((box, index) => Math.round(box.top - boxes[index].top))
-    expect(new Set(steps).size).toBe(1)
+    expect(boxes).toHaveLength(8)
+    expect(new Set(boxes.map((box) => Math.round(box.height))).size).toBe(1)
 
-    // The services are the stack's page: no row lists them and none unfolds.
+    // The services are the stack's page: no row lists them.
     await expect(page.getByText("ghcr.io/acme/shop-api:2.4.1")).toHaveCount(0)
-    await expect(page.getByRole("button", { name: /^(Hide|Show) .+ containers$/ })).toHaveCount(0)
 
     if (width >= 1280) {
       // Read down their columns: every state starts on one edge, every figure ends on one.
@@ -133,109 +173,101 @@ for (const width of [1280, 390]) {
       expect(new Set(await edge("[data-stack-state]", "left")).size).toBe(1)
       expect(new Set(await edge("[data-stack-cpu]", "right")).size).toBe(1)
       expect(new Set(await edge("[data-stack-memory]", "right")).size).toBe(1)
-      const names = await rows(page)
-        .locator("[data-workspace-item]")
-        .evaluateAll((all) => all.map((each) => Math.round(each.getBoundingClientRect().left)))
-      expect(new Set(names).size).toBe(1)
+      expect(new Set(await edge("[data-workspace-primary]", "left")).size).toBe(1)
     } else {
-      // On a phone the state and the sums are the card's second line.
-      await expect(stackRow(page, "shop")).toContainText("4/4 up")
-      await expect(stackRow(page, "shop")).toContainText("762.0 MB")
-      await expect(stackRow(page, "wiki")).toContainText("Not deployed")
+      // Nothing is chosen on a phone, and a row's verbs stand beside its name.
+      await expect(page.getByRole("checkbox")).toHaveCount(0)
+      const shop = page.locator('li[data-workspace-item="stack:shop"]')
+      await expect(shop).toContainText("4 of 4 up")
+      const name = await shop.locator("[data-workspace-primary]").boundingBox()
+      const more = await shop.getByRole("button", { name: "More actions for shop" }).boundingBox()
+      expect(Math.abs(name!.y + name!.height / 2 - (more!.y + more!.height / 2))).toBeLessThan(8)
+      // A leftover container is said on a phone's row as on a wide one.
+      await expect(page.locator('li[data-workspace-item="stack:analytics"]')).toContainText(
+        "2 of 2 up · 1 orphan",
+      )
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       )
       expect(overflow).toBeLessThanOrEqual(1)
-      for (const name of ["analytics", "monitoring", "mailserver"]) {
-        const box = await stackRow(page, name).boundingBox()
-        expect(box!.x).toBeGreaterThanOrEqual(0)
-        expect(box!.x + box!.width).toBeLessThanOrEqual(390)
-      }
     }
   })
 }
 
-test("a deploy from the list does not change the card's height", async ({ page }) => {
-  const mocks = await mockStacks(page)
-  let finish!: () => void
-  const running = new Promise<void>((resolve) => (finish = resolve))
-  await page.route("**/api/v1/docker/stacks/wiki/up", async (route) => {
-    await running
-    await route.fallback()
-  })
-  await page.setViewportSize({ width: 1280, height: 900 })
-  await open(page)
-  await risen(page)
-
-  const wiki = stackRow(page, "wiki")
-  const before = await wiki.boundingBox()
-  const next = await stackRow(page, "mailserver").boundingBox()
-  // The stack that was never deployed is the one brand command in the list.
-  await wiki.getByRole("button", { name: "Deploy" }).click()
-  await expect(wiki).toContainText("Deploying…")
-  expect(await wiki.boundingBox()).toEqual(before)
-  expect(await stackRow(page, "mailserver").boundingBox()).toEqual(next)
-  // A second press while it runs is not a second deploy.
-  await expect(wiki.getByRole("button", { name: "Deploy" })).toBeDisabled()
-
-  finish()
-  await expect.poll(() => mocks.actions).toEqual(["wiki/up"])
-  await expect(stackRow(page, "shop").getByRole("button", { name: "Deploy" })).toHaveCount(0)
-})
-
-test("a card's menu holds the ways into the stack", async ({ page }) => {
+test("the heading holds to the top of the sheet as the list scrolls", async ({ page }) => {
   await mockStacks(page)
-  await page.setViewportSize({ width: 1280, height: 900 })
-  await open(page)
+  await page.setViewportSize({ width: 1440, height: 420 })
+  await page.goto("/docker/stacks")
+  await expect(rows(page)).toHaveCount(8, { timeout: 20_000 })
 
-  await stackRow(page, "shop").getByRole("button", { name: "More actions for shop" }).click()
-  await expect(page.getByRole("menuitem", { name: "View" })).toHaveAttribute(
-    "href",
-    "/docker/stacks/shop",
-  )
-  await expect(page.getByRole("menuitem", { name: "Files" })).toHaveAttribute(
-    "href",
-    "/files?path=%2Fsrv%2Fshop",
-  )
-  await expect(page.getByRole("menuitem", { name: "Open shell" })).toHaveAttribute(
-    "href",
-    "/terminal?cwd=%2Fsrv%2Fshop",
-  )
-  // Opening the menu is not opening the stack.
-  await expect(page).toHaveURL(/\/docker\/stacks$/)
+  const sheet = page.locator("[data-workspace-shell-scroll]")
+  await sheet.evaluate((el) => el.scrollTo({ top: el.scrollHeight }))
+  const heading = page.getByRole("columnheader", { name: "Stack", exact: true })
+  const top = await sheet.evaluate((el) => el.getBoundingClientRect().top)
+  const offset = async () => Math.round((await heading.boundingBox())!.y - top)
+  await expect.poll(offset).toBeGreaterThanOrEqual(0)
+  expect(await offset()).toBeLessThan(12)
 })
 
-test("the band names the heaviest stacks and narrows the list to one", async ({ page }) => {
+test("the state chips count and narrow, and the verdict is the failing chip", async ({ page }) => {
   await mockStacks(page)
   await open(page)
 
-  const processor = page.getByRole("region", { name: "Processor by stack" })
-  await expect(processor.getByRole("button", { name: "Only shop's containers" })).toBeVisible()
-  const memory = page.getByRole("region", { name: "Memory by stack" })
-  await memory.getByRole("button", { name: "Only analytics's containers" }).click()
-
+  const chips = page.getByRole("group", { name: "Filters" })
+  await expect(chips.getByRole("button", { name: /^Running/ })).toContainText("4")
+  await expect(chips.getByRole("button", { name: /^Failing/ })).toContainText("2")
+  await expect(chips.getByRole("button", { name: /^Stopped/ })).toContainText("1")
+  await chips.getByRole("button", { name: /^Not deployed/ }).click()
   await expect(rows(page)).toHaveCount(1)
-  await expect(stackRow(page, "analytics")).toBeVisible()
-  await expect(page.getByRole("heading", { level: 2, name: /^Stacks/ })).toContainText("1 of 6")
-  await page.getByRole("button", { name: "Showing analytics; press to show every stack" }).click()
-  await expect(rows(page)).toHaveCount(6)
+  await expect(row(page, "wiki")).toBeVisible()
+  await chips.getByRole("button", { name: "Clear every filter" }).click()
+  await expect(rows(page)).toHaveCount(8)
+
+  const verdict = page
+    .locator("[data-slot='host-identity']")
+    .getByRole("button", { name: /2 stacks failing/ })
+  await verdict.click()
+  await expect(verdict).toHaveAttribute("aria-pressed", "true")
+  await expect(rows(page)).toHaveCount(2)
+  await expect(chips.getByRole("button", { name: /^Failing/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
 })
 
-test("recent says what Docker did to the stacks, and a line opens its stack", async ({ page }) => {
+test("the kind menu narrows to deployments, compose projects or the dashboard", async ({
+  page,
+}) => {
   await mockStacks(page)
   await open(page)
 
-  const recent = page.getByRole("region", { name: "Recent changes" })
-  const line = recent.locator("[data-slot=bar-reading-line]")
-  // The words a stack's own services use for a health event (docker/words.ts).
-  await expect(line).toContainText("failing its check")
-  // The oom and the exit it caused are one mark.
-  const alertmanager = recent.getByRole("button", { name: /^Open monitoring: alertmanager/ })
-  await expect(alertmanager).toHaveCount(1)
-  await alertmanager.hover()
-  await expect(line).toContainText("killed for memory")
-  await alertmanager.click()
-  await expect(page).toHaveURL(/\/docker\/stacks\/monitoring$/, NAVIGATION)
+  await page.getByRole("button", { name: "Kind: every stack" }).click()
+  const menu = page.getByRole("menu")
+  await expect(menu.getByRole("menuitemradio", { name: /^Compose projects/ })).toContainText("6")
+  await menu.getByRole("menuitemradio", { name: /^Deployments/ }).click()
+  await expect(rows(page)).toHaveCount(1)
+  await expect(row(page, "jd-e111")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Kind: Deployments" })).toBeVisible()
+})
+
+test("a heading sorts the list, heaviest first", async ({ page }) => {
+  await mockStacks(page)
+  await open(page)
+
+  const first = () => rows(page).first().getAttribute("data-workspace-item")
+  await page.getByRole("button", { name: "Memory", exact: true }).click()
+  await expect.poll(first).toBe("stack:analytics")
+  await expect(page.getByRole("columnheader", { name: "Memory" })).toHaveAttribute(
+    "aria-sort",
+    "descending",
+  )
+  await page.getByRole("button", { name: "CPU", exact: true }).click()
+  await expect.poll(first).toBe("stack:shop")
+  // Nothing running is neither heaviest nor lightest: last in either direction.
+  const last = () => rows(page).last().getAttribute("data-workspace-item")
+  await expect.poll(last).toBe("stack:wiki")
+  await page.getByRole("button", { name: "CPU", exact: true }).click()
+  await expect.poll(last).toBe("stack:wiki")
 })
 
 // A 137 is docker stop's SIGKILL unless the event log says the kernel sent
@@ -244,23 +276,19 @@ test("a stack's strip draws a service killed for memory red, from the event log"
   page,
 }) => {
   await mockStacks(page)
-  await page.setViewportSize({ width: 1440, height: 900 })
   await open(page)
-  const strip = stackRow(page, "monitoring").getByRole("img", { name: /alertmanager/ })
+  const strip = row(page, "monitoring").getByRole("img", { name: /alertmanager/ })
   await expect(strip).toHaveAccessibleName(/alertmanager killed for memory/)
   await expect(strip.locator("[title='alertmanager: killed for memory']")).toHaveClass(
     /bg-destructive/,
   )
 })
 
-// The listing comes over the socket every two seconds and the event log is
-// polled every fifteen: a kill between two polls is on the listing first,
-// with Docker's flag, while the log's newest word for it is still a start.
-// That start does not hold the exit, so the flag answers at once.
+// The listing carries Docker's own flag, so a kill the event log has not
+// got yet still reads red.
 test("a fresh kill for memory reads red before the event log has it", async ({ page }) => {
   const alertmanager = CONTAINERS.find((c) => c.name.includes("alertmanager"))!
   const before = EVENTS.find((e) => e.id === alertmanager.id)!
-  // The log's newest word for it: a start this morning.
   const events = [
     ...EVENTS.filter((e) => e.id !== alertmanager.id),
     {
@@ -275,94 +303,200 @@ test("a fresh kill for memory reads red before the event log has it", async ({ p
     containers: CONTAINERS.map((c) => (c.id === alertmanager.id ? { ...c, oomKilled: true } : c)),
     events,
   })
-  await page.setViewportSize({ width: 1440, height: 900 })
   await open(page)
-  const strip = stackRow(page, "monitoring").getByRole("img", { name: /alertmanager/ })
-  // Well before the page could poll the log again.
+  const strip = row(page, "monitoring").getByRole("img", { name: /alertmanager/ })
   await expect(strip).toHaveAccessibleName(/alertmanager killed for memory/, { timeout: 5_000 })
 })
 
-test("the line and the band hold their place while the stacks are read", async ({ page }) => {
-  await mockStacks(page)
-  let land!: () => void
-  const held = new Promise<void>((resolve) => (land = resolve))
-  await page.route("**/api/v1/docker/stacks/", async (route) => {
-    await held
+test("a deploy from a row says so in its state and does not change its height", async ({
+  page,
+}) => {
+  const mocks = await mockStacks(page)
+  let finish!: () => void
+  const running = new Promise<void>((resolve) => (finish = resolve))
+  await page.route("**/api/v1/docker/stacks/wiki/up", async (route) => {
+    await running
     await route.fallback()
   })
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto("/docker/stacks")
-
-  const identity = page.locator("[data-slot='host-identity']")
-  const band = page.locator("[data-slot=stack-band]")
-  const blocks = band.locator("[data-slot=bar-reading]")
-  await expect(blocks).toHaveCount(3)
-  await expect(page.getByLabel("Processor by stack")).toContainText("Reading the stacks…")
-  await expect(page.getByRole("button", { name: "Showing analytics" })).toHaveCount(0)
+  await open(page)
   await risen(page)
-  const heights = await blocks.evaluateAll((all) =>
-    all.map((block) => block.getBoundingClientRect().height),
+
+  const wiki = row(page, "wiki")
+  const before = await wiki.boundingBox()
+  await wiki.getByRole("button", { name: "Deploy", exact: true }).click()
+  await expect(wiki).toContainText("Deploying…")
+  expect(await wiki.boundingBox()).toEqual(before)
+
+  finish()
+  await expect.poll(() => mocks.actions).toEqual(["wiki/up"])
+  // A stack that is wholly up has nothing to deploy from its row.
+  await expect(row(page, "shop").getByRole("button", { name: "Deploy", exact: true })).toHaveCount(
+    0,
   )
-  expect(new Set(heights).size).toBe(1)
-  const before = await band.boundingBox()
-  const line = await identity.boundingBox()
-
-  land()
-  await expect(stackRow(page, "analytics")).toBeVisible()
-  await expect(page.getByLabel("Processor by stack").getByRole("button").first()).toBeVisible()
-  await risen(page)
-  expect(await band.boundingBox()).toEqual(before)
-  expect(await identity.boundingBox()).toEqual(line)
+  // One running but failing its check is offered Deploy, as a bulk Deploy reaches it.
+  await expect(row(page, "n8n").getByRole("button", { name: "Deploy", exact: true })).toBeVisible()
 })
 
-test("the native state chips count and narrow without an attention filter", async ({ page }) => {
+test("Restart and Stop ask first, and say the command they run", async ({ page }) => {
+  const mocks = await mockStacks(page)
+  await open(page)
+
+  await row(page, "shop").getByRole("button", { name: "Stop", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("docker compose stop")
+  await dialog.getByRole("button", { name: "Stop", exact: true }).click()
+  await expect.poll(() => mocks.actions).toEqual(["shop/stop"])
+})
+
+test("Stop and remove asks for the stack's name typed", async ({ page }) => {
+  const mocks = await mockStacks(page)
+  await open(page)
+
+  await row(page, "shop").getByRole("button", { name: "More actions for shop" }).click()
+  await page.getByRole("menuitem", { name: "Stop & remove stack" }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("docker compose down")
+  const confirm = dialog.getByRole("button", { name: "Stop & remove" })
+  await expect(confirm).toBeDisabled()
+  await dialog.getByPlaceholder("Type the phrase above").fill("shop")
+  await confirm.click()
+  await expect.poll(() => mocks.actions).toEqual(["shop/down"])
+  expect(mocks.phrases["shop/down"]).toBe("shop")
+})
+
+test("a row's menu holds the ways into the stack, as words", async ({ page }) => {
   await mockStacks(page)
   await open(page)
 
-  await expect(page.getByRole("button", { name: /^Needs attention/ })).toHaveCount(0)
+  await row(page, "shop").getByRole("button", { name: "More actions for shop" }).click()
+  const menu = page.getByRole("menu")
+  for (const name of ["Open", "Logs", "Compose file", "Files", "Open a shell here"]) {
+    await expect(menu.getByRole("menuitem", { name, exact: true })).toBeVisible()
+  }
+  // Opening the menu is not opening the stack.
+  await expect(page).toHaveURL(/\/docker\/stacks$/)
+  await menu.getByRole("menuitem", { name: "Logs" }).click()
+  await expect(page).toHaveURL(/\/docker\/stacks\/shop\?tab=logs$/, NAVIGATION)
+})
 
-  await page.getByRole("button", { name: /^Not deployed/ }).click()
-  await expect(rows(page)).toHaveCount(1)
-  await expect(stackRow(page, "wiki")).toBeVisible()
-  await page.getByRole("button", { name: "Show stacks in every state" }).click()
-  await expect(rows(page)).toHaveCount(6)
+test("the dashboard's own stack keeps the ways in and no compose verb", async ({ page }) => {
+  await mockStacks(page)
+  await open(page)
+
+  const own = row(page, "just-dashboard")
+  await expect(own.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0)
+  await expect(own.getByRole("button", { name: "Restart", exact: true })).toHaveCount(0)
+  await own.getByRole("button", { name: /^More actions for just-dashboard/ }).click()
+  await expect(page.getByRole("menuitem", { name: "Open", exact: true })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: "Stop & remove stack" })).toHaveCount(0)
+})
+
+test("chosen stacks are stopped together, never the dashboard's own", async ({ page }) => {
+  const mocks = await mockStacks(page)
+  await open(page)
+
+  await expect(row(page, "just-dashboard").getByRole("checkbox")).toBeDisabled()
+  // Why it cannot be chosen reaches a keyboard and a screen reader, not only a pointer's title.
+  await expect(row(page, "just-dashboard").getByRole("checkbox")).toHaveAccessibleDescription(
+    /dashboard's own stack/,
+  )
+  await page.getByRole("checkbox", { name: "Choose every stack shown" }).click()
+  await expect(bar(page)).toContainText("7 stacks chosen")
+  // Deploy reaches what is not wholly up; Restart and Stop what runs.
+  await expect(bar(page).getByRole("button", { name: "Deploy 4 stacks" })).toBeVisible()
+  await expect(bar(page).getByRole("button", { name: "Restart 5 stacks" })).toBeVisible()
+  await bar(page).getByRole("button", { name: "Stop 5 stacks" }).click()
+
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("docker compose stop")
+  // A deployment stopped here reads as down; its own page says it was meant.
+  await expect(dialog.getByRole("link", { name: "shop-stack" })).toBeVisible()
+  await dialog.getByRole("button", { name: "Stop 5" }).click()
+  await expect
+    .poll(() => [...mocks.actions].sort())
+    .toEqual(["analytics", "jd-e111", "monitoring", "n8n", "shop"].map((name) => `${name}/stop`))
+  expect(mocks.actions.some((each) => each.startsWith("just-dashboard"))).toBe(false)
+  await expect(bar(page)).toHaveCount(0)
+})
+
+test("a chosen row's product tiles are cut in its fill, not the page's ground", async ({
+  page,
+}) => {
+  await mockStacks(page)
+  await open(page)
+
+  const shop = row(page, "shop")
+  await shop.getByRole("checkbox").click()
+  await expect(shop).toHaveAttribute("data-chosen", "true")
+  await expect
+    .poll(() =>
+      shop.evaluate((each) => {
+        const fill = getComputedStyle(each).backgroundColor
+        // The tiles are what draws a ring in the stack's cell: shop's three products.
+        const cell = each.querySelector("[role=cell]:has([data-workspace-primary])")!
+        const tiles = [...cell.querySelectorAll("span")].filter(
+          (tile) => getComputedStyle(tile).boxShadow !== "none",
+        )
+        return (
+          tiles.length > 1 && tiles.every((tile) => getComputedStyle(tile).boxShadow.includes(fill))
+        )
+      }),
+    )
+    .toBe(true)
+})
+
+test("Escape lets go of the chosen stacks before the filters", async ({ page }) => {
+  await mockStacks(page)
+  await open(page)
+
+  await page.getByRole("button", { name: /^Running/ }).click()
+  await row(page, "shop").getByRole("checkbox").click()
+  await expect(bar(page)).toContainText("1 stack chosen")
+  await page.keyboard.press("Escape")
+  await expect(bar(page)).toHaveCount(0)
+  await expect(rows(page)).toHaveCount(4)
+  await page.keyboard.press("Escape")
+  await expect(rows(page)).toHaveCount(8)
 })
 
 test("searching an image finds the stacks running it, and each says which service", async ({
   page,
 }) => {
   await mockStacks(page)
-  await page.setViewportSize({ width: 1280, height: 900 })
   await open(page)
   await risen(page)
-  const height = (await stackRow(page, "shop").boundingBox())!.height
+  const height = (await row(page, "shop").boundingBox())!.height
 
   await page.getByPlaceholder("Stack, service or image").fill("postgres")
-  await expect(rows(page)).toHaveCount(2)
-  await expect(stackRow(page, "shop")).toContainText("matches db")
-  await expect(stackRow(page, "n8n")).toContainText("matches postgres")
-  // Said on the line the directory was on: the card is no taller for it.
-  await expect(stackRow(page, "shop")).not.toContainText("/srv/shop")
-  expect((await stackRow(page, "shop").boundingBox())!.height).toBe(height)
+  await expect(rows(page)).toHaveCount(3)
+  await expect(row(page, "shop")).toContainText("matches db")
+  await expect(row(page, "n8n")).toContainText("matches postgres")
+  // A deployment found by a service says which too, after whose it is.
+  await expect(row(page, "jd-e111")).toContainText("Deployment·matches db")
+  await expect(row(page, "jd-e111")).not.toContainText("jd-e111")
+  // Said on the line the directory was on: the row is no taller for it.
+  await expect(row(page, "shop")).not.toContainText("/srv/shop")
+  expect((await row(page, "shop").boundingBox())!.height).toBe(height)
 
   await page.getByPlaceholder("Stack, service or image").fill("nothing-runs-this")
   await expect(page.getByText("Nothing matches those filters")).toBeVisible()
   await page.getByRole("button", { name: "Clear filters" }).click()
-  await expect(rows(page)).toHaveCount(6)
+  await expect(rows(page)).toHaveCount(8)
 })
 
 test("a read-only account sees the stacks and no command it cannot use", async ({ page }) => {
   await mockStacks(page)
   await readOnly(page)
-  await page.setViewportSize({ width: 1280, height: 900 })
   await open(page)
 
-  await expect(rows(page)).toHaveCount(6)
+  await expect(rows(page)).toHaveCount(8)
   await expect(page.getByRole("button", { name: "Create stack" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Deploy", exact: true })).toHaveCount(0)
-  await stackRow(page, "shop").getByRole("button", { name: "More actions for shop" }).click()
-  await expect(page.getByRole("menuitem", { name: "View" })).toBeVisible()
-  await expect(page.getByRole("menuitem", { name: "Open shell" })).toHaveCount(0)
+  await expect(page.getByRole("checkbox")).toHaveCount(0)
+  await row(page, "shop").getByRole("button", { name: "More actions for shop" }).click()
+  await expect(page.getByRole("menuitem", { name: "Open", exact: true })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: "Open a shell here" })).toHaveCount(0)
+  await expect(page.getByRole("menuitem", { name: "Stop & remove stack" })).toHaveCount(0)
 })
 
 test("Create stack is the line's one command and opens its form", async ({ page }) => {
@@ -389,5 +523,274 @@ test("a server with no stacks offers to create one", async ({ page }) => {
   await page.goto("/docker/stacks")
   await expect(page.getByText("No compose stacks found")).toBeVisible({ timeout: 20_000 })
   await expect(page.getByRole("button", { name: "Create stack" }).first()).toBeVisible()
-  await expect(page.getByLabel("Memory by stack")).toContainText("No stack is running.")
+  await expect(page.getByRole("table", { name: "Stacks" })).toHaveCount(0)
+})
+
+test("the line and the rows hold their place while the stacks are read", async ({ page }) => {
+  await mockStacks(page)
+  let land!: () => void
+  const held = new Promise<void>((resolve) => (land = resolve))
+  await page.route("**/api/v1/docker/stacks/", async (route) => {
+    await held
+    await route.fallback()
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks")
+
+  const identity = page.locator("[data-slot='host-identity']")
+  const ghost = page.locator("[data-slot=stack-ghosts] > *").first()
+  await expect(ghost).toBeVisible({ timeout: 20_000 })
+  await risen(page)
+  const before = await ghost.boundingBox()
+  const line = await identity.boundingBox()
+
+  land()
+  await expect(rows(page).first()).toBeVisible()
+  await risen(page)
+  const first = await rows(page).first().boundingBox()
+  expect(Math.round(first!.y)).toBe(Math.round(before!.y))
+  expect(Math.round(first!.height)).toBe(Math.round(before!.height))
+  expect(await identity.boundingBox()).toEqual(line)
+})
+
+/** Waits for the list's animations to end, so a box read is not one read mid-motion. */
+const still = (page: Page) =>
+  expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document
+            .querySelector("[data-slot=stack-list]")
+            ?.getAnimations({ subtree: true })
+            // A running stack's dot breathes for as long as the feed flows.
+            .filter(
+              (each) =>
+                each.playState === "running" &&
+                each.effect?.getComputedTiming().iterations !== Infinity,
+            ).length ?? 0,
+      ),
+    )
+    .toBe(0)
+
+test("a row keeps its height and place hovered, with its menu open, and chosen", async ({
+  page,
+}) => {
+  await mockStacks(page)
+  await open(page)
+  await risen(page)
+  await still(page)
+
+  const shop = row(page, "shop")
+  const below = row(page, "jd-e111")
+  const place = async () => ({
+    shop: await shop.boundingBox(),
+    below: (await below.boundingBox())!.y,
+  })
+  const before = await place()
+
+  await shop.hover()
+  await still(page)
+  expect(await place()).toEqual(before)
+
+  await shop.getByRole("button", { name: "More actions for shop" }).click()
+  await expect(page.getByRole("menu")).toBeVisible()
+  await still(page)
+  expect(await place()).toEqual(before)
+  await page.keyboard.press("Escape")
+  // A closing menu hands focus back to its trigger after its exit.
+  await expect(page.getByRole("menu")).toHaveCount(0)
+
+  await shop.getByRole("checkbox").click()
+  await expect(shop).toHaveAttribute("data-chosen", "true")
+  await still(page)
+  expect(await place()).toEqual(before)
+})
+
+test("a stack with no compose file it can reach is read-only: no box to tick, no compose verb", async ({
+  page,
+}) => {
+  const stacks = STACKS.map((each) =>
+    each.name === "analytics" ? { ...each, managed: false } : each,
+  )
+  await mockStacks(page, { stacks })
+  await open(page)
+
+  const analytics = row(page, "analytics")
+  await expect(analytics).toContainText("read-only")
+  await expect(analytics.getByRole("checkbox")).toBeDisabled()
+  await expect(analytics.locator("label[title]")).toHaveAttribute("title", /No compose file/)
+  for (const name of ["Deploy", "Restart", "Stop"]) {
+    await expect(analytics.getByRole("button", { name, exact: true })).toHaveCount(0)
+  }
+  await analytics.getByRole("button", { name: "More actions for analytics" }).click()
+  await expect(page.getByRole("menuitem", { name: "Open", exact: true })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: "Pull & redeploy" })).toHaveCount(0)
+  await expect(page.getByRole("menuitem", { name: "Stop & remove stack" })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("menu")).toHaveCount(0)
+
+  // Every stack shown that can be chosen: not it, and not the dashboard's own.
+  await page.getByRole("checkbox", { name: "Choose every stack shown" }).click()
+  await expect(bar(page)).toContainText("6 stacks chosen")
+  await expect(analytics.getByRole("checkbox")).not.toBeChecked()
+})
+
+test("Deploy reaches what is not wholly up without asking; Restart names what it reaches", async ({
+  page,
+}) => {
+  const mocks = await mockStacks(page)
+  await open(page)
+  // The dialog lists the names the rows had at the press: wait for the fleet's.
+  await expect(row(page, "jd-e111")).toContainText("shop-stack")
+
+  await page.getByRole("checkbox", { name: "Choose every stack shown" }).click()
+  await bar(page).getByRole("button", { name: "Restart 5 stacks" }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("docker compose restart")
+  // By what the list calls them: the deployment by its project.
+  await expect(dialog).toContainText("shop-stack")
+  await expect(dialog).not.toContainText("jd-e111")
+  await expect(dialog).not.toContainText("just-dashboard")
+  // Only a Stop is told a deployment's own page stops it properly.
+  await expect(dialog.getByRole("link", { name: "shop-stack" })).toHaveCount(0)
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(mocks.actions).toEqual([])
+
+  await bar(page).getByRole("button", { name: "Deploy 4 stacks" }).click()
+  await expect
+    .poll(() => [...mocks.actions].sort())
+    .toEqual(["mailserver", "monitoring", "n8n", "wiki"].map((name) => `${name}/up`))
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(toasts(page)).toContainText("4 stacks deployed")
+  await expect(bar(page)).toHaveCount(0)
+})
+
+test("a bulk Stop goes three at a time, waits out the budget, and keeps only the failure chosen", async ({
+  page,
+}) => {
+  test.setTimeout(60_000)
+  const mocks = await mockStacks(page, {
+    slowMs: 400,
+    refusals: { monitoring: 1 },
+    failing: { n8n: "n8n refused: device or resource busy" },
+  })
+  await open(page)
+
+  await page.getByRole("checkbox", { name: "Choose every stack shown" }).click()
+  await bar(page).getByRole("button", { name: "Stop 5 stacks" }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByRole("button", { name: "Stop 5" }).click()
+  await expect(dialog).toHaveCount(0, { timeout: 30_000 })
+
+  // The refusal was sent again once the budget let it, and never counted as a failure.
+  expect(mocks.calls.filter((call) => call.status === 429)).toEqual([
+    { key: "monitoring/stop", status: 429 },
+  ])
+  expect([...mocks.actions].sort()).toEqual(
+    ["analytics", "jd-e111", "monitoring", "shop"].map((name) => `${name}/stop`),
+  )
+  expect(mocks.peak).toBeLessThanOrEqual(3)
+  expect(mocks.peak).toBeGreaterThanOrEqual(2)
+
+  // One toast, naming the one that failed and why.
+  await expect(toasts(page)).toHaveCount(1)
+  await expect(toasts(page)).toContainText("Could not stop n8n (4 stopped)")
+  await expect(toasts(page)).toContainText("device or resource busy")
+  await expect(bar(page)).toContainText("1 stack chosen")
+  await expect(row(page, "n8n").getByRole("checkbox")).toBeChecked()
+  await expect(page.locator("[role=row][data-chosen]")).toHaveCount(1)
+})
+
+test("Escape lets go of the kind before the state", async ({ page }) => {
+  await mockStacks(page)
+  await open(page)
+
+  await page.getByRole("button", { name: /^Running/ }).click()
+  await page.getByRole("button", { name: "Kind: every stack" }).click()
+  await page.getByRole("menuitemradio", { name: /^Compose projects/ }).click()
+  await expect(page.getByRole("menu")).toHaveCount(0)
+  await expect(rows(page)).toHaveCount(2)
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("button", { name: "Kind: every stack" })).toBeVisible()
+  await expect(rows(page)).toHaveCount(4)
+  await page.keyboard.press("Escape")
+  await expect(rows(page)).toHaveCount(8)
+})
+
+test("with one kind of stack there is no kind menu", async ({ page }) => {
+  const compose = new Set(["shop", "monitoring", "n8n", "analytics", "mailserver", "wiki"])
+  const ours = (each: { composeStack: string }) => compose.has(each.composeStack)
+  await mockStacks(page, {
+    stacks: STACKS.filter((each) => compose.has(each.name)),
+    containers: CONTAINERS.filter(ours),
+    // A stat is named `<stack>-<service>-1`, and none of these stacks has a dash in its name.
+    stats: STATS.filter((stat) => compose.has(stat.name.split("-")[0])),
+  })
+  await open(page)
+  await expect(rows(page)).toHaveCount(6)
+  await expect(page.getByRole("button", { name: /^Kind:/ })).toHaveCount(0)
+})
+
+// A feed that stops on an open socket, as a hung daemon's does: the toolbar
+// says so and no dot breathes over the last figures it sent.
+test("a containers feed that goes silent says not updating", async ({ page }) => {
+  test.setTimeout(60_000)
+  await mockStacks(page)
+  let beats = 0
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
+    const send = () => {
+      ws.send(JSON.stringify({ type: "containers", data: CONTAINERS }))
+      ws.send(JSON.stringify({ type: "stats", data: STATS }))
+      beats += 1
+    }
+    send()
+    const timer = setInterval(() => {
+      if (beats >= 4) return clearInterval(timer)
+      send()
+    }, 2_000)
+    ws.onClose(() => clearInterval(timer))
+  })
+  await open(page)
+
+  const toolbar = page.locator("[data-slot=list-toolbar]")
+  await expect(toolbar.getByText("Live", { exact: true })).toBeVisible()
+  await expect(row(page, "shop").locator(".animate-breathe")).toHaveCount(1)
+  await expect(toolbar.getByText("Not updating", { exact: true })).toBeVisible({ timeout: 30_000 })
+  expect(beats).toBe(4)
+  await expect(rows(page).locator(".animate-breathe")).toHaveCount(0)
+  await expect(rows(page)).toHaveCount(8)
+})
+
+test("a remembered kind holds while the containers say who runs what", async ({ page }) => {
+  await mockStacks(page)
+  // The containers socket says who owns a stack; this one waits to be let go.
+  let release = () => {}
+  let held = false
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
+    const send = () => {
+      ws.send(JSON.stringify({ type: "containers", data: CONTAINERS }))
+      ws.send(JSON.stringify({ type: "stats", data: STATS }))
+    }
+    if (held) release = send
+    else send()
+  })
+  await open(page)
+  await page.getByRole("button", { name: "Kind: every stack" }).click()
+  await page.getByRole("menuitemradio", { name: /^Deployments/ }).click()
+  await expect(page.getByRole("menu")).toHaveCount(0)
+  await expect(rows(page)).toHaveCount(1)
+
+  held = true
+  await page.reload()
+  // The stacks are read, but not yet whose they are: the kind stays chosen
+  // and the list waits in its ghosts rather than showing every stack.
+  await expect(page.getByRole("button", { name: "Kind: Deployments" })).toBeVisible({
+    timeout: 20_000,
+  })
+  await expect(page.locator("[data-slot=stack-list][aria-busy=true]")).toBeVisible()
+  await expect(rows(page)).toHaveCount(0)
+  release()
+  await expect(rows(page)).toHaveCount(1)
+  await expect(row(page, "jd-e111")).toContainText("shop-stack")
 })

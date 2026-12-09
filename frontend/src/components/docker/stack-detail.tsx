@@ -232,6 +232,7 @@ export function StackPage() {
             onClearFilters={rail.clearFilters}
             caption={rail.caption}
             onOpen={open}
+            nameOf={rail.nameOf}
             bindings={rail.bindings}
           />
           <StackBody

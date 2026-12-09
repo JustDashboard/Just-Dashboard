@@ -545,7 +545,7 @@ on the page at all. It had no tiles to take apart; what it lacked was readings. 
 the server's identity line — the Compose mark, Docker's version, stacks deployed, services running,
 ports published — with the attention verdict at its right end, red where a service fails its check
 or exited on an error and amber for the rest, a press of which narrows the table as the chip does.
-Under it `components/docker/stack-band.tsx` is Services' band for applications, in bar readings (§10)
+Under it `components/docker/stack-band.tsx` (removed in 0.9.3) was Services' band for applications, in bar readings (§10)
 that were rows under a `ShareBar` until 0.8.5: the five stacks using the most processor and memory
 on Live's bar the size of the machine, each a sum over the stack's containers from the containers
 socket, a press narrowing the table to that stack; and Recent, the daemon's last starts, exits with
@@ -569,6 +569,29 @@ deployed, the last three only while there is one); a stack folds its containers 
 a container's state moves the moment Docker's does and the list is read again when one does, so the
 stack's own state follows within the second. Below 1280px the same rows are drawn down rather than
 across, chosen once by a media query.
+
+**The Stacks page lost its band and its cards on 9 Dec 2026** (0.9.3), at the operator's request
+that it be drawn as the Containers page had been in 0.9.2, alike but for stacks. The bar readings
+(`stack-band.tsx` (removed): the five busiest stacks and Recent) went, as the band is leaving the
+product; the busiest stacks are a sort by CPU or memory away, and a stack's events are on its own
+page and the Events page. The one-line cards became the rows of a grid read as a table
+(`stack-list.tsx`), on hairlines with no frame and a heading that holds to the top of the sheet, so
+the state, services, cores and memory are read down their columns and sorted by a press on their
+heading. What differs from Containers is what a stack is. **What is wrong is said on the row**: the
+failing service and what it did ("alertmanager killed for memory", "n8n failing its check"), the
+services down in a stack that is up, how long it has been up, when it stopped; a stack with a
+failing service is Failing, a chip and the verdict, where it read as Running. Orphans are counted
+apart in amber and are not failing. **Who it belongs to**: a deployment's stack is `jd-e<id>`, so
+it is named by its project from the fleet, as Containers names a deployment's containers, with the
+compose name under it; the dashboard's own stack says so. There is no List / By project cut — every
+stack already is a project — so the menu beside the chips narrows by kind (Deployments, Compose
+projects, This dashboard), drawn only while there are two kinds. **Choosing several** works as on
+Containers, with the stack's verbs: Deploy, Restart and Stop, each stack one call through the
+destructive budget, three at once; Stop & remove is never a bulk verb, because it asks for each
+stack's name typed. The dashboard's own stack cannot be chosen and has no compose verbs on its row,
+for the same reason its containers are left out of a bulk Stop; a read-only stack (one the
+dashboard did not find a compose file for) cannot be chosen either. Memory's second line is its
+share of the host, since a stack has no limit of its own to be read against.
 Docker's Images page took the same shape on 2026-10-08, at the operator's request, because it
 had no life: four grey lines of disk figures, a notice and a column of grey cards, nothing on it
 told apart by anything but its words. It opens on Docker's identity line (the engine's version,

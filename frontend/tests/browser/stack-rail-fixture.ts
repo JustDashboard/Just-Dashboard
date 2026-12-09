@@ -5,8 +5,9 @@ import { DETAIL, mockStackDetail as mockDetail } from "./stack-detail-fixture"
  * The server's other stacks, for the rail beside a stack's page: `shop` (the
  * one `stack-detail-fixture` opens) among a monitoring stack that is partly
  * up, an analytics stack that runs, a mail server stopped on purpose and a
- * wiki that was never deployed. The list's order is running first by name,
- * then stopped, then never deployed.
+ * wiki that was never deployed. The list's order is failing first (shop, whose
+ * worker is in a restart loop), then running by name, then stopped, then never
+ * deployed.
  */
 
 type Service = { name: string; image: string; state?: string; health?: string }

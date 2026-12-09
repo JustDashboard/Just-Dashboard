@@ -1,11 +1,21 @@
 import { describe, expect, test } from "bun:test"
 import {
-  exitCode,
+  agoSeconds,
+  choosable,
+  matchingStacks,
+  publishedCount,
   serviceSegments,
+  servicesWords,
+  sortStacks,
   stackBucket,
-  stackChanges,
+  stackBulkPlan,
+  stackFailureWords,
   stackLines,
-  visibleStacks,
+  stackName,
+  stackOwner,
+  stackSortOf,
+  STACK_SORT_WORDS,
+  stateDetail,
 } from "./stack-readings"
 
 const service = (name, over = {}) => ({
@@ -41,13 +51,40 @@ const stat = (id, cpuPercent, memUsage, over = {}) => ({ id, cpuPercent, memUsag
 describe("stackBucket", () => {
   // Every stack is counted under exactly one chip, so the chips add up to the
   // stack count and none of them double-counts a stack that is up but wrong.
-  test("puts each stack in one bucket, by observed running state", () => {
+  test("puts each stack in one bucket, failing first, then by what runs", () => {
     expect(stackBucket(stack("a"))).toBe("running")
     expect(stackBucket(stack("a", { state: "partial" }))).toBe("running")
+    // A leftover container is not a failure: it is said on the row.
     expect(stackBucket(stack("a", { orphans: ["old"] }))).toBe("running")
+    // Nor is one that crashed or fails its check: a deploy removes it.
+    for (const old of [
+      service("old", { state: "exited", status: "Exited (1) 1 minute ago" }),
+      service("old", { health: "unhealthy" }),
+    ]) {
+      expect(
+        stackBucket(
+          stack("a", { services: [service("api"), service("db"), old], orphans: ["old"] }),
+        ),
+      ).toBe("running")
+    }
     expect(stackBucket(stack("a", { services: [service("api", { health: "unhealthy" })] }))).toBe(
-      "running",
+      "failing",
     )
+    expect(
+      stackBucket(
+        stack("a", {
+          services: [service("api", { state: "exited", status: "Exited (1) 1 minute ago" })],
+        }),
+      ),
+    ).toBe("failing")
+    // A 137 alone is docker stop's; the event log says when the kernel sent it.
+    const killed = stack("a", {
+      running: 0,
+      state: "stopped",
+      services: [service("api", { state: "exited", status: "Exited (137) 1 minute ago" })],
+    })
+    expect(stackBucket(killed)).toBe("stopped")
+    expect(stackBucket(killed, new Set(["api-id"]))).toBe("failing")
     expect(stackBucket(stack("a", { running: 0, state: "stopped" }))).toBe("stopped")
     expect(
       stackBucket(
@@ -71,6 +108,20 @@ describe("stackLines", () => {
       {},
     )
     expect(lines.map((l) => l.stack.name)).toEqual(["alpha", "monitoring", "zeta", "mail", "wiki"])
+  })
+
+  test("a stack whose container just crashed is failing before the list is read again", () => {
+    const [line] = stackLines(
+      [stack("shop")],
+      [container("api-id", { state: "exited", status: "Exited (1) 1 second ago" })],
+      {},
+    )
+    expect(line.bucket).toBe("failing")
+    expect(line.segments.find((s) => s.name === "api")).toEqual({
+      name: "api",
+      state: "failing",
+      word: "exited with 1",
+    })
   })
 
   // The socket moves the moment Docker does; the stack list is a poll, so a
@@ -126,7 +177,7 @@ describe("stackLines", () => {
   })
 })
 
-describe("visibleStacks", () => {
+describe("matchingStacks", () => {
   const lines = stackLines(
     [
       stack("shop", {
@@ -137,19 +188,25 @@ describe("visibleStacks", () => {
       }),
       stack("wiki", { deployed: false, running: 0, services: [] }),
       stack("n8n", { services: [service("postgres", { image: "postgres:16" })] }),
+      stack("jd-e111", { services: [service("web", { image: "registry.example/shop:2" })] }),
     ],
     [],
     {},
   )
+  const owner = (line) =>
+    line.stack.name === "jd-e111"
+      ? { key: "deployment:111", kind: "deployment", name: "shop-stack", project: { id: 9 } }
+      : { key: line.stack.name, kind: "stack", name: line.stack.name }
 
   test("a stack's name keeps it whole; a service or an image says which matched", () => {
-    expect(visibleStacks(lines, { query: "" }).map((v) => v.line.stack.name)).toEqual(
+    expect(matchingStacks(lines, { query: "" }).map((v) => v.line.stack.name)).toEqual(
       lines.map((l) => l.stack.name),
     )
-    expect(visibleStacks(lines, { query: "Shop" })).toEqual([
-      { line: lines.find((l) => l.stack.name === "shop") },
+    expect(matchingStacks(lines, { query: "Shop" }, owner).map((v) => v.line.stack.name)).toEqual([
+      "jd-e111",
+      "shop",
     ])
-    const found = visibleStacks(lines, { query: "postgres" })
+    const found = matchingStacks(lines, { query: "postgres" })
     expect(found.map((v) => [v.line.stack.name, v.matched])).toEqual([
       ["n8n", ["postgres"]],
       ["shop", ["db"]],
@@ -158,78 +215,339 @@ describe("visibleStacks", () => {
     expect(found[1].line.lines).toHaveLength(2)
   })
 
-  test("the state chip and the band's pick narrow before the search does", () => {
+  test("the state chip and the kind narrow before the search does", () => {
     expect(
-      visibleStacks(lines, { query: "", state: "undeployed" }).map((v) => v.line.stack.name),
+      matchingStacks(lines, { query: "", state: "undeployed" }).map((v) => v.line.stack.name),
     ).toEqual(["wiki"])
     expect(
-      visibleStacks(lines, { query: "postgres", focus: "shop" }).map((v) => v.line.stack.name),
-    ).toEqual(["shop"])
-    expect(visibleStacks(lines, { query: "nothing" })).toEqual([])
+      matchingStacks(lines, { query: "", kind: "deployment" }, owner).map((v) => v.line.stack.name),
+    ).toEqual(["jd-e111"])
+    expect(
+      matchingStacks(lines, { query: "", kind: "stack" }, owner).map((v) => v.line.stack.name),
+    ).toEqual(["n8n", "shop", "wiki"])
+    expect(matchingStacks(lines, { query: "nothing" })).toEqual([])
   })
 })
 
-describe("exitCode", () => {
-  test("reads the code out of Docker's status", () => {
-    expect(exitCode("Exited (137) 12 minutes ago")).toBe(137)
-    expect(exitCode("Exited (0) 2 days ago")).toBe(0)
-    expect(exitCode("Up 2 hours")).toBeUndefined()
-  })
-})
+describe("sortStacks", () => {
+  const lines = stackLines(
+    [
+      stack("alpha"),
+      stack("beta"),
+      stack("gone", { running: 0, state: "stopped" }),
+      stack("bad", { services: [service("api", { health: "unhealthy" }), service("db")] }),
+    ],
+    [],
+    {},
+  ).map((line) => ({ line }))
+  const set = (name, cpu, memory) => {
+    const entry = lines.find((each) => each.line.stack.name === name)
+    entry.line = { ...entry.line, cpu, memory, measured: true }
+  }
+  set("alpha", 10, 100)
+  set("beta", 80, 50)
+  set("bad", 30, 300)
+  const names = (rows) => rows.map((row) => row.line.stack.name)
 
-const event = (seconds, action, over = {}) => ({
-  time: new Date(Date.UTC(2026, 9, 8, 12, 0, seconds)).toISOString(),
-  type: "container",
-  action,
-  name: "monitoring-alertmanager-1",
-  stack: "monitoring",
-  service: "alertmanager",
-  message: "",
-  level: "info",
-  source: "compose",
-  ...over,
-})
-
-describe("stackChanges", () => {
-  test("says what changed whether a service is serving, newest first", () => {
-    const changes = stackChanges([
-      event(1, "create"),
-      event(2, "start"),
-      event(3, "health_status: unhealthy"),
-      event(4, "kill"),
-      event(5, "die", { level: "error", exitCode: "1" }),
-      event(6, "die", { exitCode: "0" }),
-    ])
-    // In the words the stack's own services use (docker/words.ts).
-    expect(changes.map((c) => [c.verb, c.tone])).toEqual([
-      ["exited cleanly", "stopped"],
-      ["exited 1", "danger"],
-      ["failing its check", "danger"],
-      ["started", "running"],
+  test("by state puts what is failing first, then by name", () => {
+    expect(names(sortStacks(lines, { key: "state", dir: "asc" }))).toEqual([
+      "bad",
+      "alpha",
+      "beta",
+      "gone",
     ])
   })
 
-  // An out-of-memory kill and the exit it causes arrive a moment apart, in
-  // either order, and are one thing that happened.
-  test("folds an out-of-memory kill and its exit into one line", () => {
-    for (const pair of [
-      [event(10, "oom"), event(10, "die", { level: "error", exitCode: "137" })],
-      [event(10, "die", { level: "error", exitCode: "137" }), event(11, "oom")],
+  test("by a figure, heaviest first, and a stack with nothing running last either way", () => {
+    expect(names(sortStacks(lines, { key: "cpu", dir: "desc" }))).toEqual([
+      "beta",
+      "bad",
+      "alpha",
+      "gone",
+    ])
+    expect(names(sortStacks(lines, { key: "memory", dir: "asc" }))).toEqual([
+      "beta",
+      "alpha",
+      "bad",
+      "gone",
+    ])
+  })
+
+  test("by name, by what the row calls it", () => {
+    const called = (line) => (line.stack.name === "gone" ? "aardvark" : line.stack.name)
+    expect(names(sortStacks(lines, { key: "name", dir: "asc" }, called))[0]).toBe("gone")
+  })
+})
+
+describe("stackOwner", () => {
+  const deployment = { key: "deployment:111", kind: "deployment", name: "shop-stack", project: {} }
+  const line = (name, ids) => ({
+    stack: stack(name),
+    lines: ids.map((id) => ({ container: container(id) })),
+  })
+
+  test("a deployment's project is named by its project; the dashboard's by what runs it", () => {
+    const ownerFor = (c) =>
+      c.id === "e111" ? deployment : { key: "x", kind: "stack", name: "x", stack: "x" }
+    expect(stackOwner(line("jd-e111", ["e111"]), ownerFor, new Set())).toBe(deployment)
+    expect(stackName(line("jd-e111", ["e111"]), deployment)).toBe("shop-stack")
+    expect(stackOwner(line("panel", []), ownerFor, new Set(["panel"])).kind).toBe("dashboard")
+    expect(stackOwner(line("wiki", []), ownerFor, new Set())).toEqual({
+      key: "wiki",
+      kind: "stack",
+      name: "wiki",
+      stack: "wiki",
+    })
+  })
+
+  // Before the socket's first frame, or with the socket down, there is no
+  // container to read: the stack list's own services still say it.
+  test("a dashboard run under another name is the dashboard's with no containers to read", () => {
+    const ownerFor = () => ({ key: "x", kind: "stack", name: "x", stack: "x" })
+    const panel = {
+      stack: stack("panel", {
+        services: [
+          service("backend", { image: "ghcr.io/justdashboard/just-dashboard-backend:0.9.3" }),
+          service("caddy", { image: "caddy:2" }),
+        ],
+      }),
+      lines: [],
+    }
+    expect(stackOwner(panel, ownerFor, new Set()).kind).toBe("dashboard")
+    // A deployment's backend runs on the image the runtime built, not the dashboard's.
+    const shop = {
+      stack: stack("shop", {
+        services: [service("backend", { image: "just-dashboard/deployment-7:abc" })],
+      }),
+      lines: [],
+    }
+    expect(stackOwner(shop, ownerFor, new Set()).kind).toBe("stack")
+  })
+
+  test("without the fleet, a deployment keeps its compose name", () => {
+    const unnamed = { ...deployment, project: undefined, name: "jd-e111" }
+    expect(stackName(line("jd-e111", ["e111"]), unnamed)).toBe("jd-e111")
+  })
+})
+
+describe("stateDetail and servicesWords", () => {
+  const now = Date.UTC(2026, 11, 9, 12, 0, 0)
+  const started = (minutes) => new Date(now - minutes * 60_000).toISOString()
+
+  test("names the first failing service and how many more", () => {
+    const [line] = stackLines(
+      [
+        stack("shop", {
+          services: [
+            service("api", { health: "unhealthy" }),
+            service("db", { state: "exited", status: "Exited (1) 1 minute ago" }),
+          ],
+        }),
+      ],
+      [],
+      {},
+    )
+    expect(stateDetail(line, now)).toEqual({
+      words: "api failing its check · 1 more",
+      tone: "danger",
+    })
+  })
+
+  test("says how long it has been whole, by its youngest container", () => {
+    const [line] = stackLines(
+      [stack("shop")],
+      [
+        container("api-id", { startedAt: started(26), uptimeSeconds: 0 }),
+        container("db-id", { startedAt: started(600), uptimeSeconds: 0 }),
+      ],
+      {},
+    )
+    expect(stateDetail(line, now)).toEqual({ words: "up 26m" })
+    expect(servicesWords(line)).toBe("2 of 2 up")
+  })
+
+  test("which part is down, when it stopped, and that it never ran", () => {
+    const [partial] = stackLines(
+      [
+        stack("shop", {
+          services: [
+            service("api"),
+            service("db", { state: "exited", status: "Exited (0) 2 hours ago" }),
+          ],
+        }),
+      ],
+      [],
+      {},
+    )
+    expect(stateDetail(partial, now)).toEqual({ words: "db is down" })
+    const [stopped] = stackLines(
+      [
+        stack("mail", {
+          running: 0,
+          services: [service("mail", { state: "exited", status: "Exited (0) 2 days ago" })],
+        }),
+      ],
+      [container("mail-id", { state: "exited", status: "Exited (0) 2 days ago" })],
+      {},
+    )
+    expect(stateDetail(stopped, now).words).toMatch(/^stopped 2 days? ago$/)
+    const [never] = stackLines(
+      [stack("wiki", { running: 0, deployed: false, services: [], declared: ["db", "wiki"] })],
+      [],
+      {},
+    )
+    expect(stateDetail(never, now)).toEqual({ words: "never deployed" })
+    expect(servicesWords(never)).toBe("2 services defined")
+  })
+
+  test("a stopped stack says when the last of it stopped, not the first named", () => {
+    const [stopped] = stackLines(
+      [
+        stack("mail", {
+          running: 0,
+          state: "stopped",
+          services: [
+            service("api", { state: "exited", status: "Exited (0) 3 days ago" }),
+            service("db", { state: "exited", status: "Exited (0) About an hour ago" }),
+          ],
+        }),
+      ],
+      [
+        container("api-id", { state: "exited", status: "Exited (0) 3 days ago" }),
+        container("db-id", { state: "exited", status: "Exited (0) About an hour ago" }),
+      ],
+      {},
+    )
+    expect(stateDetail(stopped, now)).toEqual({ words: "stopped an hour ago" })
+  })
+
+  test("a leftover container is neither what is failing nor what is down", () => {
+    const [line] = stackLines(
+      [
+        stack("shop", {
+          services: [
+            service("api"),
+            service("db"),
+            service("old", { state: "exited", status: "Exited (1) 1 minute ago" }),
+          ],
+          orphans: ["old"],
+        }),
+      ],
+      [],
+      {},
+    )
+    expect(line.bucket).toBe("running")
+    expect(stateDetail(line, now)).toBeUndefined()
+    expect(servicesWords(line)).toBe("2 of 2 up")
+  })
+})
+
+describe("agoSeconds", () => {
+  test("reads Docker's words for how long ago", () => {
+    expect(agoSeconds("less than a second ago")).toBe(0)
+    expect(agoSeconds("12 seconds ago")).toBe(12)
+    expect(agoSeconds("a minute ago")).toBe(60)
+    expect(agoSeconds("an hour ago")).toBe(3600)
+    expect(agoSeconds("2 days ago")).toBe(172_800)
+    expect(agoSeconds("3 weeks ago")).toBe(3 * 604_800)
+    expect(agoSeconds("whenever")).toBe(Infinity)
+  })
+})
+
+describe("publishedCount", () => {
+  test("counts a port Docker lists for 0.0.0.0 and for :: once, and only what runs", () => {
+    const port = (ip, publicPort) => ({ ip, privatePort: 80, publicPort, type: "tcp" })
+    const lines = stackLines(
+      [
+        stack("shop", {
+          services: [
+            service("web", {
+              ports: [port("0.0.0.0", 8080), port("::", 8080), { privatePort: 9 }],
+            }),
+            service("db", { ports: [port("127.0.0.1", 5432)] }),
+            service("job", {
+              state: "exited",
+              status: "Exited (0) 1 minute ago",
+              ports: [port("0.0.0.0", 9000)],
+            }),
+          ],
+        }),
+      ],
+      [],
+      {},
+    )
+    expect(publishedCount(lines)).toBe(2)
+  })
+})
+
+describe("stackSortOf", () => {
+  test("keeps an order the list knows, and reads any other as the default", () => {
+    expect(stackSortOf({ key: "cpu", dir: "desc" })).toEqual({ key: "cpu", dir: "desc" })
+    for (const stored of [
+      undefined,
+      null,
+      "cpu",
+      { key: "services", dir: "asc" },
+      { key: "toString", dir: "asc" },
+      { key: "cpu", dir: "up" },
     ]) {
-      const changes = stackChanges(pair)
-      expect(changes).toHaveLength(1)
-      expect(changes[0].verb).toBe("killed for memory")
-      expect(changes[0].tone).toBe("danger")
+      expect(stackSortOf(stored)).toEqual({ key: "state", dir: "asc" })
     }
   })
 
-  test("leaves out what happened to no stack, and to other kinds of object", () => {
+  test("says each order and its direction in words", () => {
+    expect(STACK_SORT_WORDS.state.asc).toBe("failing first")
+    expect(STACK_SORT_WORDS.state.desc).toBe("failing last")
+  })
+})
+
+describe("stackBulkPlan", () => {
+  const rows = stackLines(
+    [
+      stack("up"),
+      stack("down", { running: 0, state: "stopped" }),
+      stack("new", { running: 0, deployed: false, state: "not-deployed", services: [] }),
+      stack("ro", { managed: false, running: 0, state: "stopped" }),
+      stack("panel"),
+    ],
+    [],
+    {},
+  ).map((line) => ({
+    line,
+    owner:
+      line.stack.name === "panel"
+        ? { kind: "dashboard", key: "just-dashboard", name: "Just Dashboard" }
+        : { kind: "stack", key: line.stack.name, name: line.stack.name },
+  }))
+  const reach = (action) => stackBulkPlan(rows, action).map((row) => row.line.stack.name)
+
+  test("Deploy reaches what is not wholly up; Restart and Stop what runs", () => {
+    expect(reach("up")).toEqual(["down", "new"])
+    expect(reach("restart")).toEqual(["up"])
+    expect(reach("stop")).toEqual(["up"])
+  })
+
+  test("never a stack with no compose file here, nor the dashboard's own", () => {
     expect(
-      stackChanges([
-        event(1, "start", { stack: undefined }),
-        event(2, "connect", { type: "network" }),
-      ]),
-    ).toEqual([])
+      rows.filter((row) => !choosable(row.line, row.owner)).map((r) => r.line.stack.name),
+    ).toEqual(["panel", "ro"])
+  })
+
+  test("a run that did not all go through names what failed and why", () => {
+    expect(stackFailureWords("up", [{ name: "shop", reason: "compose failed" }], 2)).toEqual({
+      title: "Could not deploy shop (2 deployed)",
+      description: "compose failed",
+    })
+    expect(
+      stackFailureWords(
+        "stop",
+        [
+          { name: "a", reason: "x" },
+          { name: "b", reason: "y" },
+        ],
+        0,
+      ),
+    ).toEqual({ title: "Could not stop a and b", description: "" })
   })
 })
 
@@ -271,7 +589,7 @@ describe("serviceSegments", () => {
     expect(segments.map((s) => [s.name, s.state, s.word])).toEqual([
       ["web", "running", "running"],
       ["api", "starting", "starting"],
-      ["kuma", "failing", "unhealthy"],
+      ["kuma", "failing", "failing its check"],
       ["loop", "failing", "restarting"],
       ["cache", "missing", "not created"],
     ])

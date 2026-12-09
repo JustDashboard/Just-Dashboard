@@ -156,14 +156,14 @@ nothing mounts) or the cleanup. Each Docker list page opens on `DockerIdentity p
 as the title, "Docker 29.x" as the first fact); the container and stack pages put one command and
 `⋯` on the identity line, and Image and Volume draw their picture inside their first view. The table of every container is `/docker/containers` only: the section's
 title links to it and the verdict opens it narrowed to what is failing. The page is drawn before
-anything is read, every list as the ghosts of as many rows as it drew last time. Stacks (`stacks-tab.tsx`) lists each stack as a one-line card
-(`stack-row.tsx`): logos, name and directory, then a strip of its services' states
-(`serviceSegments`: an exit reads as the container cards read it, a 137 stop grey and the
-kernel's kill for memory red, from the event log or, where it has lost the exit, Docker's flag on
-the listing), its state with
-how much of it is up, summed CPU and memory and published ports in columns that line up, Deploy for
-a stack that is down, an arrow and a menu (View, Files, Open shell); nothing expands in place, and a
-stack found by a service's name or image says which matched. A stack's page reads in a container
+anything is read, every list as the ghosts of as many rows as it drew last time. Stacks (`stacks-tab.tsx`) lists each stack as a row of a grid read as a
+table (`stack-list.tsx`): marks, name and owner or directory, its state with what is wrong, then a
+strip of its services' states (`serviceSegments`: an exit reads as the container cards read it, a
+137 stop grey and the kernel's kill for memory red, from the event log or, where it has lost the
+exit, Docker's flag on the listing) with how many declared services are up, summed cores and
+memory, from `2xl` network and ports, and the row's verbs and menu; nothing expands in place, and a
+stack found by a service's name or image says which matched. The overview's compose projects keep
+the one-line cards (`stack-row.tsx`), failing first and saying Failing in red as the list does. A stack's page reads in a container
 page's older order (the band, the ports-and-networks picture, the services table), and keeps its
 list beside it from `xl` (`stack-rail.tsx`, a copy of `procs/process-rail.tsx`): the list's own
 search, chips and order from its session keys, the item on screen filled (and drawn first when the
@@ -1060,21 +1060,38 @@ that does something.
   after the image is read again and nothing uses it, since a forced removal also takes an image a
   stopped container was made from. A pull from an image's page follows the tag to the image it
   points at afterwards.
-- `stacks-tab.tsx` is the Stacks page, read the way Services is (`design-system.md` §15 pass 2):
-  Docker's identity line (stacks running beside its name, stacks deployed, services running, ports
-  published, Create stack as its command), then `stack-band.tsx`, bar readings
-  (the five stacks using the most processor and memory as spans of one bar the size of the machine,
-  summed over each stack's containers from the containers socket, a press narrowing the list to that
-  stack; and Recent, the daemon's last starts, exits with their codes, out-of-memory kills folded into
-  the exit they caused and failed checks, each a tick on the last day opening its stack), then the
-  stacks as one-line cards (`stack-row.tsx`, a `ChoiceRow` each): logos, name and directory, a strip
-  of its services' states, its state with how many declared services are up, its summed CPU and
-  memory, its published ports, the one action that belongs there (deploy when the application is
-  down), an arrow and a menu, in columns that line up and at one height in every state. A stack's
-  containers are its page: until 0.8.7 they were rows under the stack's own in one table,
-  folding away per session. A stack found by a service's name or image says
-  which matched. Stacks are running first, then stopped, then never deployed, each by name.
-  The joins, buckets and change words are pure (`stack-readings.ts`, unit-tested). A stack's own page follows the same rule as a container's: the compose verbs that are pressed
+- `stacks-tab.tsx` is the Stacks page, drawn as the Containers page is since 0.9.3 (no band, no
+  frame): Docker's identity line (stacks running, declared services up, ports published, the
+  failing verdict at its end narrowing the list, Create stack as its command), then the list, which
+  is the page. `stack-toolbar.tsx` holds the search (a stack, a service or an image), the count
+  shown, Live or Not updating, the state chips (Running, Failing in red, Stopped, Not deployed) and,
+  while there is more than one kind, a Kind menu (Deployments, Compose projects, This dashboard).
+  Who owns a stack is known from the containers socket's first frame, so a remembered kind is held,
+  the list in its ghosts and the stack rail with only the stack on screen, until that frame, the
+  feed's drop or six seconds (`OWNERS_WAIT_MS`).
+  `stack-list.tsx` is a grid read as a table whose heading holds to the top of the sheet, on
+  hairlines with no frame. A row is: a box from `xl` (`stack-bulk.tsx`); the stack's marks and
+  name, a deployment's stack named by its project from the fleet with "Deployment · jd-e…" under
+  it and the dashboard's own as "This dashboard"; its state with what is wrong named (the failing
+  service and what it did, the services down, how long it has been up, when it stopped, never
+  deployed); its services' strip with how many of the declared are up and the orphans apart; its
+  summed cores and memory with its share of the host; from `2xl` its network rates and ports; then
+  its verbs (`stack-actions.tsx`) — Deploy, Restart and Stop inline, and a menu of Open, Logs,
+  Compose file, Files, Open a shell here, Pull & redeploy and Stop & remove stack, the last with the
+  stack's name typed (the compose project's, where a deployment's row says its project's). Deploy
+  stands on a row that is not wholly up or has a service failing, as a bulk Deploy reaches it; while
+  a command runs on a stack its compose verbs stay drawn but cannot be pressed, and a bulk run that
+  reaches it counts it as failed. A leftover container never makes a stack Failing; its row counts
+  it apart. The dashboard's own stack has no compose verbs on its row. Below `xl` the rows
+  are drawn down: one mark, the name and whose it is with the verbs beside them, then the state, a
+  line of figures (the orphans apart) and the ports, and nothing is chosen. It sorts by name, state,
+  CPU and memory (the services' strip is not a sort), and a stack
+  with nothing running has no figures and goes last either way; by default failing comes first,
+  then running, stopped and never deployed, each by name. Chosen stacks are deployed, restarted or
+  stopped together from a bar at the foot, three at a time through the destructive budget (a
+  refusal is waited out); the dashboard's own stack and the read-only ones cannot be chosen, and
+  there is no bulk Stop & remove, which takes each stack's name typed. The joins, buckets, owners,
+  sort and bulk plan are pure (`stack-readings.ts`, unit-tested). A stack's own page follows the same rule as a container's: the compose verbs that are pressed
   daily (deploy, restart) sit inline, and the rest are behind one overflow menu, one word to a line,
   drawn the same way as the container menu. Its services and the deploy preview's services are framed
   tables (below), its deployment history a rail beside the record it reads; the network panel's shape

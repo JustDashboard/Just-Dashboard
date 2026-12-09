@@ -201,10 +201,6 @@ export default function DockerOverviewPage() {
   useEffect(() => {
     if (stacks.data && projectsWaiting !== projectsLanded) rememberProjects(projectsLanded)
   }, [stacks.data, projectsWaiting, projectsLanded, rememberProjects])
-  const lines = useMemo(
-    () => stackLines(detected, containers, stats),
-    [detected, containers, stats],
-  )
   const events = useMemo(() => mergeEvents(feed.data?.events ?? [], live), [feed.data, live])
   const changes = useMemo(() => recentChanges(events, now), [events, now])
   const exits = useMemo(() => lastExits(events), [events])
@@ -219,6 +215,10 @@ export default function DockerOverviewPage() {
   const buckets = useMemo(
     () => new Map(containers.map((c) => [c.id, containerBucket(c, oomKilled.has(c.id))])),
     [containers, oomKilled],
+  )
+  const lines = useMemo(
+    () => stackLines(detected, containers, stats, oomKilled),
+    [detected, containers, stats, oomKilled],
   )
 
   // A change names a container by the name a redeploy keeps; the id it had
@@ -429,13 +429,7 @@ export default function DockerOverviewPage() {
               ) : (
                 <ChoiceList aria-label="Compose projects" className="animate-rise pt-3">
                   {lines.map((line) => (
-                    <StackChoiceRow
-                      key={line.stack.name}
-                      line={line}
-                      figures={false}
-                      arrow={false}
-                      oomKilled={oomKilled}
-                    />
+                    <StackChoiceRow key={line.stack.name} line={line} arrow={false} />
                   ))}
                 </ChoiceList>
               )}

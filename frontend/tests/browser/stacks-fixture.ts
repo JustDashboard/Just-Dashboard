@@ -1,4 +1,5 @@
 import type { Page, Route } from "@playwright/test"
+import { showcaseFleet } from "./deploy-fixture"
 
 /**
  * A server's compose stacks, as the Stacks page reads them: the stack list
@@ -10,7 +11,9 @@ import type { Page, Route } from "@playwright/test"
  * shop that is fine and busy, monitoring with Alertmanager killed for memory,
  * n8n up but failing its health check, analytics running a worker its compose
  * file no longer declares, a mail server stopped two days ago, and a wiki that
- * was written and never deployed.
+ * was written and never deployed. Beside them, what a server running the
+ * dashboard adds: a deployment's compose project (`jd-e111`, which the fleet
+ * names shop-stack) and the dashboard's own.
  */
 
 const NOW = Date.now()
@@ -64,7 +67,18 @@ type Spec = {
   cpu?: number
   memory?: number
   restartPolicy?: string
+  /** Labels beyond compose's own: a deployment's, or the dashboard's role. */
+  labels?: Record<string, string>
+  /** The compose directory, where it is not `/srv/<stack>`. */
+  dir?: string
 }
+
+/** What the deployment runtime stamps on a deployment's containers (`deploymentOf`). */
+const deployed = (environment: number, release: number) => ({
+  "io.just-dashboard.managed": "true",
+  "io.just-dashboard.environment-id": String(environment),
+  "io.just-dashboard.release-number": String(release),
+})
 
 const SPECS: Spec[] = [
   // shop: four services, all up, the API carrying the traffic.
@@ -218,6 +232,58 @@ const SPECS: Spec[] = [
     status: "Exited (0) 2 days ago",
     since: 2 * DAY,
   },
+  // jd-e111: a deployment's compose project, which the fleet names shop-stack.
+  {
+    id: "f1a2b3c4d5e6",
+    stack: "jd-e111",
+    service: "web",
+    image: "registry.gitlab.com/acme/shop:2.4.0",
+    since: 5 * HOUR,
+    cpu: 18.4,
+    memory: 288 * MB,
+    labels: deployed(111, 12),
+    dir: "/var/lib/just-dashboard/deployments/e111",
+  },
+  {
+    id: "f2b3c4d5e6f7",
+    stack: "jd-e111",
+    service: "db",
+    image: "postgres:16-alpine",
+    health: "healthy",
+    since: 5 * HOUR,
+    cpu: 6.2,
+    memory: 412 * MB,
+    labels: deployed(111, 12),
+    dir: "/var/lib/just-dashboard/deployments/e111",
+  },
+  // just-dashboard: the dashboard's own project, which no bulk verb reaches.
+  {
+    id: "a9b8c7d6e5f4",
+    stack: "just-dashboard",
+    service: "backend",
+    image: "ghcr.io/justdashboard/just-dashboard-backend:0.9.21",
+    health: "healthy",
+    since: 4 * DAY,
+    cpu: 9.8,
+    memory: 141 * MB,
+    labels: { "io.just-dashboard.role": "dashboard" },
+    dir: "/opt/just-dashboard",
+  },
+  {
+    id: "a8b7c6d5e4f3",
+    stack: "just-dashboard",
+    service: "proxy",
+    image: "caddy:2.10-alpine",
+    since: 4 * DAY,
+    ports: [
+      { ip: "0.0.0.0", privatePort: 80, publicPort: 8080, type: "tcp" },
+      { ip: "0.0.0.0", privatePort: 443, publicPort: 8443, type: "tcp" },
+    ],
+    cpu: 0.8,
+    memory: 38 * MB,
+    labels: { "io.just-dashboard.role": "dashboard" },
+    dir: "/opt/just-dashboard",
+  },
 ]
 
 function container(spec: Spec) {
@@ -242,7 +308,8 @@ function container(spec: Spec) {
     labels: {
       "com.docker.compose.project": spec.stack,
       "com.docker.compose.service": spec.service,
-      "com.docker.compose.project.working_dir": `/srv/${spec.stack}`,
+      "com.docker.compose.project.working_dir": spec.dir ?? `/srv/${spec.stack}`,
+      ...spec.labels,
     },
     networks: [`${spec.stack}_default`],
     composeStack: spec.stack,
@@ -348,19 +415,27 @@ const missing = (name: string): Service => ({
 
 function stack(
   name: string,
-  over: { state: string; summary: string; declared: string[]; orphans?: string[] },
+  over: {
+    state: string
+    summary: string
+    declared: string[]
+    orphans?: string[]
+    dir?: string
+    managed?: boolean
+  },
   extra: Service[] = [],
 ) {
   const list = [...services(name), ...extra].sort((a, b) => a.name.localeCompare(b.name))
   const present = list.filter((s) => !s.missing)
+  const dir = over.dir ?? `/srv/${name}`
   return {
     name,
-    workingDir: `/srv/${name}`,
-    configFiles: [`/srv/${name}/compose.yaml`],
+    workingDir: dir,
+    configFiles: [`${dir}/compose.yaml`],
     services: list,
     running: present.filter((s) => s.state === "running").length,
     total: over.declared.length,
-    managed: true,
+    managed: over.managed ?? true,
     declared: over.declared,
     declaredSource: "file",
     containers: present.length,
@@ -407,6 +482,18 @@ export const STACKS = [
     },
     [missing("db"), missing("wiki")],
   ),
+  stack("jd-e111", {
+    state: "running",
+    summary: "Running · 2/2 services",
+    declared: ["db", "web"],
+    dir: "/var/lib/just-dashboard/deployments/e111",
+  }),
+  stack("just-dashboard", {
+    state: "running",
+    summary: "Running · 2/2 services",
+    declared: ["backend", "proxy"],
+    dir: "/opt/just-dashboard",
+  }),
 ]
 
 function event(
@@ -506,17 +593,38 @@ const json = (route: Route, body: unknown) =>
 export type StackMocks = {
   /** Every stack action posted, as `name/action`. */
   actions: string[]
+  /** The phrase each action was confirmed with, by `name/action`, where it carried one. */
+  phrases: Record<string, string>
+  /** Every stack action answered, with its status, in the order they were sent. */
+  calls: { key: string; status: number }[]
+  /** The most stack actions in flight at once. */
+  peak: number
 }
 
 /**
  * The server behind the Stacks page. `stacks` replaces the list, for a spec
- * that needs a server with nothing on it.
+ * that needs a server with nothing on it; `fleet: false` refuses the fleet,
+ * so a deployment's stack keeps its compose name. For the bulk verbs:
+ * `slowMs` holds each answer that long, `refusals` has the destructive budget
+ * refuse a stack's first calls with a 429 and `Retry-After: 1`, as `destrLim`
+ * answers, and `failing` has compose fail on a stack with that message.
  */
 export async function mockStacks(
   page: Page,
-  options: { stacks?: object[]; containers?: object[]; stats?: object[]; events?: object[] } = {},
+  options: {
+    stacks?: object[]
+    containers?: object[]
+    stats?: object[]
+    events?: object[]
+    fleet?: boolean
+    slowMs?: number
+    refusals?: Record<string, number>
+    failing?: Record<string, string>
+  } = {},
 ): Promise<StackMocks> {
-  const mocks: StackMocks = { actions: [] }
+  const mocks: StackMocks = { actions: [], phrases: {}, calls: [], peak: 0 }
+  const refusals = { ...options.refusals }
+  let inFlight = 0
   await page.routeWebSocket("**/api/v1/system/stream**", (socket) => {
     socket.send(JSON.stringify({ type: "host", data: HOST }))
     socket.send(JSON.stringify({ type: "metrics", data: SNAPSHOT }))
@@ -524,6 +632,9 @@ export async function mockStacks(
   await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (socket) => {
     socket.send(JSON.stringify({ type: "containers", data: options.containers ?? CONTAINERS }))
     socket.send(JSON.stringify({ type: "stats", data: options.stats ?? STATS }))
+  })
+  await page.routeWebSocket(/\/api\/v1\/docker\/events\/stream/, (socket) => {
+    socket.send(JSON.stringify({ type: "events", data: options.events ?? EVENTS }))
   })
   await page.route("**/api/v1/**", async (route) => {
     const url = new URL(route.request().url())
@@ -534,6 +645,9 @@ export async function mockStacks(
     if (path === "/system/host") return json(route, HOST)
     if (path === "/system/metrics") return json(route, SNAPSHOT)
     if (path === "/docker/ping") return json(route, { available: true, serverVersion: "29.8.0" })
+    if (path === "/docker/info") {
+      return json(route, { ServerVersion: "29.8.0", Images: 21, Driver: "overlay2" })
+    }
     if (path === "/docker/stacks/" && method === "GET") return json(route, options.stacks ?? STACKS)
     if (path === "/docker/containers/") return json(route, options.containers ?? CONTAINERS)
     if (path === "/docker/containers/stats/history") return json(route, SPARKLINES)
@@ -545,10 +659,59 @@ export async function mockStacks(
         events: options.events ?? EVENTS,
       })
     }
-    const action = path.match(/^\/docker\/stacks\/([^/]+)\/(up|run)$/)
+    if (path === "/deploy/" && url.searchParams.get("view") === "fleet") {
+      if (options.fleet === false) {
+        return route.fulfill({
+          status: 403,
+          contentType: "application/json",
+          body: JSON.stringify({ error: { code: "forbidden", message: "No" } }),
+        })
+      }
+      return json(route, {
+        deployments: showcaseFleet,
+        activeWork: [],
+        slots: { heavyUsed: 0, heavyCapacity: 1, lightUsed: 0, lightCapacity: 4 },
+      })
+    }
+    const action = path.match(
+      /^\/docker\/stacks\/([^/]+)\/(up|run|start|stop|restart|update|recreate|down)$/,
+    )
     if (action && method === "POST") {
-      mocks.actions.push(`${decodeURIComponent(action[1])}/${action[2]}`)
-      return json(route, { ok: true })
+      const name = decodeURIComponent(action[1])
+      const key = `${name}/${action[2]}`
+      if ((refusals[name] ?? 0) > 0) {
+        refusals[name]--
+        mocks.calls.push({ key, status: 429 })
+        return route.fulfill({
+          status: 429,
+          contentType: "application/json",
+          headers: { "Retry-After": "1" },
+          body: JSON.stringify({
+            error: { code: "rate_limited", message: "too many requests, slow down" },
+          }),
+        })
+      }
+      inFlight++
+      mocks.peak = Math.max(mocks.peak, inFlight)
+      try {
+        if (options.slowMs) await new Promise((r) => setTimeout(r, options.slowMs))
+      } finally {
+        inFlight--
+      }
+      const failure = options.failing?.[name]
+      if (failure !== undefined) {
+        mocks.calls.push({ key, status: 500 })
+        return route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ error: { code: "docker_error", message: failure } }),
+        })
+      }
+      mocks.calls.push({ key, status: 200 })
+      mocks.actions.push(key)
+      const phrase = route.request().headers()["x-confirm"]
+      if (phrase) mocks.phrases[key] = decodeURIComponent(phrase)
+      return json(route, { exitCode: 0, output: "" })
     }
     return route.fulfill({
       status: 503,
