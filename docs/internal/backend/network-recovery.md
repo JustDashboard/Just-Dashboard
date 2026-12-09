@@ -21,6 +21,11 @@ enrols as subsystem `sshd` with a closed set of sshd files and systemctl undo (s
 have separate owners and are not covered by this journal. Their existing synchronous rollback does
 not imply independent recovery.
 
+Every `commit`, `ProtectFirewallChange` (once its recovery, if any, is over), drift repair and in-process
+recovery (an expired or reverted pending change) ends by calling the function `OnFirewallChange` set,
+which the API wires to netsec's `FirewallChanged`: the firewall status a container page polls
+(`netsec.RecentStatus`) is read again rather than kept from before the change or its undo.
+
 [Selected persistent native profiles](network-native-managers.md) also use this journal with a
 closed native owner/checkpoint recovery payload. Their addressing, DNS/domain and explicit-route
 edits always require pending confirmation; they do not create dashboard-managed boot files.

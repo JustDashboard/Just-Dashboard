@@ -183,12 +183,26 @@ func (s *Server) liveOOMKills(target deploy.SizingTarget, from time.Time) sizing
 	}
 	running, _, _ := s.modules.dockerEvents.Status()
 	out.Watching = running
-	if kept := s.modules.dockerEvents.KeptSince(); !kept.IsZero() {
-		out.Since = &kept
-	}
 	events := s.modules.dockerEvents.Find(eventScanWidth, dockerx.EventFilter{Kinds: []string{"container"}})
+	// Read after the events, so an event dropped in between moves it later
+	// rather than leaving it earlier than what was read.
+	if since := oomRecordSince(events, s.modules.dockerEvents.KeptSince(), eventScanWidth); !since.IsZero() {
+		out.Since = &since
+	}
 	out.Kills = countOOMKills(events, target.LiveReleaseID, target.LiveContainerIDs, from)
 	return out
+}
+
+// oomRecordSince is where the events read for an OOM count begin: where the
+// log's record does, or, when the read stopped at its bound, at the oldest
+// event it reached, since anything older was not looked at.
+func oomRecordSince(events []dockerx.Event, kept time.Time, width int) time.Time {
+	if len(events) >= width && len(events) > 0 {
+		if oldest := events[len(events)-1].Time; oldest.After(kept) {
+			return oldest
+		}
+	}
+	return kept
 }
 
 // countOOMKills counts the "oom" events of a release's containers since from,

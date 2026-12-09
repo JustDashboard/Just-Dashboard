@@ -195,25 +195,58 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   with explicit argv and reports its own failures. Given `?path=` (repeated),
   `GET /docker/containers/{id}/writable-layer` measures those paths instead of the fixed scan roots
   (`writable_paths.go` `MeasureWrittenPaths`): only paths `docker diff` lists as written are kept,
-  cleaned, at most 200, so the Storage tab's *Not kept* sizes are the rows it shows. `PlanMigration` prepares steps and commands without
+  cleaned, never one a mount covers (`docker diff` lists every mount point as added, and a volume's or a
+  host folder's contents are not what *Not kept* is about), never one inside another asked for (du
+  walks what it has seen once, so nested paths read as nothing or the sum counts twice), at most 200
+  and 32 KiB of paths, so the Storage tab's *Not kept* sizes are the rows it shows. Only `du`'s
+  standard output is read, up to 64 KiB, and only complete `SIZE<TAB>PATH` lines naming an asked path:
+  its complaints about a path gone since `docker diff` arrive unbuffered on standard error and, read
+  together, could land inside a buffered line. An exit of 126 or 127 with no line read says `du`
+  could not be run there. `PlanMigration` prepares steps and commands without
   executing them. Its copy streams the directory out of the stopped container
   (`docker cp NAME:PATH/. - | docker run --rm -i -v VOL:/dest alpine tar -xf - -C /dest`), which keeps
   each entry's owner; `--volumes-from`, which it used before 0.9.3, shares only volumes and so never
-  reached the writable layer the path lives in. Every value in the commands is shell-quoted and the
-  compose patch's line is a YAML scalar, so a path with spaces or quotes stays one argument; a path
-  with a control character is refused, and so is one that is not a folder in the container (a file, a
-  link to one, or nothing there — read with Docker's archive stat), since `PATH/.` copies only a
-  folder's contents. These requested storage tools remain independent of the removed advisory scans.
+  reached the writable layer the path lives in. The copy is also kept as `VOL.tar` (`tee`), since
+  recreating the container — which `docker compose up` does once the file changes — removes the
+  writable layer and the original with it. The volume's name is the suggested one or the first free
+  `-2` … `-20` after it (`docker volume create` on a name in use changes nothing, and the copy would
+  land on that volume's data). The compose patch uses the long syntax with an `external: true`
+  volume: the short `VOL:PATH` read a second colon as options (`/srv/a: b` mounted at `/srv/a`, proved
+  with `docker compose config`), and a non-external volume is one compose makes itself, named after
+  the project and empty. The standalone line is `-v VOL:PATH`, or `--mount` with a CSV-quoted target
+  for a path with a colon. Every value in the commands is shell-quoted and every compose value a YAML
+  scalar, so a path with spaces or quotes stays one argument. The path is cleaned and taken as asked
+  (a trailing space docker diff listed is part of it); one with a control, line-separator or invisible
+  formatting character (a right-to-left override would show a different path than the one pasted) is
+  refused, and so is one that is not a folder in the container (a file, a link to one, or nothing
+  there — read with Docker's archive stat), since `PATH/.` copies only a folder's contents. These requested storage tools remain independent of the removed advisory scans.
 - **`exec.go` is a container's shell, and closing it ends what it started.** Docker leaves an exec'd
   process running when its connection closes, and has no call to signal one, so before 0.9.3 a closed
   tab left its shell, and whatever ran in it, in the container for good (Engine 29). `ExecSession.Close`
-  therefore hangs up the shell's terminal session, as closing a terminal window does: the exec runs on a
-  TTY, so its process leads a session, and every process of that session gets SIGHUP — read from the
-  host's `/proc`, which the dashboard shares (`pid: host` in `docker-compose.yml`), and only a process
-  whose cgroup names the container's full id. The shell, its foreground program and its background jobs
-  end; a job started with `nohup` ignores the signal and one that called `setsid` is in a session of
-  its own, so both keep running (proved on busybox `sh` and bash). A shell that already exited is left
-  alone. `TestClosingAShellHangsUpItsSession` holds the rule over a fake process table.
+  therefore hangs up the shell's terminal session, as closing a terminal window does
+  (`exec_hangup.go`): the exec runs on a TTY, so its process leads a session, and every process of that
+  session gets SIGHUP. The shell, its foreground program and its background jobs end; a job started with
+  `nohup` ignores the signal and one that called `setsid` is in a session of its own, so both keep
+  running. The PIDs come from the Engine and are signalled on the host, so it acts only when it is sure
+  they name the exec's processes, and otherwise leaves the shell running as Docker would:
+  - The Engine's numbers mean the same processes here only when this process shares its PID namespace
+    (`pid: host` in `docker-compose.yml`, or installed on the host). `engineInThisPIDNamespace` asks the
+    kernel who is at the other end of the Engine's unix socket (`SO_PEERCRED`, given in this process's
+    namespace, 0 when it cannot see it) and compares that process's `ns/pid` with its own. A TCP, SSH or
+    named-pipe Engine, a container without `pid: host`, a rootless Engine in a namespace of its own and
+    Docker in Docker all answer no. Round 1 trusted the cgroup alone, and in a container without
+    `pid: host` whose cgroup paths show the container's id (cgroup v1, or `--cgroupns=host`) a shell
+    opened into the dashboard's own container hung up an unrelated process that happened to hold the
+    exec's host PID (reproduced live, 9 Dec 2026).
+  - The exec must still run, its process must lead its own session, and every process signalled must be
+    in that session and have a cgroup naming the container's full 64-character id.
+  - Each process is held by a pidfd before it is judged and is signalled through it, and the exec is
+    read again once its leader is held, so a number handed to another process meanwhile is never the one
+    signalled. A kernel without pidfds (before 5.3) leaves the shell running.
+  `exec_hangup_test.go` holds the rules over a fake process table and Engine;
+  `TestLiveClosingAShellHangsUpOnlyWhatItStarted` (`JD_HANGUP_DOCKER_LIVE=1`) closes a real shell and
+  passed as root on the host and in containers with `--pid=host` (cgroup namespace private and host), and
+  without it, where everything kept running.
 - **`events.go` keeps what Docker throws away**, so "why did this restart at 04:00" has an answer. An
   in-memory ring: an event log worth keeping across restarts belongs in the audit table. `oom` and
   `health_status: unhealthy` justify the feature alone. `EventFilter{Kinds, Search, Container, Stack}`

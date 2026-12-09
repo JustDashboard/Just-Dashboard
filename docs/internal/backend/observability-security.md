@@ -584,12 +584,19 @@ admits its own connections past these rules by a connection mark, so it needs no
 `netsec/firewall.go` dispatches to ufw, firewalld, the network module's owned nftables table or
 iptables (`firewall_{ufw,firewalld,nft,iptables}.go`).
 `RecentStatus` (`firewall_cache.go`) is `Status` for a page that polls it — a container's
-`GET /docker/containers/{id}/routes`, every few seconds from every open container page: a reading up
-to five seconds old is reused, concurrent callers share one read, and a read runs detached from the
-request that began it (30-second bound), so a closed tab neither cancels it for the others nor starts
-another. Every change the dashboard makes to the firewall (rules, defaults, enable, the owned table, an
-applied plan) drops the reading, and a read that started before the change is not kept; a failed read
-is never kept. The Firewall page's own reads call `Status` and are always fresh.
+`GET /docker/containers/{id}/routes`, every few seconds from every open container page: a reading begun
+up to five seconds ago is reused (its age counts from the start of the read, so a slow read is not
+passed on as fresh), concurrent callers share one read, and a read runs detached from the request that
+began it and from its values (30-second bound), so a closed tab neither cancels it for the others nor
+starts another. Every change the dashboard makes to the firewall drops the reading, and a read that
+started before the change is not kept; a failed read is never kept. That is netsec's own changes
+(rules, defaults, enable, logging, reset, the owned table, an applied plan) and, through
+`netx.Service.OnFirewallChange` wired to `FirewallChanged` in `api/modules.go`, the network module's:
+every committed network change (the owned table reloads with it), a guarded ufw or firewalld change once
+its recovery is over, and every recovery it runs (a missed confirmation, a reverted change, a drift
+repair). A change made outside the process — by hand, the assistant's shell, or the host's recovery
+timer — shows once the reading is five seconds old. The Firewall page's own reads call `Status` and
+are always fresh.
 **Validation and both lockout guards live in the dispatcher**, so a fourth backend cannot be added
 without them — that placement is the reason the refactor was worth doing. The shared `run` is a
 **variable** so recorded transcripts can stand behind it; the fixtures in the three test files are copied

@@ -3,7 +3,9 @@ package dockerx
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"path"
 	"sort"
 	"strconv"
 	"strings"
@@ -324,15 +326,17 @@ func (c *Client) PlanMigration(ctx context.Context, id, path string) (*Migration
 	if err != nil {
 		return nil, err
 	}
-	path = "/" + strings.Trim(strings.TrimSpace(path), "/")
+	path = migrationPath(path)
 	if path == "/" {
 		return nil, errors.New("a directory inside the container is required")
 	}
 	// The plan is text a person pastes into a shell and a compose file, and a
 	// directory name is chosen by whatever runs in the container. A line
-	// break would end the comment it is quoted in and start a command.
-	if strings.ContainsFunc(path, unicode.IsControl) {
-		return nil, errors.New("a path with a control character in it cannot be written into a plan safely")
+	// break would end the comment it is quoted in and start a command, and an
+	// invisible formatting character (a right-to-left override) would show
+	// the person a different path from the one they paste.
+	if strings.ContainsFunc(path, unsafeInPlan) {
+		return nil, errors.New("a path with a control character or an invisible formatting character in it cannot be written into a plan safely")
 	}
 	if dest := coveringMount(detail.Mounts, path); dest != "" {
 		return nil, errors.New(path + " is already backed by the mount at " + dest)
@@ -346,8 +350,15 @@ func (c *Client) PlanMigration(ctx context.Context, id, path string) (*Migration
 		Service:   detail.ComposeSvc,
 		Stack:     detail.ComposeStack,
 		Path:      path,
-		Volume:    SuggestVolumeName(detail.Name, path),
 		Warnings:  []string{},
+	}
+	// docker volume create says nothing when the volume is already there, so
+	// a name in use would pour this folder into someone else's data.
+	volume, known := c.freeVolumeName(ctx, SuggestVolumeName(detail.Name, path))
+	plan.Volume = volume
+	if !known {
+		plan.Warnings = append(plan.Warnings,
+			"Docker would not say whether a volume called "+volume+" already exists. If it does, choose another name: creating it again changes nothing, and the copy would land on top of what it holds.")
 	}
 	if report, err := c.AnalyzeWritableLayer(ctx, id, false); err == nil {
 		for _, entry := range report.Entries {
@@ -359,7 +370,7 @@ func (c *Client) PlanMigration(ctx context.Context, id, path string) (*Migration
 
 	stopped := "The service is down for the length of the copy."
 	if plan.Size > 0 {
-		stopped += " " + humanBytes(plan.Size) + " has to be copied, so budget accordingly."
+		stopped += " " + humanBytes(plan.Size) + " has to be copied, and kept once more as an archive, so budget accordingly."
 	}
 	plan.Steps = []MigrationStep{
 		{
@@ -369,7 +380,7 @@ func (c *Client) PlanMigration(ctx context.Context, id, path string) (*Migration
 		},
 		{
 			Title:      "Copy the data out while the container is stopped",
-			Detail:     "Stopping first is what makes the copy consistent: copying a database that is being written to produces a corrupt copy that looks fine. " + stopped,
+			Detail:     "Stopping first is what makes the copy consistent: copying a database that is being written to produces a corrupt copy that looks fine. The same copy is saved as " + migrationArchive(plan.Volume) + " in the folder the commands run from. " + stopped,
 			Reversible: true,
 		},
 		{
@@ -383,8 +394,8 @@ func (c *Client) PlanMigration(ctx context.Context, id, path string) (*Migration
 			Reversible: true,
 		},
 		{
-			Title:      "Keep the original until you are sure",
-			Detail:     "The old data stays in the previous container's writable layer until that container is removed. Do not remove it until the service has been running correctly for long enough to trust.",
+			Title:      "Keep the archive until you are sure",
+			Detail:     "Recreating the container removes its writable layer, and the original folder with it — docker compose up does that as soon as the file has changed. So " + migrationArchive(plan.Volume) + " is the copy to keep: do not delete it until the service has been running correctly for long enough to trust.",
 			Reversible: false,
 		},
 	}
@@ -392,8 +403,7 @@ func (c *Client) PlanMigration(ctx context.Context, id, path string) (*Migration
 	plan.Commands = migrationCommands(detail.Name, plan.Volume, path, plan.Stack != "", plan.Service,
 		detail.Labels["com.docker.compose.project.working_dir"])
 	if plan.Stack != "" {
-		plan.ComposePatch = "services:\n  " + yamlScalar(plan.Service) + ":\n    volumes:\n      - " +
-			yamlScalar(plan.Volume+":"+path) + "\n\nvolumes:\n  " + yamlScalar(plan.Volume) + ":\n"
+		plan.ComposePatch = migrationComposePatch(plan.Service, plan.Volume, path)
 	}
 
 	if detail.State == "running" {
@@ -407,6 +417,58 @@ func (c *Client) PlanMigration(ctx context.Context, id, path string) (*Migration
 	plan.Warnings = append(plan.Warnings,
 		"Nothing here has been carried out. These are the steps and the exact commands; run them yourself so you can stop between any two of them.")
 	return plan, nil
+}
+
+// migrationPath is the folder a plan is asked for, cleaned. A path is taken
+// as it was given, spaces included, since the page asks with the very path
+// docker diff listed; one given without its leading slash is read from the
+// root, as before.
+func migrationPath(raw string) string {
+	if !strings.HasPrefix(raw, "/") {
+		raw = "/" + strings.TrimSpace(raw)
+	}
+	return path.Clean(raw)
+}
+
+// unsafeInPlan is a character a plan's text cannot carry as it is: a control
+// character, a line or paragraph separator, or an invisible format character.
+func unsafeInPlan(r rune) bool {
+	return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp)
+}
+
+// freeVolumeName is the suggested name, or the first of name-2 … name-20 that
+// no volume has. known is false when Docker would not say.
+func (c *Client) freeVolumeName(ctx context.Context, name string) (string, bool) {
+	for i := 1; i <= 20; i++ {
+		candidate := name
+		if i > 1 {
+			candidate = fmt.Sprintf("%s-%d", name, i)
+		}
+		taken, err := c.VolumeExists(ctx, candidate)
+		if err != nil {
+			return name, false
+		}
+		if !taken {
+			return candidate, true
+		}
+	}
+	return name, false
+}
+
+// migrationArchive is the file the copy keeps beside the volume.
+func migrationArchive(volume string) string {
+	return volume + ".tar"
+}
+
+// migrationComposePatch is the compose change, in the long syntax: the short
+// "VOLUME:PATH" reads anything after a second colon in the path as options,
+// so "/srv/a: b" became a mount at /srv/a. The volume is the one the commands
+// created, so it is external: compose would otherwise make one of its own,
+// named after the project and empty, and remove it on "down -v".
+func migrationComposePatch(service, volume, target string) string {
+	return "services:\n  " + yamlScalar(service) + ":\n    volumes:\n" +
+		"      - type: volume\n        source: " + yamlScalar(volume) + "\n        target: " + yamlScalar(target) +
+		"\n\nvolumes:\n  " + yamlScalar(volume) + ":\n    external: true\n"
 }
 
 // planableDirectory refuses a path the copy could not move: one that is not
@@ -454,9 +516,9 @@ func migrationCommands(container, volume, path string, compose bool, service, wo
 	commands := []string{
 		"docker volume create " + shellQuote(volume),
 		"docker stop " + shellQuote(container),
-		"# copy the existing data into the new volume, using a throwaway container",
-		"docker cp " + shellQuote(container+":"+path+"/.") + " - | docker run --rm -i -v " +
-			shellQuote(volume) + ":/dest alpine tar -xf - -C /dest",
+		"# copy the existing data into the new volume, using a throwaway container, and keep it as " + migrationArchive(volume),
+		"docker cp " + shellQuote(container+":"+path+"/.") + " - | tee " + shellQuote(migrationArchive(volume)) +
+			" | docker run --rm -i -v " + shellQuote(volume) + ":/dest alpine tar -xf - -C /dest",
 		"# then add the mount and start the service again",
 	}
 	if compose {
@@ -468,5 +530,20 @@ func migrationCommands(container, volume, path string, compose bool, service, wo
 		}
 		return append(commands, up)
 	}
-	return append(commands, "# recreate the container with -v "+shellQuote(volume+":"+path))
+	return append(commands, "# recreate the container with "+volumeFlag(volume, path))
+}
+
+// volumeFlag is the docker run flag that mounts volume at target. -v reads a
+// second colon as the start of its options, so a path with one is written as
+// --mount, whose value is a CSV row: a field with a comma or a quote in it is
+// quoted, its quotes doubled.
+func volumeFlag(volume, target string) string {
+	if !strings.Contains(target, ":") {
+		return "-v " + shellQuote(volume+":"+target)
+	}
+	field := "target=" + target
+	if strings.ContainsAny(field, ",\"") {
+		field = `"` + strings.ReplaceAll(field, `"`, `""`) + `"`
+	}
+	return "--mount " + shellQuote("type=volume,source="+volume+","+field)
 }
