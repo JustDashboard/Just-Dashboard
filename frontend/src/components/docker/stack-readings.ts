@@ -2,8 +2,10 @@ import type { ComposeService, ComposeStack, Container, ContainerStats } from "@/
 import { hueFor, LANES } from "@/lib/hue"
 import { duration, plural } from "@/lib/format"
 import { crashed } from "@/components/docker/overview"
+import { waysIn } from "@/components/docker/stack-service-readings"
 import {
   DASHBOARD_STACK,
+  dashboardProjects,
   exitedWhen,
   someNames,
   type ContainerOwner,
@@ -37,10 +39,15 @@ export function stackLane(stack: string) {
 export type StackBucket = "failing" | "running" | "stopped" | "undeployed"
 
 export function stackBucket(
-  stack: Pick<ComposeStack, "services" | "declared" | "running" | "deployed">,
+  stack: Pick<ComposeStack, "services" | "declared" | "running" | "deployed" | "orphans">,
   oomKilled?: ReadonlySet<string>,
 ): StackBucket {
-  if (serviceSegments(stack, oomKilled).some((s) => s.state === "failing")) return "failing"
+  const leftover = new Set(stack.orphans ?? [])
+  if (
+    serviceSegments(stack, oomKilled).some((s) => s.state === "failing" && !leftover.has(s.name))
+  ) {
+    return "failing"
+  }
   if (stack.running > 0) return "running"
   if (stack.deployed) return "stopped"
   return "undeployed"
@@ -187,6 +194,12 @@ export const STACK_KINDS: readonly StackKind[] = ["deployment", "stack", "dashbo
  * the dashboard's own project is the dashboard, whatever it is called; the
  * rest are compose projects of their own. A stack with nothing created is
  * read by its name alone.
+ *
+ * The dashboard's own is read off the stack list's services too (a
+ * `backend` on the dashboard's image, `dashboardProjects`' rule), so a
+ * dashboard run under another project name is not taken for a compose
+ * project of its own, and so offered to a bulk Stop, before the containers
+ * socket's first frame, or while the socket is down.
  */
 export function stackOwner(
   line: Pick<StackLine, "stack" | "lines">,
@@ -198,9 +211,22 @@ export function stackOwner(
     const owner = ownerFor(container)
     if (owner.kind === "deployment" || owner.kind === "dashboard") return owner
   }
-  if (own.has(name))
+  if (own.has(name) || runsTheDashboard(line.stack))
     return { key: DASHBOARD_STACK, kind: "dashboard", name: "Just Dashboard", stack: name }
   return { key: name, kind: "stack", name, stack: name }
+}
+
+/** Whether a stack's own services say it is the dashboard, as its containers would. */
+function runsTheDashboard(stack: Pick<ComposeStack, "name" | "services">) {
+  return dashboardProjects(
+    stack.services.map((service) => ({
+      image: service.image,
+      labels: {},
+      name: service.name,
+      composeStack: stack.name,
+      composeService: service.name,
+    })),
+  ).has(stack.name)
 }
 
 /** What the row calls a stack: a deployment by its project's name, every other by its own. */
@@ -261,11 +287,30 @@ export const STACK_FIRST_DIR: Record<StackSortKey, StackSort["dir"]> = {
 }
 
 /** The list's order in words, for the rail's caption; the list says it with its heading's chevron. */
-export const STACK_SORT_WORDS: Record<StackSortKey, string> = {
-  state: "failing first",
-  name: "by name",
-  cpu: "by processor",
-  memory: "by memory",
+export const STACK_SORT_WORDS: Record<StackSortKey, Record<StackSort["dir"], string>> = {
+  state: { asc: "failing first", desc: "failing last" },
+  name: { asc: "by name", desc: "by name, Z to A" },
+  cpu: { asc: "by processor, lightest first", desc: "by processor" },
+  memory: { asc: "by memory, lightest first", desc: "by memory" },
+}
+
+/**
+ * The order the session holds, as one the list knows: a key or a direction
+ * it does not (an older build's, or storage edited by hand) is the default,
+ * not an order that sorts by memory under a caption that says nothing.
+ */
+export function stackSortOf(value: unknown): StackSort {
+  const sort = value as Partial<StackSort> | null | undefined
+  if (
+    sort &&
+    typeof sort === "object" &&
+    typeof sort.key === "string" &&
+    Object.hasOwn(STACK_FIRST_DIR, sort.key) &&
+    (sort.dir === "asc" || sort.dir === "desc")
+  ) {
+    return { key: sort.key, dir: sort.dir }
+  }
+  return DEFAULT_STACK_SORT
 }
 
 /**
@@ -329,7 +374,10 @@ export function stateDetail(
   line: StackLine,
   now: number,
 ): { words: string; tone?: "danger" } | undefined {
-  const failing = line.segments.filter((s) => s.state === "failing")
+  // A leftover container is said on the row apart (its orphan count), and a
+  // deploy removes it: it is not what is wrong with the stack, nor down.
+  const declared = line.segments.filter((s) => !line.stack.orphans.includes(s.name))
+  const failing = declared.filter((s) => s.state === "failing")
   if (failing.length > 0) {
     const [first] = failing
     const more = failing.length > 1 ? ` · ${failing.length - 1} more` : ""
@@ -338,7 +386,7 @@ export function stateDetail(
   const { stack } = line
   if (!stack.deployed) return { words: "never deployed" }
   if (stack.running > 0) {
-    const down = line.segments.filter((s) => s.state === "stopped" || s.state === "missing")
+    const down = declared.filter((s) => s.state === "stopped" || s.state === "missing")
     if (down.length > 0) {
       return {
         words: `${someNames(
@@ -362,10 +410,56 @@ export function stateDetail(
       : undefined
   }
   // Stopped: when the last of it did, as Docker's status says it.
-  const when = stackContainers(line)
-    .map((c) => exitedWhen(c))
-    .find(Boolean)
-  return { words: when ? `stopped ${when}` : "stopped" }
+  let last: { when: string; ago: number } | undefined
+  for (const container of stackContainers(line)) {
+    const when = exitedWhen(container)
+    if (!when) continue
+    const ago = agoSeconds(when)
+    if (!last || ago < last.ago) last = { when, ago }
+  }
+  return { words: last ? `stopped ${last.when}` : "stopped" }
+}
+
+const AGO_UNITS: Record<string, number> = {
+  second: 1,
+  minute: 60,
+  hour: 3600,
+  day: 86_400,
+  week: 604_800,
+  month: 2_592_000,
+  year: 31_536_000,
+}
+
+/**
+ * Docker's "2 hours ago", "a minute ago", "less than a second ago" as
+ * seconds, to tell which of a stack's exits was the last; Infinity for words
+ * it does not know, which then never counts as the latest.
+ */
+export function agoSeconds(words: string): number {
+  const text = words.toLowerCase()
+  if (text.startsWith("less than")) return 0
+  const match = text.match(/^(\d+|an?)\s+(second|minute|hour|day|week|month|year)s?\b/)
+  if (!match) return Infinity
+  const count = /^\d+$/.test(match[1]) ? Number(match[1]) : 1
+  return count * AGO_UNITS[match[2]]
+}
+
+/**
+ * The ports the stacks' running services publish, each way in once: Docker
+ * lists a port published on every interface twice, for 0.0.0.0 and for ::,
+ * and the stack's own page counts it once (`waysIn`).
+ */
+export function publishedCount(lines: Pick<StackLine, "lines">[]) {
+  return lines.reduce(
+    (n, line) =>
+      n +
+      waysIn(
+        line.lines
+          .filter((s) => s.state === "running")
+          .map((s) => ({ key: s.key, service: s.service })),
+      ).length,
+    0,
+  )
 }
 
 /** The services line: how many of the declared are up, or how many are defined. */

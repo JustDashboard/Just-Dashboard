@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import {
+  agoSeconds,
   choosable,
   matchingStacks,
+  publishedCount,
   serviceSegments,
   servicesWords,
   sortStacks,
@@ -11,6 +13,8 @@ import {
   stackLines,
   stackName,
   stackOwner,
+  stackSortOf,
+  STACK_SORT_WORDS,
   stateDetail,
 } from "./stack-readings"
 
@@ -52,6 +56,17 @@ describe("stackBucket", () => {
     expect(stackBucket(stack("a", { state: "partial" }))).toBe("running")
     // A leftover container is not a failure: it is said on the row.
     expect(stackBucket(stack("a", { orphans: ["old"] }))).toBe("running")
+    // Nor is one that crashed or fails its check: a deploy removes it.
+    for (const old of [
+      service("old", { state: "exited", status: "Exited (1) 1 minute ago" }),
+      service("old", { health: "unhealthy" }),
+    ]) {
+      expect(
+        stackBucket(
+          stack("a", { services: [service("api"), service("db"), old], orphans: ["old"] }),
+        ),
+      ).toBe("running")
+    }
     expect(stackBucket(stack("a", { services: [service("api", { health: "unhealthy" })] }))).toBe(
       "failing",
     )
@@ -285,6 +300,30 @@ describe("stackOwner", () => {
     })
   })
 
+  // Before the socket's first frame, or with the socket down, there is no
+  // container to read: the stack list's own services still say it.
+  test("a dashboard run under another name is the dashboard's with no containers to read", () => {
+    const ownerFor = () => ({ key: "x", kind: "stack", name: "x", stack: "x" })
+    const panel = {
+      stack: stack("panel", {
+        services: [
+          service("backend", { image: "ghcr.io/justdashboard/just-dashboard-backend:0.9.3" }),
+          service("caddy", { image: "caddy:2" }),
+        ],
+      }),
+      lines: [],
+    }
+    expect(stackOwner(panel, ownerFor, new Set()).kind).toBe("dashboard")
+    // A deployment's backend runs on the image the runtime built, not the dashboard's.
+    const shop = {
+      stack: stack("shop", {
+        services: [service("backend", { image: "just-dashboard/deployment-7:abc" })],
+      }),
+      lines: [],
+    }
+    expect(stackOwner(shop, ownerFor, new Set()).kind).toBe("stack")
+  })
+
   test("without the fleet, a deployment keeps its compose name", () => {
     const unnamed = { ...deployment, project: undefined, name: "jd-e111" }
     expect(stackName(line("jd-e111", ["e111"]), unnamed)).toBe("jd-e111")
@@ -359,6 +398,106 @@ describe("stateDetail and servicesWords", () => {
     )
     expect(stateDetail(never, now)).toEqual({ words: "never deployed" })
     expect(servicesWords(never)).toBe("2 services defined")
+  })
+
+  test("a stopped stack says when the last of it stopped, not the first named", () => {
+    const [stopped] = stackLines(
+      [
+        stack("mail", {
+          running: 0,
+          state: "stopped",
+          services: [
+            service("api", { state: "exited", status: "Exited (0) 3 days ago" }),
+            service("db", { state: "exited", status: "Exited (0) About an hour ago" }),
+          ],
+        }),
+      ],
+      [
+        container("api-id", { state: "exited", status: "Exited (0) 3 days ago" }),
+        container("db-id", { state: "exited", status: "Exited (0) About an hour ago" }),
+      ],
+      {},
+    )
+    expect(stateDetail(stopped, now)).toEqual({ words: "stopped an hour ago" })
+  })
+
+  test("a leftover container is neither what is failing nor what is down", () => {
+    const [line] = stackLines(
+      [
+        stack("shop", {
+          services: [
+            service("api"),
+            service("db"),
+            service("old", { state: "exited", status: "Exited (1) 1 minute ago" }),
+          ],
+          orphans: ["old"],
+        }),
+      ],
+      [],
+      {},
+    )
+    expect(line.bucket).toBe("running")
+    expect(stateDetail(line, now)).toBeUndefined()
+    expect(servicesWords(line)).toBe("2 of 2 up")
+  })
+})
+
+describe("agoSeconds", () => {
+  test("reads Docker's words for how long ago", () => {
+    expect(agoSeconds("less than a second ago")).toBe(0)
+    expect(agoSeconds("12 seconds ago")).toBe(12)
+    expect(agoSeconds("a minute ago")).toBe(60)
+    expect(agoSeconds("an hour ago")).toBe(3600)
+    expect(agoSeconds("2 days ago")).toBe(172_800)
+    expect(agoSeconds("3 weeks ago")).toBe(3 * 604_800)
+    expect(agoSeconds("whenever")).toBe(Infinity)
+  })
+})
+
+describe("publishedCount", () => {
+  test("counts a port Docker lists for 0.0.0.0 and for :: once, and only what runs", () => {
+    const port = (ip, publicPort) => ({ ip, privatePort: 80, publicPort, type: "tcp" })
+    const lines = stackLines(
+      [
+        stack("shop", {
+          services: [
+            service("web", {
+              ports: [port("0.0.0.0", 8080), port("::", 8080), { privatePort: 9 }],
+            }),
+            service("db", { ports: [port("127.0.0.1", 5432)] }),
+            service("job", {
+              state: "exited",
+              status: "Exited (0) 1 minute ago",
+              ports: [port("0.0.0.0", 9000)],
+            }),
+          ],
+        }),
+      ],
+      [],
+      {},
+    )
+    expect(publishedCount(lines)).toBe(2)
+  })
+})
+
+describe("stackSortOf", () => {
+  test("keeps an order the list knows, and reads any other as the default", () => {
+    expect(stackSortOf({ key: "cpu", dir: "desc" })).toEqual({ key: "cpu", dir: "desc" })
+    for (const stored of [
+      undefined,
+      null,
+      "cpu",
+      { key: "services", dir: "asc" },
+      { key: "toString", dir: "asc" },
+      { key: "cpu", dir: "up" },
+    ]) {
+      expect(stackSortOf(stored)).toEqual({ key: "state", dir: "asc" })
+    }
+  })
+
+  test("says each order and its direction in words", () => {
+    expect(STACK_SORT_WORDS.state.asc).toBe("failing first")
+    expect(STACK_SORT_WORDS.state.desc).toBe("failing last")
   })
 })
 
