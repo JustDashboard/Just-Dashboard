@@ -355,3 +355,19 @@ func TestSizingOOMsSinceIsWhereTheKeptRecordStarts(t *testing.T) {
 		t.Fatalf("after the ring wrapped Since = %v, want no earlier than the oldest kept %v", got.Since, base)
 	}
 }
+
+// A read that stopped at its bound covers only as far back as the oldest
+// event it reached, whatever the log still holds before it.
+func TestSizingOOMsSinceStopsWhereTheReadStopped(t *testing.T) {
+	kept := time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)
+	events := []dockerx.Event{{Time: kept.Add(3 * time.Hour)}, {Time: kept.Add(2 * time.Hour)}}
+	if got := oomRecordSince(events, kept, 2); !got.Equal(kept.Add(2 * time.Hour)) {
+		t.Fatalf("a full read: since = %v, want its oldest event %v", got, kept.Add(2*time.Hour))
+	}
+	if got := oomRecordSince(events, kept, 3); !got.Equal(kept) {
+		t.Fatalf("a read short of its bound: since = %v, want where the record starts %v", got, kept)
+	}
+	if got := oomRecordSince(nil, time.Time{}, 0); !got.IsZero() {
+		t.Fatalf("nothing followed: since = %v, want none", got)
+	}
+}

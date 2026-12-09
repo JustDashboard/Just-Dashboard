@@ -33,8 +33,9 @@ each environment is (`PlanningStore.SizingTargets`); `api/handlers_deploy_sizing
   feed reads, so it knows only what happened while it listened and what its 2000-event bound still
   keeps; the answer carries `oom.watching` and `oom.since`, which is `KeptSince()` as on
   `GET /docker/events`: the oldest event the ring holds once it has overwritten any, so a busy host does
-  not claim a window it has already dropped. A persisted event record would replace this read without
-  changing the rule.
+  not claim a window it has already dropped. It is read after the events (`oomRecordSince`), so an
+  event dropped in between moves it later, and a read that stopped at its own bound starts at the oldest
+  event it reached. A persisted event record would replace this read without changing the rule.
 
 **The maths** (`SizeMemory`, `SizeCPU`, `Size`). Percentiles are nearest-rank over the histograms,
 answered at each bucket's upper edge, so never under the true value.
