@@ -310,6 +310,54 @@ test("the views are in the address, and an old Inspect link opens Configuration"
   await expect(page).toHaveURL(new RegExp(`/docker/containers/${N8N}$`))
 })
 
+test("the container's own events are one read, and none where no part of the page says them", async ({
+  page,
+}) => {
+  await mockContainerPage(page, { killed: true })
+  const reads: string[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.pathname === "/api/v1/docker/events" && url.searchParams.get("limit") === "200")
+      reads.push(url.searchParams.get("container") ?? "")
+  })
+  // The head (a kill for memory) and Usage (the exits) read the same feed.
+  await page.goto(`/docker/containers/${STANDALONE}?tab=usage`)
+  await expect(page.getByTestId("usage-readings")).toContainText("Killed for memory once")
+  await expect(page.locator("[data-slot=host-identity]")).toContainText("Out of memory")
+  expect(reads).toEqual([STANDALONE])
+
+  // A running container's line has nothing to ask of it, and Storage shows none.
+  reads.length = 0
+  await page.goto(`/docker/containers/${N8N}?tab=mounts`)
+  await expect(page.getByRole("tab", { name: /Storage/ })).toHaveAttribute("data-state", "active")
+  await expect(page.locator("[data-slot=host-identity]")).toContainText("Running")
+  await page.waitForTimeout(500)
+  expect(reads).toEqual([])
+})
+
+test("the ports' routes are read when the page opens, so the Overview lands on them", async ({
+  page,
+}) => {
+  await mockContainerPage(page)
+  // The first read is answered; any after it never is, so the Overview can
+  // only say how 5678 is reached from the read the page made on Usage.
+  let reads = 0
+  await page.route(`**/api/v1/docker/containers/${N8N}/routes`, async (route) => {
+    reads++
+    if (reads === 1) await route.fallback()
+  })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto(`/docker/containers/${N8N}?tab=usage`)
+  await expect.poll(() => reads).toBe(1)
+  await page.getByRole("tab", { name: "Overview" }).click()
+  const ports = page.getByRole("table").filter({ hasText: "Firewall" })
+  const proxied = ports.getByRole("row").filter({ hasText: "5678" })
+  // Never the guess from the binding ("from every interface", amber) first.
+  await expect(proxied).toContainText("through automations.example.test")
+  await expect(proxied).toContainText("ufw has no rule for it")
+  await expect(page.getByText("The firewall cannot close a published port.")).toBeVisible()
+})
+
 /**
  * The working views run to the sheet's edges with the window's height, as a
  * deployment's Logs does: no box inside the page, no frame along the sheet.
