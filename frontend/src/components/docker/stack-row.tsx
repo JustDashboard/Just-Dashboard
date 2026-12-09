@@ -3,7 +3,7 @@
 import { DashboardMark } from "@/components/logo"
 import { ChoiceRow } from "@/components/choice-row"
 import { ProductLogos, imageProducts } from "@/components/product-logo"
-import { Status } from "@/components/status-dot"
+import { Status, type DotTone } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { TEXT_TONE } from "@/components/tone"
 import { plural } from "@/lib/format"
@@ -33,9 +33,9 @@ export function StackChoiceRow({ line, arrow = true }: { line: StackLine; arrow?
   const words = stateWords(line)
   const state = (
     <Status
-      tone={stackTone(stack.state)}
-      live={stack.state === "running"}
-      label={stackLabel(stack.state)}
+      tone={words.tone}
+      live={stack.state === "running" && line.bucket !== "failing"}
+      label={words.word}
     />
   )
   return (
@@ -104,18 +104,19 @@ export function StackChoiceRow({ line, arrow = true }: { line: StackLine; arrow?
   )
 }
 
-/** A stack's state in a row's words: the word, how much of it is up, and what is failing a check. */
-export function stateWords(line: StackLine) {
+/**
+ * A stack's state in a row's words: the word and how much of it is up. A
+ * stack with a failing service is Failing, in red, as the Stacks list says it
+ * (`stackBucket`), where the server's word would be Partially running,
+ * Degraded or even Stopped.
+ */
+export function stateWords(line: StackLine): { word: string; tone: DotTone; short: string } {
   const { stack } = line
-  const up = declaredUp(line)
+  const failing = line.bucket === "failing"
   return {
-    word: stackLabel(stack.state),
-    tone: stackTone(stack.state),
-    detail: !stack.deployed
-      ? `${plural(stack.total, "service")} defined`
-      : `${up} of ${plural(stack.total, "service")} up`,
-    short: !stack.deployed ? `${stack.total} defined` : `${up}/${stack.total} up`,
-    unhealthy: line.lines.filter((s) => s.health === "unhealthy").length,
+    word: failing ? "Failing" : stackLabel(stack.state),
+    tone: failing ? "danger" : stackTone(stack.state),
+    short: !stack.deployed ? `${stack.total} defined` : `${declaredUp(line)}/${stack.total} up`,
   }
 }
 

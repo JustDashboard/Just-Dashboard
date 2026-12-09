@@ -184,6 +184,23 @@ test("the overview opens on the engine and its verdict, with no tiles, band, pic
   expect(reads.filter((path) => /\/api\/v1\/docker\/(networks|volumes)\//.test(path))).toEqual([])
 })
 
+// The Stacks list says Failing where a service is (crashed, killed for memory,
+// failing its check); the overview's cards read the same word, first.
+test("a compose project with a failing service reads Failing, as the Stacks list says it", async ({
+  page,
+}) => {
+  await mockDockerEngine(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker")
+  const projects = page
+    .getByRole("list", { name: "Compose projects" })
+    .locator("[data-slot=choice-row]")
+  const monitoring = projects.filter({ hasText: "monitoring" })
+  await expect(monitoring.locator("[data-stack-state]")).toContainText("Failing")
+  await expect(monitoring).not.toContainText("Degraded")
+  await expect(projects.first().locator("[data-stack-state]")).toContainText("Failing")
+})
+
 // The operator, 30 Nov 2026: "remove the arrows on all of them … it's self
 // explanatory that you can click it". The compose projects' cards too.
 test("no card or row on the overview draws an arrow", async ({ page }) => {
