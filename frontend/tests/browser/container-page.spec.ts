@@ -354,9 +354,11 @@ test("a crash loop is offered Restart and Stop, never a Start that does nothing"
   await expect(page.getByRole("menuitem", { name: "Stop" })).toBeVisible()
   await page.keyboard.press("Escape")
   // Its restarts are amber from five; one is said in the plain ink.
-  await expect(identity.getByText("23 restarts")).toHaveClass(/text-warning/)
+  const fact = (text: RegExp) => identity.locator("[data-slot=fact]", { hasText: text })
+  await expect(fact(/\b23 restarts$/)).toHaveClass(/text-warning/)
   await page.goto(`/docker/containers/${N8N}`)
-  await expect(identity.getByText("1 restart", { exact: true })).not.toHaveClass(/text-warning/)
+  await expect(fact(/\b1 restart$/)).toBeVisible()
+  await expect(fact(/\b1 restart$/)).not.toHaveClass(/text-warning/)
 })
 
 test("a container that goes away sends the page back to the list; a bad address says so", async ({
@@ -390,7 +392,9 @@ test("a container that goes away sends the page back to the list; a bad address 
     }),
   )
   await page.goto(`/docker/containers/${missing}`)
-  await expect(page.locator("[data-slot=notice]")).toBeVisible()
+  await expect(
+    page.getByRole("alert").filter({ hasText: "It may have been removed or renamed" }),
+  ).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/docker/containers/${missing}$`))
   await expect(page.locator("[data-slot=view-tabs]")).toHaveCount(0)
 })
