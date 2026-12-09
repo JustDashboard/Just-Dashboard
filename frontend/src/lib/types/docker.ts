@@ -662,6 +662,8 @@ export type VolumeUser = {
 
 export type VolumeDetail = DockerVolume & {
   usedBy: VolumeUser[]
+  /** The containers could not be listed: `usedBy` is empty because nobody looked. */
+  usersUnread?: boolean
   options?: Record<string, string>
 }
 
