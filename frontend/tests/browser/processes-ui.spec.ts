@@ -1368,9 +1368,11 @@ test("every view of a process reads what the kernel keeps about it", async ({ pa
   await expect(page.getByRole("cell", { name: "127.0.0.1:5432" })).toBeVisible()
 
   await page.getByRole("tab", { name: /Environment/ }).click()
-  await expect(page.getByRole("cell", { name: "NODE_ENV" })).toBeVisible()
+  await expect(page.getByRole("cell", { name: "NODE_ENV", exact: true })).toBeVisible()
   // The container page's rows: a credential masked until revealed, in its own row.
   const own = page.getByRole("table", { name: "Its environment" })
+  // Docker's definition speaks of a container, so it is a container's only.
+  await expect(page.getByRole("button", { name: "What is Environment variables?" })).toHaveCount(0)
   await expect(own).not.toContainText("hunter2")
   await page.getByRole("button", { name: "Reveal DATABASE_URL" }).click()
   await expect(own.getByRole("row").filter({ hasText: "DATABASE_URL" })).toContainText(

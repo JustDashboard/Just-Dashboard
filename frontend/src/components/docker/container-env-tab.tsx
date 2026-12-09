@@ -65,6 +65,7 @@ export function ContainerEnvironmentTab({
       imageEnv={detail.imageEnv}
       label="Set for this container"
       empty="No environment variables."
+      explained
       verb={can("system.admin") && <EditVerb detail={detail} onConfigure={onConfigure} />}
     />
   )
@@ -87,6 +88,7 @@ export function EnvironmentSection({
   imageEnv,
   label,
   empty,
+  explained,
   verb,
 }: {
   env: string[]
@@ -96,6 +98,8 @@ export function EnvironmentSection({
   label: string
   /** The one line said when there are none. */
   empty: string
+  /** Docker's definition of a container's variables beside the title; a container's only. */
+  explained?: boolean
   /** The page's verb on the title line: where the variables are changed. */
   verb?: React.ReactNode
 }) {
@@ -119,7 +123,7 @@ export function EnvironmentSection({
       title={
         <span className="inline-flex items-center gap-1.5">
           Environment
-          <Definition name="env" />
+          {explained && <Definition name="env" />}
         </span>
       }
       count={

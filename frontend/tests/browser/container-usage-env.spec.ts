@@ -142,6 +142,7 @@ test("an empty environment keeps its head and its way to change it", async ({ pa
   await page.goto(`/docker/containers/${STANDALONE}?tab=env`)
   await expect(page.getByRole("heading", { name: /Environment/ })).toBeVisible()
   await expect(page.getByText("No environment variables.")).toBeVisible()
+  await expect(page.getByRole("button", { name: "What is Environment variables?" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Edit in Configuration" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Copy as .env" })).toHaveCount(0)
   await expect(page.getByRole("textbox", { name: "Filter the environment" })).toHaveCount(0)
