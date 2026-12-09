@@ -69,6 +69,9 @@ import { Modal } from "@/components/modal"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 
+/** The longest a remembered kind holds the list in its ghosts for the containers' first frame. */
+const OWNERS_WAIT_MS = 6_000
+
 const BUCKETS = new Set<string>(["running", "failing", "stopped", "undeployed"])
 const KINDS = new Set<string>(STACK_KINDS)
 
@@ -165,6 +168,14 @@ export function StacksTab() {
   )
 
   const [containers, setContainers] = useState<Container[]>([])
+  // Whether the containers socket has said who runs what yet: until it has,
+  // a deployment's stack reads as a compose project of its own.
+  const [framed, setFramed] = useState(false)
+  const [ownersWaited, setOwnersWaited] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setOwnersWaited(true), OWNERS_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [])
   const [stats, setStats] = useState<Record<string, ContainerStats>>({})
   const [rates, setRates] = useState<Record<string, NetRate>>({})
   const [events, setEvents] = useState<DockerEvent[]>([])
@@ -180,6 +191,7 @@ export function StacksTab() {
       if (envelope.type === "containers") {
         const next = envelope.data as Container[]
         setContainers(next)
+        setFramed(true)
         frameArrived()
         // A stack's own state is the list's to say; read it again the moment
         // a container's changes rather than up to fifteen seconds later.
@@ -249,9 +261,17 @@ export function StacksTab() {
     for (const line of lines) out[stackKind(ownerOf(line))]++
     return out
   }, [lines, ownerOf])
-  // A kind that has gone since it was chosen is no filter.
+  // A kind that has gone since it was chosen is no filter. Before the
+  // containers socket's first frame nobody is known to own a stack (every
+  // deployment's reads as a compose project), so a remembered kind is held,
+  // and the list waits in its ghosts, until the frame, the feed's drop or
+  // `OWNERS_WAIT_MS`: dropped at once, the list showed every stack and
+  // narrowed a moment later.
+  const ownersPending = KINDS.has(rememberedKind) && !framed && !feed.dropped && !ownersWaited
   const kind = (
-    KINDS.has(rememberedKind) && kinds[rememberedKind as StackKind] > 0 ? rememberedKind : ""
+    KINDS.has(rememberedKind) && (ownersPending || kinds[rememberedKind as StackKind] > 0)
+      ? rememberedKind
+      : ""
   ) as StackKind | ""
 
   const matching = useMemo(
@@ -330,7 +350,7 @@ export function StacksTab() {
     )
   }
 
-  const loaded = list.data !== undefined
+  const loaded = list.data !== undefined && !ownersPending
   const running = lines.filter((line) => line.stack.running > 0).length
   // The services the files declare: a leftover container is said on its row, not counted here.
   const services = lines.reduce((n, line) => n + declaredCount(line), 0)
