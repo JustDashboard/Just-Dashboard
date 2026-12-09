@@ -4,7 +4,7 @@ import { useMemo, useState } from "react"
 import { Tabs as TabsPrimitive } from "radix-ui"
 import { Lightning, Terminal } from "@/components/icons"
 import { get } from "@/lib/api"
-import { clock, minuteSpan, plural } from "@/lib/format"
+import { clock, dayAt, minuteSpan, plural } from "@/lib/format"
 import { useBelow } from "@/lib/breakpoints"
 import { disruptionsSince } from "@/lib/docker-events"
 import { dockerSource, journalSource, stackSource } from "@/lib/log/sources"
@@ -83,6 +83,10 @@ export function ContainerLogsTab({
 }) {
   const [shown, setShown] = useState<ContainerLogsView>(() => viewOf(view) ?? "output")
   const [around, setAround] = useState(moment)
+  // A moment is this container's, until the reader picks another source on
+  // it: Output is drawn again each time it is chosen on the strip, and
+  // handing the container over again then undid the reader's pick.
+  const [aroundOwn, setAroundOwn] = useState(Boolean(moment))
   const phone = useBelow("md")
   const product = containerProduct(detail)
   const stack = detail.composeStack
@@ -114,10 +118,13 @@ export function ContainerLogsTab({
   const window = useMemo<LogWindow | undefined>(() => {
     const at = around ? Date.parse(around) : NaN
     if (!Number.isFinite(at)) return undefined
+    // The day too when it is not today's: the record runs back days, and
+    // "Around 21:02" from last week reads as this evening.
+    const today = new Date(at).toDateString() === new Date().toDateString()
     return {
       since: new Date(at - AROUND_MS).toISOString(),
       until: new Date(at + AROUND_MS).toISOString(),
-      label: `Around ${clock(around!)}`,
+      label: `Around ${today ? "" : `${dayAt(new Date(at))}, `}${clock(around!)}`,
     }
   }, [around])
 
@@ -189,7 +196,8 @@ export function ContainerLogsTab({
           <ServiceLogs
             sources={sources}
             // A moment from Events is this container's.
-            source={around ? own : null}
+            source={around && aroundOwn ? own : null}
+            onSourceChange={() => setAroundOwn(false)}
             // Kept for the tab, per container: the Environment tab and back
             // is not a reason to lose the question on screen.
             storageKey={`docker.container.${detail.id}.logs`}
@@ -218,6 +226,7 @@ export function ContainerLogsTab({
             product={product}
             onOutput={(event) => {
               setAround(event.time)
+              setAroundOwn(true)
               setShown("output")
             }}
           />

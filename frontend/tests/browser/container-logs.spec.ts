@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Page, type WebSocketRoute } from "@playwright/test"
 import { N8N, RUNNER, STANDALONE, mockContainerPage } from "./container-page-fixture"
 import { framesAlongTheSheet } from "./sheet-frame"
 
@@ -19,6 +19,39 @@ function searches(page: Page) {
 }
 
 const workbench = (page: Page) => page.locator("[data-slot=logs-workbench]")
+
+/** One of n8n's events, `minutes` before now, in the shape `/docker/events` sends. */
+function n8nEvent(minutes: number, action: string, extra: Record<string, unknown> = {}) {
+  return {
+    time: new Date(Date.now() - minutes * 60_000).toISOString(),
+    type: "container",
+    action,
+    id: N8N,
+    name: "automations-n8n-1",
+    stack: "automations",
+    service: "n8n",
+    message: `automations-n8n-1 ${action}`,
+    level: "notice",
+    source: "daemon",
+    ...extra,
+  }
+}
+
+/** `/docker/events` answering these events, rather than the fixture's. */
+async function eventsAre(page: Page, events: object[], listening = true) {
+  await page.route(
+    (url) => url.pathname === "/api/v1/docker/events",
+    (route) =>
+      route.fulfill({
+        json: {
+          events,
+          listening,
+          since: listening ? new Date(Date.now() - 7 * 86_400_000).toISOString() : null,
+          buffered: events.length,
+        },
+      }),
+  )
+}
 
 test("the logs open on the lines with no readings over them", async ({ page }) => {
   await mockContainerPage(page)
@@ -189,4 +222,156 @@ test("the shell fills the tab with no frame of its own", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Run ps aux" })).toBeVisible()
   await expect(page.getByText(/not the host/)).toHaveCount(0)
   await expect(shell.getByRole("link")).toHaveCount(0)
+})
+
+test("a stop or a restart somebody asked for is no crash, in the count or on its row", async ({
+  page,
+}) => {
+  await mockContainerPage(page)
+  const asked = (minutes: number) =>
+    n8nEvent(minutes, "die", {
+      exitCode: "143",
+      level: "error",
+      message: "automations-n8n-1 exited with status 143",
+    })
+  await eventsAre(page, [
+    // Stopped five minutes ago: SIGTERM, answered with 143.
+    n8nEvent(5, "stop"),
+    asked(5.05),
+    n8nEvent(5.1, "kill"),
+    // Restarted ten minutes ago: one restart, not an exit as well.
+    n8nEvent(10, "restart"),
+    n8nEvent(10.05, "start"),
+    n8nEvent(10.1, "stop"),
+    asked(10.15),
+    n8nEvent(10.2, "kill"),
+  ])
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/docker/containers/${N8N}?tab=logs`)
+
+  const strip = page.getByRole("tablist", { name: "Log view" })
+  const count = strip.locator("[data-slot=disruptions]")
+  await expect(count).toHaveText("1")
+  await expect(count).toHaveAttribute("title", "1 exit or restart in the last hour")
+
+  await strip.getByRole("tab", { name: "Events" }).click()
+  const events = page.getByRole("region", { name: "Container events" })
+  const tags = events.getByText("exit 143", { exact: true })
+  await expect(tags).toHaveCount(2)
+  // Its status still said, but not in a crash's red.
+  for (const tag of await tags.all()) await expect(tag).not.toHaveClass(/text-destructive/)
+})
+
+test("an empty record is no claim that nothing happened while the stream is not followed", async ({
+  page,
+}) => {
+  await mockContainerPage(page)
+  await eventsAre(page, [], false)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/docker/containers/${N8N}?tab=logs`)
+  await page.getByRole("tab", { name: "Events" }).click()
+
+  await expect(page.getByText("The Docker event stream is not connected")).toHaveCount(1)
+  await expect(page.getByText(/^Nothing has happened/)).toHaveCount(0)
+})
+
+test("a source picked on a moment stays picked when Output is opened again", async ({ page }) => {
+  await mockContainerPage(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/docker/containers/${RUNNER}?tab=logs`)
+  const strip = page.getByRole("tablist", { name: "Log view" })
+  await strip.getByRole("tab", { name: "Events" }).click()
+  const loop = page
+    .getByRole("region", { name: "Container events" })
+    .getByRole("listitem")
+    .filter({ hasText: /^Restarted ×/ })
+  await loop.getByRole("button", { name: "Output around this" }).click()
+
+  const source = page.getByRole("combobox", { name: "Source" })
+  await expect(source).toHaveText(/automations-runner-1/)
+  await source.click()
+  await page.getByRole("option", { name: "All services" }).click()
+  await expect(source).toHaveText(/All services/)
+
+  await strip.getByRole("tab", { name: "Events" }).click()
+  await strip.getByRole("tab", { name: "Output" }).click()
+  await expect(source).toHaveText(/All services/)
+  // Still on the moment, in History.
+  await expect(page.getByText(/^Around \d/)).toBeVisible()
+  await expect(
+    page.getByRole("navigation", { name: "Log mode" }).getByRole("button", { name: "History" }),
+  ).toHaveAttribute("aria-pressed", "true")
+})
+
+test("a moment that is not today's says its day", async ({ page }) => {
+  await mockContainerPage(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/docker/containers/${N8N}?tab=logs`)
+  await page.getByRole("tab", { name: "Events" }).click()
+  // n8n's last exit, four days ago.
+  await page
+    .getByRole("region", { name: "Container events" })
+    .getByRole("listitem")
+    .filter({ hasText: "Exited with status 0" })
+    .getByRole("button", { name: "Output around this" })
+    .click()
+  await expect(page.getByText(/^Around [A-Z][a-z]{2} \d{1,2}, \d/)).toBeVisible()
+})
+
+test("a loop's last lines stay on the exit they were opened on as it restarts", async ({
+  page,
+}) => {
+  await mockContainerPage(page)
+  // The event stream, to say the runner went round once more.
+  let feed: WebSocketRoute | undefined
+  await page.routeWebSocket(/\/api\/v1\/docker\/events\/stream/, (socket) => {
+    feed = socket
+  })
+  const asked = searches(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/docker/containers/${RUNNER}?tab=logs`)
+  await page.getByRole("tab", { name: "Events" }).click()
+
+  const events = page.getByRole("region", { name: "Container events" })
+  const loop = events.getByRole("listitem").filter({ hasText: /^Restarted ×/ })
+  await expect(loop.getByText(/^Restarted ×22 in/)).toBeVisible()
+  await loop.getByRole("button", { name: "Last lines" }).click()
+  const lines = page.getByRole("dialog", { name: "Last lines, the minute before its last exit" })
+  await expect(lines).toBeVisible()
+  const lastLines = () => asked.filter((one) => one.get("limit") === "20")
+  await expect.poll(() => lastLines().length).toBe(1)
+  const opened = lastLines()[0].get("until")
+
+  await expect.poll(() => feed !== undefined).toBe(true)
+  const runner = (seconds: number, action: string, extra: Record<string, unknown> = {}) => ({
+    time: new Date(Date.now() - seconds * 1000).toISOString(),
+    type: "container",
+    action,
+    id: RUNNER,
+    name: "automations-runner-1",
+    stack: "automations",
+    service: "runner",
+    message: `automations-runner-1 ${action}`,
+    level: "info",
+    source: "daemon",
+    ...extra,
+  })
+  feed!.send(
+    JSON.stringify({
+      type: "events",
+      data: [
+        runner(2, "die", {
+          exitCode: "1",
+          level: "error",
+          message: "automations-runner-1 exited with status 1",
+        }),
+        runner(4, "start"),
+      ],
+    }),
+  )
+  await expect(loop.getByText(/^Restarted ×23 in/)).toBeVisible()
+  // The popover is still the minute it was opened on, not read again for the next attempt.
+  await expect(lines).toBeVisible()
+  await page.waitForTimeout(500)
+  expect(lastLines().map((one) => one.get("until"))).toEqual([opened])
 })
