@@ -333,6 +333,8 @@ test("a deploy from a row says so in its state and does not change its height", 
   await expect(row(page, "shop").getByRole("button", { name: "Deploy", exact: true })).toHaveCount(
     0,
   )
+  // One running but failing its check is offered Deploy, as a bulk Deploy reaches it.
+  await expect(row(page, "n8n").getByRole("button", { name: "Deploy", exact: true })).toBeVisible()
 })
 
 test("Restart and Stop ask first, and say the command they run", async ({ page }) => {

@@ -172,7 +172,8 @@ export function useStackControl(onChanged?: () => void) {
 /**
  * Every verb this operator may use on a stack from the list, in the order
  * they are wanted: the one that changes whether it is serving (Deploy where
- * it is not wholly up, Restart and Stop where it runs) as the row's icons,
+ * it is not wholly up or a service is failing, as a bulk Deploy reaches it;
+ * Restart and Stop where it runs) as the row's icons,
  * then the ways into its page, then what replaces or removes it, each a word
  * in the row's menu. The confirmations say what compose will do and the
  * command it runs, as the stack's own page does.
@@ -191,6 +192,7 @@ export function useStackRowVerbs({
   stack,
   label = stack.name,
   own,
+  failing = false,
   busy,
   confirm,
   act,
@@ -200,6 +202,8 @@ export function useStackRowVerbs({
   label?: string
   /** The dashboard's own stack. */
   own: boolean
+  /** A service of the stack is failing: Deploy recreates what crashed. */
+  failing?: boolean
   /** What the stack is doing from here, while a command runs on it. */
   busy?: string
   confirm: ConfirmFn
@@ -235,7 +239,7 @@ export function useStackRowVerbs({
       </>
     )
 
-    if (control && stack.state !== "running") {
+    if (control && (stack.state !== "running" || failing)) {
       verbs.push({
         key: "up",
         disabled: held,
@@ -342,5 +346,5 @@ export function useStackRowVerbs({
       })
     }
     return verbs
-  }, [stack, label, own, busy, can, confirm, act, router])
+  }, [stack, label, own, failing, busy, can, confirm, act, router])
 }

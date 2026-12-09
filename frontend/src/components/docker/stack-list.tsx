@@ -291,6 +291,7 @@ function useRowVerbs(row: StackRow, rest: StackListProps) {
     stack: row.line.stack,
     label: row.name,
     own: row.owner.kind === "dashboard",
+    failing: row.line.bucket === "failing",
     busy: rest.pending[row.line.stack.name],
     confirm: rest.confirm,
     act: rest.act,
