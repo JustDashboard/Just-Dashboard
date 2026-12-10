@@ -1,6 +1,7 @@
 import { imageProduct } from "@/components/product-logo"
 import { hueFor, LANES } from "@/lib/hue"
-import type { BackupResource, VolumeDetail } from "@/lib/types"
+import type { BackupResource, DeploymentSummary, VolumeDetail } from "@/lib/types"
+import type { ContainerOwner } from "@/components/docker/containers"
 
 /**
  * Where a volume stands with Docker, which is what decides every action on it.
@@ -284,11 +285,12 @@ export const FIRST_DIRECTION: Record<SortKey, boolean> = {
   created: true,
 }
 
-export function matches(volume: VolumeDetail, needle: string): boolean {
+export function matches(volume: VolumeDetail, needle: string, owner?: string): boolean {
   if (!needle) return true
   const haystack = [
     volume.name,
     holderOf(volume).name,
+    owner ?? "",
     ...volume.usedBy.flatMap((u) => [u.name, u.destination]),
   ]
   return haystack.some((text) => text.toLowerCase().includes(needle))
@@ -317,19 +319,21 @@ export function visibleVolumes(
   options: {
     query: string
     show: Show
-    standing: Standing | ""
+    /** The owner's key (`VolumeOwner.key`), or "" for every one. */
     holder: string
     sort: VolumeSort
     backups: Map<string, Backup>
+    /** Whose a volume is, as the list names it; the holder's own key where nobody is known. */
+    ownerOf?: (volume: VolumeDetail) => Pick<VolumeOwner, "key" | "name">
   },
 ): VolumeDetail[] {
   const needle = options.query.trim().toLowerCase()
+  const ownerOf = options.ownerOf ?? holderOf
   const kept = volumes.filter(
     (volume) =>
-      matches(volume, needle) &&
+      matches(volume, needle, ownerOf(volume).name) &&
       inShow(volume, options.show, options.backups.get(volume.name)) &&
-      (!options.standing || standing(volume) === options.standing) &&
-      (!options.holder || holderOf(volume).key === options.holder),
+      (!options.holder || ownerOf(volume).key === options.holder),
   )
   const sign = options.sort.desc ? -1 : 1
   const by = (a: VolumeDetail, b: VolumeDetail): number => {
@@ -365,14 +369,17 @@ export function volumeHref(name: string, tab?: string): string {
   return tab && tab !== VOLUME_TABS[0] ? `${base}?tab=${encodeURIComponent(tab)}` : base
 }
 
-/** The Volumes table's filters and order, which a volume's rail reads as its own. */
+/** The Volumes list's filters and order, which a volume's rail reads as its own. */
 export const VOLUME_FILTER_KEYS = {
   query: "docker.volumes.query",
   show: "docker.volumes.show",
-  standing: "docker.volumes.standing",
   holder: "docker.volumes.holder",
   sort: "docker.volumes.sort",
+  view: "docker.volumes.view",
 } as const
+
+/** Largest first: what a volume is opened for is most often the space it takes. */
+export const DEFAULT_VOLUME_SORT: VolumeSort = { key: "size", desc: true }
 
 /** The name as a row has room for it: a hash nobody chose is its first twelve characters. */
 export function shortName(volume: Pick<VolumeDetail, "name" | "labels">): string {
@@ -433,6 +440,167 @@ export const SHOW_LABEL: Record<Show, string> = {
   running: "in use",
   stopped: "stopped",
   unmounted: "not mounted",
-  prunable: "a prune would delete",
+  prunable: "reclaimable",
   unprotected: "not backed up",
+}
+
+/* ----------------------------------------------------------------- owners -- */
+
+/**
+ * Whose a volume is, as the list names it and its holder menu groups it: a
+ * deployment by its project's name (not the `jd-e12` its compose project is
+ * called), the dashboard, a compose project, a container that runs on its
+ * own, or nobody. The same reading as the Containers list's owners
+ * (`ContainerOwner`), made from the containers that mount the volume, and for
+ * one nothing mounts from the compose project its labels name.
+ */
+export type VolumeOwnerKind = "deployment" | "stack" | "dashboard" | "container" | "none"
+
+export type VolumeOwner = {
+  /** What the holder filter keeps: one key for everything of one owner. */
+  key: string
+  kind: VolumeOwnerKind
+  /** What the list calls it. */
+  name: string
+  /** Its compose project, for a stack's page and its lane hue. */
+  stack?: string
+  /** The deployment, once the fleet has answered. */
+  project?: DeploymentSummary
+  /** The container that holds it, for one that runs on its own. */
+  container?: string
+  preview?: boolean
+}
+
+export type VolumeOwnerContext = {
+  /** Who a container belongs to, as the Containers list says it; undefined for one it has not seen. */
+  ownerOfContainer: (id: string) => ContainerOwner | undefined
+  /** The fleet's deployments by the environment their compose projects are named for. */
+  environments: ReadonlyMap<number, DeploymentSummary>
+  /** The dashboard's own compose projects (`dashboardProjects`). */
+  own: ReadonlySet<string>
+}
+
+/** A deployment's compose project: `jd-e<environment>`, as the deploy runtime names it. */
+const DEPLOYMENT_PROJECT = /^jd-e(\d+)$/
+
+/** The dashboard as an owner, under the key the Containers list gives it. */
+const DASHBOARD_OWNER = {
+  key: "just-dashboard",
+  kind: "dashboard",
+  name: "Just Dashboard",
+} as const
+
+export function volumeOwner(volume: VolumeDetail, context: VolumeOwnerContext): VolumeOwner {
+  const holder = holderOf(volume)
+  if (holder.kind === "none") return { key: "none", kind: "none", name: "Nothing mounts it" }
+  // The container that says whose it is: one of the stack's, or the one that runs on its own.
+  const by =
+    holder.kind === "stack" ? volume.usedBy.find((u) => u.stack === holder.name) : volume.usedBy[0]
+  const known = by ? context.ownerOfContainer(by.id) : undefined
+  const stack = holder.kind === "stack" ? holder.name : undefined
+  if (known?.kind === "deployment") {
+    return {
+      key: known.key,
+      kind: "deployment",
+      name: known.name,
+      stack: known.stack ?? stack,
+      project: known.project,
+      preview: known.preview,
+    }
+  }
+  if (known?.kind === "dashboard" || (stack !== undefined && context.own.has(stack))) {
+    return { ...DASHBOARD_OWNER, stack: known?.stack ?? stack }
+  }
+  if (holder.kind === "container") {
+    return { key: holder.key, kind: "container", name: holder.name, container: by?.id }
+  }
+  // A stack nothing of runs any more: a deployment's is still told by its name.
+  const environment = DEPLOYMENT_PROJECT.exec(holder.name)
+  if (environment) {
+    const project = context.environments.get(Number(environment[1]))
+    return {
+      key: `deployment:${environment[1]}`,
+      kind: "deployment",
+      name: project?.name ?? holder.name,
+      stack: holder.name,
+      project,
+    }
+  }
+  return { key: holder.key, kind: "stack", name: holder.name, stack: holder.name }
+}
+
+/** The kinds of owner in the order the holder menu lists them. */
+export const OWNER_KINDS: VolumeOwnerKind[] = [
+  "deployment",
+  "stack",
+  "dashboard",
+  "container",
+  "none",
+]
+
+export type OwnerShare = {
+  owner: VolumeOwner
+  count: number
+  size: number
+  /** A stack or deployment with nothing of it left mounting any of its volumes. */
+  down: boolean
+}
+
+/**
+ * Every owner with how many volumes it holds and the bytes in them, the most
+ * first (who holds the most is what the list cut by owner is read for), and
+ * the volumes nothing mounts last whatever they hold.
+ */
+export function ownerShares(
+  volumes: VolumeDetail[],
+  ownerOf: (volume: VolumeDetail) => VolumeOwner,
+): OwnerShare[] {
+  const map = new Map<string, OwnerShare>()
+  for (const volume of volumes) {
+    const owner = ownerOf(volume)
+    const share = map.get(owner.key) ?? { owner, count: 0, size: 0, down: true }
+    share.count += 1
+    share.size += Math.max(volume.size, 0)
+    share.down &&= (owner.kind === "stack" || owner.kind === "deployment") && !volume.usedBy.length
+    map.set(owner.key, share)
+  }
+  return [...map.values()].sort(
+    (a, b) =>
+      Number(a.owner.kind === "none") - Number(b.owner.kind === "none") ||
+      b.size - a.size ||
+      a.owner.name.localeCompare(b.owner.name),
+  )
+}
+
+/** The rows cut by owner, the groups in `shares`' order and each group's rows in the list's. */
+export function groupByOwner(
+  rows: VolumeDetail[],
+  shares: OwnerShare[],
+  ownerOf: (volume: VolumeDetail) => VolumeOwner,
+): { share: OwnerShare; rows: VolumeDetail[] }[] {
+  const byKey = new Map<string, VolumeDetail[]>()
+  for (const row of rows) {
+    const key = ownerOf(row).key
+    byKey.set(key, [...(byKey.get(key) ?? []), row])
+  }
+  return shares.flatMap((share) => {
+    const own = byKey.get(share.owner.key)
+    return own ? [{ share, rows: own }] : []
+  })
+}
+
+/* ----------------------------------------------------------------- choice -- */
+
+/**
+ * Whether a volume can be chosen to be deleted: nothing mounts it, running
+ * or stopped. Docker refuses to delete one a container holds, so a box that
+ * chose it would choose nothing.
+ */
+export function deletable(volume: Pick<VolumeDetail, "usedBy">): boolean {
+  return volume.usedBy.length === 0
+}
+
+/** The bytes Docker measured in some volumes, the unmeasured counted as nothing. */
+export function storedIn(volumes: Pick<VolumeDetail, "size">[]): number {
+  return volumes.reduce((sum, v) => sum + Math.max(v.size, 0), 0)
 }

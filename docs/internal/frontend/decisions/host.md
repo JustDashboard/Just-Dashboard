@@ -642,25 +642,47 @@ It opens on Docker's identity line (the engine's version; how many volumes, the 
 how many are mounted and how many a backup job covers as facts), laid out since 0.8.7 as a
 project's header: the verdict beside the name — how many volumes a prune would delete, a press of
 which narrows the table to them — and Create volume as the one command at the far end.
-Under it `components/docker/volume-band.tsx` asks two questions the cards left to be
-added up, as two bar readings (§10). Held by is the Processes band asked of storage: the stacks and lone containers holding
-the most, as spans of one bar the size of every volume, each in the lane hue (`hueFor(name,
-LANES)`) the Stacks and Containers pages give that name, a stack taken down saying so in amber.
-Mounts is every volume by where it stands — in use in green, held by stopped containers in
-`--tag-cyan`, left by a stack in amber, not mounted in `--tag-violet`, anonymous muted — with the
-part a prune would take hatched inside each span, as the Images band hatches what a prune gives
-back, and the Prune command in the block's head naming the bytes; a prune in flight sweeps the bar.
-Each count in the strip under the Mounts bar stands after its standing's dot (the strip was bare
-figures until 0.8.7).
-A press in either narrows the table. The table's widest column is the containers that mount each volume, by
-name with their state's dot and the path they see it at, `ro` where they cannot write, each a
-link to its page; then the volume's state in the band's colour over whether a backup covers it,
-and its size as a figure in a column of figures (the bar under it against the largest went in
-0.8.7: the Held by band already draws that). The column heads sort. Container state comes from
-the containers socket, so a dot changes the moment Docker's does. Every row is one height
-(`h-16`, two lines): a volume more than two containers mount names the first and counts the rest
-on its second line, and a row with one line centres it. On a phone the row keeps the name over
-its standing and its backup in two words, the size and the menu, and nothing on it is cut.
+Under it `components/docker/volume-band.tsx` (removed in 0.9.3) asked two questions the cards left
+to be added up, as two bar readings (§10). Held by was the Processes band asked of storage: the
+stacks and lone containers holding the most, as spans of one bar the size of every volume, a stack
+taken down saying so in amber. Mounts was every volume by where it stands — in use in green, held
+by stopped containers in `--tag-cyan`, left by a stack in amber, not mounted in `--tag-violet`,
+anonymous muted — with the part a prune would take hatched inside each span and the Prune command
+in the block's head naming the bytes. A press in either narrowed the framed table under it
+(`volume-table.tsx` (removed)), whose rows were `h-16`.
+
+**The band and the frame went on 10 Dec 2026** (0.9.3), at the operator's request that the page be
+drawn as the Containers page had been in 0.9.2, alike but for volumes, and that the reclaim be kept
+and fit in better. The page is the identity line and the list, which is the page: a toolbar on the
+page's ground, then a grid read as a table (`volume-list.tsx`) whose heading row holds to the top
+of the sheet, on hairlines, with no frame and no scroll region of its own. Its columns are the
+volume (the product whose data it holds, its name with a compose prefix a step back, and whose it
+is under it), the containers that mount it by name with their state's dot and the path they see it
+at (`ro` where they cannot write; past two, the first and a count of the rest), where it stands over
+whether a backup covers it, its age from `2xl`, and its size as a figure; the headings sort and hold
+still under the pointer. Every row is one height (57px wide, 91px on a phone, ghosts too). What the
+band said went where it is read. **Who holds what** is the holder menu beside the chips, each
+holder with its bytes and count, and the list **cut by holder** (List / By holder, from `md` and
+only while there are two), each group's head its name, a link to its page, its count and bytes,
+and "nothing of it runs" in amber for a stack or deployment none of whose volumes is mounted; the
+volumes nothing mounts come last. **Where each stands** is the chips: In use, Stopped, Not mounted,
+Reclaimable and Not backed up, each with its count after its standing's dot, drawn only while there
+is one (In use always). **Whose a volume is** follows the containers' ownership
+(`volumeOwner`, `use-volume-owners.ts`): a deployment's volume, whose compose project is
+`jd-e<environment>`, is named by its project from the fleet, as Containers names a deployment's
+containers; the dashboard's own volumes say Just Dashboard; then the compose project, then the
+lone container. **The reclaim is the list's own verb** (`useVolumeReclaim`): Reclaim at the
+toolbar's far end, with what it frees on its face ("Reclaim 2.9 GB"), where Containers keeps Live;
+while it is pointed at or focused, the rows it would take are washed in amber, so what goes is
+seen before the dialog names it; the verdict and the Reclaimable chip narrow to them, and the
+palette has it. Its confirmation reads the list again first, as the band's did. **Choosing
+several** works as on Containers (`volume-bulk.tsx`): from `xl`, for an account that may destroy,
+each row nothing mounts has a box (a mounted one's is disabled and says why, since Docker deletes
+only a volume nothing mounts), and a bar at the foot deletes what is chosen, one call at a time
+through the destructive budget, naming a deployment's volumes and pointing to its page; what
+fails stays chosen. It is the reclaim done by hand, for the reader who wants to keep some of what a
+prune would take. On a phone each row is the name and owner over its standing, backup and size,
+and nothing on it is cut.
 
 A volume is a page of its own since 0.8.7 (`/docker/volumes/[name]`, `components/docker/
 volume-page.tsx`), on the service page's shape. It was a sheet over the table (`?volume=`, which

@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test"
 import {
   backupOf,
+  deletable,
+  groupByOwner,
   holderOf,
   holders,
   isAnonymous,
   mountLines,
+  ownerShares,
   prunable,
   pruneShare,
   pruneSurprise,
@@ -15,8 +18,10 @@ import {
   splitName,
   standing,
   standingWords,
+  storedIn,
   visibleVolumes,
   volumeHref,
+  volumeOwner,
   volumeProduct,
   withLiveStates,
 } from "./volumes"
@@ -211,7 +216,6 @@ describe("visibleVolumes", () => {
   const base = {
     query: "",
     show: "all",
-    standing: "",
     holder: "",
     sort: { key: "size", desc: true },
     backups: new Map([
@@ -257,10 +261,128 @@ describe("visibleVolumes", () => {
     expect(names({ query: "/data" })).toEqual(["big", "mid"])
   })
 
-  test("the band narrows to a holder or a standing", () => {
+  test("the holder menu narrows to a holder, by the holder's key alone without owners", () => {
     expect(names({ holder: "stack:gone" })).toEqual(["gone_db"])
-    expect(names({ standing: "anonymous" })).toEqual(["cccccccc"])
+    expect(names({ holder: "none" })).toEqual(["cccccccc"])
   })
+
+  test("with owners, the holder is the owner's key and the search reads its name", () => {
+    const ownerOf = (v) =>
+      v.name === "gone_db"
+        ? { key: "deployment:4", kind: "deployment", name: "status-page" }
+        : { key: "x", kind: "none", name: "Nothing mounts it" }
+    expect(names({ holder: "deployment:4", ownerOf })).toEqual(["gone_db"])
+    expect(names({ holder: "stack:gone", ownerOf })).toEqual([])
+    expect(names({ query: "status-page", ownerOf })).toEqual(["gone_db"])
+  })
+
+  test("the Reclaimable chip keeps what a prune takes, and no more", () => {
+    const cifs = volume("nas", { size: 0, extra: { mountType: "cifs" } })
+    expect(
+      visibleVolumes([...list, cifs], { ...base, show: "prunable" }).map((v) => v.name.slice(0, 8)),
+    ).toEqual(["gone_db", "cccccccc"])
+  })
+})
+
+describe("volumeOwner", () => {
+  const deployment = {
+    key: "deployment:12",
+    kind: "deployment",
+    name: "status-page",
+    stack: "jd-e12",
+    project: { id: 3, name: "status-page", environmentId: 12 },
+  }
+  const owners = new Map([
+    ["web-id", deployment],
+    ["proxy-id", { key: "just-dashboard", kind: "dashboard", name: "Just Dashboard" }],
+    ["shop-id", { key: "shop", kind: "stack", name: "shop", stack: "shop" }],
+    ["minio-id", { key: "(standalone)", kind: "standalone", name: "Standalone" }],
+  ])
+  const context = {
+    ownerOfContainer: (id) => owners.get(id),
+    environments: new Map([[14, { id: 5, name: "wiki", environmentId: 14 }]]),
+    own: new Set(["just-dashboard"]),
+  }
+
+  test("a deployment's volume is named by its project, not its compose project", () => {
+    const v = volume("jd-e12_data", {
+      labels: compose("jd-e12", "data"),
+      usedBy: [user("web", "running", "jd-e12")],
+    })
+    expect(volumeOwner(v, context)).toMatchObject({
+      key: "deployment:12",
+      kind: "deployment",
+      name: "status-page",
+      stack: "jd-e12",
+    })
+  })
+
+  test("a deployment taken down is still told by its name, from the fleet", () => {
+    const v = volume("jd-e14_db", { labels: compose("jd-e14", "db") })
+    expect(volumeOwner(v, context)).toMatchObject({
+      key: "deployment:14",
+      kind: "deployment",
+      name: "wiki",
+    })
+    // One the fleet does not name keeps its compose project's.
+    const unknown = volume("jd-e99_db", { labels: compose("jd-e99", "db") })
+    expect(volumeOwner(unknown, context)).toMatchObject({ kind: "deployment", name: "jd-e99" })
+  })
+
+  test("the dashboard's, a compose project's, a lone container's and nobody's", () => {
+    expect(
+      volumeOwner(volume("just-dashboard_data", { usedBy: [user("proxy", "running")] }), context),
+    ).toMatchObject({ key: "just-dashboard", kind: "dashboard", name: "Just Dashboard" })
+    // Before the socket says so, the dashboard's own project is still its.
+    expect(
+      volumeOwner(
+        volume("just-dashboard_caddy", { labels: compose("just-dashboard", "caddy") }),
+        context,
+      ),
+    ).toMatchObject({ kind: "dashboard" })
+    expect(
+      volumeOwner(volume("shop_db", { usedBy: [user("shop", "running", "shop")] }), context),
+    ).toMatchObject({ key: "stack:shop", kind: "stack", name: "shop" })
+    expect(
+      volumeOwner(volume("minio-data", { usedBy: [user("minio", "running")] }), context),
+    ).toMatchObject({ key: "container:minio", kind: "container", container: "minio-id" })
+    expect(volumeOwner(volume("scratch"), context)).toMatchObject({ key: "none", kind: "none" })
+  })
+})
+
+test("holders are listed by the bytes they hold, nobody last, and the list is cut by them", () => {
+  const vols = [
+    volume("a", {
+      size: 5 * MB,
+      labels: compose("shop", "a"),
+      usedBy: [user("s", "running", "shop")],
+    }),
+    volume("b", { size: 9 * MB }),
+    volume("c", { size: 3 * MB, labels: compose("gone", "c") }),
+    volume("d", {
+      size: 4 * MB,
+      labels: compose("shop", "d"),
+      usedBy: [user("s", "running", "shop")],
+    }),
+  ]
+  const shares = ownerShares(vols, holderOf)
+  expect(shares.map((s) => [s.owner.key, s.count, s.size / MB, s.down])).toEqual([
+    ["stack:shop", 2, 9, false],
+    // A stack nothing of mounts its volumes is down, as the group's head says.
+    ["stack:gone", 1, 3, true],
+    ["none", 1, 9, false],
+  ])
+  const groups = groupByOwner([vols[3], vols[1], vols[0]], shares, holderOf)
+  expect(groups.map((g) => [g.share.owner.key, g.rows.map((v) => v.name)])).toEqual([
+    ["stack:shop", ["d", "a"]],
+    ["none", ["b"]],
+  ])
+})
+
+test("only a volume nothing mounts can be chosen to be deleted", () => {
+  expect(deletable(volume("a"))).toBe(true)
+  expect(deletable(volume("b", { usedBy: [user("n8n", "exited")] }))).toBe(false)
+  expect(storedIn([volume("a", { size: 2 * MB }), volume("b", { size: -1 })])).toBe(2 * MB)
 })
 
 test("a volume is drawn as what mounts it, or as what its stack and name say", () => {

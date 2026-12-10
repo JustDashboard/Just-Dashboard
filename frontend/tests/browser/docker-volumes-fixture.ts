@@ -1,4 +1,5 @@
 import type { Page, Route } from "@playwright/test"
+import { showcaseFleet } from "./deploy-fixture"
 
 /**
  * A self-hosting server's volumes, as /docker/volumes draws them: a shop
@@ -230,6 +231,45 @@ export const VOLUMES = [
   }),
 ]
 
+/**
+ * A deployment's database, under its compose project `jd-e111`, which the
+ * fleet names shop-stack, and what a deployment taken down left: `jd-e110`,
+ * the fleet's status-page. Added by `deployment: true`.
+ */
+export const DEPLOYMENT_CONTAINER = {
+  ...container("c", "jd-e111-db-1", "postgres:16-alpine", "running", "jd-e111"),
+  labels: {
+    "com.docker.compose.project": "jd-e111",
+    "io.just-dashboard.managed": "true",
+    "io.just-dashboard.environment-id": "111",
+    "io.just-dashboard.release-number": "12",
+  },
+}
+
+export const DEPLOYMENT_VOLUMES = [
+  volume("jd-e111_pgdata", {
+    size: 3.1 * GB,
+    created: 24 * 20,
+    labels: compose("jd-e111", "pgdata"),
+    usedBy: [
+      {
+        id: DEPLOYMENT_CONTAINER.id,
+        name: DEPLOYMENT_CONTAINER.name,
+        state: DEPLOYMENT_CONTAINER.state,
+        destination: "/var/lib/postgresql/data",
+        readOnly: false,
+        stack: "jd-e111",
+      },
+    ],
+  }),
+  volume("jd-e110_uploads", {
+    size: 640 * MB,
+    refCount: 0,
+    created: 24 * 40,
+    labels: compose("jd-e110", "uploads"),
+  }),
+]
+
 export const STACKS = [
   { name: "shop", deployed: true, running: 4, total: 4, state: "running" },
   { name: "monitoring", deployed: true, running: 2, total: 2, state: "running" },
@@ -347,6 +387,8 @@ export async function mockVolumes(
     refuse?: string[]
     /** What the daemon's prune reports instead of what this fixture would delete. */
     pruned?: string[]
+    /** A deployment's volume and a downed deployment's, and the fleet that names them. */
+    deployment?: boolean
   } = {},
 ): Promise<VolumeMocks> {
   const sockets: { send: (message: string) => void }[] = []
@@ -356,12 +398,13 @@ export async function mockVolumes(
       for (const ws of sockets) ws.send(JSON.stringify({ type: "containers", data: containers }))
     },
   }
-  let volumes = options.volumes ?? VOLUMES
+  let volumes = [...(options.volumes ?? VOLUMES), ...(options.deployment ? DEPLOYMENT_VOLUMES : [])]
+  const containers = options.deployment ? [...CONTAINERS, DEPLOYMENT_CONTAINER] : CONTAINERS
   const session = options.capabilities ? { ...user, capabilities: options.capabilities } : user
 
   await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
     sockets.push(ws)
-    ws.send(JSON.stringify({ type: "containers", data: CONTAINERS }))
+    ws.send(JSON.stringify({ type: "containers", data: containers }))
   })
 
   await page.route("**/api/v1/**", async (route) => {
@@ -378,7 +421,14 @@ export async function mockVolumes(
       case "/docker/ping":
         return json(route, { available: true, serverVersion: "29.8.0" })
       case "/docker/containers/":
-        return json(route, CONTAINERS)
+        return json(route, containers)
+      case "/deploy/":
+        if (!options.deployment) break
+        return json(route, {
+          deployments: showcaseFleet,
+          activeWork: [],
+          slots: { heavyUsed: 0, heavyCapacity: 1, lightUsed: 0, lightCapacity: 4 },
+        })
       case "/docker/stacks/":
         return json(route, STACKS)
       case "/docker/volumes/":
@@ -409,7 +459,18 @@ export async function mockVolumes(
         if (options.noBackups) {
           return json(route, { error: { code: "forbidden", message: "Not allowed" } }, 403)
         }
-        return json(route, BACKUP_RESOURCES)
+        return json(
+          route,
+          options.deployment
+            ? {
+                ...BACKUP_RESOURCES,
+                resources: [
+                  ...BACKUP_RESOURCES.resources,
+                  ...DEPLOYMENT_VOLUMES.map((v) => uncovered(v.name)),
+                ],
+              }
+            : BACKUP_RESOURCES,
+        )
       case "/files/list":
         return json(route, listing(url.searchParams.get("path") ?? "/"))
     }
