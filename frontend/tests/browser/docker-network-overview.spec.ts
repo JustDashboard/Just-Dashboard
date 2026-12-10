@@ -229,9 +229,10 @@ test("on a phone nothing scrolls sideways and every block is kept", async ({ pag
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   )
   expect(overflow).toBeLessThanOrEqual(1)
-  // Who did it is the wide screen's; the row keeps its one height.
+  // Who did it is the wide screen's; the row keeps its one height (the
+  // divider under every row but the last is no part of it).
   const heights = await section(page, "Recent")
     .getByRole("listitem")
-    .evaluateAll((all) => all.map((row) => row.getBoundingClientRect().height))
+    .evaluateAll((all) => all.map((row) => row.clientHeight))
   expect(new Set(heights).size).toBe(1)
 })
