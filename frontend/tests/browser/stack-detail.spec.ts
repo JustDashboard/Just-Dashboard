@@ -378,10 +378,12 @@ test("a stack whose compose file does not parse says so, and opens the file", as
   const empty = page.locator("[data-slot=empty-state]")
   await expect(empty.getByText("The compose file does not parse.")).toBeVisible()
   await empty.getByRole("button", { name: "Open" }).click()
-  await expect(page.getByRole("tab", { name: "Compose file" })).toHaveAttribute(
+  await expect(page.getByRole("tab", { name: "Compose", exact: true })).toHaveAttribute(
     "aria-selected",
     "true",
   )
+  // Compose's own words are the page's one notice over the views.
+  await expect(page.getByText("services.web.ports must be a list")).toBeVisible()
 })
 
 test("a filter that leaves nothing says so, and lets go", async ({ page }) => {
