@@ -270,6 +270,37 @@ export const DEPLOYMENT_VOLUMES = [
   }),
 ]
 
+/**
+ * The dashboard run as a compose project of another name (`panel`), whose
+ * backend says it is the dashboard by its role label: only the containers'
+ * socket says that, so before its first frame the volume reads as the
+ * project's own. Added by `dashboard: true`.
+ */
+export const DASHBOARD_CONTAINER = {
+  ...container("d", "panel-backend-1", "ghcr.io/acme/panel:1.0.0", "running", "panel"),
+  labels: {
+    "com.docker.compose.project": "panel",
+    "com.docker.compose.service": "backend",
+    "io.just-dashboard.role": "dashboard",
+  },
+}
+
+export const DASHBOARD_VOLUME = volume("panel_data", {
+  size: 52 * MB,
+  created: 24 * 30,
+  labels: compose("panel", "data"),
+  usedBy: [
+    {
+      id: DASHBOARD_CONTAINER.id,
+      name: DASHBOARD_CONTAINER.name,
+      state: DASHBOARD_CONTAINER.state,
+      destination: "/var/lib/just-dashboard",
+      readOnly: false,
+      stack: "panel",
+    },
+  ],
+})
+
 export const STACKS = [
   { name: "shop", deployed: true, running: 4, total: 4, state: "running" },
   { name: "monitoring", deployed: true, running: 2, total: 2, state: "running" },
@@ -370,6 +401,10 @@ export type VolumeMocks = {
   calls: string[]
   /** Sends a containers frame down the socket, as the daemon does on a state change. */
   frame: (containers: typeof CONTAINERS) => void
+  /** While set, a socket that opens is sent nothing until `frame` is called. */
+  holdFrames: boolean
+  /** The containers the socket's first frame carries. */
+  containers: typeof CONTAINERS
 }
 
 async function json(route: Route, body: unknown, status = 200) {
@@ -389,22 +424,34 @@ export async function mockVolumes(
     pruned?: string[]
     /** A deployment's volume and a downed deployment's, and the fleet that names them. */
     deployment?: boolean
+    /** The dashboard's own volume, under a compose project not called just-dashboard. */
+    dashboard?: boolean
   } = {},
 ): Promise<VolumeMocks> {
   const sockets: { send: (message: string) => void }[] = []
+  let volumes = [
+    ...(options.volumes ?? VOLUMES),
+    ...(options.deployment ? DEPLOYMENT_VOLUMES : []),
+    ...(options.dashboard ? [DASHBOARD_VOLUME] : []),
+  ]
+  const containers = [
+    ...CONTAINERS,
+    ...(options.deployment ? [DEPLOYMENT_CONTAINER] : []),
+    ...(options.dashboard ? [DASHBOARD_CONTAINER] : []),
+  ]
   const mocks: VolumeMocks = {
     calls: [],
-    frame: (containers) => {
-      for (const ws of sockets) ws.send(JSON.stringify({ type: "containers", data: containers }))
+    frame: (sent) => {
+      for (const ws of sockets) ws.send(JSON.stringify({ type: "containers", data: sent }))
     },
+    holdFrames: false,
+    containers,
   }
-  let volumes = [...(options.volumes ?? VOLUMES), ...(options.deployment ? DEPLOYMENT_VOLUMES : [])]
-  const containers = options.deployment ? [...CONTAINERS, DEPLOYMENT_CONTAINER] : CONTAINERS
   const session = options.capabilities ? { ...user, capabilities: options.capabilities } : user
 
   await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
     sockets.push(ws)
-    ws.send(JSON.stringify({ type: "containers", data: containers }))
+    if (!mocks.holdFrames) ws.send(JSON.stringify({ type: "containers", data: containers }))
   })
 
   await page.route("**/api/v1/**", async (route) => {

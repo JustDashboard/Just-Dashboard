@@ -148,7 +148,12 @@ export function useVolumeChoice({
               stack left when it was taken down: deploying it again would start it empty.
             </p>
           )}
-          {deployments.length > 0 && <DeploymentsNote owners={deployments} />}
+          {deployments.length > 0 && (
+            <DeploymentsNote
+              owners={deployments}
+              count={apply.filter((v) => ownerOf(v).kind === "deployment").length}
+            />
+          )}
         </>
       ),
       // `deleteMany` says how it went, failures included, and never throws.
@@ -286,12 +291,14 @@ async function deleteMany(volumes: VolumeDetail[], onProgress: (done: number) =>
  * release starts with that volume empty; the deployment's own page is where
  * its data is moved or kept.
  */
-function DeploymentsNote({ owners }: { owners: VolumeOwner[] }) {
+function DeploymentsNote({ owners, count }: { owners: VolumeOwner[]; count: number }) {
   return (
     <p className="text-muted-foreground">
-      {owners.length === 1
-        ? "A deployment's volume is among them: "
-        : "Deployments' volumes are among them: "}
+      {owners.length > 1
+        ? "Deployments' volumes are among them: "
+        : count === 1
+          ? "A deployment's volume is among them: "
+          : "A deployment's volumes are among them: "}
       {owners.map((owner, index) => (
         <Fragment key={owner.key}>
           {index > 0 && (index === owners.length - 1 ? " and " : ", ")}
@@ -304,7 +311,8 @@ function DeploymentsNote({ owners }: { owners: VolumeOwner[] }) {
           )}
         </Fragment>
       ))}
-      . Its next release starts with {owners.length === 1 ? "that volume" : "those volumes"} empty.
+      . {owners.length === 1 ? "Its next release starts with " : "Their next releases start with "}
+      {count === 1 ? "that volume" : "those volumes"} empty.
     </p>
   )
 }

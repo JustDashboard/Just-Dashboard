@@ -252,6 +252,44 @@ test("a deployment's volume is named by its project, alive or taken down", async
   )
 })
 
+/**
+ * Whose a volume is comes from the containers socket. The dashboard run under
+ * another compose project's name is the dashboard only once that socket has
+ * said so; a remembered holder dropped before then showed every volume and
+ * narrowed a moment later.
+ */
+test("a remembered holder waits for the containers to say whose each volume is", async ({
+  page,
+}) => {
+  const mocks = await mockVolumes(page, { dashboard: true })
+  await open(page)
+  await expect(
+    row(page, "panel_data").getByRole("button", { name: /^Just Dashboard, only the volumes/ }),
+  ).toBeVisible()
+  await chips(page).getByRole("button", { name: "Holder: every holder" }).click()
+  await page
+    .getByRole("menu")
+    .getByRole("group", { name: "This dashboard" })
+    .getByRole("menuitemradio", { name: /Just Dashboard/ })
+    .click()
+  await expect(rows(page)).toHaveCount(1)
+
+  // Back with the socket open and silent: the list stands in its ghosts.
+  mocks.holdFrames = true
+  const listed = page.waitForResponse((r) => r.url().endsWith("/api/v1/docker/volumes/"))
+  await page.reload()
+  await listed
+  await expect(page.locator("[data-slot=volume-ghosts]")).toBeVisible()
+  await page.waitForTimeout(500)
+  await expect(rows(page)).toHaveCount(0)
+  await expect(page.getByText("Nothing matches those filters")).toHaveCount(0)
+
+  mocks.frame(mocks.containers)
+  await expect(rows(page)).toHaveCount(1)
+  await expect(row(page, "panel_data")).toBeVisible()
+  await expect(chips(page).getByRole("button", { name: "Holder: Just Dashboard" })).toBeVisible()
+})
+
 for (const width of [1440, 390]) {
   test(`the list waits in its own rows, and lands where they stood, at ${width}px`, async ({
     page,

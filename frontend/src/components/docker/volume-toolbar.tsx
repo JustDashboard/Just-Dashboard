@@ -297,10 +297,16 @@ function HolderMenu({
         <FilterChip
           selected={holder !== ""}
           aria-pressed={undefined}
-          aria-label={chosen ? `Holder: ${chosen.name}` : "Holder: every holder"}
+          aria-label={
+            chosen ? `Holder: ${chosen.name}` : holder ? "Holder" : "Holder: every holder"
+          }
         >
           {chosen?.kind === "stack" && <Hue owner={chosen} />}
-          <span className="max-w-40 truncate">{chosen ? chosen.name : "Every holder"}</span>
+          {/* A remembered holder waiting for the containers to say whose is
+              whose has no name yet, and is not every holder either. */}
+          <span className="max-w-40 truncate">
+            {chosen ? chosen.name : holder ? "Holder" : "Every holder"}
+          </span>
           <ChevronDown aria-hidden className="size-3" />
         </FilterChip>
       </DropdownMenuTrigger>

@@ -378,6 +378,13 @@ export const VOLUME_FILTER_KEYS = {
   view: "docker.volumes.view",
 } as const
 
+/**
+ * The longest a remembered holder holds the list in its ghosts for the
+ * containers' first frame, which says whose each volume is (as the Stacks
+ * list waits, `OWNERS_WAIT_MS`).
+ */
+export const VOLUME_OWNERS_WAIT_MS = 6_000
+
 /** Largest first: what a volume is opened for is most often the space it takes. */
 export const DEFAULT_VOLUME_SORT: VolumeSort = { key: "size", desc: true }
 
@@ -581,7 +588,9 @@ export function groupByOwner(
   const byKey = new Map<string, VolumeDetail[]>()
   for (const row of rows) {
     const key = ownerOf(row).key
-    byKey.set(key, [...(byKey.get(key) ?? []), row])
+    const group = byKey.get(key)
+    if (group) group.push(row)
+    else byKey.set(key, [row])
   }
   return shares.flatMap((share) => {
     const own = byKey.get(share.owner.key)

@@ -25,6 +25,7 @@ import {
   DEFAULT_VOLUME_SORT,
   FIRST_DIRECTION,
   VOLUME_FILTER_KEYS,
+  VOLUME_OWNERS_WAIT_MS,
   backupOf,
   groupByOwner,
   inShow,
@@ -134,7 +135,15 @@ export function VolumesPage() {
   const onMessage = useCallback((envelope: Envelope) => {
     if (envelope.type === "containers") setLive(envelope.data as Container[])
   }, [])
-  useSocket("/docker/containers/stream", { onMessage })
+  // Whether the socket will say who owns what: a refused or dropped one never does.
+  const [feedClosed, setFeedClosed] = useState(false)
+  const onClose = useCallback(() => setFeedClosed(true), [])
+  useSocket("/docker/containers/stream", { onMessage, onClose })
+  const [ownersWaited, setOwnersWaited] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setOwnersWaited(true), VOLUME_OWNERS_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [])
   const containers = useMemo(() => live ?? [], [live])
 
   const states = useMemo(() => new Map(containers.map((c) => [c.id, c.state])), [containers])
@@ -156,11 +165,21 @@ export function VolumesPage() {
 
   // A remembered "Not backed up" waits for the coverage it filters by rather
   // than drawing an empty list until the Backups page answers.
+  const loaded = list.data !== undefined
+  const failed = !loaded && list.error !== undefined
   const valid = SHOWS.has(remembered) ? remembered : "all"
   const show: Show = valid === "unprotected" && !coverage.data ? "all" : valid
   const owners = useMemo(() => ownerShares(volumes, ownerOf), [volumes, ownerOf])
-  // A holder that has gone since it was chosen is no filter.
-  const holding = owners.some((each) => each.owner.key === holder) ? holder : ""
+  // A holder that has gone since it was chosen is no filter. Before the
+  // containers socket's first frame nobody is known to own a volume (the
+  // dashboard's read as a compose project of their own), so a remembered
+  // holder is held, and the list waits in its ghosts, until the frame, the
+  // socket's close or `VOLUME_OWNERS_WAIT_MS`: dropped at once, the list
+  // showed every volume and narrowed a moment later.
+  const ownersPending = holder !== "" && live === undefined && !feedClosed && !ownersWaited
+  const holding = ownersPending || owners.some((each) => each.owner.key === holder) ? holder : ""
+  // The list is read and its owners are known: what it shows is what it is.
+  const ready = loaded && !ownersPending
 
   const matching = useMemo(
     () => visibleVolumes(volumes, { query, show, holder: holding, sort, backups, ownerOf }),
@@ -215,8 +234,6 @@ export function VolumesPage() {
     onDone: refresh,
   })
 
-  const loaded = list.data !== undefined
-  const failed = !loaded && list.error !== undefined
   const share = pruneShare(volumes)
   const mayReclaim = can("destructive")
   // Whether the list had something to reclaim, or more than one holder, when
@@ -309,12 +326,18 @@ export function VolumesPage() {
         return false
       }}
       commands={[
-        {
-          id: "reclaimable",
-          label:
-            show === "prunable" ? "Show every volume" : "Show the volumes a prune would delete",
-          run: () => toggleShow("prunable"),
-        },
+        ...(share.volumes.length > 0 || show === "prunable"
+          ? [
+              {
+                id: "reclaimable",
+                label:
+                  show === "prunable"
+                    ? "Show every volume"
+                    : "Show the volumes a prune would delete",
+                run: () => toggleShow("prunable"),
+              },
+            ]
+          : []),
         ...(mayReclaim && share.volumes.length > 0 && !reclaiming
           ? [{ id: "reclaim", label: reclaimWords, run: startReclaim }]
           : []),
@@ -396,7 +419,7 @@ export function VolumesPage() {
               onView={setView}
               shown={visible.length}
               total={volumes.length}
-              loaded={loaded}
+              loaded={ready}
               failed={failed}
               manyOwners={manyOwners}
               reclaim={
@@ -414,7 +437,7 @@ export function VolumesPage() {
             />
             {failed && list.error ? (
               <ErrorState error={list.error} what="the volumes" onRetry={list.refresh} />
-            ) : loaded && visible.length === 0 ? (
+            ) : ready && visible.length === 0 ? (
               <EmptyState
                 icon={Warning}
                 title="Nothing matches those filters"
@@ -431,7 +454,7 @@ export function VolumesPage() {
                 key={listKey}
                 rows={visible}
                 groups={groups}
-                loading={!loaded}
+                loading={!ready}
                 sort={sort}
                 onSort={onSort}
                 productOf={productOf}
