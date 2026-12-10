@@ -6,8 +6,8 @@ add or edit form.
 
 **Reference:** `/processes/[pid]` (`procs/process-page.tsx`, its rail `process-rail.tsx`). Open
 it against the fixtures of `tests/browser/processes-ui.spec.ts`, at 1440 and on a 390 touch
-device. Its siblings are the stack, image, volume and network pages under `/docker` (a
-container's page has no rail since 0.9.3: the container is the whole page), a service and a PM2 application under `/processes`, an account and a group,
+device. Its siblings are the stack, image and volume pages under `/docker` (a
+container's and a network's page have no rail since 0.9.3: each is the whole page), a service and a PM2 application under `/processes`, an account and a group,
 a package, a site, a stream and a certificate, the seven Network detail pages, a port and a jail, a schedule, a backup job, and a
 database's account, statement, table and session.
 
