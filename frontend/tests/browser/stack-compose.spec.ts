@@ -327,6 +327,72 @@ test("History reads a deployment against the file now, and Restore opens it in F
   await expect(page.getByRole("region", { name: "Changes" })).toContainText("node:20-alpine")
 })
 
+test("Restore asks before it replaces an unsaved edit, and the restored file keeps the save's guard", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  // The file on disk once something else changed it.
+  const disk: { changed?: string } = {}
+  await page.route("**/api/v1/docker/stacks/shop/config", async (route) => {
+    if (route.request().method() !== "GET" || disk.changed === undefined) return route.fallback()
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        path: "/srv/shop/compose.yaml",
+        content: disk.changed,
+        revision: "r2",
+      }),
+    })
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop?tab=compose")
+
+  await edit(page, "\n  db:\n", "\n  db:  # pinned\n")
+  const onDisk = await page.evaluate(() => {
+    type Editor = { getValue(): string }
+    const editor = (
+      window as unknown as { monaco: { editor: { getEditors(): Editor[] } } }
+    ).monaco.editor.getEditors()[0]
+    return editor.getValue().replace("  # pinned", "")
+  })
+  await view(page, /^History/).click()
+  const rail = page.getByRole("list", { name: "Deployments" })
+  await rail.getByRole("button", { name: /Recreated/ }).click()
+  await page.getByRole("button", { name: "Restore", exact: true }).click()
+
+  // The edit is the reader's work: Restore asks, and keeping it changes nothing.
+  const dialog = page.getByRole("dialog", { name: "Replace your draft" })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(view(page, /^History/)).toBeChecked()
+  await view(page, "File").click()
+  await strip(page)
+    .getByRole("button", { name: /^Review/ })
+    .click()
+  await expect(page.getByRole("region", { name: "Changes" })).toContainText("# pinned")
+
+  await view(page, /^History/).click()
+  await rail.getByRole("button", { name: /Recreated/ }).click()
+  await page.getByRole("button", { name: "Restore", exact: true }).click()
+  await page
+    .getByRole("dialog", { name: "Replace your draft" })
+    .getByRole("button", { name: "Replace" })
+    .click()
+  await expect(view(page, "File")).toBeChecked()
+  await expect(page.getByRole("region", { name: "Changes" })).toContainText("node:20-alpine")
+  await expect(page.getByRole("region", { name: "Changes" })).not.toContainText("# pinned")
+
+  // The file changes on disk while the reader is on the Overview: back in
+  // Compose the restored draft is held against the file it was made over, as
+  // an edit is, rather than quietly taking the new file's revision.
+  await page.getByRole("tab", { name: "Overview" }).click()
+  disk.changed = onDisk.replace("\n  db:\n", "\n  db:  # elsewhere\n")
+  await page.getByRole("tab", { name: /^Compose/ }).click()
+  await expect(page.getByText("Changed on disk.")).toBeVisible()
+})
+
 test("on a phone each view is one pane over a bar at the foot", async ({ page }) => {
   await mockStackDetail(page)
   await page.setViewportSize({ width: 390, height: 844 })

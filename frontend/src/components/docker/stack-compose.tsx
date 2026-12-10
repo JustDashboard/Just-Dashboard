@@ -205,6 +205,7 @@ export function useComposeFile({
     canWrite,
     disk,
     original,
+    revision,
     content,
     dirty,
     draft,

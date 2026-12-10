@@ -101,12 +101,24 @@ export function StackComposeTab({
   const preview = useStackPreview(stack.name, epoch, previewed)
   const history = useStackHistory(stack.name, epoch)
 
+  // A restored file is a draft over the file on disk as it is read now, with
+  // that read's revision, so a save still refuses a file changed since. It
+  // takes the place of an unsaved edit only once the reader says so.
   const restore =
     canWrite && stack.configPath
       ? (content: string, from: string) => {
-          setDraft({ content, from })
-          file.setReview(true)
-          setView("file")
+          const put = () => {
+            setDraft({ content, from, original: file.original, revision: file.revision })
+            file.setReview(true)
+            setView("file")
+          }
+          if (!file.dirty || file.content === content) return put()
+          confirm({
+            title: "Replace your draft",
+            description: <p>Your unsaved edit is replaced by the file from {from}.</p>,
+            confirmLabel: "Replace",
+            action: async () => put(),
+          })
         }
       : undefined
 
