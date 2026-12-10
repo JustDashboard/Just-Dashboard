@@ -114,7 +114,7 @@ export function VolumeIdentity({
               )}
             </Fact>
           )}
-          {backup && <BackupFact backup={backup} />}
+          {backup && backupFact(backup)}
         </>
       }
     />
@@ -160,8 +160,12 @@ function VolumeState({ volume }: { volume: VolumeDetail }) {
   )
 }
 
-/** Whether a backup covers it, in the words the Backups page would use. */
-function BackupFact({ backup }: { backup: Backup }) {
+/**
+ * Whether a backup covers it, in the words the Backups page would use. A
+ * function rather than a component: the line dots each child that is not a
+ * `Fact` itself, and a component wrapping one was dotted twice.
+ */
+function backupFact(backup: Backup) {
   return (
     <Fact
       title={backup.jobs.map((job) => job.name).join(", ") || undefined}

@@ -75,8 +75,8 @@ test("it opens on the volume's line and its Overview, with no picture and no rai
   )
   await expect(rows.nth(0)).toContainText("/app/uploads")
   await expect(rows.nth(0)).toContainText("running")
-  await expect(rows.nth(0).getByText("read-only")).toHaveCount(0)
-  await expect(rows.nth(1).getByText("read-only")).toBeVisible()
+  await expect(rows.nth(0)).not.toContainText("read-only")
+  await expect(rows.nth(1).getByText("read-only", { exact: true })).toBeVisible()
 
   // What backs it up, the job's name the way to it.
   const job = backups(page).locator("[data-slot=volume-backup]")
@@ -110,11 +110,12 @@ test("Contents says what fills it, and a press opens Files", async ({ page }) =>
 
   // A volume nothing has written to has no Contents, and another driver's
   // volume cannot be walked from here.
-  for (const name of ["scratch", "jellyfin-media"]) {
-    await page.goto(`/docker/volumes/${name}`)
-    await expect(identity(page, name)).toBeVisible()
-    await expect(page.getByRole("heading", { name: "Contents" })).toHaveCount(0)
-  }
+  await page.goto("/docker/volumes/scratch?tab=overview")
+  await expect(attention(page)).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Contents" })).toHaveCount(0)
+  await page.goto("/docker/volumes/jellyfin-media?tab=overview")
+  await expect(mountedBy(page)).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Contents" })).toHaveCount(0)
 })
 
 test("the views are in the address, and the old Mounts and Backups land on the Overview", async ({
@@ -144,7 +145,7 @@ test("the views are in the address, and the old Mounts and Backups land on the O
   await expect(tab(page, "Configuration")).toHaveAttribute("aria-selected", "true")
 })
 
-test("Logs-less, walk-less: Alt+↓ does not leave the volume", async ({ page }) => {
+test("there is no walk: Alt+↓ stays on the volume", async ({ page }) => {
   await open(page, "/docker/volumes/shop_uploads")
   await expect(identity(page, "shop_uploads")).toBeVisible()
   await page.keyboard.press("Alt+ArrowDown")
@@ -272,7 +273,7 @@ test("a container stopping is seen without waiting for the volume to be read aga
   await expect(line.getByRole("status", { name: "Volume state: in use" })).toBeVisible()
   mocks.frame(CONTAINERS.map((c) => (c.name === "shop-db-1" ? { ...c, state: "exited" } : c)))
   await expect(line.getByRole("status", { name: "Volume state: stopped" })).toBeVisible()
-  await expect(mountedBy(page).getByText("exited")).toBeVisible()
+  await expect(mountedBy(page).locator("[data-slot=volume-user]")).toContainText("exited")
 })
 
 test("a database's files carry the warning, and a file opens over the page", async ({ page }) => {
@@ -357,7 +358,7 @@ test("a volume whose driver keeps it elsewhere says so on its line", async ({ pa
   await expect(line.getByText("rclone")).toBeVisible()
   // Another driver's volume is not a directory a job can archive.
   await expect(page.getByRole("button", { name: "Back up…" })).toHaveCount(0)
-  await expect(mountedBy(page).getByText("read-only")).toBeVisible()
+  await expect(mountedBy(page).getByText("read-only", { exact: true })).toBeVisible()
 })
 
 test("on a phone it is one pane: nothing cut, nothing sideways, rows one height", async ({
@@ -396,7 +397,7 @@ test("an anonymous volume is its short name on the line, and whole under Configu
 
   const line = identity(page, hash)
   await expect(line.getByText(`${hash.slice(0, 12)}…`)).toBeVisible()
-  await expect(line.getByRole("button", { name: "prune deletes it" })).toBeVisible()
+  await expect(line.getByRole("status", { name: "Volume state: prune deletes it" })).toBeVisible()
   await expect(page.getByRole("tabpanel").getByText(hash, { exact: true })).toBeVisible()
   await expect(page.getByText("com.docker.volume.anonymous")).toBeVisible()
 })
