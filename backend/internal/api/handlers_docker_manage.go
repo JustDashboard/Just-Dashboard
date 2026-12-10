@@ -1325,8 +1325,12 @@ func eventFilterFrom(q url.Values) (dockerx.EventFilter, error) {
 	f := dockerx.EventFilter{
 		Search: q.Get("search"), Container: q.Get("container"), Stack: q.Get("stack"), Network: q.Get("network"),
 	}
+	// Read as written: "network, " or "Network" names the network kind, where
+	// compared as sent it named a kind no event has, and hid the joins.
 	if raw := q.Get("kinds"); raw != "" {
-		f.Kinds = strings.Split(raw, ",")
+		for _, kind := range strings.Split(raw, ",") {
+			f.Kinds = append(f.Kinds, strings.ToLower(strings.TrimSpace(kind)))
+		}
 	}
 	if f.Container != "" && !eventContainer.MatchString(f.Container) {
 		return f, httpx.BadRequest("container must be a container's id or name")
@@ -1503,8 +1507,9 @@ func (s *Server) handleDockerEventStream(w http.ResponseWriter, r *http.Request)
 
 	// Subscribed before the past is read, so an event recorded between the
 	// two is sent rather than lost; one recorded in that moment arrives
-	// twice, and every reader drops the second copy. For the question asked,
-	// so a network's joins come only to a reader asking about networks.
+	// twice, and every reader drops the second copy. For the question asked:
+	// handed only what answers it, another network's joins or another
+	// container's burst cannot fill its buffer and push its own out.
 	events, unsubscribe := s.modules.dockerEvents.SubscribeFor(filter)
 	defer unsubscribe()
 	// The buffered past first, so a feed opened at 09:00 can still show the

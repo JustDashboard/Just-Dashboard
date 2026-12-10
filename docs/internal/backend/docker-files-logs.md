@@ -323,11 +323,14 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   else, which the Networks list's recent changes ask): `Find` merges the two rings by time, `Match`
   refuses a join to any other question, so the host feed, a container's, a stack's and a
   deployment's (`kinds=container,network`, whose scan a ring of joins would crowd) are what they
-  were. Only a subscriber asking about networks alone is handed them (`SubscribeFor(filter)`, which
-  the stream uses); a plain `Subscribe` — the tailnet shares' follower, a deployment's socket — is
-  not, since in its 64-event buffer a burst of joins would push out the container events it follows
-  (a deployment's socket also skips them in `ownsEvent`). The keepers — the deployments' event store
-  and the ingress upkeep — are not handed them either. For a network's question `KeptSinceFor`
+  were. A subscriber is handed only what its question matches (`SubscribeFor(filter)`, which the
+  stream uses): a send to a full 64-event buffer is dropped, so an event a reader would throw away
+  must not take a slot from one it reads, and another network's restart loop cannot push a network
+  page's own join out. A plain `Subscribe` — the tailnet shares' follower, a deployment's socket —
+  is the empty question, every event but a join (a deployment's socket also skips joins in
+  `ownsEvent`). The keepers — the deployments' event store and the ingress upkeep — are not handed
+  joins either. `kinds` is read trimmed and in lower case, so `kinds=network, ` asks about networks
+  as `kinds=network` does. For a network's question `KeptSinceFor`
   answers `since` with the later of the two rings' starts. The socket subscribes **before**
   it reads the buffered past, so an event recorded between the two is sent rather than lost — one
   recorded in that instant arrives twice, and every reader drops the copy. The past is sent even when
