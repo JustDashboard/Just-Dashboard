@@ -84,7 +84,9 @@ test("it opens on the volume's line and its Overview, with no picture and no rai
   await expect(rows.nth(0)).toContainText("/app/uploads")
   await expect(rows.nth(0)).toContainText("running")
   await expect(rows.nth(0)).not.toContainText("read-only")
-  await expect(rows.nth(1).getByText("read-only", { exact: true })).toBeVisible()
+  await expect(
+    rows.nth(1).getByText("read-only", { exact: true }).filter({ visible: true }),
+  ).toBeVisible()
 
   // What backs it up, the job's name the way to it.
   const job = backups(page).locator("[data-slot=volume-backup]")
@@ -325,6 +327,35 @@ for (const width of [1280, 390]) {
   })
 }
 
+test("Files holds its own shape while the volume is read", async ({ page }) => {
+  await mockVolumes(page)
+  await mockJobs(page)
+  await mockVolumeFiles(page)
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route("**/api/v1/docker/volumes/**", async (route) => {
+    await held
+    return route.fallback()
+  })
+  await page.goto("/docker/volumes/shop_uploads?tab=files")
+
+  // The workbench is drawn, nothing open, rather than rows of a reading page.
+  const files = page.locator("[data-slot=volume-files]")
+  await expect(page.locator("[data-slot=volume-waiting]").locator(files)).toBeVisible()
+  await risen(page)
+  const before = await files.boundingBox()
+
+  release()
+  await expect(
+    page.locator(`[data-file-listing] [data-entry-path="${UPLOADS}/config.json"]`),
+  ).toBeVisible()
+  await risen(page)
+  const after = await files.boundingBox()
+  expect(after?.y).toBe(before?.y)
+  expect(after?.x).toBe(before?.x)
+  expect(after?.width).toBe(before?.width)
+})
+
 test("a reader sees the volume and none of the controls it cannot use", async ({ page }) => {
   await mockVolumes(page, { capabilities: ["read"], noBackups: true })
   await page.goto("/docker/volumes/nextcloud_db")
@@ -358,7 +389,9 @@ test("a volume whose driver keeps it elsewhere says so on its line", async ({ pa
   await expect(line.getByText("rclone")).toBeVisible()
   // Another driver's volume is not a directory a job can archive.
   await expect(page.getByRole("button", { name: "Back up…" })).toHaveCount(0)
-  await expect(mountedBy(page).getByText("read-only", { exact: true })).toBeVisible()
+  await expect(
+    mountedBy(page).getByText("read-only", { exact: true }).filter({ visible: true }),
+  ).toBeVisible()
 })
 
 test("on a phone it is one pane: nothing cut, nothing sideways, rows one height", async ({
@@ -387,7 +420,7 @@ test("on a phone it is one pane: nothing cut, nothing sideways, rows one height"
   expect(new Set(heights).size).toBe(1)
   // Narrow, the path and read-only are the name's second line, read-only whole.
   await expect(rows.nth(1)).toContainText("/app/uploads")
-  const readOnly = rows.nth(1).getByText("read-only", { exact: true }).last()
+  const readOnly = rows.nth(1).getByText("read-only", { exact: true }).filter({ visible: true })
   await expect(readOnly).toBeVisible()
   expect(await readOnly.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
 })

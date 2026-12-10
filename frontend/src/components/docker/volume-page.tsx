@@ -249,9 +249,17 @@ function VolumeBody({
             aria-hidden
             className={cn("mt-3 box-content h-10 shrink-0 border-b border-hairline", GUTTER)}
           />
-          <div className={cn("flex flex-col gap-3 py-6 md:py-8", GUTTER)}>
-            <LoadingRows rows={6} />
-          </div>
+          {tab === "files" ? (
+            // Files holds its own shape before the volume is read: the side
+            // column and the manager, nothing open.
+            <div className={WORKBENCH_PANE}>
+              <VolumeFilesTab volume={undefined} productOf={live.productOf} />
+            </div>
+          ) : (
+            <div className={cn("flex flex-col gap-3 py-6 md:py-8", GUTTER)}>
+              <LoadingRows rows={6} />
+            </div>
+          )}
         </div>
       )}
 

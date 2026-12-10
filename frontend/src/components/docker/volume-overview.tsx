@@ -204,8 +204,10 @@ function MountedBy({
                       )}
                     </span>
                     {/* Narrow, the path is the row's second line, and read-only is
-                        kept whole after it rather than cut with the path. */}
-                    <span className="flex min-w-0 items-baseline gap-1.5 text-hint text-muted-foreground @xl/mounts:hidden">
+                        kept whole after it rather than cut with the path. One
+                        line's height: the code face and the text face on one
+                        baseline would make a read-only row half a pixel taller. */}
+                    <span className="flex h-[1lh] min-w-0 items-baseline gap-1.5 text-hint text-muted-foreground @xl/mounts:hidden">
                       <span className="truncate font-mono" title={user.destination}>
                         {user.destination}
                       </span>
