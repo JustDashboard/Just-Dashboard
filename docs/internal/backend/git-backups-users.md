@@ -315,14 +315,24 @@ configuration and recovery controls retain their owner and capability boundaries
 `GET /backups/resources` (`backup_resources.go`) is the coverage report: what the other owners hold that
 a job could protect — the dashboard's data directory (with its SQLite files, `vpsd.db` and the request
 history's `requests.db`, as snapshot suggestions),
-the nginx directory and the Caddyfile's directory when they exist, local Docker volumes with the
+the nginx directory and the Caddyfile's directory when they exist, Docker volumes with the
 containers mounting them, compose stacks by working directory with their running containers, deployment
 checkouts (by name, with the project's id for its mark), discovered Git repositories, and saved database connections (a SQLite connection also as its
 file). Each carries the job it suggests (name, sources, excludes, SQLite paths, native dumps, containers
 to pause) and the jobs that already cover it: a file resource is covered when every path sits under a
 job source, a database when a job dumps it or, for SQLite, snapshots its file; only an enabled covering
-job counts as protection. Owners that cannot answer are named in `unavailable` rather than read as
-empty, and unprotected resources sort first. Backup-before-deploy behavior and restore-evidence
+job counts as protection. A volume is read where its files always are (`dataPath`, from
+`dockerx.VolumeFolder`): a plain local volume's mountpoint, which a job archives as a Docker volume
+and a restore makes again as one, and a bind volume's bound folder, which is a host path, so a job
+whose source is that folder or a parent covers it and a restore puts it back as a folder
+(`TestABindVolumesFolderIsArchivedAndRestoredAsAFolder`); a job of the bind volume's mountpoint
+covers nothing, because that folder is empty while no container runs. A share's, a tmpfs's, another
+mount's or another driver's volume has no folder here to archive, so it carries `elsewhere`
+(`share`, `memory`, `mount`, `driver`) with no paths and no suggestion: it is never covered, never
+counted as unprotected, and sorts after what needs a job (`backup_resources_volume_test.go`). An
+archive of a bind volume's mountpoint made before this still restores as the volume. Owners that
+cannot answer are named in `unavailable` rather than read as empty, and unprotected resources sort
+first. Backup-before-deploy behavior and restore-evidence
 limits are covered in [`../deployments/implementation.md`](../deployments/implementation.md).
 
 ## SFTP and rclone destinations

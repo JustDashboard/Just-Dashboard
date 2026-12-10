@@ -129,6 +129,15 @@ over how much is kept, with the archive sizes as its trend), the other jobs as a
 they show, each run one height with its archive's size as a figure, with each run's log, archive
 and restores. Automatic overdue/attention recommendations were removed in 0.7.5
 
+A volume in the coverage is backed up from where its files always are: a bind volume's card names
+the folder it binds, and its Back up opens New backup with that folder as the source. A share's,
+a tmpfs's, another mount's or another driver's volume (the report's `elsewhere`) is listed, so
+the reader sees the server has it, but is never counted: its card has no action, says "not backed
+up here" (a tmpfs's "nothing to back up") in the notice ink with the reason on hover
+(`KEPT_ELSEWHERE` in `components/backups/shared.ts`), and it stays out of the meter, the "N of M
+protected" count, the Not backed up filter, the picture's groups and the New backup picker
+(`tests/browser/backups-ui.spec.ts`).
+
 **Implementation:** `components/backups/`; backend in
 [`../backend/git-backups-users.md`](../../backend/git-backups-users.md)
 
@@ -182,7 +191,9 @@ Configuration in `?tab=`, and from `xl` the images as a rail with the table's ow
 
 A volume is a page of its own (`/docker/volumes/[name]`, `components/docker/volume-page.tsx`),
 drawn as a container's page since 0.9.3: no rail, no walk and no picture. Its identity line with
-Back up… as the one command where nothing covers it, then its views in the address as `?tab=` —
+Back up… as the one command where nothing covers it (opening New backup on the folder its files
+are always in, `backUpFolder` in `volumes.ts`: a bind volume's bound folder, never the empty
+mountpoint), then its views in the address as `?tab=` —
 the Overview (who mounts it, what backs it up, what fills it, and one line where a prune would
 delete it), and Files and Configuration as workbenches held to the window. The old `mounts` and
 `backups` views open the Overview. `/docker/volumes?volume=<name>`, which opened the sheet this
@@ -192,7 +203,11 @@ bytes it frees, whose rows are washed while a mouse or the keyboard is on it) ov
 standing and a holder menu (`volume-toolbar.tsx`), then the list (`volume-list.tsx`), a grid read as a table with no frame
 and a heading that holds to the top of the sheet. A volume is named by whose it is
 (`use-volume-owners.ts`: a deployment's by its project, the dashboard's own as Just Dashboard), and
-from `xl` the volumes nothing mounts can be chosen and deleted together (`volume-bulk.tsx`).
+from `xl` the volumes nothing mounts can be chosen and deleted together (`volume-bulk.tsx`). A
+volume whose files are not in a folder here (a share, a tmpfs, another mount or driver:
+`volumeKeptElsewhere`) has no Back up… on its line, its row's menu or the palette; its backup fact
+and the list's Backup cell say "not backed up here" (a tmpfs "nothing to back up") with the reason
+on hover, and the list's "N of M backed up" leaves it out of M.
 Specs: `tests/browser/docker-volumes.spec.ts`, `tests/browser/docker-volume-page.spec.ts`.
 
 A volume's **Files** view (`volume-files-tab.tsx`, `VolumeFilesTab`) is the Files manager held

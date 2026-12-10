@@ -435,7 +435,12 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   files are the mountpoint's. With `o=bind` they are the absolute `device` folder, which Docker binds onto the
   mountpoint only while a container uses the volume, so the mountpoint is an empty folder the rest
   of the time. A share, a tmpfs, a relative bind and another driver's volume send no `dataPath`:
-  their files are on this server only while something mounts them. The options carrying the folder
+  their files are on this server only while something mounts them. They send `elsewhere` instead
+  (`share` for nfs, cifs and the other network filesystems, `memory` for tmpfs and ramfs, `mount`
+  for a disk or other filesystem the options mount, `driver` for a driver other than `local`), so
+  no reader takes the empty mountpoint for the volume's files: Back up… and the backups coverage
+  report read the same pair (`dockerx.VolumeFolder`, on the list, the inspect and a created
+  volume). The options carrying the folder
   are masked below `system.admin`, so `dataPath` is sent apart from them to every reader, as a bind
   mount's source is (`volumeDataPath` in `dockerx/resources.go`,
   `TestVolumeInspectSendsWhereItsFilesAreToEveryReader`). The list sends it too, so Open in Files

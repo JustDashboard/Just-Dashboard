@@ -8,7 +8,12 @@ cannot silently satisfy a linked database dependency.
 Compose normalization uses the release's source, ordered files and frozen runtime variables through
 the Docker owner; normalized output is kept internal because it can contain secrets. Bind paths pass
 through `files.Resolve`. Named volumes must inspect as local Docker volumes with a resolvable absolute
-mountpoint. Unknown, anonymous or unresolved sources block the gate rather than disappearing from coverage.
+mountpoint, and are covered at the folder their files are always in (`gateVolumeFolder`): a plain
+volume's mountpoint, a bind volume's bound folder. A volume whose files are on a share, in memory, on
+another mount or with another driver blocks the gate with "persistent volume's files are not in a
+folder this server can archive" rather than counting a job of its empty mountpoint
+(`deployment_backup_gate_volume_test.go`). Unknown, anonymous or unresolved sources block the gate
+rather than disappearing from coverage.
 
 Backups persist `manifest_json` on each successful run with a version, resolved source paths, disjoint
 archive roots, exclusions, original destination and SHA-256 digest; since 0.8.2 also the archive's size,
