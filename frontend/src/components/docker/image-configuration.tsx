@@ -62,7 +62,8 @@ export function ImageConfiguration({ detail }: { detail: ImageDetail }) {
   const masked = useMemo(() => (raw.data ? maskInspect(raw.data) : undefined), [raw.data])
   const doc = revealed ? raw.data : masked?.doc
   // What is hidden on the view on screen: Settings draws the command, the
-  // health check and the labels (the environment keeps its own reveals);
+  // health check, the ONBUILD triggers and the labels (the environment keeps
+  // its own reveals);
   // Inspect the whole document.
   const hidden = view === "inspect" ? (masked?.masked ?? 0) : (masked?.settings ?? 0)
 
