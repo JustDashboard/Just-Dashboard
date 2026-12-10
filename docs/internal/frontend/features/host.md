@@ -1095,9 +1095,13 @@ that does something.
   tables (below), its deployment history a rail beside the record it reads; the network panel's shape
   diagram is the one `Group tinted` fence the section keeps, and a diff sits in a `Well`.
 - `stack-detail.tsx` is a stack as the application it is. It opens on the stack's identity line — its
-  services' products, the compose file, the directory and its checkout (uncommitted changes, how far
-  behind, a link to the Git page), how many services run and how many ports it publishes — with the
-  verdict at its end (*1 service failing*, *1 not created*, *All 5 running*), which narrows the table
+  services' products as its mark; *Read-only*, with the reason on hover, where nothing here can act
+  on it (no compose file reachable, a reader below administrator, or the dashboard's own stack, which
+  its updater moves and which stopped from here could not be started again from here, so it keeps
+  only *Open a shell here*, as the Stacks list holds it); the directory and its checkout (uncommitted
+  changes, how far behind, a link to the Git page); the compose file only when compose would not find
+  it by itself; and how many of its services run only while some do not, a scaled service counted
+  once — with the verdict at its end (*1 service failing*, *1 not created*, *All 5 running*), which narrows the table
   to those services. It opens on its Overview (`stack-overview.tsx`, 0.9.3, a container's Overview's
   family), read top down: the services, a framed table (`stack-services-table.tsx`) fed by the
   containers socket — the service as its image's product, the name the button that opens its
@@ -1110,12 +1114,14 @@ that does something.
   and Redeploy in its menu with Logs and Shell, each confirmed in one sentence and its command, held
   with a reason while a command runs). Then *Resources*, two reading lines: the stack's processor
   against the server's cores and its memory as a share of the server, each naming the heaviest
-  service. Then how it is reached as two framed tables (`stack-reach.tsx`): Ports, each way in to the
+  service, left out while nothing runs (the services say that). Then how it is reached as two framed tables (`stack-reach.tsx`): Ports, each way in to the
   service behind it traced through the proxy and the firewall by `GET /docker/stacks/{name}/routes`
   (a port on every interface amber, Trace for an administrator), and Networks with their driver,
   *internal* and their services; a service on the server's own network is a warning line under them.
   Last, *Recent* (`stack-recent.tsx`), the last six changes from `/docker/events?stack=` with *All
-  events* into the Logs view, drawn only when there is one, where its arrival moves nothing. A stack
+  events* into the Logs view, drawn only when there is one, where its arrival moves nothing, and only
+  once the containers socket has answered (or five seconds have passed), since the Networks table
+  above it is read off the socket. A stack
   with nothing created is one sentence over its services' products and Deploy; one whose file does
   not parse says so and opens the file. The band (`StackUsageBand`, `BarReading` being retired) and
   the wiring picture (`StackMap`, no illustrations) are gone. The joins and words are
@@ -1145,7 +1151,8 @@ that does something.
     file, `include:` and `extends.file`, one two-line row each with the services that read it in their
     lanes' ink, git's word for a change and *Missing* where it is not on disk (red for what compose
     cannot build, start or read without, amber for a mount Docker creates empty; what it costs on
-    hover). A press opens it in the manager: a folder as the listing, a file chosen in its folder. A
+    hover). Until the file is read and the disk has answered, only the directory and the compose file
+    are listed, so the rest land together under them. A press opens it in the manager: a folder as the listing, a file chosen in its folder. A
     bind mount out of the directory is a place of its own (the manager's root moves to it, as a
     container's mounts are), one compose fills in from `${VAR}` or `~`, or outside `JD_FILE_ROOTS`, is
     listed closed with why on hover. The compose file goes to the Compose view however it is opened
@@ -1161,7 +1168,8 @@ that does something.
     (`docker-logs-workbench.tsx`, `DockerLogsWorkbench`): **Output** and **Events** on one strip, Events
     counting the hour's disruptions in amber. Output's source picker is **All services**
     (`stack:<name>`: every container merged by time, exited ones included, each line under its service
-    in that service's lane colour), then each service that has a container on its own
+    in that service's lane colour), then each service that has a container on its own, a scaled
+    service once by its compose name
     (`stack:<name>/<service>`: its replicas and the one a redeploy left, read through its own image's
     lens, so History keeps working across a recreate; its lines drop the service column), then the
     Docker daemon. A service that wrote errors in the last hour says how many beside its name in the

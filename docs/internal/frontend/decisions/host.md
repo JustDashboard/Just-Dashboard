@@ -428,7 +428,7 @@ than running out of it), which is what it waits as next time. So a host with two
 quiet day does not wait as five and five and then jump. On a browser's first visit the containers
 and Activity wait as five and the projects as three, and move once.
 
-**A rail beside a page that was laid out without one** (`docker/beside-rail.ts`, gone in 0.9.3).
+**A rail beside a page that was laid out without one** (`docker/beside-rail.ts` (removed in 0.9.3)).
 A stack's page kept its list beside it from `xl` until 0.9.3, and so did a container's, and both
 were laid out for the page's whole width, so their side-by-side blocks waited for 1600px and
 1856px where a page without a rail went at 1280px and 1536px. Both pages are the item alone now
@@ -1031,13 +1031,13 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
   colours its log lines and its sparklines), and its compose verbs are declared once per service —
   Restart and Stop inline, Recreate service and Pull & redeploy in its menu with Logs and Open a
   shell, each confirmation carrying the command as compose runs it.
-- **The band** (`docker/stack-usage-band.tsx`, gone in 0.9.3), bar readings (§10) like the Services page's:
+- **The band**, `docker/stack-usage-band.tsx` (removed in 0.9.3), bar readings (§10) like the Services page's:
   Processor and Memory, the stack's five heaviest services as spans of one bar the size of the
   server beside everything else in use, figures gliding to each frame and the rest counted at the
   strip's end; and Recent, the stack's events as ticks on the last day, a restart loop one tick, an
   OOM kill on the exit it caused and a passing health check only after a failing one, each service
   named in its lane.
-- **A picture of how it is reached** (`docker/stack-map.tsx`, gone in 0.9.3), the deployment Runtime map's shape
+- **A picture of how it is reached**, `docker/stack-map.tsx` (removed in 0.9.3), the deployment Runtime map's shape
   under a plain head: the ports it publishes on this server, its services as their products with
   their state in the tile's corner, and the Docker networks they are on. A wire pulses while its
   service moves more than a kilobyte a second, at the Network section's `pulseDuration`; it is
@@ -1059,14 +1059,19 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
   as a container's Overview did (the band, the picture, then the table), and the Stacks list stood
   beside the page from `xl` with an Alt+↑/↓ walk. On 10 Dec 2026 the operator asked for what the
   container page had been given two days before, and the rail, the walk and its arrows went
-  (`stack-rail.tsx` deleted): the page is `Page fill="workspace"`, the way back, the stack's line,
+  (`stack-rail.tsx` (removed)): the page is `Page fill="workspace"`, the way back, the stack's line,
   the views under a hairline, then the open view the sheet's width. The Overview is read in the
   page's gutter; Logs, Files and Compose are workbenches held to the window. The two paragraph
   notices (no compose file reachable; administrator needed) became one *Read-only* fact on the line
   with the reason on hover, and the line names the compose file only when it is not one compose
-  finds by itself and counts what runs only while something does not; the ports are the
-  Overview's table. `?tab=services`, `?tab=preview` and `?tab=history` land on the Overview and on
-  Compose's Preview and History.
+  finds by itself and counts what runs only while something does not (services, not replica rows:
+  two replicas of web are one service running); the ports are the Overview's table.
+  `?tab=services`, `?tab=preview` and `?tab=history` land on the Overview and on Compose's Preview
+  and History. The dashboard's own stack is *Read-only* here as it is on the Stacks list, keeping
+  only *Open a shell here*: its updater moves it, and a Stop pressed here would take down the page
+  that could start it again. Resources is left out while nothing runs rather than saying *Nothing
+  running* twice, and Recent waits for the containers socket, whose Networks table would otherwise
+  land above it and push it down (D11).
 - **The other views took the same vocabulary**, borrowed from the pages that did each job first:
   every service anywhere on the page is its lane, its product and its name (`ServiceLabel` in
   `docker/stack-diff.tsx`), and every diff of the compose file is one view grouped by the service
