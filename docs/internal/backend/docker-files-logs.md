@@ -380,7 +380,9 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
     `Output`). The specification (`WithholdSpec`: env, command, entrypoint, health check, labels,
     log options). The image list's labels. An image's detail (`WithholdImageDetail`: env, labels,
     command, entrypoint, and history lines such as `ENV DB_PASSWORD=…`). A volume's labels and
-    options (a CIFS `o=…,password=…`) on the list and the inspect, a network's labels and options.
+    options (a CIFS `o=…,password=…`) on the list and the inspect, and on its raw inspect
+    (`redactRawVolume`: `Options`, `Labels` and a cluster volume's `VolumeContext` and
+    `PublishContext`), a network's labels and options.
     The events' `owner` labels on the list, its stream and a deployment's lifecycle feed
     (`WithholdEvents`). The daemon's report on `/docker/info` (`WithholdInfo`: its labels, a
     proxy's and a registry mirror's address).
@@ -417,7 +419,7 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   Volumes are always listed and never recommended; selecting them still uses ordinary confirmation.
 - **A volume's standing follows the daemon's own rule.** `ListVolumesWithUsers` joins every
   container's mounts, running or stopped, and each listed volume says what its driver options mount
-  (`mountType`: nfs, cifs, bind, or custom) without carrying the options — a CIFS `o=` holds the
+  (`mountType`: nfs, cifs, bind — an `o` with `bind` or `rbind` — or custom) without carrying the options — a CIFS `o=` holds the
   share's password, so the options stay on the inspect route. Docker's prune removes only local
   volumes without options that nothing references: a stopped container's volume is kept, and what a
   prune takes is what `docker compose down` or a container removed without `-v` left behind. The
@@ -1657,6 +1659,18 @@ its Edit view reads `/{id}/spec`. Compose containers are edited in their owning 
 Standalone specifications are edited only by an administrator, include the supported credentials and
 host settings, and are previewed (`POST /preview`) before a confirmed replacement (`POST
 /{id}/recreate`).
+
+A volume's Configuration view (`components/docker/volume-configuration.tsx`) reads
+`/docker/volumes/{name}/raw` for Inspect — the Engine's `docker volume inspect` document, unmodified
+for an administrator and masked below one as `/docker/volumes/{name}` is (`handleVolumeRaw`,
+`dockerx.VolumeInspectRaw`) — and `/docker/stacks/{name}/config` for the volume's entry under the
+compose file's top-level `volumes:`: its own project's file, or for a volume compose did not make
+the file of a stack whose containers mount it, where it is declared `external`. Driver options are
+masked by `dockerx.MaskLabels`, which reads a value whose name is not a credential's as a line, so a
+CIFS or Ceph `o`'s `password=`, `pass=`, `credentials=` and `secret=` parts are withheld and the
+share's address and user kept; a plugin's option named for one (`sftp-pass`) is withheld whole.
+Docker cannot change a volume's driver, options or labels once it is made, so the only edit offered
+is the compose file's, on its stack's page.
 
 `SpecOf` reads a container back as the settings somebody chose. Since 0.9.3 it carries a health check
 set on the container (`--health-cmd`, `--no-healthcheck`, its start interval included) and a swap limit

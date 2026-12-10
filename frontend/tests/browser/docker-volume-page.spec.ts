@@ -532,6 +532,8 @@ test("an NFS or SMB volume's options read as words, its password masked", async 
 test("a reader gets the password withheld, with nothing to reveal and nothing to edit", async ({
   page,
 }) => {
+  // Three pages read in turn.
+  test.slow()
   await configuration(page, "nas-backups", { capabilities: ["read"] })
   const options = section(page, "Storage").getByRole("list", { name: "Driver options" })
   await expect(options).toContainText("password=••• hidden")
@@ -539,7 +541,11 @@ test("a reader gets the password withheld, with nothing to reveal and nothing to
   await expect(strip(page).getByRole("button", { name: /^Reveal/ })).toHaveCount(0)
 
   await strip(page).getByRole("radio", { name: "Inspect" }).click()
-  await expect(workbench(page).getByText('"Options"')).toBeVisible()
+  await workbench(page)
+    .getByRole("navigation", { name: "Sections of the inspect document" })
+    .getByRole("button", { name: /^Options/ })
+    .click()
+  await expect(workbench(page).getByText(/password=••• hidden/)).toBeVisible()
   await expect(page.getByText(/hunter2/)).toHaveCount(0)
   await expect(strip(page).getByRole("button", { name: /^Reveal/ })).toHaveCount(0)
 
@@ -566,7 +572,7 @@ test("Inspect is the Engine's document by section, and its filter never finds a 
     workbench(page).getByText('"addr=10.0.0.5,username=backup,password=••••••••••••,vers=3.0"'),
   ).toBeVisible()
 
-  const filter = strip(page).getByRole("searchbox", { name: "Filter the inspect document" })
+  const filter = strip(page).getByLabel("Filter the inspect document")
   await filter.fill("hunter2")
   await expect(workbench(page).getByText(/Nothing in Options matches/)).toBeVisible()
   await expect(nav.getByRole("button", { name: /^Everything/ })).toContainText("0")
@@ -582,7 +588,7 @@ test("a volume compose did not make, but a stack's file declares, says external 
 }) => {
   await configuration(page, "shared-backups")
   const compose = section(page, "Compose")
-  await expect(compose.getByText("external", { exact: true })).toBeVisible()
+  await expect(compose.locator("[data-slot=tag]")).toHaveText("external")
   await expect(compose.getByText("compose.yaml:27–29")).toBeVisible()
   await expect(compose.getByLabel("The volume's entry in compose.yaml")).toContainText(
     "name: shared-backups",
@@ -622,7 +628,7 @@ test("on a phone the Configuration strip wraps and nothing scrolls sideways", as
     workbench(page).getByRole("navigation", { name: "Sections of the inspect document" }),
   ).toBeHidden()
   await expect(workbench(page).getByRole("combobox", { name: "Section" })).toBeVisible()
-  const filter = strip(page).getByRole("searchbox", { name: "Filter the inspect document" })
+  const filter = strip(page).getByLabel("Filter the inspect document")
   await expect(filter).toBeVisible()
   const box = await filter.boundingBox()
   expect(box!.x + box!.width).toBeLessThanOrEqual(390)

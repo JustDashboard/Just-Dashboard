@@ -677,8 +677,8 @@ to the Backups form. The hub's cell holds room for three rows and a column draws
 so the picture is one height for every volume and while it is read. Its views are the underlined
 strip with `?tab=` in the address: Files (the embedded browser, the view it opens on), Mounts
 (one-line cards, and what a prune would do when nothing mounts it), Backups (the covering jobs
-as one-line cards with their destination, schedule and last run) and Configuration (what Docker
-was told, driver options masked, and every label). From `xl` the table stands beside it as a
+as one-line cards with their destination, schedule and last run) and Configuration (Settings and
+Inspect, below). From `xl` the table stands beside it as a
 rail (`volume-rail.tsx`) with the table's own search, filters and order; Alt+↑ and Alt+↓ walk it
 and the open view goes along. On a phone it is one pane, the picture as rows of marks.
 
@@ -695,6 +695,26 @@ shell. The list route says what a volume's driver options mount (`mountType`) wi
 them, since a CIFS `o=` holds the share's password; the volume's page reads them from inspect
 with such values masked. The prune confirmation reads the list again before it opens, and afterwards says
 any volume Docker deleted that it did not name, or kept that it did.
+
+A volume's Configuration is one workbench since 0.9.3 (`volume-configuration.tsx`), as a
+container's is after #696: a strip with Settings and Inspect, Inspect's filter, Reveal where
+something is masked (an administrator's; below one the server already withheld it) and Edit at its
+end, over the view. It was "What Docker was told", a key/value list of the name, driver, scope,
+creation, path and every option, over every label. Settings (`volume-config-settings.tsx`) is one
+centred column: the volume's entry from its compose file at the file's line numbers, masked as a
+service's block is, with `external` beside its place when the file declares it so (a volume compose
+did not make is found in the file of a stack whose containers mount it); Storage, where its data
+lives said as words (`mountWords`: "NFS share 192.0.2.10:/exports/media", "bind of /srv/data",
+"tmpfs, 64 MB") with the raw options under them, the driver only when it is not `local`, the scope
+only when it is `global`, the whole name only for an anonymous volume the identity line shortens;
+and its own labels, with Docker's and Compose's bookkeeping (`com.docker.compose.*`, the anonymous
+marker) folded into one line under them. Inspect is the Engine's document by section in the
+container's `InspectView` (`VOLUME_INSPECT`: the volume's own fields first, then Options and
+Labels), masked until Reveal (`maskVolumeInspect`), so its filter never finds a masked value.
+Edit opens the stack's compose file and is offered only where a file declares the volume: Docker
+cannot change a volume's driver, options or labels once it is made. Options and labels are masked by
+the server's rules on screen too (`maskPairs`, `redactOption`: `maskLabelValue`), so a CIFS `o`
+shows its address and user and hides only the password.
 
 ## System users (§15 pass 2)
 

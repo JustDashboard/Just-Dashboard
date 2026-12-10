@@ -486,7 +486,7 @@ function VolumeMain({
             ) : (
               // Until the page's workbench shell: a box the sheet's width and a
               // window's height, as the workbench gives it.
-              <div className="-mx-4 flex h-[calc(100dvh-12rem)] min-h-[32rem] flex-col border-t border-hairline bg-card md:-mx-6">
+              <div className="flex h-[calc(100dvh-12rem)] min-h-[32rem] flex-col border-t border-hairline bg-card">
                 <VolumeConfiguration volume={volume} stacks={known} />
               </div>
             )}
