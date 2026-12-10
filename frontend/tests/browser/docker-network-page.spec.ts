@@ -16,9 +16,7 @@ const identity = (page: Page) => page.locator("[data-slot=network-identity]")
 const rail = (page: Page) => page.locator("[data-slot=network-rail]")
 const picture = (page: Page) => page.locator("[data-slot=wire-flow]")
 
-test("opens on the network: who made it, its driver, subnet and members, where it stands", async ({
-  page,
-}) => {
+test("opens on the network: who made it, its subnet, where it stands", async ({ page }) => {
   await mockNetworkPage(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker/networks/shop_backend")
@@ -27,16 +25,21 @@ test("opens on the network: who made it, its driver, subnet and members, where i
   await expect(line.getByText("shop_backend", { exact: true })).toBeVisible()
   await expect(line.getByText("in use", { exact: true })).toBeVisible()
   await expect(line.getByText("no internet", { exact: true })).toBeVisible()
-  // A compose project's network is a way to its stack.
-  await expect(line.getByRole("link", { name: "compose · shop" })).toHaveAttribute(
+  // A compose project's network is a way to its stack, with no arrow after it.
+  await expect(line.getByRole("link", { name: "shop", exact: true })).toHaveAttribute(
     "href",
     "/docker/stacks/shop",
   )
-  await expect(line.getByText("bridge", { exact: true })).toBeVisible()
   await expect(line.getByText("172.19.0.0/16")).toBeVisible()
-  await expect(line.getByText("4 containers", { exact: true })).toBeVisible()
-  // One brand-faced command; the rest are behind the menu.
-  await expect(line.getByRole("button", { name: "Attach a container", exact: true })).toBeVisible()
+  // Only the facts that are not the expected answer: a bridge is what a
+  // network is, and how many are on it is the Members view's count.
+  await expect(line.getByText("bridge", { exact: true })).toHaveCount(0)
+  await expect(line.getByText("4 containers", { exact: true })).toHaveCount(0)
+  await expect(page.getByRole("tab", { name: /^Members/ })).toContainText("4")
+  // One brand-faced command, one word; the rest are behind the menu.
+  const attach = line.getByRole("button", { name: "Attach a container", exact: true })
+  await expect(attach).toBeVisible()
+  await expect(attach).toHaveText("Attach")
   await expect(line.getByRole("button", { name: "More actions for shop_backend" })).toBeVisible()
 
   await expect(page).toHaveTitle(/shop_backend/)
@@ -44,9 +47,22 @@ test("opens on the network: who made it, its driver, subnet and members, where i
     "href",
     "/docker/networks",
   )
-  // No row of tiles: the sheet's four are the identity line and four readings in words.
   await expect(page.locator('[data-slot="stat-grid"]')).toHaveCount(0)
   await expect(page.getByRole("dialog")).toHaveCount(0)
+})
+
+test("a network not on a bridge says its driver, and Docker's own says no maker", async ({
+  page,
+}) => {
+  await mockNetworkPage(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/networks/lan")
+  await expect(identity(page).getByText("macvlan", { exact: true })).toBeVisible()
+
+  await page.goto("/docker/networks/bridge")
+  const line = identity(page)
+  await expect(line.getByText("bridge", { exact: true })).toBeVisible()
+  await expect(line.getByText("Docker's own")).toHaveCount(0)
 })
 
 test("the picture draws where it leads and who is on it", async ({ page }) => {
@@ -199,45 +215,55 @@ test("a stopped member stays on its network, which then cannot be removed", asyn
   ).toBeDisabled()
 })
 
-test("from xl the networks stand beside it as a rail, and Alt+↓ walks it with the view", async ({
-  page,
-}) => {
+test("the page is the network alone: no rail beside it and no walk", async ({ page }) => {
   await mockNetworkPage(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker/networks/shop_backend?tab=members")
 
-  const column = rail(page)
-  await expect(column).toBeVisible()
-  await expect(column.getByText("11 networks")).toBeVisible()
-  const rows = column.getByRole("listitem")
-  await expect(rows).toHaveCount(11)
-  await expect(column.getByRole("link", { name: "shop_backend", exact: true })).toHaveAttribute(
-    "aria-current",
-    "page",
-  )
-  // The table's order: in use by name, then unused, then Docker's own.
-  await expect(rows.nth(4)).toContainText("shop_backend")
-  await expect(rows.nth(5)).toContainText("shop_default")
-
+  // The rail went on 10 Dec 2026, as the container page's had; the list is
+  // one press back, and the walk that followed its order went with it.
+  await expect(identity(page)).toContainText("shop_backend")
+  await expect(rail(page)).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Next network" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Previous network" })).toHaveCount(0)
   await page.keyboard.press("Alt+ArrowDown")
-  await expect(page).toHaveURL(/\/docker\/networks\/shop_default\?tab=members$/)
-  await expect(column.getByRole("link", { name: "shop_default", exact: true })).toHaveAttribute(
-    "aria-current",
-    "page",
-  )
-  await page.getByRole("button", { name: "Previous network" }).click()
   await expect(page).toHaveURL(/\/docker\/networks\/shop_backend\?tab=members$/)
+  await page.locator("[data-slot=page-context]").getByRole("link", { name: "Networks" }).click()
+  await expect(page).toHaveURL(/\/docker\/networks$/)
+})
 
-  // The rail's search is the table's, and the one on screen stays first when it is filtered out.
-  await column.getByRole("textbox", { name: "Search the networks" }).fill("monitoring")
-  // The one named for it, and the proxy network Grafana is also on.
-  await expect(column.getByText("2 of 11")).toBeVisible()
-  await expect(column.getByRole("link", { name: "shop_backend", exact: true })).toHaveAttribute(
-    "aria-current",
-    "page",
+test("Members and Configuration take the window under the views", async ({ page }) => {
+  await mockNetworkPage(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  for (const [tab, name] of [
+    ["members", /^Members/],
+    ["configuration", /^Configuration/],
+  ] as const) {
+    await page.goto(`/docker/networks/shop_backend?tab=${tab}`)
+    const panel = page.getByRole("tabpanel", { name })
+    await expect(panel).toBeVisible()
+    const sheet = (await page.locator("[data-slot=page]").boundingBox())!
+    const box = (await panel.boundingBox())!
+    expect(Math.round(box.x)).toBe(Math.round(sheet.x))
+    expect(Math.round(box.width)).toBe(Math.round(sheet.width))
+    expect(Math.round(box.y + box.height)).toBe(Math.round(sheet.y + sheet.height))
+  }
+})
+
+test("an Inspect address opens Configuration, and the first view is the bare address", async ({
+  page,
+}) => {
+  await mockNetworkPage(page)
+  await page.goto("/docker/networks/shop_backend?tab=inspect")
+  await expect(page.getByRole("tab", { name: "Configuration" })).toHaveAttribute(
+    "data-state",
+    "active",
   )
-  await column.getByRole("link", { name: "monitoring_default", exact: true }).click()
-  await expect(page).toHaveURL(/\/docker\/networks\/monitoring_default\?tab=members$/)
+  await expect(page.getByRole("tab", { name: "Inspect" })).toHaveCount(0)
+  await page.getByRole("tab", { name: /^Members/ }).click()
+  await expect(page).toHaveURL(/\/docker\/networks\/shop_backend\?tab=members$/)
+  await page.getByRole("tab", { name: "Overview" }).click()
+  await expect(page).toHaveURL(/\/docker\/networks\/shop_backend$/)
 })
 
 test("the addresses that opened the sheet land on the page", async ({ page }) => {
@@ -327,9 +353,7 @@ test("a reader is offered no change", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Attach a container" })).toHaveCount(0)
 })
 
-test("a name that is no network says so, with the way back and the rest in the rail", async ({
-  page,
-}) => {
+test("a name that is no network says so, with the way back", async ({ page }) => {
   await mockNetworkPage(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker/networks/staging_default")
@@ -341,7 +365,7 @@ test("a name that is no network says so, with the way back and the rest in the r
     "href",
     "/docker/networks",
   )
-  await expect(rail(page).getByRole("listitem")).toHaveCount(11)
+  await expect(rail(page)).toHaveCount(0)
 })
 
 test("a network the inspect cannot read is drawn from the list, and with neither the error is said", async ({
@@ -360,7 +384,7 @@ test("a network the inspect cannot read is drawn from the list, and with neither
   )
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker/networks/shop_backend")
-  await expect(identity(page).getByText("4 containers", { exact: true })).toBeVisible()
+  await expect(identity(page).getByText("in use", { exact: true })).toBeVisible()
   await expect(
     picture(page).getByRole("region", { name: "Members" }).getByText("shop-db-1"),
   ).toBeVisible()
