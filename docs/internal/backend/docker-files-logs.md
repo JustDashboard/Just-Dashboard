@@ -1484,7 +1484,7 @@ logrotate run, which is the question that sent people back to ssh and zgrep.
   newest line, a redeploy's replacement from the newest line its service sent, one stopped when the
   socket opened from then; the socket sends `eof` once nothing in the stack runs. History and export
   merge into one collector, so a stack's search has one limit, one histogram and one set of facets.
-  `stack:<project>/<service>` (0.9.3; the service a compose name, `stackService`) is the same narrowed
+  `stack:<project>/<service>` (0.9.3; the service any name compose accepts, `ValidComposeService`) is the same narrowed
   to one service's containers — its replicas, and the one a redeploy left exited beside its
   replacement — for search, tail, export and `/logs/source` (labelled by the service, detailed as
   "<project> · n containers", its lens the one those containers share), and 404 when no container
