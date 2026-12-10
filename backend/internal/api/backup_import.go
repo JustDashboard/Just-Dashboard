@@ -2,8 +2,6 @@ package api
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -241,9 +239,21 @@ func (p *backupVolumeProvisioner) VolumeMountpoint(ctx context.Context, name str
 	if err != nil {
 		return "", false, err
 	}
-	folder, err := volumeRestoreFolder(volume.Driver, volume.Mountpoint, volume.Options)
+	folder, err := volumeRestoreFolder(volume.Name, volume.Driver, volume.Mountpoint, volume.Options)
 	return folder, err == nil, err
 }
+
+// volumeHasNoFolder is backups.ErrVolumeHasNoFolder in the words the restore
+// dialog shows against the source: which volume, where its files are, and
+// where the archive can go instead.
+type volumeHasNoFolder struct{ name, where string }
+
+func (e *volumeHasNoFolder) Error() string {
+	return "volume " + e.name + " keeps its files " + e.where +
+		", not in a folder here; restore the archive into a directory instead"
+}
+
+func (e *volumeHasNoFolder) Unwrap() error { return backups.ErrVolumeHasNoFolder }
 
 // volumeRestoreFolder is where a restore puts an existing volume's files
 // back: the folder they are in at every moment, as Back up… and the coverage
@@ -253,14 +263,17 @@ func (p *backupVolumeProvisioner) VolumeMountpoint(ctx context.Context, name str
 // and be hidden the moment a container starts. A volume whose files are on a
 // share, another mount or in memory has no such folder, and its mountpoint is
 // one only while a container uses it, so the restore is refused with where
-// to put the archive instead.
-func volumeRestoreFolder(driver, mountpoint string, options map[string]string) (string, error) {
-	if driver != "local" || !filepath.IsAbs(mountpoint) {
-		return "", errors.New("the volume is not a local one, so its data is not a directory here")
+// to put the archive instead, as the plan's refusal of that source.
+func volumeRestoreFolder(name, driver, mountpoint string, options map[string]string) (string, error) {
+	if driver != "local" {
+		return "", &volumeHasNoFolder{name: name, where: keptWords(dockerx.KeptByDriver)}
+	}
+	if !filepath.IsAbs(mountpoint) {
+		return "", &volumeHasNoFolder{name: name, where: "elsewhere"}
 	}
 	folder, elsewhere := dockerx.VolumeFolder(driver, mountpoint, options)
 	if folder == "" {
-		return "", fmt.Errorf("the volume keeps its files %s, not in a folder here; restore the archive into a directory instead", keptWords(elsewhere))
+		return "", &volumeHasNoFolder{name: name, where: keptWords(elsewhere)}
 	}
 	return folder, nil
 }

@@ -2,11 +2,13 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 )
 
@@ -52,18 +54,27 @@ func TestARestoreOfAVolumePutsItsFilesWhereTheyAlwaysAre(t *testing.T) {
 			t.Errorf("%s: (%q, %v, %v), want %q", name, folder, exists, err, want)
 		}
 	}
+	// Each refusal is the plan's against that source (backups reads it by
+	// ErrVolumeHasNoFolder), so it names the volume, where its files are and
+	// where the archive can go.
 	for name, where := range map[string]string{
-		"media": "on a network share",
-		"cache": "in memory",
-		"cloud": "not a local one",
+		"media": "volume media keeps its files on a network share",
+		"cache": "volume cache keeps its files in memory",
+		"cloud": "volume cloud keeps its files with its driver",
 	} {
 		folder, _, err := p.VolumeMountpoint(t.Context(), name)
 		if err == nil || folder != "" || !strings.Contains(err.Error(), where) {
 			t.Errorf("%s: (%q, %v), want a refusal saying %q", name, folder, err, where)
 			continue
 		}
-		if name != "cloud" && !strings.Contains(err.Error(), "into a directory") {
+		if !errors.Is(err, backups.ErrVolumeHasNoFolder) {
+			t.Errorf("%s: %v is not a volume with no folder here, so the plan fails whole", name, err)
+		}
+		if !strings.Contains(err.Error(), "into a directory") {
 			t.Errorf("%s: %v does not say where the archive can go", name, err)
+		}
+		if _, _, err := p.EnsureVolume(t.Context(), name, nil); !errors.Is(err, backups.ErrVolumeHasNoFolder) {
+			t.Errorf("%s: EnsureVolume answered %v", name, err)
 		}
 	}
 	if _, exists, err := p.VolumeMountpoint(t.Context(), "gone"); err != nil || exists {

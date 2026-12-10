@@ -299,9 +299,12 @@ reads it: a plain volume's mountpoint, a bind volume's bound folder, never a bin
 where the files would be hidden under the bind once a container starts), which the Docker owner
 (`backupVolumeProvisioner`) creates as a plain volume with the volume's recorded labels when it does not
 exist, after the archive has been fetched and proved and before a byte is written. A volume of that name
-on a share, another mount or in memory, or with another driver, has no such folder, so the restore is
-refused with where to put the archive instead (a directory)
-(`TestARestoreOfAVolumePutsItsFilesWhereTheyAlwaysAre`); without Docker such a restore is refused rather
+on a share, another mount or in memory, or with another driver, has no such folder: the plan marks that
+source `refused` (the provisioner's error is `backups.ErrVolumeHasNoFolder`) with the volume, where its
+files are and where to put the archive instead (a directory), so the dialog says it and offers no
+Continue before its confirmation, and the restore refuses before writing
+(`TestARestoreOfAVolumePutsItsFilesWhereTheyAlwaysAre`,
+`TestARestorePlanRefusesAVolumeWithNoFolderHereAgainstItsSource`); without Docker such a restore is refused rather
 than made as a bare directory Docker would not know. `GET /backups/runs/{runID}/restore-plan` answers, from the manifest alone, where each
 source would go and what the restore would make (`creates: "volume"` or `"directory"`) or overwrite, and
 the restore dialog shows it before its confirmation. `GET /backups/runs/{runID}/contents` (read)
