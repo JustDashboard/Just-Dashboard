@@ -34,7 +34,7 @@ import { NetworkChangeDialog } from "@/components/docker/network-conflicts"
 import { AttachDialog, RemoveNetworkDialog } from "@/components/docker/network-dialogs"
 import { useContainersLive } from "@/components/docker/network-live"
 import { NetworkOverview } from "@/components/docker/network-overview"
-import { NetworkMembers } from "@/components/docker/network-views"
+import { NetworkMembersTab } from "@/components/docker/network-members-tab"
 import { NetworkConfigurationTab } from "@/components/docker/network-configuration"
 import {
   attachRefusal,
@@ -312,20 +312,17 @@ function NetworkBody({
           <TabsContent value="members" className={WORKBENCH_PANE}>
             {tab === "members" && !network && <PaneWaiting />}
             {tab === "members" && network && (
-              <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
-                <NetworkMembers
-                  network={network}
-                  members={members}
-                  detailed={detail !== undefined}
-                  membersError={detail?.membersError}
-                  traffic={live.traffic}
-                  containers={live.byId}
-                  canDetach={canDetach}
-                  canAttach={canAttach}
-                  onAttach={() => setAttaching(true)}
-                  onDetach={setDetaching}
-                />
-              </div>
+              <NetworkMembersTab
+                network={network}
+                detail={detail}
+                members={members}
+                traffic={live.traffic}
+                containers={live.byId}
+                canDetach={canDetach}
+                canAttach={canAttach}
+                onAttach={() => setAttaching(true)}
+                onDetach={setDetaching}
+              />
             )}
           </TabsContent>
 
@@ -360,8 +357,8 @@ function NetworkBody({
             description={`What detaching ${detaching?.name ?? "the container"} from ${network.name} disturbs, read before it happens.`}
             intro={
               <p className="text-body">
-                <b>{detaching?.name}</b> leaves <b>{network.name}</b> now. Connections open over it
-                are cut; attaching it again puts it back.
+                <b>{detaching?.name}</b> leaves <b>{network.name}</b> at once; connections over it
+                are cut.
               </p>
             }
             confirmLabel="Detach"

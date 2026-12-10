@@ -89,6 +89,18 @@ listing no longer reads as an unused network: the list sets `membersKnown: false
 failed. Members carry their other networks (the containers joining this network to the rest),
 `ingress` for the shared public Caddy (`dockerx.IsIngressContainer`: the provisioned label or name, or an
 adopted Caddy publishing 80 and 443 on every interface) and `dashboard` for the dashboard's own.
+Where the Engine reports it (Docker 25 and later, API 1.44), a member carries `dnsNames`: exactly the
+names the network's DNS answers for that endpoint (its name, its aliases, its short id, its hostname),
+which the page prefers to deriving them from `aliases`; an older Engine leaves it out, and so does the
+default bridge, which resolves nothing. The members' own inspects run at most eight at once
+(`inspectMembers`, `dockerx/network_members.go`) and answer in the order asked, so a busy default bridge
+is not forty round trips in a row; `NetworkDependencies` reads its members the same way. A key of a
+network inspect's `Containers` that is not a container's id (`isContainerKey`: a swarm overlay's
+`lb-<network>`, the routing mesh's `ingress-sbox`, a sandbox-less `ep-<id>`, all with a hyphen, which
+a container id never has) is Docker's own plumbing: it is neither a member nor inspected, so it is never
+an unread member, a failed inspect or a stale endpoint to force off. A verbose inspect of a swarm overlay
+lists its services' tasks on every node; the ones with no endpoint on this server are `remote` (task,
+service, address, the node's address), said apart from the members, which are this server's containers.
 
 Changes are previewed from one fresh reading (`dockerx.NetworkDependencies`: verbose network inspect,
 every container including stopped ones, every network, and an inspect per member and per candidate; a

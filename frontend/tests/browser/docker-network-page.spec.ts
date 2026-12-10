@@ -81,7 +81,7 @@ test("Docker's own bridge takes no container and is never removed", async ({ pag
   ).toBeDisabled()
 })
 
-test("the views are in the address, and Members lists every member on one line", async ({
+test("the views are in the address, and Members is a table of every member, one line each", async ({
   page,
 }) => {
   await mockNetworkPage(page)
@@ -93,8 +93,8 @@ test("the views are in the address, and Members lists every member on one line",
   await tabs.getByRole("tab", { name: /Members/ }).click()
   await expect(page).toHaveURL(/\/docker\/networks\/shop_backend\?tab=members$/)
 
-  const list = page.getByRole("list", { name: "Containers on this network" })
-  const rows = list.locator("[data-slot=choice-row]")
+  const list = page.getByRole("table", { name: "Containers on this network" })
+  const rows = list.locator("[data-slot=member-row]")
   await expect(rows).toHaveCount(4)
   const db = rows.filter({ hasText: "shop-db-1" })
   await expect(db.getByText("172.19.0.2")).toBeVisible()
@@ -107,8 +107,8 @@ test("the views are in the address, and Members lists every member on one line",
   await expect(db.getByText("running", { exact: true })).toBeVisible()
   // The API joins this network to the shop's other one.
   const api = rows.filter({ hasText: "shop-api-1" })
-  await expect(api.getByText("also on shop_default")).toBeVisible()
-  await expect(api.getByRole("link", { name: "Open shop-api-1" })).toHaveAttribute(
+  await expect(api.getByRole("link", { name: "shop_default" })).toBeVisible()
+  await expect(api.getByRole("link", { name: "shop-api-1" })).toHaveAttribute(
     "href",
     `/docker/containers/${ctId("shop-api-1")}`,
   )
@@ -138,14 +138,15 @@ test("the views are in the address, and Members lists every member on one line",
 
 test("a stopped member stays on its network, which then cannot be removed", async ({ page }) => {
   await mockNetworkPage(page)
-  await page.setViewportSize({ width: 1440, height: 900 })
+  // Wide enough for the Traffic column beside the rail.
+  await page.setViewportSize({ width: 1920, height: 1080 })
   await page.goto("/docker/networks/monitoring_default?tab=members")
 
   await expect(identity(page).getByText("3 of 4 running", { exact: true })).toBeVisible()
-  const rows = page.locator("[data-slot=choice-row]")
+  const rows = page.locator("[data-slot=member-row]")
   const alertmanager = rows.filter({ hasText: "monitoring-alertmanager-1" })
   await expect(alertmanager.getByText("exited", { exact: true })).toBeVisible()
-  await expect(alertmanager.getByText("holds no address")).toBeVisible()
+  await expect(alertmanager.getByTitle("No address while stopped")).toBeVisible()
   // With no address and no rate it is still the height of the rows that have both.
   await expect(rows.filter({ hasText: "monitoring-grafana-1" })).toContainText(/↓/, {
     timeout: 10_000,
@@ -227,7 +228,7 @@ test("the addresses that opened the sheet land on the page", async ({ page }) =>
   // A deployment's removal plan names a network by id in the path; the name replaces it.
   await page.goto(`/docker/networks/${netId("proxy")}?tab=members`)
   await expect(page).toHaveURL(/\/docker\/networks\/proxy\?tab=members$/)
-  await expect(page.locator("[data-slot=choice-row]")).toHaveCount(3)
+  await expect(page.locator("[data-slot=member-row]")).toHaveCount(3)
 })
 
 test("attaching and detaching read what they disturb first, and removing goes back to the list", async ({
@@ -251,7 +252,7 @@ test("attaching and detaching read what they disturb first, and removing goes ba
     body: { container: ctId("caddy") },
   })
 
-  const db = page.locator("[data-slot=choice-row]").filter({ hasText: "shop-db-1" })
+  const db = page.locator("[data-slot=member-row]").filter({ hasText: "shop-db-1" })
   await db.getByRole("button", { name: "Detach shop-db-1" }).click()
   // The press is the control's, not the row's: the container is not opened.
   await expect(page).toHaveURL(/\/docker\/networks\/shop_backend\?tab=members$/)
@@ -270,7 +271,7 @@ test("attaching and detaching read what they disturb first, and removing goes ba
   // A network nothing is on: unused, with Remove in the menu.
   await page.goto("/docker/networks/old-staging?tab=members")
   await expect(identity(page).getByText("unused", { exact: true })).toBeVisible()
-  await expect(page.getByText("Nothing is attached")).toBeVisible()
+  await expect(page.getByText("Nothing attached", { exact: true })).toBeVisible()
   await identity(page).getByRole("button", { name: "More actions for old-staging" }).click()
   await page.getByRole("menuitem", { name: "Remove", exact: true }).click()
   await page
@@ -296,7 +297,7 @@ test("a reader is offered no change", async ({ page }) => {
   await page.keyboard.press("Escape")
 
   await page.goto("/docker/networks/shop_backend?tab=members")
-  await expect(page.locator("[data-slot=choice-row]")).toHaveCount(4)
+  await expect(page.locator("[data-slot=member-row]")).toHaveCount(4)
   await expect(page.getByRole("button", { name: /^Detach / })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Attach a container" })).toHaveCount(0)
 })
@@ -403,14 +404,16 @@ test("on a phone it is one pane: no rail, nothing sideways, every block of the O
   expect(await overflow()).toBeLessThanOrEqual(1)
 
   await page.getByRole("tab", { name: /Members/ }).click()
-  const rows = page.locator("[data-slot=choice-row]")
+  const rows = page.locator("[data-slot=member-row]")
   await expect(rows).toHaveCount(4)
-  // The names have no column here: they are the row's third line, on every row.
+  // Two lines a row: its name and state, then its address and the names it answers to.
   const db = rows.filter({ hasText: "shop-db-1" })
   await expect(db.getByText("172.19.0.2")).toBeVisible()
   await expect(db.getByText("running", { exact: true })).toBeVisible()
-  await expect(db.getByText("answers to db, shop-db-1, database")).toBeVisible()
-  await expect(db.locator("[data-slot=member-names]")).toBeHidden()
+  await expect(db.locator("[data-slot=member-names]")).toHaveAttribute(
+    "aria-label",
+    "Answers to db, shop-db-1, database",
+  )
   const heights = await rows.evaluateAll((all) =>
     all.map((row) => row.getBoundingClientRect().height),
   )
@@ -484,11 +487,11 @@ test("the view a network was left on is the one the next opens on, and the addre
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker/networks/shop_backend")
   await page.getByRole("tab", { name: /Members/ }).click()
-  await expect(page.locator("[data-slot=choice-row]")).toHaveCount(4)
+  await expect(page.locator("[data-slot=member-row]")).toHaveCount(4)
 
   await page.goto("/docker/networks/proxy")
   await expect(page).toHaveURL(/\/docker\/networks\/proxy\?tab=members$/)
-  await expect(page.locator("[data-slot=choice-row]")).toHaveCount(3)
+  await expect(page.locator("[data-slot=member-row]")).toHaveCount(3)
 
   // A network the Overview leads to opens on the Overview.
   await page.getByRole("tab", { name: "Overview" }).click()

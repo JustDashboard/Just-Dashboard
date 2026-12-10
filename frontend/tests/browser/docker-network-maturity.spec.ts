@@ -161,7 +161,7 @@ const networkLink = (page: Page, name: string) =>
 
 /** A network's members, one line each, on its page's Members view. */
 const member = (page: Page, text: string) =>
-  page.locator("[data-slot=choice-row]").filter({ hasText: text })
+  page.locator("[data-slot=member-row]").filter({ hasText: text })
 
 async function setup(page: Page, mutations: Mutation[] = [], list: unknown[] = networks) {
   await mockNetwork(page, mutations, {
@@ -241,8 +241,9 @@ test("a network's page names its owner, both families and the networks its membe
 
   await page.getByRole("tab", { name: /^Members/ }).click()
   const api = member(page, "10.4.0.3")
-  await expect(api.getByText("fd00:4::3", { exact: true })).toBeVisible()
-  await expect(api.getByText("also on bridge")).toBeVisible()
+  // Its IPv6 is in the address's title, not a second line.
+  await expect(api.getByTitle("10.4.0.3 · fd00:4::3")).toBeVisible()
+  await expect(api.getByRole("link", { name: "bridge", exact: true })).toBeVisible()
   const ingress = member(page, "10.4.0.4")
   await expect(ingress.getByText("Shared ingress", { exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "Detach api", exact: true })).toHaveCount(1)
@@ -692,8 +693,9 @@ test("readers see owners and previews' results but are offered no change", async
   await networkLink(page, "lab").click()
   await page.getByRole("tab", { name: /^Members/ }).click()
   const api = member(page, "10.4.0.3")
-  await expect(api.getByText("fd00:4::3", { exact: true })).toBeVisible()
-  await expect(api.getByText("also on bridge")).toBeVisible()
+  // Its IPv6 is in the address's title, not a second line.
+  await expect(api.getByTitle("10.4.0.3 · fd00:4::3")).toBeVisible()
+  await expect(api.getByRole("link", { name: "bridge", exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "Detach api", exact: true })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Attach a container", exact: true })).toHaveCount(0)
 })

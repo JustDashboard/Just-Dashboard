@@ -208,3 +208,65 @@ export async function mockNetworkPage(
     },
   }
 }
+
+type Inspect = NonNullable<ReturnType<typeof inspectOf>>
+type Member = Inspect["members"][number] & {
+  dnsNames?: string[]
+  unread?: boolean
+  ingress?: boolean
+  dashboard?: boolean
+}
+
+/**
+ * A network's inspect with each member changed: for the Members view's
+ * states (unread, the shared ingress, the dashboard's own) without a
+ * fixture host of their own.
+ */
+export function inspectWith(
+  name: string,
+  change: (member: Member) => Partial<Member> | undefined,
+  extra: Record<string, unknown> = {},
+) {
+  const detail = inspectOf(name)!
+  return {
+    ...detail,
+    ...extra,
+    members: detail.members.map((member) => ({ ...member, ...change(member) })),
+  }
+}
+
+/**
+ * The inspect as Docker 25 and later make it: each member's DNS names, its
+ * name first, then its aliases and its short id, as the Engine says them.
+ */
+export function withDnsNames(name: string) {
+  return inspectWith(name, (member) => ({
+    dnsNames: [
+      member.name,
+      ...member.aliases.filter((alias) => alias !== member.name),
+      member.id.slice(0, 12),
+    ].filter((n, i, all) => all.indexOf(n) === i),
+  }))
+}
+
+/**
+ * A network with many members, as a busy default bridge has: enough rows
+ * to scroll under the table's heading. None of them is a listed container.
+ */
+export function crowded(name: string, count: number) {
+  const detail = inspectOf(name)!
+  const members = Array.from({ length: count }, (_, i) => ({
+    id: `${String(i).padStart(2, "0")}`.repeat(32),
+    name: `job-${String(i + 1).padStart(2, "0")}`,
+    ipv4: i % 7 === 3 ? undefined : `172.19.1.${i + 2}/16`,
+    aliases: [`job-${String(i + 1).padStart(2, "0")}`],
+    state: i % 7 === 3 ? "exited" : "running",
+    networks: [],
+  }))
+  return {
+    ...detail,
+    containers: count,
+    usedBy: members.map((m) => m.name),
+    members,
+  }
+}
