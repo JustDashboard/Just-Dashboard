@@ -130,7 +130,10 @@ export function useServiceVerbs({
           icon: Play,
           inline: true,
           ...held,
-          run: () => void run("start", { service }).catch((err) => notify.error(String(err))),
+          run: () =>
+            void run("start", { service }).catch((err) =>
+              notify.error(`Start ${service} failed`, err),
+            ),
         })
       }
       if (changes && up) {
@@ -189,7 +192,9 @@ export function useServiceVerbs({
 
   const onCreate = starts
     ? (reading: ServiceReading) =>
-        void run("up", { service: reading.service.name }).catch((err) => notify.error(String(err)))
+        void run("up", { service: reading.service.name }).catch((err) =>
+          notify.error(`Create ${reading.service.name} failed`, err),
+        )
     : undefined
   return { verbsFor, onCreate }
 }

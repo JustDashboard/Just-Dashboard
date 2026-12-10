@@ -432,7 +432,7 @@ function StackBody({
   // the editor that saved a file nothing runs yet.
   const deploy =
     control && can("service.control")
-      ? () => void run("up").catch((err) => notify.error(String(err)))
+      ? () => void run("up").catch((err) => notify.error(`${COMPOSE_ACTIONS.up.label} failed`, err))
       : undefined
 
   // The Overview's per-service verbs (stack-service-verbs.tsx).
@@ -891,8 +891,10 @@ function useStackVerbs({
         }
       : undefined
   if (own) return shell ? [shell] : []
-  const quiet = (fn: () => Promise<void>) => () => {
-    fn().catch((err) => notify.error(String(err)))
+  // A verb with no confirmation says its own failure: what failed, and why
+  // under it in the error's words, as a confirmed one's dialog says it.
+  const quiet = (title: string, fn: () => Promise<void>) => () => {
+    fn().catch((err) => notify.error(`${title} failed`, err))
   }
 
   /**
@@ -931,7 +933,7 @@ function useStackVerbs({
       icon: Play,
       inline: true,
       disabled: busy,
-      run: quiet(() => run("up")),
+      run: quiet(COMPOSE_ACTIONS.up.label, () => run("up")),
     })
   }
   if (can("destructive")) {

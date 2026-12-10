@@ -1371,6 +1371,36 @@ test("a run the server refuses says why in its output, not that the socket faile
   const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Restart api failed" })
   await expect(toast).toContainText("the dashboard's own stack")
   await expect(toast).not.toContainText("status -1")
+  // In the error's own words, not as `String(err)` says an Error.
+  await expect(toast).not.toContainText("Error:")
+})
+
+test("a verb run without a confirmation says what failed and why, in the error's words", async ({
+  page,
+}) => {
+  // Deploy and a service's Create ask nothing first, so their own toast is
+  // the only place a failure is said: what failed, and why under it.
+  await mockStackDetail(page)
+  const reason = "pull access denied for registry.example.com/shop/search"
+  await page.routeWebSocket(/\/api\/v1\/docker\/stacks\/shop\/run/, (socket) => {
+    socket.send(JSON.stringify({ type: "error", error: reason }))
+  })
+  await page.setViewportSize({ width: 1680, height: 1000 })
+  await page.goto("/docker/stacks/shop")
+  await page
+    .locator("[data-slot='host-identity']")
+    .getByRole("button", { name: "Deploy", exact: true })
+    .click()
+  const deploy = page.locator("[data-sonner-toast]").filter({ hasText: "Deploy failed" })
+  await expect(deploy).toContainText("Pull access denied for registry.example.com/shop/search")
+  await expect(deploy).not.toContainText("Error:")
+  await page
+    .locator("tr[data-workspace-item='search']")
+    .getByRole("button", { name: "Create", exact: true })
+    .click()
+  const create = page.locator("[data-sonner-toast]").filter({ hasText: "Create search failed" })
+  await expect(create).toContainText("Pull access denied")
+  await expect(create).not.toContainText("Error:")
 })
 
 test("a finished job is counted under a Finished chip, as its row says it", async ({ page }) => {
