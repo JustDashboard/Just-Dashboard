@@ -176,6 +176,9 @@ export function Histogram({
 
   const peak = Math.max(...buckets.map((b) => b.total), 1)
   const peakAt = buckets.findIndex((b) => b.total === peak)
+  // None when every column is empty: the scale's floor of one is in none of
+  // them, and naming a busiest column there threw.
+  const busiest = buckets[peakAt] as LogBucket | undefined
   const active = hover === null ? null : buckets[hover]
   // A window that crosses midnight has the same clock time at both ends, so
   // the axis read "23:00:00 … 23:00:00" over a full day of data.
@@ -230,12 +233,12 @@ export function Histogram({
                   </span>
                 ))}
             </>
-          ) : (
+          ) : busiest ? (
             <span className="max-sm:hidden">
-              busiest {clock(buckets[peakAt].start)} · {plural(peak, "line")} in{" "}
-              {widthLabel(bucketSeconds)} · press or drag to zoom
+              busiest {clock(busiest.start)} · {plural(peak, "line")} in {widthLabel(bucketSeconds)}{" "}
+              · press or drag to zoom
             </span>
-          )}
+          ) : null}
         </span>
       </div>
       <div
