@@ -781,3 +781,21 @@ test("a read-only account reads the stack and is offered no compose verb", async
     page.locator("[data-slot=host-identity]").getByTitle(/Only an administrator/),
   ).toHaveText("Read-only")
 })
+
+test("an address kept from before names the stack's folder, and moves to the stack's name", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  // The server finds the stack by its folder (Shop.Old, which compose names
+  // shop) for the page alone, and sends the stack as it is named.
+  await page.route("**/api/v1/docker/stacks/Shop.Old", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(DETAIL) }),
+  )
+  await page.goto("/docker/stacks/Shop.Old?tab=compose")
+
+  await expect(page).toHaveURL(/\/docker\/stacks\/shop\?tab=compose$/)
+  await expect(
+    page.locator("[data-slot='host-identity']").getByText("shop", { exact: true }),
+  ).toBeVisible()
+  await expect(page.locator("[data-slot=stack-compose]")).toBeVisible()
+})
