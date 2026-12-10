@@ -421,6 +421,38 @@ describe("stateDetail and servicesWords", () => {
     expect(stateDetail(stopped, now)).toEqual({ words: "stopped an hour ago" })
   })
 
+  test("a job that ran and is done is not what is down, and a stack of them finished", () => {
+    const job = { state: "exited", status: "Exited (0) 4 minutes ago", finished: true }
+    const [running] = stackLines(
+      [
+        stack("shop", {
+          services: [service("api"), service("migrate", job)],
+          declared: ["api", "migrate"],
+          running: 1,
+        }),
+      ],
+      [container("api-id", { startedAt: started(26), uptimeSeconds: 0 })],
+      {},
+    )
+    expect(stateDetail(running, now)).toEqual({ words: "up 26m" })
+    expect(servicesWords(running)).toBe("1 of 2 up · 1 finished")
+    expect(running.bucket).toBe("running")
+    const [done] = stackLines(
+      [
+        stack("seed", {
+          services: [service("migrate", job)],
+          declared: ["migrate"],
+          running: 0,
+          state: "finished",
+        }),
+      ],
+      [container("migrate-id", { state: "exited", status: "Exited (0) 4 minutes ago" })],
+      {},
+    )
+    expect(stateDetail(done, now)).toEqual({ words: "finished 4 minutes ago" })
+    expect(servicesWords(done)).toBe("0 of 1 up · 1 finished")
+  })
+
   test("a leftover container is neither what is failing nor what is down", () => {
     const [line] = stackLines(
       [
@@ -509,6 +541,8 @@ describe("stackBulkPlan", () => {
       stack("new", { running: 0, deployed: false, state: "not-deployed", services: [] }),
       stack("ro", { managed: false, running: 0, state: "stopped" }),
       stack("panel"),
+      // Every job of it ran and is done: Deploy would only run them again.
+      stack("seed", { running: 0, state: "finished" }),
     ],
     [],
     {},
@@ -567,6 +601,21 @@ describe("serviceSegments", () => {
       ["api", "failing"],
       ["db", "stopped"],
     ])
+  })
+
+  test("a job the server settled as finished is done, until its container says otherwise", () => {
+    const done = { finished: true }
+    const [job, rerun, failed] = serviceSegments(
+      stack([
+        { ...exited("job", 0), ...done },
+        { ...service("rerun"), ...done },
+        { ...exited("failed", 1), ...done },
+      ]),
+    )
+    expect(job).toEqual({ name: "job", state: "finished", word: "finished" })
+    // The socket's state is newer than the list's settling.
+    expect(rerun.state).toBe("running")
+    expect(failed.state).toBe("failing")
   })
 
   test("a 137 the kernel sent for memory is red, by what the event log knows", () => {

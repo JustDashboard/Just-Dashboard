@@ -71,7 +71,7 @@ func describeStack(st *ComposeStack) (StackState, string) {
 		if svc.State == "running" {
 			runningContainers++
 		}
-		if svc.finished {
+		if svc.Finished {
 			finishedContainers++
 		}
 	}
@@ -135,7 +135,7 @@ func countServices(st *ComposeStack) (services, running, unhealthy, finished int
 			at = &seen{}
 			byName[svc.Name] = at
 		}
-		if !svc.finished {
+		if !svc.Finished {
 			at.undone = true
 		}
 		if svc.State == "running" {
@@ -186,8 +186,8 @@ func SettleFinishedJobs(stacks []ComposeStack, events []Event) {
 			ev, known := last[svc.Container]
 			done := !svc.Missing && svc.State == "exited" && exited && code == 0 &&
 				known && ev.Action == "die" && !ev.Requested
-			if done != svc.finished {
-				svc.finished, changed = done, true
+			if done != svc.Finished {
+				svc.Finished, changed = done, true
 			}
 		}
 		if changed {

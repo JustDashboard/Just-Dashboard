@@ -409,7 +409,9 @@ export function stateDetail(
       ? { words: `up ${duration(youngest)}` }
       : undefined
   }
-  // Stopped: when the last of it did, as Docker's status says it.
+  // Stopped, or every job of it ran and is done: when the last of it did, as
+  // Docker's status says it.
+  const verb = stack.state === "finished" ? "finished" : "stopped"
   let last: { when: string; ago: number } | undefined
   for (const container of stackContainers(line)) {
     const when = exitedWhen(container)
@@ -417,7 +419,7 @@ export function stateDetail(
     const ago = agoSeconds(when)
     if (!last || ago < last.ago) last = { when, ago }
   }
-  return { words: last ? `stopped ${last.when}` : "stopped" }
+  return { words: last ? `${verb} ${last.when}` : verb }
 }
 
 const AGO_UNITS: Record<string, number> = {
@@ -462,11 +464,18 @@ export function publishedCount(lines: Pick<StackLine, "lines">[]) {
   )
 }
 
-/** The services line: how many of the declared are up, or how many are defined. */
+/**
+ * The services line: how many of the declared are up, and how many are jobs
+ * that ran and are done, or how many are defined.
+ */
 export function servicesWords(line: Pick<StackLine, "stack" | "segments">) {
   const declared = declaredCount(line)
   if (!line.stack.deployed) return `${plural(declared, "service")} defined`
-  return `${declaredUp(line)} of ${declared} up`
+  const finished = line.segments.filter(
+    (s) => s.state === "finished" && !line.stack.orphans.includes(s.name),
+  ).length
+  const up = `${declaredUp(line)} of ${declared} up`
+  return finished > 0 ? `${up} · ${finished} finished` : up
 }
 
 /** The services the file declares, which a leftover container it runs is not one of. */
@@ -477,7 +486,7 @@ export function declaredCount(line: Pick<StackLine, "stack" | "segments">) {
 /** A segment of a stack's strip: what its service is doing, as the strip draws it. */
 export type ServiceSegment = {
   name: string
-  state: "missing" | "running" | "starting" | "failing" | "stopped"
+  state: "missing" | "running" | "starting" | "failing" | "stopped" | "finished"
   word: string
 }
 
@@ -513,8 +522,11 @@ export function serviceSegments(
     if (service.state === "exited" && oomKilled.has(service.container)) {
       return { name, state: "failing", word: "killed for memory" }
     }
-    return crashed(service)
-      ? { name, state: "failing", word: crashWords(service.status) }
+    if (crashed(service)) return { name, state: "failing", word: crashWords(service.status) }
+    // A job that ran and exited 0 unasked, as the server settles it from the
+    // event log: done, as the stack's own page says, not down.
+    return service.finished && service.state === "exited"
+      ? { name, state: "finished", word: "finished" }
       : { name, state: "stopped", word: service.status || service.state }
   })
 }
@@ -547,7 +559,8 @@ export function choosable(line: Pick<StackLine, "stack">, owner: Pick<ContainerO
 /**
  * Which of the chosen stacks a verb reaches: Deploy whatever is not wholly
  * running (it starts what is stopped and creates what is missing), Restart
- * and Stop whatever runs. Never one that cannot be chosen.
+ * and Stop whatever runs. Never one that cannot be chosen. A stack whose jobs
+ * all ran and are done is whole: Deploy would run them again.
  */
 export function stackBulkPlan<T extends { line: StackLine; owner: ContainerOwner }>(
   chosen: T[],
@@ -555,7 +568,10 @@ export function stackBulkPlan<T extends { line: StackLine; owner: ContainerOwner
 ): T[] {
   return chosen.filter(({ line, owner }) => {
     if (!choosable(line, owner)) return false
-    if (action === "up") return line.stack.state !== "running" || line.bucket === "failing"
+    if (action === "up") {
+      const whole = line.stack.state === "running" || line.stack.state === "finished"
+      return !whole || line.bucket === "failing"
+    }
     return line.stack.running > 0
   })
 }

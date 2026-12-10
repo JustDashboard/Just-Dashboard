@@ -161,11 +161,13 @@ const SEGMENT_TONE: Record<ServiceSegment["state"], string> = {
   starting: "bg-warning",
   failing: "bg-destructive",
   stopped: "bg-muted-foreground/40",
+  // Done, not down: the stopped grey, and its word says which.
+  finished: "bg-muted-foreground/40",
 }
 
 /**
  * Each service the project declares as one segment, in its state's tone
- * (`serviceSegments`): up, failing, stopped, or not created. A project that
+ * (`serviceSegments`): up, failing, stopped or finished, or not created. A project that
  * was never deployed is a row of empty track, which is what it is.
  */
 export function ServiceStrip({ segments }: { segments: ServiceSegment[] }) {

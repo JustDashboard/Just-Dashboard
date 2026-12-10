@@ -394,6 +394,8 @@ export type ComposeService = {
   ports: ContainerPort[]
   /** Declared by the compose file with no container behind it. */
   missing?: boolean
+  /** A job that ran and exited 0 with nobody asking it to: done, not down. */
+  finished?: boolean
 }
 
 /**
@@ -403,13 +405,7 @@ export type ComposeService = {
  * sides of the slash, so a stack that existed only as a file read "0/0 up".
  */
 export type StackState =
-  | "running"
-  | "partial"
-  | "degraded"
-  | "stopped"
-  | "finished"
-  | "not-deployed"
-  | "unknown"
+  "running" | "partial" | "degraded" | "stopped" | "finished" | "not-deployed" | "unknown"
 
 export type ComposeStack = {
   name: string

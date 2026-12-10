@@ -260,6 +260,11 @@ func TestTheStackListCountsAFinishedJobAsDone(t *testing.T) {
 	if state, summary := listedStackState(t, r, "shop"); state != "running" || summary != "Running · 1/2 services · 1 finished" {
 		t.Fatalf("a finished job: %s (%s)", state, summary)
 	}
+	// Each service says it too, for the list's line and strip.
+	if list := gwDo(r, http.MethodGet, "/docker/stacks", "").Body.String(); strings.Count(list, `"finished":true`) != 1 ||
+		!strings.Contains(list, `"name":"migrate","container":"`+reviewMigrateID+`","state":"exited","status":"Exited (0) 4 minutes ago","image":"nginx:1.27","ports":[],"finished":true`) {
+		t.Fatalf("the job's service does not say finished: %s", list)
+	}
 	// The detail says it the same way.
 	rec := gwDo(r, http.MethodGet, "/docker/stacks/shop", "")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"state":"running"`) {
@@ -299,15 +304,36 @@ func TestAnOldAddressOfAFolderStillOpensItsStack(t *testing.T) {
 		{http.MethodPost, "/docker/stacks/My.Blog/up"},
 		{http.MethodGet, "/docker/stacks/My.Blog/config"},
 		{http.MethodGet, "/docker/stacks/My.Blog/preview"},
+		// Every other route that names a stack, the verbs and the editor's
+		// included: the folder's name reaches none of them.
+		{http.MethodGet, "/docker/stacks/My.Blog/routes"},
+		{http.MethodGet, "/docker/stacks/My.Blog/run?action=up"},
+		{http.MethodPost, "/docker/stacks/My.Blog/validate"},
+		{http.MethodPut, "/docker/stacks/My.Blog/config"},
+		{http.MethodPost, "/docker/stacks/My.Blog/start"},
+		{http.MethodPost, "/docker/stacks/My.Blog/pull"},
+		{http.MethodPost, "/docker/stacks/My.Blog/build"},
+		{http.MethodPost, "/docker/stacks/My.Blog/stop"},
+		{http.MethodPost, "/docker/stacks/My.Blog/restart"},
+		{http.MethodPost, "/docker/stacks/My.Blog/update"},
+		{http.MethodPost, "/docker/stacks/My.Blog/recreate"},
+		{http.MethodPost, "/docker/stacks/My.Blog/down"},
 	} {
-		if rec = gwDo(r, req.method, req.path, ""); rec.Code != http.StatusNotFound {
+		body := ""
+		if req.method != http.MethodGet {
+			body = `{"content":"services: {}\n"}`
+		}
+		if rec = gwDo(r, req.method, req.path, body); rec.Code != http.StatusNotFound {
 			t.Errorf("%s %s by the folder's name = %d %s", req.method, req.path, rec.Code, rec.Body.String())
 		}
 	}
 	// The detail asks compose its services (an administrator's read); nothing
 	// was brought up.
-	if raw, _ := os.ReadFile(capture); strings.Contains(string(raw), " up ") {
-		t.Fatalf("compose ran by a folder's name: %s", raw)
+	raw, _ := os.ReadFile(capture)
+	for _, run := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		if !strings.HasSuffix(run, " config --services") {
+			t.Fatalf("compose ran by a folder's name: %s", raw)
+		}
 	}
 	if rec = gwDo(r, http.MethodGet, "/docker/stacks/Nothing.Here", ""); rec.Code != http.StatusNotFound {
 		t.Fatalf("an address of nothing = %d", rec.Code)

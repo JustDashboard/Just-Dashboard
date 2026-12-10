@@ -49,15 +49,16 @@ type ComposeService struct {
 	// list what does not exist, so a service that failed to create is
 	// indistinguishable from one that was never written down.
 	Missing bool `json:"missing,omitempty"`
+	// Finished is a container that exited 0 with nobody asking it to: a job
+	// that ran and is done (SettleFinishedJobs), which a stack's state
+	// counts as done rather than down. Sent, so the list's line under the
+	// state and its strip say finished of it where they said it was down.
+	Finished bool `json:"finished,omitempty"`
 
 	// configHash and imageDigest are the container's labelConfigHash and
 	// labelImageDigest, read by the deploy preview and never sent.
 	configHash  string
 	imageDigest string
-	// finished is a container that exited 0 with nobody asking it to: a job
-	// that ran and is done (SettleFinishedJobs), which a stack's state
-	// counts as done rather than down.
-	finished bool
 }
 
 type ComposeStack struct {
