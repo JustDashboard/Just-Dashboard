@@ -155,8 +155,15 @@ export function VolumeToolbar({
         <ChipStrip role="group" aria-label="Filters">
           {CHIPS.map(({ value, label, dot, warning }) => {
             const count = counts[value]
-            if (count === undefined && show !== value) return null
-            if (value !== "running" && !count && show !== value) return null
+            // Before the list lands every chip stands, its count unsaid, as the
+            // Containers chips do: the strip's room is there from the first
+            // paint, so a tablet's two lines of chips do not arrive under the
+            // list. Once it lands, a chip with nothing in it goes, and one that
+            // cannot be asked (no backup coverage) does not stay.
+            if (loaded || failed) {
+              if (count === undefined && show !== value) return null
+              if (value !== "running" && !count && show !== value) return null
+            }
             return (
               <FilterChip
                 key={value}
@@ -177,13 +184,18 @@ export function VolumeToolbar({
               </FilterChip>
             )
           })}
-          {(owners.length > 1 || holder !== "") && (
+          {/* Its room is held before the list lands where the list had
+              holders to choose between last time, as the toggle's is: on a
+              tablet with the sidebar open it is what takes the chips to a
+              second line. */}
+          {(owners.length > 1 || holder !== "" || (!loaded && !failed && manyOwners)) && (
             <HolderMenu
               owners={owners}
               holder={holder}
               chosen={chosen}
               total={total}
               onHolder={onHolder}
+              disabled={!loaded}
             />
           )}
           {narrowed && (
@@ -268,17 +280,20 @@ function HolderMenu({
   chosen,
   total,
   onHolder,
+  disabled,
 }: {
   owners: OwnerShare[]
   holder: string
   chosen?: OwnerShare["owner"]
   total: number
   onHolder: (key: string) => void
+  /** Standing unpressable for its room before the list lands. */
+  disabled?: boolean
 }) {
   const nobody = owners.find((each) => each.owner.kind === "none")
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+      <DropdownMenuTrigger asChild disabled={disabled}>
         <FilterChip
           selected={holder !== ""}
           aria-pressed={undefined}

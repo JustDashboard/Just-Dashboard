@@ -493,16 +493,20 @@ function Identity({
             href={volumeHref(volume.name)}
             {...ROW_NAME}
             title={volume.name}
-            aria-label={volume.name}
             className={cn(
               "max-w-full min-w-0 truncate rounded-sm font-mono text-body font-medium focus-ring hover:underline",
               anonymous && "text-muted-foreground",
             )}
           >
             {anonymous ? (
+              // Its name is the whole hash, to a screen reader as to Docker;
+              // the eye gets the twelve characters `docker volume ls` shows.
               <>
                 {volume.name.slice(0, 12)}
-                <span className="text-faint">…</span>
+                <span aria-hidden className="text-faint">
+                  …
+                </span>
+                <span className="sr-only">{volume.name.slice(12)}</span>
               </>
             ) : (
               <>
