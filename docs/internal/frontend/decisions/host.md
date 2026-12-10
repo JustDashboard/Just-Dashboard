@@ -667,7 +667,8 @@ only while there are two), each group's head its name, a link to its page, its c
 and "nothing of it runs" in amber for a stack or deployment none of whose volumes is mounted; the
 volumes nothing mounts come last. **Where each stands** is the chips: In use, Stopped, Not mounted,
 Reclaimable and Not backed up, each with its count after its standing's dot, drawn only while there
-is one (In use always). **Whose a volume is** follows the containers' ownership
+is one (In use always); until the list lands every chip and the holder menu stand with no count, so
+a tablet's second line of them is there from the first paint, as the Containers toolbar's room is. **Whose a volume is** follows the containers' ownership
 (`volumeOwner`, `use-volume-owners.ts`): a deployment's volume, whose compose project is
 `jd-e<environment>`, is named by its project from the fleet, as Containers names a deployment's
 containers; the dashboard's own volumes say Just Dashboard; then the compose project, then the
