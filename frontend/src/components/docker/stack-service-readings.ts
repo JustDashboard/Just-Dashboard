@@ -476,6 +476,54 @@ export function bucketCounts(readings: ServiceReading[]): Record<ServiceBucket, 
   return counts
 }
 
+/**
+ * How many of the stack's services run against how many it has, the line's
+ * "4 of 6 running": a scaled service is one service, running while any of
+ * its replicas runs, as the server counts them (`countServices`). The rows
+ * are a replica each, so counting rows put "5 of 6" beside four services
+ * up. An orphan is not a service the file declares.
+ */
+export function servicesRunning(
+  readings: Pick<ServiceReading, "service" | "bucket" | "orphan">[],
+): { running: number; total: number } {
+  const all = new Set<string>()
+  const up = new Set<string>()
+  for (const r of readings) {
+    if (r.orphan) continue
+    all.add(r.service.name)
+    if (r.bucket === "running" || r.bucket === "starting") up.add(r.service.name)
+  }
+  return { running: up.size, total: all.size }
+}
+
+/**
+ * The services the log reads, one each and in the readings' order (worst
+ * first): a scaled service's replicas are one source
+ * (`stack:<project>/<service>` merges them), running while any replica runs.
+ * One compose never created has no log to read. A row's own name ("web #2")
+ * is no service compose or the log knows.
+ */
+export function logServices(
+  readings: Pick<ServiceReading, "service" | "state" | "containerId" | "orphan">[],
+): { service: string; state: string }[] {
+  const out = new Map<string, { service: string; state: string }>()
+  for (const r of readings) {
+    if (!r.containerId && !r.orphan) continue
+    const known = out.get(r.service.name)
+    if (!known) out.set(r.service.name, { service: r.service.name, state: r.state })
+    else if (r.state === "running") known.state = "running"
+  }
+  return [...out.values()]
+}
+
+/** The reading a service's name points at: its own row, or its first replica's. */
+export function readingOf<T extends Pick<ServiceReading, "key" | "service">>(
+  readings: T[],
+  service: string,
+): T | undefined {
+  return readings.find((r) => r.key === service) ?? readings.find((r) => r.service.name === service)
+}
+
 export type StackVerdict = {
   tone: DotTone
   label: string

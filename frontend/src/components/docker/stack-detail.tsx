@@ -46,10 +46,11 @@ import { isDashboardStack } from "@/components/docker/containers"
 import { StackOverview } from "@/components/docker/stack-overview"
 import { useServiceVerbs } from "@/components/docker/stack-service-verbs"
 import {
-  bucketCounts,
   networkRates,
+  readingOf,
   serviceChanges,
   serviceReadings,
+  servicesRunning,
   stackVerdict,
   type NetRate,
   type ServiceBucket,
@@ -287,12 +288,14 @@ function StackBody({
     [data, containers, stats, rates, trendByName, events, readAt],
   )
   const changes = useMemo(() => serviceChanges(events), [events])
-  const counts = useMemo(() => bucketCounts(readings), [readings])
+  const running = useMemo(() => servicesRunning(readings), [readings])
   const verdict = stackVerdict(readings, data?.deployed ?? false)
 
+  // A service's name finds its own row, or its first replica's where a
+  // scaled service has no row of that name ("web #2" and "web #3").
   const productOf = useCallback(
     (service: string) => {
-      const reading = readings.find((r) => r.key === service)
+      const reading = readingOf(readings, service)
       if (reading?.container) return containerProduct(reading.container)
       return reading?.service.image ? imageProduct(reading.service.image) : undefined
     },
@@ -300,8 +303,7 @@ function StackBody({
   )
   const openService = useCallback(
     (service: string | ServiceReading) => {
-      const reading =
-        typeof service === "string" ? readings.find((r) => r.key === service) : service
+      const reading = typeof service === "string" ? readingOf(readings, service) : service
       if (!reading?.containerId) return
       router.push(`/docker/containers/${encodeURIComponent(reading.containerId)}`)
     },
@@ -469,7 +471,7 @@ function StackBody({
             className="animate-rise border-b-0 pb-0"
             logo={<StackMark stack={data} containers={containers} />}
             title={name}
-            facts={stackFacts({ data, running: counts.running + counts.starting, readOnly })}
+            facts={stackFacts({ data, running, readOnly })}
             {...IdentityVerbs({ verbs, name })}
             state={
               pending ? (
@@ -679,7 +681,8 @@ function stackFacts({
   readOnly,
 }: {
   data: StackDetail
-  running: number
+  /** How many of its services run, of how many (`servicesRunning`). */
+  running: { running: number; total: number }
   /** Why nothing here acts on the stack, when nothing does. */
   readOnly?: string
 }) {
@@ -707,7 +710,7 @@ function stackFacts({
     </Fact>
   )
   const leads = Boolean(git && (git.dirty || git.behind > 0))
-  const total = data.total || data.services.length
+  const total = data.total || running.total
   return (
     <>
       {readOnly && (
@@ -729,7 +732,9 @@ function stackFacts({
       {!leads && gitFact}
       {total > 0 && (
         <Fact key="running" className="numeric">
-          {running < total ? `${running} of ${total} running` : plural(total, "service")}
+          {running.running < total
+            ? `${running.running} of ${total} running`
+            : plural(total, "service")}
         </Fact>
       )}
     </>

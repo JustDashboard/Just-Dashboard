@@ -5,10 +5,13 @@ import {
   eventFacts,
   exitCodeOf,
   hostNetworked,
+  logServices,
   networkRates,
   networkShortName,
+  readingOf,
   serviceChanges,
   serviceReadings,
+  servicesRunning,
   stackNetworkRows,
   stackNetworks,
   stackPorts,
@@ -500,6 +503,78 @@ describe("a scaled service", () => {
       ],
     })
     expect(rows.map((r) => r.key).sort()).toEqual(["web", "web #2"])
+  })
+})
+
+describe("a scaled service is one service", () => {
+  const exited = { state: "exited", status: "Exited (1) 1 minute ago" }
+  const replicas = (names, over = {}) =>
+    names.map((name, i) => container({ id: `w${i + 1}`, name, composeService: "web", ...over[i] }))
+
+  test("counts services running, not replica rows", () => {
+    // Three replicas of web run and db is down: one service of two runs,
+    // where the rows would say three of two.
+    const rows = read({
+      services: [
+        service({ name: "web", container: "w1" }),
+        service({ name: "web", container: "w2" }),
+        service({ name: "web", container: "w3" }),
+        service({ name: "db", container: "d1", ...exited }),
+      ],
+      containers: replicas(["shop-web-1", "shop-web-2", "shop-web-3"]),
+    })
+    expect(bucketCounts(rows).running).toBe(3)
+    expect(servicesRunning(rows)).toEqual({ running: 1, total: 2 })
+  })
+
+  test("a service runs while any replica does, and an orphan is not the stack's", () => {
+    const rows = read({
+      services: [
+        service({ name: "web", container: "w1", ...exited }),
+        service({ name: "web", container: "w2" }),
+        service({ name: "old", container: "o1" }),
+      ],
+      containers: replicas(["shop-web-1", "shop-web-2"], [exited]),
+      orphans: ["old"],
+    })
+    expect(servicesRunning(rows)).toEqual({ running: 1, total: 1 })
+  })
+
+  test("is one log source, named by the service compose knows", () => {
+    const rows = read({
+      services: [
+        service({ name: "web", container: "w1", ...exited }),
+        service({ name: "web", container: "w2" }),
+        service({ name: "queue", container: "", state: "", status: "", missing: true }),
+        service({ name: "old", container: "o1", ...exited }),
+      ],
+      containers: replicas(["shop-web-1", "shop-web-2"], [exited]),
+      orphans: ["old"],
+    })
+    expect(rows.map((r) => r.key)).toContain("web #2")
+    const sources = logServices(rows).sort((a, b) => a.service.localeCompare(b.service))
+    expect(sources).toEqual([
+      { service: "old", state: "exited" },
+      { service: "web", state: "running" },
+    ])
+  })
+
+  test("its name finds its own row, or its first replica's where it has none", () => {
+    // Scaled down from three: only the second and third containers are left.
+    const rows = read({
+      services: [
+        service({ name: "web", container: "w2" }),
+        service({ name: "web", container: "w3", ...exited }),
+      ],
+      containers: [
+        container({ id: "w2", name: "shop-web-2", composeService: "web" }),
+        container({ id: "w3", name: "shop-web-3", composeService: "web", ...exited }),
+      ],
+    })
+    expect(rows.map((r) => r.key).sort()).toEqual(["web #2", "web #3"])
+    expect(readingOf(rows, "web")?.service.name).toBe("web")
+    expect(readingOf(rows, "web #2")?.containerId).toBe("w2")
+    expect(readingOf(rows, "db")).toBeUndefined()
   })
 })
 

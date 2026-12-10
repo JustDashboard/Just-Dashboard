@@ -2,7 +2,15 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import { recordProgress } from "./progress-recording"
 import { risen } from "./risen"
 import { expectRowIsOneStop } from "./row-name-stop"
-import { CONTAINERS, DETAIL, mockStackDetail, statsFrame, user } from "./stack-detail-fixture"
+import {
+  CONTAINERS,
+  DETAIL,
+  idOf,
+  mockStackDetail,
+  SPECS,
+  statsFrame,
+  user,
+} from "./stack-detail-fixture"
 
 /**
  * A stack's own page (`/docker/stacks/<name>`), over `shop`: six services,
@@ -357,6 +365,48 @@ test("a stack nothing has been created for says so, and deploys", async ({ page 
   await expect(page.getByRole("region", { name: "Ports" })).toHaveCount(0)
   await empty.getByRole("button", { name: "Deploy" }).click()
   await expect.poll(() => mocks.runs).toEqual(["up"])
+})
+
+test("a scaled service is one service on the identity line and one source in Logs", async ({
+  page,
+}) => {
+  // web runs a second replica, which has no port of its own.
+  const second = {
+    ...CONTAINERS[0],
+    id: idOf({ ...SPECS[0], id: "b1f0c3d2e4b5" }),
+    name: "shop-web-2",
+    names: ["shop-web-2"],
+    ports: [],
+  }
+  await mockStackDetail(page, {
+    detail: {
+      ...DETAIL,
+      services: [...DETAIL.services, { ...DETAIL.services[0], container: second.id, ports: [] }],
+    },
+    containers: [...CONTAINERS, second],
+  })
+  const asked = sourcesAsked(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop")
+
+  // Two rows for web, and still four of the six services running, not five.
+  await expect(page.locator("tr[data-workspace-item='web #2']")).toBeVisible()
+  const identity = page.locator("[data-slot='host-identity']")
+  await expect(identity.getByText("4 of 6 running")).toBeVisible()
+
+  await page
+    .getByRole("tablist", { name: "Views of shop" })
+    .getByRole("tab", { name: "Logs" })
+    .click()
+  const source = page.getByRole("combobox", { name: "Source" })
+  await source.click()
+  // All services, web, api, worker, db, cache, the daemon: no "web #2",
+  // which names no service compose can read the logs of.
+  await expect(page.getByRole("option")).toHaveCount(7)
+  await expect(page.getByRole("option", { name: /#2/ })).toHaveCount(0)
+  await page.getByRole("option", { name: /^web/ }).click()
+  await expect(source).toHaveText("web")
+  await expect.poll(() => asked).toContain("stack:shop/web")
 })
 
 test("a stack whose compose file does not parse says so, and opens the file", async ({ page }) => {
