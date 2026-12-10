@@ -310,7 +310,22 @@ export type DockerVolume = {
   inUse: boolean
   /** What a local volume's driver options mount (nfs, cifs, bind); a prune skips such a volume. */
   mountType?: string
+  /**
+   * The folder holding its files at every moment: a plain local volume's
+   * mountpoint, or the folder a bind volume binds. Absent where they are on
+   * this server only while a container uses it (a share, another driver).
+   */
+  dataPath?: string
+  /**
+   * Where its files are kept when no folder here holds them at every moment
+   * (`dataPath` absent): a share, memory, another filesystem the volume
+   * mounts, or another driver. A backup is not offered of its mountpoint,
+   * which is an empty folder whenever no container uses it.
+   */
+  elsewhere?: VolumeKeptElsewhere
 }
+
+export type VolumeKeptElsewhere = "share" | "memory" | "mount" | "driver"
 
 export type DockerNetwork = {
   id: string
@@ -664,6 +679,8 @@ export type VolumeUser = {
 
 export type VolumeDetail = DockerVolume & {
   usedBy: VolumeUser[]
+  /** The containers could not be listed: `usedBy` is empty because nobody looked. */
+  usersUnread?: boolean
   options?: Record<string, string>
 }
 

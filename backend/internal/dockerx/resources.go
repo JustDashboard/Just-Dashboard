@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -56,11 +57,13 @@ func (c *Client) CreateVolume(ctx context.Context, spec VolumeSpec) (*Volume, er
 	if err != nil {
 		return nil, err
 	}
-	return &Volume{
+	created := &Volume{
 		Name: v.Name, Driver: v.Driver, Mountpoint: v.Mountpoint,
 		CreatedAt: v.CreatedAt, Scope: v.Scope, Labels: labelsOrEmpty(v.Labels), RefCount: 0,
 		MountType: optionMount(v.Options),
-	}, nil
+	}
+	created.DataPath, created.Elsewhere = VolumeFolder(v.Driver, v.Mountpoint, v.Options)
+	return created, nil
 }
 
 // labelsOrEmpty keeps a volume without labels an empty object on the wire. A
@@ -82,8 +85,91 @@ type VolumeDetail struct {
 	// it is read from a disk-usage walk that can be missing or cached, while
 	// "which container, at which path" is what decides whether to delete.
 	UsedBy []VolumeUser `json:"usedBy"`
+	// UsersUnread says the container listing failed, so UsedBy is empty
+	// because nobody could look, not because nothing mounts the volume. The
+	// page must not read that as "a prune deletes it".
+	UsersUnread bool `json:"usersUnread,omitempty"`
 	// Options and the driver, for the volumes that are not plain local ones.
 	Options map[string]string `json:"options,omitempty"`
+}
+
+// volumeDataPath reads where a volume's files are at every moment, or ""
+// where they are on this server only while something mounts the volume. The
+// local driver mounts a volume only when its options name a type or a device;
+// without either its files are the mountpoint's own. With `o=bind` they are
+// the device folder, which Docker binds onto the mountpoint while a container
+// uses the volume and which holds them the rest of the time.
+func volumeDataPath(driver, mountpoint string, options map[string]string) string {
+	if driver != "local" {
+		return ""
+	}
+	if options["type"] == "" && options["device"] == "" {
+		return mountpoint
+	}
+	if optionMount(options) != "bind" {
+		return ""
+	}
+	device := options["device"]
+	// A relative device is read against the daemon's own working directory,
+	// which is nothing this server can name for it.
+	if !filepath.IsAbs(device) {
+		return ""
+	}
+	return filepath.Clean(device)
+}
+
+// Where a volume's files are kept when no folder on this server holds them at
+// every moment (Volume.Elsewhere). The mountpoint of such a volume is an empty
+// folder whenever no container uses it, so a backup taken of it here archives
+// nothing and reports success; the backups coverage says where the files are
+// instead of offering one.
+const (
+	// KeptOnShare is a network filesystem the local driver mounts: nfs, cifs …
+	KeptOnShare = "share"
+	// KeptInMemory is a tmpfs, whose files go when the last container stops.
+	KeptInMemory = "memory"
+	// KeptOnMount is any other filesystem the local driver mounts: a disk's
+	// device, or a bind of a folder this server cannot name.
+	KeptOnMount = "mount"
+	// KeptByDriver is another driver's volume, whose files are the driver's.
+	KeptByDriver = "driver"
+)
+
+// shareTypes are the filesystem types a local volume mounts from another
+// machine.
+var shareTypes = map[string]bool{
+	"nfs": true, "nfs4": true, "cifs": true, "smb3": true, "smbfs": true,
+	"ceph": true, "glusterfs": true, "sshfs": true, "fuse.sshfs": true, "9p": true,
+}
+
+// volumeElsewhere says where a volume's files are kept when no folder here
+// holds them at every moment (dataPath is empty), and nothing when one does.
+// A plain local volume with no mountpoint at all is neither.
+func volumeElsewhere(driver string, options map[string]string, dataPath string) string {
+	if dataPath != "" {
+		return ""
+	}
+	if driver != "local" {
+		return KeptByDriver
+	}
+	kind := options["type"]
+	switch {
+	case kind == "" && options["device"] == "":
+		return ""
+	case kind == "tmpfs" || kind == "ramfs":
+		return KeptInMemory
+	case shareTypes[kind]:
+		return KeptOnShare
+	}
+	return KeptOnMount
+}
+
+// VolumeFolder answers the folder on this server that holds a volume's files
+// at every moment, or, when none does, where they are kept instead (one of the
+// Kept* words). A backup reads the folder; it has nothing to read otherwise.
+func VolumeFolder(driver, mountpoint string, options map[string]string) (folder, elsewhere string) {
+	folder = volumeDataPath(driver, mountpoint, options)
+	return folder, volumeElsewhere(driver, options, folder)
 }
 
 type VolumeUser struct {
@@ -113,6 +199,7 @@ func (c *Client) VolumeDetail(ctx context.Context, name string) (*VolumeDetail, 
 		UsedBy:  []VolumeUser{},
 		Options: v.Options,
 	}
+	d.DataPath, d.Elsewhere = VolumeFolder(v.Driver, v.Mountpoint, v.Options)
 	if du := c.diskUsage(ctx); du != nil {
 		for _, entry := range du.Volumes {
 			if entry.Name == v.Name && entry.UsageData != nil {
@@ -123,15 +210,17 @@ func (c *Client) VolumeDetail(ctx context.Context, name string) (*VolumeDetail, 
 		}
 	}
 	users, err := c.volumeUsers(ctx)
-	if err == nil {
-		d.UsedBy = users[v.Name]
-		if d.UsedBy == nil {
-			d.UsedBy = []VolumeUser{}
-		}
-		// A stopped container is a user: Docker refuses to remove the volume
-		// under it and its prune leaves it alone.
-		d.InUse = d.InUse || len(d.UsedBy) > 0
+	if err != nil {
+		d.UsersUnread = true
+		return d, nil
 	}
+	d.UsedBy = users[v.Name]
+	if d.UsedBy == nil {
+		d.UsedBy = []VolumeUser{}
+	}
+	// A stopped container is a user: Docker refuses to remove the volume
+	// under it and its prune leaves it alone.
+	d.InUse = d.InUse || len(d.UsedBy) > 0
 	return d, nil
 }
 
@@ -169,10 +258,11 @@ func (c *Client) ListVolumesWithUsers(ctx context.Context) ([]VolumeDetail, erro
 	if err != nil {
 		return nil, err
 	}
-	users, _ := c.volumeUsers(ctx)
+	users, err := c.volumeUsers(ctx)
+	unread := err != nil
 	out := make([]VolumeDetail, 0, len(vols))
 	for _, v := range vols {
-		d := VolumeDetail{Volume: v, UsedBy: users[v.Name]}
+		d := VolumeDetail{Volume: v, UsedBy: users[v.Name], UsersUnread: unread}
 		if d.UsedBy == nil {
 			d.UsedBy = []VolumeUser{}
 		}

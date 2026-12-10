@@ -38,6 +38,15 @@ export function inScope(path: string, place: Place): boolean {
   return topOf(path, place) !== null
 }
 
+/**
+ * Whether a folder is the place's own top, under either of its names: where
+ * it is called by the place's name rather than its last folder's.
+ */
+export function isPlaceTop(path: string, place: Place): boolean {
+  const here = cleanPath(path)
+  return topOf(here, place) === here
+}
+
 /** The folder above, or null at the place's own top: Up stops there. */
 export function scopedParent(path: string, place: Place): string | null {
   const here = cleanPath(path)

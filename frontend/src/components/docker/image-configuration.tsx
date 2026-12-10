@@ -24,7 +24,7 @@ import { InspectView } from "@/components/docker/container-inspect-tab"
 import { Definition } from "@/components/docker/explain"
 import { imageNames } from "@/components/docker/images"
 import { imageLabels, readImageSettings } from "@/components/docker/image-page-model"
-import { maskInspect, type Json } from "@/components/docker/inspect"
+import { IMAGE_INSPECT, maskInspect, type Json } from "@/components/docker/inspect"
 
 type View = "settings" | "inspect"
 
@@ -118,7 +118,7 @@ export function ImageConfiguration({ detail }: { detail: ImageDetail }) {
         </div>
       ) : view === "inspect" ? (
         <InspectView
-          subject="image"
+          scheme={IMAGE_INSPECT}
           doc={doc as Record<string, Json>}
           query={query}
           current={section}

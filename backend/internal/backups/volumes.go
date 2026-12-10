@@ -12,13 +12,18 @@ import (
 )
 
 // A job's source can be a Docker volume's directory — the coverage report
-// suggests exactly that for every local volume. On the host that took the
-// backup the volume is there; on a fresh one it is not, and a directory made
+// suggests exactly that for every plain local volume. (For a bind volume it
+// suggests the folder the volume binds, which is a host path and restores as
+// one; for a share's or memory's volume it suggests nothing.) On the host that
+// took the backup the volume is there; on a fresh one it is not, and a directory made
 // where its data would live is not a volume: Docker does not know it, and its
 // own create later refuses the path that is already there. So the manifest
 // says which sources are volumes, and a restore in place asks Docker for the
 // volume — making it, with the labels it had, when it does not exist — and
-// writes into wherever that host keeps its data.
+// writes into wherever that host keeps its data: the folder its files are in
+// at every moment, which for a bind volume is the folder it binds, not its
+// mountpoint (an archive of that mountpoint, taken before Back up… read the
+// folder, is recorded as the volume and comes back there).
 
 // SourceVolume is ManifestSource.Kind for a Docker volume's directory.
 const SourceVolume = "volume"
@@ -62,7 +67,8 @@ type VolumeProvisioner interface {
 	// it is one.
 	VolumeAt(ctx context.Context, path string) (LocalVolume, bool, error)
 	// VolumeMountpoint answers where a volume keeps its data and whether it
-	// exists; it never creates one.
+	// exists; it never creates one. A volume whose files no folder here
+	// holds answers an error that is ErrVolumeHasNoFolder.
 	VolumeMountpoint(ctx context.Context, name string) (string, bool, error)
 	// EnsureVolume answers a volume's mountpoint, creating it with these
 	// labels when it does not exist, and says whether it did.
@@ -145,6 +151,15 @@ type RestoreTarget struct {
 // Docker owner to ask.
 var errDockerForVolume = errors.New("Docker is not reachable from the dashboard to create it")
 
+// ErrVolumeHasNoFolder is the Docker owner's answer for a volume whose files
+// no folder on this host holds: a share's, memory's, another mount's or
+// another driver's. A restore in place has nowhere to put them, so the plan
+// says so against that source (RestoreTarget.Refused), in the error's own
+// words, and the restore refuses before a byte is written. Failing the whole
+// plan instead left the dialog to fall back to the recorded mountpoint and
+// offer the restore, which the server then refused after its confirmation.
+var ErrVolumeHasNoFolder = errors.New("the volume's files are not in a folder on this host")
+
 // restoreTargets answers, for each recorded source the restore touches, where
 // it goes here. With ensure, a missing volume is created; without, the answer
 // is only a plan. Every target is resolved through the file service, so a
@@ -167,6 +182,10 @@ func (r *Runner) restoreTargets(ctx context.Context, manifest *Manifest, filter 
 				}
 			case ensure:
 				mountpoint, created, err := r.volumes.EnsureVolume(ctx, name, source.VolumeLabels)
+				if errors.Is(err, ErrVolumeHasNoFolder) {
+					target.Refused = err.Error()
+					break
+				}
 				if err != nil {
 					return nil, fmt.Errorf("could not create volume %s: %w", name, err)
 				}
@@ -176,6 +195,10 @@ func (r *Runner) restoreTargets(ctx context.Context, manifest *Manifest, filter 
 				}
 			default:
 				mountpoint, exists, err := r.volumes.VolumeMountpoint(ctx, name)
+				if errors.Is(err, ErrVolumeHasNoFolder) {
+					target.Refused = err.Error()
+					break
+				}
 				if err != nil {
 					return nil, fmt.Errorf("could not read volume %s: %w", name, err)
 				}

@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test"
+import { emptyMountpointWhy, whyTitle } from "@/components/backups/shared"
 import {
+  backUpFolder,
   backupOf,
   deletable,
   deleteKeepsFiles,
@@ -7,13 +9,13 @@ import {
   holderInForce,
   holderOf,
   holders,
+  inShow,
   isAnonymous,
   mountLines,
   ownerShares,
   prunable,
   pruneShare,
   pruneSurprise,
-  railCaption,
   redactOption,
   shortName,
   sizeReading,
@@ -22,7 +24,10 @@ import {
   standingWords,
   storedIn,
   visibleVolumes,
+  volumeBackupPath,
+  volumeFilesRoot,
   volumeHref,
+  volumeKeptElsewhere,
   volumeOwner,
   volumeProduct,
   withLiveStates,
@@ -185,6 +190,106 @@ test("backupOf tells a paused job from no job", () => {
   ).toBe("paused")
   expect(backupOf({ ...base, coveredBy: [], protected: false }).state).toBe("none")
   expect(backupOf(undefined)).toBeUndefined()
+})
+
+test("backupOf says a volume kept where no backup here reaches, with no jobs", () => {
+  const base = { kind: "volume", id: "v", name: "v", suggest: { name: "v", sources: null } }
+  expect(backupOf({ ...base, coveredBy: [], protected: false, elsewhere: "share" })).toEqual({
+    state: "elsewhere",
+    jobs: [],
+    kept: "share",
+  })
+  expect(backupOf({ ...base, coveredBy: [], protected: false, elsewhere: "memory" }).kept).toBe(
+    "memory",
+  )
+})
+
+test("backupOf names a job that takes only the volume's empty mountpoint, for the hover", () => {
+  const base = { kind: "volume", id: "v", name: "v", suggest: { name: "v", sources: [] } }
+  const emptyBy = [{ jobId: 3, jobName: "Volume photos", enabled: true }]
+  expect(backupOf({ ...base, coveredBy: [], protected: false, emptyBy })).toEqual({
+    state: "none",
+    jobs: [],
+    emptyBy: ["Volume photos"],
+  })
+  expect(
+    backupOf({ ...base, coveredBy: [], protected: false, elsewhere: "share", emptyBy }).emptyBy,
+  ).toEqual(["Volume photos"])
+  expect(backupOf({ ...base, coveredBy: [], protected: false }).emptyBy).toBeUndefined()
+  expect(emptyMountpointWhy(["Volume photos"])).toBe(
+    "The backup Volume photos takes its mountpoint, an empty folder while no container uses it.",
+  )
+  expect(emptyMountpointWhy(["A", "B", "C"])).toStartWith(
+    "The backups A, B and C take its mountpoint",
+  )
+  expect(emptyMountpointWhy([])).toBeUndefined()
+  expect(whyTitle(undefined, undefined)).toBeUndefined()
+  expect(whyTitle("Kept on a share.", undefined, "B takes it.")).toBe(
+    "Kept on a share. B takes it.",
+  )
+})
+
+describe("backing a volume up", () => {
+  const at = (name) => `/var/lib/docker/volumes/${name}/_data`
+  const plain = volume("shop_uploads", { extra: { dataPath: at("shop_uploads") } })
+  const bound = volume("media", { extra: { mountType: "bind", dataPath: "/srv/media" } })
+  const share = volume("media_share", { extra: { mountType: "nfs", elsewhere: "share" } })
+  const memory = volume("cache_tmp", { extra: { mountType: "tmpfs", elsewhere: "memory" } })
+  const plugin = volume("cloud", { extra: { driver: "example/s3fs", elsewhere: "driver" } })
+  const none = { state: "none", jobs: [] }
+
+  test("takes a plain volume from its mountpoint and a bind volume from the folder it binds", () => {
+    expect(volumeBackupPath(plain)).toBe(at("shop_uploads"))
+    expect(volumeBackupPath(bound)).toBe("/srv/media")
+    // A server that does not send dataPath: a plain one's files are its mountpoint's.
+    expect(volumeBackupPath(volume("old"))).toBe(at("old"))
+  })
+
+  test("takes nothing from a share, memory or another driver, whose mountpoint is empty while nothing runs", () => {
+    for (const kept of [share, memory, plugin]) expect(volumeBackupPath(kept)).toBeUndefined()
+    // Read from the mount type where the server does not say.
+    for (const mountType of ["nfs", "cifs", "tmpfs", "ext4", "custom"])
+      expect(volumeBackupPath(volume("x", { extra: { mountType } }))).toBeUndefined()
+    expect(volumeBackupPath(volume("x", { extra: { driver: "rclone" } }))).toBeUndefined()
+  })
+
+  test("says where the files are kept, as the server says or read from the mount", () => {
+    expect(volumeKeptElsewhere(plain)).toBeUndefined()
+    expect(volumeKeptElsewhere(bound)).toBeUndefined()
+    expect(volumeKeptElsewhere(volume("old"))).toBeUndefined()
+    expect(volumeKeptElsewhere(share)).toBe("share")
+    expect(volumeKeptElsewhere(memory)).toBe("memory")
+    expect(volumeKeptElsewhere(plugin)).toBe("driver")
+    const read = (extra) => volumeKeptElsewhere(volume("x", { extra }))
+    expect(read({ mountType: "nfs4" })).toBe("share")
+    expect(read({ mountType: "cifs" })).toBe("share")
+    expect(read({ mountType: "tmpfs" })).toBe("memory")
+    expect(read({ mountType: "ext4" })).toBe("mount")
+    expect(read({ mountType: "bind" })).toBe("mount")
+    expect(read({ driver: "rclone" })).toBe("driver")
+  })
+
+  test("Back up… hands the Backups form the folder, and is not offered where no folder holds the files", () => {
+    expect(backUpFolder(plain, none)).toBe(at("shop_uploads"))
+    expect(backUpFolder(bound, none)).toBe("/srv/media")
+    // Before the coverage has answered, or where it may not be read.
+    expect(backUpFolder(bound, undefined)).toBe("/srv/media")
+    expect(backUpFolder(bound, { state: "paused", jobs: [] })).toBe("/srv/media")
+    expect(backUpFolder(bound, { state: "protected", jobs: [] })).toBeUndefined()
+    for (const kept of [share, memory, plugin]) {
+      expect(backUpFolder(kept, none)).toBeUndefined()
+      expect(backUpFolder(kept, undefined)).toBeUndefined()
+    }
+    expect(backUpFolder(plain, { state: "elsewhere", jobs: [], kept: "share" })).toBeUndefined()
+  })
+
+  test("a volume kept elsewhere is not among the not backed up", () => {
+    expect(inShow(share, "unprotected", { state: "elsewhere", jobs: [], kept: "share" })).toBe(
+      false,
+    )
+    expect(inShow(bound, "unprotected", none)).toBe(true)
+    expect(inShow(bound, "unprotected", { state: "protected", jobs: [] })).toBe(false)
+  })
 })
 
 test("live states replace a user's state without touching unchanged volumes", () => {
@@ -533,19 +638,52 @@ test("a volume is drawn as what mounts it, or as what its stack and name say", (
   expect(volumeProduct(volume("d".repeat(64)), products)).toBeUndefined()
 })
 
-test("a driver option is shown without the password a CIFS mount carries", () => {
-  expect(redactOption("o", "addr=10.0.0.5,username=backup,password=hunter2,vers=3.0")).toBe(
-    "addr=10.0.0.5,username=backup,password=••••••,vers=3.0",
+test("a driver option is shown without the credential each real shape carries", () => {
+  const M = "••••••••••••"
+  // CIFS: the password among the mount flags, the rest kept.
+  expect(redactOption("o", "addr=192.0.2.10,username=backup,password=hunter2,vers=3.0")).toBe(
+    `addr=192.0.2.10,username=backup,password=${M},vers=3.0`,
   )
-  expect(redactOption("o", "addr=10.0.0.2,rw")).toBe("addr=10.0.0.2,rw")
-  expect(redactOption("device", "//nas/share")).toBe("//nas/share")
-  expect(redactOption("secret", "abc")).toBe("••••••")
+  expect(redactOption("o", "addr=192.0.2.10,user=backup,pass=hunter2")).toBe(
+    `addr=192.0.2.10,user=backup,pass=${M}`,
+  )
+  expect(redactOption("o", "PASSWORD=Hunter2")).toBe(`PASSWORD=${M}`)
+  // A credentials file, a Ceph secret, a token: each part named for one.
+  expect(redactOption("o", "credentials=/root/.smbcred,uid=1000")).toBe(`credentials=${M},uid=1000`)
+  expect(redactOption("o", "name=admin,secret=AQBx")).toBe(`name=admin,secret=${M}`)
+  expect(redactOption("o", "token=abc,rw")).toBe(`token=${M},rw`)
+  // SSHFS: a key's path and a flag that reads the password from stdin carry none.
+  expect(redactOption("o", "IdentityFile=/root/.ssh/id_ed25519,password_stdin,allow_other")).toBe(
+    "IdentityFile=/root/.ssh/id_ed25519,password_stdin,allow_other",
+  )
+  // A plugin's option named for a password is withheld whole; a URL's password in place.
+  expect(redactOption("sftp-pass", "abc")).toBe(M)
+  expect(redactOption("secret", "abc")).toBe(M)
+  expect(redactOption("remote", "https://backup:hunter2@dav.example.com/files")).toBe(
+    `https://backup:${M}@dav.example.com/files`,
+  )
+  expect(redactOption("o", "addr=192.0.2.2,rw")).toBe("addr=192.0.2.2,rw")
+  expect(redactOption("device", "//192.0.2.10/share")).toBe("//192.0.2.10/share")
+  // What the server already withheld is left as it sent it.
+  expect(redactOption("o", "password=••• hidden")).toBe("password=••• hidden")
+})
+
+test("a driver option is masked in linear time, however long", () => {
+  const long = "password=x,".repeat(100_000)
+  const started = performance.now()
+  const out = redactOption("o", long)
+  expect(performance.now() - started).toBeLessThan(2000)
+  expect(out).not.toContain("password=x,")
+  const plain = "a".repeat(500_000) + "=" + ",".repeat(500_000)
+  const again = performance.now()
+  redactOption("o", plain)
+  expect(performance.now() - again).toBeLessThan(2000)
 })
 
 test("a volume's page is addressed by its name, and a view other than the first by ?tab=", () => {
   expect(volumeHref("shop_pgdata")).toBe("/docker/volumes/shop_pgdata")
-  expect(volumeHref("shop_pgdata", "files")).toBe("/docker/volumes/shop_pgdata")
-  expect(volumeHref("shop_pgdata", "mounts")).toBe("/docker/volumes/shop_pgdata?tab=mounts")
+  expect(volumeHref("shop_pgdata", "overview")).toBe("/docker/volumes/shop_pgdata")
+  expect(volumeHref("shop_pgdata", "files")).toBe("/docker/volumes/shop_pgdata?tab=files")
   expect(volumeHref("odd name/x")).toBe("/docker/volumes/odd%20name%2Fx")
 })
 
@@ -582,18 +720,71 @@ test("an anonymous volume is its first twelve characters in a row", () => {
   expect(shortName(volume("shop_pgdata"))).toBe("shop_pgdata")
 })
 
-test("the rail's caption says how many it lists and by what", () => {
-  const sort = { key: "size", desc: true }
-  expect(railCaption({ total: 16, shown: 16, narrowed: [], sort })).toBe(
-    "16 volumes · largest first",
-  )
-  expect(railCaption({ total: 1, shown: 1, narrowed: [], sort })).toBe("1 volume · largest first")
-  expect(railCaption({ total: 16, shown: 3, narrowed: ["shop"], sort })).toBe("3 of 16 · shop")
-  // A search alone narrows the count and keeps the order's words.
-  expect(
-    railCaption({ total: 16, shown: 2, narrowed: [], sort: { key: "name", desc: false } }),
-  ).toBe("2 of 16 · by name")
-  expect(railCaption({ total: 16, shown: 5, narrowed: ["not mounted", "nextcloud"], sort })).toBe(
-    "5 of 16 · not mounted, nextcloud",
-  )
+describe("volumeFilesRoot", () => {
+  const at = (name) => `/var/lib/docker/volumes/${name}/_data`
+
+  test("a plain local volume opens its mountpoint, with nothing to explain", () => {
+    expect(
+      volumeFilesRoot(volume("shop_uploads", { extra: { dataPath: at("shop_uploads") } })),
+    ).toEqual({
+      path: at("shop_uploads"),
+    })
+    // A server that does not send where the files are: a plain one's are its mountpoint's.
+    expect(volumeFilesRoot(volume("shop_uploads"))).toEqual({ path: at("shop_uploads") })
+  })
+
+  test("a bind volume opens the folder it binds, whoever is running, and says why on hover", () => {
+    const bound = volume("media", { extra: { mountType: "bind", dataPath: "/srv/media" } })
+    const root = volumeFilesRoot(bound)
+    expect(root.path).toBe("/srv/media")
+    expect(root.why).toContain("binds this folder")
+  })
+
+  test("a share opens its mountpoint only while a container that uses it is up", () => {
+    const share = (state) =>
+      volume("nas-backups", {
+        usedBy: state ? [user("restic", state)] : [],
+        extra: { mountType: "cifs" },
+      })
+    for (const state of ["running", "paused", "restarting"]) {
+      const root = volumeFilesRoot(share(state))
+      expect(root.path).toBe(at("nas-backups"))
+      expect(root.why).toContain("takes it off when the last one stops")
+    }
+    for (const state of [undefined, "exited", "created"]) {
+      const root = volumeFilesRoot(share(state))
+      expect(root.path).toBeNull()
+      expect(root.sentence).toBe("The SMB share is here only while a container uses it.")
+      expect(root.why).toContain("nothing is listed rather than an empty folder")
+    }
+    const nfs = volumeFilesRoot(volume("exports", { extra: { mountType: "nfs" } }))
+    expect(nfs.sentence).toBe("The NFS share is here only while a container uses it.")
+    const odd = volumeFilesRoot(volume("block", { extra: { mountType: "ext4" } }))
+    expect(odd.sentence).toBe("The ext4 mount is here only while a container uses it.")
+  })
+
+  test("a bind the server could not place is opened as a share is: while a container uses it", () => {
+    const relative = volume("rel", { extra: { mountType: "bind" } })
+    expect(volumeFilesRoot(relative).path).toBeNull()
+    expect(volumeFilesRoot(relative).sentence).toBe(
+      "The bound folder is here only while a container uses it.",
+    )
+  })
+
+  test("another driver's volume opens while used, says who keeps it when not, and is never offered without a mountpoint", () => {
+    const plugin = (state, mountpoint = "/var/lib/docker/plugins/abc/propagated-mount/media") =>
+      volume("media", {
+        usedBy: state ? [user("jellyfin", state)] : [],
+        extra: { driver: "rclone", mountpoint },
+      })
+    expect(volumeFilesRoot(plugin("running")).path).toBe(
+      "/var/lib/docker/plugins/abc/propagated-mount/media",
+    )
+    expect(volumeFilesRoot(plugin("running")).why).toContain("rclone plugin")
+    expect(volumeFilesRoot(plugin("exited")).sentence).toBe(
+      "rclone keeps this volume: its files are here only while a container uses it.",
+    )
+    expect(volumeFilesRoot(plugin("running", ""))).toBeUndefined()
+    expect(volumeFilesRoot(plugin(undefined, ""))).toBeUndefined()
+  })
 })

@@ -218,6 +218,22 @@ type Volume struct {
 	// to name exactly what a prune would take. The options themselves stay on
 	// the inspect route: a CIFS `o=` carries the share's password.
 	MountType string `json:"mountType,omitempty"`
+	// DataPath is the folder on this server that holds the volume's files at
+	// every moment: a plain local volume's mountpoint, or the folder an
+	// `o=bind` volume binds onto it. It is empty where the files are on this
+	// server only while a container uses the volume (a share or a tmpfs the
+	// local driver mounts onto the mountpoint, another driver's volume): the
+	// mountpoint is an empty folder the rest of the time. The list sends it as
+	// the inspect does, so Open in Files is the same folder from either, and
+	// to every reader, as a bind mount's source is, while the options that
+	// name it, which can carry a share's password, are masked below
+	// system.admin.
+	DataPath string `json:"dataPath,omitempty"`
+	// Elsewhere says where its files are kept when no folder here holds them
+	// at every moment (KeptOnShare, KeptInMemory, KeptOnMount, KeptByDriver),
+	// so a backup is not offered of a mountpoint that is empty whenever no
+	// container uses the volume. Empty when DataPath is set.
+	Elsewhere string `json:"elsewhere,omitempty"`
 }
 
 // optionMount reads a local volume's driver options as the kind of thing they
@@ -226,8 +242,11 @@ func optionMount(options map[string]string) string {
 	if len(options) == 0 {
 		return ""
 	}
-	if strings.Contains(","+options["o"]+",", ",bind,") {
-		return "bind"
+	// `rbind` is a bind too, of the directory and what is mounted under it.
+	for _, flag := range strings.Split(options["o"], ",") {
+		if flag == "bind" || flag == "rbind" {
+			return "bind"
+		}
 	}
 	if t := options["type"]; t != "" && t != "none" {
 		return t
@@ -267,6 +286,7 @@ func (c *Client) ListVolumes(ctx context.Context) ([]Volume, error) {
 			CreatedAt: v.CreatedAt, Scope: v.Scope, Labels: labelsOrEmpty(v.Labels), RefCount: -1,
 			MountType: optionMount(v.Options),
 		}
+		vol.DataPath, vol.Elsewhere = VolumeFolder(v.Driver, v.Mountpoint, v.Options)
 		if vol.Labels == nil {
 			vol.Labels = map[string]string{}
 		}

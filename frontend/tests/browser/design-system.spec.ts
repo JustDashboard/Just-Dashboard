@@ -12,6 +12,7 @@ import { mockNetwork } from "./network-fixture"
 import { mockPM2 } from "./pm2-fixture"
 import { mockVolumes } from "./docker-volumes-fixture"
 import { mockJobs } from "./docker-volume-page-fixture"
+import { FILE_VOLUMES, mockVolumeFiles } from "./docker-volume-files-fixture"
 import { IMAGES, mockImages } from "./docker-images-fixture"
 import { mockNetworkPage } from "./docker-network-page-fixture"
 import { mockHost as mockPackages } from "./packages-fixture"
@@ -728,6 +729,8 @@ test("a centred row sets every item's text on its centre line, with a project", 
     await page.goto(path)
     await page.waitForLoadState("networkidle")
     await expect(page.locator("[data-slot=page]").first()).toBeVisible({ timeout: 15_000 })
+    // As above: a count that has just landed (Build's "2 reach the build") is mid-rise.
+    await risen(page)
     expect(await offCentreText(page), `text off its row's centre line on ${path}`).toEqual([])
   }
 })
@@ -2221,6 +2224,24 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     `/docker/containers/${N8N}?tab=shell`,
     (page) => mockContainerPage(page),
     (page) => page.locator(".xterm-scrollable-element"),
+  ],
+  // And a volume's, as a container's do.
+  [
+    "/docker/volumes/shop_uploads?tab=files",
+    async (page) => {
+      await mockVolumes(page, { volumes: FILE_VOLUMES })
+      await mockJobs(page)
+      await mockVolumeFiles(page)
+    },
+    (page) => page.locator("[data-file-listing]"),
+  ],
+  [
+    "/docker/volumes/shop_uploads?tab=configuration",
+    async (page) => {
+      await mockVolumes(page)
+      await mockJobs(page)
+    },
+    (page) => page.getByRole("heading", { name: "Compose", exact: true }),
   ],
   // An image's too.
   [

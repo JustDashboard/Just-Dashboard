@@ -715,7 +715,7 @@ dashboard, or that a lone container is a deployment's, so a remembered holder ho
 ghosts until the socket's first frame, its close or six seconds (`useOwnersWait`,
 `VOLUME_OWNERS_WAIT_MS`), as the Stacks list holds a remembered kind; dropped at once, it showed
 every volume and narrowed a moment later. A holder that has gone since it was chosen is no filter
-(`holderInForce`), on the list and on a volume's rail alike. **The reclaim is the list's own
+(`holderInForce`). **The reclaim is the list's own
 verb** (`useVolumeReclaim`): Reclaim at the toolbar's far end, with what it frees on its face
 ("Reclaim 2.9 GB"), where Containers keeps Live; while a mouse rests on it or the keyboard is on
 it, the rows it would take are washed in amber, so what goes is seen before the dialog names it (a
@@ -734,24 +734,42 @@ of what a prune would take. On a phone each row is the name and owner over its s
 and nothing on it is cut.
 
 A volume is a page of its own since 0.8.7 (`/docker/volumes/[name]`, `components/docker/
-volume-page.tsx`), on the service page's shape. It was a sheet over the table (`?volume=`, which
-now redirects to the page): four readings, the mounting containers, a file browser and what
-Docker was told, in a drawer. The page opens on the volume's identity line — the product whose
-data it holds, its name, where it stands beside the name (a press opens Mounts), its size, where
-it is kept, the stack that holds it, its age and whether a backup covers it, with one command
-(Back up… where no running job covers it and the reader may write one, else Open in Files) and
-the rest behind the menu. Under it `volume-picture.tsx` draws the volume between the containers
-that mount it and the backup jobs that cover it (`WireFlow`): a stopped container's line is
-dashed, a paused job's dashed, a failed one's red, and a line moves only while its job is
-running; a volume nothing mounts or no job covers has a dashed ring there, the second the way
-to the Backups form. The hub's cell holds room for three rows and a column draws at most three,
-so the picture is one height for every volume and while it is read. Its views are the underlined
-strip with `?tab=` in the address: Files (the embedded browser, the view it opens on), Mounts
-(one-line cards, and what a prune would do when nothing mounts it), Backups (the covering jobs
-as one-line cards with their destination, schedule and last run) and Configuration (what Docker
-was told, driver options masked, and every label). From `xl` the table stands beside it as a
-rail (`volume-rail.tsx`) with the table's own search, filters and order; Alt+↑ and Alt+↓ walk it
-and the open view goes along. On a phone it is one pane, the picture as rows of marks.
+volume-page.tsx`). It was a sheet over the table (`?volume=`, which now redirects to the page),
+then a page with the table as a rail from `xl`, an Alt+↑/↓ walk, a wiring picture of who mounts
+it and where it is backed up (`WireFlow`), and four views. On 10 Dec 2026 it was given the
+container page's shape (PR #696, *A container is the whole page* in the standard): no rail and no
+walk, no picture (*No illustrations*), the volume and its views the whole width of the sheet
+(`Page fill="workspace"`). The page opens on the volume's identity line (`volume-identity.tsx`):
+the product whose data it holds, its name, where it stands beside it ("mounts not read" when the
+container listing failed — the server says so as `usersUnread` — rather than a prune it cannot be
+sure of), and only the facts that are not the expected answer: its size, where it is kept when
+that is not this server's disk, the stack that holds it, and whether a backup covers it. Back up…
+is the one command where no running job covers it and the reader may write one, and it hands the
+form the folder the files are always in: a bind volume's mountpoint is an empty folder while no
+container runs, so a job of it archived nothing. A share's, a tmpfs's, another mount's or another
+driver's volume has no folder here a job could archive, so it has no Back up… anywhere (line, row
+menu, palette, the coverage card): its backup fact says "not backed up here" (a tmpfs's "nothing to
+back up") with the reason on hover, and the counts that nag (the list's "N of M backed up", the
+coverage meter and Not backed up) leave it out rather than naming it a gap no job here can close.
+A job that takes only the empty mountpoint (`emptyBy`, made by Back up… before it read the folder)
+is named on the backup word's hover, so a volume that reads not backed up beside a job made for it
+says why rather than dropping the job without a word.
+Remove, Open in
+Files and the two copies are behind ⋯. When it was made and its path are Configuration's. Its
+views are the underlined strip with `?tab=` in the address. The **Overview** (`volume-overview.tsx`,
+read in the page's gutter) is one warning line where nothing mounts it — whose it was and whether a
+prune deletes it, the reason on hover — then **Mounted by**, a table of the containers that mount
+it (the name the way to the container, the path inside, read-only where it is, the state), then
+**Backups**, a table of the jobs that cover it (destination, schedule, last run), and **Contents**,
+the volume's directory walked now (`/files/usage`): its bytes and files and the largest entries
+at its top, a press opening Files. A part with nothing to say is not drawn. **Files** and
+**Configuration** (Settings and Inspect, below) are workbenches held to the window. Files
+(`volume-files-tab.tsx`) is the Files manager held inside the volume's data, as a container's
+Storage is since 0.9.3: where its files always are (`volumeFilesRoot`), a share only while a
+container uses it, and the containers that mount it in the side column, each the way to its
+Storage; a volume whose files are never on this server has no Files view. The old `?tab=mounts`
+and `?tab=backups` open the Overview. On a phone it is one pane, the tables' second columns the
+rows' second lines.
 
 The pass corrected what the page said about prunes. The cards called a volume whose only
 container was stopped one "prune would delete", and the prune dialog said a stopped stack's data
@@ -766,6 +784,26 @@ shell. The list route says what a volume's driver options mount (`mountType`) wi
 them, since a CIFS `o=` holds the share's password; the volume's page reads them from inspect
 with such values masked. The prune confirmation reads the list again before it opens, and afterwards says
 any volume Docker deleted that it did not name, or kept that it did.
+
+A volume's Configuration is one workbench since 0.9.3 (`volume-configuration.tsx`), as a
+container's is after #696: a strip with Settings and Inspect, Inspect's filter, Reveal where
+something is masked (an administrator's; below one the server already withheld it) and Edit at its
+end, over the view. It was "What Docker was told", a key/value list of the name, driver, scope,
+creation, path and every option, over every label. Settings (`volume-config-settings.tsx`) is one
+centred column: the volume's entry from its compose file at the file's line numbers, masked as a
+service's block is, with `external` beside its place when the file declares it so (a volume compose
+did not make is found in the file of a stack whose containers mount it); Storage, where its data
+lives said as words (`mountWords`: "NFS share 192.0.2.10:/exports/media", "bind of /srv/data",
+"tmpfs, 64 MB") with the raw options under them, the driver only when it is not `local`, the scope
+only when it is `global`, the whole name only for an anonymous volume the identity line shortens;
+and its own labels, with Docker's and Compose's bookkeeping (`com.docker.compose.*`, the anonymous
+marker) folded into one line under them. Inspect is the Engine's document by section in the
+container's `InspectView` (`VOLUME_INSPECT`: the volume's own fields first, then Options and
+Labels), masked until Reveal (`maskVolumeInspect`), so its filter never finds a masked value.
+Edit opens the stack's compose file and is offered only where a file declares the volume: Docker
+cannot change a volume's driver, options or labels once it is made. Options and labels are masked by
+the server's rules on screen too (`maskPairs`, `redactOption`: `maskLabelValue`), so a CIFS `o`
+shows its address and user and hides only the password.
 
 ## System users (§15 pass 2)
 

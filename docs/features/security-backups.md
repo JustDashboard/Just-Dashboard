@@ -27,7 +27,7 @@ A verdict on how exposed the host is, and a map of everything that is not backed
 ## Backups
 
 - Scheduled backups to disk, S3, Backblaze B2, an SFTP server or Google Drive, OneDrive, Dropbox, WebDAV and the other services rclone speaks, encrypted on the way out, and native database dumps
-- A coverage map of everything that is *not* backed up yet
+- A coverage map of everything that is *not* backed up yet, each Docker volume backed up from where its files are (a bind volume from the folder it binds), and a volume on a network share or in memory named as not backed up here rather than counted as a gap
 - What the Files page has deleted stays out: no backup copies its Trash
 - Single-file and in-place restore, on this server or a fresh one: import what a destination holds and restore it there, its Docker volumes made again
 - Backup partners through a [Just Hub](../guides/linking-and-usage.md#connecting-to-just-hub): two of your servers keep each other's backups over the tailnet, each in an SFTP-only account the other cannot leave, always encrypted so the keeper cannot read them; with app moves also on, the hub can move an app to the server keeping its backups, data and all: the backup key goes encrypted over the partner link itself, so the hub never holds it

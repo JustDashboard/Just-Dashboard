@@ -94,7 +94,7 @@ export function VolumesPage() {
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const host = useDockerHost()
-  // Kept under names a volume's page reads too: its rail is this list,
+  // Kept for the session, so coming back from a volume's page finds the list
   // narrowed and ordered the way it was left.
   const [query, setQuery] = useSessionState(VOLUME_FILTER_KEYS.query, "")
   const [remembered, setShow] = useViewState<Show>(VOLUME_FILTER_KEYS.show, "all")
@@ -266,6 +266,9 @@ export function VolumesPage() {
   const stored = storedIn(volumes)
   const mounted = volumes.filter((v) => v.usedBy.length > 0).length
   const covered = volumes.filter((v) => backups.get(v.name)?.state === "protected").length
+  // Of the volumes a backup here can take: one kept on a share, in memory or
+  // by another driver is not one this server is short of.
+  const coverable = volumes.filter((v) => backups.get(v.name)?.state !== "elsewhere").length
 
   const toggleShow = (next: Show) => setShow(show === next ? "all" : next)
   const chooseHolder = (key: string) => setHolder(key)
@@ -380,7 +383,7 @@ export function VolumesPage() {
                 <Fact className="numeric max-sm:hidden">{mounted} mounted</Fact>
                 {coverage.data && (
                   <Fact className="numeric max-sm:hidden">
-                    {covered} of {volumes.length} backed up
+                    {covered} of {coverable} backed up
                   </Fact>
                 )}
               </>

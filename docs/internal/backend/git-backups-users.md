@@ -294,10 +294,18 @@ legacy archive can only be restored into a directory. A recorded source may be a
 a directory: extraction uses the archive entry's type, restores a file's bytes at its original path,
 and creates missing parents as needed. An existing directory at a file's path is an error, and a
 filtered-out source is not created. A source the manifest records as a Docker volume is restored into
-that volume's directory on this host, which the Docker owner (`backupVolumeProvisioner`) creates with the
-volume's recorded labels when it does not exist, after the archive has been fetched and proved and before
-a byte is written; without Docker such a restore is refused rather than made as a bare directory Docker
-would not know. `GET /backups/runs/{runID}/restore-plan` answers, from the manifest alone, where each
+the folder that volume's files are in on this host (`volumeRestoreFolder`, as `dockerx.VolumeFolder`
+reads it: a plain volume's mountpoint, a bind volume's bound folder, never a bind volume's mountpoint,
+where the files would be hidden under the bind once a container starts), which the Docker owner
+(`backupVolumeProvisioner`) creates as a plain volume with the volume's recorded labels when it does not
+exist, after the archive has been fetched and proved and before a byte is written. A volume of that name
+on a share, another mount or in memory, or with another driver, has no such folder: the plan marks that
+source `refused` (the provisioner's error is `backups.ErrVolumeHasNoFolder`) with the volume, where its
+files are and where to put the archive instead (a directory), so the dialog says it and offers no
+Continue before its confirmation, and the restore refuses before writing
+(`TestARestoreOfAVolumePutsItsFilesWhereTheyAlwaysAre`,
+`TestARestorePlanRefusesAVolumeWithNoFolderHereAgainstItsSource`); without Docker such a restore is refused rather
+than made as a bare directory Docker would not know. `GET /backups/runs/{runID}/restore-plan` answers, from the manifest alone, where each
 source would go and what the restore would make (`creates: "volume"` or `"directory"`) or overwrite, and
 the restore dialog shows it before its confirmation. `GET /backups/runs/{runID}/contents` (read)
 lists what a run's archive holds without extracting it (`Runner.ListArchive`, `?limit=`, 2000 by
@@ -315,14 +323,28 @@ configuration and recovery controls retain their owner and capability boundaries
 `GET /backups/resources` (`backup_resources.go`) is the coverage report: what the other owners hold that
 a job could protect — the dashboard's data directory (with its SQLite files, `vpsd.db` and the request
 history's `requests.db`, as snapshot suggestions),
-the nginx directory and the Caddyfile's directory when they exist, local Docker volumes with the
+the nginx directory and the Caddyfile's directory when they exist, Docker volumes with the
 containers mounting them, compose stacks by working directory with their running containers, deployment
 checkouts (by name, with the project's id for its mark), discovered Git repositories, and saved database connections (a SQLite connection also as its
 file). Each carries the job it suggests (name, sources, excludes, SQLite paths, native dumps, containers
 to pause) and the jobs that already cover it: a file resource is covered when every path sits under a
 job source, a database when a job dumps it or, for SQLite, snapshots its file; only an enabled covering
-job counts as protection. Owners that cannot answer are named in `unavailable` rather than read as
-empty, and unprotected resources sort first. Backup-before-deploy behavior and restore-evidence
+job counts as protection. A volume is read where its files always are (`dataPath`, from
+`dockerx.VolumeFolder`): a plain local volume's mountpoint, which a job archives as a Docker volume
+and a restore makes again as one, and a bind volume's bound folder, which is a host path, so a job
+whose source is that folder or a parent covers it and a restore puts it back as a folder
+(`TestABindVolumesFolderIsArchivedAndRestoredAsAFolder`); a job of the bind volume's mountpoint
+covers nothing, because that folder is empty while no container runs. A share's, a tmpfs's, another
+mount's or another driver's volume has no folder here to archive, so it carries `elsewhere`
+(`share`, `memory`, `mount`, `driver`) with no paths and no suggestion: it is never covered, never
+counted as unprotected, and sorts after what needs a job (`backup_resources_volume_test.go`). A job
+that takes a bind's or kept-elsewhere volume's mountpoint and not its folder (what Back up… made before
+it read the folder) is named in the volume's `emptyBy`, so the reader is told on hover why a job made
+for the volume does not count rather than seeing it drop silently
+(`TestCoverageNamesAJobThatTakesOnlyAVolumesEmptyMountpoint`). An archive of a bind volume's mountpoint
+made before this is recorded as the volume and restores into the folder it binds. Owners that
+cannot answer are named in `unavailable` rather than read as empty, and unprotected resources sort
+first. Backup-before-deploy behavior and restore-evidence
 limits are covered in [`../deployments/implementation.md`](../deployments/implementation.md).
 
 ## SFTP and rclone destinations

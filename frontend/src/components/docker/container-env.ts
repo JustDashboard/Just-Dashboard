@@ -81,7 +81,8 @@ const REFERENCE = /^\$(\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)$/
  * password could start, the earliest is taken:
  *
  *   - after a scheme's "://", the user runs to the first ":" and has no "/";
- *   - without a scheme, the user starts the word or follows one of =,;"'( and
+ *   - without a scheme, the user starts the word or follows one of =,;"'(,
+ *     or a "//" that does (a UNC path's //user:password@server/share), and
  *     holds none of :/@"'=,;(); a "//" after its ":" is a URL's authority,
  *     mailto:, sip: and the like name an address, and one letter before
  *     ":\" or ":/" is a Windows drive (`C:\app\node_modules\@types`).
@@ -145,14 +146,16 @@ function wordPassword(word: string, mask: string): [number, number] | undefined 
   for (let u = 0; u < at; u++) {
     if (from >= 0 && u >= from) break
     if (u > 0 && !`=,;"'(`.includes(word[u - 1])) continue
-    let colon = u
+    // A UNC path (//user:password@server/share) or a URL without its scheme: the user follows the "//".
+    const user = u + 2 <= at && word.startsWith("//", u) ? u + 2 : u
+    let colon = user
     while (colon < at && !isNotUserChar(word[colon])) colon++
     if (
-      colon === u ||
+      colon === user ||
       word[colon] !== ":" ||
       word.startsWith("//", colon + 1) ||
-      isDrive(word, u, colon) ||
-      NOT_CREDENTIALS.includes(asciiLower(word.slice(u, colon))) ||
+      isDrive(word, user, colon) ||
+      NOT_CREDENTIALS.includes(asciiLower(word.slice(user, colon))) ||
       !isPasswordText(word.slice(colon + 1, at), mask)
     )
       continue
