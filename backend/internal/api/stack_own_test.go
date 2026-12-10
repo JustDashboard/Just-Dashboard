@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/audit"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
@@ -16,6 +17,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/files"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/go-chi/chi/v5"
+	"github.com/gorilla/websocket"
 )
 
 // ownStackContainer is one container of an Engine the own-stack tests list:
@@ -282,5 +284,93 @@ func TestTheDashboardRunUnderAnotherNameIsRefusedToo(t *testing.T) {
 	}
 	if raw, err := os.ReadFile(capture); err == nil {
 		t.Fatalf("compose ran: %s", raw)
+	}
+}
+
+// The runner refused before its socket opened reached a browser only as a
+// socket that would not connect, so the page said nothing of why. Opened as
+// a socket, the refusal is said on it, where the run console shows it, still
+// audited once and running nothing; a plain request still answers 409.
+func TestARefusedRunOfTheOwnStackSaysWhyOnTheSocket(t *testing.T) {
+	root := t.TempDir()
+	capture := fakeDockerOnPath(t)
+	s, r := ownStackRouter(t, root, func(s *Server) []ownStackContainer {
+		return dashboardAndShop(t, s, root, "just-dashboard")
+	})
+	srv := httptest.NewServer(r)
+	t.Cleanup(srv.Close)
+
+	before := countOwnStackRefusals(t, s, "docker.stack.up")
+	url := "ws" + strings.TrimPrefix(srv.URL, "http") + "/docker/stacks/just-dashboard/run?action=up"
+	conn, resp, err := websocket.DefaultDialer.Dial(url, nil)
+	if err != nil {
+		status := 0
+		if resp != nil {
+			status = resp.StatusCode
+		}
+		t.Fatalf("the socket did not open (%d): %v", status, err)
+	}
+	defer conn.Close()
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	var envelope struct {
+		Type  string `json:"type"`
+		Error string `json:"error"`
+	}
+	if err := conn.ReadJSON(&envelope); err != nil {
+		t.Fatalf("reading the refusal: %v", err)
+	}
+	if envelope.Type != "error" || !strings.HasPrefix(envelope.Error, "just-dashboard is the dashboard's own stack") {
+		t.Fatalf("the socket said %+v", envelope)
+	}
+	if after := countOwnStackRefusals(t, s, "docker.stack.up"); after != before+1 {
+		t.Fatalf("the refusal is not in the audit trail once (%d, then %d)", before, after)
+	}
+	if raw, err := os.ReadFile(capture); err == nil {
+		t.Fatalf("compose ran for the dashboard's own stack: %s", raw)
+	}
+}
+
+// A dashboard the listing alone cannot tell (no role label, an image of its
+// own name, a project of another name) is known to the server by the data
+// directory it mounts. The stack reads say so, so the pages withhold the
+// verbs the routes refuse, and say nothing of another stack.
+func TestTheStackReadsSayWhichIsTheDashboardsOwn(t *testing.T) {
+	root := t.TempDir()
+	fakeDockerOnPath(t)
+	_, r := ownStackRouter(t, root, func(s *Server) []ownStackContainer {
+		containers := dashboardAndShop(t, s, root, "ops-panel")
+		for i := range containers[:2] {
+			containers[i].Labels = nil
+			containers[i].Image = "registry.example.com/ops/panel:3"
+		}
+		return containers
+	})
+	rec := gwDo(r, http.MethodGet, "/docker/stacks/", "")
+	var list []struct {
+		Name string `json:"name"`
+		Own  *bool  `json:"own"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); rec.Code != http.StatusOK || err != nil {
+		t.Fatalf("list = %d %s", rec.Code, rec.Body.String())
+	}
+	own := map[string]bool{}
+	for _, st := range list {
+		if st.Own != nil {
+			own[st.Name] = *st.Own
+		}
+	}
+	if !own["ops-panel"] || len(own) != 1 {
+		t.Fatalf("the list says own of %v", own)
+	}
+	rec = gwDo(r, http.MethodGet, "/docker/stacks/ops-panel", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"own":true`) {
+		t.Fatalf("detail = %d %s", rec.Code, rec.Body.String())
+	}
+	rec = gwDo(r, http.MethodGet, "/docker/stacks/shop", "")
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `"own"`) {
+		t.Fatalf("another stack's detail = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := gwDo(r, http.MethodPost, "/docker/stacks/ops-panel/stop", ""); rec.Code != http.StatusConflict {
+		t.Fatalf("stop = %d %s", rec.Code, rec.Body.String())
 	}
 }

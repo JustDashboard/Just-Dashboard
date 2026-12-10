@@ -1028,10 +1028,14 @@ func (s *Server) imageName(ctx context.Context, id string) string {
 func shortID(id string) string { return dockerx.ShortID(id) }
 
 func (s *Server) handleStackList(w http.ResponseWriter, r *http.Request) error {
-	list, err := s.listStacks(r.Context())
+	// One listing of the containers for the stacks and the word on which is
+	// the dashboard's own: a read, so a snapshot serves both.
+	ctx := s.modules.docker.WithReadSnapshot(r.Context())
+	list, err := s.listStacks(ctx)
 	if err != nil {
 		return s.dockerErr(err)
 	}
+	s.markDashboardsOwnStacks(ctx, list)
 	httpx.JSON(w, http.StatusOK, list)
 	return nil
 }

@@ -35,15 +35,42 @@ var dashboardBackendImage = regexp.MustCompile(`(^|/)just-dashboard-backend(:|@|
 // (selfupdate, selfconfig), never through these routes, so nothing they do
 // passes here. Docker that cannot be listed refuses: the check fails closed.
 func (s *Server) refuseDashboardsOwnStack(ctx context.Context, stack *dockerx.ComposeStack) error {
-	containers, err := s.modules.docker.ListContainers(ctx, true)
+	own, err := s.dashboardsOwnStacks(ctx)
 	if err != nil {
 		return s.dockerErr(err)
 	}
-	if !dashboardsOwnStack(stack, containers, s.selfProject(containers)) {
+	if !own(stack) {
 		return nil
 	}
 	return httpx.Err(http.StatusConflict, "own_stack", fmt.Sprintf(
 		"%s is the dashboard's own stack: its updater moves it, and Restart the dashboard on its Configuration page restarts it", stack.Name))
+}
+
+// dashboardsOwnStacks reads the containers once and answers, for any stack
+// of them, whether it is the dashboard's own (dashboardsOwnStack).
+func (s *Server) dashboardsOwnStacks(ctx context.Context) (func(*dockerx.ComposeStack) bool, error) {
+	containers, err := s.modules.docker.ListContainers(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	projects := dashboardsOwnProjects(containers, s.selfProject(containers))
+	return projects.own, nil
+}
+
+// markDashboardsOwnStacks says on each stack a read sends whether the server
+// refuses its compose verbs (ComposeStack.Own), so the pages withhold them
+// by the server's word, which knows a dashboard by the data directory it
+// mounts where the listing the pages read cannot tell. A Docker that cannot
+// be listed leaves the word unsaid and the pages their own reading; the
+// routes still refuse.
+func (s *Server) markDashboardsOwnStacks(ctx context.Context, stacks []dockerx.ComposeStack) {
+	own, err := s.dashboardsOwnStacks(ctx)
+	if err != nil {
+		return
+	}
+	for i := range stacks {
+		stacks[i].Own = own(&stacks[i])
+	}
 }
 
 // refusedOwnStackAudit writes a refusal down for a route the audit middleware
@@ -62,26 +89,43 @@ func (s *Server) refusedOwnStackAudit(r *http.Request, action, name string) {
 // Stacks pages withhold its verbs by. A deployment's project is the
 // deployment's, whatever image its containers run, as the pages draw it.
 func dashboardsOwnStack(stack *dockerx.ComposeStack, containers []dockerx.Container, self string) bool {
-	own := map[string]bool{shippedDashboardProject: true}
+	return dashboardsOwnProjects(containers, self).own(stack)
+}
+
+// ownProjects are the projects read as the dashboard's own, and those a
+// deployment's container runs in, from one listing.
+type ownProjects struct {
+	self       string
+	marked     map[string]bool
+	deployment map[string]bool
+}
+
+func dashboardsOwnProjects(containers []dockerx.Container, self string) ownProjects {
+	out := ownProjects{self: self, marked: map[string]bool{shippedDashboardProject: true}, deployment: map[string]bool{}}
 	if self != "" {
-		own[self] = true
+		out.marked[self] = true
 	}
 	for _, c := range containers {
 		if c.ComposeStack == "" {
 			continue
 		}
 		if deploymentContainer(c) {
-			if c.ComposeStack == stack.Name && stack.Name != self {
-				return false
-			}
+			out.deployment[c.ComposeStack] = true
 			continue
 		}
 		if c.Labels[dashboardRoleLabel] == "dashboard" ||
 			(c.ComposeSvc == "backend" && dashboardBackendImage.MatchString(c.Image)) {
-			own[c.ComposeStack] = true
+			out.marked[c.ComposeStack] = true
 		}
 	}
-	return own[stack.Name]
+	return out
+}
+
+func (p ownProjects) own(stack *dockerx.ComposeStack) bool {
+	if p.deployment[stack.Name] && stack.Name != p.self {
+		return false
+	}
+	return p.marked[stack.Name]
 }
 
 // deploymentContainer is a container a deployment runs: managed, with an

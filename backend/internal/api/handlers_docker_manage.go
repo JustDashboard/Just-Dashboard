@@ -20,6 +20,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/netsec"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/proxysvc"
 	cerrdefs "github.com/containerd/errdefs"
+	"github.com/gorilla/websocket"
 )
 
 // The write half of the Docker surface: creating containers, volumes and
@@ -897,13 +898,17 @@ type StackGit struct {
 
 func (s *Server) handleStackDetail(w http.ResponseWriter, r *http.Request) error {
 	name := httpx.URLParam(r, "name")
+	ctx := s.modules.docker.WithReadSnapshot(r.Context())
 	// By folder too, for an address kept from before stacks found on disk
 	// were named as compose names them; the page moves to the name it sends.
-	stack, err := s.findStackByFolder(r.Context(), name)
+	stack, err := s.findStackByFolder(ctx, name)
 	if err != nil {
 		return err
 	}
 	detail := StackDetail{ComposeStack: *stack}
+	if own, err := s.dashboardsOwnStacks(ctx); err == nil {
+		detail.Own = own(stack)
+	}
 	if path, err := dockerx.ComposeFileFor(stack); err == nil {
 		detail.ConfigPath = path
 	}
@@ -1216,10 +1221,17 @@ func (s *Server) handleStackRun(w http.ResponseWriter, r *http.Request) error {
 		action = dockerx.ComposeUp
 	}
 	if err := s.refuseDashboardsOwnStack(r.Context(), stack); err != nil {
-		if ownStackRefusal(err) {
-			s.refusedOwnStackAudit(r, "docker.stack."+string(action), name)
+		if !ownStackRefusal(err) {
+			return err
 		}
-		return err
+		s.refusedOwnStackAudit(r, "docker.stack."+string(action), name)
+		if !websocket.IsWebSocketUpgrade(r) {
+			return err
+		}
+		// Said on the socket, where the run console shows it: a refused
+		// handshake reaches a browser's page only as a socket that would
+		// not connect.
+		return s.streamLines(w, r, func(context.Context, chan<- dockerx.LogLine) (int, error) { return -1, err })
 	}
 	if !stack.Managed {
 		return httpx.BadRequest("stack %q has no compose file on disk that this dashboard can reach", name)
