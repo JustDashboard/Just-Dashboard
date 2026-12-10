@@ -116,10 +116,23 @@ function volume(
   },
 ) {
   const usedBy = options.usedBy ?? []
+  const driver = options.driver ?? "local"
+  const mountpoint = `/var/lib/docker/volumes/${name}/_data`
+  const opts = options.options ?? {}
+  // Where its files always are, as the inspect route says: a plain local
+  // volume's mountpoint, a bind volume's folder, none for a share or a plugin.
+  const dataPath =
+    driver !== "local"
+      ? undefined
+      : !opts.type && !opts.device
+        ? mountpoint
+        : options.mountType === "bind" && opts.device?.startsWith("/")
+          ? opts.device
+          : undefined
   return {
     name,
-    driver: options.driver ?? "local",
-    mountpoint: `/var/lib/docker/volumes/${name}/_data`,
+    driver,
+    mountpoint,
     // A few hours past the day, as a real creation time is.
     createdAt: ago(options.created + 3.4),
     scope: "local",
@@ -130,8 +143,13 @@ function volume(
     usedBy,
     mountType: options.mountType,
     options: options.options,
+    dataPath,
   }
 }
+
+/** One more volume, and a container's mount of it, for a test that needs a kind the list has none of. */
+export const volumeLike = volume
+export const mountLike = mount
 
 const ANONYMOUS = "3f9ad2c81e7b4f60a5d29c3e8b7f1a04d6e2c95b8a7f3d1e0c4b6a92f8e5d7c1"
 
@@ -391,7 +409,7 @@ export async function mockVolumes(
         // The list route carries what options mount, never the options.
         return json(
           route,
-          volumes.map((v) => ({ ...v, options: undefined })),
+          volumes.map((v) => ({ ...v, options: undefined, dataPath: undefined })),
         )
       case "/docker/volumes/prune": {
         // The daemon's own filter: local, no driver options, nothing mounting it.

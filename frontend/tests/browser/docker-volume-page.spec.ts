@@ -1,6 +1,13 @@
 import { expect, test, type Page } from "@playwright/test"
 import { CONTAINERS, VOLUMES, mockVolumes } from "./docker-volumes-fixture"
 import { JOBS, mockJobs } from "./docker-volume-page-fixture"
+import {
+  FILE_VOLUMES,
+  MEDIA,
+  mockVolumeFiles,
+  PGDATA,
+  UPLOADS,
+} from "./docker-volume-files-fixture"
 import { risen } from "./risen"
 
 /**
@@ -20,6 +27,7 @@ const tab = (page: Page, name: string) => page.getByRole("tab", { name })
 async function open(page: Page, path: string) {
   await mockVolumes(page)
   await mockJobs(page)
+  await mockVolumeFiles(page)
   await page.goto(path)
 }
 
@@ -68,11 +76,9 @@ test("it opens on the volume: its identity line, its picture and its files", asy
   // Files is the view it opens on, and the address carries no ?tab= for it.
   await expect(tab(page, "Files")).toHaveAttribute("aria-selected", "true")
   await expect(page).toHaveURL(/\/docker\/volumes\/shop_uploads$/)
-  const files = page.locator("[data-slot=pane]")
-  await expect(files.getByRole("button", { name: "config.json" })).toBeVisible()
-  // The line's command already opens the volume in Files: the browser draws no second one.
-  await expect(files.getByRole("link", { name: "Open in Files" })).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Open in Files" })).toHaveCount(1)
+  await expect(
+    page.locator('[data-file-listing] [data-entry-path$="shop_uploads/_data/config.json"]'),
+  ).toBeVisible()
 })
 
 test("the views are in the address, and each says what the sheet said", async ({ page }) => {
@@ -250,15 +256,6 @@ test("a container stopping is seen without waiting for the volume to be read aga
   await expect(
     page.getByRole("list", { name: "Containers mounting this volume" }).getByText("exited"),
   ).toBeVisible()
-})
-
-test("a database's files carry the warning, and a file opens over the page", async ({ page }) => {
-  await open(page, "/docker/volumes/shop_pgdata")
-
-  await expect(page.getByText(/corrupts it in ways that only show up later/)).toBeVisible()
-  const files = page.locator("[data-slot=pane]")
-  await expect(files.getByRole("button", { name: "pg_wal" })).toBeVisible()
-  await expect(files.getByText("3 folders, 3 files", { exact: false })).toBeVisible()
 })
 
 /**
@@ -461,3 +458,271 @@ test("on a phone it is one pane: no rail, nothing cut, the picture as marks", as
   expect(new Set(heights).size).toBe(1)
   await expect(rows.nth(1).getByText("ro", { exact: true })).toBeVisible()
 })
+
+/**
+ * Files is the Files manager held inside the volume's data: the same rows,
+ * drag and drop, Trash with Undo, viewer and editor, kept from climbing out
+ * of the volume, with the volume and the containers that mount it beside it.
+ */
+const row = (page: Page, path: string) =>
+  page.locator(`[data-file-listing] [data-entry-path="${path}"]`)
+const places = (page: Page) => page.getByRole("navigation", { name: "Volume", exact: true })
+
+async function openFiles(page: Page, name: string, width = 1440, height = 900) {
+  await page.setViewportSize({ width, height })
+  await mockVolumes(page, { volumes: FILE_VOLUMES })
+  await mockJobs(page)
+  const files = await mockVolumeFiles(page)
+  await page.goto(`/docker/volumes/${name}`)
+  return files
+}
+
+test("Files opens the volume's data in the manager, which stops at the volume", async ({
+  page,
+}) => {
+  await openFiles(page, "shop_uploads")
+  await expect(row(page, `${UPLOADS}/config.json`)).toBeVisible()
+  // The crumbs start at the volume, by its name; there is no path to type.
+  const strip = page.locator("[data-files-workspace] [data-slot=pane-header]").first()
+  await expect(strip.getByRole("button", { name: "shop_uploads", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Type a path" })).toHaveCount(0)
+  const up = page.getByRole("button", { name: "Go to parent folder" })
+  await expect(up).toBeDisabled()
+
+  await row(page, `${UPLOADS}/products`).dblclick()
+  await expect(row(page, `${UPLOADS}/products/list.csv`)).toBeVisible()
+  await expect(up).toBeEnabled()
+  // The parent row climbs to the volume and no further. (Alt+↑ is that row's
+  // key; until the page's shell drops its rail walk, Alt+↑ is the walk's.)
+  await page.getByRole("button", { name: "Parent folder", exact: true }).click()
+  await expect(row(page, `${UPLOADS}/config.json`)).toBeVisible()
+  await expect(up).toBeDisabled()
+  await expect(page.getByRole("button", { name: "Parent folder", exact: true })).toHaveCount(0)
+  // Back walks the view's own trail.
+  await page.getByRole("button", { name: "Back to previous folder" }).click()
+  await expect(row(page, `${UPLOADS}/products/list.csv`)).toBeVisible()
+
+  // Neither the address nor the Files page's remembered folder is written.
+  const url = new URL(page.url())
+  expect(url.pathname).toBe("/docker/volumes/shop_uploads")
+  expect(url.searchParams.get("path")).toBeNull()
+  const kept = await page.evaluate(() =>
+    [sessionStorage, localStorage].flatMap((area) =>
+      Array.from({ length: area.length }, (_, i) => area.key(i)!),
+    ),
+  )
+  for (const own of ["files.path", "files.history", "files.recent"]) {
+    expect(kept.filter((key) => key.startsWith(own))).toEqual([])
+  }
+})
+
+test("a file opens in the editor and a picture in the viewer, over the page", async ({ page }) => {
+  await openFiles(page, "shop_uploads")
+  await row(page, `${UPLOADS}/notes.md`).dblclick()
+  const editor = page.getByRole("dialog")
+  await expect(editor).toContainText("notes.md")
+  await editor.getByRole("button", { name: "Close", exact: true }).click()
+  await expect(editor).toHaveCount(0)
+
+  await row(page, `${UPLOADS}/banner.png`).dblclick()
+  await expect(page.getByRole("dialog").locator("img").first()).toBeVisible()
+})
+
+test("delete goes to the Trash with Undo, and a file dropped in uploads into the volume", async ({
+  page,
+}) => {
+  const { calls } = await openFiles(page, "shop_uploads")
+  await row(page, `${UPLOADS}/export.log`).locator("[data-file-name]").click()
+  await page.keyboard.press("Delete")
+  await page.getByRole("dialog").getByRole("button", { name: "Move to Trash" }).click()
+  await expect(row(page, `${UPLOADS}/export.log`)).toHaveCount(0)
+  await page.getByRole("button", { name: "Undo" }).click()
+  await expect(row(page, `${UPLOADS}/export.log`)).toBeVisible()
+  expect(calls.filter((c) => c.path === "/files/trash/restore")).toHaveLength(1)
+
+  const transfer = await page.evaluateHandle(() => {
+    const data = new DataTransfer()
+    data.items.add(new File(["{}"], "restore.json", { type: "application/json" }))
+    return data
+  })
+  const listing = page.locator("[data-file-listing]")
+  await listing.dispatchEvent("dragenter", { dataTransfer: transfer })
+  await expect(page.getByText("Drop to upload to shop_uploads")).toBeVisible()
+  await listing.dispatchEvent("drop", { dataTransfer: transfer })
+  await expect
+    .poll(() => calls.find((c) => c.path === "/files/upload")?.query.get("path"))
+    .toBe(UPLOADS)
+})
+
+test("a running database's volume says so in one line, the reason on hover", async ({ page }) => {
+  await openFiles(page, "shop_pgdata")
+  await expect(row(page, `${PGDATA}/pg_wal`)).toBeVisible()
+  const line = page.getByText("A running database's files")
+  await expect(line).toBeVisible()
+  await expect(page.getByText(/corrupts it in ways that only show up later/)).toBeHidden()
+})
+
+test("a database's volume nothing runs says nothing of a running database", async ({ page }) => {
+  await openFiles(page, "nextcloud_db")
+  await expect(page.getByText("This folder is empty")).toBeVisible()
+  await expect(page.getByText("A running database's files")).toHaveCount(0)
+})
+
+test("beside the files: the volume, then each container that mounts it, a link to its Storage", async ({
+  page,
+}) => {
+  await openFiles(page, "shop_uploads")
+  const current = places(page).locator("[aria-current=location]")
+  await expect(current).toContainText("shop_uploads")
+  await expect(current).toContainText("6.1 GB")
+  const mounted = places(page).getByRole("region", { name: "Mounted by" })
+  const links = mounted.getByRole("link")
+  await expect(links).toHaveCount(2)
+  await expect(links.first()).toHaveAttribute(
+    "href",
+    `/docker/containers/${CONTAINERS[0].id}?tab=mounts`,
+  )
+  await expect(links.first()).toContainText("shop-web-1")
+  await expect(links.first()).toContainText("/app/uploads")
+  await expect(links.first().getByText("· ro")).toHaveCount(0)
+  await expect(links.nth(1).getByText("· ro")).toBeVisible()
+  const heights = await places(page)
+    .locator("li > *")
+    .evaluateAll((all) => all.map((r) => Math.round(r.getBoundingClientRect().height)))
+  expect(new Set(heights).size, `row heights ${heights.join(", ")}`).toBe(1)
+  await links.first().click()
+  await expect(page).toHaveURL(new RegExp(`/docker/containers/${CONTAINERS[0].id}\\?tab=mounts$`), {
+    timeout: 20_000,
+  })
+})
+
+test("an empty volume nothing mounts is an empty folder, with no Mounted by", async ({ page }) => {
+  await openFiles(page, "scratch")
+  await expect(page.getByText("This folder is empty")).toBeVisible()
+  await expect(places(page).locator("[aria-current=location]")).toContainText("empty")
+  await expect(places(page).getByRole("region", { name: "Mounted by" })).toHaveCount(0)
+})
+
+test("a bind volume opens the folder it binds, and says so on hover", async ({ page }) => {
+  await openFiles(page, "shop_media")
+  await expect(row(page, `${MEDIA}/cover.png`)).toBeVisible()
+  const current = places(page).locator("[aria-current=location]")
+  await expect(current).toContainText(MEDIA)
+  await current.hover()
+  await expect(page.getByRole("tooltip")).toContainText("binds this folder onto the volume")
+  // Its one container reads it and cannot write: this server still can.
+  await expect(page.getByText("Read-only inside the container")).toBeVisible()
+  await expect(page.getByRole("button", { name: "New", exact: true })).toBeVisible()
+})
+
+test("a share nothing running uses is one sentence, the reason on hover", async ({ page }) => {
+  await openFiles(page, "nas-backups")
+  await expect(
+    page.getByText("The SMB share is here only while a container uses it."),
+  ).toBeVisible()
+  await expect(page.locator("[data-entry-path]")).toHaveCount(0)
+  await page.getByRole("button", { name: "Why nothing is listed" }).hover()
+  await expect(page.getByText(/Until then that folder is empty/).first()).toBeVisible()
+})
+
+test("a plugin's volume nothing running uses says who keeps it", async ({ page }) => {
+  await openFiles(page, "media-archive")
+  await expect(
+    page.getByText("rclone keeps this volume: its files are here only while a container uses it."),
+  ).toBeVisible()
+  await expect(places(page).getByRole("region", { name: "Mounted by" })).toBeVisible()
+})
+
+test("a plugin's volume a running container uses lists what the plugin mounts", async ({
+  page,
+}) => {
+  await openFiles(page, "jellyfin-media")
+  await expect(row(page, "/var/lib/docker/volumes/jellyfin-media/_data/movies")).toBeVisible()
+})
+
+test("a volume's folder outside the folders the dashboard may open says so", async ({ page }) => {
+  await openFiles(page, "shop_archive")
+  await expect(page.getByText("Outside the folders this dashboard may open")).toBeVisible()
+  await expect(page.locator("[data-entry-path]")).toHaveCount(0)
+})
+
+test("the view fills the box the page gives it and draws no frame of its own", async ({ page }) => {
+  await openFiles(page, "shop_uploads")
+  await expect(row(page, `${UPLOADS}/config.json`)).toBeVisible()
+  const fit = await page.locator("[data-slot=volume-files]").evaluate((root) => {
+    const own = root.getBoundingClientRect()
+    const box = root.parentElement!.getBoundingClientRect()
+    const style = getComputedStyle(root)
+    return {
+      gaps: [
+        own.top - box.top,
+        box.bottom - own.bottom,
+        own.left - box.left,
+        box.right - own.right,
+      ],
+      frame: [style.borderTopWidth, style.borderRadius, style.paddingTop],
+    }
+  })
+  for (const gap of fit.gaps) expect(Math.abs(gap)).toBeLessThanOrEqual(0.5)
+  expect(fit.frame).toEqual(["0px", "0px", "0px"])
+})
+
+test("on a phone the files and the volume are one pane each, the bar at the foot", async ({
+  page,
+}) => {
+  await openFiles(page, "shop_uploads", 390, 844)
+  await expect(row(page, `${UPLOADS}/config.json`)).toBeVisible()
+  const bar = page.getByRole("navigation", { name: "Files" })
+  await expect(bar.getByRole("button", { name: "Volume" })).toBeVisible()
+  await expect(bar.getByRole("button", { name: "Folder" })).toBeVisible()
+  await expect(places(page)).toBeHidden()
+
+  await bar.getByRole("button", { name: "Volume" }).click()
+  await expect(places(page)).toBeVisible()
+  await expect(row(page, `${UPLOADS}/config.json`)).toBeHidden()
+  await expect(places(page).getByRole("link").first()).toBeVisible()
+  await places(page).locator("[aria-current=location]").click()
+  await expect(row(page, `${UPLOADS}/config.json`)).toBeVisible()
+  const wide = await page.evaluate(() => {
+    const root = document.scrollingElement!
+    return root.scrollWidth - root.clientWidth
+  })
+  expect(wide).toBeLessThanOrEqual(0)
+})
+
+// Screenshots for review, only when asked for: JD_VOLUME_FILES_SHOTS=<folder>.
+const shots = process.env.JD_VOLUME_FILES_SHOTS
+for (const [width, height] of [
+  [1440, 900],
+  [390, 844],
+] as const) {
+  test(`screenshots of the Files view at ${width}px`, async ({ page }) => {
+    test.skip(!shots, "screenshots only when JD_VOLUME_FILES_SHOTS names a folder")
+    await openFiles(page, "shop_pgdata", width, height)
+    await row(page, `${PGDATA}/pg_wal`).waitFor()
+    const shot = async (name: string) => {
+      await page.evaluate(() => document.fonts.ready)
+      await page.locator("[data-slot=volume-files]").scrollIntoViewIfNeeded()
+      await page.screenshot({ path: `${shots}/${name}-${width}.png` })
+    }
+    if (width >= 1024)
+      await row(page, `${PGDATA}/postgresql.conf`).locator("[data-file-name]").click()
+    await shot("files-database")
+    if (width < 1024) {
+      await page
+        .getByRole("navigation", { name: "Files" })
+        .getByRole("button", { name: "Volume" })
+        .click()
+      await shot("files-side")
+    }
+    await page.goto("/docker/volumes/shop_media")
+    await row(page, `${MEDIA}/cover.png`).waitFor()
+    await shot("files-bind")
+    await page.goto("/docker/volumes/nas-backups")
+    await page.getByText("The SMB share is here only while a container uses it.").waitFor()
+    await shot("files-share")
+    await page.goto("/docker/volumes/scratch")
+    await page.getByText("This folder is empty").waitFor()
+    await shot("files-empty")
+  })
+}
