@@ -644,7 +644,15 @@ function StackMark({ stack, containers }: { stack: StackDetail; containers?: Con
       ? containers.map(containerProduct)
       : imageProducts(stack.services.map((s) => s.image).filter(Boolean))
   const products = [...new Set(ids)].filter((id) => id !== "docker")
-  if (products.length > 1) return <ProductLogos ids={products} size="md" />
+  // In the 48px box the waiting line's tile holds, so the line is as tall
+  // with several products' smaller tiles as with one: it was 6px shorter,
+  // and the views' strip rose by that as the stack landed.
+  if (products.length > 1)
+    return (
+      <span className="flex h-12 shrink-0 items-center">
+        <ProductLogos ids={products} size="md" />
+      </span>
+    )
   return (
     <ProductLogo
       id={products[0] ?? "docker-compose"}
