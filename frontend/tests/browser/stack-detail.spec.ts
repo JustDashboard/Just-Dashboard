@@ -541,6 +541,8 @@ test("with no compose file to read, a scaled service is still one service on the
   const identity = page.locator("[data-slot='host-identity']")
   await expect(page.locator("tr[data-workspace-item]")).toHaveCount(3)
   await expect(identity.getByText("1 of 2 running")).toBeVisible()
+  // The verdict counts services too.
+  await expect(identity.getByText("1 of 2 stopped")).toBeVisible()
   await expect(identity).not.toContainText("of 3")
 })
 
@@ -849,8 +851,13 @@ test("a path the disk never answers for holds what compose reads only so long", 
   await expect(reads.locator('[data-stack-read="compose.yaml"]')).toBeVisible()
   await expect(reads.locator('[data-stack-read="app"]')).toBeVisible({ timeout: 15_000 })
   await expect(reads.locator('[data-stack-read="nginx"]')).toBeVisible()
-  // The one the disk never answered for is not said to be there.
-  await expect(reads.locator('[data-stack-read=".env"]')).toHaveCount(0)
+  // The file names the one the disk never answered for, so it is listed, and
+  // not said to be missing from a disk that never said so.
+  const env = reads.locator('[data-stack-read=".env"]')
+  await expect(env).toBeVisible()
+  await expect(env).not.toContainText(
+    /Compose (cannot|refuses)|Not on this server|creates it empty/,
+  )
 })
 
 test("the compose file opens in the Compose view, not the plain editor", async ({ page }) => {

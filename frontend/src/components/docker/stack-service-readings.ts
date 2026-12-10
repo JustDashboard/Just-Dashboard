@@ -566,12 +566,41 @@ function services(n: number) {
   return n === 1 ? "1 service" : `${n} services`
 }
 
+// Which of a scaled service's replicas speaks for it: one failing or starting
+// is news, then one running, and a replica that ran and ended only when no
+// other one is down.
+const SPEAKS_FIRST: Record<ServiceBucket, number> = {
+  failing: 0,
+  starting: 1,
+  running: 2,
+  stopped: 3,
+  paused: 3,
+  missing: 5,
+}
+
+/**
+ * One reading for each service, the replica that says it: a scaled service is
+ * one service in the verdict as in the count beside it (`servicesRunning`),
+ * so two failing replicas of web are "1 service failing", and web up beside
+ * db down is "1 of 2 stopped" however many replicas web runs.
+ */
+function oneEach(readings: ServiceReading[]): ServiceReading[] {
+  const rank = (r: ServiceReading) => SPEAKS_FIRST[r.bucket] + (r.finished ? 1 : 0)
+  const chosen = new Map<string, ServiceReading>()
+  for (const r of readings) {
+    const held = chosen.get(r.service.name)
+    if (!held || rank(r) < rank(held)) chosen.set(r.service.name, r)
+  }
+  return [...chosen.values()]
+}
+
 /**
  * The stack in one phrase, for the end of its identity line: the worst thing
- * true of it, counted, so "1 service failing" is said before "1 not created"
- * and both before "All 5 running".
+ * true of it, counted in services, so "1 service failing" is said before
+ * "1 not created" and both before "All 5 running".
  */
-export function stackVerdict(readings: ServiceReading[], deployed: boolean): StackVerdict {
+export function stackVerdict(all: ServiceReading[], deployed: boolean): StackVerdict {
+  const readings = oneEach(all)
   const counts = bucketCounts(readings)
   const present = readings.length - counts.missing
   if (!deployed || present === 0) return { tone: "unknown", label: "Not deployed" }

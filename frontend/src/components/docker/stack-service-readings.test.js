@@ -306,7 +306,14 @@ describe("stateDetail", () => {
 })
 
 describe("stackVerdict", () => {
-  const reading = (bucket, over = {}) => ({ bucket, orphan: false, ...over })
+  let named = 0
+  const reading = (bucket, over = {}) => ({
+    bucket,
+    orphan: false,
+    finished: false,
+    service: { name: `s${++named}` },
+    ...over,
+  })
 
   test("says the worst thing, counted", () => {
     expect(
@@ -320,6 +327,47 @@ describe("stackVerdict", () => {
       "1 of 2 stopped",
     )
     expect(stackVerdict([reading("stopped")], true).label).toBe("Stopped")
+  })
+
+  test("counts a scaled service once, by the replica that says the most", () => {
+    const web = { name: "web" }
+    const db = { name: "db" }
+    // Two replicas up and the database down is one of two services, not of three.
+    expect(
+      stackVerdict(
+        [
+          reading("running", { service: web }),
+          reading("running", { service: web }),
+          reading("stopped", { service: db }),
+        ],
+        true,
+      ).label,
+    ).toBe("1 of 2 stopped")
+    // Two failing replicas are one failing service.
+    expect(
+      stackVerdict(
+        [reading("failing", { service: web }), reading("failing", { service: web })],
+        true,
+      ).label,
+    ).toBe("1 service failing")
+    // A service with one replica up is up, as the count beside the verdict says.
+    expect(
+      stackVerdict(
+        [reading("stopped", { service: web }), reading("running", { service: web })],
+        true,
+      ).label,
+    ).toBe("Running")
+    // A replica that finished does not hide one that is down.
+    expect(
+      stackVerdict(
+        [
+          reading("stopped", { service: web, finished: true }),
+          reading("stopped", { service: web }),
+          reading("running", { service: db }),
+        ],
+        true,
+      ).label,
+    ).toBe("1 of 2 stopped")
   })
 
   test("a stack with nothing created is not deployed", () => {

@@ -1105,7 +1105,7 @@ that does something.
   directory and its checkout (uncommitted changes, how far behind, a link to the Git page); the
   compose file only when compose would not find it by itself; and how many of its services run only
   while some do not, a scaled service counted once, against its services even where the server, with
-  no file to read, counts containers — with the verdict at its end (*1 service failing*, *1 not created*, *All 5 running*), which narrows the table
+  no file to read, counts containers — with the verdict at its end (*1 service failing*, *1 not created*, *All 5 running*), counted in services as the count is, a scaled service said by its replica with the most news (one failing or starting, else one running), which narrows the table
   to those services. It opens on its Overview (`stack-overview.tsx`, 0.9.3, a container's Overview's
   family), read top down: the services, a framed table (`stack-services-table.tsx`) fed by the
   containers socket — the service as its image's product, the name the button that opens its
