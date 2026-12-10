@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -50,6 +51,9 @@ type ComposeStep struct {
 // leaves the old container running forever, owned by a stack that no longer
 // describes it, and nothing in any UI ever mentions it again.
 func composeSteps(action ComposeAction, service string) ([]ComposeStep, error) {
+	if service != "" && !ValidComposeService(service) {
+		return nil, fmt.Errorf("%q is not a compose service name", service)
+	}
 	svc := func(args []string) []string {
 		if service != "" {
 			return append(args, service)
@@ -475,12 +479,65 @@ func (b *boundedComposeBuffer) Write(value []byte) (int, error) {
 // the `.env` file resolving against the real stack directory, which they would
 // not do for a file compose thinks came from nowhere.
 func (c *Client) ValidateCompose(ctx context.Context, dir, content string) (*ComposeValidation, error) {
+	return validateOnStdin(ctx, dir, []string{"compose", "--project-directory", dir, "-f", "-"}, nil, content)
+}
+
+// ValidateStackCompose is ValidateCompose for one of a stack's own files,
+// read with the rest of what the stack is run with: its project name, its
+// other -f files in their order and its --env-file, the edit taking the
+// file's place (editing). Validated alone, a file an override completes (the
+// image set in compose.prod.yaml) was refused as having neither image nor
+// build, and a ${VAR:?} its --env-file sets as unset, so a correct edit could
+// not be saved without forcing it; and the check said nothing of what Deploy
+// would then read. A project that does not check out (StackProject's Check)
+// is an invalid answer saying why, not an error: it is what Deploy refuses.
+func (c *Client) ValidateStackCompose(ctx context.Context, project ComposeProject, editing, content string) (*ComposeValidation, error) {
+	base, err := project.composeBase()
+	if err != nil {
+		message := err.Error()
+		if errors.Is(err, os.ErrNotExist) {
+			message = "the stack's folder " + project.Dir + " is not on disk"
+		}
+		return &ComposeValidation{Valid: false, Error: message, Services: []string{}}, nil
+	}
+	dir := filepath.Clean(project.Dir)
+	if !filepath.IsAbs(editing) {
+		editing = filepath.Join(dir, editing)
+	}
+	return validateOnStdin(ctx, dir, stdinInPlaceOf(base, filepath.Clean(editing)), composeEnvironment(), content)
+}
+
+// stdinInPlaceOf is a checked compose argv with the file being edited read
+// from stdin instead, where it stands among the -f files; one the stack is
+// not run with is read first, as the folder's own file is.
+func stdinInPlaceOf(base []string, editing string) []string {
+	out := slices.Clone(base)
+	for i := 0; i+1 < len(out); i++ {
+		if out[i] == "-f" && out[i+1] == editing {
+			out[i+1] = "-"
+			return out
+		}
+	}
+	for i := 0; i+1 < len(out); i++ {
+		if out[i] == "--project-directory" {
+			return slices.Insert(out, i+2, "-f", "-")
+		}
+	}
+	return append(out, "-f", "-")
+}
+
+// validateOnStdin runs `config` three times over base with content on stdin:
+// whether it parses, the services it declares, and the file as compose reads
+// it. A nil environment is the dashboard's own.
+func validateOnStdin(ctx context.Context, dir string, base, environment []string, content string) (*ComposeValidation, error) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 
 	run := func(args ...string) (string, string, error) {
-		cmd := exec.CommandContext(ctx, "docker", args...)
-		cmd.Dir = dir
+		cmd := hostexec.CommandInDir(ctx, dir, "docker", args...)
+		if environment != nil {
+			cmd.Env = environment
+		}
 		cmd.Stdin = strings.NewReader(content)
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout = &stdout
@@ -489,20 +546,19 @@ func (c *Client) ValidateCompose(ctx context.Context, dir, content string) (*Com
 		return stdout.String(), stderr.String(), err
 	}
 
-	base := []string{"compose", "--project-directory", dir, "-f", "-"}
-	out, errOut, err := run(append(base, "config", "--quiet")...)
+	out, errOut, err := run(append(slices.Clone(base), "config", "--quiet")...)
 	if err != nil {
 		return &ComposeValidation{Valid: false, Error: cleanComposeError(errOut, err), Services: []string{}}, nil
 	}
 	v := &ComposeValidation{Valid: true, Services: []string{}}
-	if names, _, err := run(append(base, "config", "--services")...); err == nil {
+	if names, _, err := run(append(slices.Clone(base), "config", "--services")...); err == nil {
 		for _, line := range strings.Split(strings.TrimSpace(names), "\n") {
 			if line = strings.TrimSpace(line); line != "" {
 				v.Services = append(v.Services, line)
 			}
 		}
 	}
-	if full, _, err := run(append(base, "config")...); err == nil {
+	if full, _, err := run(append(slices.Clone(base), "config")...); err == nil {
 		v.Normalised = full
 	}
 	_ = out
@@ -804,8 +860,17 @@ func (c *Client) ServiceHashes(ctx context.Context, project ComposeProject) (map
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cmd := hostexec.CommandInDir(ctx, filepath.Clean(project.Dir), "docker", append(base, "config", "--hash", "*")...)
-	cmd.Env = composeEnvironment()
+	dir := filepath.Clean(project.Dir)
+	environment := composeEnvironment()
+	// A container made after a port conflict was made with the dashboard's
+	// port override on top of the stack's files, and its hash counts the
+	// ports the override chose; hashed without it, every such service read as
+	// a recreate that `up` would not do.
+	if override := filepath.Join(dir, ".just-dashboard-ports.yml"); currentPortOverride(ctx, dir, base, environment, override) {
+		base = append(base, "-f", override)
+	}
+	cmd := hostexec.CommandInDir(ctx, dir, "docker", append(base, "config", "--hash", "*")...)
+	cmd.Env = environment
 	stdout, stderr := &boundedComposeBuffer{limit: 1 << 20}, &boundedComposeBuffer{limit: 64 << 10}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	if err := cmd.Run(); err != nil {

@@ -1012,12 +1012,24 @@ func (s *Server) handleStackValidate(w http.ResponseWriter, r *http.Request) err
 		return err
 	}
 	httpx.SkipAudit(r)
-	res, err := s.modules.docker.ValidateCompose(r.Context(), stack.WorkingDir, req.Content)
+	res, err := s.validateStackDraft(r.Context(), stack, req.Content)
 	if err != nil {
 		return httpx.Wrap(http.StatusBadGateway, "compose_failed", err)
 	}
 	httpx.JSON(w, http.StatusOK, res)
 	return nil
+}
+
+// validateStackDraft checks a draft of the stack's compose file as Deploy
+// will read it: in place of that file among the stack's others, with its
+// project name and env files (dockerx.ValidateStackCompose). A stack with no
+// compose file of its own to stand in for is checked in its folder alone.
+func (s *Server) validateStackDraft(ctx context.Context, stack *dockerx.ComposeStack, content string) (*dockerx.ComposeValidation, error) {
+	path, err := dockerx.ComposeFileFor(stack)
+	if err != nil {
+		return s.modules.docker.ValidateCompose(ctx, stack.WorkingDir, content)
+	}
+	return s.modules.docker.ValidateStackCompose(ctx, dockerx.StackProject(stack), path, content)
 }
 
 // handleStackConfigWrite replaces a stack's compose file.
@@ -1066,7 +1078,7 @@ func (s *Server) handleStackConfigWrite(w http.ResponseWriter, r *http.Request) 
 			"this stack's compose file is outside the paths this dashboard may write to")
 	}
 
-	validation, err := s.modules.docker.ValidateCompose(r.Context(), stack.WorkingDir, req.Content)
+	validation, err := s.validateStackDraft(r.Context(), stack, req.Content)
 	if err != nil {
 		return httpx.Wrap(http.StatusBadGateway, "compose_failed", err)
 	}
@@ -1215,6 +1227,9 @@ func (s *Server) handleStackRun(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	service := r.URL.Query().Get("service")
+	if service != "" && !dockerx.ValidComposeService(service) {
+		return httpx.BadRequest("%q is not a compose service name", service)
+	}
 	s.recordAudit(r, "docker.stack."+string(action), name, map[string]any{
 		"dir": stack.WorkingDir, "service": service, "streamed": true,
 	})

@@ -383,27 +383,15 @@ func (c *Client) RunCompose(ctx context.Context, project ComposeProject, action 
 	if err != nil {
 		return nil, err
 	}
+	// The streaming runner's steps, so a verb is the same command whichever
+	// way it is asked for: this had a table of its own that knew six verbs,
+	// and the POST routes for build, update and recreate answered "unknown
+	// action" without running anything.
+	steps, err := composeSteps(action, service)
+	if err != nil {
+		return nil, err
+	}
 	dir := filepath.Clean(project.Dir)
-	args := []string{"compose"}
-	switch action {
-	case ComposeUp:
-		args = append(args, "up", "-d", "--remove-orphans")
-	case ComposeDown:
-		args = append(args, "down")
-	case ComposeRestart:
-		args = append(args, "restart")
-	case ComposePull:
-		args = append(args, "pull")
-	case ComposeStop:
-		args = append(args, "stop")
-	case ComposeStart:
-		args = append(args, "start")
-	default:
-		return nil, errUnknownAction(LifecycleAction(action))
-	}
-	if service != "" && action != ComposeDown {
-		args = append(args, service)
-	}
 
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
@@ -411,7 +399,15 @@ func (c *Client) RunCompose(ctx context.Context, project ComposeProject, action 
 	start := time.Now()
 	environment := composeEnvironment("COMPOSE_PROGRESS=plain", "DOCKER_CLI_HINTS=false")
 	var buf bytes.Buffer
-	code, err := runComposePorts(ctx, dir, base, args[1:], environment, filepath.Join(dir, ".just-dashboard-ports.yml"), func(line LogLine) error { fmt.Fprintln(&buf, line.Text); return nil })
+	code := 0
+	for _, step := range steps {
+		code, err = runComposePorts(ctx, dir, base, step.Args, environment, filepath.Join(dir, ".just-dashboard-ports.yml"), func(line LogLine) error { fmt.Fprintln(&buf, line.Text); return nil })
+		if err != nil || code != 0 {
+			// A failed pull stops an update before it recreates anything,
+			// as the streaming runner stops it.
+			break
+		}
+	}
 	stack := project.Name
 	if stack == "" {
 		stack = filepath.Base(dir)

@@ -1,0 +1,178 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/files"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
+	"github.com/go-chi/chi/v5"
+)
+
+// engineContainer is one entry of the Engine's container list.
+type engineContainer struct {
+	ID, Name, State, Status string
+	Labels                  map[string]string
+}
+
+// reviewEngine is an Engine that lists these containers and streams these
+// events, held open as the daemon holds its stream.
+func reviewEngine(t *testing.T, containers []engineContainer, events ...map[string]any) *httptest.Server {
+	t.Helper()
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path == "/_ping":
+			w.Header().Set("API-Version", "1.47")
+		case strings.HasSuffix(r.URL.Path, "/containers/json"):
+			list := []map[string]any{}
+			for _, c := range containers {
+				list = append(list, map[string]any{
+					"Id": c.ID, "Names": []string{"/" + c.Name}, "Image": "nginx:1.27", "ImageID": "sha256:1",
+					"State": c.State, "Status": c.Status, "Labels": c.Labels, "Ports": []any{},
+				})
+			}
+			_ = json.NewEncoder(w).Encode(list)
+		case strings.HasSuffix(r.URL.Path, "/events"):
+			enc := json.NewEncoder(w)
+			for _, ev := range events {
+				_ = enc.Encode(ev)
+			}
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"message":"No such object"}`))
+		}
+	}))
+	t.Cleanup(engine.Close)
+	return engine
+}
+
+// reviewStackRouter is the docker routes over that Engine, with compose
+// stacks found under root and files read within it, as role.
+func reviewStackRouter(t *testing.T, role auth.Role, root string, engine *httptest.Server, events int) (*Server, http.Handler) {
+	t.Helper()
+	s := testServer(t)
+	s.Cfg.ComposeRoots = []string{root}
+	original, originalFiles, originalEvents := s.modules.docker, s.modules.files, s.modules.dockerEvents
+	s.modules.docker = dockerx.New(engine.URL)
+	s.modules.files = files.New([]string{root})
+	s.modules.dockerEvents = s.modules.docker.NewEventLog(s.Log)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(func() {
+		cancel()
+		_ = s.modules.docker.Close()
+		s.modules.docker, s.modules.files, s.modules.dockerEvents = original, originalFiles, originalEvents
+	})
+	s.modules.dockerEvents.Start(ctx)
+	deadline := time.Now().Add(10 * time.Second)
+	for len(s.modules.dockerEvents.Recent(events+1, nil, "")) < events {
+		if time.Now().After(deadline) {
+			t.Fatal("the recorder never read the engine's events")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	r := chi.NewRouter()
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			p := &httpx.Principal{User: &auth.User{ID: 1, Username: "tester"}, Role: role, Kind: "session", IP: "127.0.0.1"}
+			next.ServeHTTP(w, req.WithContext(httpx.WithPrincipal(req.Context(), p)))
+		})
+	})
+	s.mountDockerRoutes(r)
+	return s, r
+}
+
+const (
+	reviewWebID     = "cccccccccccc3333cccccccccccc3333cccccccccccc3333cccccccccccc3333"
+	reviewMigrateID = "dddddddddddd4444dddddddddddd4444dddddddddddd4444dddddddddddd4444"
+)
+
+func shopJobContainers(dir string) []engineContainer {
+	labels := func(service string) map[string]string {
+		return map[string]string{
+			"com.docker.compose.project":              "shop",
+			"com.docker.compose.service":              service,
+			"com.docker.compose.project.working_dir":  dir,
+			"com.docker.compose.project.config_files": filepath.Join(dir, "compose.yaml"),
+		}
+	}
+	return []engineContainer{
+		{ID: reviewWebID, Name: "shop-web-1", State: "running", Status: "Up 5 minutes", Labels: labels("web")},
+		{ID: reviewMigrateID, Name: "shop-migrate-1", State: "exited", Status: "Exited (0) 4 minutes ago", Labels: labels("migrate")},
+	}
+}
+
+// The edit is checked with the rest of the stack: in its file's place among
+// the stack's -f files, with its name and --env-file, as Deploy will read it.
+func TestAStackDraftIsValidatedAsTheStackIsRun(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "shop-prod")
+	writeStackFile(t, filepath.Join(dir, "compose.yaml"), "services:\n  web:\n    image: nginx:1.27\n")
+	writeStackFile(t, filepath.Join(dir, "compose.prod.yaml"), "services:\n  web:\n    restart: always\n")
+	writeStackFile(t, filepath.Join(dir, "prod.env"), "TAG=1\n")
+	capture := fakeDockerOnPath(t)
+	_, r := stackLabelRouter(t, auth.RoleAdmin, root,
+		shopProdLabels(dir, filepath.Join(dir, "compose.yaml"), filepath.Join(dir, "compose.prod.yaml")))
+
+	for _, req := range []struct{ method, path, body string }{
+		{http.MethodPost, "/docker/stacks/shop/validate", `{"content":"services:\n  web:\n    image: nginx:1.28\n"}`},
+		{http.MethodPut, "/docker/stacks/shop/config", `{"content":"services:\n  web:\n    image: nginx:1.28\n"}`},
+	} {
+		if err := os.Remove(capture); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		rec := gwDo(r, req.method, req.path, req.body)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s %s = %d %s", req.method, req.path, rec.Code, rec.Body.String())
+		}
+		raw, err := os.ReadFile(capture)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "compose --project-name shop --project-directory " + dir + " -f - -f " + filepath.Join(dir, "compose.prod.yaml") +
+			" --env-file " + filepath.Join(dir, "prod.env") + " config --quiet\n"
+		if first, _, _ := strings.Cut(string(raw), "\n"); first+"\n" != want {
+			t.Fatalf("%s %s checked as\n got %q\nwant %q", req.method, req.path, first, want)
+		}
+	}
+}
+
+// A service name is refused before anything is written down or run: after
+// the verb, one starting with a dash is an option of compose's.
+func TestAStackActionRefusesAServiceThatIsAFlag(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "shop-prod")
+	writeStackFile(t, filepath.Join(dir, "compose.yaml"), "services:\n  web:\n    image: nginx:1.27\n")
+	writeStackFile(t, filepath.Join(dir, "prod.env"), "TAG=1\n")
+	capture := fakeDockerOnPath(t)
+	_, r := stackLabelRouter(t, auth.RoleAdmin, root, shopProdLabels(dir, filepath.Join(dir, "compose.yaml")))
+
+	for _, path := range []string{
+		"/docker/stacks/shop/start?service=--timeout%3D0",
+		"/docker/stacks/shop/pull?service=-q",
+	} {
+		if rec := gwDo(r, http.MethodPost, path, ""); rec.Code != http.StatusBadRequest {
+			t.Errorf("POST %s = %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+	if rec := gwDo(r, http.MethodGet, "/docker/stacks/shop/run?action=start&service=-t0", ""); rec.Code != http.StatusBadRequest {
+		t.Errorf("the runner = %d %s", rec.Code, rec.Body.String())
+	}
+	if _, err := os.Stat(capture); !os.IsNotExist(err) {
+		t.Fatalf("compose ran for a flag: %v", err)
+	}
+	if rec := gwDo(r, http.MethodGet, "/docker/stacks/shop/deployments", ""); strings.Contains(rec.Body.String(), `"project":"shop"`) {
+		t.Fatalf("a refused action was written down: %s", rec.Body.String())
+	}
+}

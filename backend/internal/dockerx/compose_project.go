@@ -273,6 +273,25 @@ func diskProjectName(dir string, files []string) (name string, declared bool) {
 	return base, false
 }
 
+// ValidComposeService is a service name compose accepts, which is also what
+// keeps one from reaching compose's argv as a flag: the name arrives in a
+// query string, and `?service=--volumes` after `down` or `-t0` after `stop`
+// would be read as an option rather than a service.
+func ValidComposeService(name string) bool {
+	if name == "" || len(name) > 128 {
+		return false
+	}
+	for i, r := range name {
+		switch {
+		case (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9'):
+		case i > 0 && (r == '_' || r == '.' || r == '-'):
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // normaliseProjectName is compose's own normalisation of a folder name into a
 // project name: lower case, only letters, digits, dashes and underscores, no
 // leading dash or underscore.

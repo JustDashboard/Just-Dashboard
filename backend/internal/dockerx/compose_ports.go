@@ -117,6 +117,35 @@ func composePortOverride(raw []byte) ([]byte, error) {
 	return append([]byte(composePortsHeader+fingerprint+"\n"), raw...), nil
 }
 
+// currentPortOverride says whether the next compose run in dir reads the
+// dashboard's port override: it is there, it is the dashboard's, and it was
+// made for the ports the stack's files publish now. runComposePorts drops
+// one that is not before it runs, so a command that only reads, as
+// ServiceHashes does, adds the override exactly when a run would. It changes
+// nothing.
+func currentPortOverride(ctx context.Context, dir string, base, environment []string, override string) bool {
+	if stat, err := os.Lstat(override); err != nil || !stat.Mode().IsRegular() {
+		return false
+	}
+	raw, err := ReadComposeFile(override)
+	if err != nil || !strings.HasPrefix(raw, composePortsHeader) {
+		return false
+	}
+	command := hostexec.CommandInDir(ctx, dir, "docker", append(append([]string{}, base...), "config", "--format", "json")...)
+	command.Env = environment
+	output := &boundedComposeBuffer{limit: 8 << 20}
+	command.Stdout = output
+	if command.Run() != nil {
+		return false
+	}
+	current, err := composePortFingerprint(output.Bytes())
+	if err != nil {
+		return false
+	}
+	lines := strings.SplitN(raw, "\n", 3)
+	return len(lines) >= 2 && lines[1] == current
+}
+
 // runComposePorts retries only failed starts caused by host port allocation.
 // The generated override is retained so subsequent stops, starts and recovery
 // refer to the same configuration. Docker's inspection remains the address source.

@@ -1109,6 +1109,11 @@ func (s *Server) runStackAction(ctx context.Context, actor, name string, action 
 	if !stack.Managed {
 		return nil, nil, httpx.BadRequest("stack %q has no compose file on disk that this dashboard can reach", name)
 	}
+	if service != "" && !dockerx.ValidComposeService(service) {
+		// Refused before anything is written down: it reaches compose's argv
+		// after the verb, where one starting with a dash is an option.
+		return nil, nil, httpx.BadRequest("%q is not a compose service name", service)
+	}
 	// One answer to "which of these interrupts a running service", shared
 	// with the streaming runner so the socket cannot become a way around
 	// the confirmation the POST demands.
