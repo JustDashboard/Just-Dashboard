@@ -8,7 +8,6 @@ import {
   prunable,
   pruneShare,
   pruneSurprise,
-  railCaption,
   redactOption,
   shortName,
   sizeReading,
@@ -294,8 +293,8 @@ test("a driver option is shown without the password a CIFS mount carries", () =>
 
 test("a volume's page is addressed by its name, and a view other than the first by ?tab=", () => {
   expect(volumeHref("shop_pgdata")).toBe("/docker/volumes/shop_pgdata")
-  expect(volumeHref("shop_pgdata", "files")).toBe("/docker/volumes/shop_pgdata")
-  expect(volumeHref("shop_pgdata", "mounts")).toBe("/docker/volumes/shop_pgdata?tab=mounts")
+  expect(volumeHref("shop_pgdata", "overview")).toBe("/docker/volumes/shop_pgdata")
+  expect(volumeHref("shop_pgdata", "files")).toBe("/docker/volumes/shop_pgdata?tab=files")
   expect(volumeHref("odd name/x")).toBe("/docker/volumes/odd%20name%2Fx")
 })
 
@@ -330,20 +329,4 @@ test("an anonymous volume is its first twelve characters in a row", () => {
   const hash = "3f9ad2c81e7b4f60a5d29c3e8b7f1a04d6e2c95b8a7f3d1e0c4b6a92f8e5d7c1"
   expect(shortName(volume(hash))).toBe("3f9ad2c81e7b")
   expect(shortName(volume("shop_pgdata"))).toBe("shop_pgdata")
-})
-
-test("the rail's caption says how many it lists and by what", () => {
-  const sort = { key: "size", desc: true }
-  expect(railCaption({ total: 16, shown: 16, narrowed: [], sort })).toBe(
-    "16 volumes · largest first",
-  )
-  expect(railCaption({ total: 1, shown: 1, narrowed: [], sort })).toBe("1 volume · largest first")
-  expect(railCaption({ total: 16, shown: 3, narrowed: ["shop"], sort })).toBe("3 of 16 · shop")
-  // A search alone narrows the count and keeps the order's words.
-  expect(
-    railCaption({ total: 16, shown: 2, narrowed: [], sort: { key: "name", desc: false } }),
-  ).toBe("2 of 16 · by name")
-  expect(railCaption({ total: 16, shown: 5, narrowed: ["not mounted", "nextcloud"], sort })).toBe(
-    "5 of 16 · not mounted, nextcloud",
-  )
 })

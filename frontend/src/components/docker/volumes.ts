@@ -356,7 +356,7 @@ export function pruneShare(volumes: VolumeDetail[]) {
 }
 
 /** A volume's views, the first the one its page opens on. */
-export const VOLUME_TABS = ["files", "mounts", "backups", "configuration"] as const
+export const VOLUME_TABS = ["overview", "files", "configuration"] as const
 export type VolumeTab = (typeof VOLUME_TABS)[number]
 
 /** A volume's own page, opened on one of its views. */
@@ -365,7 +365,7 @@ export function volumeHref(name: string, tab?: string): string {
   return tab && tab !== VOLUME_TABS[0] ? `${base}?tab=${encodeURIComponent(tab)}` : base
 }
 
-/** The Volumes table's filters and order, which a volume's rail reads as its own. */
+/** Where the Volumes table keeps its filters and order. */
 export const VOLUME_FILTER_KEYS = {
   query: "docker.volumes.query",
   show: "docker.volumes.show",
@@ -402,37 +402,4 @@ export function standingWords(
 export function mountLines<T>(users: T[], lines = 2): { shown: T[]; more: number } {
   if (users.length <= lines) return { shown: users, more: 0 }
   return { shown: users.slice(0, lines - 1), more: users.length - (lines - 1) }
-}
-
-const ORDER_WORDS: Record<SortKey, [desc: string, asc: string]> = {
-  size: ["largest first", "smallest first"],
-  name: ["by name, reversed", "by name"],
-  mounted: ["most mounted first", "least mounted first"],
-  standing: ["by state, reversed", "by state"],
-  created: ["newest first", "oldest first"],
-}
-
-/** The line under the rail's search: how many it lists, and by what or in what order. */
-export function railCaption(options: {
-  total: number
-  shown: number
-  /** What the list is narrowed to, in words; empty when it is not. */
-  narrowed: string[]
-  sort: VolumeSort
-}): string {
-  const { total, shown, narrowed, sort } = options
-  const count =
-    shown === total ? `${total} ${total === 1 ? "volume" : "volumes"}` : `${shown} of ${total}`
-  const after = narrowed.length > 0 ? narrowed.join(", ") : ORDER_WORDS[sort.key][sort.desc ? 0 : 1]
-  return `${count} · ${after}`
-}
-
-/** A filter chip's words, for the rail's caption. */
-export const SHOW_LABEL: Record<Show, string> = {
-  all: "",
-  running: "in use",
-  stopped: "stopped",
-  unmounted: "not mounted",
-  prunable: "a prune would delete",
-  unprotected: "not backed up",
 }

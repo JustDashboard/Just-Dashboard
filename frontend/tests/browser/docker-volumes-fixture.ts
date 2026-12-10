@@ -325,6 +325,38 @@ function listing(path: string) {
   }
 }
 
+/**
+ * What `/files/usage` walks under a volume's directory: its bytes and files,
+ * and the largest entries at its top. A volume nothing has written to is
+ * empty, as `scratch` is.
+ */
+function usage(path: string) {
+  const root = path.replace(/\/$/, "")
+  const largest = root.endsWith("shop_pgdata/_data")
+    ? [
+        { name: "base", bytes: 1.9 * GB, isDir: true },
+        { name: "pg_wal", bytes: 480 * MB, isDir: true },
+        { name: "global", bytes: 18 * MB, isDir: true },
+        { name: "postgresql.conf", bytes: 29 * KB, isDir: false },
+      ]
+    : root.endsWith("scratch/_data")
+      ? []
+      : [
+          { name: "data", bytes: 5.8 * GB, isDir: true },
+          { name: "config.json", bytes: 2 * KB, isDir: false },
+        ]
+  const bytes = largest.reduce((sum, e) => sum + e.bytes, 0)
+  return {
+    path: root,
+    bytes,
+    files: largest.length === 0 ? 0 : 3412,
+    dirs: largest.filter((e) => e.isDir).length,
+    truncated: false,
+    elapsedMs: 40,
+    largest: largest.map((e) => ({ ...e, path: `${root}/${e.name}` })),
+  }
+}
+
 export type VolumeMocks = {
   /** Every mutation the page sent, as `METHOD path?query`. */
   calls: string[]
@@ -412,6 +444,8 @@ export async function mockVolumes(
         return json(route, BACKUP_RESOURCES)
       case "/files/list":
         return json(route, listing(url.searchParams.get("path") ?? "/"))
+      case "/files/usage":
+        return json(route, usage(url.searchParams.get("path") ?? "/"))
     }
     const one = /^\/docker\/volumes\/([^/]+)$/.exec(path)
     if (one) {

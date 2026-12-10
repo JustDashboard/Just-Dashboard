@@ -4,18 +4,20 @@ import { JOBS, mockJobs } from "./docker-volume-page-fixture"
 import { risen } from "./risen"
 
 /**
- * /docker/volumes/[name]: a volume as a page of its own. It was a sheet over
- * the Volumes table, and this address a redirect to it. The page opens on the
- * volume's identity line, a picture of who mounts it and where it is backed
- * up, and its views in the address (Files, Mounts, Backups, Configuration),
- * with the table as a rail beside it from `xl`.
+ * /docker/volumes/[name]: a volume as a page of its own, drawn as the
+ * container's page since 0.9.3 (PR #696): no rail of the other volumes and
+ * no walk, no picture, the volume's identity line over three views in the
+ * address — the Overview (who mounts it, what backs it up, what fills it),
+ * then Files and Configuration as workbenches held to the window.
  */
 
 const identity = (page: Page, name: string) => page.getByRole("region", { name: `About ${name}` })
-const picture = (page: Page) => page.locator("[data-slot=wire-flow]")
-const rail = (page: Page) => page.locator("[data-slot=volume-rail]")
-const railRows = (page: Page) => rail(page).getByRole("listitem").getByRole("link")
 const tab = (page: Page, name: string) => page.getByRole("tab", { name })
+const mountedBy = (page: Page) =>
+  page.getByRole("table", { name: "Containers mounting this volume" })
+const backups = (page: Page) =>
+  page.getByRole("table", { name: "Backup jobs covering this volume" })
+const attention = (page: Page) => page.locator("[data-slot=volume-attention]")
 
 async function open(page: Page, path: string) {
   await mockVolumes(page)
@@ -27,135 +29,148 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
 })
 
-test("it opens on the volume: its identity line, its picture and its files", async ({ page }) => {
+test("it opens on the volume's line and its Overview, with no picture and no rail", async ({
+  page,
+}) => {
   await open(page, "/docker/volumes/shop_uploads")
 
   const line = identity(page, "shop_uploads")
   await expect(line).toHaveAttribute("data-layout", "project")
-  await expect(line.getByRole("button", { name: "in use" })).toBeVisible()
+  await expect(line.getByRole("status", { name: "Volume state: in use" })).toBeVisible()
   await expect(line.getByText("6.1 GB")).toBeVisible()
-  await expect(line.getByText("on this server")).toBeVisible()
   await expect(line.getByRole("link", { name: "shop" })).toHaveAttribute(
     "href",
     "/docker/stacks/shop",
   )
-  await expect(line.getByText(/^created 96d/)).toBeVisible()
-  await expect(line.getByRole("button", { name: /^backed up 3h/ })).toBeVisible()
-  // One command with the brand's face, the rest behind the menu.
-  await expect(line.getByRole("button", { name: "Open in Files" })).toHaveAttribute(
-    "data-variant",
-    "default",
-  )
-  await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
-  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(line.getByText(/^backed up 3h/)).toBeVisible()
+  // Only what is not the expected answer: a local volume on this server's
+  // disk says nothing about where it is kept, and its age is Configuration's.
+  await expect(line.getByText("on this server")).toHaveCount(0)
+  await expect(line.getByText(/^created/)).toHaveCount(0)
+  // Backed up already, so nothing earns the brand's face: every verb is behind ⋯.
+  await expect(line.locator("[data-variant=default]")).toHaveCount(0)
+  await expect(line.getByRole("button", { name: "More actions for shop_uploads" })).toBeVisible()
 
-  // The picture: who mounts it on the left, where it is copied to on the right.
-  const mounted = picture(page).getByRole("region", { name: "Mounted by" })
-  await expect(mounted.getByRole("link", { name: "Open shop-web-1" })).toHaveAttribute(
+  await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
+  await expect(page.locator("[data-slot=volume-rail]")).toHaveCount(0)
+  await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
+  await expect(page.locator("[data-slot=bar-reading]")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Next volume" })).toHaveCount(0)
+
+  // Three views, the Overview first, and its address is the bare one.
+  await expect(page.getByRole("tablist").getByRole("tab")).toHaveText([
+    "Overview",
+    "Files",
+    "Configuration",
+  ])
+  await expect(tab(page, "Overview")).toHaveAttribute("aria-selected", "true")
+  await expect(page).toHaveURL(/\/docker\/volumes\/shop_uploads$/)
+
+  // Who mounts it, one row each, the name the way to the container.
+  const rows = mountedBy(page).locator("[data-slot=volume-user]")
+  await expect(rows).toHaveCount(2)
+  await expect(rows.nth(0).getByRole("link", { name: "shop-web-1" })).toHaveAttribute(
     "href",
     `/docker/containers/${CONTAINERS[0].id}`,
   )
-  await expect(mounted.getByText("/app/uploads")).toHaveCount(2)
-  await expect(mounted.getByText("read-only")).toHaveCount(1)
-  const copied = picture(page).getByRole("region", { name: "Backed up by" })
-  await expect(copied.getByRole("link", { name: "Open Shop data" })).toHaveAttribute(
-    "href",
-    "/backups/3",
-  )
-  await expect(copied.getByText("Backblaze B2")).toBeVisible()
-  await expect(copied.getByText(/^backed up 3h/)).toBeVisible()
+  await expect(rows.nth(0)).toContainText("/app/uploads")
+  await expect(rows.nth(0)).toContainText("running")
+  await expect(rows.nth(0).getByText("read-only")).toHaveCount(0)
+  await expect(rows.nth(1).getByText("read-only")).toBeVisible()
 
-  // Files is the view it opens on, and the address carries no ?tab= for it.
-  await expect(tab(page, "Files")).toHaveAttribute("aria-selected", "true")
-  await expect(page).toHaveURL(/\/docker\/volumes\/shop_uploads$/)
-  const files = page.locator("[data-slot=pane]")
-  await expect(files.getByRole("button", { name: "config.json" })).toBeVisible()
-  // The line's command already opens the volume in Files: the browser draws no second one.
-  await expect(files.getByRole("link", { name: "Open in Files" })).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Open in Files" })).toHaveCount(1)
+  // What backs it up, the job's name the way to it.
+  const job = backups(page).locator("[data-slot=volume-backup]")
+  await expect(job).toHaveCount(1)
+  await expect(job.getByRole("link", { name: "Shop data" })).toHaveAttribute("href", "/backups/3")
+  await expect(job).toContainText("Backblaze B2 · acme-backups")
+  await expect(job).toContainText("Every day at 03:00")
+  await expect(job).toContainText(/3h/)
+
+  // Nothing to warn about while something mounts it.
+  await expect(attention(page)).toHaveCount(0)
 })
 
-test("the views are in the address, and each says what the sheet said", async ({ page }) => {
-  await open(page, "/docker/volumes/shop_uploads")
+test("Contents says what fills it, and a press opens Files", async ({ page }) => {
+  await open(page, "/docker/volumes/shop_pgdata")
 
-  await tab(page, "Mounts").click()
-  await expect(page).toHaveURL(/\/docker\/volumes\/shop_uploads\?tab=mounts$/)
-  const mounts = page.getByRole("list", { name: "Containers mounting this volume" })
-  const rows = mounts.locator("[data-slot=choice-row]")
-  await expect(rows).toHaveCount(2)
-  await expect(mounts.getByRole("link", { name: "Open shop-worker-1" })).toHaveAttribute(
-    "href",
-    `/docker/containers/${CONTAINERS[1].id}`,
+  const contents = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Contents" }) })
+  await expect(contents.locator("[data-slot=volume-contents-total]")).toHaveText(
+    "2.4 GB in 3,412 files",
   )
-  await expect(rows.nth(0)).toContainText("read-write")
-  await expect(rows.nth(1)).toContainText("read-only")
-  await expect(rows.nth(1)).toContainText("/app/uploads")
-  await expect(rows.nth(1)).toContainText("running")
-  // One height, with and without what only some rows carry.
-  const heights = await rows.evaluateAll((all) =>
-    all.map((r) => Math.round(r.getBoundingClientRect().height)),
-  )
-  expect(new Set(heights).size).toBe(1)
+  const rows = contents.locator("[data-slot=rank-row]")
+  await expect(rows).toHaveCount(4)
+  await expect(rows.nth(0)).toContainText("base/")
+  await expect(rows.nth(0)).toContainText("1.9 GB")
+  await expect(rows.nth(3)).toContainText("postgresql.conf")
+  await rows.nth(1).getByRole("button").click()
+  await expect(tab(page, "Files")).toHaveAttribute("aria-selected", "true")
+  await expect(page).toHaveURL(/\?tab=files$/)
 
-  // A reload, or a link, opens on the same view.
-  await page.reload()
-  await expect(tab(page, "Mounts")).toHaveAttribute("aria-selected", "true")
-  await expect(mounts.locator("[data-slot=choice-row]")).toHaveCount(2)
+  // A volume nothing has written to has no Contents, and another driver's
+  // volume cannot be walked from here.
+  for (const name of ["scratch", "jellyfin-media"]) {
+    await page.goto(`/docker/volumes/${name}`)
+    await expect(identity(page, name)).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Contents" })).toHaveCount(0)
+  }
+})
 
-  await tab(page, "Backups").click()
-  await expect(page).toHaveURL(/\?tab=backups$/)
-  const jobs = page.getByRole("list", { name: "Backup jobs covering this volume" })
-  await expect(jobs.getByRole("link", { name: "Open Shop data" })).toHaveAttribute(
-    "href",
-    "/backups/3",
-  )
-  await expect(jobs).toContainText("Backblaze B2 · acme-backups")
-  await expect(jobs).toContainText("Every day at 03:00")
-  await expect(jobs.getByText(/^backed up 3h/)).toBeVisible()
+test("the views are in the address, and the old Mounts and Backups land on the Overview", async ({
+  page,
+}) => {
+  await open(page, "/docker/volumes/shop_uploads?tab=mounts")
+  await expect(tab(page, "Overview")).toHaveAttribute("aria-selected", "true")
+  await expect(mountedBy(page)).toBeVisible()
+  await page.goto("/docker/volumes/shop_uploads?tab=backups")
+  await expect(tab(page, "Overview")).toHaveAttribute("aria-selected", "true")
+  await expect(backups(page)).toBeVisible()
 
   await tab(page, "Configuration").click()
-  await expect(page).toHaveURL(/\?tab=configuration$/)
-  await expect(page.getByText("com.docker.compose.project")).toBeVisible()
-  await expect(page.getByText("/var/lib/docker/volumes/shop_uploads/_data")).toBeVisible()
-
+  await expect(page).toHaveURL(/\/docker\/volumes\/shop_uploads\?tab=configuration$/)
+  await page.reload()
+  await expect(tab(page, "Configuration")).toHaveAttribute("aria-selected", "true")
   await tab(page, "Files").click()
+  await expect(page).toHaveURL(/\?tab=files$/)
+  await tab(page, "Overview").click()
   await expect(page).toHaveURL(/\/docker\/volumes\/shop_uploads$/)
 
-  // The view a volume was left on is the one the next opens on from its row,
-  // and the address says which, so a link copied from it opens the same view.
+  // The view a volume was left on is the one the next opens on from its row.
   await tab(page, "Configuration").click()
   await page.locator("[data-slot=page]").getByRole("link", { name: "Volumes" }).click()
   await page.getByRole("link", { name: "nextcloud_db", exact: true }).click()
-  await expect(page).toHaveURL(/\/docker\/volumes\/nextcloud_db\?tab=configuration$/)
+  await expect(page).toHaveURL(/\/docker\/volumes\/nextcloud_db/)
   await expect(tab(page, "Configuration")).toHaveAttribute("aria-selected", "true")
 })
 
-test("a paused job the job list does not name still has its line, and says so", async ({
-  page,
-}) => {
+test("Logs-less, walk-less: Alt+↓ does not leave the volume", async ({ page }) => {
+  await open(page, "/docker/volumes/shop_uploads")
+  await expect(identity(page, "shop_uploads")).toBeVisible()
+  await page.keyboard.press("Alt+ArrowDown")
+  await expect(page).toHaveURL(/\/docker\/volumes\/shop_uploads$/)
+})
+
+test("a paused job the job list does not name still has its row, and says so", async ({ page }) => {
   await mockVolumes(page)
   // The job list without the paused job: the coverage still names it.
   await mockJobs(
     page,
     JOBS.filter((job) => job.name !== "Object storage"),
   )
-  await page.goto("/docker/volumes/minio-data?tab=backups")
+  await page.goto("/docker/volumes/minio-data")
 
   const line = identity(page, "minio-data")
-  await expect(line.getByRole("button", { name: "backup paused" })).toBeVisible()
+  await expect(line.getByText("backup paused")).toBeVisible()
   // Not protected, so the one command is the step it is short of.
   await expect(line.getByRole("button", { name: "Back up…" })).toHaveAttribute(
     "data-variant",
     "default",
   )
-  const jobs = page.getByRole("list", { name: "Backup jobs covering this volume" })
-  await expect(jobs.locator("[data-slot=choice-row]")).toHaveCount(1)
-  await expect(jobs.getByText("paused", { exact: true })).toBeVisible()
-  // The picture opens the first view, Files (PGH-17), and says it there too.
-  await page.getByRole("tab", { name: "Files" }).click()
-  await expect(
-    picture(page).getByRole("region", { name: "Backed up by" }).getByText("paused"),
-  ).toBeVisible()
+  const job = backups(page).locator("[data-slot=volume-backup]")
+  await expect(job).toHaveCount(1)
+  await expect(job).toContainText("Backup job")
+  await expect(job.getByText("paused", { exact: true })).toBeVisible()
 })
 
 test("a volume a stack left behind says what a prune does, and can be backed up or removed", async ({
@@ -166,33 +181,21 @@ test("a volume a stack left behind says what a prune does, and can be backed up 
   await page.goto("/docker/volumes/nextcloud_db")
 
   const line = identity(page, "nextcloud_db")
-  const state = line.getByRole("button", { name: "prune deletes it" })
-  await expect(state).toBeVisible()
-  await expect(line.getByRole("button", { name: "not backed up" })).toBeVisible()
+  await expect(line.getByRole("status", { name: "Volume state: prune deletes it" })).toBeVisible()
+  await expect(line.getByText("not backed up")).toBeVisible()
+  await expect(line.getByRole("button", { name: "Back up…" })).toBeVisible()
 
-  // The picture has a ring where a container would be, and one where a job would.
-  const mounted = picture(page).getByRole("region", { name: "Mounted by" })
-  await expect(mounted.getByText("Nothing mounts it")).toBeVisible()
-  await expect(mounted.getByRole("link", { name: "Open nextcloud" })).toHaveAttribute(
+  // One line, whose it was and what a prune does, the way to the stack after it.
+  await expect(attention(page)).toHaveText(
+    /nextcloud was taken down and left it\. A prune deletes it and its 1\.9 GB\./,
+  )
+  await expect(attention(page).getByRole("link", { name: "Open nextcloud" })).toHaveAttribute(
     "href",
     "/docker/stacks/nextcloud",
   )
-  const copied = picture(page).getByRole("region", { name: "Backed up by" })
-  await expect(copied.getByText("No job covers it")).toBeVisible()
-  await expect(copied.getByRole("button", { name: "Back up…" })).toBeVisible()
-
-  // The state is the way to why.
-  await state.click()
-  await expect(page).toHaveURL(/\?tab=mounts$/)
-  await expect(page.getByText("Nothing mounts this volume")).toBeVisible()
-  await expect(page.getByText(/was taken down and left it behind/)).toBeVisible()
-  await expect(page.getByText(/would delete it and the 1\.9 GB in it/)).toBeVisible()
-  await expect(
-    page.getByRole("link", { name: "Open nextcloud to deploy it again" }),
-  ).toHaveAttribute("href", "/docker/stacks/nextcloud")
-
-  await tab(page, "Backups").click()
-  await expect(page.getByText("No backup job covers this volume")).toBeVisible()
+  // Nothing mounts it and no job covers it: neither table is drawn.
+  await expect(mountedBy(page)).toHaveCount(0)
+  await expect(backups(page)).toHaveCount(0)
 
   // Remove is in the menu, enabled because nothing mounts it; it deletes the
   // volume and goes back to the ones that are left.
@@ -205,6 +208,28 @@ test("a volume a stack left behind says what a prune does, and can be backed up 
   await expect.poll(() => mocks.calls).toContain("DELETE /docker/volumes/nextcloud_db")
   await expect(page).toHaveURL(/\/docker\/volumes$/)
   await expect(page.getByRole("row", { name: /nextcloud_db/ })).toHaveCount(0)
+})
+
+test("a volume whose containers could not be listed says so, and nothing about a prune", async ({
+  page,
+}) => {
+  await mockVolumes(page, {
+    volumes: VOLUMES.map((v) => (v.name === "nextcloud_db" ? { ...v, usersUnread: true } : v)),
+  })
+  await mockJobs(page)
+  await page.goto("/docker/volumes/nextcloud_db")
+
+  const line = identity(page, "nextcloud_db")
+  await expect(line.getByText("mounts not read")).toBeVisible()
+  await expect(line.getByText("prune deletes it")).toHaveCount(0)
+  await expect(attention(page)).toHaveText("Which containers mount it could not be read.")
+  await expect(page.getByText(/A prune deletes it/)).toHaveCount(0)
+
+  await line.getByRole("button", { name: "More actions for nextcloud_db" }).click()
+  await page.getByRole("menuitem", { name: "Remove" }).click()
+  const dialog = page.getByRole("dialog", { name: "Delete volume" })
+  await expect(dialog).toContainText("Which containers mount it could not be read.")
+  await expect(dialog.getByText(/^Nothing mounts it/)).toHaveCount(0)
 })
 
 test("Back up… hands the volume's directory to the Backups form", async ({ page }) => {
@@ -231,6 +256,7 @@ test("a mounted volume keeps Remove in its menu, refused with the reason", async
   const remove = page.getByRole("menuitem", { name: "Remove — mounted by 2 containers" })
   await expect(remove).toBeVisible()
   await expect(remove).toHaveAttribute("aria-disabled", "true")
+  await expect(page.getByRole("menuitem", { name: "Open in Files" })).toBeVisible()
   await expect(page.getByRole("menuitem", { name: "Copy name" })).toBeVisible()
   await expect(page.getByRole("menuitem", { name: "Copy path" })).toBeVisible()
 })
@@ -240,20 +266,17 @@ test("a container stopping is seen without waiting for the volume to be read aga
 }) => {
   const mocks = await mockVolumes(page)
   await mockJobs(page)
-  await page.goto("/docker/volumes/shop_pgdata?tab=mounts")
+  await page.goto("/docker/volumes/shop_pgdata")
 
   const line = identity(page, "shop_pgdata")
-  await expect(line.getByRole("button", { name: "in use" })).toBeVisible()
-  // Postgres' own files under a running container get the warning on Files.
+  await expect(line.getByRole("status", { name: "Volume state: in use" })).toBeVisible()
   mocks.frame(CONTAINERS.map((c) => (c.name === "shop-db-1" ? { ...c, state: "exited" } : c)))
-  await expect(line.getByRole("button", { name: "stopped" })).toBeVisible()
-  await expect(
-    page.getByRole("list", { name: "Containers mounting this volume" }).getByText("exited"),
-  ).toBeVisible()
+  await expect(line.getByRole("status", { name: "Volume state: stopped" })).toBeVisible()
+  await expect(mountedBy(page).getByText("exited")).toBeVisible()
 })
 
 test("a database's files carry the warning, and a file opens over the page", async ({ page }) => {
-  await open(page, "/docker/volumes/shop_pgdata")
+  await open(page, "/docker/volumes/shop_pgdata?tab=files")
 
   await expect(page.getByText(/corrupts it in ways that only show up later/)).toBeVisible()
   const files = page.locator("[data-slot=pane]")
@@ -262,53 +285,8 @@ test("a database's files carry the warning, and a file opens over the page", asy
 })
 
 /**
- * The rail is the table: its search, its filters and its order, so a volume
- * opened from a narrowed table is beside the others it was narrowed to.
- */
-test("the rail is the table as it was left, and Alt+↓ walks it with the view kept", async ({
-  page,
-}) => {
-  await open(page, "/docker/volumes")
-
-  await page.getByRole("button", { name: "Only the volumes shop holds" }).first().click()
-  await page.getByRole("link", { name: "shop_uploads", exact: true }).click()
-  await expect(page).toHaveURL(/\/docker\/volumes\/shop_uploads$/)
-
-  await expect(railRows(page)).toHaveCount(3)
-  await expect(rail(page)).toContainText("3 of 16 · shop")
-  await expect(rail(page).getByRole("link", { name: "shop_uploads" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  )
-
-  await tab(page, "Mounts").click()
-  await page.keyboard.press("Alt+ArrowDown")
-  // Largest first, as the table was ordered: uploads, pgdata, redis.
-  await expect(page).toHaveURL(/\/docker\/volumes\/shop_pgdata\?tab=mounts$/)
-  await expect(tab(page, "Mounts")).toHaveAttribute("aria-selected", "true")
-  await expect(rail(page).getByRole("link", { name: "shop_pgdata" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  )
-  await page.getByRole("button", { name: "Previous volume" }).click()
-  await expect(page).toHaveURL(/\/docker\/volumes\/shop_uploads\?tab=mounts$/)
-  await expect(page.getByRole("button", { name: "Previous volume" })).toBeDisabled()
-
-  // Its filter can be let go from here, and its search narrows it.
-  await rail(page).getByRole("button", { name: "Clear filters" }).click()
-  await expect(railRows(page)).toHaveCount(VOLUMES.length)
-  await expect(rail(page)).toContainText("16 volumes · largest first")
-  await rail(page).getByLabel("Search the volumes").fill("nextcloud")
-  await expect(railRows(page)).toHaveCount(3)
-  // The volume on screen stays first when the list no longer holds it.
-  await expect(railRows(page).first()).toHaveAttribute("aria-label", "shop_uploads")
-  await rail(page).getByRole("link", { name: "nextcloud_html" }).click()
-  await expect(page).toHaveURL(/\/docker\/volumes\/nextcloud_html\?tab=mounts$/)
-})
-
-/**
- * The page has its shape before the volume is read: the identity line, the
- * picture and the views are where they will be, so nothing moves when it lands.
+ * The page has its shape before the volume is read: the identity line and the
+ * views are where they will be, so nothing moves when it lands.
  */
 for (const width of [1280, 390]) {
   test(`the page holds still while the volume is read at ${width}px`, async ({ page }) => {
@@ -323,72 +301,43 @@ for (const width of [1280, 390]) {
     })
     await page.goto("/docker/volumes/shop_uploads")
 
-    const line = identity(page, "shop_uploads")
-    await expect(line).toContainText("Reading shop_uploads…")
-    const tabs = page.getByRole("tablist")
-    await expect(tabs).toBeVisible()
+    const waiting = page.locator("[data-slot=volume-waiting]")
+    await expect(waiting).toBeVisible()
     await risen(page)
+    const head = page.locator("[data-slot=host-identity]")
     const before = {
-      line: await line.boundingBox(),
-      picture: await picture(page).boundingBox(),
-      tabs: await tabs.boundingBox(),
+      head: await head.boundingBox(),
+      strip: await waiting.locator("> div").first().boundingBox(),
     }
 
     release()
-    await expect(line.getByRole("button", { name: "in use" })).toBeVisible()
-    await expect(
-      picture(page).getByRole("region", { name: "Backed up by" }).getByRole("link"),
-    ).toHaveCount(1)
+    const line = identity(page, "shop_uploads")
+    await expect(line.getByRole("status", { name: "Volume state: in use" })).toBeVisible()
     await risen(page)
-    expect(await line.boundingBox()).toEqual(before.line)
-    expect(await picture(page).boundingBox()).toEqual(before.picture)
-    expect(await tabs.boundingBox()).toEqual(before.tabs)
+    const after = {
+      head: await line.boundingBox(),
+      strip: await page.getByRole("tablist").boundingBox(),
+    }
+    expect(after.head?.y).toBe(before.head?.y)
+    expect(after.head?.height).toBe(before.head?.height)
+    expect(after.strip?.y).toBe(before.strip?.y)
   })
 }
-
-test("the picture is one height whatever a volume has on either side", async ({ page }) => {
-  await open(page, "/docker/volumes/shop_uploads")
-  await expect(picture(page).getByRole("link", { name: "Open shop-web-1" })).toBeVisible()
-  // Measured once the fonts are in: on a loaded runner the first frame can be
-  // laid out before them, and the picture then sits a fraction of a pixel
-  // from where it rests (233 against 233.21 on CI).
-  await page.evaluate(() => document.fonts.ready)
-  await risen(page)
-  const two = await picture(page).boundingBox()
-
-  // One container and a paused job, then nothing on either side.
-  for (const name of ["minio-data", "scratch"]) {
-    await rail(page).getByRole("link", { name }).click()
-    await expect(identity(page, name)).toBeVisible()
-    await page.evaluate(() => document.fonts.ready)
-    await risen(page)
-    expect((await picture(page).boundingBox())?.height).toBe(two?.height)
-    expect((await picture(page).boundingBox())?.y).toBe(two?.y)
-  }
-})
 
 test("a reader sees the volume and none of the controls it cannot use", async ({ page }) => {
   await mockVolumes(page, { capabilities: ["read"], noBackups: true })
   await page.goto("/docker/volumes/nextcloud_db")
 
   const line = identity(page, "nextcloud_db")
-  await expect(line.getByRole("button", { name: "prune deletes it" })).toBeVisible()
-  await expect(line.getByRole("button", { name: "Open in Files" })).toBeVisible()
+  await expect(line.getByRole("status", { name: "Volume state: prune deletes it" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Back up…" })).toHaveCount(0)
-  // No coverage answer: no backup fact rather than a wrong one, and the
-  // picture says it could not be read.
+  // No coverage answer: no backup fact rather than a wrong one, and no table.
   await expect(line.getByText(/backed up/)).toHaveCount(0)
-  await expect(
-    picture(page).getByRole("region", { name: "Backed up by" }).getByText("Coverage not readable"),
-  ).toBeVisible()
+  await expect(backups(page)).toHaveCount(0)
 
   await line.getByRole("button", { name: "More actions for nextcloud_db" }).click()
   await expect(page.getByRole("menuitem", { name: "Copy name" })).toBeVisible()
   await expect(page.getByRole("menuitem", { name: /^Remove/ })).toHaveCount(0)
-  await page.keyboard.press("Escape")
-
-  await tab(page, "Backups").click()
-  await expect(page.getByText("Backup coverage is not readable with this account.")).toBeVisible()
 })
 
 test("an address that names no volume says so, with the way back", async ({ page }) => {
@@ -396,15 +345,11 @@ test("an address that names no volume says so, with the way back", async ({ page
 
   await expect(page.getByText("No volume named never-made on this server")).toBeVisible()
   await expect(page.getByText("No such volume")).toHaveCount(0)
-  // The rail still lists what there is.
-  await expect(railRows(page)).toHaveCount(VOLUMES.length)
   await page.getByRole("link", { name: "Back to the volumes" }).click()
   await expect(page).toHaveURL(/\/docker\/volumes$/)
 })
 
-test("a volume whose driver keeps it elsewhere says where its figures are from", async ({
-  page,
-}) => {
+test("a volume whose driver keeps it elsewhere says so on its line", async ({ page }) => {
   await open(page, "/docker/volumes/jellyfin-media")
 
   const line = identity(page, "jellyfin-media")
@@ -412,9 +357,35 @@ test("a volume whose driver keeps it elsewhere says where its figures are from",
   await expect(line.getByText("rclone")).toBeVisible()
   // Another driver's volume is not a directory a job can archive.
   await expect(page.getByRole("button", { name: "Back up…" })).toHaveCount(0)
-  await expect(
-    picture(page).getByRole("region", { name: "Mounted by" }).getByText("read-only"),
-  ).toBeVisible()
+  await expect(mountedBy(page).getByText("read-only")).toBeVisible()
+})
+
+test("on a phone it is one pane: nothing cut, nothing sideways, rows one height", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, "/docker/volumes/shop_uploads")
+
+  const line = identity(page, "shop_uploads")
+  await expect(line.getByRole("status", { name: "Volume state: in use" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Next volume" })).toHaveCount(0)
+
+  for (const name of ["Files", "Configuration", "Overview"]) {
+    await tab(page, name).click()
+    await expect(tab(page, name)).toHaveAttribute("aria-selected", "true")
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    )
+    expect(overflow, `${name} overflows`).toBeLessThanOrEqual(1)
+  }
+  const rows = mountedBy(page).locator("[data-slot=volume-user]")
+  await expect(rows).toHaveCount(2)
+  const heights = await rows.evaluateAll((all) =>
+    all.map((r) => Math.round(r.getBoundingClientRect().height)),
+  )
+  expect(new Set(heights).size).toBe(1)
+  // Narrow, the path and read-only are the name's second line.
+  await expect(rows.nth(1)).toContainText("/app/uploads · read-only")
 })
 
 test("an anonymous volume is its short name on the line, and whole under Configuration", async ({
@@ -428,36 +399,4 @@ test("an anonymous volume is its short name on the line, and whole under Configu
   await expect(line.getByRole("button", { name: "prune deletes it" })).toBeVisible()
   await expect(page.getByRole("tabpanel").getByText(hash, { exact: true })).toBeVisible()
   await expect(page.getByText("com.docker.volume.anonymous")).toBeVisible()
-})
-
-test("on a phone it is one pane: no rail, nothing cut, the picture as marks", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await open(page, "/docker/volumes/shop_uploads")
-
-  const line = identity(page, "shop_uploads")
-  await expect(line.getByRole("button", { name: "in use" })).toBeVisible()
-  await expect(line.getByRole("button", { name: "Open in Files" })).toBeVisible()
-  await expect(rail(page)).toBeHidden()
-  // The way to the next volume is the two arrows beside the way back.
-  await expect(page.getByRole("button", { name: "Next volume" })).toBeEnabled()
-  // The marks are links still, named for a screen reader.
-  await expect(picture(page).getByRole("link", { name: "Open shop-web-1" })).toBeVisible()
-  await expect(picture(page).getByRole("link", { name: "Open Shop data" })).toBeVisible()
-
-  for (const name of ["Mounts", "Backups", "Configuration", "Files"]) {
-    await tab(page, name).click()
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    )
-    expect(overflow, `${name} overflows`).toBeLessThanOrEqual(1)
-  }
-  await tab(page, "Mounts").click()
-  const rows = page
-    .getByRole("list", { name: "Containers mounting this volume" })
-    .locator("[data-slot=choice-row]")
-  const heights = await rows.evaluateAll((all) =>
-    all.map((r) => Math.round(r.getBoundingClientRect().height)),
-  )
-  expect(new Set(heights).size).toBe(1)
-  await expect(rows.nth(1).getByText("ro", { exact: true })).toBeVisible()
 })

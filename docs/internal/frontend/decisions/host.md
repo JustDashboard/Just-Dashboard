@@ -663,24 +663,27 @@ on its second line, and a row with one line centres it. On a phone the row keeps
 its standing and its backup in two words, the size and the menu, and nothing on it is cut.
 
 A volume is a page of its own since 0.8.7 (`/docker/volumes/[name]`, `components/docker/
-volume-page.tsx`), on the service page's shape. It was a sheet over the table (`?volume=`, which
-now redirects to the page): four readings, the mounting containers, a file browser and what
-Docker was told, in a drawer. The page opens on the volume's identity line — the product whose
-data it holds, its name, where it stands beside the name (a press opens Mounts), its size, where
-it is kept, the stack that holds it, its age and whether a backup covers it, with one command
-(Back up… where no running job covers it and the reader may write one, else Open in Files) and
-the rest behind the menu. Under it `volume-picture.tsx` draws the volume between the containers
-that mount it and the backup jobs that cover it (`WireFlow`): a stopped container's line is
-dashed, a paused job's dashed, a failed one's red, and a line moves only while its job is
-running; a volume nothing mounts or no job covers has a dashed ring there, the second the way
-to the Backups form. The hub's cell holds room for three rows and a column draws at most three,
-so the picture is one height for every volume and while it is read. Its views are the underlined
-strip with `?tab=` in the address: Files (the embedded browser, the view it opens on), Mounts
-(one-line cards, and what a prune would do when nothing mounts it), Backups (the covering jobs
-as one-line cards with their destination, schedule and last run) and Configuration (what Docker
-was told, driver options masked, and every label). From `xl` the table stands beside it as a
-rail (`volume-rail.tsx`) with the table's own search, filters and order; Alt+↑ and Alt+↓ walk it
-and the open view goes along. On a phone it is one pane, the picture as rows of marks.
+volume-page.tsx`). It was a sheet over the table (`?volume=`, which now redirects to the page),
+then a page with the table as a rail from `xl`, an Alt+↑/↓ walk, a wiring picture of who mounts
+it and where it is backed up (`WireFlow`), and four views. On 10 Dec 2026 it was given the
+container page's shape (PR #696, *A container is the whole page* in the standard): no rail and no
+walk, no picture (*No illustrations*), the volume and its views the whole width of the sheet
+(`Page fill="workspace"`). The page opens on the volume's identity line (`volume-identity.tsx`):
+the product whose data it holds, its name, where it stands beside it ("mounts not read" when the
+container listing failed — the server says so as `usersUnread` — rather than a prune it cannot be
+sure of), and only the facts that are not the expected answer: its size, where it is kept when
+that is not this server's disk, the stack that holds it, and whether a backup covers it. Back up…
+is the one command where no running job covers it and the reader may write one; Remove, Open in
+Files and the two copies are behind ⋯. When it was made and its path are Configuration's. Its
+views are the underlined strip with `?tab=` in the address. The **Overview** (`volume-overview.tsx`,
+read in the page's gutter) is one warning line where nothing mounts it — whose it was and whether a
+prune deletes it, the reason on hover — then **Mounted by**, a table of the containers that mount
+it (the name the way to the container, the path inside, read-only where it is, the state), then
+**Backups**, a table of the jobs that cover it (destination, schedule, last run), and **Contents**,
+the volume's directory walked now (`/files/usage`): its bytes and files and the largest entries
+at its top, a press opening Files. A part with nothing to say is not drawn. **Files** and
+**Configuration** are workbenches held to the window. The old `?tab=mounts` and `?tab=backups`
+open the Overview. On a phone it is one pane, the tables' second columns the rows' second lines.
 
 The pass corrected what the page said about prunes. The cards called a volume whose only
 container was stopped one "prune would delete", and the prune dialog said a stopped stack's data

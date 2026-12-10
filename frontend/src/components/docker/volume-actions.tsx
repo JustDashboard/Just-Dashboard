@@ -45,9 +45,11 @@ export function useVolumeVerbs({
             {volume.size > 0 && <> — {bytes(volume.size)} —</>} is destroyed permanently.
           </p>
           <p>
-            {standing(volume) === "down"
-              ? `It is what ${holderOf(volume).name} left when it was taken down; deploying that stack again would start it empty.`
-              : "Nothing mounts it. A volume outlives the container that created it, so this is often the data from something that was removed and rebuilt — look at what is in it first if you are not sure."}
+            {volume.usersUnread
+              ? "Which containers mount it could not be read. Docker refuses to delete a volume a container mounts, running or stopped."
+              : standing(volume) === "down"
+                ? `It is what ${holderOf(volume).name} left when it was taken down; deploying that stack again would start it empty.`
+                : "Nothing mounts it. A volume outlives the container that created it, so this is often the data from something that was removed and rebuilt — look at what is in it first if you are not sure."}
           </p>
         </>
       ),

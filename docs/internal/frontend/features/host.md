@@ -169,7 +169,7 @@ list beside it from `xl` (`stack-rail.tsx`, a copy of `procs/process-rail.tsx`):
 search, chips and order from its session keys, the item on screen filled (and drawn first when the
 filter does not hold it), Alt+↑ and Alt+↓ and the two arrows walking it with `?tab=` carried. A
 container's page has had no rail since 0.9.3: the operator asked for the container alone, its views
-the whole width. The column itself is one component for a stack, an image, a volume and a network
+the whole width. The column itself is one component for a stack, an image and a network
 (the shared `Rail` and `RailRow`, `components/rail.tsx`); each `*-rail.tsx` is its row and where its
 list comes from. Beside the rail the blocks that went side by side at 1280px and 1536px do so at
 1600px and 1856px (`beside-rail.ts`)
@@ -180,11 +180,13 @@ registry, the image and the containers made from it, the views Layers, Container
 Configuration in `?tab=`, and from `xl` the images as a rail with the table's own filters.
 `tests/browser/docker-image-page.spec.ts`
 
-A volume is a page of its own (`/docker/volumes/[name]`, `components/docker/volume-page.tsx`): its
-identity line with one command, a picture of the containers that mount it and the backup jobs that
-cover it, and its views in the address as `?tab=` — Files, Mounts, Backups, Configuration — with
-the Volumes table as a rail beside it from `xl`. `/docker/volumes?volume=<name>`, which opened the
-sheet this replaced, redirects to it. Specs: `tests/browser/docker-volumes.spec.ts`,
+A volume is a page of its own (`/docker/volumes/[name]`, `components/docker/volume-page.tsx`),
+drawn as a container's page since 0.9.3: no rail, no walk and no picture. Its identity line with
+Back up… as the one command where nothing covers it, then its views in the address as `?tab=` —
+the Overview (who mounts it, what backs it up, what fills it, and one line where a prune would
+delete it), and Files and Configuration as workbenches held to the window. The old `mounts` and
+`backups` views open the Overview. `/docker/volumes?volume=<name>`, which opened the sheet this
+replaced, redirects to it. Specs: `tests/browser/docker-volumes.spec.ts`,
 `tests/browser/docker-volume-page.spec.ts`.
 
 **Implementation:** `components/docker/`; checked by `tests/browser/docker-overview.spec.ts`,
