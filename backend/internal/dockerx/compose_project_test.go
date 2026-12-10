@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -435,5 +436,79 @@ func TestDiscoveryFoldsAFolderStartedUnderAnotherName(t *testing.T) {
 	})
 	if _, twice := byName["shop-prod"]; twice || len(byName) != 2 {
 		t.Fatalf("through a symlink: %+v", byName)
+	}
+}
+
+// A folder whose own file names its project, folded into the project it runs
+// under another name, says the name the file gives it: `docker compose up`
+// there without `-p` would start a second copy under it. A file that names
+// none, or the name the stack runs under, says nothing.
+func TestAFoldedFolderSaysTheNameItsFileGivesIt(t *testing.T) {
+	root := t.TempDir()
+	labels := func(project, dir string) map[string]string {
+		return map[string]string{
+			"com.docker.compose.project": project, "com.docker.compose.service": "web",
+			"com.docker.compose.project.working_dir":  dir,
+			"com.docker.compose.project.config_files": filepath.Join(dir, "compose.yaml"),
+		}
+	}
+	writeFiles(t, root, map[string]string{
+		"shop-prod/compose.yaml": "name: shop-staging\nservices:\n  web: {}\n",
+		"cafe-prod/compose.yaml": "services:\n  web: {}\n",
+		"blog-prod/compose.yaml": "services:\n  web: {}\n",
+		"blog-prod/.env":         "COMPOSE_PROJECT_NAME=blog-test\n",
+		"news/compose.yaml":      "name: news\nservices:\n  web: {}\n",
+	})
+	byName := stacksOver(t, root, map[string]map[string]string{
+		"shop-web-1":  labels("shop", filepath.Join(root, "shop-prod")),
+		"cafe-web-1":  labels("cafe", filepath.Join(root, "cafe-prod")),
+		"blog-web-1":  labels("blog", filepath.Join(root, "blog-prod")),
+		"press-web-1": labels("press", filepath.Join(root, "news")),
+	})
+	if len(byName) != 4 {
+		t.Fatalf("a folded folder listed beside its project: %+v", byName)
+	}
+	for name, want := range map[string]string{"shop": "shop-staging", "cafe": "", "blog": "blog-test", "press": "news"} {
+		if got := byName[name].NamedInFile; got != want {
+			t.Errorf("%s: named in its file %q, want %q", name, got, want)
+		}
+	}
+}
+
+// Each folder found and each running project's folder and files are
+// resolved through their symlinks once per list, not once for every pair of
+// them: a host with many of both listed in folders × projects resolutions on
+// every poll.
+func TestAListResolvesEachFolderOnce(t *testing.T) {
+	root := t.TempDir()
+	const folders, projects = 40, 40
+	files := map[string]string{}
+	containers := map[string]map[string]string{}
+	for i := range folders {
+		files[filepath.Join("disk", "site"+strconv.Itoa(i), "compose.yaml")] = "services:\n  web: {}\n"
+	}
+	for i := range projects {
+		dir := filepath.Join(root, "elsewhere", "app"+strconv.Itoa(i))
+		containers["app"+strconv.Itoa(i)+"-web-1"] = map[string]string{
+			"com.docker.compose.project": "app" + strconv.Itoa(i), "com.docker.compose.service": "web",
+			"com.docker.compose.project.working_dir":  dir,
+			"com.docker.compose.project.config_files": filepath.Join(dir, "compose.yaml"),
+		}
+	}
+	writeFiles(t, root, files)
+	calls := 0
+	original := evalSymlinks
+	evalSymlinks = func(path string) (string, error) {
+		calls++
+		return original(path)
+	}
+	t.Cleanup(func() { evalSymlinks = original })
+	byName := stacksOver(t, filepath.Join(root, "disk"), containers)
+	if len(byName) != folders+projects {
+		t.Fatalf("listed %d stacks", len(byName))
+	}
+	// Two each: a folder and its file, a project's folder and its file.
+	if limit := 2 * (folders + projects); calls > limit {
+		t.Fatalf("resolved %d paths for %d folders and %d projects, more than %d", calls, folders, projects, limit)
 	}
 }
