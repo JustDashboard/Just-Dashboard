@@ -378,7 +378,13 @@ func (g *deploymentBackupGate) coverage(ctx context.Context, job *backups.Job, p
 		}
 		source, err = g.resolveSource(source)
 		if err != nil {
-			return nil, nativeDumps, "persistent path could not be resolved within the allowed roots", err
+			detail := "persistent path could not be resolved within the allowed roots"
+			if name != "" {
+				// A bind volume's folder is a host path like any other, and
+				// may lie outside the roots this dashboard reads.
+				detail = "persistent volume " + name + " keeps its files outside the allowed roots"
+			}
+			return nil, nativeDumps, detail, err
 		}
 		persistent = append(persistent, source)
 		if !backupCoversPath(job.Sources, source) || len(job.Excludes) > 0 {

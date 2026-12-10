@@ -260,4 +260,23 @@ func TestDeploymentBackupGateNamesTheBindVolumeAMountpointJobMisses(t *testing.T
 			t.Fatalf("%s: detail %q (%v), want %q", c.name, detail, err, want)
 		}
 	}
+
+	// A bind volume's folder outside the roots this dashboard reads is named
+	// with the volume too, rather than as a path that could not be resolved.
+	outside := newDeploymentBackupGate(server.modules.backupStore, server.modules.backupRunner, nil)
+	outside.volumePath = func(_ context.Context, name string) (string, error) {
+		return gateVolumeFolder("local", filepath.Join(root, "volumes", name, "_data"),
+			map[string]string{"type": "none", "o": "bind", "device": filepath.Join(filepath.Dir(root), "elsewhere")})
+	}
+	job, err := server.modules.backupStore.Create(t.Context(), &backups.Job{
+		Name: "Everything", Sources: []string{root}, TargetKind: backups.TargetLocal,
+		Target: backups.TargetConfig{Path: filepath.Join(root, "archives")},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, detail, err := outside.coverage(t.Context(), job, []string{"photos"}, nil)
+	if want := "persistent volume photos keeps its files outside the allowed roots"; err == nil || detail != want {
+		t.Fatalf("outside the roots: detail %q (%v), want %q", detail, err, want)
+	}
 }
