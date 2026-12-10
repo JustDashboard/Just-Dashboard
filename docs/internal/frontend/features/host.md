@@ -1113,8 +1113,11 @@ that does something.
   and whether a stop was asked for, a restart loop counted, a job that exited 0 on its own
   *Finished*) and how long it has been in it, its processor's last hour beside this second's share,
   memory against its limit and its published ports (a run of them said once, *8000–8100*, an IPv6
-  address in brackets), one row a replica of a scaled service (*web #2*),
-  under state chips drawn only while the services are in more than one state; each row carries the
+  address in brackets), one row a replica of a scaled service (*web #2*); on a phone a row is one
+  height, its state and its figures on one line each running on under its verbs, which stand beside
+  the name only, and the figures cut at the row's edge rather than wrapped (each port is the Ports
+  table's too), under state chips drawn only while the services are in more than one state, which
+  scroll on a phone on a line of their own with the count beside them; each row carries the
   compose verbs for its service (`stack-service-verbs.tsx`: Start, Restart and Stop inline, Recreate
   and Redeploy in its menu with Logs and Shell, each confirmed in one sentence and its command, held
   with a reason while a command runs). Then *Resources*, two reading lines: the stack's processor
