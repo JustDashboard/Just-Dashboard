@@ -50,11 +50,8 @@ import { AttachDialog, RemoveNetworkDialog } from "@/components/docker/network-d
 import { useContainersLive, useMemberCounts } from "@/components/docker/network-live"
 import { NetworkPicture } from "@/components/docker/network-picture"
 import { NetworkRail } from "@/components/docker/network-rail"
-import {
-  NetworkConfiguration,
-  NetworkMembers,
-  NetworkReadings,
-} from "@/components/docker/network-views"
+import { NetworkConfiguration, NetworkReadings } from "@/components/docker/network-views"
+import { NetworkMembersTab } from "@/components/docker/network-members-tab"
 import {
   NETWORK_FILTER_KEYS,
   attachRefusal,
@@ -472,14 +469,16 @@ function NetworkMain({
             />
           </div>
         </TabsContent>
-        <TabsContent value="members" className="min-h-0 flex-1 pt-5 xl:overflow-y-auto">
+        <TabsContent
+          value="members"
+          className="mt-4 flex min-h-0 flex-1 flex-col bg-card data-[state=inactive]:hidden"
+        >
           {tab === "members" && !network && <LoadingRows rows={4} />}
           {tab === "members" && network && (
-            <NetworkMembers
+            <NetworkMembersTab
               network={network}
+              detail={detail}
               members={members}
-              detailed={detail !== undefined}
-              membersError={detail?.membersError}
               traffic={live.traffic}
               containers={live.byId}
               canDetach={canDetach}

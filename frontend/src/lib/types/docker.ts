@@ -672,6 +672,11 @@ export type NetworkMember = {
   ipv6?: string
   mac?: string
   aliases: string[]
+  /**
+   * The names the network's DNS answers for it, as Docker 25 and later say
+   * them (its name, aliases, short id and hostname); absent on an older Engine.
+   */
+  dnsNames?: string[]
   state?: string
   stack?: string
   /** Its own inspect failed, so its aliases are unknown rather than none. */
@@ -683,10 +688,21 @@ export type NetworkMember = {
   dashboard?: boolean
 }
 
+/** A swarm service's task on an overlay, running on another node: on the network, not on this server. */
+export type RemoteTask = {
+  name: string
+  service?: string
+  ipv4?: string
+  /** The address of the node it runs on. */
+  node?: string
+}
+
 export type NetworkDetail = DockerNetwork & {
   options?: Record<string, string>
   members: NetworkMember[]
   system: boolean
+  /** A swarm overlay's service tasks on other nodes. */
+  remote?: RemoteTask[]
 }
 
 /**

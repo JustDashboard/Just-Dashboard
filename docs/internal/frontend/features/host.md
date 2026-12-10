@@ -376,14 +376,25 @@ Views in the address as `?tab=` (Overview carries none), remembered between netw
   Members. Under it four reading lines: received and sent on its bridge with their last two minutes,
   addresses taken of the subnet with its gateway, and whether its members answer by name (not on the
   default bridge, in amber).
-- **Members**: every member as a one-line card (`ChoiceRow`) that opens the container — its product,
-  name, **This dashboard** / **Shared ingress**, its address (both families from a wide column) and
-  the other networks it is on, the names the others reach it by (two and a count, all in the tooltip;
-  **aliases unread** where its inspect failed; where the list is too narrow for the column they are
-  the row's third line, on every row), its state and rate — one height whatever it has. Detach reads what it disturbs first; the dashboard's own
-  containers and the shared ingress get a locked control with the reason. Nothing attached is an
-  empty state with Attach a container. The notices for members unread, members' details unread and
-  the default bridge's lack of names are here.
+- **Members**: a workbench (`network-members-tab.tsx`, `NetworkMembersTab`): a strip with a filter
+  (name, address, any name it answers to, its other networks), the count where it says more than the
+  number ("4 · 1 stopped", "2 of 4" while filtered), "n on other nodes" for a swarm overlay's tasks
+  elsewhere (the list behind the words), and **Attach** at its end; then the members as a table that
+  is the pane (D7, drawn as the Containers list: no frame, the heading held to the top as it scrolls,
+  one line a row, 48px in every state — stopped, unread, its names still on their way). From `lg` the
+  columns are Container (its product, its name as the link to its page, **This dashboard** / **Shared
+  ingress** only where true), Address (IPv4 in mono, the IPv6 in its title), Answers to (Docker 25's
+  `dnsNames` without the short id, else the aliases; the first as a tag and a `+n` listing them all;
+  **unread** where its inspect failed; not drawn on the default bridge, host or none, which resolve no
+  names — the Overview says why, so Members draws no line for it), Also on (the first other network as
+  a link to its page, a `+n` listing the rest), State, Traffic (↓ ↑ now while running, where the pane
+  itself is 64rem wide: the columns follow the pane, not the window) and Detach, quiet until the row is
+  hovered or focused. A press on a row opens its container in the same tab. Detach reads what it
+  disturbs first; the dashboard's own containers and the shared ingress show a focusable lock with the
+  reason where the verb would be (the server refuses both with 409 too). Below `lg` a row is two
+  lines, 64px: name and state, then address and names, nothing sideways. Members unread and the
+  members' details unread are one warning line each under the strip, the reason behind the mark
+  beside it. Nothing attached is an empty state with Attach.
 - **Configuration**: subnets, gateway and IPv6; who made it and what acts on it next (Compose
   recreates it, its deployment reconciles it, nothing recreates one made by hand), driver and
   device, whether it reaches the internet and accepts new members, scope, created, id; then the
@@ -403,10 +414,11 @@ picture waiting); a name that is no network is an empty state with the way back 
 listing the rest; a network removed while its page is open goes back to the list.
 
 **Implementation:** `components/docker/network-page.tsx`, `network-picture.tsx`, `network-views.tsx`,
+`network-members-tab.tsx` (Members),
 `network-rail.tsx`, `network-live.ts` (the containers socket's listing and rates, shared with the
 table), `networks.ts` (the page's address, standing, members, joined networks and way out,
-unit-tested); checked by `tests/browser/docker-network-page.spec.ts` and
-`docker-network-maturity.spec.ts`
+unit-tested); checked by `tests/browser/docker-network-page.spec.ts`,
+`docker-network-members.spec.ts` and `docker-network-maturity.spec.ts`
 
 ## `/packages`
 

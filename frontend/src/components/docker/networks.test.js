@@ -10,6 +10,8 @@ import {
   isDashboardOwn,
   isUnused,
   joinedNetworks,
+  filterMembers,
+  memberCount,
   memberNames,
   memberReadings,
   networkChanges,
@@ -22,6 +24,7 @@ import {
   parseV4,
   refusesAttach,
   removeRefusal,
+  resolvesNames,
   shelfOf,
   wayOut,
 } from "./networks"
@@ -410,6 +413,22 @@ describe("memberReadings", () => {
     expect(memberNames({ id: "abc", name: "db-1", aliases: [] })).toEqual(["db-1"])
     expect(memberNames({ id: "abc", name: "db-1" })).toEqual(["db-1"])
   })
+
+  test("Docker 25's DNS names win over the aliases, still without the short id", () => {
+    const member = {
+      id: "05bc0739c93c32e7",
+      name: "just-hub",
+      aliases: ["just-hub", "hub"],
+      dnsNames: ["just-hub", "hub", "05bc0739c93c", "hub-host"],
+    }
+    expect(memberNames(member)).toEqual(["just-hub", "hub", "hub-host"])
+    // An older Engine says none: the aliases, else the name, as before.
+    expect(memberNames({ ...member, dnsNames: undefined })).toEqual(["just-hub", "hub"])
+    expect(memberNames({ ...member, dnsNames: [] })).toEqual(["just-hub", "hub"])
+    expect(memberNames({ ...member, dnsNames: ["05bc0739c93c"], aliases: [] })).toEqual([
+      "just-hub",
+    ])
+  })
 })
 
 test("the networks a network is joined to are the ones its members are also on, most-joined first", () => {
@@ -445,5 +464,72 @@ test("how a network's members leave it follows its driver, its internal flag and
     kind: "parent",
     device: undefined,
     gateway: "192.168.1.1",
+  })
+})
+
+describe("a network's members, filtered and counted", () => {
+  const members = [
+    {
+      id: "a1",
+      name: "shop-web-1",
+      ipv4: "172.18.0.2/16",
+      ipv6: "fd00::2/64",
+      aliases: ["web"],
+      dnsNames: ["shop-web-1", "web"],
+      state: "running",
+      others: ["proxy"],
+    },
+    {
+      id: "b2",
+      name: "shop-db-1",
+      ipv4: "172.18.0.3/16",
+      aliases: ["db", "postgres"],
+      state: "exited",
+      others: [],
+    },
+    { id: "c3", name: "worker", state: "unknown", others: ["queue"], unread: true },
+  ]
+
+  test("a search finds a member by name, address, a name it answers to or another network", () => {
+    const names = (q, named) => filterMembers(members, q, named).map((m) => m.name)
+    expect(names("")).toEqual(["shop-web-1", "shop-db-1", "worker"])
+    expect(names("  DB ")).toEqual(["shop-db-1"])
+    expect(names("172.18.0.2")).toEqual(["shop-web-1"])
+    expect(names("fd00::2")).toEqual(["shop-web-1"])
+    expect(names("postgres")).toEqual(["shop-db-1"])
+    expect(names("queue")).toEqual(["worker"])
+    expect(names("proxy")).toEqual(["shop-web-1"])
+    // Where the network resolves no names, an alias finds nothing.
+    expect(names("postgres", false)).toEqual([])
+    // A prefix length is not an address.
+    expect(names("/16")).toEqual([])
+  })
+
+  test("a search over a large list takes no longer than its length", () => {
+    const many = Array.from({ length: 20000 }, (_, i) => ({
+      id: `id${i}`,
+      name: `${"a".repeat(200)}${i}`,
+      aliases: ["a".repeat(500)],
+      state: "running",
+      others: [],
+    }))
+    const started = performance.now()
+    expect(filterMembers(many, "a".repeat(400) + "b")).toEqual([])
+    expect(performance.now() - started).toBeLessThan(2000)
+  })
+
+  test("the count says what is not the expected answer", () => {
+    expect(memberCount(members)).toBe("3 · 1 stopped · 1 unread")
+    expect(memberCount(members.slice(0, 1))).toBe("1")
+    expect(memberCount(members, 2)).toBe("2 of 3")
+    expect(memberCount([])).toBe("0")
+  })
+
+  test("names resolve on every network but the default bridge, host and none", () => {
+    expect(resolvesNames({ name: "shop_default", driver: "bridge" })).toBe(true)
+    expect(resolvesNames({ name: "mesh", driver: "overlay" })).toBe(true)
+    expect(resolvesNames({ name: "bridge", driver: "bridge" })).toBe(false)
+    expect(resolvesNames({ name: "host", driver: "host" })).toBe(false)
+    expect(resolvesNames({ name: "none", driver: "null" })).toBe(false)
   })
 })
