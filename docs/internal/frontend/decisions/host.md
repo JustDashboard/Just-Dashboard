@@ -1074,7 +1074,9 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
   only *Open a shell here*: its updater moves it, and a Stop pressed here would take down the page
   that could start it again; the server refuses its verbs and a save of its file as well
   (`409 own_stack`), so the page withholds what would only be refused, by the server's word (`own`)
-  where nothing the page lists says so; a run it refuses says why in the run's output. Its Compose view reads its
+  where nothing the page lists says so; a run it refuses says why in the run's output and in its
+  toast, and a verb run without a confirmation (Deploy, a service's Start and Create) names itself in
+  its toast's title with the reason under it, as a confirmed one does. Its Compose view reads its
   file without Save or Restore, by a link
   straight to it too; its mark is the dashboard's from the first read where its images say so. A
   deployment's stack is named on its line as the Stacks list names it: the project's mark and name,

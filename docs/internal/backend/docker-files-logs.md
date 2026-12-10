@@ -484,10 +484,19 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   again. The refusal is audited as the verb's own action, unsuccessful, with `refused` saying why (the
   runner's too, though it is a GET). The runner refuses after the socket opens, as an error frame with
   the reason, so the run's output says why rather than that the connection failed; a plain GET of it
-  still answers `409`. Reads, the preview and Validate stay open, and the reads say which stack the
-  routes refuse (`own` on `GET /docker/stacks` and `GET /docker/stacks/{name}`,
-  `markDashboardsOwnStacks`), so the pages withhold its verbs by the server's word where the listing
-  alone cannot tell a dashboard known only by the data directory it mounts. The updater and
+  still answers `409`. The runner's action comes from its query, so it is held to the ones compose is
+  run for (`KnownComposeAction`) before it names anything: any other is refused with `400` before the
+  socket opens and audited as `docker.stack.run`, unsuccessful, never under the name the request gave
+  (the POST verbs' entries are named by their routes, which a request cannot choose). Reads, the
+  preview and Validate stay open, and the reads say which stack the routes refuse (`own` on
+  `GET /docker/stacks` and `GET /docker/stacks/{name}`, `markDashboardsOwnStacks`), and which
+  containers are its (`own` on each container of `GET /docker/containers` and its live feed,
+  `markDashboardsOwnContainers`, said on a copy of the feed's shared update and before a reader's
+  labels are withheld), so the pages withhold its verbs and the Containers list leaves its containers
+  out of a chosen Stop by the server's word where the listing alone cannot tell a dashboard known only
+  by the data directory it mounts. The container routes themselves do not refuse the dashboard's
+  containers: their own rows keep Stop and Restart on purpose (a stuck frontend or proxy is restarted
+  there), and only a bulk verb leaves them out. The updater and
   Restart the dashboard run compose themselves (`selfupdate`, `selfconfig`), never through these
   routes, and a linked site's `stack.restart` is refused before it reaches them (`refuseOwnStack`).
   `COMPOSE_FILE`, `COMPOSE_PROJECT_NAME`, `COMPOSE_PROFILES`,

@@ -944,8 +944,10 @@ tester run on the page and draw no working bar.
   whose image tag has moved on since a pull, is recognised), and the project of a compose service
   `backend` on the image `just-dashboard-backend` at any registry, tag or digest (the backend's
   `findSelf` rule, matched by the repository's name, since the deployment runtime tags every image
-  it builds `just-dashboard/deployment-…`); a deployment's containers are never the dashboard's,
-  whatever they carry or run. Its own are also the containers the backend starts with Docker itself,
+  it builds `just-dashboard/deployment-…`), and the project of any container the server says is the
+  dashboard's (`own` on the containers list and its feed, since 10 Dec 2026), which knows it by the
+  data directory its backend mounts where nothing else listed says so; a deployment's containers are
+  never the dashboard's, whatever they carry or run. Its own are also the containers the backend starts with Docker itself,
   of no project (`dashboard-parts.ts`, unit-tested for each kind against the backend's source), told
   by their label or their name, either enough. The siblings that change the dashboard,
   `just-dashboard-updater`, `just-dashboard-reconfigure` and `just-dashboard-uninstall` (labelled

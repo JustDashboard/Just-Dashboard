@@ -457,7 +457,8 @@ the [route table](../backend/databases.md#routes).
   until the complete resolved Compose model has a shared policy. Stack details evaluate Compose only for
   administrators; other accounts retain static YAML service names without interpolation or includes. `GET
   /docker/stacks/{name}/run?action=…` also derives destructive capability and confirmation from the
-  action using the same `composeIsDestructive` set the POST routes use. That socket is the one place a
+  action using the same `composeIsDestructive` set the POST routes use, after refusing (`400`, audited
+  as `docker.stack.run`) an action Compose is not run for (`KnownComposeAction`). That socket is the one place a
   phrase may arrive as a query parameter (`RequireTypedConfirmationWS`) — a browser cannot set a header
   on a WS handshake, and `wsx`'s origin check replaces what the header guarded.
 - **Deployment reads.** Two deployment reads open to every account answer more for an administrator. A
