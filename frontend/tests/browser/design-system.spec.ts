@@ -2216,6 +2216,22 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     (page) => mockContainerPage(page),
     (page) => page.locator(".xterm-scrollable-element"),
   ],
+  // A network's workbench views run to the sheet's edges under its views, as a container's do.
+  [
+    "/docker/networks/shop_backend?tab=members",
+    (page) => mockNetworkPage(page),
+    (page) => page.locator("[data-slot=member-row]").getByText("shop-db-1"),
+  ],
+  [
+    "/docker/networks/shop_backend?tab=configuration",
+    (page) => mockNetworkPage(page),
+    (page) => page.locator("[data-slot=settings-column]").getByText("Subnet", { exact: true }),
+  ],
+  [
+    "/docker/networks/shop_backend?tab=inspect",
+    (page) => mockNetworkPage(page),
+    (page) => page.getByRole("button", { name: /^IPAM/ }),
+  ],
   [
     "/databases/1/data?schema=public&table=orders",
     mockLoadedDatabases,
