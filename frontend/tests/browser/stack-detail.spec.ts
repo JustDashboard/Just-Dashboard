@@ -374,9 +374,11 @@ test("on a phone every service's row is one height, however many figures it has"
 
   const rows = page.locator("li[data-workspace-item]")
   await expect(rows).toHaveCount(6)
-  // The api's figures (processor, memory against its limit, its port) are
-  // the most; they are one line, cut short, not a second line under it.
-  await expect(page.locator("li[data-workspace-item='api']")).toContainText("/ 1 GB")
+  // The api's figures (processor, memory, its port on one address) are the
+  // longest; they are one line, cut short, not a second line under it.
+  await expect(page.locator("li[data-workspace-item='api']")).toContainText(
+    /% CPU.*127\.0\.0\.1:3000/,
+  )
   await risen(page)
   const heights = await rows.evaluateAll((all) =>
     all.map((row) => Math.round(row.getBoundingClientRect().height)),
@@ -621,13 +623,18 @@ test("what compose reads lands together, under the directory and the compose fil
     await route.fallback()
   })
   await page.setViewportSize({ width: 1440, height: 900 })
+  const configRead = page.waitForResponse("**/api/v1/docker/stacks/shop/config")
   await page.goto("/docker/stacks/shop?tab=files")
 
   const reads = page.getByRole("navigation", { name: "What compose reads" })
   const rows = reads.locator("[data-stack-read]")
   await expect(rows.first()).toBeVisible()
-  // The compose file is read; the disk has not answered for anything yet.
-  await page.waitForResponse("**/api/v1/docker/stacks/shop/config")
+  // The compose file is read and drawn from; the disk has not answered for
+  // anything yet.
+  await configRead
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  )
   await risen(page)
   await expect(rows).toHaveCount(2)
   const names = () =>
