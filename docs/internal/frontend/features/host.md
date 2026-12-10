@@ -191,7 +191,7 @@ redirects there): its identity line with Pull or Tag and the rest in a menu, and
 containers made from it as a table, and its largest layers; Layers is every step of its build with
 the picked one read beside it; Configuration is its settings and the inspect document they are
 read from. `?tab=history` and `?tab=containers` land on Layers and the Overview.
-`tests/browser/docker-image-page.spec.ts`
+`tests/browser/docker-images.spec.ts`, `tests/browser/docker-image-page.spec.ts`
 
 A volume is a page of its own (`/docker/volumes/[name]`, `components/docker/volume-page.tsx`),
 drawn as a container's page since 0.9.3: no rail, no walk and no picture. Its identity line with
@@ -902,8 +902,9 @@ naming the file it writes; one floating save bar; and the operator's own templat
 
 ## Docker prunes and the confirmation's working bar
 
-Docker's image, build-cache, container, volume and network prunes and the overview cleanup keep a
-named working bar and elapsed time in the footer of the active confirmation. These routes still
+Docker's volume and network prunes, the overview cleanup and the Images page's Reclaim (the same
+cleanup, scoped to images) keep a named working bar and elapsed time in the footer of the active
+confirmation. These routes still
 return a final report rather than intermediate category progress. Compose confirmations can receive
 the latest streamed output through the runner's optional output callback, shown on one line in that
 footer; the page's full transcript remains available after the dialog settles. Nothing reconnects or
@@ -1129,11 +1130,44 @@ eight headings. It started here and now holds product-wide — the prop is gone 
 `Modal`, `SidePanel` and `Section`, and the title sits at `text-title` instead
 (`docs/internal/frontend/design-system.md` §14). The `?` stays: it is the one mark on those headers
 that does something.
-- The Images page is `app/(dashboard)/docker/images/page.tsx` over `image-band.tsx`, `image-table.tsx`
-  and `image-pull.tsx`, with the pure parts — a reference split as a registry reads
-  it, one registry answer per image, the table's filters and order, a pull's stream folded by layer,
-  a history line read as its instruction (under the shell the SHELL steps before it set), and an
-  image's address — in `images.ts` (unit-tested).
+- The Images page is `app/(dashboard)/docker/images/page.tsx` over `images-page.tsx`, drawn as the
+  Containers page is since 0.9.3 (no band, no frame): Docker's identity line (how many images, the
+  layers' size, how many are in use and untagged; the registry's verdict narrowing the list to what
+  has an update; Pull as its command and Build behind the menu), then the list, which is the page.
+  `image-toolbar.tsx` holds the search, the count shown, when the registries were last asked with
+  Check now, and Reclaim; under them the use chips (In use; Not in use and Untagged while there is one)
+  and a Registry menu of the answers with their counts (drawn while the list is read, while an
+  answer is chosen and while any has a count: a registry is asked only about the tags containers
+  use, so with none it has nothing to narrow; until it answers, an image in use reads as Not
+  checked or Built here, so the menu stands while the answers are read). `image-list.tsx` is a
+  grid read as a table whose heading holds to the top of the sheet and sorts by any column (size,
+  largest first, by default; the order is a heading and a direction, and an older stored word is
+  read as its heading),
+  on hairlines with no frame. A row is a box from `xl` (`image-bulk.tsx`), the image as its product
+  with its reference, short id, stamped release and other tags; the containers made from it by name
+  over how many run; the registry's answer over where it comes from ("no registry" for one built
+  here); its age; its size, with "reclaimable" under it where nothing uses it; and Pull, Remove and
+  the menu. Below `xl` the same row is drawn down with its verbs in the menu. Reclaim
+  (`image-reclaim.tsx`) names what it gives back and opens the overview's cleanup decision scoped to
+  this page (`CategoryRow` and `runCleanup` from `cleanup.tsx` over `/docker/cleanup/preview` and
+  `POST /docker/cleanup`): unused images, untagged images and the build cache chosen, stopped
+  containers offered, volumes and networks left to the overview and the Volumes page, the preview
+  read again as it opens. What a choice reaches is `cleanupReach` in `images.ts`, shared with the
+  overview's cleanup: the unused images take the untagged with them (one `image prune -a`), drawn
+  chosen and held, and stopped containers chosen with them take the images they were made from,
+  since `RunCleanup` removes the containers first (the overview's confirm says so in a sentence);
+  chosen with the untagged and not the unused, they take any untagged image only they used, which
+  the preview cannot count, so that is said under the row's `?` and in the confirm alone.
+  `cleanupAside` gives each row those words beside its name and the sentence for its `?`
+  (`CategoryRow`'s `aside`), and on a phone the dialog leaves the item count to a reader
+  (`countOnPhone`) unless one of its kinds destroys data. The bar of
+  chosen images pulls what a registry gave, one at a time over its own pull socket and with no
+  confirmation, and removes what nothing uses, named first and paced through the destructive budget
+  (`deleteImage` in `image-actions.tsx`, shared with the row's Remove); it says what each verb
+  skips. The pure parts — a reference split as a registry reads it, one registry answer per image,
+  the list's filters and order, the bulk plan, Reclaim's kinds and total, a pull's stream folded by
+  layer, a history line read as its instruction (under the shell the SHELL steps before it set),
+  and an image's address — are in `images.ts` (unit-tested).
   An image's own page is `app/(dashboard)/docker/images/[id]/page.tsx` over `image-page.tsx`
   (the identity line, the tabs, the address, Check), `image-overview.tsx` (Source, Containers,
   Largest layers), `image-layers.tsx` (the steps and the picked one, a workbench) and
@@ -1147,10 +1181,7 @@ that does something.
   image by the hex of its id: unique, stable while the image exists, and in need of no escaping; a
   reference escaped into one segment is resolved by the API and replaced. The list, the registry
   answers and the containers are keyed polls (`/docker/images/`, `/docker/images/updates`,
-  `/docker/containers/`), so an image's page reads the registry's answers the table last read. Each kind on its disk
-  reading reclaims itself, from its line or its mark: unused images through `POST /docker/images/prune?all=true`, the build cache through
-  `POST /docker/build-cache/prune` and stopped containers through `POST /docker/containers/prune`;
-  only Reclaim in the block's head runs the sweep, and says it reaches stopped containers and networks.
+  `/docker/containers/`), so an image's page reads the registry's answers the list last read.
   The pull socket is enabled only while a pull is in flight: the server closes it when the pull
   ends, and `useSocket` reconnects whatever is still enabled, so a finished pull used to open a new
   one about once a second until the page was left. Tag names the same image again, so the copy a

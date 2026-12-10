@@ -597,7 +597,7 @@ had no life: four grey lines of disk figures, a notice and a column of grey card
 told apart by anything but its words. It opens on Docker's identity line (the engine's version,
 how many images, the layers' size, how many are in use and untagged as facts; the registry's
 verdict at its right end, a press of which narrows the table to what is behind, beside Pull and
-Build). Under it `components/docker/image-band.tsx` asks Packages' two questions of Docker, as two
+Build). Under it `components/docker/image-band.tsx` (removed in 0.9.3) asked Packages' two questions of Docker, as two
 bar readings (§10). On disk is one bar of what Docker holds — images, build cache, containers,
 volumes, each in the colour the Docker overview's `DiskSummary` gives that kind — with the part a
 prune would give back hatched inside each span, so the reclaimable share is seen before a figure is
@@ -667,6 +667,35 @@ landed.
 `?tab=history` opens Layers with every step listed, and `?tab=containers` the Overview, so an
 old link lands on the view that holds what it named. The rows of Layers and of the containers
 are one line in every state (*List rows never grow*); nothing opens over the list.
+
+**The Images page lost its band and its frame on 10 Dec 2026** (0.9.3), at the operator's request
+that it be drawn as the Containers page had been in 0.9.2, alike but for images, keeping Reclaim
+("I like the reclaim feature … integrate it better"). The two bar readings went, as the band is
+leaving the product, and the framed table, `image-table.tsx` (removed), became the rows of a grid
+read as a table (`image-list.tsx`), on hairlines with no frame and a heading that holds to the top of
+the sheet and sorts by every column. **What the band said moved into the list.** The registry's
+answer is a column (the answer over where the image comes from) and a menu beside the chips, with
+when the registries were last asked and Check now at the toolbar's end, where the Containers page
+says its feed is live. **Reclaim is the list's own verb**: an outline button on the toolbar naming
+what it gives back, opening the overview's cleanup decision scoped to images (every unused image,
+the untagged and the build cache chosen, stopped containers offered), so each kind is still chosen
+or left as the band's per-kind Reclaim allowed. Each row says beside its name what a choice takes
+with it: the unused images' prune takes the untagged too, so those are chosen with them and cannot
+be left out alone ("with the unused"), and stopped containers chosen with them take the
+images they were made from ("and their images"). Chosen with the untagged and not the unused, they
+take any untagged image only they used, which the preview cannot count: the row's `?` and the
+overview's confirm say it as a possibility, and nothing is said beside the name. The words sit in
+the row, never in a note under the list, so ticking a box does not move the centred dialog's boxes;
+a phone gives them to a reader and the row's `?` says the whole sentence. On a phone the dialog
+leaves the item count to a reader, so the kinds' names are read whole. The preview is read again as
+the dialog opens, and the figure is Docker's own, which leaves out a layer another image shares.
+The rows it would give back say "reclaimable" under their size. What the band also showed — the
+containers' writes and the volumes' size — is the overview's disk reading; a volume is the data and
+is removed from its own page. **Choosing several** works as on Containers, with an image's verbs:
+Pull, one image after another and unconfirmed as a row's Pull is, which brings every image with an
+update up to date in two presses; and Remove, named first and paced through the destructive budget,
+leaving out the images in use (Docker refuses them) and saying so. The use chips became toggles kept
+for the tab, as every Docker list's are; they had been the page's arrangement, kept for good.
 
 ## Docker volumes (§15 pass 2)
 

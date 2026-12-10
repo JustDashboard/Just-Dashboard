@@ -1,0 +1,211 @@
+"use client"
+
+import Link from "next/link"
+import { useMemo, useState } from "react"
+import { Trash } from "@/components/icons"
+import { get } from "@/lib/api"
+import { bytes, plural } from "@/lib/format"
+import { notify } from "@/lib/toast"
+import type { CleanupPreview } from "@/lib/types"
+import { useAuth } from "@/hooks/use-auth"
+import { usePoll } from "@/hooks/use-poll"
+import { CategoryRow, runCleanup } from "@/components/docker/cleanup"
+import {
+  cleanupAside,
+  cleanupReach,
+  RECLAIM_CHOSEN,
+  reclaimCategories,
+  reclaimTotal,
+} from "@/components/docker/images"
+import { LoadingRows } from "@/components/loading"
+import { Modal } from "@/components/modal"
+import { ErrorState } from "@/components/state"
+import { Button } from "@/components/ui/button"
+
+/**
+ * Reclaim on the Images page: the disk the images and what built them hold
+ * that nothing needs, given back from the list's own toolbar.
+ *
+ * It was a band over the list, a bar of what Docker holds with the part a
+ * prune gives back hatched in each kind and a Reclaim on each kind's line and
+ * one in its head. The band went with `BarReading`; what it was for stays, as
+ * the overview's cleanup decision (`CleanupPanel`) scoped to this page:
+ * the button names what it gives back as first offered, and its dialog lists
+ * each kind with what it holds, what it gives back and what that costs, to be
+ * chosen or not. Every unused image and the build cache are chosen, as the
+ * one Reclaim always took; stopped containers are offered and not chosen.
+ * What a choice takes with it is drawn chosen and said in its row
+ * (`cleanupReach`, `cleanupAside`), and the preview is read again as the
+ * dialog opens, so it names what is there now. Docker's own figures
+ * throughout, which leave out a layer another image shares.
+ */
+export function useImageReclaim({ onDone }: { onDone: () => void }) {
+  const { can } = useAuth()
+  const able = can("destructive")
+  const preview = usePoll<CleanupPreview>(
+    (signal) => get<CleanupPreview>("/docker/cleanup/preview", undefined, signal),
+    120_000,
+    [],
+    { enabled: able, key: "/docker/cleanup/preview" },
+  )
+  const [open, setOpen] = useState(false)
+  // `null` until the reader changes a box: the offer follows the preview.
+  const [picked, setPicked] = useState<Set<string> | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const categories = useMemo(
+    () => reclaimCategories(preview.data?.categories),
+    [preview.data?.categories],
+  )
+  const offered = useMemo(
+    () =>
+      new Set(
+        categories.filter((c) => RECLAIM_CHOSEN.includes(c.key) && c.items > 0).map((c) => c.key),
+      ),
+    [categories],
+  )
+  const chosen = picked ?? offered
+  // What the sweep reaches: the unused images' prune takes the untagged too.
+  const reach = cleanupReach(chosen)
+  const total = reclaimTotal(categories, reach)
+  const kinds = categories.filter((c) => reach.has(c.key) && c.items > 0).length
+  const empty = preview.data !== undefined && categories.every((c) => c.items === 0)
+
+  const close = () => {
+    if (busy) return
+    setOpen(false)
+    setPicked(null)
+  }
+
+  const run = async () => {
+    if (busy || kinds === 0) return
+    setBusy(true)
+    try {
+      await runCleanup(categories.filter((c) => reach.has(c.key) && c.items > 0).map((c) => c.key))
+      setOpen(false)
+      setPicked(null)
+      preview.refresh()
+      onDone()
+    } catch (err) {
+      // The dialog stays, with what was chosen, to be tried again.
+      notify.error("Could not reclaim the space", err)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const toggle = (key: string) => {
+    const next = new Set(chosen)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    setPicked(next)
+  }
+
+  const dialog = (
+    <Modal
+      open={open}
+      onOpenChange={(next) => !next && close()}
+      title="Reclaim space"
+      progress={busy && { label: "Reclaiming Docker space…" }}
+      footer={
+        <>
+          {/* The run's own words take this place while it goes. */}
+          {!busy && (
+            <span className="mr-auto text-body">
+              {kinds === 0 ? (
+                <span className="text-muted-foreground">Nothing chosen.</span>
+              ) : (
+                <>
+                  <b className="numeric">{bytes(total)}</b>
+                  <span className="text-muted-foreground"> from {plural(kinds, "kind")}</span>
+                </>
+              )}
+            </span>
+          )}
+          <Button variant="outline" onClick={close} disabled={busy}>
+            Cancel
+          </Button>
+          <Button variant="destructive" onClick={run} disabled={busy || kinds === 0} pending={busy}>
+            {total > 0 ? `Reclaim ${bytes(total)}` : "Reclaim"}
+          </Button>
+        </>
+      }
+    >
+      {preview.error && !preview.data ? (
+        <ErrorState error={preview.error} onRetry={preview.refresh} retryable />
+      ) : !preview.data ? (
+        <LoadingRows rows={4} />
+      ) : (
+        <div className="space-y-3">
+          <ul aria-label="What can be reclaimed" className="divide-y divide-hairline">
+            {categories.map((category) => (
+              <CategoryRow
+                key={category.key}
+                category={category}
+                selected={reach.has(category.key) && category.items > 0}
+                onToggle={() => toggle(category.key)}
+                disabled={busy}
+                aside={category.items > 0 ? cleanupAside(category.key, chosen) : undefined}
+                countOnPhone={categories.some((c) => c.destroys)}
+              />
+            ))}
+          </ul>
+          {/* The one kind not offered, said, so its disk is not looked for here. */}
+          <p className="text-hint text-muted-foreground">
+            Volumes hold data, so they are removed one at a time from{" "}
+            <Link href="/docker/volumes" className="underline">
+              Volumes
+            </Link>
+            .
+          </p>
+        </div>
+      )}
+    </Modal>
+  )
+
+  return {
+    /**
+     * The toolbar's offer: what Reclaim gives back as first offered (null
+     * while that is read), undefined where the reader may not remove.
+     */
+    offer: able
+      ? {
+          total: preview.data ? total : preview.error ? 0 : null,
+          empty,
+          onPress: () => {
+            // Read again, so the choice is of what is there now.
+            preview.refresh()
+            setOpen(true)
+          },
+        }
+      : undefined,
+    dialog,
+    refresh: preview.refresh,
+  }
+}
+
+/** The toolbar's Reclaim: the figure it gives back, or that nothing is held that could be. */
+export function ReclaimButton({
+  offer,
+}: {
+  offer: { total: number | null; empty: boolean; onPress: () => void }
+}) {
+  return (
+    // Outline, not the brand's face: a removal never is (the identity line's
+    // rules), and it is the list's own verb.
+    <Button
+      size="sm"
+      variant="outline"
+      data-slot="image-reclaim"
+      disabled={offer.total === null || offer.empty}
+      onClick={offer.onPress}
+    >
+      <Trash className="size-3.5" />
+      {offer.empty
+        ? "Nothing to reclaim"
+        : offer.total
+          ? `Reclaim ${bytes(offer.total)}`
+          : "Reclaim"}
+    </Button>
+  )
+}

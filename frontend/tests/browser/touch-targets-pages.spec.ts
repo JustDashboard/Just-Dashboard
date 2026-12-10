@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
 import { mockDatabases } from "./database-fixture"
+import { mockContainers } from "./docker-containers-fixture"
 import { mockImages } from "./docker-images-fixture"
 import { admin, json as networkJson, mockNetwork } from "./network-fixture"
 import { mockShowcase } from "./proxy-fixtures"
@@ -8,7 +9,7 @@ import { risen } from "./risen"
 /**
  * The small things a thumb presses, on the pages the probes measured them on
  * (0.9.0, WP-38): the database switcher and the heads of a database's blocks,
- * the Images band's marks, the tool panel's earlier runs, Git's group
+ * the Images list's toolbar and rows, the tool panel's earlier runs, Git's group
  * commands, Terminal's tab strip and the proxy's two bands.
  *
  * A target is the box a press lands in, not the box that is drawn: a control
@@ -244,21 +245,31 @@ test.describe("under a finger at 390", () => {
     await expectTargets(page.locator("main [data-slot=panel-header]"), "block heads")
   })
 
-  test("the Images band's marks are boxes, not slivers", async ({ page }) => {
+  test("the Images list's toolbar and rows are boxes, not slivers", async ({ page }) => {
     await mockImages(page)
     await page.goto("/docker/images")
     await risen(page)
-    const band = page.locator("[data-slot=image-band]")
-    const disk = page.getByRole("region", { name: "Docker on disk" })
-    // The prune a mark opens is behind a 24px box, not a 16x2 one.
-    const mark = disk.getByRole("button", { name: "Empty the build cache" })
-    await expect(mark).toBeVisible()
-    const box = (await mark.boundingBox())!
-    expect(box.width).toBeGreaterThanOrEqual(24)
-    expect(box.height).toBeGreaterThanOrEqual(24)
-    // The kinds' names are `Explain` terms whose 44px press box the reading
-    // line's name cuts to its own 20px (`truncate` in bar-reading.tsx).
-    await expectTargets(band, "image band", [/^button\[explain\]/])
+    // The band and its 16x2 marks went in 0.9.3; Reclaim, the chips and each
+    // row's menu are what a thumb presses on this page now.
+    await expect(page.locator("[data-slot=image-reclaim]")).toBeEnabled()
+    await expectTargets(page.getByRole("region", { name: "Every image" }), "image list")
+  })
+
+  test("a strip of chips scrolls sideways under a thumb, never up and down", async ({ page }) => {
+    // The Containers toolbar's strip makes no room for its chips' press
+    // boxes, which reach 8px past their faces under a finger: the strip held
+    // that much more than it showed, and a swipe along it moved it up.
+    await mockContainers(page)
+    await page.goto("/docker/containers")
+    await risen(page)
+    const strip = page.locator("[data-slot=list-toolbar]").getByRole("group", { name: "Filters" })
+    await expect(strip).toBeVisible()
+    expect(await strip.evaluate((el) => getComputedStyle(el).overflowX)).toBe("auto")
+    const box = (await strip.boundingBox())!
+    await page.mouse.move(box.x + 40, box.y + box.height / 2)
+    await page.mouse.wheel(0, 60)
+    await page.waitForTimeout(300)
+    expect(await strip.evaluate((el) => el.scrollTop)).toBe(0)
   })
 
   test("the tool panel's earlier runs are buttons of the shared height", async ({ page }) => {

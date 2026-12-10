@@ -15,10 +15,8 @@ import type { DockerImage } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 /**
- * The marks an image is drawn with wherever it appears: its row in the table
- * and its own page's line.
- * The table keeps its own registry column (`image-table`), whose words are a
- * reading in lower case with the reason an answer is missing on hover.
+ * The marks an image is drawn with wherever it appears: its row in the list
+ * (`image-list`) and its own page's line.
  */
 
 /** The image as the product it is; a layer with no name keeps the tile with a glyph in it. */

@@ -313,6 +313,78 @@ export const DISK = {
   buildCache: { total: 48, active: 0, size: 1.9 * 1024 * MB, reclaimable: 1.9 * 1024 * MB },
 }
 
+/**
+ * The overview's cleanup preview, as Docker counts it: each kind with what it
+ * holds and what removing it gives back (a layer another image shares left
+ * out), for Reclaim.
+ */
+export const CLEANUP = {
+  safeTotal: 0,
+  summary: "",
+  categories: [
+    {
+      key: "build-cache",
+      label: "Build cache",
+      items: 48,
+      reclaimable: 1.9 * 1024 * MB,
+      cost: "The next build of each image is slower.",
+      destroys: false,
+      examples: [],
+      recommended: true,
+    },
+    {
+      key: "unused-images",
+      label: "Images no container is using",
+      items: 3,
+      reclaimable: 1024 * MB,
+      cost: "Each comes back with a pull.",
+      destroys: false,
+      examples: ["postgres:15", "node:22-alpine", "mongo:7"],
+      recommended: false,
+    },
+    {
+      key: "dangling-images",
+      label: "Untagged images",
+      items: 2,
+      reclaimable: 333 * MB,
+      cost: "Layers left behind by a rebuild that took their tag.",
+      destroys: false,
+      examples: ["cdcdcdcdcdcd", "dededededede"],
+      recommended: true,
+    },
+    {
+      key: "containers",
+      label: "Stopped containers",
+      items: 1,
+      reclaimable: 6 * MB,
+      cost: "Their writable layers go with them.",
+      destroys: false,
+      examples: ["n8n"],
+      recommended: true,
+    },
+    {
+      key: "networks",
+      label: "Unused networks",
+      items: 2,
+      reclaimable: 0,
+      cost: "Networks occupy no disk.",
+      destroys: false,
+      examples: ["old_default", "tmp_default"],
+      recommended: true,
+    },
+    {
+      key: "volumes",
+      label: "Volumes attached to nothing",
+      items: 2,
+      reclaimable: 310 * MB,
+      cost: "This destroys data permanently.",
+      destroys: true,
+      examples: ["old_pgdata", "scratch"],
+      recommended: false,
+    },
+  ],
+}
+
 function layers(image: (typeof IMAGES)[number]) {
   const base = image.repoTags[0]?.includes("alpine")
     ? { size: 7.8 * MB, createdBy: "/bin/sh -c #(nop) ADD file:9a4f77dfaba7fd2aa in / " }
@@ -498,6 +570,13 @@ export async function mockImages(
         return json(route, { kind: "containers", spaceReclaimed: 6 * MB, items: ["n8n"] })
       case "/docker/prune":
         return json(route, [{ kind: "images", spaceReclaimed: 333 * MB, items: ["postgres:15"] }])
+      case "/docker/cleanup/preview":
+        return json(route, CLEANUP)
+      case "/docker/cleanup":
+        return json(route, {
+          reports: [{ kind: "images", spaceReclaimed: 1357 * MB, items: ["postgres:15"] }],
+          reclaimed: 1357 * MB,
+        })
     }
     const tag = /^\/docker\/images\/([^/]+)\/tag$/.exec(path)
     if (tag && method === "POST") return route.fulfill({ status: 204 })
