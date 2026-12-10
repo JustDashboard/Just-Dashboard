@@ -467,6 +467,16 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   reuses the inventory it already collected and samples those IDs without another listing.
   `ListStacks` builds on `ListContainers` so it inherits resolved health and uptime;
   `Diagnose` inspects each container once, reusing that payload for enrichment and every rule.
+  A stack's state (`describeStack`) counts services, not containers: a service scaled to three is
+  one service that runs while any replica does, and where the file is read only the services it
+  declares count against it, so an orphan left running never stands in for a declared service that
+  is down (the "Running · 3/2 services" of a scaled stack with its database stopped). With no file
+  the sentence stays about containers. `GET /docker/stacks/{name}/routes` (stack-detail capability,
+  read-only) traces every published binding of the stack's services as a container's
+  `/docker/containers/{id}/routes` does one container's, through the shared `portRouteFor`: one read
+  of the proxy's sites and of the firewall (`RecentStatus`) for the whole stack, the bindings taken
+  from the listing the stack is built from (nothing inspected), each way in once a service (a
+  binding's IPv4 and IPv6 halves and two replicas' copies are one), with the service named.
   already has them, and "what uses this volume" for every volume at once is otherwise an inspect per
   container per poll); `ListStacks` builds on `ListContainers` so it inherits resolved health and uptime;
   `Diagnose` inspects each container once and runs every rule against that payload.

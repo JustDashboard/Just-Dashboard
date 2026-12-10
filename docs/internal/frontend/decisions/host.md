@@ -1033,18 +1033,30 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
   colours its log lines and its sparklines), and its compose verbs are declared once per service —
   Restart and Stop inline, Recreate service and Pull & redeploy in its menu with Logs and Open a
   shell, each confirmation carrying the command as compose runs it.
-- **The band** (`docker/stack-usage-band.tsx`), bar readings (§10) like the Services page's:
+- **The band** (`docker/stack-usage-band.tsx`, gone in 0.9.3), bar readings (§10) like the Services page's:
   Processor and Memory, the stack's five heaviest services as spans of one bar the size of the
   server beside everything else in use, figures gliding to each frame and the rest counted at the
   strip's end; and Recent, the stack's events as ticks on the last day, a restart loop one tick, an
   OOM kill on the exit it caused and a passing health check only after a failing one, each service
   named in its lane.
-- **A picture of how it is reached** (`docker/stack-map.tsx`), the deployment Runtime map's shape
+- **A picture of how it is reached** (`docker/stack-map.tsx`, gone in 0.9.3), the deployment Runtime map's shape
   under a plain head: the ports it publishes on this server, its services as their products with
   their state in the tile's corner, and the Docker networks they are on. A wire pulses while its
   service moves more than a kilobyte a second, at the Network section's `pulseDuration`; it is
   dashed and red where a port leads to a service that is not running, and amber where a database
   answers on every interface.
+- **The Overview (0.9.3).** With the container page's overhaul (#696) the stack's Services view
+  became its Overview (`docker/stack-overview.tsx`) and the two blocks above went, `StackUsageBand`
+  (removed) and `StackMap` (removed): the band's
+  Processor and Memory are two `ReadingLine`s under *Resources* (the stack's share of the server's
+  cores and memory, each naming its heaviest service, the processor's hour summed from its
+  services'), its Recent is a list at the view's foot (`docker/stack-recent.tsx`, one line a change,
+  a stop somebody asked for never a crash), and the picture's facts are the Ports and Networks tables
+  (`docker/stack-reach.tsx`) the container page reads them in, each port traced through the proxy and
+  the firewall by the stack's own `GET /docker/stacks/{name}/routes`. The services come first, as the
+  reason the page is opened; the table lost its footer and shows its chips only while the services
+  are in more than one state. The verbs moved out of the page (`docker/stack-service-verbs.tsx`) and
+  each is one word.
 - **The order and the rail (0.8.7).** The Services view reads as a container's Overview does: the
   band, the picture, then the table, which came first until then and left the picture as the last
   block. The Stacks list stands beside the page from `xl` (`docker/stack-rail.tsx`), and the page's
