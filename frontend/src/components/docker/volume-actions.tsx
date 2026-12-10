@@ -11,6 +11,7 @@ import type { VolumeDetail } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import type { ConfirmFn } from "@/components/docker/shared"
 import {
+  deleteKeepsFiles,
   holderOf,
   pruneShare,
   pruneSurprise,
@@ -50,8 +51,19 @@ export function useVolumeVerbs({
       description: (
         <>
           <p className="text-destructive">
-            Everything stored in <b>{volume.name}</b>
-            {volume.size > 0 && <> — {bytes(volume.size)} —</>} is destroyed permanently.
+            {deleteKeepsFiles(volume) ? (
+              // Docker unmounts it and removes the empty mount point; the
+              // folder or share it mounted is not touched.
+              <>
+                Docker forgets <b>{volume.name}</b>; what it mounts ({volume.mountType}) keeps its
+                files.
+              </>
+            ) : (
+              <>
+                Everything stored in <b>{volume.name}</b>
+                {volume.size > 0 && <> — {bytes(volume.size)} —</>} is destroyed permanently.
+              </>
+            )}
           </p>
           <p>
             {standing(volume) === "down"

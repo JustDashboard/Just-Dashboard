@@ -587,6 +587,43 @@ test("volumes nothing mounts are chosen and deleted together; a mounted one cann
   await expect(row(page, "scratch")).toHaveCount(1)
 })
 
+/**
+ * Docker's delete of a local volume that mounts a folder or a share unmounts
+ * it and removes the empty mount point: what it mounted keeps its files. The
+ * dialogs said everything in it was destroyed.
+ */
+test("deleting a volume that mounts a share says the share keeps its files", async ({ page }) => {
+  await mockVolumes(page)
+  await open(page)
+
+  await row(page, "nas-backups").getByRole("button", { name: "Remove", exact: true }).click()
+  const one = page.getByRole("dialog", { name: "Delete volume" })
+  await expect(one).toContainText(
+    "Docker forgets nas-backups; what it mounts (cifs) keeps its files.",
+  )
+  await expect(one).not.toContainText("destroyed")
+  await one.getByRole("button", { name: "Cancel" }).click()
+
+  await row(page, "nas-backups").getByRole("checkbox").click()
+  await row(page, "scratch").getByRole("checkbox").click()
+  await row(page, "nextcloud_db").getByRole("checkbox").click()
+  await bar(page).getByRole("button", { name: "Delete 3 volumes" }).click()
+  const bulk = page.getByRole("dialog", { name: "Delete 3 volumes" })
+  await expect(bulk).toContainText("Everything stored in 2 of them — 1.9 GB — is destroyed")
+  await expect(bulk.getByRole("listitem").filter({ hasText: "nas-backups" })).toContainText(
+    "cifs · files kept",
+  )
+  await bulk.getByRole("button", { name: "Cancel" }).click()
+
+  // Only shares chosen: nothing is said to be destroyed.
+  await row(page, "scratch").getByRole("checkbox").click()
+  await row(page, "nextcloud_db").getByRole("checkbox").click()
+  await bar(page).getByRole("button", { name: "Delete 1 volume" }).click()
+  await expect(page.getByRole("dialog", { name: "Delete 1 volume" })).toContainText(
+    "Docker forgets them; what they mount keeps its files.",
+  )
+})
+
 test("a volume a bulk delete could not take stays chosen, said by name", async ({ page }) => {
   await mockVolumes(page, { refuse: ["scratch"] })
   await open(page)

@@ -15,7 +15,13 @@ import type { ConfirmFn } from "@/components/docker/shared"
 import { paced } from "@/components/docker/container-actions"
 import { focusInBar, useHandBack } from "@/components/docker/container-bulk"
 import { someNames } from "@/components/docker/containers"
-import { deletable, standing, storedIn, type VolumeOwner } from "@/components/docker/volumes"
+import {
+  deletable,
+  deleteKeepsFiles,
+  standing,
+  storedIn,
+  type VolumeOwner,
+} from "@/components/docker/volumes"
 
 /** What the busy bar says: how many have gone, of how many. */
 type Busy = { done: number; total: number }
@@ -114,6 +120,10 @@ export function useVolumeChoice({
       }
     }
     const left = apply.filter((v) => standing(v) === "down")
+    // What a volume mounts from elsewhere is not deleted with it, so the
+    // words about destroying go to the rest (`deleteKeepsFiles`).
+    const kept = apply.filter(deleteKeepsFiles)
+    const lost = apply.length - kept.length
     const deployments = [
       ...new Map(
         apply
@@ -129,15 +139,25 @@ export function useVolumeChoice({
       description: (
         <>
           <p className="text-destructive">
-            Everything stored in them
-            {size > 0 && <> — {bytes(size)} —</>} is destroyed permanently.
+            {lost === 0 ? (
+              "Docker forgets them; what they mount keeps its files."
+            ) : (
+              <>
+                Everything stored in {kept.length > 0 ? `${lost} of them` : "them"}
+                {size > 0 && <> — {bytes(size)} —</>} is destroyed permanently.
+              </>
+            )}
           </p>
           <ul className="max-h-48 space-y-0.5 overflow-auto font-mono text-xs">
             {apply.map((v) => (
               <li key={v.name} className="flex min-w-0 justify-between gap-3">
                 <span className="truncate">{v.name}</span>
                 <span className="shrink-0 text-muted-foreground">
-                  {v.size > 0 ? bytes(v.size) : "—"}
+                  {deleteKeepsFiles(v)
+                    ? `${v.mountType} · files kept`
+                    : v.size > 0
+                      ? bytes(v.size)
+                      : "—"}
                 </span>
               </li>
             ))}

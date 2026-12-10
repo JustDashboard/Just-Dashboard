@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import {
   backupOf,
   deletable,
+  deleteKeepsFiles,
   groupByOwner,
   holderInForce,
   holderOf,
@@ -494,6 +495,16 @@ test("holders are listed by the bytes they hold, nobody last, and the list is cu
     ["stack:shop", ["d", "a"]],
     ["none", ["b"]],
   ])
+})
+
+test("deleting a volume that mounts a folder or a share keeps what it mounts", () => {
+  expect(deleteKeepsFiles({ driver: "local" })).toBe(false)
+  expect(deleteKeepsFiles({ driver: "local", mountType: "bind" })).toBe(true)
+  expect(deleteKeepsFiles({ driver: "local", mountType: "cifs" })).toBe(true)
+  expect(deleteKeepsFiles({ driver: "local", mountType: "custom" })).toBe(true)
+  // Memory is gone with the mount; another driver's delete is not promised.
+  expect(deleteKeepsFiles({ driver: "local", mountType: "tmpfs" })).toBe(false)
+  expect(deleteKeepsFiles({ driver: "rclone" })).toBe(false)
 })
 
 test("only a volume nothing mounts can be chosen to be deleted", () => {

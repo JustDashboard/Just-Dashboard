@@ -633,6 +633,18 @@ export function deletable(volume: Pick<VolumeDetail, "usedBy">): boolean {
   return volume.usedBy.length === 0
 }
 
+/**
+ * Whether deleting a volume leaves its files where they are. A local volume
+ * with driver options mounts something else, a folder by bind, a share, a
+ * disk: Docker's delete unmounts it and removes the empty mount point, and
+ * what it mounted is untouched (`docker volume rm` on a bind-backed volume
+ * leaves the bound folder's files). A tmpfs is memory, gone with the mount.
+ * Another driver's delete is that plugin's to decide, so it is not promised.
+ */
+export function deleteKeepsFiles(volume: Pick<VolumeDetail, "driver" | "mountType">): boolean {
+  return volume.driver === "local" && Boolean(volume.mountType) && volume.mountType !== "tmpfs"
+}
+
 /** The bytes Docker measured in some volumes, the unmeasured counted as nothing. */
 export function storedIn(volumes: Pick<VolumeDetail, "size">[]): number {
   return volumes.reduce((sum, v) => sum + Math.max(v.size, 0), 0)
