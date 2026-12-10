@@ -203,6 +203,16 @@ function StackBody({
     [name],
   )
 
+  // An address kept from before a folder found on disk was named as compose
+  // names its project (My.Blog, now myblog) reaches the stack by its folder
+  // (the detail alone answers so); the page moves to the name every other
+  // request asks by.
+  useEffect(() => {
+    if (data && data.name !== name) {
+      router.replace(`/docker/stacks/${encodeURIComponent(data.name)}${window.location.search}`)
+    }
+  }, [data, name, router])
+
   const reload = useCallback(() => {
     refresh()
   }, [refresh])

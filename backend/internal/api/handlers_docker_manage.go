@@ -897,7 +897,9 @@ type StackGit struct {
 
 func (s *Server) handleStackDetail(w http.ResponseWriter, r *http.Request) error {
 	name := httpx.URLParam(r, "name")
-	stack, err := s.findStack(r, name)
+	// By folder too, for an address kept from before stacks found on disk
+	// were named as compose names them; the page moves to the name it sends.
+	stack, err := s.findStackByFolder(r.Context(), name)
 	if err != nil {
 		return err
 	}

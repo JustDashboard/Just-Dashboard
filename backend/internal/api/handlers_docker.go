@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -1092,6 +1093,39 @@ func (s *Server) findStackIn(ctx context.Context, name string) (*dockerx.Compose
 		}
 	}
 	return nil, httpx.ErrNotFound
+}
+
+// findStackByFolder is the stack a page address kept from before 0.9.3
+// names: a folder found on disk listed then by its own name (My.Blog) and
+// lists now by the one compose gives its project (myblog). Only the stack's
+// page reads it, to land on the stack and move to its name; an action, a log
+// or a site's restart names a stack exactly, as the list does, so a folder's
+// name is never a second name to act on a stack by. Exactly one stack may be
+// that folder.
+func (s *Server) findStackByFolder(ctx context.Context, name string) (*dockerx.ComposeStack, error) {
+	stacks, err := s.listStacks(ctx)
+	if err != nil {
+		return nil, s.dockerErr(err)
+	}
+	for i := range stacks {
+		if stacks[i].Name == name {
+			return &stacks[i], nil
+		}
+	}
+	var found *dockerx.ComposeStack
+	for i := range stacks {
+		if stacks[i].WorkingDir == "" || filepath.Base(stacks[i].WorkingDir) != name {
+			continue
+		}
+		if found != nil {
+			return nil, httpx.ErrNotFound
+		}
+		found = &stacks[i]
+	}
+	if found == nil {
+		return nil, httpx.ErrNotFound
+	}
+	return found, nil
 }
 
 func (s *Server) stackAction(action dockerx.ComposeAction) httpx.Handler {

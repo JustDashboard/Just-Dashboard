@@ -278,3 +278,41 @@ func TestTheStackListCountsAFinishedJobAsDone(t *testing.T) {
 		t.Fatalf("a job somebody stopped reads %s, want partial", state)
 	}
 }
+
+// A folder found on disk lists as compose names its project (My.Blog as
+// myblog). An address kept from before still opens its page, which moves to
+// the name; nothing acts on a stack by its folder's name.
+func TestAnOldAddressOfAFolderStillOpensItsStack(t *testing.T) {
+	root := t.TempDir()
+	writeStackFile(t, filepath.Join(root, "My.Blog", "compose.yaml"), "services:\n  web:\n    image: nginx:1.27\n")
+	capture := fakeDockerOnPath(t)
+	_, r := reviewStackRouter(t, auth.RoleAdmin, root, reviewEngine(t, nil), 0)
+
+	rec := gwDo(r, http.MethodGet, "/docker/stacks/My.Blog", "")
+	var detail struct {
+		Name string `json:"name"`
+	}
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &detail) != nil || detail.Name != "myblog" {
+		t.Fatalf("old address = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec = gwDo(r, http.MethodGet, "/docker/stacks/myblog", ""); rec.Code != http.StatusOK {
+		t.Fatalf("its name = %d %s", rec.Code, rec.Body.String())
+	}
+	for _, req := range []struct{ method, path string }{
+		{http.MethodPost, "/docker/stacks/My.Blog/up"},
+		{http.MethodGet, "/docker/stacks/My.Blog/config"},
+		{http.MethodGet, "/docker/stacks/My.Blog/preview"},
+	} {
+		if rec = gwDo(r, req.method, req.path, ""); rec.Code != http.StatusNotFound {
+			t.Errorf("%s %s by the folder's name = %d %s", req.method, req.path, rec.Code, rec.Body.String())
+		}
+	}
+	// The detail asks compose its services (an administrator's read); nothing
+	// was brought up.
+	if raw, _ := os.ReadFile(capture); strings.Contains(string(raw), " up ") {
+		t.Fatalf("compose ran by a folder's name: %s", raw)
+	}
+	if rec = gwDo(r, http.MethodGet, "/docker/stacks/Nothing.Here", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("an address of nothing = %d", rec.Code)
+	}
+}
