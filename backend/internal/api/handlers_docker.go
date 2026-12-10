@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -107,6 +108,7 @@ func (s *Server) mountDockerRoutes(r chi.Router) {
 			// first — otherwise "updates" is read as an image id.
 			r.Method(http.MethodGet, "/updates", s.handle(s.handleImageUpdates))
 			r.Method(http.MethodGet, "/{id}", s.handle(s.handleImageDetail))
+			r.Method(http.MethodGet, "/{id}/raw", s.handle(s.handleImageRaw))
 			r.Group(func(r chi.Router) {
 				r.Use(httpx.RequireCapability(auth.CapServiceControl))
 				r.Method(http.MethodGet, "/pull", s.handle(s.handleImagePull))
@@ -832,6 +834,24 @@ func (s *Server) handleImageRemove(w http.ResponseWriter, r *http.Request) error
 	force, err := httpx.QueryBool(r, "force")
 	if err != nil {
 		return err
+	}
+	// Forcing is how an id several names point at is removed whole. Docker's
+	// force also takes an image a stopped container was made from, which
+	// leaves that container unable to start again, so a forced removal is
+	// refused here while any container uses the image, whoever asks: the
+	// page reads that again before it forces, but its answer can be a
+	// moment old, and an API client need not have asked at all.
+	if force {
+		users, err := s.modules.docker.ImageUsers(r.Context(), id)
+		if err != nil {
+			return s.dockerErr(err)
+		}
+		if len(users) > 0 {
+			return httpx.Err(http.StatusConflict, "in_use", fmt.Sprintf(
+				"%d %s made from this image, so it is not removed; remove %s first",
+				len(users), pluralWord(len(users), "container was", "containers were"),
+				pluralWord(len(users), "it", "them")))
+		}
 	}
 	name := s.imageName(r.Context(), id)
 	res, err := s.modules.docker.RemoveImage(r.Context(), id, force, true)

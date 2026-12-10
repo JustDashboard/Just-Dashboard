@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import {
   Box,
   ChevronRight,
+  Clock,
   CodeBracket,
   Copy,
   Database,
@@ -33,6 +34,7 @@ import {
 import {
   CONTAINER_INSPECT,
   EVERYTHING,
+  IMAGE_SUMMARY,
   MASK,
   SUMMARY,
   filterJson,
@@ -50,6 +52,10 @@ import {
 /** Each section as the thing it describes, the way the rest of the page draws them. */
 const GLYPH: Record<string, Icon> = {
   [SUMMARY]: Box,
+  // An image's own fields are its names (tags, digests); its layers are GraphDriver's.
+  [IMAGE_SUMMARY]: GitTag,
+  RootFS: Hash,
+  Metadata: Clock,
   Config: SettingsSliders,
   State: Heart,
   HostConfig: Servers,

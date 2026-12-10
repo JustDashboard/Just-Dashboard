@@ -25,7 +25,8 @@ export const MASK = "••••••••••••"
  * flag that takes one (`--requirepass`), a `KEY=value` under a credential's
  * name, a named client's password (`redis-cli -a`) and a URL's password, the
  * program with its arguments and the entrypoint with its command each read as
- * the one argv they run as; a start's error, which can quote the command; and
+ * the one argv they run as; an image's ONBUILD triggers and a start's error,
+ * each read as a command line; and
  * a label, an annotation, a log option or a mount's volume driver option that
  * is one (Traefik's basic auth users, `splunk-token`, a CIFS share's `o`).
  *
@@ -148,9 +149,12 @@ export function maskInspect(doc: Record<string, unknown>): {
     out.HostConfig = h
   }
 
-  const config = doc.Config
-  if (config && typeof config === "object" && !Array.isArray(config)) {
-    const c: Record<string, unknown> = { ...(config as Record<string, unknown>) }
+  // A Config block: a container's or an image's. An image built by the
+  // classic builder also carries ContainerConfig, its last build step's,
+  // with the same environment and labels again; Settings draws only Config.
+  const config = (value: unknown, shown: boolean) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return value
+    const c: Record<string, unknown> = { ...(value as Record<string, unknown>) }
     if (Array.isArray(c.Env))
       c.Env = c.Env.map((entry) => {
         if (typeof entry !== "string") return entry
@@ -163,17 +167,113 @@ export function maskInspect(doc: Record<string, unknown>): {
         masked++
         return `${name}=${MASK}`
       })
-    argv(c, ["Entrypoint", "Cmd"], true)
+    argv(c, ["Entrypoint", "Cmd"], shown)
     const check = c.Healthcheck
     if (check && typeof check === "object" && !Array.isArray(check)) {
       const h = check as Record<string, unknown>
-      c.Healthcheck = { ...h, Test: words(h.Test, true) }
+      c.Healthcheck = { ...h, Test: words(h.Test, shown) }
     }
-    c.Labels = labels(c.Labels, true)
-    out.Config = c
+    // An image's ONBUILD triggers, each the Dockerfile line it is
+    // (`RUN curl -u …`, `ENV SECRET a b`), which Settings draws under "On build".
+    if (Array.isArray(c.OnBuild))
+      c.OnBuild = c.OnBuild.map((line) => {
+        if (typeof line !== "string") return line
+        const read = maskBuildTrigger(line, MASK)
+        masked += read.masked
+        if (shown) settings += read.masked
+        return read.text
+      })
+    c.Labels = labels(c.Labels, shown)
+    return c
   }
+  if ("Config" in doc) out.Config = config(doc.Config, true)
+  if ("ContainerConfig" in doc) out.ContainerConfig = config(doc.ContainerConfig, false)
   if (masked === 0) return { doc, masked, settings }
   return { doc: out, masked, settings }
+}
+
+/**
+ * One ONBUILD trigger masked, as the server withholds it
+ * (`dockerx.MaskBuildTrigger`): an image keeps it as its Dockerfile wrote it
+ * (`ENV SECRET="a b"`, `ENV SECRET=a\ b`, the old `ENV SECRET a b`), so ENV,
+ * ARG and LABEL are read by the Dockerfile's rules and a credential is masked
+ * whole; any other trigger is a command line. What the server withheld is
+ * left and not counted.
+ */
+export function maskBuildTrigger(line: string, mask: string): { text: string; masked: number } {
+  const text = line.trim()
+  const space = text.indexOf(" ")
+  const verb = space < 0 ? text : text.slice(0, space)
+  const kind = verb.toUpperCase()
+  if (space < 0 || (kind !== "ENV" && kind !== "ARG" && kind !== "LABEL"))
+    return maskCredentials(line, mask)
+  // The server's mark for what it withheld is two words; it is one value.
+  const body = text
+    .slice(space + 1)
+    .replace(/^[ \t]+/, "")
+    .replaceAll(REDACTED_ENV_VALUE, HELD_MARK)
+  const words = dockerfileWords(body)
+  if (words.length === 0) return { text: line, masked: 0 }
+  const first = body.slice(words[0][0], words[0][1])
+  if (kind === "ENV" && !first.includes("=")) {
+    // The old form: the name, then everything after it is the value.
+    const value = body.slice(words[0][1]).trim()
+    if (value === "" || value === mask || value === HELD_MARK) return { text: line, masked: 0 }
+    return isSecretEnv(first.replace(/^["']|["']$/g, ""), value)
+      ? { text: `${verb} ${first} ${mask}`, masked: 1 }
+      : { text: line, masked: 0 }
+  }
+  let out = ""
+  let copied = 0
+  let masked = 0
+  for (const [from, to] of words) {
+    const word = body.slice(from, to)
+    const eq = word.indexOf("=")
+    if (eq < 0) continue
+    const name = word.slice(0, eq)
+    const bare = name.replace(/^["']|["']$/g, "")
+    const value = word.slice(eq + 1)
+    const plain = value.replace(/^["']|["']$/g, "")
+    if (!bare || !plain || plain === mask || plain === HELD_MARK) continue
+    const secret =
+      kind === "LABEL" ? maskLabelValue(bare, value, mask).masked > 0 : isSecretEnv(bare, value)
+    if (!secret) continue
+    out += `${body.slice(copied, from)}${name}=${mask}`
+    copied = to
+    masked++
+  }
+  if (masked === 0) return { text: line, masked: 0 }
+  const masking = `${verb} ${out}${body.slice(copied)}`
+  return { text: masking.replaceAll(HELD_MARK, REDACTED_ENV_VALUE), masked }
+}
+
+/** The withheld mark with no space in it, while a line is cut into words. */
+const HELD_MARK = REDACTED_ENV_VALUE.replace(/\s/g, "\u0000")
+
+/**
+ * Where each word of an instruction's arguments starts and ends, by the
+ * Dockerfile's rules: words part at a space or tab outside quotes, and a
+ * backslash keeps the character after it (outside single quotes). One pass.
+ */
+function dockerfileWords(text: string): [number, number][] {
+  const words: [number, number][] = []
+  let start = -1
+  let quote = ""
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (!quote && (c === " " || c === "\t")) {
+      if (start >= 0) words.push([start, i])
+      start = -1
+      continue
+    }
+    if (start < 0) start = i
+    if (c === "\\" && quote !== "'") i++
+    else if (quote) {
+      if (c === quote) quote = ""
+    } else if (c === '"' || c === "'") quote = c
+  }
+  if (start >= 0) words.push([start, text.length])
+  return words
 }
 
 export type InspectSection = {
@@ -187,24 +287,17 @@ export type InspectSection = {
 
 /** The container's own fields — its id, name, image and times — gathered as one section. */
 export const SUMMARY = "Container"
+/** An image's own fields — its id, tags, digests, size and times — gathered as one section. */
+export const IMAGE_SUMMARY = "Image"
 /** The whole document, for a field nobody chose a section for. */
 export const EVERYTHING = "Everything"
-
-/** The sections an operator opens, in the order they are asked about. */
-const KNOWN: Record<string, string> = {
-  Config: "image, command, environment, labels",
-  State: "status, health, exit",
-  HostConfig: "limits, ports, restart policy",
-  NetworkSettings: "addresses and ports",
-  Mounts: "volumes and folders",
-  GraphDriver: "the layers on disk",
-}
 
 /** What a kind of document's rail is made of: its own fields' section, the sections it names, where it opens. */
 export type InspectScheme = {
   /** The key and label of the section of the document's own scalar fields. */
   summary: string
   summaryHint: string
+  /** The sections an operator opens, in the order they are asked about. */
   known: Record<string, string>
   opening: string
 }
@@ -213,7 +306,30 @@ export type InspectScheme = {
 export const CONTAINER_INSPECT: InspectScheme = {
   summary: SUMMARY,
   summaryHint: "id, name, image, created",
-  known: KNOWN,
+  known: {
+    Config: "image, command, environment, labels",
+    State: "status, health, exit",
+    HostConfig: "limits, ports, restart policy",
+    NetworkSettings: "addresses and ports",
+    Mounts: "volumes and folders",
+    GraphDriver: "the layers on disk",
+  },
+  opening: "Config",
+}
+
+/** An image's: it nests its layers and manifests where a container nests its state. */
+export const IMAGE_INSPECT: InspectScheme = {
+  summary: IMAGE_SUMMARY,
+  summaryHint: "id, tags, digests, size, created",
+  known: {
+    Config: "command, environment, labels",
+    RootFS: "its layers by digest",
+    GraphDriver: "the layers on disk",
+    Metadata: "when it was last tagged",
+    ContainerConfig: "the build's last step",
+    Descriptor: "its manifest",
+    Manifests: "each platform it holds",
+  },
   opening: "Config",
 }
 
@@ -272,7 +388,7 @@ function nests(value: Json): boolean {
   return value !== null && typeof value === "object"
 }
 
-/** Where the rail opens: a container's configuration, which is what most visits are for. */
+/** Where the rail opens: the section most visits are for (a container's or an image's configuration). */
 export function openingSection(
   sections: InspectSection[],
   scheme: InspectScheme = CONTAINER_INSPECT,

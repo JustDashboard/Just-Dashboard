@@ -52,8 +52,8 @@ import { useBreakpoint } from "@/lib/breakpoints"
  * image, its registry's answer, its age and its size.
  *
  * An image's own detail was a sheet over this table (`?image=`). It is a page
- * now, `/docker/images/<id>`, with these images as a rail beside it; the old
- * address still arrives there (the route's `page.tsx` redirects it).
+ * now, `/docker/images/<id>`; the old address still arrives there (the
+ * route's `page.tsx` redirects it).
  */
 
 const SORT_LABEL: Record<ImageSort, string> = {
@@ -75,9 +75,8 @@ export function ImagesPage() {
   const [building, setBuilding] = useState(false)
   const [checking, setChecking] = useState(false)
 
-  // The three reads the table and an image's rail both make are named, so
-  // each is one request between them and the rail beside an image is drawn
-  // from what this table last read.
+  // The three reads are keyed polls, so an image's page reads the registry's
+  // answers this table last read rather than asking again.
   const images = usePoll(
     (signal) => get<DockerImage[]>("/docker/images/", undefined, signal),
     30_000,

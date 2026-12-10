@@ -640,6 +640,8 @@ export type ImageDetail = {
     comment?: string
     tags: string[]
   }[]
+  /** Why Docker's history of the image could not be read, where it could not. */
+  historyError?: string
   usedBy: { id: string; name: string; state: string; stack?: string; service?: string }[]
   /** What the reference is, and therefore what can be done with it. */
   kind: "tag" | "digest" | "id" | "dangling" | "unknown"

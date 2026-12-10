@@ -380,8 +380,15 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
     `VolumeOptions.Labels` and `DriverConfig.Options`, `State.Error` and each health check's
     `Output`). The specification (`WithholdSpec`: env, command, entrypoint, health check, labels,
     log options). The image list's labels. An image's detail (`WithholdImageDetail`: env, labels,
-    command, entrypoint, and history lines such as `ENV DB_PASSWORD=…`). A volume's labels and
-    options (a CIFS `o=…,password=…`) on the list and the inspect, and on its raw inspect
+    command, entrypoint, and history lines such as `ENV DB_PASSWORD=…`, a `LABEL` or a build's
+    `RUN |1 DB_PASSWORD=…` argument; `withholdHistory` reads ENV, ARG, LABEL and a RUN's arguments
+    as the unquoted assignments a builder records, each value withheld whole, and follows the SHELL
+    steps oldest first, as `cleanHistoryLines` does). An image's raw inspect, `GET /docker/images/{id}/raw`
+    (`redactRawImageInspect`: its `Config` as a container's is, with each `OnBuild` trigger read as the
+    Dockerfile line it is (`MaskBuildTrigger`: quoted, escaped and ENV's old `NAME value` form
+    withheld whole, any other trigger as a command line), and the `ContainerConfig` the classic
+    builder leaves beside it, which holds the same environment and labels a second time). A volume's
+    labels and options (a CIFS `o=…,password=…`) on the list and the inspect, and on its raw inspect
     (`redactRawVolume`: `Options`, `Labels`, a cluster volume's `VolumeContext` and
     `PublishContext`, and the driver's `Status` read as labels at every depth, a key named for a
     credential withheld whole whether it holds a string, a number, a list or an object, which the
@@ -408,6 +415,16 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `unknown` with the reason; a locally built image is `local`, a digest reference is `pinned`, and neither is a
   failure — reporting "not checked" for something that cannot change reads as a broken check. Errors
   are not cached. These are anonymous registry reads; adding credentials requires a credential-scoped key.
+- **An image is removed whole only while nothing was made from it.** `DELETE /docker/images/{id}?force=true`
+  is what an image with two names needs, because Docker refuses an id two names point at; but a forced
+  removal also takes an image a stopped container was made from, leaving that container unable to start
+  again. So the handler reads the image's users first (`ImageUsers`: every container, running or not,
+  whose image id is this one) and answers 409 `in_use` naming how many while there are any. The page
+  reads the image again before it asks, so the refusal is for a container started in between. An
+  image's detail counts its users the same way: a container whose `ImageID` the Engine left empty is
+  nobody's user, where it used to count as every image's (a prefix of the empty string). The image's
+  history is read with it, and a history the Engine could not read is said (`historyError`) rather
+  than shown as an image with none.
 - **`preview.go` and `deployments.go` make a compose deploy predictable and reversible.** Docker keeps no
   history: `up` replaces what was running and the previous configuration is gone, so "what changed" and
   "roll back" have no answer. `SnapshotStack` records the compose file, the digests each service was

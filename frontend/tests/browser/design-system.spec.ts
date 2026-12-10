@@ -2243,6 +2243,17 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     },
     (page) => page.getByRole("heading", { name: "Compose", exact: true }),
   ],
+  // An image's too.
+  [
+    `/docker/images/${IMAGES[0].id.replace(/^sha256:/, "")}?tab=layers`,
+    (page) => mockImages(page),
+    (page) => page.locator("[data-slot=image-step]").getByText("adds 28.9 MB"),
+  ],
+  [
+    `/docker/images/${IMAGES[0].id.replace(/^sha256:/, "")}?tab=configuration`,
+    (page) => mockImages(page),
+    (page) => page.getByRole("heading", { name: "Names", exact: true }),
+  ],
   [
     "/databases/1/data?schema=public&table=orders",
     mockLoadedDatabases,
