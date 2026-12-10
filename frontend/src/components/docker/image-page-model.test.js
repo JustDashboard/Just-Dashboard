@@ -3,6 +3,7 @@ import {
   checkRefs,
   imageLabels,
   largestSteps,
+  maskSteps,
   openingStep,
   readImageSettings,
   readSteps,
@@ -64,6 +65,39 @@ test("the views list the layers or every step, and the filter reads what the row
   expect(shownSteps(steps, "steps", "mode=prod").map((s) => s.step)).toEqual([3])
   // A step that only set metadata is not a layer.
   expect(shownSteps(steps, "layers", "A=1")).toEqual([])
+})
+
+test("an instruction's credentials are masked until revealed, and only what can be revealed is counted", () => {
+  const { steps } = readSteps([
+    { id: "a", createdBy: "ENV DB_PASSWORD=s3cret-env NODE_ENV=production", size: 0, created: "" },
+    {
+      id: "b",
+      createdBy:
+        "RUN |2 API_TOKEN=s3cret-arg NOTE=two words /bin/sh -c ./setup --password s3cret-flag",
+      size: MB,
+      created: "",
+    },
+    // What the server already withheld below an administrator: nothing to reveal.
+    { id: "c", createdBy: "ENV ADMIN_TOKEN=••• hidden", size: 0, created: "" },
+    { id: "d", createdBy: "RUN |1 TOKEN= /bin/sh -c true", size: 0, created: "" },
+    { id: "e", createdBy: "COPY . /app", size: MB, created: "" },
+  ])
+  const read = maskSteps(steps, "MASK")
+  const text = JSON.stringify(read.steps)
+  for (const secret of ["s3cret-env", "s3cret-arg", "s3cret-flag"])
+    expect(text).not.toContain(secret)
+  expect(read.masked).toBe(3)
+  expect(read.steps.map((step) => step.rest)).toContain("DB_PASSWORD=MASK NODE_ENV=production")
+  const run = read.steps.find((step) => step.verb === "RUN" && step.args?.length === 2)
+  expect(run.args).toEqual(["API_TOKEN=MASK", "NOTE=two words"])
+  expect(run.rest).toBe("./setup --password MASK")
+  // A step with nothing to mask is the same object; the steps given are not written to.
+  const copy = (list) => list.find((step) => step.verb === "COPY")
+  expect(copy(read.steps)).toBe(copy(steps))
+  expect(JSON.stringify(steps)).toContain("s3cret-arg")
+  // Nothing to mask: the same list.
+  const clean = readSteps([{ id: "a", createdBy: "COPY . /app", size: 1, created: "" }]).steps
+  expect(maskSteps(clean, "MASK")).toEqual({ steps: clean, masked: 0 })
 })
 
 test("Layers opens on the largest step, and the Overview names the largest few", () => {

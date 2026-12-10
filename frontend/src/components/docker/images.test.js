@@ -184,6 +184,15 @@ test("a RUN's build arguments are read apart from its command", () => {
     rest: '["make","all"]',
     args: ["A=1"],
   })
+  // A value the server withheld is one argument, though its mark is two words.
+  expect(layerInstruction('RUN |2 DB_PASSWORD=••• hidden A=1 ["make","all"]')).toEqual({
+    verb: "RUN",
+    rest: '["make","all"]',
+    args: ["DB_PASSWORD=••• hidden", "A=1"],
+  })
+  expect(layerInstruction("RUN |1 DB_PASSWORD=••• hidden /bin/sh -c ./migrate").args).toEqual([
+    "DB_PASSWORD=••• hidden",
+  ])
   // A long line is read in one pass.
   const long = `RUN |1 A=${"x ".repeat(100_000)}/bin/sh -c true`
   const started = performance.now()

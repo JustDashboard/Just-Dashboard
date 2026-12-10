@@ -1,6 +1,7 @@
 import type { ImageDetail, ImageUpdateStatus } from "@/lib/types"
 import { imageSteps, type Freshness, type ImageStep } from "@/components/docker/images"
 import { healthOf, shellLine, type HealthReading } from "@/components/docker/container-settings"
+import { REDACTED_ENV_VALUE, isSecretEnv, maskCredentials } from "@/components/docker/container-env"
 
 /**
  * The decisions an image's page makes about what it read, apart from how it
@@ -83,6 +84,45 @@ export function shownSteps(steps: ReadStep[], view: StepsView, query: string): R
       .toLowerCase()
       .includes(needle)
   })
+}
+
+/**
+ * The steps with the credentials their instructions carry masked, and how
+ * many: an `ENV DB_PASSWORD=…`, a `--password` on a RUN, a URL's password,
+ * a build argument under a credential's name. The server withholds them
+ * below an administrator; an administrator gets them, and Layers puts them
+ * behind the same deliberate reveal Configuration does, or the image's
+ * environment hidden one view over would be printed here unprompted. A value
+ * the server already withheld is not counted: there is nothing to reveal.
+ */
+export function maskSteps(steps: ReadStep[], mask: string): { steps: ReadStep[]; masked: number } {
+  let masked = 0
+  const out = steps.map((step) => {
+    const rest = maskCredentials(step.rest, mask)
+    let count = rest.masked
+    const args = step.args?.map((arg) => {
+      const eq = arg.indexOf("=")
+      const name = eq > 0 ? arg.slice(0, eq) : ""
+      const value = eq > 0 ? arg.slice(eq + 1) : arg
+      if (
+        name &&
+        value &&
+        value !== mask &&
+        value !== REDACTED_ENV_VALUE &&
+        isSecretEnv(name, value)
+      ) {
+        count++
+        return `${name}=${mask}`
+      }
+      const read = maskCredentials(arg, mask)
+      count += read.masked
+      return read.text
+    })
+    if (count === 0) return step
+    masked += count
+    return { ...step, rest: rest.text, ...(args ? { args } : {}) }
+  })
+  return { steps: masked > 0 ? out : steps, masked }
 }
 
 /** The step a view opens on: the largest layer, which is what "why is it this big" asks for. */

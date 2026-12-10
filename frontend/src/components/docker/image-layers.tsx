@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Layers } from "@/components/icons"
+import { Eye, EyeOff, Layers } from "@/components/icons"
 import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
 import type { ImageDetail } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -24,7 +24,9 @@ import {
   TableRow,
   stickyTableHeader,
 } from "@/components/ui/table"
+import { MASK } from "@/components/docker/inspect"
 import {
+  maskSteps,
   openingStep,
   readSteps,
   shownSteps,
@@ -66,18 +68,23 @@ export function ImageLayersView({
   onRetry: () => void
 }) {
   const read = useMemo(() => readSteps(detail.layers), [detail.layers])
+  // A credential an instruction carries is masked until revealed, as it is
+  // in Configuration; the filter reads what is drawn.
+  const masking = useMemo(() => maskSteps(read.steps, MASK), [read.steps])
+  const [revealed, setRevealed] = useState(false)
+  const steps = revealed ? read.steps : masking.steps
   // An image whose steps hold no bytes at all has nothing for Layers to list.
   const [view, setView] = useState<StepsView>(read.sized === 0 ? "steps" : initialView)
   const [query, setQuery] = useState("")
   const [picked, setPicked] = useState<number | undefined>(initialStep)
   // On a phone the picked step is a page of its own over the list.
   const [opened, setOpened] = useState(initialStep !== undefined)
-  const rows = useMemo(() => shownSteps(read.steps, view, query), [read.steps, view, query])
+  const rows = useMemo(() => shownSteps(steps, view, query), [steps, view, query])
   const current =
-    read.steps.find((step) => step.step === picked) ??
-    read.steps.find((step) => step.step === openingStep(rows))
+    steps.find((step) => step.step === picked) ??
+    steps.find((step) => step.step === openingStep(rows))
 
-  if (read.steps.length === 0) {
+  if (steps.length === 0) {
     return (
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6">
         {detail.historyError ? (
@@ -131,8 +138,23 @@ export function ImageLayersView({
         <span className="numeric ml-auto shrink-0 text-hint text-muted-foreground">
           {view === "layers"
             ? `${plural(read.sized, "layer")} · ${bytes(read.total)}`
-            : plural(read.steps.length, "step")}
+            : plural(steps.length, "step")}
         </span>
+        {(masking.masked > 0 || revealed) && (
+          <Button
+            size="xs"
+            variant="ghost"
+            title={
+              revealed
+                ? "Hide the values that look like credentials"
+                : `${masking.masked} ${masking.masked === 1 ? "value looks" : "values look"} like a credential`
+            }
+            onClick={() => setRevealed((on) => !on)}
+          >
+            {revealed ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
+            {revealed ? "Hide" : `Reveal ${masking.masked}`}
+          </Button>
+        )}
       </PaneHeader>
 
       <div className="flex min-h-0 flex-1">
@@ -145,7 +167,7 @@ export function ImageLayersView({
               No step matches &ldquo;{query.trim()}&rdquo;.
             </EmptyNote>
           ) : (
-            <StepTable rows={rows} of={read.steps.length} current={current?.step} onPick={pick} />
+            <StepTable rows={rows} of={steps.length} current={current?.step} onPick={pick} />
           )}
         </div>
         {current && (
@@ -159,7 +181,7 @@ export function ImageLayersView({
           >
             <StepDetail
               step={current}
-              of={read.steps.length}
+              of={steps.length}
               back={<PaneBack label="Back to the steps" onClick={() => setOpened(false)} />}
             />
           </aside>

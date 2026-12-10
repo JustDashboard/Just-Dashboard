@@ -1,4 +1,5 @@
 import type { DockerImage, ImageUpdateStatus } from "@/lib/types"
+import { REDACTED_ENV_VALUE } from "@/components/docker/container-env"
 
 /** The first tag that names something; an untagged layer has none. */
 export function primaryTag(image: Pick<DockerImage, "repoTags">): string | undefined {
@@ -320,9 +321,17 @@ function buildArguments(body: string): { args: string[]; command: string } {
   if (shell >= 0) {
     return { args: splitArguments(rest.slice(0, shell)), command: rest.slice(shell) }
   }
-  const words = rest.split(/\s+/)
-  return { args: words.slice(0, count), command: words.slice(count).join(" ") }
+  // The server's mark for a withheld value is two words; it is one value.
+  const whole = (word: string) => word.replaceAll(HELD, REDACTED_ENV_VALUE)
+  const words = rest.replaceAll(REDACTED_ENV_VALUE, HELD).split(/\s+/)
+  return {
+    args: words.slice(0, count).map(whole),
+    command: whole(words.slice(count).join(" ")),
+  }
 }
+
+/** The withheld mark with no space in it (`\s` matches a no-break space too), while the words are split. */
+const HELD = REDACTED_ENV_VALUE.replace(/\s/g, "\u0000")
 
 /** `A=1 B=two words` as its assignments: a new one starts where a space meets a name and `=`. */
 function splitArguments(text: string): string[] {

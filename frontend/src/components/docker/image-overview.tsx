@@ -14,8 +14,10 @@ import {
   splitReference,
   type Freshness,
 } from "@/components/docker/images"
+import { MASK } from "@/components/docker/inspect"
 import {
   largestSteps,
+  maskSteps,
   readSteps,
   runningCount,
   sourceReading,
@@ -324,7 +326,8 @@ function Containers({ detail, onRemove }: { detail: ImageDetail; onRemove?: () =
  */
 function Largest({ detail, onStep }: { detail: ImageDetail; onStep: (step?: number) => void }) {
   const read = readSteps(detail.layers)
-  const largest = largestSteps(read.steps)
+  // Masked as Layers masks them; the reveal is there, a press away.
+  const largest = largestSteps(maskSteps(read.steps, MASK).steps)
   if (largest.length === 0) return null
   return (
     <Section
@@ -332,7 +335,7 @@ function Largest({ detail, onStep }: { detail: ImageDetail; onStep: (step?: numb
       count={`${plural(read.sized, "layer")} · ${bytes(read.total)}`}
       actions={
         <Button size="xs" variant="outline" onClick={() => onStep()}>
-          All steps
+          All layers
         </Button>
       }
     >
