@@ -419,8 +419,10 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   Volumes are always listed and never recommended; selecting them still uses ordinary confirmation.
 - **A volume's standing follows the daemon's own rule.** `ListVolumesWithUsers` joins every
   container's mounts, running or stopped, and each listed volume says what its driver options mount
-  (`mountType`: nfs, cifs, bind — an `o` with `bind` or `rbind` — or custom) without carrying the options — a CIFS `o=` holds the
-  share's password, so the options stay on the inspect route. Docker's prune removes only local
+  (`mountType`: nfs, cifs, bind — an `o` with `bind` or `rbind` — or custom) without carrying the
+  options — a CIFS `o=` holds the share's password, so the options stay on the inspect route. When
+  the container listing fails the volume says so (`usersUnread`) rather than that nothing mounts
+  it, and the page claims no prune for it. Docker's prune removes only local
   volumes without options that nothing references: a stopped container's volume is kept, and what a
   prune takes is what `docker compose down` or a container removed without `-v` left behind. The
   Volumes page reads the list again before it names that set, and compares the prune's report with

@@ -431,10 +431,9 @@ test("a volume another filesystem backs is kept by a prune, and its password is 
   await expect(nas.getByText("not measurable")).toBeVisible()
   await expect(nas.getByText("not mounted", { exact: true })).toBeVisible()
 
-  // Its page says why a prune keeps it, and shows what mounts it with the
-  // share's password masked.
+  // Its page's Overview says why a prune keeps it, and its Configuration shows
+  // its options with the share's password masked.
   await nas.getByRole("link", { name: "nas-backups", exact: true }).click()
-  await page.getByRole("tab", { name: "Mounts" }).click()
   await expect(page.getByText(/A prune leaves it alone/)).toBeVisible()
   await page.getByRole("tab", { name: "Configuration" }).click()
   await expect(
