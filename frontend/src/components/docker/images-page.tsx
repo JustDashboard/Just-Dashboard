@@ -1,83 +1,104 @@
 "use client"
 
-import { useMemo, useState } from "react"
-import { Download, Layers, Trash, Wrench } from "@/components/icons"
-import { get, post } from "@/lib/api"
+import { useCallback, useMemo, useState } from "react"
+import { useRouter } from "next/navigation"
+import { Download, Layers, Warning, Wrench } from "@/components/icons"
+import { get } from "@/lib/api"
 import { bytes, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { Container, DockerDiskUsage, DockerImage, ImageUpdateStatus } from "@/lib/types"
 import { useSessionState, useViewState } from "@/lib/view-state"
-import { useArrivals } from "@/hooks/use-arrivals"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
 import { BuildDialog } from "@/components/docker/build-dialog"
 import { DockerIdentity, useDockerHost, VerdictButton } from "@/components/docker/docker-identity"
-import { Definition } from "@/components/docker/explain"
 import { useImageActions } from "@/components/docker/image-actions"
-import { ImageBand } from "@/components/docker/image-band"
-import { ImageTable } from "@/components/docker/image-table"
+import { useImageChoice } from "@/components/docker/image-bulk"
+import { ImageList } from "@/components/docker/image-list"
+import { ReclaimButton, useImageReclaim } from "@/components/docker/image-reclaim"
+import { ImageToolbar } from "@/components/docker/image-toolbar"
 import {
-  FRESHNESS_LABEL,
+  IMAGE_FILTER_KEYS,
+  IMAGE_FIRST_DIR,
   imageFreshness,
+  imageHref,
+  imageSortOf,
+  imageSortWord,
+  REGISTRY_ANSWERS,
   visibleImages,
   type Freshness,
-  type ImageSort,
+  type ImageSortKey,
   type Use,
 } from "@/components/docker/images"
+import { useInspectionOrder } from "@/components/procs/inspection-order"
 import { Fact } from "@/components/fact-line"
 import { Page, PageContext } from "@/components/page"
-import { SearchInput } from "@/components/search-input"
-import { Panel, PanelBody, PanelHeader, PanelToolbar } from "@/components/panel"
 import { EmptyState, ErrorState } from "@/components/state"
-import { LoadingPanel } from "@/components/loading"
 import { Status } from "@/components/status-dot"
-import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
+import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu } from "@/components/verbs"
 import { Workspace } from "@/components/workspace/workspace"
-import { useBreakpoint } from "@/lib/breakpoints"
+
+const USES = new Set<string>(["running", "unused", "untagged"])
+const ANSWERS = new Set<string>(REGISTRY_ANSWERS)
+
+/** Whether the keyboard is in the page's search, where Escape clears what was typed. */
+function searchHasFocus() {
+  return document.activeElement?.matches("[data-page-search], [data-workspace-search]") === true
+}
 
 /**
- * Reading register, design-system §15, on the Packages page's shape: the
- * engine's identity line, a band of two questions, and one framed table.
+ * Every image on this server: what it is, who runs it, what its registry
+ * says, how old and how large it is, and what can be done to it. The
+ * Containers page's shape (30 Nov 2026), for images (10 Dec 2026, at the
+ * operator's request: "the same approach … so the pages look alike, but a bit
+ * different since it's the images page", keeping Reclaim and integrating it
+ * better).
  *
- * The page was a disk panel of four grey lines, a notice and a column of
- * cards, and nothing on it moved or was told apart by anything but its words.
- * Each part went where it is said better. The disk lines are one bar of what
- * Docker holds, the reclaimable part of each kind drawn inside it; the notice
- * about images with newer versions is the registry's half of the band, where
- * every image has one answer and a press narrows the table to it; and the
- * cards are a table again (§12), each row naming the containers that run the
- * image, its registry's answer, its age and its size.
+ * Docker first, as the line every Docker page opens on (`DockerIdentity`):
+ * the registry's verdict beside the page's name (how many images have an
+ * update, which narrows the list to them, or that the tags in use are
+ * current), how many images there are, what their layers hold on disk, how
+ * many are in use and how many a rebuild left untagged, Pull as the one
+ * command and Build behind the menu.
  *
- * An image's own detail was a sheet over this table (`?image=`). It is a page
- * now, `/docker/images/<id>`, with these images as a rail beside it; the old
- * address still arrives there (the route's `page.tsx` redirects it).
+ * Then the list, which is the page: no band over it and no frame round it.
+ * The band of what Docker holds beside what the registries say went, as the
+ * Containers page's did (`BarReading` is leaving). What it said is the list's
+ * now: the registry's answer is a column and a menu in the toolbar, with when
+ * the registries were last asked and Check now at the toolbar's end; and what
+ * it reclaimed is the toolbar's Reclaim, which names what it gives back and
+ * opens the choice of what goes (`useImageReclaim`), and the rows nothing
+ * uses say "reclaimable" under their size. The heading row holds to the top
+ * of the sheet and sorts by any column, largest first by default.
+ *
+ * From `xl` images can be chosen and pulled or removed together, from a bar
+ * at the foot of the page (`useImageChoice`): pulling every image with an
+ * update is two presses.
+ *
+ * An image's own detail was a sheet over this list (`?image=`). It is a page
+ * now, `/docker/images/<id>`; the old address still arrives there (the
+ * route's `page.tsx` redirects it).
  */
-
-const SORT_LABEL: Record<ImageSort, string> = {
-  size: "Largest first",
-  created: "Newest first",
-  name: "By name",
-}
-const NEXT_SORT: Record<ImageSort, ImageSort> = { size: "created", created: "name", name: "size" }
-
 export function ImagesPage() {
+  const router = useRouter()
   const { can } = useAuth()
   const { confirm, dialog } = useConfirm()
   const host = useDockerHost()
-  const wide = useBreakpoint("xl")
-  const [query, setQuery] = useSessionState("docker.images.query", "")
-  const [use, setUse] = useViewState<Use>("docker.images.use", "all")
-  const [state, setState] = useSessionState<Freshness | "">("docker.images.state", "")
-  const [sort, setSort] = useViewState<ImageSort>("docker.images.sort", "size")
+  const [query, setQuery] = useSessionState(IMAGE_FILTER_KEYS.query, "")
+  const [rememberedUse, setUse] = useSessionState<string>(IMAGE_FILTER_KEYS.use, "all")
+  const use = (USES.has(rememberedUse) ? rememberedUse : "all") as Use
+  const [rememberedState, setState] = useSessionState<string>(IMAGE_FILTER_KEYS.state, "")
+  const [storedSort, setSort] = useViewState(IMAGE_FILTER_KEYS.sort, "size")
+  const sort = useMemo(() => imageSortOf(storedSort), [storedSort])
   const [building, setBuilding] = useState(false)
   const [checking, setChecking] = useState(false)
+  const [checkFailed, setCheckFailed] = useState(false)
 
-  // The three reads the table and an image's rail both make are named, so
-  // each is one request between them and the rail beside an image is drawn
-  // from what this table last read.
+  // The three reads are keyed polls, so an image's page reads the registry's
+  // answers this list last read rather than asking again.
   const images = usePoll(
     (signal) => get<DockerImage[]>("/docker/images/", undefined, signal),
     30_000,
@@ -98,6 +119,7 @@ export function ImagesPage() {
     [],
     { key: "/docker/images/updates" },
   )
+  // What the layers hold on disk, said once on the identity line.
   const usage = usePoll(
     (signal) => get<DockerDiskUsage>("/docker/disk-usage", undefined, signal),
     60_000,
@@ -123,11 +145,40 @@ export function ImagesPage() {
     for (const c of containers.data ?? []) map.set(c.imageId, [...(map.get(c.imageId) ?? []), c])
     return map
   }, [containers.data])
-  const visible = useMemo(
+  // Docker's own count can miss a stopped container; the container list does not.
+  const inUse = useCallback(
+    (image: DockerImage) => image.containers > 0 || (users.get(image.id)?.length ?? 0) > 0,
+    [users],
+  )
+
+  const answers = useMemo(() => {
+    const out: Partial<Record<Freshness, number>> = {}
+    for (const state of states.values()) out[state] = (out[state] ?? 0) + 1
+    return out
+  }, [states])
+  // A remembered answer waits for the registries' answers, the list in its
+  // ghosts meanwhile: dropped at once, every image showed and the list
+  // narrowed a moment later. An answer nobody gives any more is no filter.
+  const answersPending =
+    ANSWERS.has(rememberedState) && updates.data === undefined && updates.error === undefined
+  const state = (
+    ANSWERS.has(rememberedState) &&
+    (answersPending || (answers[rememberedState as Freshness] ?? 0) > 0)
+      ? rememberedState
+      : ""
+  ) as Freshness | ""
+
+  const matching = useMemo(
     () => visibleImages(list, { query, use, state, sort, states }),
     [list, query, use, state, sort, states],
   )
-  const arrived = useArrivals(list.map((i) => i.id))
+  const inspection = useInspectionOrder(
+    matching,
+    (image) => image.id,
+    JSON.stringify([query, use, state, sort]),
+  )
+  const visible = inspection.rows
+  const listKey = [query, use, state].join("\u0000")
 
   const refresh = () => {
     images.refresh()
@@ -136,49 +187,74 @@ export function ImagesPage() {
     updates.refresh()
   }
 
+  const reclaim = useImageReclaim({ onDone: refresh })
+  const changed = () => {
+    refresh()
+    reclaim.refresh()
+  }
+  const actions = useImageActions({ confirm, onChanged: changed, onRemoved: changed })
+  const choice = useImageChoice({
+    images: list,
+    inUse,
+    confirm,
+    onChanged: changed,
+    scope: JSON.stringify([query, use, state]),
+  })
+  const pulling = useMemo(
+    () => new Set([actions.pulling, choice.pulling].filter((ref): ref is string => !!ref)),
+    [actions.pulling, choice.pulling],
+  )
+  const rowVerbs = useCallback(
+    (image: DockerImage) => actions.verbsFor({ ...image, inUse: inUse(image) }),
+    [actions, inUse],
+  )
+  const openImage = useCallback((id: string) => router.push(imageHref(id)), [router])
+
   const recheck = async () => {
     setChecking(true)
     try {
       await get("/docker/images/updates", { refresh: true })
+      setCheckFailed(false)
       updates.refresh()
       notify.success("Checked with the registries")
     } catch (err) {
+      setCheckFailed(true)
       notify.error("Could not check for updates", err)
     } finally {
       setChecking(false)
     }
   }
 
-  const pruneUntagged = () =>
-    confirm({
-      title: "Prune untagged images",
-      confirmLabel: "Prune",
-      workingLabel: "Removing untagged images…",
-      description: (
-        <p>
-          Removes <Definition name="dangling">dangling images</Definition> — layers left behind when
-          a tag moved to a newer copy. Nothing references them and no container can need them.
-        </p>
+  const toggleUse = (next: Exclude<Use, "all">) => setUse(use === next ? "all" : next)
+  const chooseSort = (key: ImageSortKey) =>
+    setSort(
+      imageSortWord(
+        sort.key === key
+          ? { key, dir: sort.dir === "asc" ? "desc" : "asc" }
+          : { key, dir: IMAGE_FIRST_DIR[key] },
       ),
-      action: async () => {
-        const rep = await post<{ spaceReclaimed: number }>("/docker/images/prune")
-        notify.success(`Reclaimed ${bytes(rep.spaceReclaimed)}`)
-        refresh()
-      },
-    })
+    )
+  const clearFilters = () => {
+    setQuery("")
+    setUse("all")
+    setState("")
+  }
+  // The verdict narrows to what has an update, whoever uses it: an answer is
+  // only asked for the tags in use, so a use chip left on could hide them all.
+  const toggleOutdated = () => {
+    setState(state === "outdated" ? "" : "outdated")
+    setUse("all")
+  }
 
-  const actions = useImageActions({ confirm, onChanged: refresh, onRemoved: refresh })
-  // Docker's own count can miss a stopped container; the container list does not.
-  const rowVerbs = (image: DockerImage) =>
-    actions.verbsFor({
-      ...image,
-      inUse: image.containers > 0 || (users.get(image.id)?.length ?? 0) > 0,
-    })
-
-  const inUse = list.filter((i) => i.containers > 0).length
-  const untagged = list.filter((i) => i.dangling).length
-  const unused = list.filter((i) => i.containers === 0 && !i.dangling).length
-  const outdated = list.filter((i) => states.get(i.id) === "outdated").length
+  const loaded = images.data !== undefined && !answersPending
+  const failed = images.data === undefined && images.error !== undefined
+  const narrowed = query.trim() !== "" || use !== "all" || state !== ""
+  const counts = {
+    running: list.filter((i) => i.containers > 0).length,
+    unused: list.filter((i) => i.containers <= 0 && !i.dangling).length,
+    untagged: list.filter((i) => i.dangling).length,
+  }
+  const outdated = answers.outdated ?? 0
   const unverified = list.filter((i) => i.containers > 0 && states.get(i.id) === "unknown").length
   const verified = list.filter((i) => i.containers > 0 && states.get(i.id) === "current").length
   const checkedAt = Object.values(updates.data ?? {})
@@ -186,31 +262,68 @@ export function ImagesPage() {
     .sort()
     .at(-1)
 
+  const pullButton = can("service.control") && (
+    <Button size="sm" onClick={() => actions.openPull("")}>
+      <Download className="size-4" />
+      Pull image
+    </Button>
+  )
+
   return (
     <Workspace
       name="Images"
       refresh={refresh}
       escape={() => {
+        // A run under way holds what it was started on, and the filters whose
+        // change would let go of it.
+        if (choice.busy) return true
+        if (query && searchHasFocus()) {
+          setQuery("")
+          return true
+        }
+        // What is chosen lets go before any filter does.
+        if (choice.chosen && choice.chosen.size > 0) {
+          choice.clear()
+          return true
+        }
+        if (query) {
+          setQuery("")
+          return true
+        }
+        // The answer narrows within a use, so it lets go first.
         if (state) {
           setState("")
           return true
         }
-        if (!query) return false
-        setQuery("")
-        return true
+        if (use !== "all") {
+          setUse("all")
+          return true
+        }
+        return false
       }}
+      commands={[
+        ...(outdated > 0
+          ? [
+              {
+                id: "outdated",
+                label: state === "outdated" ? "Show every image" : "Show images with an update",
+                run: toggleOutdated,
+              },
+            ]
+          : []),
+        ...choice.commands,
+      ]}
     >
-      <Page>
+      <Page rise {...inspection.bindings}>
         {dialog}
         <PageContext eyebrow="Docker" title="Images" />
 
         {/* The engine the images belong to, on the line a project opens on:
             Docker as the mark, the registry's verdict beside its name (a
-            press narrows the table to what is behind), what Docker holds as
+            press narrows the list to what is behind), what Docker holds as
             facts, and at the far end the one command, Pull, with the other
             way an image arrives behind the menu. */}
         <DockerIdentity
-          className="animate-rise"
           page="Images"
           version={engine?.serverVersion}
           host={host}
@@ -219,14 +332,11 @@ export function ImagesPage() {
               <VerdictButton
                 pressed={state === "outdated"}
                 label={`Only the ${plural(outdated, "image")} with an update`}
-                onPress={() => {
-                  setState(state === "outdated" ? "" : "outdated")
-                  setUse("all")
-                }}
+                onPress={toggleOutdated}
               >
                 <Status verdict="warning" label={`${plural(outdated, "update")} available`} />
               </VerdictButton>
-            ) : updates.error ? (
+            ) : updates.error || checkFailed ? (
               <Status verdict="warning" label="Registry checks unavailable" />
             ) : unverified > 0 ? (
               <Status verdict="warning" label={`${plural(unverified, "image")} unverified`} />
@@ -234,30 +344,31 @@ export function ImagesPage() {
               <Status verdict="ok" label="Tags in use are current" />
             ) : undefined
           }
-          // Nothing before the list: the line is one line whatever it holds
-          // (`oneLine`), and a fact that held it open drew a stray dot of its own.
+          // One line, left off from the end where it has no room
+          // (`DockerIdentity`): how many first, the untagged last.
           facts={
-            images.data ? (
-              <>
+            <>
+              {!failed && (
                 <Fact className="numeric font-medium text-foreground">
-                  {plural(list.length, "image")}
+                  {loaded ? (
+                    plural(list.length, "image")
+                  ) : (
+                    <TextShimmer>Reading the images…</TextShimmer>
+                  )}
                 </Fact>
-                {usage.data && (
-                  <Fact className="numeric">{bytes(usage.data.layersSize)} of layers</Fact>
-                )}
-                <Fact className="numeric">{inUse} in use</Fact>
-                {untagged > 0 && <Fact className="numeric">{untagged} untagged</Fact>}
-              </>
-            ) : undefined
+              )}
+              {usage.data && (
+                <Fact className="numeric max-sm:hidden">
+                  {bytes(usage.data.layersSize)} of layers
+                </Fact>
+              )}
+              {loaded && <Fact className="numeric">{counts.running} in use</Fact>}
+              {counts.untagged > 0 && (
+                <Fact className="numeric max-sm:hidden">{counts.untagged} untagged</Fact>
+              )}
+            </>
           }
-          command={
-            can("service.control") && (
-              <Button size="sm" onClick={() => actions.openPull("")}>
-                <Download className="size-4" />
-                Pull image
-              </Button>
-            )
-          }
+          command={pullButton}
           menu={
             can("service.control") && (
               <VerbMenu
@@ -275,140 +386,74 @@ export function ImagesPage() {
           }
         />
 
-        {/* Here before anything else is, saying so, so the page does not move
-            when the list lands. */}
-        <ImageBand
-          usage={usage.data}
-          usageLoading={usage.loading}
-          usageError={usage.error}
-          images={list}
-          imagesLoading={images.loading && !images.data}
-          imagesFailed={images.error !== undefined && !images.data}
-          states={states}
-          checkedAt={checkedAt}
-          checking={checking}
-          updatesError={updates.error}
-          onCheck={recheck}
-          state={state}
-          onState={(next) => {
-            setState(next)
-            setUse("all")
-          }}
-          confirm={confirm}
-          onPruned={refresh}
-        />
-
-        {/* Framed, as every table is (§2): its container scrolls, and an
-            edge says where the columns that did not fit went. */}
-        {images.loading && !images.data ? (
-          <LoadingPanel />
-        ) : images.error && !images.data ? (
-          <ErrorState error={images.error} onRetry={images.refresh} />
-        ) : (
-          <Panel
-            // Framed: a table: the frame is the edge of its scroll (§2).
-            framed
-            className="animate-rise"
-          >
-            {/* The list section's one anatomy (PGH-06): the title, its count
-                and the state chips on the title line; search, the registry's
-                narrowing and the order on the toolbar under it. */}
-            <PanelHeader
-              title="Images"
-              count={list.length}
-              actions={
-                can("destructive") &&
-                untagged > 0 && (
-                  <Button size="sm" variant="outline" onClick={pruneUntagged}>
-                    <Trash className="size-4" />
-                    Prune untagged
-                  </Button>
-                )
+        {/* No frame and no title: the page is the list, and the identity line
+            above names it. The toolbar and the rows are one block, so they sit
+            closer than the page's sections do. */}
+        <section aria-label="Every image" className="min-w-0 space-y-4">
+          <ImageToolbar
+            query={query}
+            onQuery={setQuery}
+            counts={counts}
+            use={use}
+            onUse={toggleUse}
+            answers={answers}
+            state={state}
+            onState={setState}
+            checkedAt={checkedAt}
+            checking={checking}
+            checkFailed={checkFailed || (updates.error !== undefined && !updates.data)}
+            onCheck={recheck}
+            reclaim={reclaim.offer && <ReclaimButton offer={reclaim.offer} />}
+            shown={visible.length}
+            total={list.length}
+            loaded={loaded}
+            onClear={clearFilters}
+          />
+          {images.error && !images.data ? (
+            <ErrorState error={images.error} what="the images" onRetry={images.refresh} />
+          ) : loaded && list.length === 0 ? (
+            <EmptyState
+              icon={Layers}
+              title="No images on this server"
+              description="Pull one from a registry, or build one from a directory on this server."
+              className="my-4"
+              action={pullButton}
+            />
+          ) : loaded && visible.length === 0 ? (
+            <EmptyState
+              icon={narrowed ? Warning : Layers}
+              title="Nothing matches those filters"
+              description="Clear the search, or look under a different answer."
+              className="my-4"
+              action={
+                <Button size="sm" variant="outline" onClick={clearFilters}>
+                  Clear filters
+                </Button>
               }
-            >
-              <ChipStrip aria-label="Use" className="mr-auto">
-                <FilterChip selected={use === "all"} onClick={() => setUse("all")}>
-                  All <ChipCount>{list.length}</ChipCount>
-                </FilterChip>
-                <FilterChip selected={use === "running"} onClick={() => setUse("running")}>
-                  In use <ChipCount>{inUse}</ChipCount>
-                </FilterChip>
-                <FilterChip selected={use === "unused"} onClick={() => setUse("unused")}>
-                  Not in use <ChipCount>{unused}</ChipCount>
-                </FilterChip>
-                {untagged > 0 && (
-                  <FilterChip selected={use === "untagged"} onClick={() => setUse("untagged")}>
-                    Untagged <ChipCount>{untagged}</ChipCount>
-                  </FilterChip>
-                )}
-              </ChipStrip>
-            </PanelHeader>
-            <PanelToolbar>
-              <SearchInput
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Name, version or id"
-                aria-label="Find images"
-              />
-              {state && (
-                <FilterChip
-                  selected
-                  onClick={() => setState("")}
-                  aria-label="Clear registry filter"
-                >
-                  {FRESHNESS_LABEL[state]} ×
-                </FilterChip>
-              )}
-              <Button
-                variant="ghost"
-                size="sm"
-                className="ml-auto text-muted-foreground"
-                aria-label={`Order: ${SORT_LABEL[sort]}`}
-                onClick={() => setSort(NEXT_SORT[sort])}
-              >
-                {SORT_LABEL[sort]}
-              </Button>
-            </PanelToolbar>
-            <PanelBody flush>
-              {list.length === 0 ? (
-                <EmptyState
-                  icon={Layers}
-                  className="m-4"
-                  title="No images on this server"
-                  description="Pull one from a registry, or build one from a directory on this server."
-                  action={
-                    can("service.control") && (
-                      <Button size="sm" onClick={() => actions.openPull("")}>
-                        <Download className="size-4" />
-                        Pull image
-                      </Button>
-                    )
-                  }
-                />
-              ) : visible.length === 0 ? (
-                <EmptyState
-                  icon={Layers}
-                  className="m-4"
-                  title="Nothing matches"
-                  description="Clear the search or pick All to see every image."
-                />
-              ) : (
-                <ImageTable
-                  images={visible}
-                  users={users}
-                  updates={updates.data}
-                  states={states}
-                  wide={wide}
-                  arrived={arrived}
-                  pulling={actions.pulling}
-                  verbs={rowVerbs}
-                />
-              )}
-            </PanelBody>
-          </Panel>
-        )}
+            />
+          ) : (
+            <ImageList
+              key={listKey}
+              rows={visible}
+              loading={!loaded}
+              sort={sort}
+              onSort={chooseSort}
+              users={users}
+              states={states}
+              updates={updates.data}
+              inUse={inUse}
+              pulling={pulling}
+              verbs={rowVerbs}
+              onOpen={openImage}
+              chosen={choice.chosen}
+              onChoose={choice.choose}
+            />
+          )}
+        </section>
 
-        <BuildDialog open={building} onOpenChange={setBuilding} onBuilt={refresh} />
+        {choice.bar}
+        {reclaim.dialog}
+        <BuildDialog open={building} onOpenChange={setBuilding} onBuilt={changed} />
         {actions.dialogs}
       </Page>
     </Workspace>

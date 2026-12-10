@@ -192,7 +192,7 @@ function NoMounts({
   )
 }
 
-function Quiet({ children, className }: { children: React.ReactNode; className?: string }) {
+export function Quiet({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
     <div
       className={cn(
@@ -206,7 +206,7 @@ function Quiet({ children, className }: { children: React.ReactNode; className?:
 }
 
 /** A running database's own files are open: one line, the reason behind it on hover. */
-function DatabaseLine() {
+export function DatabaseLine() {
   return (
     <p className="flex items-center gap-2 border-b border-hairline px-3 py-1.5 text-hint text-warning">
       <Warning aria-hidden className="size-3.5 shrink-0" />
@@ -220,7 +220,7 @@ function DatabaseLine() {
 }
 
 /** A mount the container cannot write to, open here where it can be written. */
-function ReadOnlyLine() {
+export function ReadOnlyLine() {
   return (
     <p className="flex items-center gap-2 border-b border-hairline px-3 py-1.5 text-hint text-muted-foreground">
       <LockClosed aria-hidden className="size-3.5 shrink-0" />
@@ -234,15 +234,22 @@ function ReadOnlyLine() {
 }
 
 /** A mount the server would not list, said as what it means rather than as a 403. */
-function Unreachable({ error }: { error: Error }) {
+export function Unreachable({
+  error,
+  place = "this mount's source",
+}: {
+  error: Error
+  /** What could not be opened, in the hover's sentence. */
+  place?: string
+}) {
   if (error instanceof ApiError && error.code === "outside_root") {
     return (
       <Quiet>
         <span className="inline-flex items-center gap-1.5">
           Outside the folders this dashboard may open
           <Explain label="Why it cannot be opened">
-            JD_FILE_ROOTS limits the folders the dashboard may open, and this mount&apos;s source is
-            not under any of them. Add it there to work with these files.
+            JD_FILE_ROOTS limits the folders the dashboard may open, and {place} is not under any of
+            them. Add it there to work with these files.
           </Explain>
         </span>
       </Quiet>

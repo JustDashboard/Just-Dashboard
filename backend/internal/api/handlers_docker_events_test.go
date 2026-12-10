@@ -175,6 +175,30 @@ func TestDockerEventsNarrowToAContainerOrAStack(t *testing.T) {
 	}
 }
 
+// The kinds are read as they are written: a space after a comma or a capital
+// still names the kind, so "kinds=network, " asks about networks alone and a
+// join answers it, as "kinds=network" does.
+func TestEventKindsAreReadAsWritten(t *testing.T) {
+	join := dockerx.Event{Type: "network", Action: "connect", Name: "proxy", Container: eventsWebID}
+	start := dockerx.Event{Type: "container", Action: "start", Name: "shop-web-1", ID: eventsWebID}
+	for raw, want := range map[string][2]bool{ // the join, the start
+		"network":            {true, false},
+		"network, ":          {true, false},
+		" Network ":          {true, false},
+		"NETWORK,":           {true, false},
+		"container, network": {false, true},
+		"Container":          {false, true},
+	} {
+		f, err := eventFilterFrom(url.Values{"kinds": {raw}})
+		if err != nil {
+			t.Fatalf("kinds=%q: %v", raw, err)
+		}
+		if got := [2]bool{f.Match(join), f.Match(start)}; got != want {
+			t.Errorf("kinds=%q answers the join and the start = %v, want %v", raw, got, want)
+		}
+	}
+}
+
 // The stream answers the same question: the buffered past of one container,
 // then only what happens to it — another container's exit a moment earlier
 // never reaches the page.

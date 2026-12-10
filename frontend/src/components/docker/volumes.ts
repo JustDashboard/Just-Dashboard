@@ -1,6 +1,14 @@
 import { imageProduct } from "@/components/product-logo"
 import { hueFor, LANES } from "@/lib/hue"
-import type { BackupResource, VolumeDetail } from "@/lib/types"
+import type {
+  BackupResource,
+  DeploymentSummary,
+  VolumeDetail,
+  VolumeKeptElsewhere,
+} from "@/lib/types"
+import type { ContainerOwner, OtherEnvironment } from "@/components/docker/containers"
+import { maskLabelValue } from "@/components/docker/container-env"
+import { MASK } from "@/components/docker/inspect"
 
 /**
  * Where a volume stands with Docker, which is what decides every action on it.
@@ -103,21 +111,14 @@ export function pruneSurprise(listed: string[], deleted: string[]) {
   }
 }
 
-const SECRET_KEY = /pass|secret|token|credential|key/i
-
 /**
- * A driver option as it may be put on a screen: a CIFS share's `o=` carries
- * `password=` among its mount flags, and an option named for a secret is one.
+ * A driver option as it may be put on a screen, by the rules the server
+ * masks it with below an administrator (`maskPairs` in `volume-settings.ts`):
+ * an option named for a credential whole, and in any other value the parts
+ * that carry one, as a CIFS share's `o=` carries `password=`.
  */
 export function redactOption(key: string, value: string): string {
-  if (SECRET_KEY.test(key)) return "••••••"
-  return value
-    .split(",")
-    .map((flag) => {
-      const [name, ...rest] = flag.split("=")
-      return rest.length > 0 && SECRET_KEY.test(name) ? `${name}=••••••` : flag
-    })
-    .join(",")
+  return maskLabelValue(key, value, MASK).text
 }
 
 /**
@@ -230,25 +231,93 @@ export function holderHue(holder: Pick<Holder, "kind" | "name">): string {
 }
 
 export type Backup = {
-  state: "protected" | "paused" | "none"
+  /** `elsewhere`: no folder here holds its files at every moment, so no backup here can. */
+  state: "protected" | "paused" | "none" | "elsewhere"
   jobs: { id: number; name: string; enabled: boolean }[]
   lastAt?: string
+  /** Where its files are kept, for `elsewhere`. */
+  kept?: VolumeKeptElsewhere
+  /** Jobs that take only its mountpoint, empty while no container uses it: why they do not count. */
+  emptyBy?: string[]
 }
 
 /**
  * What the Backups page says about a volume: covered by a job that runs,
- * covered only by paused ones, or by nothing.
+ * covered only by paused ones, by nothing, or kept where a backup here cannot
+ * reach (a share, memory, another driver).
  */
 export function backupOf(resource: BackupResource | undefined): Backup | undefined {
   if (!resource) return undefined
+  const emptyBy = resource.emptyBy?.length ? resource.emptyBy.map((c) => c.jobName) : undefined
+  if (resource.elsewhere) return { state: "elsewhere", jobs: [], kept: resource.elsewhere, emptyBy }
   const jobs = resource.coveredBy.map((c) => ({
     id: c.jobId,
     name: c.jobName,
     enabled: c.enabled,
   }))
   if (resource.protected) return { state: "protected", jobs, lastAt: resource.lastBackupAt }
-  if (resource.coveredBy.length > 0) return { state: "paused", jobs, lastAt: resource.lastBackupAt }
-  return { state: "none", jobs }
+  if (resource.coveredBy.length > 0)
+    return { state: "paused", jobs, lastAt: resource.lastBackupAt, emptyBy }
+  return { state: "none", jobs, emptyBy }
+}
+
+/** Filesystems a local volume mounts from another machine, as the server reads them. */
+const SHARE_TYPES = new Set([
+  "nfs",
+  "nfs4",
+  "cifs",
+  "smb3",
+  "smbfs",
+  "ceph",
+  "glusterfs",
+  "sshfs",
+  "fuse.sshfs",
+  "9p",
+])
+
+type VolumeWhere = Pick<
+  VolumeDetail,
+  "driver" | "mountpoint" | "mountType" | "dataPath" | "elsewhere"
+>
+
+/**
+ * The folder a backup of a volume takes its files from: where they are at
+ * every moment (`dataPath`, a plain volume's mountpoint or the folder a bind
+ * volume binds), or nothing for a volume whose mountpoint is an empty folder
+ * whenever no container uses it (a share, memory, another driver's). The
+ * Backups coverage suggests the same folder.
+ */
+export function volumeBackupPath(volume: VolumeWhere): string | undefined {
+  if (volume.dataPath) return volume.dataPath
+  if (volume.elsewhere) return undefined
+  // A plain local volume, read from a server that does not send `dataPath`.
+  if (volume.driver === "local" && !volume.mountType && volume.mountpoint) return volume.mountpoint
+  return undefined
+}
+
+/**
+ * The folder Back up… hands the Backups form, or nothing where it is not
+ * offered: a running job already covers the volume, or no folder here holds
+ * its files at every moment (its backup line says where they are instead).
+ */
+export function backUpFolder(volume: VolumeWhere, backup: Backup | undefined): string | undefined {
+  if (backup?.state === "protected" || backup?.state === "elsewhere") return undefined
+  return volumeBackupPath(volume)
+}
+
+/**
+ * Where a volume's files are kept when no folder here holds them at every
+ * moment, as the server says (`elsewhere`), or read from its driver and mount
+ * type where the server does not say.
+ */
+export function volumeKeptElsewhere(volume: VolumeWhere): VolumeKeptElsewhere | undefined {
+  if (volume.elsewhere) return volume.elsewhere
+  if (volumeBackupPath(volume)) return undefined
+  if (volume.driver !== "local") return "driver"
+  if (!volume.mountType) return undefined
+  if (volume.mountType === "tmpfs" || volume.mountType === "ramfs") return "memory"
+  if (SHARE_TYPES.has(volume.mountType)) return "share"
+  return "mount"
 }
 
 /**
@@ -284,11 +353,12 @@ export const FIRST_DIRECTION: Record<SortKey, boolean> = {
   created: true,
 }
 
-export function matches(volume: VolumeDetail, needle: string): boolean {
+export function matches(volume: VolumeDetail, needle: string, owner?: string): boolean {
   if (!needle) return true
   const haystack = [
     volume.name,
     holderOf(volume).name,
+    owner ?? "",
     ...volume.usedBy.flatMap((u) => [u.name, u.destination]),
   ]
   return haystack.some((text) => text.toLowerCase().includes(needle))
@@ -308,7 +378,8 @@ export function inShow(volume: VolumeDetail, show: Show, backup: Backup | undefi
     case "prunable":
       return prunable(volume)
     case "unprotected":
-      return backup !== undefined && backup.state !== "protected"
+      // A volume kept elsewhere is not waiting for a job: none here can take it.
+      return backup !== undefined && backup.state !== "protected" && backup.state !== "elsewhere"
   }
 }
 
@@ -317,19 +388,21 @@ export function visibleVolumes(
   options: {
     query: string
     show: Show
-    standing: Standing | ""
+    /** The owner's key (`VolumeOwner.key`), or "" for every one. */
     holder: string
     sort: VolumeSort
     backups: Map<string, Backup>
+    /** Whose a volume is, as the list names it; the holder's own key where nobody is known. */
+    ownerOf?: (volume: VolumeDetail) => Pick<VolumeOwner, "key" | "name">
   },
 ): VolumeDetail[] {
   const needle = options.query.trim().toLowerCase()
+  const ownerOf = options.ownerOf ?? holderOf
   const kept = volumes.filter(
     (volume) =>
-      matches(volume, needle) &&
+      matches(volume, needle, ownerOf(volume).name) &&
       inShow(volume, options.show, options.backups.get(volume.name)) &&
-      (!options.standing || standing(volume) === options.standing) &&
-      (!options.holder || holderOf(volume).key === options.holder),
+      (!options.holder || ownerOf(volume).key === options.holder),
   )
   const sign = options.sort.desc ? -1 : 1
   const by = (a: VolumeDetail, b: VolumeDetail): number => {
@@ -356,7 +429,7 @@ export function pruneShare(volumes: VolumeDetail[]) {
 }
 
 /** A volume's views, the first the one its page opens on. */
-export const VOLUME_TABS = ["files", "mounts", "backups", "configuration"] as const
+export const VOLUME_TABS = ["overview", "files", "configuration"] as const
 export type VolumeTab = (typeof VOLUME_TABS)[number]
 
 /** A volume's own page, opened on one of its views. */
@@ -365,14 +438,35 @@ export function volumeHref(name: string, tab?: string): string {
   return tab && tab !== VOLUME_TABS[0] ? `${base}?tab=${encodeURIComponent(tab)}` : base
 }
 
-/** The Volumes table's filters and order, which a volume's rail reads as its own. */
+/** Where the Volumes list keeps its filters and order. */
 export const VOLUME_FILTER_KEYS = {
   query: "docker.volumes.query",
   show: "docker.volumes.show",
-  standing: "docker.volumes.standing",
   holder: "docker.volumes.holder",
   sort: "docker.volumes.sort",
+  view: "docker.volumes.view",
 } as const
+
+/**
+ * The longest a remembered holder holds the list in its ghosts for the
+ * containers' first frame, which says whose each volume is (as the Stacks
+ * list waits, `OWNERS_WAIT_MS`).
+ */
+export const VOLUME_OWNERS_WAIT_MS = 6_000
+
+/**
+ * The holder the list is narrowed to. A holder that has gone since it was
+ * chosen is no filter; one that may only not be known yet, while the
+ * containers are still to say whose each volume is (`pending`), is kept.
+ */
+export function holderInForce(holder: string, keys: Iterable<string>, pending: boolean): string {
+  if (!holder || pending) return holder
+  for (const key of keys) if (key === holder) return holder
+  return ""
+}
+
+/** Largest first: what a volume is opened for is most often the space it takes. */
+export const DEFAULT_VOLUME_SORT: VolumeSort = { key: "size", desc: true }
 
 /** The name as a row has room for it: a hash nobody chose is its first twelve characters. */
 export function shortName(volume: Pick<VolumeDetail, "name" | "labels">): string {
@@ -404,35 +498,250 @@ export function mountLines<T>(users: T[], lines = 2): { shown: T[]; more: number
   return { shown: users.slice(0, lines - 1), more: users.length - (lines - 1) }
 }
 
-const ORDER_WORDS: Record<SortKey, [desc: string, asc: string]> = {
-  size: ["largest first", "smallest first"],
-  name: ["by name, reversed", "by name"],
-  mounted: ["most mounted first", "least mounted first"],
-  standing: ["by state, reversed", "by state"],
-  created: ["newest first", "oldest first"],
+/** What a share or other mount a local volume's options name is called in a sentence. */
+const MOUNT_WORDS: Record<string, string> = {
+  nfs: "NFS share",
+  nfs4: "NFS share",
+  cifs: "SMB share",
+  smb3: "SMB share",
+  tmpfs: "memory",
+  bind: "bound folder",
 }
 
-/** The line under the rail's search: how many it lists, and by what or in what order. */
-export function railCaption(options: {
-  total: number
-  shown: number
-  /** What the list is narrowed to, in words; empty when it is not. */
-  narrowed: string[]
-  sort: VolumeSort
-}): string {
-  const { total, shown, narrowed, sort } = options
-  const count =
-    shown === total ? `${total} ${total === 1 ? "volume" : "volumes"}` : `${shown} of ${total}`
-  const after = narrowed.length > 0 ? narrowed.join(", ") : ORDER_WORDS[sort.key][sort.desc ? 0 : 1]
-  return `${count} · ${after}`
+export type VolumeFilesRoot =
+  /** The folder the volume's Files view opens, with why it is that one where it is not the mountpoint. */
+  | { path: string; why?: string }
+  /** Its files are on this server only while a container uses it, and none does now. */
+  | { path: null; sentence: string; why: string }
+
+/**
+ * Where a volume's files are on this server, for its Files view, or nothing
+ * when they never are (another driver's volume with no mountpoint): the page
+ * offers the view only when this returns one.
+ *
+ * A plain local volume's files are its mountpoint's. A bind volume's are the
+ * folder it binds (`dataPath`), always there, where the mountpoint is an empty
+ * folder until a container starts. A share, memory or another driver's volume
+ * is mounted onto the mountpoint only while a container uses it, so the
+ * mountpoint is opened only then: an empty folder the rest of the time would
+ * say the volume is empty.
+ */
+export function volumeFilesRoot(
+  volume: Pick<VolumeDetail, "driver" | "mountpoint" | "mountType" | "dataPath" | "usedBy">,
+): VolumeFilesRoot | undefined {
+  const { dataPath, mountpoint } = volume
+  if (dataPath) {
+    return dataPath === mountpoint
+      ? { path: dataPath }
+      : {
+          path: dataPath,
+          why: "Docker binds this folder onto the volume while a container uses it. Its files are here at every moment.",
+        }
+  }
+  if (!mountpoint) return undefined
+  const local = volume.driver === "local"
+  // A plain local volume, read from a server that does not send `dataPath`.
+  if (local && !volume.mountType) return { path: mountpoint }
+  const what = local
+    ? `The ${MOUNT_WORDS[volume.mountType ?? ""] ?? `${volume.mountType} mount`}`
+    : volume.driver
+  const mounts = local
+    ? `Docker mounts it onto ${mountpoint} when a container that uses the volume starts, and takes it off when the last one stops.`
+    : `Docker hands the volume to the ${volume.driver} plugin, which mounts it at ${mountpoint} while a container uses it.`
+  if (volume.usedBy.some((user) => UP.has(user.state))) return { path: mountpoint, why: mounts }
+  return {
+    path: null,
+    sentence: local
+      ? `${what} is here only while a container uses it.`
+      : `${what} keeps this volume: its files are here only while a container uses it.`,
+    why: `${mounts} Until then that folder is empty, so nothing is listed rather than an empty folder.`,
+  }
 }
 
-/** A filter chip's words, for the rail's caption. */
-export const SHOW_LABEL: Record<Show, string> = {
-  all: "",
-  running: "in use",
-  stopped: "stopped",
-  unmounted: "not mounted",
-  prunable: "a prune would delete",
-  unprotected: "not backed up",
+/* ----------------------------------------------------------------- owners -- */
+
+/**
+ * Whose a volume is, as the list names it and its holder menu groups it: a
+ * deployment by its project's name (not the `jd-e12` its compose project is
+ * called), the dashboard, a compose project, a container that runs on its
+ * own, or nobody. The same reading as the Containers list's owners
+ * (`ContainerOwner`), made from the containers that mount the volume, and for
+ * one nothing mounts from the compose project its labels name.
+ */
+export type VolumeOwnerKind = "deployment" | "stack" | "dashboard" | "container" | "none"
+
+export type VolumeOwner = {
+  /** What the holder filter keeps: one key for everything of one owner. */
+  key: string
+  kind: VolumeOwnerKind
+  /** What the list calls it. */
+  name: string
+  /** Its compose project, for a stack's page and its lane hue. */
+  stack?: string
+  /** The deployment, once the fleet has answered. */
+  project?: DeploymentSummary
+  /** The container that holds it, for one that runs on its own. */
+  container?: string
+  preview?: boolean
+}
+
+export type VolumeOwnerContext = {
+  /** Who a container belongs to, as the Containers list says it; undefined for one it has not seen. */
+  ownerOfContainer: (id: string) => ContainerOwner | undefined
+  /** The fleet's deployments by the environment their compose projects are named for. */
+  environments: ReadonlyMap<number, DeploymentSummary>
+  /** A project's staging or preview environments, as the Containers list names them. */
+  others?: ReadonlyMap<number, OtherEnvironment>
+  /** The dashboard's own compose projects (`dashboardProjects`). */
+  own: ReadonlySet<string>
+}
+
+/** A deployment's compose project: `jd-e<environment>`, as the deploy runtime names it. */
+const DEPLOYMENT_PROJECT = /^jd-e(\d+)$/
+
+/** The dashboard as an owner, under the key the Containers list gives it. */
+const DASHBOARD_OWNER = {
+  key: "just-dashboard",
+  kind: "dashboard",
+  name: "Just Dashboard",
+} as const
+
+export function volumeOwner(volume: VolumeDetail, context: VolumeOwnerContext): VolumeOwner {
+  const holder = holderOf(volume)
+  if (holder.kind === "none") return { key: "none", kind: "none", name: "Nothing mounts it" }
+  // The container that says whose it is: one of the stack's, or the one that runs on its own.
+  const by =
+    holder.kind === "stack" ? volume.usedBy.find((u) => u.stack === holder.name) : volume.usedBy[0]
+  const known = by ? context.ownerOfContainer(by.id) : undefined
+  const stack = holder.kind === "stack" ? holder.name : undefined
+  if (known?.kind === "deployment") {
+    return {
+      key: known.key,
+      kind: "deployment",
+      name: known.name,
+      stack: known.stack ?? stack,
+      project: known.project,
+      preview: known.preview,
+    }
+  }
+  if (known?.kind === "dashboard" || (stack !== undefined && context.own.has(stack))) {
+    return { ...DASHBOARD_OWNER, stack: known?.stack ?? stack }
+  }
+  if (holder.kind === "container") {
+    return { key: holder.key, kind: "container", name: holder.name, container: by?.id }
+  }
+  // A stack nothing of runs any more: a deployment's is still told by its
+  // name, as the Containers list names its environment (a staging one as
+  // "shop · Staging"), so its leftover volume and its live ones are one
+  // owner by one name. A container of the project that is there says better:
+  // one the Containers list does not take for a deployment's (its labels do
+  // not say so) makes a hand-named `jd-e5` a compose project like any other.
+  const environment = known ? null : DEPLOYMENT_PROJECT.exec(holder.name)
+  if (environment) {
+    const id = Number(environment[1])
+    const production = context.environments.get(id)
+    const other = production ? undefined : context.others?.get(id)
+    return {
+      key: `deployment:${id}`,
+      kind: "deployment",
+      name: production
+        ? production.name
+        : other
+          ? `${other.project.name} · ${other.name}`
+          : holder.name,
+      stack: holder.name,
+      project: production ?? other?.project,
+    }
+  }
+  return { key: holder.key, kind: "stack", name: holder.name, stack: holder.name }
+}
+
+/** The kinds of owner in the order the holder menu lists them. */
+export const OWNER_KINDS: VolumeOwnerKind[] = [
+  "deployment",
+  "stack",
+  "dashboard",
+  "container",
+  "none",
+]
+
+export type OwnerShare = {
+  owner: VolumeOwner
+  count: number
+  size: number
+  /** A stack or deployment with nothing of it left mounting any of its volumes. */
+  down: boolean
+}
+
+/**
+ * Every owner with how many volumes it holds and the bytes in them, the most
+ * first (who holds the most is what the list cut by owner is read for), and
+ * the volumes nothing mounts last whatever they hold.
+ */
+export function ownerShares(
+  volumes: VolumeDetail[],
+  ownerOf: (volume: VolumeDetail) => VolumeOwner,
+): OwnerShare[] {
+  const map = new Map<string, OwnerShare>()
+  for (const volume of volumes) {
+    const owner = ownerOf(volume)
+    const share = map.get(owner.key) ?? { owner, count: 0, size: 0, down: true }
+    share.count += 1
+    share.size += Math.max(volume.size, 0)
+    share.down &&= (owner.kind === "stack" || owner.kind === "deployment") && !volume.usedBy.length
+    map.set(owner.key, share)
+  }
+  return [...map.values()].sort(
+    (a, b) =>
+      Number(a.owner.kind === "none") - Number(b.owner.kind === "none") ||
+      b.size - a.size ||
+      a.owner.name.localeCompare(b.owner.name),
+  )
+}
+
+/** The rows cut by owner, the groups in `shares`' order and each group's rows in the list's. */
+export function groupByOwner(
+  rows: VolumeDetail[],
+  shares: OwnerShare[],
+  ownerOf: (volume: VolumeDetail) => VolumeOwner,
+): { share: OwnerShare; rows: VolumeDetail[] }[] {
+  const byKey = new Map<string, VolumeDetail[]>()
+  for (const row of rows) {
+    const key = ownerOf(row).key
+    const group = byKey.get(key)
+    if (group) group.push(row)
+    else byKey.set(key, [row])
+  }
+  return shares.flatMap((share) => {
+    const own = byKey.get(share.owner.key)
+    return own ? [{ share, rows: own }] : []
+  })
+}
+
+/* ----------------------------------------------------------------- choice -- */
+
+/**
+ * Whether a volume can be chosen to be deleted: nothing mounts it, running
+ * or stopped. Docker refuses to delete one a container holds, so a box that
+ * chose it would choose nothing.
+ */
+export function deletable(volume: Pick<VolumeDetail, "usedBy">): boolean {
+  return volume.usedBy.length === 0
+}
+
+/**
+ * Whether deleting a volume leaves its files where they are. A local volume
+ * with driver options mounts something else, a folder by bind, a share, a
+ * disk: Docker's delete unmounts it and removes the empty mount point, and
+ * what it mounted is untouched (`docker volume rm` on a bind-backed volume
+ * leaves the bound folder's files). A tmpfs is memory, gone with the mount.
+ * Another driver's delete is that plugin's to decide, so it is not promised.
+ */
+export function deleteKeepsFiles(volume: Pick<VolumeDetail, "driver" | "mountType">): boolean {
+  return volume.driver === "local" && Boolean(volume.mountType) && volume.mountType !== "tmpfs"
+}
+
+/** The bytes Docker measured in some volumes, the unmeasured counted as nothing. */
+export function storedIn(volumes: Pick<VolumeDetail, "size">[]): number {
+  return volumes.reduce((sum, v) => sum + Math.max(v.size, 0), 0)
 }

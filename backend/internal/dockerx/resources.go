@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -56,11 +57,13 @@ func (c *Client) CreateVolume(ctx context.Context, spec VolumeSpec) (*Volume, er
 	if err != nil {
 		return nil, err
 	}
-	return &Volume{
+	created := &Volume{
 		Name: v.Name, Driver: v.Driver, Mountpoint: v.Mountpoint,
 		CreatedAt: v.CreatedAt, Scope: v.Scope, Labels: labelsOrEmpty(v.Labels), RefCount: 0,
 		MountType: optionMount(v.Options),
-	}, nil
+	}
+	created.DataPath, created.Elsewhere = VolumeFolder(v.Driver, v.Mountpoint, v.Options)
+	return created, nil
 }
 
 // labelsOrEmpty keeps a volume without labels an empty object on the wire. A
@@ -82,8 +85,91 @@ type VolumeDetail struct {
 	// it is read from a disk-usage walk that can be missing or cached, while
 	// "which container, at which path" is what decides whether to delete.
 	UsedBy []VolumeUser `json:"usedBy"`
+	// UsersUnread says the container listing failed, so UsedBy is empty
+	// because nobody could look, not because nothing mounts the volume. The
+	// page must not read that as "a prune deletes it".
+	UsersUnread bool `json:"usersUnread,omitempty"`
 	// Options and the driver, for the volumes that are not plain local ones.
 	Options map[string]string `json:"options,omitempty"`
+}
+
+// volumeDataPath reads where a volume's files are at every moment, or ""
+// where they are on this server only while something mounts the volume. The
+// local driver mounts a volume only when its options name a type or a device;
+// without either its files are the mountpoint's own. With `o=bind` they are
+// the device folder, which Docker binds onto the mountpoint while a container
+// uses the volume and which holds them the rest of the time.
+func volumeDataPath(driver, mountpoint string, options map[string]string) string {
+	if driver != "local" {
+		return ""
+	}
+	if options["type"] == "" && options["device"] == "" {
+		return mountpoint
+	}
+	if optionMount(options) != "bind" {
+		return ""
+	}
+	device := options["device"]
+	// A relative device is read against the daemon's own working directory,
+	// which is nothing this server can name for it.
+	if !filepath.IsAbs(device) {
+		return ""
+	}
+	return filepath.Clean(device)
+}
+
+// Where a volume's files are kept when no folder on this server holds them at
+// every moment (Volume.Elsewhere). The mountpoint of such a volume is an empty
+// folder whenever no container uses it, so a backup taken of it here archives
+// nothing and reports success; the backups coverage says where the files are
+// instead of offering one.
+const (
+	// KeptOnShare is a network filesystem the local driver mounts: nfs, cifs …
+	KeptOnShare = "share"
+	// KeptInMemory is a tmpfs, whose files go when the last container stops.
+	KeptInMemory = "memory"
+	// KeptOnMount is any other filesystem the local driver mounts: a disk's
+	// device, or a bind of a folder this server cannot name.
+	KeptOnMount = "mount"
+	// KeptByDriver is another driver's volume, whose files are the driver's.
+	KeptByDriver = "driver"
+)
+
+// shareTypes are the filesystem types a local volume mounts from another
+// machine.
+var shareTypes = map[string]bool{
+	"nfs": true, "nfs4": true, "cifs": true, "smb3": true, "smbfs": true,
+	"ceph": true, "glusterfs": true, "sshfs": true, "fuse.sshfs": true, "9p": true,
+}
+
+// volumeElsewhere says where a volume's files are kept when no folder here
+// holds them at every moment (dataPath is empty), and nothing when one does.
+// A plain local volume with no mountpoint at all is neither.
+func volumeElsewhere(driver string, options map[string]string, dataPath string) string {
+	if dataPath != "" {
+		return ""
+	}
+	if driver != "local" {
+		return KeptByDriver
+	}
+	kind := options["type"]
+	switch {
+	case kind == "" && options["device"] == "":
+		return ""
+	case kind == "tmpfs" || kind == "ramfs":
+		return KeptInMemory
+	case shareTypes[kind]:
+		return KeptOnShare
+	}
+	return KeptOnMount
+}
+
+// VolumeFolder answers the folder on this server that holds a volume's files
+// at every moment, or, when none does, where they are kept instead (one of the
+// Kept* words). A backup reads the folder; it has nothing to read otherwise.
+func VolumeFolder(driver, mountpoint string, options map[string]string) (folder, elsewhere string) {
+	folder = volumeDataPath(driver, mountpoint, options)
+	return folder, volumeElsewhere(driver, options, folder)
 }
 
 type VolumeUser struct {
@@ -113,6 +199,7 @@ func (c *Client) VolumeDetail(ctx context.Context, name string) (*VolumeDetail, 
 		UsedBy:  []VolumeUser{},
 		Options: v.Options,
 	}
+	d.DataPath, d.Elsewhere = VolumeFolder(v.Driver, v.Mountpoint, v.Options)
 	if du := c.diskUsage(ctx); du != nil {
 		for _, entry := range du.Volumes {
 			if entry.Name == v.Name && entry.UsageData != nil {
@@ -123,15 +210,17 @@ func (c *Client) VolumeDetail(ctx context.Context, name string) (*VolumeDetail, 
 		}
 	}
 	users, err := c.volumeUsers(ctx)
-	if err == nil {
-		d.UsedBy = users[v.Name]
-		if d.UsedBy == nil {
-			d.UsedBy = []VolumeUser{}
-		}
-		// A stopped container is a user: Docker refuses to remove the volume
-		// under it and its prune leaves it alone.
-		d.InUse = d.InUse || len(d.UsedBy) > 0
+	if err != nil {
+		d.UsersUnread = true
+		return d, nil
 	}
+	d.UsedBy = users[v.Name]
+	if d.UsedBy == nil {
+		d.UsedBy = []VolumeUser{}
+	}
+	// A stopped container is a user: Docker refuses to remove the volume
+	// under it and its prune leaves it alone.
+	d.InUse = d.InUse || len(d.UsedBy) > 0
 	return d, nil
 }
 
@@ -169,10 +258,11 @@ func (c *Client) ListVolumesWithUsers(ctx context.Context) ([]VolumeDetail, erro
 	if err != nil {
 		return nil, err
 	}
-	users, _ := c.volumeUsers(ctx)
+	users, err := c.volumeUsers(ctx)
+	unread := err != nil
 	out := make([]VolumeDetail, 0, len(vols))
 	for _, v := range vols {
-		d := VolumeDetail{Volume: v, UsedBy: users[v.Name]}
+		d := VolumeDetail{Volume: v, UsedBy: users[v.Name], UsersUnread: unread}
 		if d.UsedBy == nil {
 			d.UsedBy = []VolumeUser{}
 		}
@@ -234,16 +324,19 @@ func (c *Client) CreateNetwork(ctx context.Context, spec NetworkSpec) (*Network,
 	if err != nil {
 		return &Network{ID: res.ID, Name: name, Driver: driver}, nil
 	}
+	// A new network has nobody on it: said as an empty list, not as null,
+	// which a reader of `usedBy.length` falls over.
 	out := &Network{
 		ID: insp.ID, Name: insp.Name, Driver: insp.Driver, Scope: insp.Scope,
 		Internal: insp.Internal, Attachable: insp.Attachable, IPv6: insp.EnableIPv6,
 		Created: insp.Created.UTC(), Labels: insp.Labels, Subnets: []string{},
+		UsedBy: []string{}, MembersKnown: true,
+		Bridge: bridgeDevice(insp.ID, insp.Name, insp.Driver, insp.Options),
 	}
-	for _, cfg := range insp.IPAM.Config {
-		if cfg.Subnet != "" {
-			out.Subnets = append(out.Subnets, cfg.Subnet)
-		}
+	if out.Labels == nil {
+		out.Labels = map[string]string{}
 	}
+	out.readPools(insp.IPAM.Config)
 	return out, nil
 }
 
@@ -265,6 +358,9 @@ type NetworkDetail struct {
 	// MembersError is the container listing failing: the members' states,
 	// stacks and other networks are then unknown, not empty.
 	MembersError string `json:"membersError,omitempty"`
+	// Remote are a swarm overlay's service tasks on other nodes: on the
+	// network, but not containers this server has.
+	Remote []RemoteTask `json:"remote,omitempty"`
 }
 
 type NetworkMember struct {
@@ -277,8 +373,13 @@ type NetworkMember struct {
 	IPv6    string   `json:"ipv6,omitempty"`
 	MAC     string   `json:"mac,omitempty"`
 	Aliases []string `json:"aliases"`
-	State   string   `json:"state,omitempty"`
-	Stack   string   `json:"stack,omitempty"`
+	// DNSNames are the names the network's DNS resolves to it, as Docker 25
+	// and later report them: its name, its aliases, its short ID and its
+	// hostname. Absent on an older Engine, and on the default bridge, which
+	// resolves no names.
+	DNSNames []string `json:"dnsNames,omitempty"`
+	State    string   `json:"state,omitempty"`
+	Stack    string   `json:"stack,omitempty"`
 	// Unread is a member whose own inspect failed, so its aliases are
 	// unknown rather than none.
 	Unread bool `json:"unread,omitempty"`
@@ -310,19 +411,18 @@ func (c *Client) NetworkDetail(ctx context.Context, id string) (*NetworkDetail, 
 			// panel's `usedBy.length` took the page down. Members below carries
 			// the same answer in more detail, and this stays a list.
 			UsedBy: []string{},
+			// The host device, as the list says it: the page falls back to
+			// this read when the list fails, and lost the device then.
+			Bridge: bridgeDevice(insp.ID, insp.Name, insp.Driver, insp.Options),
 		},
 		Options: insp.Options,
 		Members: []NetworkMember{},
 		System:  IsSystemNetwork(insp.Name),
 	}
-	for _, cfg := range insp.IPAM.Config {
-		if cfg.Subnet != "" {
-			d.Subnets = append(d.Subnets, cfg.Subnet)
-		}
-		if cfg.Gateway != "" && d.Gateway == "" {
-			d.Gateway = cfg.Gateway
-		}
+	if d.Labels == nil {
+		d.Labels = map[string]string{}
 	}
+	d.readPools(insp.IPAM.Config)
 	// Aliases and state are not in the network inspect, only in the
 	// container's — which is why this joins rather than reads one endpoint.
 	state := map[string]Container{}
@@ -334,23 +434,10 @@ func (c *Client) NetworkDetail(ctx context.Context, id string) (*NetworkDetail, 
 	} else {
 		d.MembersError = listErr.Error()
 	}
-	// A member whose own inspect fails is marked unread: its aliases are not
-	// known, which is not the same as having none.
-	aliases := func(m *NetworkMember) {
-		member, err := cli.ContainerInspect(ctx, m.ID)
-		switch {
-		case err != nil:
-			m.Unread = true
-		case member.NetworkSettings != nil:
-			if eps := member.NetworkSettings.Networks[d.Name]; eps != nil {
-				m.Aliases = append(m.Aliases, eps.Aliases...)
-				if m.MAC == "" {
-					m.MAC = eps.MacAddress
-				}
-			}
-		}
-	}
 	for memberID, ep := range insp.Containers {
+		if !isContainerKey(memberID) {
+			continue
+		}
 		m := NetworkMember{
 			ID: memberID, Name: strings.TrimPrefix(ep.Name, "/"),
 			IPv4: ep.IPv4Address, IPv6: ep.IPv6Address, MAC: ep.MacAddress,
@@ -366,9 +453,7 @@ func (c *Client) NetworkDetail(ctx context.Context, id string) (*NetworkDetail, 
 				}
 			}
 		}
-		aliases(&m)
 		d.Members = append(d.Members, m)
-		d.UsedBy = append(d.UsedBy, m.Name)
 	}
 	// The inspect lists endpoints, and a stopped container holds none, so it
 	// is missing there while it still names this network and rejoins it on
@@ -378,11 +463,38 @@ func (c *Client) NetworkDetail(ctx context.Context, id string) (*NetworkDetail, 
 		if _, ok := insp.Containers[ct.ID]; ok || !slices.Contains(ct.Networks, d.Name) {
 			continue
 		}
-		m := NetworkMember{ID: ct.ID, Name: ct.Name, Aliases: []string{}, State: ct.State, Stack: ct.ComposeStack}
-		aliases(&m)
-		d.Members = append(d.Members, m)
+		d.Members = append(d.Members, NetworkMember{ID: ct.ID, Name: ct.Name, Aliases: []string{}, State: ct.State, Stack: ct.ComposeStack, Networks: []string{}})
+	}
+	// Aliases and the names DNS answers to are not in the network inspect,
+	// only in each container's — which is why this joins rather than reads
+	// one endpoint. A member whose own inspect fails is marked unread: its
+	// names are not known, which is not the same as having none.
+	ids := make([]string, len(d.Members))
+	for i, m := range d.Members {
+		ids[i] = m.ID
+	}
+	for i, read := range inspectMembers(ctx, cli, ids) {
+		m := &d.Members[i]
+		switch {
+		case read.err != nil:
+			m.Unread = true
+		case read.detail.NetworkSettings != nil:
+			if eps := read.detail.NetworkSettings.Networks[d.Name]; eps != nil {
+				m.Aliases = append(m.Aliases, eps.Aliases...)
+				// Docker 25 and later say exactly which names its DNS
+				// answers for the endpoint; older Engines leave it out, and
+				// the page derives them from the name and the aliases.
+				if len(eps.DNSNames) > 0 {
+					m.DNSNames = append([]string{}, eps.DNSNames...)
+				}
+				if m.MAC == "" {
+					m.MAC = eps.MacAddress
+				}
+			}
+		}
 		d.UsedBy = append(d.UsedBy, m.Name)
 	}
+	d.Remote = remoteTasks(insp)
 	d.Containers = len(d.Members)
 	sort.Slice(d.Members, func(i, j int) bool { return d.Members[i].Name < d.Members[j].Name })
 	sort.Strings(d.UsedBy)

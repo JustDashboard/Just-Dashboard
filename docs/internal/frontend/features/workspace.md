@@ -529,6 +529,10 @@ Each row says the most telling thing the server knows about the entry after its 
 corner; the details pane's *On this server* says everything known as linked sentences, including
 what the entry is inside and "Not backed up" for a folder that matters (`server-context.tsx`,
 `server-context-words.ts`, `GET /files/context`, checked by `tests/browser/files-context.spec.ts`).
+Every row is one height in every state (`file-row.tsx`): a link says where it leads after its name,
+on the same line and cut before the name is, as the phrase is, and a file's Edit and Download sit in
+a cell with no padding of its own. Held inside a place, the details pane calls the place's top by
+the place's name, under either name of a mount whose source is a link (`isPlaceTop`, `scope.ts`).
 
 A text file reads as what it is in the details pane and the viewer: Markdown rendered with a press
 back to the source, a CSV or TSV as a table, one-line JSON indented (`rendered-text.tsx`). Pictures

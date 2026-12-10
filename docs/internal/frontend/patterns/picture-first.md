@@ -35,7 +35,7 @@ The parts and their props are in [`../components/wiring.md`](../components/wirin
    on the page names its nodes. One rule, in [`pictures-on-a-phone.md`](pictures-on-a-phone.md).
 7. **Not on a workbench, and not twice.** A workbench opens on its work. A page with views draws
    the picture once: over the views when it describes the whole thing, inside the first view when
-   it describes only that view (an image, a volume, an egress group's Members).
+   it describes only that view (an image, an egress group's Members).
 
 ## As wide as the page, as short as it can be
 

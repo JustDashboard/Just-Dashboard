@@ -111,7 +111,7 @@ const [view, setView] = useViewTab(VIEWS)
 | Prop | What it does |
 | --- | --- |
 | `label` | The tab list's name, required: "Views of nginx.service". Keep the `Views of <name>` form. |
-| `views` | `{ key, label, count?, dot?, disabled? }[]`. A count of 0 is not drawn. `dot` is `{ tone, label }`; the label is read after the tab's name. |
+| `views` | `{ key, label, count?, countRoom?, dot?, disabled? }[]`. A count of 0 is not drawn. `countRoom` (1, 2 or 3 figures) is for a count the page reads after it draws the strip: its room is held from the first paint, empty while the count is undefined or 0 and holding the figure once known, so the tabs after it stand still as it lands (D11); a page opts in with `count: data ? n : undefined, countRoom: 2`. Without it a count takes its room only once drawn. `dot` is `{ tone, label }`; the label is read after the tab's name. |
 | `value` | The view on screen. |
 | `onValueChange` | Given, `ViewTabs` holds the `Tabs` and its `children` are the panels (`TabsContent` from `ui/tabs`). Left out, it is the strip alone and stands inside the caller's `Tabs` (`ViewTabList` is that strip by name). |
 | `size` | `md`, 40px, a page's strip (the default); `sm`, 36px, a pane's or a workbench's. |
@@ -183,7 +183,10 @@ gutter (`--page-inset`, 20px until the page names it), so the chip cut at the ed
 screen; from `sm` it wraps. The bleed is sideways only. It used to step out above and below as room
 for the focus ring, and inside a `space-y` stack that negative margin replaced the gap, so the
 certificate sources sat flush on the first certificate (PGP-06). On a phone the ring is drawn inside
-the chip instead.
+the chip instead. It scrolls sideways only (`overflow-y: hidden`): under a finger a chip's 44px press
+box reaches 8px past its 28px face, and a strip that scrolled both ways moved up and down under a
+thumb swiping it along. The strip clips that reach; one that wants all of it makes room with padding
+its own margin takes back, as the Images toolbar's does, where its parent is not a `space-y` stack.
 
 | Prop | What it does |
 | --- | --- |

@@ -427,13 +427,42 @@ func redactRawInspect(doc map[string]any) {
 			}
 		}
 	}
-	cfg, ok := doc["Config"].(map[string]any)
-	if !ok {
-		return
+	if cfg, ok := doc["Config"].(map[string]any); ok {
+		redactRawConfig(cfg)
 	}
+}
+
+// redactRawImageInspect withholds what an image's inspect document carries:
+// its Config as a container's is withheld, and the ContainerConfig the
+// classic builder left beside it, which is the configuration of the build's
+// last step (its Cmd is that step's instruction, its Env and Labels the
+// image's own) and so holds the same credentials a second time. The image's
+// history is the typed route's (dockerx.WithholdImageDetail).
+func redactRawImageInspect(doc map[string]any) {
+	for _, key := range []string{"Config", "ContainerConfig"} {
+		if cfg, ok := doc[key].(map[string]any); ok {
+			redactRawConfig(cfg)
+		}
+	}
+}
+
+// redactRawConfig withholds a Config block, a container's or an image's: the
+// entrypoint with the command as the one argv they run as, the health check,
+// each ONBUILD trigger as the Dockerfile line it is (dockerx.MaskBuildTrigger),
+// the labels and the environment by IsSecretEnv. The triggers are an image's
+// (`ONBUILD RUN curl -u …`, `ONBUILD ENV SECRET a b`): no typed route carries
+// them, so the raw document is the one that must not.
+func redactRawConfig(cfg map[string]any) {
 	rawArgv(rawField{cfg, "Entrypoint"}, rawField{cfg, "Cmd"})
 	if check, ok := cfg["Healthcheck"].(map[string]any); ok {
 		rawArgv(rawField{check, "Test"})
+	}
+	if triggers, ok := cfg["OnBuild"].([]any); ok {
+		for i, trigger := range triggers {
+			if line, ok := trigger.(string); ok {
+				triggers[i] = dockerx.MaskBuildTrigger(line)
+			}
+		}
 	}
 	rawLabels(cfg, "Labels")
 	env, ok := cfg["Env"].([]any)
@@ -555,6 +584,21 @@ func (s *Server) handleImageDetail(w http.ResponseWriter, r *http.Request) error
 		dockerx.WithholdImageDetail(detail)
 	}
 	httpx.JSON(w, http.StatusOK, detail)
+	return nil
+}
+
+// handleImageRaw is the Engine's own inspect document for an image, the image
+// page's Inspect view. Below system.admin it is withheld as the typed view is
+// (redactRawImageInspect), or the raw view would be the way round it.
+func (s *Server) handleImageRaw(w http.ResponseWriter, r *http.Request) error {
+	doc, err := s.modules.docker.InspectImageRaw(r.Context(), httpx.URLParam(r, "id"))
+	if err != nil {
+		return s.dockerErr(err)
+	}
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		redactRawImageInspect(doc)
+	}
+	httpx.JSON(w, http.StatusOK, doc)
 	return nil
 }
 
@@ -1376,18 +1420,28 @@ func requireComposePhraseWS(w http.ResponseWriter, r *http.Request, action docke
 // ---------------------------------------------------- events & diagnosis ---
 
 // eventFilterFrom reads the feed's question from a request: the kinds and
-// text the host feed narrows by, and the one container or compose project a
-// container's or a stack's page is about.
+// text the host feed narrows by, and the one container, compose project or
+// network a container's, a stack's or a network's page is about.
 func eventFilterFrom(q url.Values) (dockerx.EventFilter, error) {
-	f := dockerx.EventFilter{Search: q.Get("search"), Container: q.Get("container"), Stack: q.Get("stack")}
+	f := dockerx.EventFilter{
+		Search: q.Get("search"), Container: q.Get("container"), Stack: q.Get("stack"), Network: q.Get("network"),
+	}
+	// Read as written: "network, " or "Network" names the network kind, where
+	// compared as sent it named a kind no event has, and hid the joins.
 	if raw := q.Get("kinds"); raw != "" {
-		f.Kinds = strings.Split(raw, ",")
+		for _, kind := range strings.Split(raw, ",") {
+			f.Kinds = append(f.Kinds, strings.ToLower(strings.TrimSpace(kind)))
+		}
 	}
 	if f.Container != "" && !eventContainer.MatchString(f.Container) {
 		return f, httpx.BadRequest("container must be a container's id or name")
 	}
 	if f.Stack != "" && !stackProject.MatchString(f.Stack) {
 		return f, httpx.BadRequest("stack must be a compose project name")
+	}
+	// Docker holds a network's name to what it holds a container's to.
+	if f.Network != "" && !eventContainer.MatchString(f.Network) {
+		return f, httpx.BadRequest("network must be a network's id or name")
 	}
 	return f, nil
 }
@@ -1419,7 +1473,7 @@ func (s *Server) handleDockerEvents(w http.ResponseWriter, r *http.Request) erro
 	// first followed once the ring has dropped its oldest events; absent
 	// before it has been followed at all, rather than the year one.
 	var since *time.Time
-	if kept := s.modules.dockerEvents.KeptSince(); !kept.IsZero() {
+	if kept := s.modules.dockerEvents.KeptSinceFor(filter); !kept.IsZero() {
 		since = &kept
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{
@@ -1514,6 +1568,9 @@ const eventCorrelationWindow = time.Minute
 // where one does not, and a stack action names the project every one of its
 // containers is labelled with — so all three are checked.
 func auditNames(entry *audit.Entry, ev *dockerx.Event) bool {
+	if ev.Type == "network" {
+		return auditNamesNetworkEvent(entry, ev)
+	}
 	target := strings.TrimSpace(entry.Target)
 	if target == "" {
 		return false
@@ -1551,8 +1608,10 @@ func (s *Server) handleDockerEventStream(w http.ResponseWriter, r *http.Request)
 
 	// Subscribed before the past is read, so an event recorded between the
 	// two is sent rather than lost; one recorded in that moment arrives
-	// twice, and every reader drops the second copy.
-	events, unsubscribe := s.modules.dockerEvents.Subscribe()
+	// twice, and every reader drops the second copy. For the question asked:
+	// handed only what answers it, another network's joins or another
+	// container's burst cannot fill its buffer and push its own out.
+	events, unsubscribe := s.modules.dockerEvents.SubscribeFor(filter)
 	defer unsubscribe()
 	// The buffered past first, so a feed opened at 09:00 can still show the
 	// container that died at 03:00. Sent when it is empty too, as `[]`: the

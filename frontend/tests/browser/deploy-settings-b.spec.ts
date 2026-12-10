@@ -1060,6 +1060,45 @@ test.describe("Databases & backups", () => {
     )
   })
 
+  /**
+   * A refused gate's detail says which volume and what can be done, and the
+   * card has one line for it: the whole sentence is the hover of what shows,
+   * so the reader is never left with half of it.
+   */
+  test("a refused gate's detail is whole on hover where its card cuts it", async ({ page }) => {
+    const detail =
+      "persistent volume media keeps its files on a network share, which no backup job here can cover; remove the backup policy or keep its files in a folder on this server"
+    await mockProject(page)
+    await page.route("**/api/v1/backups/", (route) =>
+      json(route, [
+        backupJob({ id: 4, name: "Nightly snapshot", lastSuccessAt: now, nextRun: now }),
+      ]),
+    )
+    await page.route("**/api/v1/deploy/7/runs/84", async (route) => {
+      if (route.request().method() !== "GET") return route.fallback()
+      await json(route, {
+        run,
+        steps: steps.map((step) =>
+          step.key === "backup_gate"
+            ? {
+                ...step,
+                state: "failed",
+                evidence: {
+                  backups: [
+                    { jobId: 4, status: "unavailable", fresh: false, restoreTested: false, detail },
+                  ],
+                },
+              }
+            : step,
+        ),
+      })
+    })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto("/deploy/7/settings/databases")
+    const evidence = page.getByRole("list", { name: "Latest backup gate evidence" })
+    await expect(evidence.getByTitle(detail, { exact: true })).toHaveText(detail)
+  })
+
   test("a volume dependency can be added and saved", async ({ page }) => {
     await mockProject(page)
     await page.route("**/api/v1/docker/volumes/", (route) =>

@@ -359,8 +359,12 @@ var deploymentEventKinds = []string{"container", "network"}
 // no event. The rule is dockerx's (Event.EnvironmentID), because the store
 // that keeps a deployment's events past this process asks the same question
 // of every event as it arrives, and two spellings of it would be two answers.
+//
+// A container joining or leaving one of its networks is not one: the store
+// never keeps a join, and its container's start and stop already say it. The
+// socket's plain subscription is handed none; this holds if it ever is.
 func ownsEvent(event dockerx.Event, environmentID int64) bool {
-	return event.OwnedBy(environmentID)
+	return !event.JoinsNetwork() && event.OwnedBy(environmentID)
 }
 
 // lifecycleQuery is the question the Events view asks, in the two halves it is

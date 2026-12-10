@@ -4,7 +4,6 @@ import { useSyncExternalStore } from "react"
 import { External } from "@/components/icons"
 import { onThisServer } from "@/hooks/use-tailnet-shares"
 import type { useConfirm } from "@/components/confirm-dialog"
-import { FormNote } from "@/components/form"
 import { Tag } from "@/components/tag"
 
 const noSubscription = () => () => {}
@@ -69,22 +68,4 @@ const DATABASE_HINTS =
 
 export function looksLikeDatabase(...hints: (string | undefined)[]): boolean {
   return hints.some((hint) => hint !== undefined && DATABASE_HINTS.test(hint))
-}
-
-/**
- * The sentence that has to sit above a file browser pointed at a database.
- *
- * A database's files are consistent only from the database's point of view;
- * editing one underneath a running Postgres is how a volume stops being
- * restorable, and neither the file manager nor the browser embedded in these
- * panels gives any hint that this directory is different from any other.
- */
-export function DatabaseStorageWarning() {
-  return (
-    <FormNote className="text-warning">
-      This looks like a database&apos;s own files. Reading is safe; changing or deleting one
-      underneath a running database corrupts it in ways that only show up later. Stop the container
-      first if you need to write here.
-    </FormNote>
-  )
 }

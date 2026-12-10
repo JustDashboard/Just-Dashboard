@@ -49,7 +49,10 @@ const LOOP_GAP_MS = 10 * 60_000
 const OOM_EXIT_MS = 1_000
 
 export function eventKey(event: DockerEvent) {
-  return `${event.time}|${event.type}|${event.action}|${event.id ?? event.name}`
+  const key = `${event.time}|${event.type}|${event.action}|${event.id ?? event.name}`
+  // A network's join or leave is the network's event about a container: two
+  // containers joining it in one instant are two events, not one copy.
+  return event.container ? `${key}|${event.container}` : key
 }
 
 /**
@@ -60,14 +63,16 @@ export function eventKey(event: DockerEvent) {
  */
 export function dedupeEvents(events: DockerEvent[]): DockerEvent[] {
   const seen = new Set<string>()
-  const out: DockerEvent[] = []
+  const out: { event: DockerEvent; at: number }[] = []
   for (const event of events) {
     const key = eventKey(event)
     if (seen.has(key)) continue
     seen.add(key)
-    out.push(event)
+    out.push({ event, at: at(event) })
   }
-  return out.sort((a, b) => at(b) - at(a))
+  // Each time read once: parsed in every comparison, a host-sized feed's
+  // dates were most of what reading it cost.
+  return out.sort((a, b) => b.at - a.at).map((one) => one.event)
 }
 
 function at(event: DockerEvent) {

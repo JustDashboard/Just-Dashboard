@@ -4,12 +4,17 @@ import { useMemo, useState } from "react"
 import {
   Box,
   ChevronRight,
+  Clock,
   CodeBracket,
   Copy,
+  Database,
   FolderClosed,
+  Gauge,
+  GitTag,
   Hash,
   Heart,
   Layers,
+  Linked,
   NetworkDevice,
   Servers,
   SettingsSliders,
@@ -29,8 +34,11 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
+  CONTAINER_INSPECT,
   EVERYTHING,
+  IMAGE_SUMMARY,
   MASK,
+  NETWORK_SUMMARY,
   SUMMARY,
   filterJson,
   inspectSections,
@@ -38,6 +46,9 @@ import {
   openingSection,
   sizeOf,
   stringKind,
+  NETWORK_INSPECT,
+  VOLUME_INSPECT,
+  type InspectScheme,
   type InspectSection,
   type Json,
 } from "@/components/docker/inspect"
@@ -45,12 +56,31 @@ import {
 /** Each section as the thing it describes, the way the rest of the page draws them. */
 const GLYPH: Record<string, Icon> = {
   [SUMMARY]: Box,
+  // An image's own fields are its names (tags, digests); its layers are GraphDriver's.
+  [IMAGE_SUMMARY]: GitTag,
+  RootFS: Hash,
+  Metadata: Clock,
   Config: SettingsSliders,
   State: Heart,
   HostConfig: Servers,
   NetworkSettings: NetworkDevice,
   Mounts: FolderClosed,
   GraphDriver: Layers,
+  [VOLUME_INSPECT.summary]: Database,
+  Options: SettingsSliders,
+  Labels: GitTag,
+  [EVERYTHING]: CodeBracket,
+}
+
+/** A network's sections, drawn as the network page draws each. */
+const NETWORK_GLYPH: Record<string, Icon> = {
+  [NETWORK_SUMMARY]: NetworkDevice,
+  IPAM: Hash,
+  Containers: Box,
+  Options: SettingsSliders,
+  Labels: GitTag,
+  Status: Gauge,
+  ConfigFrom: Linked,
   [EVERYTHING]: CodeBracket,
 }
 
@@ -72,6 +102,10 @@ const GLYPH: Record<string, Icon> = {
  * `doc` arrives masked unless the reader revealed it (`maskInspect`, in the
  * tab), and the filter reads what is drawn, so a hidden value cannot be found
  * by searching for it either.
+ *
+ * A network's Configuration draws it too (`scheme={NETWORK_INSPECT}`): the network's
+ * own fields, its pools, members, options and labels by section, masked by
+ * `maskNetworkInspect`.
  */
 export function InspectView({
   doc,
@@ -79,6 +113,7 @@ export function InspectView({
   current: picked,
   onPick,
   masked,
+  scheme = CONTAINER_INSPECT,
 }: {
   doc: Record<string, Json>
   query: string
@@ -87,9 +122,12 @@ export function InspectView({
   onPick: (key: string) => void
   /** Whether `doc` has credentials masked, for what a copy says it took. */
   masked: boolean
+  /** What kind of document it is: a container's unless said. */
+  scheme?: InspectScheme
 }) {
-  const sections = useMemo(() => inspectSections(doc), [doc])
-  const opening = openingSection(sections)
+  const sections = useMemo(() => inspectSections(doc, scheme), [doc, scheme])
+  const glyphs = scheme === NETWORK_INSPECT ? NETWORK_GLYPH : GLYPH
+  const opening = openingSection(sections, scheme)
   const current =
     sections.find((section) => section.key === picked) ??
     sections.find((section) => section.key === opening)!
@@ -111,6 +149,7 @@ export function InspectView({
               section={section}
               selected={section.key === current.key}
               found={found(section)}
+              glyph={glyphs[section.key] ?? Hash}
               onSelect={() => onPick(section.key)}
             />
           ))}
@@ -185,15 +224,16 @@ function SectionButton({
   section,
   selected,
   found,
+  glyph: Glyph,
   onSelect,
 }: {
   section: InspectSection
   selected: boolean
   /** Under a filter, how many values in it still match. */
   found?: number
+  glyph: Icon
   onSelect: () => void
 }) {
-  const Glyph = GLYPH[section.key] ?? Hash
   const count = found ?? sizeOf(section.value)
   return (
     <button

@@ -1,4 +1,5 @@
 import type { Page, Route } from "@playwright/test"
+import { showcaseFleet } from "./deploy-fixture"
 
 /**
  * A self-hosting server's volumes, as /docker/volumes draws them: a shop
@@ -116,10 +117,36 @@ function volume(
   },
 ) {
   const usedBy = options.usedBy ?? []
+  const driver = options.driver ?? "local"
+  const mountpoint = `/var/lib/docker/volumes/${name}/_data`
+  const opts = options.options ?? {}
+  // Where its files always are, as the inspect route says: a plain local
+  // volume's mountpoint, a bind volume's folder, none for a share or a plugin.
+  const dataPath =
+    driver !== "local"
+      ? undefined
+      : !opts.type && !opts.device
+        ? mountpoint
+        : options.mountType === "bind" && opts.device?.startsWith("/")
+          ? opts.device
+          : undefined
+  // Where its files are kept when no folder here holds them, as the server
+  // reads it (`dockerx.VolumeFolder`): a share, memory, another mount, another
+  // driver's.
+  const elsewhere =
+    dataPath || (driver === "local" && !opts.type && !opts.device)
+      ? undefined
+      : driver !== "local"
+        ? "driver"
+        : opts.type === "tmpfs"
+          ? "memory"
+          : ["nfs", "nfs4", "cifs", "smb3"].includes(opts.type ?? "")
+            ? "share"
+            : "mount"
   return {
     name,
-    driver: options.driver ?? "local",
-    mountpoint: `/var/lib/docker/volumes/${name}/_data`,
+    driver,
+    mountpoint,
     // A few hours past the day, as a real creation time is.
     createdAt: ago(options.created + 3.4),
     scope: "local",
@@ -130,8 +157,14 @@ function volume(
     usedBy,
     mountType: options.mountType,
     options: options.options,
+    dataPath,
+    elsewhere,
   }
 }
+
+/** One more volume, and a container's mount of it, for a test that needs a kind the list has none of. */
+export const volumeLike = volume
+export const mountLike = mount
 
 const ANONYMOUS = "3f9ad2c81e7b4f60a5d29c3e8b7f1a04d6e2c95b8a7f3d1e0c4b6a92f8e5d7c1"
 
@@ -230,6 +263,166 @@ export const VOLUMES = [
   }),
 ]
 
+/**
+ * Volumes only the Configuration view's tests add (`mockVolumes({ volumes })`),
+ * so the Volumes table's counts stay those of `VOLUMES`: an NFS share Jellyfin
+ * reads, and a volume made outside compose that the shop stack's file declares
+ * `external` and its worker mounts.
+ */
+export const CONFIG_VOLUMES = [
+  volume("media-nfs", {
+    size: -1,
+    refCount: -1,
+    created: 24 * 60,
+    mountType: "nfs",
+    options: { type: "nfs", o: "addr=192.0.2.10,rw,nfsvers=4", device: ":/exports/media" },
+    usedBy: [mount("jellyfin", "/srv/media", true)],
+  }),
+  volume("shared-backups", {
+    size: 3.3 * GB,
+    created: 24 * 200,
+    labels: { "com.example.team": "ops" },
+    usedBy: [mount("shop-worker-1", "/backups")],
+  }),
+]
+
+/** The compose files `GET /docker/stacks/{name}/config` answers with. */
+export const COMPOSE_FILES: Record<string, string> = {
+  shop: `name: shop
+services:
+  web:
+    image: ghcr.io/acme/shop:2.4.1
+    volumes:
+      - uploads:/app/uploads
+  worker:
+    image: ghcr.io/acme/shop:2.4.1
+    volumes:
+      - uploads:/app/uploads:ro
+      - backups:/backups
+  db:
+    image: postgres:16
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+  cache:
+    image: redis:7.2-alpine
+    volumes:
+      - redis:/data
+
+volumes:
+  pgdata:
+  uploads:
+    labels:
+      com.example.webhook.token: s3cret-hook
+  redis:
+  backups:
+    external: true
+    name: shared-backups
+`,
+}
+
+/**
+ * What the server sends below system.admin: each credential in a driver
+ * option or a label withheld, as `dockerx.MaskLabels` withholds it.
+ */
+function withheld<T extends { options?: Record<string, string>; labels: Record<string, string> }>(
+  v: T,
+): T {
+  const hide = (value: string) =>
+    value.replace(/(password|pass|secret|credentials|token)=[^,]*/gi, "$1=••• hidden")
+  const map = (m: Record<string, string> | undefined) =>
+    m &&
+    Object.fromEntries(
+      Object.entries(m).map(([k, value]) => [
+        k,
+        /pass|secret|token|credential/i.test(k) ? "••• hidden" : hide(value),
+      ]),
+    )
+  return { ...v, options: map(v.options), labels: map(v.labels)! }
+}
+
+/** The Engine's `docker volume inspect` document for one of these volumes. */
+function inspectOf(v: (typeof VOLUMES)[number]) {
+  return {
+    CreatedAt: v.createdAt,
+    Driver: v.driver,
+    Labels: Object.keys(v.labels).length > 0 ? v.labels : null,
+    Mountpoint: v.mountpoint,
+    Name: v.name,
+    Options: v.options ?? null,
+    Scope: v.scope,
+  }
+}
+
+/**
+ * A deployment's database, under its compose project `jd-e111`, which the
+ * fleet names shop-stack, and what a deployment taken down left: `jd-e110`,
+ * the fleet's status-page. Added by `deployment: true`.
+ */
+export const DEPLOYMENT_CONTAINER = {
+  ...container("c", "jd-e111-db-1", "postgres:16-alpine", "running", "jd-e111"),
+  labels: {
+    "com.docker.compose.project": "jd-e111",
+    "io.just-dashboard.managed": "true",
+    "io.just-dashboard.environment-id": "111",
+    "io.just-dashboard.release-number": "12",
+  },
+}
+
+export const DEPLOYMENT_VOLUMES = [
+  volume("jd-e111_pgdata", {
+    size: 3.1 * GB,
+    created: 24 * 20,
+    labels: compose("jd-e111", "pgdata"),
+    usedBy: [
+      {
+        id: DEPLOYMENT_CONTAINER.id,
+        name: DEPLOYMENT_CONTAINER.name,
+        state: DEPLOYMENT_CONTAINER.state,
+        destination: "/var/lib/postgresql/data",
+        readOnly: false,
+        stack: "jd-e111",
+      },
+    ],
+  }),
+  volume("jd-e110_uploads", {
+    size: 640 * MB,
+    refCount: 0,
+    created: 24 * 40,
+    labels: compose("jd-e110", "uploads"),
+  }),
+]
+
+/**
+ * The dashboard run as a compose project of another name (`panel`), whose
+ * backend says it is the dashboard by its role label: only the containers'
+ * socket says that, so before its first frame the volume reads as the
+ * project's own. Added by `dashboard: true`.
+ */
+export const DASHBOARD_CONTAINER = {
+  ...container("d", "panel-backend-1", "ghcr.io/acme/panel:1.0.0", "running", "panel"),
+  labels: {
+    "com.docker.compose.project": "panel",
+    "com.docker.compose.service": "backend",
+    "io.just-dashboard.role": "dashboard",
+  },
+}
+
+export const DASHBOARD_VOLUME = volume("panel_data", {
+  size: 52 * MB,
+  created: 24 * 30,
+  labels: compose("panel", "data"),
+  usedBy: [
+    {
+      id: DASHBOARD_CONTAINER.id,
+      name: DASHBOARD_CONTAINER.name,
+      state: DASHBOARD_CONTAINER.state,
+      destination: "/var/lib/just-dashboard",
+      readOnly: false,
+      stack: "panel",
+    },
+  ],
+})
+
 export const STACKS = [
   { name: "shop", deployed: true, running: 4, total: 4, state: "running" },
   { name: "monitoring", deployed: true, running: 2, total: 2, state: "running" },
@@ -263,16 +456,36 @@ function covered(
   }
 }
 
-function uncovered(name: string) {
+function uncovered(name: string, folder = `/var/lib/docker/volumes/${name}/_data`) {
   return {
     kind: "volume",
     id: name,
     name,
-    paths: [`/var/lib/docker/volumes/${name}/_data`],
-    suggest: { name: `Volume ${name}`, sources: [`/var/lib/docker/volumes/${name}/_data`] },
+    paths: [folder],
+    suggest: { name: `Volume ${name}`, sources: [folder] },
     coveredBy: [],
     protected: false,
   }
+}
+
+/**
+ * A volume as the coverage report lists it: from the folder its files are in
+ * at every moment, or, with none here, where they are kept and no job (as
+ * `volumeBackupResource` does).
+ */
+export function coverageOf(v: ReturnType<typeof volume>) {
+  if (v.elsewhere)
+    return {
+      kind: "volume",
+      id: v.name,
+      name: v.name,
+      detail: v.usedBy.length ? `Mounted by ${v.usedBy.map((u) => u.name).join(", ")}` : undefined,
+      suggest: { name: v.name, sources: null },
+      coveredBy: [],
+      protected: false,
+      elsewhere: v.elsewhere,
+    }
+  return COVERED.get(v.name) ?? uncovered(v.name, v.dataPath)
 }
 
 const SHOP = { id: 3, name: "Shop data" }
@@ -284,8 +497,28 @@ const COVERED = new Map([
   ["minio-data", covered("minio-data", { id: 6, name: "Object storage", enabled: false }, 24 * 9)],
 ])
 
+/** The coverage with the jobs that take only a volume's mountpoint named on it (`emptyBy`). */
+function withEmptyBy(report: typeof BACKUP_RESOURCES, emptyBy?: Record<string, string[]>) {
+  if (!emptyBy) return report
+  return {
+    ...report,
+    resources: report.resources.map((resource) =>
+      emptyBy[resource.id]
+        ? {
+            ...resource,
+            emptyBy: emptyBy[resource.id].map((jobName, i) => ({
+              jobId: 90 + i,
+              jobName,
+              enabled: true,
+            })),
+          }
+        : resource,
+    ),
+  }
+}
+
 export const BACKUP_RESOURCES = {
-  resources: VOLUMES.map((v) => COVERED.get(v.name) ?? uncovered(v.name)),
+  resources: VOLUMES.map(coverageOf),
   unavailable: {},
 }
 
@@ -325,11 +558,48 @@ function listing(path: string) {
   }
 }
 
+/**
+ * What `/files/usage` walks under a volume's directory: its bytes and files,
+ * and the largest entries at its top. A volume nothing has written to is
+ * empty, as `scratch` is.
+ */
+function usage(path: string, volumes: typeof VOLUMES) {
+  const root = path.replace(/\/$/, "")
+  const size = Math.max(volumes.find((v) => v.mountpoint === root)?.size ?? 0, 0)
+  const largest = root.endsWith("shop_pgdata/_data")
+    ? [
+        { name: "base", bytes: 1.9 * GB, isDir: true },
+        { name: "pg_wal", bytes: 480 * MB, isDir: true },
+        { name: "global", bytes: 18 * MB, isDir: true },
+        { name: "postgresql.conf", bytes: 29 * KB, isDir: false },
+      ]
+    : root.endsWith("scratch/_data")
+      ? []
+      : [
+          { name: "data", bytes: Math.max(size - 2 * KB, 0), isDir: true },
+          { name: "config.json", bytes: 2 * KB, isDir: false },
+        ]
+  const bytes = largest.reduce((sum, e) => sum + e.bytes, 0)
+  return {
+    path: root,
+    bytes,
+    files: largest.length === 0 ? 0 : 3412,
+    dirs: largest.filter((e) => e.isDir).length,
+    truncated: false,
+    elapsedMs: 40,
+    largest: largest.map((e) => ({ ...e, path: `${root}/${e.name}` })),
+  }
+}
+
 export type VolumeMocks = {
   /** Every mutation the page sent, as `METHOD path?query`. */
   calls: string[]
   /** Sends a containers frame down the socket, as the daemon does on a state change. */
   frame: (containers: typeof CONTAINERS) => void
+  /** While set, a socket that opens is sent nothing until `frame` is called. */
+  holdFrames: boolean
+  /** The containers the socket's first frame carries. */
+  containers: typeof CONTAINERS
 }
 
 async function json(route: Route, body: unknown, status = 200) {
@@ -347,21 +617,43 @@ export async function mockVolumes(
     refuse?: string[]
     /** What the daemon's prune reports instead of what this fixture would delete. */
     pruned?: string[]
+    /** A deployment's volume and a downed deployment's, and the fleet that names them. */
+    deployment?: boolean
+    /** The dashboard's own volume, under a compose project not called just-dashboard. */
+    dashboard?: boolean
+    /**
+     * Jobs, by volume, that take only its mountpoint (made by Back up… before
+     * it read a bind volume's folder), as the coverage names them.
+     */
+    emptyBy?: Record<string, string[]>
   } = {},
 ): Promise<VolumeMocks> {
   const sockets: { send: (message: string) => void }[] = []
+  let volumes = [
+    ...(options.volumes ?? VOLUMES),
+    ...(options.deployment ? DEPLOYMENT_VOLUMES : []),
+    ...(options.dashboard ? [DASHBOARD_VOLUME] : []),
+  ]
+  const containers = [
+    ...CONTAINERS,
+    ...(options.deployment ? [DEPLOYMENT_CONTAINER] : []),
+    ...(options.dashboard ? [DASHBOARD_CONTAINER] : []),
+  ]
   const mocks: VolumeMocks = {
     calls: [],
-    frame: (containers) => {
-      for (const ws of sockets) ws.send(JSON.stringify({ type: "containers", data: containers }))
+    frame: (sent) => {
+      for (const ws of sockets) ws.send(JSON.stringify({ type: "containers", data: sent }))
     },
+    holdFrames: false,
+    containers,
   }
-  let volumes = options.volumes ?? VOLUMES
   const session = options.capabilities ? { ...user, capabilities: options.capabilities } : user
+  const admin = session.capabilities.includes("system.admin")
+  const served = <T extends (typeof VOLUMES)[number]>(v: T): T => (admin ? v : withheld(v))
 
   await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
     sockets.push(ws)
-    ws.send(JSON.stringify({ type: "containers", data: CONTAINERS }))
+    if (!mocks.holdFrames) ws.send(JSON.stringify({ type: "containers", data: containers }))
   })
 
   await page.route("**/api/v1/**", async (route) => {
@@ -378,7 +670,14 @@ export async function mockVolumes(
       case "/docker/ping":
         return json(route, { available: true, serverVersion: "29.8.0" })
       case "/docker/containers/":
-        return json(route, CONTAINERS)
+        return json(route, containers)
+      case "/deploy/":
+        if (!options.deployment) break
+        return json(route, {
+          deployments: showcaseFleet,
+          activeWork: [],
+          slots: { heavyUsed: 0, heavyCapacity: 1, lightUsed: 0, lightCapacity: 4 },
+        })
       case "/docker/stacks/":
         return json(route, STACKS)
       case "/docker/volumes/":
@@ -388,7 +687,8 @@ export async function mockVolumes(
           volumes = [...volumes, made]
           return json(route, made)
         }
-        // The list route carries what options mount, never the options.
+        // The list route carries what options mount, never the options, and
+        // where the files are as the inspect does (`dataPath`, `elsewhere`).
         return json(
           route,
           volumes.map((v) => ({ ...v, options: undefined })),
@@ -409,9 +709,41 @@ export async function mockVolumes(
         if (options.noBackups) {
           return json(route, { error: { code: "forbidden", message: "Not allowed" } }, 403)
         }
-        return json(route, BACKUP_RESOURCES)
+        return json(
+          route,
+          withEmptyBy(
+            options.deployment
+              ? {
+                  ...BACKUP_RESOURCES,
+                  resources: [
+                    ...BACKUP_RESOURCES.resources,
+                    ...DEPLOYMENT_VOLUMES.map((v) => uncovered(v.name)),
+                  ],
+                }
+              : options.volumes
+                ? { ...BACKUP_RESOURCES, resources: volumes.map(coverageOf) }
+                : BACKUP_RESOURCES,
+            options.emptyBy,
+          ),
+        )
       case "/files/list":
         return json(route, listing(url.searchParams.get("path") ?? "/"))
+      case "/files/usage":
+        return json(route, usage(url.searchParams.get("path") ?? "/", volumes))
+    }
+    const config = /^\/docker\/stacks\/([^/]+)\/config$/.exec(path)
+    if (config) {
+      const name = decodeURIComponent(config[1])
+      const content = COMPOSE_FILES[name]
+      if (!content) return json(route, { error: { code: "not_found", message: "Not found" } }, 404)
+      return json(route, { path: `/opt/stacks/${name}/compose.yaml`, content, revision: "r1" })
+    }
+    const raw = /^\/docker\/volumes\/([^/]+)\/raw$/.exec(path)
+    if (raw) {
+      const found = volumes.find((v) => v.name === decodeURIComponent(raw[1]))
+      if (!found)
+        return json(route, { error: { code: "not_found", message: "No such volume" } }, 404)
+      return json(route, inspectOf(served(found)))
     }
     const one = /^\/docker\/volumes\/([^/]+)$/.exec(path)
     if (one) {
@@ -430,7 +762,7 @@ export async function mockVolumes(
       }
       if (!found)
         return json(route, { error: { code: "not_found", message: "No such volume" } }, 404)
-      return json(route, found)
+      return json(route, served(found))
     }
     return json(route, { error: { code: "not_available", message: "Not mocked" } }, 503)
   })
