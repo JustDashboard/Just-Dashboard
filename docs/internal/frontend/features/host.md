@@ -384,7 +384,8 @@ Views in the address as `?tab=` (Overview carries none), remembered between netw
   one line a row, 48px in every state — stopped, unread, its names still on their way). From `lg` the
   columns are Container (its product, its name as the link to its page, **This dashboard** / **Shared
   ingress** only where true), Address (IPv4 in mono, the IPv6 in its title), Answers to (Docker 25's
-  `dnsNames` without the short id, else the aliases; the first as a tag and a `+n` listing them all;
+  `dnsNames` without the short id, else the aliases; the first beyond its own name as a tag and a
+  `+n` listing them all, nothing where its own name is the only one;
   **unread** where its inspect failed; not drawn on the default bridge, host or none, which resolve no
   names — the Overview says why, so Members draws no line for it), Also on (the first other network as
   a link to its page, a `+n` listing the rest), State, Traffic (↓ ↑ now while running, where the pane

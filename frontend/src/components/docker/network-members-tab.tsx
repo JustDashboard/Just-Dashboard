@@ -409,8 +409,10 @@ function Address({ member }: { member: MemberReading }) {
 }
 
 /**
- * The first name as a tag and the rest behind a `+n`: two tags in one column
- * squeezed each other to a few letters. A skeleton of one line until read.
+ * The names it answers to beyond its own, which the Container column already
+ * says: the first as a tag and the rest behind a `+n` (two tags in one column
+ * squeezed each other to a few letters). Nothing when its own is the only one.
+ * A skeleton of one line until read.
  */
 function Names({ member, detailed }: { member: MemberReading; detailed: boolean }) {
   if (member.unread) {
@@ -428,17 +430,19 @@ function Names({ member, detailed }: { member: MemberReading; detailed: boolean 
     )
   }
   const names = memberNames(member)
+  const extra = names.filter((name) => name !== member.name)
+  if (extra.length === 0) return null
   return (
     <span
       data-slot="member-names"
       className="flex min-w-0 items-center gap-1"
       aria-label={`Answers to ${names.join(", ")}`}
     >
-      <Tag mono className="min-w-0 shrink" title={names[0]}>
-        <span className="truncate">{names[0]}</span>
+      <Tag mono className="min-w-0 shrink" title={extra[0]}>
+        <span className="truncate">{extra[0]}</span>
       </Tag>
-      {names.length > 1 && (
-        <More label={`Every name ${member.name} answers to`} count={names.length - 1}>
+      {extra.length > 1 && (
+        <More label={`Every name ${member.name} answers to`} count={extra.length - 1}>
           <ul className="flex flex-col gap-0.5 px-2 py-1.5 font-mono text-hint">
             {names.map((name) => (
               <li key={name} className="truncate">
@@ -497,7 +501,7 @@ function More({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={label}
+          aria-label={`+${count} more: ${label}`}
           className="numeric shrink-0 rounded-sm text-hint text-muted-foreground focus-ring hover:text-foreground"
         >
           +{count}

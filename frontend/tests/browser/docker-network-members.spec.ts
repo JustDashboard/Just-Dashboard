@@ -59,8 +59,11 @@ test("the members are a table read down its columns, one line a row, no frame ro
     "Answers to shop-db-1, db, database",
   )
   await expect(db.getByText("running", { exact: true })).toBeVisible()
-  // Three names: two as tags, the third behind a +1 that lists them all.
-  await db.getByRole("button", { name: "Every name shop-db-1 answers to" }).click()
+  // Beyond its own name, which the first column says: db as a tag, then a +1
+  // that lists every name.
+  await expect(db.locator("[data-slot=member-names]")).not.toContainText("shop-db-1")
+  await expect(db.locator("[data-slot=member-names]")).toContainText("db")
+  await db.getByRole("button", { name: "+1 more: Every name shop-db-1 answers to" }).click()
   await expect(page.getByRole("dialog").getByText("database", { exact: true })).toBeVisible()
   await page.keyboard.press("Escape")
 
