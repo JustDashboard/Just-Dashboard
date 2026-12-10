@@ -4,11 +4,15 @@ import {
   bucketCounts,
   eventFacts,
   exitCodeOf,
+  hostNetworked,
   networkRates,
   networkShortName,
   serviceChanges,
   serviceReadings,
+  stackNetworkRows,
   stackNetworks,
+  stackPorts,
+  stackUsage,
   stackVerdict,
   stateDetail,
   waysIn,
@@ -451,5 +455,262 @@ describe("ways in and networks", () => {
     ])
     expect(networkShortName("shop_backend", "shop")).toBe("backend")
     expect(networkShortName("proxy", "shop")).toBe("proxy")
+  })
+})
+
+describe("a scaled service", () => {
+  test("is a row a replica, each named by its number, worst first within the service", () => {
+    const rows = read({
+      services: [
+        service({
+          name: "web",
+          container: "w2",
+          state: "exited",
+          status: "Exited (1) 1 minute ago",
+        }),
+        service({ name: "web", container: "w1" }),
+        service({ name: "db", container: "d1" }),
+      ],
+      containers: [
+        container({ id: "w1", name: "shop-web-1", composeService: "web" }),
+        container({
+          id: "w2",
+          name: "shop-web-2",
+          composeService: "web",
+          state: "exited",
+          status: "Exited (1) 1 minute ago",
+        }),
+        container({ id: "d1", name: "shop-db-1", composeService: "db" }),
+      ],
+    })
+    expect(rows.map((r) => [r.key, r.replica, r.bucket])).toEqual([
+      ["web #2", 2, "failing"],
+      ["db", undefined, "running"],
+      ["web", 1, "running"],
+    ])
+    // Compose's verbs name the service, whichever replica the row is.
+    expect(rows[0].service.name).toBe("web")
+  })
+
+  test("numbers the replicas its containers' names do not", () => {
+    const rows = read({
+      services: [
+        service({ name: "web", container: "x" }),
+        service({ name: "web", container: "y" }),
+      ],
+    })
+    expect(rows.map((r) => r.key).sort()).toEqual(["web", "web #2"])
+  })
+})
+
+describe("a job that ran and ended", () => {
+  const job = (events) =>
+    read({
+      services: [
+        service({
+          name: "migrate",
+          container: "c-worker",
+          state: "exited",
+          status: "Exited (0) 5 minutes ago",
+        }),
+      ],
+      events,
+    })
+
+  test("is finished when nothing asked it to stop", () => {
+    const [row] = job([event(6 * MIN, "start"), event(5 * MIN, "die", { exitCode: "0" })])
+    expect(row).toMatchObject({ finished: true, word: "Finished", bucket: "stopped" })
+    expect(stackVerdict([row], true)).toEqual({ tone: "stopped", label: "Finished" })
+  })
+
+  test("is stopped when a stop asked for its clean exit, and when the log has no word", () => {
+    const [stopped] = job([
+      event(6 * MIN, "start"),
+      event(5 * MIN + 2 * SEC, "kill", { signal: "15" }),
+      event(5 * MIN, "die", { exitCode: "0" }),
+    ])
+    expect(stopped).toMatchObject({ finished: false, word: "Stopped" })
+    const [unknown] = job([])
+    expect(unknown).toMatchObject({ finished: false, word: "Stopped" })
+  })
+
+  test("does not make a running stack read as stopped", () => {
+    const rows = read({
+      services: [
+        service({ name: "web" }),
+        service({
+          name: "migrate",
+          container: "c-worker",
+          state: "exited",
+          status: "Exited (0) 5 minutes ago",
+        }),
+      ],
+      events: [event(5 * MIN, "die", { exitCode: "0" })],
+    })
+    expect(stackVerdict(rows, true)).toEqual({ tone: "running", label: "1 running · 1 finished" })
+  })
+})
+
+describe("asked exits", () => {
+  test("a restart somebody pressed is a stop, not a crash", () => {
+    const changes = serviceChanges([
+      event(2 * MIN, "kill", { signal: "SIGTERM" }),
+      event(2 * MIN - SEC, "die", { exitCode: "143", level: "error" }),
+      event(2 * MIN - 2 * SEC, "start"),
+    ])
+    expect(changes.map((c) => [c.verb, c.tone])).toEqual([
+      ["started", "running"],
+      ["stopped", "stopped"],
+    ])
+  })
+
+  test("a crash after a kill that ended long before stays a crash", () => {
+    const [crash] = serviceChanges([
+      event(10 * MIN, "kill", { signal: "15" }),
+      event(MIN, "die", { exitCode: "1", level: "error" }),
+    ])
+    expect(crash).toMatchObject({ verb: "exited 1", tone: "danger" })
+  })
+})
+
+describe("the Overview's readings", () => {
+  const stat = (over) => ({
+    cpuPercent: 0,
+    cpuReady: true,
+    memUsage: 0,
+    memLimit: 8 * 1024 ** 3,
+    memLimited: false,
+    memPercent: 0,
+    ...over,
+  })
+
+  test("sums the stack and names the heaviest service on each measure", () => {
+    const usage = stackUsage([
+      { key: "api", state: "running", stat: stat({ cpuPercent: 38 }), trend: [1, 2, 3] },
+      {
+        key: "db",
+        state: "running",
+        stat: stat({ cpuPercent: 11, memUsage: 460, memLimited: true, memLimit: 512 }),
+        container: container({ memoryLimit: 512 }),
+        trend: [5, 5],
+      },
+      { key: "search", state: "missing" },
+    ])
+    expect(usage).toMatchObject({ running: true, measured: true, cpu: 49, memory: 460 })
+    expect(usage.busiest).toEqual({ key: "api", cpu: 38 })
+    expect(usage.heaviest).toMatchObject({ key: "db", limit: 512 })
+    expect(Math.round(usage.heaviest.share)).toBe(90)
+    // The lines are summed with their newest points aligned.
+    expect(usage.trend).toEqual([1, 7, 8])
+  })
+
+  test("a processor still settling is not counted, and nothing running says so", () => {
+    const usage = stackUsage([
+      { key: "web", state: "running", stat: stat({ cpuPercent: 80, cpuReady: false }) },
+    ])
+    expect(usage.cpu).toBe(0)
+    expect(usage.busiest).toBeUndefined()
+    expect(stackUsage([{ key: "web", state: "exited" }])).toMatchObject({
+      running: false,
+      measured: false,
+      trend: [],
+    })
+  })
+})
+
+describe("the Overview's tables", () => {
+  const svc = (key, ports, over = {}) => ({
+    key,
+    service: service({ name: key, ports }),
+    containerId: `c-${key}`,
+    ...over,
+  })
+
+  test("a port is a row a service, traced by the stack's routes", () => {
+    const readings = [
+      svc("web", [
+        { ip: "0.0.0.0", privatePort: 80, publicPort: 80, type: "tcp" },
+        { ip: "::", privatePort: 80, publicPort: 80, type: "tcp" },
+      ]),
+      svc("web", [{ ip: "0.0.0.0", privatePort: 80, publicPort: 80, type: "tcp" }], {
+        key: "web #2",
+        containerId: "c-web-2",
+      }),
+      svc("api", [{ ip: "127.0.0.1", privatePort: 3000, publicPort: 3000, type: "tcp" }]),
+      svc("dns", [{ ip: "10.0.0.4", privatePort: 53, publicPort: 53, type: "udp" }]),
+    ]
+    const route = (over) => ({
+      hostPort: 0,
+      containerPort: 0,
+      protocol: "tcp",
+      reach: "proxied",
+      ...over,
+    })
+    const ports = stackPorts(readings, [
+      route({ service: "api", hostIp: "127.0.0.1", hostPort: 3000, containerPort: 3000 }),
+      route({
+        service: "web",
+        hostIp: "0.0.0.0",
+        hostPort: 80,
+        containerPort: 80,
+        reach: "external",
+      }),
+    ])
+    expect(
+      ports.map((p) => [p.published, p.protocol, p.service, p.containerId, p.route?.reach]),
+    ).toEqual([
+      ["10.0.0.4:53", "udp", "dns", "c-dns", undefined],
+      ["80", "tcp", "web", "c-web", "external"],
+      ["127.0.0.1:3000", "tcp", "api", "c-api", "proxied"],
+    ])
+  })
+
+  test("networks are a row each with their driver, and the server's own is said apart", () => {
+    const readings = [
+      {
+        key: "web",
+        service: service({ name: "web" }),
+        container: container({ networks: ["shop_default"] }),
+      },
+      {
+        key: "web #2",
+        service: service({ name: "web" }),
+        container: container({ networks: ["shop_default"] }),
+      },
+      {
+        key: "db",
+        service: service({ name: "db" }),
+        container: container({ networks: ["shop_default", "shop_private"] }),
+      },
+      {
+        key: "agent",
+        service: service({ name: "agent" }),
+        container: container({ networks: ["host"] }),
+      },
+      { key: "search", service: service({ name: "search" }), container: undefined },
+    ]
+    const rows = stackNetworkRows(readings, "shop", [
+      { name: "shop_default", driver: "bridge", internal: false },
+      { name: "shop_private", driver: "bridge", internal: true },
+    ])
+    expect(rows).toEqual([
+      {
+        name: "shop_default",
+        short: "default",
+        services: ["db", "web"],
+        driver: "bridge",
+        internal: false,
+      },
+      {
+        name: "shop_private",
+        short: "private",
+        services: ["db"],
+        driver: "bridge",
+        internal: true,
+      },
+    ])
+    expect(hostNetworked(readings)).toEqual(["agent"])
+    // Before Docker's list is read the rows stand, their driver unknown.
+    expect(stackNetworkRows(readings, "shop", undefined)[0].driver).toBeUndefined()
   })
 })
