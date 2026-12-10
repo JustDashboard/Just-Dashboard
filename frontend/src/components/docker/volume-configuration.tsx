@@ -41,10 +41,13 @@ type View = "settings" | "inspect"
 export function VolumeConfiguration({
   volume,
   stacks,
+  stacksRead = true,
 }: {
   volume: VolumeDetail
   /** The stacks this dashboard can open, whose compose files it can read. */
   stacks: Set<string>
+  /** Whether the stack list has answered, so a file that may declare it is known. */
+  stacksRead?: boolean
 }) {
   const { can } = useAuth()
   const admin = can("system.admin")
@@ -83,6 +86,12 @@ export function VolumeConfiguration({
     [owner],
     { enabled: owner !== undefined && stacks.has(owner) },
   )
+  // Settings opens on the compose entry, so it is drawn once whether there is
+  // one is known: drawn first and the entry landing over it, Storage and the
+  // labels moved down under the reader (D11).
+  const composeUnknown = stacksRead
+    ? owner !== undefined && stacks.has(owner) && !file.data && !file.error
+    : project !== undefined || volume.usedBy.some((user) => user.stack)
   const entry = useMemo(
     () =>
       file.data
@@ -173,7 +182,14 @@ export function VolumeConfiguration({
         </span>
       </PaneHeader>
 
-      {view === "settings" ? (
+      {view === "settings" && composeUnknown ? (
+        <div
+          data-slot="settings-waiting"
+          className="mx-auto w-full max-w-3xl min-w-0 flex-1 px-4 pt-6 md:px-6"
+        >
+          <LoadingRows />
+        </div>
+      ) : view === "settings" ? (
         <VolumeSettings
           volume={volume}
           compose={compose}

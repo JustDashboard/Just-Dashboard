@@ -156,12 +156,13 @@ function VolumeBody({
   })
 
   // Whether this page has ever had its volume, so one removed from under it
-  // is told apart from an address that never named one.
+  // is told apart from an address that never named one. A failed read keeps
+  // the last answer (`usePoll`), so the 404 alone says it went.
   const loaded = useRef(false)
   const gone = detail.error instanceof ApiError && detail.error.status === 404
   useEffect(() => {
     if (volume) loaded.current = true
-    else if (gone && loaded.current) router.replace("/docker/volumes")
+    if (gone && loaded.current) router.replace("/docker/volumes")
   }, [volume, gone, router])
 
   const refreshDetail = detail.refresh
@@ -299,7 +300,13 @@ function VolumeBody({
           </TabsContent>
 
           <TabsContent value="configuration" className={WORKBENCH_PANE}>
-            {tab === "configuration" && <VolumeConfiguration volume={volume} stacks={stacks} />}
+            {tab === "configuration" && (
+              <VolumeConfiguration
+                volume={volume}
+                stacks={stacks}
+                stacksRead={stackList.data !== undefined || stackList.error !== undefined}
+              />
+            )}
           </TabsContent>
         </Tabs>
       )}
