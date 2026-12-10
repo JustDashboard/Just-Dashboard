@@ -1042,9 +1042,10 @@ that does something.
   has an update; Pull as its command and Build behind the menu), then the list, which is the page.
   `image-toolbar.tsx` holds the search, the count shown, when the registries were last asked with
   Check now, and Reclaim; under them the use chips (In use; Not in use and Untagged while there is one)
-  and a Registry menu of the answers with their counts (drawn while the list or the registries'
-  answers are still being read, while an answer is chosen and while any has a count; a registry
-  is asked only about tags in use, so with none it has nothing to narrow). `image-list.tsx` is a
+  and a Registry menu of the answers with their counts (drawn while the list is read, while an
+  answer is chosen and while any has a count: a registry is asked only about the tags containers
+  use, so with none it has nothing to narrow; until it answers, an image in use reads as Not
+  checked or Built here, so the menu stands while the answers are read). `image-list.tsx` is a
   grid read as a table whose heading holds to the top of the sheet and sorts by any column (size,
   largest first, by default; the order is a heading and a direction, and an older stored word is
   read as its heading),

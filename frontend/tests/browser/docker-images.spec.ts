@@ -169,8 +169,9 @@ test("with no image in use there is no registry answer, and no menu of them", as
 
 test("the Registry menu stands while the registries' answers are read", async ({ page }) => {
   await mockImages(page)
-  // The answers land after the list. The menu was drawn while the list was
-  // read, went as it landed, and came back with the answers.
+  // The answers land after the list. Until they do, an image in use reads as
+  // Not checked or Built here, answers of their own, so the menu stands while
+  // they are read and does not move as they land.
   let release = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
   await page.route("**/api/v1/docker/images/updates*", async (route) => {

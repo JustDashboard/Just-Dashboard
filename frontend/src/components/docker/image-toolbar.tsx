@@ -62,7 +62,6 @@ export function ImageToolbar({
   shown,
   total,
   loaded,
-  answersRead,
   onClear,
 }: {
   query: string
@@ -86,8 +85,6 @@ export function ImageToolbar({
   total: number
   /** A list has arrived: until then no count is said, since none is known. */
   loaded: boolean
-  /** The registries' answers have arrived, or could not be read. */
-  answersRead: boolean
   onClear: () => void
 }) {
   const narrowed = query.trim() !== "" || use !== "all" || state !== ""
@@ -152,11 +149,8 @@ export function ImageToolbar({
             )
           })}
           {/* A registry is asked only about the tags in use: with none, there
-              is no answer to narrow by, and no menu. It stands until the
-              answers are read, which land after the list: it went as the
-              list landed and came back with them. */}
+              is no answer to narrow by, and no menu. */}
           {(!loaded ||
-            !answersRead ||
             state !== "" ||
             REGISTRY_ANSWERS.some((each) => (answers[each] ?? 0) > 0)) && (
             <RegistryMenu answers={answers} state={state} onState={onState} loaded={loaded} />
