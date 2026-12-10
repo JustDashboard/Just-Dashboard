@@ -389,8 +389,8 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   - **Tests.** `testdata/credentials.json` is the vectors `redact_command_test.go` and the
     frontend's `container-env.test.js` both run, with the lists each side compares against its own.
 - **A container's and a stack's output are log sources**, `docker:<id>`, `stack:<project>` and one
-  service's `stack:<project>/<service>` on the `/logs/*` routes (see [Logs](#logs)). `GET /docker/containers/{id}/logs`, its `/logs/stream` and
-  `GET /docker/stacks/{name}/logs/stream` are gone: a second reader of the same lines with no lens and no
+  service's `stack:<project>/<service>` on the `/logs/*` routes (see [Logs](#logs)). `GET /docker/containers/{id}/logs` (removed), its `/logs/stream` and
+  `GET /docker/stacks/{name}/logs/stream` (removed) are gone: a second reader of the same lines with no lens and no
   filter, and nothing called them once both pages embedded the service logs.
 - **`CheckUpdate` compares the registry's current digest against the pulled one** — a more useful question
   than "is there a newer tag", because it catches a moving tag that moved. Only successful registry
