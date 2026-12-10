@@ -101,6 +101,24 @@ test("errorLine reads the line compose stopped on", () => {
     ),
   ).toBe(4)
   expect(errorLine("the pipeline 3 is not a line number")).toBeUndefined()
+  // Checked among the stack's other files, Compose 5.6 names the one it could
+  // not read: a line of another file is no line of the draft.
+  expect(
+    errorLine(
+      "failed to parse /srv/shop/compose.prod.yaml: go-yaml load error in scanner at L5.C5: mapping values are not allowed in this context",
+    ),
+  ).toBeUndefined()
+  expect(
+    errorLine("failed to parse /srv/my shop/compose.yaml: yaml: line 3: did not find expected key"),
+  ).toBeUndefined()
+  expect(errorLine("/srv/shop/compose.prod.yaml: services.web.foo false schema")).toBeUndefined()
+  expect(
+    errorLine(
+      "failed to parse -: go-yaml load error in parser at L5.C1: did not find expected node content",
+    ),
+  ).toBe(5)
+  // Linear on a long line that only looks like a path.
+  expect(errorLine(`/${"a".repeat(200_000)} line 9`)).toBe(9)
   expect(errorLine("services.web Additional property foo is not allowed")).toBeUndefined()
   expect(errorLine(undefined)).toBeUndefined()
 })

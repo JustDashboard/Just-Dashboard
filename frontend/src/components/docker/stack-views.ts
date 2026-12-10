@@ -52,10 +52,18 @@ export function outlineAt(outline: OutlineSection[], line: number) {
   return { section: section?.key, child: child?.key }
 }
 
-/** Compose's complaint names the line it stopped on, when it names one. */
+/**
+ * The draft's line compose stopped on, when it names one. A draft is checked
+ * among the stack's other files, and compose names the file it could not
+ * read: the draft, on stdin, as "-", any other by its path, and a line of
+ * that file is no line of the draft.
+ */
 export function errorLine(message: string | undefined): number | undefined {
+  if (!message) return undefined
+  const file = /^(?:failed to parse |parsing |validating )?(\/[^:\n]*|-):\s/.exec(message)
+  if (file && file[1] !== "-") return undefined
   // Compose 2 said "yaml: line 12"; Compose 5's go-yaml says "at L4.C3-L5.C1".
-  const match = message && /\bline (\d+)|\bL(\d+)\.C\d+/.exec(message)
+  const match = /\bline (\d+)|\bL(\d+)\.C\d+/.exec(message)
   return match ? Number(match[1] ?? match[2]) : undefined
 }
 
