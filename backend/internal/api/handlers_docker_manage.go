@@ -1503,8 +1503,9 @@ func (s *Server) handleDockerEventStream(w http.ResponseWriter, r *http.Request)
 
 	// Subscribed before the past is read, so an event recorded between the
 	// two is sent rather than lost; one recorded in that moment arrives
-	// twice, and every reader drops the second copy.
-	events, unsubscribe := s.modules.dockerEvents.Subscribe()
+	// twice, and every reader drops the second copy. For the question asked,
+	// so a network's joins come only to a reader asking about networks.
+	events, unsubscribe := s.modules.dockerEvents.SubscribeFor(filter)
 	defer unsubscribe()
 	// The buffered past first, so a feed opened at 09:00 can still show the
 	// container that died at 03:00. Sent when it is empty too, as `[]`: the

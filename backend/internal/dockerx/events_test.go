@@ -310,20 +310,60 @@ func TestJoinsNeverEvictTheHostsRecord(t *testing.T) {
 	}
 }
 
-// The joins are handed to the stream's subscribers, which filter them by the
-// question, and never to the keepers, which read containers' own events.
-func TestJoinsReachSubscribersNotKeepers(t *testing.T) {
+// The joins are handed to a subscriber asking about networks alone, and to
+// no other: not to a plain subscription (the tailnet shares, a deployment's
+// socket, the host feed), whose buffer they would fill with what its
+// container events already say, and never to the keepers, which read
+// containers' own events.
+func TestJoinsReachOnlySubscribersAskingAboutNetworks(t *testing.T) {
 	log := New("unix:///nonexistent").NewEventLog(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	kept := 0
 	log.Keep(func(Event) { kept++ })
+	plain, stopPlain := log.Subscribe()
+	defer stopPlain()
+	mixed, stopMixed := log.SubscribeFor(EventFilter{Kinds: []string{"container", "network"}})
+	defer stopMixed()
+	page, stopPage := log.SubscribeFor(EventFilter{Network: "proxy"})
+	defer stopPage()
+	kind, stopKind := log.SubscribeFor(EventFilter{Kinds: []string{"network"}})
+	defer stopKind()
+
+	now := time.Now()
+	log.record(Event{Type: "network", Action: "connect", Name: "proxy", ID: proxyNetID, Container: webID, Time: now})
+	log.record(Event{Type: "container", Action: "start", Name: "shop-web-1", ID: webID, Time: now.Add(time.Second)})
+	for name, ch := range map[string]<-chan Event{"the network's page": page, "kinds=network": kind} {
+		if ev := <-ch; ev.Action != "connect" {
+			t.Fatalf("%s got %+v first", name, ev)
+		}
+	}
+	for name, ch := range map[string]<-chan Event{"a plain subscription": plain, "kinds=container,network": mixed} {
+		if ev := <-ch; ev.Action != "start" {
+			t.Fatalf("%s was handed %+v before the start", name, ev)
+		}
+		select {
+		case ev := <-ch:
+			t.Fatalf("%s was handed %+v", name, ev)
+		default:
+		}
+	}
+	if kept != 1 {
+		t.Fatalf("the keepers were handed %d events, want the start alone", kept)
+	}
+}
+
+// A restart loop's joins cannot fill a plain subscriber's buffer and push
+// out the container event it follows.
+func TestJoinsNeverCrowdAPlainSubscription(t *testing.T) {
+	log := New("unix:///nonexistent").NewEventLog(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	ch, stop := log.Subscribe()
 	defer stop()
-	log.record(Event{Type: "network", Action: "connect", Name: "proxy", ID: proxyNetID, Container: webID, Time: time.Now()})
-	if ev := <-ch; ev.Action != "connect" {
-		t.Fatalf("subscriber got %+v", ev)
+	now := time.Now()
+	for i := range 200 {
+		log.record(Event{Type: "network", Action: "connect", Name: "shop_default", ID: shopNetID, Container: webID, Time: now.Add(time.Duration(i) * time.Millisecond)})
 	}
-	if kept != 0 {
-		t.Fatalf("a keeper was handed a join")
+	log.record(Event{Type: "container", Action: "die", Name: "shop-web-1", ID: webID, Time: now.Add(time.Second)})
+	if ev := <-ch; ev.Action != "die" {
+		t.Fatalf("the subscriber was handed %+v first", ev)
 	}
 }
 

@@ -361,8 +361,8 @@ var deploymentEventKinds = []string{"container", "network"}
 // of every event as it arrives, and two spellings of it would be two answers.
 //
 // A container joining or leaving one of its networks is not one: the store
-// never keeps a join, its container's start and stop already say it, and the
-// stream hands every subscriber each one as it happens.
+// never keeps a join, and its container's start and stop already say it. The
+// socket's plain subscription is handed none; this holds if it ever is.
 func ownsEvent(event dockerx.Event, environmentID int64) bool {
 	return !event.JoinsNetwork() && event.OwnedBy(environmentID)
 }

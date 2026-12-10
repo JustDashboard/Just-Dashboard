@@ -134,7 +134,7 @@ type EventLog struct {
 	filled bool
 	// joins is a network's joins and leaves, kept apart (events_joins.go).
 	joins   eventRing
-	subs    map[int]chan Event
+	subs    map[int]subscriber
 	nextSub int
 	// keepers hear every event as it is recorded, in the recording
 	// goroutine and in order, which a subscriber's channel does not promise:
@@ -153,7 +153,7 @@ func (c *Client) NewEventLog(log *slog.Logger) *EventLog {
 		log:    log,
 		buffer: make([]Event, eventBufferSize),
 		joins:  newEventRing(joinBufferSize),
-		subs:   map[int]chan Event{},
+		subs:   map[int]subscriber{},
 	}
 }
 
@@ -285,11 +285,14 @@ func (e *EventLog) record(ev Event) {
 	// an event was on its way to it).
 	e.mu.RLock()
 	defer e.mu.RUnlock()
-	for _, ch := range e.subs {
+	for _, sub := range e.subs {
+		if join && !sub.joins {
+			continue
+		}
 		// Never block on a slow subscriber: a browser tab that has stopped
 		// reading must not stall the recorder for every other reader.
 		select {
-		case ch <- ev:
+		case sub.ch <- ev:
 		default:
 		}
 	}
@@ -496,13 +499,38 @@ func (e *EventLog) Covers(t time.Time) bool {
 	return !oldest.After(t)
 }
 
+// subscriber is one reader following the stream as it happens.
+type subscriber struct {
+	ch chan Event
+	// joins is whether it is handed a network's joins and leaves, which only
+	// a question about networks alone asks for (SubscribeFor).
+	joins bool
+}
+
 // Subscribe returns a channel of events as they arrive, and a function to stop.
+//
+// A network's joins and leaves are not among them, as they were not before
+// they were kept: every start and stop writes one per network, and in a
+// subscriber's buffer of 64 they would push out the container events it
+// follows — the tailnet shares' container starts, a deployment's own exits.
+// A reader asking about networks subscribes with SubscribeFor.
 func (e *EventLog) Subscribe() (<-chan Event, func()) {
+	return e.subscribe(false)
+}
+
+// SubscribeFor is Subscribe for one question: one about networks alone (a
+// network's page, the Networks list's recent changes) is handed the joins
+// and leaves too, and any other is handed what Subscribe hands it.
+func (e *EventLog) SubscribeFor(f EventFilter) (<-chan Event, func()) {
+	return e.subscribe(f.asksForNetworks())
+}
+
+func (e *EventLog) subscribe(joins bool) (<-chan Event, func()) {
 	ch := make(chan Event, 64)
 	e.mu.Lock()
 	id := e.nextSub
 	e.nextSub++
-	e.subs[id] = ch
+	e.subs[id] = subscriber{ch: ch, joins: joins}
 	e.mu.Unlock()
 	var once sync.Once
 	return ch, func() {
