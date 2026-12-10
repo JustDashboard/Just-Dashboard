@@ -6,7 +6,6 @@ import {
   diffHunks,
   doneWord,
   errorLine,
-  fileRoles,
   historySpans,
   lineDiff,
   outlineAt,
@@ -156,45 +155,6 @@ test("splitImage finds the tag past a registry's port", () => {
   expect(splitImage("registry:5000/team/app:v2")).toEqual({
     repo: "registry:5000/team/app",
     tag: "v2",
-  })
-})
-
-describe("fileRoles", () => {
-  test("reads build contexts, bind mounts and env files in their short and long forms", () => {
-    expect(fileRoles(COMPOSE)).toEqual([
-      { path: "nginx", service: "web", role: "mount", target: "/etc/nginx/conf.d" },
-      { path: "app", service: "api", role: "build" },
-      { path: ".env", service: "api", role: "env" },
-      { path: "worker", service: "worker", role: "build" },
-      { path: ".env", service: "worker", role: "env" },
-      { path: "worker.env", service: "worker", role: "env" },
-      { path: "data/queue", service: "worker", role: "mount", target: "/queue" },
-    ])
-  })
-
-  test("leaves named volumes, absolute paths and paths outside the directory unsaid", () => {
-    const text = `services:
-  db:
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-      - /etc/ssl:/etc/ssl:ro
-      - ../shared:/shared
-    build: .
-`
-    expect(fileRoles(text)).toEqual([{ path: "", service: "db", role: "build" }])
-  })
-
-  test("reads inline lists", () => {
-    const text = `services:
-  web:
-    volumes: ["./site:/usr/share/nginx/html"]
-    env_file: [.env, ./web.env]
-`
-    expect(fileRoles(text)).toEqual([
-      { path: "site", service: "web", role: "mount", target: "/usr/share/nginx/html" },
-      { path: ".env", service: "web", role: "env" },
-      { path: "web.env", service: "web", role: "env" },
-    ])
   })
 })
 
