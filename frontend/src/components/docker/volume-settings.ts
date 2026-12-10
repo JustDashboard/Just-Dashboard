@@ -103,9 +103,10 @@ export const BOOKKEEPING = /^com\.docker\.(compose\.|volume\.anonymous$)/
 
 /**
  * The volume inspect document with what `maskPairs` masks masked in place: its
- * driver options, its labels, and a cluster volume's contexts, which a CSI
- * plugin fills in. Mirrors `redactRawVolume` (backend
- * `handlers_docker_volume_raw.go`).
+ * driver options, its labels, a cluster volume's contexts, which a CSI plugin
+ * fills in, and the driver's `Status`, read as labels at every depth. Mirrors
+ * `redactRawVolume` and `rawDriverStatus` (backend
+ * `handlers_docker_volume_raw.go`). The document given is never written to.
  */
 export function maskVolumeInspect(doc: Record<string, unknown>): {
   doc: Record<string, unknown>
@@ -122,9 +123,23 @@ export function maskVolumeInspect(doc: Record<string, unknown>): {
     masked += out.masked
     return { ...read, ...Object.fromEntries(out.pairs) }
   }
+  // A driver reports its status in any shape it likes: each string by the
+  // key it sits under, and a list's as a line.
+  const status = (name: string, value: unknown): unknown => {
+    if (typeof value === "string") {
+      const read = maskLabelValue(name, value, MASK)
+      masked += read.masked
+      return read.text
+    }
+    if (Array.isArray(value)) return value.map((item) => status("", item))
+    const read = obj(value)
+    if (!read) return value
+    return Object.fromEntries(Object.entries(read).map(([key, item]) => [key, status(key, item)]))
+  }
   const out: Record<string, unknown> = { ...doc }
   if ("Options" in doc) out.Options = map(doc.Options)
   if ("Labels" in doc) out.Labels = map(doc.Labels)
+  if ("Status" in doc) out.Status = status("", doc.Status)
   const cluster = obj(doc.ClusterVolume)
   if (cluster) {
     const info = obj(cluster.Info)

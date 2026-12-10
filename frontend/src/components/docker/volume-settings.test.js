@@ -206,6 +206,25 @@ describe("masking", () => {
       PublishContext: { secret: MASK },
     })
     expect(doc.Options.o).toBe("password=hunter2")
+    // What a driver reports is read at every depth, its numbers and lists kept.
+    const reported = {
+      Name: "remote",
+      Status: {
+        password: "hunter2",
+        endpoint: "https://backup:hunter3@dav.example.com",
+        session: { auth: { token: "hunter4" }, retries: 3 },
+        hosts: ["203.0.113.7", "//backup:hunter5@nas.example.test/media"],
+      },
+    }
+    const status = maskVolumeInspect(reported)
+    expect(status.masked).toBe(4)
+    expect(status.doc.Status).toEqual({
+      password: MASK,
+      endpoint: `https://backup:${MASK}@dav.example.com`,
+      session: { auth: { token: MASK }, retries: 3 },
+      hosts: ["203.0.113.7", `//backup:${MASK}@nas.example.test/media`],
+    })
+    expect(reported.Status.session.auth.token).toBe("hunter4")
     // Nothing to hide is the same document, and a null map stays null.
     const plain = { Name: "pgdata", Labels: null, Options: null }
     expect(maskVolumeInspect(plain)).toEqual({ doc: plain, masked: 0 })
