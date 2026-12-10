@@ -214,14 +214,6 @@ func (s *Server) mountDockerRoutes(r chi.Router) {
 	})
 }
 
-// dockerErr turns a daemon error into something a person can act on.
-//
-// Docker's own messages are precise and frequently unreadable — "invalid
-// reference format: repository name (library/sha256…) must be lowercase" is
-// four true statements none of which is "you asked for an image by its id and
-// something treated it as a name". The raw text is always kept, because an
-// operator debugging this needs exactly what the daemon said; what is added is
-// the reading of it.
 // dockerMissing is Docker not having the object asked about.
 func dockerMissing(raw string) error {
 	return httpx.Err(http.StatusNotFound, "not_found",
@@ -230,6 +222,14 @@ func dockerMissing(raw string) error {
 		Retry()
 }
 
+// dockerErr turns a daemon error into something a person can act on.
+//
+// Docker's own messages are precise and frequently unreadable — "invalid
+// reference format: repository name (library/sha256…) must be lowercase" is
+// four true statements none of which is "you asked for an image by its id and
+// something treated it as a name". The raw text is always kept, because an
+// operator debugging this needs exactly what the daemon said; what is added is
+// the reading of it.
 func (s *Server) dockerErr(err error) error {
 	raw := err.Error()
 	lower := strings.ToLower(raw)
