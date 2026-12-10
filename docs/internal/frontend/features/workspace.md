@@ -619,7 +619,10 @@ Detached, Pull requests and Worktrees, with worktrees in a section of their own;
 its workspace (`repo-workspace.tsx`). Its middle column opens 424px wide, the width its four views
 (Changes, History, Branches, GitHub, with their counts) need whole on the shared strip; the strip
 holds only the views, the branch graph's toggle sits in the head beside the branch, and Alt+↑ and
-Alt+↓ walk the changed files
+Alt+↓ walk the changed files. Branches opens on a search box that narrows its local branches,
+remote branches and tags by name (case aside, every word typed in any order: `lib/git-refs.ts`),
+in the place History's search stands; a group with no match is left out, and the box is
+remembered per checkout, so switching to the branch it found keeps it
 
 **Implementation:** `app/(dashboard)/git/page.tsx`, `components/git/`, `lib/git-repos.ts`; checked
 by `tests/browser/git-ui.spec.ts`, `git-panel.spec.ts` and `git-features.spec.ts`; backend contract

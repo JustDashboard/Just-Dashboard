@@ -13,8 +13,10 @@ import {
 } from "@/components/icons"
 import { get, post } from "@/lib/api"
 import { relativeTime } from "@/lib/format"
+import { matchesRefName } from "@/lib/git-refs"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
+import { useSessionState } from "@/lib/view-state"
 import { SourceBranch, SourceMerge } from "@/components/git/glyphs"
 import type { GitBranch, GitMatchPlan, GitResult, GitTag as GitTagType } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
@@ -27,6 +29,7 @@ import type { GitPreview } from "@/components/git/preview-panel"
 import type { GitRun } from "@/components/git/run"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
+import { SearchInput } from "@/components/search-input"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -61,6 +64,13 @@ import { VerbActions, type Verb } from "@/components/verbs"
  * the current branch, compare, rename, delete here, delete on the remote.
  * Force delete is a separate item because the safe delete refuses to lose
  * unmerged commits and the force one exists to override exactly that.
+ *
+ * The search box at the top narrows all three lists by name, where History's
+ * stands on its tab, so Ctrl/⌘+F finds either. It filters what is already
+ * here rather than asking git again, and it is remembered per repository:
+ * the panel remounts on every switch, which would otherwise empty the box
+ * the moment the branch it found was checked out, and one repository's
+ * `feat/` would hide every branch of the next.
  */
 export function BranchesPanel({
   repoPath,
@@ -87,6 +97,7 @@ export function BranchesPanel({
   const [renaming, setRenaming] = useState<GitBranch | null>(null)
   const [tracking, setTracking] = useState<GitBranch | null>(null)
   const [matching, setMatching] = useState(false)
+  const [search, setSearch] = useSessionState(`git.${repoPath}.branches.search`, "")
   const branches = usePoll(
     (signal) => get<GitBranch[]>("/git/branches", { path: repoPath }, signal),
     0,
@@ -359,9 +370,33 @@ export function BranchesPanel({
     ? "origin"
     : remote[0]?.remoteName
   const tagList = tags.data ?? []
+  // Only the rows are narrowed: what a verb needs (the local branch behind a
+  // remote row, the remote Match is offered for) is read from the whole list.
+  const searching = search.trim().length > 0
+  const shownLocal = local.filter((b) => matchesRefName(b.name, search))
+  const shownRemote = remote.filter((b) => matchesRefName(b.name, search))
+  const shownTags = tagList.filter((t) => matchesRefName(t.name, search))
+  const nothingMatches =
+    searching && shownLocal.length + shownRemote.length + shownTags.length === 0
+  const anything = local.length + remote.length + tagList.length > 0
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {(anything || searching) && (
+        <div className="flex shrink-0 items-center border-b border-hairline px-2 py-1.5">
+          <SearchInput
+            dense
+            data-workspace-search
+            clearable
+            stopEscape
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search branches and tags…"
+            aria-label="Search branches and tags by name"
+            containerClassName="min-w-0 flex-1 sm:w-auto"
+          />
+        </div>
+      )}
       {canControl && (
         <div className="flex shrink-0 items-center gap-1.5 border-b border-hairline px-2 py-1.5">
           <Button
@@ -456,9 +491,27 @@ export function BranchesPanel({
           />
         )}
 
-        <GroupLabel label="Local" explain="branch" count={local.length} />
+        {nothingMatches && (
+          <EmptyState
+            className="m-2"
+            icon={SourceBranch}
+            title="No branch or tag matches"
+            description="Try another part of the name, or clear the search."
+            action={
+              <Button size="sm" variant="outline" onClick={() => setSearch("")}>
+                Clear the search
+              </Button>
+            }
+          />
+        )}
+
+        {/* Under a search a group with nothing in it is left out, rather
+            than saying the repository has none. */}
+        {(!searching || shownLocal.length > 0) && (
+          <GroupLabel label="Local" explain="branch" count={shownLocal.length} />
+        )}
         <ul className="divide-y divide-hairline">
-          {local.map((b) => (
+          {shownLocal.map((b) => (
             <li
               key={b.name}
               className="group flex min-w-0 items-center gap-2 py-1.5 pr-1.5 pl-3 transition-colors hover:bg-row-hover"
@@ -547,18 +600,18 @@ export function BranchesPanel({
               <VerbActions verbs={localVerbs(b)} reveal />
             </li>
           ))}
-          {local.length === 0 && (
+          {local.length === 0 && !searching && (
             <EmptyNote as="li" dense>
               No local branches yet.
             </EmptyNote>
           )}
         </ul>
 
-        {remote.length > 0 && (
+        {shownRemote.length > 0 && (
           <>
-            <GroupLabel label="Remote" explain="remote" count={remote.length} />
+            <GroupLabel label="Remote" explain="remote" count={shownRemote.length} />
             <ul className="divide-y divide-hairline">
-              {remote.map((b) => {
+              {shownRemote.map((b) => {
                 const mine = b.local ? localByName.get(b.local) : undefined
                 return (
                   <li
@@ -611,10 +664,12 @@ export function BranchesPanel({
           </>
         )}
 
-        <GroupLabel label="Tags" explain="tag" count={tagList.length} />
+        {(!searching || shownTags.length > 0) && (
+          <GroupLabel label="Tags" explain="tag" count={shownTags.length} />
+        )}
         {tags.error && <ErrorState error={tags.error} className="m-3" />}
         <ul className="divide-y divide-hairline">
-          {tagList.map((t) => (
+          {shownTags.map((t) => (
             <li
               key={t.name}
               className="group flex min-w-0 items-center gap-2 py-1.5 pr-1.5 pl-3 transition-colors hover:bg-row-hover"
@@ -640,14 +695,14 @@ export function BranchesPanel({
               <VerbActions verbs={tagVerbs(t)} reveal />
             </li>
           ))}
-          {tagList.length === 0 && !tags.loading && (
+          {tagList.length === 0 && !tags.loading && !searching && (
             <li className="px-3 py-3 text-hint text-muted-foreground">
               No tags. A tag pins a name to one commit — a release, say.
             </li>
           )}
         </ul>
 
-        {local.length === 0 && remote.length === 0 && (
+        {local.length === 0 && remote.length === 0 && !searching && (
           <EmptyState className="m-2" icon={SourceBranch} title="No branches" />
         )}
       </div>

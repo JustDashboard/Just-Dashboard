@@ -1000,6 +1000,52 @@ test("branch comparison opens a file diff at the reviewed revisions", async ({ p
   await expect(page.locator("pre").filter({ hasText: "+two" })).toBeVisible()
 })
 
+test("the branches tab is searched by name, and keeps its search", async ({ page }) => {
+  await fixture(page)
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  await page.getByRole("tab", { name: "Branches", exact: true }).click()
+  const panel = page.getByRole("tabpanel", { name: "Branches" })
+  const search = panel.getByRole("textbox", { name: "Search branches and tags by name" })
+  const row = (name: string) =>
+    panel.locator("li").filter({ has: page.getByText(name, { exact: true }) })
+  await expect(row("main")).toBeVisible()
+  await expect(row("origin/release")).toBeVisible()
+
+  await search.fill("FEAT")
+  await expect(row("feature")).toBeVisible()
+  await expect(row("main")).toHaveCount(0)
+  await expect(row("origin/release")).toHaveCount(0)
+  // A group with nothing in it under a search is left out, not called empty.
+  await expect(panel.getByText("Remote", { exact: true })).toHaveCount(0)
+  await expect(panel.getByText("No local branches yet.")).toHaveCount(0)
+
+  // Every word counts, in any order.
+  await search.fill("release origin")
+  await expect(row("origin/release")).toBeVisible()
+  await expect(panel.getByText("Local", { exact: true })).toHaveCount(0)
+
+  // The panel unmounts with its tab; the search is still there on the way back.
+  await page.getByRole("tab", { name: "History", exact: true }).click()
+  await page.getByRole("tab", { name: "Branches", exact: true }).click()
+  await expect(search).toHaveValue("release origin")
+  await expect(row("feature")).toHaveCount(0)
+
+  await search.fill("nothing-like-this")
+  const none = panel.locator('[data-slot="empty-state"]')
+  await expect(none.getByText("No branch or tag matches")).toBeVisible()
+  await none.getByRole("button", { name: "Clear the search", exact: true }).click()
+  await expect(search).toHaveValue("")
+  await expect(row("main")).toBeVisible()
+
+  // Escape empties the box first, and only then leaves it.
+  await search.fill("main")
+  await expect(row("feature")).toHaveCount(0)
+  await search.press("Escape")
+  await expect(search).toHaveValue("")
+  await expect(search).toBeFocused()
+  await expect(row("feature")).toBeVisible()
+})
+
 test("branches can change and unset their upstream", async ({ page }) => {
   const seen = await fixture(page)
   await page.goto("/git?repo=%2Fsrv%2Fapp")
