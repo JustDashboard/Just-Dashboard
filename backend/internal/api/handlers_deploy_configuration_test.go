@@ -10,6 +10,7 @@ import (
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 )
 
@@ -167,6 +168,37 @@ func TestManagedComposeStackRemovalRequiresItsName(t *testing.T) {
 	}
 	if rec := admin.do(http.MethodPost, path, string(body), map[string]string{"X-Confirm": "another-stack"}); rec.Code != http.StatusPreconditionFailed {
 		t.Fatalf("wrong stack name: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Its folder and containers gone, the network compose made for it is
+	// all there is: removed by the project's label, and the audit says so.
+	engine := &removalEngine{networks: []map[string]any{
+		removalNetwork("n1", "managed-stack_default", "managed-stack"),
+		removalNetwork("n2", "blog_default", "blog"),
+	}}
+	original := s.modules.docker
+	s.modules.docker = dockerx.New(engine.serve(t).URL)
+	t.Cleanup(func() { _ = s.modules.docker.Close(); s.modules.docker = original })
+	if rec := admin.do(http.MethodPost, path, string(body), map[string]string{"X-Confirm": "managed-stack"}); rec.Code != http.StatusOK {
+		t.Fatalf("remove = %d %s", rec.Code, rec.Body.String())
+	}
+	if strings.Join(engine.calls, "|") != "remove network n1" {
+		t.Fatalf("calls = %q", engine.calls)
+	}
+	var audited string
+	if err := s.Store.DB.QueryRow(`SELECT detail FROM audit_log WHERE action='deploy.resources.remove' ORDER BY id DESC LIMIT 1`).Scan(&audited); err != nil {
+		t.Fatal(err)
+	}
+	var detail struct {
+		ByLabel []struct {
+			Project    string   `json:"project"`
+			Containers []string `json:"containers"`
+			Networks   []string `json:"networks"`
+		} `json:"takenDownByLabel"`
+	}
+	if err := json.Unmarshal([]byte(audited), &detail); err != nil || len(detail.ByLabel) != 1 ||
+		detail.ByLabel[0].Project != "managed-stack" || strings.Join(detail.ByLabel[0].Networks, ",") != "managed-stack_default" {
+		t.Fatalf("audit = %s (%v)", audited, err)
 	}
 }
 

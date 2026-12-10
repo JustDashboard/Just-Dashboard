@@ -188,16 +188,14 @@ func TestRemovingADeploymentsStackTakesDownItsOwnProject(t *testing.T) {
 	writeStackFile(t, filepath.Join(dir, "release.yaml"), "services:\n  web:\n    image: nginx@sha256:1\n")
 	target := deploy.RemovalTarget{Kind: "compose_stack", ResourceID: "jd-e7", WorkingDirectory: dir}
 
-	live := reviewEngine(t, []engineContainer{{ID: reviewWebID, Name: "jd-e7-web-1", State: "exited", Status: "Exited (0) 1 hour ago",
-		Labels: map[string]string{
-			"com.docker.compose.project":              "jd-e7",
-			"com.docker.compose.service":              "web",
-			"com.docker.compose.project.working_dir":  dir,
-			"com.docker.compose.project.config_files": filepath.Join(dir, "compose.yaml") + "," + filepath.Join(dir, "release.yaml"),
-		}}})
+	live := &removalEngine{containers: []map[string]any{removalContainer(reviewWebID, "jd-e7-web-1", "exited", map[string]string{
+		"com.docker.compose.project":              "jd-e7",
+		"com.docker.compose.service":              "web",
+		"com.docker.compose.project.working_dir":  dir,
+		"com.docker.compose.project.config_files": filepath.Join(dir, "compose.yaml") + "," + filepath.Join(dir, "release.yaml"),
+	})}}
 	capture := fakeDockerOnPath(t)
-	remover := &deploymentResourceRemover{docker: dockerx.New(live.URL)}
-	t.Cleanup(func() { _ = remover.docker.Close() })
+	remover := removerOver(t, live)
 	if err := remover.RemoveManagedResource(context.Background(), target); err != nil {
 		t.Fatal(err)
 	}
@@ -212,8 +210,7 @@ func TestRemovingADeploymentsStackTakesDownItsOwnProject(t *testing.T) {
 	if err := os.Remove(capture); err != nil {
 		t.Fatal(err)
 	}
-	gone := &deploymentResourceRemover{docker: dockerx.New(reviewEngine(t, nil).URL)}
-	t.Cleanup(func() { _ = gone.docker.Close() })
+	gone := removerOver(t, &removalEngine{})
 	if err := gone.RemoveManagedResource(context.Background(), target); err != nil {
 		t.Fatal(err)
 	}

@@ -30,6 +30,15 @@ type deploymentResourceRemover struct {
 	// ignored are the found servers that forgetting put on discovery's ignore
 	// list, for the audit entry of the request that removed them.
 	ignored []string
+	// byLabel is what a stack's removal took by its project's label rather
+	// than through compose (removeComposeStack), for the same audit entry.
+	byLabel []composeByLabel
+}
+
+// composeByLabel is one stack's share of byLabel.
+type composeByLabel struct {
+	Project string `json:"project"`
+	dockerx.ComposeTakenDown
 }
 
 func newDeploymentResourceRemover(s *Server, actor string) *deploymentResourceRemover {
@@ -62,6 +71,33 @@ func (r *deploymentResourceRemover) composeProject(ctx context.Context, target d
 	return dockerx.ComposeProject{Name: target.ResourceID, Dir: target.WorkingDirectory}
 }
 
+// removeComposeStack takes a deployment's stack down by compose, as its
+// containers record it was run (composeProject), and then by the project's
+// label for whatever compose did not reach (dockerx.TakeDownComposeByLabel).
+// Compose cannot read a project whose folder or files are gone, nor one whose
+// files want a variable only the deployment held (its --env-file was a
+// temporary one), and it leaves a network it no longer declares; Docker
+// still has all of it under the project's label. A `down` that failed was
+// counted as removed while the containers ran on: it is a removal only once
+// nothing of the project is left but its volumes, which stay either way.
+func (r *deploymentResourceRemover) removeComposeStack(ctx context.Context, target deploy.RemovalTarget) error {
+	res, composeErr := r.docker.RunCompose(ctx, r.composeProject(ctx, target), dockerx.ComposeDown, "")
+	if composeErr == nil && res.ExitCode != 0 {
+		composeErr = fmt.Errorf("compose down exited with status %d", res.ExitCode)
+	}
+	left, err := r.docker.TakeDownComposeByLabel(ctx, target.ResourceID)
+	if len(left.Containers)+len(left.Networks) > 0 {
+		r.byLabel = append(r.byLabel, composeByLabel{Project: target.ResourceID, ComposeTakenDown: left})
+	}
+	if err != nil {
+		if composeErr != nil {
+			return fmt.Errorf("%w; by its labels: %w", composeErr, err)
+		}
+		return err
+	}
+	return nil
+}
+
 func (r *deploymentResourceRemover) RemoveManagedResource(ctx context.Context, target deploy.RemovalTarget) error {
 	switch target.Kind {
 	case "deployment_database_network":
@@ -81,8 +117,7 @@ func (r *deploymentResourceRemover) RemoveManagedResource(ctx context.Context, t
 		if target.WorkingDirectory == "" {
 			return deploy.Unavailable(errors.New("Compose working directory is unavailable"))
 		}
-		_, err := r.docker.RunCompose(ctx, r.composeProject(ctx, target), dockerx.ComposeDown, "")
-		return err
+		return r.removeComposeStack(ctx, target)
 	case "proxy_site":
 		if r.proxy == nil {
 			return deploy.Unavailable(errors.New("Proxy is unavailable"))
