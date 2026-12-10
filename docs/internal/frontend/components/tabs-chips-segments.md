@@ -183,7 +183,10 @@ gutter (`--page-inset`, 20px until the page names it), so the chip cut at the ed
 screen; from `sm` it wraps. The bleed is sideways only. It used to step out above and below as room
 for the focus ring, and inside a `space-y` stack that negative margin replaced the gap, so the
 certificate sources sat flush on the first certificate (PGP-06). On a phone the ring is drawn inside
-the chip instead.
+the chip instead. It scrolls sideways only (`overflow-y: hidden`): under a finger a chip's 44px press
+box reaches 8px past its 28px face, and a strip that scrolled both ways moved up and down under a
+thumb swiping it along. The strip clips that reach; one that wants all of it makes room with padding
+its own margin takes back, as the Images toolbar's does, where its parent is not a `space-y` stack.
 
 | Prop | What it does |
 | --- | --- |

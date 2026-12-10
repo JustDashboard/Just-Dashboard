@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
 import { mockDatabases } from "./database-fixture"
+import { mockContainers } from "./docker-containers-fixture"
 import { mockImages } from "./docker-images-fixture"
 import { admin, json as networkJson, mockNetwork } from "./network-fixture"
 import { mockShowcase } from "./proxy-fixtures"
@@ -252,6 +253,23 @@ test.describe("under a finger at 390", () => {
     // row's menu are what a thumb presses on this page now.
     await expect(page.locator("[data-slot=image-reclaim]")).toBeEnabled()
     await expectTargets(page.getByRole("region", { name: "Every image" }), "image list")
+  })
+
+  test("a strip of chips scrolls sideways under a thumb, never up and down", async ({ page }) => {
+    // The Containers toolbar's strip makes no room for its chips' press
+    // boxes, which reach 8px past their faces under a finger: the strip held
+    // that much more than it showed, and a swipe along it moved it up.
+    await mockContainers(page)
+    await page.goto("/docker/containers")
+    await risen(page)
+    const strip = page.locator("[data-slot=list-toolbar]").getByRole("group", { name: "Filters" })
+    await expect(strip).toBeVisible()
+    expect(await strip.evaluate((el) => getComputedStyle(el).overflowX)).toBe("auto")
+    const box = (await strip.boundingBox())!
+    await page.mouse.move(box.x + 40, box.y + box.height / 2)
+    await page.mouse.wheel(0, 60)
+    await page.waitForTimeout(300)
+    expect(await strip.evaluate((el) => el.scrollTop)).toBe(0)
   })
 
   test("the tool panel's earlier runs are buttons of the shared height", async ({ page }) => {
