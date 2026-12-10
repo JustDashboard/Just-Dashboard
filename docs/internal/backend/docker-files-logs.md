@@ -430,15 +430,16 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   prune takes is what `docker compose down` or a container removed without `-v` left behind. The
   Volumes page reads the list again before it names that set, and compares the prune's report with
   it afterwards, because the reference count it would otherwise trust is cached.
-- **A volume's inspect says where its files always are (`dataPath`).** The local driver mounts a
-  volume only when its options name a `type` or a `device`; without either its files are the
-  mountpoint's. With `o=bind` they are the absolute `device` folder, which Docker binds onto the
+- **A volume's inspect and the list say where its files always are (`dataPath`).** The local
+  driver mounts a volume only when its options name a `type` or a `device`; without either its
+  files are the mountpoint's. With `o=bind` they are the absolute `device` folder, which Docker binds onto the
   mountpoint only while a container uses the volume, so the mountpoint is an empty folder the rest
   of the time. A share, a tmpfs, a relative bind and another driver's volume send no `dataPath`:
   their files are on this server only while something mounts them. The options carrying the folder
   are masked below `system.admin`, so `dataPath` is sent apart from them to every reader, as a bind
   mount's source is (`volumeDataPath` in `dockerx/resources.go`,
-  `TestVolumeInspectSendsWhereItsFilesAreToEveryReader`). The volume page's Files view opens it
+  `TestVolumeInspectSendsWhereItsFilesAreToEveryReader`). The list sends it too, so Open in Files
+  is the same folder from the list's menu and the page's. The volume page's Files view opens it
   through the ordinary `/files` routes, so `files.Resolve` and `JD_FILE_ROOTS` decide it as for any
   path: the shipped compose mounts `/var/lib/docker/volumes` (with `rslave`, so a share mounted onto
   a mountpoint shows through) and the Files service runs in the host's mount namespace, and a bind

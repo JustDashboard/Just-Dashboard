@@ -97,7 +97,8 @@ export function useVolumeVerbs({
       label: "Open in Files",
       icon: FolderOpen,
       // Where its files always are: a bind volume's mountpoint is an empty
-      // folder until a container starts (`dataPath`, sent on its own read).
+      // folder until a container starts (`dataPath`, which the list and the
+      // volume's own read both send).
       run: () =>
         router.push(`/files?path=${encodeURIComponent(volume.dataPath || volume.mountpoint)}`),
     })

@@ -89,15 +89,6 @@ type VolumeDetail struct {
 	UsersUnread bool `json:"usersUnread,omitempty"`
 	// Options and the driver, for the volumes that are not plain local ones.
 	Options map[string]string `json:"options,omitempty"`
-	// DataPath is the folder on this server that holds the volume's files at
-	// every moment: a plain local volume's mountpoint, or the folder an
-	// `o=bind` volume binds onto it. It is empty where the files are on this
-	// server only while a container uses the volume (a share or a tmpfs the
-	// local driver mounts onto the mountpoint, another driver's volume): the
-	// mountpoint is an empty folder the rest of the time. It is sent to every
-	// reader, as a bind mount's source is, while Options, which can carry a
-	// share's password, are masked below system.admin.
-	DataPath string `json:"dataPath,omitempty"`
 }
 
 // volumeDataPath reads where a volume's files are at every moment, or ""
@@ -147,11 +138,10 @@ func (c *Client) VolumeDetail(ctx context.Context, name string) (*VolumeDetail, 
 		Volume: Volume{
 			Name: v.Name, Driver: v.Driver, Mountpoint: v.Mountpoint,
 			CreatedAt: v.CreatedAt, Scope: v.Scope, Labels: labelsOrEmpty(v.Labels), RefCount: -1,
-			MountType: optionMount(v.Options),
+			MountType: optionMount(v.Options), DataPath: volumeDataPath(v.Driver, v.Mountpoint, v.Options),
 		},
-		UsedBy:   []VolumeUser{},
-		Options:  v.Options,
-		DataPath: volumeDataPath(v.Driver, v.Mountpoint, v.Options),
+		UsedBy:  []VolumeUser{},
+		Options: v.Options,
 	}
 	if du := c.diskUsage(ctx); du != nil {
 		for _, entry := range du.Volumes {

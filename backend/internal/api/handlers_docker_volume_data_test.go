@@ -13,7 +13,8 @@ import (
 
 // A bind volume's page opens the folder its files are in, for every reader:
 // the options that name it are masked below system.admin, so the folder is
-// sent on its own, and a share's password is not.
+// sent on its own, and a share's password is not. The list sends the same
+// folder, so Open in Files is one place from the list's menu and the page's.
 func TestVolumeInspectSendsWhereItsFilesAreToEveryReader(t *testing.T) {
 	volumes := map[string]string{
 		"shop": `{"Name":"shop","Driver":"local","Mountpoint":"/var/lib/docker/volumes/shop/_data","Scope":"local",
@@ -32,6 +33,12 @@ func TestVolumeInspectSendsWhereItsFilesAreToEveryReader(t *testing.T) {
 		switch {
 		case path == "/containers/json":
 			_, _ = w.Write([]byte(`[]`))
+		case path == "/volumes":
+			list := make([]string, 0, len(volumes))
+			for _, doc := range volumes {
+				list = append(list, doc)
+			}
+			_, _ = w.Write([]byte(`{"Volumes":[` + strings.Join(list, ",") + `]}`))
 		case strings.HasPrefix(path, "/volumes/") && volumes[strings.TrimPrefix(path, "/volumes/")] != "":
 			_, _ = w.Write([]byte(volumes[strings.TrimPrefix(path, "/volumes/")]))
 		default:
@@ -65,6 +72,22 @@ func TestVolumeInspectSendsWhereItsFilesAreToEveryReader(t *testing.T) {
 			}
 			if role != auth.RoleAdmin && strings.Contains(rec.Body.String(), "s3cret-share") {
 				t.Errorf("%s %s holds the share's password:\n%s", role, name, rec.Body.String())
+			}
+		}
+		rec := gwDo(router, http.MethodGet, "/docker/volumes/", "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s list: %d %s", role, rec.Code, rec.Body.String())
+		}
+		var list []dockerx.VolumeDetail
+		if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+			t.Fatal(err)
+		}
+		if len(list) != len(want) {
+			t.Fatalf("%s list: %d volumes, want %d", role, len(list), len(want))
+		}
+		for _, volume := range list {
+			if volume.DataPath != want[volume.Name] {
+				t.Errorf("%s list %s: dataPath = %q, want %q", role, volume.Name, volume.DataPath, want[volume.Name])
 			}
 		}
 		_ = s.modules.docker.Close()
