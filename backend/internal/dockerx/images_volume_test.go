@@ -92,6 +92,12 @@ func TestVolumeFolderSaysWhereFilesAreKeptWhenNoFolderHoldsThem(t *testing.T) {
 		// a btrfs device is a disk, and Docker's own flag parsing is case
 		// sensitive, so "BIND" binds nothing and the mount it asks for fails.
 		{"an rbind among flags", "local", mountpoint, map[string]string{"type": "none", "o": "rbind,ro", "device": "/srv/media/"}, "/srv/media", ""},
+		{"a bind after another flag", "local", mountpoint, map[string]string{"type": "none", "o": "ro,bind", "device": "/srv/media"}, "/srv/media", ""},
+		// Docker hands "o" to mount(2) split on commas and unchanged, so a
+		// flag with a space before it, or a word that only holds "bind",
+		// binds nothing.
+		{"a spaced bind", "local", mountpoint, map[string]string{"type": "none", "o": "ro, bind", "device": "/srv/media"}, "", KeptOnMount},
+		{"nobind is no bind", "local", mountpoint, map[string]string{"type": "none", "o": "nobind", "device": "/srv/media"}, "", KeptOnMount},
 		{"a btrfs subvolume", "local", mountpoint, map[string]string{"type": "btrfs", "o": "subvol=@data", "device": "/dev/sdb1"}, "", KeptOnMount},
 		{"BIND in capitals", "local", mountpoint, map[string]string{"type": "none", "o": "BIND", "device": "/srv/media"}, "", KeptOnMount},
 		{"another driver", "rclone", mountpoint, nil, "", KeptByDriver},
