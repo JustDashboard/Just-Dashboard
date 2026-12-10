@@ -162,6 +162,35 @@ test("with no image in use there is no registry answer, and no menu of them", as
   await expect(chips.getByRole("button", { name: /^Registry/ })).toHaveCount(0)
 })
 
+test("the Registry menu stands while the registries' answers are read", async ({ page }) => {
+  await mockImages(page)
+  // The answers land after the list. The menu was drawn while the list was
+  // read, went as it landed, and came back with the answers.
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route("**/api/v1/docker/images/updates*", async (route) => {
+    await held
+    return route.fallback()
+  })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto("/docker/images")
+  const menu = page
+    .getByRole("group", { name: "Filters" })
+    .getByRole("button", { name: /^Registry/ })
+  await expect(rows(page)).toHaveCount(IMAGES.length)
+  await risen(page)
+  await expect(menu).toBeVisible()
+  const before = await menu.boundingBox()
+  const answered = page.waitForResponse((response) =>
+    response.url().includes("/api/v1/docker/images/updates"),
+  )
+  release()
+  await answered
+  await risen(page)
+  await expect(menu).toBeVisible()
+  expect(await menu.boundingBox()).toEqual(before)
+})
+
 test("with every image in use, only the In use chip is drawn", async ({ page }) => {
   const busy = IMAGES.filter(
     (image) => image.containers > 0 || CONTAINERS.some((c) => c.imageId === image.id),
