@@ -105,10 +105,13 @@ export function ServicesPanel({
           // own under the title, and its box stops short of the header's width
           // so the count stays beside it (its bleed margins give back 2.5rem):
           // at 320px a strip as wide as its chips put the count on a third line.
+          // Wider, it takes the head's free width and wraps its chips inside
+          // it: at 820px beside the sidebar four states' chips sent the count
+          // down to a line of its own.
           <ChipStrip
             role="group"
             aria-label="State"
-            className="mr-auto max-sm:basis-[calc(100%-0.5rem)]"
+            className="mr-auto max-sm:basis-[calc(100%-0.5rem)] sm:flex-1"
           >
             {STATES.map(({ value, label }) => {
               const count = counts[value]

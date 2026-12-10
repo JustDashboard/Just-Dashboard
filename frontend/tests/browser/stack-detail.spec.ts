@@ -1403,9 +1403,9 @@ test("a verb run without a confirmation says what failed and why, in the error's
   await expect(create).not.toContainText("Error:")
 })
 
-test("a finished job is counted under a Finished chip, as its row says it", async ({ page }) => {
-  // A migration that ran and exited 0 unasked, settled by the server from
-  // the whole event log: its row says Finished, and so does its chip.
+/** The shop with a migration that ran and exited 0 unasked, settled by the
+ * server from the whole event log: four states on the services' chips. */
+function withFinishedJob() {
   const migrate = {
     ...CONTAINERS[0],
     id: "a6f0e5c9d3e7".padEnd(64, "0"),
@@ -1423,7 +1423,7 @@ test("a finished job is counted under a Finished chip, as its row says it", asyn
     composeService: "migrate",
     inspected: false,
   }
-  await mockStackDetail(page, {
+  return {
     containers: [...CONTAINERS, migrate],
     detail: {
       ...DETAIL,
@@ -1442,7 +1442,12 @@ test("a finished job is counted under a Finished chip, as its row says it", asyn
         },
       ],
     },
-  })
+  }
+}
+
+test("a finished job is counted under a Finished chip, as its row says it", async ({ page }) => {
+  // Its row says Finished, and so does its chip.
+  await mockStackDetail(page, withFinishedJob())
   await page.setViewportSize({ width: 1680, height: 1000 })
   await page.goto("/docker/stacks/shop")
 
@@ -1452,6 +1457,25 @@ test("a finished job is counted under a Finished chip, as its row says it", asyn
   await chips.getByRole("button", { name: /^Finished/ }).click()
   await expect(page.locator("tr[data-workspace-item]")).toHaveCount(1)
   await expect(page.locator("tr[data-workspace-item='migrate']")).toContainText("Finished")
+})
+
+test("beside the sidebar the services' count stays on the title's line when the chips run long", async ({
+  page,
+}) => {
+  // Four states' chips filled the head at 820px with the sidebar open, and
+  // the count went down to a line of its own, a lone number under the title.
+  await mockStackDetail(page, withFinishedJob())
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await page.goto("/docker/stacks/shop")
+  await expect(page.locator("[data-slot=sidebar-container]")).toBeVisible()
+
+  const head = page.getByRole("region", { name: "Services" }).locator("[data-slot=panel-header]")
+  await expect(head.getByRole("group", { name: "State" }).getByRole("button")).toHaveCount(4)
+  await risen(page)
+  const title = (await head.getByRole("heading", { name: "Services" }).boundingBox())!
+  const count = (await head.locator("[data-slot=panel-count]").boundingBox())!
+  expect(count.y).toBeLessThan(title.y + title.height)
+  expect(count.y + count.height).toBeGreaterThan(title.y)
 })
 
 test("a folder whose file names the project otherwise says so on the line", async ({ page }) => {
