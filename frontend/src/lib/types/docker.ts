@@ -194,6 +194,13 @@ export type Container = {
    * the exit, and the flag answers after a restart of the dashboard.
    */
   oomKilled?: boolean
+  /**
+   * One of the dashboard's own, as the server decides it and refuses its
+   * stack's compose verbs: it also knows the dashboard by the data directory
+   * its backend mounts, which nothing else here carries. Sent only when true,
+   * by the containers list and its live feed (`dashboardProjects` reads it).
+   */
+  own?: boolean
 }
 
 export type ContainerDetail = Container & {

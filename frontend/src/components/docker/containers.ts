@@ -345,10 +345,11 @@ export const DASHBOARD_STACK = "just-dashboard"
  * The shipped compose file names the project `just-dashboard`, but
  * `COMPOSE_PROJECT_NAME` and `docker compose -p` override that, and a second
  * dashboard on the same host has to be called something else. The backend
- * finds itself by the data directory it mounts, which the listing does not
- * carry. What the listing does carry is read here, any one of it enough,
- * because missing the dashboard would let a select-all Stop take down the
- * page doing the stopping:
+ * finds itself by the data directory it mounts, which the listing carries
+ * only as its word (`own`), and a stack page builds containers of its own
+ * from its services that carry none. So all the listing says is read here,
+ * any one of it enough, because missing the dashboard would let a
+ * select-all Stop take down the page doing the stopping:
  *
  * - the label the shipped compose file puts on each of its services,
  *   `io.just-dashboard.role=dashboard`, which holds whatever the project is
@@ -360,7 +361,11 @@ export const DASHBOARD_STACK = "just-dashboard"
  *   repository's own name, not by "says `just-dashboard`": the deployment
  *   runtime tags every image it builds `just-dashboard/deployment-<env>:…`,
  *   so a deployment whose compose file has a `backend` service would
- *   otherwise be the dashboard's.
+ *   otherwise be the dashboard's;
+ * - the server's word (`own`), which knows the dashboard by the data
+ *   directory it mounts too and refuses its stack's compose verbs, so a
+ *   dashboard nothing above names is still left out here, as the Stacks
+ *   pages withhold its verbs.
  *
  * A deployment's containers are a deployment's, whatever they run or carry:
  * an image's own `LABEL`s reach its containers, so a label is no proof the
@@ -369,7 +374,10 @@ export const DASHBOARD_STACK = "just-dashboard"
  * into one.
  */
 export function dashboardProjects(
-  containers: Pick<Container, "image" | "labels" | "name" | "composeStack" | "composeService">[],
+  containers: Pick<
+    Container,
+    "image" | "labels" | "name" | "composeStack" | "composeService" | "own"
+  >[],
 ): Set<string> {
   const own = new Set<string>([DASHBOARD_STACK])
   for (const c of containers) {
@@ -378,7 +386,7 @@ export function dashboardProjects(
     if (!project) continue
     const service = c.composeService || c.labels?.["com.docker.compose.service"]
     const labelled = c.labels?.[ROLE_LABEL] === "dashboard"
-    if (labelled || (service === "backend" && SELF_IMAGE.test(c.image))) own.add(project)
+    if (c.own || labelled || (service === "backend" && SELF_IMAGE.test(c.image))) own.add(project)
   }
   return own
 }
@@ -396,7 +404,10 @@ const SELF_IMAGE = /(^|\/)just-dashboard-backend(:|@|$)/
  */
 export function isDashboardStack(
   name: string,
-  containers: Pick<Container, "image" | "labels" | "name" | "composeStack" | "composeService">[],
+  containers: Pick<
+    Container,
+    "image" | "labels" | "name" | "composeStack" | "composeService" | "own"
+  >[],
 ): boolean {
   return dashboardProjects(containers).has(name)
 }
