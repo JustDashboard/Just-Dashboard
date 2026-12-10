@@ -407,7 +407,6 @@ export function ImagesPage() {
             shown={visible.length}
             total={list.length}
             loaded={loaded}
-            answersRead={updates.data !== undefined || updates.error !== undefined}
             onClear={clearFilters}
           />
           {images.error && !images.data ? (
