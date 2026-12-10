@@ -250,8 +250,9 @@ func TestEventsForOneNetwork(t *testing.T) {
 	}
 }
 
-// Joins and leaves answer only a question about networks: the host feed and
-// a container's or a stack's page see what they saw before they were kept.
+// Joins and leaves answer only a question about networks alone: the host
+// feed, a deployment's and a container's or a stack's page see what they saw
+// before they were kept.
 func TestJoinsAnswerOnlyAQuestionAboutNetworks(t *testing.T) {
 	log := networkEvents()
 	host := actions(log.Recent(50, nil, ""))
@@ -266,7 +267,13 @@ func TestJoinsAnswerOnlyAQuestionAboutNetworks(t *testing.T) {
 	if !slices.Equal(kind, want) {
 		t.Fatalf("kinds=network = %v, want %v", kind, want)
 	}
+	// A question about containers as well, a deployment's, reads no joins.
+	both := actions(log.Recent(50, []string{"container", "network"}, ""))
+	if want := []string{"old_default destroy", "shop-web-1 start", "shop_default create"}; !slices.Equal(both, want) {
+		t.Fatalf("kinds=container,network = %v, want %v", both, want)
+	}
 	if !(EventFilter{Network: "x"}).Match(Event{Type: "network", Action: "connect", Name: "x"}) ||
+		(EventFilter{Kinds: []string{"container", "network"}}).Match(Event{Type: "network", Action: "connect", Name: "x"}) ||
 		(EventFilter{}).Match(Event{Type: "network", Action: "connect", Name: "x"}) {
 		t.Fatal("Match disagrees with Find on a join")
 	}

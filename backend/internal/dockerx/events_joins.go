@@ -12,15 +12,16 @@ import "time"
 // not. On a network's own page they are the answer to "who came and went",
 // and an attach pressed on a running container is nothing but one of them.
 // So they have a smaller ring of their own, which only a question about
-// networks reads (EventFilter.asksForNetworks).
+// networks alone reads (EventFilter.asksForNetworks).
 
 // joinBufferSize is a few hundred starts and stops of a host's containers,
 // or a week of a quiet host's.
 const joinBufferSize = 1000
 
-// joinsNetwork reports whether an event is a container joining or leaving a
-// network: the events the join ring keeps rather than the host's.
-func joinsNetwork(ev Event) bool {
+// JoinsNetwork reports whether an event is a container joining or leaving a
+// network: the events the join ring keeps rather than the host's, and that
+// reach no reader but one asking about networks alone.
+func (ev Event) JoinsNetwork() bool {
 	return ev.Type == "network" && (ev.Action == "connect" || ev.Action == "disconnect")
 }
 

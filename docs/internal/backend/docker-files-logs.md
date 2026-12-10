@@ -319,11 +319,13 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   Docker connects a container to each of its networks every time it starts and disconnects it every
   time it stops, so in the host's 2000-event ring a restart loop's joins would evict the OOM kill the
   ring exists to keep; they were dropped at the stream until 0.9.3. Now they are kept apart and
-  answer only a question about networks (`network=`, or `kinds` naming `network`, which the Networks
-  list's recent changes ask): `Find` merges the two rings by time, `Match` refuses a join to any
-  other question, so the host feed, a container's and a stack's are what they were. Subscribers are
-  handed them (the stream filters by the question); the keepers — the deployments' event store and
-  the ingress upkeep — are not. For a network's question `KeptSinceFor` answers `since` with the
+  answer only a question about networks alone (`network=`, or `kinds` naming `network` and nothing
+  else, which the Networks list's recent changes ask): `Find` merges the two rings by time, `Match`
+  refuses a join to any other question, so the host feed, a container's, a stack's and a
+  deployment's (`kinds=container,network`, whose scan a ring of joins would crowd) are what they
+  were. Subscribers are handed them (the stream filters by the question, and a deployment's socket,
+  which filters by owner alone, skips them in `ownsEvent`); the keepers — the deployments' event
+  store and the ingress upkeep — are not. For a network's question `KeptSinceFor` answers `since` with the
   later of the two rings' starts. The socket subscribes **before**
   it reads the buffered past, so an event recorded between the two is sent rather than lost — one
   recorded in that instant arrives twice, and every reader drops the copy. The past is sent even when

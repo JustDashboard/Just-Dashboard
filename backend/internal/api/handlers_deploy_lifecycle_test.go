@@ -81,6 +81,12 @@ func TestAPreviewNetworkIsRecognisedByItsName(t *testing.T) {
 	if ownsEvent(dockerx.Event{Type: "container", Name: "jd-e7-r1"}, 7) {
 		t.Error("a container is identified by its labels, not by what it is called")
 	}
+	// A container joining the database network is its start, said already.
+	for _, action := range []string{"connect", "disconnect"} {
+		if ownsEvent(dockerx.Event{Type: "network", Action: action, Name: "jd-e7-db-9f2c1a4b7e05"}, 7) {
+			t.Errorf("a %s was the deployment's own event", action)
+		}
+	}
 }
 
 // The window is served here rather than computed in the browser, so it has to

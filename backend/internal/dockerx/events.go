@@ -258,7 +258,7 @@ func (e *EventLog) Keep(fn func(Event)) {
 }
 
 func (e *EventLog) record(ev Event) {
-	join := joinsNetwork(ev)
+	join := ev.JoinsNetwork()
 	e.mu.Lock()
 	if join {
 		e.joins.add(ev)
@@ -325,19 +325,25 @@ type EventFilter struct {
 	Network string
 }
 
-// asksForNetworks is whether the question is about networks — one of them,
-// or the network kind by name — which is the only question a network's
-// joins and leaves answer (events_joins.go).
+// asksForNetworks is whether the question is about networks alone — one of
+// them, or the network kind and no other — which is the only question a
+// network's joins and leaves answer (events_joins.go). A question that also
+// asks about containers, as a deployment's does, already has each join in
+// that container's start, and a ring of joins merged into its scan would
+// push out older events it reads for.
 func (f EventFilter) asksForNetworks() bool {
 	if f.Network != "" {
 		return true
 	}
+	if len(f.Kinds) == 0 {
+		return false
+	}
 	for _, kind := range f.Kinds {
-		if kind == "network" {
-			return true
+		if kind != "network" {
+			return false
 		}
 	}
-	return false
+	return true
 }
 
 // Match reports whether an event answers the filter.
@@ -345,7 +351,7 @@ func (f EventFilter) Match(ev Event) bool {
 	if !f.wantsKind(ev.Type) {
 		return false
 	}
-	if joinsNetwork(ev) && !f.asksForNetworks() {
+	if ev.JoinsNetwork() && !f.asksForNetworks() {
 		return false
 	}
 	if needle := strings.ToLower(strings.TrimSpace(f.Search)); needle != "" &&

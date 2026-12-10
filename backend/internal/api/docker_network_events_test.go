@@ -54,7 +54,12 @@ func serveNetworkEvents(t *testing.T, s *Server, past []map[string]any) chan<- m
 		more <- ev
 	}
 	deadline := time.Now().Add(10 * time.Second)
-	for len(s.modules.dockerEvents.Find(50, dockerx.EventFilter{Kinds: []string{"network", "container"}})) < len(past) {
+	held := func() int {
+		events := s.modules.dockerEvents
+		return len(events.Find(50, dockerx.EventFilter{Kinds: []string{"network"}})) +
+			len(events.Find(50, dockerx.EventFilter{Kinds: []string{"container"}}))
+	}
+	for held() < len(past) {
 		if time.Now().After(deadline) {
 			t.Fatal("the recorder never read the joins")
 		}
