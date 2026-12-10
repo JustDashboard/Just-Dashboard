@@ -1,12 +1,11 @@
 "use client"
 
 import Link from "next/link"
-import { Archive, Box, CloudUpload, Database, Servers, Warning } from "@/components/icons"
+import { Archive, Box, CloudUpload, Servers, Warning } from "@/components/icons"
 import { bytes, relativeTime, timestamp } from "@/lib/format"
 import type { BackupJob, VolumeDetail } from "@/lib/types"
 import { destinations } from "@/components/backups/marks"
 import { scheduleLabel, targetLabel } from "@/components/backups/shared"
-import { DatabaseStorageWarning, looksLikeDatabase } from "@/components/docker/shared"
 import {
   holderHue,
   holderOf,
@@ -15,7 +14,6 @@ import {
   standing,
   type Backup,
 } from "@/components/docker/volumes"
-import { FileBrowser } from "@/components/files/inline-browser"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Panel, PanelHeader } from "@/components/panel"
@@ -28,46 +26,6 @@ import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { cn } from "@/lib/utils"
 import { useBreakpoint } from "@/lib/breakpoints"
-
-/**
- * What is in the volume: the file browser every page embeds, clamped to the
- * volume's own directory. It was a section of the sheet under three others;
- * it is the view the page opens on, because "what is in it" is the question a
- * volume is opened with.
- */
-export function VolumeFiles({ volume }: { volume: VolumeDetail }) {
-  // A volume nothing mounts is not a database anybody is running, whatever it
-  // is called: the warning is about writing underneath a live process.
-  const databaseFiles =
-    volume.usedBy.length > 0 &&
-    looksLikeDatabase(volume.name, ...volume.usedBy.flatMap((u) => [u.name, u.destination]))
-  if (!volume.mountpoint) {
-    return (
-      <EmptyState
-        icon={Database}
-        title="Its files are not on this server"
-        description={
-          <>
-            <span className="font-mono">{volume.driver}</span> keeps this volume somewhere this
-            dashboard cannot read. The containers that mount it see its contents.
-          </>
-        }
-      />
-    )
-  }
-  return (
-    <div className="flex min-w-0 flex-col gap-3">
-      {databaseFiles && <DatabaseStorageWarning />}
-      <FileBrowser
-        root={volume.mountpoint}
-        label={volume.name}
-        emptyNote="Nothing has been written to this volume yet."
-        // The volume's header already opens it in Files.
-        openInFiles={false}
-      />
-    </div>
-  )
-}
 
 /**
  * The containers that mount it, one line each: the container as the product it

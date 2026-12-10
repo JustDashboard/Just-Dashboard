@@ -22,12 +22,8 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { useVolumeVerbs } from "@/components/docker/volume-actions"
 import { VolumePicture } from "@/components/docker/volume-picture"
 import { VolumeRail } from "@/components/docker/volume-rail"
-import {
-  VolumeBackups,
-  VolumeConfiguration,
-  VolumeFiles,
-  VolumeMounts,
-} from "@/components/docker/volume-views"
+import { VolumeBackups, VolumeConfiguration, VolumeMounts } from "@/components/docker/volume-views"
+import { VolumeFilesTab } from "@/components/docker/volume-files-tab"
 import {
   SHOW_LABEL,
   STANDING_COLOR,
@@ -459,9 +455,9 @@ function VolumeMain({
         {VOLUME_TABS.map((key) => (
           <TabsContent key={key} value={key} className="pt-5 pb-2">
             {tab !== key ? null : key === "files" ? (
-              // The picture opens the volume's first view, as a detail page's
-              // Overview holds its picture; the strip stands straight under
-              // the line on every view (PGH-17).
+              // files lane: the picture stays until the main session's shell
+              // retires it, and the box under it stands in for the shell's
+              // workbench pane (WORKBENCH_PANE, the window's height).
               <div className="flex min-w-0 flex-col gap-6">
                 <VolumePicture
                   volume={volume}
@@ -473,7 +469,9 @@ function VolumeMain({
                   onTab={setTab}
                   onBackUp={backUp}
                 />
-                {volume ? <VolumeFiles volume={volume} /> : <LoadingRows rows={6} />}
+                <div className="flex h-[calc(100dvh-10rem)] min-h-0 flex-col bg-card">
+                  <VolumeFilesTab volume={volume} productOf={productOf} />
+                </div>
               </div>
             ) : !volume ? (
               <LoadingRows rows={6} />
