@@ -468,6 +468,8 @@ const row = (page: Page, path: string) =>
   page.locator(`[data-file-listing] [data-entry-path="${path}"]`)
 const places = (page: Page) => page.getByRole("navigation", { name: "Volume", exact: true })
 
+// Each test waits for its view's first paint, as the Storage tab's specs do:
+// it reads the volume, then the folder, and only then draws the rows.
 async function openFiles(page: Page, name: string, width = 1440, height = 900) {
   await page.setViewportSize({ width, height })
   await mockVolumes(page, { volumes: FILE_VOLUMES })
@@ -481,7 +483,7 @@ test("Files opens the volume's data in the manager, which stops at the volume", 
   page,
 }) => {
   await openFiles(page, "shop_uploads")
-  await expect(row(page, `${UPLOADS}/config.json`)).toBeVisible()
+  await row(page, `${UPLOADS}/config.json`).waitFor()
   // The crumbs start at the volume, by its name; there is no path to type.
   const strip = page.locator("[data-files-workspace] [data-slot=pane-header]").first()
   await expect(strip.getByRole("button", { name: "shop_uploads", exact: true })).toBeVisible()
@@ -518,6 +520,7 @@ test("Files opens the volume's data in the manager, which stops at the volume", 
 
 test("a file opens in the editor and a picture in the viewer, over the page", async ({ page }) => {
   await openFiles(page, "shop_uploads")
+  await row(page, `${UPLOADS}/notes.md`).waitFor()
   await row(page, `${UPLOADS}/notes.md`).dblclick()
   const editor = page.getByRole("dialog")
   await expect(editor).toContainText("notes.md")
@@ -532,6 +535,7 @@ test("delete goes to the Trash with Undo, and a file dropped in uploads into the
   page,
 }) => {
   const { calls } = await openFiles(page, "shop_uploads")
+  await row(page, `${UPLOADS}/export.log`).waitFor()
   await row(page, `${UPLOADS}/export.log`).locator("[data-file-name]").click()
   await page.keyboard.press("Delete")
   await page.getByRole("dialog").getByRole("button", { name: "Move to Trash" }).click()
@@ -556,7 +560,7 @@ test("delete goes to the Trash with Undo, and a file dropped in uploads into the
 
 test("a running database's volume says so in one line, the reason on hover", async ({ page }) => {
   await openFiles(page, "shop_pgdata")
-  await expect(row(page, `${PGDATA}/pg_wal`)).toBeVisible()
+  await row(page, `${PGDATA}/pg_wal`).waitFor()
   const line = page.getByText("A running database's files")
   await expect(line).toBeVisible()
   await expect(page.getByText(/corrupts it in ways that only show up later/)).toBeHidden()
@@ -564,7 +568,7 @@ test("a running database's volume says so in one line, the reason on hover", asy
 
 test("a database's volume nothing runs says nothing of a running database", async ({ page }) => {
   await openFiles(page, "nextcloud_db")
-  await expect(page.getByText("This folder is empty")).toBeVisible()
+  await page.getByText("This folder is empty").waitFor()
   await expect(page.getByText("A running database's files")).toHaveCount(0)
 })
 
@@ -572,6 +576,7 @@ test("beside the files: the volume, then each container that mounts it, a link t
   page,
 }) => {
   await openFiles(page, "shop_uploads")
+  await row(page, `${UPLOADS}/config.json`).waitFor()
   const current = places(page).locator("[aria-current=location]")
   await expect(current).toContainText("shop_uploads")
   await expect(current).toContainText("6.1 GB")
@@ -598,14 +603,14 @@ test("beside the files: the volume, then each container that mounts it, a link t
 
 test("an empty volume nothing mounts is an empty folder, with no Mounted by", async ({ page }) => {
   await openFiles(page, "scratch")
-  await expect(page.getByText("This folder is empty")).toBeVisible()
+  await page.getByText("This folder is empty").waitFor()
   await expect(places(page).locator("[aria-current=location]")).toContainText("empty")
   await expect(places(page).getByRole("region", { name: "Mounted by" })).toHaveCount(0)
 })
 
 test("a bind volume opens the folder it binds, and says so on hover", async ({ page }) => {
   await openFiles(page, "shop_media")
-  await expect(row(page, `${MEDIA}/cover.png`)).toBeVisible()
+  await row(page, `${MEDIA}/cover.png`).waitFor()
   const current = places(page).locator("[aria-current=location]")
   await expect(current).toContainText(MEDIA)
   await current.hover()
@@ -617,9 +622,7 @@ test("a bind volume opens the folder it binds, and says so on hover", async ({ p
 
 test("a share nothing running uses is one sentence, the reason on hover", async ({ page }) => {
   await openFiles(page, "nas-backups")
-  await expect(
-    page.getByText("The SMB share is here only while a container uses it."),
-  ).toBeVisible()
+  await page.getByText("The SMB share is here only while a container uses it.").waitFor()
   await expect(page.locator("[data-entry-path]")).toHaveCount(0)
   await page.getByRole("button", { name: "Why nothing is listed" }).hover()
   await expect(page.getByText(/Until then that folder is empty/).first()).toBeVisible()
@@ -627,9 +630,9 @@ test("a share nothing running uses is one sentence, the reason on hover", async 
 
 test("a plugin's volume nothing running uses says who keeps it", async ({ page }) => {
   await openFiles(page, "media-archive")
-  await expect(
-    page.getByText("rclone keeps this volume: its files are here only while a container uses it."),
-  ).toBeVisible()
+  await page
+    .getByText("rclone keeps this volume: its files are here only while a container uses it.")
+    .waitFor()
   await expect(places(page).getByRole("region", { name: "Mounted by" })).toBeVisible()
 })
 
@@ -637,18 +640,18 @@ test("a plugin's volume a running container uses lists what the plugin mounts", 
   page,
 }) => {
   await openFiles(page, "jellyfin-media")
-  await expect(row(page, "/var/lib/docker/volumes/jellyfin-media/_data/movies")).toBeVisible()
+  await row(page, "/var/lib/docker/volumes/jellyfin-media/_data/movies").waitFor()
 })
 
 test("a volume's folder outside the folders the dashboard may open says so", async ({ page }) => {
   await openFiles(page, "shop_archive")
-  await expect(page.getByText("Outside the folders this dashboard may open")).toBeVisible()
+  await page.getByText("Outside the folders this dashboard may open").waitFor()
   await expect(page.locator("[data-entry-path]")).toHaveCount(0)
 })
 
 test("the view fills the box the page gives it and draws no frame of its own", async ({ page }) => {
   await openFiles(page, "shop_uploads")
-  await expect(row(page, `${UPLOADS}/config.json`)).toBeVisible()
+  await row(page, `${UPLOADS}/config.json`).waitFor()
   const fit = await page.locator("[data-slot=volume-files]").evaluate((root) => {
     const own = root.getBoundingClientRect()
     const box = root.parentElement!.getBoundingClientRect()
@@ -671,7 +674,7 @@ test("on a phone the files and the volume are one pane each, the bar at the foot
   page,
 }) => {
   await openFiles(page, "shop_uploads", 390, 844)
-  await expect(row(page, `${UPLOADS}/config.json`)).toBeVisible()
+  await row(page, `${UPLOADS}/config.json`).waitFor()
   const bar = page.getByRole("navigation", { name: "Files" })
   await expect(bar.getByRole("button", { name: "Volume" })).toBeVisible()
   await expect(bar.getByRole("button", { name: "Folder" })).toBeVisible()
