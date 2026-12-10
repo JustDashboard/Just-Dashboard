@@ -1010,8 +1010,9 @@ Files and a project's logs do. Inspect is not a tab of its own any more: it said
 Configuration says, so it is a view inside it, and `?tab=inspect` opens it there.
 
 **0.9.3: the network alone.** On 10 Dec 2026 the operator asked for the container page's overhaul
-on a network's page. The rail, its Alt+↑/↓ walk and the wiring picture went (`network-rail.tsx`,
-`network-picture.tsx`, and `network-views.tsx` with its reading lines and one-line cards); the page
+on a network's page. The rail, its Alt+↑/↓ walk and the wiring picture went
+(`network-rail.tsx` (removed), `network-picture.tsx` (removed), and `network-views.tsx` (removed)
+with its reading lines and one-line cards); the page
 is `Page fill="workspace"` with three views, Overview, Members and Configuration, and `?tab=inspect`
 opens Inspect inside Configuration. The identity line names who made the network (the compose
 project as a link), the driver only when it is not a bridge, and the first subnet; Docker's own
