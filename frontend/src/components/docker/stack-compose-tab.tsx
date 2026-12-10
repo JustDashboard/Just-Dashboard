@@ -155,6 +155,7 @@ export function StackComposeTab({
           readings={readings}
           productOf={productOf}
           onEdit={() => setView("file")}
+          unsaved={file.dirty}
         />
       )}
       {view === "history" && (

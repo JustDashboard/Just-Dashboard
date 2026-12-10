@@ -238,12 +238,16 @@ export function useComposeFile({
 
 export type ComposeFileState = ReturnType<typeof useComposeFile>
 
-/** Whether what is on screen is what is on disk, and whether compose would take it. */
+/**
+ * Whether what is on screen is what is on disk, and whether compose would
+ * take it. An answer to Validate comes before "Unsaved changes": a draft is
+ * what is validated, and an edit clears the answer, so it is always the
+ * screen's. Review and the view strip's dot still say the draft is unsaved.
+ */
 export function ComposeFileStatus({ file }: { file: ComposeFileState }) {
   const { validation, dirty, working } = file
   if (validation && !validation.valid)
     return <Status tone="danger" label="Compose rejects this" className="shrink-0" />
-  if (dirty) return <Status tone="warning" label="Unsaved changes" className="shrink-0" />
   if (working) return <Status tone="unknown" label="Validating…" className="shrink-0" />
   if (validation?.valid)
     return (
@@ -253,6 +257,7 @@ export function ComposeFileStatus({ file }: { file: ComposeFileState }) {
         className="shrink-0"
       />
     )
+  if (dirty) return <Status tone="warning" label="Unsaved changes" className="shrink-0" />
   return <Status tone="stopped" label="Saved" className="shrink-0" />
 }
 
@@ -494,6 +499,20 @@ function FileLine({
         <Button size="xs" variant="ghost" onClick={() => file.setDraft(null)}>
           Back to the file on disk
         </Button>
+      </div>
+    )
+  }
+  // The strip's status says this from `sm`; on a phone the strip has no room
+  // for it, so Validate's answer is this line there, and read out everywhere.
+  if (validation?.valid && !file.saved) {
+    return (
+      <div role="status" className={cn(line, "sm:sr-only")}>
+        <span className="min-w-0 flex-1 truncate">
+          <span className="font-medium text-success">Valid.</span>{" "}
+          <span className="text-muted-foreground">
+            Compose reads {plural(validation.services.length, "service")}.
+          </span>
+        </span>
       </div>
     )
   }

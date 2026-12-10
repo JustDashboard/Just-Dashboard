@@ -118,12 +118,15 @@ export function StackPreviewView({
   readings,
   productOf,
   onEdit,
+  unsaved = false,
 }: {
   preview: StackPreviewState
   readings: ServiceReading[]
   productOf: (service: string) => string | undefined
   /** Opens the File view. */
   onEdit: () => void
+  /** The File view holds an edit not saved: Deploy runs the file on disk, without it. */
+  unsaved?: boolean
 }) {
   const { data, error, loading, refresh } = preview
   if (error && !data)
@@ -143,7 +146,7 @@ export function StackPreviewView({
   return (
     <div className="min-h-0 flex-1 overflow-y-auto" data-slot="stack-preview">
       <div className="mx-auto flex w-full max-w-[1440px] min-w-0 flex-col gap-8 px-4 py-5 md:px-6">
-        <Headline preview={data} loading={loading && !data} />
+        <Headline preview={data} loading={loading && !data} unsaved={unsaved} />
 
         <Panel
           // Framed: a table, the frame is the edge of its scroll (§2).
@@ -219,7 +222,15 @@ export function StackPreviewView({
  * The decision as one sentence, then one line: what it is read against, and
  * whether a volume goes. What the preview cannot know is behind the mark.
  */
-function Headline({ preview, loading }: { preview?: DeployPreview; loading: boolean }) {
+function Headline({
+  preview,
+  loading,
+  unsaved,
+}: {
+  preview?: DeployPreview
+  loading: boolean
+  unsaved: boolean
+}) {
   if (loading || !preview)
     return (
       <section aria-label="What Deploy will do" className="flex min-h-14 flex-col gap-1.5">
@@ -260,6 +271,12 @@ function Headline({ preview, loading }: { preview?: DeployPreview; loading: bool
           </span>
         ) : (
           <span>No volume removed</span>
+        )}
+        {unsaved && (
+          <>
+            <span className="text-faint">·</span>
+            <span className="text-warning">The file on disk, not your unsaved draft</span>
+          </>
         )}
       </p>
     </section>

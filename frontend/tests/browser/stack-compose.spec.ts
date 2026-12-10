@@ -109,6 +109,52 @@ test("File: the outline jumps to a service, and an edit survives a look at Previ
   await expect(page.getByRole("region", { name: "Changes" })).toContainText("# pinned")
 })
 
+test("File: Validate answers for the draft, in the strip and on a phone in a line", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop?tab=compose")
+
+  await edit(page, "\n  db:\n", "\n  db:  # pinned\n")
+  await expect(strip(page).getByText("Unsaved changes")).toBeVisible()
+  const sent = page.waitForRequest("**/api/v1/docker/stacks/shop/validate")
+  await strip(page).getByRole("button", { name: "Validate", exact: true }).click()
+  // What is validated is the draft, and the answer is said over "Unsaved".
+  expect((await sent).postDataJSON().content).toContain("# pinned")
+  await expect(strip(page).getByText("Valid · 6 services")).toBeVisible()
+  await expect(strip(page).getByText("Unsaved changes")).toHaveCount(0)
+  // The draft is still marked unsaved where the page marks it.
+  await expect(page.getByRole("tab", { name: /^Compose/ })).toContainText("Unsaved")
+  // An edit takes the answer back: it was for the text before it.
+  await edit(page, "# pinned", "# pinned too")
+  await expect(strip(page).getByText("Unsaved changes")).toBeVisible()
+
+  // A phone's strip has no room for the status; the answer is a line over the file.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await strip(page).getByRole("button", { name: "Validate", exact: true }).click()
+  await expect(tab(page).getByRole("status")).toHaveText("Valid. Compose reads 6 services.")
+  await expect(tab(page).getByRole("status")).toBeVisible()
+})
+
+test("Preview says it reads the file on disk while the File view holds an unsaved draft", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop?tab=compose")
+
+  const note = page.getByText("The file on disk, not your unsaved draft")
+  await view(page, "Preview").click()
+  await expect(page.getByRole("heading", { name: /^Deploy will/ })).toBeVisible()
+  await expect(note).toHaveCount(0)
+
+  await view(page, "File").click()
+  await edit(page, "\n  db:\n", "\n  db:  # pinned\n")
+  await view(page, "Preview").click()
+  await expect(note).toBeVisible()
+})
+
 test("File: a save says it is not deployed yet in one line, and Deploy takes the strip", async ({
   page,
 }) => {
