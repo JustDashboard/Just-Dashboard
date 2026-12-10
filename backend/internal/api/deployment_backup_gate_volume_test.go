@@ -255,7 +255,7 @@ func TestDeploymentBackupGateNamesTheBindVolumeAMountpointJobMisses(t *testing.T
 			}
 			continue
 		}
-		want := "backup job does not take " + folder + ", where volume photos keeps its files; add that folder to the job"
+		want := "persistent volume photos keeps its files in " + folder + ", which the backup job does not take; add that folder to the job"
 		if err == nil || detail != want {
 			t.Fatalf("%s: detail %q (%v), want %q", c.name, detail, err, want)
 		}

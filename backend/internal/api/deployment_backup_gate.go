@@ -393,8 +393,8 @@ func (g *deploymentBackupGate) coverage(ctx context.Context, job *backups.Job, p
 				// A volume's folder, named with the volume: a bind volume's
 				// is the folder it binds, which a job of its mountpoint (what
 				// Back up… made before it read the folder) does not take.
-				detail = "backup job does not take " + source + ", where volume " + name +
-					" keeps its files; add that folder to the job"
+				detail = "persistent volume " + name + " keeps its files in " + source +
+					", which the backup job does not take; add that folder to the job"
 			}
 			return nil, nativeDumps, detail,
 				fmt.Errorf("backup job %d does not cover persistent path %s", job.ID, source)

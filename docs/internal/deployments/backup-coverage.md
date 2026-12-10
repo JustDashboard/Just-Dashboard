@@ -12,8 +12,8 @@ mountpoint, and are covered at the folder their files are always in (`gateVolume
 volume's mountpoint, a bind volume's bound folder. A job of a bind volume's mountpoint (what Back up…
 made before it read the folder) no longer satisfies the gate; the job must take the folder or a parent.
 Any volume whose folder the job does not take is named in the evidence with that folder and the way out
-("backup job does not take /srv/photos, where volume photos keeps its files; add that folder to the
-job"), so an upgraded install's refusal says which volume and what to add; a bound folder outside the
+("persistent volume photos keeps its files in /srv/photos, which the backup job does not take; add that
+folder to the job"), so an upgraded install's refusal says which volume and what to add; a bound folder outside the
 allowed roots is named with its volume too.
 A volume whose files are on a share, on another mount or with another driver blocks the gate rather
 than counting a job of its empty mountpoint, and the evidence's detail names the volume, where its
