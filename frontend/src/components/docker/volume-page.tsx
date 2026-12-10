@@ -22,6 +22,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { useVolumeVerbs } from "@/components/docker/volume-actions"
 import { VolumePicture } from "@/components/docker/volume-picture"
 import { VolumeRail } from "@/components/docker/volume-rail"
+import { useOwnersWait, useVolumeOwners } from "@/components/docker/use-volume-owners"
 import {
   VolumeBackups,
   VolumeConfiguration,
@@ -32,12 +33,13 @@ import {
   SHOW_LABEL,
   STANDING_COLOR,
   STANDING_LABEL,
+  DEFAULT_VOLUME_SORT,
   VOLUME_FILTER_KEYS,
   VOLUME_TABS,
   backupOf,
   holderHue,
+  holderInForce,
   holderOf,
-  holders,
   isAnonymous,
   railCaption,
   shortName,
@@ -51,7 +53,6 @@ import {
   withLiveStates,
   type Backup,
   type Show,
-  type Standing,
   type VolumeSort,
   type VolumeTab,
 } from "@/components/docker/volumes"
@@ -236,9 +237,8 @@ export function VolumePage() {
 function useRail() {
   const [query, setQuery] = useSessionState(VOLUME_FILTER_KEYS.query, "")
   const [show, setShow] = useViewState<Show>(VOLUME_FILTER_KEYS.show, "all")
-  const [only, setOnly] = useSessionState<Standing | "">(VOLUME_FILTER_KEYS.standing, "")
   const [holder, setHolder] = useSessionState(VOLUME_FILTER_KEYS.holder, "")
-  const [sort] = useViewState<VolumeSort>(VOLUME_FILTER_KEYS.sort, { key: "size", desc: true })
+  const [sort] = useViewState<VolumeSort>(VOLUME_FILTER_KEYS.sort, DEFAULT_VOLUME_SORT)
   const [live, setLive] = useState<Container[]>()
   const list = usePoll(
     (signal) => get<VolumeDetail[]>("/docker/volumes/", undefined, signal),
@@ -252,7 +252,8 @@ function useRail() {
   const onMessage = useCallback((envelope: Envelope) => {
     if (envelope.type === "containers") setLive(envelope.data as Container[])
   }, [])
-  useSocket("/docker/containers/stream", { onMessage })
+  const ownersWait = useOwnersWait(holder, live !== undefined)
+  useSocket("/docker/containers/stream", { onMessage, onClose: ownersWait.onClose })
 
   const states = useMemo(() => new Map((live ?? []).map((c) => [c.id, c.state])), [live])
   const productOf = useMemo(
@@ -260,6 +261,9 @@ function useRail() {
     [live],
   )
   const all = useMemo(() => withLiveStates(list.data ?? [], states), [list.data, states])
+  // Whose each volume is, as the list names it, so its holder filter keeps the same volumes here.
+  const containers = useMemo(() => live ?? [], [live])
+  const ownerOf = useVolumeOwners(containers)
   const backups = useMemo(() => {
     const map = new Map<string, Backup>()
     for (const resource of report.data?.resources ?? []) {
@@ -270,14 +274,23 @@ function useRail() {
     return map
   }, [report.data])
   const showing = show === "unprotected" && !report.data ? "all" : show
+  const owners = useMemo(() => all.map(ownerOf), [all, ownerOf])
+  // As the list holds it: a holder that has gone is no filter, and one the
+  // containers are still to tell keeps the rail waiting rather than empty.
+  const holding = holderInForce(
+    holder,
+    owners.map((owner) => owner.key),
+    ownersWait.pending,
+  )
   const volumes = useMemo(
-    () => visibleVolumes(all, { query, show: showing, standing: only, holder, sort, backups }),
-    [all, query, showing, only, holder, sort, backups],
+    () => visibleVolumes(all, { query, show: showing, holder: holding, sort, backups, ownerOf }),
+    [all, query, showing, holding, sort, backups, ownerOf],
   )
   const narrowed = [
     SHOW_LABEL[showing],
-    only ? STANDING_LABEL[only].toLowerCase() : "",
-    holder ? (holders(all).find((h) => h.key === holder)?.name ?? holder.replace(/^\w+:/, "")) : "",
+    holding
+      ? (owners.find((owner) => owner.key === holding)?.name ?? holding.replace(/^\w+:/, ""))
+      : "",
   ].filter(Boolean)
   const coverage: "reading" | "unreadable" | "read" = report.data
     ? "read"
@@ -297,21 +310,21 @@ function useRail() {
     productOf,
     backups,
     coverage,
-    loading: list.loading && !list.data,
+    loading: (list.loading && !list.data) || ownersWait.pending,
     refresh,
     query,
     setQuery,
     filtered: narrowed.length > 0,
     clearFilters: () => {
       setShow("all")
-      setOnly("")
       setHolder("")
     },
-    caption: list.data
-      ? railCaption({ total: all.length, shown: volumes.length, narrowed, sort })
-      : list.error
-        ? "The volumes could not be read"
-        : "Reading the volumes…",
+    caption:
+      list.data && !ownersWait.pending
+        ? railCaption({ total: all.length, shown: volumes.length, narrowed, sort })
+        : list.error
+          ? "The volumes could not be read"
+          : "Reading the volumes…",
   }
 }
 

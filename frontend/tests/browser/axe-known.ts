@@ -93,15 +93,6 @@ export const KNOWN: Record<string, Record<string, Record<string, number>>> = {
       'a "wiki_default"': 1,
     },
   },
-  docker__volumes: {
-    "label-content-name-mismatch": {
-      'button "Only volumes: anonymous, not mounted"': 1,
-      'button "Only volumes: held by stopped containers"': 1,
-      'button "Only volumes: in use"': 1,
-      'button "Only volumes: left by a stack"': 1,
-      'button "Only volumes: not mounted"': 1,
-    },
-  },
   docker__volumes__name: {
     "label-content-name-mismatch": {
       'a "3f9ad2c81e7b4f60a5d29c3e8b7f1a04d6e2c95b8a7f3d1e0c4b6a92f8e5d7c1"': 1,
