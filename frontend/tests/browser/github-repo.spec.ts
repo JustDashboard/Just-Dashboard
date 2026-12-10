@@ -38,10 +38,9 @@ test.describe("the frame", () => {
       "/git?repo=%2Fsrv%2Fnorthwind-api",
     )
     // The GitHub page's repositories are one press back, not a rail beside it.
-    await expect(page.getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute(
-      "href",
-      "/github?account=1",
-    )
+    await expect(
+      page.getByRole("main").getByRole("link", { name: "GitHub", exact: true }),
+    ).toHaveAttribute("href", "/github?account=1")
     await expect(page.locator("[data-slot=github-repo-rail]")).toHaveCount(0)
     await expect(page.getByRole("list", { name: "Repositories to open" })).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Next repository" })).toHaveCount(0)
@@ -76,10 +75,7 @@ test.describe("the frame", () => {
       "true",
     )
     await page.goto(`${API}&tab=collaborators`)
-    await expect(page.getByRole("tab", { name: "Access" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    )
+    await expect(page.getByRole("tab", { name: "Access" })).toHaveAttribute("aria-selected", "true")
   })
 
   test("moving to another view leaves the last view's place in the address behind", async ({
@@ -101,6 +97,8 @@ test.describe("the frame", () => {
   })
 
   test("on a phone nothing scrolls sideways", async ({ page }) => {
+    // Seven views, each opened from its own address.
+    test.setTimeout(120_000)
     await mockGitHubRepo(page)
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(API)
