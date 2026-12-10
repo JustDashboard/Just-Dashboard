@@ -113,8 +113,8 @@ taking a frame:
   metrics page, every block on the Docker pages (the
   overview's containers and activity, compose projects, cleanup and disk; the containers, stacks and
   events lists with their toolbars; the Networks page's band; the Images page's band of what
-  Docker holds on disk and what the registries say, over its framed table; the Volumes page's
-  band of who holds the data and where each volume stands, over its framed table; the attention
+  Docker holds on disk and what the registries say, over its framed table; the volumes list with
+  its toolbar; the attention
   and storage blocks on a container's page), the
   Security section's exposure facts, findings, probe forms and the Auth log, Firewall
   log and Activity sections — each a title over the log's `Pane` (its tables, dashboard access
