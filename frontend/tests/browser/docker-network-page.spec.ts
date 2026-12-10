@@ -369,9 +369,20 @@ for (const width of [1280, 390]) {
     await expect(tabs.getByRole("tab")).toHaveCount(3)
     await expect(flow).toHaveAttribute("aria-busy", "true")
     await risen(page)
+    // Each tab where it stands: Members' count lands inside a room held for
+    // it, so Configuration does not move when it does.
+    const each = () =>
+      tabs.getByRole("tab").evaluateAll((all) =>
+        all.map((tab) => {
+          const box = tab.getBoundingClientRect()
+          return [box.x, box.width]
+        }),
+      )
+    await expect(tabs.getByRole("tab", { name: "Members" })).toHaveText("Members")
     const before = {
       line: await line.boundingBox(),
       tabs: await tabs.boundingBox(),
+      each: await each(),
       flow: (await flow.boundingBox())!,
     }
 
@@ -381,6 +392,8 @@ for (const width of [1280, 390]) {
     await risen(page)
     expect(await line.boundingBox()).toEqual(before.line)
     expect(await tabs.boundingBox()).toEqual(before.tabs)
+    await expect(tabs.getByRole("tab", { name: /^Members/ })).toHaveText(/^Members\s*4$/)
+    expect(await each()).toEqual(before.each)
     const after = (await flow.boundingBox())!
     expect({ x: after.x, y: after.y, width: after.width }).toEqual({
       x: before.flow.x,

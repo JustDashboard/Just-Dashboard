@@ -20,7 +20,7 @@ import { ProductLogo } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
-import { ViewTabList } from "@/components/tabs"
+import { ViewTabList, type TabView } from "@/components/tabs"
 import { Tag } from "@/components/tag"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
@@ -227,12 +227,15 @@ function NetworkBody({
   const canAttach = Boolean(network) && can("service.control") && !refusal
   const canDetach = Boolean(network) && can("service.control") && !isSystem(network!)
 
-  const views = [
+  const views: TabView<View>[] = [
     { key: "overview", label: "Overview" },
     {
       key: "members",
       label: "Members",
       count: network && membersKnown(network) && members.length > 0 ? members.length : undefined,
+      // The count lands with the network, after the strip is drawn: its room
+      // is held from the first paint so Configuration does not move (D11).
+      countRoom: 2,
     },
     { key: "configuration", label: "Configuration" },
   ]
