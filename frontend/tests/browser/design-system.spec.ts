@@ -12,6 +12,7 @@ import { mockNetwork } from "./network-fixture"
 import { mockPM2 } from "./pm2-fixture"
 import { mockVolumes } from "./docker-volumes-fixture"
 import { mockJobs } from "./docker-volume-page-fixture"
+import { FILE_VOLUMES, mockVolumeFiles } from "./docker-volume-files-fixture"
 import { IMAGES, mockImages } from "./docker-images-fixture"
 import { mockNetworkPage } from "./docker-network-page-fixture"
 import { mockHost as mockPackages } from "./packages-fixture"
@@ -2215,6 +2216,24 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     `/docker/containers/${N8N}?tab=shell`,
     (page) => mockContainerPage(page),
     (page) => page.locator(".xterm-scrollable-element"),
+  ],
+  // And a volume's, as a container's do.
+  [
+    "/docker/volumes/shop_uploads?tab=files",
+    async (page) => {
+      await mockVolumes(page, { volumes: FILE_VOLUMES })
+      await mockJobs(page)
+      await mockVolumeFiles(page)
+    },
+    (page) => page.locator("[data-file-listing]"),
+  ],
+  [
+    "/docker/volumes/shop_uploads?tab=configuration",
+    async (page) => {
+      await mockVolumes(page)
+      await mockJobs(page)
+    },
+    (page) => page.getByRole("heading", { name: "Compose", exact: true }),
   ],
   [
     "/databases/1/data?schema=public&table=orders",

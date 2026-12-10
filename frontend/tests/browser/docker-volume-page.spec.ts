@@ -222,6 +222,27 @@ test("a volume a stack left behind says what a prune does, and can be backed up 
   await expect(page.getByRole("row", { name: /nextcloud_db/ })).toHaveCount(0)
 })
 
+test("on a phone the warning wraps under its words, the mark on the first line", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, "/docker/volumes/nextcloud_db")
+  const line = attention(page)
+  await expect(line.getByRole("link", { name: "Open nextcloud" })).toBeVisible()
+  await risen(page)
+  const [mark, words, link] = await Promise.all([
+    line.locator("svg").boundingBox(),
+    line.getByText(/was taken down/).boundingBox(),
+    line.getByRole("link", { name: "Open nextcloud" }).boundingBox(),
+  ])
+  // Beside the first line, not a line of its own above the sentence.
+  expect(mark!.y).toBeGreaterThanOrEqual(words!.y)
+  expect(mark!.y + mark!.height).toBeLessThanOrEqual(words!.y + 24)
+  expect(mark!.x + mark!.width).toBeLessThan(words!.x)
+  // The sentence and its link wrap under the words, never under the mark.
+  expect(link!.x).toBeGreaterThanOrEqual(words!.x)
+})
+
 test("a volume whose containers could not be listed says so, and nothing about a prune", async ({
   page,
 }) => {
@@ -372,6 +393,25 @@ test("a reader sees the volume and none of the controls it cannot use", async ({
   await expect(page.getByRole("menuitem", { name: /^Remove/ })).toHaveCount(0)
 })
 
+test("a volume removed elsewhere while its page is open goes back to the list", async ({
+  page,
+}) => {
+  await open(page, "/docker/volumes/shop_uploads")
+  await expect(identity(page, "shop_uploads")).toBeVisible()
+
+  // Removed from a shell or another tab: the next read is a 404, while the
+  // page still holds the last answer it had.
+  await page.route("**/api/v1/docker/volumes/shop_uploads", (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "not_found", message: "No such volume" } }),
+    }),
+  )
+  await page.keyboard.press("F5")
+  await expect(page).toHaveURL(/\/docker\/volumes$/)
+})
+
 test("an address that names no volume says so, with the way back", async ({ page }) => {
   await open(page, "/docker/volumes/never-made")
 
@@ -480,6 +520,28 @@ test("Configuration is one workbench: a compose volume's entry at the file's lin
   await expect(entry).toContainText("s3cret-hook")
   await strip(page).getByRole("button", { name: "Hide" }).click()
   await expect(entry).not.toContainText("s3cret-hook")
+})
+
+test("Settings holds still while the compose file that declares it is read", async ({ page }) => {
+  await mockVolumes(page, { volumes: [...VOLUMES, ...CONFIG_VOLUMES] })
+  await mockJobs(page)
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route("**/api/v1/docker/stacks/shop/config", async (route) => {
+    await held
+    return route.fallback()
+  })
+  await page.goto("/docker/volumes/shop_uploads?tab=configuration")
+
+  // Until the entry is read, nothing that it would push down is drawn.
+  await expect(workbench(page).locator("[data-slot=settings-waiting]")).toBeVisible()
+  await expect(settings(page)).toHaveCount(0)
+
+  // Then the column is drawn whole, the entry over Storage.
+  release()
+  await expect(section(page, "Compose")).toBeVisible()
+  await expect(section(page, "Storage")).toBeVisible()
+  await expect(workbench(page).locator("[data-slot=settings-waiting]")).toHaveCount(0)
 })
 
 test("an NFS or SMB volume's options read as words, its password masked", async ({ page }) => {
@@ -677,6 +739,25 @@ test("Files opens the volume's data in the manager, which stops at the volume", 
   }
 })
 
+for (const [width, height] of [
+  [1440, 900],
+  [390, 844],
+] as const) {
+  test(`every row of the volume's files is one height, a file's and a folder's, at ${width}px`, async ({
+    page,
+  }) => {
+    await openFiles(page, "shop_uploads", width, height)
+    await row(page, `${UPLOADS}/config.json`).waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    await risen(page)
+    const heights = await page
+      .locator("[data-file-listing] tr[data-entry-path]")
+      .evaluateAll((all) => all.map((r) => Math.round(r.getBoundingClientRect().height)))
+    expect(heights.length).toBeGreaterThan(3)
+    expect(new Set(heights).size, `row heights ${heights.join(", ")}`).toBe(1)
+  })
+}
+
 test("a file opens in the editor and a picture in the viewer, over the page", async ({ page }) => {
   await openFiles(page, "shop_uploads")
   await row(page, `${UPLOADS}/notes.md`).waitFor()
@@ -777,6 +858,21 @@ test("a bind volume opens the folder it binds, and says so on hover", async ({ p
   // Its one container reads it and cannot write: this server still can.
   await expect(page.getByText("Read-only inside the container")).toBeVisible()
   await expect(page.getByRole("button", { name: "New", exact: true })).toBeVisible()
+
+  // The Files page opens the same folder, not the mountpoint Docker binds it
+  // onto, read from the navigation itself as Back up… is.
+  const asked: string[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.pathname === "/files") asked.push(url.searchParams.get("path") ?? "")
+  })
+  await identity(page, "shop_media")
+    .getByRole("button", { name: "More actions for shop_media" })
+    .click()
+  await page.getByRole("menuitem", { name: "Open in Files" }).click()
+  await expect(page).toHaveURL(/\/files/)
+  expect(asked).toContain(MEDIA)
+  expect(asked.filter((path) => path !== MEDIA)).toEqual([])
 })
 
 test("a share nothing running uses is one sentence, the reason on hover", async ({ page }) => {
