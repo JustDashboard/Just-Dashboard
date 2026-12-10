@@ -244,10 +244,14 @@ test("a bind volume is backed up from its folder, and a share is not counted as 
       body: JSON.stringify({
         resources: [
           folder("jellyfin-config", "/var/lib/docker/volumes/jellyfin-config/_data"),
-          folder("photos_library", "/srv/photos"),
+          {
+            ...folder("photos_library", "/srv/photos"),
+            emptyBy: [{ jobId: 9, jobName: "Volume photos_library", enabled: true }],
+          },
           volume("media_share", {
             suggest: { name: "media_share", sources: null },
             elsewhere: "share",
+            emptyBy: [{ jobId: 9, jobName: "All volumes", enabled: true }],
           }),
           volume("render_cache", {
             suggest: { name: "render_cache", sources: null },
@@ -275,7 +279,7 @@ test("a bind volume is backed up from its folder, and a share is not counted as 
   // The word is the card's status, and the reason is on it, for a pointer to find.
   const share = card("media_share").locator("[data-kept=share]")
   await expect(share).toHaveText("not backed up here")
-  await expect(share).toHaveAttribute("title", /network share/)
+  await expect(share).toHaveAttribute("title", /network share.*All volumes takes its mountpoint/)
   const memory = card("render_cache").locator("[data-kept=memory]")
   await expect(memory).toHaveText("nothing to back up")
   await expect(memory).toHaveAttribute("title", /memory/)
@@ -285,7 +289,12 @@ test("a bind volume is backed up from its folder, and a share is not counted as 
   }
 
   // The bind volume's card names the folder, and its form is filled with it.
+  // The job Back up… made of its mountpoint before is named on its status:
+  // it is why the volume reads not backed up.
   await expect(card("photos_library")).toContainText("/srv/photos")
+  await expect(
+    card("photos_library").locator("[title*='Volume photos_library takes its mountpoint']"),
+  ).toHaveText("not backed up")
   await page.getByRole("button", { name: "Back up photos_library" }).click()
   const dialog = page.getByRole("dialog", { name: "New backup" })
   await expect(dialog.getByRole("textbox", { name: "Sources (one per line)" })).toHaveValue(

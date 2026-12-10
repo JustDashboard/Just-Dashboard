@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { emptyMountpointWhy, whyTitle } from "@/components/backups/shared"
 import {
   backUpFolder,
   backupOf,
@@ -200,6 +201,29 @@ test("backupOf says a volume kept where no backup here reaches, with no jobs", (
   })
   expect(backupOf({ ...base, coveredBy: [], protected: false, elsewhere: "memory" }).kept).toBe(
     "memory",
+  )
+})
+
+test("backupOf names a job that takes only the volume's empty mountpoint, for the hover", () => {
+  const base = { kind: "volume", id: "v", name: "v", suggest: { name: "v", sources: [] } }
+  const emptyBy = [{ jobId: 3, jobName: "Volume photos", enabled: true }]
+  expect(backupOf({ ...base, coveredBy: [], protected: false, emptyBy })).toEqual({
+    state: "none",
+    jobs: [],
+    emptyBy: ["Volume photos"],
+  })
+  expect(
+    backupOf({ ...base, coveredBy: [], protected: false, elsewhere: "share", emptyBy }).emptyBy,
+  ).toEqual(["Volume photos"])
+  expect(backupOf({ ...base, coveredBy: [], protected: false }).emptyBy).toBeUndefined()
+  expect(emptyMountpointWhy(["Volume photos"])).toBe(
+    "Volume photos takes its mountpoint, an empty folder while no container uses it.",
+  )
+  expect(emptyMountpointWhy(["A", "B"])).toStartWith("A, B take its mountpoint")
+  expect(emptyMountpointWhy([])).toBeUndefined()
+  expect(whyTitle(undefined, undefined)).toBeUndefined()
+  expect(whyTitle("Kept on a share.", undefined, "B takes it.")).toBe(
+    "Kept on a share. B takes it.",
   )
 })
 

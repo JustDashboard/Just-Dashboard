@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { CheckCircle, Database } from "@/components/icons"
 import { useArrivals } from "@/hooks/use-arrivals"
-import { KEPT_ELSEWHERE } from "@/components/backups/shared"
+import { emptyMountpointWhy, KEPT_ELSEWHERE, whyTitle } from "@/components/backups/shared"
 import { ProductLogo } from "@/components/product-logo"
 import { ProjectMark } from "@/components/project-mark"
 import { StatusDot } from "@/components/status-dot"
@@ -667,7 +667,10 @@ function BackupWord({ backup, short }: { backup: Backup; short?: boolean }) {
   if (backup.state === "elsewhere") {
     const kept = KEPT_ELSEWHERE[backup.kept ?? "mount"]
     return (
-      <span className="truncate text-muted-foreground" title={kept.why}>
+      <span
+        className="truncate text-muted-foreground"
+        title={whyTitle(kept.why, emptyMountpointWhy(backup.emptyBy))}
+      >
         {short ? (backup.kept === "memory" ? "in memory" : "kept elsewhere") : kept.word}
       </span>
     )
@@ -693,7 +696,9 @@ function BackupWord({ backup, short }: { backup: Backup; short?: boolean }) {
     )
   }
   return (
-    <span className="truncate text-muted-foreground">{short ? "no backup" : "not backed up"}</span>
+    <span className="truncate text-muted-foreground" title={emptyMountpointWhy(backup.emptyBy)}>
+      {short ? "no backup" : "not backed up"}
+    </span>
   )
 }
 

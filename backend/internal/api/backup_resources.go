@@ -64,6 +64,15 @@ type backupResource struct {
 	// so a job of it would archive nothing and report success. It is neither
 	// protected nor waiting to be, and sorts with what needs nothing done.
 	Elsewhere string `json:"elsewhere,omitempty"`
+	// EmptyBy are the jobs that take a bind's or kept-elsewhere volume's
+	// mountpoint and not its folder: an empty folder whenever no container
+	// uses the volume, so they cover nothing. Back up… took the mountpoint
+	// before it read the folder, so the reader is told why a job made for the
+	// volume does not count rather than seeing it drop silently.
+	EmptyBy []backupCoverer `json:"emptyBy,omitempty"`
+	// mountpoint is that volume's mountpoint, which is not where its files
+	// are; empty for a plain volume and every other resource.
+	mountpoint string
 }
 
 type backupSuggestion struct {
@@ -321,6 +330,9 @@ func volumeBackupResource(v dockerx.VolumeDetail) (backupResource, bool) {
 		detail = "Mounted by " + strings.Join(users, ", ")
 	}
 	res := backupResource{Kind: "volume", ID: v.Name, Name: v.Name, Detail: detail}
+	if filepath.IsAbs(v.Mountpoint) && filepath.Clean(v.Mountpoint) != folder {
+		res.mountpoint = filepath.Clean(v.Mountpoint)
+	}
 	if folder == "" {
 		res.Elsewhere = v.Elsewhere
 		return res, true
@@ -363,6 +375,9 @@ func coverResource(res *backupResource, jobs []*backups.Job) {
 			}
 		}
 		if !covers {
+			if res.mountpoint != "" && anySourceCovers(job.Sources, res.mountpoint) {
+				res.EmptyBy = append(res.EmptyBy, backupCoverer{JobID: job.ID, JobName: job.Name, Enabled: job.Enabled})
+			}
 			continue
 		}
 		res.CoveredBy = append(res.CoveredBy, backupCoverer{JobID: job.ID, JobName: job.Name, Enabled: job.Enabled})

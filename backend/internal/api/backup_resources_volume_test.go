@@ -146,3 +146,41 @@ func TestCoverageSaysWhereAVolumeIsKeptWhenNoFolderHereHoldsIt(t *testing.T) {
 		t.Errorf("order %v, want %v", order, want)
 	}
 }
+
+// A job of a bind's or a share's volume's mountpoint (what Back up… made
+// before it read the folder) takes an empty folder whenever no container uses
+// the volume, so it covers nothing; the report names it beside the volume so
+// the reader learns why a job made for the volume does not count, rather than
+// seeing it drop silently. A job of the folder, and any job of a plain
+// volume, is coverage and is not named so.
+func TestCoverageNamesAJobThatTakesOnlyAVolumesEmptyMountpoint(t *testing.T) {
+	bind := coverageVolume("media", "local", map[string]string{"type": "none", "o": "bind", "device": "/srv/media"})
+	share := coverageVolume("nas", "local", map[string]string{"type": "cifs", "device": "//nas.example.com/share"})
+	plain := coverageVolume("shop", "local", nil)
+	cases := []struct {
+		name    string
+		volume  dockerx.VolumeDetail
+		sources []string
+		covered bool
+		empty   bool
+	}{
+		{"bind, its mountpoint", bind, []string{"/var/lib/docker/volumes/media/_data"}, false, true},
+		{"bind, every volume's folder", bind, []string{"/var/lib/docker/volumes"}, false, true},
+		{"bind, its folder", bind, []string{"/srv/media"}, true, false},
+		{"bind, both", bind, []string{"/srv/media", "/var/lib/docker/volumes"}, true, false},
+		{"bind, elsewhere", bind, []string{"/srv/other"}, false, false},
+		{"share, its mountpoint", share, []string{"/var/lib/docker/volumes/nas/_data"}, false, true},
+		{"plain, its mountpoint", plain, []string{"/var/lib/docker/volumes/shop/_data"}, true, false},
+		{"plain, elsewhere", plain, []string{"/srv"}, false, false},
+	}
+	for _, c := range cases {
+		res := coveredByJob(t, c.volume, c.sources...)
+		if res.Protected != c.covered {
+			t.Errorf("%s: protected %v, want %v", c.name, res.Protected, c.covered)
+		}
+		named := len(res.EmptyBy) == 1 && res.EmptyBy[0].JobID == 7 && res.EmptyBy[0].JobName == "Nightly"
+		if named != c.empty || (!c.empty && len(res.EmptyBy) > 0) {
+			t.Errorf("%s: emptyBy %+v, want the job named %v", c.name, res.EmptyBy, c.empty)
+		}
+	}
+}

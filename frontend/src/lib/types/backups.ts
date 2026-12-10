@@ -150,6 +150,13 @@ export type BackupResource = {
    * neither protected nor waiting to be.
    */
   elsewhere?: VolumeKeptElsewhere
+  /**
+   * The jobs that take a bind's or kept-elsewhere volume's mountpoint and not
+   * its folder: an empty folder whenever no container uses the volume, so
+   * they cover nothing. Named so the reader learns why such a job does not
+   * count.
+   */
+  emptyBy?: { jobId: number; jobName: string; enabled: boolean }[]
 }
 
 export type BackupResourceReport = {

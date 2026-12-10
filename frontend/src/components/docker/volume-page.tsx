@@ -125,17 +125,12 @@ function VolumeBody({
   // A volume whose files no folder here holds says so from its own read,
   // whether or not the coverage has answered (or may be read at all).
   const kept = detail.data ? volumeKeptElsewhere(detail.data) : undefined
-  const backup = useMemo<Backup | undefined>(
-    () =>
-      kept
-        ? { state: "elsewhere", jobs: [], kept }
-        : backupOf(
-            report.data?.resources.find(
-              (resource) => resource.kind === "volume" && resource.id === name,
-            ),
-          ),
-    [report.data, name, kept],
-  )
+  const backup = useMemo<Backup | undefined>(() => {
+    const read = backupOf(
+      report.data?.resources.find((resource) => resource.kind === "volume" && resource.id === name),
+    )
+    return kept ? { state: "elsewhere", jobs: [], kept, emptyBy: read?.emptyBy } : read
+  }, [report.data, name, kept])
   const coverage: "reading" | "unreadable" | "read" = report.data
     ? "read"
     : report.error

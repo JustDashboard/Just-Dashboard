@@ -5,7 +5,7 @@ import { Database } from "@/components/icons"
 import { bytes, relativeTime, timestamp } from "@/lib/format"
 import type { VolumeDetail } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { KEPT_ELSEWHERE } from "@/components/backups/shared"
+import { emptyMountpointWhy, KEPT_ELSEWHERE, whyTitle } from "@/components/backups/shared"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
 import { StatusDot } from "@/components/status-dot"
@@ -172,14 +172,18 @@ function backupFact(backup: Backup) {
   if (backup.state === "elsewhere") {
     const kept = KEPT_ELSEWHERE[backup.kept ?? "mount"]
     return (
-      <Fact title={kept.why} data-backup="elsewhere">
+      <Fact title={whyTitle(kept.why, emptyMountpointWhy(backup.emptyBy))} data-backup="elsewhere">
         {kept.word}
       </Fact>
     )
   }
   return (
     <Fact
-      title={backup.jobs.map((job) => job.name).join(", ") || undefined}
+      title={
+        backup.state === "none"
+          ? emptyMountpointWhy(backup.emptyBy)
+          : backup.jobs.map((job) => job.name).join(", ") || undefined
+      }
       className={cn(
         backup.state === "protected" && "text-success",
         backup.state === "paused" && "text-warning",

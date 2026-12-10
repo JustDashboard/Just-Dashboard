@@ -16,10 +16,12 @@ import { EmptyNote } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { FormNote } from "@/components/form"
 import {
+  emptyMountpointWhy,
   KEPT_ELSEWHERE,
   RESOURCE_KIND_GROUP,
   RESOURCE_KIND_LABEL,
   RESOURCE_KIND_ORDER,
+  whyTitle,
 } from "@/components/backups/shared"
 import { ResourceMark, resourceProducts } from "@/components/backups/marks"
 
@@ -176,6 +178,8 @@ function CoverageCard({
   const job = covering ?? paused
   const path = resource.paths?.[0]
   const kept = resource.elsewhere ? KEPT_ELSEWHERE[resource.elsewhere] : undefined
+  // A job made for the volume that takes its empty mountpoint, named on hover.
+  const empty = emptyMountpointWhy(resource.emptyBy?.map((c) => c.jobName))
   return (
     <ChoiceRow
       index={index}
@@ -211,7 +215,12 @@ function CoverageCard({
       }
       trailing={
         kept ? (
-          <Status tone="notice" label={kept.word} title={kept.why} data-kept={resource.elsewhere} />
+          <Status
+            tone="notice"
+            label={kept.word}
+            title={whyTitle(kept.why, empty)}
+            data-kept={resource.elsewhere}
+          />
         ) : covering ? (
           <Status
             state="success"
@@ -220,7 +229,7 @@ function CoverageCard({
         ) : paused ? (
           <Status tone="warning" label={`${paused.jobName} is paused`} />
         ) : (
-          <Status tone="warning" label="not backed up" />
+          <Status tone="warning" label="not backed up" title={empty} />
         )
       }
     />

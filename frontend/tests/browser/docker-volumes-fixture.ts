@@ -497,6 +497,26 @@ const COVERED = new Map([
   ["minio-data", covered("minio-data", { id: 6, name: "Object storage", enabled: false }, 24 * 9)],
 ])
 
+/** The coverage with the jobs that take only a volume's mountpoint named on it (`emptyBy`). */
+function withEmptyBy(report: typeof BACKUP_RESOURCES, emptyBy?: Record<string, string[]>) {
+  if (!emptyBy) return report
+  return {
+    ...report,
+    resources: report.resources.map((resource) =>
+      emptyBy[resource.id]
+        ? {
+            ...resource,
+            emptyBy: emptyBy[resource.id].map((jobName, i) => ({
+              jobId: 90 + i,
+              jobName,
+              enabled: true,
+            })),
+          }
+        : resource,
+    ),
+  }
+}
+
 export const BACKUP_RESOURCES = {
   resources: VOLUMES.map(coverageOf),
   unavailable: {},
@@ -601,6 +621,11 @@ export async function mockVolumes(
     deployment?: boolean
     /** The dashboard's own volume, under a compose project not called just-dashboard. */
     dashboard?: boolean
+    /**
+     * Jobs, by volume, that take only its mountpoint (made by Back up… before
+     * it read a bind volume's folder), as the coverage names them.
+     */
+    emptyBy?: Record<string, string[]>
   } = {},
 ): Promise<VolumeMocks> {
   const sockets: { send: (message: string) => void }[] = []
@@ -686,17 +711,20 @@ export async function mockVolumes(
         }
         return json(
           route,
-          options.deployment
-            ? {
-                ...BACKUP_RESOURCES,
-                resources: [
-                  ...BACKUP_RESOURCES.resources,
-                  ...DEPLOYMENT_VOLUMES.map((v) => uncovered(v.name)),
-                ],
-              }
-            : options.volumes
-              ? { ...BACKUP_RESOURCES, resources: volumes.map(coverageOf) }
-              : BACKUP_RESOURCES,
+          withEmptyBy(
+            options.deployment
+              ? {
+                  ...BACKUP_RESOURCES,
+                  resources: [
+                    ...BACKUP_RESOURCES.resources,
+                    ...DEPLOYMENT_VOLUMES.map((v) => uncovered(v.name)),
+                  ],
+                }
+              : options.volumes
+                ? { ...BACKUP_RESOURCES, resources: volumes.map(coverageOf) }
+                : BACKUP_RESOURCES,
+            options.emptyBy,
+          ),
         )
       case "/files/list":
         return json(route, listing(url.searchParams.get("path") ?? "/"))

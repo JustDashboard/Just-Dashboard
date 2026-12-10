@@ -170,6 +170,22 @@ export function lines(value: string): string[] {
  * report success: none is offered, and it is not counted as not backed up.
  * The Volumes list, a volume's page and the Backups coverage say the same.
  */
+/**
+ * Why a job made for a volume does not count, for the hover of its backup
+ * word: it takes the volume's mountpoint (what Back up… took before it read
+ * where the files are), an empty folder whenever no container uses it.
+ */
+export function emptyMountpointWhy(jobs: string[] | undefined): string | undefined {
+  if (!jobs?.length) return undefined
+  const take = jobs.length === 1 ? "takes" : "take"
+  return `${jobs.join(", ")} ${take} its mountpoint, an empty folder while no container uses it.`
+}
+
+/** A hover's reasons as one title, or none when there are none. */
+export function whyTitle(...reasons: (string | undefined)[]): string | undefined {
+  return reasons.filter(Boolean).join(" ") || undefined
+}
+
 export const KEPT_ELSEWHERE: Record<VolumeKeptElsewhere, { word: string; why: string }> = {
   share: {
     word: "not backed up here",

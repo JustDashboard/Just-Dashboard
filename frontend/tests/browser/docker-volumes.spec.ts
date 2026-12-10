@@ -840,13 +840,16 @@ test("a row's Back up… takes a bind volume's folder, and a share's says it is 
     mountType: "tmpfs",
     options: { type: "tmpfs", device: "tmpfs", o: "size=256m" },
   })
-  await mockVolumes(page, { volumes: [...VOLUMES, bound, memory] })
+  await mockVolumes(page, {
+    volumes: [...VOLUMES, bound, memory],
+    emptyBy: { photos_library: ["Volume photos_library"], "nas-backups": ["All volumes"] },
+  })
   await open(page)
 
   const share = row(page, "nas-backups")
   await expect(share.getByText("not backed up here", { exact: true })).toHaveAttribute(
     "title",
-    /network share/,
+    /network share.*All volumes takes its mountpoint, an empty folder/,
   )
   await expect(row(page, "render_cache").getByText("nothing to back up")).toHaveAttribute(
     "title",
@@ -858,9 +861,11 @@ test("a row's Back up… takes a bind volume's folder, and a share's says it is 
   await page.keyboard.press("Escape")
   await expect(page.getByRole("menu")).toHaveCount(0)
 
+  // A job of its mountpoint, which Back up… made before, is named on hover:
+  // it is why the volume is not backed up.
   await expect(
     row(page, "photos_library").getByText("not backed up", { exact: true }),
-  ).toBeVisible()
+  ).toHaveAttribute("title", /^Volume photos_library takes its mountpoint/)
   // The Backups page takes the source into its form and out of its address,
   // so what it was sent is read from the navigation itself.
   const asked: string[] = []

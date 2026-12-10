@@ -305,12 +305,20 @@ test("Back up… hands a bind volume's folder to the Backups form, not its mount
     options: { type: "none", o: "bind", device: "/srv/photos" },
     usedBy: [mountLike("jellyfin", "/photos", true)],
   })
-  await mockVolumes(page, { volumes: [...VOLUMES, bound] })
+  await mockVolumes(page, {
+    volumes: [...VOLUMES, bound],
+    emptyBy: { photos_library: ["Volume photos_library"] },
+  })
   await mockJobs(page)
   await page.goto("/docker/volumes/photos_library")
 
   const line = identity(page, "photos_library")
-  await expect(line.getByText("not backed up", { exact: true })).toBeVisible()
+  // The job Back up… made of its mountpoint before is why it is not backed
+  // up, said where the reader hovers, rather than dropped without a word.
+  await expect(line.getByText("not backed up", { exact: true })).toHaveAttribute(
+    "title",
+    "Volume photos_library takes its mountpoint, an empty folder while no container uses it.",
+  )
   const asked: string[] = []
   page.on("request", (request) => {
     const url = new URL(request.url())

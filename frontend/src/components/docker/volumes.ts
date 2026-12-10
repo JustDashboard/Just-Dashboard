@@ -237,6 +237,8 @@ export type Backup = {
   lastAt?: string
   /** Where its files are kept, for `elsewhere`. */
   kept?: VolumeKeptElsewhere
+  /** Jobs that take only its mountpoint, empty while no container uses it: why they do not count. */
+  emptyBy?: string[]
 }
 
 /**
@@ -246,15 +248,17 @@ export type Backup = {
  */
 export function backupOf(resource: BackupResource | undefined): Backup | undefined {
   if (!resource) return undefined
-  if (resource.elsewhere) return { state: "elsewhere", jobs: [], kept: resource.elsewhere }
+  const emptyBy = resource.emptyBy?.length ? resource.emptyBy.map((c) => c.jobName) : undefined
+  if (resource.elsewhere) return { state: "elsewhere", jobs: [], kept: resource.elsewhere, emptyBy }
   const jobs = resource.coveredBy.map((c) => ({
     id: c.jobId,
     name: c.jobName,
     enabled: c.enabled,
   }))
   if (resource.protected) return { state: "protected", jobs, lastAt: resource.lastBackupAt }
-  if (resource.coveredBy.length > 0) return { state: "paused", jobs, lastAt: resource.lastBackupAt }
-  return { state: "none", jobs }
+  if (resource.coveredBy.length > 0)
+    return { state: "paused", jobs, lastAt: resource.lastBackupAt, emptyBy }
+  return { state: "none", jobs, emptyBy }
 }
 
 /** Filesystems a local volume mounts from another machine, as the server reads them. */
