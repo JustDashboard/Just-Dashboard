@@ -229,7 +229,7 @@ func TestInspectMembersHoldsItsBoundAndItsOrder(t *testing.T) {
 
 func TestOnlyAContainersKeyIsAMember(t *testing.T) {
 	for key, want := range map[string]bool{
-		"05bc0739c93c32e78cfb20e523a7d1936265f055975caf068cfc9d81f17e801d": true,
+		"9f8e7d6c5b4a32107f6e5d4c3b2a19087f6e5d4c3b2a19087f6e5d4c3b2a1908": true,
 		"web":          true,
 		"lb-mesh":      false,
 		"ingress-sbox": false,

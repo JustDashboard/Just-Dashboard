@@ -416,17 +416,17 @@ describe("memberReadings", () => {
 
   test("Docker 25's DNS names win over the aliases, still without the short id", () => {
     const member = {
-      id: "05bc0739c93c32e7",
-      name: "just-hub",
-      aliases: ["just-hub", "hub"],
-      dnsNames: ["just-hub", "hub", "05bc0739c93c", "hub-host"],
+      id: "9f8e7d6c5b4a3210",
+      name: "shop-api-1",
+      aliases: ["shop-api-1", "api"],
+      dnsNames: ["shop-api-1", "api", "9f8e7d6c5b4a", "api-host"],
     }
-    expect(memberNames(member)).toEqual(["just-hub", "hub", "hub-host"])
+    expect(memberNames(member)).toEqual(["shop-api-1", "api", "api-host"])
     // An older Engine says none: the aliases, else the name, as before.
-    expect(memberNames({ ...member, dnsNames: undefined })).toEqual(["just-hub", "hub"])
-    expect(memberNames({ ...member, dnsNames: [] })).toEqual(["just-hub", "hub"])
-    expect(memberNames({ ...member, dnsNames: ["05bc0739c93c"], aliases: [] })).toEqual([
-      "just-hub",
+    expect(memberNames({ ...member, dnsNames: undefined })).toEqual(["shop-api-1", "api"])
+    expect(memberNames({ ...member, dnsNames: [] })).toEqual(["shop-api-1", "api"])
+    expect(memberNames({ ...member, dnsNames: ["9f8e7d6c5b4a"], aliases: [] })).toEqual([
+      "shop-api-1",
     ])
   })
 })
