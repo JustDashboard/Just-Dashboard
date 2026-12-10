@@ -755,9 +755,9 @@ test("on a phone the containers are a list rather than a table with columns remo
  * The containers page was the only one that replaced its table on a phone; the
  * network table was still the remains of one: columns dropped until a wide first cell
  * and a stub were left. The same test applies to it as to the containers list — the table is
- * replaced, not squeezed, and nothing the table carried is lost on the way. The images and
- * volumes are tables again, with their phone shapes checked in `docker-images.spec.ts` and
- * `docker-volumes.spec.ts`.
+ * replaced, not squeezed, and nothing the table carried is lost on the way. The images are a
+ * list drawn as the containers' and the volumes a table again, with their phone shapes checked
+ * in `docker-images.spec.ts` and `docker-volumes.spec.ts`.
  */
 test("the network list reads down the row on a phone", async ({ page }) => {
   await mockDocker(page)

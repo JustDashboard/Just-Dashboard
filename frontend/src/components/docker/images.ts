@@ -59,7 +59,7 @@ export function imageVersion(image: Pick<DockerImage, "labels">): string | undef
 
 /**
  * What the registry, or the lack of one, says about an image — one word per
- * image, so the band can count them and the table can narrow to them.
+ * image, so the toolbar can count them and the list can narrow to them.
  *
  * Only images a container runs are checked, so an image nothing uses is
  * `unused` rather than `unknown`: nobody asked, and a stale layer nothing
@@ -97,7 +97,7 @@ export function imageFreshness(
   return freshness(image, undefined)
 }
 
-/** The order the band lists them in: what wants doing first. */
+/** The answers in the order they are asked about: what wants doing first. */
 export const FRESHNESS_ORDER: Freshness[] = [
   "outdated",
   "current",
@@ -134,11 +134,71 @@ export const FRESHNESS_COLOR: Record<Freshness, string> = {
   untagged: "color-mix(in oklab, var(--muted-foreground) 18%, transparent)",
 }
 
+/**
+ * Who uses an image, as the chips narrow by it: "running" is any image a
+ * container was made from (the stored word from before the chips were
+ * toggles), "unused" a tagged image nothing was made from, "untagged" a layer
+ * a rebuild left without a name.
+ */
 export type Use = "all" | "running" | "unused" | "untagged"
 
-export type ImageSort = "size" | "created" | "name"
+/** The keys the list's filters and order are kept under, which the rail beside an image reads too. */
+export const IMAGE_FILTER_KEYS = {
+  query: "docker.images.query",
+  use: "docker.images.use",
+  state: "docker.images.state",
+  sort: "docker.images.sort",
+} as const
 
-/** The table's rows, narrowed by the toolbar and the band and in the chosen order. */
+export type ImageSortKey = "name" | "containers" | "registry" | "created" | "size"
+export type ImageSort = { key: ImageSortKey; dir: "asc" | "desc" }
+
+/** Largest first: the question an image list is opened with is what is taking the disk. */
+export const DEFAULT_IMAGE_SORT: ImageSort = { key: "size", dir: "desc" }
+
+/** The direction a heading sorts in when it is first pressed: figures and news heaviest first. */
+export const IMAGE_FIRST_DIR: Record<ImageSortKey, ImageSort["dir"]> = {
+  name: "asc",
+  containers: "desc",
+  registry: "asc",
+  created: "desc",
+  size: "desc",
+}
+
+/** The list's order in words, for the rail's caption; the list says it with its heading's chevron. */
+export const IMAGE_SORT_WORDS: Record<ImageSortKey, Record<ImageSort["dir"], string>> = {
+  name: { asc: "by name", desc: "by name, Z to A" },
+  containers: { asc: "least used first", desc: "most used first" },
+  registry: { asc: "updates first", desc: "updates last" },
+  created: { asc: "oldest first", desc: "newest first" },
+  size: { asc: "smallest first", desc: "largest first" },
+}
+
+/**
+ * A remembered order, as the list reads it. It is kept as "key:dir" in the
+ * same place the one word ("size", "created", "name") was kept before the
+ * headings sorted, so a browser that kept a word reads it as that heading's
+ * first direction. It stays a string because a stored value is only used
+ * while it is the kind its default is (`usable` in `view-state.ts`).
+ */
+export function imageSortOf(value: unknown): ImageSort {
+  if (typeof value !== "string") return DEFAULT_IMAGE_SORT
+  const [key, dir] = value.split(":")
+  if (!Object.hasOwn(IMAGE_FIRST_DIR, key)) return DEFAULT_IMAGE_SORT
+  const column = key as ImageSortKey
+  if (dir === undefined) return { key: column, dir: IMAGE_FIRST_DIR[column] }
+  return dir === "asc" || dir === "desc" ? { key: column, dir } : DEFAULT_IMAGE_SORT
+}
+
+/** An order as it is kept: the heading and its direction. */
+export function imageSortWord(sort: ImageSort): string {
+  return `${sort.key}:${sort.dir}`
+}
+
+/** The answers the Registry menu narrows by: the two that are about use are the chips'. */
+export const REGISTRY_ANSWERS: Freshness[] = ["outdated", "current", "pinned", "local", "unknown"]
+
+/** The list's rows, narrowed by the toolbar and in the chosen order. */
 export function visibleImages(
   images: DockerImage[],
   {
@@ -157,7 +217,7 @@ export function visibleImages(
 ) {
   const needle = query.trim().toLowerCase()
   const rows = images.filter((image) => {
-    if (use === "running" && image.containers === 0) return false
+    if (use === "running" && image.containers <= 0) return false
     if (use === "unused" && (image.containers > 0 || image.dangling)) return false
     if (use === "untagged" && !image.dangling) return false
     if (state && states.get(image.id) !== state) return false
@@ -168,17 +228,99 @@ export function visibleImages(
       (imageVersion(image) ?? "").toLowerCase().includes(needle)
     )
   })
+  const sign = sort.dir === "asc" ? 1 : -1
+  const rank = (image: DockerImage) => FRESHNESS_ORDER.indexOf(states.get(image.id) ?? "unknown")
   return rows.sort((a, b) => {
-    if (sort === "created") return Date.parse(b.created) - Date.parse(a.created)
-    if (sort === "name") {
+    if (sort.key === "name") {
       const an = primaryTag(a)
       const bn = primaryTag(b)
-      // Untagged layers have no name to sort by and go last.
+      // Untagged layers have no name to sort by and go last either way.
       if (!an || !bn) return an ? -1 : bn ? 1 : b.size - a.size
-      return an.localeCompare(bn)
+      return sign * an.localeCompare(bn)
     }
-    return b.size - a.size
+    const by =
+      sort.key === "created"
+        ? Date.parse(a.created) - Date.parse(b.created)
+        : sort.key === "containers"
+          ? Math.max(a.containers, 0) - Math.max(b.containers, 0)
+          : sort.key === "registry"
+            ? rank(a) - rank(b)
+            : a.size - b.size
+    // Ties, which a registry's answer and a count of containers have many of,
+    // fall to the largest first, so an order is the same each time it is read.
+    return sign * by || b.size - a.size || a.id.localeCompare(b.id)
   })
+}
+
+/* ------------------------------------------------------------------ bulk -- */
+
+export type ImageBulkAction = "pull" | "remove"
+
+/** Pulled again from where it came from: a tag a registry gave, not one built here or a bare layer. */
+export function pullable(image: Pick<DockerImage, "repoTags" | "repoDigests">) {
+  return primaryTag(image) !== undefined && image.repoDigests.length > 0
+}
+
+/**
+ * What one verb over the chosen images reaches, and what it leaves out: a
+ * pull reaches the images a registry gave, a removal the images nothing was
+ * made from (`inUse`, which also reads the container list, since Docker's own
+ * count can miss a stopped container). Docker refuses to remove an image a
+ * container needs, and there is no registry to pull one built here from.
+ */
+export function imageBulkPlan<T extends DockerImage>(
+  images: T[],
+  action: ImageBulkAction,
+  inUse: (image: T) => boolean,
+): { apply: T[]; left: T[] } {
+  const reaches = (image: T) => (action === "pull" ? pullable(image) : !inUse(image))
+  return {
+    apply: images.filter(reaches),
+    left: images.filter((image) => !reaches(image)),
+  }
+}
+
+/** A bulk verb's past tense, for the bar's count and the toast. */
+export const IMAGE_BULK_DONE: Record<ImageBulkAction, string> = {
+  pull: "pulled",
+  remove: "removed",
+}
+
+/* --------------------------------------------------------------- reclaim -- */
+
+/**
+ * The cleanup's categories that this page reclaims, in its order: what the
+ * images are, what building them left, and the stopped containers that hold
+ * images in use. Unused networks free no disk, and a volume is the data, so
+ * neither is offered here (the Docker overview's cleanup has both).
+ */
+export const RECLAIM_KINDS = ["unused-images", "dangling-images", "build-cache", "containers"]
+
+/**
+ * What Reclaim chooses until the reader says otherwise, and the figure its
+ * button names: every image nothing uses and the build cache, as the page's
+ * one Reclaim always took. Stopped containers are offered, not chosen: what
+ * they wrote inside themselves goes with them.
+ */
+export const RECLAIM_CHOSEN = ["unused-images", "dangling-images", "build-cache"]
+
+/** The page's categories, out of the cleanup preview, in `RECLAIM_KINDS`' order. */
+export function reclaimCategories<T extends { key: string }>(categories: T[] | undefined): T[] {
+  const byKey = new Map((categories ?? []).map((c) => [c.key, c] as const))
+  return RECLAIM_KINDS.flatMap((key) => {
+    const category = byKey.get(key)
+    return category ? [category] : []
+  })
+}
+
+/** What the chosen categories give back together, in Docker's own figures (a shared layer once). */
+export function reclaimTotal(
+  categories: { key: string; reclaimable: number; items: number }[],
+  chosen: ReadonlySet<string>,
+) {
+  return categories
+    .filter((c) => chosen.has(c.key) && c.items > 0)
+    .reduce((sum, c) => sum + Math.max(c.reclaimable, 0), 0)
 }
 
 /* ------------------------------------------------------------------ pull -- */

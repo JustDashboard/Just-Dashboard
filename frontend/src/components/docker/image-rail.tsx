@@ -11,36 +11,39 @@ import { ImageLogo, ReferenceWords } from "@/components/docker/image-marks"
 import {
   FRESHNESS_COLOR,
   FRESHNESS_LABEL,
+  REGISTRY_ANSWERS,
+  IMAGE_FILTER_KEYS,
+  IMAGE_SORT_WORDS,
   imageFreshness,
   imageHref,
+  imageSortOf,
   primaryTag,
   shortId,
   visibleImages,
   type Freshness,
-  type ImageSort,
   type ImageTab,
   type Use,
 } from "@/components/docker/images"
 import { Rail, RailFigure, RailLine, RailName, RailRow } from "@/components/rail"
 import { StatusDot } from "@/components/status-dot"
 
-const SORT_WORDS: Record<ImageSort, string> = {
-  size: "largest first",
-  created: "newest first",
-  name: "by name",
-}
+const USES = new Set<string>(["running", "unused", "untagged"])
 
 /**
- * The table's list, read for the rail: the search, the chips, the registry
- * filter and the order the table was left on (they are its session's and its
- * view's), at the table's cadence. The reads carry the table's names, so the
- * rail is drawn at once from what the table last read.
+ * The list's images, read for the rail: the search, the chips, the registry
+ * menu and the order the list was left on (they are its session's and its
+ * view's), at the list's cadence. The reads carry the list's names, so the
+ * rail is drawn at once from what the list last read.
  */
 export function useImageRail() {
-  const [query, setQuery] = useSessionState("docker.images.query", "")
-  const [use, setUse] = useViewState<Use>("docker.images.use", "all")
-  const [state, setState] = useSessionState<Freshness | "">("docker.images.state", "")
-  const [sort] = useViewState<ImageSort>("docker.images.sort", "size")
+  const [query, setQuery] = useSessionState(IMAGE_FILTER_KEYS.query, "")
+  const [rememberedUse, setUse] = useSessionState<string>(IMAGE_FILTER_KEYS.use, "all")
+  const use = (USES.has(rememberedUse) ? rememberedUse : "all") as Use
+  const [rememberedState, setState] = useSessionState<string>(IMAGE_FILTER_KEYS.state, "")
+  const state = (REGISTRY_ANSWERS.includes(rememberedState as Freshness) ? rememberedState : "") as
+    Freshness | ""
+  const [storedSort] = useViewState(IMAGE_FILTER_KEYS.sort, "size")
+  const sort = useMemo(() => imageSortOf(storedSort), [storedSort])
   const images = usePoll(
     (signal) => get<DockerImage[]>("/docker/images/", undefined, signal),
     30_000,
@@ -79,7 +82,7 @@ export function useImageRail() {
   }, [containers.data])
   const filtered = use !== "all" || state !== ""
   const caption = images.data
-    ? `${rows.length < list.length ? `${rows.length} of ${plural(list.length, "image")}` : plural(list.length, "image")} · ${SORT_WORDS[sort]}`
+    ? `${rows.length < list.length ? `${rows.length} of ${plural(list.length, "image")}` : plural(list.length, "image")} · ${IMAGE_SORT_WORDS[sort.key][sort.dir]}`
     : images.error
       ? undefined
       : "Reading the images…"
@@ -116,9 +119,9 @@ export function useImageRail() {
 export type ImageRailState = ReturnType<typeof useImageRail>
 
 /**
- * The table, folded into a column beside the image it opened: the same order,
+ * The list, folded into a column beside the image it opened: the same order,
  * the same filters and the same search, so the next image to look at is one
- * press away rather than a trip back to the table. Each row is the image as
+ * press away rather than a trip back to the list. Each row is the image as
  * the product it is, its registry's answer and its size; the one on screen is
  * filled, and the view on screen goes with the reader to the next.
  */

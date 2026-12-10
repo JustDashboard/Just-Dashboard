@@ -597,7 +597,7 @@ had no life: four grey lines of disk figures, a notice and a column of grey card
 told apart by anything but its words. It opens on Docker's identity line (the engine's version,
 how many images, the layers' size, how many are in use and untagged as facts; the registry's
 verdict at its right end, a press of which narrows the table to what is behind, beside Pull and
-Build). Under it `components/docker/image-band.tsx` asks Packages' two questions of Docker, as two
+Build). Under it `components/docker/image-band.tsx` (removed in 0.9.3) asked Packages' two questions of Docker, as two
 bar readings (§10). On disk is one bar of what Docker holds — images, build cache, containers,
 volumes, each in the colour the Docker overview's `DiskSummary` gives that kind — with the part a
 prune would give back hatched inside each span, so the reclaimable share is seen before a figure is
@@ -632,7 +632,27 @@ order with size and share (the bar per layer is gone); Containers is one-line ca
 every step as a framed table; Configuration is how it runs, its names, labels and environment as
 title-and-hairline sections, each kind of reference a word with its meaning on hover rather than
 a paragraph. An instruction is one line and opens whole in a popover, a RUN's command coloured by
-`ShellWords`. From `xl` the table's list stands beside it as a rail.
+`ShellWords`. From `xl` the list stands beside it as a rail.
+
+**The Images page lost its band and its frame on 10 Dec 2026** (0.9.3), at the operator's request
+that it be drawn as the Containers page had been in 0.9.2, alike but for images, keeping Reclaim
+("I like the reclaim feature … integrate it better"). The two bar readings went, as the band is
+leaving the product, and the framed table, `image-table.tsx` (removed), became the rows of a grid
+read as a table (`image-list.tsx`), on hairlines with no frame and a heading that holds to the top of
+the sheet and sorts by every column. **What the band said moved into the list.** The registry's
+answer is a column (the answer over where the image comes from) and a menu beside the chips, with
+when the registries were last asked and Check now at the toolbar's end, where the Containers page
+says its feed is live. **Reclaim is the list's own verb**: an outline button on the toolbar naming
+what it gives back, opening the overview's cleanup decision scoped to images (every unused image,
+the untagged and the build cache chosen, stopped containers offered), so each kind is still chosen
+or left as the band's per-kind Reclaim allowed, and the figure is Docker's own, a shared layer once.
+The rows it would give back say "reclaimable" under their size. What the band also showed — the
+containers' writes and the volumes' size — is the overview's disk reading; a volume is the data and
+is removed from its own page. **Choosing several** works as on Containers, with an image's verbs:
+Pull, one image after another and unconfirmed as a row's Pull is, which brings every image with an
+update up to date in two presses; and Remove, named first and paced through the destructive budget,
+leaving out the images in use (Docker refuses them) and saying so. The use chips became toggles kept
+for the tab, as every Docker list's are; they had been the page's arrangement, kept for good.
 
 ## Docker volumes (§15 pass 2)
 
@@ -648,8 +668,8 @@ the most, as spans of one bar the size of every volume, each in the lane hue (`h
 LANES)`) the Stacks and Containers pages give that name, a stack taken down saying so in amber.
 Mounts is every volume by where it stands — in use in green, held by stopped containers in
 `--tag-cyan`, left by a stack in amber, not mounted in `--tag-violet`, anonymous muted — with the
-part a prune would take hatched inside each span, as the Images band hatches what a prune gives
-back, and the Prune command in the block's head naming the bytes; a prune in flight sweeps the bar.
+part a prune would take hatched inside each span, as the Images band hatched what a prune gave
+back until 0.9.3, and the Prune command in the block's head naming the bytes; a prune in flight sweeps the bar.
 Each count in the strip under the Mounts bar stands after its standing's dot (the strip was bare
 figures until 0.8.7).
 A press in either narrows the table. The table's widest column is the containers that mount each volume, by

@@ -8,7 +8,7 @@ import { risen } from "./risen"
 /**
  * The small things a thumb presses, on the pages the probes measured them on
  * (0.9.0, WP-38): the database switcher and the heads of a database's blocks,
- * the Images band's marks, the tool panel's earlier runs, Git's group
+ * the Images list's toolbar and rows, the tool panel's earlier runs, Git's group
  * commands, Terminal's tab strip and the proxy's two bands.
  *
  * A target is the box a press lands in, not the box that is drawn: a control
@@ -244,21 +244,14 @@ test.describe("under a finger at 390", () => {
     await expectTargets(page.locator("main [data-slot=panel-header]"), "block heads")
   })
 
-  test("the Images band's marks are boxes, not slivers", async ({ page }) => {
+  test("the Images list's toolbar and rows are boxes, not slivers", async ({ page }) => {
     await mockImages(page)
     await page.goto("/docker/images")
     await risen(page)
-    const band = page.locator("[data-slot=image-band]")
-    const disk = page.getByRole("region", { name: "Docker on disk" })
-    // The prune a mark opens is behind a 24px box, not a 16x2 one.
-    const mark = disk.getByRole("button", { name: "Empty the build cache" })
-    await expect(mark).toBeVisible()
-    const box = (await mark.boundingBox())!
-    expect(box.width).toBeGreaterThanOrEqual(24)
-    expect(box.height).toBeGreaterThanOrEqual(24)
-    // The kinds' names are `Explain` terms whose 44px press box the reading
-    // line's name cuts to its own 20px (`truncate` in bar-reading.tsx).
-    await expectTargets(band, "image band", [/^button\[explain\]/])
+    // The band and its 16x2 marks went in 0.9.3; Reclaim, the chips and each
+    // row's menu are what a thumb presses on this page now.
+    await expect(page.locator("[data-slot=image-reclaim]")).toBeEnabled()
+    await expectTargets(page.getByRole("region", { name: "Every image" }), "image list")
   })
 
   test("the tool panel's earlier runs are buttons of the shared height", async ({ page }) => {

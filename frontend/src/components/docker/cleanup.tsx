@@ -101,25 +101,7 @@ export function CleanupPanel({
       action: async (phrase) => {
         setBusy(true)
         try {
-          const res = await post<{ reports: PruneReport[]; reclaimed: number }>(
-            "/docker/cleanup",
-            { categories: [...selected] },
-            { confirm: phrase },
-          )
-          const failed = res.reports.filter((r) => r.error)
-          if (failed.length && res.reclaimed === 0) {
-            notify.error(`Nothing was removed — ${failed.map((f) => f.error).join("; ")}`)
-          } else if (failed.length) {
-            notify.warning(`Reclaimed ${bytes(res.reclaimed)}; some parts did not run`, {
-              description: failed.map((report) => `${report.kind}: ${report.error}`).join("; "),
-            })
-          } else {
-            notify.success(
-              res.reclaimed > 0
-                ? `Reclaimed ${bytes(res.reclaimed)}`
-                : "Removed what was selected; it was occupying no measurable space",
-            )
-          }
+          await runCleanup([...selected], phrase)
           refresh()
           onDone?.()
           return "reported" as const
@@ -190,6 +172,34 @@ export function CleanupPanel({
 }
 
 /**
+ * Runs the chosen categories and says how it went: what the daemon freed,
+ * not the estimate that prompted the press, and any part that refused. The
+ * overview's cleanup and the Images page's Reclaim run it the same way.
+ */
+export async function runCleanup(categories: string[], phrase?: string) {
+  const res = await post<{ reports: PruneReport[]; reclaimed: number }>(
+    "/docker/cleanup",
+    { categories },
+    { confirm: phrase },
+  )
+  const failed = res.reports.filter((r) => r.error)
+  if (failed.length && res.reclaimed === 0) {
+    notify.error(`Nothing was removed — ${failed.map((f) => f.error).join("; ")}`)
+  } else if (failed.length) {
+    notify.warning(`Reclaimed ${bytes(res.reclaimed)}; some parts did not run`, {
+      description: failed.map((report) => `${report.kind}: ${report.error}`).join("; "),
+    })
+  } else {
+    notify.success(
+      res.reclaimed > 0
+        ? `Reclaimed ${bytes(res.reclaimed)}`
+        : "Removed what was selected; it was occupying no measurable space",
+    )
+  }
+  return res
+}
+
+/**
  * One category, on one line.
  *
  * It used to be a block: a label, the cost sentence wrapped to however many
@@ -206,14 +216,17 @@ export function CleanupPanel({
  * are both in the hover card, and the examples are no longer truncated to fit
  * a line.
  */
-function CategoryRow({
+export function CategoryRow({
   category,
   selected,
   onToggle,
+  disabled,
 }: {
   category: CleanupCategory
   selected: boolean
   onToggle: () => void
+  /** A run is under way: what it was started on holds still. */
+  disabled?: boolean
 }) {
   const empty = category.items === 0
   return (
@@ -228,7 +241,7 @@ function CategoryRow({
       <Checkbox
         id={`cleanup-${category.key}`}
         checked={selected}
-        disabled={empty}
+        disabled={empty || disabled}
         onCheckedChange={onToggle}
       />
       {/* The `?` sits beside the name rather than out at the numeric columns:
