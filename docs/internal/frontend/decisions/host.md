@@ -1053,21 +1053,27 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
   every service anywhere on the page is its lane, its product and its name (`ServiceLabel` in
   `docker/stack-diff.tsx`), and every diff of the compose file is one view grouped by the service
   each hunk changes, `+N −M` in the colours its lines are drawn in.
-  - *Deploy preview* (`docker/stack-preview.tsx`) opens on Deploy's decision as one sentence over a
-    bar of the services in the colour of what happens to each — amber recreate, blue create, green
-    start, red remove, the quiet rest — then a framed table of them with why, the tag the image moves
-    to and what the service is doing now, then the diff beside the volumes. Its Group-tinted verdict
-    fence and its eyebrow sections are gone.
-  - *Compose file* (`docker/stack-compose.tsx`) is the Files editor's shape: a pane with the path
-    and the file's state (*Saved*, *Unsaved changes*, *Valid · 6 services*, *Compose rejects this*)
-    across the top, an outline beside the editor where each service carries its live state, and a
-    status line naming where the cursor is in the stack's terms.
+  - *Compose* (`docker/stack-compose-tab.tsx`, 0.9.3) is one workbench where three tabs were —
+    Compose file, Deploy preview and History — because they are one job: change the file, see what
+    Deploy will do with it, look back at what ran. It is a container's Configuration tab's shape: a
+    strip of *File · Preview · History* with the view's verbs at its end, the view taking the window
+    under it with no frame of its own. The draft lives above the views, so a look at Preview or
+    History keeps it, and Restore in History hands its file to File as a draft opened on its diff.
+  - *Preview* (`docker/stack-preview.tsx`) opens on Deploy's decision as one sentence, then a framed
+    table of the services with why, the tag the image moves to and what the service is doing now,
+    rows of one height, then the diff beside the volumes. The bar of the services in the colour of
+    what happens to each was cut in 0.9.3: it repeated the table's Change column as a picture.
+  - *File* (`docker/stack-compose.tsx`) is the Files editor's shape: the path and the file's state
+    (*Saved*, *Unsaved changes*, *Valid · 6 services*, *Compose rejects this*) in the strip, an
+    outline beside the editor where each service carries its live state, and a status line naming
+    where the cursor is in the stack's terms. A conflict, a validation error, a restored file and a
+    save are each one line over the editor, never a block that pushes it down.
   - *Files* (`docker/stack-files.tsx`) puts what compose reads from the directory over the browser
     as a table, with git's word for each change and a missing path's cost, and lets the browser take
     the tab's height (`fill`); the browser's rows carry the same words after their names.
-  - *History* (`docker/stack-history.tsx`) is a backup job's shape: a strip of time in the colour of
-    each compose file — the lanes in order of first appearance, so the versions a history holds never
-    share one — over a rail of the records and the one picked read whole.
+  - *History* (`docker/stack-history.tsx`) is a backup job's shape: a rail of the records and the
+    one picked read whole. The strip of time in each file's colour was cut in 0.9.3 — it read as
+    decoration, not fact, beside a rail that already says when and which file.
   - *Logs* (`docker/stack-logs.tsx`) keeps the log page's workspace and puts the services that write
     into it over it, the way that page's rail lists its sources: lines and errors in the last hour,
     their shape in the service's lane, a press narrowing the log to one.

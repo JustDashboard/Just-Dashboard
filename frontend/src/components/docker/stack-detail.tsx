@@ -41,12 +41,11 @@ import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { useNow } from "@/hooks/use-now"
 import { RunConsole, useRunConsole } from "@/components/docker/run-console"
 import { COMPOSE_ACTIONS, type ComposeActionKey } from "@/components/docker/stack-state"
-import { StackCompose, useComposeDraft } from "@/components/docker/stack-compose"
+import { useComposeDraft } from "@/components/docker/stack-compose"
+import { StackComposeTab, type ComposeView } from "@/components/docker/stack-compose-tab"
 import { StackFiles } from "@/components/docker/stack-files"
-import { StackHistory } from "@/components/docker/stack-history"
 import { StackLogs } from "@/components/docker/stack-logs"
 import { StackMap } from "@/components/docker/stack-map"
-import { StackPreview } from "@/components/docker/stack-preview"
 import { isDashboardStack } from "@/components/docker/containers"
 import { ServiceRows } from "@/components/docker/stack-services-table"
 import { StackUsageBand } from "@/components/docker/stack-usage-band"
@@ -540,7 +539,8 @@ function StackBody({
 
   // Where Compose opens: an old address to Deploy preview or History lands on
   // that view of it.
-  const composeView = asked === "preview" ? "preview" : asked === "history" ? "history" : "file"
+  const composeView: ComposeView =
+    asked === "preview" ? "preview" : asked === "history" ? "history" : "file"
   const files = Boolean(data?.workingDir)
   const tab: View =
     asked === "services"
@@ -765,24 +765,20 @@ function StackBody({
           )}
           <TabsContent value="compose" className={WORKBENCH_PANE}>
             {tab === "compose" && (
-              <StackComposeViews
-                view={composeView}
+              <StackComposeTab
                 stack={data}
-                epoch={epoch}
                 readings={readings}
                 productOf={productOf}
-                deploy={deploy}
+                epoch={epoch}
                 busy={busy}
+                onDeploy={deploy}
                 onSaved={reload}
-                onView={(view) => setTab(view === "file" ? "compose" : view)}
-                onRestore={
-                  can("system.admin") && can("file.write") && data.configPath
-                    ? (content, from) => {
-                        setDraft({ content, from })
-                        setTab("compose")
-                      }
-                    : undefined
-                }
+                canWrite={can("system.admin") && can("file.write")}
+                canValidate={can("system.admin")}
+                initialView={composeView}
+                onViewChange={(view) => setTab(view === "file" ? "compose" : view)}
+                draft={draft}
+                setDraft={setDraft}
               />
             )}
           </TabsContent>
@@ -802,65 +798,6 @@ function StackIdentityWaiting() {
       state
       command
       logo={<Skeleton className="size-12 shrink-0 rounded-xl" />}
-    />
-  )
-}
-
-/**
- * Until the Compose lane lands: the three old views, one at a time, so the
- * old addresses still reach them.
- */
-function StackComposeViews({
-  view,
-  stack,
-  epoch,
-  readings,
-  productOf,
-  deploy,
-  busy,
-  onSaved,
-  onView,
-  onRestore,
-}: {
-  view: "file" | "preview" | "history"
-  stack: StackDetail
-  epoch: number
-  readings: ServiceReading[]
-  productOf: (service: string) => string | undefined
-  deploy?: () => void
-  busy: boolean
-  onSaved: () => void
-  onView: (view: "file" | "preview" | "history") => void
-  onRestore?: (content: string, from: string) => void
-}) {
-  const { can } = useAuth()
-  if (view === "preview")
-    return (
-      <StackPreview
-        stack={stack.name}
-        epoch={epoch}
-        readings={readings}
-        productOf={productOf}
-        onDeploy={deploy}
-        busy={busy}
-        onEdit={() => onView("file")}
-      />
-    )
-  if (view === "history")
-    return (
-      <StackHistory stack={stack.name} epoch={epoch} productOf={productOf} onRestore={onRestore} />
-    )
-  return (
-    <StackCompose
-      stack={stack}
-      onSaved={onSaved}
-      canWrite={can("system.admin") && can("file.write")}
-      canValidate={can("system.admin")}
-      readings={readings}
-      productOf={productOf}
-      onPreview={() => onView("preview")}
-      onDeploy={deploy}
-      busy={busy}
     />
   )
 }

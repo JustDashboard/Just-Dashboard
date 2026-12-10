@@ -1243,9 +1243,11 @@ func (s *Server) recordStackDeploymentAs(ctx context.Context, actor string, stac
 	if s.modules.dockerDeploys == nil || !composeChangesState(dockerx.ComposeAction(action)) {
 		return
 	}
+	// Read as the config route reads it, so a record never holds a file a
+	// reader of the stack could not open now.
 	config := ""
-	if len(stack.ConfigFiles) > 0 {
-		config, _ = dockerx.ReadComposeFile(stack.ConfigFiles[0])
+	if file, err := s.stackComposeFile(stack); err == nil {
+		config = file.Content
 	}
 	snap := s.modules.docker.SnapshotStack(ctx, stack, config)
 	snap.Action = action
@@ -1255,11 +1257,7 @@ func (s *Server) recordStackDeploymentAs(ctx context.Context, actor string, stac
 	// Environment values are hashed, never stored: an .env file beside a
 	// compose file holds every password the stack uses, and a history table is
 	// exactly the wrong place for them.
-	if len(stack.ConfigFiles) > 0 {
-		if env, err := dockerx.ReadComposeFile(filepath.Join(stack.WorkingDir, ".env")); err == nil {
-			snap.EnvHash = dockerx.HashConfig(env)
-		}
-	}
+	snap.EnvHash, _ = stackEnvHash(stack)
 	if git := s.stackGitIn(ctx, stack.WorkingDir); git != nil {
 		snap.GitCommit, snap.GitBranch, snap.GitDirty = git.Commit, git.Branch, git.Dirty
 	}

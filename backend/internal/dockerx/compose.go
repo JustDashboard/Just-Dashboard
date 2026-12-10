@@ -3,11 +3,14 @@ package dockerx
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -22,6 +25,11 @@ const (
 	// labelEnvironmentFile lists the files given as --env-file, comma
 	// separated; empty when compose read the project folder's .env.
 	labelEnvironmentFile = "com.docker.compose.project.environment_file"
+	// labelConfigHash is compose's hash of the service's configuration when
+	// the container was made, and labelImageDigest the id of the image it was
+	// made from: the two things `up` compares to decide on a recreate.
+	labelConfigHash  = "com.docker.compose.config-hash"
+	labelImageDigest = "com.docker.compose.image"
 )
 
 type ComposeService struct {
@@ -41,6 +49,11 @@ type ComposeService struct {
 	// list what does not exist, so a service that failed to create is
 	// indistinguishable from one that was never written down.
 	Missing bool `json:"missing,omitempty"`
+
+	// configHash and imageDigest are the container's labelConfigHash and
+	// labelImageDigest, read by the deploy preview and never sent.
+	configHash  string
+	imageDigest string
 }
 
 type ComposeStack struct {
@@ -130,6 +143,9 @@ func (c *Client) ListStacks(ctx context.Context, roots []string) ([]ComposeStack
 			Image:     it.Image,
 			Health:    it.Health,
 			Ports:     ports,
+
+			configHash:  it.Labels[labelConfigHash],
+			imageDigest: it.Labels[labelImageDigest],
 		})
 		st.Containers++
 		if it.State == "running" {
@@ -379,11 +395,49 @@ func (c *Client) RunCompose(ctx context.Context, dir string, action ComposeActio
 	return res, nil
 }
 
-// ReadComposeFile returns a stack's compose file for the config viewer.
+// maxComposeRead is the most of a compose file, or the .env beside it, the
+// dashboard reads: the editor's own limit.
+const maxComposeRead = 8 << 20
+
+// ErrComposeNotRegular and ErrComposeTooLarge refuse what is no compose file
+// to read: a device, a pipe or a socket where the file should be, or a file
+// past maxComposeRead.
+var (
+	ErrComposeNotRegular = errors.New("not a regular file")
+	ErrComposeTooLarge   = errors.New("larger than a compose file is read")
+)
+
+// ReadComposeFile returns a file of a stack's own, read only when it is a
+// regular file and no larger than maxComposeRead.
+//
+// The path comes from a container's labels, which whoever made the container
+// wrote. A label naming /dev/zero read without end, and a pipe held the deploy
+// that recorded it open for good, so the file is looked at before it is
+// opened, opened without waiting for a writer, and read no further than the
+// limit. Where the bytes are shown to a reader, the caller reads through
+// files.Read instead, which also holds the path to JD_FILE_ROOTS.
 func ReadComposeFile(path string) (string, error) {
-	b, err := os.ReadFile(path)
+	if info, err := os.Stat(path); err != nil {
+		return "", err
+	} else if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("%w: %s", ErrComposeNotRegular, path)
+	}
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return "", err
+	}
+	defer file.Close()
+	if info, err := file.Stat(); err != nil {
+		return "", err
+	} else if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("%w: %s", ErrComposeNotRegular, path)
+	}
+	b, err := io.ReadAll(io.LimitReader(file, maxComposeRead+1))
+	if err != nil {
+		return "", err
+	}
+	if len(b) > maxComposeRead {
+		return "", fmt.Errorf("%w: %s", ErrComposeTooLarge, path)
 	}
 	return string(b), nil
 }

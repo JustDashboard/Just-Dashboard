@@ -77,14 +77,13 @@ for (const admin of [false, true]) {
       admin ? 1 : 0,
     )
     if (!admin) await expect(panel.getByText("Administrator access required")).toBeVisible()
-    await panel.getByRole("tab", { name: "Compose file", exact: true }).click()
+    await panel.getByRole("tab", { name: "Compose", exact: true }).click()
     await expect(panel.getByText(stack.configPath, { exact: true })).toBeVisible()
-    await expect(panel.getByRole("button", { name: "Check", exact: true })).toHaveCount(
+    await expect(panel.getByRole("button", { name: "Validate", exact: true })).toHaveCount(
       admin ? 1 : 0,
     )
-    await expect(panel.getByRole("button", { name: "Save", exact: true })).toHaveCount(
-      admin ? 1 : 0,
-    )
+    // Save is drawn only over a draft, and only an administrator's editor takes one.
+    await expect(panel.getByRole("button", { name: "Save", exact: true })).toHaveCount(0)
     expect(mutations).toEqual([])
   })
 }

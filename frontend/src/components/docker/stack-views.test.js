@@ -1,13 +1,11 @@
 import { describe, expect, test } from "bun:test"
 import {
   composeOutline,
-  configHues,
   diffCounts,
   diffHunks,
   doneWord,
   errorLine,
   fileRoles,
-  historySpans,
   lineDiff,
   outlineAt,
   sameFile,
@@ -199,43 +197,6 @@ describe("fileRoles", () => {
 })
 
 describe("history", () => {
-  const record = (id, minutesAgo, hash, action = "up") => ({
-    id,
-    project: "shop",
-    createdAt: new Date(Date.UTC(2026, 9, 8, 12) - minutesAgo * 60_000).toISOString(),
-    configHash: hash,
-    services: [],
-    imageDigests: {},
-    action,
-  })
-  const NOW = Date.UTC(2026, 9, 8, 12)
-
-  test("historySpans lays the records oldest first, each to the next and the newest to now", () => {
-    const spans = historySpans([record(3, 25, "b"), record(2, 50, "b"), record(1, 100, "a")], NOW)
-    expect(spans.map((s) => s.id)).toEqual([1, 2, 3])
-    expect(spans.map((s) => [s.start, s.width])).toEqual([
-      [0, 0.5],
-      [0.5, 0.25],
-      [0.75, 0.25],
-    ])
-    expect(spans.map((s) => s.changed)).toEqual([false, true, false])
-  })
-
-  test("configHues gives each file its own lane, oldest first", () => {
-    const hues = configHues([
-      record(3, 25, "c"),
-      record(2, 50, "b"),
-      record(1, 100, "a"),
-      record(0, 200, "b"),
-    ])
-    expect([...hues.keys()]).toEqual(["b", "a", "c"])
-    expect(new Set(hues.values()).size).toBe(3)
-  })
-
-  test("no records, no spans", () => {
-    expect(historySpans([], NOW)).toEqual([])
-  })
-
   test("doneWord says what each action did", () => {
     expect(doneWord("up")).toBe("Deployed")
     expect(doneWord("update")).toBe("Pulled and redeployed")

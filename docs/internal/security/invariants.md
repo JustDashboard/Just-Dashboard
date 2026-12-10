@@ -1020,7 +1020,8 @@ promise.
    in every home, and every program or library root runs. A `limited` that is less than root writes
    only inside roots the operator names for it, which means file roots per role instead of one
    `JD_FILE_ROOTS`.
-4. *The other ways to the same values.* The Compose file at `/docker/stacks/{name}/config`, a
+4. *The other ways to the same values.* The Compose file at `/docker/stacks/{name}/config` (since
+   0.9.3 read through `files.Read`, so inside `JD_FILE_ROOTS` like any other file), a
    deployment run's log, the Git and Logs pages within their own roots, and a backup download each
    return what a file holds without going through the Files routes. Each needs the same answer, or
    the refusal in 1 is decoration.

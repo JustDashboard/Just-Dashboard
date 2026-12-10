@@ -410,8 +410,28 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `docker_stack_deployments` (append-only, 50 per project); environment values are **hashed, never
   stored**, because an .env file beside a compose file holds every password the stack uses.
   `PreviewDeploy` diffs the current file against that record and says which services are expected to be
-  recreated — labelled inferred, because compose makes the final call — and states explicitly that no
-  volume is removed, which is the commonest fear about the button.
+  recreated, and states explicitly that no volume is removed, which is the commonest fear about the
+  button. Since 0.9.3 it follows Compose's own rule: a container is recreated when its service's
+  config hash (`docker compose config --hash "*"`) differs from the `com.docker.compose.config-hash`
+  label, or when the image its reference names now has another ID than the `com.docker.compose.image`
+  label (a pull since). The hashes are read only for an administrator on a stack the dashboard manages
+  (it runs Compose); without them the answer is the static comparison, labelled inferred, of every key
+  Compose hashes — `build`, `pull_policy`, `depends_on`, `profiles`, `scale` and `deploy.replicas` are
+  left out, as Compose leaves them out. A service its profile keeps off (`COMPOSE_PROFILES` in the
+  `.env`) is unchanged; a scale change creates or removes containers rather than recreating them; a
+  changed `.env` (its hash against the record's) is named where the hash moved, or said as a caveat
+  where no hashes were read. The diff is bounded: equal head and foot lines are trimmed, and a middle
+  over 4M cells falls back to removed-then-added, as `line-diff.ts` does in the editor.
+- **A stack's compose file is read as Files reads it (0.9.3).** `GET /config`, the preview's diff,
+  the file recorded with each deployment and the static service list all go through
+  `files.Service.Read` (`api/stack_compose_file.go`) or `dockerx.ReadComposeFile`: the path a
+  container's label names must be inside `JD_FILE_ROOTS`, a regular file and under 8 MiB, opened
+  without blocking, so a label naming a pipe or `/dev/zero` cannot hang the stack list or a request.
+  Outside the roots `/config` and `/preview` answer `403 outside_roots`, a pipe or device
+  `422 not_regular`, a binary file `422 not_text`, an oversized one `422 too_large` and a missing one
+  `404 no_compose_file`; a deployment recorded from outside the roots answers with its file withheld
+  (`withheld: true`) and the recorder stores none. The kept `<name>.bak` is written through a temp
+  file and a rename, so a link planted at that name is replaced, not written through.
 - **`cleanup.go` replaces one word covering five sweeps.** Each category reports what it holds, what
   removing it reclaims (Docker's own figure, which counts a shared layer once) and what that costs.
   Volumes are always listed and never recommended; selecting them still uses ordinary confirmation.

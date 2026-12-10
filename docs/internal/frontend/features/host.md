@@ -1011,17 +1011,17 @@ tester run on the page and draw no working bar.
   and a table of every container until 0.8.7; that table is `/docker/containers` only.
 - `cleanup.tsx` and `stack-preview.tsx` are the two "before you press it" panels: what each category of
   removable object costs, and what a compose deploy is expected to change — including the sentence about
-  volumes, stated whether or not any are affected. The preview opens on that decision as one sentence
-  (*Deploy will recreate 2 services and create 1*) over a bar of the stack's services, each in the
-  colour of what happens to it, and lists them as a framed table, most consequential first: the change,
-  why (the keys that changed as tags over the server's reason), the image and the tag it moves to, and
-  what the service is doing now — a running service about to be recreated says it goes down while it
-  is replaced. The unchanged rest stays in the table, quiet, rather than five copies of "its
-  configuration is identical" each with a heading. The file's diff is grouped by the service each hunk
-  changes (`stack-diff.tsx`, the same view the compose editor's review and the history use), beside
-  the volumes, each kept or destroyed, and the "compose makes the final call" caveat is stated once.
-  Deploy and a fresh read sit at the top, where the reader who has just read what will happen can act
-  on it. A cleanup category is one line — name, size, count, in
+  volumes, stated whether or not any are affected. The preview (the Compose tab's Preview view since
+  0.9.3) opens on that decision as one sentence (*Deploy will recreate 2 services and create 1*), with
+  what it is read against and the volumes on one line under it and what it cannot know behind a `?`,
+  and lists the services as a framed table of one row height, most consequential first: the change,
+  why (the keys that changed as tags, the server's reason where there are none), the image and the
+  tag it moves to, and what the service is doing now; a phone reads them as a list of one item height.
+  The bar of the services in the colour of what happens to each is gone (it drew the table's first
+  column again). The file's diff is grouped by the service each hunk changes (`stack-diff.tsx`, the
+  same view the compose editor's review and the history use), beside the volumes, each kept or
+  destroyed. Deploy and a fresh read sit in the view's strip, and Deploy only where deploying would
+  change something. A cleanup category is one line — name, size, count, in
   fixed columns — with the cost sentence and the example names behind its `?`. It used to be a block
   whose height depended on how far the cost sentence wrapped and whether that category had examples, so
   the six rows came out at three different heights and the size and count, top-aligned against the
@@ -1112,32 +1112,42 @@ that does something.
   ports, services and networks whose wires pulse with each service's traffic (`stack-map.tsx`); the
   joins and words are `stack-service-readings.ts`, unit-tested. Every other view names a service the
   same way — its lane, its product, its name (`ServiceLabel`):
+  - the Compose tab (`stack-compose-tab.tsx`, 0.9.3), one workbench in place of the three tabs it
+    was — Compose file, Deploy preview and History — modelled on a container's Configuration tab: a
+    strip of *File · Preview · History* with the view's verbs at its end, each view taking the
+    window under it. `?tab=preview` and `?tab=history` still land on their views. Its views:
   - the deploy preview (`stack-preview.tsx`, above);
-  - the compose file (`stack-compose.tsx`), editable in place with an outline beside it — each section
+  - the compose file (`stack-compose.tsx`), editable in place with an outline beside it that can be
+    widened (a `PaneBar` of File and Outline on a phone) — each section
     and the names under it a press from their line, each service with its live state — a state that
     says whether the screen is the disk and whether compose took it, a status line that says where the
     cursor is in the stack's terms (*services · api*), Ctrl+S, and a review of an unsaved edit as a diff
     against the file on disk. An edit survives a look at another view (kept in memory, never written
-    down: a compose file holds passwords). Validation jumps to the line compose names, and saving says
-    it is *not* deploying and offers the preview and Deploy;
+    down: a compose file holds passwords, so a reload asks first). Validation jumps to the line compose
+    names; a file changed on disk keeps the draft in one line with *Review current file*; saving says
+    *Saved. Not deployed yet.* in one line and puts Deploy in the strip. A stack with no compose file
+    here says so;
   - the stack's directory (`stack-files.tsx`), read first as what compose takes from it: the compose
     file, the root `.env`, each build context, bind mount and env file the services name, with the
     services that read each in their lanes, git's word for any change, and a path that is missing said
     with what it costs (a build or env file compose cannot start without in red, a mount Docker will
     create empty in amber). The same words follow the names into the browser under it, which takes the
     tab's height;
-  - the deployment history (`stack-history.tsx`): a strip from the first record to now, each stretch
-    in the colour of the compose file that was live through it, over the records as a rail (the backup
-    job's runs' shape) and the one picked read whole — who did what from which commit, whether its
-    images are still here, how its file differs from the one on disk now, the digests running just
-    before, and *Edit from this version*, which puts that file in the editor unsaved;
+  - the deployment history (`stack-history.tsx`): the records as a rail that can be widened (the
+    backup job's runs' shape) and the one picked read whole beside it (a `PaneBar` of Deployments and
+    Record on a phone) — who did what from which commit, whether its images are still here, how its
+    file differs from the one on disk now, the digests running just before, and *Restore*, which puts
+    that file into File as a draft opened on its diff. The strip of time in each file's colour is gone
+    (0.9.3): the rail's hashes say when the file changed. A record made from outside the roots says
+    its file is withheld;
   - its logs as one source (`stack-logs.tsx`, `stack:<name>`: every container merged by time, each line
     under its service in that service's hue, the stack's readings over it, and an Events view of what
     Docker did to the project), under a strip of the services writing into it — each with its state,
     its lines and errors in the last hour and their shape — where a press narrows the log to one.
 
-  The outline, the line diff, what each service reads from the directory and the history's spans are
-  `stack-views.ts`, unit-tested. The stack's menu opens a shell in its directory. `container-detail.tsx` adds
+  The outline, the line diff and what each service reads from the directory are `stack-views.ts`,
+  unit-tested; the line diff (`lib/line-diff.ts`) trims equal head and foot lines and falls back to
+  removed-then-added past 4M cells, because it runs on every keystroke of a review. The stack's menu opens a shell in its directory. `container-detail.tsx` adds
   the reachability join (published port + the proxy site pointing at it turns "running on 3000" into a
   URL), the writable-layer investigator, and its logs through the lens its
   image names with an Events view beside them (`container-events.tsx`: the health check's probes,

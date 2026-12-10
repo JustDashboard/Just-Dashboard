@@ -1037,14 +1037,11 @@ func (s *Server) handleStackConfig(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	if len(stack.ConfigFiles) == 0 {
-		return httpx.ErrNotFound
-	}
-	content, err := dockerx.ReadComposeFile(stack.ConfigFiles[0])
+	file, err := s.stackComposeFile(stack)
 	if err != nil {
-		return httpx.Wrap(http.StatusInternalServerError, "read_failed", err)
+		return err
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"path": stack.ConfigFiles[0], "content": content, "revision": contentguard.Revision(content)})
+	httpx.JSON(w, http.StatusOK, map[string]any{"path": file.Path, "content": file.Content, "revision": contentguard.Revision(file.Content)})
 	return nil
 }
 

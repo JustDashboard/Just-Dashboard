@@ -577,7 +577,7 @@ test("a stack opens as its own page", async ({ page }) => {
   // What the stack is, as facts under the title rather than a sentence read
   // only to a screen reader.
   await expect(page.getByText("/srv/running-app").first()).toBeVisible()
-  await expect(page.getByRole("tab", { name: "Compose file" })).toBeVisible()
+  await expect(page.getByRole("tab", { name: "Compose", exact: true })).toBeVisible()
   await expect(page.getByRole("link", { name: "Stacks" }).first()).toBeVisible()
 })
 
