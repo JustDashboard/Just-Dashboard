@@ -115,11 +115,17 @@ function Unmounted({ volume, stacks }: { volume: VolumeDetail; stacks: Set<strin
   return (
     <p
       data-slot="volume-attention"
-      className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body text-warning"
-      title="docker volume prune deletes every local volume no container mounts, running or stopped."
+      className="flex items-start gap-2 text-body text-warning"
+      // The dashboard's Prune asks for every unused volume; Docker's own
+      // `docker volume prune` takes only anonymous ones unless given --all.
+      title="Prune on the Volumes page, like docker volume prune --all, deletes every local volume no container mounts, running or stopped."
     >
-      <Warning aria-hidden className="size-4 shrink-0" />
-      <span>
+      {/* The mark keeps to the first line, and a wrapped sentence and its
+          link run on under the text rather than under the mark. */}
+      <span className="flex h-[1lh] shrink-0 items-center">
+        <Warning aria-hidden className="size-4" />
+      </span>
+      <span className="min-w-0">
         {s === "down" ? (
           <>
             <span className="font-medium" style={{ color: holderHue(holder) }}>
@@ -133,15 +139,18 @@ function Unmounted({ volume, stacks }: { volume: VolumeDetail; stacks: Set<strin
           "Nothing mounts it."
         )}{" "}
         A prune deletes it{volume.size > 0 ? ` and its ${bytes(volume.size)}` : ""}.
+        {s === "down" && stacks.has(holder.name) && (
+          <>
+            {" "}
+            <Link
+              href={`/docker/stacks/${encodeURIComponent(holder.name)}`}
+              className="ml-1 rounded-sm font-medium whitespace-nowrap text-foreground focus-ring hover:underline"
+            >
+              Open {holder.name}
+            </Link>
+          </>
+        )}
       </span>
-      {s === "down" && stacks.has(holder.name) && (
-        <Link
-          href={`/docker/stacks/${encodeURIComponent(holder.name)}`}
-          className="rounded-sm font-medium text-foreground focus-ring hover:underline"
-        >
-          Open {holder.name}
-        </Link>
-      )}
     </p>
   )
 }
