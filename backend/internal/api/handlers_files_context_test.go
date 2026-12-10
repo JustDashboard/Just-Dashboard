@@ -338,3 +338,46 @@ func TestContextNamesABindVolumesFolderAsTheVolume(t *testing.T) {
 		t.Fatalf("a plain volume is said %d times", plain)
 	}
 }
+
+// A volume's mountpoint is a folder that matters only where its files are. A
+// bind's, a share's or memory's volume has an empty one whenever no container
+// uses it, so Files does not say it is not backed up (the coverage never asks
+// a job to take it), while a plain volume's still is, and a bind volume's
+// bound folder is.
+func TestContextSaysNotBackedUpOnlyWhereAVolumesFilesAre(t *testing.T) {
+	const volumes = "/var/lib/docker/volumes"
+	at := func(name string) string { return volumes + "/" + name + "/_data" }
+	in := contextInputs{
+		volumes: mapRead[[]dockerx.Volume]{Have: true, Value: []dockerx.Volume{
+			{Name: "photos", Mountpoint: at("photos"), MountType: "bind", DataPath: "/srv/photos"},
+			{Name: "nas", Mountpoint: at("nas"), MountType: "cifs", Elsewhere: dockerx.KeptOnShare},
+			{Name: "cache", Mountpoint: at("cache"), MountType: "tmpfs", Elsewhere: dockerx.KeptInMemory},
+			{Name: "shop", Mountpoint: at("shop"), DataPath: at("shop")},
+		}},
+	}
+	things, _ := contextThings(in)
+	read := map[string]bool{fc.SourceDocker: true, fc.SourceBackups: true}
+	children := []fc.Child{}
+	for _, name := range []string{"photos", "nas", "cache", "shop"} {
+		children = append(children, fc.Child{Path: volumes + "/" + name})
+	}
+	answer := fc.Resolve(fc.Input{Folder: volumes, Children: children, Things: things, Read: read})
+	nags := func(facts []fc.Fact) bool {
+		for _, f := range facts {
+			if f.Kind == fc.KindNotBackedUp {
+				return true
+			}
+		}
+		return false
+	}
+	for name, want := range map[string]bool{"photos": false, "nas": false, "cache": false, "shop": true} {
+		if got := nags(answer.Children[volumes+"/"+name]); got != want {
+			t.Errorf("%s: not backed up said %v, want %v (%+v)", name, got, want, answer.Children[volumes+"/"+name])
+		}
+	}
+	for folder, want := range map[string]bool{at("photos"): false, at("nas"): false, at("shop"): true, "/srv/photos": true} {
+		if got := nags(fc.Resolve(fc.Input{Folder: folder, Things: things, Read: read}).Facts); got != want {
+			t.Errorf("%s: not backed up said %v, want %v", folder, got, want)
+		}
+	}
+}

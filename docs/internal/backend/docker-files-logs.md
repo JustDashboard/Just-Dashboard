@@ -1108,7 +1108,8 @@ in it is to this server: a Docker volume and the containers using it (at its mou
 volume at the folder it binds too, which Open in Files opens; a top-level one does not make everything
 in it the volume's, `TestContextNamesABindVolumesFolderAsTheVolume`), a container's bind mount, a
 Compose project's folder and file, a site's root, configuration and logs, a certificate and its
-folder, the backup jobs covering it (or "not backed up" on a folder that matters), a backup job's
+folder, the backup jobs covering it (or "not backed up" on a folder that matters, which a bind's, a
+share's or memory's volume's empty mountpoint is not, `TestContextSaysNotBackedUpOnlyWhereAVolumesFilesAre`), a backup job's
 local destination, a Git checkout with its branch and uncommitted count, a deployment's source and
 data folders, a database server's data directory and configuration, a unit file, a PM2 app's folder,
 script and logs, and the dashboard's own data and install folder.
@@ -1150,7 +1151,9 @@ script and logs, and the dashboard's own data and install folder.
 On the page, `useServerContextFeed` (called once in `components/files/file-manager.tsx`) asks after the listing is
 drawn and again whenever the listing is read again; a failure, a refusal or an answer of another
 shape is no facts, and the rows are drawn as they would be without it. `EntryContextPhrase` puts
-the most telling own fact after a row's name with its logo: it has no intrinsic width (`w-0 grow`),
+the most telling own fact after a row's name with its logo (a volume no container uses gives way to a
+container's bind of the same folder, so a live folder is never called unused because a bind volume
+nobody mounts names it too): it has no intrinsic width (`w-0 grow`),
 so it never widens the name column and is the first thing to go when there is no room.
 `TileContextMark` is the logo in a tile's top corner with the phrase as its tooltip.
 `ServerContextSection` ("On this server") is the details pane's account: own facts, then what the

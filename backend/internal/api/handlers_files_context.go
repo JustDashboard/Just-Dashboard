@@ -405,7 +405,14 @@ func contextThings(in contextInputs) ([]fc.Thing, []fc.Job) {
 			Kind: fc.KindVolume, Source: fc.SourceDocker, Names: names, Image: image, State: state,
 			Href: "/docker/volumes/" + url.PathEscape(v.Name), Inherits: true,
 		}
-		add(fc.Thing{Fact: fact, Paths: paths, Notable: true})
+		// The mountpoint matters only where the files are: a bind's, a
+		// share's or memory's volume has an empty one whenever no container
+		// uses it, which no backup should be asked to take, as the coverage
+		// does not ask it. A volume read without either (every list sends
+		// them) is taken as plain, as before.
+		held := filepath.Clean(v.DataPath) == filepath.Clean(v.Mountpoint) ||
+			(v.DataPath == "" && v.Elsewhere == "")
+		add(fc.Thing{Fact: fact, Paths: paths, Notable: held})
 		// A bind volume's files are the folder it binds (DataPath), which
 		// Open in Files opens; it is the volume's too. A top-level folder
 		// bound whole does not make everything in it the volume's, as a
