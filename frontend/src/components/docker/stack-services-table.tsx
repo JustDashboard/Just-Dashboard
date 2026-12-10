@@ -353,11 +353,15 @@ function ServiceNarrowRow({
         <div className="mt-1.5 min-w-0">
           <ServiceState reading={reading} acting={acting} />
         </div>
-        {/* One line of figures, the ports after them: it wraps rather than
-            cuts, so nothing is dropped at 390px. */}
-        <p className="numeric mt-0.5 flex min-h-[1lh] flex-wrap gap-x-2.5 text-hint text-muted-foreground">
-          {figures.map((figure) => (
-            <span key={figure} className="font-mono whitespace-nowrap">
+        {/* One line of figures, the ports after them, cut at the row's edge
+            rather than wrapped: a row is one height whatever it holds, and
+            every port is the Ports table's too. The whole line is its title. */}
+        <p
+          className="numeric mt-0.5 min-h-[1lh] truncate font-mono text-hint text-muted-foreground"
+          title={figures.join(" · ") || undefined}
+        >
+          {figures.map((figure, index) => (
+            <span key={figure} className={cn(index > 0 && "ml-2.5")}>
               {figure}
             </span>
           ))}

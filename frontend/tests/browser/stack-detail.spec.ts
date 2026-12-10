@@ -319,6 +319,25 @@ test("on a phone each service is drawn down the row, with nothing dropped", asyn
   }
 })
 
+test("on a phone every service's row is one height, however many figures it has", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/docker/stacks/shop")
+
+  const rows = page.locator("li[data-workspace-item]")
+  await expect(rows).toHaveCount(6)
+  // The api's figures (processor, memory against its limit, its port) are
+  // the most; they are one line, cut short, not a second line under it.
+  await expect(page.locator("li[data-workspace-item='api']")).toContainText("/ 1 GB")
+  await risen(page)
+  const heights = await rows.evaluateAll((all) =>
+    all.map((row) => Math.round(row.getBoundingClientRect().height)),
+  )
+  expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1)
+})
+
 test("at 1440 the services are a table drawn across, every name whole", async ({ page }) => {
   await mockStackDetail(page)
   // With no rail beside it (0.9.3) a 1440 window leaves the table its column.
