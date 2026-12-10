@@ -69,7 +69,7 @@ The installer writes the settings that matter, and **Settings → Configuration*
 | `JD_FILES_TRASH_DAYS` | `30` | Days the Files page's Trash keeps what was deleted before removing it in the background; `0` keeps everything until the Trash is emptied. |
 | `JD_FILES_INDEX` | `true` | Find answers from an index of file names kept under `JD_DATA_DIR`; `false` walks the disk on every search instead. |
 | `JD_LOG_ROOTS` | `/var/log` | Directories the log viewer may read. |
-| `JD_COMPOSE_ROOTS` | `/opt,/srv,/home` | Where compose stacks are discovered. |
+| `JD_COMPOSE_ROOTS` | `/opt,/srv,/home` | Where compose stacks are discovered. A folder found there is named as compose names its project (its `.env`'s `COMPOSE_PROJECT_NAME`, its file's `name:`, else the folder). |
 | `JD_GIT_ROOTS` | `/opt,/srv,/home,/root` | Where the Git page looks for repositories. |
 | `JD_DEPLOY_ROOTS` | `/opt,/srv,/home,/root` | Where a deploy project's repository may live. A project outside these is refused. |
 | `JD_NGINX_DIR` | `/etc/nginx` | nginx configuration root. |

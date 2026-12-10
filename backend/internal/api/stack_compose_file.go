@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/files"
@@ -52,16 +53,33 @@ func (s *Server) stackComposeFile(stack *dockerx.ComposeStack) (*files.FileConte
 	}
 }
 
-// stackEnvHash is the project's .env by HashConfig, and the profiles it turns
+// stackEnvHash is the project's env by HashConfig, and the profiles it turns
 // on, for the preview and the record of a deploy. Its values never leave here.
+// It is the env compose reads: the stack's recorded --env-file files in order
+// when it was started with some, which compose reads instead of the folder's
+// .env, else that .env. One file is hashed as it is, so a stack's hash is the
+// one its earlier records carry.
 func stackEnvHash(stack *dockerx.ComposeStack) (hash string, profiles []string) {
 	if stack.WorkingDir == "" {
 		return "", nil
 	}
-	env, err := dockerx.ReadComposeFile(filepath.Join(stack.WorkingDir, ".env"))
-	if err != nil {
+	files := dockerx.StackProject(stack).EnvFiles
+	if len(files) == 0 {
+		files = []string{".env"}
+	}
+	texts := []string{}
+	for _, file := range files {
+		if !filepath.IsAbs(file) {
+			file = filepath.Join(stack.WorkingDir, file)
+		}
+		if env, err := dockerx.ReadComposeFile(file); err == nil {
+			texts = append(texts, env)
+		}
+	}
+	if len(texts) == 0 {
 		return "", nil
 	}
+	env := strings.Join(texts, "\n")
 	return dockerx.HashConfig(env), dockerx.ActiveProfiles(env)
 }
 
@@ -83,7 +101,7 @@ func (s *Server) previewFacts(ctx context.Context, stack *dockerx.ComposeStack, 
 	facts := dockerx.PreviewFacts{}
 	facts.EnvHash, facts.Profiles = stackEnvHash(stack)
 	if admin && stack.Managed {
-		if hashes, err := s.modules.docker.ServiceHashes(ctx, stack.WorkingDir); err == nil {
+		if hashes, err := s.modules.docker.ServiceHashes(ctx, dockerx.StackProject(stack)); err == nil {
 			facts.Hashes = hashes
 		}
 	}

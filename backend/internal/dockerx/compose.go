@@ -97,6 +97,15 @@ type ComposeStack struct {
 	// every surface that shows a stack says the same thing about it.
 	State   StackState `json:"state"`
 	Summary string     `json:"summary"`
+
+	// How compose was run for this stack, for StackProject and never sent:
+	// recordedFiles says ConfigFiles came from the containers' labels rather
+	// than from discovery, envFiles are the labels' --env-file list, and
+	// declaredName is the name a stack found only on disk gives itself in its
+	// file or its folder's .env.
+	recordedFiles bool
+	envFiles      []string
+	declaredName  string
 }
 
 // ListStacks groups running containers by compose project and then folds in
@@ -124,7 +133,9 @@ func (c *Client) ListStacks(ctx context.Context, roots []string) ([]ComposeStack
 				WorkingDir:  it.Labels[labelWorkingDir],
 				ConfigFiles: splitConfigFiles(it.Labels[labelConfigFile]),
 				Services:    []ComposeService{},
+				envFiles:    splitConfigFiles(it.Labels[labelEnvironmentFile]),
 			}
+			st.recordedFiles = len(st.ConfigFiles) > 0
 			stacks[project] = st
 		}
 		name := it.Labels[labelService]
@@ -153,22 +164,40 @@ func (c *Client) ListStacks(ctx context.Context, roots []string) ([]ComposeStack
 		}
 	}
 	for _, found := range discoverComposeFiles(roots) {
-		name := filepath.Base(found.dir)
+		// The files compose would read there, so the name and the services
+		// come from what a deploy runs; the file discovery saw when they
+		// cannot be listed.
+		files, err := defaultComposeFiles(found.dir)
+		if err != nil {
+			files = []string{found.file}
+		}
+		for i, file := range files {
+			if !filepath.IsAbs(file) {
+				files[i] = filepath.Join(found.dir, file)
+			}
+		}
+		// Named as compose names the project there, so a folder whose file
+		// says which running project it is folds into it.
+		name, declared := diskProjectName(found.dir, files)
 		if st, ok := stacks[name]; ok {
 			if st.WorkingDir == "" {
 				st.WorkingDir = found.dir
 			}
 			if len(st.ConfigFiles) == 0 {
-				st.ConfigFiles = []string{found.file}
+				st.ConfigFiles = files
 			}
 			continue
 		}
-		stacks[name] = &ComposeStack{
+		st := &ComposeStack{
 			Name:        name,
 			WorkingDir:  found.dir,
-			ConfigFiles: []string{found.file},
+			ConfigFiles: files,
 			Services:    []ComposeService{},
 		}
+		if declared {
+			st.declaredName = name
+		}
+		stacks[name] = st
 	}
 	out := make([]ComposeStack, 0, len(stacks))
 	for _, st := range stacks {
@@ -345,13 +374,16 @@ type ComposeResult struct {
 // RunCompose drives the compose plugin. Compose orchestration has no Engine
 // API equivalent — the daemon knows nothing about projects — so this is the
 // one place the package invokes a binary. The argument vector is built
-// explicitly and never passed through a shell, and the project directory comes
-// from the container labels rather than from user input.
-func (c *Client) RunCompose(ctx context.Context, dir string, action ComposeAction, service string) (*ComposeResult, error) {
+// explicitly and never passed through a shell, and the project, its folder and
+// its files come from the container labels (StackProject) rather than from
+// user input.
+func (c *Client) RunCompose(ctx context.Context, project ComposeProject, action ComposeAction, service string) (*ComposeResult, error) {
 	defer c.forgetDiskUsage()
-	if !dirExists(dir) {
-		return nil, os.ErrNotExist
+	base, err := project.composeBase()
+	if err != nil {
+		return nil, err
 	}
+	dir := filepath.Clean(project.Dir)
 	args := []string{"compose"}
 	switch action {
 	case ComposeUp:
@@ -377,14 +409,14 @@ func (c *Client) RunCompose(ctx context.Context, dir string, action ComposeActio
 	defer cancel()
 
 	start := time.Now()
-	environment := append(os.Environ(), "COMPOSE_PROGRESS=plain", "DOCKER_CLI_HINTS=false")
-	base, err := composePortBase(dir, environment)
-	if err != nil {
-		return nil, err
-	}
+	environment := composeEnvironment("COMPOSE_PROGRESS=plain", "DOCKER_CLI_HINTS=false")
 	var buf bytes.Buffer
 	code, err := runComposePorts(ctx, dir, base, args[1:], environment, filepath.Join(dir, ".just-dashboard-ports.yml"), func(line LogLine) error { fmt.Fprintln(&buf, line.Text); return nil })
-	res := &ComposeResult{Action: action, Stack: filepath.Base(dir), Output: buf.String(), Duration: time.Since(start).Round(time.Millisecond).String(), ExitCode: code}
+	stack := project.Name
+	if stack == "" {
+		stack = filepath.Base(dir)
+	}
+	res := &ComposeResult{Action: action, Stack: stack, Output: buf.String(), Duration: time.Since(start).Round(time.Millisecond).String(), ExitCode: code}
 	if err != nil {
 		if res.ExitCode == 0 {
 			res.ExitCode = -1

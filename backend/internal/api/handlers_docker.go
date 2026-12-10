@@ -1044,7 +1044,11 @@ func (s *Server) handleStackConfig(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"path": file.Path, "content": file.Content, "revision": contentguard.Revision(file.Content)})
+	// files is every file compose reads for the stack, in order, of which
+	// path is the first and the one the editor opens: a stack started with
+	// several -f files says so rather than looking like one file.
+	httpx.JSON(w, http.StatusOK, map[string]any{"path": file.Path, "files": stack.ConfigFiles,
+		"content": file.Content, "revision": contentguard.Revision(file.Content)})
 	return nil
 }
 
@@ -1117,11 +1121,21 @@ func (s *Server) runStackAction(ctx context.Context, actor, name string, action 
 			return nil, nil, err
 		}
 	}
+	project := dockerx.StackProject(stack)
+	if err := project.Check(); errors.Is(err, dockerx.ErrComposeProject) {
+		// What the containers' labels record does not check out; nothing
+		// runs, and the reason is the reader's to fix on disk.
+		return nil, nil, httpx.Wrap(http.StatusUnprocessableEntity, "compose_refused", err)
+	}
 	// Written down before it is replaced, for the same reason the
 	// streaming runner does it: after the deploy the previous state is
 	// gone and there is nothing left to roll back to.
 	s.recordStackDeploymentAs(ctx, actor, stack, string(action))
-	res, err := s.modules.docker.RunCompose(ctx, stack.WorkingDir, action, service)
+	res, err := s.modules.docker.RunCompose(ctx, project, action, service)
+	if errors.Is(err, dockerx.ErrComposeProject) {
+		// A file that went between the check and the run.
+		return nil, nil, httpx.Wrap(http.StatusUnprocessableEntity, "compose_refused", err)
+	}
 	if err != nil {
 		return nil, nil, httpx.Wrap(http.StatusBadGateway, "compose_failed", err)
 	}

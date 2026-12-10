@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/contentguard"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 )
 
 // Compose, as a thing you can watch happen.
@@ -100,15 +101,13 @@ const (
 // The returned exit code is that of the last step; a step that fails stops the
 // sequence, because "pull failed, now recreating anyway" is the one thing an
 // update must not do.
-func (c *Client) RunComposeStream(ctx context.Context, dir string, action ComposeAction, service string, out chan<- LogLine) (int, error) {
+func (c *Client) RunComposeStream(ctx context.Context, project ComposeProject, action ComposeAction, service string, out chan<- LogLine) (int, error) {
 	defer c.forgetDiskUsage()
-	if !dirExists(dir) {
-		return -1, os.ErrNotExist
-	}
 	steps, err := composeSteps(action, service)
 	if err != nil {
 		return -1, err
 	}
+	dir := filepath.Clean(project.Dir)
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
 
@@ -116,11 +115,13 @@ func (c *Client) RunComposeStream(ctx context.Context, dir string, action Compos
 		if len(steps) > 1 {
 			out <- LogLine{Stream: "status", Text: fmt.Sprintf("[%d/%d] %s", i+1, len(steps), step.Label)}
 		}
-		environment := append(os.Environ(), "COMPOSE_PROGRESS=plain", "DOCKER_CLI_HINTS=false", "BUILDKIT_PROGRESS=plain")
-		base, err := composePortBase(dir, environment)
+		// Checked again before every step: the first may have been a pull
+		// that took minutes, and the files are the ones on disk now.
+		base, err := project.composeBase()
 		if err != nil {
 			return -1, err
 		}
+		environment := composeEnvironment("COMPOSE_PROGRESS=plain", "DOCKER_CLI_HINTS=false", "BUILDKIT_PROGRESS=plain")
 		code, err := runComposePorts(ctx, dir, base, step.Args, environment, filepath.Join(dir, ".just-dashboard-ports.yml"), func(line LogLine) error {
 			select {
 			case out <- line:
@@ -790,19 +791,21 @@ services:
 `
 }
 
-// ServiceHashes is Compose's own hash of each service the project in dir
-// enables, `docker compose config --hash "*"`: what `up` compares with the
-// hash it labelled each container with to decide on a recreate. It resolves
-// includes, extends, profiles and the .env's variables as `up` will, and
-// says only a hash per service, never a value.
-func (c *Client) ServiceHashes(ctx context.Context, dir string) (map[string]string, error) {
-	if !dirExists(dir) {
-		return nil, os.ErrNotExist
+// ServiceHashes is Compose's own hash of each service the project enables,
+// `docker compose config --hash "*"`: what `up` compares with the hash it
+// labelled each container with to decide on a recreate. It is run with the
+// project's own name, files and env files, so it resolves includes, extends,
+// profiles and variables as `up` will, and says only a hash per service,
+// never a value.
+func (c *Client) ServiceHashes(ctx context.Context, project ComposeProject) (map[string]string, error) {
+	base, err := project.composeBase()
+	if err != nil {
+		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "docker", "compose", "config", "--hash", "*")
-	cmd.Dir = dir
+	cmd := hostexec.CommandInDir(ctx, filepath.Clean(project.Dir), "docker", append(base, "config", "--hash", "*")...)
+	cmd.Env = composeEnvironment()
 	stdout, stderr := &boundedComposeBuffer{limit: 1 << 20}, &boundedComposeBuffer{limit: 64 << 10}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	if err := cmd.Run(); err != nil {
@@ -831,14 +834,15 @@ func parseServiceHashes(out string) map[string]string {
 // and it is exactly what "I deployed it and nothing happened" looks like. Read
 // on demand rather than in the stack list, because it costs a subprocess per
 // stack and the list polls.
-func (c *Client) DeclaredServices(ctx context.Context, dir string) ([]string, error) {
-	if !dirExists(dir) {
-		return nil, os.ErrNotExist
+func (c *Client) DeclaredServices(ctx context.Context, project ComposeProject) ([]string, error) {
+	base, err := project.composeBase()
+	if err != nil {
+		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "docker", "compose", "config", "--services")
-	cmd.Dir = dir
+	cmd := hostexec.CommandInDir(ctx, filepath.Clean(project.Dir), "docker", append(base, "config", "--services")...)
+	cmd.Env = composeEnvironment()
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {

@@ -286,7 +286,9 @@ A change that weakens any of these has to say so explicitly.
    apt command that must first finish an interrupted dpkg run is wrapped in the constant
    `updates.finishDpkgScript`, with the command and its validated arguments as positional arguments. `dockerx` invokes the `docker` binary in three places
    (compose, the streaming runner, `Build`) because the Engine API has no equivalent; all three build argv
-   explicitly. A database dump that is a SQL script is replayed by `dbx` over the dashboard's own
+   explicitly. A stack's compose argv names its project, files and env files from its containers'
+   labels (`dockerx.ComposeProject`), each checked first — a valid project name, an absolute folder,
+   every file a regular file under 8 MiB — and refused rather than run when one does not check out. A database dump that is a SQL script is replayed by `dbx` over the dashboard's own
    connection (`dump_script.go`) and never piped to `psql` or `mysql`: each of those runs a shell for a
    line of what it is fed (`\!`, `system`), which would make an uploaded dump that second shell. A
    major-version upgrade runs the servers' own clients inside their own containers through

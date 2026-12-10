@@ -59,7 +59,7 @@ func (r *deploymentResourceRemover) RemoveManagedResource(ctx context.Context, t
 		if target.WorkingDirectory == "" {
 			return deploy.Unavailable(errors.New("Compose working directory is unavailable"))
 		}
-		_, err := r.docker.RunCompose(ctx, target.WorkingDirectory, dockerx.ComposeDown, "")
+		_, err := r.docker.RunCompose(ctx, dockerx.ComposeProject{Dir: target.WorkingDirectory}, dockerx.ComposeDown, "")
 		return err
 	case "proxy_site":
 		if r.proxy == nil {
