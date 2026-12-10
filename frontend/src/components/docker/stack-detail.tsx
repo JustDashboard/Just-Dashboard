@@ -43,7 +43,7 @@ import { RunConsole, useRunConsole } from "@/components/docker/run-console"
 import { COMPOSE_ACTIONS, type ComposeActionKey } from "@/components/docker/stack-state"
 import { useComposeDraft } from "@/components/docker/stack-compose"
 import { StackComposeTab, type ComposeView } from "@/components/docker/stack-compose-tab"
-import { StackFiles } from "@/components/docker/stack-files"
+import { StackFilesTab } from "@/components/docker/stack-files"
 import { StackLogs } from "@/components/docker/stack-logs"
 import { StackMap } from "@/components/docker/stack-map"
 import { isDashboardStack } from "@/components/docker/containers"
@@ -755,11 +755,7 @@ function StackBody({
           {files && (
             <TabsContent value="files" className={WORKBENCH_PANE}>
               {tab === "files" && (
-                <StackFiles
-                  stack={data}
-                  productOf={productOf}
-                  onOpenCompose={() => setTab("compose")}
-                />
+                <StackFilesTab stack={data} onOpenCompose={() => setTab("compose")} />
               )}
             </TabsContent>
           )}

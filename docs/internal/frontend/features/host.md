@@ -1127,12 +1127,20 @@ that does something.
     names; a file changed on disk keeps the draft in one line with *Review current file*; saving says
     *Saved. Not deployed yet.* in one line and puts Deploy in the strip. A stack with no compose file
     here says so;
-  - the stack's directory (`stack-files.tsx`), read first as what compose takes from it: the compose
-    file, the root `.env`, each build context, bind mount and env file the services name, with the
-    services that read each in their lanes, git's word for any change, and a path that is missing said
-    with what it costs (a build or env file compose cannot start without in red, a mount Docker will
-    create empty in amber). The same words follow the names into the browser under it, which takes the
-    tab's height;
+  - the stack's directory (`stack-files.tsx`, `StackFilesTab`), a workbench: the Files manager
+    itself held inside the directory (`FileManager` with a `scope`, as a container's Storage tab), so
+    drag and drop, uploads, rename, the Trash with Undo, the editor and viewer and quick-open all work
+    there, with crumbs that start at the directory and a way up that stops at it. Its side column is
+    what compose reads (`stack-file-reads.ts` over `stack-file-roles.ts`): the directory, the compose
+    file, its `.env`, then each build context and Dockerfile, env file, bind mount, `configs`/`secrets`
+    file, `include:` and `extends.file`, one two-line row each with the services that read it in their
+    lanes' ink, git's word for a change and *Missing* where it is not on disk (red for what compose
+    cannot build, start or read without, amber for a mount Docker creates empty; what it costs on
+    hover). A press opens it in the manager: a folder as the listing, a file chosen in its folder. A
+    bind mount out of the directory is a place of its own (the manager's root moves to it, as a
+    container's mounts are), one compose fills in from `${VAR}` or `~`, or outside `JD_FILE_ROOTS`, is
+    listed closed with why on hover. The compose file goes to the Compose view however it is opened
+    (`scope.onOpenFile`), so its checks, draft and conflict handling are never skipped;
   - the deployment history (`stack-history.tsx`): the records as a rail that can be widened (the
     backup job's runs' shape) and the one picked read whole beside it (a `PaneBar` of Deployments and
     Record on a phone) — who did what from which commit, whether its images are still here, how its
@@ -1145,9 +1153,11 @@ that does something.
     Docker did to the project), under a strip of the services writing into it — each with its state,
     its lines and errors in the last hour and their shape — where a press narrows the log to one.
 
-  The outline, the line diff and what each service reads from the directory are `stack-views.ts`,
-  unit-tested; the line diff (`lib/line-diff.ts`) trims equal head and foot lines and falls back to
-  removed-then-added past 4M cells, because it runs on every keystroke of a review. The stack's menu opens a shell in its directory. `container-detail.tsx` adds
+  The outline and the line diff are `stack-views.ts`, unit-tested; the line diff
+  (`lib/line-diff.ts`) trims equal head and foot lines and falls back to removed-then-added past
+  4M cells, because it runs on every keystroke of a review. What each service reads from the disk
+  is `stack-file-roles.ts`, a reader of the compose file's lines into a small tree that is linear
+  in the file's length, unit-tested with every form compose writes. The stack's menu opens a shell in its directory. `container-detail.tsx` adds
   the reachability join (published port + the proxy site pointing at it turns "running on 3000" into a
   URL), the writable-layer investigator, and its logs through the lens its
   image names with an Events view beside them (`container-events.tsx`: the health check's probes,

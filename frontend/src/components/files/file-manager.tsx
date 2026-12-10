@@ -39,6 +39,7 @@ import { ImageEditorSheet } from "@/components/files/image-editor"
 import { MediaViewer } from "@/components/files/media-viewer"
 import { useFolderNavigation } from "@/components/files/use-folder-navigation"
 import { useScopedNavigation } from "@/components/files/use-scoped-navigation"
+import { useEditing, useReveal, type Reveal } from "@/components/files/use-scope-reveal"
 import { scopedName, scopedParent, type ScopeRoot } from "@/components/files/scope"
 import {
   HeldPlaceContext,
@@ -92,6 +93,12 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
  * mounts on its Storage tab. Everything Files does is here; what changes is
  * where it may go and what its side column holds.
  */
+/** Where the embedded manager is, and a way to show a folder — or a file chosen in its folder. */
+export type ScopeAt = {
+  path: string | null
+  reveal: (dir: string, entry?: string) => void
+}
+
 export type FileManagerScope = {
   /** The place open: where the manager starts and what it may not leave. Null for none. */
   root: ScopeRoot | null
@@ -102,8 +109,11 @@ export type FileManagerScope = {
   side: {
     label: string
     icon: ReactNode
-    /** The side column's rows; `opened` brings the folder forward on a phone. */
-    content: (opened: () => void) => ReactNode
+    /**
+     * The side column's rows; `opened` brings the folder forward on a phone,
+     * and `at` is where the manager is, with a way to take it somewhere.
+     */
+    content: (opened: () => void, at: ScopeAt) => ReactNode
   }
   /** Drawn in place of the folder, for a place the embedding page shows itself. */
   body?: ReactNode
@@ -113,6 +123,11 @@ export type FileManagerScope = {
   notice?: ReactNode
   /** What a refused listing says instead of the server's words. */
   explainError?: (error: Error) => ReactNode
+  /**
+   * A file the embedding page opens itself rather than in the editor — a
+   * stack's compose file, which has its own view. True when it took it.
+   */
+  onOpenFile?: (path: string) => boolean
 }
 
 /**
@@ -122,6 +137,38 @@ export type FileManagerScope = {
  */
 export function FileManager({ scope }: { scope?: FileManagerScope }) {
   return scope ? <ScopedManager scope={scope} /> : <FilesManager />
+}
+
+/** Saving the starred places, and starring or unstarring one. */
+function useBookmarks(places: PollState<FilePlaces>, bookmarks: FileBookmark[]) {
+  const saveBookmarks = async (next: FileBookmark[]) => {
+    try {
+      await put("/files/bookmarks", { bookmarks: next })
+      places.refresh()
+    } catch (err) {
+      notify.error("Could not save your places", err)
+    }
+  }
+  const toggleStar = (dir: string, name: string) => {
+    const has = bookmarks.some((b) => b.path === dir)
+    void saveBookmarks(
+      has ? bookmarks.filter((b) => b.path !== dir) : [...bookmarks, { path: dir, name }],
+    )
+  }
+  return { saveBookmarks, toggleStar }
+}
+
+/** The embedding page's side column, drawn as a component so its handlers stay handlers. */
+function SideColumn({
+  content,
+  opened,
+  path,
+  reveal,
+}: {
+  content: FileManagerScope["side"]["content"]
+  opened: () => void
+} & ScopeAt) {
+  return content(opened, { path, reveal })
 }
 
 function useFilePlaces() {
@@ -230,7 +277,8 @@ function ManagerBody({
   const railPx = clamp(railWidth, RAIL.min, RAIL.max)
   const inspectorPx = clamp(inspectorWidth, INSPECTOR.min, INSPECTOR.max)
 
-  const [editing, setEditing] = useState<string | null>(null)
+  const [editing, setEditing] = useEditing(scope?.onOpenFile)
+  const [reveal, setReveal] = useState<Reveal | null>(null)
   const [editingImage, setEditingImage] = useState<string | null>(null)
   const [viewing, setViewing] = useState<number | null>(null)
   const [permsEntry, setPermsEntry] = useState<FileEntry | null>(null)
@@ -333,9 +381,10 @@ function ManagerBody({
       ),
     [selection, path, visit, byPath],
   )
+  const asked = reveal ?? (initialEntry ? { dir: initialPath, entry: initialEntry } : null)
   const activeEntry =
-    active === undefined && initialEntry && path === initialPath
-      ? (byPath.get(initialEntry) ?? null)
+    active === undefined && asked && path === asked.dir
+      ? (byPath.get(asked.entry) ?? null)
       : active?.dir === path
         ? (byPath.get(active.entry?.path ?? "") ?? null)
         : (byPath.get(visit?.active ?? "") ?? null)
@@ -562,6 +611,12 @@ function ManagerBody({
     navigate(next)
   }
 
+  const revealAt = useReveal({ reveal, setReveal, listingElement, listed: listing.data?.path })
+  const revealHere = (dir: string, entry?: string) => {
+    setPicked({ pane: "folder", dir: path })
+    navigate(revealAt(dir, entry))
+    setActive(undefined)
+  }
   const viewEntry = useCallback(
     (entry: FileEntry) =>
       guard.checked(entry, () => {
@@ -584,7 +639,7 @@ function ManagerBody({
         else if (mediaKind(entry.name)) viewEntry(entry)
         else setEditing(entry.path)
       }),
-    [navigate, viewEntry, guard],
+    [navigate, viewEntry, guard, setEditing],
   )
 
   // --- operations ---
@@ -619,20 +674,7 @@ function ManagerBody({
     conflicts,
   })
 
-  const saveBookmarks = async (next: FileBookmark[]) => {
-    try {
-      await put("/files/bookmarks", { bookmarks: next })
-      places.refresh()
-    } catch (err) {
-      notify.error("Could not save your places", err)
-    }
-  }
-  const toggleStar = (dir: string, name: string) => {
-    const has = bookmarks.some((b) => b.path === dir)
-    void saveBookmarks(
-      has ? bookmarks.filter((b) => b.path !== dir) : [...bookmarks, { path: dir, name }],
-    )
-  }
+  const { saveBookmarks, toggleStar } = useBookmarks(places, bookmarks)
 
   const actionsFor = (entry: FileEntry): FileActions => ({
     onOpen: () => openEntry(entry),
@@ -930,7 +972,12 @@ function ManagerBody({
               )}
             >
               {scope ? (
-                scope.side.content(() => setPicked({ pane: "folder", dir: path }))
+                <SideColumn
+                  content={scope.side.content}
+                  opened={() => setPicked({ pane: "folder", dir: path })}
+                  path={path}
+                  reveal={revealHere}
+                />
               ) : (
                 <FilesSidebar
                   places={places.data}

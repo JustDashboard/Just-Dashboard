@@ -381,6 +381,8 @@ services:
     ports: ["80:80", "443:443"]
     volumes:
       - ./nginx:/etc/nginx/conf.d:ro
+      - /srv/media:/usr/share/nginx/media:ro
+      - \${CERTS_DIR}/live:/etc/letsencrypt:ro
     depends_on: [api]
     networks: [frontend]
   api:
@@ -587,6 +589,33 @@ export const FILES = [
   gid: 1000,
 }))
 
+const entryAt = (path: string, isDir: boolean, size: number, ago: number) => ({
+  name: path.split("/").pop(),
+  path,
+  size,
+  mode: isDir ? "drwxr-xr-x" : "-rw-r--r--",
+  modeOctal: isDir ? "0755" : "0644",
+  isDir,
+  isSymlink: false,
+  modified: iso(ago),
+  owner: "deploy",
+  group: "deploy",
+  uid: 1000,
+  gid: 1000,
+})
+
+/**
+ * Folders under and beside the stack's directory, as the Files view lists
+ * them: the web server's config, and the media folder bind-mounted from
+ * outside the directory.
+ */
+export const NESTED: Record<string, ReturnType<typeof entryAt>[]> = {
+  [`/srv/${STACK}/nginx`]: [entryAt(`/srv/${STACK}/nginx/default.conf`, false, 1_204, 9 * DAY)],
+  "/srv/media": [entryAt("/srv/media/banner.png", false, 48_211, 3 * DAY)],
+}
+const MEDIA = entryAt("/srv/media", true, 4096, 3 * DAY)
+const STACK_DIR = entryAt(`/srv/${STACK}`, true, 4096, 2 * DAY)
+
 /** What the checkout says has changed in the stack's directory. */
 export const GIT_STATUS = {
   repo: { path: `/srv/${STACK}`, name: STACK, branch: "main" },
@@ -768,17 +797,50 @@ export async function mockStackDetail(
       return json(route, {
         path: dir,
         parent: `/srv`,
-        entries: dir === `/srv/${STACK}` ? FILES : [],
+        entries: dir === `/srv/${STACK}` ? FILES : (NESTED[dir] ?? []),
         roots: ["/"],
       })
     }
     if (path === "/files/stat") {
-      const entry = FILES.find((f) => f.path === url.searchParams.get("path"))
+      const at = url.searchParams.get("path")
+      const entry = [STACK_DIR, ...FILES, MEDIA, ...Object.values(NESTED).flat()].find(
+        (f) => f.path === at,
+      )
       if (entry) return json(route, entry)
       return route.fulfill({
         status: 404,
         contentType: "application/json",
         body: JSON.stringify({ error: { code: "not_found", message: "Not found" } }),
+      })
+    }
+    if (path === "/files/places")
+      return json(route, { home: "/root", roots: ["/"], places: [], bookmarks: [], colours: {} })
+    if (path === "/files/preview") {
+      // The folder the manager stands in, read as a folder; a file as text.
+      const at = url.searchParams.get("path") ?? ""
+      const inside = at === `/srv/${STACK}` ? FILES : NESTED[at]
+      if (inside)
+        return json(route, {
+          path: at,
+          name: at.split("/").pop(),
+          modified: iso(2 * DAY),
+          modeOctal: "0755",
+          kind: "dir",
+          size: 0,
+          editable: false,
+          childCount: inside.length,
+          dirCount: inside.filter((e) => e.isDir).length,
+          fileCount: inside.filter((e) => !e.isDir).length,
+        })
+      return json(route, {
+        path: at,
+        name: at.split("/").pop(),
+        modified: iso(2 * DAY),
+        modeOctal: "0644",
+        kind: "text",
+        size: 12,
+        editable: true,
+        content: "# example\n",
       })
     }
     if (path === "/git/status") return json(route, GIT_STATUS)

@@ -228,21 +228,125 @@ test("a stack nothing has been created for says so", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Create it" }).first()).toBeVisible()
 })
 
-test("Files says what compose reads from the stack's directory", async ({ page }) => {
+test("Files is the file manager held inside the stack's directory", async ({ page }) => {
   await mockStackDetail(page)
-  await page.setViewportSize({ width: 1680, height: 1000 })
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker/stacks/shop?tab=files")
 
-  const reads = page.getByRole("region", { name: "What compose reads here" })
-  const row = (path: string) => reads.locator(`[data-path='${path}']`)
-  await expect(row("compose.yaml")).toContainText("every service is defined here")
-  await expect(row("compose.yaml")).toContainText("modified")
-  await expect(row("app")).toContainText("built from it")
-  await expect(row("nginx")).toContainText("/etc/nginx/conf.d")
-  await expect(row(".env")).toContainText("reads its variables")
-  await expect(row("uploads")).toContainText("Missing: Docker creates it empty")
-  // The same words follow the names into the browser below.
-  await expect(page.getByRole("row", { name: /backups/ })).toContainText("untracked")
+  // What compose reads is where Files has its places: each path once, with
+  // the services that read it, Missing where it is not, and git's mark.
+  const reads = page.getByRole("navigation", { name: "What compose reads" })
+  const read = (name: string) => reads.locator(`[data-stack-read="${name}"]`)
+  await expect(read(".")).toContainText("/srv/shop")
+  await expect(read("compose.yaml")).toContainText("modified")
+  await expect(read(".env")).toContainText("read by api")
+  await expect(read("app")).toContainText("built into api")
+  await expect(read("nginx")).toContainText("mounted into web")
+  await expect(read("uploads")).toContainText("Missing")
+  await expect(read("uploads")).toHaveAttribute("aria-disabled", "true")
+  await read("uploads").hover()
+  await expect(page.getByRole("tooltip")).toContainText("Docker creates it empty, owned by root")
+  await expect(read("/srv/media")).toContainText("mounted into web")
+  await expect(read("${CERTS_DIR}/live")).toHaveAttribute("aria-disabled", "true")
+  // Every row is one height, whatever it says.
+  const heights = await reads
+    .locator("[data-stack-read]")
+    .evaluateAll((rows) => rows.map((row) => Math.round(row.getBoundingClientRect().height)))
+  expect(new Set(heights).size).toBe(1)
+
+  // The directory is open with the view, in the manager itself.
+  const listing = page.locator("[data-file-listing]")
+  const entry = (path: string) => listing.locator(`[data-entry-path="${path}"]`)
+  await expect(read(".")).toHaveAttribute("aria-current", "location")
+  await expect(entry("/srv/shop/backups")).toBeVisible()
+  const parent = page.getByRole("button", { name: "Go to parent folder" })
+  await expect(parent).toBeDisabled()
+
+  // A folder compose reads opens as the listing; the crumbs start at the
+  // directory and the way up stops there.
+  await read("nginx").click()
+  await expect(entry("/srv/shop/nginx/default.conf")).toBeVisible()
+  await expect(read("nginx")).toHaveAttribute("aria-current", "location")
+  await expect(page.getByLabel("Location")).toContainText(/shop.*nginx/)
+  await entry("/srv/shop/nginx/default.conf").locator("[data-file-name]").focus()
+  await page.keyboard.press("Alt+ArrowUp")
+  await expect(entry("/srv/shop/nginx")).toBeVisible()
+  await page.keyboard.press("Alt+ArrowUp")
+  await expect(entry("/srv/shop/nginx")).toBeVisible()
+  await expect(parent).toBeDisabled()
+
+  // A file is chosen in its folder, as Files' own address does it.
+  await read(".env").click()
+  await expect(entry("/srv/shop/.env")).toHaveAttribute("tabindex", "0")
+
+  // A bind mount out of the directory is a place of its own.
+  await read("/srv/media").click()
+  await expect(entry("/srv/media/banner.png")).toBeVisible()
+  await expect(read("/srv/media")).toHaveAttribute("aria-current", "location")
+  await read(".").click()
+  await expect(entry("/srv/shop/backups")).toBeVisible()
+
+  // The view takes the window under the strip, down to the sheet's foot.
+  const box = await reads.boundingBox()
+  expect(box!.y + box!.height).toBeGreaterThan(900 - 48)
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(900)
+})
+
+test("the compose file opens in the Compose view, not the plain editor", async ({ page }) => {
+  await mockStackDetail(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop?tab=files")
+  const reads = page.getByRole("navigation", { name: "What compose reads" })
+  const compose = page.getByRole("tab", { name: /^Compose/ })
+  await reads.locator('[data-stack-read="compose.yaml"]').click()
+  await expect(compose).toHaveAttribute("aria-selected", "true")
+
+  await page.goto("/docker/stacks/shop?tab=files")
+  await page
+    .locator('[data-file-listing] [data-entry-path="/srv/shop/compose.yaml"] [data-file-name]')
+    .dblclick()
+  await expect(compose).toHaveAttribute("aria-selected", "true")
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+})
+
+test("a stack's directory the dashboard may not open says so in the listing", async ({ page }) => {
+  await mockStackDetail(page)
+  await page.route("**/api/v1/files/{list,stat}**", (route) =>
+    route.fulfill({
+      status: 403,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "outside_root", message: "outside the file roots" } }),
+    }),
+  )
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop?tab=files")
+  await expect(page.getByText("Outside the folders this dashboard may open")).toBeVisible()
+  const reads = page.getByRole("navigation", { name: "What compose reads" })
+  await expect(reads.locator('[data-stack-read="nginx"]')).toHaveAttribute("aria-disabled", "true")
+  // The compose file still goes to its own view.
+  await expect(reads.locator('[data-stack-read="compose.yaml"]')).not.toHaveAttribute(
+    "aria-disabled",
+    "true",
+  )
+})
+
+test("on a phone, what compose reads and the folder are panes", async ({ page }) => {
+  await mockStackDetail(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/docker/stacks/shop?tab=files")
+  const bar = page.getByRole("navigation", { name: "Files" })
+  const listing = page.locator("[data-file-listing]")
+  await expect(listing.locator('[data-entry-path="/srv/shop/backups"]')).toBeVisible()
+  const reads = page.getByRole("navigation", { name: "What compose reads" })
+  await expect(reads).toBeHidden()
+
+  await bar.getByRole("button", { name: "Reads" }).click()
+  await expect(reads).toBeVisible()
+  await expect(listing).toBeHidden()
+  await reads.locator('[data-stack-read="nginx"]').click()
+  await expect(listing.locator('[data-entry-path="/srv/shop/nginx/default.conf"]')).toBeVisible()
+  await expect(reads).toBeHidden()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
 test("Logs lists the services that write into it and narrows to one", async ({ page }) => {

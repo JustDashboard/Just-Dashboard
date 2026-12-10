@@ -1068,9 +1068,14 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
     outline beside the editor where each service carries its live state, and a status line naming
     where the cursor is in the stack's terms. A conflict, a validation error, a restored file and a
     save are each one line over the editor, never a block that pushes it down.
-  - *Files* (`docker/stack-files.tsx`) puts what compose reads from the directory over the browser
-    as a table, with git's word for each change and a missing path's cost, and lets the browser take
-    the tab's height (`fill`); the browser's rows carry the same words after their names.
+  - *Files* (`docker/stack-files.tsx`) is the Files manager held inside the stack's directory, as a
+    container's Storage tab holds it inside the mounts (10 Dec 2026: "must feel exactly like using
+    the /files page"). The "what compose reads" table over a small browser became the manager's side
+    column, one row per path with the services that read it, *Missing* and git's word; the sizes,
+    dates and per-service sentences went, since the listing says the first two and a row's title the
+    last. A bind mount out of the directory is a place of its own rather than a closed row, because
+    it is where a service keeps what it writes; the compose file goes to the Compose view, whose
+    checks and draft the plain editor would skip.
   - *History* (`docker/stack-history.tsx`) is a backup job's shape: a rail of the records and the
     one picked read whole. The strip of time in each file's colour was cut in 0.9.3 — it read as
     decoration, not fact, beside a rail that already says when and which file.

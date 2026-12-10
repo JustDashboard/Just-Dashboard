@@ -1,81 +1,74 @@
 "use client"
 
-import { useMemo, useState } from "react"
-import { ArrowRight, Warning } from "@/components/icons"
+import { useEffect, useMemo, useState } from "react"
+import { Layers } from "@/components/icons"
 import { ApiError, get } from "@/lib/api"
-import { bytes, timestamp } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { FileEntry, GitStatus, StackDetail } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
-import { useMediaQuery } from "@/hooks/use-mobile"
-import { LG_BESIDE_RAIL } from "@/components/docker/beside-rail"
-import { useNow } from "@/hooks/use-now"
-import { FileEditorSheet } from "@/components/files/file-editor"
+import { Explain } from "@/components/explain"
+import { ErrorState } from "@/components/state"
 import { FileIcon } from "@/components/file-icon"
-import { FileBrowser } from "@/components/files/inline-browser"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { ago } from "@/components/procs/units"
-import { EmptyNote } from "@/components/state"
-import { LoadingRows } from "@/components/loading"
-import { Tag } from "@/components/tag"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import { ServiceLabel } from "@/components/docker/stack-diff"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { FileManager, type FileManagerScope, type ScopeAt } from "@/components/files/file-manager"
+import { MountFile } from "@/components/docker/container-storage-tab"
 import { serviceLane } from "@/components/docker/stack-service-readings"
-import { fileRoles, type FileRole } from "@/components/docker/stack-views"
+import { fileRoles, walkPath } from "@/components/docker/stack-file-roles"
+import {
+  gitMarks,
+  listedWhenThere,
+  missingWords,
+  readRows,
+  readsLine,
+  targetsOf,
+  type ReadRow,
+} from "@/components/docker/stack-file-reads"
 
-/** One path compose reads, with everything that reads it and what is there. */
-type Row = {
-  /** Inside the stack's directory; "" is the directory itself. */
-  path: string
-  abs: string
-  kind: "compose" | "variables" | "used"
-  uses: FileRole[]
-  entry?: FileEntry
-  missing: boolean
-}
+/** What the disk says of a row's path: there (and what it is), gone, or closed to the dashboard. */
+type Found =
+  | { state: "there"; entry: FileEntry; folder: boolean }
+  | { state: "missing" }
+  | { state: "outside" }
+  | { state: "unknown" }
 
-/** What a path that is not there costs, by what reads it. */
-function missingWords(row: Row) {
-  if (row.uses.some((u) => u.role === "build")) return "Missing: compose cannot build from it"
-  if (row.uses.some((u) => u.role === "env"))
-    return "Missing: compose refuses to start what reads it"
-  return "Missing: Docker creates it empty, owned by root"
-}
+const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/"
 
 /**
- * The stack's directory, read as what compose takes from it.
+ * The stack's Files view: the file manager itself, held inside the stack's
+ * directory — drag and drop, upload, rename, the Trash with Undo, the editor
+ * and the viewer, quick-open, the keys — with what compose reads from it
+ * where Files has its places.
  *
- * The directory was a listing that stopped a third of the way down the
- * screen. A listing says what is there; what an operator came for is which
- * of it matters — the folder a service is built from, the config mounted
- * into the web server, the env files a service reads, the file that defines
- * the stack — and whether any of it is missing or has changed since the last
- * commit. That is read out of the compose file and laid over the directory
- * as a table, each path with the services that read it in their lanes, and
- * the same words follow the names into the browser under it, which now
- * takes the height the tab has.
+ * It replaces a "what compose reads" table stacked over a small browser.
+ * The table's rows that earned their place are the side column: the
+ * directory, the compose file, its `.env`, then each path the file names —
+ * build contexts and Dockerfiles, env files, bind mounts, configs and
+ * secrets, included and extended files — with the services that read it,
+ * Missing where it is not there (what that costs on hover) and git's mark.
+ * A press opens it here: a folder as the listing, a file chosen in its
+ * folder. A bind mount outside the directory is a place of its own, as a
+ * container's mounts are on its Storage tab. The compose file goes to the
+ * Compose view, whose checks and draft the plain editor would skip.
+ *
+ * A workbench: the root runs to the box the page gives it, draws no frame and
+ * owns its scrolling.
  */
-export function StackFiles({
+export function StackFilesTab({
   stack,
-  productOf,
   onOpenCompose,
 }: {
   stack: StackDetail
-  productOf: (service: string) => string | undefined
   onOpenCompose: () => void
 }) {
-  const wide = useMediaQuery(LG_BESIDE_RAIL)
-  const now = useNow(60_000)
-  const root = stack.workingDir.replace(/\/+$/, "")
-  const [goTo, setGoTo] = useState<{ path: string; key: number }>()
-  const [editing, setEditing] = useState<string | null>(null)
+  const root = walkPath(stack.workingDir)
+  const composePath = stack.configPath ? walkPath(stack.configPath) : undefined
+  // The place open when it is not the directory: a bind mount out of it.
+  const [place, setPlace] = useState<string | null>(null)
+  // A press inside the directory while a place out of it was open: shown
+  // once the manager is back at the directory's top.
+  const [queued, setQueued] = useState<{ dir: string; entry?: string } | null>(null)
+  // A file mounted from out of the directory opens over the view.
+  const [file, setFile] = useState<FileEntry | null>(null)
 
   const config = usePoll<{ content: string }>(
     (signal) =>
@@ -88,303 +81,338 @@ export function StackFiles({
     [stack.name],
     { enabled: Boolean(stack.configPath) },
   )
-  const composeName = stack.configPath?.startsWith(`${root}/`)
-    ? stack.configPath.slice(root.length + 1)
-    : undefined
-
-  // Every path compose reads, stat'ed: a missing env file or build context
-  // is the reason a deploy fails, and the listing cannot say what is absent.
-  const rows = usePoll<Row[]>(
-    async (signal) => {
-      const uses = fileRoles(config.data?.content ?? "")
-      const paths = [
-        ...(composeName ? [composeName] : []),
-        ".env",
-        ...new Set(uses.map((u) => u.path)),
-      ].filter((path, i, all) => all.indexOf(path) === i)
-      const stats = await Promise.allSettled(
-        paths.map((path) =>
-          get<FileEntry>("/files/stat", { path: path ? `${root}/${path}` : root }, signal),
-        ),
-      )
-      return paths.flatMap((path, i): Row[] => {
-        const stat = stats[i]
-        const entry = stat.status === "fulfilled" ? stat.value : undefined
-        const missing =
-          stat.status === "rejected" &&
-          stat.reason instanceof ApiError &&
-          (stat.reason.status === 404 || stat.reason.code === "not_found")
-        const kind = path === composeName ? "compose" : path === ".env" ? "variables" : "used"
-        // The root `.env` is compose's own when nothing names it; absent, it is not missing.
-        if (kind === "variables" && !entry && !uses.some((u) => u.path === ".env")) return []
-        return [
-          {
-            path,
-            abs: path ? `${root}/${path}` : root,
-            kind,
-            uses: uses.filter((u) => u.path === path),
-            entry,
-            missing,
-          },
-        ]
-      })
-    },
-    0,
-    [root, composeName, config.data?.content],
-    { enabled: !stack.configPath || config.data !== undefined || config.error !== undefined },
+  const rows = useMemo(
+    () =>
+      readRows(
+        fileRoles(config.data?.content ?? "", root, composePath ? parentOf(composePath) : root),
+        root,
+        composePath,
+      ),
+    [config.data?.content, root, composePath],
   )
-
+  const found = useFound(rows)
   const git = usePoll<GitStatus>(
     (signal) => get<GitStatus>("/git/status", { path: stack.git?.path }, signal),
     30_000,
     [stack.git?.path],
     { enabled: Boolean(stack.git) },
   )
-  const changes = useMemo(() => gitMarks(git.data, root), [git.data, root])
+  const marks = useMemo(() => gitMarks(git.data, root), [git.data, root])
 
-  const notes = useMemo(() => {
-    const out: Record<string, React.ReactNode> = {}
-    for (const row of rows.data ?? []) {
-      out[row.abs] = <UseNote row={row} />
-    }
-    for (const [path, label] of changes) {
-      out[path] = (
-        <>
-          {out[path]}
-          <GitTag label={label} />
-        </>
-      )
-    }
-    return out
-  }, [rows.data, changes])
+  // The root `.env` and the override are compose's own when nothing names them: absent, not missing.
+  const shown = rows.filter((row) => !listedWhenThere(row) || found[row.key]?.state === "there")
 
-  const open = (row: Row) => {
-    if (row.kind === "compose") return onOpenCompose()
-    if (row.missing) return
-    if (row.entry?.isDir || row.path === "")
-      setGoTo((prev) => ({ path: row.abs, key: (prev?.key ?? 0) + 1 }))
-    else setEditing(row.abs)
+  const open = (row: ReadRow, at: ScopeAt) => {
+    if (row.place === "compose") return onOpenCompose()
+    const there = found[row.key]
+    if (!row.path || there?.state !== "there") return
+    if (row.place === "outside") {
+      if (there.folder) setPlace(row.path)
+      else setFile(there.entry)
+      return
+    }
+    const target = there.folder ? { dir: row.path } : { dir: parentOf(row.path), entry: row.path }
+    if (place !== null) {
+      setPlace(null)
+      setQueued(target)
+    } else at.reveal(target.dir, target.entry)
+  }
+
+  const scope: FileManagerScope = {
+    root: place
+      ? { path: place, label: place }
+      : { path: root, label: root.split("/").pop() || "/" },
+    storageKey: "docker.stack-files",
+    label: "Files",
+    side: {
+      label: "Reads",
+      icon: <Layers />,
+      content: (opened, at) => (
+        <ReadsList
+          rows={shown}
+          found={found}
+          marks={marks}
+          root={root}
+          place={place}
+          at={at}
+          queued={queued}
+          onQueuedShown={() => setQueued(null)}
+          onPick={(row) => {
+            open(row, at)
+            opened()
+          }}
+        />
+      ),
+    },
+    explainError: (error) => <Refused error={error} />,
+    onOpenFile: (path) => {
+      if (path !== composePath) return false
+      onOpenCompose()
+      return true
+    },
   }
 
   return (
-    <div className="flex h-full min-h-0 min-w-0 animate-rise flex-col gap-6 pb-4">
-      <Panel
-        // Framed: a table: the frame is the edge of its scroll (§2).
-        framed
-        aria-label="What compose reads here"
-        className="shrink-0"
-      >
-        <PanelHeader
-          title="What compose reads here"
-          actions={<span className="font-mono text-hint text-muted-foreground">{root}</span>}
-        />
-        <PanelBody flush>
-          {!rows.data ? (
-            <LoadingRows rows={3} className="p-4" />
-          ) : rows.data.length === 0 ? (
-            <EmptyNote>The compose file names nothing in this directory.</EmptyNote>
-          ) : wide ? (
-            <Table className="table-fixed">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-64 pl-5">Path</TableHead>
-                  <TableHead>What reads it</TableHead>
-                  <TableHead className="w-32">Changes</TableHead>
-                  <TableHead className="w-20 text-right">Size</TableHead>
-                  <TableHead className="w-28 pr-5">Modified</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.data.map((row) => (
-                  <TableRow
-                    key={row.abs}
-                    data-path={row.path}
-                    onActivate={row.missing ? undefined : () => open(row)}
-                  >
-                    <TableCell className="py-2 pl-5">
-                      <PathName row={row} onOpen={() => open(row)} />
-                    </TableCell>
-                    <TableCell className="py-2 whitespace-normal">
-                      <Uses row={row} productOf={productOf} />
-                    </TableCell>
-                    <TableCell className="py-2">
-                      <GitCell label={changes.get(row.abs)} />
-                    </TableCell>
-                    <TableCell className="numeric py-2 text-right font-mono text-hint text-muted-foreground">
-                      {row.entry && !row.entry.isDir ? bytes(row.entry.size) : "—"}
-                    </TableCell>
-                    <TableCell
-                      className="py-2 pr-5 text-hint whitespace-nowrap text-muted-foreground"
-                      title={row.entry ? timestamp(row.entry.modified) : undefined}
-                    >
-                      {row.entry ? ago(Date.parse(row.entry.modified) / 1000, now) : "—"}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          ) : (
-            <ul className="divide-y divide-hairline">
-              {rows.data.map((row) => (
-                <li key={row.abs} data-path={row.path} className="flex flex-col gap-1.5 px-5 py-3">
-                  <span className="flex min-w-0 items-center justify-between gap-3">
-                    <PathName row={row} onOpen={() => open(row)} />
-                    <GitCell label={changes.get(row.abs)} />
-                  </span>
-                  <Uses row={row} productOf={productOf} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </PanelBody>
-      </Panel>
-
-      <FileBrowser
-        root={root}
-        label={stack.name}
-        emptyNote="This stack's directory is empty."
-        fill
-        className="min-h-[24rem]"
-        goTo={goTo}
-        notes={notes}
-      />
-
-      <FileEditorSheet path={editing} onOpenChange={(o) => !o && setEditing(null)} root={root} />
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <FileManager scope={scope} />
+      <MountFile entry={file} onClose={() => setFile(null)} />
     </div>
   )
 }
 
-/** Each changed path, and every folder above it inside the stack, by what git calls the change. */
-function gitMarks(status: GitStatus | undefined, root: string) {
-  const out = new Map<string, string>()
-  if (!status) return out
-  const repo = status.repo.path.replace(/\/+$/, "")
-  for (const file of status.files) {
-    const abs = `${repo}/${file.path.replace(/\/+$/, "")}`
-    if (!abs.startsWith(`${root}/`)) continue
-    out.set(abs, file.label)
-    for (let dir = abs.slice(0, abs.lastIndexOf("/")); dir.length > root.length;) {
-      if (!out.has(dir)) out.set(dir, "changes inside")
-      dir = dir.slice(0, dir.lastIndexOf("/"))
-    }
-  }
-  return out
-}
-
-function PathName({ row, onOpen }: { row: Row; onOpen: () => void }) {
-  const name = row.path || "."
-  const isDir = row.entry?.isDir ?? (row.uses.some((u) => u.role === "build") || row.path === "")
-  return (
-    <span className="flex min-w-0 items-center gap-2.5">
-      <FileIcon
-        entry={{ name: name.split("/").pop() ?? name, isDir, isSymlink: false }}
-        className={cn("size-5 shrink-0", row.missing && "opacity-40 grayscale")}
-      />
-      <button
-        type="button"
-        onClick={onOpen}
-        disabled={row.missing}
-        title={row.abs}
-        className={cn(
-          "min-w-0 truncate rounded-sm text-left font-mono text-body focus-ring enabled:hover:underline",
-          row.missing && "text-muted-foreground line-through decoration-1",
-        )}
-      >
-        {name}
-        {isDir && name !== "." && "/"}
-      </button>
-      {row.kind === "compose" && (
-        <ArrowRight aria-hidden className="size-3 text-muted-foreground" />
-      )}
-    </span>
+/** Each row's path asked of the disk, again every little while: a file dropped here shows up. */
+function useFound(rows: ReadRow[]) {
+  const paths = rows.flatMap((row) => (row.path ? [row.path] : []))
+  const key = paths.join("\n")
+  const poll = usePoll<Record<string, Found>>(
+    async (signal) => {
+      const out: Record<string, Found> = {}
+      await Promise.all(
+        paths.map(async (path) => {
+          out[path] = await foundAt(path, signal)
+        }),
+      )
+      return out
+    },
+    15_000,
+    [key],
   )
+  return poll.data ?? {}
 }
 
-const ROLE_WORDS: Record<FileRole["role"], string> = {
-  build: "built from it",
-  mount: "mounted",
-  env: "reads its variables",
+async function foundAt(path: string, signal: AbortSignal): Promise<Found> {
+  try {
+    const entry = await get<FileEntry>("/files/stat", { path }, signal)
+    // A link: what it ends at decides whether it is a folder to open.
+    const end =
+      entry.isSymlink && !entry.isDir && entry.linkEnd
+        ? await get<FileEntry>("/files/stat", { path: entry.linkEnd }, signal).catch(
+            () => undefined,
+          )
+        : undefined
+    if (entry.linkBroken) return { state: "missing" }
+    return { state: "there", entry, folder: entry.isDir || Boolean(end?.isDir) }
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return { state: "missing" }
+    if (err instanceof ApiError && err.code === "outside_root") return { state: "outside" }
+    if (signal.aborted) throw err
+    return { state: "unknown" }
+  }
 }
 
-/** Who reads the path and how, each service in its lane — or why it matters without one. */
-function Uses({
-  row,
-  productOf,
+/** Why a row cannot be opened, in words, or nothing when it can. */
+function whyClosed(row: ReadRow, found: Found | undefined) {
+  if (row.place === "compose") return undefined
+  if (row.place === "unresolved") {
+    return row.uses[0]?.unresolved === "home"
+      ? "Compose reads ~ as the home folder of whoever runs it"
+      : "Compose fills this in from a variable as it runs"
+  }
+  if (found?.state === "outside") return "Outside the folders this dashboard may open"
+  if (found?.state === "missing") return missingWords(row)?.words ?? "Not on this server's disk"
+  return undefined
+}
+
+/**
+ * The side column: what compose reads, where Files has its places. One
+ * height per row in every state, two lines, no controls of its own.
+ */
+function ReadsList({
+  rows,
+  found,
+  marks,
+  root,
+  place,
+  at,
+  queued,
+  onQueuedShown,
+  onPick,
 }: {
-  row: Row
-  productOf: (service: string) => string | undefined
+  rows: ReadRow[]
+  found: Record<string, Found>
+  marks: Map<string, string>
+  root: string
+  place: string | null
+  at: ScopeAt
+  queued: { dir: string; entry?: string } | null
+  onQueuedShown: () => void
+  onPick: (row: ReadRow) => void
 }) {
+  // Back at the directory's top after a place out of it: now the press can land.
+  useEffect(() => {
+    if (!queued || place !== null || at.path !== root) return
+    onQueuedShown()
+    if (queued.dir !== root || queued.entry) at.reveal(queued.dir, queued.entry)
+  }, [queued, place, at, root, onQueuedShown])
+
+  const inside = rows.filter((row) => row.place !== "outside" && row.place !== "unresolved")
+  const elsewhere = rows.filter((row) => row.place === "outside" || row.place === "unresolved")
+  const current = (row: ReadRow) =>
+    row.place === "outside"
+      ? place === row.path
+      : place === null && row.path !== undefined && at.path === row.path
+
+  const item = (row: ReadRow) => (
+    <ReadItem
+      key={row.key}
+      row={row}
+      found={found[row.key]}
+      mark={row.path ? marks.get(row.path) : undefined}
+      active={current(row)}
+      onPick={() => onPick(row)}
+    />
+  )
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      {row.missing && (
-        <span
-          className={cn(
-            "flex items-center gap-1.5 text-hint font-medium",
-            row.uses.some((u) => u.role !== "mount") ? "text-destructive" : "text-warning",
-          )}
+    <nav
+      aria-label="What compose reads"
+      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto px-2 py-2"
+    >
+      <ul className="space-y-px">{inside.map(item)}</ul>
+      {elsewhere.length > 0 && (
+        <ul
+          aria-label="Outside the directory"
+          className="mt-2 space-y-px border-t border-hairline pt-2"
         >
-          <Warning aria-hidden className="size-3 shrink-0" />
-          {missingWords(row)}
-        </span>
-      )}
-      {row.kind === "compose" && (
-        <span className="text-hint text-muted-foreground">
-          The stack itself: every service is defined here
-        </span>
-      )}
-      {row.kind === "variables" && (
-        <span className="text-hint text-muted-foreground">
-          Compose fills the file&apos;s <span className="font-mono">${"{…}"}</span> from it
-        </span>
-      )}
-      {row.uses.length > 0 && (
-        <ul className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
-          {row.uses.map((use, i) => (
-            <li key={i} className="flex min-w-0 items-center gap-1.5 text-hint">
-              <ServiceLabel name={use.service} product={productOf(use.service)} />
-              <span className="text-muted-foreground">
-                {ROLE_WORDS[use.role]}
-                {use.target && (
-                  <>
-                    {" at "}
-                    <span className="font-mono text-foreground">{use.target}</span>
-                  </>
-                )}
-              </span>
-            </li>
-          ))}
+          {elsewhere.map(item)}
         </ul>
       )}
+    </nav>
+  )
+}
+
+function ReadItem({
+  row,
+  found,
+  mark,
+  active,
+  onPick,
+}: {
+  row: ReadRow
+  found: Found | undefined
+  mark?: string
+  active: boolean
+  onPick: () => void
+}) {
+  const closed = whyClosed(row, found)
+  const missing = found?.state === "missing" ? missingWords(row) : null
+  const folder = found?.state === "there" ? found.folder : row.folder
+  // Unread yet is not closed: the row waits in its final shape.
+  const pressable = row.place === "compose" || found?.state === "there"
+  const line = readsLine(row)
+  const targets = targetsOf(row)
+  const name = row.place === "directory" || !folder ? row.name : `${row.name}/`
+
+  const button = (
+    <button
+      type="button"
+      data-stack-read={row.place === "directory" ? "." : row.name}
+      aria-current={active ? "location" : undefined}
+      aria-disabled={pressable ? undefined : true}
+      onClick={pressable ? onPick : undefined}
+      title={closed ? undefined : [row.path, ...targets].filter(Boolean).join("\n") || undefined}
+      className={cn(
+        "flex h-11 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left focus-ring-inset transition-colors",
+        active
+          ? "bg-accent text-accent-foreground"
+          : pressable
+            ? "hover:bg-row-hover"
+            : "cursor-default",
+      )}
+    >
+      <FileIcon
+        entry={{ name: row.name.split("/").pop() || row.name, isDir: folder, isSymlink: false }}
+        className={cn("size-4.5 shrink-0", !pressable && row.place !== "unresolved" && "grayscale")}
+      />
+      <span className="min-w-0 flex-1">
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span
+            className={cn(
+              "min-w-0 flex-1 truncate font-mono text-body",
+              active && "font-medium",
+              !pressable && "text-muted-foreground",
+            )}
+          >
+            {name}
+          </span>
+          {missing ? (
+            <span
+              className={cn(
+                "shrink-0 text-hint font-medium",
+                missing.tone === "danger" ? "text-destructive" : "text-warning",
+              )}
+            >
+              Missing
+            </span>
+          ) : mark ? (
+            <span
+              className={cn(
+                "shrink-0 text-hint",
+                mark === "changes inside" ? "text-faint" : "text-warning",
+              )}
+            >
+              {mark === "changes inside" ? "changed" : mark}
+            </span>
+          ) : null}
+        </span>
+        <span className="flex min-w-0 gap-1 truncate text-hint text-faint">
+          {row.place === "directory" ? (
+            <span className="truncate font-mono">{row.path}</span>
+          ) : (
+            <span className="truncate">
+              {line.verb}
+              {line.services.map((service, i) => (
+                <span key={service}>
+                  {i > 0 ? ", " : " "}
+                  <span className="font-medium" style={{ color: serviceLane(service) }}>
+                    {service}
+                  </span>
+                </span>
+              ))}
+            </span>
+          )}
+        </span>
+      </span>
+    </button>
+  )
+  return (
+    <li>
+      {closed ? (
+        <Tooltip>
+          <TooltipTrigger asChild>{button}</TooltipTrigger>
+          <TooltipContent>{closed}</TooltipContent>
+        </Tooltip>
+      ) : (
+        button
+      )}
+    </li>
+  )
+}
+
+/** The directory refused, said as what it means rather than as a 403. */
+function Refused({ error }: { error: Error }) {
+  if (error instanceof ApiError && error.code === "outside_root") {
+    return (
+      <Quiet>
+        <span className="inline-flex items-center gap-1.5">
+          Outside the folders this dashboard may open
+          <Explain label="Why it cannot be opened">
+            JD_FILE_ROOTS limits the folders the dashboard may open, and this folder is not under
+            any of them. Add it there to work with these files.
+          </Explain>
+        </span>
+      </Quiet>
+    )
+  }
+  if (error instanceof ApiError && error.status === 404) {
+    return <Quiet>This folder is no longer on this server&apos;s disk.</Quiet>
+  }
+  return <ErrorState error={error} className="m-4" />
+}
+
+function Quiet({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-0 flex-1 items-center justify-center px-6 py-12 text-center text-body text-muted-foreground">
+      <p>{children}</p>
     </div>
   )
-}
-
-/** The short form that follows a name into the browser below, each service in its lane's hue. */
-function UseNote({ row }: { row: Row }) {
-  if (row.kind === "compose") return <Tag>the stack</Tag>
-  const services = [...new Set(row.uses.map((u) => u.service))]
-  if (services.length === 0) return null
-  const role = row.uses[0].role
-  return (
-    <span className="shrink-0 text-hint text-muted-foreground">
-      {role === "build" ? "built into " : role === "env" ? "read by " : "mounted into "}
-      {services.map((service, i) => (
-        <span key={service}>
-          {i > 0 && ", "}
-          <span className="font-medium" style={{ color: serviceLane(service) }}>
-            {service}
-          </span>
-        </span>
-      ))}
-    </span>
-  )
-}
-
-function GitTag({ label }: { label: string }) {
-  return <Tag tone={label === "changes inside" ? "default" : "warning"}>{label}</Tag>
-}
-
-function GitCell({ label }: { label?: string }) {
-  if (!label) return <span className="text-hint text-muted-foreground">—</span>
-  return <GitTag label={label} />
 }
