@@ -57,8 +57,13 @@ func redactRawVolume(doc map[string]any) {
 // rawDriverStatus reads a driver's status as labels at every depth: each
 // string under a key by that key's name, and each string in a list as a
 // line, so a credential nested in an object a plugin chose is withheld as
-// one at the top is.
+// one at the top is. A key named for a credential is withheld whole, as a
+// label so named is, whatever it holds: a number (a PIN), a list, or an
+// object whose own keys say nothing (`"token": {"value": …}`).
 func rawDriverStatus(name string, value any) any {
+	if name != "" && dockerx.IsSecretLabel(name) && holdsSomething(value) {
+		return dockerx.RedactedEnvValue
+	}
 	switch v := value.(type) {
 	case string:
 		if name == "" {
@@ -75,4 +80,19 @@ func rawDriverStatus(name string, value any) any {
 		}
 	}
 	return value
+}
+
+// holdsSomething is a status value other than a string that could carry a
+// credential: a number, or a list or object with something in it. A string
+// is read as a label's value is, which keeps an empty one and the mask.
+func holdsSomething(value any) bool {
+	switch v := value.(type) {
+	case nil, bool, string:
+		return false
+	case map[string]any:
+		return len(v) > 0
+	case []any:
+		return len(v) > 0
+	}
+	return true
 }

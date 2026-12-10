@@ -214,15 +214,26 @@ describe("masking", () => {
         endpoint: "https://backup:hunter3@dav.example.com",
         session: { auth: { token: "hunter4" }, retries: 3 },
         hosts: ["203.0.113.7", "//backup:hunter5@nas.example.test/media"],
+        // Withheld whole under a key named for a credential, whatever it holds.
+        credentials: { user: "backup", key: "hunter6" },
+        tokens: ["hunter7"],
+        api_key: 482193,
+        token_expired: false,
+        secret: null,
       },
     }
     const status = maskVolumeInspect(reported)
-    expect(status.masked).toBe(4)
+    expect(status.masked).toBe(7)
     expect(status.doc.Status).toEqual({
       password: MASK,
       endpoint: `https://backup:${MASK}@dav.example.com`,
       session: { auth: { token: MASK }, retries: 3 },
       hosts: ["203.0.113.7", `//backup:${MASK}@nas.example.test/media`],
+      credentials: MASK,
+      tokens: MASK,
+      api_key: MASK,
+      token_expired: false,
+      secret: null,
     })
     expect(reported.Status.session.auth.token).toBe("hunter4")
     // Nothing to hide is the same document, and a null map stays null.

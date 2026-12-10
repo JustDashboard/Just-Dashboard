@@ -21,6 +21,7 @@ import (
 var volumeSecrets = []string{
 	"s3cret-cifs", "s3cret-ceph", "s3cret-sftp", "s3cret-url", "s3cret-context", "s3cret-label",
 	"s3cret-unc", "s3cret-status", "s3cret-status-url", "s3cret-status-deep",
+	"s3cret-status-object", "s3cret-status-list", "482193",
 }
 
 // volumeRawRouter serves the Docker routes as role against an engine holding
@@ -54,7 +55,9 @@ func volumeRawEngine(t *testing.T) string {
 			"Options":{"type":"sftp","sftp-host":"203.0.113.7","sftp-user":"backup","sftp-pass":"s3cret-sftp",
 				"remote":"https://backup:s3cret-url@dav.example.com/files"},
 			"Status":{"password":"s3cret-status","endpoint":"https://backup:s3cret-status-url@dav.example.com",
-				"session":{"auth":{"token":"s3cret-status-deep"},"retries":3},"hosts":["203.0.113.7"]},
+				"session":{"auth":{"token":"s3cret-status-deep"},"retries":3},"hosts":["203.0.113.7"],
+				"credentials":{"user":"backup","key":"s3cret-status-object"},"tokens":["s3cret-status-list"],
+				"api_key":482193,"token_expired":false,"secret":null},
 			"ClusterVolume":{"ID":"c1","Info":{"VolumeContext":{"token":"s3cret-context","zone":"a"}}}}`,
 	}
 	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -174,6 +177,13 @@ func TestTheVolumeRawReadWithholdsWhatTheTypedReadDoes(t *testing.T) {
 			session["auth"].(map[string]any)["token"] != mask || session["retries"] != float64(3) ||
 			status["hosts"].([]any)[0] != "203.0.113.7" {
 			t.Errorf("%s driver status = %v", role, status)
+		}
+		// A key named for a credential is withheld whole whatever it holds:
+		// an object whose own keys say nothing, a list, a number. A yes or no
+		// and a null hold none.
+		if status["credentials"] != mask || status["tokens"] != mask || status["api_key"] != mask ||
+			status["token_expired"] != false || status["secret"] != nil {
+			t.Errorf("%s driver status under credential keys = %v", role, status)
 		}
 
 		// A share's address and user stay; only the password is withheld.

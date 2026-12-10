@@ -1,5 +1,5 @@
 import { bytes } from "@/lib/format"
-import { maskLabelValue } from "@/components/docker/container-env"
+import { isSecretLabel, maskLabelValue } from "@/components/docker/container-env"
 import { MASK } from "@/components/docker/inspect"
 
 /**
@@ -98,6 +98,19 @@ export function maskPairs(map: Record<string, string> | null | undefined): {
   return { pairs, masked }
 }
 
+/**
+ * A status value other than a string that could carry a credential: a number,
+ * or a list or object with something in it. Mirrors `holdsSomething`
+ * (backend `handlers_docker_volume_raw.go`).
+ */
+function holdsSomething(value: unknown): boolean {
+  if (value === null || value === undefined) return false
+  if (typeof value === "boolean" || typeof value === "string") return false
+  if (Array.isArray(value)) return value.length > 0
+  if (typeof value === "object") return Object.keys(value).length > 0
+  return true
+}
+
 /** Labels Docker and Compose write for their own bookkeeping, which the Compose block says better. */
 export const BOOKKEEPING = /^com\.docker\.(compose\.|volume\.anonymous$)/
 
@@ -124,8 +137,13 @@ export function maskVolumeInspect(doc: Record<string, unknown>): {
     return { ...read, ...Object.fromEntries(out.pairs) }
   }
   // A driver reports its status in any shape it likes: each string by the
-  // key it sits under, and a list's as a line.
+  // key it sits under, and a list's as a line. A key named for a credential
+  // is withheld whole, whatever it holds (`holdsSomething`, backend).
   const status = (name: string, value: unknown): unknown => {
+    if (name && isSecretLabel(name) && holdsSomething(value)) {
+      masked += 1
+      return MASK
+    }
     if (typeof value === "string") {
       const read = maskLabelValue(name, value, MASK)
       masked += read.masked

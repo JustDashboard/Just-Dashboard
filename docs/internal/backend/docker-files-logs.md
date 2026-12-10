@@ -383,8 +383,9 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
     command, entrypoint, and history lines such as `ENV DB_PASSWORD=…`). A volume's labels and
     options (a CIFS `o=…,password=…`) on the list and the inspect, and on its raw inspect
     (`redactRawVolume`: `Options`, `Labels`, a cluster volume's `VolumeContext` and
-    `PublishContext`, and the driver's `Status` read as labels at every depth, which the typed read
-    never sends), a network's labels and options.
+    `PublishContext`, and the driver's `Status` read as labels at every depth, a key named for a
+    credential withheld whole whether it holds a string, a number, a list or an object, which the
+    typed read never sends), a network's labels and options.
     The events' `owner` labels on the list, its stream and a deployment's lifecycle feed
     (`WithholdEvents`). The daemon's report on `/docker/info` (`WithholdInfo`: its labels, a
     proxy's and a registry mirror's address).
