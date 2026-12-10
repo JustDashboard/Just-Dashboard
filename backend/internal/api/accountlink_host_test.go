@@ -788,10 +788,12 @@ func TestASiteCannotRestartTheDashboardsOwnStackUnderEitherName(t *testing.T) {
 	if own, ok := names["just-dashboard"]; !ok || !own.Managed {
 		t.Fatalf("the dashboard's own stack does not list as managed: %+v", names)
 	}
-	if _, ok := names["Just-Dashboard-checkout"]; !ok {
+	// Under its directory's name as compose would name a project there,
+	// lower case (dockerx.diskProjectName).
+	if _, ok := names["just-dashboard-checkout"]; !ok {
 		t.Fatalf("the checkout does not list a second time under its directory's name: %v", names)
 	}
-	for _, name := range []string{"just-dashboard", "Just-Dashboard-checkout"} {
+	for _, name := range []string{"just-dashboard", "just-dashboard-checkout"} {
 		_, err := h.RestartStack(t.Context(), siteActor, name)
 		if err == nil || !strings.Contains(err.Error(), "dashboard's own stack") {
 			t.Errorf("restart %s = %v", name, err)
