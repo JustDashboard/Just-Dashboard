@@ -369,8 +369,9 @@ export function VolumesPage() {
           command={loaded && volumes.length === 0 ? undefined : createButton}
           // One line, left off from the end where it has no room
           // (`DockerIdentity`): how many first, the backups last.
+          // None on a server with no volumes: the empty state under it says so.
           facts={
-            failed ? undefined : !loaded ? (
+            failed || (loaded && volumes.length === 0) ? undefined : !loaded ? (
               <TextShimmer>Reading the volumes…</TextShimmer>
             ) : (
               <>

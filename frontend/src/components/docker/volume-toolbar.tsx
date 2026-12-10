@@ -160,7 +160,9 @@ export function VolumeToolbar({
             // Containers chips do: the strip's room is there from the first
             // paint, so a tablet's two lines of chips do not arrive under the
             // list. Once it lands, a chip with nothing in it goes, and one that
-            // cannot be asked (no backup coverage) does not stay.
+            // cannot be asked (no backup coverage) does not stay. With no list
+            // to narrow, none stands but one left on, to be let go of.
+            if (failed && show !== value) return null
             if (loaded || failed) {
               if (count === undefined && show !== value) return null
               if (value !== "running" && !count && show !== value) return null

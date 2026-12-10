@@ -355,6 +355,33 @@ test("a remembered holder waits for the containers to say whose each volume is",
   await expect(chips(page).getByRole("button", { name: "Holder: Just Dashboard" })).toBeVisible()
 })
 
+/**
+ * A holder that has gone since it was chosen is no filter, on the list and
+ * on a volume's rail, which reads the list's filters: the rail kept it, and
+ * said "0 of 16" beside a list of all sixteen.
+ */
+test("a holder that has gone is let go of, on the list and on a volume's rail", async ({
+  page,
+}) => {
+  await mockVolumes(page)
+  await page.addInitScript(() =>
+    sessionStorage.setItem(
+      "jd.session.state.entry.docker.volumes.holder",
+      JSON.stringify("stack:gone"),
+    ),
+  )
+  await open(page)
+  await expect(rows(page)).toHaveCount(VOLUMES.length)
+  await expect(chips(page).getByRole("button", { name: "Holder: every holder" })).toBeVisible()
+
+  await page.goto("/docker/volumes/shop_pgdata")
+  const rail = page.locator("[data-slot=volume-rail]")
+  await expect(rail.getByText(`${VOLUMES.length} volumes · largest first`)).toBeVisible({
+    timeout: 20_000,
+  })
+  await expect(rail.getByText("No volume matches.")).toHaveCount(0)
+})
+
 for (const width of [1440, 390]) {
   test(`the list waits in its own rows, and lands where they stood, at ${width}px`, async ({
     page,
