@@ -1,12 +1,13 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useMemo } from "react"
 import { Cpu, Layers, Play, Warning } from "@/components/icons"
 import { get } from "@/lib/api"
 import { bytes, percent } from "@/lib/format"
 import type { DockerNetwork, PortRoute, StackDetail } from "@/lib/types"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { usePoll } from "@/hooks/use-poll"
+import { useSettled } from "@/hooks/use-settled"
 import { HUE, LiveBytes } from "@/components/live-figure"
 import { ProductLogo, ProductLogos, imageProducts } from "@/components/product-logo"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
@@ -27,6 +28,7 @@ import {
   type ServiceBucket,
   type ServiceChange,
   type ServiceReading,
+  type StackNetworkRow,
 } from "@/components/docker/stack-service-readings"
 import type { Verb } from "@/components/verbs"
 
@@ -36,7 +38,7 @@ const NEAR_LIMIT = 85
 export type StackOverviewProps = {
   stack: StackDetail
   readings: ServiceReading[]
-  /** `serviceChanges(events)`, newest first. */
+  /** `serviceChanges(events)`, newest first, each named by its row (`rowChanges`). */
   changes: ServiceChange[]
   productOf: (service: string) => string | undefined
   /** Opens a service's container. */
@@ -57,13 +59,16 @@ export type StackOverviewProps = {
   /** Opens the Logs view on its Events. */
   onEvents?: () => void
   /**
-   * Whether the containers' socket has answered: the Networks table is read
-   * off it, and lands above Recent.
+   * Whether the containers' socket has answered, or closed without a frame:
+   * the Networks table is read off it, and lands above Recent.
    */
   live?: boolean
 }
 
-/** How long Recent waits for the containers' socket before it is drawn anyway. */
+/**
+ * How long the Networks table and Recent wait for the containers' socket and
+ * the ports' routes before they are drawn anyway.
+ */
 const LIVE_WAIT_MS = 5_000
 
 /**
@@ -79,9 +84,12 @@ const LIVE_WAIT_MS = 5_000
  * tables, no illustrations being wanted; the framed table lost its footer.
  * Recent stands last, after the tables, since it is read from its own feed
  * and drawn only when there is something: at the foot its arrival moves
- * nothing under it. It waits for the containers' socket too (`live`), since
- * the Networks table above it is read off the socket and would push it down
- * as it landed.
+ * nothing under it. The Networks table, the host-network line and Recent
+ * wait for the containers' socket (`live`) and the ports' routes: the
+ * networks are read off the socket, and the routes add the Ports table's
+ * firewall and proxy lines under it, so each landing pushed what was drawn
+ * below it down. Drawn together once both have answered, they land under
+ * nothing that moves.
  *
  * The page draws the view inside its reading scroller; this draws sections,
  * not a frame round them.
@@ -142,7 +150,8 @@ function Created({
   )
   const host = useMemo(() => hostNetworked(readings), [readings])
   const open = (service: string) => onOpen(service)
-  const settled = useSettled(live)
+  const traced = !published || routes.data !== undefined || routes.error !== undefined
+  const settled = useSettled(live && traced, LIVE_WAIT_MS)
 
   return (
     <div ref={column} className="flex min-w-0 flex-col gap-10">
@@ -162,8 +171,8 @@ function Created({
       <StackReadings readings={readings} />
       <StackReach
         ports={ports}
-        networks={networks}
-        hostNetworked={host}
+        networks={settled ? networks : NO_NETWORKS}
+        hostNetworked={settled ? host : NO_SERVICES}
         productOf={productOf}
         onOpen={open}
       />
@@ -174,16 +183,8 @@ function Created({
   )
 }
 
-/** `live`, or true anyway once `LIVE_WAIT_MS` has passed without it. */
-function useSettled(live: boolean) {
-  const [late, setLate] = useState(false)
-  useEffect(() => {
-    if (live) return
-    const timer = window.setTimeout(() => setLate(true), LIVE_WAIT_MS)
-    return () => window.clearTimeout(timer)
-  }, [live])
-  return live || late
-}
+const NO_NETWORKS: StackNetworkRow[] = []
+const NO_SERVICES: string[] = []
 
 /**
  * What the stack takes of the server, in words: its processor against the

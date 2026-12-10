@@ -6,6 +6,7 @@ import { ApiError, get } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import type { FileEntry, GitStatus, StackDetail } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
+import { useSettled } from "@/hooks/use-settled"
 import { Explain } from "@/components/explain"
 import { ErrorState } from "@/components/state"
 import { FileIcon } from "@/components/file-icon"
@@ -32,6 +33,13 @@ type Found =
   | { state: "unknown" }
 
 const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/"
+
+/**
+ * How long the side column waits for the compose file and the disk before it
+ * lists what it has: a path on a mount that no longer answers holds its stat
+ * open for as long as the kernel does.
+ */
+const READS_WAIT_MS = 5_000
 
 /**
  * The stack's Files view: the file manager itself, held inside the stack's
@@ -104,7 +112,9 @@ export function StackFilesTab({
   // directory and the compose file are listed: the rest land together under
   // them, rather than the `.env` landing between rows already drawn, and going
   // and coming back as the file's own rows change what is asked of the disk.
-  const settled = !config.loading && ready
+  // A read that never answers is waited for only so long, and once listed the
+  // rows stay listed.
+  const settled = useSettled(!config.loading && ready, READS_WAIT_MS)
   const shown = settled
     ? rows.filter((row) => !listedWhenThere(row) || found[row.key]?.state === "there")
     : rows.filter((row) => row.place === "directory" || row.place === "compose")
