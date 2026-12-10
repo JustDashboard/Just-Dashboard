@@ -210,6 +210,8 @@ func TestStoppingASubscriptionWhileAnEventIsSentDoesNotPanic(t *testing.T) {
 		_, unsubscribe := log.Subscribe()
 		unsubscribe()
 		unsubscribe() // a second stop is harmless
+		_, stopFor := log.SubscribeFor(EventFilter{Kinds: []string{"container"}})
+		stopFor()
 	}
 	close(stop)
 	<-done
@@ -372,6 +374,38 @@ func TestJoinsNeverCrowdAPlainSubscription(t *testing.T) {
 	log.record(Event{Type: "container", Action: "die", Name: "shop-web-1", ID: webID, Time: now.Add(time.Second)})
 	if ev := <-ch; ev.Action != "die" {
 		t.Fatalf("the subscriber was handed %+v first", ev)
+	}
+}
+
+// A subscriber is handed only what its question asks: a restart loop on
+// another network, or another container's burst, cannot fill a page's
+// buffer and push out the one event it is open for.
+func TestASubscriberIsHandedOnlyWhatItAsks(t *testing.T) {
+	log := New("unix:///nonexistent").NewEventLog(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	network, stopNetwork := log.SubscribeFor(EventFilter{Network: proxyNetID})
+	defer stopNetwork()
+	container, stopContainer := log.SubscribeFor(EventFilter{Container: webID})
+	defer stopContainer()
+	now := time.Now()
+	for i := range 200 {
+		at := now.Add(time.Duration(i) * time.Millisecond)
+		log.record(Event{Type: "network", Action: "connect", Name: "shop_default", ID: shopNetID, Container: dbID, Time: at})
+		log.record(Event{Type: "container", Action: "start", Name: "shop-db-1", ID: dbID, Time: at})
+	}
+	log.record(Event{Type: "network", Action: "connect", Name: "proxy", ID: proxyNetID, Container: webID, Time: now.Add(time.Second)})
+	log.record(Event{Type: "container", Action: "die", Name: "shop-web-1", ID: webID, Time: now.Add(time.Second)})
+	if ev := <-network; ev.ID != proxyNetID || ev.Action != "connect" {
+		t.Fatalf("the network's page was handed %+v first", ev)
+	}
+	if ev := <-container; ev.ID != webID || ev.Action != "die" {
+		t.Fatalf("the container's page was handed %+v first", ev)
+	}
+	for name, ch := range map[string]<-chan Event{"the network's page": network, "the container's page": container} {
+		select {
+		case ev := <-ch:
+			t.Fatalf("%s was handed %+v as well", name, ev)
+		default:
+		}
 	}
 }
 

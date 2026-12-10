@@ -286,7 +286,7 @@ func (e *EventLog) record(ev Event) {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 	for _, sub := range e.subs {
-		if join && !sub.joins {
+		if !sub.filter.Match(ev) {
 			continue
 		}
 		// Never block on a slow subscriber: a browser tab that has stopped
@@ -505,9 +505,9 @@ func (e *EventLog) Covers(t time.Time) bool {
 // subscriber is one reader following the stream as it happens.
 type subscriber struct {
 	ch chan Event
-	// joins is whether it is handed a network's joins and leaves, which only
-	// a question about networks alone asks for (SubscribeFor).
-	joins bool
+	// filter is its question, and it is handed only the events that answer
+	// it (subscribe).
+	filter EventFilter
 }
 
 // Subscribe returns a channel of events as they arrive, and a function to stop.
@@ -518,22 +518,28 @@ type subscriber struct {
 // follows — the tailnet shares' container starts, a deployment's own exits.
 // A reader asking about networks subscribes with SubscribeFor.
 func (e *EventLog) Subscribe() (<-chan Event, func()) {
-	return e.subscribe(false)
+	return e.subscribe(EventFilter{})
 }
 
-// SubscribeFor is Subscribe for one question: one about networks alone (a
-// network's page, the Networks list's recent changes) is handed the joins
-// and leaves too, and any other is handed what Subscribe hands it.
+// SubscribeFor is Subscribe for one question: it is handed only the events
+// the filter matches, so a question about networks alone (a network's page,
+// the Networks list's recent changes) is handed the joins and leaves too,
+// and any question is handed nothing it would throw away.
 func (e *EventLog) SubscribeFor(f EventFilter) (<-chan Event, func()) {
-	return e.subscribe(f.asksForNetworks())
+	return e.subscribe(f)
 }
 
-func (e *EventLog) subscribe(joins bool) (<-chan Event, func()) {
+// subscribe hands the subscriber what its filter matches, and nothing else.
+// A send that finds its buffer of 64 full is dropped, never waited for, so
+// an event a reader would only throw away must not take a slot from one it
+// reads: a restart loop on another network, six joins and leaves a cycle,
+// would push a network page's own join out of it.
+func (e *EventLog) subscribe(f EventFilter) (<-chan Event, func()) {
 	ch := make(chan Event, 64)
 	e.mu.Lock()
 	id := e.nextSub
 	e.nextSub++
-	e.subs[id] = subscriber{ch: ch, joins: joins}
+	e.subs[id] = subscriber{ch: ch, filter: f}
 	e.mu.Unlock()
 	var once sync.Once
 	return ch, func() {
