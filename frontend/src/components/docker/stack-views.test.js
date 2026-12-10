@@ -49,6 +49,13 @@ volumes:
 `
 
 describe("composeOutline", () => {
+  test("a line of a million blanks is read in linear time", () => {
+    const started = performance.now()
+    composeOutline(`services:\n  web:${" ".repeat(1_000_000)}x\n${" ".repeat(1_000_000)}\n`)
+    sameFile(" ".repeat(1_000_000) + "x", " ".repeat(1_000_000) + "y")
+    expect(performance.now() - started).toBeLessThan(2000)
+  })
+
   test("lists the top-level keys and the names directly under each, with their lines", () => {
     const outline = composeOutline(COMPOSE)
     expect(outline.map((s) => [s.key, s.line])).toEqual([

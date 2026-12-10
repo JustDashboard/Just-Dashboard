@@ -26,7 +26,8 @@ export function composeOutline(text: string): OutlineSection[] {
   let section: OutlineSection | undefined
   let childIndent = -1
   text.split("\n").forEach((raw, i) => {
-    const line = raw.replace(/\s+$/, "")
+    // trimEnd, not /\s+$/: the regex retries from every blank of a long run of them.
+    const line = raw.trimEnd()
     const body = line.trimStart()
     if (!body || body.startsWith("#") || body === "---") return
     const indent = line.length - body.length
@@ -141,7 +142,7 @@ export function doneWord(action: string | undefined) {
 
 /** Whether a record's file is the one on disk now, ignoring trailing whitespace as the hash does. */
 export function sameFile(a: string | undefined, b: string | undefined) {
-  return a !== undefined && b !== undefined && a.replace(/\s+$/, "") === b.replace(/\s+$/, "")
+  return a !== undefined && b !== undefined && a.trimEnd() === b.trimEnd()
 }
 
 /** A digest as a reader can tell two apart: the repository, then the hash's head and tail. */
