@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import {
   cleanupAside,
   cleanupFreesTheirImages,
+  cleanupFreesTheirUntagged,
   cleanupHeld,
   cleanupReach,
   DEFAULT_IMAGE_SORT,
@@ -316,7 +317,16 @@ test("a cleanup's choice reaches what its prunes take with it", () => {
     held: false,
     words: "and their images",
   })
-  expect(cleanupAside("containers", set("containers", "dangling-images"))).toBeUndefined()
+  // With the untagged and not the unused, an untagged image only they use goes: a possibility
+  // the preview cannot count, said under the row's `?` and not beside its name.
+  expect(cleanupFreesTheirUntagged(set("containers", "dangling-images"))).toBe(true)
+  expect(cleanupFreesTheirUntagged(set("containers", "unused-images"))).toBe(false)
+  expect(cleanupFreesTheirUntagged(set("containers"))).toBe(false)
+  expect(cleanupAside("containers", set("containers", "dangling-images"))).toMatchObject({
+    held: false,
+    words: "",
+  })
+  expect(cleanupAside("containers", set("containers"))).toBeUndefined()
   expect(cleanupAside("dangling-images", set("dangling-images"))).toBeUndefined()
   expect(cleanupAside("unused-images", set("unused-images", "containers"))).toBeUndefined()
 })

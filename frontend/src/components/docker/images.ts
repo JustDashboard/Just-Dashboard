@@ -353,12 +353,28 @@ export function cleanupFreesTheirImages(reach: ReadonlySet<string>) {
 }
 
 /**
+ * Whether the untagged images' prune, with the unused images' not chosen,
+ * also takes an untagged image the stopped containers were made from: the
+ * containers go first, and an image only they used is then untagged and
+ * unused. Whether there is one the preview cannot say, so it is said where
+ * it is asked (a row's `?`, the overview's confirm), not beside the name.
+ */
+export function cleanupFreesTheirUntagged(reach: ReadonlySet<string>) {
+  return reach.has("containers") && reach.has("dangling-images") && !reach.has("unused-images")
+}
+
+/**
  * What a category's row says beside its name as the choice stands: the one
  * it goes with (`held`, chosen and not left out alone) or what it takes with
  * it. Said in the row rather than under the list, so a box ticked does not
  * move the boxes around it; `why` is the whole sentence, for the row's `?`.
  */
-export type CleanupAside = { words: string; why: string; held: boolean }
+export type CleanupAside = {
+  /** Beside the name; empty when it is only a possibility, said under the `?` alone. */
+  words: string
+  why: string
+  held: boolean
+}
 
 export function cleanupAside(key: string, chosen: ReadonlySet<string>): CleanupAside | undefined {
   if (cleanupHeld(key, chosen)) {
@@ -373,6 +389,13 @@ export function cleanupAside(key: string, chosen: ReadonlySet<string>): CleanupA
       held: false,
       words: "and their images",
       why: "The containers go first, so the images they were made from go with the unused images.",
+    }
+  }
+  if (key === "containers" && cleanupFreesTheirUntagged(cleanupReach(chosen))) {
+    return {
+      held: false,
+      words: "",
+      why: "The containers go first, so any untagged image only they use goes with the untagged images.",
     }
   }
   return undefined

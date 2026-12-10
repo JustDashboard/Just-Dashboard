@@ -20,6 +20,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import {
   cleanupAside,
   cleanupFreesTheirImages,
+  cleanupFreesTheirUntagged,
   cleanupReach,
   type CleanupAside,
 } from "@/components/docker/images"
@@ -76,8 +77,9 @@ export function CleanupPanel({
       ),
     [data, selected, reach],
   )
-  const moreImages =
-    cleanupFreesTheirImages(reach) && chosen.some((c) => c.key === "containers" && c.items > 0)
+  const stopped = chosen.some((c) => c.key === "containers" && c.items > 0)
+  const moreImages = stopped && cleanupFreesTheirImages(reach)
+  const moreUntagged = stopped && cleanupFreesTheirUntagged(reach)
   const total = chosen.reduce((sum, c) => sum + c.reclaimable, 0)
   const destroys = chosen.some((c) => c.destroys)
 
@@ -105,6 +107,9 @@ export function CleanupPanel({
             ))}
           </ul>
           {moreImages && <p>The images the stopped containers were made from go with them.</p>}
+          {moreUntagged && (
+            <p>Any untagged image only the stopped containers use goes with them.</p>
+          )}
           {!destroys && (
             <p>
               No volume is touched. Everything here comes back from a registry, a rebuild, or the
@@ -279,11 +284,11 @@ export function CategoryRow({
           className="flex min-w-0 items-center gap-2 text-body font-medium"
         >
           {/* The name stays whole beside the words, which give way first. */}
-          <span className={cn("truncate", aside && "sm:shrink-0")}>{category.label}</span>
+          <span className={cn("truncate", aside?.words && "sm:shrink-0")}>{category.label}</span>
           {/* Said beside the name, and on a phone only to a reader, with the
               whole sentence a tap away under the `?`: the box that cannot be
               cleared says why, and one that takes more says what. */}
-          {aside && (
+          {aside?.words && (
             <span className="min-w-0 truncate font-normal text-muted-foreground max-sm:sr-only">
               {aside.words}
             </span>

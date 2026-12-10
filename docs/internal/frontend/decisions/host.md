@@ -648,11 +648,13 @@ the untagged and the build cache chosen, stopped containers offered), so each ki
 or left as the band's per-kind Reclaim allowed. Each row says beside its name what a choice takes
 with it: the unused images' prune takes the untagged too, so those are chosen with them and cannot
 be left out alone ("with the unused images"), and stopped containers chosen with them take the
-images they were made from ("and their images"). The words sit in the row, never in a note under
-the list, so ticking a box does not move the centred dialog's boxes; a phone gives them to a reader
-and the row's `?` says the whole sentence. On a phone the dialog leaves the item count to a reader,
-so the kinds' names are read whole. The preview is read again as the dialog opens, and the figure
-is Docker's own, which leaves out a layer another image shares.
+images they were made from ("and their images"). Chosen with the untagged and not the unused, they
+take any untagged image only they used, which the preview cannot count: the row's `?` and the
+overview's confirm say it as a possibility, and nothing is said beside the name. The words sit in
+the row, never in a note under the list, so ticking a box does not move the centred dialog's boxes;
+a phone gives them to a reader and the row's `?` says the whole sentence. On a phone the dialog
+leaves the item count to a reader, so the kinds' names are read whole. The preview is read again as
+the dialog opens, and the figure is Docker's own, which leaves out a layer another image shares.
 The rows it would give back say "reclaimable" under their size. What the band also showed — the
 containers' writes and the volumes' size — is the overview's disk reading; a volume is the data and
 is removed from its own page. **Choosing several** works as on Containers, with an image's verbs:
