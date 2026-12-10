@@ -44,7 +44,7 @@ import { useNow } from "@/hooks/use-now"
 import { RunConsole, useRunConsole } from "@/components/docker/run-console"
 import { COMPOSE_ACTIONS, type ComposeActionKey } from "@/components/docker/stack-state"
 import { StackCompose, useComposeDraft } from "@/components/docker/stack-compose"
-import { StackFiles } from "@/components/docker/stack-files"
+import { StackFilesTab } from "@/components/docker/stack-files"
 import { StackHistory } from "@/components/docker/stack-history"
 import { StackLogs } from "@/components/docker/stack-logs"
 import { StackMap } from "@/components/docker/stack-map"
@@ -877,13 +877,12 @@ function StackBody({
               )}
             </TabsContent>
             {data.workingDir && (
-              <TabsContent value="files" className="min-h-0 flex-1 overflow-y-auto pt-5">
+              <TabsContent
+                value="files"
+                className="mt-5 flex min-h-0 flex-1 flex-col overflow-hidden border-t border-hairline bg-card"
+              >
                 {tab === "files" && (
-                  <StackFiles
-                    stack={data}
-                    productOf={productOf}
-                    onOpenCompose={() => setTab("compose")}
-                  />
+                  <StackFilesTab stack={data} onOpenCompose={() => setTab("compose")} />
                 )}
               </TabsContent>
             )}
