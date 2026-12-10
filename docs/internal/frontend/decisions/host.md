@@ -667,25 +667,36 @@ only while there are two), each group's head its name, a link to its page, its c
 and "nothing of it runs" in amber for a stack or deployment none of whose volumes is mounted; the
 volumes nothing mounts come last. **Where each stands** is the chips: In use, Stopped, Not mounted,
 Reclaimable and Not backed up, each with its count after its standing's dot, drawn only while there
-is one (In use always); until the list lands every chip and the holder menu stand with no count, so
-a tablet's second line of them is there from the first paint, as the Containers toolbar's room is. **Whose a volume is** follows the containers' ownership
+is one (In use always, and none over a list that could not be read); until the list lands every
+chip and the holder menu stand with no count, so a tablet's second line of them is there from the
+first paint, as the Containers toolbar's room is. A server with no volumes has no counts on the
+line, only the empty state. **Whose a volume is** follows the containers' ownership
 (`volumeOwner`, `use-volume-owners.ts`): a deployment's volume, whose compose project is
 `jd-e<environment>`, is named by its project from the fleet, as Containers names a deployment's
-containers; the dashboard's own volumes say Just Dashboard; then the compose project, then the
-lone container. Only the containers socket says that the dashboard run under another compose
-project's name is the dashboard, so a remembered holder holds the list in its ghosts until the
-socket's first frame, its close or six seconds (`VOLUME_OWNERS_WAIT_MS`), as the Stacks list holds a
-remembered kind; dropped at once, it showed every volume and narrowed a moment later. **The reclaim is the list's own verb** (`useVolumeReclaim`): Reclaim at the
-toolbar's far end, with what it frees on its face ("Reclaim 2.9 GB"), where Containers keeps Live;
-while it is pointed at or focused, the rows it would take are washed in amber, so what goes is
-seen before the dialog names it; the verdict and the Reclaimable chip narrow to them, and the
-palette has it. Its confirmation reads the list again first, as the band's did. **Choosing
-several** works as on Containers (`volume-bulk.tsx`): from `xl`, for an account that may destroy,
-each row nothing mounts has a box (a mounted one's is disabled and says why, since Docker deletes
-only a volume nothing mounts), and a bar at the foot deletes what is chosen, one call at a time
-through the destructive budget, naming a deployment's volumes and pointing to its page; what
-fails stays chosen. It is the reclaim done by hand, for the reader who wants to keep some of what a
-prune would take. On a phone each row is the name and owner over its standing, backup and size,
+containers (a staging environment's as "shop · Staging", its leftover volumes too), though a
+`jd-e5` its own containers do not call a deployment stays a compose project; the dashboard's own
+volumes say Just Dashboard; then the compose project, then the lone container. Only the
+containers socket says that the dashboard run under another compose project's name is the
+dashboard, or that a lone container is a deployment's, so a remembered holder holds the list in its
+ghosts until the socket's first frame, its close or six seconds (`useOwnersWait`,
+`VOLUME_OWNERS_WAIT_MS`), as the Stacks list holds a remembered kind; dropped at once, it showed
+every volume and narrowed a moment later. A holder that has gone since it was chosen is no filter
+(`holderInForce`), on the list and on a volume's rail alike. **The reclaim is the list's own
+verb** (`useVolumeReclaim`): Reclaim at the toolbar's far end, with what it frees on its face
+("Reclaim 2.9 GB"), where Containers keeps Live; while a mouse rests on it or the keyboard is on
+it, the rows it would take are washed in amber, so what goes is seen before the dialog names it (a
+finger has no hover, and its tap's focus marks nothing, or the wash stayed after the dialog
+closed; a button taken away under the pointer takes its marks too). The verdict and the
+Reclaimable chip narrow to them, and the palette has it. Its confirmation reads the list again
+first, as the band's did. **Choosing several** works as on Containers (`volume-bulk.tsx`): from
+`xl`, for an account that may destroy, each row nothing mounts has a box (a mounted one's is
+disabled and says why, since Docker deletes only a volume nothing mounts), and a bar at the foot
+deletes what is chosen, one call at a time through the destructive budget, naming a deployment's
+volumes and pointing to its page; what fails stays chosen. A volume that mounts a folder or a share
+(`mountType`) can be chosen too, and its delete, like its row's Remove, says that Docker forgets
+it and what it mounts keeps its files (`deleteKeepsFiles`): Docker's delete unmounts it and removes
+only the empty mount point. It is the reclaim done by hand, for the reader who wants to keep some
+of what a prune would take. On a phone each row is the name and owner over its standing, backup and size,
 and nothing on it is cut.
 
 A volume is a page of its own since 0.8.7 (`/docker/volumes/[name]`, `components/docker/

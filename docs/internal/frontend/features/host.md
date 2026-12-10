@@ -186,8 +186,8 @@ cover it, and its views in the address as `?tab=` — Files, Mounts, Backups, Co
 the volumes as a rail beside it from `xl`. `/docker/volumes?volume=<name>`, which opened the
 sheet this replaced, redirects to it. The Volumes page (`volumes-page.tsx`) is drawn as the
 Containers page is: the identity line, then a toolbar (search; List / By holder; Reclaim with the
-bytes it frees, whose rows are washed while it is pointed at) over chips by standing and a holder
-menu (`volume-toolbar.tsx`), then the list (`volume-list.tsx`), a grid read as a table with no frame
+bytes it frees, whose rows are washed while a mouse or the keyboard is on it) over chips by
+standing and a holder menu (`volume-toolbar.tsx`), then the list (`volume-list.tsx`), a grid read as a table with no frame
 and a heading that holds to the top of the sheet. A volume is named by whose it is
 (`use-volume-owners.ts`: a deployment's by its project, the dashboard's own as Just Dashboard), and
 from `xl` the volumes nothing mounts can be chosen and deleted together (`volume-bulk.tsx`).
