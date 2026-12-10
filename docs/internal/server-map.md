@@ -32,7 +32,9 @@ for each database instead of each system.
 - **Not a guess.** A line joins two things only where the server knows they are joined: a label, a
   route the proxy holds and the socket's owner behind it, a binding, a variable's typed reference, an
   address the databases topology found in a running container's environment, a mount, a folder a
-  backup takes. No relation is inferred from a name.
+  backup takes (a volume's by the folder its files are always in, `dataPath`: a bind volume's bound
+  folder, none for a share's, whose mountpoint is empty while nothing mounts it). No relation is
+  inferred from a name.
 
 ## What is on it
 

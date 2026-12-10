@@ -136,7 +136,10 @@ the reader sees the server has it, but is never counted: its card has no action,
 up here" (a tmpfs's "nothing to back up") in the notice ink with the reason on hover
 (`KEPT_ELSEWHERE` in `components/backups/shared.ts`), and it stays out of the meter, the "N of M
 protected" count, the Not backed up filter, the picture's groups and the New backup picker
-(`tests/browser/backups-ui.spec.ts`).
+(`tests/browser/backups-ui.spec.ts`). A job that takes only a volume's mountpoint (the report's
+`emptyBy`, what Back up… made of a bind volume before it read the folder) is named on the hover of
+the card's status, as on the volume's line and its row in Volumes: it is why a job made for the
+volume does not count.
 
 **Implementation:** `components/backups/`; backend in
 [`../backend/git-backups-users.md`](../../backend/git-backups-users.md)

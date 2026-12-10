@@ -20,7 +20,10 @@ import (
 // own create later refuses the path that is already there. So the manifest
 // says which sources are volumes, and a restore in place asks Docker for the
 // volume — making it, with the labels it had, when it does not exist — and
-// writes into wherever that host keeps its data.
+// writes into wherever that host keeps its data: the folder its files are in
+// at every moment, which for a bind volume is the folder it binds, not its
+// mountpoint (an archive of that mountpoint, taken before Back up… read the
+// folder, is recorded as the volume and comes back there).
 
 // SourceVolume is ManifestSource.Kind for a Docker volume's directory.
 const SourceVolume = "volume"

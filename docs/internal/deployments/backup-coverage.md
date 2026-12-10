@@ -9,11 +9,17 @@ Compose normalization uses the release's source, ordered files and frozen runtim
 the Docker owner; normalized output is kept internal because it can contain secrets. Bind paths pass
 through `files.Resolve`. Named volumes must inspect as local Docker volumes with a resolvable absolute
 mountpoint, and are covered at the folder their files are always in (`gateVolumeFolder`): a plain
-volume's mountpoint, a bind volume's bound folder. A volume whose files are on a share, on another
-mount or with another driver blocks the gate with "persistent volume's files are not in a folder this
-server can archive" rather than counting a job of its empty mountpoint; a tmpfs or ramfs volume is
-memory and is passed over, as Compose's own `tmpfs` mounts are (`deployment_backup_gate_volume_test.go`). Unknown, anonymous or unresolved sources block the gate
-rather than disappearing from coverage.
+volume's mountpoint, a bind volume's bound folder. A job of a bind volume's mountpoint (what Back up…
+made before it read the folder) no longer satisfies the gate; the job must take the folder or a parent.
+A volume whose files are on a share, on another mount or with another driver blocks the gate rather
+than counting a job of its empty mountpoint, and the evidence's detail names the volume, where its
+files are and what can be done ("persistent volume media keeps its files on a network share, not in a
+folder this server can archive; no backup job here can cover it, so remove the backup policy or keep
+its files in a folder on this server"). A tmpfs or ramfs volume of the application's own is memory and
+is passed over, as Compose's own `tmpfs` mounts are. A linked database's data on such a volume (memory,
+a share, another mount or driver) is not: like a database on a tmpfs mount it requires the
+connection's native dump, and the detail says so (`deployment_backup_gate_volume_test.go`). Unknown,
+anonymous or unresolved sources block the gate rather than disappearing from coverage.
 
 Backups persist `manifest_json` on each successful run with a version, resolved source paths, disjoint
 archive roots, exclusions, original destination and SHA-256 digest; since 0.8.2 also the archive's size,

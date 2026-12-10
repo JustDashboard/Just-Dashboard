@@ -717,6 +717,9 @@ driver's volume has no folder here a job could archive, so it has no Back up… 
 menu, palette, the coverage card): its backup fact says "not backed up here" (a tmpfs's "nothing to
 back up") with the reason on hover, and the counts that nag (the list's "N of M backed up", the
 coverage meter and Not backed up) leave it out rather than naming it a gap no job here can close.
+A job that takes only the empty mountpoint (`emptyBy`, made by Back up… before it read the folder)
+is named on the backup word's hover, so a volume that reads not backed up beside a job made for it
+says why rather than dropping the job without a word.
 Remove, Open in
 Files and the two copies are behind ⋯. When it was made and its path are Configuration's. Its
 views are the underlined strip with `?tab=` in the address. The **Overview** (`volume-overview.tsx`,
