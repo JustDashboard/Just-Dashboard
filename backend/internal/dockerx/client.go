@@ -242,16 +242,22 @@ func (c *Client) WarmCaches() {
 // the dashboard. The connection error is retained and surfaced per request.
 func New(host string) *Client {
 	c := &Client{host: host}
-	cli, err := client.NewClientWithOpts(
-		client.WithHost(host),
-		client.WithAPIVersionNegotiation(),
-	)
+	cli, err := newAPIClient(host)
 	if err != nil {
 		c.err = err
 		return c
 	}
 	c.cli = cli
 	return c
+}
+
+// newAPIClient is the Engine client every Client holds, and each event
+// stream's own (EventLog.follow).
+func newAPIClient(host string) (*client.Client, error) {
+	return client.NewClientWithOpts(
+		client.WithHost(host),
+		client.WithAPIVersionNegotiation(),
+	)
 }
 
 func (c *Client) api() (*client.Client, error) {

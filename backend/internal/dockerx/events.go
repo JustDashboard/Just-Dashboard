@@ -188,10 +188,20 @@ func (e *EventLog) Start(ctx context.Context) {
 }
 
 func (e *EventLog) follow(ctx context.Context) error {
-	cli, err := e.client.api()
+	if _, err := e.client.api(); err != nil {
+		return err
+	}
+	// The stream has an Engine client of its own. A client settles its API
+	// version on its first versioned request, under a lock, but Events reads
+	// that version before its own request, outside the lock: on the shared
+	// client, a stream opened while another request was settling it read the
+	// field as it was written (the race gate caught it in 0.9.3). On its own
+	// client only the stream's goroutine reads and settles it, in that order.
+	cli, err := newAPIClient(e.client.host)
 	if err != nil {
 		return err
 	}
+	defer func() { _ = cli.Close() }()
 	msgs, errs := cli.Events(ctx, events.ListOptions{})
 	e.setRunning(true)
 	for {

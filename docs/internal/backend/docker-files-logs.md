@@ -306,7 +306,11 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   proxy case above, and fails on the code before the start check.
 - **`events.go` keeps what Docker throws away**, so "why did this restart at 04:00" has an answer. An
   in-memory ring: an event log worth keeping across restarts belongs in the audit table. `oom` and
-  `health_status: unhealthy` justify the feature alone. `EventFilter{Kinds, Search, Container, Stack, Network}`
+  `health_status: unhealthy` justify the feature alone. Its stream has an Engine client of its own
+  (`newAPIClient`), not the one every request shares. The library's `Events` reads the client's API
+  version before its own request, outside the lock that settles the version on a client's first
+  request, so a stream opened on the shared client raced whichever request settled it first
+  (`TestTheEventStreamSettlesAVersionOfItsOwn`, under `-race`). `EventFilter{Kinds, Search, Container, Stack, Network}`
   is the one question every reader asks of it, and `Find` applies it **while walking the ring** rather
   than to a slice of its newest entries — one container's events are a sliver of a busy host's, and a
   limit taken first answered a quiet container with two hundred of everyone else's. A container matches
