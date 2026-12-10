@@ -1034,7 +1034,13 @@ function ManagerBody({
               />
               <PreviewPanel
                 entry={activeEntry}
-                folder={here}
+                folder={
+                  // Held inside a place, its top is called what the crumbs
+                  // call it: a volume, not its mountpoint's `_data`.
+                  here && root && here.path === cleanPath(root.path)
+                    ? { ...here, name: root.label }
+                    : here
+                }
                 canWrite={canWrite}
                 onColour={(entry, colour) => void setColour(entry, colour)}
                 onOpen={(p) => guard.at(p, () => setEditing(p))}
