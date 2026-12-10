@@ -100,29 +100,32 @@ export function NetworkMembersTab({
       data-slot="network-members"
       className={cn("flex min-h-0 min-w-0 flex-1 flex-col", className)}
     >
-      <PaneHeader className="min-h-11 gap-2 px-3">
-        {members.length > 0 && (
-          <SearchInput
-            dense
-            clearable
-            stopEscape
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Filter"
-            aria-label="Filter the members by name, address or network"
-            containerClassName="min-w-0 flex-1 sm:w-60 sm:flex-none"
-          />
-        )}
-        {count && (
-          <span
-            data-slot="member-count"
-            className="numeric shrink-0 text-hint text-muted-foreground"
-          >
-            {count}
-          </span>
-        )}
-        {remote.length > 0 && <RemoteCount tasks={remote} />}
-      </PaneHeader>
+      {/* Over nothing the strip would be an empty band: nothing to filter or count. */}
+      {(members.length > 0 || remote.length > 0) && (
+        <PaneHeader className="min-h-11 gap-2 px-3">
+          {members.length > 0 && (
+            <SearchInput
+              dense
+              clearable
+              stopEscape
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Filter"
+              aria-label="Filter the members by name, address or network"
+              containerClassName="min-w-0 flex-1 sm:w-60 sm:flex-none"
+            />
+          )}
+          {count && (
+            <span
+              data-slot="member-count"
+              className="numeric shrink-0 text-hint text-muted-foreground"
+            >
+              {count}
+            </span>
+          )}
+          {remote.length > 0 && <RemoteCount tasks={remote} />}
+        </PaneHeader>
+      )}
 
       {!known && (
         <NoticeLine

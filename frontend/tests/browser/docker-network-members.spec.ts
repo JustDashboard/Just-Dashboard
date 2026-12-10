@@ -293,9 +293,10 @@ test("a network nothing is on says so, with Attach", async ({ page }) => {
   // The pane is its frame: no dashed box flush with the sheet's edges.
   await expect(pane(page).locator("[data-slot=empty-state]")).toHaveCSS("border-top-width", "0px")
   await expect(table(page)).toHaveCount(0)
-  // No filter and no count over nothing.
+  // No filter and no count over nothing, and no empty strip where they would be.
   await expect(pane(page).getByRole("textbox")).toHaveCount(0)
   await expect(pane(page).locator("[data-slot=member-count]")).toHaveCount(0)
+  await expect(pane(page).locator("[data-slot=pane-header]")).toHaveCount(0)
   await pane(page).getByRole("button", { name: "Attach", exact: true }).last().click()
   const attach = page.getByRole("dialog", { name: "Attach a container" })
   await attach.getByRole("combobox").click()
