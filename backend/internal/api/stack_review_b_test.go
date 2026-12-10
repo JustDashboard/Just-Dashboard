@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
@@ -429,9 +430,25 @@ func TestAStacksOtherFilesAreReadWithinBounds(t *testing.T) {
 		writeStackFile(t, path, "services: {}\n")
 		many = append(many, path)
 	}
-	others, unread := s.stackOtherFiles(&dockerx.ComposeStack{Name: "shop", WorkingDir: dir, ConfigFiles: many})
-	if len(others) != dockerx.MaxOtherComposeFiles || strings.Join(unread, ",") != "5 more files" {
+	stack := &dockerx.ComposeStack{Name: "shop", WorkingDir: dir, ConfigFiles: many}
+	others, unread := s.stackOtherFiles(stack)
+	if len(others) != dockerx.MaxOtherComposeFiles || strings.Join(unread, ",") != strings.Join(many[1+dockerx.MaxOtherComposeFiles:], ",") {
 		t.Fatalf("read %d, unread %q", len(others), unread)
+	}
+	// A file past the count is named, so a preview against a record that
+	// kept it (the label's files reordered since) neither reads it as
+	// removed nor names every one of a label's files in its note.
+	first := "services: {}\n"
+	prev := &dockerx.StackDeployment{Config: first, CreatedAt: time.Now().Add(-time.Hour),
+		OtherFiles: append(append([]dockerx.ComposeFileText{}, others...),
+			dockerx.ComposeFileText{Path: many[len(many)-1], Content: "services: {}\n"})}
+	preview := (&dockerx.Client{}).PreviewDeploy(context.Background(), stack, first, prev, "up",
+		dockerx.PreviewFacts{Others: others, Unread: unread})
+	if len(preview.Files) != 0 {
+		t.Fatalf("a file the stack still starts with read as changed: %+v", preview.Files)
+	}
+	if note := strings.Join(preview.Caveats, "\n"); !strings.Contains(note, "Could not read "+strings.Join(unread[:3], ", ")+" and 2 more files, so their changes are not shown.") {
+		t.Fatalf("caveats: %s", note)
 	}
 
 	big := strings.Repeat("#", dockerx.MaxOtherComposeBytes/2+1) + "\n"

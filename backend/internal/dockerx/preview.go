@@ -263,10 +263,14 @@ func (c *Client) PreviewDeploy(
 // could not be compared.
 func otherFileChanges(previous *StackDeployment, facts PreviewFacts) ([]FileDiff, []string) {
 	files, notes := []FileDiff{}, []string{}
-	switch len(facts.Unread) {
-	case 0:
-	case 1:
+	switch unread := len(facts.Unread); {
+	case unread == 0:
+	case unread == 1:
 		notes = append(notes, "Could not read "+facts.Unread[0]+", so its changes are not shown.")
+	case unread > namedUnread:
+		// A label may name any number of files: the note names a few.
+		notes = append(notes, "Could not read "+join(facts.Unread[:namedUnread], ", ")+" and "+
+			plural(unread-namedUnread, "more file", "more files")+", so their changes are not shown.")
 	default:
 		notes = append(notes, "Could not read "+join(facts.Unread, ", ")+", so their changes are not shown.")
 	}
@@ -308,6 +312,10 @@ func otherFileChanges(previous *StackDeployment, facts PreviewFacts) ([]FileDiff
 	}
 	return files, notes
 }
+
+// namedUnread is how many of the other files it could not read a preview's
+// note names before it counts the rest.
+const namedUnread = 3
 
 func diffChanges(diff []DiffLine) bool {
 	for _, line := range diff {
