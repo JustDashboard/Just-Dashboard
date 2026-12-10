@@ -30,8 +30,10 @@ type fakeLogContainer struct {
 }
 
 type fakeLogEngine struct {
-	mu         sync.Mutex
-	inspects   map[string]int
+	mu       sync.Mutex
+	inspects map[string]int
+	// reads counts the log requests each container was asked.
+	reads      map[string]int
 	containers []fakeLogContainer
 }
 
@@ -49,7 +51,7 @@ func (f *fakeLogEngine) change(fn func([]fakeLogContainer) []fakeLogContainer) {
 // does: to the nanosecond the client sent.
 func serveFakeLogEngine(t *testing.T, s *Server, containers ...fakeLogContainer) *fakeLogEngine {
 	t.Helper()
-	fake := &fakeLogEngine{inspects: map[string]int{}, containers: containers}
+	fake := &fakeLogEngine{inspects: map[string]int{}, reads: map[string]int{}, containers: containers}
 	find := func(ref string) *fakeLogContainer {
 		fake.mu.Lock()
 		defer fake.mu.Unlock()
@@ -108,6 +110,9 @@ func serveFakeLogEngine(t *testing.T, s *Server, containers ...fakeLogContainer)
 				"State": map[string]any{"Status": c.state, "Running": c.state == "running"},
 			})
 		case "logs":
+			fake.mu.Lock()
+			fake.reads[c.id]++
+			fake.mu.Unlock()
 			if c.logError != "" {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusInternalServerError)
@@ -475,7 +480,7 @@ func openStackStream(t *testing.T, s *Server, query string) func() (string, bool
 	conn.SetReadDeadline(time.Now().Add(6*stackRejoin + 10*time.Second))
 	kind, data := readFrame(t, conn)
 	var meta streamMeta
-	if err := json.Unmarshal(data, &meta); err != nil || kind != "meta" || meta.Kind != logsx.KindStack || meta.Label != "shop" {
+	if err := json.Unmarshal(data, &meta); err != nil || kind != "meta" || meta.Kind != logsx.KindStack || (meta.Label != "shop" && !strings.HasPrefix(meta.Label, "shop/")) {
 		t.Fatalf("first frame = %s %s", kind, data)
 	}
 	pending := []string{}
@@ -620,5 +625,150 @@ func TestContainerSearchEndsInsideASecond(t *testing.T) {
 	}
 	if strings.Join(got, ",") != "db,worker,web,web,db" {
 		t.Errorf("the stack up to 35 ms in = %v; every container is cut at the same instant", got)
+	}
+}
+
+// One service of a stack is a source of its own, `stack:<project>/<service>`:
+// every container that ran it — a second replica, the one a redeploy left
+// exited beside its replacement — merged by time, read through the lens they
+// share, and nothing of the other services.
+func TestStackServiceIsASourceOfItsOwn(t *testing.T) {
+	s := testServer(t)
+	base := time.Date(2026, 9, 27, 10, 0, 0, 0, time.UTC)
+	at := func(ms int) time.Time { return base.Add(time.Duration(ms) * time.Millisecond) }
+	stack := append(shopStack(base),
+		fakeLogContainer{
+			id: "ffffffffffff6666", name: "shop-web-2", project: "shop", service: "web", state: "running",
+			image: "ghcr.io/acme/shop-web:1", imageID: "sha256:" + strings.Repeat("e", 64), configImage: "ghcr.io/acme/shop-web:1",
+			lines: []string{stamped(at(25), "replica two: GET /cart 200")},
+		},
+		fakeLogContainer{
+			id: "999999999999aaaa", name: "shop-web-old", project: "shop", service: "web", state: "exited",
+			image: "ghcr.io/acme/shop-web:0", imageID: "sha256:" + strings.Repeat("c", 64), configImage: "ghcr.io/acme/shop-web:0",
+			lines: []string{stamped(at(1), "the release before: shutting down")},
+		},
+	)
+	fake := serveFakeLogEngine(t, s, stack...)
+	c := &client{t: t, h: s.Routes(), cookie: signIn(t, s)}
+
+	res := decode[logsx.SearchResult](t, c.do("GET", "/api/v1/logs/search?source=stack:shop/web&lens=none", "", nil))
+	got := []string{}
+	containers := map[string]bool{}
+	for _, l := range res.Lines {
+		got = append(got, l.Source+":"+l.Text)
+		containers[l.Attrs["container"]] = true
+	}
+	want := []string{
+		"web:the release before: shutting down",
+		"web:listening on :3000",
+		"web:GET /orders 200",
+		"web:replica two: GET /cart 200",
+		"web:GET /orders 500 relation userz does not exist",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("lines:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if len(containers) != 3 || len(res.Files) != 1 || res.Files[0].Path != "stack:shop/web" {
+		t.Errorf("containers %v, files %+v", containers, res.Files)
+	}
+	for _, id := range []string{"aaaaaaaaaaaa1111", "cccccccccccc3333", "dddddddddddd4444"} {
+		if fake.reads[id] != 0 {
+			t.Errorf("read %s's log for another service's source", id)
+		}
+	}
+
+	one := decode[logsx.Source](t, c.do("GET", "/api/v1/logs/source?source=stack:shop/web", "", nil))
+	if one.ID != "stack:shop/web" || one.Label != "web" || one.Kind != logsx.KindStack || one.Detail != "shop · 3 containers" || one.Status != "running" {
+		t.Errorf("/logs/source = %+v", one)
+	}
+	if !slices.Equal(one.Images, []string{"ghcr.io/acme/shop-web:1", "ghcr.io/acme/shop-web:0"}) {
+		t.Errorf("images = %v", one.Images)
+	}
+	db := decode[logsx.Source](t, c.do("GET", "/api/v1/logs/source?source=stack:shop/db", "", nil))
+	if db.Label != "db" || db.Detail != "shop · 1 container" || !slices.Equal(db.Images, []string{"postgres:17"}) {
+		t.Errorf("db source = %+v", db)
+	}
+	if lens, _ := logsx.LensByID("postgres"); lens != nil && db.Lens != "postgres" {
+		t.Errorf("db reads through %q; a service is read through its own image's lens", db.Lens)
+	}
+
+	export := c.do("GET", "/api/v1/logs/download?source=stack:shop/worker", "", nil)
+	if export.Code != http.StatusOK || !strings.Contains(export.Body.String(), "worker exited 1") || strings.Contains(export.Body.String(), "GET /orders") {
+		t.Errorf("one service's export: %d\n%s", export.Code, export.Body.String())
+	}
+
+	for query, status := range map[string]int{
+		"stack:shop/cache":     http.StatusNotFound,
+		"stack:shop/":          http.StatusBadRequest,
+		"stack:shop/web/extra": http.StatusBadRequest,
+		"stack:shop/..":        http.StatusBadRequest,
+		"stack:/web":           http.StatusBadRequest,
+	} {
+		if rec := c.do("GET", "/api/v1/logs/search?source="+query, "", nil); rec.Code != status {
+			t.Errorf("%s: status %d, want %d", query, rec.Code, status)
+		}
+	}
+}
+
+// A filter on the service decides a container's lines before one is read —
+// every line carries its service — so the stack reads only the logs it can
+// keep any of, and answers the same.
+func TestStackSearchReadsOnlyTheServicesItsFilterKeeps(t *testing.T) {
+	s := testServer(t)
+	base := time.Date(2026, 9, 27, 10, 0, 0, 0, time.UTC)
+	fake := serveFakeLogEngine(t, s, shopStack(base)...)
+	c := &client{t: t, h: s.Routes(), cookie: signIn(t, s)}
+
+	res := decode[logsx.SearchResult](t, c.do("GET", "/api/v1/logs/search?source=stack:shop&lens=none&f=service:worker", "", nil))
+	if res.Matched != 2 || !res.Complete || res.Lines[0].Text != "worker started" {
+		t.Errorf("worker only: matched %d, complete %v, lines %+v", res.Matched, res.Complete, res.Lines)
+	}
+	if fake.reads["aaaaaaaaaaaa1111"] != 0 || fake.reads["bbbbbbbbbbbb2222"] != 0 || fake.reads["cccccccccccc3333"] != 1 {
+		t.Errorf("reads = %v; only the worker's log can hold a worker line", fake.reads)
+	}
+
+	res = decode[logsx.SearchResult](t, c.do("GET", "/api/v1/logs/search?source=stack:shop&lens=none&f=service:!db", "", nil))
+	for _, l := range res.Lines {
+		if l.Source == "db" {
+			t.Errorf("hidden service's line: %+v", l)
+		}
+	}
+	if res.Matched != 5 || fake.reads["aaaaaaaaaaaa1111"] != 0 {
+		t.Errorf("without db: matched %d, reads %v", res.Matched, fake.reads)
+	}
+
+	// Ruling every service out is an empty answer, not "no log could be read".
+	rec := c.do("GET", "/api/v1/logs/search?source=stack:shop&f=service:cache", "", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("a filter that keeps no service: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// One service's live tail is that service's lines only, followed until the
+// last of its containers stops — whatever the rest of the stack goes on doing.
+func TestStackServiceStreamFollowsOnlyItsService(t *testing.T) {
+	s := testServer(t)
+	base := time.Date(2026, 9, 27, 10, 0, 0, 0, time.UTC)
+	fake := serveFakeLogEngine(t, s, shopStack(base)...)
+	next := openStackStream(t, s, "source=stack:shop/web&lines=10&lens=none")
+	got := readStackLines(t, next, 4)
+	fake.change(func(cs []fakeLogContainer) []fakeLogContainer {
+		cs[1].state = "exited"
+		return cs
+	})
+	got = append(got, readStackLines(t, next, -1)...)
+	want := []string{
+		"web:listening on :3000",
+		"web:GET /orders 200",
+		"web:GET /orders 500 relation userz does not exist",
+		"web:GET /health 200",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("stream:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.reads["aaaaaaaaaaaa1111"] != 0 {
+		t.Errorf("the database's log was read for the web's tail: %v", fake.reads)
 	}
 }
