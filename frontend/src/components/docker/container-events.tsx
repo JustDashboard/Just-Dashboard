@@ -97,6 +97,7 @@ export function ContainerEvents({
   stack,
   healthcheck,
   product,
+  productOf,
   onOutput,
 }: {
   containerId?: string
@@ -106,6 +107,8 @@ export function ContainerEvents({
   healthcheck?: boolean
   /** What the container is, for each row's mark. */
   product?: string
+  /** What each service of a stack is, for its rows' marks, where the page knows. */
+  productOf?: (service: string) => string | undefined
   /** The output around an exit, where the page can open it. */
   onOutput?: (event: DockerEvent) => void
 }) {
@@ -215,7 +218,7 @@ export function ContainerEvents({
                       <EventItem
                         key={entry.key}
                         entry={entry}
-                        product={product}
+                        product={rowProduct(entry, product, productOf)}
                         named={Boolean(stack)}
                         arrived={arrived.has(entry.key)}
                         onOutput={onOutput}
@@ -435,6 +438,16 @@ function EventItem({
       </div>
     </li>
   )
+}
+
+/** A row's mark: its service's product in a stack where the page knows it, else the page's. */
+function rowProduct(
+  entry: EventEntry,
+  product: string | undefined,
+  productOf: ((service: string) => string | undefined) | undefined,
+) {
+  const service = (entry.kind === "loop" ? entry.exit : entry.event).service
+  return (service && productOf?.(service)) || product
 }
 
 /**

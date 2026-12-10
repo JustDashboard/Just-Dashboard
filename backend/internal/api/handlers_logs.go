@@ -163,6 +163,8 @@ type logTarget struct {
 	kind logsx.SourceKind
 	// id is the container id, PM2 identity, systemd unit or compose project.
 	id string
+	// service narrows a stack to one compose service's containers.
+	service string
 	// idents are a journal-id source's syslog identifiers.
 	idents []string
 	path   string
@@ -172,6 +174,10 @@ type logTarget struct {
 // stackProject is what docker compose accepts as a project name, which is
 // also what keeps the id from being anything but a name.
 var stackProject = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+
+// stackService is what compose accepts as a service name. A slash is in
+// neither it nor a project name, so `stack:<project>/<service>` splits one way.
+var stackService = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
 
 // maxJournalIdents bounds a journal-id source. Each is its own -t, and the
 // sources the pages build name five at most.
@@ -189,10 +195,17 @@ func parseLogTarget(raw string) (logTarget, error) {
 		return logTarget{kind: logsx.KindDocker, id: id, label: id}, nil
 	}
 	if project, ok := strings.CutPrefix(raw, "stack:"); ok {
+		project, service, one := strings.Cut(project, "/")
 		if !stackProject.MatchString(project) {
 			return logTarget{}, httpx.BadRequest("stack source needs a compose project name")
 		}
-		return logTarget{kind: logsx.KindStack, id: project, label: project}, nil
+		if !one {
+			return logTarget{kind: logsx.KindStack, id: project, label: project}, nil
+		}
+		if !stackService.MatchString(service) {
+			return logTarget{}, httpx.BadRequest("stack source needs a compose service name after the slash")
+		}
+		return logTarget{kind: logsx.KindStack, id: project, service: service, label: project + "/" + service}, nil
 	}
 	if name, ok := strings.CutPrefix(raw, "pm2:"); ok {
 		if name == "" {
@@ -563,7 +576,7 @@ func (s *Server) handleLogSearch(w http.ResponseWriter, r *http.Request) error {
 		httpx.JSON(w, http.StatusOK, res)
 		return nil
 	case logsx.KindStack:
-		res, err := s.searchStack(ctx, target.id, opts)
+		res, err := s.searchStack(ctx, target.id, target.service, opts)
 		if err != nil {
 			return err
 		}
@@ -1071,7 +1084,7 @@ func (s *Server) handleLogDownload(w http.ResponseWriter, r *http.Request) error
 		case logsx.KindDocker:
 			res, err = s.searchContainer(ctx, target.id, opts)
 		case logsx.KindStack:
-			res, err = s.searchStack(ctx, target.id, opts)
+			res, err = s.searchStack(ctx, target.id, target.service, opts)
 		default:
 			res, err = s.searchJournal(ctx, target, opts, boot, q.Get("lens") != "")
 		}
@@ -1222,7 +1235,7 @@ func (s *Server) handleLogStream(w http.ResponseWriter, r *http.Request) error {
 	if target.kind == logsx.KindStack {
 		// A stack with no containers is a 404 the page can show, not a
 		// socket that opens and ends.
-		if members, err = s.stackMembers(r.Context(), target.id); err != nil {
+		if members, err = s.stackMembers(r.Context(), target.id, target.service); err != nil {
 			return err
 		}
 	}
@@ -1251,7 +1264,7 @@ func (s *Server) handleLogStream(w http.ResponseWriter, r *http.Request) error {
 		}
 	case logsx.KindStack:
 		meta.Lens = stackLens(members, filter)
-		s.followStack(ctx, target.id, members, filter, lines, out)
+		s.followStack(ctx, target.id, target.service, members, filter, lines, out)
 	case logsx.KindPM2:
 		if err := s.followPM2(ctx, target.id, lines, filter, out); err != nil {
 			conn.SendError(err.Error())
@@ -1589,9 +1602,12 @@ func (s *Server) describeLogSource(ctx context.Context, t logTarget) (logsx.Sour
 		}
 		return s.containerSource(ctx, d.Container), nil
 	case logsx.KindStack:
-		members, err := s.stackMembers(ctx, t.id)
+		members, err := s.stackMembers(ctx, t.id, t.service)
 		if err != nil {
 			return logsx.Source{}, err
+		}
+		if t.service != "" {
+			return s.stackServiceSource(ctx, t.id, t.service, members), nil
 		}
 		containers := make([]dockerx.Container, len(members))
 		for i, m := range members {

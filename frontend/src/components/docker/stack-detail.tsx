@@ -41,7 +41,7 @@ import {
 import { useComposeDraft } from "@/components/docker/stack-compose"
 import { StackComposeTab, type ComposeView } from "@/components/docker/stack-compose-tab"
 import { StackFilesTab } from "@/components/docker/stack-files"
-import { StackLogs } from "@/components/docker/stack-logs"
+import { StackLogsTab } from "@/components/docker/stack-logs"
 import { isDashboardStack } from "@/components/docker/containers"
 import { StackOverview } from "@/components/docker/stack-overview"
 import { useServiceVerbs } from "@/components/docker/stack-service-verbs"
@@ -571,7 +571,9 @@ function StackBody({
 
           {/* The workbenches: the window's height, the sheet's edges. */}
           <TabsContent value="logs" className={WORKBENCH_PANE}>
-            {tab === "logs" && <StackLogs stack={data} readings={readings} productOf={productOf} />}
+            {tab === "logs" && (
+              <StackLogsTab stack={data} readings={readings} productOf={productOf} view={logView} />
+            )}
           </TabsContent>
           {files && (
             <TabsContent value="files" className={WORKBENCH_PANE}>

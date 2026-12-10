@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 import { recordProgress } from "./progress-recording"
 import { risen } from "./risen"
 import { expectRowIsOneStop } from "./row-name-stop"
@@ -524,22 +524,181 @@ test("on a phone, what compose reads and the folder are panes", async ({ page })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
-test("Logs lists the services that write into it and narrows to one", async ({ page }) => {
+/** The sources the page asked the server to describe and to stream, in order. */
+function sourcesAsked(page: Page) {
+  const asked: string[] = []
+  const note = (raw: string) => {
+    const url = new URL(raw)
+    if (/\/api\/v1\/logs\/(source|stream)$/.test(url.pathname)) {
+      asked.push(url.searchParams.get("source") ?? "")
+    }
+  }
+  page.on("request", (request) => note(request.url()))
+  page.on("websocket", (socket) => note(socket.url()))
+  return asked
+}
+
+/** The searches the page made, by their parameters. */
+function searches(page: Page) {
+  const asked: URLSearchParams[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.pathname.endsWith("/api/v1/logs/search")) asked.push(url.searchParams)
+  })
+  return asked
+}
+
+/** Where a row stands and how tall it is, once it has stopped moving. */
+async function atRest(row: Locator) {
+  let last = ""
+  await expect
+    .poll(async () => {
+      const box = await row.boundingBox()
+      const now = JSON.stringify(box && [box.y, box.height])
+      const still = now === last
+      last = now
+      return still
+    })
+    .toBe(true)
+  const box = (await row.boundingBox())!
+  return { y: box.y, height: box.height }
+}
+
+test("Logs is a workbench of Output and Events, with a source for each service", async ({
+  page,
+}) => {
   await mockStackDetail(page)
-  await page.setViewportSize({ width: 1680, height: 1000 })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const asked = sourcesAsked(page)
   await page.goto("/docker/stacks/shop?tab=logs")
 
-  const strip = page.getByRole("navigation", { name: "Services in this log" })
-  await expect(strip.getByRole("button", { name: "Only worker" })).toContainText("46 errors")
-  await expect(strip.getByRole("button", { name: "Every service" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
+  // No grid of service cards over the lines: the strip, then the lines.
+  await expect(page.getByRole("navigation", { name: "Services in this log" })).toHaveCount(0)
+  const strip = page.getByRole("tablist", { name: "Log view" })
+  await expect(strip.getByRole("tab", { name: "Output" })).toHaveAttribute("data-state", "active")
+  await expect(strip.getByRole("tab", { name: "Events" })).toBeVisible()
+  await expect(page.getByLabel("Log lines")).toContainText("checkpoint complete")
+  await expect(page.getByText(/^Errors$/)).toHaveCount(0)
+
+  // The source picker: the stack, each service with a container (never
+  // the one compose never created), then the daemon. A service's errors in
+  // the last hour are beside its name in the list, not in the trigger.
+  const source = page.getByRole("combobox", { name: "Source" })
+  await expect(source).toHaveText("All services")
+  await source.click()
+  const options = page.getByRole("option")
+  await expect(options.first()).toHaveText("All services")
+  await expect(options.last()).toHaveText("Docker daemon")
+  await expect(options).toHaveCount(7)
+  await expect(page.getByRole("option", { name: /^search/ })).toHaveCount(0)
+  await expect(page.getByRole("option", { name: /^worker/ })).toHaveAccessibleName(
+    /^worker ?, 46 errors$/,
   )
-  await strip.getByRole("button", { name: "Only worker" }).click()
-  await expect(strip.getByRole("button", { name: "Only worker" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
+  await expect(page.getByRole("option", { name: /^web/ })).toHaveAccessibleName("web")
+
+  await page.getByRole("option", { name: /^worker/ }).click()
+  await expect(source).toHaveText("worker")
+  await expect.poll(() => asked).toContain("stack:shop/worker")
+  const lines = page.getByLabel("Log lines")
+  await expect(lines).toContainText("could not reach the queue")
+  await expect(lines).not.toContainText("checkpoint complete")
+})
+
+test("Events names each row by its service, rows keep their height, and an exit opens its minute", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const asked = searches(page)
+  await page.goto("/docker/stacks/shop?tab=logs")
+  const strip = page.getByRole("tablist", { name: "Log view" })
+  await strip.getByRole("tab", { name: "Events" }).click()
+
+  const events = page.getByRole("region", { name: "Stack events" })
+  const loop = events.getByRole("listitem").filter({ hasText: /^Restarted ×/ })
+  await expect(loop).toContainText("worker")
+  // An exit somebody asked for is not a crash: api's clean stop is no red tag.
+  await expect(events.getByRole("listitem").filter({ hasText: "api exited" })).not.toContainText(
+    /exit \d/,
   )
+  const before = await atRest(loop)
+  await loop.getByRole("button", { name: "Last lines" }).click()
+  const lastLines = page.getByRole("dialog", { name: /^Last lines/ })
+  await expect(lastLines).toBeVisible()
+  expect(await atRest(loop)).toEqual(before)
+  await page.keyboard.press("Escape")
+  await expect(lastLines).toHaveCount(0)
+
+  // With All services open, the minute around the exit is the whole stack's.
+  await loop.getByRole("button", { name: "Output around this" }).click()
+  await expect(strip.getByRole("tab", { name: "Output" })).toHaveAttribute("data-state", "active")
+  await expect(
+    page.getByRole("navigation", { name: "Log mode" }).getByRole("button", { name: "History" }),
+  ).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByText(/^Around \d/)).toBeVisible()
+  const source = page.getByRole("combobox", { name: "Source" })
+  await expect(source).toHaveText("All services")
+  const lastHistory = () => {
+    const last = asked.filter((one) => one.get("limit") === "3000").at(-1)
+    return (
+      last && [last.get("source"), Date.parse(last.get("until")!) - Date.parse(last.get("since")!)]
+    )
+  }
+  await expect.poll(lastHistory).toEqual(["stack:shop", 120_000])
+
+  // With another service open, it is the service that exited.
+  await source.click()
+  await page.getByRole("option", { name: /^api/ }).click()
+  await expect(source).toHaveText("api")
+  await strip.getByRole("tab", { name: "Events" }).click()
+  await loop.getByRole("button", { name: "Output around this" }).click()
+  await expect(source).toHaveText("worker")
+  await expect.poll(lastHistory).toEqual(["stack:shop/worker", 120_000])
+})
+
+test("Logs takes the window under the views", async ({ page }) => {
+  await mockStackDetail(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop?tab=logs")
+  const workbench = page.locator("[data-slot=logs-workbench]")
+  await expect(page.getByLabel("Log lines")).toBeVisible()
+  // The view runs to the foot of the box the page gives it, across its
+  // width, and owns its scrolling: the page itself does not scroll.
+  const panel = (await page.getByRole("tabpanel", { name: "Logs" }).boundingBox())!
+  const box = (await workbench.boundingBox())!
+  expect(Math.round(box.x)).toBe(Math.round(panel.x))
+  expect(Math.round(box.width)).toBe(Math.round(panel.width))
+  expect(Math.round(box.y + box.height)).toBe(Math.round(panel.y + panel.height))
+  // The page leaves no padding under a workbench: its foot is the sheet's.
+  const sheet = (await page.locator("[data-slot=page]").boundingBox())!
+  expect(Math.round(box.width)).toBe(Math.round(sheet.width))
+  expect(Math.round(box.y + box.height)).toBe(Math.round(sheet.y + sheet.height))
+  expect(
+    await page.evaluate(() => {
+      const root = document.scrollingElement!
+      return root.scrollHeight <= root.clientHeight
+    }),
+  ).toBe(true)
+})
+
+test("on a phone the stack's logs are one pane with the views on a bar at its foot", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/docker/stacks/shop?tab=logs")
+
+  const bar = page.getByRole("navigation", { name: "Log view" })
+  await expect(bar).toBeVisible()
+  await expect(page.getByRole("tablist", { name: "Log view" })).toHaveCount(0)
+  await expect(bar.getByRole("button", { name: /^Output/ })).toHaveAttribute("aria-current", "page")
+  await expect(page.getByRole("combobox", { name: "Source" })).toBeVisible()
+  // Nothing scrolls sideways.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+
+  await bar.getByRole("button", { name: /^Events/ }).click()
+  await expect(page.getByRole("region", { name: "Stack events" })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
 test("progress: Compose output is visible inside the confirmation while the command runs", async ({

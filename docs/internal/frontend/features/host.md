@@ -1157,10 +1157,19 @@ that does something.
     that file into File as a draft opened on its diff. The strip of time in each file's colour is gone
     (0.9.3): the rail's hashes say when the file changed. A record made from outside the roots says
     its file is withheld;
-  - its logs as one source (`stack-logs.tsx`, `stack:<name>`: every container merged by time, each line
-    under its service in that service's hue, the stack's readings over it, and an Events view of what
-    Docker did to the project), under a strip of the services writing into it — each with its state,
-    its lines and errors in the last hour and their shape — where a press narrows the log to one.
+  - its logs as a workbench (`stack-logs.tsx` → `StackLogsTab`, 0.9.3), the container's own
+    (`docker-logs-workbench.tsx`, `DockerLogsWorkbench`): **Output** and **Events** on one strip, Events
+    counting the hour's disruptions in amber. Output's source picker is **All services**
+    (`stack:<name>`: every container merged by time, exited ones included, each line under its service
+    in that service's lane colour), then each service that has a container on its own
+    (`stack:<name>/<service>`: its replicas and the one a redeploy left, read through its own image's
+    lens, so History keeps working across a recreate; its lines drop the service column), then the
+    Docker daemon. A service that wrote errors in the last hour says how many beside its name in the
+    list (`ServiceLogSource.errors`, one search of the stack faceted by service each minute), never in
+    the trigger. Events is `ContainerEvents` over the project, each row named by its service and marked
+    by its product; an exit's *Output around this* opens History a minute either side, on All services
+    when that is open, else on the service that exited. No cards, readings or Insights over the pane;
+    on a phone one pane with the two views on a bar at its foot.
 
   The outline and the line diff are `stack-views.ts`, unit-tested; the line diff
   (`lib/line-diff.ts`) trims equal head and foot lines and falls back to removed-then-added past
@@ -1273,7 +1282,7 @@ that does something.
   path onto a volume (a file is refused, with the reason). A running database's files are named in
   one quiet line over the listing. With nothing mounted the tab says
   so in one sentence, with Not kept under it. On a phone it is one pane at a time: Mounts, Folder
-  (*Not kept* when that is open), Details. **Logs** (`container-logs-tab.tsx`, 0.9.3) is a workbench drawn as a deployment's Logs page: one
+  (*Not kept* when that is open), Details. **Logs** (`container-logs-tab.tsx` over `docker-logs-workbench.tsx`, which the stack's page draws too, 0.9.3) is a workbench drawn as a deployment's Logs page: one
   strip of two views, **Output** and **Events** (Events counting the hour's failed exits, OOM kills
   and restarts in amber, `disruptionsSince`; an exit somebody asked for, a stop's 143, is read as the
   stop it was by `settleAskedExits` there, on the rows and on the Overview's Recent, as on the Events

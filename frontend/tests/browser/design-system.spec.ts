@@ -2218,6 +2218,11 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
   ],
   // A stack's workbench views too (0.9.3).
   [
+    "/docker/stacks/shop?tab=logs",
+    (page) => mockStackDetail(page),
+    (page) => page.getByRole("tab", { name: /^Events/ }),
+  ],
+  [
     "/docker/stacks/shop?tab=files",
     (page) => mockStackDetail(page),
     (page) => page.locator("[data-file-listing]"),

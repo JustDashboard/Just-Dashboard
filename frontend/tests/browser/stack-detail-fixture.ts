@@ -769,16 +769,17 @@ function logSearch(params: URLSearchParams) {
         : LINES_AN_HOUR
   const values = Object.entries(counts).map(([value, count]) => ({ value, count }))
   const total = values.reduce((sum, v) => sum + v.count, 0)
-  const histogram = Array.from({ length: 12 }, (_, i) => ({
-    start: iso((12 - i) * 5 * MIN),
-    total: 0,
-    counts: Object.fromEntries(
-      Object.entries(counts).map(([name, count], k) => [
-        name,
-        Math.round((count / 12) * (1 + Math.sin(i / 2 + k) * 0.6)),
-      ]),
-    ),
-  }))
+  const histogram = Array.from({ length: 12 }, (_, i) => {
+    const each = Object.entries(counts).map(([name, count], k) => [
+      name,
+      Math.round((count / 12) * (1 + Math.sin(i / 2 + k) * 0.6)),
+    ])
+    return {
+      start: iso((12 - i) * 5 * MIN),
+      total: each.reduce((sum, [, n]) => sum + Number(n), 0),
+      counts: Object.fromEntries(each),
+    }
+  })
   return {
     lines: [],
     scanned: total,
@@ -841,7 +842,10 @@ export async function mockStackDetail(
   })
   await page.routeWebSocket(/\/api\/v1\/docker\/events\/stream/, () => {})
   await page.routeWebSocket(/\/api\/v1\/logs\/stream/, (socket) => {
-    socket.send(JSON.stringify({ type: "logs", data: LOG_LINES, ts: Date.now() }))
+    // One service's source (`stack:shop/<service>`) is that service's lines.
+    const service = new URL(socket.url()).searchParams.get("source")?.split("/")[1]
+    const lines = service ? LOG_LINES.filter((line) => line.source === service) : LOG_LINES
+    socket.send(JSON.stringify({ type: "logs", data: lines, ts: Date.now() }))
   })
   await page.routeWebSocket(/\/api\/v1\/docker\/stacks\/[^/]+\/run/, (socket) => {
     const url = new URL(socket.url())
