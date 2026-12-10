@@ -14,10 +14,11 @@ import (
 
 // The gate requires a backup of where a persistent volume's files are at
 // every moment, as the coverage report reads it: a plain volume's mountpoint,
-// the folder a bind volume binds. A share's, memory's or another mount's
-// volume has an empty mountpoint whenever no container uses it, so the gate
-// refuses it rather than passing on an archive of that empty folder; another
-// driver's volume is refused as before.
+// the folder a bind volume binds. A share's or another mount's volume has an
+// empty mountpoint whenever no container uses it, so the gate refuses it
+// rather than passing on an archive of that empty folder; another driver's
+// volume is refused as before; a tmpfs or ramfs volume is memory, with
+// nothing to cover.
 func TestGateVolumeFolderIsWhereTheFilesAlwaysAre(t *testing.T) {
 	const mountpoint = "/var/lib/docker/volumes/data/_data"
 	cases := []struct {
@@ -26,14 +27,16 @@ func TestGateVolumeFolderIsWhereTheFilesAlwaysAre(t *testing.T) {
 		options   map[string]string
 		folder    string
 		elsewhere bool
+		memory    bool
 	}{
-		{"plain", "local", nil, mountpoint, false},
-		{"bind", "local", map[string]string{"type": "none", "o": "bind", "device": "/srv/media"}, "/srv/media", false},
-		{"nfs", "local", map[string]string{"type": "nfs", "o": "addr=192.0.2.10", "device": ":/export"}, "", true},
-		{"cifs", "local", map[string]string{"type": "cifs", "device": "//nas.example.com/share"}, "", true},
-		{"tmpfs", "local", map[string]string{"type": "tmpfs", "device": "tmpfs"}, "", true},
-		{"a disk", "local", map[string]string{"type": "ext4", "device": "/dev/sdb1"}, "", true},
-		{"another driver", "example/plugin", nil, "", false},
+		{"plain", "local", nil, mountpoint, false, false},
+		{"bind", "local", map[string]string{"type": "none", "o": "bind", "device": "/srv/media"}, "/srv/media", false, false},
+		{"nfs", "local", map[string]string{"type": "nfs", "o": "addr=192.0.2.10", "device": ":/export"}, "", true, false},
+		{"cifs", "local", map[string]string{"type": "cifs", "device": "//nas.example.com/share"}, "", true, false},
+		{"tmpfs", "local", map[string]string{"type": "tmpfs", "device": "tmpfs"}, "", false, true},
+		{"ramfs", "local", map[string]string{"type": "ramfs", "device": "ramfs"}, "", false, true},
+		{"a disk", "local", map[string]string{"type": "ext4", "device": "/dev/sdb1"}, "", true, false},
+		{"another driver", "example/plugin", nil, "", false, false},
 	}
 	for _, c := range cases {
 		folder, err := gateVolumeFolder(c.driver, mountpoint, c.options)
@@ -42,6 +45,9 @@ func TestGateVolumeFolderIsWhereTheFilesAlwaysAre(t *testing.T) {
 		}
 		if got := errors.Is(err, errVolumeKeptElsewhere); got != c.elsewhere {
 			t.Errorf("%s: kept elsewhere = %v (%v), want %v", c.name, got, err, c.elsewhere)
+		}
+		if got := errors.Is(err, errVolumeInMemory); got != c.memory {
+			t.Errorf("%s: memory = %v (%v), want %v", c.name, got, err, c.memory)
 		}
 		if c.folder == "" && err == nil {
 			t.Errorf("%s: no folder and no refusal", c.name)
@@ -79,5 +85,44 @@ func TestDeploymentBackupGateRefusesAVolumeKeptElsewhere(t *testing.T) {
 	}
 	if !strings.Contains(evidence.Detail, "not in a folder this server can archive") || evidence.RunID != 0 {
 		t.Fatalf("evidence %#v", evidence)
+	}
+}
+
+// A tmpfs volume is memory, as Compose's own tmpfs mounts are, which the gate
+// never asks a job to cover: it is passed over, so a deployment that keeps a
+// cache in one is not refused by a gate no job could ever satisfy, and the
+// rest of its storage is still held to the job.
+func TestDeploymentBackupGatePassesOverAVolumeThatIsMemory(t *testing.T) {
+	server := testServer(t)
+	root := server.Cfg.FileRoots[0]
+	data := filepath.Join(root, "srv", "app")
+	if err := os.MkdirAll(data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	job, err := server.modules.backupStore.Create(t.Context(), &backups.Job{
+		Name: "app-coverage", Sources: []string{data}, TargetKind: backups.TargetLocal,
+		Target: backups.TargetConfig{Path: filepath.Join(root, "archives")},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := newDeploymentBackupGate(server.modules.backupStore, server.modules.backupRunner, nil)
+	gate.volumePath = func(_ context.Context, name string) (string, error) {
+		mountpoint := filepath.Join(root, "volumes", name, "_data")
+		if name == "render_cache" {
+			return gateVolumeFolder("local", mountpoint, map[string]string{"type": "tmpfs", "device": "tmpfs"})
+		}
+		return gateVolumeFolder("local", mountpoint, map[string]string{"type": "none", "o": "bind", "device": data})
+	}
+	persistent, _, detail, err := gate.coverage(t.Context(), job, []string{"render_cache", "app_data"}, nil)
+	if err != nil || detail != "" {
+		t.Fatalf("a memory volume refused the gate: %q, %v", detail, err)
+	}
+	resolved, err := server.modules.backupStore.ResolveSource(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(persistent) != 1 || persistent[0] != resolved {
+		t.Fatalf("persistent %v, want only the bind volume's folder %s", persistent, resolved)
 	}
 }

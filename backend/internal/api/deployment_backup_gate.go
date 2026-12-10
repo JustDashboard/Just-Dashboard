@@ -148,16 +148,26 @@ func newDeploymentBackupGate(store *backups.Store, runner *backups.Runner, docke
 // empty folder the rest of the time, so an archive of it proves nothing.
 var errVolumeKeptElsewhere = errors.New("volume keeps its files where a backup on this server cannot read them; it requires a backup adapter where they are kept")
 
+// errVolumeInMemory is a tmpfs or ramfs volume: memory, gone when the last
+// container using it stops, so there is nothing a backup could keep. The gate
+// passes over it as Compose's own tmpfs mounts are passed over, rather than
+// refusing a deployment no job could ever cover.
+var errVolumeInMemory = errors.New("volume is memory")
+
 // gateVolumeFolder is the folder a backup must cover for a persistent volume
 // to count as covered: where its files are at every moment (a plain volume's
 // mountpoint, the folder a bind volume binds), as the coverage report reads
 // it. A volume kept elsewhere blocks the gate rather than passing on an
-// archive of its empty mountpoint.
+// archive of its empty mountpoint; a volume that is memory has nothing to
+// cover (errVolumeInMemory).
 func gateVolumeFolder(driver, mountpoint string, options map[string]string) (string, error) {
 	if driver != "local" || !filepath.IsAbs(mountpoint) {
 		return "", errors.New("volume requires a backup adapter for its storage driver")
 	}
 	folder, elsewhere := dockerx.VolumeFolder(driver, mountpoint, options)
+	if elsewhere == dockerx.KeptInMemory {
+		return "", errVolumeInMemory
+	}
 	if folder == "" {
 		return "", fmt.Errorf("%w (%s)", errVolumeKeptElsewhere, elsewhere)
 	}
@@ -303,6 +313,9 @@ func (g *deploymentBackupGate) coverage(ctx context.Context, job *backups.Job, p
 				return nil, nativeDumps, detail, errors.New(detail)
 			}
 			source, err = g.volumeMount(ctx, source)
+			if errors.Is(err, errVolumeInMemory) {
+				continue
+			}
 			if errors.Is(err, errVolumeKeptElsewhere) {
 				return nil, nativeDumps, "persistent volume's files are not in a folder this server can archive", err
 			}
