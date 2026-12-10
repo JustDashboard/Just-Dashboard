@@ -176,6 +176,50 @@ export function maskInspect(doc: Record<string, unknown>): {
   return { doc: out, masked, settings }
 }
 
+/**
+ * A network's inspect document masked as a container's is: its labels, its
+ * driver's options and its address driver's options, each read as labels
+ * (`maskLabelValue`), which is where a network can carry a credential (a
+ * plugin's token, a VPN driver's key). Mirrors `redactRawNetwork` on the
+ * server, which withholds the same below system.admin.
+ *
+ * `settings` counts what the Settings view draws: everything here but the
+ * labels Compose and this dashboard write, which Settings leaves to Inspect.
+ */
+export function maskNetworkInspect(doc: Record<string, unknown>): {
+  doc: Record<string, unknown>
+  masked: number
+  settings: number
+} {
+  let masked = 0
+  let settings = 0
+  const labels = (value: unknown) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return value
+    const kept: Record<string, unknown> = {}
+    for (const [name, text] of Object.entries(value as Record<string, unknown>)) {
+      const read = typeof text === "string" ? maskLabelValue(name, text, MASK) : undefined
+      kept[name] = read ? read.text : text
+      masked += read?.masked ?? 0
+      if (!name.startsWith("com.docker.compose.") && !name.startsWith("io.just-dashboard."))
+        settings += read?.masked ?? 0
+    }
+    return kept
+  }
+  const out: Record<string, unknown> = { ...doc }
+  if ("Labels" in doc) out.Labels = labels(doc.Labels)
+  if ("Options" in doc) out.Options = labels(doc.Options)
+  const ipam = doc.IPAM
+  if (ipam && typeof ipam === "object" && !Array.isArray(ipam)) {
+    const i = ipam as Record<string, unknown>
+    if ("Options" in i) out.IPAM = { ...i, Options: labels(i.Options) }
+  }
+  if (masked === 0) return { doc, masked, settings }
+  return { doc: out, masked, settings }
+}
+
+/** What an inspect document is of: the sections and the opening one differ. */
+export type InspectKind = "container" | "network"
+
 export type InspectSection = {
   /** The rail's key: a top-level field of the document, or one of the two made here. */
   key: string
@@ -187,6 +231,8 @@ export type InspectSection = {
 
 /** The container's own fields — its id, name, image and times — gathered as one section. */
 export const SUMMARY = "Container"
+/** A network's own fields — its id, name, driver, scope and switches — as one section. */
+export const NETWORK_SUMMARY = "Network"
 /** The whole document, for a field nobody chose a section for. */
 export const EVERYTHING = "Everything"
 
@@ -200,31 +246,61 @@ const KNOWN: Record<string, string> = {
   GraphDriver: "the layers on disk",
 }
 
+/** A network's, in the same order of asking. */
+const KNOWN_NETWORK: Record<string, string> = {
+  IPAM: "subnets, gateways, ranges",
+  Containers: "who is on it, at which address",
+  Options: "the driver's options",
+  Labels: "who made it, and the operator's own",
+  Status: "addresses in use",
+  ConfigFrom: "the network its settings come from",
+  Peers: "the swarm's nodes on it",
+  Services: "the swarm's services on it",
+}
+
 /**
- * The document as the rail lists it: the container's own scalar fields as
- * one section first, the sections the Engine nests in the order a reader
- * wants them, anything else it nests after them by name, and the whole
- * document last. A field the rail does not name is still under Everything.
+ * The document as the rail lists it: the thing's own scalar fields as one
+ * section first, the sections the Engine nests in the order a reader wants
+ * them, anything else it nests after them by name, and the whole document
+ * last. A field the rail does not name is still under Everything.
+ *
+ * A network's empty nests (no labels, no options, a `ConfigFrom` that names
+ * nothing) stay in its summary rather than taking a section that holds
+ * nothing; a container's keep the sections they always had.
  */
-export function inspectSections(doc: Record<string, Json>): InspectSection[] {
+export function inspectSections(
+  doc: Record<string, Json>,
+  kind: InspectKind = "container",
+): InspectSection[] {
+  const network = kind === "network"
+  const hints = network ? KNOWN_NETWORK : KNOWN
   const summary: Record<string, Json> = {}
   const nested: string[] = []
   for (const [key, value] of Object.entries(doc)) {
-    if (nests(value)) nested.push(key)
+    if (nests(value) && !(network && blank(value))) nested.push(key)
     else summary[key] = value
   }
-  const known = Object.keys(KNOWN).filter((key) => nested.includes(key))
-  const rest = nested.filter((key) => !(key in KNOWN)).sort((a, b) => a.localeCompare(b))
+  const known = Object.keys(hints).filter((key) => nested.includes(key))
+  const rest = nested.filter((key) => !(key in hints)).sort((a, b) => a.localeCompare(b))
   const sections: InspectSection[] = []
   if (Object.keys(summary).length > 0)
-    sections.push({
-      key: SUMMARY,
-      label: SUMMARY,
-      hint: "id, name, image, created",
-      value: summary,
-    })
+    sections.push(
+      network
+        ? {
+            key: NETWORK_SUMMARY,
+            label: NETWORK_SUMMARY,
+            hint: "id, name, driver, scope",
+            value: summary,
+          }
+        : {
+            key: SUMMARY,
+            label: SUMMARY,
+            hint: "id, name, image, created",
+            value: summary,
+          },
+    )
   for (const key of [...known, ...rest])
-    sections.push({ key, label: key, hint: KNOWN[key], value: doc[key] })
+    sections.push({ key, label: key, hint: hints[key], value: doc[key] })
   sections.push({ key: EVERYTHING, label: EVERYTHING, hint: "the whole document", value: doc })
   return sections
 }
@@ -238,9 +314,28 @@ function nests(value: Json): boolean {
   return value !== null && typeof value === "object"
 }
 
-/** Where the rail opens: the configuration, which is what most visits are for. */
+/**
+ * Nothing but empty values all the way down: `{}`, `[]`, `{"Network": ""}`.
+ * Recursion is bounded by the document's depth, which the Engine keeps small.
+ */
+function blank(value: Json): boolean {
+  if (value === null || value === "") return true
+  if (Array.isArray(value)) return value.every(blank)
+  if (typeof value === "object") return Object.values(value).every(blank)
+  return false
+}
+
+/**
+ * Where the rail opens: a container's configuration, which is what most
+ * visits are for; a network's own fields, its driver and switches, which
+ * are.
+ */
 export function openingSection(sections: InspectSection[]): string {
-  return (sections.find((section) => section.key === "Config") ?? sections[0]).key
+  return (
+    sections.find((section) => section.key === "Config") ??
+    sections.find((section) => section.key === NETWORK_SUMMARY) ??
+    sections[0]
+  ).key
 }
 
 /** How many fields a section holds: keys for an object, items for an array, one for a value. */
