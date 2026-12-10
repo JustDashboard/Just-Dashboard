@@ -208,3 +208,56 @@ func TestDeploymentBackupGateSaysWhichVolumeIsKeptWhere(t *testing.T) {
 		}
 	}
 }
+
+// After the upgrade, a job of a bind volume's mountpoint (what Back up… made
+// before it read the folder) no longer satisfies the gate, which fails closed
+// until a job takes the folder the volume binds. The refusal is the only
+// thing the reader sees of it, so it names the volume, the folder and the way
+// out; a job of the folder then passes.
+func TestDeploymentBackupGateNamesTheBindVolumeAMountpointJobMisses(t *testing.T) {
+	server := testServer(t)
+	root := server.Cfg.FileRoots[0]
+	data := filepath.Join(root, "srv", "photos")
+	mountpoint := filepath.Join(root, "volumes", "photos", "_data")
+	for _, dir := range []string{data, mountpoint} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gate := newDeploymentBackupGate(server.modules.backupStore, server.modules.backupRunner, nil)
+	gate.volumePath = func(_ context.Context, name string) (string, error) {
+		return gateVolumeFolder("local", filepath.Join(root, "volumes", name, "_data"),
+			map[string]string{"type": "none", "o": "bind", "device": data})
+	}
+	folder, err := server.modules.backupStore.ResolveSource(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name    string
+		sources []string
+		covered bool
+	}{
+		{"its mountpoint", []string{mountpoint}, false},
+		{"its folder", []string{data}, true},
+	} {
+		job, err := server.modules.backupStore.Create(t.Context(), &backups.Job{
+			Name: "Volume photos " + c.name, Sources: c.sources, TargetKind: backups.TargetLocal,
+			Target: backups.TargetConfig{Path: filepath.Join(root, "archives")},
+		}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, detail, err := gate.coverage(t.Context(), job, []string{"photos"}, nil)
+		if c.covered {
+			if err != nil || detail != "" {
+				t.Fatalf("%s: a job of the bound folder was refused: %q, %v", c.name, detail, err)
+			}
+			continue
+		}
+		want := "backup job does not take " + folder + ", where volume photos keeps its files; add that folder to the job"
+		if err == nil || detail != want {
+			t.Fatalf("%s: detail %q (%v), want %q", c.name, detail, err, want)
+		}
+	}
+}

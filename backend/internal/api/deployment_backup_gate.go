@@ -350,12 +350,14 @@ func (g *deploymentBackupGate) coverage(ctx context.Context, job *backups.Job, p
 	for i, source := range sources {
 		// What a linked database's files are, after the application's own.
 		database := i >= len(persistentSources)
+		// The volume this source is, when it is one, for the detail to name.
+		name := ""
 		if !filepath.IsAbs(source) {
 			if g.volumePath == nil || source == "" || strings.ContainsAny(source, "/\\:$\x00") {
 				detail := "persistent volume identity could not be resolved"
 				return nil, nativeDumps, detail, errors.New(detail)
 			}
-			name := source
+			name = source
 			source, err = g.volumeMount(ctx, name)
 			inMemory, elsewhere := errors.Is(err, errVolumeInMemory), errors.Is(err, errVolumeKeptElsewhere)
 			switch {
@@ -380,7 +382,15 @@ func (g *deploymentBackupGate) coverage(ctx context.Context, job *backups.Job, p
 		}
 		persistent = append(persistent, source)
 		if !backupCoversPath(job.Sources, source) || len(job.Excludes) > 0 {
-			return nil, nativeDumps, "backup job does not cover every persistent path",
+			detail := "backup job does not cover every persistent path"
+			if name != "" && len(job.Excludes) == 0 {
+				// A volume's folder, named with the volume: a bind volume's
+				// is the folder it binds, which a job of its mountpoint (what
+				// Back up… made before it read the folder) does not take.
+				detail = "backup job does not take " + source + ", where volume " + name +
+					" keeps its files; add that folder to the job"
+			}
+			return nil, nativeDumps, detail,
 				fmt.Errorf("backup job %d does not cover persistent path %s", job.ID, source)
 		}
 	}
