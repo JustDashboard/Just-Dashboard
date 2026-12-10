@@ -35,8 +35,9 @@ import {
 } from "@/components/docker/networks"
 
 /**
- * Who is on a network, as a list that is the pane: a strip with a filter, the
- * count where it says something and Attach at its end, over a table whose
+ * Who is on a network, as a list that is the pane: a strip with a filter and
+ * the count where it says something (Attach is the head's, one press away on
+ * every view, so the strip does not say it again), over a table whose
  * heading holds to the top as it scrolls (D7, drawn as the Containers list
  * is). From `lg` a row is one line across, read down its columns in the
  * order a reader asks about a member: which container, at what address, by
@@ -82,6 +83,7 @@ export function NetworkMembersTab({
   const detailed = detail !== undefined
   const known = membersKnown(network)
   const shown = useMemo(() => filterMembers(members, query, named), [members, query, named])
+  const count = known && members.length > 0 ? memberCount(members, shown.length) : ""
   const wide = useBreakpoint("lg")
   const remote = detail?.remote ?? []
   const row = {
@@ -111,20 +113,15 @@ export function NetworkMembersTab({
             containerClassName="min-w-0 flex-1 sm:w-60 sm:flex-none"
           />
         )}
-        {known && members.length > 0 && (
+        {count && (
           <span
             data-slot="member-count"
             className="numeric shrink-0 text-hint text-muted-foreground"
           >
-            {memberCount(members, shown.length)}
+            {count}
           </span>
         )}
         {remote.length > 0 && <RemoteCount tasks={remote} />}
-        {canAttach && (
-          <Button size="xs" variant="outline" className="ml-auto shrink-0" onClick={onAttach}>
-            Attach
-          </Button>
-        )}
       </PaneHeader>
 
       {!known && (

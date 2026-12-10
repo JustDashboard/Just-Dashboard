@@ -628,9 +628,10 @@ export function filterMembers<T extends MemberReading>(
 }
 
 /**
- * How many are on the network, with what is not the expected answer after it:
- * "4", "4 · 1 stopped", "4 · 1 unread", and "2 of 4" while a search narrows
- * the list. A state not read yet is not stopped.
+ * What the Members strip says of how many are on the network: only what is
+ * not the expected answer — "1 stopped", "1 unread" — and "2 of 4" while a
+ * search narrows the list; nothing when every member runs and was read. A
+ * state not read yet is not stopped.
  */
 export function memberCount(
   members: Pick<MemberReading, "state" | "unread">[],
@@ -638,9 +639,10 @@ export function memberCount(
 ): string {
   const total = members.length
   if (shown !== total) return `${shown} of ${total}`
+  // How many are on it is the view's own count, on the strip of views.
   const stopped = members.filter((m) => m.state !== "running" && m.state !== "unknown").length
   const unread = members.filter((m) => m.unread).length
-  return [String(total), stopped > 0 && `${stopped} stopped`, unread > 0 && `${unread} unread`]
+  return [stopped > 0 && `${stopped} stopped`, unread > 0 && `${unread} unread`]
     .filter(Boolean)
     .join(" · ")
 }

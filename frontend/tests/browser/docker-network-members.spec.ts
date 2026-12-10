@@ -14,8 +14,8 @@ import { NETWORKS } from "./docker-networks-fixture"
 
 /**
  * A network's Members view: the members as a table that is the pane (D7,
- * drawn as the Containers list is), a strip with a filter, the count and
- * Attach over it, and below `lg` two-line rows. Against
+ * drawn as the Containers list is), a strip with a filter and the count where
+ * it says something over it, and below `lg` two-line rows. Against
  * `docker-network-page-fixture`'s host: the shop's database network
  * (`shop_backend`, four members, one also on `shop_default`), monitoring with
  * Alertmanager stopped, the default bridge and a network nothing is on.
@@ -49,7 +49,9 @@ test("the members are a table read down its columns, one line a row, no frame ro
     "Actions",
   ])
   await expect(rows(page)).toHaveCount(4)
-  await expect(pane(page).locator("[data-slot=member-count]")).toHaveText("4")
+  // Four running is the view's own count on the strip of views, not said again.
+  await expect(page.getByRole("tab", { name: /^Members/ })).toContainText("4")
+  await expect(pane(page).locator("[data-slot=member-count]")).toHaveCount(0)
 
   const db = row(page, "shop-db-1")
   await expect(db.getByText("172.19.0.2", { exact: true })).toBeVisible()
@@ -145,9 +147,7 @@ test("a row is one height stopped, unread and while its names are on their way",
   const alertmanager = row(page, "monitoring-alertmanager-1")
   await expect(alertmanager.getByText("exited", { exact: true })).toBeVisible()
   await expect(alertmanager.getByTitle("No address while stopped")).toBeVisible()
-  await expect(pane(page).locator("[data-slot=member-count]")).toHaveText(
-    "4 · 1 stopped · 1 unread",
-  )
+  await expect(pane(page).locator("[data-slot=member-count]")).toHaveText("1 stopped · 1 unread")
   expect(await heights(page)).toEqual(waiting)
 })
 
@@ -266,11 +266,13 @@ test("Detach opens what it disturbs first, and a guarded member says why in its 
     .toContain(`POST /docker/networks/${netId("shop_backend")}/disconnect`)
 })
 
-test("Attach ends the strip", async ({ page }) => {
+test("Attach is the head's, not said again in the strip", async ({ page }) => {
   await mockNetworkPage(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker/networks/shop_backend?tab=members")
-  await pane(page).getByRole("button", { name: "Attach", exact: true }).click()
+  await expect(rows(page)).toHaveCount(4)
+  await expect(pane(page).getByRole("button", { name: /^Attach/ })).toHaveCount(0)
+  await page.getByRole("button", { name: "Attach a container", exact: true }).click()
   await expect(page.getByRole("dialog", { name: "Attach a container" })).toBeVisible()
 })
 
@@ -365,7 +367,7 @@ test("on a phone it is one pane of two-line rows, the strip at the top, nothing 
   const strip = (await pane(page).locator("[data-slot=pane-header]").boundingBox())!
   const first = (await rows(page).first().boundingBox())!
   expect(strip.y).toBeLessThan(first.y)
-  await expect(pane(page).getByRole("button", { name: "Attach", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Attach a container", exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 

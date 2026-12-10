@@ -392,9 +392,10 @@ strip:
   three members it goes through and a count of the rest — a container on two networks is the only
   thing that joins them. No members list: Members is the next view, its count on the strip.
 - **Members**: a workbench (`network-members-tab.tsx`, `NetworkMembersTab`): a strip with a filter
-  (name, address, any name it answers to, its other networks), the count where it says more than the
-  number ("4 · 1 stopped", "2 of 4" while filtered), "n on other nodes" for a swarm overlay's tasks
-  elsewhere (the list behind the words), and **Attach** at its end; then the members as a table that
+  (name, address, any name it answers to, its other networks), the count only where it says more than
+  the view's own count on the strip of views ("1 stopped", "1 unread", "2 of 4" while filtered), and
+  "n on other nodes" for a swarm overlay's tasks elsewhere (the list behind the words); Attach is the
+  head's, so the strip does not repeat it. Then the members as a table that
   is the pane (D7, drawn as the Containers list: no frame, the heading held to the top as it scrolls,
   one line a row, 48px in every state — stopped, unread, its names still on their way). From `lg` the
   columns are Container (its product, its name as the link to its page, **This dashboard** / **Shared

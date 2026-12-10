@@ -519,10 +519,11 @@ describe("a network's members, filtered and counted", () => {
   })
 
   test("the count says what is not the expected answer", () => {
-    expect(memberCount(members)).toBe("3 · 1 stopped · 1 unread")
-    expect(memberCount(members.slice(0, 1))).toBe("1")
+    expect(memberCount(members)).toBe("1 stopped · 1 unread")
+    // The total alone is the view's count on the strip of views.
+    expect(memberCount(members.slice(0, 1))).toBe("")
     expect(memberCount(members, 2)).toBe("2 of 3")
-    expect(memberCount([])).toBe("0")
+    expect(memberCount([])).toBe("")
   })
 
   test("names resolve on every network but the default bridge, host and none", () => {
