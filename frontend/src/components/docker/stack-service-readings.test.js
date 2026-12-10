@@ -2,15 +2,27 @@ import { describe, expect, test } from "bun:test"
 import {
   bindingOf,
   bucketCounts,
+  chipCounts,
+  chipOf,
   eventFacts,
   exitCodeOf,
+  hostNetworked,
+  logServices,
   networkRates,
   networkShortName,
+  readingOf,
+  rowChanges,
   serviceChanges,
   serviceReadings,
+  servicesRunning,
+  stackNetworkRows,
   stackNetworks,
+  stackPorts,
+  stackUsage,
   stackVerdict,
   stateDetail,
+  wayLabel,
+  wayRuns,
   waysIn,
 } from "./stack-service-readings"
 import { exitWords } from "./words"
@@ -296,7 +308,14 @@ describe("stateDetail", () => {
 })
 
 describe("stackVerdict", () => {
-  const reading = (bucket, over = {}) => ({ bucket, orphan: false, ...over })
+  let named = 0
+  const reading = (bucket, over = {}) => ({
+    bucket,
+    orphan: false,
+    finished: false,
+    service: { name: `s${++named}` },
+    ...over,
+  })
 
   test("says the worst thing, counted", () => {
     expect(
@@ -310,6 +329,47 @@ describe("stackVerdict", () => {
       "1 of 2 stopped",
     )
     expect(stackVerdict([reading("stopped")], true).label).toBe("Stopped")
+  })
+
+  test("counts a scaled service once, by the replica that says the most", () => {
+    const web = { name: "web" }
+    const db = { name: "db" }
+    // Two replicas up and the database down is one of two services, not of three.
+    expect(
+      stackVerdict(
+        [
+          reading("running", { service: web }),
+          reading("running", { service: web }),
+          reading("stopped", { service: db }),
+        ],
+        true,
+      ).label,
+    ).toBe("1 of 2 stopped")
+    // Two failing replicas are one failing service.
+    expect(
+      stackVerdict(
+        [reading("failing", { service: web }), reading("failing", { service: web })],
+        true,
+      ).label,
+    ).toBe("1 service failing")
+    // A service with one replica up is up, as the count beside the verdict says.
+    expect(
+      stackVerdict(
+        [reading("stopped", { service: web }), reading("running", { service: web })],
+        true,
+      ).label,
+    ).toBe("Running")
+    // A replica that finished does not hide one that is down.
+    expect(
+      stackVerdict(
+        [
+          reading("stopped", { service: web, finished: true }),
+          reading("stopped", { service: web }),
+          reading("running", { service: db }),
+        ],
+        true,
+      ).label,
+    ).toBe("1 of 2 stopped")
   })
 
   test("a stack with nothing created is not deployed", () => {
@@ -451,5 +511,475 @@ describe("ways in and networks", () => {
     ])
     expect(networkShortName("shop_backend", "shop")).toBe("backend")
     expect(networkShortName("proxy", "shop")).toBe("proxy")
+  })
+})
+
+describe("a scaled service", () => {
+  test("is a row a replica, each named by its number, worst first within the service", () => {
+    const rows = read({
+      services: [
+        service({
+          name: "web",
+          container: "w2",
+          state: "exited",
+          status: "Exited (1) 1 minute ago",
+        }),
+        service({ name: "web", container: "w1" }),
+        service({ name: "db", container: "d1" }),
+      ],
+      containers: [
+        container({ id: "w1", name: "shop-web-1", composeService: "web" }),
+        container({
+          id: "w2",
+          name: "shop-web-2",
+          composeService: "web",
+          state: "exited",
+          status: "Exited (1) 1 minute ago",
+        }),
+        container({ id: "d1", name: "shop-db-1", composeService: "db" }),
+      ],
+    })
+    expect(rows.map((r) => [r.key, r.replica, r.bucket])).toEqual([
+      ["web #2", 2, "failing"],
+      ["db", undefined, "running"],
+      ["web", 1, "running"],
+    ])
+    // Compose's verbs name the service, whichever replica the row is.
+    expect(rows[0].service.name).toBe("web")
+  })
+
+  test("numbers the replicas its containers' names do not", () => {
+    const rows = read({
+      services: [
+        service({ name: "web", container: "x" }),
+        service({ name: "web", container: "y" }),
+      ],
+    })
+    expect(rows.map((r) => r.key).sort()).toEqual(["web", "web #2"])
+  })
+})
+
+describe("a scaled service is one service", () => {
+  const exited = { state: "exited", status: "Exited (1) 1 minute ago" }
+  const replicas = (names, over = {}) =>
+    names.map((name, i) => container({ id: `w${i + 1}`, name, composeService: "web", ...over[i] }))
+
+  test("counts services running, not replica rows", () => {
+    // Three replicas of web run and db is down: one service of two runs,
+    // where the rows would say three of two.
+    const rows = read({
+      services: [
+        service({ name: "web", container: "w1" }),
+        service({ name: "web", container: "w2" }),
+        service({ name: "web", container: "w3" }),
+        service({ name: "db", container: "d1", ...exited }),
+      ],
+      containers: replicas(["shop-web-1", "shop-web-2", "shop-web-3"]),
+    })
+    expect(bucketCounts(rows).running).toBe(3)
+    expect(servicesRunning(rows)).toEqual({ running: 1, total: 2 })
+  })
+
+  test("a service runs while any replica does, and an orphan is not the stack's", () => {
+    const rows = read({
+      services: [
+        service({ name: "web", container: "w1", ...exited }),
+        service({ name: "web", container: "w2" }),
+        service({ name: "old", container: "o1" }),
+      ],
+      containers: replicas(["shop-web-1", "shop-web-2"], [exited]),
+      orphans: ["old"],
+    })
+    expect(servicesRunning(rows)).toEqual({ running: 1, total: 1 })
+  })
+
+  test("is one log source, named by the service compose knows", () => {
+    const rows = read({
+      services: [
+        service({ name: "web", container: "w1", ...exited }),
+        service({ name: "web", container: "w2" }),
+        service({ name: "queue", container: "", state: "", status: "", missing: true }),
+        service({ name: "old", container: "o1", ...exited }),
+      ],
+      containers: replicas(["shop-web-1", "shop-web-2"], [exited]),
+      orphans: ["old"],
+    })
+    expect(rows.map((r) => r.key)).toContain("web #2")
+    const sources = logServices(rows).sort((a, b) => a.service.localeCompare(b.service))
+    expect(sources).toEqual([
+      { service: "old", state: "exited" },
+      { service: "web", state: "running" },
+    ])
+  })
+
+  test("its name finds its own row, or its first replica's where it has none", () => {
+    // Scaled down from three: only the second and third containers are left.
+    const rows = read({
+      services: [
+        service({ name: "web", container: "w2" }),
+        service({ name: "web", container: "w3", ...exited }),
+      ],
+      containers: [
+        container({ id: "w2", name: "shop-web-2", composeService: "web" }),
+        container({ id: "w3", name: "shop-web-3", composeService: "web", ...exited }),
+      ],
+    })
+    expect(rows.map((r) => r.key).sort()).toEqual(["web #2", "web #3"])
+    // The rows are worst first, so the stopped third replica leads them; the
+    // name means the lowest-numbered one.
+    expect(rows[0].key).toBe("web #3")
+    expect(readingOf(rows, "web")?.containerId).toBe("w2")
+    expect(readingOf(rows, "web #2")?.containerId).toBe("w2")
+    expect(readingOf(rows, "web #3")?.containerId).toBe("w3")
+    expect(readingOf(rows, "db")).toBeUndefined()
+  })
+
+  test("a change is named by the replica it happened to, and opens that one", () => {
+    const rows = read({
+      services: [
+        service({ name: "web", container: "w1" }),
+        service({ name: "web", container: "w2", ...exited }),
+      ],
+      containers: replicas(["shop-web-1", "shop-web-2"], [{}, exited]),
+    })
+    const changes = rowChanges(
+      [
+        { key: "a", at: 2, service: "web", containerId: "w2", verb: "exited", tone: "danger" },
+        { key: "b", at: 1, service: "web", containerId: "w1", verb: "started", tone: "running" },
+        // A container a recreate replaced is not a row: it keeps the service's name.
+        { key: "c", at: 0, service: "web", containerId: "gone", verb: "exited", tone: "stopped" },
+      ],
+      rows,
+    )
+    expect(changes.map((c) => c.service)).toEqual(["web #2", "web", "web"])
+    expect(readingOf(rows, changes[0].service)?.containerId).toBe("w2")
+  })
+})
+
+describe("a way in as a row says it", () => {
+  test("names the protocol and the address where they are not the usual", () => {
+    const ways = waysIn([
+      {
+        key: "dns",
+        service: service({
+          name: "dns",
+          ports: [
+            { ip: "0.0.0.0", privatePort: 53, publicPort: 53, type: "tcp" },
+            { ip: "0.0.0.0", privatePort: 53, publicPort: 53, type: "udp" },
+            { ip: "127.0.0.1", privatePort: 5432, publicPort: 5432, type: "tcp" },
+            { ip: "192.0.2.4", privatePort: 80, publicPort: 8080, type: "tcp" },
+          ],
+        }),
+      },
+    ])
+    expect(ways.map(wayLabel).sort()).toEqual(["127.0.0.1:5432", "192.0.2.4:8080", "53", "53/udp"])
+  })
+
+  const ways = (ports) => waysIn([{ key: "app", service: service({ name: "app", ports }) }])
+  const port = (ip, publicPort, type = "tcp", privatePort = publicPort) => ({
+    ip,
+    privatePort,
+    publicPort,
+    type,
+  })
+
+  test("puts an IPv6 address in brackets, as the Ports table does", () => {
+    // `2001:db8::4:8080` is another address, not port 8080 on this one.
+    const rows = ways([port("2001:db8::4", 8080), port("::1", 5432)])
+    expect(rows.map(wayLabel)).toEqual(["[::1]:5432", "[2001:db8::4]:8080"])
+    const app = service({ name: "app", ports: [port("2001:db8::4", 8080), port("::1", 5432)] })
+    expect(stackPorts([{ key: "app", service: app }], []).map((p) => p.published)).toEqual([
+      "[::1]:5432",
+      "[2001:db8::4]:8080",
+    ])
+  })
+
+  test("says a port bound to this server only by the address it is bound to", () => {
+    // Both halves of a loopback pair are one way in, said by its IPv4 half
+    // whichever Docker lists first; one bound to ::1 alone is said so.
+    expect(ways([port("::1", 5432), port("127.0.0.1", 5432)]).map(wayLabel)).toEqual([
+      "127.0.0.1:5432",
+    ])
+    expect(ways([port("::1", 6379)]).map(wayLabel)).toEqual(["[::1]:6379"])
+  })
+
+  test("names each host a port is bound to twice", () => {
+    const rows = ways([port("192.0.2.4", 8080, "tcp", 80), port("198.51.100.7", 8080, "tcp", 80)])
+    expect(wayRuns(rows).map((r) => r.label)).toEqual(["192.0.2.4:8080", "198.51.100.7:8080"])
+  })
+
+  test("says a published range once, by its first and last port", () => {
+    const range = Array.from({ length: 101 }, (_, i) => port("0.0.0.0", 8000 + i))
+    const runs = wayRuns(ways([...range, port("0.0.0.0", 53, "udp"), port("0.0.0.0", 54, "udp")]))
+    expect(runs.map((r) => r.label)).toEqual(["53–54/udp", "8000–8100"])
+    expect(runs[1].ways).toHaveLength(101)
+    // A gap starts a new run, and TCP and UDP on one number are two.
+    expect(
+      wayRuns(ways([port("0.0.0.0", 53), port("0.0.0.0", 53, "udp"), port("0.0.0.0", 55)])).map(
+        (r) => r.label,
+      ),
+    ).toEqual(["53", "53/udp", "55"])
+  })
+
+  test("reads a long list of ways in one pass", () => {
+    const many = Array.from({ length: 20_000 }, (_, i) => port("0.0.0.0", 10_000 + 2 * i))
+    const started = performance.now()
+    expect(wayRuns(ways(many))).toHaveLength(20_000)
+    expect(performance.now() - started).toBeLessThan(2_000)
+  })
+})
+
+describe("a job that ran and ended", () => {
+  const job = (events) =>
+    read({
+      services: [
+        service({
+          name: "migrate",
+          container: "c-worker",
+          state: "exited",
+          status: "Exited (0) 5 minutes ago",
+        }),
+      ],
+      events,
+    })
+
+  test("is finished when nothing asked it to stop", () => {
+    const [row] = job([event(6 * MIN, "start"), event(5 * MIN, "die", { exitCode: "0" })])
+    expect(row).toMatchObject({ finished: true, word: "Finished", bucket: "stopped" })
+    expect(stackVerdict([row], true)).toEqual({ tone: "stopped", label: "Finished" })
+  })
+
+  // Its row says Finished, so the chip it is counted under does too, and
+  // the Stopped chip counts only what is down.
+  test("is counted under a Finished chip, not Stopped", () => {
+    const [done] = job([event(6 * MIN, "start"), event(5 * MIN, "die", { exitCode: "0" })])
+    const [stopped] = job([
+      event(6 * MIN, "start"),
+      event(5 * MIN + 2 * SEC, "kill", { signal: "15" }),
+      event(5 * MIN, "die", { exitCode: "0" }),
+    ])
+    expect(chipOf(done)).toBe("finished")
+    expect(chipOf(stopped)).toBe("stopped")
+    expect(chipCounts([done, stopped])).toMatchObject({ finished: 1, stopped: 1 })
+    expect(chipCounts([stopped]).finished).toBe(0)
+    // The verdict still counts in buckets, where a job that ran is stopped.
+    expect(bucketCounts([done]).stopped).toBe(1)
+  })
+
+  test("is stopped when a stop asked for its clean exit, and when the log has no word", () => {
+    const [stopped] = job([
+      event(6 * MIN, "start"),
+      event(5 * MIN + 2 * SEC, "kill", { signal: "15" }),
+      event(5 * MIN, "die", { exitCode: "0" }),
+    ])
+    expect(stopped).toMatchObject({ finished: false, word: "Stopped" })
+    const [unknown] = job([])
+    expect(unknown).toMatchObject({ finished: false, word: "Stopped" })
+  })
+
+  test("takes the server's word where the page's events hold no exit of it", () => {
+    const settled = (events, finished) =>
+      read({
+        services: [
+          service({
+            name: "migrate",
+            container: "c-worker",
+            state: "exited",
+            status: "Exited (0) 5 minutes ago",
+            finished,
+          }),
+        ],
+        events,
+      })
+    // The list read the exit from the whole log; the page's window lost it.
+    expect(settled([], true)[0]).toMatchObject({ finished: true, word: "Finished" })
+    // The page's own log, where it has the exit, is newer than the server's read.
+    const asked = [
+      event(6 * MIN, "start"),
+      event(5 * MIN + 2 * SEC, "kill", { signal: "15" }),
+      event(5 * MIN, "die", { exitCode: "0" }),
+    ]
+    expect(settled(asked, true)[0]).toMatchObject({ finished: false, word: "Stopped" })
+    expect(settled([], false)[0]).toMatchObject({ finished: false, word: "Stopped" })
+  })
+
+  test("does not make a running stack read as stopped", () => {
+    const rows = read({
+      services: [
+        service({ name: "web" }),
+        service({
+          name: "migrate",
+          container: "c-worker",
+          state: "exited",
+          status: "Exited (0) 5 minutes ago",
+        }),
+      ],
+      events: [event(5 * MIN, "die", { exitCode: "0" })],
+    })
+    expect(stackVerdict(rows, true)).toEqual({ tone: "running", label: "1 running · 1 finished" })
+  })
+})
+
+describe("asked exits", () => {
+  test("a restart somebody pressed is a stop, not a crash", () => {
+    const changes = serviceChanges([
+      event(2 * MIN, "kill", { signal: "SIGTERM" }),
+      event(2 * MIN - SEC, "die", { exitCode: "143", level: "error" }),
+      event(2 * MIN - 2 * SEC, "start"),
+    ])
+    expect(changes.map((c) => [c.verb, c.tone])).toEqual([
+      ["started", "running"],
+      ["stopped", "stopped"],
+    ])
+  })
+
+  test("a crash after a kill that ended long before stays a crash", () => {
+    const [crash] = serviceChanges([
+      event(10 * MIN, "kill", { signal: "15" }),
+      event(MIN, "die", { exitCode: "1", level: "error" }),
+    ])
+    expect(crash).toMatchObject({ verb: "exited 1", tone: "danger" })
+  })
+})
+
+describe("the Overview's readings", () => {
+  const stat = (over) => ({
+    cpuPercent: 0,
+    cpuReady: true,
+    memUsage: 0,
+    memLimit: 8 * 1024 ** 3,
+    memLimited: false,
+    memPercent: 0,
+    ...over,
+  })
+
+  test("sums the stack and names the heaviest service on each measure", () => {
+    const usage = stackUsage([
+      { key: "api", state: "running", stat: stat({ cpuPercent: 38 }), trend: [1, 2, 3] },
+      {
+        key: "db",
+        state: "running",
+        stat: stat({ cpuPercent: 11, memUsage: 460, memLimited: true, memLimit: 512 }),
+        container: container({ memoryLimit: 512 }),
+        trend: [5, 5],
+      },
+      { key: "search", state: "missing" },
+    ])
+    expect(usage).toMatchObject({ running: true, measured: true, cpu: 49, memory: 460 })
+    expect(usage.busiest).toEqual({ key: "api", cpu: 38 })
+    expect(usage.heaviest).toMatchObject({ key: "db", limit: 512 })
+    expect(Math.round(usage.heaviest.share)).toBe(90)
+    // The lines are summed with their newest points aligned.
+    expect(usage.trend).toEqual([1, 7, 8])
+  })
+
+  test("a processor still settling is not counted, and nothing running says so", () => {
+    const usage = stackUsage([
+      { key: "web", state: "running", stat: stat({ cpuPercent: 80, cpuReady: false }) },
+    ])
+    expect(usage.cpu).toBe(0)
+    expect(usage.busiest).toBeUndefined()
+    expect(stackUsage([{ key: "web", state: "exited" }])).toMatchObject({
+      running: false,
+      measured: false,
+      trend: [],
+    })
+  })
+})
+
+describe("the Overview's tables", () => {
+  const svc = (key, ports, over = {}) => ({
+    key,
+    service: service({ name: key, ports }),
+    containerId: `c-${key}`,
+    ...over,
+  })
+
+  test("a port is a row a service, traced by the stack's routes", () => {
+    const readings = [
+      svc("web", [
+        { ip: "0.0.0.0", privatePort: 80, publicPort: 80, type: "tcp" },
+        { ip: "::", privatePort: 80, publicPort: 80, type: "tcp" },
+      ]),
+      svc("web", [{ ip: "0.0.0.0", privatePort: 80, publicPort: 80, type: "tcp" }], {
+        key: "web #2",
+        containerId: "c-web-2",
+      }),
+      svc("api", [{ ip: "127.0.0.1", privatePort: 3000, publicPort: 3000, type: "tcp" }]),
+      svc("dns", [{ ip: "10.0.0.4", privatePort: 53, publicPort: 53, type: "udp" }]),
+    ]
+    const route = (over) => ({
+      hostPort: 0,
+      containerPort: 0,
+      protocol: "tcp",
+      reach: "proxied",
+      ...over,
+    })
+    const ports = stackPorts(readings, [
+      route({ service: "api", hostIp: "127.0.0.1", hostPort: 3000, containerPort: 3000 }),
+      route({
+        service: "web",
+        hostIp: "0.0.0.0",
+        hostPort: 80,
+        containerPort: 80,
+        reach: "external",
+      }),
+    ])
+    expect(
+      ports.map((p) => [p.published, p.protocol, p.service, p.containerId, p.route?.reach]),
+    ).toEqual([
+      ["10.0.0.4:53", "udp", "dns", "c-dns", undefined],
+      ["80", "tcp", "web", "c-web", "external"],
+      ["127.0.0.1:3000", "tcp", "api", "c-api", "proxied"],
+    ])
+  })
+
+  test("networks are a row each with their driver, and the server's own is said apart", () => {
+    const readings = [
+      {
+        key: "web",
+        service: service({ name: "web" }),
+        container: container({ networks: ["shop_default"] }),
+      },
+      {
+        key: "web #2",
+        service: service({ name: "web" }),
+        container: container({ networks: ["shop_default"] }),
+      },
+      {
+        key: "db",
+        service: service({ name: "db" }),
+        container: container({ networks: ["shop_default", "shop_private"] }),
+      },
+      {
+        key: "agent",
+        service: service({ name: "agent" }),
+        container: container({ networks: ["host"] }),
+      },
+      { key: "search", service: service({ name: "search" }), container: undefined },
+    ]
+    const rows = stackNetworkRows(readings, "shop", [
+      { name: "shop_default", driver: "bridge", internal: false },
+      { name: "shop_private", driver: "bridge", internal: true },
+    ])
+    expect(rows).toEqual([
+      {
+        name: "shop_default",
+        short: "default",
+        services: ["db", "web"],
+        driver: "bridge",
+        internal: false,
+      },
+      {
+        name: "shop_private",
+        short: "private",
+        services: ["db"],
+        driver: "bridge",
+        internal: true,
+      },
+    ])
+    expect(hostNetworked(readings)).toEqual(["agent"])
+    // Before Docker's list is read the rows stand, their driver unknown.
+    expect(stackNetworkRows(readings, "shop", undefined)[0].driver).toBeUndefined()
   })
 })

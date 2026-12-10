@@ -1131,6 +1131,26 @@ test("a container the dashboard runs for a feature is drawn as the dashboard", a
   await expect(card(page, "shop-worker").locator("[data-slot=dashboard-mark]")).toHaveCount(0)
 })
 
+// Known to the server by the data directory it mounts, which nothing listed
+// here says: drawn as the dashboard, as the Stacks list and its page draw it.
+test("a project the server says is the dashboard's own is drawn as the dashboard", async ({
+  page,
+}) => {
+  const stacks = DOCKER_STACKS.map((stack, i) => (i === 2 ? { ...stack, own: true } : stack))
+  await mockDockerEngine(page, { stacks })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker")
+  const projects = page
+    .getByRole("list", { name: "Compose projects" })
+    .locator("[data-slot=choice-row]")
+  const named = (name: string) =>
+    projects.filter({ has: page.getByRole("link", { name: `Open ${name}` }) })
+  await expect(
+    named(DOCKER_STACKS[2].name).locator("[data-slot=dashboard-mark]:visible"),
+  ).toHaveCount(1)
+  await expect(named("shop").locator("[data-slot=dashboard-mark]")).toHaveCount(0)
+})
+
 // Every compose-installed client has the dashboard's own project: on a phone
 // its mark alone stands in the 36px box, where its mark and a product were
 // 52px and ran into the name.

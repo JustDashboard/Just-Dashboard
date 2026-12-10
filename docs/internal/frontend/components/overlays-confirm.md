@@ -101,8 +101,11 @@ server re-decides either way; this is a guard against a slip, not the enforcemen
   in plain words), `subject` (`DialogSubject`'s props), `phrase`, `confirmLabel`, `workingLabel`,
   `action(confirm, report)`, `onDone`.
 - **States.** At rest; typing the phrase (a tick at the field's end when it matches, the button
-  live); running (`progress` in the footer, the dialog held open); failed (a toast with the reason,
-  the dialog still open). An action that reports its own outcome resolves to `"reported"`.
+  live); running (`progress` in the footer, the dialog held open); failed (a toast titled "*title*
+  failed" with the reason under it, the dialog still open). The reason is the error's own message,
+  through `notify.error` (`confirmFailed`), so an `Error` the action throws itself reads as its words,
+  not as `String(err)`'s "Error: …". An action that reports its own outcome resolves to
+  `"reported"`.
 - **Accessibility.** An alert `Modal`: no dismissal by a press outside, the sentence as its
   description, and the keyboard on Cancel — the answer that loses nothing — unless there is a phrase
   to type. The button is always destructive.

@@ -275,8 +275,10 @@ project lists twice: as the running project and as a compose file on disk, and b
 containers). Both lookups fail closed, so an unreadable Docker is a failure, not a pass. When no own project can
 be found (a binary under systemd) there is nothing to protect and nothing is held back. The snapshot's
 `containers.list` and `stacks` leave the dashboard's own containers and stack out, so the site is not shown a row
-it would be refused on; the counts still cover everything on the host. The browser's own container and stack
-buttons are not affected.
+it would be refused on; the counts still cover everything on the host. The browser's own container buttons are
+not affected; its stack verbs never reach the dashboard's own stack either, as `runStackAction` and the runner
+refuse that project for every caller (`409 own_stack`, `refuseDashboardsOwnStack`), the site's check above
+being the earlier, wider one.
 
 **Stack restart does not take a typed phrase.** `composeNeedsPhrase` is true for `down` alone, and the stack
 page asks for no phrase to restart, so the site is held to the same rule rather than a stricter or a looser

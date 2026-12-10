@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -168,6 +169,9 @@ func (s *Server) mountDockerRoutes(r chi.Router) {
 			r.Method(http.MethodGet, "/", s.handle(s.handleStackList))
 			r.Method(http.MethodGet, "/{name}", s.handle(s.handleStackDetail))
 			r.Method(http.MethodGet, "/{name}/config", s.handle(s.handleStackConfig))
+			// Where each published port of the stack is reached from, as a
+			// container's routes say it for one container.
+			r.Method(http.MethodGet, "/{name}/routes", s.handle(s.handleStackRoutes))
 			// What a deploy would do, and what the last few did. Read-only:
 			// the preview changes nothing and the history is a record.
 			r.Method(http.MethodGet, "/{name}/preview", s.handle(s.handleStackPreview))
@@ -347,6 +351,7 @@ func (s *Server) handleContainerList(w http.ResponseWriter, r *http.Request) err
 	if err != nil {
 		return s.dockerErr(err)
 	}
+	list = s.markDashboardsOwnContainers(list)
 	// A command line and a label carry credentials as the environment does
 	// (`--requirepass`, Traefik's basic auth users), and the listing is every
 	// container's at once; below system.admin they are withheld here, as the
@@ -583,11 +588,14 @@ func (s *Server) handleContainerStream(w http.ResponseWriter, r *http.Request) e
 				conn.SendError(update.Err.Error())
 				return nil
 			}
-			var data any = update.Containers
-			if update.Kind == "stats" {
-				data = update.Stats
-			} else if !admin {
-				data = dockerx.WithheldContainers(update.Containers)
+			var data any = update.Stats
+			if update.Kind != "stats" {
+				// Which are the dashboard's, said on a copy (the listing's rule).
+				list := s.markDashboardsOwnContainers(update.Containers)
+				if !admin {
+					list = dockerx.WithheldContainers(list)
+				}
+				data = list
 			}
 			if err := conn.Send(update.Kind, data); err != nil {
 				return nil
@@ -1089,27 +1097,57 @@ func (s *Server) imageName(ctx context.Context, id string) string {
 func shortID(id string) string { return dockerx.ShortID(id) }
 
 func (s *Server) handleStackList(w http.ResponseWriter, r *http.Request) error {
-	list, err := s.modules.docker.ListStacks(r.Context(), s.Cfg.ComposeRoots)
+	// One listing of the containers for the stacks and the word on which is
+	// the dashboard's own: a read, so a snapshot serves both.
+	ctx := s.modules.docker.WithReadSnapshot(r.Context())
+	list, err := s.listStacks(ctx)
 	if err != nil {
 		return s.dockerErr(err)
 	}
+	s.markDashboardsOwnStacks(ctx, list)
 	httpx.JSON(w, http.StatusOK, list)
 	return nil
 }
+
+// listStacks is every stack, with the jobs among their containers that ran
+// and are done settled from the event log (dockerx.SettleFinishedJobs), so
+// the list and a stack's page say the same of a migration that ran once.
+// The log is read only when some service has exited.
+func (s *Server) listStacks(ctx context.Context) ([]dockerx.ComposeStack, error) {
+	stacks, err := s.modules.docker.ListStacks(ctx, s.Cfg.ComposeRoots)
+	if err != nil || s.modules.dockerEvents == nil {
+		return stacks, err
+	}
+	for _, st := range stacks {
+		for _, svc := range st.Services {
+			if svc.State == "exited" {
+				dockerx.SettleFinishedJobs(stacks, s.modules.dockerEvents.Find(stackEventsRead,
+					dockerx.EventFilter{Kinds: []string{"container"}}))
+				return stacks, nil
+			}
+		}
+	}
+	return stacks, nil
+}
+
+// stackEventsRead is how many of the log's newest container events settle
+// the stacks' finished jobs: the whole ring.
+const stackEventsRead = 2000
 
 func (s *Server) handleStackConfig(w http.ResponseWriter, r *http.Request) error {
 	stack, err := s.findStack(r, httpx.URLParam(r, "name"))
 	if err != nil {
 		return err
 	}
-	if len(stack.ConfigFiles) == 0 {
-		return httpx.ErrNotFound
-	}
-	content, err := dockerx.ReadComposeFile(stack.ConfigFiles[0])
+	file, err := s.stackComposeFile(stack)
 	if err != nil {
-		return httpx.Wrap(http.StatusInternalServerError, "read_failed", err)
+		return err
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"path": stack.ConfigFiles[0], "content": content, "revision": contentguard.Revision(content)})
+	// files is every file compose reads for the stack, in order, of which
+	// path is the first and the one the editor opens: a stack started with
+	// several -f files says so rather than looking like one file.
+	httpx.JSON(w, http.StatusOK, map[string]any{"path": file.Path, "files": stack.ConfigFiles,
+		"content": file.Content, "revision": contentguard.Revision(file.Content)})
 	return nil
 }
 
@@ -1118,7 +1156,7 @@ func (s *Server) findStack(r *http.Request, name string) (*dockerx.ComposeStack,
 }
 
 func (s *Server) findStackIn(ctx context.Context, name string) (*dockerx.ComposeStack, error) {
-	stacks, err := s.modules.docker.ListStacks(ctx, s.Cfg.ComposeRoots)
+	stacks, err := s.listStacks(ctx)
 	if err != nil {
 		return nil, s.dockerErr(err)
 	}
@@ -1130,6 +1168,39 @@ func (s *Server) findStackIn(ctx context.Context, name string) (*dockerx.Compose
 	return nil, httpx.ErrNotFound
 }
 
+// findStackByFolder is the stack a page address kept from before 0.9.3
+// names: a folder found on disk listed then by its own name (My.Blog) and
+// lists now by the one compose gives its project (myblog). Only the stack's
+// page reads it, to land on the stack and move to its name; an action, a log
+// or a site's restart names a stack exactly, as the list does, so a folder's
+// name is never a second name to act on a stack by. Exactly one stack may be
+// that folder.
+func (s *Server) findStackByFolder(ctx context.Context, name string) (*dockerx.ComposeStack, error) {
+	stacks, err := s.listStacks(ctx)
+	if err != nil {
+		return nil, s.dockerErr(err)
+	}
+	for i := range stacks {
+		if stacks[i].Name == name {
+			return &stacks[i], nil
+		}
+	}
+	var found *dockerx.ComposeStack
+	for i := range stacks {
+		if stacks[i].WorkingDir == "" || filepath.Base(stacks[i].WorkingDir) != name {
+			continue
+		}
+		if found != nil {
+			return nil, httpx.ErrNotFound
+		}
+		found = &stacks[i]
+	}
+	if found == nil {
+		return nil, httpx.ErrNotFound
+	}
+	return found, nil
+}
+
 func (s *Server) stackAction(action dockerx.ComposeAction) httpx.Handler {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		if err := requireComposeAdmin(r); err != nil {
@@ -1139,6 +1210,11 @@ func (s *Server) stackAction(action dockerx.ComposeAction) httpx.Handler {
 		stack, res, err := s.runStackAction(r.Context(), httpx.MustPrincipal(r).Username(), name, action,
 			r.URL.Query().Get("service"), func() error { return httpx.RequireTypedConfirmation(w, r, name) })
 		if err != nil {
+			if ownStackRefusal(err) {
+				// The middleware records the refusal; this says what it was.
+				httpx.SetAudit(r, "docker.stack."+string(action), name,
+					map[string]any{"refused": "the dashboard's own stack"})
+			}
 			return err
 		}
 		httpx.SetAudit(r, "docker.stack."+string(action), name,
@@ -1167,8 +1243,16 @@ func (s *Server) runStackAction(ctx context.Context, actor, name string, action 
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := s.refuseDashboardsOwnStack(ctx, stack); err != nil {
+		return nil, nil, err
+	}
 	if !stack.Managed {
 		return nil, nil, httpx.BadRequest("stack %q has no compose file on disk that this dashboard can reach", name)
+	}
+	if service != "" && !dockerx.ValidComposeService(service) {
+		// Refused before anything is written down: it reaches compose's argv
+		// after the verb, where one starting with a dash is an option.
+		return nil, nil, httpx.BadRequest("%q is not a compose service name", service)
 	}
 	// One answer to "which of these interrupts a running service", shared
 	// with the streaming runner so the socket cannot become a way around
@@ -1182,11 +1266,21 @@ func (s *Server) runStackAction(ctx context.Context, actor, name string, action 
 			return nil, nil, err
 		}
 	}
+	project := dockerx.StackProject(stack)
+	if err := project.Check(); errors.Is(err, dockerx.ErrComposeProject) {
+		// What the containers' labels record does not check out; nothing
+		// runs, and the reason is the reader's to fix on disk.
+		return nil, nil, httpx.Wrap(http.StatusUnprocessableEntity, "compose_refused", err)
+	}
 	// Written down before it is replaced, for the same reason the
 	// streaming runner does it: after the deploy the previous state is
 	// gone and there is nothing left to roll back to.
 	s.recordStackDeploymentAs(ctx, actor, stack, string(action))
-	res, err := s.modules.docker.RunCompose(ctx, stack.WorkingDir, action, service)
+	res, err := s.modules.docker.RunCompose(ctx, project, action, service)
+	if errors.Is(err, dockerx.ErrComposeProject) {
+		// A file that went between the check and the run.
+		return nil, nil, httpx.Wrap(http.StatusUnprocessableEntity, "compose_refused", err)
+	}
 	if err != nil {
 		return nil, nil, httpx.Wrap(http.StatusBadGateway, "compose_failed", err)
 	}

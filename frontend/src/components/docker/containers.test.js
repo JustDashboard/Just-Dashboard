@@ -475,6 +475,38 @@ describe("owners", () => {
     expect(plan.own.map((c) => c.id)).toEqual(["b", "f"])
   })
 
+  test("the server's word names a dashboard nothing listed says is one", () => {
+    // Known to the server by the data directory its backend mounts: no role
+    // label, an image of its own name, a project of another name.
+    const panel = [
+      container({
+        id: "p1",
+        image: "registry.example.com/ops/panel:3",
+        composeStack: "ops-panel",
+        composeService: "backend",
+        own: true,
+      }),
+      container({ id: "p2", image: "registry.example.com/ops/web:3", composeStack: "ops-panel" }),
+    ]
+    const shop = container({ id: "s1", image: "nginx:1.27", composeStack: "shop" })
+    const own = dashboardProjects([...panel, shop])
+    expect([...own].sort()).toEqual(["just-dashboard", "ops-panel"])
+    expect(isDashboardStack("ops-panel", panel)).toBe(true)
+    expect(ownerOf(panel[1], new Map(), { own })).toMatchObject({ kind: "dashboard" })
+    // A chosen Stop leaves the dashboard's out, the server's word alone.
+    const plan = bulkPlan([...panel, shop], "stop", own)
+    expect(plan.apply.map((c) => c.id)).toEqual(["s1"])
+    expect(plan.own.map((c) => c.id)).toEqual(["p1", "p2"])
+    // A deployment's container is a deployment's, whatever it is said to be.
+    const deployed = container({
+      name: "jd-e7-web-1",
+      composeStack: "jd-e7",
+      labels: { "io.just-dashboard.managed": "true", "io.just-dashboard.environment-id": "7" },
+      own: true,
+    })
+    expect(dashboardProjects([deployed]).has("jd-e7")).toBe(false)
+  })
+
   test("the dashboard, a compose project and the rest", () => {
     const none = new Map()
     expect(ownerOf(container({ composeStack: "just-dashboard" }), none)).toMatchObject({

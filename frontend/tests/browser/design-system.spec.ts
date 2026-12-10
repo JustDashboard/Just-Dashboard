@@ -1630,8 +1630,9 @@ test("no page fades its words with opacity", async ({ page }) => {
  * heading inside one put a level in the page's outline that no section
  * stands under, and split the list a screen reader reads as one.
  */
-// The detail pages with a rail: a container's page has had none since 0.9.3.
-for (const [path, mock] of IDENTITY_SURFACES.slice(3, 8)) {
+// The detail pages with a rail: a container's page and a stack's have had
+// none since 0.9.3.
+for (const [path, mock] of IDENTITY_SURFACES.slice(4, 8)) {
   test(`${path}'s rail holds no heading`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await mock(page)
@@ -2225,6 +2226,18 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     (page) => mockContainerPage(page),
     (page) => page.locator(".xterm-scrollable-element"),
   ],
+  // A stack's workbench views too (0.9.3).
+  [
+    "/docker/stacks/shop?tab=logs",
+    (page) => mockStackDetail(page),
+    (page) => page.getByRole("tab", { name: /^Events/ }),
+  ],
+  [
+    "/docker/stacks/shop?tab=files",
+    (page) => mockStackDetail(page),
+    (page) => page.locator("[data-file-listing]"),
+  ],
+  ["/docker/stacks/shop?tab=compose", (page) => mockStackDetail(page), editor],
   // A network's workbench views run to the sheet's edges under its views, as a container's do.
   [
     "/docker/networks/shop_backend?tab=members",

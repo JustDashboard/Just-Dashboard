@@ -51,7 +51,7 @@ import { LivePulse } from "@/components/logs/live-pulse"
 import type { LensReadingsState } from "@/components/logs/lens-readings"
 import { LineDetail } from "@/components/logs/line-detail"
 import { LogConsole } from "@/components/logs/log-console"
-import { oneService, unitJournalLens } from "@/components/logs/logs-model"
+import { namesSource, oneService, unitJournalLens } from "@/components/logs/logs-model"
 import { RetentionNote } from "@/components/logs/retention-note"
 import { resumeFrom, unseen, type Resume } from "@/components/logs/resume"
 import { TimeWindow } from "@/components/logs/time-window"
@@ -708,7 +708,7 @@ export function LogWorkspace(props: WorkspaceProps) {
             // A file's "source" is the file already chosen in the rail, repeated
             // on every line. The journal's is which unit spoke, and a stack's
             // which service, which is the point.
-            showSource={source.kind === "journal" || source.kind === "stack"}
+            showSource={namesSource(source.kind, sourceId)}
             showFile={mode === "search" && (search.result?.files.length ?? 0) > 1}
             paused={mode === "live" ? live.paused : undefined}
             onPausedChange={mode === "live" ? live.setPaused : undefined}

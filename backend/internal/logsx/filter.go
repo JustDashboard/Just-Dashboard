@@ -163,6 +163,24 @@ func (f *Filter) MatchFields(l *Line) bool {
 	return true
 }
 
+// Admits reports whether a line whose key holds value can pass the key's own
+// predicates, whatever else it holds: false only when they rule that value
+// out. A source that sets the key the same on every line it reads — a stack's
+// service — skips a reader the filter can keep nothing of.
+func (f *Filter) Admits(key, value string) bool {
+	if f == nil {
+		return true
+	}
+	for i := range f.fields {
+		if f.fields[i].key != key {
+			continue
+		}
+		line := Line{Attrs: map[string]string{key: value}}
+		return f.fields[i].match(&line)
+	}
+	return true
+}
+
 // MatchParsed is everything but the text, for the callers that tested the raw
 // text before parsing and should not pay for it twice.
 func (f *Filter) MatchParsed(l *Line) bool {

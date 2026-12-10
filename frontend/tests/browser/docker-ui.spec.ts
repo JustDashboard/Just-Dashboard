@@ -577,7 +577,7 @@ test("a stack opens as its own page", async ({ page }) => {
   // What the stack is, as facts under the title rather than a sentence read
   // only to a screen reader.
   await expect(page.getByText("/srv/running-app").first()).toBeVisible()
-  await expect(page.getByRole("tab", { name: "Compose file" })).toBeVisible()
+  await expect(page.getByRole("tab", { name: "Compose", exact: true })).toBeVisible()
   await expect(page.getByRole("link", { name: "Stacks" }).first()).toBeVisible()
 })
 
@@ -1288,8 +1288,9 @@ test("a container's events fold its restart loop under its health check", async 
  * A stack's Logs tab is one log of every container, each line in its
  * service's lane rather than behind a `web | ` prefix, from the stack's own
  * source — not a socket of the stack page's own. The service is a field to
- * narrow by, the readings above narrow the pane as a container's do, and
- * Events names each container by its service, as the lines do.
+ * narrow by, no readings stand over the pane (the container's Logs dropped
+ * them too), and Events, the strip's second view, names each container by
+ * its service, as the lines do.
  */
 test("a stack's logs are one log with a lane per service", async ({ page }) => {
   await mockDocker(page)
@@ -1311,13 +1312,11 @@ test("a stack's logs are one log with a lane per service", async ({ page }) => {
   await page.getByRole("button", { name: "Clear the service filter" }).click()
   await expect.poll(() => mocks.sockets.at(-1)?.getAll("f")).toEqual([])
 
-  await page.getByRole("button", { name: "Show the lines behind errors", exact: true }).click()
   await expect(
-    page.getByRole("button", { name: "Show every line again, not only the errors" }),
-  ).toHaveAttribute("aria-pressed", "true")
-  await expect.poll(() => mocks.sockets.at(-1)?.get("levels")).toMatch(/error/)
+    page.getByRole("button", { name: "Show the lines behind errors", exact: true }),
+  ).toHaveCount(0)
 
-  await page.getByRole("button", { name: "Events", exact: true }).click()
+  await page.getByRole("tablist", { name: "Log view" }).getByRole("tab", { name: "Events" }).click()
   const events = page.getByRole("region", { name: "Stack events" })
   await expect(events).toBeVisible()
   expect(mocks.events.at(-1)?.get("stack")).toBe("running-app")

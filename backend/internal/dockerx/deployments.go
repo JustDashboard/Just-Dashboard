@@ -36,6 +36,11 @@ type StackDeployment struct {
 	// what makes a rollback possible at all.
 	ConfigHash string `json:"configHash"`
 	Config     string `json:"config,omitempty"`
+	// OtherFiles are the files the stack was started with after its first,
+	// each as it was, so a deploy's preview can show their changes too. Nil
+	// on a record made before they were kept; never sent, as only the
+	// preview reads them.
+	OtherFiles []ComposeFileText `json:"-"`
 
 	// Services is what the file declared, and ImageDigests is what each one
 	// was actually running — the resolved digest, not the tag, because a tag
@@ -61,6 +66,12 @@ type StackDeployment struct {
 	Detail string `json:"detail,omitempty"`
 }
 
+// ComposeFileText is one compose file of a stack, by its path, as read.
+type ComposeFileText struct {
+	Path    string `json:"path"`
+	Content string `json:"content"`
+}
+
 // deploymentsKept is how many records survive per project. Enough to reach
 // back past a bad week, small enough that the table never becomes a thing to
 // worry about.
@@ -73,7 +84,7 @@ func NewDeploymentStore(db *sql.DB) *DeploymentStore { return &DeploymentStore{d
 
 const deploymentCols = `id, project, working_dir, config_hash, config, services,
 	image_digests, env_hash, git_commit, git_branch, git_dirty, actor, source,
-	action, result, detail, created_at`
+	action, result, detail, created_at, other_configs`
 
 // Record stores one deployment and prunes the project's oldest.
 func (s *DeploymentStore) Record(ctx context.Context, d StackDeployment) (int64, error) {
@@ -85,15 +96,19 @@ func (s *DeploymentStore) Record(ctx context.Context, d StackDeployment) (int64,
 	}
 	services, _ := json.Marshal(orEmpty(d.Services))
 	digests, _ := json.Marshal(orEmptyMap(d.ImageDigests))
+	// Always a list, empty for a stack of one file: '' is a record from
+	// before the other files were kept, which the preview says it cannot
+	// compare them against.
+	others, _ := json.Marshal(orEmptyFiles(d.OtherFiles))
 	res, err := s.db.ExecContext(ctx, `
 		INSERT INTO docker_stack_deployments
 			(project, working_dir, config_hash, config, services, image_digests,
 			 env_hash, git_commit, git_branch, git_dirty, actor, source, action,
-			 result, detail, created_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			 result, detail, created_at, other_configs)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		d.Project, d.WorkingDir, d.ConfigHash, d.Config, string(services), string(digests),
 		d.EnvHash, d.GitCommit, d.GitBranch, boolInt(d.GitDirty), d.Actor, d.Source,
-		d.Action, d.Result, d.Detail, d.CreatedAt.Unix())
+		d.Action, d.Result, d.Detail, d.CreatedAt.Unix(), string(others))
 	if err != nil {
 		return 0, err
 	}
@@ -132,7 +147,7 @@ func (s *DeploymentStore) List(ctx context.Context, project string, limit int) (
 		if err != nil {
 			return nil, err
 		}
-		d.Config = ""
+		d.Config, d.OtherFiles = "", nil
 		out = append(out, *d)
 	}
 	return out, rows.Err()
@@ -168,13 +183,18 @@ func scanDeployment(row interface{ Scan(...any) error }) (*StackDeployment, erro
 	var (
 		d                 StackDeployment
 		services, digests string
+		others            string
 		dirty             int
 		created           int64
 	)
 	if err := row.Scan(&d.ID, &d.Project, &d.WorkingDir, &d.ConfigHash, &d.Config,
 		&services, &digests, &d.EnvHash, &d.GitCommit, &d.GitBranch, &dirty,
-		&d.Actor, &d.Source, &d.Action, &d.Result, &d.Detail, &created); err != nil {
+		&d.Actor, &d.Source, &d.Action, &d.Result, &d.Detail, &created, &others); err != nil {
 		return nil, err
+	}
+	if others != "" {
+		d.OtherFiles = []ComposeFileText{}
+		_ = json.Unmarshal([]byte(others), &d.OtherFiles)
 	}
 	d.GitDirty = dirty == 1
 	d.CreatedAt = time.Unix(created, 0).UTC()
@@ -244,6 +264,13 @@ func boolInt(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+func orEmptyFiles(files []ComposeFileText) []ComposeFileText {
+	if files == nil {
+		return []ComposeFileText{}
+	}
+	return files
 }
 
 func orEmptyMap(m map[string]string) map[string]string {

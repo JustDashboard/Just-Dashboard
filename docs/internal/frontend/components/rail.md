@@ -9,10 +9,9 @@ item is one press away, Alt+↑ and Alt+↓ walk it, and the view on screen goes
 ([`../recipes/detail-with-rail.md`](../recipes/detail-with-rail.md)).
 
 **Retired (0.9.0):** the Docker pages' `DockerRail` and `DockerRailRow`, and the network detail
-pages' old frame, are gone. A stack's page draws its rail with `Rail` and `RailRow`
-(`docker/stack-rail.tsx`; a container's, an image's, a volume's and a network's pages have had none
-since 0.9.3), and the network section's run and capture pages
-with `ItemRail` (`network/item-rail.tsx`), which is the same parts.
+pages' old frame, are gone. No Docker item page has had a rail since 0.9.3 (a stack's,
+`docker/stack-rail.tsx` (removed), was the last); the network section's run and capture pages
+draw theirs with `ItemRail` (`network/item-rail.tsx`), which is the same parts.
 
 ## Purpose
 

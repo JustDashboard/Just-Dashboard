@@ -147,7 +147,7 @@ export function ContainerStorageTab({ detail }: { detail: ContainerDetail }) {
  * One file mounted on its own (`/etc/localtime`, a config file): the viewer
  * for media, the editor for the rest, as a double-click in Files would.
  */
-function MountFile({ entry, onClose }: { entry: FileEntry | null; onClose: () => void }) {
+export function MountFile({ entry, onClose }: { entry: FileEntry | null; onClose: () => void }) {
   // The viewer's "Open in the editor" hands the same file over.
   const [edit, setEdit] = useState<string | null>(null)
   const media = entry && !edit && mediaKind(entry.name)

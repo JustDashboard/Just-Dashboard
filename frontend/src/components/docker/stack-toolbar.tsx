@@ -22,6 +22,7 @@ const STATES: { value: StackBucket; label: string; tone?: "danger" }[] = [
   { value: "running", label: "Running" },
   { value: "failing", label: "Failing", tone: "danger" },
   { value: "stopped", label: "Stopped" },
+  { value: "finished", label: "Finished" },
   { value: "undeployed", label: "Not deployed" },
 ]
 
@@ -29,6 +30,8 @@ const DOT: Record<StackBucket, string> = {
   running: "bg-success",
   failing: "bg-destructive",
   stopped: "bg-faint",
+  // Done, not down: the stopped grey, and the chip's word says which.
+  finished: "bg-faint",
   undeployed: "bg-muted-foreground/30",
 }
 

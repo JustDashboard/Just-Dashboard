@@ -20,6 +20,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/netsec"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/proxysvc"
 	cerrdefs "github.com/containerd/errdefs"
+	"github.com/gorilla/websocket"
 )
 
 // The write half of the Docker surface: creating containers, volumes and
@@ -941,11 +942,17 @@ type StackGit struct {
 
 func (s *Server) handleStackDetail(w http.ResponseWriter, r *http.Request) error {
 	name := httpx.URLParam(r, "name")
-	stack, err := s.findStack(r, name)
+	ctx := s.modules.docker.WithReadSnapshot(r.Context())
+	// By folder too, for an address kept from before stacks found on disk
+	// were named as compose names them; the page moves to the name it sends.
+	stack, err := s.findStackByFolder(ctx, name)
 	if err != nil {
 		return err
 	}
 	detail := StackDetail{ComposeStack: *stack}
+	if own, err := s.dashboardsOwnStacks(ctx); err == nil {
+		detail.Own = own(stack)
+	}
 	if path, err := dockerx.ComposeFileFor(stack); err == nil {
 		detail.ConfigPath = path
 	}
@@ -957,7 +964,7 @@ func (s *Server) handleStackDetail(w http.ResponseWriter, r *http.Request) error
 		// boundary as other Compose evaluation. Other users retain the static
 		// file-derived list from discovery without evaluating their YAML in
 		// the backend's environment or exposing Compose's expanded errors.
-		declared, err := s.modules.docker.DeclaredServices(ctx, stack.WorkingDir)
+		declared, err := s.modules.docker.DeclaredServices(ctx, dockerx.StackProject(stack))
 		if err != nil {
 			detail.DeclaredError = err.Error()
 		} else {
@@ -1056,12 +1063,24 @@ func (s *Server) handleStackValidate(w http.ResponseWriter, r *http.Request) err
 		return err
 	}
 	httpx.SkipAudit(r)
-	res, err := s.modules.docker.ValidateCompose(r.Context(), stack.WorkingDir, req.Content)
+	res, err := s.validateStackDraft(r.Context(), stack, req.Content)
 	if err != nil {
 		return httpx.Wrap(http.StatusBadGateway, "compose_failed", err)
 	}
 	httpx.JSON(w, http.StatusOK, res)
 	return nil
+}
+
+// validateStackDraft checks a draft of the stack's compose file as Deploy
+// will read it: in place of that file among the stack's others, with its
+// project name and env files (dockerx.ValidateStackCompose). A stack with no
+// compose file of its own to stand in for is checked in its folder alone.
+func (s *Server) validateStackDraft(ctx context.Context, stack *dockerx.ComposeStack, content string) (*dockerx.ComposeValidation, error) {
+	path, err := dockerx.ComposeFileFor(stack)
+	if err != nil {
+		return s.modules.docker.ValidateCompose(ctx, stack.WorkingDir, content)
+	}
+	return s.modules.docker.ValidateStackCompose(ctx, dockerx.StackProject(stack), path, content)
 }
 
 // handleStackConfigWrite replaces a stack's compose file.
@@ -1078,6 +1097,15 @@ func (s *Server) handleStackConfigWrite(w http.ResponseWriter, r *http.Request) 
 	}
 	stack, err := s.findStack(r, httpx.URLParam(r, "name"))
 	if err != nil {
+		return err
+	}
+	// A saved file is what the next `up` runs, and the dashboard's own is
+	// its updater's: History's Restore saves through here too.
+	if err := s.refuseDashboardsOwnStack(r.Context(), stack); err != nil {
+		if ownStackRefusal(err) {
+			httpx.SetAudit(r, "docker.stack.config.write", stack.Name,
+				map[string]any{"refused": "the dashboard's own stack"})
+		}
 		return err
 	}
 	var req struct {
@@ -1110,7 +1138,7 @@ func (s *Server) handleStackConfigWrite(w http.ResponseWriter, r *http.Request) 
 			"this stack's compose file is outside the paths this dashboard may write to")
 	}
 
-	validation, err := s.modules.docker.ValidateCompose(r.Context(), stack.WorkingDir, req.Content)
+	validation, err := s.validateStackDraft(r.Context(), stack, req.Content)
 	if err != nil {
 		return httpx.Wrap(http.StatusBadGateway, "compose_failed", err)
 	}
@@ -1232,12 +1260,32 @@ func (s *Server) handleStackRun(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if !stack.Managed {
-		return httpx.BadRequest("stack %q has no compose file on disk that this dashboard can reach", name)
-	}
 	action := dockerx.ComposeAction(r.URL.Query().Get("action"))
 	if action == "" {
 		action = dockerx.ComposeUp
+	}
+	// Held to the actions compose is run for before it names anything: the
+	// audit entry is named for the action, and one the request made up would
+	// be written down under the name it chose, as done.
+	if !dockerx.KnownComposeAction(action) {
+		s.refusedRunAudit(r, "docker.stack.run", name, http.StatusBadRequest, "not a compose action")
+		return httpx.BadRequest("that is not a compose action this dashboard runs")
+	}
+	if err := s.refuseDashboardsOwnStack(r.Context(), stack); err != nil {
+		if !ownStackRefusal(err) {
+			return err
+		}
+		s.refusedRunAudit(r, "docker.stack."+string(action), name, http.StatusConflict, "the dashboard's own stack")
+		if !websocket.IsWebSocketUpgrade(r) {
+			return err
+		}
+		// Said on the socket, where the run console shows it: a refused
+		// handshake reaches a browser's page only as a socket that would
+		// not connect.
+		return s.streamLines(w, r, func(context.Context, chan<- dockerx.LogLine) (int, error) { return -1, err })
+	}
+	if !stack.Managed {
+		return httpx.BadRequest("stack %q has no compose file on disk that this dashboard can reach", name)
 	}
 	if composeIsDestructive(action) {
 		p := httpx.MustPrincipal(r)
@@ -1259,16 +1307,26 @@ func (s *Server) handleStackRun(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	service := r.URL.Query().Get("service")
+	if service != "" && !dockerx.ValidComposeService(service) {
+		return httpx.BadRequest("%q is not a compose service name", service)
+	}
 	s.recordAudit(r, "docker.stack."+string(action), name, map[string]any{
 		"dir": stack.WorkingDir, "service": service, "streamed": true,
 	})
+	project := dockerx.StackProject(stack)
+	if err := project.Check(); errors.Is(err, dockerx.ErrComposeProject) {
+		// Refused before anything runs or is written down, and said on the
+		// socket, where the run console shows it, rather than as a failed
+		// upgrade the browser cannot read.
+		return s.streamLines(w, r, func(context.Context, chan<- dockerx.LogLine) (int, error) { return -1, err })
+	}
 	// The state being replaced, written down before it is replaced. Docker
 	// keeps no history of its own, so this is the only moment the previous
 	// compose file and the digests that were actually running can be captured;
 	// afterwards they are gone and "roll back" has no target.
 	s.recordStackDeployment(r, stack, string(action))
 	return s.streamLines(w, r, func(ctx context.Context, out chan<- dockerx.LogLine) (int, error) {
-		return s.modules.docker.RunComposeStream(ctx, stack.WorkingDir, action, service, out)
+		return s.modules.docker.RunComposeStream(ctx, project, action, service, out)
 	})
 }
 
@@ -1287,11 +1345,14 @@ func (s *Server) recordStackDeploymentAs(ctx context.Context, actor string, stac
 	if s.modules.dockerDeploys == nil || !composeChangesState(dockerx.ComposeAction(action)) {
 		return
 	}
+	// Read as the config route reads it, so a record never holds a file a
+	// reader of the stack could not open now.
 	config := ""
-	if len(stack.ConfigFiles) > 0 {
-		config, _ = dockerx.ReadComposeFile(stack.ConfigFiles[0])
+	if file, err := s.stackComposeFile(stack); err == nil {
+		config = file.Content
 	}
 	snap := s.modules.docker.SnapshotStack(ctx, stack, config)
+	snap.OtherFiles, _ = s.stackOtherFiles(stack)
 	snap.Action = action
 	snap.Actor = actor
 	snap.Source = "dashboard"
@@ -1299,11 +1360,7 @@ func (s *Server) recordStackDeploymentAs(ctx context.Context, actor string, stac
 	// Environment values are hashed, never stored: an .env file beside a
 	// compose file holds every password the stack uses, and a history table is
 	// exactly the wrong place for them.
-	if len(stack.ConfigFiles) > 0 {
-		if env, err := dockerx.ReadComposeFile(filepath.Join(stack.WorkingDir, ".env")); err == nil {
-			snap.EnvHash = dockerx.HashConfig(env)
-		}
-	}
+	snap.EnvHash, _ = stackEnvHash(stack)
 	if git := s.stackGitIn(ctx, stack.WorkingDir); git != nil {
 		snap.GitCommit, snap.GitBranch, snap.GitDirty = git.Commit, git.Branch, git.Dirty
 	}
@@ -1791,31 +1848,104 @@ func (s *Server) handleContainerRoutes(w http.ResponseWriter, r *http.Request) e
 		if p.HostPort == 0 {
 			continue
 		}
-		route := PortRoute{
-			HostIP:        p.HostIP,
-			HostPort:      p.HostPort,
-			ContainerPort: p.ContainerPort,
-			Protocol:      p.Protocol,
-			Public:        p.Scope == dockerx.ScopeAll,
-			Scope:         string(p.Scope),
-			Label:         p.Label,
-			Binding:       p.Summary,
-			URL:           p.URL(),
-		}
-		if sites := portSites(proxysvc.SitesForUpstreamPort(vhosts, p.HostPort, p.HostIP)); len(sites) > 0 {
-			route.Sites = sites
-			route.VHost = sites[0].Name
-			route.TLS = sites[0].TLS
-			if sites[0].URL != "" {
-				route.URL = sites[0].URL
-			}
-		}
-		route.Firewall = firewallViewFor(fw, p)
-		route.Reach, route.Reasoning, route.Inferred = judgeReach(p, route)
-		out = append(out, route)
+		out = append(out, portRouteFor(p, vhosts, fw))
 	}
 	httpx.JSON(w, http.StatusOK, out)
 	return nil
+}
+
+// portRouteFor traces one published binding out through the reverse proxy and
+// the firewall: the container's routes and a stack's read it the same way, so
+// the two pages say the same thing about one port.
+func portRouteFor(p dockerx.PortExposure, vhosts []proxysvc.VHost, fw *netsec.FirewallStatus) PortRoute {
+	route := PortRoute{
+		HostIP:        p.HostIP,
+		HostPort:      p.HostPort,
+		ContainerPort: p.ContainerPort,
+		Protocol:      p.Protocol,
+		Public:        p.Scope == dockerx.ScopeAll,
+		Scope:         string(p.Scope),
+		Label:         p.Label,
+		Binding:       p.Summary,
+		URL:           p.URL(),
+	}
+	if sites := portSites(proxysvc.SitesForUpstreamPort(vhosts, p.HostPort, p.HostIP)); len(sites) > 0 {
+		route.Sites = sites
+		route.VHost = sites[0].Name
+		route.TLS = sites[0].TLS
+		if sites[0].URL != "" {
+			route.URL = sites[0].URL
+		}
+	}
+	route.Firewall = firewallViewFor(fw, p)
+	route.Reach, route.Reasoning, route.Inferred = judgeReach(p, route)
+	return route
+}
+
+// StackPortRoute is one of a stack's published bindings traced as a
+// container's is, with the service that answers it.
+type StackPortRoute struct {
+	PortRoute
+	Service string `json:"service"`
+}
+
+// handleStackRoutes is the container's routes for every container of a stack
+// in one read: the proxy's sites and the firewall are read once rather than
+// once a service, and the bindings come from the listing the stack is made
+// of, so nothing is inspected. Read at the stack detail's own capability, as
+// the container's routes are at the container's.
+func (s *Server) handleStackRoutes(w http.ResponseWriter, r *http.Request) error {
+	stack, err := s.findStack(r, httpx.URLParam(r, "name"))
+	if err != nil {
+		return err
+	}
+	// Absent proxies and firewalls are the ordinary case, as for a container.
+	vhosts, _ := s.modules.proxy.ListVHosts(r.Context())
+	fw, fwErr := s.modules.netsec.RecentStatus(r.Context())
+	if fwErr != nil {
+		fw = nil
+	}
+	httpx.JSON(w, http.StatusOK, stackPortRoutes(stack.Services, vhosts, fw))
+	return nil
+}
+
+// stackPortRoutes traces every published binding of a stack's services. A
+// scaled service lists each replica, and a binding two replicas share (or the
+// IPv4 and IPv6 halves of one on every interface) is one way in, so each
+// binding is traced once a service.
+func stackPortRoutes(services []dockerx.ComposeService, vhosts []proxysvc.VHost, fw *netsec.FirewallStatus) []StackPortRoute {
+	out := []StackPortRoute{}
+	seen := map[string]bool{}
+	for _, svc := range services {
+		if svc.Missing {
+			continue
+		}
+		for _, p := range dockerx.DescribePorts(svc.Ports) {
+			if p.HostPort == 0 {
+				continue
+			}
+			bound := p.HostIP
+			if p.Scope == dockerx.ScopeAll {
+				bound = "*"
+			}
+			key := svc.Name + "|" + bound + "|" + strconv.Itoa(p.HostPort) + "/" + p.Protocol + ">" + strconv.Itoa(p.ContainerPort)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			out = append(out, StackPortRoute{PortRoute: portRouteFor(p, vhosts, fw), Service: svc.Name})
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].HostPort != out[j].HostPort {
+			return out[i].HostPort < out[j].HostPort
+		}
+		if out[i].Protocol != out[j].Protocol {
+			return out[i].Protocol < out[j].Protocol
+		}
+		return out[i].Service < out[j].Service
+	})
+	return out
 }
 
 // firewallViewFor finds the rule, if any, that names this port.

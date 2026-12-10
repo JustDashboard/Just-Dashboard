@@ -95,3 +95,29 @@ describe("unifiedBody", () => {
     expect(unifiedBody(lineDiff("a\nb\n", "a\nc\n"))).toBe(" a\n-b\n+c")
   })
 })
+
+describe("a large file", () => {
+  // The File view diffs its draft on every keystroke, so the table must not
+  // hold every line against every other.
+  test("an edit in the middle of a long file is found without tabling the file", () => {
+    const rows = Array.from({ length: 200_000 }, (_, i) => `  key${i}: value`)
+    const changed = [...rows]
+    changed[100_000] = "  key100000: changed"
+    const started = performance.now()
+    const diff = lineDiff(rows.join("\n"), changed.join("\n"))
+    expect(diffCounts(diff)).toEqual({ added: 1, removed: 1 })
+    expect(performance.now() - started).toBeLessThan(5_000)
+  })
+
+  test("two long files with nothing in common are said as removed then added", () => {
+    const left = Array.from({ length: 20_000 }, (_, i) => `left${i}`).join("\n")
+    const right = Array.from({ length: 20_000 }, (_, i) => `right${i}`).join("\n")
+    const started = performance.now()
+    const diff = lineDiff(left, right)
+    expect(diffCounts(diff)).toEqual({ added: 20_000, removed: 20_000 })
+    expect(diff.findIndex((l) => l.kind === "added")).toBeGreaterThan(
+      diff.findLastIndex((l) => l.kind === "removed"),
+    )
+    expect(performance.now() - started).toBeLessThan(5_000)
+  })
+})

@@ -433,6 +433,20 @@ function endsProcess(signal: string | undefined) {
  * stop, its status still said. An exit 143 nobody asked for stays a crash.
  */
 export function settleAskedExits(events: DockerEvent[]): DockerEvent[] {
+  const asked = askedExits(events)
+  if (asked.size === 0) return events
+  return events.map((event) =>
+    event.level === "error" && asked.has(event) ? { ...event, level: "notice" } : event,
+  )
+}
+
+/**
+ * The exits somebody asked for, by `settleAskedExits`' rule, whatever status
+ * they ended on: a program that answers a stop with 0 was stopped as surely
+ * as one that answers with 143, and an exit 0 nobody asked for is a job that
+ * finished on its own.
+ */
+export function askedExits(events: DockerEvent[]): Set<DockerEvent> {
   const kills = new Map<string, number[]>()
   const stops = new Map<string, number[]>()
   const turns = new Map<string, number[]>()
@@ -450,13 +464,12 @@ export function settleAskedExits(events: DockerEvent[]): DockerEvent[] {
     const key = event.id || event.name
     marks.set(key, [...(marks.get(key) ?? []), at(event)])
   }
-  if (kills.size === 0 && stops.size === 0) return events
+  const asked = new Set<DockerEvent>()
+  if (kills.size === 0 && stops.size === 0) return asked
   const turnedBetween = (key: string, a: number, b: number) =>
     turns.get(key)?.some((turn) => turn > Math.min(a, b) && turn < Math.max(a, b)) ?? false
-  return events.map((event) => {
-    if (event.type !== "container" || event.action !== "die" || event.level !== "error") {
-      return event
-    }
+  for (const event of events) {
+    if (event.type !== "container" || event.action !== "die") continue
     const time = at(event)
     const key = event.id || event.name
     const killed = kills
@@ -469,8 +482,9 @@ export function settleAskedExits(events: DockerEvent[]): DockerEvent[] {
       ?.some(
         (stop) => Math.abs(stop - time) <= STOP_NEAR_EXIT_MS && !turnedBetween(key, stop, time),
       )
-    return killed || stopped ? { ...event, level: "notice" } : event
-  })
+    if (killed || stopped) asked.add(event)
+  }
+  return asked
 }
 
 /**

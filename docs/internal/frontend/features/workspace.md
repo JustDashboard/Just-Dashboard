@@ -544,7 +544,10 @@ and offers Download (`playable-video.tsx`). Checked by `tests/browser/files-view
 **Implementation:** the route renders `FileManager` (`components/files/file-manager.tsx`, with
 `file-manager-strip.tsx`, `file-manager-listing.tsx`, `file-manager-verbs.ts`,
 `use-file-operations.ts` and `use-files-keys.ts`); given a `scope` the same manager is held to one
-folder for a container's Storage tab, with its own trail in memory and no `/files` session keys,
+folder for a container's Storage tab and a stack's Files view, with its own trail in memory and no
+`/files` session keys; the side column is handed where the manager is and a way to show a folder or
+choose a file in its folder (`ScopeAt`, `use-scope-reveal.ts`), and `scope.onOpenFile` takes a file
+the page opens itself (a stack's compose file) before any way into the editor reaches it,
 and a link that leads out of that folder is not followed, read through or written through — judged
 by the server's `linkEnd` where it gives one — and a folder listed outside is stepped back from
 (`scope.ts`, `scope-guard.ts`, `use-scoped-navigation.ts`, checked by

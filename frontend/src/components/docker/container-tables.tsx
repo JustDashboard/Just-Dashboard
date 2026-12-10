@@ -39,7 +39,7 @@ const OWN_COLUMN = "hidden @4xl/ports:table-cell"
 const SECOND_LINE = "@4xl/ports:hidden"
 
 /** What a firewall's verdict means for a port Docker published, in words. */
-function firewallWords(route: PortRoute | undefined): { word: string; tone?: "warning" } {
+export function firewallWords(route: PortRoute | undefined): { word: string; tone?: "warning" } {
   if (!route || !route.firewall.known) return { word: "not read" }
   const { firewall } = route
   const backend = firewall.backend ?? "the firewall"
@@ -233,7 +233,7 @@ export function PortsTable({
  * two domains on one port are both a way in, and the row stays one line
  * with the first one named (rows never grow; the rest are a press away).
  */
-function MoreSites({ sites, port }: { sites: PortSite[]; port: string }) {
+export function MoreSites({ sites, port }: { sites: PortSite[]; port: string }) {
   return (
     <Popover>
       <PopoverTrigger asChild>

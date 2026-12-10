@@ -286,7 +286,11 @@ A change that weakens any of these has to say so explicitly.
    apt command that must first finish an interrupted dpkg run is wrapped in the constant
    `updates.finishDpkgScript`, with the command and its validated arguments as positional arguments. `dockerx` invokes the `docker` binary in three places
    (compose, the streaming runner, `Build`) because the Engine API has no equivalent; all three build argv
-   explicitly. A database dump that is a SQL script is replayed by `dbx` over the dashboard's own
+   explicitly. A stack's compose argv names its project, files and env files from its containers'
+   labels (`dockerx.ComposeProject`), each checked first — a valid project name, an absolute folder,
+   every file a regular file under 8 MiB — and refused rather than run when one does not check out; a
+   service a verb names must be a name compose accepts (`dockerx.ValidComposeService`), so a value that
+   starts with `-` never reaches the argv as a flag. A database dump that is a SQL script is replayed by `dbx` over the dashboard's own
    connection (`dump_script.go`) and never piped to `psql` or `mysql`: each of those runs a shell for a
    line of what it is fed (`\!`, `system`), which would make an uploaded dump that second shell. A
    major-version upgrade runs the servers' own clients inside their own containers through
@@ -877,10 +881,19 @@ Typed confirmation is reserved for eight deletion operations:
   project's name. Archiving a project is reversible and uses ordinary confirmation.
 - Dropping an entire database (`DELETE /databases/{id}/database`) requires the database name.
 - Taking down a Docker Compose stack requires the stack name, through both the HTTP and WebSocket
-  actions. The other Compose actions use ordinary confirmation.
+  actions. The other Compose actions use ordinary confirmation. The dashboard's own stack is refused
+  every Compose action and a save of its file before any confirmation is asked for (`409 own_stack`,
+  audited as a failed attempt), whatever the caller, the runner as an error frame on its socket; its
+  updater and Restart the dashboard run Compose themselves, not through these routes. The runner holds
+  the action its query names to the ones Compose is run for before it names an audit entry, so an
+  unknown one is refused (`400`) and audited as `docker.stack.run`, never under the request's name.
 - Removing a managed Compose stack from an archived deployment's removal plan requires that stack's
   name. The same plan presents volumes, paths, containers, and other managed resources with ordinary
-  confirmation.
+  confirmation. The remover acts only on a deployment's own project name (`jd-e<id>`) and refuses one
+  under which any container lacks that deployment's labels, so a stack started by hand under the same
+  name is never taken down with it. Where compose cannot read the project, it is taken down by its
+  labels, and only the networks compose made for it (`com.docker.compose.network`) go, never one
+  made by hand under its name; volumes stay.
 - Deleting a Git checkout from the server (`POST /git/repository/delete`) requires the checkout's
   directory name, because the uncommitted files, stashes and unpushed branches it holds exist nowhere
   else. Its preview (`GET /git/removal`) counts them first, and a root, the dashboard's own install,
@@ -1033,7 +1046,9 @@ promise.
    in every home, and every program or library root runs. A `limited` that is less than root writes
    only inside roots the operator names for it, which means file roots per role instead of one
    `JD_FILE_ROOTS`.
-4. *The other ways to the same values.* The Compose file at `/docker/stacks/{name}/config`, a
+4. *The other ways to the same values.* The Compose file at `/docker/stacks/{name}/config` (since
+   0.9.3 read through `files.Read`, so inside `JD_FILE_ROOTS` like any other file, as are the
+   stack's other files a deploy's preview diffs, a recorded one left out once outside them), a
    deployment run's log, the Git and Logs pages within their own roots, and a backup download each
    return what a file holds without going through the Files routes. Each needs the same answer, or
    the refusal in 1 is decoration.

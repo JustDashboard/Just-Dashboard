@@ -440,9 +440,9 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
     specification still holding the placeholder in any of those fields (`MaskedField`).
   - **Tests.** `testdata/credentials.json` is the vectors `redact_command_test.go` and the
     frontend's `container-env.test.js` both run, with the lists each side compares against its own.
-- **A container's and a stack's output are log sources**, `docker:<id>` and `stack:<project>` on the
-  `/logs/*` routes (see [Logs](#logs)). `GET /docker/containers/{id}/logs`, its `/logs/stream` and
-  `GET /docker/stacks/{name}/logs/stream` are gone: a second reader of the same lines with no lens and no
+- **A container's and a stack's output are log sources**, `docker:<id>`, `stack:<project>` and one
+  service's `stack:<project>/<service>` on the `/logs/*` routes (see [Logs](#logs)). `GET /docker/containers/{id}/logs` (removed), its `/logs/stream` and
+  `GET /docker/stacks/{name}/logs/stream` (removed) are gone: a second reader of the same lines with no lens and no
   filter, and nothing called them once both pages embedded the service logs.
 - **`CheckUpdate` compares the registry's current digest against the pulled one** — a more useful question
   than "is there a newer tag", because it catches a moving tag that moved. Only successful registry
@@ -472,8 +472,135 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `docker_stack_deployments` (append-only, 50 per project); environment values are **hashed, never
   stored**, because an .env file beside a compose file holds every password the stack uses.
   `PreviewDeploy` diffs the current file against that record and says which services are expected to be
-  recreated — labelled inferred, because compose makes the final call — and states explicitly that no
-  volume is removed, which is the commonest fear about the button.
+  recreated, and states explicitly that no volume is removed, which is the commonest fear about the
+  button. Since 0.9.3 it follows Compose's own rule: a container is recreated when its service's
+  config hash (`docker compose config --hash "*"`) differs from the `com.docker.compose.config-hash`
+  label, or when the image its reference names now has another ID than the `com.docker.compose.image`
+  label (a pull since). The hashes are read only for an administrator on a stack the dashboard manages
+  (it runs Compose); without them the answer is the static comparison, labelled inferred, of every key
+  Compose hashes — `build`, `pull_policy`, `depends_on`, `profiles`, `scale` and `deploy.replicas` are
+  left out, as Compose leaves them out. A service its profile keeps off (`COMPOSE_PROFILES` in the
+  `.env`) is unchanged; a scale change creates or removes containers rather than recreating them; a
+  changed `.env` (its hash against the record's) is named where the hash moved, or said as a caveat
+  where no hashes were read. The diff is bounded: equal head and foot lines are trimmed, and a middle
+  over 4M cells falls back to removed-then-added, as `line-diff.ts` does in the editor. A stack
+  started from several files is deployed from all of them, so a record also keeps the files after
+  the first (`other_configs`, JSON, each read as the first is; `''` on a record from before they were
+  kept, never sent with a record). Those are bounded as a project's files are (`stackOtherFiles`):
+  the 15 a project may run with besides the first, and 8 MiB of them together, a file past either
+  bound kept unread and named by its path (a preview's caveat names three and counts the rest), so a stack's
+  labels cannot make a preview or the record kept with every run read and store an unbounded
+  amount. The preview's `files` lists each that changed since, with its
+  own diff: one new since is all added, one the stack no longer starts with all removed. The static
+  rows read the files together (`mergedServices`: mappings merge key by key, a sequence is extended,
+  anything else replaced, near enough to compose's merge that a change in any file reads as one), so
+  an override's change is a recreate and a service only an override declares is no orphan. A file
+  that cannot be read is named in a caveat; a record from before the other files were kept is
+  compared on its first file alone, the others taken as they are now, and a caveat says so; a
+  recorded file outside `JD_FILE_ROOTS` now is left out (`readableRecordFiles`), as a withheld
+  record's first file is.
+- **A stack's compose file is read as Files reads it (0.9.3).** `GET /config`, the preview's diff,
+  the file recorded with each deployment and the static service list all go through
+  `files.Service.Read` (`api/stack_compose_file.go`) or `dockerx.ReadComposeFile`: the path a
+  container's label names must be inside `JD_FILE_ROOTS`, a regular file and under 8 MiB, opened
+  without blocking, so a label naming a pipe or `/dev/zero` cannot hang the stack list or a request.
+  Outside the roots `/config` and `/preview` answer `403 outside_roots`, a pipe or device
+  `422 not_regular`, a binary file `422 not_text`, an oversized one `422 too_large` and a missing one
+  `404 no_compose_file`; a deployment recorded from outside the roots answers with its file withheld
+  (`withheld: true`) and the recorder stores none. The kept `<name>.bak` is written through a temp
+  file and a rename, so a link planted at that name is replaced, not written through.
+- **A stack is run as it was started (0.9.3).** Every compose command a stack's own page runs (the
+  POST verbs, the WebSocket runner, `DeclaredServices`, `ServiceHashes`) takes a
+  `dockerx.ComposeProject` from `dockerx.StackProject(stack)` (`compose_project.go`), and builds
+  `compose --project-name NAME --project-directory DIR -f FILE… --env-file ENV… ACTION` from what the
+  containers' labels record: the project, `com.docker.compose.project.config_files` in order, and
+  `com.docker.compose.project.environment_file`. Before, the dashboard ran plain `compose` in the
+  folder, so a stack started with `-f compose.prod.yaml` was deployed from the folder's default file, one started
+  with `-p shop` in `shop-prod` became a second project `shop-prod`, and an `--env-file` was dropped.
+  A stack found only on disk keeps compose's default files (`COMPOSE_FILE` from the folder's `.env`,
+  else compose's own default file and its override) and gets `--project-name` only where its `.env`
+  (`COMPOSE_PROJECT_NAME`) or a top-level `name:` names it; discovery names it the same way
+  (`diskProjectName`: `.env`, then `name:`, then the folder normalised as compose normalises it), so a
+  folder `/srv/shop-prod` whose file says `name: shop` folds into the running project `shop` instead
+  of listing beside it. So does a folder a running project was started from under a name of its
+  own (`docker compose -p shop up` in `shop-prod`, `runningFolders`): its containers' labels name the
+  folder and one of its own files, so it is that project and not a never-deployed second stack whose
+  Deploy would start a second copy; a project the folder ran from other files only (`-f other.yaml`)
+  leaves the folder's own file a stack of its own. Each running project's folder and files are
+  resolved once per list, not once for every folder found on disk. A folded folder whose file gives
+  the project another name (`name:` or `COMPOSE_PROJECT_NAME`) says it on the stack
+  (`namedInFile`), since compose run there without `-p` starts a second copy under that name. An address kept from before names the folder (`/docker/stacks/My.Blog`, which
+  now lists as `myblog`): `GET /docker/stacks/{name}` alone also finds a stack by its folder's base
+  name when exactly one stack is that folder (`findStackByFolder`), and the page moves to the name it
+  answers with. Every action, log, config read and a site's restart still names a stack exactly, so a
+  folder's name is never a second name to act on a stack by, nor to reach the dashboard's own.
+  **The dashboard's own stack is read, never run, from every route (0.9.3).** The POST verbs, a
+  service's verbs (`?service=`), the WebSocket runner and `PUT /docker/stacks/{name}/config` (which
+  History's Restore saves through) answer `409 own_stack` for it before anything is checked, confirmed,
+  recorded or run (`refuseDashboardsOwnStack`, `stack_own.go`): the project of the container mounting
+  the data directory (`Server.selfProject`), the shipped name `just-dashboard`, or a project one of
+  whose containers is labelled `io.just-dashboard.role=dashboard` or is a `backend` service on the
+  dashboard's image, the rule the Stacks pages withhold its verbs by; a deployment's project is the
+  deployment's whatever image it runs. The pages withheld them before, but the assistant and any API
+  client act through these routes, and a `stop` or `down` of it stops the backend that would start it
+  again. The refusal is audited as the verb's own action, unsuccessful, with `refused` saying why (the
+  runner's too, though it is a GET). The runner refuses after the socket opens, as an error frame with
+  the reason, so the run's output says why rather than that the connection failed; a plain GET of it
+  still answers `409`. The runner's action comes from its query, so it is held to the ones compose is
+  run for (`KnownComposeAction`) before it names anything: any other is refused with `400` before the
+  socket opens and audited as `docker.stack.run`, unsuccessful, never under the name the request gave
+  (the POST verbs' entries are named by their routes, which a request cannot choose). Reads, the
+  preview and Validate stay open, and the reads say which stack the routes refuse (`own` on
+  `GET /docker/stacks` and `GET /docker/stacks/{name}`, `markDashboardsOwnStacks`), and which
+  containers are its (`own` on each container of `GET /docker/containers` and its live feed,
+  `markDashboardsOwnContainers`, said on a copy of the feed's shared update and before a reader's
+  labels are withheld), so the pages withhold its verbs and the Containers list leaves its containers
+  out of a chosen Stop by the server's word where the listing alone cannot tell a dashboard known only
+  by the data directory it mounts. The container routes themselves do not refuse the dashboard's
+  containers: their own rows keep Stop and Restart on purpose (a stuck frontend or proxy is restarted
+  there), and only a bulk verb leaves them out. The updater and
+  Restart the dashboard run compose themselves (`selfupdate`, `selfconfig`), never through these
+  routes, and a linked site's `stack.restart` is refused before it reaches them (`refuseOwnStack`).
+  `COMPOSE_FILE`, `COMPOSE_PROJECT_NAME`, `COMPOSE_PROFILES`,
+  `COMPOSE_ENV_FILES` and `COMPOSE_PATH_SEPARATOR` are stripped from the child's environment: they
+  are the dashboard process's own, never a stack's. A label is written by whoever made the
+  container, so before anything runs or a deploy is recorded the project is checked
+  (`ComposeProject.Check`): a name compose would refuse, a relative folder, more than 16 files, or a
+  file or env file that is missing, not a regular file (a pipe, a device) or over 8 MiB is refused as
+  `ErrComposeProject` — `422 compose_refused` on the POST verbs, the error frame on the runner. A
+  relative path in a label is joined with the folder, as compose joins it. A service a verb names
+  (`?service=`) must be a name compose accepts (`ValidComposeService`: letters, digits, `.`, `_` and
+  `-`, not starting with `-`, so `_migrate` and `.hidden` pass; `.` and `..` do not, as they are
+  path segments in a log source and an export's name), refused with a 400 before
+  anything is recorded, so a value such as `--build-arg` never reaches the argv as a flag. A draft
+  is checked as the stack is run (`ValidateStackCompose`): the same argv, with the edited file's
+  `-f` replaced by `-f -` and the draft on stdin, the stack's other files and env files kept and the
+  environment stripped, so validate and save answer for the file compose will read, not a lone copy
+  of it in the folder; a draft of a folder no stack runs yet (`ValidateCompose`) is checked with the
+  same stripped environment. `RunCompose` (the POST verbs) runs `composeSteps` as the runner does,
+  checking the stack again before each later step and allowing the runner's 30 minutes, so
+  `build`, `update` and `recreate` exist on both and an update stops at a failed pull. `ServiceHashes`
+  adds the port override (`.just-dashboard-ports.yml`) when its fingerprint is current, as the up
+  that applied it did, so a remapped stack is not reported as about to be recreated. `GET /config`
+  also says `files`, every file compose reads in order, of which `path` (the editor's) is the first.
+  The deployment remover's `down` of an archived deployment's stack runs by its own project
+  (`jd-e<env>`): the live stack's labels where it still has containers, else `--project-name` with
+  the recorded folder, so a folder whose compose name differs from the project is still taken down.
+  Where compose cannot (the folder or its files are gone, a variable it needs has no value) or exits
+  non-zero, the remover then takes the project down by its label (`TakeDownComposeByLabel`,
+  `compose_leftovers.go`): every container labelled with the project and with the deployment's own
+  `io.just-dashboard.managed` and environment id is stopped and removed, held to those labels exactly
+  again past the daemon's filter, then every network compose made for the project (its
+  `com.docker.compose.network` label as well as the project's) that has nothing attached, so a
+  network somebody made by hand under the name stays as such a container does; volumes stay. What that took down is in the `deploy.resources.remove` audit as
+  `takenDownByLabel`. Before, a failed `down` counted as removed and a missing folder failed the
+  removal every time, its containers and networks left. A compose project is only its name, so
+  before either runs the remover refuses a target that is not a deployment's name (`jd-e<id>`) and
+  one under which any container lacks the deployment's labels (a stack started by hand under that
+  name, another environment's), naming it: nothing of it is taken down.
+  The env hash the preview compares and a deploy's record keeps
+  (`stackEnvHash`) is of the env compose reads: the recorded `--env-file` files in order where there
+  are some, else the folder's `.env`, one file hashed as it is so earlier records still match.
 - **`cleanup.go` replaces one word covering five sweeps.** Each category reports what it holds, what
   removing it reclaims (Docker's own figure, which counts a shared layer once) and what that costs.
   Volumes are always listed and never recommended; selecting them still uses ordinary confirmation.
@@ -519,8 +646,8 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   resolve includes or environment substitutions.
 - **Compose.** `RunComposeStream` forwards output line by line, because a request that hangs for minutes
   is indistinguishable from a broken dashboard. `composeSteps` maps actions to commands; `update` is a
-  pull **then** an up, so a registry that is down leaves the running stack alone. `ValidateCompose` feeds
-  the candidate to the parser on **stdin** so a syntax error never touches disk;
+  pull **then** an up, so a registry that is down leaves the running stack alone. `ValidateCompose` and
+  `ValidateStackCompose` feed the candidate to the parser on **stdin** so a syntax error never touches disk;
   `WriteComposeFileChecked` goes through a temp file in the same directory and keeps `<name>.bak`,
   guarding what validation cannot catch — a correct file that says the wrong thing. `DeclaredServices` costs a subprocess per stack and is read
   on demand for administrators; other users receive the static declared-service list from discovery.
@@ -550,6 +677,25 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   reuses the inventory it already collected and samples those IDs without another listing.
   `ListStacks` builds on `ListContainers` so it inherits resolved health and uptime;
   `Diagnose` inspects each container once, reusing that payload for enrichment and every rule.
+  A stack's state (`describeStack`) counts services, not containers: a service scaled to three is
+  one service that runs while any replica does, and where the file is read only the services it
+  declares count against it, so an orphan left running never stands in for a declared service that
+  is down (the "Running · 3/2 services" of a scaled stack with its database stopped). With no file
+  the sentence stays about containers. A job that ran and is done is not down: `SettleFinishedJobs`
+  marks a service whose containers exited 0 and whose latest event is a `die` nobody asked for (the
+  asked rule of `SettleAskedExits`) as finished, read from the event log's whole ring only when some
+  service has exited. A finished service counts as done, so a migration beside a running web is
+  "Running · 1/2 services · 1 finished" rather than Partially running, a stack whose every service
+  ran and exited is `finished`, and the list and a stack's page (`listStacks`) say the same: each
+  service carries `finished` (the page's own 300 events decide where they hold the job's exit, this
+  where they do not), so the Stacks list and the Docker overview draw a finished job as done,
+  and a finished stack is left out of a bulk Deploy, its row's Deploy in the menu. A job
+  somebody stopped, or one that exited non-zero, still counts as down. `GET /docker/stacks/{name}/routes` (stack-detail capability,
+  read-only) traces every published binding of the stack's services as a container's
+  `/docker/containers/{id}/routes` does one container's, through the shared `portRouteFor`: one read
+  of the proxy's sites and of the firewall (`RecentStatus`) for the whole stack, the bindings taken
+  from the listing the stack is built from (nothing inspected), each way in once a service (a
+  binding's IPv4 and IPv6 halves and two replicas' copies are one), with the service named.
   already has them, and "what uses this volume" for every volume at once is otherwise an inspect per
   container per poll); `ListStacks` builds on `ListContainers` so it inherits resolved health and uptime;
   `Diagnose` inspects each container once and runs every rule against that payload.
@@ -1086,6 +1232,9 @@ row and a tile alike (images lazily, a video only once it scrolls into view, and
 pointer on a tile). `file-actions.tsx` declares every verb **once, as data**, and renders it into the
 listing's context menu (`ui/context-menu.tsx`, one root over the
 listing that reads the row from `data-entry-path`); the space between rows gets the folder's verbs.
+What a row's menu offers follows the reader's capabilities (`RowCaps`): the file ones, and the
+terminal's for a folder's *Open a shell here*, which an account without it is not offered, on
+`/files`, a container's Storage tab and a stack's Files alike (the terminal refuses it anyway).
 `dnd.ts` makes folder rows, sidebar places, crumbs and starred folders drop targets for paths dragged from
 the listing (Ctrl or Alt copies) and for files from the desktop. The listing itself has no overflow
 dots: right-click, Shift+F10 on an entry's name or touch long-press opens its menu. A plain click
@@ -1467,7 +1616,15 @@ logrotate run, which is the question that sent people back to ssh and zgrep.
   containers are listed again and one that runs and is not followed is — the same container from its own
   newest line, a redeploy's replacement from the newest line its service sent, one stopped when the
   socket opened from then; the socket sends `eof` once nothing in the stack runs. History and export
-  merge into one collector, so a stack's search has one limit, one histogram and one set of facets. `journal-id:<ident>[,<ident>…]` is `journalctl -t` per
+  merge into one collector, so a stack's search has one limit, one histogram and one set of facets.
+  `stack:<project>/<service>` (0.9.3; the service any name compose accepts, `ValidComposeService`) is the same narrowed
+  to one service's containers — its replicas, and the one a redeploy left exited beside its
+  replacement — for search, tail, export and `/logs/source` (labelled by the service, detailed as
+  "<project> · n containers", its lens the one those containers share), and 404 when no container
+  runs it. A container's output goes with the container: one compose removed on a recreate is not in
+  any later search. Every line of a stack's container carries its service, so a search or tail whose
+  `service` field chips rule a container out (`Filter.Admits`) does not read that container's log at
+  all. `journal-id:<ident>[,<ident>…]` is `journalctl -t` per
   identifier (1–16, each `procs.ValidateName`'d) and `kernel:` is `journalctl -k`; both are followable and
   searchable like `journal:`. `/logs/sources` lists one stack per compose project with its `images` and
   a status; `Source` and `LogJournalUnit` carry `lens`. `GET /logs/source?source=<id>` describes one

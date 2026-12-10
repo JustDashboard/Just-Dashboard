@@ -2,18 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { useParams, useRouter, useSearchParams } from "next/navigation"
+import { useParams, useRouter } from "next/navigation"
 import { Fact } from "@/components/fact-line"
 import { ProductGlyph } from "@/components/product-logo"
 import {
   ArrowCircleUp,
-  Box,
-  ChevronDown,
-  ChevronUp,
-  Cross,
-  Logs,
   Play,
-  RefreshClockwise,
   RotateClockwise,
   StopCircle,
   Terminal,
@@ -33,46 +27,45 @@ import type {
   StackDetail,
 } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { useSessionState, useViewState } from "@/lib/view-state"
+import { useSessionState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
-import { useMediaQuery } from "@/hooks/use-mobile"
-import { ROOMY_BESIDE_RAIL, WIDE_BESIDE_RAIL } from "@/components/docker/beside-rail"
-import { useMetrics } from "@/hooks/use-metrics"
 import { usePoll } from "@/hooks/use-poll"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { useNow } from "@/hooks/use-now"
 import { RunConsole, useRunConsole } from "@/components/docker/run-console"
-import { COMPOSE_ACTIONS, type ComposeActionKey } from "@/components/docker/stack-state"
-import { StackCompose, useComposeDraft } from "@/components/docker/stack-compose"
-import { StackFiles } from "@/components/docker/stack-files"
-import { StackHistory } from "@/components/docker/stack-history"
-import { StackLogs } from "@/components/docker/stack-logs"
-import { StackMap } from "@/components/docker/stack-map"
-import { StackPreview } from "@/components/docker/stack-preview"
-import { StackRail, useStackRail } from "@/components/docker/stack-rail"
-import { isDashboardStack } from "@/components/docker/containers"
-import { ServiceRows } from "@/components/docker/stack-services-table"
-import { StackUsageBand } from "@/components/docker/stack-usage-band"
 import {
-  bucketCounts,
-  bucketTone,
+  COMPOSE_ACTIONS,
+  COMPOSE_PARTICIPLE as PARTICIPLE,
+  type ComposeActionKey,
+} from "@/components/docker/stack-state"
+import { useComposeDraft } from "@/components/docker/stack-compose"
+import { StackComposeTab, type ComposeView } from "@/components/docker/stack-compose-tab"
+import { StackFilesTab } from "@/components/docker/stack-files"
+import { StackLogsTab } from "@/components/docker/stack-logs"
+import { isDashboardStack, type ContainerOwner } from "@/components/docker/containers"
+import { stackOwnerOf } from "@/components/docker/stack-readings"
+import { useContainerOwners } from "@/components/docker/use-container-owners"
+import { StackOverview } from "@/components/docker/stack-overview"
+import { useServiceVerbs } from "@/components/docker/stack-service-verbs"
+import {
   networkRates,
+  readingOf,
+  rowChanges,
   serviceChanges,
   serviceReadings,
-  stackNetworks,
+  servicesRunning,
   stackVerdict,
-  waysIn,
   type NetRate,
-  type ServiceBucket,
+  type ServiceChip,
   type ServiceReading,
 } from "@/components/docker/stack-service-readings"
 import { useConfirm } from "@/components/confirm-dialog"
-import { IconAction } from "@/components/icon-action"
 import { LogoGlyph } from "@/components/logo"
+import { ProjectMark } from "@/components/project-mark"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { VerdictButton } from "@/components/docker/docker-identity"
 import { Page, PageContext } from "@/components/page"
-import { Panel, PanelBody, PanelFooter, PanelHeader } from "@/components/panel"
+import { useDetailTab } from "@/components/detail-page"
 import {
   ProductLogo,
   ProductLogos,
@@ -80,12 +73,12 @@ import {
   imageProduct,
   imageProducts,
 } from "@/components/product-logo"
-import { EmptyState, ErrorState, Notice } from "@/components/state"
+import { ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
-import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import type { Verb } from "@/components/verbs"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
@@ -93,103 +86,60 @@ import { decodeSegment } from "@/lib/route-params"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
 
 /**
+ * Every view a stack's page has, in the strip's order, then the addresses it
+ * had before 0.9.3: Services is the Overview now, and Deploy preview and
+ * History are views of Compose, so an old link lands on them there.
+ */
+const VIEWS = ["overview", "logs", "files", "compose", "services", "preview", "history"] as const
+type View = (typeof VIEWS)[number]
+
+/** The page's gutter, said once for the head, the strip and the reading view. */
+const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
+
+/**
+ * A workbench view's box (Logs, Files, Compose): a surface to work in rather
+ * than a page to read, so it runs to the sheet's edges with the window's
+ * height under the strip's hairline, draws no frame of its own and owns its
+ * scrolling (`recipes/workbench.md`).
+ */
+const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
+
+/**
  * A stack, as the application it is rather than as five container rows.
  *
- * Three things make this different from the stack cards it replaces, and all
- * three are borrowed from the tool that does compose best:
+ * It was a sheet over the stack list until 2026-09-21, then a page with the
+ * Stacks list beside it from `xl` as a rail and an Alt+↑/↓ walk. On 10 Dec
+ * 2026 the operator asked for what the container page had been given two days
+ * before: no rail, no illustrations, fewer words, Logs and Files as
+ * workbenches, and the views that were three looks at one thing merged. The
+ * page is the stack, its head and its views, the whole width of the sheet;
+ * the list is one press back.
  *
- *   - **The file is editable here.** A compose file is the description of the
- *     application; sending someone to a file manager to change it and back
- *     here to apply it is two tools for one thought. It is validated before it
- *     is written and the previous version is kept beside it.
- *   - **Commands are watched, not waited for.** `up` on a stack that pulls and
- *     builds takes minutes.
- *   - **Its logs are one feed.** A stack is one story told by four processes,
- *     and reading it meant opening four panels and matching timestamps by eye.
- *
- * The fourth thing is ours: a stack is a directory, and this dashboard also
- * has a file manager, a git panel and a terminal. Knowing that a stack's
- * directory is a checkout with uncommitted changes, two commits behind its
- * remote, is exactly the context somebody needs before pressing redeploy — and
- * it is one link away rather than a different product.
- *
- * It was a sheet over the stack list until 2026-09-21, and until 2026-10-08 a
- * strip of three facts over a column of grey cards that said only each
- * service's state word: a worker in a restart loop read "restarting" beside
- * a database a step from its memory limit reading "running", and nothing on
- * the page moved. It now takes the Services and PM2 pages' shape (§15):
- *
- *   - the stack's identity line — its services' products, the compose file,
- *     the directory and its checkout, how many services run and how many
- *     ports it publishes — with the verdict at its end, which counts what is
- *     failing and narrows the table to it;
- *   - the Services page's band for its services (`StackUsageBand`): what the
- *     stack takes of the machine, and what just happened to it;
- *   - a picture of how it is reached and what it is wired to (`StackMap`):
- *     its published ports, its services and their networks, each wire
- *     pulsing with the traffic the containers socket measures;
- *   - and its services as a table of live readings (`ServiceRows`), each row
- *     its state with how long or how it went down, its processor's hour, its
- *     memory against its limit, its traffic, its ports and its compose verbs,
- *     under state chips that count and narrow.
- *
- * That is the order a container's page reads in (what it uses, the picture,
- * the table); until 0.8.7 the table came first and the picture last. The
- * Stacks list stays beside the page from `xl` (`StackRail`) with its search
- * and state chip, Alt+↑ and Alt+↓ walk it, and the view on screen goes along.
+ * The head is the way back, then the stack's line: its services' products,
+ * its name, the verdict (which narrows the Overview's table to what is
+ * failing), the facts that are not the expected answer, Deploy and `⋯`.
+ * Under it the views, in the address as `?tab=`. The Overview is read in the
+ * page's gutter; Logs, Files and Compose run to the sheet's edges, as Files
+ * and a deployment's Logs do.
  */
 export function StackPage() {
   const { name } = useParams<{ name: string }>()
   const stack = decodeSegment(name)
-  const router = useRouter()
-  const requested = useSearchParams().get("tab")
-  const [remembered] = useViewState("docker.stack.tab", "services")
-  // What the stack's own body says back: the view it is on, which the walk
-  // carries to the next stack, and whether its table is narrowed to what is
-  // failing, which the shortcut's label says.
-  const [shown, setShown] = useState<{ stack: string; tab: string; failing: boolean }>()
-  const tab = shown?.stack === stack ? shown.tab : (requested ?? remembered)
-  const onShown = useCallback(
-    (next: { tab: string; failing: boolean }) =>
-      setShown((held) =>
-        held?.stack === stack && held.tab === next.tab && held.failing === next.failing
-          ? held
-          : { stack, ...next },
-      ),
-    [stack],
-  )
+  // Whether the Overview's table is narrowed to what is failing, which the
+  // shortcut's label says.
+  const [failing, setFailing] = useState(false)
   const controls = useRef<StackControls>(NO_CONTROLS)
   const onControls = useCallback((next: StackControls) => {
     controls.current = next
   }, [])
 
-  const rail = useStackRail()
-  const at = rail.rows.findIndex((line) => line.stack.name === stack)
-  const open = useCallback(
-    (next: string) =>
-      router.push(`/docker/stacks/${encodeURIComponent(next)}?tab=${encodeURIComponent(tab)}`),
-    [router, tab],
-  )
-  const adjacent = (direction: number) => {
-    const next = at >= 0 ? rail.rows[at + direction] : rail.rows[direction > 0 ? 0 : -1]
-    if (next) open(next.stack.name)
-  }
-  const previous = { disabled: at <= 0, run: () => adjacent(-1) }
-  const next = {
-    disabled: rail.rows.length === 0 || at >= rail.rows.length - 1,
-    run: () => adjacent(1),
-  }
-  const failing = shown?.stack === stack && shown.failing
-
   return (
     <Workspace
       name="Stack"
-      stateKey={`stack.${stack}.${tab}`}
-      refresh={() => {
-        controls.current.refresh()
-        rail.refresh()
-      }}
+      stateKey={`stack.${stack}`}
+      refresh={() => controls.current.refresh()}
       search={false}
+      rows={false}
       escape={() => controls.current.escape()}
       commands={[
         {
@@ -197,62 +147,20 @@ export function StackPage() {
           label: failing ? "Show every service" : "Show failing services",
           run: () => controls.current.toggleFailing(),
         },
-        {
-          id: "previous",
-          label: "Previous stack",
-          keys: "Alt+↑",
-          chord: "Alt+ArrowUp",
-          disabled: previous.disabled,
-          run: previous.run,
-        },
-        {
-          id: "next",
-          label: "Next stack",
-          keys: "Alt+↓",
-          chord: "Alt+ArrowDown",
-          disabled: next.disabled,
-          run: next.run,
-        },
       ]}
     >
-      <Page fill>
-        {/* The list stays beside the stack from `xl`, as the table does beside
-            a container: it holds still while a view scrolls. Narrower, the
-            page is the one pane. */}
-        <div className="flex min-h-0 min-w-0 flex-1 gap-6">
-          <StackRail
-            className="hidden w-72 shrink-0 xl:flex"
-            rows={rail.rows}
-            current={stack}
-            currentRow={rail.all.find((line) => line.stack.name === stack)}
-            loading={rail.loading}
-            query={rail.query}
-            onQuery={rail.setQuery}
-            filtered={rail.filtered}
-            onClearFilters={rail.clearFilters}
-            caption={rail.caption}
-            onOpen={open}
-            nameOf={rail.nameOf}
-            bindings={rail.bindings}
-          />
-          <StackBody
-            key={stack}
-            name={stack}
-            onShown={onShown}
-            onControls={onControls}
-            previous={previous}
-            next={next}
-          />
-        </div>
+      <Page fill="workspace">
+        <StackBody key={stack} name={stack} onFailing={setFailing} onControls={onControls} />
       </Page>
     </Workspace>
   )
 }
 
-type Step = { disabled: boolean; run: () => void }
-
 /** What the page's keys do, which only the stack's own body knows how to. */
 type StackControls = { refresh: () => void; escape: () => boolean; toggleFailing: () => void }
+
+/** One empty list, so the owners' memo does not read a new one each frame before the socket. */
+const NO_CONTAINERS: Container[] = []
 
 const NO_CONTROLS: StackControls = {
   refresh: () => {},
@@ -260,95 +168,33 @@ const NO_CONTROLS: StackControls = {
   toggleFailing: () => {},
 }
 
-/** What each compose verb is doing while it runs, for the row and the line that wait on it. */
-const PARTICIPLE: Record<ComposeActionKey, string> = {
-  up: "Deploying",
-  start: "Starting",
-  pull: "Pulling",
-  build: "Rebuilding",
-  restart: "Restarting",
-  update: "Redeploying",
-  recreate: "Recreating",
-  stop: "Stopping",
-  down: "Removing",
-}
-
-/**
- * The compose verbs a single service takes, said for one service. The server
- * runs each with the service's name after it (`composeSteps`), and the
- * confirmation carries the command as it runs.
- */
-const SERVICE_ACTIONS = {
-  restart: {
-    label: "Restart",
-    verb: "Restart",
-    command: (s: string) => `docker compose restart ${s}`,
-    blastRadius: (s: string) =>
-      `${s} is stopped and started again, interrupted for as long as it takes to come back. Nothing is recreated and no change to the compose file is applied.`,
-  },
-  stop: {
-    label: "Stop",
-    verb: "Stop",
-    command: (s: string) => `docker compose stop ${s}`,
-    blastRadius: (s: string) =>
-      `${s} stops and its container stays where it is. Nothing is deleted; Start or Deploy brings it back.`,
-  },
-  recreate: {
-    label: "Recreate service",
-    verb: "Recreate",
-    command: (s: string) => `docker compose up -d --force-recreate --remove-orphans ${s}`,
-    blastRadius: (s: string) =>
-      `${s}'s container is replaced with a new one from the compose file, whether or not anything changed. Data written inside the container rather than into a volume is lost; named volumes are untouched.`,
-  },
-  update: {
-    label: "Pull & redeploy",
-    verb: "Redeploy",
-    command: (s: string) =>
-      `docker compose pull ${s} && docker compose up -d --remove-orphans ${s}`,
-    blastRadius: (s: string) =>
-      `A newer image for ${s} is downloaded, and its container is replaced if the image changed. Data written inside the container is lost; named volumes are untouched.`,
-  },
-} as const
-
-type ServiceActionKey = keyof typeof SERVICE_ACTIONS
-
-/** The table's chips, in the order they are asked about; the toned ones only while there is one. */
-const STATES: { value: ServiceBucket; label: string; tone?: "warning" | "danger" }[] = [
-  { value: "running", label: "Running" },
-  { value: "failing", label: "Failing", tone: "danger" },
-  { value: "starting", label: "Starting", tone: "warning" },
-  { value: "missing", label: "Not created", tone: "warning" },
-  { value: "stopped", label: "Stopped" },
-  { value: "paused", label: "Paused" },
-]
-
 function StackBody({
   name,
-  onShown,
+  onFailing,
   onControls,
-  previous,
-  next,
 }: {
   name: string
-  /** Says which view is on screen and whether the table is narrowed to what is failing. */
-  onShown: (shown: { tab: string; failing: boolean }) => void
+  /** Says whether the Overview's table is narrowed to what is failing. */
+  onFailing: (failing: boolean) => void
   /** Hands the page what its keys run. */
   onControls: (controls: StackControls) => void
-  previous: Step
-  next: Step
 }) {
   const { can } = useAuth()
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
-  const query = useSearchParams()
-  const { snapshot } = useMetrics()
-  const [rememberedTab, rememberTab] = useViewState("docker.stack.tab", "services")
-  const [requestedTab, setRequestedTab] = useState(query.get("tab") ?? rememberedTab)
-  const setTab = (value: string) => {
-    setRequestedTab(value)
-    rememberTab(value)
-  }
-  const [state, setState] = useSessionState<ServiceBucket | "">(`docker.stack.${name}.state`, "")
+  // Which view a stack opens on: the one asked for by the address, else the
+  // one last left.
+  const [asked, setAsked] = useDetailTab(VIEWS, { remember: "docker.stack.tab" })
+  // The Overview's Recent asks Logs for its Events, handed to the pane once.
+  const [logView, setLogView] = useState<string>()
+  const setTab = useCallback(
+    (next: string, view?: string) => {
+      setLogView(view)
+      setAsked(next)
+    },
+    [setAsked],
+  )
+  const [state, setState] = useSessionState<ServiceChip | "">(`docker.stack.${name}.state`, "")
   const runner = useRunConsole()
   // The verb in flight, and the service it is for: that row says so while it runs.
   const [pending, setPending] = useState<{ service?: string; label: string }>()
@@ -357,13 +203,15 @@ function StackBody({
   const [epoch, setEpoch] = useState(0)
   const [draft, setDraft] = useComposeDraft(name)
 
-  const { data, error, loading, refresh } = usePoll<StackDetail>(
+  const { data, error, refresh } = usePoll<StackDetail>(
     (signal) => get<StackDetail>(`/docker/stacks/${encodeURIComponent(name)}`, undefined, signal),
     // Slower while a command is running: the poll would otherwise fight the
     // console for attention, and the interesting output is in the console.
     runner.running ? 0 : 10000,
     [name],
   )
+
+  useStackNamedAsComposeNamesIt(data?.name, name)
 
   const reload = useCallback(() => {
     refresh()
@@ -376,6 +224,9 @@ function StackBody({
     rates are measured frame against frame.
   */
   const [containers, setContainers] = useState<Container[]>()
+  // The socket closed before its first frame: what waits for it stops
+  // waiting, rather than holding for the fallback's seconds.
+  const [socketDown, setSocketDown] = useState(false)
   const [stats, setStats] = useState<Record<string, ContainerStats>>({})
   const [rates, setRates] = useState<Record<string, NetRate>>({})
   const lastFrame = useRef<Record<string, ContainerStats>>({})
@@ -392,7 +243,12 @@ function StackBody({
     },
     [name],
   )
-  useSocket("/docker/containers/stream", { onMessage: onContainers })
+  useSocket("/docker/containers/stream", {
+    onMessage: onContainers,
+    onClose: ({ byUs }) => {
+      if (!byUs) setSocketDown(true)
+    },
+  })
 
   // An hour of shape per container, in one request: this second's reading
   // says nothing about the ten minutes a service spent pinned before it.
@@ -448,14 +304,16 @@ function StackBody({
         : [],
     [data, containers, stats, rates, trendByName, events, readAt],
   )
-  const changes = useMemo(() => serviceChanges(events), [events])
-  const counts = useMemo(() => bucketCounts(readings), [readings])
+  // Named by the row each happened to, so a replica's crash opens that replica.
+  const changes = useMemo(() => rowChanges(serviceChanges(events), readings), [events, readings])
+  const running = useMemo(() => servicesRunning(readings), [readings])
   const verdict = stackVerdict(readings, data?.deployed ?? false)
-  const visible = state ? readings.filter((r) => r.bucket === state) : readings
 
+  // A service's name finds its own row, or its first replica's where a
+  // scaled service has no row of that name ("web #2" and "web #3").
   const productOf = useCallback(
     (service: string) => {
-      const reading = readings.find((r) => r.key === service)
+      const reading = readingOf(readings, service)
       if (reading?.container) return containerProduct(reading.container)
       return reading?.service.image ? imageProduct(reading.service.image) : undefined
     },
@@ -463,8 +321,7 @@ function StackBody({
   )
   const openService = useCallback(
     (service: string | ServiceReading) => {
-      const reading =
-        typeof service === "string" ? readings.find((r) => r.key === service) : service
+      const reading = typeof service === "string" ? readingOf(readings, service) : service
       if (!reading?.containerId) return
       router.push(`/docker/containers/${encodeURIComponent(reading.containerId)}`)
     },
@@ -500,7 +357,8 @@ function StackBody({
     }
     reload()
     feed.refresh()
-    if (code !== 0) throw new Error(`compose ${action} exited with status ${code}`)
+    if (code !== 0)
+      throw new Error(runner.failed() ?? `compose ${action} exited with status ${code}`)
   }
 
   /**
@@ -524,124 +382,98 @@ function StackBody({
         }),
     })
 
-  const control = Boolean(data?.managed) && can("system.admin")
+  // The dashboard's own stack is watched here, never run, as the Stacks list
+  // holds it: stopped from here it could not be started again from here, and
+  // the dashboard's updater moves it, not a deploy. Its services' images say
+  // so from the first read, before the socket's labels do, and the server's
+  // word, which refuses the verbs, where it knows it by its data directory.
+  const own = useMemo(
+    () =>
+      Boolean(data?.own) ||
+      (Boolean(data) &&
+        isDashboardStack(name, [
+          ...(containers ?? []),
+          ...(data?.services ?? []).map((s) => ({
+            name: s.container,
+            image: s.image,
+            labels: {},
+            composeStack: name,
+            composeService: s.name,
+          })),
+        ])),
+    [name, data, containers],
+  )
+  // Who runs it, as the Stacks list names it: a deployment's stack is the
+  // deployment, by its project's name and mark, not the `jd-e111` it runs as.
+  const owners = useContainerOwners(containers ?? NO_CONTAINERS)
+  const owner = useMemo(
+    () =>
+      data && containers ? stackOwnerOf(data, containers, owners.ownerFor, owners.own) : undefined,
+    [data, containers, owners.ownerFor, owners.own],
+  )
+  const deployment = owner?.kind === "deployment" && owner.project ? owner : undefined
+  const shown = deployment?.name ?? name
+  const control = Boolean(data?.managed) && can("system.admin") && !own
+  // Why the stack takes no command here, said on the line rather than as a
+  // paragraph over the page: the dashboard's own stack, a stack compose
+  // cannot be pointed at, or a reader below administrator.
+  const readOnly = !data
+    ? undefined
+    : own
+      ? "The dashboard's own stack: its updater moves it, and stopped from here it could not be started again from here."
+      : !data.managed
+        ? "No compose file for this stack is reachable from the dashboard: it was started elsewhere, or its directory has moved. It can be watched but not acted on."
+        : !can("system.admin")
+          ? "Only an administrator can edit or run a compose stack."
+          : undefined
   const busy = runner.running
-  const verbs = useStackVerbs({ data, run, confirmRun, busy })
+  const verbs = useStackVerbs({ data, own, run, confirmRun, busy })
   // Deploy where the reader has just read what it will do: the preview, and
   // the editor that saved a file nothing runs yet.
   const deploy =
     control && can("service.control")
-      ? () => void run("up").catch((err) => notify.error(String(err)))
+      ? () => void run("up").catch((err) => notify.error(`${COMPOSE_ACTIONS.up.label} failed`, err))
       : undefined
 
-  /** One service's verbs: compose's, for that service, and the ways into its container. */
-  const serviceVerbs = (reading: ServiceReading): Verb[] => {
-    const service = reading.key
-    const up = reading.state === "running"
-    const act = (action: ServiceActionKey) => {
-      const meta = SERVICE_ACTIONS[action]
-      confirm({
-        title: `${meta.verb} ${service}`,
-        confirmLabel: meta.verb,
-        description: (
-          <>
-            <p>{meta.blastRadius(service)}</p>
-            <p className="font-mono text-hint text-muted-foreground">{meta.command(service)}</p>
-          </>
-        ),
-        workingLabel: `${PARTICIPLE[action]} ${service}…`,
-        action: (phrase, report) =>
-          run(action, {
-            service,
-            confirmPhrase: phrase,
-            onOutput: (line) => report({ detail: line.slice(-500) }),
-          }),
-      })
-    }
-    const verbs: Verb[] = []
-    if (control && can("service.control") && !up && reading.state !== "restarting") {
-      verbs.push({
-        key: "start",
-        label: "Start",
-        icon: Play,
-        inline: true,
-        disabled: busy,
-        run: () => void run("start", { service }).catch((err) => notify.error(String(err))),
-      })
-    }
-    if (control && can("destructive") && up) {
-      verbs.push({
-        key: "restart",
-        label: "Restart",
-        icon: RotateClockwise,
-        inline: true,
-        disabled: busy,
-        run: () => act("restart"),
-      })
-    }
-    if (control && can("destructive") && (up || reading.state === "restarting")) {
-      verbs.push({
-        key: "stop",
-        label: "Stop",
-        icon: StopCircle,
-        inline: true,
-        disabled: busy,
-        run: () => act("stop"),
-      })
-    }
-    if (control && can("destructive")) {
-      verbs.push(
-        {
-          key: "recreate",
-          label: "Recreate service",
-          icon: RefreshClockwise,
-          disabled: busy,
-          run: () => act("recreate"),
-        },
-        {
-          key: "update",
-          label: "Pull & redeploy",
-          icon: ArrowCircleUp,
-          disabled: busy,
-          run: () => act("update"),
-        },
-      )
-    }
-    if (reading.containerId) {
-      const container = encodeURIComponent(reading.containerId)
-      verbs.push({
-        key: "logs",
-        label: "Logs",
-        icon: Logs,
-        run: () => router.push(`/docker/containers/${container}?tab=logs`),
-      })
-      if (up && can("terminal")) {
-        verbs.push({
-          key: "shell",
-          label: "Open a shell",
-          icon: Terminal,
-          run: () => router.push(`/docker/containers/${container}?tab=shell`),
-        })
-      }
-    }
-    return verbs
-  }
+  // The Overview's per-service verbs (stack-service-verbs.tsx).
+  const service = useServiceVerbs({
+    control,
+    busy,
+    run,
+    confirm,
+    productOf,
+    open: (reading, view) => {
+      if (!reading.containerId) return
+      router.push(`/docker/containers/${encodeURIComponent(reading.containerId)}?tab=${view}`)
+    },
+  })
 
-  const ports = useMemo(() => waysIn(readings).length, [readings])
-  const networks = useMemo(() => stackNetworks(readings).length, [readings])
-  const tabs = [
-    { value: "services", label: "Services", count: data?.services.length },
-    // What a deploy would change, before it changes it.
-    { value: "preview", label: "Deploy preview" },
-    { value: "compose", label: "Compose file", unsaved: Boolean(draft) },
-    // The stack's own directory, read where the stack is: the compose file's
-    // neighbours — an `.env`, a mounted config, the data a bind mount writes —
+  // Where Compose opens: an old address to Deploy preview or History lands on
+  // that view of it.
+  const composeView: ComposeView =
+    asked === "preview" ? "preview" : asked === "history" ? "history" : "file"
+  const files = Boolean(data?.workingDir)
+  const tab: View =
+    asked === "services"
+      ? "overview"
+      : asked === "preview" || asked === "history"
+        ? "compose"
+        : asked === "files" && data && !files
+          ? "overview"
+          : asked
+  const views = [
+    { key: "overview", label: "Overview" },
+    { key: "logs", label: "Logs" },
+    // The stack's own directory, held where the stack is: the compose file's
+    // neighbours (an `.env`, a mounted config, the data a bind mount writes)
     // are what a stack is opened to check.
-    ...(data?.workingDir ? [{ value: "files", label: "Files" }] : []),
-    { value: "history", label: "History" },
-    { value: "logs", label: "Logs" },
+    ...(files ? [{ key: "files", label: "Files" }] : []),
+    {
+      key: "compose",
+      label: "Compose",
+      dot: draft ? { tone: "warning" as const, label: "Unsaved" } : undefined,
+    },
   ]
-  const tab = tabs.some((entry) => entry.value === requestedTab) ? requestedTab : "services"
 
   const refreshTrends = trends.refresh
   const refreshFeed = feed.refresh
@@ -658,12 +490,12 @@ function StackBody({
         return true
       },
       toggleFailing: () => {
-        setTab("services")
+        setTab("overview")
         setState(state === "failing" ? "" : "failing")
       },
     })
   })
-  useEffect(() => onShown({ tab, failing: state === "failing" }), [onShown, tab, state])
+  useEffect(() => onFailing(state === "failing"), [onFailing, state])
 
   // The table is the last block of the view now, so a press that narrows it
   // brings it to the reader rather than changing something off the screen.
@@ -674,38 +506,27 @@ function StackBody({
     )
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-6 md:gap-8">
-      <div className="flex min-w-0 shrink-0 flex-col gap-4">
-        {/* The back line holds the way back, the walk and the help; the
-            verbs are the identity line's (PGH-02). */}
+    <>
+      <div className={cn("flex min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6", GUTTER)}>
+        {/* The way back and the shortcuts' `?`, as every detail page opens. */}
         <PageContext
           back={{ href: "/docker/stacks", label: "Stacks" }}
-          title={name}
+          title={shown}
           actions={
-            data && (
-              <span className="flex items-center max-sm:hidden">
-                <IconAction
-                  label="Previous stack"
-                  disabled={previous.disabled}
-                  onClick={previous.run}
-                >
-                  <ChevronUp />
-                </IconAction>
-                <IconAction label="Next stack" disabled={next.disabled} onClick={next.run}>
-                  <ChevronDown />
-                </IconAction>
-                <WorkspaceHelp />
-              </span>
-            )
+            <span className="flex items-center max-sm:hidden">
+              <WorkspaceHelp />
+            </span>
           }
         />
-        {data && (
+        {data ? (
           <IdentityHeader
             className="animate-rise border-b-0 pb-0"
-            logo={<StackMark stack={data} containers={containers} />}
-            title={name}
-            facts={stackFacts({ data, running: counts.running + counts.starting, ports })}
-            {...IdentityVerbs({ verbs, name })}
+            logo={
+              <StackMark stack={data} containers={containers} own={own} deployment={deployment} />
+            }
+            title={shown}
+            facts={stackFacts({ data, running, readOnly, deployment })}
+            {...IdentityVerbs({ verbs, name: shown })}
             state={
               pending ? (
                 <Status tone="notice" label={<TextShimmer>{`${pending.label}…`}</TextShimmer>} />
@@ -713,7 +534,7 @@ function StackBody({
                 <VerdictButton
                   pressed={state === verdict.bucket}
                   onPress={() => {
-                    setTab("services")
+                    setTab("overview")
                     setState(state === verdict.bucket ? "" : (verdict.bucket ?? ""))
                     showServices()
                   }}
@@ -729,201 +550,171 @@ function StackBody({
               )
             }
           />
+        ) : error ? null : (
+          <StackIdentityWaiting />
         )}
+        {data?.declaredError && (
+          <Notice title="The compose file does not parse" icon={Warning} tone="danger">
+            <span className="font-mono text-hint">{data.declaredError}</span>
+          </Notice>
+        )}
+        <RunConsole
+          lines={runner.lines}
+          state={runner.state}
+          exitCode={runner.exitCode}
+          title={`compose · ${name}`}
+          onDismiss={runner.reset}
+        />
       </div>
 
-      {error && <ErrorState error={error} />}
-      {loading && !data && <LoadingRows />}
+      {error && !data && (
+        <div className={cn("py-6", GUTTER)}>
+          <ErrorState error={error} />
+        </div>
+      )}
+      {!data && !error && (
+        // The strip's own box and the Overview's padding, so neither moves
+        // when the stack lands.
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-slot="stack-waiting">
+          <div
+            aria-hidden
+            className={cn("mt-3 box-content h-10 shrink-0 border-b border-hairline", GUTTER)}
+          />
+          <div className={cn("flex flex-col gap-3 py-6 md:py-8", GUTTER)}>
+            <LoadingRows rows={6} />
+          </div>
+        </div>
+      )}
 
       {data && (
-        <>
-          {!data.managed && (
-            <Notice title="Read-only here" icon={Warning}>
-              No compose file for this stack is reachable from the dashboard, so it can be watched
-              but not acted on. Compose records the project directory on the containers it creates —
-              if the stack was started elsewhere, or its directory has moved, that record no longer
-              points at anything.
-            </Notice>
-          )}
-          {data.managed && !can("system.admin") && (
-            <Notice title="Administrator access required">
-              An administrator must create, edit, validate, or run Compose stacks. You can inspect
-              this stack here.
-            </Notice>
-          )}
-          {data.declaredError && (
-            <Notice title="This stack's compose file does not parse" icon={Warning} tone="danger">
-              {data.declaredError}
-            </Notice>
-          )}
-          <RunConsole
-            lines={runner.lines}
-            state={runner.state}
-            exitCode={runner.exitCode}
-            title={`compose · ${name}`}
-            onDismiss={runner.reset}
+        <Tabs
+          value={tab}
+          onValueChange={(next) => setTab(next)}
+          className="flex min-h-0 flex-1 flex-col gap-0"
+        >
+          <ViewTabList
+            label={`Views of ${name}`}
+            views={views}
+            value={tab}
+            className={cn("mt-3", GUTTER)}
           />
+          <TabsContent
+            value="overview"
+            className={cn("min-h-0 flex-1 overflow-y-auto", tab === "overview" && "animate-rise")}
+          >
+            <div
+              ref={services}
+              className={cn("mx-auto w-full max-w-[1440px] scroll-mt-4 py-6 md:py-8", GUTTER)}
+            >
+              <StackOverview
+                stack={data}
+                readings={readings}
+                changes={changes}
+                productOf={productOf}
+                onOpen={openService}
+                verbsFor={service.verbsFor}
+                onCreate={service.onCreate}
+                pending={pending}
+                busy={busy}
+                state={state}
+                setState={setState}
+                onDeploy={deploy}
+                onCompose={() => setTab("compose")}
+                onEvents={() => setTab("logs", "events")}
+                live={containers !== undefined || socketDown}
+              />
+            </div>
+          </TabsContent>
 
-          <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-0">
-            <ViewTabList
-              label="Stack views"
-              value={tab}
-              views={tabs.map((entry) => ({
-                key: entry.value,
-                label: entry.label,
-                count: entry.count,
-                dot:
-                  "unsaved" in entry && entry.unsaved
-                    ? { tone: "warning" as const, label: "Unsaved" }
-                    : undefined,
-              }))}
-            />
-            <TabsContent value="services" className="min-h-0 flex-1 overflow-y-auto pt-5">
-              {data.services.length === 0 ? (
-                <EmptyState
-                  icon={Box}
-                  title="Nothing running"
-                  description="This stack has a compose file but no containers. Bring it up to start them."
-                />
-              ) : (
-                <div className="flex min-w-0 flex-col gap-8 pb-6">
-                  {/* In the order a container's page reads: what it is
-                        using now, the picture of how it is wired, then its
-                        services as the table. */}
-                  {data.deployed && (
-                    <StackUsageBand
-                      readings={readings}
-                      changes={changes}
-                      snapshot={snapshot}
-                      eventsRead={feed.data !== undefined || feed.error !== undefined}
-                      productOf={productOf}
-                      onOpen={openService}
-                    />
-                  )}
-                  {data.deployed && (
-                    /* A plain head over the picture: between a band of
-                         headed readings and a table, without one it read as
-                         part of Recent. */
-                    <Panel plain aria-label="Ports and networks">
-                      <PanelHeader
-                        title="Ports and networks"
-                        actions={
-                          <span className="numeric flex h-7 items-center text-hint text-muted-foreground">
-                            {plural(ports, "port")} published · {plural(networks, "network")}
-                          </span>
-                        }
-                      />
-                      <PanelBody className="pt-2">
-                        <StackMap
-                          stack={name}
-                          readings={readings}
-                          networksRead={containers !== undefined}
-                          productOf={productOf}
-                          onOpen={openService}
-                        />
-                      </PanelBody>
-                    </Panel>
-                  )}
-                  <div ref={services} className="min-w-0 scroll-mt-4">
-                    <ServicesPanel
-                      readings={visible}
-                      all={readings.length}
-                      counts={counts}
-                      state={state}
-                      setState={setState}
-                      pending={pending}
-                      verbsFor={serviceVerbs}
-                      onCreate={
-                        control && can("service.control")
-                          ? (reading) =>
-                              void run("up", { service: reading.key }).catch((err) =>
-                                notify.error(String(err)),
-                              )
-                          : undefined
-                      }
-                      onOpen={openService}
-                      busy={busy}
-                    />
-                  </div>
-                </div>
-              )}
-            </TabsContent>
-            <TabsContent value="preview" className="min-h-0 flex-1 overflow-y-auto pt-5">
-              {tab === "preview" && (
-                <StackPreview
-                  stack={data.name}
-                  epoch={epoch}
-                  readings={readings}
-                  productOf={productOf}
-                  onDeploy={deploy}
-                  busy={busy}
-                  onEdit={() => setTab("compose")}
-                />
-              )}
-            </TabsContent>
-            <TabsContent value="compose" className="min-h-0 flex-1 pt-5">
-              {tab === "compose" && (
-                <StackCompose
-                  stack={data}
-                  onSaved={reload}
-                  canWrite={can("system.admin") && can("file.write")}
-                  canValidate={can("system.admin")}
-                  readings={readings}
-                  productOf={productOf}
-                  onPreview={() => setTab("preview")}
-                  onDeploy={deploy}
-                  busy={busy}
-                />
-              )}
-            </TabsContent>
-            {data.workingDir && (
-              <TabsContent value="files" className="min-h-0 flex-1 overflow-y-auto pt-5">
-                {tab === "files" && (
-                  <StackFiles
-                    stack={data}
-                    productOf={productOf}
-                    onOpenCompose={() => setTab("compose")}
-                  />
-                )}
-              </TabsContent>
+          {/* The workbenches: the window's height, the sheet's edges. */}
+          <TabsContent value="logs" className={WORKBENCH_PANE}>
+            {tab === "logs" && (
+              <StackLogsTab stack={data} readings={readings} productOf={productOf} view={logView} />
             )}
-            <TabsContent value="history" className="min-h-0 flex-1 overflow-y-auto pt-5">
-              {tab === "history" && (
-                <StackHistory
-                  stack={data.name}
-                  epoch={epoch}
-                  productOf={productOf}
-                  onRestore={
-                    can("system.admin") && can("file.write") && data.configPath
-                      ? (content, from) => {
-                          setDraft({ content, from })
-                          setTab("compose")
-                        }
-                      : undefined
-                  }
-                />
+          </TabsContent>
+          {files && (
+            <TabsContent value="files" className={WORKBENCH_PANE}>
+              {tab === "files" && (
+                <StackFilesTab stack={data} onOpenCompose={() => setTab("compose")} />
               )}
             </TabsContent>
-            <TabsContent value="logs" className="min-h-0 flex-1 overflow-y-auto pt-5">
-              {tab === "logs" && (
-                <StackLogs stack={data} readings={readings} productOf={productOf} />
-              )}
-            </TabsContent>
-          </Tabs>
-        </>
+          )}
+          <TabsContent value="compose" className={WORKBENCH_PANE}>
+            {tab === "compose" && (
+              <StackComposeTab
+                stack={data}
+                readings={readings}
+                productOf={productOf}
+                epoch={epoch}
+                busy={busy}
+                onDeploy={deploy}
+                onSaved={reload}
+                // The dashboard's own file is read here, never saved or
+                // restored: the updater writes it, as it moves the stack.
+                canWrite={can("system.admin") && can("file.write") && !own}
+                canValidate={can("system.admin")}
+                initialView={composeView}
+                onViewChange={(view) => setTab(view === "file" ? "compose" : view)}
+                draft={draft}
+                setDraft={setDraft}
+              />
+            )}
+          </TabsContent>
+        </Tabs>
       )}
       {dialog}
-    </div>
+    </>
+  )
+}
+
+/**
+ * An address kept from before a folder found on disk was named as compose
+ * names its project (My.Blog, now myblog) reaches the stack by its folder
+ * (the detail alone answers so); the page moves to the name every other
+ * request asks by.
+ */
+function useStackNamedAsComposeNamesIt(named: string | undefined, asked: string) {
+  const router = useRouter()
+  useEffect(() => {
+    if (named && named !== asked) {
+      router.replace(`/docker/stacks/${encodeURIComponent(named)}${window.location.search}`)
+    }
+  }, [named, asked, router])
+}
+
+/** The head's shape while the stack is read, so the line lands where it stands. */
+function StackIdentityWaiting() {
+  return (
+    <IdentityHeader
+      className="border-b-0 pb-0"
+      loading
+      state
+      command
+      logo={<Skeleton className="size-12 shrink-0 rounded-xl" />}
+    />
   )
 }
 
 /**
  * The stack as what it is made of: its services' products overlapping, the
  * tile's size the identity line's, or Compose's own mark when none has one.
- * The dashboard's own stack is the dashboard, so it takes the dashboard's mark.
+ * The dashboard's own stack is the dashboard, so it takes the dashboard's
+ * mark, from the first read where its images say so; a deployment's is the
+ * deployment's, as the Stacks list draws it.
  */
-function StackMark({ stack, containers }: { stack: StackDetail; containers?: Container[] }) {
-  if (isDashboardStack(stack.name, containers ?? [])) {
+function StackMark({
+  stack,
+  containers,
+  own,
+  deployment,
+}: {
+  stack: StackDetail
+  containers?: Container[]
+  own: boolean
+  deployment?: ContainerOwner
+}) {
+  if (deployment?.project) return <ProjectMark deployment={deployment.project} size="lg" />
+  if (own) {
     return (
       <span
         aria-hidden
@@ -938,7 +729,15 @@ function StackMark({ stack, containers }: { stack: StackDetail; containers?: Con
       ? containers.map(containerProduct)
       : imageProducts(stack.services.map((s) => s.image).filter(Boolean))
   const products = [...new Set(ids)].filter((id) => id !== "docker")
-  if (products.length > 1) return <ProductLogos ids={products} size="md" />
+  // In the 48px box the waiting line's tile holds, so the line is as tall
+  // with several products' smaller tiles as with one: it was 6px shorter,
+  // and the views' strip rose by that as the stack landed.
+  if (products.length > 1)
+    return (
+      <span className="flex h-12 shrink-0 items-center">
+        <ProductLogos ids={products} size="md" />
+      </span>
+    )
   return (
     <ProductLogo
       id={products[0] ?? "docker-compose"}
@@ -947,13 +746,24 @@ function StackMark({ stack, containers }: { stack: StackDetail; containers?: Con
   )
 }
 
+/** The names compose finds on its own, which say nothing on the line. */
+const COMPOSE_NAMES = new Set([
+  "compose.yaml",
+  "compose.yml",
+  "docker-compose.yaml",
+  "docker-compose.yml",
+])
+
 /**
- * What the stack is, as facts: the compose file it is read from, the
- * directory and the checkout it is (the git line is the load-bearing part —
- * uncommitted changes mean compose will deploy something that is in no
- * commit, and "behind" means a pull would change what deploying does), and
- * how much of it runs and how much of it is reachable.
+ * What the stack is, as facts: why it takes no command here when it does
+ * not, the checkout it is (uncommitted changes mean compose will deploy
+ * something that is in no commit, and "behind" means a pull would change
+ * what deploying does), the directory, and how much of it runs.
  *
+ * Only what is not the expected answer: the compose file is named when it is
+ * not one compose finds by itself, the name the folder's file gives the
+ * project when it runs under another (`-p`), and the services are counted
+ * against what runs only while something does not. The ports are the Overview's table.
  * A checkout that is dirty or behind leads, so a phone's one line of facts
  * never clips it. The facts are built by a plain function, not drawn as a
  * component, so the identity line receives the `Fact`s themselves and puts
@@ -962,13 +772,21 @@ function StackMark({ stack, containers }: { stack: StackDetail; containers?: Con
 function stackFacts({
   data,
   running,
-  ports,
+  readOnly,
+  deployment,
 }: {
   data: StackDetail
-  running: number
-  ports: number
+  /** How many of its services run, of how many (`servicesRunning`). */
+  running: { running: number; total: number }
+  /** Why nothing here acts on the stack, when nothing does. */
+  readOnly?: string
+  /** The deployment it is, when it is one: named first, its compose name after. */
+  deployment?: ContainerOwner
 }) {
-  const file = data.configPath?.split("/").pop()
+  const dir = data.workingDir.replace(/\/+$/, "")
+  const config = data.configPath
+  const file = config?.split("/").pop()
+  const odd = Boolean(config && (!config.startsWith(`${dir}/`) || !COMPOSE_NAMES.has(file ?? "")))
   const git = data.git
   const gitFact = git && (
     <Fact key="git">
@@ -989,142 +807,73 @@ function stackFacts({
     </Fact>
   )
   const leads = Boolean(git && (git.dirty || git.behind > 0))
+  // The services, counted as the running figure is: with no compose file to
+  // read, the server's total counts containers, and a service scaled to
+  // three read "1 of 3 running" with all three up.
+  const total = running.total || data.total
   return (
     <>
+      {deployment?.project && (
+        <Fact key="deployment">
+          <Link
+            href={`/deploy/${deployment.project.id}`}
+            className="rounded-sm text-foreground focus-ring hover:underline"
+          >
+            {deployment.preview ? "Preview" : "Deployment"}
+          </Link>
+        </Fact>
+      )}
+      {deployment?.project && (
+        <Fact key="project" mono title={`The compose project ${data.name}`}>
+          {data.name}
+        </Fact>
+      )}
+      {readOnly && (
+        <Fact key="read-only" title={readOnly}>
+          Read-only
+        </Fact>
+      )}
       {leads && gitFact}
-      <Fact key="file" product="docker-compose">
-        {file ?? "Compose"}
-      </Fact>
-      {data.workingDir && (
+      {dir && (
         <Fact key="dir" mono>
-          {data.workingDir}
+          {dir}
+        </Fact>
+      )}
+      {config && odd && (
+        <Fact key="file" product="docker-compose" mono title={config}>
+          {config.startsWith(`${dir}/`) ? config.slice(dir.length + 1) : config}
+        </Fact>
+      )}
+      {data.namedInFile && (
+        <Fact
+          key="named"
+          title={`The folder's compose file names this project ${data.namedInFile}, and it runs as ${data.name}: docker compose up there without -p ${data.name} starts a second copy.`}
+        >
+          named {data.namedInFile} in its file
         </Fact>
       )}
       {!leads && gitFact}
-      <Fact key="running" className="numeric">
-        {running} of {plural(data.total || data.services.length, "service")} running
-      </Fact>
-      {ports > 0 && (
-        <Fact key="ports" className="numeric">
-          {plural(ports, "port")} published
+      {total > 0 && (
+        <Fact key="running" className="numeric">
+          {running.running < total
+            ? `${running.running} of ${total} running`
+            : plural(total, "service")}
         </Fact>
       )}
     </>
   )
 }
 
-/**
- * The stack's services, as the one framed block on the page: a table owns
- * its scrolling, and the edge is what says so (§2). The chips count and
- * narrow; the toned ones are drawn only while something is in them.
- */
-function ServicesPanel({
-  readings,
-  all,
-  counts,
-  state,
-  setState,
-  busy,
-  ...rows
-}: {
-  readings: ServiceReading[]
-  all: number
-  counts: Record<ServiceBucket, number>
-  state: ServiceBucket | ""
-  setState: (next: ServiceBucket | "") => void
-  busy: boolean
-} & Pick<
-  React.ComponentProps<typeof ServiceRows>,
-  "pending" | "verbsFor" | "onCreate" | "onOpen"
->) {
-  const wide = useMediaQuery(WIDE_BESIDE_RAIL)
-  const roomy = useMediaQuery(ROOMY_BESIDE_RAIL)
-  return (
-    <Panel
-      // Framed: a table: the frame is the edge of its scroll (§2).
-      framed
-      aria-label="Services"
-    >
-      <PanelHeader title="Services" count={all}>
-        <ChipStrip aria-label="State" className="mr-auto">
-          {STATES.map(({ value, label, tone }) => {
-            const count = counts[value]
-            if (count === 0 && state !== value && (tone || value === "paused")) return null
-            return (
-              <FilterChip
-                key={value}
-                selected={state === value}
-                onClick={() => setState(state === value ? "" : value)}
-              >
-                <span
-                  aria-hidden
-                  className={cn(
-                    "size-1.5 rounded-full",
-                    bucketTone(value) === "danger"
-                      ? "bg-destructive"
-                      : bucketTone(value) === "warning"
-                        ? "bg-warning"
-                        : value === "running"
-                          ? "bg-success"
-                          : "bg-muted-foreground/50",
-                  )}
-                />
-                {label}
-                <ChipCount
-                  className={cn(
-                    tone === "danger" && "text-destructive opacity-100",
-                    tone === "warning" && "text-warning opacity-100",
-                  )}
-                >
-                  {count}
-                </ChipCount>
-              </FilterChip>
-            )
-          })}
-        </ChipStrip>
-        {state && (
-          <FilterChip
-            selected
-            aria-label="Show services in every state"
-            onClick={() => setState("")}
-          >
-            {STATES.find((s) => s.value === state)?.label}
-            <Cross aria-hidden className="size-3" />
-          </FilterChip>
-        )}
-      </PanelHeader>
-      <PanelBody flush>
-        {readings.length === 0 ? (
-          <EmptyState
-            icon={Box}
-            title="No service is in that state"
-            description="Clear the filter to see every service in the stack."
-            className="my-4"
-          />
-        ) : (
-          <ServiceRows rows={readings} wide={wide} roomy={roomy} {...rows} />
-        )}
-      </PanelBody>
-      <PanelFooter className="text-hint text-muted-foreground">
-        <span>failing first, then by name</span>
-        {busy && (
-          <>
-            <span className="text-faint">·</span>
-            <span>the verbs wait for the command above to finish</span>
-          </>
-        )}
-      </PanelFooter>
-    </Panel>
-  )
-}
-
 function useStackVerbs({
   data,
+  own,
   run,
   confirmRun,
   busy,
 }: {
   data?: StackDetail
+  /** The dashboard's own stack, which keeps only the way into its directory. */
+  own: boolean
   run: (action: ComposeActionKey) => Promise<void>
   confirmRun: (action: ComposeActionKey, title: string, description: React.ReactNode) => void
   busy: boolean
@@ -1132,8 +881,20 @@ function useStackVerbs({
   const { can } = useAuth()
   const router = useRouter()
   if (!data || !data.managed || !can("system.admin")) return []
-  const quiet = (fn: () => Promise<void>) => () => {
-    fn().catch((err) => notify.error(String(err)))
+  const shell: Verb | undefined =
+    can("terminal") && data.workingDir
+      ? {
+          key: "shell",
+          label: "Open a shell here",
+          icon: Terminal,
+          run: () => router.push(`/terminal?cwd=${encodeURIComponent(data.workingDir)}`),
+        }
+      : undefined
+  if (own) return shell ? [shell] : []
+  // A verb with no confirmation says its own failure: what failed, and why
+  // under it in the error's words, as a confirmed one's dialog says it.
+  const quiet = (title: string, fn: () => Promise<void>) => () => {
+    fn().catch((err) => notify.error(`${title} failed`, err))
   }
 
   /**
@@ -1172,7 +933,7 @@ function useStackVerbs({
       icon: Play,
       inline: true,
       disabled: busy,
-      run: quiet(() => run("up")),
+      run: quiet(COMPOSE_ACTIONS.up.label, () => run("up")),
     })
   }
   if (can("destructive")) {
@@ -1200,14 +961,7 @@ function useStackVerbs({
       run: () => act("build"),
     })
   }
-  if (can("terminal") && data.workingDir) {
-    verbs.push({
-      key: "shell",
-      label: "Open a shell here",
-      icon: Terminal,
-      run: () => router.push(`/terminal?cwd=${encodeURIComponent(data.workingDir)}`),
-    })
-  }
+  if (shell) verbs.push(shell)
   if (can("destructive")) {
     verbs.push({
       key: "down",

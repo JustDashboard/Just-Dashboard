@@ -10,6 +10,7 @@ import (
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 )
 
@@ -138,9 +139,11 @@ func TestManagedComposeStackRemovalRequiresItsName(t *testing.T) {
 		t.Fatal(err)
 	}
 	releaseID, _ := release.LastInsertId()
+	// Named as the runtime owner names a deployment's compose project.
+	project := fmt.Sprintf("jd-e%d", environmentID)
 	if _, err := s.Store.DB.Exec(`
 		INSERT INTO deploy_release_runtimes(release_id, environment_id, kind, runtime_id, name, working_directory, host, port, state, metadata_json, created_at, updated_at)
-		VALUES(?, ?, 'compose', 'managed-stack', 'managed-stack', '/srv/managed-stack', '127.0.0.1', 0, 'stopped', '{}', ?, ?)`, releaseID, environmentID, now, now); err != nil {
+		VALUES(?, ?, 'compose', ?, ?, '/srv/managed-stack', '127.0.0.1', 0, 'stopped', '{}', ?, ?)`, releaseID, environmentID, project, project, now, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.modules.deployStore.Archive(t.Context(), projectID); err != nil {
@@ -156,7 +159,7 @@ func TestManagedComposeStackRemovalRequiresItsName(t *testing.T) {
 			stack = &plan.Targets[i]
 		}
 	}
-	if stack == nil || stack.ConfirmationType != "typed" || stack.ConfirmationPhrase != "managed-stack" {
+	if stack == nil || stack.ConfirmationType != "typed" || stack.ConfirmationPhrase != project {
 		t.Fatalf("stack target = %#v", stack)
 	}
 	admin := &client{t: t, h: s.Routes(), cookie: signInAs(t, s, "stack-removal-admin", auth.RoleAdmin)}
@@ -167,6 +170,37 @@ func TestManagedComposeStackRemovalRequiresItsName(t *testing.T) {
 	}
 	if rec := admin.do(http.MethodPost, path, string(body), map[string]string{"X-Confirm": "another-stack"}); rec.Code != http.StatusPreconditionFailed {
 		t.Fatalf("wrong stack name: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Its folder and containers gone, the network compose made for it is
+	// all there is: removed by the project's label, and the audit says so.
+	engine := &removalEngine{networks: []map[string]any{
+		removalNetwork("n1", project+"_default", project),
+		removalNetwork("n2", "blog_default", "blog"),
+	}}
+	original := s.modules.docker
+	s.modules.docker = dockerx.New(engine.serve(t).URL)
+	t.Cleanup(func() { _ = s.modules.docker.Close(); s.modules.docker = original })
+	if rec := admin.do(http.MethodPost, path, string(body), map[string]string{"X-Confirm": project}); rec.Code != http.StatusOK {
+		t.Fatalf("remove = %d %s", rec.Code, rec.Body.String())
+	}
+	if strings.Join(engine.calls, "|") != "remove network n1" {
+		t.Fatalf("calls = %q", engine.calls)
+	}
+	var audited string
+	if err := s.Store.DB.QueryRow(`SELECT detail FROM audit_log WHERE action='deploy.resources.remove' ORDER BY id DESC LIMIT 1`).Scan(&audited); err != nil {
+		t.Fatal(err)
+	}
+	var detail struct {
+		ByLabel []struct {
+			Project    string   `json:"project"`
+			Containers []string `json:"containers"`
+			Networks   []string `json:"networks"`
+		} `json:"takenDownByLabel"`
+	}
+	if err := json.Unmarshal([]byte(audited), &detail); err != nil || len(detail.ByLabel) != 1 ||
+		detail.ByLabel[0].Project != project || strings.Join(detail.ByLabel[0].Networks, ",") != project+"_default" {
+		t.Fatalf("audit = %s (%v)", audited, err)
 	}
 }
 

@@ -566,6 +566,43 @@ test("the dashboard under a project of another name is still left out, and is no
   await expect.poll(() => [...mocks.actions].sort()).toEqual(["solo/stop", "tools-worker-1/stop"])
 })
 
+// Known to the server by the data directory its backend mounts, which
+// nothing listed says: no role label, images of its own name, a project of
+// another name. The listing carries the server's word (`own`), and the list
+// holds the dashboard to it, as the Stacks pages withhold its verbs.
+test("a dashboard only the server knows is left out of the bulk verbs too", async ({ page }) => {
+  const containers = [
+    box("ops-panel-api-1", 1, {
+      image: "registry.example.com/ops/panel:3",
+      composeStack: "ops-panel",
+      composeService: "api",
+      own: true,
+    }),
+    box("ops-panel-web-1", 2, {
+      image: "registry.example.com/ops/web:3",
+      composeStack: "ops-panel",
+      composeService: "web",
+      own: true,
+    }),
+    box("tools-worker-1", 3, { composeStack: "tools", composeService: "worker" }),
+  ]
+  const mocks = await mockBulkHost(page, { containers })
+  await page.goto("/docker/containers")
+  await expect(rows(page)).toHaveCount(containers.length)
+  await expect(
+    row(page, "ops-panel-web-1").getByRole("button", {
+      name: /only the Just Dashboard containers/,
+    }),
+  ).toBeVisible()
+
+  await page.getByRole("checkbox", { name: "Choose every container shown" }).click()
+  await bar(page).getByRole("button", { name: "Stop 1 container", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("left out: ops-panel-api-1, ops-panel-web-1")
+  await dialog.getByRole("button", { name: "Stop 1" }).click()
+  await expect.poll(() => mocks.actions).toEqual(["tools-worker-1/stop"])
+})
+
 // How the backend starts its siblings beside itself: to update the
 // dashboard, and to apply a change of its settings.
 for (const [role, name, words] of [

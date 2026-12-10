@@ -194,6 +194,13 @@ export type Container = {
    * the exit, and the flag answers after a restart of the dashboard.
    */
   oomKilled?: boolean
+  /**
+   * One of the dashboard's own, as the server decides it and refuses its
+   * stack's compose verbs: it also knows the dashboard by the data directory
+   * its backend mounts, which nothing else here carries. Sent only when true,
+   * by the containers list and its live feed (`dashboardProjects` reads it).
+   */
+  own?: boolean
 }
 
 export type ContainerDetail = Container & {
@@ -414,6 +421,8 @@ export type ComposeService = {
   ports: ContainerPort[]
   /** Declared by the compose file with no container behind it. */
   missing?: boolean
+  /** A job that ran and exited 0 with nobody asking it to: done, not down. */
+  finished?: boolean
 }
 
 /**
@@ -422,7 +431,8 @@ export type ComposeService = {
  * containers Docker labelled. `running/total` used to count containers on both
  * sides of the slash, so a stack that existed only as a file read "0/0 up".
  */
-export type StackState = "running" | "partial" | "degraded" | "stopped" | "not-deployed" | "unknown"
+export type StackState =
+  "running" | "partial" | "degraded" | "stopped" | "finished" | "not-deployed" | "unknown"
 
 export type ComposeStack = {
   name: string
@@ -443,6 +453,19 @@ export type ComposeStack = {
   state: StackState
   /** The sentence: "Running · 4/4 services", "Not deployed · 3 services defined". */
   summary: string
+  /**
+   * The dashboard's own stack, as the server decides it and refuses its
+   * compose verbs: it also knows a dashboard by the data directory it mounts,
+   * which no listing here carries. Sent only when true, by the list and
+   * detail reads.
+   */
+  own?: boolean
+  /**
+   * The name the folder's own compose file gives the project, where the stack
+   * runs under another (`-p`): `docker compose up` there without it starts a
+   * second copy.
+   */
+  namedInFile?: string
 }
 
 export type StackDetail = ComposeStack & {
@@ -805,6 +828,11 @@ export type DeployPreview = {
   volumesKept: string[]
   diff: DiffLine[]
   diffAgainst?: string
+  /**
+   * The stack's other compose files that changed since that deploy, each
+   * with its own diff: a stack started from several files runs all of them.
+   */
+  files?: { path: string; diff: DiffLine[] }[]
   summary: string
   /** What this cannot know. Compose makes the final call. */
   caveats: string[]

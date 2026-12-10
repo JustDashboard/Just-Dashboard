@@ -128,10 +128,13 @@ export function stackProducts(stack: ComposeStack) {
 /**
  * The dashboard's own stack is drawn as the dashboard: its images alone read
  * as a Caddy. Read off its containers as the Containers list reads them, so a
- * dashboard run under another project name is the dashboard too.
+ * dashboard run under another project name is the dashboard too, and by the
+ * server's word (`own`) where they do not say so, as the Stacks list draws it.
  */
 function stackLead(line: StackLine) {
-  return isDashboardStack(line.stack.name, stackContainers(line)) ? <DashboardMark /> : undefined
+  return line.stack.own || isDashboardStack(line.stack.name, stackContainers(line)) ? (
+    <DashboardMark />
+  ) : undefined
 }
 
 /** What the stack is beyond its state: a leftover it runs, or no file to act from. */
@@ -161,11 +164,13 @@ const SEGMENT_TONE: Record<ServiceSegment["state"], string> = {
   starting: "bg-warning",
   failing: "bg-destructive",
   stopped: "bg-muted-foreground/40",
+  // Done, not down: the stopped grey, and its word says which.
+  finished: "bg-muted-foreground/40",
 }
 
 /**
  * Each service the project declares as one segment, in its state's tone
- * (`serviceSegments`): up, failing, stopped, or not created. A project that
+ * (`serviceSegments`): up, failing, stopped or finished, or not created. A project that
  * was never deployed is a row of empty track, which is what it is.
  */
 export function ServiceStrip({ segments }: { segments: ServiceSegment[] }) {

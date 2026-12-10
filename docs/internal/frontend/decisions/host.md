@@ -428,15 +428,13 @@ than running out of it), which is what it waits as next time. So a host with two
 quiet day does not wait as five and five and then jump. On a browser's first visit the containers
 and Activity wait as five and the projects as three, and move once.
 
-**A rail beside a page that was laid out without one** (`docker/beside-rail.ts`). A stack's
-page keeps its list beside it from `xl`, as a process's does, and a container's did until 0.9.3
-(*0.9.3: the container alone*, below). Both were laid
-out for the page's whole width, and a rail and its gap take 312px of it: at 1280px the stack's
-services table, which fixes its columns, was left with no width for its first one. So inside
-a stack's page a block that went side by side at 1280px does so at 1600px, and one that waited
-for 1536px waits for 1856px; between, the column is as wide as a tablet's and draws what a
-tablet draws. A page built with its rail (a process, a service) sizes its blocks for
-the column from the start and needs none of this.
+**A rail beside a page that was laid out without one** (`docker/beside-rail.ts` (removed in 0.9.3)).
+A stack's page kept its list beside it from `xl` until 0.9.3, and so did a container's, and both
+were laid out for the page's whole width, so their side-by-side blocks waited for 1600px and
+1856px where a page without a rail went at 1280px and 1536px. Both pages are the item alone now
+(*0.9.3: the container alone*, below, and the stack's whole page under *A stack's own page*), and
+their blocks answer to their own column (`useColumnWidth`) or the window. A page built with its
+rail (a process, a service) sizes its blocks for the column from the start.
 
 ## Scheduled (§15 pass 2)
 
@@ -589,7 +587,9 @@ projects, This dashboard), drawn only while there are two kinds. **Choosing seve
 Containers, with the stack's verbs: Deploy, Restart and Stop, each stack one call through the
 destructive budget, three at once; Stop & remove is never a bulk verb, because it asks for each
 stack's name typed. The dashboard's own stack cannot be chosen and has no compose verbs on its row,
-for the same reason its containers are left out of a bulk Stop; a read-only stack (one the
+for the same reason its containers are left out of a bulk Stop, and since 10 Dec 2026 the
+list takes the server's word for which it is (`own` on the stack reads), which knows a dashboard by
+the data directory it mounts where its labels and images do not say so; a read-only stack (one the
 dashboard did not find a compose file for) cannot be chosen either. Memory's second line is its
 share of the host, since a stack has no limit of its own to be read against.
 Docker's Images page took the same shape on 2026-10-08, at the operator's request, because it
@@ -1171,8 +1171,8 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
 
 - **The identity line.** `HostIdentity` with the stack's services' products overlapping as its
   mark, the compose file, the directory, the checkout (branch, uncommitted changes in
-  `--git-modified`, how far behind), how many services run and how many ports it publishes; at its
-  end the verdict (`stackVerdict` in `docker/stack-service-readings.ts`, unit-tested): the worst
+  `--git-modified`, how far behind), how many services run and how many ports it publishes (0.9.3 trimmed this to what is not the
+  expected answer: see *the whole page* below); at its end the verdict (`stackVerdict` in `docker/stack-service-readings.ts`, unit-tested): the worst
   thing true of it, counted — *1 service failing* before *1 not created* before *All 5 running* —
   which narrows the table to those services when pressed, and the compose verb's participle
   shimmering while one runs. The deploy verbs stay beside the way back. The views are the
@@ -1187,41 +1187,93 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
   colours its log lines and its sparklines), and its compose verbs are declared once per service —
   Restart and Stop inline, Recreate service and Pull & redeploy in its menu with Logs and Open a
   shell, each confirmation carrying the command as compose runs it.
-- **The band** (`docker/stack-usage-band.tsx`), bar readings (§10) like the Services page's:
+- **The band**, `docker/stack-usage-band.tsx` (removed in 0.9.3), bar readings (§10) like the Services page's:
   Processor and Memory, the stack's five heaviest services as spans of one bar the size of the
   server beside everything else in use, figures gliding to each frame and the rest counted at the
   strip's end; and Recent, the stack's events as ticks on the last day, a restart loop one tick, an
   OOM kill on the exit it caused and a passing health check only after a failing one, each service
   named in its lane.
-- **A picture of how it is reached** (`docker/stack-map.tsx`), the deployment Runtime map's shape
+- **A picture of how it is reached**, `docker/stack-map.tsx` (removed in 0.9.3), the deployment Runtime map's shape
   under a plain head: the ports it publishes on this server, its services as their products with
   their state in the tile's corner, and the Docker networks they are on. A wire pulses while its
   service moves more than a kilobyte a second, at the Network section's `pulseDuration`; it is
   dashed and red where a port leads to a service that is not running, and amber where a database
   answers on every interface.
-- **The order and the rail (0.8.7).** The Services view reads as a container's Overview does: the
-  band, the picture, then the table, which came first until then and left the picture as the last
-  block. The Stacks list stands beside the page from `xl` (`docker/stack-rail.tsx`), and the page's
-  own side-by-side blocks wait for the width the rail leaves them (`docker/beside-rail.ts`).
+- **The Overview (0.9.3).** With the container page's overhaul (#696) the stack's Services view
+  became its Overview (`docker/stack-overview.tsx`) and the two blocks above went, `StackUsageBand`
+  (removed) and `StackMap` (removed): the band's
+  Processor and Memory are two `ReadingLine`s under *Resources* (the stack's share of the server's
+  cores and memory, each naming its heaviest service, the processor's hour summed from its
+  services'), its Recent is a list at the view's foot (`docker/stack-recent.tsx`, one line a change,
+  a stop somebody asked for never a crash), and the picture's facts are the Ports and Networks tables
+  (`docker/stack-reach.tsx`) the container page reads them in, each port traced through the proxy and
+  the firewall by the stack's own `GET /docker/stacks/{name}/routes`. The services come first, as the
+  reason the page is opened; the table lost its footer and shows its chips only while the services
+  are in more than one state. The verbs moved out of the page (`docker/stack-service-verbs.tsx`) and
+  each is one word.
+- **The order and the rail (0.8.7), and the whole page (0.9.3).** In 0.8.7 the Services view read
+  as a container's Overview did (the band, the picture, then the table), and the Stacks list stood
+  beside the page from `xl` with an Alt+↑/↓ walk. On 10 Dec 2026 the operator asked for what the
+  container page had been given two days before, and the rail, the walk and its arrows went
+  (`stack-rail.tsx` (removed)): the page is `Page fill="workspace"`, the way back, the stack's line,
+  the views under a hairline, then the open view the sheet's width. The Overview is read in the
+  page's gutter; Logs, Files and Compose are workbenches held to the window. The two paragraph
+  notices (no compose file reachable; administrator needed) became one *Read-only* fact on the line
+  with the reason on hover, and the line names the compose file only when it is not one compose
+  finds by itself and counts what runs only while something does not (services, not replica rows:
+  two replicas of web are one service running, against the services it has, not the containers the
+  server counts when it has no file to read); the ports are the Overview's table.
+  `?tab=services`, `?tab=preview` and `?tab=history` land on the Overview and on Compose's Preview
+  and History. The dashboard's own stack is *Read-only* here as it is on the Stacks list, keeping
+  only *Open a shell here*: its updater moves it, and a Stop pressed here would take down the page
+  that could start it again; the server refuses its verbs and a save of its file as well
+  (`409 own_stack`), so the page withholds what would only be refused, by the server's word (`own`)
+  where nothing the page lists says so; a run it refuses says why in the run's output and in its
+  toast, and a verb run without a confirmation (Deploy, a service's Start and Create) names itself in
+  its toast's title with the reason under it, as a confirmed one does. Its Compose view reads its
+  file without Save or Restore, by a link
+  straight to it too; its mark is the dashboard's from the first read where its images say so. A
+  deployment's stack is named on its line as the Stacks list names it: the project's mark and name,
+  then *Deployment* (or *Preview*) linking to the project and the compose name it runs as.
+  Resources is left out while nothing runs rather than saying *Nothing running* twice, and comes
+  back when something starts. The Networks table, the host-network line and Recent wait for the
+  containers socket and the ports' routes (five seconds at most, and no longer than a socket that
+  closes without a frame), since the networks are read off the socket and the routes add the Ports
+  table's firewall and proxy lines under it: each landing pushed what was below it down (D11).
 - **The other views took the same vocabulary**, borrowed from the pages that did each job first:
   every service anywhere on the page is its lane, its product and its name (`ServiceLabel` in
   `docker/stack-diff.tsx`), and every diff of the compose file is one view grouped by the service
   each hunk changes, `+N −M` in the colours its lines are drawn in.
-  - *Deploy preview* (`docker/stack-preview.tsx`) opens on Deploy's decision as one sentence over a
-    bar of the services in the colour of what happens to each — amber recreate, blue create, green
-    start, red remove, the quiet rest — then a framed table of them with why, the tag the image moves
-    to and what the service is doing now, then the diff beside the volumes. Its Group-tinted verdict
-    fence and its eyebrow sections are gone.
-  - *Compose file* (`docker/stack-compose.tsx`) is the Files editor's shape: a pane with the path
-    and the file's state (*Saved*, *Unsaved changes*, *Valid · 6 services*, *Compose rejects this*)
-    across the top, an outline beside the editor where each service carries its live state, and a
-    status line naming where the cursor is in the stack's terms.
-  - *Files* (`docker/stack-files.tsx`) puts what compose reads from the directory over the browser
-    as a table, with git's word for each change and a missing path's cost, and lets the browser take
-    the tab's height (`fill`); the browser's rows carry the same words after their names.
-  - *History* (`docker/stack-history.tsx`) is a backup job's shape: a strip of time in the colour of
-    each compose file — the lanes in order of first appearance, so the versions a history holds never
-    share one — over a rail of the records and the one picked read whole.
-  - *Logs* (`docker/stack-logs.tsx`) keeps the log page's workspace and puts the services that write
-    into it over it, the way that page's rail lists its sources: lines and errors in the last hour,
-    their shape in the service's lane, a press narrowing the log to one.
+  - *Compose* (`docker/stack-compose-tab.tsx`, 0.9.3) is one workbench where three tabs were —
+    Compose file, Deploy preview and History — because they are one job: change the file, see what
+    Deploy will do with it, look back at what ran. It is a container's Configuration tab's shape: a
+    strip of *File · Preview · History* with the view's verbs at its end, the view taking the window
+    under it with no frame of its own. The draft lives above the views, so a look at Preview or
+    History keeps it, and Restore in History hands its file to File as a draft opened on its diff.
+  - *Preview* (`docker/stack-preview.tsx`) opens on Deploy's decision as one sentence, then a framed
+    table of the services with why, the tag the image moves to and what the service is doing now,
+    rows of one height, then the diff beside the volumes. The bar of the services in the colour of
+    what happens to each was cut in 0.9.3: it repeated the table's Change column as a picture.
+  - *File* (`docker/stack-compose.tsx`) is the Files editor's shape: the path and the file's state
+    (*Saved*, *Unsaved changes*, *Valid · 6 services*, *Compose rejects this*) in the strip, an
+    outline beside the editor where each service carries its live state, and a status line naming
+    where the cursor is in the stack's terms. A conflict, a validation error, a restored file and a
+    save are each one line over the editor, never a block that pushes it down.
+  - *Files* (`docker/stack-files.tsx`) is the Files manager held inside the stack's directory, as a
+    container's Storage tab holds it inside the mounts (10 Dec 2026: "must feel exactly like using
+    the /files page"). The "what compose reads" table over a small browser became the manager's side
+    column, one row per path with the services that read it, *Missing* and git's word; the sizes,
+    dates and per-service sentences went, since the listing says the first two and a row's title the
+    last. A bind mount out of the directory is a place of its own rather than a closed row, because
+    it is where a service keeps what it writes; the compose file goes to the Compose view, whose
+    checks and draft the plain editor would skip.
+  - *History* (`docker/stack-history.tsx`) is a backup job's shape: a rail of the records and the
+    one picked read whole. The strip of time in each file's colour was cut in 0.9.3 — it read as
+    decoration, not fact, beside a rail that already says when and which file.
+  - *Logs* (`docker/stack-logs.tsx`, 0.9.3) is the container's Logs workbench
+    (`docker/docker-logs-workbench.tsx`, which both pages draw): Output and Events on one strip, the
+    source picker naming the stack, each service on its own and the Docker daemon. The grid of service
+    cards it had over the log (lines, errors and a sparkline each) went: it was the metric-card row the
+    operator took off the container's Logs. A service's errors in the last hour are a count beside its
+    name in the picker's list, in the danger ink; lines are told apart by the service's name in its
+    lane colour, never a bar down the line.

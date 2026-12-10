@@ -31,8 +31,9 @@ x-logging: &logging
 # Which containers are the dashboard's own, whatever the project is called
 # (COMPOSE_PROJECT_NAME, -p) and whatever a tag has moved on to: the Containers
 # page leaves them out of its bulk Stop, Restart and Remove, and the Stacks
-# pages draw the project as the dashboard. Nothing else reads it, and a
-# container that claims it falsely is only ever left out of those verbs.
+# pages draw the project as the dashboard. The backend refuses compose verbs
+# and a save of the file on that project too. It grants nothing: a container
+# that claims it falsely is only ever left out of verbs or refused them.
 x-dashboard: &dashboard
   io.just-dashboard.role: dashboard
 

@@ -86,6 +86,8 @@ describe("stackBucket", () => {
     expect(stackBucket(killed)).toBe("stopped")
     expect(stackBucket(killed, new Set(["api-id"]))).toBe("failing")
     expect(stackBucket(stack("a", { running: 0, state: "stopped" }))).toBe("stopped")
+    // Every job ran and is done: the row says Finished, and so does its chip.
+    expect(stackBucket(stack("a", { running: 0, state: "finished" }))).toBe("finished")
     expect(
       stackBucket(
         stack("a", { running: 0, deployed: false, containers: 0, state: "not-deployed" }),
@@ -110,6 +112,23 @@ describe("stackLines", () => {
     expect(lines.map((l) => l.stack.name)).toEqual(["alpha", "monitoring", "zeta", "mail", "wiki"])
   })
 
+  test("orders a stack whose jobs are all done after those that are down", () => {
+    const lines = stackLines(
+      [
+        stack("batch", { running: 0, state: "finished" }),
+        stack("mail", { running: 0, state: "stopped" }),
+        stack("wiki", { running: 0, deployed: false, state: "not-deployed" }),
+      ],
+      [],
+      {},
+    )
+    expect(lines.map((l) => [l.stack.name, l.bucket])).toEqual([
+      ["mail", "stopped"],
+      ["batch", "finished"],
+      ["wiki", "undeployed"],
+    ])
+  })
+
   test("a stack whose container just crashed is failing before the list is read again", () => {
     const [line] = stackLines(
       [stack("shop")],
@@ -121,6 +140,7 @@ describe("stackLines", () => {
       name: "api",
       state: "failing",
       word: "exited with 1",
+      up: false,
     })
   })
 
@@ -421,6 +441,66 @@ describe("stateDetail and servicesWords", () => {
     expect(stateDetail(stopped, now)).toEqual({ words: "stopped an hour ago" })
   })
 
+  test("a stack with no time to say when it stopped or finished says nothing under its state", () => {
+    // The state word above already says "Stopped" or "Finished"; a line
+    // under it that says the same word again is not a reading.
+    const job = { state: "exited", status: "Exited (0)", finished: true }
+    const [stopped, done] = stackLines(
+      [
+        stack("mail", {
+          running: 0,
+          state: "stopped",
+          services: [service("mail", { state: "exited", status: "Exited (0)" })],
+        }),
+        stack("seed", {
+          services: [service("migrate", job)],
+          declared: ["migrate"],
+          running: 0,
+          state: "finished",
+        }),
+      ],
+      [
+        container("mail-id", { state: "exited", status: "Exited (0)" }),
+        container("migrate-id", { state: "exited", status: "Exited (0)" }),
+      ],
+      {},
+    )
+    expect(stateDetail(stopped, now)).toBeUndefined()
+    expect(stateDetail(done, now)).toBeUndefined()
+  })
+
+  test("a job that ran and is done is not what is down, and a stack of them finished", () => {
+    const job = { state: "exited", status: "Exited (0) 4 minutes ago", finished: true }
+    const [running] = stackLines(
+      [
+        stack("shop", {
+          services: [service("api"), service("migrate", job)],
+          declared: ["api", "migrate"],
+          running: 1,
+        }),
+      ],
+      [container("api-id", { startedAt: started(26), uptimeSeconds: 0 })],
+      {},
+    )
+    expect(stateDetail(running, now)).toEqual({ words: "up 26m" })
+    expect(servicesWords(running)).toBe("1 of 2 up · 1 finished")
+    expect(running.bucket).toBe("running")
+    const [done] = stackLines(
+      [
+        stack("seed", {
+          services: [service("migrate", job)],
+          declared: ["migrate"],
+          running: 0,
+          state: "finished",
+        }),
+      ],
+      [container("migrate-id", { state: "exited", status: "Exited (0) 4 minutes ago" })],
+      {},
+    )
+    expect(stateDetail(done, now)).toEqual({ words: "finished 4 minutes ago" })
+    expect(servicesWords(done)).toBe("0 of 1 up · 1 finished")
+  })
+
   test("a leftover container is neither what is failing nor what is down", () => {
     const [line] = stackLines(
       [
@@ -509,6 +589,8 @@ describe("stackBulkPlan", () => {
       stack("new", { running: 0, deployed: false, state: "not-deployed", services: [] }),
       stack("ro", { managed: false, running: 0, state: "stopped" }),
       stack("panel"),
+      // Every job of it ran and is done: Deploy would only run them again.
+      stack("seed", { running: 0, state: "finished" }),
     ],
     [],
     {},
@@ -569,9 +651,80 @@ describe("serviceSegments", () => {
     ])
   })
 
+  test("a job the server settled as finished is done, until its container says otherwise", () => {
+    const done = { finished: true }
+    const [job, rerun, failed] = serviceSegments(
+      stack([
+        { ...exited("job", 0), ...done },
+        { ...service("rerun"), ...done },
+        { ...exited("failed", 1), ...done },
+      ]),
+    )
+    expect(job).toEqual({ name: "job", state: "finished", word: "finished", up: false })
+    // The socket's state is newer than the list's settling.
+    expect(rerun.state).toBe("running")
+    expect(failed.state).toBe("failing")
+  })
+
   test("a 137 the kernel sent for memory is red, by what the event log knows", () => {
     const [worker] = serviceSegments(stack([exited("worker", 137)]), new Set(["worker-id"]))
-    expect(worker).toEqual({ name: "worker", state: "failing", word: "killed for memory" })
+    expect(worker).toEqual({
+      name: "worker",
+      state: "failing",
+      word: "killed for memory",
+      up: false,
+    })
+  })
+
+  // A scaled service is one segment, read as its page reads it
+  // (`stackVerdict`): by the replica that says the most, and up while any
+  // replica is, whichever of them the list sent last.
+  test("reads a scaled service by the replica that says the most, in any order", () => {
+    const replica = (n, over) => service("web", { container: `web-${n}`, ...over })
+    const finished = (n) =>
+      replica(n, { ...exited("web", 0), container: `web-${n}`, finished: true })
+    const stopped = (n) => replica(n, { ...exited("web", 0), container: `web-${n}` })
+    const crashed = (n) => replica(n, { ...exited("web", 1), container: `web-${n}` })
+    const running = (n) => replica(n, {})
+    const read = (...replicas) => {
+      const one = serviceSegments(stack(replicas, ["web"]))
+      const other = serviceSegments(stack([...replicas].reverse(), ["web"]))
+      expect(one).toEqual(other)
+      expect(one).toHaveLength(1)
+      return one[0]
+    }
+    // One finished and one stopped: stopped, as the page's verdict says.
+    expect(read(finished(1), stopped(2))).toMatchObject({ state: "stopped", up: false })
+    expect(read(finished(1), finished(2))).toMatchObject({ state: "finished", up: false })
+    // One up and one done: running, and up.
+    expect(read(running(1), finished(2))).toMatchObject({ state: "running", up: true })
+    // One crashed beside one up: failing, and still up, as its page counts it.
+    expect(read(running(1), crashed(2))).toMatchObject({ state: "failing", up: true })
+    expect(read(stopped(1), running(2), crashed(3))).toMatchObject({ state: "failing", up: true })
+  })
+
+  test("counts a scaled service up while any replica is, and finished only when all are", () => {
+    const line = (services) => ({
+      stack: { name: "shop", services, declared: ["web", "job"], deployed: true, orphans: [] },
+      segments: serviceSegments(stack(services, ["web", "job"])),
+    })
+    const web = (n, over = {}) => service("web", { container: `web-${n}`, ...over })
+    const job = (n, over = {}) =>
+      service("job", {
+        container: `job-${n}`,
+        state: "exited",
+        status: "Exited (0) 5 minutes ago",
+        ...over,
+      })
+    const mixed = line([
+      web(1),
+      web(2, { state: "exited", status: "Exited (1) 1 minute ago" }),
+      job(1, { finished: true }),
+      job(2),
+    ])
+    expect(servicesWords(mixed)).toBe("1 of 2 up")
+    const done = line([web(1), web(2), job(1, { finished: true }), job(2, { finished: true })])
+    expect(servicesWords(done)).toBe("1 of 2 up · 1 finished")
   })
 
   test("declared and not created, running, starting and unhealthy", () => {

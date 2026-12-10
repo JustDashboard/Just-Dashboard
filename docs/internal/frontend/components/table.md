@@ -309,8 +309,9 @@ service on `/docker/stacks/<name>` opens its container, so it had been a lit car
 one holds the memory — and six cards put each reading in a different place and offered nothing to
 read down. So the services are one framed table (`docker/stack-services-table.tsx`): fixed columns
 for state, CPU (the last hour beside this second's share), memory (against the limit, amber past
-85%), network from 1536 and ports, the service taking what is left, and the compose verbs in a
-`DimActions` column. The row still opens its container through `onActivate` and the name's
-`RowLink`; what it gave up is the lit edge, because a table of readings answers the pointer with
-the row wash (§16). Below 1280 the same row is drawn down instead of across with nothing dropped,
-chosen once by `useMediaQuery`.
+85%) and ports, the service taking what is left, and the compose verbs in a `DimActions` column
+(the network column went with the Overview in 0.9.3). The row still opens its container through
+`onActivate` and the name's `RowLink`; what it gave up is the lit edge, because a table of readings
+answers the pointer with the row wash (§16). In a column narrower than `TABLE_WIDTH` (64rem: the fixed columns and room
+for a name) the same row is drawn down instead of across with nothing dropped, chosen once by
+`useColumnWidth`, because beside the stacks rail a 1440 window leaves the page about 800 pixels.

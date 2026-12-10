@@ -1,18 +1,21 @@
 "use client"
 
-import { ArrowDown, ArrowUp, Play } from "@/components/icons"
+import { Cross, Play } from "@/components/icons"
 import { useArrivals } from "@/hooks/use-arrivals"
-import { bytes, percent, rate } from "@/lib/format"
-import { cn } from "@/lib/utils"
 import { useNow } from "@/hooks/use-now"
+import { bytes, percent } from "@/lib/format"
+import { cn } from "@/lib/utils"
 import { HUE } from "@/components/live-figure"
 import { Sparkline } from "@/components/sparkline"
 import { RowLink } from "@/components/row-link"
 import { ProductLogo, containerProduct, imageProduct } from "@/components/product-logo"
+import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ROW_BLEED } from "@/components/row-list"
 import { Status, StatusDot } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { VerbActions, type Verb } from "@/components/verbs"
+import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { EmptyNote } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import {
@@ -26,45 +29,146 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { MiniBar } from "@/components/procs/process-table"
-import { PortLink } from "@/components/docker/shared"
 import {
   bucketTone,
   stateDetail,
+  waysIn,
+  wayRuns,
+  type ServiceChip,
   type ServiceReading,
 } from "@/components/docker/stack-service-readings"
 
 /** The share of a limit past which a reading is amber: the containers page's line. */
 const NEAR_LIMIT = 85
 
+/** The chips, in the order they are asked about. */
+export const STATES: { value: ServiceChip; label: string }[] = [
+  { value: "failing", label: "Failing" },
+  { value: "starting", label: "Starting" },
+  { value: "missing", label: "Not created" },
+  { value: "running", label: "Running" },
+  { value: "stopped", label: "Stopped" },
+  { value: "finished", label: "Finished" },
+  { value: "paused", label: "Paused" },
+]
+
 export type ServiceRowsProps = {
   rows: ServiceReading[]
-  /** The compose verb in flight, and the service it is for — that row says so. */
+  /** The compose verb in flight, and the service it is for: that row says so. */
   pending?: { service?: string; label: string }
   verbsFor: (reading: ServiceReading) => Verb[]
   /** Compose can create a service the file declares; undefined where the reader may not. */
   onCreate?: (reading: ServiceReading) => void
   onOpen: (reading: ServiceReading) => void
-  /** From 1280 the rows are a table; below, each is drawn down instead of across. */
+  /** A compose command is running, so Create waits for it. */
+  busy: boolean
+  /** Wide enough for the table; narrower, each service is drawn down its row. */
   wide: boolean
-  /** From 1536 the table has room for the network's rates. */
-  roomy: boolean
 }
 
 /**
- * A stack's services, one row each: the service as the product its image is
- * with its lane down the row's edge, its state and how long it has been in
- * it, its processor's last hour beside this second's share, its memory
- * against its limit, its traffic, its published ports and its verbs.
+ * The stack's services, the reason the page is opened: which of them is in
+ * trouble. A framed table, as a table that is a block on a reading page is
+ * (D7), the container page's Ports beside it in the family.
  *
- * A table again rather than the lit cards it replaces, because a stack is
- * read across: which of six is the one using the memory, which is the one
- * restarting, is a column read down, and six cards put each reading in a
- * different place. Each row still opens its container. Wide, the columns are
- * fixed and the service takes what is left, so a long image reference never
- * pushes the readings or the verbs past the panel's edge; narrow, the same
- * row is drawn down instead of across with nothing dropped (§12).
+ * The head counts them, and the state chips stand on it only while the
+ * services are in more than one state: a stack whose six services all run
+ * has nothing to narrow. The failing chip takes its tone. The footer that
+ * said the order and that the verbs wait went: the order is worst first, a
+ * held verb says on its title why it waits.
  */
-export function ServiceRows({ rows, wide, roomy, ...rest }: ServiceRowsProps) {
+export function ServicesPanel({
+  readings,
+  all,
+  counts,
+  state,
+  setState,
+  ...rows
+}: Omit<ServiceRowsProps, "rows"> & {
+  readings: ServiceReading[]
+  all: number
+  counts: Record<ServiceChip, number>
+  state: ServiceChip | ""
+  setState: (next: ServiceChip | "") => void
+}) {
+  const present = STATES.filter(({ value }) => counts[value] > 0)
+  const chips = present.length > 1 || state !== ""
+  return (
+    <Panel
+      // Framed: a table that is a block on a reading page (D7).
+      framed
+      aria-label="Services"
+    >
+      <PanelHeader title="Services" count={all}>
+        {chips && (
+          // On a phone the strip scrolls rather than wraps, on a line of its
+          // own under the title, and its box stops short of the header's width
+          // so the count stays beside it (its bleed margins give back 2.5rem):
+          // at 320px a strip as wide as its chips put the count on a third line.
+          // Wider, it takes the head's free width and wraps its chips inside
+          // it: at 820px beside the sidebar four states' chips sent the count
+          // down to a line of its own.
+          <ChipStrip
+            role="group"
+            aria-label="State"
+            className="mr-auto max-sm:basis-[calc(100%-0.5rem)] sm:flex-1"
+          >
+            {STATES.map(({ value, label }) => {
+              const count = counts[value]
+              if (count === 0 && state !== value) return null
+              // Done, not down: the stopped grey, as its rows draw it.
+              const tone = value === "finished" ? "stopped" : bucketTone(value)
+              return (
+                <FilterChip
+                  key={value}
+                  selected={state === value}
+                  onClick={() => setState(state === value ? "" : value)}
+                >
+                  <StatusDot tone={tone} />
+                  {label}
+                  <ChipCount className={cn(value === "failing" && "text-destructive")}>
+                    {count}
+                  </ChipCount>
+                </FilterChip>
+              )
+            })}
+            {state && (
+              <FilterChip
+                selected
+                aria-label="Show services in every state"
+                onClick={() => setState("")}
+              >
+                <Cross aria-hidden className="size-3" />
+              </FilterChip>
+            )}
+          </ChipStrip>
+        )}
+      </PanelHeader>
+      <PanelBody flush>
+        {readings.length === 0 ? (
+          <EmptyNote className="px-5 py-4">None is in that state.</EmptyNote>
+        ) : (
+          <ServiceRows rows={readings} {...rows} />
+        )}
+      </PanelBody>
+    </Panel>
+  )
+}
+
+/**
+ * A stack's services, one row each: the service as the product its image is,
+ * the name the button that opens its container, its state and how long it
+ * has been in it or how it went down, its processor's last hour beside this
+ * second's share, its memory against its limit, its published ports and its
+ * verbs. A row is one height in every state: the state's second line holds
+ * its place with a space when there is nothing to say.
+ *
+ * Wide, the columns are fixed and the service takes what is left, so a long
+ * image reference never pushes the readings or the verbs past the edge;
+ * narrow, the same row is drawn down instead of across with nothing dropped
+ * (§12).
+ */
+export function ServiceRows({ rows, wide, ...rest }: ServiceRowsProps) {
   // A service is the row's identity: a container replaced by a deploy is the
   // same row changing, not a new one arriving.
   const arrived = useArrivals(rows.map((r) => r.key))
@@ -87,16 +191,15 @@ export function ServiceRows({ rows, wide, roomy, ...rest }: ServiceRowsProps) {
     )
   }
   return (
-    <Table className="table-fixed" containerClassName="max-h-rail">
+    <Table className="table-fixed">
       <TableHeader className={stickyTableHeader}>
         <TableRow>
-          <TableHead>Service</TableHead>
+          <TableHead className="pl-5">Service</TableHead>
           <TableHead className="w-56">State</TableHead>
-          <TableHead className="w-36 text-right">CPU</TableHead>
-          <TableHead className="w-44 text-right">Memory</TableHead>
-          {roomy && <TableHead className="w-36 text-right">Network</TableHead>}
-          <TableHead className="w-40">Ports</TableHead>
-          <TableHead className="w-28">
+          <TableHead className="w-32 text-right">CPU</TableHead>
+          <TableHead className="w-48 text-right">Memory</TableHead>
+          <TableHead className="w-40 pl-6">Ports</TableHead>
+          <TableHead className="w-28 pr-5">
             <span className="sr-only">Actions</span>
           </TableHead>
         </TableRow>
@@ -107,7 +210,6 @@ export function ServiceRows({ rows, wide, roomy, ...rest }: ServiceRowsProps) {
             key={reading.key}
             reading={reading}
             heaviest={heaviest}
-            roomy={roomy}
             arrived={arrived.has(reading.key)}
             {...rest}
           />
@@ -117,7 +219,14 @@ export function ServiceRows({ rows, wide, roomy, ...rest }: ServiceRowsProps) {
   )
 }
 
-type RowProps = Omit<ServiceRowsProps, "rows" | "wide" | "roomy"> & {
+/**
+ * The narrowest column the services are a table in: the fixed columns
+ * (State 14rem, CPU 8, Memory 12, Ports 10, the verbs 7, 51rem in all) and
+ * 13rem left for the service's logo, name and image.
+ */
+export const TABLE_WIDTH = 64 * 16
+
+type RowProps = Omit<ServiceRowsProps, "rows" | "wide"> & {
   reading: ServiceReading
   arrived: boolean
 }
@@ -127,7 +236,7 @@ function productOf(reading: ServiceReading) {
   return reading.service.image ? imageProduct(reading.service.image) : undefined
 }
 
-/** The service as its product. */
+/** The service as its product; one never created is drawn faint, as what is not there yet. */
 function ServiceMark({ reading }: { reading: ServiceReading }) {
   return (
     <span className={cn("flex shrink-0", reading.bucket === "missing" && "opacity-50 grayscale")}>
@@ -136,40 +245,51 @@ function ServiceMark({ reading }: { reading: ServiceReading }) {
   )
 }
 
+/** The name, the button that opens the container, over the image it runs. */
 function ServiceName({ reading, onOpen }: { reading: ServiceReading; onOpen: RowProps["onOpen"] }) {
-  const name = reading.service.name
+  const name = reading.key
   return (
-    <span className="flex min-w-0 items-center gap-2">
-      {reading.containerId ? (
-        <RowLink {...ROW_NAME} title={name} onClick={() => onOpen(reading)}>
-          {name}
-        </RowLink>
-      ) : (
-        <span className="min-w-0 truncate text-body font-medium text-muted-foreground">{name}</span>
-      )}
-      {reading.orphan && (
-        <Tag
-          tone="warning"
-          title="Running under this project, but the compose file no longer declares it"
-        >
-          not in file
-        </Tag>
-      )}
-    </span>
+    <div className="min-w-0">
+      <span className="flex min-w-0 items-center gap-2">
+        {reading.containerId ? (
+          <RowLink {...ROW_NAME} title={name} onClick={() => onOpen(reading)}>
+            {name}
+          </RowLink>
+        ) : (
+          <span className="min-w-0 truncate text-body font-medium text-muted-foreground">
+            {name}
+          </span>
+        )}
+        {reading.orphan && (
+          <Tag
+            tone="warning"
+            title="Running under this project, but the compose file no longer declares it"
+          >
+            not in file
+          </Tag>
+        )}
+      </span>
+      <p
+        className="truncate font-mono text-hint text-muted-foreground"
+        title={reading.service.image}
+      >
+        {reading.service.image || "built here"}
+      </p>
+    </div>
   )
 }
 
 function ServiceTableRow({
   reading,
   heaviest,
-  roomy,
   arrived,
   pending,
+  busy,
   verbsFor,
   onCreate,
   onOpen,
-}: RowProps & { heaviest: number; roomy: boolean }) {
-  const busy = pending && pending.service === reading.key ? pending.label : undefined
+}: RowProps & { heaviest: number }) {
+  const acting = pending && pending.service === reading.service.name ? pending.label : undefined
   return (
     <TableRow
       data-workspace-item={reading.key}
@@ -177,22 +297,14 @@ function ServiceTableRow({
       className={cn("group", arrived && "animate-rise")}
       onActivate={reading.containerId ? () => onOpen(reading) : undefined}
     >
-      <TableCell className="py-2">
+      <TableCell className="py-2 pl-5">
         <div className="flex w-full min-w-0 items-center gap-3">
           <ServiceMark reading={reading} />
-          <div className="min-w-0">
-            <ServiceName reading={reading} onOpen={onOpen} />
-            <p
-              className="truncate font-mono text-hint text-muted-foreground"
-              title={reading.service.image}
-            >
-              {reading.service.image || "built from source"}
-            </p>
-          </div>
+          <ServiceName reading={reading} onOpen={onOpen} />
         </div>
       </TableCell>
       <TableCell className="py-2">
-        <ServiceState reading={reading} busy={busy} />
+        <ServiceState reading={reading} acting={acting} />
       </TableCell>
       <TableCell className="py-2">
         <CpuCell reading={reading} />
@@ -200,47 +312,45 @@ function ServiceTableRow({
       <TableCell className="py-2">
         <MemoryCell reading={reading} heaviest={heaviest} />
       </TableCell>
-      {roomy && (
-        <TableCell className="py-2">
-          <NetworkCell reading={reading} />
-        </TableCell>
-      )}
-      <TableCell className="py-2">
+      <TableCell className="py-2 pl-6">
         <Ports reading={reading} />
       </TableCell>
-      <TableCell className="py-2">
-        <RowVerbs
-          reading={reading}
-          verbsFor={verbsFor}
-          onCreate={onCreate}
-          busy={Boolean(pending)}
-        />
+      <TableCell className="py-2 pr-5">
+        <RowVerbs reading={reading} verbsFor={verbsFor} onCreate={onCreate} busy={busy} />
       </TableCell>
     </TableRow>
   )
 }
 
 /**
- * A row drawn down rather than across. Still a row, not a card: no frame, a
- * hairline to the next, a wash under the pointer. The name is the real
- * button; the surrounding press is a convenience that skips any press
- * landing on a control of its own.
+ * A row drawn down rather than across, for a narrow page and a phone. Still a
+ * row, not a card: no frame, a hairline to the next, a wash under the
+ * pointer. The name is the real button; the press around it is the larger
+ * target, and skips a press that lands on a control of its own.
  */
-function ServiceNarrowRow({ reading, arrived, pending, verbsFor, onCreate, onOpen }: RowProps) {
-  const busy = pending && pending.service === reading.key ? pending.label : undefined
-  const { stat, rate: traffic } = reading
+function ServiceNarrowRow({
+  reading,
+  arrived,
+  pending,
+  busy,
+  verbsFor,
+  onCreate,
+  onOpen,
+}: RowProps) {
+  const acting = pending && pending.service === reading.service.name ? pending.label : undefined
+  const { stat } = reading
   const figures = [
     stat && stat.cpuReady !== false ? `${percent(stat.cpuPercent)} CPU` : undefined,
     stat ? bytes(stat.memUsage) : undefined,
-    traffic ? `↓${rate(traffic.rx)} ↑${rate(traffic.tx)}` : undefined,
+    ...published(reading).map((port) => port.label),
   ].filter(Boolean)
   return (
-    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the pointer's larger target: the row's name is the link or button a keyboard opens it by
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the pointer's larger target: the row's name is the button a keyboard opens it by
     <li
       data-workspace-item={reading.key}
       data-workspace-name={reading.key}
       className={cn(
-        "group flex min-w-0 items-start gap-3 py-3 transition-colors hover:bg-row-hover",
+        "group grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 py-3 transition-colors hover:bg-row-hover",
         ROW_BLEED,
         arrived && "animate-rise",
       )}
@@ -251,26 +361,31 @@ function ServiceNarrowRow({ reading, arrived, pending, verbsFor, onCreate, onOpe
       }}
     >
       <ServiceMark reading={reading} />
-      <div className="min-w-0 flex-1">
+      <div className="col-start-2 row-start-1 min-w-0">
         <ServiceName reading={reading} onOpen={onOpen} />
-        <p className="truncate font-mono text-hint text-muted-foreground">
-          {reading.service.image || "built from source"}
-        </p>
-        <div className="mt-1.5 min-w-0">
-          <ServiceState reading={reading} busy={busy} />
-        </div>
-        {figures.length > 0 && (
-          <p className="numeric mt-0.5 flex flex-wrap gap-x-2.5 text-hint text-muted-foreground">
-            {figures.map((figure) => (
-              <span key={figure} className="whitespace-nowrap">
-                {figure}
-              </span>
-            ))}
-          </p>
-        )}
-        <Ports reading={reading} className="mt-1.5" />
       </div>
-      <RowVerbs reading={reading} verbsFor={verbsFor} onCreate={onCreate} busy={Boolean(pending)} />
+      <div className="col-start-3 row-start-1">
+        <RowVerbs reading={reading} verbsFor={verbsFor} onCreate={onCreate} busy={busy} />
+      </div>
+      {/* The state and the figures run on under the verbs, which stand beside
+          the name only: at 320px the memory was cut mid-unit and a port
+          dropped beside an empty column. */}
+      <div className="col-span-2 col-start-2 mt-1.5 min-w-0">
+        <ServiceState reading={reading} acting={acting} />
+      </div>
+      {/* One line of figures, the ports after them, cut at the row's edge
+          rather than wrapped: a row is one height whatever it holds, and
+          every port is the Ports table's too. The whole line is its title. */}
+      <p
+        className="numeric col-span-2 col-start-2 mt-0.5 min-h-[1lh] truncate font-mono text-hint text-muted-foreground"
+        title={figures.join(" · ") || undefined}
+      >
+        {figures.map((figure, index) => (
+          <span key={figure} className={cn(index > 0 && "ml-2.5")}>
+            {figure}
+          </span>
+        ))}
+      </p>
     </li>
   )
 }
@@ -281,44 +396,38 @@ function ServiceNarrowRow({ reading, arrived, pending, verbsFor, onCreate, onOpe
  * by the containers socket; a service on its way somewhere, or one a verb is
  * acting on, shimmers, because it is happening.
  */
-function ServiceState({ reading, busy }: { reading: ServiceReading; busy?: string }) {
+function ServiceState({ reading, acting }: { reading: ServiceReading; acting?: string }) {
   const now = useNow(1000, reading.state === "running")
   const detail = stateDetail(reading, now)
   const tone = bucketTone(reading.bucket)
   const changing = reading.bucket === "starting" || reading.state === "restarting"
-  const status = busy ? (
-    <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-      <StatusDot tone="notice" />
-      <TextShimmer>{`${busy}…`}</TextShimmer>
-    </span>
+  const status = acting ? (
+    <Status tone="notice" label={<TextShimmer>{`${acting}…`}</TextShimmer>} />
   ) : (
     <span title={reading.service.status || reading.state}>
       <Status
-        tone={tone}
+        tone={reading.finished ? "stopped" : tone}
         live={reading.state === "running" && reading.container !== undefined}
         label={changing ? <TextShimmer>{reading.word}</TextShimmer> : reading.word}
       />
-    </span>
-  )
-  const line = detail && (
-    <span
-      className={cn(
-        "numeric truncate",
-        detail.tone === "danger"
-          ? "text-destructive/85"
-          : detail.tone === "warning"
-            ? "text-warning"
-            : "text-muted-foreground",
-      )}
-    >
-      {detail.text}
     </span>
   )
   return (
     <div className="flex min-w-0 flex-col items-start">
       {status}
       {/* A non-breaking space keeps a row with no second line as tall as its neighbours. */}
-      <p className="flex max-w-full min-w-0 text-hint">{line || "\u00a0"}</p>
+      <p
+        className={cn(
+          "numeric max-w-full truncate text-hint",
+          detail?.tone === "danger"
+            ? "text-destructive"
+            : detail?.tone === "warning"
+              ? "text-warning"
+              : "text-muted-foreground",
+        )}
+      >
+        {detail?.text || " "}
+      </p>
     </div>
   )
 }
@@ -342,21 +451,21 @@ function CpuCell({ reading }: { reading: ServiceReading }) {
       className="flex items-center justify-end gap-2"
       title={
         limit > 0
-          ? `${percent(stat.cpuPercent)} of one core — limited to ${limit} core${limit === 1 ? "" : "s"}`
-          : `${percent(stat.cpuPercent)} of one core; Docker counts one core as 100%`
+          ? `${percent(stat.cpuPercent)} of one core, limited to ${limit} core${limit === 1 ? "" : "s"}`
+          : `${percent(stat.cpuPercent)} of one core`
       }
     >
       {reading.trend && reading.trend.length > 1 && (
         <Sparkline
           values={reading.trend}
-          width={48}
+          width={44}
           height={16}
           color={HUE.cpu}
           label={`${reading.key}'s processor over the last hour`}
           className="shrink-0 animate-rise"
         />
       )}
-      <span className={cn("numeric w-14 text-right font-mono", near && "text-warning")}>
+      <span className={cn("numeric w-12 text-right font-mono", near && "text-warning")}>
         {percent(stat.cpuPercent)}
       </span>
     </div>
@@ -364,10 +473,10 @@ function CpuCell({ reading }: { reading: ServiceReading }) {
 }
 
 /**
- * Memory against the service's limit where somebody set one — amber past
- * 85%, because the kernel kills it at the limit — and against the heaviest
- * service in the stack where nobody did, which is a comparison rather than a
- * budget, so it carries no tone.
+ * Memory against the service's limit where somebody set one, amber past 85%
+ * because the kernel kills it at the limit, and against the heaviest service
+ * in the stack where nobody did, which is a comparison rather than a budget,
+ * so it carries no tone.
  */
 function MemoryCell({ reading, heaviest }: { reading: ServiceReading; heaviest: number }) {
   const { stat } = reading
@@ -381,7 +490,7 @@ function MemoryCell({ reading, heaviest }: { reading: ServiceReading; heaviest: 
       className="flex items-center justify-end gap-2"
       title={
         limited
-          ? `${bytes(stat.memUsage)} of its ${bytes(limit)} limit — ${percent(stat.memPercent)}`
+          ? `${percent(stat.memPercent)} of its ${bytes(limit)} limit`
           : "No memory limit: the kernel decides what to kill when the server runs out"
       }
     >
@@ -399,43 +508,54 @@ function MemoryCell({ reading, heaviest }: { reading: ServiceReading; heaviest: 
   )
 }
 
-/** In and out this second, in the network section's colours for each direction. */
-function NetworkCell({ reading }: { reading: ServiceReading }) {
-  const traffic = reading.rate
-  if (!traffic) return <Unread />
-  return (
-    <div className="numeric flex flex-col items-end font-mono text-hint leading-tight">
-      <span className="inline-flex items-center gap-1" title="Received">
-        <ArrowDown aria-hidden className="size-3" style={{ color: "var(--chart-2)" }} />
-        {rate(traffic.rx)}
-      </span>
-      <span className="inline-flex items-center gap-1 text-muted-foreground" title="Sent">
-        <ArrowUp aria-hidden className="size-3" style={{ color: HUE.net }} />
-        {rate(traffic.tx)}
-      </span>
-    </div>
+/**
+ * A service's published ports, each once: the IPv4 and IPv6 halves of one
+ * binding are one, and a run of ports is one word (`wayRuns`).
+ */
+function published(reading: ServiceReading) {
+  return wayRuns(waysIn([{ key: reading.service.name, service: reading.service }])).map(
+    ({ key, label, ways }) => {
+      const way = ways[0]
+      const host = portList(ways.map((w) => w.hostPort))
+      const inside = [...new Set(ways.flatMap((w) => w.targets.map((t) => t.port)))]
+      return {
+        key,
+        label,
+        title: `${host}/${way.protocol} on ${
+          way.binding === "all"
+            ? "every interface"
+            : way.binding === "loopback"
+              ? "this server only"
+              : way.ip
+        }, ${inside.length === 1 ? "port" : "ports"} ${portList(inside)} inside`,
+      }
+    },
   )
 }
 
-function Ports({ reading, className }: { reading: ServiceReading; className?: string }) {
-  const published = reading.service.ports.filter(
-    (p, index, all) =>
-      p.publicPort &&
-      // Docker lists a port on every interface once for IPv4 and once for IPv6.
-      all.findIndex((q) => q.publicPort === p.publicPort && q.type === p.type) === index,
-  )
-  if (published.length === 0) {
-    return className ? null : <span className="text-hint text-faint">—</span>
+/** Ports in order, a run of them said once: `80, 8000–8002`. */
+function portList(ports: number[]) {
+  const sorted = [...ports].sort((a, b) => a - b)
+  const out: string[] = []
+  for (let i = 0; i < sorted.length; i++) {
+    let j = i
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j++
+    out.push(j > i ? `${sorted[i]}–${sorted[j]}` : String(sorted[i]))
+    i = j
   }
+  return out.join(", ")
+}
+
+function Ports({ reading }: { reading: ServiceReading }) {
+  const ports = published(reading)
+  if (ports.length === 0) return <span className="text-hint text-faint">—</span>
   return (
-    <span className={cn("flex flex-wrap gap-1", className)}>
-      {published.map((p) => (
-        <PortLink
-          key={`${p.ip}:${p.publicPort}/${p.type}`}
-          ip={p.ip}
-          port={p.publicPort ?? 0}
-          target={p.privatePort}
-        />
+    <span className="numeric block truncate font-mono text-muted-foreground">
+      {ports.map((port, index) => (
+        <span key={port.key} title={port.title}>
+          {index > 0 && ", "}
+          {port.label}
+        </span>
       ))}
     </span>
   )
@@ -454,9 +574,16 @@ function RowVerbs({
 }) {
   if (reading.bucket === "missing") {
     return onCreate ? (
-      <Button size="xs" variant="outline" disabled={busy} onClick={() => onCreate(reading)}>
+      <Button
+        size="xs"
+        variant="outline"
+        disabled={busy}
+        title={busy ? "Waits for the command that is running" : undefined}
+        onClick={() => onCreate(reading)}
+        className="ml-auto flex"
+      >
         <Play className="size-3" />
-        Create it
+        Create
       </Button>
     ) : null
   }

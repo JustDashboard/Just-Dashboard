@@ -3,11 +3,14 @@ package dockerx
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -22,6 +25,11 @@ const (
 	// labelEnvironmentFile lists the files given as --env-file, comma
 	// separated; empty when compose read the project folder's .env.
 	labelEnvironmentFile = "com.docker.compose.project.environment_file"
+	// labelConfigHash is compose's hash of the service's configuration when
+	// the container was made, and labelImageDigest the id of the image it was
+	// made from: the two things `up` compares to decide on a recreate.
+	labelConfigHash  = "com.docker.compose.config-hash"
+	labelImageDigest = "com.docker.compose.image"
 )
 
 type ComposeService struct {
@@ -41,6 +49,16 @@ type ComposeService struct {
 	// list what does not exist, so a service that failed to create is
 	// indistinguishable from one that was never written down.
 	Missing bool `json:"missing,omitempty"`
+	// Finished is a container that exited 0 with nobody asking it to: a job
+	// that ran and is done (SettleFinishedJobs), which a stack's state
+	// counts as done rather than down. Sent, so the list's line under the
+	// state and its strip say finished of it where they said it was down.
+	Finished bool `json:"finished,omitempty"`
+
+	// configHash and imageDigest are the container's labelConfigHash and
+	// labelImageDigest, read by the deploy preview and never sent.
+	configHash  string
+	imageDigest string
 }
 
 type ComposeStack struct {
@@ -84,6 +102,27 @@ type ComposeStack struct {
 	// every surface that shows a stack says the same thing about it.
 	State   StackState `json:"state"`
 	Summary string     `json:"summary"`
+
+	// Own says the stack is the dashboard's own, as the server decides it
+	// (api's dashboardsOwnStack), which refuses its compose verbs and its
+	// file's save: the pages withhold them on this word too, which also
+	// knows a dashboard found only by the data directory it mounts. Only the
+	// list and detail reads set it.
+	Own bool `json:"own,omitempty"`
+	// NamedInFile is the name the folder's own compose file (or its .env)
+	// gives the project, where the stack runs under another one (`-p`) and
+	// its folder was folded into it (runningFrom): `docker compose up` in the
+	// folder without that flag starts a second copy under this name.
+	NamedInFile string `json:"namedInFile,omitempty"`
+
+	// How compose was run for this stack, for StackProject and never sent:
+	// recordedFiles says ConfigFiles came from the containers' labels rather
+	// than from discovery, envFiles are the labels' --env-file list, and
+	// declaredName is the name a stack found only on disk gives itself in its
+	// file or its folder's .env.
+	recordedFiles bool
+	envFiles      []string
+	declaredName  string
 }
 
 // ListStacks groups running containers by compose project and then folds in
@@ -111,7 +150,9 @@ func (c *Client) ListStacks(ctx context.Context, roots []string) ([]ComposeStack
 				WorkingDir:  it.Labels[labelWorkingDir],
 				ConfigFiles: splitConfigFiles(it.Labels[labelConfigFile]),
 				Services:    []ComposeService{},
+				envFiles:    splitConfigFiles(it.Labels[labelEnvironmentFile]),
 			}
+			st.recordedFiles = len(st.ConfigFiles) > 0
 			stacks[project] = st
 		}
 		name := it.Labels[labelService]
@@ -130,29 +171,66 @@ func (c *Client) ListStacks(ctx context.Context, roots []string) ([]ComposeStack
 			Image:     it.Image,
 			Health:    it.Health,
 			Ports:     ports,
+
+			configHash:  it.Labels[labelConfigHash],
+			imageDigest: it.Labels[labelImageDigest],
 		})
 		st.Containers++
 		if it.State == "running" {
 			st.Running++
 		}
 	}
+	// Built once, for the first folder that asks: the running projects'
+	// folders and files with their symlinks resolved, rather than resolved
+	// again for every folder found.
+	var running *runningFolders
 	for _, found := range discoverComposeFiles(roots) {
-		name := filepath.Base(found.dir)
+		// The files compose would read there, so the name and the services
+		// come from what a deploy runs; the file discovery saw when they
+		// cannot be listed.
+		files, err := defaultComposeFiles(found.dir)
+		if err != nil {
+			files = []string{found.file}
+		}
+		for i, file := range files {
+			if !filepath.IsAbs(file) {
+				files[i] = filepath.Join(found.dir, file)
+			}
+		}
+		// Named as compose names the project there, so a folder whose file
+		// says which running project it is folds into it.
+		name, declared := diskProjectName(found.dir, files)
 		if st, ok := stacks[name]; ok {
 			if st.WorkingDir == "" {
 				st.WorkingDir = found.dir
+				running.add(st)
 			}
 			if len(st.ConfigFiles) == 0 {
-				st.ConfigFiles = []string{found.file}
+				st.ConfigFiles = files
 			}
 			continue
 		}
-		stacks[name] = &ComposeStack{
+		if running == nil {
+			running = indexRunningFolders(stacks)
+		}
+		if from := running.from(found.dir, files); len(from) > 0 {
+			for _, st := range from {
+				if declared && name != st.Name {
+					st.NamedInFile = name
+				}
+			}
+			continue
+		}
+		st := &ComposeStack{
 			Name:        name,
 			WorkingDir:  found.dir,
-			ConfigFiles: []string{found.file},
+			ConfigFiles: files,
 			Services:    []ComposeService{},
 		}
+		if declared {
+			st.declaredName = name
+		}
+		stacks[name] = st
 	}
 	out := make([]ComposeStack, 0, len(stacks))
 	for _, st := range stacks {
@@ -175,6 +253,95 @@ func (c *Client) ListStacks(ctx context.Context, roots []string) ([]ComposeStack
 		return out[i].Name < out[j].Name
 	})
 	return out, nil
+}
+
+// runningFolders are the folders and files the projects Docker holds
+// containers for were started from, each resolved once (sameFolderPath) for
+// every folder discovery finds on one list.
+type runningFolders struct {
+	byFolder map[string][]runningFolder
+}
+
+type runningFolder struct {
+	stack *ComposeStack
+	// files are the files its containers record, resolved; nil where they
+	// record none, which any of the folder's files then matches.
+	files map[string]bool
+}
+
+func indexRunningFolders(stacks map[string]*ComposeStack) *runningFolders {
+	index := &runningFolders{byFolder: map[string][]runningFolder{}}
+	for _, st := range stacks {
+		index.add(st)
+	}
+	return index
+}
+
+// add indexes a project with containers and a folder; one is added again
+// only when its folder is first learnt, so nothing is indexed twice.
+func (r *runningFolders) add(st *ComposeStack) {
+	if r == nil || st.Containers == 0 || st.WorkingDir == "" {
+		return
+	}
+	entry := runningFolder{stack: st}
+	if st.recordedFiles {
+		entry.files = map[string]bool{}
+		for _, file := range st.ConfigFiles {
+			if !filepath.IsAbs(file) {
+				file = filepath.Join(st.WorkingDir, file)
+			}
+			entry.files[sameFolderPath(file)] = true
+		}
+	}
+	folder := sameFolderPath(st.WorkingDir)
+	r.byFolder[folder] = append(r.byFolder[folder], entry)
+}
+
+// from are the projects Docker holds containers for that were started from
+// this folder's own files under a name of their own (`docker compose -p shop
+// up` in shop-prod), or none. Their containers record the folder and the
+// files, so the folder is that project and not a second stack beside it,
+// which would list as never deployed and deploy as a new project into a
+// second copy of every container. A project the folder ran from other files
+// only (`-f other.yaml`) leaves the folder's own file a stack of its own.
+func (r *runningFolders) from(dir string, files []string) []*ComposeStack {
+	candidates := r.byFolder[sameFolderPath(dir)]
+	if len(candidates) == 0 {
+		return nil
+	}
+	own := map[string]bool{}
+	for _, file := range files {
+		own[sameFolderPath(file)] = true
+	}
+	var out []*ComposeStack
+	for _, candidate := range candidates {
+		if candidate.files == nil {
+			out = append(out, candidate.stack)
+			continue
+		}
+		for file := range own {
+			if candidate.files[file] {
+				out = append(out, candidate.stack)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// evalSymlinks is filepath.EvalSymlinks, a variable so a test can count
+// what a list resolves.
+var evalSymlinks = filepath.EvalSymlinks
+
+// sameFolderPath is a path as runningFolders compares it: cleaned, and
+// through its symlinks where they resolve, as a label records the path
+// compose was given and discovery the one it walked to.
+func sameFolderPath(path string) string {
+	path = filepath.Clean(path)
+	if resolved, err := evalSymlinks(path); err == nil {
+		return resolved
+	}
+	return path
 }
 
 // stackRank orders a stack by how much it is currently doing.
@@ -329,46 +496,56 @@ type ComposeResult struct {
 // RunCompose drives the compose plugin. Compose orchestration has no Engine
 // API equivalent — the daemon knows nothing about projects — so this is the
 // one place the package invokes a binary. The argument vector is built
-// explicitly and never passed through a shell, and the project directory comes
-// from the container labels rather than from user input.
-func (c *Client) RunCompose(ctx context.Context, dir string, action ComposeAction, service string) (*ComposeResult, error) {
+// explicitly and never passed through a shell, and the project, its folder and
+// its files come from the container labels (StackProject) rather than from
+// user input.
+func (c *Client) RunCompose(ctx context.Context, project ComposeProject, action ComposeAction, service string) (*ComposeResult, error) {
 	defer c.forgetDiskUsage()
-	if !dirExists(dir) {
-		return nil, os.ErrNotExist
-	}
-	args := []string{"compose"}
-	switch action {
-	case ComposeUp:
-		args = append(args, "up", "-d", "--remove-orphans")
-	case ComposeDown:
-		args = append(args, "down")
-	case ComposeRestart:
-		args = append(args, "restart")
-	case ComposePull:
-		args = append(args, "pull")
-	case ComposeStop:
-		args = append(args, "stop")
-	case ComposeStart:
-		args = append(args, "start")
-	default:
-		return nil, errUnknownAction(LifecycleAction(action))
-	}
-	if service != "" && action != ComposeDown {
-		args = append(args, service)
-	}
-
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-	defer cancel()
-
-	start := time.Now()
-	environment := append(os.Environ(), "COMPOSE_PROGRESS=plain", "DOCKER_CLI_HINTS=false")
-	base, err := composePortBase(dir, environment)
+	base, err := project.composeBase()
 	if err != nil {
 		return nil, err
 	}
+	// The streaming runner's steps, so a verb is the same command whichever
+	// way it is asked for: this had a table of its own that knew six verbs,
+	// and the POST routes for build, update and recreate answered "unknown
+	// action" without running anything.
+	steps, err := composeSteps(action, service)
+	if err != nil {
+		return nil, err
+	}
+	dir := filepath.Clean(project.Dir)
+
+	// The streaming runner's bound too: an update's pull and a build's pull
+	// of base images are the same minutes whichever way they were asked for.
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
+	defer cancel()
+
+	start := time.Now()
+	environment := composeEnvironment("COMPOSE_PROGRESS=plain", "DOCKER_CLI_HINTS=false")
 	var buf bytes.Buffer
-	code, err := runComposePorts(ctx, dir, base, args[1:], environment, filepath.Join(dir, ".just-dashboard-ports.yml"), func(line LogLine) error { fmt.Fprintln(&buf, line.Text); return nil })
-	res := &ComposeResult{Action: action, Stack: filepath.Base(dir), Output: buf.String(), Duration: time.Since(start).Round(time.Millisecond).String(), ExitCode: code}
+	code := 0
+	for i, step := range steps {
+		if i > 0 {
+			// Checked again before a later step, as the runner checks: the
+			// pull before it may have taken minutes, and the files are the
+			// ones on disk now.
+			if base, err = project.composeBase(); err != nil {
+				code = -1
+				break
+			}
+		}
+		code, err = runComposePorts(ctx, dir, base, step.Args, environment, filepath.Join(dir, ".just-dashboard-ports.yml"), func(line LogLine) error { fmt.Fprintln(&buf, line.Text); return nil })
+		if err != nil || code != 0 {
+			// A failed pull stops an update before it recreates anything,
+			// as the streaming runner stops it.
+			break
+		}
+	}
+	stack := project.Name
+	if stack == "" {
+		stack = filepath.Base(dir)
+	}
+	res := &ComposeResult{Action: action, Stack: stack, Output: buf.String(), Duration: time.Since(start).Round(time.Millisecond).String(), ExitCode: code}
 	if err != nil {
 		if res.ExitCode == 0 {
 			res.ExitCode = -1
@@ -379,11 +556,49 @@ func (c *Client) RunCompose(ctx context.Context, dir string, action ComposeActio
 	return res, nil
 }
 
-// ReadComposeFile returns a stack's compose file for the config viewer.
+// maxComposeRead is the most of a compose file, or the .env beside it, the
+// dashboard reads: the editor's own limit.
+const maxComposeRead = 8 << 20
+
+// ErrComposeNotRegular and ErrComposeTooLarge refuse what is no compose file
+// to read: a device, a pipe or a socket where the file should be, or a file
+// past maxComposeRead.
+var (
+	ErrComposeNotRegular = errors.New("not a regular file")
+	ErrComposeTooLarge   = errors.New("larger than a compose file is read")
+)
+
+// ReadComposeFile returns a file of a stack's own, read only when it is a
+// regular file and no larger than maxComposeRead.
+//
+// The path comes from a container's labels, which whoever made the container
+// wrote. A label naming /dev/zero read without end, and a pipe held the deploy
+// that recorded it open for good, so the file is looked at before it is
+// opened, opened without waiting for a writer, and read no further than the
+// limit. Where the bytes are shown to a reader, the caller reads through
+// files.Read instead, which also holds the path to JD_FILE_ROOTS.
 func ReadComposeFile(path string) (string, error) {
-	b, err := os.ReadFile(path)
+	if info, err := os.Stat(path); err != nil {
+		return "", err
+	} else if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("%w: %s", ErrComposeNotRegular, path)
+	}
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return "", err
+	}
+	defer file.Close()
+	if info, err := file.Stat(); err != nil {
+		return "", err
+	} else if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("%w: %s", ErrComposeNotRegular, path)
+	}
+	b, err := io.ReadAll(io.LimitReader(file, maxComposeRead+1))
+	if err != nil {
+		return "", err
+	}
+	if len(b) > maxComposeRead {
+		return "", fmt.Errorf("%w: %s", ErrComposeTooLarge, path)
 	}
 	return string(b), nil
 }

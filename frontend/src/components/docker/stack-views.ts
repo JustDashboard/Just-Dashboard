@@ -1,5 +1,4 @@
-import type { DiffLine, StackDeployment } from "@/lib/types"
-import { LANES } from "@/lib/hue"
+import type { DiffLine } from "@/lib/types"
 import { lineDiff as sharedLineDiff } from "@/lib/line-diff"
 
 /**
@@ -27,7 +26,8 @@ export function composeOutline(text: string): OutlineSection[] {
   let section: OutlineSection | undefined
   let childIndent = -1
   text.split("\n").forEach((raw, i) => {
-    const line = raw.replace(/\s+$/, "")
+    // trimEnd, not /\s+$/: the regex retries from every blank of a long run of them.
+    const line = raw.trimEnd()
     const body = line.trimStart()
     if (!body || body.startsWith("#") || body === "---") return
     const indent = line.length - body.length
@@ -52,10 +52,19 @@ export function outlineAt(outline: OutlineSection[], line: number) {
   return { section: section?.key, child: child?.key }
 }
 
-/** Compose's complaint names the line it stopped on, when it names one. */
+/**
+ * The draft's line compose stopped on, when it names one. A draft is checked
+ * among the stack's other files, and compose names the file it could not
+ * read: the draft, on stdin, as "-", any other by its path, and a line of
+ * that file is no line of the draft.
+ */
 export function errorLine(message: string | undefined): number | undefined {
-  const match = message && /line (\d+)/i.exec(message)
-  return match ? Number(match[1]) : undefined
+  if (!message) return undefined
+  const file = /^(?:failed to parse |parsing |validating )?(\/[^:\n]*|-):\s/.exec(message)
+  if (file && file[1] !== "-") return undefined
+  // Compose 2 said "yaml: line 12"; Compose 5's go-yaml says "at L4.C3-L5.C1".
+  const match = /\bline (\d+)|\bL(\d+)\.C\d+/.exec(message)
+  return match ? Number(match[1] ?? match[2]) : undefined
 }
 
 /* ---------------------------------------------------------------- diff -- */
@@ -112,6 +121,15 @@ export function diffHunks(lines: DiffLine[]): DiffHunk[] {
   return hunks
 }
 
+/**
+ * A compose file named for a heading over its changes: by its path in the
+ * stack's folder when it is in it, else by its whole path.
+ */
+export function composeFileLabel(path: string, workingDir?: string) {
+  const folder = workingDir?.replace(/\/+$/, "")
+  return folder && path.startsWith(`${folder}/`) ? path.slice(folder.length + 1) : path
+}
+
 /** @deprecated import `diffCounts` from `@/lib/line-diff`, where it moved in 0.9.0. */
 export { diffCounts } from "@/lib/line-diff"
 
@@ -121,127 +139,6 @@ export function splitImage(image: string) {
   const colon = image.lastIndexOf(":")
   if (colon > slash) return { repo: image.slice(0, colon), tag: image.slice(colon + 1) }
   return { repo: image, tag: "latest" }
-}
-
-/* --------------------------------------------------------------- files -- */
-
-export type FileRole = {
-  /** The path inside the stack's directory, without `./` or a trailing slash. */
-  path: string
-  service: string
-  role: "build" | "mount" | "env"
-  /** Where a mount lands in the container. */
-  target?: string
-}
-
-/** A relative path of the stack's own, normalised; nothing for one outside it or absolute. */
-function own(path: string) {
-  const clean = path.trim().replace(/^["']|["']$/g, "")
-  if (!clean.startsWith("./") && clean !== ".") {
-    if (clean.startsWith("/") || clean.startsWith("../") || clean.startsWith("~")) return undefined
-    if (!/^[A-Za-z0-9_.-]/.test(clean)) return undefined
-  }
-  const rel = clean.replace(/^\.\//, "").replace(/\/+$/, "")
-  return rel === "." ? "" : rel
-}
-
-/**
- * What each service takes from the stack's directory: the folder it is built
- * from, the folders and files mounted into it, and the env files it reads.
- * Read from the file's lines rather than a YAML parse, for the short and
- * long forms compose files are written in; anything stranger is left
- * unsaid rather than guessed.
- */
-export function fileRoles(text: string): FileRole[] {
-  const out: FileRole[] = []
-  const services = composeOutline(text).find((s) => s.key === "services")
-  if (!services) return out
-  const lines = text.split("\n")
-  services.children.forEach((service, index) => {
-    const end = services.children[index + 1]?.line ?? sectionEnd(lines, services.line)
-    const block = lines.slice(service.line, end - 1)
-    let list: "volumes" | "env_file" | "build" | undefined
-    let listIndent = -1
-    for (const raw of block) {
-      const body = raw.trim()
-      if (!body || body.startsWith("#")) continue
-      const indent = raw.length - raw.trimStart().length
-      // A list may sit at its key's own indentation, as long as each item is one.
-      if (list && (indent < listIndent || (indent === listIndent && !body.startsWith("-")))) {
-        list = undefined
-      }
-      const key = /^([a-z_]+):\s*(.*)$/.exec(body)
-      if (!list && key) {
-        const [, name, value] = key
-        if (name === "build" || name === "volumes" || name === "env_file") {
-          if (value && !value.startsWith("[")) {
-            const path = own(value)
-            if (path !== undefined && name === "build") {
-              out.push({ path, service: service.key, role: "build" })
-            }
-            if (path !== undefined && name === "env_file") {
-              out.push({ path, service: service.key, role: "env" })
-            }
-          } else if (value.startsWith("[")) {
-            for (const item of value.slice(1, -1).split(",")) {
-              push(out, name, item, service.key)
-            }
-          } else {
-            list = name
-            listIndent = indent
-          }
-        }
-        continue
-      }
-      if (!list) continue
-      const item = /^-\s*(.*)$/.exec(body)?.[1]
-      const field = /^(?:-\s*)?([a-z_]+):\s*(.+)$/.exec(body)
-      if (list === "build" && field?.[1] === "context") {
-        const path = own(field[2])
-        if (path !== undefined) out.push({ path, service: service.key, role: "build" })
-      } else if (list === "volumes" && field?.[1] === "source" && field[2].startsWith(".")) {
-        // A bind's source is a path compose wants written with its dot; a
-        // named volume's is a name.
-        const path = own(field[2])
-        if (path !== undefined) out.push({ path, service: service.key, role: "mount" })
-      } else if (list === "volumes" && field?.[1] === "target") {
-        const last = out.at(-1)
-        if (last?.service === service.key && last.role === "mount" && !last.target) {
-          last.target = field[2].trim()
-        }
-      } else if (item && !field) {
-        push(out, list, item, service.key)
-      } else if (list === "env_file" && field?.[1] === "path") {
-        const path = own(field[2])
-        if (path !== undefined) out.push({ path, service: service.key, role: "env" })
-      }
-    }
-  })
-  return out
-}
-
-function push(out: FileRole[], list: string, item: string, service: string) {
-  const value = item.trim().replace(/^["']|["']$/g, "")
-  if (list === "env_file") {
-    const path = own(value)
-    if (path !== undefined) out.push({ path, service, role: "env" })
-    return
-  }
-  if (list !== "volumes") return
-  // `./nginx:/etc/nginx/conf.d:ro` — a named volume has no path to begin with.
-  const [source, target] = value.split(":")
-  if (!source.startsWith(".")) return
-  const path = own(source)
-  if (path !== undefined) out.push({ path, service, role: "mount", target })
-}
-
-/** The line after the last one indented under the section starting at `start`. */
-function sectionEnd(lines: string[], start: number) {
-  for (let i = start; i < lines.length; i++) {
-    const line = lines[i]
-    if (line.trim() && !line.startsWith(" ") && !line.startsWith("#")) return i + 1
-  }
-  return lines.length + 1
 }
 
 /* ------------------------------------------------------------- history -- */
@@ -261,58 +158,9 @@ export function doneWord(action: string | undefined) {
   return DONE[action ?? "up"] ?? (action ? action[0].toUpperCase() + action.slice(1) : "Deployed")
 }
 
-/**
- * Each configuration's colour, so two deployments of the same file are seen
- * to be the same before their hashes are read: the lanes in the order the
- * files first appear, oldest first, so the versions a history holds never
- * share one — a hash's own hue would put two of three on the same colour.
- * The lanes, not every hue: a red file would read as a failed one.
- */
-export function configHues(records: Pick<StackDeployment, "configHash" | "createdAt">[]) {
-  const out = new Map<string, string>()
-  const ordered = [...records].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
-  for (const record of ordered) {
-    if (!out.has(record.configHash)) out.set(record.configHash, LANES[out.size % LANES.length])
-  }
-  return out
-}
-
-export type HistorySpan = {
-  id: number
-  hash: string
-  /** Where the span starts and how far it runs, as fractions of the strip. */
-  start: number
-  width: number
-  /** The file was not the one the record before this used. */
-  changed: boolean
-}
-
-/**
- * The records as spans of time, oldest on the left: each runs from its
- * moment to the next one's, and the newest runs to now. A span is the file
- * that action used, so the strip reads as which configuration was live when.
- */
-export function historySpans(records: StackDeployment[], now: number): HistorySpan[] {
-  const ordered = [...records].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
-  if (ordered.length === 0) return []
-  const first = Date.parse(ordered[0].createdAt)
-  const total = Math.max(now - first, 1)
-  return ordered.map((record, i) => {
-    const from = Date.parse(record.createdAt)
-    const to = i + 1 < ordered.length ? Date.parse(ordered[i + 1].createdAt) : now
-    return {
-      id: record.id,
-      hash: record.configHash,
-      start: (from - first) / total,
-      width: Math.max(to - from, 0) / total,
-      changed: i > 0 && ordered[i - 1].configHash !== record.configHash,
-    }
-  })
-}
-
 /** Whether a record's file is the one on disk now, ignoring trailing whitespace as the hash does. */
 export function sameFile(a: string | undefined, b: string | undefined) {
-  return a !== undefined && b !== undefined && a.replace(/\s+$/, "") === b.replace(/\s+$/, "")
+  return a !== undefined && b !== undefined && a.trimEnd() === b.trimEnd()
 }
 
 /** A digest as a reader can tell two apart: the repository, then the hash's head and tail. */

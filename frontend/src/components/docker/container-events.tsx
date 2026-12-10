@@ -2,7 +2,14 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
 import { Fact, FactLine } from "@/components/fact-line"
-import { CheckCircle, ChevronRight, ClockRewind, Warning } from "@/components/icons"
+import {
+  CheckCircle,
+  ChevronRight,
+  ClockRewind,
+  ListUnordered,
+  Logs,
+  Warning,
+} from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { ApiError, errorMessage, get } from "@/lib/api"
 import { clock, dayAt, minuteAt, plural, relativeTime, timestamp } from "@/lib/format"
@@ -97,6 +104,7 @@ export function ContainerEvents({
   stack,
   healthcheck,
   product,
+  productOf,
   onOutput,
 }: {
   containerId?: string
@@ -106,6 +114,8 @@ export function ContainerEvents({
   healthcheck?: boolean
   /** What the container is, for each row's mark. */
   product?: string
+  /** What each service of a stack is, for its rows' marks, where the page knows. */
+  productOf?: (service: string) => string | undefined
   /** The output around an exit, where the page can open it. */
   onOutput?: (event: DockerEvent) => void
 }) {
@@ -215,7 +225,7 @@ export function ContainerEvents({
                       <EventItem
                         key={entry.key}
                         entry={entry}
-                        product={product}
+                        product={rowProduct(entry, product, productOf)}
                         named={Boolean(stack)}
                         arrived={arrived.has(entry.key)}
                         onOutput={onOutput}
@@ -384,11 +394,11 @@ function EventItem({
           variant="ghost"
           aria-label="Output around this"
           title="The output a minute either side, in History"
-          className="h-5 shrink-0 px-1.5 text-hint text-muted-foreground"
+          className="h-6 shrink-0 px-1.5 text-hint text-muted-foreground"
           onClick={() => onOutput(event)}
         >
           <ClockRewind aria-hidden className="size-3" />
-          Output
+          <span className={VERB_WORD}>Output</span>
         </Button>
       )}
     </>
@@ -399,17 +409,24 @@ function EventItem({
       <div className="flex min-w-0 items-start gap-3">
         <EventMark event={event} product={product} loop={Boolean(loop)} />
         {/* Side by side where the pane is wide, the edge under the sentence
-            where it is not — by the pane's width, not the window's. */}
+            where it is not — by the pane's width, not the window's. Each line
+            is one height and none wraps, so every row is as tall as the next
+            whatever it holds: a loop's verbs wrapped Output to a line of its
+            own at 390px. Where the pane is narrow the verbs are their marks,
+            their words on their labels and titles. */}
         <div className="flex min-w-0 flex-1 flex-col gap-x-3 gap-y-1 @xl:flex-row @xl:items-center">
           <div className="min-w-0 flex-1">
             <p className="truncate text-body leading-5 font-medium">{title}</p>
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-              <FactLine className="text-hint text-muted-foreground">
-                <Fact className="numeric" title={timestamp(loop ? loop.since : event.time)}>
+            <div className="flex h-6 min-w-0 items-center gap-x-2" data-slot="event-facts">
+              <FactLine nowrap className="text-hint text-muted-foreground">
+                <Fact
+                  className="numeric shrink-0!"
+                  title={timestamp(loop ? loop.since : event.time)}
+                >
                   {loop ? `${clock(loop.since)}–${clock(loop.until)}` : clock(event.time)}
                 </Fact>
                 {named && name && (
-                  <Fact className="truncate font-mono" style={laneStyle(name)}>
+                  <Fact className="font-mono" style={laneStyle(name)} title={name}>
                     {name}
                   </Fact>
                 )}
@@ -417,7 +434,7 @@ function EventItem({
               {verbs}
             </div>
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex h-5 shrink-0 items-center gap-2 overflow-hidden">
             {/* An exit code is the one fact that changes what you do next, so
                 it stays on the row at every width rather than in the sentence. */}
             {!loop && event.exitCode && event.exitCode !== "0" && (
@@ -435,6 +452,24 @@ function EventItem({
       </div>
     </li>
   )
+}
+
+/**
+ * A row's verb in a narrow pane: its mark alone, its word left to its label
+ * and title, so the facts line holds the time, the service and every verb.
+ */
+const VERB_WORD = "@max-xl:hidden"
+const WIDE_MARK = "size-3 @max-xl:hidden"
+const NARROW_MARK = "size-3.5 @xl:hidden"
+
+/** A row's mark: its service's product in a stack where the page knows it, else the page's. */
+function rowProduct(
+  entry: EventEntry,
+  product: string | undefined,
+  productOf: ((service: string) => string | undefined) | undefined,
+) {
+  const service = (entry.kind === "loop" ? entry.exit : entry.event).service
+  return (service && productOf?.(service)) || product
 }
 
 /**
@@ -481,10 +516,12 @@ function FoldedEvents({ row, events }: { row: string; events: DockerEvent[] }) {
           size="xs"
           variant="ghost"
           aria-label={`Show the ${events.length} events`}
+          title={plural(events.length, "event")}
           className="h-6 shrink-0 px-1.5 text-hint text-muted-foreground"
         >
-          <ChevronRight aria-hidden className="size-3" />
-          {plural(events.length, "event")}
+          <ChevronRight aria-hidden className={WIDE_MARK} />
+          <ListUnordered aria-hidden className={NARROW_MARK} />
+          <span className={VERB_WORD}>{plural(events.length, "event")}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent
@@ -545,8 +582,9 @@ function LastLines({ row, event, loop }: { row: string; event: DockerEvent; loop
           title={`What it wrote in ${before}`}
           className="h-6 shrink-0 px-1.5 text-hint text-muted-foreground"
         >
-          <ChevronRight aria-hidden className="size-3" />
-          Last lines
+          <ChevronRight aria-hidden className={WIDE_MARK} />
+          <Logs aria-hidden className={NARROW_MARK} />
+          <span className={VERB_WORD}>Last lines</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent

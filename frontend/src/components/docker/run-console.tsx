@@ -33,6 +33,9 @@ export function useRunConsole() {
   const [query, setQuery] = useState<Record<string, string | number | undefined>>({})
   const [exitCode, setExitCode] = useState<number>()
   const finish = useRef<((code: number) => void) | undefined>(undefined)
+  // Why a run ended without an exit code of its own (an error frame, a lost
+  // socket), for a caller that says more than "exited with status -1".
+  const failure = useRef<string | undefined>(undefined)
   const output = useRef<((line: string) => void) | undefined>(undefined)
   // The state as the socket callbacks see it. They are created once and would
   // otherwise close over the first render's value.
@@ -64,6 +67,7 @@ export function useRunConsole() {
       const code = (envelope.data as { exitCode: number }).exitCode
       settle(code === 0 ? "ok" : "failed", code)
     } else if (envelope.type === "error") {
+      failure.current = envelope.error ?? "failed"
       setLines((prev) => [...prev, { stream: "stderr", text: envelope.error ?? "failed" }])
       settle("failed")
     }
@@ -84,6 +88,7 @@ export function useRunConsole() {
    */
   const onClose = useCallback(() => {
     if (live.current !== "running") return
+    failure.current = "The connection was lost, so this run was stopped. Nothing was retried."
     setLines((prev) => [
       ...prev,
       {
@@ -104,6 +109,7 @@ export function useRunConsole() {
       onOutput?: (line: string) => void,
     ) => {
       output.current = onOutput
+      failure.current = undefined
       setLines([])
       setExitCode(undefined)
       live.current = "running"
@@ -125,7 +131,10 @@ export function useRunConsole() {
     setPath(undefined)
   }, [])
 
-  return { run, reset, lines, state, exitCode, running: state === "running" }
+  /** Why the last run ended without an exit code, where it did. */
+  const failed = useCallback(() => failure.current, [])
+
+  return { run, reset, failed, lines, state, exitCode, running: state === "running" }
 }
 
 /**

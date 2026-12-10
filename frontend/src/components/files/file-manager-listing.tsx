@@ -7,7 +7,7 @@ import { bytes, plural, truncateMiddle } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { FileEntry, FileListing } from "@/lib/types"
 import { PaneFooter } from "@/components/panel"
-import { COLUMN, FileRow } from "@/components/files/file-row"
+import { COLUMN, FileRow, type RowCaps } from "@/components/files/file-row"
 import { DiskRoom } from "@/components/files/disk-room"
 import type { useEntryHandlers } from "@/components/files/entry-handlers"
 import { GridView, type TileSize } from "@/components/files/grid-view"
@@ -68,7 +68,7 @@ export type ListingProps = {
   sortBy: SortBy
   canWrite: boolean
   canDestruct: boolean
-  caps: { write: boolean; destruct: boolean; admin: boolean }
+  caps: RowCaps
   clip: HeldClip | null
   setClip: Dispatch<SetStateAction<HeldClip | null>>
   dimmed: Set<string>

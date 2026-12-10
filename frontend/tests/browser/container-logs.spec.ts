@@ -224,6 +224,41 @@ test("on a phone the logs are one pane with the views on a bar at its foot", asy
   expect(Math.round(box.y + box.height)).toBeGreaterThanOrEqual(844 - 40)
 })
 
+// Rows in a list never grow: at 390px a loop's verbs wrapped Output to a
+// line of its own and an exit's tag stood taller than the time beside it.
+for (const width of [390, 1440]) {
+  test(`every Events row is one height at ${width}px`, async ({ page }) => {
+    await mockContainerPage(page)
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(`/docker/containers/${RUNNER}?tab=logs`)
+    if (width < 640) {
+      await page
+        .getByRole("navigation", { name: "Log view" })
+        .getByRole("button", { name: /^Events/ })
+        .click()
+    } else {
+      await page.getByRole("tab", { name: "Events" }).click()
+    }
+    const rows = page.getByRole("region", { name: "Container events" }).getByRole("listitem")
+    const loop = rows.filter({ hasText: /^Restarted ×/ })
+    await expect(loop).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    await expect
+      .poll(async () => {
+        const heights = await rows.evaluateAll((all) =>
+          all.map((row) => Math.round(row.getBoundingClientRect().height)),
+        )
+        return heights.length > 1 ? Math.max(...heights) - Math.min(...heights) : -1
+      })
+      .toBeLessThanOrEqual(1)
+    expect(await rows.count()).toBeGreaterThan(1)
+    // Its verbs are all there, by name.
+    await expect(loop.getByRole("button", { name: /^Show the \d+ events$/ })).toBeVisible()
+    await expect(loop.getByRole("button", { name: "Last lines" })).toBeVisible()
+    await expect(loop.getByRole("button", { name: "Output around this" })).toBeVisible()
+  })
+}
+
 test("the shell fills the tab with no frame of its own", async ({ page }) => {
   await mockContainerPage(page)
   await page.setViewportSize({ width: 1440, height: 900 })

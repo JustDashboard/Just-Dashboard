@@ -175,15 +175,25 @@ strip of its services' states (`serviceSegments`: an exit reads as the container
 exit, Docker's flag on the listing) with how many declared services are up, summed cores and
 memory, from `2xl` network and ports, and the row's verbs and menu; nothing expands in place, and a
 stack found by a service's name or image says which matched. The overview's compose projects keep
-the one-line cards (`stack-row.tsx`), failing first and saying Failing in red as the list does. A stack's page reads in a container
-page's older order (the band, the ports-and-networks picture, the services table), and keeps its
-list beside it from `xl` (`stack-rail.tsx`, a copy of `procs/process-rail.tsx`): the list's own
-search, chips and order from its session keys, the item on screen filled (and drawn first when the
-filter does not hold it), Alt+↑ and Alt+↓ and the two arrows walking it with `?tab=` carried. A
-container's page, an image's, a volume's and a network's have had no rail since 0.9.3: the operator
-asked for each alone, its views the whole width. The column is the shared `Rail` and `RailRow`
-(`components/rail.tsx`); `stack-rail.tsx` is its row and where its list comes from. Beside the rail the blocks that went side by side at 1280px and 1536px do so at
-1600px and 1856px (`beside-rail.ts`)
+the one-line cards (`stack-row.tsx`), failing first and saying Failing in red as the list does. A stack's page has had no rail since
+0.9.3, as a container's: the operator asked for the stack alone, its views the whole width, and the
+Alt+↑/↓ walk went with the list it walked. Its views are the Overview, read in the page's gutter,
+and Logs, Files and Compose, workbenches that run to the sheet's edges (`stack-detail.tsx`); the old
+`?tab=services`, `?tab=preview` and `?tab=history` land on the Overview and on Compose's Preview and
+History. An address that names a stack's folder from before stacks found on disk were named as compose
+names them (`/docker/stacks/My.Blog`, now `myblog`) opens the stack and moves to its name, the query
+kept. A stack whose one-shot job ran and exited 0 on its own counts it done, in the list as on its
+page: *Running · 1/2 services · 1 finished*, and *Finished* (grey, `stack-state.tsx`) when every
+service has; the list's strip draws the job grey as *finished*, and a finished stack is left out of
+a bulk Deploy, its Deploy in its row's menu. The State chips count it as its row says it: a stack
+whose services all finished under *Finished* on the list, a finished job under *Finished* on the
+page's services, never under *Stopped*, and the chip is drawn only while something is in it. A
+scaled service is read the same way on the list as on the page: by the replica that says the most
+(failing, starting, running, stopped, finished), whatever order Docker lists them in, and up while
+any replica is. The page reads it from the stack's newest 300 events
+and, where they hold no exit of the job (a sibling's restart loop pushed it out), takes the server's
+`finished`, read from the whole log as the list's is (`stack-service-readings.ts`). An image's, a volume's and a network's pages have had none since 0.9.3 either, so no Docker
+page draws the shared `Rail` (`components/rail.tsx`) any more.
 
 An image is a page of its own, `/docker/images/[id]` (`image-page.tsx`; the old `?image=` address
 redirects there): its identity line with Pull or Tag and the rest in a menu, and three views in
@@ -1029,8 +1039,10 @@ tester run on the page and draw no working bar.
   whose image tag has moved on since a pull, is recognised), and the project of a compose service
   `backend` on the image `just-dashboard-backend` at any registry, tag or digest (the backend's
   `findSelf` rule, matched by the repository's name, since the deployment runtime tags every image
-  it builds `just-dashboard/deployment-…`); a deployment's containers are never the dashboard's,
-  whatever they carry or run. Its own are also the containers the backend starts with Docker itself,
+  it builds `just-dashboard/deployment-…`), and the project of any container the server says is the
+  dashboard's (`own` on the containers list and its feed, since 10 Dec 2026), which knows it by the
+  data directory its backend mounts where nothing else listed says so; a deployment's containers are
+  never the dashboard's, whatever they carry or run. Its own are also the containers the backend starts with Docker itself,
   of no project (`dashboard-parts.ts`, unit-tested for each kind against the backend's source), told
   by their label or their name, either enough. The siblings that change the dashboard,
   `just-dashboard-updater`, `just-dashboard-reconfigure` and `just-dashboard-uninstall` (labelled
@@ -1107,17 +1119,18 @@ tester run on the page and draw no working bar.
   and a table of every container until 0.8.7; that table is `/docker/containers` only.
 - `cleanup.tsx` and `stack-preview.tsx` are the two "before you press it" panels: what each category of
   removable object costs, and what a compose deploy is expected to change — including the sentence about
-  volumes, stated whether or not any are affected. The preview opens on that decision as one sentence
-  (*Deploy will recreate 2 services and create 1*) over a bar of the stack's services, each in the
-  colour of what happens to it, and lists them as a framed table, most consequential first: the change,
-  why (the keys that changed as tags over the server's reason), the image and the tag it moves to, and
-  what the service is doing now — a running service about to be recreated says it goes down while it
-  is replaced. The unchanged rest stays in the table, quiet, rather than five copies of "its
-  configuration is identical" each with a heading. The file's diff is grouped by the service each hunk
-  changes (`stack-diff.tsx`, the same view the compose editor's review and the history use), beside
-  the volumes, each kept or destroyed, and the "compose makes the final call" caveat is stated once.
-  Deploy and a fresh read sit at the top, where the reader who has just read what will happen can act
-  on it. A cleanup category is one line — name, size, count, in
+  volumes, stated whether or not any are affected. The preview (the Compose tab's Preview view since
+  0.9.3) opens on that decision as one sentence (*Deploy will recreate 2 services and create 1*), with
+  what it is read against and the volumes on one line under it and what it cannot know behind a `?`,
+  and lists the services as a framed table of one row height, most consequential first: the change,
+  why (the keys that changed as tags, the server's reason where there are none), the image and the
+  tag it moves to, and what the service is doing now; a phone reads them as a list of one item height.
+  The bar of the services in the colour of what happens to each is gone (it drew the table's first
+  column again). The file's diff is grouped by the service each hunk changes (`stack-diff.tsx`, the
+  same view the compose editor's review and the history use), beside the volumes, each kept or
+  destroyed; a stack started from several files shows each file that changed under its name, the
+  count over the panel every file's. Deploy and a fresh read sit in the view's strip, and Deploy only where deploying would
+  change something. A cleanup category is one line — name, size, count, in
   fixed columns — with the cost sentence and the example names behind its `?`. It used to be a block
   whose height depended on how far the cost sentence wrapped and whether that category had examples, so
   the six rows came out at three different heights and the size and count, top-aligned against the
@@ -1204,16 +1217,19 @@ that does something.
   hairlines with no frame. A row is: a box from `xl` (`stack-bulk.tsx`); the stack's marks and
   name, a deployment's stack named by its project from the fleet with "Deployment · jd-e…" under
   it and the dashboard's own as "This dashboard"; its state with what is wrong named (the failing
-  service and what it did, the services down, how long it has been up, when it stopped, never
-  deployed); its services' strip with how many of the declared are up and the orphans apart; its
+  service and what it did, the services down, how long it has been up, when it stopped or
+  finished, never deployed, and nothing under the state word where Docker gave no time to say);
+  its services' strip with how many of the declared are up and the orphans apart; its
   summed cores and memory with its share of the host; from `2xl` its network rates and ports; then
   its verbs (`stack-actions.tsx`) — Deploy, Restart and Stop inline, and a menu of Open, Logs,
   Compose file, Files, Open a shell here, Pull & redeploy and Stop & remove stack, the last with the
   stack's name typed (the compose project's, where a deployment's row says its project's). Deploy
-  stands on a row that is not wholly up or has a service failing, as a bulk Deploy reaches it; while
+  stands on a row that is not wholly up or has a service failing, as a bulk Deploy reaches it (a
+  finished stack, wholly done, keeps it in the menu); while
   a command runs on a stack its compose verbs stay drawn but cannot be pressed, and a bulk run that
   reaches it counts it as failed. A leftover container never makes a stack Failing; its row counts
-  it apart. The dashboard's own stack has no compose verbs on its row. Below `xl` the rows
+  it apart. The dashboard's own stack has no compose verbs on its row, and the server refuses
+  them on it (`409 own_stack`) for any caller that sends one. Below `xl` the rows
   are drawn down: one mark, the name and whose it is with the verbs beside them, then the state, a
   line of figures (the orphans apart) and the ports, and nothing is chosen. It sorts by name, state,
   CPU and memory (the services' strip is not a sort), and a stack
@@ -1228,52 +1244,119 @@ that does something.
   tables (below), its deployment history a rail beside the record it reads; the network panel's shape
   diagram is the one `Group tinted` fence the section keeps, and a diff sits in a `Well`.
 - `stack-detail.tsx` is a stack as the application it is. It opens on the stack's identity line — its
-  services' products, the compose file, the directory and its checkout (uncommitted changes, how far
-  behind, a link to the Git page), how many services run and how many ports it publishes — with the
-  verdict at its end (*1 service failing*, *1 not created*, *All 5 running*), which narrows the table
-  to those services. Its Services view is a framed table of every service (`stack-services-table.tsx`)
-  fed by the containers socket: the service as its image's product,
-  its state read with the event log (out of memory, crashed or stopped by the exit status, a restart
-  loop counted) and how long it has been in it, its processor's last hour beside this second's share,
-  memory against its limit, network rates from 1536 and its published ports, under state chips that
-  count and narrow; each row opens its container and carries the compose verbs for that one service
-  (`docker compose restart|stop|start|up --force-recreate|pull <service>`, each confirmed with its
-  command). Over it, in a container page's order since 0.8.7 (the table came first before), are the
-  Services page's band for the stack (`stack-usage-band.tsx`: its share of
-  the processor and memory, and Recent from `/docker/events?stack=`) and a picture of its published
-  ports, services and networks whose wires pulse with each service's traffic (`stack-map.tsx`); the
-  joins and words are `stack-service-readings.ts`, unit-tested. Every other view names a service the
+  services' products as its mark, or, for a deployment's stack, the project's mark and name with
+  *Deployment* (or *Preview*) linking to the project and the compose name after it, as the Stacks
+  list names it (`stackOwnerOf`, once the fleet answers); *Read-only*, with the reason on hover, where
+  nothing here can act on it (no compose file reachable, a reader below administrator, or the
+  dashboard's own stack — by the server's `own` where the listing alone cannot tell, as on the list
+  and in the palette — which its updater moves and which stopped from here could not be started
+  again from here, so it keeps only *Open a shell here*, as the Stacks list holds it, its Compose view
+  reads its file without Save or Restore, and its mark is the dashboard's from the first read); the
+  directory and its checkout (uncommitted changes, how far behind, a link to the Git page); the
+  compose file only when compose would not find it by itself; *named X in its file* where the
+  folder's file gives the project another name than the one it runs as (the hover says compose run
+  there without `-p` starts a second copy); and how many of its services run only
+  while some do not, a scaled service counted once, against its services even where the server, with
+  no file to read, counts containers — with the verdict at its end (*1 service failing*, *1 not created*, *All 5 running*), counted in services as the count is, a scaled service said by its replica with the most news (one failing or starting, else one running), which narrows the table
+  to those services. It opens on its Overview (`stack-overview.tsx`, 0.9.3, a container's Overview's
+  family), read top down: the services, a framed table (`stack-services-table.tsx`) fed by the
+  containers socket — the service as its image's product, the name the button that opens its
+  container, its state read with the event log (out of memory, crashed or stopped by the exit status
+  and whether a stop was asked for, a restart loop counted, a job that exited 0 on its own
+  *Finished*) and how long it has been in it, its processor's last hour beside this second's share,
+  memory against its limit and its published ports (a run of them said once, *8000–8100*, an IPv6
+  address in brackets), one row a replica of a scaled service (*web #2*); on a phone a row is one
+  height, its state and its figures on one line each running on under its verbs, which stand beside
+  the name only, and the figures cut at the row's edge rather than wrapped (each port is the Ports
+  table's too), under state chips drawn only while the services are in more than one state, which
+  scroll on a phone on a line of their own with the count beside them; each row carries the
+  compose verbs for its service (`stack-service-verbs.tsx`: Start, Restart and Stop inline, Recreate
+  and Redeploy in its menu with Logs and Shell, each confirmed in one sentence and its command, held
+  with a reason while a command runs). Then *Resources*, two reading lines: the stack's processor
+  against the server's cores and its memory as a share of the server, each naming the heaviest
+  service, left out while nothing runs (the services say that) and back when something starts. Then how it is reached as two framed tables (`stack-reach.tsx`): Ports, each way in to the
+  service behind it traced through the proxy and the firewall by `GET /docker/stacks/{name}/routes`
+  (a port on every interface amber, Trace for an administrator), and Networks with their driver,
+  *internal* and their services; a service on the server's own network is a warning line under them.
+  Last, *Recent* (`stack-recent.tsx`), the last six changes from `/docker/events?stack=` with *All
+  events* into the Logs view, each named by the row it happened to (a replica's crash is *web #2*'s
+  and opens that replica, `rowChanges`), drawn only when there is one, where its arrival moves
+  nothing. The Networks table, the host-network line and Recent are drawn once the containers socket
+  and the ports' routes have answered (or five seconds have passed, or the socket closed without a
+  frame), since the networks are read off the socket and the routes add the Ports table's firewall
+  and proxy lines under it. A stack
+  with nothing created is one sentence over its services' products and Deploy; one whose file does
+  not parse says so and opens the file. The band (`StackUsageBand`, `BarReading` being retired) and
+  the wiring picture (`StackMap`, no illustrations) are gone. The joins and words are
+  `stack-service-readings.ts`, unit-tested. Every other view names a service the
   same way — its lane, its product, its name (`ServiceLabel`):
-  - the deploy preview (`stack-preview.tsx`, above);
-  - the compose file (`stack-compose.tsx`), editable in place with an outline beside it — each section
+  - the Compose tab (`stack-compose-tab.tsx`, 0.9.3), one workbench in place of the three tabs it
+    was — Compose file, Deploy preview and History — modelled on a container's Configuration tab: a
+    strip of *File · Preview · History* with the view's verbs at its end, each view taking the
+    window under it. `?tab=preview` and `?tab=history` still land on their views. Its views:
+  - the deploy preview (`stack-preview.tsx`, above), which reads the file on disk and says so on its
+    second line while the File view holds an unsaved edit, since its Deploy runs that file;
+  - the compose file (`stack-compose.tsx`), editable in place with an outline beside it that can be
+    widened (a `PaneBar` of File and Outline on a phone) — each section
     and the names under it a press from their line, each service with its live state — a state that
     says whether the screen is the disk and whether compose took it, a status line that says where the
     cursor is in the stack's terms (*services · api*), Ctrl+S, and a review of an unsaved edit as a diff
     against the file on disk. An edit survives a look at another view (kept in memory, never written
-    down: a compose file holds passwords). Validation jumps to the line compose names, and saving says
-    it is *not* deploying and offers the preview and Deploy;
-  - the stack's directory (`stack-files.tsx`), read first as what compose takes from it: the compose
-    file, the root `.env`, each build context, bind mount and env file the services name, with the
-    services that read each in their lanes, git's word for any change, and a path that is missing said
-    with what it costs (a build or env file compose cannot start without in red, a mount Docker will
-    create empty in amber). The same words follow the names into the browser under it, which takes the
-    tab's height;
-  - the deployment history (`stack-history.tsx`): a strip from the first record to now, each stretch
-    in the colour of the compose file that was live through it, over the records as a rail (the backup
-    job's runs' shape) and the one picked read whole — who did what from which commit, whether its
-    images are still here, how its file differs from the one on disk now, the digests running just
-    before, and *Edit from this version*, which puts that file in the editor unsaved;
-  - its logs as one source (`stack-logs.tsx`, `stack:<name>`: every container merged by time, each line
-    under its service in that service's hue, the stack's readings over it, and an Events view of what
-    Docker did to the project), under a strip of the services writing into it — each with its state,
-    its lines and errors in the last hour and their shape — where a press narrows the log to one.
+    down: a compose file holds passwords, so a reload asks first). Validation jumps to the line compose
+    names in the draft (never to a line it names in another of the stack's files), and its answer is said for a draft too, before *Unsaved changes* (on a phone, where the strip
+    has no room for the status, as a line over the file); a file changed on disk keeps the draft in one line with *Review current file*; saving says
+    *Saved. Not deployed yet.* in one line and puts Deploy in the strip. A stack with no compose file
+    here says so;
+  - the stack's directory (`stack-files.tsx`, `StackFilesTab`), a workbench: the Files manager
+    itself held inside the directory (`FileManager` with a `scope`, as a container's Storage tab), so
+    drag and drop, uploads, rename, the Trash with Undo, the editor and viewer and quick-open all work
+    there, with crumbs that start at the directory and a way up that stops at it. Its side column is
+    what compose reads (`stack-file-reads.ts` over `stack-file-roles.ts`): the directory, the compose
+    file, its `.env`, then each build context and Dockerfile, env file, bind mount, `configs`/`secrets`
+    file, `include:` and `extends.file`, one two-line row each with the services that read it in their
+    lanes' ink, git's word for a change and *Missing* where it is not on disk (red for what compose
+    cannot build, start or read without, amber for a mount Docker creates empty; what it costs on
+    hover). Until the file is read and the disk has answered, only the directory and the compose file
+    are listed, so the rest land together under them; a read that never answers (a mount that no
+    longer does) is waited for five seconds, and what is listed stays listed. A press opens it in the manager: a folder as the listing, a file chosen in its folder. A
+    bind mount out of the directory is a place of its own (the manager's root moves to it, as a
+    container's mounts are), one compose fills in from `${VAR}` or `~`, or outside `JD_FILE_ROOTS`, is
+    listed closed with why on hover. The compose file goes to the Compose view however it is opened
+    (`scope.onOpenFile`), so its checks, draft and conflict handling are never skipped;
+  - the deployment history (`stack-history.tsx`): the records as a rail that can be widened (the
+    backup job's runs' shape) and the one picked read whole beside it (a `PaneBar` of Deployments and
+    Record on a phone) — who did what from which commit, whether its images are still here, how its
+    file differs from the one on disk now, the digests running just before, and *Restore*, which puts
+    that file into File as a draft opened on its diff — asking first where it would replace an unsaved
+    edit, and held against the file on disk it was made over, as an edit is. The strip of time in each file's colour is gone
+    (0.9.3): the rail's hashes say when the file changed. A record made from outside the roots says
+    its file is withheld;
+  - its logs as a workbench (`stack-logs.tsx` → `StackLogsTab`, 0.9.3), the container's own
+    (`docker-logs-workbench.tsx`, `DockerLogsWorkbench`): **Output** and **Events** on one strip, Events
+    counting the hour's disruptions in amber. Output's source picker is **All services**
+    (`stack:<name>`: every container merged by time, exited ones included, each line under its service
+    in that service's lane colour), then each service that has a container on its own, a scaled
+    service once by its compose name
+    (`stack:<name>/<service>`: its replicas and the one a redeploy left, read through its own image's
+    lens, so History keeps working across a recreate; its lines drop the service column), then the
+    Docker daemon. A service that wrote errors in the last hour says how many beside its name in the
+    list (`ServiceLogSource.errors`, one search of the stack faceted by service each minute), never in
+    the trigger. Events is `ContainerEvents` over the project, each row named by its service and marked
+    by its product; an exit's *Output around this* opens History a minute either side, on All services
+    when that is open, else on the service that exited. No cards, readings or Insights over the pane;
+    on a phone one pane with the two views on a bar at its foot.
 
-  The outline, the line diff, what each service reads from the directory and the history's spans are
-  `stack-views.ts`, unit-tested. The stack's menu opens a shell in its directory. `container-detail.tsx` adds
+  The outline and the line diff are `stack-views.ts`, unit-tested; the line diff
+  (`lib/line-diff.ts`) trims equal head and foot lines and falls back to removed-then-added past
+  4M cells, because it runs on every keystroke of a review. What each service reads from the disk
+  is `stack-file-roles.ts`, a reader of the compose file's lines into a small tree that is linear
+  in the file's length, unit-tested with every form compose writes. The stack's menu opens a shell in its directory. `container-detail.tsx` adds
   the reachability join (published port + the proxy site pointing at it turns "running on 3000" into a
   URL), the writable-layer investigator, and its logs through the lens its
   image names with an Events view beside them (`container-events.tsx`: the health check's probes,
-  Docker's events for the container with crash loops folded and an exit's last lines in a popover),
+  Docker's events for the container with crash loops folded and an exit's last lines in a popover,
+  each row one height at every width, its lines never wrapping: where the pane is narrow a row's
+  verbs are their marks, their words on their labels),
   editable limits, raw inspect, every verb `container-actions.tsx` declares (the lifecycle as words
   beside the way back — a container Docker is restarting is offered Restart and Stop, never a Start
   Docker would answer with nothing; Pause, Update, Copy id and Remove behind its menu, and only the
@@ -1376,7 +1459,7 @@ that does something.
   path onto a volume (a file is refused, with the reason). A running database's files are named in
   one quiet line over the listing. With nothing mounted the tab says
   so in one sentence, with Not kept under it. On a phone it is one pane at a time: Mounts, Folder
-  (*Not kept* when that is open), Details. **Logs** (`container-logs-tab.tsx`, 0.9.3) is a workbench drawn as a deployment's Logs page: one
+  (*Not kept* when that is open), Details. **Logs** (`container-logs-tab.tsx` over `docker-logs-workbench.tsx`, which the stack's page draws too, 0.9.3) is a workbench drawn as a deployment's Logs page: one
   strip of two views, **Output** and **Events** (Events counting the hour's failed exits, OOM kills
   and restarts in amber, `disruptionsSince`; an exit somebody asked for, a stop's 143, is read as the
   stop it was by `settleAskedExits` there, on the rows and on the Overview's Recent, as on the Events

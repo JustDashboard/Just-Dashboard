@@ -8,6 +8,7 @@ import {
   emptiedFile,
   eventColumnFor,
   clockSkew,
+  namesSource,
   oneService,
   pulseOf,
   readingLook,
@@ -176,6 +177,13 @@ describe("the rows the lines are drawn as", () => {
     expect(oneService("journal", "journal:")).toBe(false)
     expect(oneService("kernel", "kernel:")).toBe(false)
     expect(oneService("system", "file:/var/log/syslog")).toBe(false)
+  })
+
+  test("each line names what wrote it where a source is several, not one service of a stack", () => {
+    expect(namesSource("journal", "journal:")).toBe(true)
+    expect(namesSource("stack", "stack:shop")).toBe(true)
+    expect(namesSource("stack", "stack:shop/web")).toBe(false)
+    expect(namesSource("docker", "docker:web")).toBe(false)
   })
 })
 

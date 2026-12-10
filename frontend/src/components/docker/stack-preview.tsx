@@ -3,8 +3,6 @@
 import {
   ArrowRight,
   CheckCircle,
-  Database,
-  Information,
   Play,
   Plus,
   RefreshClockwise,
@@ -14,16 +12,14 @@ import {
 import { get } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import type { DeployPreview, ServiceChange } from "@/lib/types"
+import type { DeployPreview, DiffLine, ServiceChange } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
-import { useMediaQuery } from "@/hooks/use-mobile"
-import { WIDE_BESIDE_RAIL } from "@/components/docker/beside-rail"
-import { Panel, PanelBody, PanelFooter, PanelHeader } from "@/components/panel"
+import { Explain } from "@/components/explain"
+import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
-import { Button } from "@/components/ui/button"
 import {
   stickyTableHeader,
   Table,
@@ -36,34 +32,24 @@ import {
 import { ComposeDiff, ServiceLabel } from "@/components/docker/stack-diff"
 import { DiffCount } from "@/components/diff-count"
 import { bucketTone, type ServiceReading } from "@/components/docker/stack-service-readings"
-import { diffCounts, splitImage } from "@/components/docker/stack-views"
+import { composeFileLabel, diffCounts, splitImage } from "@/components/docker/stack-views"
 
 type Kind = ServiceChange["change"]
 
 /**
- * What each change is called, the colour it is drawn in and its mark. The
- * colour says what it costs: a removal destroys, a recreate interrupts, a
- * create or a start only adds, and unchanged is the quiet rest.
+ * What each change is called, the ink it is drawn in and its mark. The ink
+ * says what it costs: a removal destroys, a recreate interrupts, a create or
+ * a start only adds, and unchanged is the quiet rest.
  */
 const KIND: Record<
   Kind,
-  { word: string; color: string; text: string; icon: React.ComponentType<{ className?: string }> }
+  { word: string; text: string; icon: React.ComponentType<{ className?: string }> }
 > = {
-  remove: { word: "Remove", color: "var(--destructive)", text: "text-destructive", icon: Trash },
-  recreate: {
-    word: "Recreate",
-    color: "var(--warning)",
-    text: "text-warning",
-    icon: RefreshClockwise,
-  },
-  create: { word: "Create", color: "var(--chart-2)", text: "text-chart-2", icon: Plus },
-  start: { word: "Start", color: "var(--success)", text: "text-success", icon: Play },
-  unchanged: {
-    word: "Unchanged",
-    color: "color-mix(in oklab, var(--muted-foreground) 30%, transparent)",
-    text: "text-muted-foreground",
-    icon: CheckCircle,
-  },
+  remove: { word: "Remove", text: "text-destructive", icon: Trash },
+  recreate: { word: "Recreate", text: "text-warning", icon: RefreshClockwise },
+  create: { word: "Create", text: "text-chart-2", icon: Plus },
+  start: { word: "Start", text: "text-success", icon: Play },
+  unchanged: { word: "Unchanged", text: "text-muted-foreground", icon: CheckCircle },
 }
 
 /** Most consequential first: what is removed, then replaced, created, started, and the rest. */
@@ -72,11 +58,11 @@ const ORDER: Kind[] = ["remove", "recreate", "create", "start", "unchanged"]
 /**
  * The sentence the view opens on, built from the counts rather than taken
  * from the server's summary: that one also lists what stays and what
- * survives, which the bar and the volumes beside it already say.
+ * survives, which the rows and the volumes already say.
  */
-function headline(preview: DeployPreview) {
+export function headline(preview: DeployPreview) {
   const parts = [
-    preview.remove > 0 && `remove ${plural(preview.remove, "orphan")}`,
+    preview.remove > 0 && `remove ${plural(preview.remove, "service")}`,
     preview.recreate > 0 && `recreate ${plural(preview.recreate, "service")}`,
     preview.create > 0 &&
       `create ${preview.recreate > 0 ? preview.create : plural(preview.create, "service")}`,
@@ -88,255 +74,321 @@ function headline(preview: DeployPreview) {
   return `Deploy will ${parts.length ? `${parts.join(", ")} and ${last}` : last}`
 }
 
+/** Whether Deploy would do anything at all: the one case its command is offered here. */
+export function previewChanges(preview: DeployPreview | undefined) {
+  return Boolean(preview && preview.remove + preview.recreate + preview.create + preview.start > 0)
+}
+
+/**
+ * The preview, read once Preview is first opened and again after each compose
+ * command the page runs: for an administrator it asks Compose for its hashes,
+ * which a look at the file alone should not cost.
+ */
+export function useStackPreview(stack: string, epoch: number, enabled = true) {
+  return usePoll<DeployPreview>(
+    (signal) =>
+      get<DeployPreview>(`/docker/stacks/${encodeURIComponent(stack)}/preview`, undefined, signal),
+    0,
+    [stack, epoch],
+    { enabled },
+  )
+}
+
+export type StackPreviewState = ReturnType<typeof useStackPreview>
+
 /**
  * What pressing Deploy is going to do, before it does it.
  *
  * A compose deploy is the most consequential button on this page and the
  * least predictable: `up` recreates whatever it decides has changed, and
  * what it decides is invisible until afterwards. So the view opens on that
- * decision as one sentence over a bar of the stack's services, each in the
- * colour of what happens to it; lists each service with why, what it is
- * running now and the image it moves to; and closes on the file's changes,
- * headed by the service each one changes, beside the volumes — the one
- * number that means data is destroyed, said whether or not it is zero.
+ * decision as one sentence, with the volumes — the one number that means
+ * data is destroyed — on the line under it whether or not it is zero; lists
+ * each service as a row of one height with what happens to it, what changed,
+ * the image it moves to and what it is doing now; and closes on the file's
+ * changes, headed by the service each one changes.
  *
- * Deploy is here too, with a fresh read beside it: the reader who has just
- * read what will happen should not have to scroll back up to act on it.
+ * The bar of coloured segments that drew the same list a second time is gone:
+ * the sentence says the counts, and the rows say which.
+ *
+ * Deploy and a fresh read are the tab strip's.
  */
-export function StackPreview({
-  stack,
-  epoch,
+export function StackPreviewView({
+  preview,
   readings,
   productOf,
-  onDeploy,
-  busy,
   onEdit,
+  unsaved = false,
+  filePath,
+  workingDir,
 }: {
-  stack: string
-  /** Changes after each compose command the page runs: the comparison is read again. */
-  epoch: number
+  preview: StackPreviewState
   readings: ServiceReading[]
   productOf: (service: string) => string | undefined
-  /** Absent where the reader may not deploy. */
-  onDeploy?: () => void
-  busy: boolean
+  /** Opens the File view. */
   onEdit: () => void
+  /** The stack's first file, which the File view edits, and its folder. */
+  filePath?: string
+  workingDir?: string
+  /** The File view holds an edit not saved: Deploy runs the file on disk, without it. */
+  unsaved?: boolean
 }) {
-  const wide = useMediaQuery(WIDE_BESIDE_RAIL)
-  const { data, error, loading, refresh } = usePoll<DeployPreview>(
-    (signal) =>
-      get<DeployPreview>(`/docker/stacks/${encodeURIComponent(stack)}/preview`, undefined, signal),
-    0,
-    [stack, epoch],
-  )
+  const { data, error, loading, refresh } = preview
+  if (error && !data)
+    return (
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
+        <ErrorState error={error} onRetry={refresh} />
+      </div>
+    )
 
-  if (loading && !data) return <LoadingRows />
-  if (error) return <ErrorState error={error} />
-  if (!data) return null
-
-  const services = [...data.services].sort(
-    (a, b) => ORDER.indexOf(a.change) - ORDER.indexOf(b.change) || a.name.localeCompare(b.name),
-  )
+  const services = data
+    ? [...data.services].sort(
+        (a, b) => ORDER.indexOf(a.change) - ORDER.indexOf(b.change) || a.name.localeCompare(b.name),
+      )
+    : []
   const reading = (name: string) => readings.find((r) => r.key === name)
-  const counts = diffCounts(data.diff)
-  const destroys = data.volumesRemoved.length > 0
-  const tone = destroys || data.remove > 0 ? "danger" : data.recreate > 0 ? "warning" : "default"
 
   return (
-    // This content mounts when its tab opens — a disclosure — so its arrival
-    // is said once, quietly, by the token that means "not here a moment ago".
-    <div className="flex min-w-0 animate-rise flex-col gap-6 pb-6">
-      <section
-        aria-label="What Deploy will do"
-        className="flex min-w-0 flex-col gap-3 border-b border-hairline pb-5"
-      >
-        <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-6 gap-y-3">
-          <div className="min-w-0">
-            <p className="eyebrow">If you deploy now</p>
-            <h2
-              className={cn(
-                "mt-1 text-title leading-tight font-semibold tracking-tight",
-                tone === "danger" && "text-destructive",
-              )}
-            >
-              {headline(data)}
-            </h2>
-            <p className="mt-1 text-hint leading-relaxed text-muted-foreground">
-              {data.diffAgainst
-                ? `Compared against ${data.diffAgainst}.`
-                : "No earlier deployment is recorded, so this is read against what is running now."}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <Button size="sm" variant="ghost" onClick={refresh} disabled={loading}>
-              <RefreshClockwise className="size-3.5" />
-              Check again
-            </Button>
-            {onDeploy && (
-              <Button size="sm" onClick={onDeploy} pending={busy}>
-                <Play className="size-3.5" />
-                Deploy
-              </Button>
-            )}
-          </div>
-        </div>
-        <ChangeBar services={services} />
-        <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-hint">
-          {ORDER.map((kind) => {
-            const n = services.filter((s) => s.change === kind).length
-            if (n === 0) return null
-            return (
-              <li key={kind} className="flex items-center gap-1.5">
-                <span
-                  aria-hidden
-                  className="size-2 rounded-sm"
-                  style={{ background: KIND[kind].color }}
-                />
-                <span className="text-muted-foreground">{KIND[kind].word}</span>
-                <span className="numeric font-medium">{n}</span>
-              </li>
-            )
-          })}
-          <li
-            className={cn(
-              "flex items-center gap-1.5",
-              destroys ? "text-destructive" : "text-muted-foreground",
-            )}
-          >
-            {destroys ? (
-              <Warning aria-hidden className="size-3.5" />
-            ) : (
-              <CheckCircle aria-hidden className="size-3.5 text-success" />
-            )}
-            {destroys
-              ? `${plural(data.volumesRemoved.length, "volume")} destroyed`
-              : "No volume is removed"}
-          </li>
-        </ul>
-      </section>
+    <div className="min-h-0 flex-1 overflow-y-auto" data-slot="stack-preview">
+      <div className="mx-auto flex w-full max-w-[1440px] min-w-0 flex-col gap-8 px-4 py-5 md:px-6">
+        <Headline preview={data} loading={loading && !data} unsaved={unsaved} />
 
-      <Panel
-        // Framed: a table: the frame is the edge of its scroll (§2).
-        framed
-        aria-label="Services"
-      >
-        <PanelHeader title="Services" count={services.length} />
-        <PanelBody flush>
-          {wide ? (
-            <Table className="table-fixed">
-              <TableHeader className={stickyTableHeader}>
-                <TableRow>
-                  <TableHead className="w-48 pl-5">Service</TableHead>
-                  <TableHead className="w-36">Change</TableHead>
-                  <TableHead>Why</TableHead>
-                  <TableHead className="w-60">Image</TableHead>
-                  <TableHead className="w-44 pr-5">Now</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {services.map((change) => (
-                  <ChangeRow
-                    key={change.name}
-                    change={change}
-                    reading={reading(change.name)}
-                    product={productOf(change.name)}
-                  />
-                ))}
-              </TableBody>
-            </Table>
-          ) : (
-            <ul className="divide-y divide-hairline">
-              {services.map((change) => (
-                <ChangeItem
-                  key={change.name}
-                  change={change}
-                  reading={reading(change.name)}
-                  product={productOf(change.name)}
-                />
-              ))}
-            </ul>
-          )}
-        </PanelBody>
-        <PanelFooter className="text-hint text-muted-foreground">
-          Compose makes the final call; this is what it is expected to do.
-        </PanelFooter>
-      </Panel>
-
-      <div className="grid min-w-0 gap-6 min-[1600px]:grid-cols-[minmax(0,1fr)_20rem]">
-        <Panel plain aria-label="Compose file changes">
-          <PanelHeader
-            title="Compose file changes"
-            actions={
-              data.diff.length > 0 && <DiffCount added={counts.added} removed={counts.removed} />
-            }
-          />
-          <PanelBody className="pt-2">
-            {data.diff.length > 0 ? (
-              <ComposeDiff lines={data.diff} productOf={productOf} />
+        <Panel
+          // Framed: a table, the frame is the edge of its scroll (§2).
+          framed
+          aria-label="Services"
+        >
+          <PanelHeader title="Services" count={data ? services.length : undefined} />
+          <PanelBody flush>
+            {!data ? (
+              <div className="p-3">
+                <LoadingRows rows={6} />
+              </div>
             ) : (
-              <EmptyNote>
-                {data.diffAgainst
-                  ? "The compose file is the one the last deployment used."
-                  : "There is no earlier file to compare this one with."}
-              </EmptyNote>
+              <>
+                <Table className="table-fixed max-md:hidden">
+                  <TableHeader className={stickyTableHeader}>
+                    <TableRow>
+                      {/* Shares, not widths: beside the rail the table is narrow, and
+                          fixed widths left Why a few letters. */}
+                      <TableHead className="w-[18%] pl-5">Service</TableHead>
+                      <TableHead className="w-[13%]">Change</TableHead>
+                      <TableHead>Why</TableHead>
+                      <TableHead className="w-[27%]">Image</TableHead>
+                      <TableHead className="w-[14%] pr-5">Now</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {services.map((change) => (
+                      <ChangeRow
+                        key={change.name}
+                        change={change}
+                        reading={reading(change.name)}
+                        product={productOf(change.name)}
+                      />
+                    ))}
+                  </TableBody>
+                </Table>
+                <ul className="divide-y divide-hairline md:hidden">
+                  {services.map((change) => (
+                    <ChangeItem
+                      key={change.name}
+                      change={change}
+                      reading={reading(change.name)}
+                      product={productOf(change.name)}
+                    />
+                  ))}
+                </ul>
+              </>
             )}
-            <Button size="xs" variant="ghost" className="mt-3" onClick={onEdit}>
-              Open the compose file
-              <ArrowRight className="size-3" />
-            </Button>
           </PanelBody>
         </Panel>
 
-        <div className="flex min-w-0 flex-col gap-6">
-          <Panel plain aria-label="Volumes">
-            <PanelHeader title="Volumes" />
-            <PanelBody className="pt-2">
-              <Volumes preview={data} />
-            </PanelBody>
-          </Panel>
-          {data.caveats.length > 0 && (
-            <Panel plain aria-label="What this cannot know">
-              <PanelHeader title="What this cannot know" />
-              <PanelBody className="space-y-2 pt-2">
-                {data.caveats.map((caveat, i) => (
-                  <p
-                    key={i}
-                    className="flex items-start gap-2 text-hint leading-relaxed text-muted-foreground"
-                  >
-                    <Information aria-hidden className="mt-0.5 size-3 shrink-0" />
-                    <span>{caveat}</span>
-                  </p>
-                ))}
+        {data && (
+          <div className="grid min-w-0 gap-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
+            <FileChanges
+              preview={data}
+              productOf={productOf}
+              onEdit={onEdit}
+              filePath={filePath}
+              workingDir={workingDir}
+            />
+            <Panel plain aria-label="Volumes">
+              <PanelHeader
+                title="Volumes"
+                count={data.volumesKept.length + data.volumesRemoved.length}
+              />
+              <PanelBody className="pt-2">
+                <Volumes preview={data} />
               </PanelBody>
             </Panel>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   )
 }
 
 /**
- * The stack's services as equal steps of one bar, each in the colour of what
- * Deploy does to it: a stack about to recreate four of six is mostly amber
- * before a word of it is read.
+ * The decision as one sentence, then one line: what it is read against, and
+ * whether a volume goes. What the preview cannot know is behind the mark.
  */
-function ChangeBar({ services }: { services: ServiceChange[] }) {
+function Headline({
+  preview,
+  loading,
+  unsaved,
+}: {
+  preview?: DeployPreview
+  loading: boolean
+  unsaved: boolean
+}) {
+  if (loading || !preview)
+    return (
+      <section aria-label="What Deploy will do" className="flex min-h-14 flex-col gap-1.5">
+        <span className="h-6 w-80 max-w-full rounded-md bg-muted" />
+        <span className="h-4 w-56 max-w-full rounded-md bg-muted" />
+      </section>
+    )
+  const destroys = preview.volumesRemoved.length > 0
+  const danger = destroys || preview.remove > 0
+  // The server's "the last deployment recorded by this dashboard, 2 days ago".
+  const when = preview.diffAgainst?.split(", ").at(-1)
   return (
-    <div
-      role="img"
-      aria-label={services.map((s) => `${s.name}: ${KIND[s.change].word}`).join(", ")}
-      className="flex h-2.5 w-full gap-0.5"
-    >
-      {services.map((service) => (
-        <span
-          key={service.name}
-          title={`${service.name} · ${KIND[service.change].word}`}
-          className="h-full min-w-0 flex-1 rounded-sm first:rounded-l-md last:rounded-r-md"
-          style={{ background: KIND[service.change].color }}
-        />
-      ))}
-    </div>
+    <section aria-label="What Deploy will do" className="flex min-h-14 min-w-0 flex-col gap-1.5">
+      <h2
+        className={cn(
+          "flex min-w-0 items-center gap-2 text-title leading-tight font-semibold tracking-tight",
+          danger && "text-destructive",
+        )}
+      >
+        <span className="min-w-0">{headline(preview)}</span>
+        {preview.caveats.length > 0 && (
+          <Explain label="What this cannot know" side="bottom">
+            {preview.caveats.map((caveat, i) => (
+              <p key={i} className={cn(i > 0 && "mt-2")}>
+                {caveat}
+              </p>
+            ))}
+          </Explain>
+        )}
+      </h2>
+      <p className="flex min-w-0 flex-wrap items-center gap-x-2 text-hint text-muted-foreground">
+        <span>{when ? `Against the last deploy, ${when}` : "Against what runs now"}</span>
+        <span className="text-faint">·</span>
+        {destroys ? (
+          <span className="flex items-center gap-1 font-medium text-destructive">
+            <Warning aria-hidden className="size-3.5" />
+            {plural(preview.volumesRemoved.length, "volume")} destroyed
+          </span>
+        ) : (
+          <span>No volume removed</span>
+        )}
+        {unsaved && (
+          <>
+            <span className="text-faint max-sm:hidden">·</span>
+            <span className="text-warning max-sm:basis-full">
+              The file on disk, not your unsaved draft
+            </span>
+          </>
+        )}
+      </p>
+    </section>
+  )
+}
+
+/**
+ * What changed in the files since the last deploy. A stack started from
+ * several files runs all of them, so each file that changed is headed by its
+ * name; a stack of one file, or one where only the first changed, reads as
+ * the one diff it always was.
+ */
+function FileChanges({
+  preview,
+  productOf,
+  onEdit,
+  filePath,
+  workingDir,
+}: {
+  preview: DeployPreview
+  productOf: (service: string) => string | undefined
+  onEdit: () => void
+  filePath?: string
+  workingDir?: string
+}) {
+  const others = preview.files ?? []
+  const counts = [preview.diff, ...others.map((file) => file.diff)]
+    .map(diffCounts)
+    .reduce((sum, c) => ({ added: sum.added + c.added, removed: sum.removed + c.removed }))
+  const changed = preview.diff.length > 0 || others.length > 0
+  return (
+    <Panel plain aria-label="Compose file changes">
+      <PanelHeader
+        title="File changes"
+        actions={
+          <span className="flex items-center gap-2">
+            {changed && <DiffCount added={counts.added} removed={counts.removed} />}
+            <button
+              type="button"
+              onClick={onEdit}
+              className="flex h-7 items-center gap-1 rounded-md px-1.5 text-hint text-muted-foreground focus-ring hover:text-foreground"
+            >
+              Open
+              <ArrowRight aria-hidden className="size-3" />
+            </button>
+          </span>
+        }
+      />
+      <PanelBody className="pt-2">
+        {!changed ? (
+          <EmptyNote className="px-0 py-2 text-left">
+            {preview.diffAgainst ? "The file the last deploy ran." : "No earlier file recorded."}
+          </EmptyNote>
+        ) : others.length === 0 ? (
+          <ComposeDiff lines={preview.diff} productOf={productOf} />
+        ) : (
+          <div className="flex min-w-0 flex-col gap-6">
+            {preview.diff.length > 0 && (
+              <FileDiff
+                label={filePath ? composeFileLabel(filePath, workingDir) : "The first file"}
+                path={filePath}
+                lines={preview.diff}
+                productOf={productOf}
+              />
+            )}
+            {others.map((file) => (
+              <FileDiff
+                key={file.path}
+                label={composeFileLabel(file.path, workingDir)}
+                path={file.path}
+                lines={file.diff}
+                productOf={productOf}
+              />
+            ))}
+          </div>
+        )}
+      </PanelBody>
+    </Panel>
+  )
+}
+
+function FileDiff({
+  label,
+  path,
+  lines,
+  productOf,
+}: {
+  label: string
+  path?: string
+  lines: DiffLine[]
+  productOf: (service: string) => string | undefined
+}) {
+  return (
+    <section aria-label={label} className="min-w-0">
+      <h3 className="mb-2 min-w-0 truncate font-mono text-hint text-muted-foreground" title={path}>
+        {label}
+      </h3>
+      <ComposeDiff lines={lines} productOf={productOf} />
+    </section>
   )
 }
 
@@ -350,76 +402,87 @@ function ChangeWord({ kind }: { kind: Kind }) {
   )
 }
 
-/** Why: the keys that changed, as the tags they are, over the server's sentence. */
+/**
+ * Why, on one line: the keys that changed as the tags they are, or, where
+ * none did, the server's reason cut to the line. The whole reason is the
+ * line's title.
+ */
 function Why({ change }: { change: ServiceChange }) {
+  if (change.fields.length > 0) {
+    return (
+      <span className="flex min-w-0 items-center gap-1 overflow-hidden" title={change.reason}>
+        {change.fields.map((field) => (
+          <Tag key={field} mono tone={change.change === "recreate" ? "warning" : "default"}>
+            {field}
+          </Tag>
+        ))}
+      </span>
+    )
+  }
   return (
-    <div className="min-w-0">
-      {change.fields.length > 0 && (
-        <span className="mb-1 flex flex-wrap gap-1">
-          {change.fields.map((field) => (
-            <Tag key={field} tone={change.change === "recreate" ? "warning" : "default"}>
-              {field}
-            </Tag>
-          ))}
-        </span>
-      )}
-      <p
-        className={cn(
-          "text-hint leading-relaxed text-muted-foreground",
-          change.change === "unchanged" && "line-clamp-1",
-        )}
-        title={change.reason}
-      >
-        {change.reason}
-      </p>
-    </div>
+    <span className="block min-w-0 truncate text-hint text-muted-foreground" title={change.reason}>
+      {change.reason}
+    </span>
   )
 }
 
 /** The image the service runs, and where it moves to when the tag changed. */
+/**
+ * The image a service moves to. On a phone the row has under half its width
+ * for it, so the old tag gives way (the row's Why already says the image
+ * changed) and the repository and the new tag stay readable.
+ */
 function ImageCell({ change, reading }: { change: ServiceChange; reading?: ServiceReading }) {
   if (change.imageBefore && change.imageAfter) {
     const before = splitImage(change.imageBefore)
     const after = splitImage(change.imageAfter)
+    const title = `${change.imageBefore} → ${change.imageAfter}`
     if (before.repo === after.repo) {
       return (
-        <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 font-mono text-hint">
-          <span className="truncate">{after.repo}</span>
-          <span className="text-destructive line-through decoration-1">{before.tag}</span>
-          <ArrowRight aria-hidden className="size-3 shrink-0 self-center text-muted-foreground" />
-          <span className="text-success">{after.tag}</span>
+        <span
+          className="flex min-w-0 items-center gap-1.5 overflow-hidden font-mono text-hint"
+          title={title}
+        >
+          <span className="min-w-0 shrink-[2] truncate">{after.repo}</span>
+          <span className="min-w-0 truncate text-muted-foreground line-through decoration-1 max-md:hidden">
+            {before.tag}
+          </span>
+          <ArrowRight aria-hidden className="size-3 shrink-0 text-faint" />
+          <span className="shrink-0 text-success">{after.tag}</span>
         </span>
       )
     }
     return (
-      <span className="block min-w-0 font-mono text-hint">
-        <span className="block truncate text-destructive line-through">{change.imageBefore}</span>
-        <span className="block truncate text-success">{change.imageAfter}</span>
+      <span
+        className="flex min-w-0 items-center gap-1.5 overflow-hidden font-mono text-hint"
+        title={title}
+      >
+        <span className="min-w-0 truncate text-muted-foreground line-through max-md:hidden">
+          {change.imageBefore}
+        </span>
+        <ArrowRight aria-hidden className="size-3 shrink-0 text-faint" />
+        <span className="truncate text-success">{change.imageAfter}</span>
       </span>
     )
   }
   const image = reading?.service.image
   return (
     <span className="block truncate font-mono text-hint text-muted-foreground" title={image}>
-      {image || "built from source"}
+      {image || "built here"}
     </span>
   )
 }
 
-/** What the service is doing now, so "recreate" is read as "interrupt this running one". */
+/** What the service is doing now, so "recreate" reads as "interrupt this running one". */
 function NowCell({ change, reading }: { change: ServiceChange; reading?: ServiceReading }) {
-  if (!reading) {
-    return <span className="text-hint text-muted-foreground">Not in this stack now</span>
-  }
+  if (!reading) return <span className="text-hint text-faint">Not here</span>
   const up = reading.state === "running"
   return (
-    <span className="block min-w-0">
+    <span
+      className="block min-w-0"
+      title={up && change.change === "recreate" ? "Down while it is replaced" : undefined}
+    >
       <Status tone={bucketTone(reading.bucket)} label={reading.word} live={up} />
-      {up && change.change === "recreate" && (
-        <span className="mt-0.5 block text-hint text-muted-foreground">
-          down while it is replaced
-        </span>
-      )}
     </span>
   )
 }
@@ -435,26 +498,27 @@ function ChangeRow({
 }) {
   const quiet = change.change === "unchanged"
   return (
-    <TableRow data-change={change.change} className={cn(quiet && "text-muted-foreground")}>
-      <TableCell className="py-2.5 pl-5">
+    <TableRow data-change={change.change} className="h-11">
+      <TableCell className="py-0 pl-5">
         <ServiceLabel name={change.name} product={product} muted={quiet} />
       </TableCell>
-      <TableCell className="py-2.5">
+      <TableCell className="py-0">
         <ChangeWord kind={change.change} />
       </TableCell>
-      <TableCell className="py-2.5 whitespace-normal">
+      <TableCell className="py-0">
         <Why change={change} />
       </TableCell>
-      <TableCell className="py-2.5">
+      <TableCell className="py-0">
         <ImageCell change={change} reading={reading} />
       </TableCell>
-      <TableCell className="py-2.5 pr-5">
+      <TableCell className="py-0 pr-5">
         <NowCell change={change} reading={reading} />
       </TableCell>
     </TableRow>
   )
 }
 
+/** A phone's row: two lines of one height, the service and its change, then why and the image. */
 function ChangeItem({
   change,
   reading,
@@ -466,15 +530,21 @@ function ChangeItem({
 }) {
   const quiet = change.change === "unchanged"
   return (
-    <li data-change={change.change} className="flex min-w-0 flex-col gap-1.5 px-5 py-3">
+    <li
+      data-change={change.change}
+      className="flex h-16 min-w-0 flex-col justify-center gap-1 px-4"
+    >
       <span className="flex min-w-0 items-center justify-between gap-3">
         <ServiceLabel name={change.name} product={product} muted={quiet} />
         <ChangeWord kind={change.change} />
       </span>
-      <Why change={change} />
-      <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <ImageCell change={change} reading={reading} />
-        <NowCell change={change} reading={reading} />
+      <span className="flex min-w-0 items-center gap-3">
+        <span className="min-w-0 flex-1">
+          <Why change={change} />
+        </span>
+        <span className="max-w-[45%] min-w-0">
+          <ImageCell change={change} reading={reading} />
+        </span>
       </span>
     </li>
   )
@@ -486,28 +556,17 @@ function Volumes({ preview }: { preview: DeployPreview }) {
     ...preview.volumesRemoved.map((name) => ({ name, removed: true })),
     ...preview.volumesKept.map((name) => ({ name, removed: false })),
   ]
-  if (rows.length === 0) {
-    return <EmptyNote>This stack keeps no named volumes, so a deploy has none to remove.</EmptyNote>
-  }
+  if (rows.length === 0)
+    return <EmptyNote className="px-0 py-2 text-left">No named volumes.</EmptyNote>
   return (
     <ul className="divide-y divide-hairline">
       {rows.map((row) => (
-        <li key={row.name} className="flex min-w-0 items-center gap-2.5 py-2 first:pt-0">
-          <Database
-            aria-hidden
-            className={cn(
-              "size-3.5 shrink-0",
-              row.removed ? "text-destructive" : "text-muted-foreground",
-            )}
-          />
+        <li key={row.name} className="flex h-9 min-w-0 items-center gap-2.5">
           <span className="min-w-0 flex-1 truncate font-mono text-hint">{row.name}</span>
           {row.removed ? (
             <span className="text-hint font-medium text-destructive">destroyed</span>
           ) : (
-            <span className="flex items-center gap-1 text-hint text-success">
-              <CheckCircle aria-hidden className="size-3" />
-              kept
-            </span>
+            <span className="text-hint text-muted-foreground">kept</span>
           )}
         </li>
       ))}
