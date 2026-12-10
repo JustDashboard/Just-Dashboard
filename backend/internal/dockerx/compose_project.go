@@ -278,9 +278,12 @@ func diskProjectName(dir string, files []string) (name string, declared bool) {
 // from reaching compose's argv as a flag: the name arrives in a query string,
 // and `?service=--volumes` after `down` or `-t0` after `stop` would be read as
 // an option rather than a service. A leading dot or underscore is a name
-// compose runs (`_migrate`), so it is one the verbs run too.
+// compose runs (`_migrate`), so it is one the verbs run too. `.` and `..`,
+// which compose also takes, are not: the name becomes a log source's id and
+// an export's file name, where they are path segments. Such a service is
+// still run with its whole stack.
 func ValidComposeService(name string) bool {
-	if name == "" || len(name) > 128 || name[0] == '-' {
+	if name == "" || len(name) > 128 || name[0] == '-' || name == "." || name == ".." {
 		return false
 	}
 	for _, r := range name {

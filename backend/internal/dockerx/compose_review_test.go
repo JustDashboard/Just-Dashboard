@@ -111,7 +111,7 @@ func TestAServiceNameIsNeverAFlag(t *testing.T) {
 			t.Errorf("%q is a compose service name", name)
 		}
 	}
-	for _, name := range []string{"-t0", "--volumes", "-", "-_x", "web app", "web;rm", "../x", "a/b", "", strings.Repeat("a", 129)} {
+	for _, name := range []string{"-t0", "--volumes", "-", "-_x", ".", "..", "web app", "web;rm", "../x", "a/b", "", strings.Repeat("a", 129)} {
 		if ValidComposeService(name) {
 			t.Errorf("%q passed as a service name", name)
 		}

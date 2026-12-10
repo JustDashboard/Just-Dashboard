@@ -474,7 +474,8 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `ErrComposeProject` — `422 compose_refused` on the POST verbs, the error frame on the runner. A
   relative path in a label is joined with the folder, as compose joins it. A service a verb names
   (`?service=`) must be a name compose accepts (`ValidComposeService`: letters, digits, `.`, `_` and
-  `-`, not starting with `-`, so `_migrate` and `.hidden` pass), refused with a 400 before
+  `-`, not starting with `-`, so `_migrate` and `.hidden` pass; `.` and `..` do not, as they are
+  path segments in a log source and an export's name), refused with a 400 before
   anything is recorded, so a value such as `--build-arg` never reaches the argv as a flag. A draft
   is checked as the stack is run (`ValidateStackCompose`): the same argv, with the edited file's
   `-f` replaced by `-f -` and the draft on stdin, the stack's other files and env files kept and the

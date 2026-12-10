@@ -324,7 +324,7 @@ func TestAStackServiceLogSourceTakesEveryNameComposeDoes(t *testing.T) {
 			t.Errorf("stack:shop/%s = %+v %v", service, got, err)
 		}
 	}
-	for _, service := range []string{"", "-x", "a/b", "a b", "web;ls"} {
+	for _, service := range []string{"", "-x", ".", "..", "a/b", "a b", "web;ls"} {
 		if _, err := parseLogTarget("stack:shop/" + service); err == nil {
 			t.Errorf("stack:shop/%s should be refused", service)
 		}
