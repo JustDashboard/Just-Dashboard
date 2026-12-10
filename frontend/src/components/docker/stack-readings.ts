@@ -206,12 +206,22 @@ export function stackOwner(
   ownerFor: (container: Container) => ContainerOwner,
   own: ReadonlySet<string>,
 ): ContainerOwner {
-  const name = line.stack.name
-  for (const container of stackContainers(line)) {
+  return stackOwnerOf(line.stack, stackContainers(line), ownerFor, own)
+}
+
+/** `stackOwner` for a stack read with its containers beside it, as its own page reads it. */
+export function stackOwnerOf(
+  stack: Pick<ComposeStack, "name" | "services">,
+  containers: Container[],
+  ownerFor: (container: Container) => ContainerOwner,
+  own: ReadonlySet<string>,
+): ContainerOwner {
+  const name = stack.name
+  for (const container of containers) {
     const owner = ownerFor(container)
     if (owner.kind === "deployment" || owner.kind === "dashboard") return owner
   }
-  if (own.has(name) || runsTheDashboard(line.stack))
+  if (own.has(name) || runsTheDashboard(stack))
     return { key: DASHBOARD_STACK, kind: "dashboard", name: "Just Dashboard", stack: name }
   return { key: name, kind: "stack", name, stack: name }
 }

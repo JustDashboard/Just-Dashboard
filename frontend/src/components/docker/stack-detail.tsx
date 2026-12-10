@@ -42,12 +42,15 @@ import { useComposeDraft } from "@/components/docker/stack-compose"
 import { StackComposeTab, type ComposeView } from "@/components/docker/stack-compose-tab"
 import { StackFilesTab } from "@/components/docker/stack-files"
 import { StackLogsTab } from "@/components/docker/stack-logs"
-import { isDashboardStack } from "@/components/docker/containers"
+import { isDashboardStack, type ContainerOwner } from "@/components/docker/containers"
+import { stackOwnerOf } from "@/components/docker/stack-readings"
+import { useContainerOwners } from "@/components/docker/use-container-owners"
 import { StackOverview } from "@/components/docker/stack-overview"
 import { useServiceVerbs } from "@/components/docker/stack-service-verbs"
 import {
   networkRates,
   readingOf,
+  rowChanges,
   serviceChanges,
   serviceReadings,
   servicesRunning,
@@ -58,6 +61,7 @@ import {
 } from "@/components/docker/stack-service-readings"
 import { useConfirm } from "@/components/confirm-dialog"
 import { LogoGlyph } from "@/components/logo"
+import { ProjectMark } from "@/components/project-mark"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { VerdictButton } from "@/components/docker/docker-identity"
 import { Page, PageContext } from "@/components/page"
@@ -155,6 +159,9 @@ export function StackPage() {
 /** What the page's keys do, which only the stack's own body knows how to. */
 type StackControls = { refresh: () => void; escape: () => boolean; toggleFailing: () => void }
 
+/** One empty list, so the owners' memo does not read a new one each frame before the socket. */
+const NO_CONTAINERS: Container[] = []
+
 const NO_CONTROLS: StackControls = {
   refresh: () => {},
   escape: () => false,
@@ -215,6 +222,9 @@ function StackBody({
     rates are measured frame against frame.
   */
   const [containers, setContainers] = useState<Container[]>()
+  // The socket closed before its first frame: what waits for it stops
+  // waiting, rather than holding for the fallback's seconds.
+  const [socketDown, setSocketDown] = useState(false)
   const [stats, setStats] = useState<Record<string, ContainerStats>>({})
   const [rates, setRates] = useState<Record<string, NetRate>>({})
   const lastFrame = useRef<Record<string, ContainerStats>>({})
@@ -231,7 +241,12 @@ function StackBody({
     },
     [name],
   )
-  useSocket("/docker/containers/stream", { onMessage: onContainers })
+  useSocket("/docker/containers/stream", {
+    onMessage: onContainers,
+    onClose: ({ byUs }) => {
+      if (!byUs) setSocketDown(true)
+    },
+  })
 
   // An hour of shape per container, in one request: this second's reading
   // says nothing about the ten minutes a service spent pinned before it.
@@ -287,7 +302,8 @@ function StackBody({
         : [],
     [data, containers, stats, rates, trendByName, events, readAt],
   )
-  const changes = useMemo(() => serviceChanges(events), [events])
+  // Named by the row each happened to, so a replica's crash opens that replica.
+  const changes = useMemo(() => rowChanges(serviceChanges(events), readings), [events, readings])
   const running = useMemo(() => servicesRunning(readings), [readings])
   const verdict = stackVerdict(readings, data?.deployed ?? false)
 
@@ -382,6 +398,16 @@ function StackBody({
       ]),
     [name, data, containers],
   )
+  // Who runs it, as the Stacks list names it: a deployment's stack is the
+  // deployment, by its project's name and mark, not the `jd-e111` it runs as.
+  const owners = useContainerOwners(containers ?? NO_CONTAINERS)
+  const owner = useMemo(
+    () =>
+      data && containers ? stackOwnerOf(data, containers, owners.ownerFor, owners.own) : undefined,
+    [data, containers, owners.ownerFor, owners.own],
+  )
+  const deployment = owner?.kind === "deployment" && owner.project ? owner : undefined
+  const shown = deployment?.name ?? name
   const control = Boolean(data?.managed) && can("system.admin") && !own
   // Why the stack takes no command here, said on the line rather than as a
   // paragraph over the page: the dashboard's own stack, a stack compose
@@ -480,7 +506,7 @@ function StackBody({
         {/* The way back and the shortcuts' `?`, as every detail page opens. */}
         <PageContext
           back={{ href: "/docker/stacks", label: "Stacks" }}
-          title={name}
+          title={shown}
           actions={
             <span className="flex items-center max-sm:hidden">
               <WorkspaceHelp />
@@ -490,10 +516,12 @@ function StackBody({
         {data ? (
           <IdentityHeader
             className="animate-rise border-b-0 pb-0"
-            logo={<StackMark stack={data} containers={containers} />}
-            title={name}
-            facts={stackFacts({ data, running, readOnly })}
-            {...IdentityVerbs({ verbs, name })}
+            logo={
+              <StackMark stack={data} containers={containers} own={own} deployment={deployment} />
+            }
+            title={shown}
+            facts={stackFacts({ data, running, readOnly, deployment })}
+            {...IdentityVerbs({ verbs, name: shown })}
             state={
               pending ? (
                 <Status tone="notice" label={<TextShimmer>{`${pending.label}…`}</TextShimmer>} />
@@ -588,7 +616,7 @@ function StackBody({
                 onDeploy={deploy}
                 onCompose={() => setTab("compose")}
                 onEvents={() => setTab("logs", "events")}
-                live={containers !== undefined}
+                live={containers !== undefined || socketDown}
               />
             </div>
           </TabsContent>
@@ -616,7 +644,9 @@ function StackBody({
                 busy={busy}
                 onDeploy={deploy}
                 onSaved={reload}
-                canWrite={can("system.admin") && can("file.write")}
+                // The dashboard's own file is read here, never saved or
+                // restored: the updater writes it, as it moves the stack.
+                canWrite={can("system.admin") && can("file.write") && !own}
                 canValidate={can("system.admin")}
                 initialView={composeView}
                 onViewChange={(view) => setTab(view === "file" ? "compose" : view)}
@@ -648,10 +678,23 @@ function StackIdentityWaiting() {
 /**
  * The stack as what it is made of: its services' products overlapping, the
  * tile's size the identity line's, or Compose's own mark when none has one.
- * The dashboard's own stack is the dashboard, so it takes the dashboard's mark.
+ * The dashboard's own stack is the dashboard, so it takes the dashboard's
+ * mark, from the first read where its images say so; a deployment's is the
+ * deployment's, as the Stacks list draws it.
  */
-function StackMark({ stack, containers }: { stack: StackDetail; containers?: Container[] }) {
-  if (isDashboardStack(stack.name, containers ?? [])) {
+function StackMark({
+  stack,
+  containers,
+  own,
+  deployment,
+}: {
+  stack: StackDetail
+  containers?: Container[]
+  own: boolean
+  deployment?: ContainerOwner
+}) {
+  if (deployment?.project) return <ProjectMark deployment={deployment.project} size="lg" />
+  if (own) {
     return (
       <span
         aria-hidden
@@ -709,12 +752,15 @@ function stackFacts({
   data,
   running,
   readOnly,
+  deployment,
 }: {
   data: StackDetail
   /** How many of its services run, of how many (`servicesRunning`). */
   running: { running: number; total: number }
   /** Why nothing here acts on the stack, when nothing does. */
   readOnly?: string
+  /** The deployment it is, when it is one: named first, its compose name after. */
+  deployment?: ContainerOwner
 }) {
   const dir = data.workingDir.replace(/\/+$/, "")
   const config = data.configPath
@@ -740,9 +786,27 @@ function stackFacts({
     </Fact>
   )
   const leads = Boolean(git && (git.dirty || git.behind > 0))
-  const total = data.total || running.total
+  // The services, counted as the running figure is: with no compose file to
+  // read, the server's total counts containers, and a service scaled to
+  // three read "1 of 3 running" with all three up.
+  const total = running.total || data.total
   return (
     <>
+      {deployment?.project && (
+        <Fact key="deployment">
+          <Link
+            href={`/deploy/${deployment.project.id}`}
+            className="rounded-sm text-foreground focus-ring hover:underline"
+          >
+            {deployment.preview ? "Preview" : "Deployment"}
+          </Link>
+        </Fact>
+      )}
+      {deployment?.project && (
+        <Fact key="project" mono title={`The compose project ${data.name}`}>
+          {data.name}
+        </Fact>
+      )}
       {readOnly && (
         <Fact key="read-only" title={readOnly}>
           Read-only

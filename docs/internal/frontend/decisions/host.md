@@ -1065,13 +1065,20 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
   notices (no compose file reachable; administrator needed) became one *Read-only* fact on the line
   with the reason on hover, and the line names the compose file only when it is not one compose
   finds by itself and counts what runs only while something does not (services, not replica rows:
-  two replicas of web are one service running); the ports are the Overview's table.
+  two replicas of web are one service running, against the services it has, not the containers the
+  server counts when it has no file to read); the ports are the Overview's table.
   `?tab=services`, `?tab=preview` and `?tab=history` land on the Overview and on Compose's Preview
   and History. The dashboard's own stack is *Read-only* here as it is on the Stacks list, keeping
   only *Open a shell here*: its updater moves it, and a Stop pressed here would take down the page
-  that could start it again. Resources is left out while nothing runs rather than saying *Nothing
-  running* twice, and Recent waits for the containers socket, whose Networks table would otherwise
-  land above it and push it down (D11).
+  that could start it again. Its Compose view reads its file without Save or Restore, by a link
+  straight to it too; its mark is the dashboard's from the first read where its images say so. A
+  deployment's stack is named on its line as the Stacks list names it: the project's mark and name,
+  then *Deployment* (or *Preview*) linking to the project and the compose name it runs as.
+  Resources is left out while nothing runs rather than saying *Nothing running* twice, and comes
+  back when something starts. The Networks table, the host-network line and Recent wait for the
+  containers socket and the ports' routes (five seconds at most, and no longer than a socket that
+  closes without a frame), since the networks are read off the socket and the routes add the Ports
+  table's firewall and proxy lines under it: each landing pushed what was below it down (D11).
 - **The other views took the same vocabulary**, borrowed from the pages that did each job first:
   every service anywhere on the page is its lane, its product and its name (`ServiceLabel` in
   `docker/stack-diff.tsx`), and every diff of the compose file is one view grouped by the service
