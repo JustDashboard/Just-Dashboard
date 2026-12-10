@@ -16,6 +16,7 @@ import { serviceLane } from "@/components/docker/stack-service-readings"
 import { fileRoles, walkPath } from "@/components/docker/stack-file-roles"
 import {
   gitMarks,
+  listedWhenThere,
   missingWords,
   readRows,
   readsLine,
@@ -98,10 +99,8 @@ export function StackFilesTab({
   )
   const marks = useMemo(() => gitMarks(git.data, root), [git.data, root])
 
-  // The root `.env` is compose's own when nothing names it; absent, it is not missing.
-  const shown = rows.filter(
-    (row) => row.place !== "variables" || row.uses.length > 0 || found[row.key]?.state === "there",
-  )
+  // The root `.env` and the override are compose's own when nothing names them: absent, not missing.
+  const shown = rows.filter((row) => !listedWhenThere(row) || found[row.key]?.state === "there")
 
   const open = (row: ReadRow, at: ScopeAt) => {
     if (row.place === "compose") return onOpenCompose()

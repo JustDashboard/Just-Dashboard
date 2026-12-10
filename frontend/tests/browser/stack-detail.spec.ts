@@ -405,6 +405,27 @@ test("the compose file opens in the Compose view, not the plain editor", async (
   await expect(page.getByRole("dialog")).toHaveCount(0)
 })
 
+test("a stack's directory the dashboard may not open says so in the listing", async ({ page }) => {
+  await mockStackDetail(page)
+  await page.route("**/api/v1/files/{list,stat}**", (route) =>
+    route.fulfill({
+      status: 403,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "outside_root", message: "outside the file roots" } }),
+    }),
+  )
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop?tab=files")
+  await expect(page.getByText("Outside the folders this dashboard may open")).toBeVisible()
+  const reads = page.getByRole("navigation", { name: "What compose reads" })
+  await expect(reads.locator('[data-stack-read="nginx"]')).toHaveAttribute("aria-disabled", "true")
+  // The compose file still goes to its own view.
+  await expect(reads.locator('[data-stack-read="compose.yaml"]')).not.toHaveAttribute(
+    "aria-disabled",
+    "true",
+  )
+})
+
 test("on a phone, what compose reads and the folder are panes", async ({ page }) => {
   await mockStackDetail(page)
   await page.setViewportSize({ width: 390, height: 844 })

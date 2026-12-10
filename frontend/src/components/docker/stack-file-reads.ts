@@ -14,6 +14,8 @@ export type ReadPlace =
   | "compose"
   /** The `.env` beside it, which compose fills the file's `${…}` from. */
   | "variables"
+  /** `compose.override.yaml`, which compose merges over a file it found by its own name. */
+  | "override"
   /** Under the stack's directory. */
   | "inside"
   /** Somewhere else on this server. */
@@ -33,7 +35,36 @@ export type ReadRow = {
   folder: boolean
 }
 
-const ORDER: ReadPlace[] = ["directory", "compose", "variables", "inside", "outside", "unresolved"]
+const ORDER: ReadPlace[] = [
+  "directory",
+  "compose",
+  "override",
+  "variables",
+  "inside",
+  "outside",
+  "unresolved",
+]
+
+/** The names compose finds a stack by in its directory, first found first. */
+const DEFAULT_NAMES = ["compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"]
+
+/**
+ * The override compose merges over a file it found by its own name — the
+ * way the dashboard runs a stack — as the two names it may have. None for a
+ * file named any other way, which compose reads alone.
+ */
+function overridesOf(root: string, compose: string | undefined) {
+  const name = compose?.slice(compose.lastIndexOf("/") + 1)
+  if (!compose || !name || !DEFAULT_NAMES.includes(name)) return []
+  const dir = compose.slice(0, compose.lastIndexOf("/"))
+  if ((dir || "/") !== root) return []
+  const prefix = name.startsWith("docker-compose") ? "docker-compose" : "compose"
+  return [".yml", ".yaml"].map((suffix) => `${dir}/${prefix}.override${suffix}`)
+}
+
+/** A row the directory may or may not hold, listed only when it is there or the file names it. */
+export const listedWhenThere = (row: ReadRow) =>
+  (row.place === "variables" || row.place === "override") && row.uses.length === 0
 
 const within = (path: string, dir: string) => path === dir || path.startsWith(`${dir}/`)
 
@@ -66,6 +97,7 @@ export function readRows(roles: FileRole[], dir: string, composePath?: string): 
   }
   row(root, root, "directory", true)
   if (compose) row(compose, compose, "compose")
+  for (const path of overridesOf(root, compose)) row(path, path, "override")
   row(variables, variables, "variables")
   for (const use of roles) {
     if (use.path === undefined) {
@@ -112,6 +144,7 @@ export function readsLine(row: ReadRow): { verb: string; services: string[] } {
   const services = [...new Set(row.uses.flatMap((use) => (use.service ? [use.service] : [])))]
   const first = row.uses[0]
   if (row.place === "compose") return { verb: "the stack", services: [] }
+  if (row.place === "override" && !first) return { verb: "merged over it", services: [] }
   if (!first) return { verb: row.place === "variables" ? "variables" : "", services: [] }
   return { verb: VERB[first.role], services }
 }

@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test"
 import { fileRoles } from "./stack-file-roles"
-import { gitMarks, missingWords, readRows, readsLine, targetsOf } from "./stack-file-reads"
+import {
+  gitMarks,
+  listedWhenThere,
+  missingWords,
+  readRows,
+  readsLine,
+  targetsOf,
+} from "./stack-file-reads"
 
 const DIR = "/srv/shop"
 const COMPOSE = `services:
@@ -22,6 +29,8 @@ describe("readRows", () => {
     expect(rows().map((r) => [r.place, r.name])).toEqual([
       ["directory", "shop"],
       ["compose", "compose.yaml"],
+      ["override", "compose.override.yml"],
+      ["override", "compose.override.yaml"],
       ["variables", ".env"],
       ["inside", "nginx"],
       ["inside", "app"],
@@ -41,6 +50,19 @@ describe("readRows", () => {
       verb: "read by",
       services: ["api"],
     })
+  })
+
+  test("lists the override compose merges only beside a file found by its own name", () => {
+    const named = (compose) => readRows([], DIR, compose).filter((r) => r.place === "override")
+    expect(named("/srv/shop/docker-compose.yml").map((r) => r.name)).toEqual([
+      "docker-compose.override.yml",
+      "docker-compose.override.yaml",
+    ])
+    expect(named("/srv/shop/prod.yaml")).toEqual([])
+    expect(named("/srv/shop/deploy/compose.yaml")).toEqual([])
+    const [override] = named("/srv/shop/compose.yaml")
+    expect(listedWhenThere(override)).toBe(true)
+    expect(readsLine(override)).toEqual({ verb: "merged over it", services: [] })
   })
 
   test("names a compose file out of the directory by its whole path", () => {
