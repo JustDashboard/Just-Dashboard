@@ -5,6 +5,7 @@ import {
   ArrowCircleUp,
   ClockRewind,
   Copy,
+  FileText,
   Play,
   RefreshClockwise,
   RotateClockwise,
@@ -189,7 +190,7 @@ export function StackHistoryView({
         label="History"
         stops={[
           { key: "list", label: "Deployments", icon: <ClockRewind /> },
-          { key: "record", label: "Record", icon: <Copy /> },
+          { key: "record", label: "Record", icon: <FileText /> },
         ]}
         active={shown}
         onPick={setShown}

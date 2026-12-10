@@ -38,8 +38,12 @@ test("Compose is one workbench: a strip of File, Preview and History over a view
 
   await expect(view(page, "File")).toBeChecked({ timeout: 15_000 })
   await expect(view(page, "Preview")).toBeVisible()
-  await expect(view(page, /^History/)).toContainText("6")
+  const history = view(page, /^History/)
+  const before = (await history.boundingBox())!.width
   await expect(page.locator(".monaco-editor")).toBeVisible({ timeout: 20_000 })
+  // The records have loaded by now; the strip did not move for them.
+  await expect(history).toHaveText("History")
+  expect((await history.boundingBox())!.width).toBe(before)
   // The tab runs to the bottom of the page and the page itself does not scroll.
   const box = (await tab(page).boundingBox())!
   expect(box.height).toBeGreaterThan(400)

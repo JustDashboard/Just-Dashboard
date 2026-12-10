@@ -120,10 +120,9 @@ export function StackComposeTab({
           options={[
             { value: "file", label: "File" },
             { value: "preview", label: "Preview" },
-            {
-              value: "history",
-              label: history.data?.length ? `History ${history.data.length}` : "History",
-            },
+            // No count: one landing after the records load would move the
+            // strip and the path beside it (D11), and History lists them.
+            { value: "history", label: "History" },
           ]}
           onChange={setView}
         />
