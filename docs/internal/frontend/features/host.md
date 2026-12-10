@@ -1129,7 +1129,8 @@ that does something.
     was — Compose file, Deploy preview and History — modelled on a container's Configuration tab: a
     strip of *File · Preview · History* with the view's verbs at its end, each view taking the
     window under it. `?tab=preview` and `?tab=history` still land on their views. Its views:
-  - the deploy preview (`stack-preview.tsx`, above);
+  - the deploy preview (`stack-preview.tsx`, above), which reads the file on disk and says so on its
+    second line while the File view holds an unsaved edit, since its Deploy runs that file;
   - the compose file (`stack-compose.tsx`), editable in place with an outline beside it that can be
     widened (a `PaneBar` of File and Outline on a phone) — each section
     and the names under it a press from their line, each service with its live state — a state that
@@ -1137,7 +1138,8 @@ that does something.
     cursor is in the stack's terms (*services · api*), Ctrl+S, and a review of an unsaved edit as a diff
     against the file on disk. An edit survives a look at another view (kept in memory, never written
     down: a compose file holds passwords, so a reload asks first). Validation jumps to the line compose
-    names; a file changed on disk keeps the draft in one line with *Review current file*; saving says
+    names, and its answer is said for a draft too, before *Unsaved changes* (on a phone, where the strip
+    has no room for the status, as a line over the file); a file changed on disk keeps the draft in one line with *Review current file*; saving says
     *Saved. Not deployed yet.* in one line and puts Deploy in the strip. A stack with no compose file
     here says so;
   - the stack's directory (`stack-files.tsx`, `StackFilesTab`), a workbench: the Files manager
@@ -1158,7 +1160,8 @@ that does something.
     backup job's runs' shape) and the one picked read whole beside it (a `PaneBar` of Deployments and
     Record on a phone) — who did what from which commit, whether its images are still here, how its
     file differs from the one on disk now, the digests running just before, and *Restore*, which puts
-    that file into File as a draft opened on its diff. The strip of time in each file's colour is gone
+    that file into File as a draft opened on its diff — asking first where it would replace an unsaved
+    edit, and held against the file on disk it was made over, as an edit is. The strip of time in each file's colour is gone
     (0.9.3): the rail's hashes say when the file changed. A record made from outside the roots says
     its file is withheld;
   - its logs as a workbench (`stack-logs.tsx` → `StackLogsTab`, 0.9.3), the container's own
