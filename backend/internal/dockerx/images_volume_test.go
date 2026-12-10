@@ -88,6 +88,12 @@ func TestVolumeFolderSaysWhereFilesAreKeptWhenNoFolderHoldsThem(t *testing.T) {
 		{"a disk", "local", mountpoint, map[string]string{"type": "ext4", "device": "/dev/sdb1"}, "", KeptOnMount},
 		{"a disk with no type", "local", mountpoint, map[string]string{"device": "/dev/sdb1"}, "", KeptOnMount},
 		{"a relative bind", "local", mountpoint, map[string]string{"type": "none", "o": "bind", "device": "data"}, "", KeptOnMount},
+		// What the gate and Back up… must not misread: an rbind is a bind,
+		// a btrfs device is a disk, and Docker's own flag parsing is case
+		// sensitive, so "BIND" binds nothing and the mount it asks for fails.
+		{"an rbind among flags", "local", mountpoint, map[string]string{"type": "none", "o": "rbind,ro", "device": "/srv/media/"}, "/srv/media", ""},
+		{"a btrfs subvolume", "local", mountpoint, map[string]string{"type": "btrfs", "o": "subvol=@data", "device": "/dev/sdb1"}, "", KeptOnMount},
+		{"BIND in capitals", "local", mountpoint, map[string]string{"type": "none", "o": "BIND", "device": "/srv/media"}, "", KeptOnMount},
 		{"another driver", "rclone", mountpoint, nil, "", KeptByDriver},
 		{"another driver with no mountpoint", "example/plugin", "", nil, "", KeptByDriver},
 		{"a plain volume with no mountpoint", "local", "", nil, "", ""},
