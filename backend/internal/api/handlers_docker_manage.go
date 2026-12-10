@@ -1319,10 +1319,12 @@ func requireComposePhraseWS(w http.ResponseWriter, r *http.Request, action docke
 // ---------------------------------------------------- events & diagnosis ---
 
 // eventFilterFrom reads the feed's question from a request: the kinds and
-// text the host feed narrows by, and the one container or compose project a
-// container's or a stack's page is about.
+// text the host feed narrows by, and the one container, compose project or
+// network a container's, a stack's or a network's page is about.
 func eventFilterFrom(q url.Values) (dockerx.EventFilter, error) {
-	f := dockerx.EventFilter{Search: q.Get("search"), Container: q.Get("container"), Stack: q.Get("stack")}
+	f := dockerx.EventFilter{
+		Search: q.Get("search"), Container: q.Get("container"), Stack: q.Get("stack"), Network: q.Get("network"),
+	}
 	if raw := q.Get("kinds"); raw != "" {
 		f.Kinds = strings.Split(raw, ",")
 	}
@@ -1331,6 +1333,10 @@ func eventFilterFrom(q url.Values) (dockerx.EventFilter, error) {
 	}
 	if f.Stack != "" && !stackProject.MatchString(f.Stack) {
 		return f, httpx.BadRequest("stack must be a compose project name")
+	}
+	// Docker holds a network's name to what it holds a container's to.
+	if f.Network != "" && !eventContainer.MatchString(f.Network) {
+		return f, httpx.BadRequest("network must be a network's id or name")
 	}
 	return f, nil
 }
@@ -1362,7 +1368,7 @@ func (s *Server) handleDockerEvents(w http.ResponseWriter, r *http.Request) erro
 	// first followed once the ring has dropped its oldest events; absent
 	// before it has been followed at all, rather than the year one.
 	var since *time.Time
-	if kept := s.modules.dockerEvents.KeptSince(); !kept.IsZero() {
+	if kept := s.modules.dockerEvents.KeptSinceFor(filter); !kept.IsZero() {
 		since = &kept
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{
@@ -1457,6 +1463,9 @@ const eventCorrelationWindow = time.Minute
 // where one does not, and a stack action names the project every one of its
 // containers is labelled with — so all three are checked.
 func auditNames(entry *audit.Entry, ev *dockerx.Event) bool {
+	if ev.Type == "network" {
+		return auditNamesNetworkEvent(entry, ev)
+	}
 	target := strings.TrimSpace(entry.Target)
 	if target == "" {
 		return false

@@ -33,9 +33,8 @@ import { linkGlyph } from "@/components/network/marks"
 import { NetworkChangeDialog } from "@/components/docker/network-conflicts"
 import { AttachDialog, RemoveNetworkDialog } from "@/components/docker/network-dialogs"
 import { useContainersLive } from "@/components/docker/network-live"
-import { type NetworkRate } from "@/components/docker/network-band"
-import { useLiveTraffic } from "@/components/network/use-live-traffic"
-import { NetworkMembers, NetworkReadings } from "@/components/docker/network-views"
+import { NetworkOverview } from "@/components/docker/network-overview"
+import { NetworkMembers } from "@/components/docker/network-views"
 import { NetworkConfigurationTab } from "@/components/docker/network-configuration"
 import {
   attachRefusal,
@@ -194,14 +193,6 @@ function NetworkBody({
     [network, listed?.endpoints, detail?.members, live.byId],
   )
 
-  const traffic = useLiveTraffic(tab === "overview")
-  const bridge = useMemo<NetworkRate | undefined>(() => {
-    const points = network?.bridge ? traffic.series[network.bridge] : undefined
-    const newest = points?.at(-1)
-    if (!network || !points || !newest) return undefined
-    return { network, rx: newest.rx, tx: newest.tx, points: points.slice(-60) }
-  }, [network, traffic.series])
-
   const refreshList = list.refresh
   const changed = useCallback(() => {
     refreshInspect()
@@ -306,10 +297,12 @@ function NetworkBody({
 
           <TabsContent value="overview" className={reading("overview")}>
             <div className={cn("mx-auto w-full max-w-[1440px] py-6 md:py-8", GUTTER)}>
-              <NetworkReadings
+              <NetworkOverview
                 network={network}
+                detail={detail}
                 members={members}
-                bridge={bridge}
+                containers={live.byId}
+                active={tab === "overview"}
                 loading={!network}
               />
             </div>

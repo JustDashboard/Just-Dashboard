@@ -294,14 +294,25 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   proxy case above, and fails on the code before the start check.
 - **`events.go` keeps what Docker throws away**, so "why did this restart at 04:00" has an answer. An
   in-memory ring: an event log worth keeping across restarts belongs in the audit table. `oom` and
-  `health_status: unhealthy` justify the feature alone. `EventFilter{Kinds, Search, Container, Stack}`
+  `health_status: unhealthy` justify the feature alone. `EventFilter{Kinds, Search, Container, Stack, Network}`
   is the one question every reader asks of it, and `Find` applies it **while walking the ring** rather
   than to a slice of its newest entries — one container's events are a sliver of a busy host's, and a
   limit taken first answered a quiet container with two hundred of everyone else's. A container matches
   by its whole id, an id prefix of twelve characters or more, or its name; a stack by the compose
-  project label, which network events do not carry. `GET /docker/events` and `WS /docker/events/stream`
-  take `container=` and `stack=` (a name Docker would accept, and `stackProject`), refused with a 400
-  before the upgrade; asked nothing they are the host's feed as before. The socket subscribes **before**
+  project label, which network events do not carry; a network, the same three ways as a container,
+  and only network events. `GET /docker/events` and `WS /docker/events/stream` take `container=`,
+  `stack=` and `network=` (a name Docker would accept, and `stackProject`), refused with a 400 before
+  the upgrade; asked nothing they are the host's feed as before.
+  **A network's joins and leaves have a ring of their own** (`events_joins.go`, 1000 events, 0.9.3).
+  Docker connects a container to each of its networks every time it starts and disconnects it every
+  time it stops, so in the host's 2000-event ring a restart loop's joins would evict the OOM kill the
+  ring exists to keep; they were dropped at the stream until 0.9.3. Now they are kept apart and
+  answer only a question about networks (`network=`, or `kinds` naming `network`, which the Networks
+  list's recent changes ask): `Find` merges the two rings by time, `Match` refuses a join to any
+  other question, so the host feed, a container's and a stack's are what they were. Subscribers are
+  handed them (the stream filters by the question); the keepers — the deployments' event store and
+  the ingress upkeep — are not. For a network's question `KeptSinceFor` answers `since` with the
+  later of the two rings' starts. The socket subscribes **before**
   it reads the buffered past, so an event recorded between the two is sent rather than lost — one
   recorded in that instant arrives twice, and every reader drops the copy. The past is sent even when
   it is empty (`[]`): the first frame is how a page knows its stream is live again after a drop.
@@ -333,6 +344,12 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   verdict, and `judgeStop` asks it of the ring for the host alerts.
   `Event.Container` is the container a network's `connect` or `disconnect` moved, by id — Docker puts
   nothing else of it in the event, so the Networks page names it from the container listing.
+  **"This dashboard" on a network's event** (`correlateEvents`, `auditNamesNetworkEvent` in
+  `api/docker_network_events.go`) needs the audit entry to be the same act, not just the same name:
+  `docker.network.create` for a create, `docker.network.remove` (or a `docker.network.prune` whose
+  `deleted` lists it) for a destroy, and for a connect or disconnect the matching entry whose
+  `containerId` is the container the event moved. Matching by name alone let an attach pressed here
+  claim the joins compose made in the same minute, and a create claim every join after it.
 - **A container's inspect names its image's defaults.** `handleContainerInspect` reads the image's
   `Config.Env` (`Client.ImageEnv`, one image inspect cached per image id — the id is the
   configuration's digest, so an entry never goes stale; the cache holds 256) and sends `imageEnv`,
