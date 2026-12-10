@@ -348,20 +348,27 @@ by `tests/browser/docker-networks.spec.ts`, `docker-network-maturity.spec.ts` an
 
 ## `/docker/networks/[name]`
 
-One network, as a place of its own; it was a sheet over the Networks table until 0.8.7. The address
+One network, as a place of its own; it was a sheet over the Networks table until 0.8.7, then a page
+with the networks beside it as a rail, and since 0.9.3 the whole page (*A network is the whole page*
+in `standard.md`): no rail, no Alt+↑/↓ walk and no step arrows, the list one press back. The address
 names the network, and an id opens it too (the Engine resolves either, and a deployment's removal
-plan names one by id): the address is then put right to the name. A way back and Previous / Next;
-the identity line as a project's header — Docker's mark for a bridge or an overlay, the kind of
-device otherwise, the name behind the network's own colour, where it stands beside it (**in use**,
-**N of M running**, **unused** in amber for a network somebody made that nothing is on, **nothing
-attached** for Docker's own, **members unread**) with **no internet** and **IPv6**, then who made it
-(a compose project's is a link to its stack), its driver and device on this server, its subnet and
-how many are on it. **Attach a container** is its one command, offered where Docker would take one;
-the menu holds Open the stack, Copy name, Copy ID and Remove, which is drawn disabled with the
-reason where Docker would refuse, as is the reason the dashboard's own network or a swarm network
-without `--attachable` takes no container. Removing goes back to the list.
+plan names one by id): the address is then put right to the name. The page is `Page
+fill="workspace"`: the way back with the shortcuts' `?`, then the identity line as a project's
+header — Docker's mark for a bridge or an overlay, the kind of device otherwise, the name, where it
+stands beside it (**in use**, **N of M running**, **unused** in amber for a network somebody made that
+nothing is on, **nothing attached** for Docker's own, **members unread**) with **no internet** and
+**IPv6**, then only the facts that are not the expected answer: who made it (a compose project's
+name is a link to its stack, with no arrow; Docker's own says nothing, its name does), the driver
+where it is not a bridge, and its subnet. How many are on it is the Members view's count; the id is
+Copy ID in the menu. **Attach** is its one command, offered where Docker would take one; the menu
+holds Open stack, Copy name, Copy ID and Remove, which is drawn disabled with the reason where Docker
+would refuse, as is the reason the dashboard's own network or a swarm network without `--attachable`
+takes no container. Removing goes back to the list.
 
-Views in the address as `?tab=` (Overview carries none), remembered between networks:
+Views in the address as `?tab=` (Overview carries none; `?tab=inspect` opens Configuration on
+Inspect), remembered between networks. The Overview is read in the page's gutter; Members and
+Configuration are workbenches that run to the sheet's edges with the window's height under the
+strip:
 
 - **Overview** (`network-overview.tsx`, its words in `network-overview-model.ts`, unit-tested): a
   reading view of sections, read in the order it is asked about, each shown only where it has
@@ -415,18 +422,14 @@ Views in the address as `?tab=` (Overview carries none), remembered between netw
   `InspectView` given `kind="network"`: the network's own fields first (and opened on), then IPAM,
   Containers, Options, Labels and Status, an empty nest left in the summary, the whole document last.
 
-From `xl` the networks stand beside it as a rail (`network-rail.tsx`): the table's own search, owner
-chip and order (the same session keys), a caption ("11 networks", "3 of 11 · Compose"), Clear
-filters, the network on screen filled and kept in view and drawn first when the filter does not hold
-it. Alt+↑ / Alt+↓ and the two arrows walk it and the open view goes along. Below `xl` the page is
-one pane that scrolls as a whole, the Overview's sections one under another.
+On a phone the page is one pane: the head, the strip, and the open view, nothing sideways.
 
-The list is read every ten seconds, for the rail and for who is on the network now; the inspect once,
+The list is read every ten seconds, for who is on the network now and where it stands; the inspect once,
 and again when the list says its members changed (it inspects every member for its aliases). So the
 page draws from the list before the inspect lands, and when the inspect fails. It has its shape
 while both are on their way (the identity line with the name from the address, the three views,
 the Overview's Traffic and Recent waiting); a name that is no network is an empty state with the
-way back and the rail still listing the rest; a network removed while its page is open goes back to
+way back; a network removed while its page is open goes back to
 the list.
 
 **Implementation:** `components/docker/network-page.tsx`, `network-overview.tsx`,
