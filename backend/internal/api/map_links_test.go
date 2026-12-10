@@ -44,10 +44,21 @@ func linkedInputs() mapInputs {
 		},
 	)
 	in.dataDir = "/data"
+	// Each with the folder its files are in at every moment, as ListVolumes
+	// reads it: a plain volume's mountpoint, a bind volume's bound folder, and
+	// none for a share's, whose mountpoint is empty while nothing mounts it.
 	in.volumes.Value = []dockerx.Volume{
-		{Name: "shop-data", Mountpoint: "/var/lib/docker/volumes/shop-data/_data"},
+		{Name: "shop-data", Mountpoint: "/var/lib/docker/volumes/shop-data/_data",
+			DataPath: "/var/lib/docker/volumes/shop-data/_data"},
 		{Name: "blog-data", Mountpoint: "/var/lib/docker/volumes/blog-data/_data",
-			Labels: map[string]string{"com.docker.compose.project": "data"}},
+			DataPath: "/var/lib/docker/volumes/blog-data/_data",
+			Labels:   map[string]string{"com.docker.compose.project": "data"}},
+		{Name: "shop-media", Mountpoint: "/var/lib/docker/volumes/shop-media/_data",
+			MountType: "bind", DataPath: "/srv/shop/media"},
+		{Name: "photos", Mountpoint: "/var/lib/docker/volumes/photos/_data",
+			MountType: "bind", DataPath: "/srv/photos"},
+		{Name: "nas", Mountpoint: "/var/lib/docker/volumes/nas/_data",
+			MountType: "nfs", Elsewhere: dockerx.KeptOnShare},
 	}
 	in.networks.Value[0].Labels = map[string]string{"com.docker.compose.project": "data"}
 	in.databases.Value = append(in.databases.Value, fleetEntry{
@@ -177,6 +188,8 @@ func TestMapDrawsEveryLineTheServerRecords(t *testing.T) {
 		// The folders a backup takes, less what it leaves out.
 		{"volume:blog-data", "backup:2", "backup"},
 		{"repo:/srv/shop", "backup:2", "backup"},
+		// A bind volume by the folder it binds, which the job holds.
+		{"volume:shop-media", "backup:2", "backup"},
 	} {
 		if !hasLink(m, want.from, want.to, want.via) {
 			t.Errorf("missing %s -%s-> %s", want.from, want.via, want.to)
@@ -185,6 +198,10 @@ func TestMapDrawsEveryLineTheServerRecords(t *testing.T) {
 	for _, unwanted := range []struct{ from, to string }{
 		{"alert:host:1", "channel:11"},
 		{"volume:shop-data", "backup:2"},
+		// Taking a bind volume's or a share's mountpoint takes none of its
+		// files: that folder is empty while no container uses the volume.
+		{"volume:photos", "backup:2"},
+		{"volume:nas", "backup:2"},
 		{"project:8", "repo:/srv/other"},
 		// The deepest checkout holding the folder, not every one.
 		{"project:7", "repo:/srv"},
