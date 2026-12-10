@@ -432,6 +432,30 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `404 no_compose_file`; a deployment recorded from outside the roots answers with its file withheld
   (`withheld: true`) and the recorder stores none. The kept `<name>.bak` is written through a temp
   file and a rename, so a link planted at that name is replaced, not written through.
+- **A stack is run as it was started (0.9.3).** Every compose command a stack's own page runs (the
+  POST verbs, the WebSocket runner, `DeclaredServices`, `ServiceHashes`) takes a
+  `dockerx.ComposeProject` from `dockerx.StackProject(stack)` (`compose_project.go`), and builds
+  `compose --project-name NAME --project-directory DIR -f FILE… --env-file ENV… ACTION` from what the
+  containers' labels record: the project, `com.docker.compose.project.config_files` in order, and
+  `com.docker.compose.project.environment_file`. Before, the dashboard ran plain `compose` in the
+  folder, so a stack started with `-f compose.prod.yaml` was deployed from `compose.yaml`, one started
+  with `-p shop` in `shop-prod` became a second project `shop-prod`, and an `--env-file` was dropped.
+  A stack found only on disk keeps compose's default files (`COMPOSE_FILE` from the folder's `.env`,
+  else `compose.yaml`… and its override) and gets `--project-name` only where its `.env`
+  (`COMPOSE_PROJECT_NAME`) or a top-level `name:` names it; discovery names it the same way
+  (`diskProjectName`: `.env`, then `name:`, then the folder normalised as compose normalises it), so a
+  folder `/srv/shop-prod` whose file says `name: shop` folds into the running project `shop` instead
+  of listing beside it. `COMPOSE_FILE`, `COMPOSE_PROJECT_NAME`, `COMPOSE_PROFILES`,
+  `COMPOSE_ENV_FILES` and `COMPOSE_PATH_SEPARATOR` are stripped from the child's environment: they
+  are the dashboard process's own, never a stack's. A label is written by whoever made the
+  container, so before anything runs or a deploy is recorded the project is checked
+  (`ComposeProject.Check`): a name compose would refuse, a relative folder, more than 16 files, or a
+  file or env file that is missing, not a regular file (a pipe, a device) or over 8 MiB is refused as
+  `ErrComposeProject` — `422 compose_refused` on the POST verbs, the error frame on the runner. A
+  relative path in a label is joined with the folder, as compose joins it. `GET /config` also says
+  `files`, every file compose reads in order, of which `path` (the editor's) is the first. The
+  deployment remover's `down` of an archived deployment's stack is a `ComposeProject` with only the
+  folder, as before.
 - **`cleanup.go` replaces one word covering five sweeps.** Each category reports what it holds, what
   removing it reclaims (Docker's own figure, which counts a shared layer once) and what that costs.
   Volumes are always listed and never recommended; selecting them still uses ordinary confirmation.
