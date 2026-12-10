@@ -663,6 +663,12 @@ export type VolumeUser = {
 export type VolumeDetail = DockerVolume & {
   usedBy: VolumeUser[]
   options?: Record<string, string>
+  /**
+   * The folder holding its files at every moment: a plain local volume's
+   * mountpoint, or the folder a bind volume binds. Absent where they are on
+   * this server only while a container uses it (a share, another driver).
+   */
+  dataPath?: string
 }
 
 export type NetworkMember = {
