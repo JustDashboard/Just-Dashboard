@@ -6,6 +6,7 @@ import {
   containerActivity,
   dedupeEvents,
   disruptionsSince,
+  eventKey,
   failureCount,
   foldBursts,
   foldRestarts,
@@ -189,6 +190,25 @@ test("the polled copy of an event wins over the socket's, and the feed is newest
   const merged = dedupeEvents([polled, ...live])
   expect(merged.map((e) => e.action)).toEqual(["start", "die"])
   expect(merged[1].source).toBe("dashboard")
+})
+
+test("two containers joining a network in one instant are two events, a copy of one is one", () => {
+  const join = (container) => ({
+    time: "2026-12-10T10:00:00.5Z",
+    type: "network",
+    action: "connect",
+    name: "shop_default",
+    id: "d".repeat(64),
+    container,
+    message: "a container joined network shop_default",
+    level: "info",
+    source: "docker",
+  })
+  const web = join("a".repeat(64))
+  const db = join("b".repeat(64))
+  expect(dedupeEvents([web, db, { ...web }])).toHaveLength(2)
+  // Every other event keys as it did: nothing but a join carries a container.
+  expect(eventKey(ev(5, "die"))).toBe(`${ev(5, "die").time}|container|die|${ev(5, "die").id}`)
 })
 
 test("a loop's length reads in the unit it is in", () => {

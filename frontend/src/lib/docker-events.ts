@@ -49,7 +49,10 @@ const LOOP_GAP_MS = 10 * 60_000
 const OOM_EXIT_MS = 1_000
 
 export function eventKey(event: DockerEvent) {
-  return `${event.time}|${event.type}|${event.action}|${event.id ?? event.name}`
+  const key = `${event.time}|${event.type}|${event.action}|${event.id ?? event.name}`
+  // A network's join or leave is the network's event about a container: two
+  // containers joining it in one instant are two events, not one copy.
+  return event.container ? `${key}|${event.container}` : key
 }
 
 /**
