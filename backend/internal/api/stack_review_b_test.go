@@ -164,6 +164,8 @@ func TestRemovingAStackComposeCannotReadTakesItDownByItsLabel(t *testing.T) {
 		"com.docker.compose.project.working_dir":      dir,
 		"com.docker.compose.project.config_files":     filepath.Join(dir, "compose.yaml"),
 		"com.docker.compose.project.environment_file": filepath.Join(dir, ".just-dashboard-env-123"),
+		"io.just-dashboard.managed":                   "true",
+		"io.just-dashboard.environment-id":            "7",
 	}
 	capture := failingDockerOnPath(t)
 	engine := &removalEngine{
@@ -327,6 +329,81 @@ func TestAStackServiceLogSourceTakesEveryNameComposeDoes(t *testing.T) {
 	for _, service := range []string{"", "-x", ".", "..", "a/b", "a b", "web;ls"} {
 		if _, err := parseLogTarget("stack:shop/" + service); err == nil {
 			t.Errorf("stack:shop/%s should be refused", service)
+		}
+	}
+}
+
+// A compose project is only its name. Removing an archived deployment's
+// stack never reaches a container no deployment made under that name (a
+// stack started by hand as jd-e7, or the dashboard's own run under it): the
+// removal is refused before compose runs and before anything is taken by
+// its label, naming the container. A project with a longer name (jd-e70)
+// is another project, and a name that is no deployment's is never one to
+// remove by.
+func TestRemovingADeploymentsStackNeverTakesAContainerItDidNotMake(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "checkout")
+	writeStackFile(t, filepath.Join(dir, "compose.yaml"), "services:\n  web:\n    image: nginx:1.27\n")
+	deployed := map[string]string{
+		"com.docker.compose.project": "jd-e7", "com.docker.compose.service": "web",
+		"com.docker.compose.project.working_dir":  dir,
+		"com.docker.compose.project.config_files": filepath.Join(dir, "compose.yaml"),
+		"io.just-dashboard.managed":               "true", "io.just-dashboard.environment-id": "7",
+	}
+	byHand := map[string]string{"com.docker.compose.project": "jd-e7", "com.docker.compose.service": "tool",
+		"com.docker.compose.project.working_dir": "/srv/tools"}
+	otherEnvironment := mergeLabels(deployed, map[string]string{"io.just-dashboard.environment-id": "70"})
+	target := deploy.RemovalTarget{Kind: "compose_stack", ResourceID: "jd-e7", WorkingDirectory: dir}
+
+	for name, foreign := range map[string]map[string]string{"by hand": byHand, "another environment's": otherEnvironment} {
+		capture := fakeDockerOnPath(t)
+		engine := &removalEngine{
+			containers: []map[string]any{
+				removalContainer("c1", "jd-e7-web-1", "running", deployed, "jd-e7_default"),
+				removalContainer("c2", "jd-e7-tool-1", "running", foreign, "jd-e7_default"),
+			},
+			networks: []map[string]any{removalNetwork("n1", "jd-e7_default", "jd-e7")},
+		}
+		remover := removerOver(t, engine)
+		err := remover.RemoveManagedResource(context.Background(), target)
+		if err == nil || !strings.Contains(err.Error(), "no deployment made (jd-e7-tool-1)") {
+			t.Fatalf("%s: removal = %v", name, err)
+		}
+		if raw, err := os.ReadFile(capture); err == nil {
+			t.Fatalf("%s: compose ran: %s", name, raw)
+		}
+		if len(engine.calls) != 0 || len(remover.byLabel) != 0 {
+			t.Fatalf("%s: calls = %q, by label = %+v", name, engine.calls, remover.byLabel)
+		}
+	}
+
+	// A longer project's containers are no part of it.
+	capture := fakeDockerOnPath(t)
+	longer := mergeLabels(deployed, map[string]string{"com.docker.compose.project": "jd-e70", "io.just-dashboard.environment-id": "70"})
+	engine := &removalEngine{containers: []map[string]any{
+		removalContainer("c1", "jd-e7-web-1", "exited", deployed),
+		removalContainer("c3", "jd-e70-web-1", "running", longer),
+	}}
+	remover := removerOver(t, engine)
+	if err := remover.RemoveManagedResource(context.Background(), target); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(engine.calls, "|") != "remove c1" {
+		t.Fatalf("calls = %q", engine.calls)
+	}
+	if raw, _ := os.ReadFile(capture); !strings.Contains(string(raw), "--project-name jd-e7 ") {
+		t.Fatalf("compose ran as %q", raw)
+	}
+
+	for _, name := range []string{"shop", "jd-e", "jd-e07", "jd-e7x", "jd-e-1", "just-dashboard"} {
+		capture := fakeDockerOnPath(t)
+		engine := &removalEngine{}
+		err := removerOver(t, engine).RemoveManagedResource(context.Background(),
+			deploy.RemovalTarget{Kind: "compose_stack", ResourceID: name, WorkingDirectory: dir})
+		if err == nil || !strings.Contains(err.Error(), "is not a deployment's compose project") {
+			t.Errorf("%s: removal = %v", name, err)
+		}
+		if raw, err := os.ReadFile(capture); err == nil {
+			t.Errorf("%s: compose ran: %s", name, raw)
 		}
 	}
 }

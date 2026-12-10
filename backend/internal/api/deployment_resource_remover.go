@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
@@ -80,12 +81,39 @@ func (r *deploymentResourceRemover) composeProject(ctx context.Context, target d
 // still has all of it under the project's label. A `down` that failed was
 // counted as removed while the containers ran on: it is a removal only once
 // nothing of the project is left but its volumes, which stay either way.
+//
+// A compose project is only its name, so before anything runs every
+// container under it must be the deployment's (`io.just-dashboard.managed`
+// and its environment's id, which the release's override puts on each): a
+// stack somebody started by hand under the same name, or the dashboard's own
+// under a name it was given, would be taken down with it. Such a project is
+// refused, naming what is not the deployment's.
 func (r *deploymentResourceRemover) removeComposeStack(ctx context.Context, target deploy.RemovalTarget) error {
+	environment, ok := deploymentProjectEnvironment(target.ResourceID)
+	if !ok {
+		return fmt.Errorf("%q is not a deployment's compose project", target.ResourceID)
+	}
+	owner := map[string]string{"io.just-dashboard.managed": "true", "io.just-dashboard.environment-id": environment}
+	members, err := r.docker.ListContainersWithLabels(ctx, map[string]string{"com.docker.compose.project": target.ResourceID})
+	if err != nil {
+		return err
+	}
+	foreign := []string{}
+	for _, member := range members {
+		if member.ComposeStack == target.ResourceID &&
+			(member.Labels["io.just-dashboard.managed"] != "true" || member.Labels["io.just-dashboard.environment-id"] != environment) {
+			foreign = append(foreign, strings.TrimPrefix(member.Name, "/"))
+		}
+	}
+	if len(foreign) > 0 {
+		return fmt.Errorf("%s also names containers no deployment made (%s); nothing was taken down",
+			target.ResourceID, strings.Join(foreign, ", "))
+	}
 	res, composeErr := r.docker.RunCompose(ctx, r.composeProject(ctx, target), dockerx.ComposeDown, "")
 	if composeErr == nil && res.ExitCode != 0 {
 		composeErr = fmt.Errorf("compose down exited with status %d", res.ExitCode)
 	}
-	left, err := r.docker.TakeDownComposeByLabel(ctx, target.ResourceID)
+	left, err := r.docker.TakeDownComposeByLabel(ctx, target.ResourceID, owner)
 	if len(left.Containers)+len(left.Networks) > 0 {
 		r.byLabel = append(r.byLabel, composeByLabel{Project: target.ResourceID, ComposeTakenDown: left})
 	}
@@ -170,4 +198,19 @@ func (r *deploymentResourceRemover) RemoveManagedResource(ctx context.Context, t
 	default:
 		return deploy.Unavailable(fmt.Errorf("resource owner for %s is unavailable", target.Kind))
 	}
+}
+
+// deploymentProjectEnvironment is the environment id a deployment's compose
+// project is named for (`jd-e<id>`, deploy's runtime owner), as its labels
+// write it.
+func deploymentProjectEnvironment(project string) (string, bool) {
+	id, ok := strings.CutPrefix(project, "jd-e")
+	if !ok {
+		return "", false
+	}
+	n, err := strconv.ParseInt(id, 10, 64)
+	if err != nil || n <= 0 || strconv.FormatInt(n, 10) != id {
+		return "", false
+	}
+	return id, true
 }

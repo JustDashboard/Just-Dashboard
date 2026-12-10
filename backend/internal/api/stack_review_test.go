@@ -193,6 +193,8 @@ func TestRemovingADeploymentsStackTakesDownItsOwnProject(t *testing.T) {
 		"com.docker.compose.service":              "web",
 		"com.docker.compose.project.working_dir":  dir,
 		"com.docker.compose.project.config_files": filepath.Join(dir, "compose.yaml") + "," + filepath.Join(dir, "release.yaml"),
+		"io.just-dashboard.managed":               "true",
+		"io.just-dashboard.environment-id":        "7",
 	})}}
 	capture := fakeDockerOnPath(t)
 	remover := removerOver(t, live)

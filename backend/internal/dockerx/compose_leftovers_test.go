@@ -21,6 +21,9 @@ type leftoverEngine struct {
 	containers []map[string]any
 	networks   []map[string]any
 	calls      []string
+	// unfiltered lists every container whatever was asked, as a daemon
+	// whose filter cannot be trusted.
+	unfiltered bool
 }
 
 func (e *leftoverEngine) serve(t *testing.T) *httptest.Server {
@@ -44,7 +47,7 @@ func (e *leftoverEngine) serve(t *testing.T) *httptest.Server {
 				keep := true
 				for _, want := range args.Get("label") {
 					key, value, _ := strings.Cut(want, "=")
-					if labels[key] != value {
+					if labels[key] != value && !e.unfiltered {
 						keep = false
 					}
 				}
@@ -122,7 +125,7 @@ func TestAComposeProjectIsTakenDownByItsLabel(t *testing.T) {
 	client := New(engine.serve(t).URL)
 	t.Cleanup(func() { _ = client.Close() })
 
-	got, err := client.TakeDownComposeByLabel(context.Background(), "jd-e7")
+	got, err := client.TakeDownComposeByLabel(context.Background(), "jd-e7", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,11 +144,11 @@ func TestAComposeProjectIsTakenDownByItsLabel(t *testing.T) {
 	// Taken down already: only a network it left, and the second time nothing.
 	engine.networks = append(engine.networks, engineNetwork("n7", "jd-e7_renamed", "jd-e7"))
 	engine.calls = nil
-	if got, err := client.TakeDownComposeByLabel(context.Background(), "jd-e7"); err != nil ||
+	if got, err := client.TakeDownComposeByLabel(context.Background(), "jd-e7", nil); err != nil ||
 		len(got.Containers) != 0 || strings.Join(got.Networks, ",") != "jd-e7_renamed" {
 		t.Fatalf("the second time = %+v, %v", got, err)
 	}
-	if got, err := client.TakeDownComposeByLabel(context.Background(), "jd-e7"); err != nil || len(got.Containers)+len(got.Networks) != 0 {
+	if got, err := client.TakeDownComposeByLabel(context.Background(), "jd-e7", nil); err != nil || len(got.Containers)+len(got.Networks) != 0 {
 		t.Fatalf("the third time = %+v, %v", got, err)
 	}
 }
@@ -157,7 +160,7 @@ func TestTakingDownByLabelRefusesANameComposeWouldNotWrite(t *testing.T) {
 	client := New(engine.serve(t).URL)
 	t.Cleanup(func() { _ = client.Close() })
 	for _, name := range []string{"", "-x", "Shop", "a/b"} {
-		if _, err := client.TakeDownComposeByLabel(context.Background(), name); err == nil {
+		if _, err := client.TakeDownComposeByLabel(context.Background(), name, nil); err == nil {
 			t.Errorf("%q was taken down", name)
 		}
 	}
@@ -177,5 +180,45 @@ func TestComposeLeftoversNeedTheMembersRead(t *testing.T) {
 	got := composeLeftovers("shop", networks)
 	if len(got) != 1 || got[0].Name != "shop_default" {
 		t.Fatalf("leftovers = %+v", got)
+	}
+}
+
+// Only the project named exactly, and only the containers that carry the
+// owner's labels too: a project whose name starts like this one's, and a
+// container somebody started by hand under the same project name, stay, even
+// where the daemon's filter lets them through.
+func TestTakingDownByLabelTakesOnlyTheOwnersContainersOfThatExactProject(t *testing.T) {
+	owner := map[string]string{"io.just-dashboard.managed": "true", "io.just-dashboard.environment-id": "7"}
+	ours := engineContainer("c1", "jd-e7-web-1", "running", "jd-e7", "jd-e7_default")
+	for key, value := range owner {
+		ours["Labels"].(map[string]string)[key] = value
+	}
+	longer := engineContainer("c2", "jd-e70-web-1", "running", "jd-e70", "jd-e70_default")
+	for key, value := range map[string]string{"io.just-dashboard.managed": "true", "io.just-dashboard.environment-id": "70"} {
+		longer["Labels"].(map[string]string)[key] = value
+	}
+	byHand := engineContainer("c3", "jd-e7-tool-1", "running", "jd-e7", "jd-e7_default")
+	for _, unfiltered := range []bool{false, true} {
+		engine := &leftoverEngine{
+			unfiltered: unfiltered,
+			containers: []map[string]any{ours, longer, byHand},
+			networks: []map[string]any{
+				engineNetwork("n1", "jd-e7_default", "jd-e7"),
+				engineNetwork("n2", "jd-e70_default", "jd-e70"),
+			},
+		}
+		client := New(engine.serve(t).URL)
+		got, err := client.TakeDownComposeByLabel(context.Background(), "jd-e7", owner)
+		_ = client.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The network stays: the container started by hand is attached to it.
+		if strings.Join(got.Containers, ",") != "jd-e7-web-1" || len(got.Networks) != 0 {
+			t.Fatalf("unfiltered %v: taken down = %+v", unfiltered, got)
+		}
+		if strings.Join(engine.calls, "|") != "stop c1|remove c1 force=1 v=" {
+			t.Fatalf("unfiltered %v: calls = %q", unfiltered, engine.calls)
+		}
 	}
 }

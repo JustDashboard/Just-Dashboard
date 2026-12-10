@@ -22,8 +22,10 @@ type ComposeTakenDown struct {
 // removed, and then its networks nothing is attached to (composeLeftovers).
 // Volumes stay, as `down` without -v leaves them. A project compose took down
 // already has nothing left but a network compose no longer declares, which is
-// taken too.
-func (c *Client) TakeDownComposeByLabel(ctx context.Context, project string) (ComposeTakenDown, error) {
+// taken too. owner are labels every container taken must carry as well (a
+// deployment's own, which a stack somebody started by hand under the same
+// name does not): the project's label alone is only its name.
+func (c *Client) TakeDownComposeByLabel(ctx context.Context, project string, owner map[string]string) (ComposeTakenDown, error) {
 	out := ComposeTakenDown{Containers: []string{}, Networks: []string{}}
 	if !validComposeProjectName(project) {
 		return out, fmt.Errorf("%w: %q is not a compose project name", ErrComposeProject, project)
@@ -33,16 +35,19 @@ func (c *Client) TakeDownComposeByLabel(ctx context.Context, project string) (Co
 		return out, err
 	}
 	defer c.forgetDiskUsage()
-	members, err := c.listContainerSummaries(ctx, container.ListOptions{
-		All: true, Filters: labelFilters(map[string]string{labelProject: project}),
-	})
+	wanted := map[string]string{labelProject: project}
+	for key, value := range owner {
+		wanted[key] = value
+	}
+	members, err := c.listContainerSummaries(ctx, container.ListOptions{All: true, Filters: labelFilters(wanted)})
 	if err != nil {
 		return out, err
 	}
 	var failures error
 	for _, member := range members {
-		if member.ComposeStack != project {
-			// The daemon's filter, held to the label again.
+		if !carries(member.Labels, wanted) {
+			// The daemon's filter, held to the labels again, exactly: a
+			// project named like this one's prefix is another project.
 			continue
 		}
 		if member.State == "running" || member.State == "restarting" || member.State == "paused" {
@@ -92,4 +97,14 @@ func composeLeftovers(project string, networks []Network) []Network {
 		out = append(out, nw)
 	}
 	return out
+}
+
+// carries says whether labels hold every one of want, value for value.
+func carries(labels, want map[string]string) bool {
+	for key, value := range want {
+		if got, ok := labels[key]; !ok || got != value {
+			return false
+		}
+	}
+	return true
 }
