@@ -198,6 +198,14 @@ export const workflows: GitHubWorkflow[] = [
       message: "It has no workflow_dispatch trigger, so it runs only on push and pull_request.",
     },
   },
+  {
+    id: 703,
+    name: "Nightly audit",
+    path: ".github/workflows/audit.yml",
+    state: "disabled_manually",
+    htmlUrl: "https://github.com/northwind/api/actions/workflows/audit.yml",
+    dispatch: { available: false, inputs: [] },
+  },
 ]
 
 const run = (id: number, over: Partial<GitHubRun> = {}): GitHubRun => ({
@@ -221,7 +229,13 @@ const run = (id: number, over: Partial<GitHubRun> = {}): GitHubRun => ({
 
 export const runs: GitHubRun[] = [
   run(9103, { status: "in_progress", conclusion: undefined }),
-  run(9102, { conclusion: "failure", title: "Retry the payment webhook twice" }),
+  run(9102, {
+    name: "Deploy",
+    workflowId: 701,
+    event: "workflow_dispatch",
+    conclusion: "failure",
+    title: "Retry the payment webhook twice",
+  }),
   run(9101),
 ]
 
@@ -248,6 +262,8 @@ export async function mockGitHubRepo(
   options: Omit<GitHubMockOptions, "handle" | "repositories"> & {
     /** Collaborators of a repository whose role cannot list them. */
     unreadableCollaborators?: boolean
+    /** Workflows GitHub will not list to this account. */
+    unreadableWorkflows?: boolean
   } = {},
 ): Promise<RepoMock> {
   const repos = repositories.map((repo) => ({ ...repo }))
@@ -381,11 +397,19 @@ export async function mockGitHubRepo(
       return true
     }
     if (rest === "/actions/workflows") {
-      await json(route, { workflows, readable: true })
+      if (options.unreadableWorkflows) {
+        await json(route, {
+          workflows: [],
+          readable: false,
+          message: "GitHub lists the workflows only to people with push access or more.",
+        })
+      } else await json(route, { workflows, readable: true })
       return true
     }
     if (rest === "/actions/runs") {
-      await json(route, { runs: page1 ? runs : [], hasMore: false })
+      const workflow = url.searchParams.get("workflow")
+      const listed = runs.filter((r) => !workflow || String(r.workflowId) === workflow)
+      await json(route, { runs: page1 ? listed : [], hasMore: false })
       return true
     }
     if (/^\/actions\/workflows\/\d+\/dispatch$/.test(rest)) {

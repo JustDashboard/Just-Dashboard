@@ -76,10 +76,7 @@ test.describe("the frame", () => {
       "true",
     )
     await page.goto(`${API}&tab=collaborators`)
-    await expect(page.getByRole("tab", { name: "Access" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    )
+    await expect(page.getByRole("tab", { name: "Access" })).toHaveAttribute("aria-selected", "true")
   })
 
   test("moving to another view leaves the last view's place in the address behind", async ({
@@ -384,26 +381,105 @@ test.describe("the views", () => {
     await expect(page).toHaveURL(/issue=60$/)
   })
 
-  test("Actions: Run only for a dispatchable workflow, with its inputs; runs re-run and cancel", async ({
+  test("Actions: the workflows beside their runs, held to the window, rows of one height", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=actions`)
+    const runs = page.locator("[data-slot=github-runs]")
+    await expect(runs.getByRole("listitem")).toHaveCount(3)
+
+    // "All workflows" first and picked, then each workflow with its file.
+    const items = page.locator("[data-slot=github-workflows] > li")
+    await expect(items).toHaveCount(4)
+    await expect(items.first()).toHaveText("All workflows")
+    await expect(items.first().getByRole("button")).toHaveAttribute("aria-current", "true")
+    await expect(items.nth(1)).toContainText(".github/workflows/deploy.yml")
+    // A disabled workflow says so; an active one says nothing.
+    await expect(items.nth(3)).toContainText("disabled")
+    await expect(items.nth(1)).not.toContainText("active")
+    await oneHeight(items.getByRole("button"))
+
+    // Side by side, the runs the rest of the width.
+    const side = await page.locator("[data-slot=pane][aria-label=Workflows]").boundingBox()
+    const work = await page.locator("[data-slot=pane][aria-label=Runs]").boundingBox()
+    expect(side && work && work.x).toBeGreaterThanOrEqual((side?.x ?? 0) + (side?.width ?? 0) - 1)
+    expect(Math.abs((side?.y ?? 0) - (work?.y ?? 1))).toBeLessThan(1)
+
+    // The runs' state is a dot and its word in one column; their titles line up.
+    await expect(runs.getByText("running", { exact: true })).toBeVisible()
+    await expect(runs.getByText("failed", { exact: true })).toBeVisible()
+    await oneHeight(runs.getByRole("listitem"))
+    const titles = await runs
+      .getByRole("listitem")
+      .getByRole("link")
+      .evaluateAll((all) => all.map((a) => Math.round(a.getBoundingClientRect().x)))
+    expect(new Set(titles).size).toBe(1)
+    // With every workflow listed, each run names its own.
+    await expect(runs.getByRole("listitem").first()).toContainText("CI ·")
+    // The title opens the run on GitHub, in this tab, with no arrow.
+    const link = runs.getByRole("link", { name: "Bill annual plans on the renewal date" }).first()
+    await expect(link).toHaveAttribute("href", "https://github.com/northwind/api/actions/runs/9103")
+    await expect(link).not.toHaveAttribute("target", /.*/)
+
+    // Only the runs pane scrolls; the shell holds still.
+    const shell = await page.evaluate(() => {
+      const main = document.scrollingElement!
+      return main.scrollHeight - main.clientHeight
+    })
+    expect(shell).toBeLessThanOrEqual(0)
+  })
+
+  test("Actions: picking a workflow narrows the runs and writes the address", async ({ page }) => {
+    await mockGitHubRepo(page)
+    await page.goto(`${API}&tab=actions`)
+    const runsRead: string[] = []
+    page.on("request", (request) => {
+      const url = new URL(request.url())
+      if (url.pathname.endsWith("/actions/runs"))
+        runsRead.push(url.searchParams.get("workflow") ?? "")
+    })
+    await page.getByRole("button", { name: /^CI/ }).click()
+    await expect(page).toHaveURL(/tab=actions&workflow=702$/)
+    await expect(page.locator("[data-slot=pane][aria-label=Runs]").getByRole("heading")).toHaveText(
+      "CI",
+    )
+    await expect.poll(() => runsRead.at(-1)).toBe("702")
+    // One workflow's runs do not repeat its name.
+    await expect(page.locator("[data-slot=github-runs] li").first()).not.toContainText("CI ·")
+    // GitHub's page for the workflow, in this tab.
+    await page.getByRole("button", { name: "More for CI" }).click()
+    await expect(page.getByRole("menuitem", { name: "Open on GitHub" })).toHaveAttribute(
+      "href",
+      "https://github.com/northwind/api/actions/workflows/ci.yml",
+    )
+    await page.keyboard.press("Escape")
+
+    // The address opens it, and Back returns to every workflow.
+    await page.goto(`${API}&tab=actions&workflow=701`)
+    await expect(page.locator("[data-slot=pane][aria-label=Runs]").getByRole("heading")).toHaveText(
+      "Deploy",
+    )
+    await page.getByRole("button", { name: "All workflows" }).click()
+    await expect(page).toHaveURL(/tab=actions$/)
+    await page.goBack()
+    await expect(page).toHaveURL(/workflow=701$/)
+  })
+
+  test("Actions: Run only for a dispatchable workflow, with its inputs; re-run and cancel", async ({
     page,
   }) => {
     const mock = await mockGitHubRepo(page)
-    await page.goto(`${API}&tab=actions`)
-    const workflows = page.locator("[data-slot=github-workflows]")
-    await expect(workflows.getByRole("listitem")).toHaveCount(2)
-    await expect(workflows.getByRole("button", { name: /^Run / })).toHaveCount(1)
-    await expect(
-      workflows.locator("[data-workflow='.github/workflows/ci.yml'] [data-slot=no-dispatch]"),
-    ).toBeVisible()
+    await page.goto(`${API}&tab=actions&workflow=702`)
+    const head = page.locator("[data-slot=pane][aria-label=Runs] [data-slot=pane-header]")
+    await expect(head.locator("[data-slot=no-dispatch]")).toHaveText("Runs on its triggers")
+    await expect(head.getByRole("button", { name: /^Run / })).toHaveCount(0)
+    await head.locator("[data-slot=no-dispatch]").focus()
+    await expect(page.getByRole("tooltip")).toContainText("push and pull_request")
 
-    const runs = page.locator("[data-slot=github-runs]")
-    await expect(runs.getByRole("listitem")).toHaveCount(3)
-    await oneHeight(runs.locator("[data-slot=row] > *"))
-    await expect(runs.getByText("running", { exact: true })).toBeVisible()
-    await expect(runs.getByText("failed", { exact: true })).toBeVisible()
-    await expect(runs.getByRole("button", { name: "Cancel run 103" })).toBeVisible()
-
-    await workflows.getByRole("button", { name: "Run Deploy" }).click()
+    await page.getByRole("button", { name: /^Deploy/ }).click()
+    await head.getByRole("button", { name: "Run Deploy" }).click()
     const dialog = page.getByRole("dialog", { name: "Run Deploy" })
     await expect(dialog.getByRole("switch")).toBeChecked()
     await dialog.getByLabel("note").fill("hotfix")
@@ -414,13 +490,66 @@ test.describe("the views", () => {
       inputs: { environment: "staging", dry_run: "true", note: "hotfix" },
     })
 
+    await page.getByRole("button", { name: "All workflows" }).click()
+    const runs = page.locator("[data-slot=github-runs]")
     await runs.getByRole("button", { name: "Re-run run 102" }).click()
+    await expect(page.getByRole("menuitem")).toHaveText(["Re-run all jobs", "Re-run failed jobs"])
     await page.getByRole("menuitem", { name: "Re-run failed jobs" }).click()
     await expect
       .poll(() => mock.calls.find((c) => c.path === "/actions/runs/9102/rerun")?.body)
-      .toEqual({
-        failedOnly: true,
-      })
+      .toEqual({ failedOnly: true })
+
+    // A run that succeeded is run again whole, with no menu.
+    await runs.getByRole("button", { name: "Re-run run 101" }).click()
+    await expect
+      .poll(() => mock.calls.find((c) => c.path === "/actions/runs/9101/rerun")?.body)
+      .toEqual({ failedOnly: false })
+
+    await runs.getByRole("button", { name: "Cancel run 103" }).click()
+    const confirm = page.getByRole("dialog", { name: "Cancel run 103" })
+    await confirm.getByRole("button", { name: "Cancel run" }).click()
+    await expect
+      .poll(() => mock.calls.some((c) => c.path === "/actions/runs/9103/cancel"))
+      .toBe(true)
+  })
+
+  test("Actions: workflows GitHub would not list say why in one line", async ({ page }) => {
+    await mockGitHubRepo(page, { unreadableWorkflows: true })
+    await page.goto(`${API}&tab=actions`)
+    await expect(page.locator("[data-slot=github-workflows-unreadable]")).toHaveText(
+      "GitHub lists the workflows only to people with push access or more.",
+    )
+    await expect(page.locator("[data-slot=github-workflows] > li")).toHaveCount(1)
+    await expect(page.locator("[data-slot=github-runs] li")).toHaveCount(3)
+  })
+
+  test("Actions: on a phone one pane at a time, the bar at the foot, nothing sideways", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`${API}&tab=actions`)
+    const bar = page.getByRole("navigation", { name: "Actions" })
+    const runs = page.locator("[data-slot=pane][aria-label=Runs]")
+    const workflows = page.locator("[data-slot=pane][aria-label=Workflows]")
+    await expect(runs).toBeVisible()
+    await expect(workflows).toBeHidden()
+    await expect(bar.getByRole("button", { name: "Runs" })).toHaveAttribute("aria-current", "page")
+
+    await bar.getByRole("button", { name: "Workflows" }).click()
+    await expect(workflows).toBeVisible()
+    await expect(runs).toBeHidden()
+    await workflows.getByRole("button", { name: /^CI/ }).click()
+    await expect(runs).toBeVisible()
+    await expect(runs.getByRole("heading")).toHaveText("CI")
+    await expect(page).toHaveURL(/workflow=702$/)
+    // A run's verbs are there to press without a pointer to hover.
+    await expect(runs.getByRole("button", { name: "Re-run run 101" })).toBeVisible()
+
+    const wide = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    )
+    expect(wide).toBeLessThanOrEqual(0)
   })
 
   test("Collaborators: roles, invitations, and the unreadable state", async ({ page }) => {
@@ -456,6 +585,16 @@ test.describe("abilities", () => {
       /Your role on acme-labs\/design-system is read/,
     )
     await expect(page.getByRole("button", { name: "New branch" })).toBeDisabled()
+
+    // Actions: Run and a run's verbs are held with the same reason.
+    await page.goto("/github/acme-labs/design-system?account=1&tab=actions&workflow=701")
+    const runs = page.locator("[data-slot=pane][aria-label=Runs]")
+    await expect(runs.getByRole("button", { name: "Run Deploy" })).toBeDisabled()
+    await expect(runs.locator("[data-slot=pane-header] [data-slot=blocked]")).toHaveAttribute(
+      "aria-label",
+      /Your role on acme-labs\/design-system is read/,
+    )
+    await expect(runs.getByRole("button", { name: "Re-run run 102" })).toBeDisabled()
 
     await page.goto("/github/acme-labs/design-system?account=1&tab=settings")
     const form = page.getByRole("form", { name: "Repository settings" })

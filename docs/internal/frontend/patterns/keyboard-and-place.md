@@ -135,6 +135,7 @@ to the window below the break so the pane has a height to be the whole of. These
 | The server map | `lg` | Systems, Map, Inspector | the canvas |
 | A deployment run | `lg` | Logs, Steps, Step | Logs while it runs, else Steps (how it ended over its steps) |
 | A database's Logs | `lg` | Live, History, Insights, its queries and the source's own views | the view the address or the tab last read |
+| A GitHub repository's Actions | `lg` | Workflows, Runs | Runs (picking a workflow returns to them) |
 
 Logs and the tools run to the screen's edges below `md` and open on the thing the page is for; picking a
 source or a tool returns to it. Logs keeps its tablet layout from `md` to `lg` (the rail stacked over the
