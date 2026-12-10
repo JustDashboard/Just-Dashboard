@@ -136,13 +136,32 @@ func newDeploymentBackupGate(store *backups.Store, runner *backups.Runner, docke
 			if err != nil {
 				return "", err
 			}
-			if volume.Driver != "local" || !filepath.IsAbs(volume.Mountpoint) {
-				return "", errors.New("volume requires a backup adapter for its storage driver")
-			}
-			return volume.Mountpoint, nil
+			return gateVolumeFolder(volume.Driver, volume.Mountpoint, volume.Options)
 		}
 	}
 	return gate
+}
+
+// errVolumeKeptElsewhere is a persistent volume whose files no folder on this
+// server holds at every moment: a share, memory or another filesystem the
+// local driver mounts only while a container uses it. Its mountpoint is an
+// empty folder the rest of the time, so an archive of it proves nothing.
+var errVolumeKeptElsewhere = errors.New("volume keeps its files where a backup on this server cannot read them; it requires a backup adapter where they are kept")
+
+// gateVolumeFolder is the folder a backup must cover for a persistent volume
+// to count as covered: where its files are at every moment (a plain volume's
+// mountpoint, the folder a bind volume binds), as the coverage report reads
+// it. A volume kept elsewhere blocks the gate rather than passing on an
+// archive of its empty mountpoint.
+func gateVolumeFolder(driver, mountpoint string, options map[string]string) (string, error) {
+	if driver != "local" || !filepath.IsAbs(mountpoint) {
+		return "", errors.New("volume requires a backup adapter for its storage driver")
+	}
+	folder, elsewhere := dockerx.VolumeFolder(driver, mountpoint, options)
+	if folder == "" {
+		return "", fmt.Errorf("%w (%s)", errVolumeKeptElsewhere, elsewhere)
+	}
+	return folder, nil
 }
 
 func (g *deploymentBackupGate) Evaluate(ctx context.Context, request deploy.BackupGateRequest) (deploy.BackupGateEvidence, error) {
@@ -284,6 +303,9 @@ func (g *deploymentBackupGate) coverage(ctx context.Context, job *backups.Job, p
 				return nil, nativeDumps, detail, errors.New(detail)
 			}
 			source, err = g.volumeMount(ctx, source)
+			if errors.Is(err, errVolumeKeptElsewhere) {
+				return nil, nativeDumps, "persistent volume's files are not in a folder this server can archive", err
+			}
 			if err != nil {
 				return nil, nativeDumps, "persistent volume could not be inspected", err
 			}

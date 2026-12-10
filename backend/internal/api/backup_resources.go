@@ -57,6 +57,13 @@ type backupResource struct {
 	// native dump. A paused job is listed under coveredBy but does not count.
 	Protected    bool       `json:"protected"`
 	LastBackupAt *time.Time `json:"lastBackupAt,omitempty"`
+	// Elsewhere is where a volume's files are kept when no folder on this
+	// server holds them at every moment (dockerx.KeptOnShare, KeptInMemory,
+	// KeptOnMount, KeptByDriver). Such a volume has no paths and suggests no
+	// job: its mountpoint is an empty folder whenever no container uses it,
+	// so a job of it would archive nothing and report success. It is neither
+	// protected nor waiting to be, and sorts with what needs nothing done.
+	Elsewhere string `json:"elsewhere,omitempty"`
 }
 
 type backupSuggestion struct {
@@ -178,27 +185,9 @@ func (s *Server) backupResources(ctx context.Context, all []*backups.Job) backup
 		report.Unavailable["docker"] = dockerUnavailableReason(err)
 	} else {
 		for _, v := range volumes {
-			if v.Driver != "local" || !filepath.IsAbs(v.Mountpoint) {
-				continue
+			if res, ok := volumeBackupResource(v); ok {
+				add(res)
 			}
-			var users, running []string
-			for _, u := range v.UsedBy {
-				users = append(users, u.Name)
-				if u.State == "running" {
-					running = append(running, u.Name)
-				}
-			}
-			detail := "Not mounted by any container"
-			if len(users) > 0 {
-				detail = "Mounted by " + strings.Join(users, ", ")
-			}
-			add(backupResource{
-				Kind: "volume", ID: v.Name, Name: v.Name, Detail: detail,
-				Paths: []string{v.Mountpoint},
-				Suggest: backupSuggestion{
-					Name: "Volume " + v.Name, Sources: []string{v.Mountpoint}, PauseContainers: running,
-				},
-			})
 		}
 		if stacks, err := s.modules.docker.ListStacks(ctx, s.Cfg.ComposeRoots); err == nil {
 			for _, st := range stacks {
@@ -283,19 +272,64 @@ func (s *Server) backupResources(ctx context.Context, all []*backups.Job) backup
 	for i := range report.Resources {
 		coverResource(&report.Resources[i], jobs)
 	}
-	// Unprotected first, then by kind and name, so what needs doing is at
-	// the top of the list.
-	sort.SliceStable(report.Resources, func(i, j int) bool {
-		a, b := report.Resources[i], report.Resources[j]
-		if a.Protected != b.Protected {
-			return !a.Protected
+	sortBackupResources(report.Resources)
+	return report
+}
+
+// sortBackupResources puts what needs a job first, then by kind and name, so
+// what needs doing is at the top of the list. A volume kept elsewhere needs
+// nothing done here, and sorts with what is protected.
+func sortBackupResources(resources []backupResource) {
+	needs := func(res backupResource) bool { return !res.Protected && res.Elsewhere == "" }
+	sort.SliceStable(resources, func(i, j int) bool {
+		a, b := resources[i], resources[j]
+		if needs(a) != needs(b) {
+			return needs(a)
 		}
 		if a.Kind != b.Kind {
 			return a.Kind < b.Kind
 		}
 		return a.Name < b.Name
 	})
-	return report
+}
+
+// volumeBackupResource is a Docker volume as the coverage report lists it.
+// A job takes its files from where they are at every moment: a plain
+// volume's mountpoint, or the folder a bind volume binds (`DataPath`), which a
+// job covering that folder or a parent of it protects, and which a restore
+// puts back as a folder. A volume whose files no folder here holds at every
+// moment (a share, memory, another driver's) is listed with where they are
+// kept instead, and no job: its mountpoint is empty whenever no container
+// uses it. A plain volume with no mountpoint is not listed.
+func volumeBackupResource(v dockerx.VolumeDetail) (backupResource, bool) {
+	folder := v.DataPath
+	if !filepath.IsAbs(folder) {
+		folder = ""
+	}
+	if folder == "" && v.Elsewhere == "" {
+		return backupResource{}, false
+	}
+	var users, running []string
+	for _, u := range v.UsedBy {
+		users = append(users, u.Name)
+		if u.State == "running" {
+			running = append(running, u.Name)
+		}
+	}
+	detail := "Not mounted by any container"
+	if len(users) > 0 {
+		detail = "Mounted by " + strings.Join(users, ", ")
+	}
+	res := backupResource{Kind: "volume", ID: v.Name, Name: v.Name, Detail: detail}
+	if folder == "" {
+		res.Elsewhere = v.Elsewhere
+		return res, true
+	}
+	res.Paths = []string{folder}
+	res.Suggest = backupSuggestion{
+		Name: "Volume " + v.Name, Sources: []string{folder}, PauseContainers: running,
+	}
+	return res, true
 }
 
 // coverResource decides which jobs protect a resource. A file resource is

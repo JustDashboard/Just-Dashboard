@@ -12,8 +12,10 @@ import (
 )
 
 // A job's source can be a Docker volume's directory — the coverage report
-// suggests exactly that for every local volume. On the host that took the
-// backup the volume is there; on a fresh one it is not, and a directory made
+// suggests exactly that for every plain local volume. (For a bind volume it
+// suggests the folder the volume binds, which is a host path and restores as
+// one; for a share's or memory's volume it suggests nothing.) On the host that
+// took the backup the volume is there; on a fresh one it is not, and a directory made
 // where its data would live is not a volume: Docker does not know it, and its
 // own create later refuses the path that is already there. So the manifest
 // says which sources are volumes, and a restore in place asks Docker for the

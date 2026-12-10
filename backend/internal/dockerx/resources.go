@@ -57,11 +57,13 @@ func (c *Client) CreateVolume(ctx context.Context, spec VolumeSpec) (*Volume, er
 	if err != nil {
 		return nil, err
 	}
-	return &Volume{
+	created := &Volume{
 		Name: v.Name, Driver: v.Driver, Mountpoint: v.Mountpoint,
 		CreatedAt: v.CreatedAt, Scope: v.Scope, Labels: labelsOrEmpty(v.Labels), RefCount: 0,
 		MountType: optionMount(v.Options),
-	}, nil
+	}
+	created.DataPath, created.Elsewhere = VolumeFolder(v.Driver, v.Mountpoint, v.Options)
+	return created, nil
 }
 
 // labelsOrEmpty keeps a volume without labels an empty object on the wire. A
@@ -116,6 +118,60 @@ func volumeDataPath(driver, mountpoint string, options map[string]string) string
 	return filepath.Clean(device)
 }
 
+// Where a volume's files are kept when no folder on this server holds them at
+// every moment (Volume.Elsewhere). The mountpoint of such a volume is an empty
+// folder whenever no container uses it, so a backup taken of it here archives
+// nothing and reports success; the backups coverage says where the files are
+// instead of offering one.
+const (
+	// KeptOnShare is a network filesystem the local driver mounts: nfs, cifs …
+	KeptOnShare = "share"
+	// KeptInMemory is a tmpfs, whose files go when the last container stops.
+	KeptInMemory = "memory"
+	// KeptOnMount is any other filesystem the local driver mounts: a disk's
+	// device, or a bind of a folder this server cannot name.
+	KeptOnMount = "mount"
+	// KeptByDriver is another driver's volume, whose files are the driver's.
+	KeptByDriver = "driver"
+)
+
+// shareTypes are the filesystem types a local volume mounts from another
+// machine.
+var shareTypes = map[string]bool{
+	"nfs": true, "nfs4": true, "cifs": true, "smb3": true, "smbfs": true,
+	"ceph": true, "glusterfs": true, "sshfs": true, "fuse.sshfs": true, "9p": true,
+}
+
+// volumeElsewhere says where a volume's files are kept when no folder here
+// holds them at every moment (dataPath is empty), and nothing when one does.
+// A plain local volume with no mountpoint at all is neither.
+func volumeElsewhere(driver string, options map[string]string, dataPath string) string {
+	if dataPath != "" {
+		return ""
+	}
+	if driver != "local" {
+		return KeptByDriver
+	}
+	kind := options["type"]
+	switch {
+	case kind == "" && options["device"] == "":
+		return ""
+	case kind == "tmpfs" || kind == "ramfs":
+		return KeptInMemory
+	case shareTypes[kind]:
+		return KeptOnShare
+	}
+	return KeptOnMount
+}
+
+// VolumeFolder answers the folder on this server that holds a volume's files
+// at every moment, or, when none does, where they are kept instead (one of the
+// Kept* words). A backup reads the folder; it has nothing to read otherwise.
+func VolumeFolder(driver, mountpoint string, options map[string]string) (folder, elsewhere string) {
+	folder = volumeDataPath(driver, mountpoint, options)
+	return folder, volumeElsewhere(driver, options, folder)
+}
+
 type VolumeUser struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
@@ -138,11 +194,12 @@ func (c *Client) VolumeDetail(ctx context.Context, name string) (*VolumeDetail, 
 		Volume: Volume{
 			Name: v.Name, Driver: v.Driver, Mountpoint: v.Mountpoint,
 			CreatedAt: v.CreatedAt, Scope: v.Scope, Labels: labelsOrEmpty(v.Labels), RefCount: -1,
-			MountType: optionMount(v.Options), DataPath: volumeDataPath(v.Driver, v.Mountpoint, v.Options),
+			MountType: optionMount(v.Options),
 		},
 		UsedBy:  []VolumeUser{},
 		Options: v.Options,
 	}
+	d.DataPath, d.Elsewhere = VolumeFolder(v.Driver, v.Mountpoint, v.Options)
 	if du := c.diskUsage(ctx); du != nil {
 		for _, entry := range du.Volumes {
 			if entry.Name == v.Name && entry.UsageData != nil {
