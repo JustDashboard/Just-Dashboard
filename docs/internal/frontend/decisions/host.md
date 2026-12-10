@@ -672,7 +672,10 @@ a tablet's second line of them is there from the first paint, as the Containers 
 (`volumeOwner`, `use-volume-owners.ts`): a deployment's volume, whose compose project is
 `jd-e<environment>`, is named by its project from the fleet, as Containers names a deployment's
 containers; the dashboard's own volumes say Just Dashboard; then the compose project, then the
-lone container. **The reclaim is the list's own verb** (`useVolumeReclaim`): Reclaim at the
+lone container. Only the containers socket says that the dashboard run under another compose
+project's name is the dashboard, so a remembered holder holds the list in its ghosts until the
+socket's first frame, its close or six seconds (`VOLUME_OWNERS_WAIT_MS`), as the Stacks list holds a
+remembered kind; dropped at once, it showed every volume and narrowed a moment later. **The reclaim is the list's own verb** (`useVolumeReclaim`): Reclaim at the
 toolbar's far end, with what it frees on its face ("Reclaim 2.9 GB"), where Containers keeps Live;
 while it is pointed at or focused, the rows it would take are washed in amber, so what goes is
 seen before the dialog names it; the verdict and the Reclaimable chip narrow to them, and the
