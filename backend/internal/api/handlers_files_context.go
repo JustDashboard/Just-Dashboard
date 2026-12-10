@@ -401,13 +401,20 @@ func contextThings(in contextInputs) ([]fc.Thing, []fc.Job) {
 		if dir := filepath.Dir(v.Mountpoint); filepath.Base(dir) == v.Name {
 			paths = append(paths, dir)
 		}
-		add(fc.Thing{
-			Fact: fc.Fact{
-				Kind: fc.KindVolume, Source: fc.SourceDocker, Names: names, Image: image, State: state,
-				Href: "/docker/volumes/" + url.PathEscape(v.Name), Inherits: true,
-			},
-			Paths: paths, Notable: true,
-		})
+		fact := fc.Fact{
+			Kind: fc.KindVolume, Source: fc.SourceDocker, Names: names, Image: image, State: state,
+			Href: "/docker/volumes/" + url.PathEscape(v.Name), Inherits: true,
+		}
+		add(fc.Thing{Fact: fact, Paths: paths, Notable: true})
+		// A bind volume's files are the folder it binds (DataPath), which
+		// Open in Files opens; it is the volume's too. A top-level folder
+		// bound whole does not make everything in it the volume's, as a
+		// container's bind of one does not.
+		if folder := filepath.Clean(v.DataPath); filepath.IsAbs(v.DataPath) && folder != filepath.Clean(v.Mountpoint) {
+			deep := strings.Count(folder, "/") >= 2
+			fact.Inherits = deep
+			add(fc.Thing{Fact: fact, Paths: []string{folder}, Notable: deep})
+		}
 	}
 	for _, st := range in.stacks.Value {
 		href := "/docker/stacks/" + url.PathEscape(st.Name)

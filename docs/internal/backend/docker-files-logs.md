@@ -1104,7 +1104,9 @@ reads or response bytes.
 
 `GET /files/context?path=&hidden=` (`handlers_files_context.go`, mounted by
 `mountFilesContextRoutes` in the `/files` read group) says what the folder on screen and each entry
-in it is to this server: a Docker volume and the containers using it, a container's bind mount, a
+in it is to this server: a Docker volume and the containers using it (at its mountpoint, and a bind
+volume at the folder it binds too, which Open in Files opens; a top-level one does not make everything
+in it the volume's, `TestContextNamesABindVolumesFolderAsTheVolume`), a container's bind mount, a
 Compose project's folder and file, a site's root, configuration and logs, a certificate and its
 folder, the backup jobs covering it (or "not backed up" on a folder that matters), a backup job's
 local destination, a Git checkout with its branch and uncommitted count, a deployment's source and

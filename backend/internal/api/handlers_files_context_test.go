@@ -289,3 +289,52 @@ func TestFileContextNamesACapabilityForEverySource(t *testing.T) {
 		}
 	}
 }
+
+// A bind volume's files are the folder it binds, which Open in Files opens:
+// that folder is said as the volume's, as its mountpoint is, so the reader
+// sent there from the volume's page is told whose it is. A top-level folder
+// bound whole does not make everything in it the volume's, as a container's
+// bind of one does not.
+func TestContextNamesABindVolumesFolderAsTheVolume(t *testing.T) {
+	in := contextInputs{
+		containers: mapRead[[]dockerx.Container]{Have: true, Value: []dockerx.Container{
+			{ID: "j1", Name: "jellyfin", Image: "jellyfin/jellyfin", State: "running",
+				Mounts: []dockerx.MountPoint{{Type: "volume", Name: "photos", Source: "/var/lib/docker/volumes/photos/_data", Destination: "/photos"}}},
+		}},
+		volumes: mapRead[[]dockerx.Volume]{Have: true, Value: []dockerx.Volume{
+			{Name: "photos", Mountpoint: "/var/lib/docker/volumes/photos/_data", MountType: "bind", DataPath: "/srv/photos"},
+			{Name: "everything", Mountpoint: "/var/lib/docker/volumes/everything/_data", MountType: "bind", DataPath: "/srv"},
+			{Name: "plain", Mountpoint: "/var/lib/docker/volumes/plain/_data", DataPath: "/var/lib/docker/volumes/plain/_data"},
+		}},
+	}
+	things, _ := contextThings(in)
+	folders := map[string]fc.Thing{}
+	for _, th := range things {
+		if th.Fact.Kind != fc.KindVolume {
+			continue
+		}
+		for _, p := range th.Paths {
+			folders[p] = th
+		}
+	}
+	photos, ok := folders["/srv/photos"]
+	if !ok || photos.Fact.Names[0] != "photos" || photos.Fact.Href != "/docker/volumes/photos" ||
+		!photos.Fact.Inherits || !photos.Notable || photos.Fact.State != "used" {
+		t.Fatalf("the bound folder = %+v (found %v)", photos, ok)
+	}
+	if everything, ok := folders["/srv"]; !ok || everything.Fact.Inherits || everything.Notable {
+		t.Fatalf("a top-level folder bound whole made everything in it the volume's: %+v", everything)
+	}
+	if _, ok := folders["/var/lib/docker/volumes/photos/_data"]; !ok {
+		t.Fatal("the mountpoint is no longer said as the volume's")
+	}
+	plain := 0
+	for _, th := range things {
+		if th.Fact.Kind == fc.KindVolume && th.Fact.Names[0] == "plain" {
+			plain++
+		}
+	}
+	if plain != 1 {
+		t.Fatalf("a plain volume is said %d times", plain)
+	}
+}
