@@ -106,7 +106,9 @@ line. The header is the title, the state as a `Status` word spoken when it chang
 Dismiss. The well is one `max-h-80` `role="log"` region that follows the newest line, and its
 lines are `TranscriptRow`s. `JobConsole` maps job lines with `jobLineToTranscript` (status becomes
 a `note` heading, stderr a washed `warning`, the number is the job's `seq`). Docker's `RunConsole`
-maps compose lines with `streamKind` and puts the service before each line. A running job carries
+maps compose lines with `streamKind` and puts the service before each line; a run that ended
+without an exit code of its own (the server's error frame, a lost socket) says why through
+`useRunConsole().failed()`, which a stack's toast says rather than "exited with status -1". A running job carries
 the Tag "Keeps running if you leave"; the recent list beside it is the way back. A new console
 uses `ConsoleView`, not a `Pane` of `<div>`s.
 
