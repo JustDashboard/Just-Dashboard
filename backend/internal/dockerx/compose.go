@@ -54,6 +54,10 @@ type ComposeService struct {
 	// labelImageDigest, read by the deploy preview and never sent.
 	configHash  string
 	imageDigest string
+	// finished is a container that exited 0 with nobody asking it to: a job
+	// that ran and is done (SettleFinishedJobs), which a stack's state
+	// counts as done rather than down.
+	finished bool
 }
 
 type ComposeStack struct {

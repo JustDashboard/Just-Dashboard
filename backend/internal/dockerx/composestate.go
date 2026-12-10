@@ -48,6 +48,10 @@ const (
 	// StackUnknown — containers carry the project label but no compose file is
 	// reachable, so what the project *should* consist of cannot be known.
 	StackUnknown StackState = "unknown"
+	// StackFinished — nothing runs, and every service is a job that ran and
+	// exited 0 with nobody asking it to (SettleFinishedJobs): done, not down.
+	// The stack's page says Finished of the same stack from the same events.
+	StackFinished StackState = "finished"
 )
 
 // describeStack works out the state and the sentence that goes with it.
@@ -58,7 +62,7 @@ func describeStack(st *ComposeStack) (StackState, string) {
 	declared := len(st.Declared)
 	// Containers, for the answers about containers: whether Docker holds
 	// anything for the project, and what it holds when no file says more.
-	withContainers, runningContainers := 0, 0
+	withContainers, runningContainers, finishedContainers := 0, 0, 0
 	for _, svc := range st.Services {
 		if svc.Missing {
 			continue
@@ -67,8 +71,11 @@ func describeStack(st *ComposeStack) (StackState, string) {
 		if svc.State == "running" {
 			runningContainers++
 		}
+		if svc.finished {
+			finishedContainers++
+		}
 	}
-	_, running, unhealthy := countServices(st)
+	_, running, unhealthy, finished := countServices(st)
 
 	switch {
 	case withContainers == 0 && declared == 0:
@@ -80,17 +87,25 @@ func describeStack(st *ComposeStack) (StackState, string) {
 	case declared == 0:
 		// Containers exist and carry the label, but the file is somewhere this
 		// dashboard cannot see. Report what is true and do not invent a total.
+		if runningContainers == 0 && finishedContainers == withContainers {
+			return StackFinished, "Finished · " + plural(withContainers, "container", "containers") + " · compose file not found"
+		}
 		if runningContainers == 0 {
 			return StackStopped, "Stopped · " + plural(withContainers, "container", "containers") + " · compose file not found"
 		}
 		return StackUnknown, itoa(runningContainers) + " of " + plural(withContainers, "container running", "containers running") + " · compose file not found"
+	case running == 0 && finished == declared:
+		return StackFinished, "Finished · " + plural(declared, "service ran", "services ran") + " and exited"
 	case running == 0:
 		return StackStopped, "Stopped · " + itoa(declared) + " services defined"
-	case running < declared:
+	case running+finished < declared:
+		// A job that ran and is done is not what is missing.
 		return StackPartial, "Partially running · " + itoa(running) + "/" + itoa(declared) + " services"
 	case unhealthy > 0:
 		return StackDegraded, "Degraded · " + itoa(running) + "/" + itoa(declared) +
 			" services running, " + itoa(unhealthy) + " failing a health check"
+	case finished > 0:
+		return StackRunning, "Running · " + itoa(running) + "/" + itoa(declared) + " services · " + itoa(finished) + " finished"
 	default:
 		return StackRunning, "Running · " + itoa(running) + "/" + itoa(declared) + " services"
 	}
@@ -102,13 +117,14 @@ func describeStack(st *ComposeStack) (StackState, string) {
 // read, only the services it declares are counted against it: a container an
 // old service left running (an orphan) is not the service that is missing.
 // A service runs while any of its containers does, and fails its check while
-// any running one does.
-func countServices(st *ComposeStack) (services, running, unhealthy int) {
+// any running one does. It is finished when none runs and every one it has
+// is a job that ran and is done.
+func countServices(st *ComposeStack) (services, running, unhealthy, finished int) {
 	declared := map[string]bool{}
 	for _, name := range st.Declared {
 		declared[name] = true
 	}
-	type seen struct{ running, unhealthy bool }
+	type seen struct{ running, unhealthy, undone bool }
 	byName := map[string]*seen{}
 	for _, svc := range st.Services {
 		if svc.Missing || (len(declared) > 0 && !declared[svc.Name]) {
@@ -119,6 +135,9 @@ func countServices(st *ComposeStack) (services, running, unhealthy int) {
 			at = &seen{}
 			byName[svc.Name] = at
 		}
+		if !svc.finished {
+			at.undone = true
+		}
 		if svc.State == "running" {
 			at.running = true
 			if svc.Health == "unhealthy" {
@@ -128,14 +147,53 @@ func countServices(st *ComposeStack) (services, running, unhealthy int) {
 	}
 	for _, at := range byName {
 		services++
-		if at.running {
+		switch {
+		case at.running:
 			running++
+		case !at.undone:
+			finished++
 		}
 		if at.unhealthy {
 			unhealthy++
 		}
 	}
-	return services, running, unhealthy
+	return services, running, unhealthy, finished
+}
+
+// SettleFinishedJobs marks in each stack the containers that are jobs which
+// ran and are done: exited 0, with the last start or exit events say of
+// them an exit nobody asked for (SettleAskedExits' rule, the one the stack's
+// page draws Finished by), and says each stack's state again. Without it a
+// stack whose migration ran once read Partially running on the list while
+// its page said every service was running or finished. A container the
+// events do not reach is left as it was: only the log can say nobody asked.
+func SettleFinishedJobs(stacks []ComposeStack, events []Event) {
+	last := map[string]Event{}
+	for _, ev := range SettleAskedExits(events) {
+		if ev.Type != "container" || ev.ID == "" || (ev.Action != "start" && ev.Action != "die") {
+			continue
+		}
+		if prev, ok := last[ev.ID]; !ok || ev.Time.After(prev.Time) {
+			last[ev.ID] = ev
+		}
+	}
+	for i := range stacks {
+		st := &stacks[i]
+		changed := false
+		for j := range st.Services {
+			svc := &st.Services[j]
+			code, exited := exitStatusCode(svc.Status)
+			ev, known := last[svc.Container]
+			done := !svc.Missing && svc.State == "exited" && exited && code == 0 &&
+				known && ev.Action == "die" && !ev.Requested
+			if done != svc.finished {
+				svc.finished, changed = done, true
+			}
+		}
+		if changed {
+			st.State, st.Summary = describeStack(st)
+		}
+	}
 }
 
 // RestateStack recomputes a stack's orphans, state and summary after its

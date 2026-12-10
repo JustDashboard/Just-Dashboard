@@ -223,3 +223,58 @@ func TestRemovingADeploymentsStackTakesDownItsOwnProject(t *testing.T) {
 		t.Fatalf("down with no containers\n got %q (%v)\nwant %q", raw, err, want)
 	}
 }
+
+func listedStackState(t *testing.T, r http.Handler, name string) (string, string) {
+	t.Helper()
+	rec := gwDo(r, http.MethodGet, "/docker/stacks", "")
+	var list []struct {
+		Name    string `json:"name"`
+		State   string `json:"state"`
+		Summary string `json:"summary"`
+	}
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &list) != nil {
+		t.Fatalf("list = %d %s", rec.Code, rec.Body.String())
+	}
+	for _, st := range list {
+		if st.Name == name {
+			return st.State, st.Summary
+		}
+	}
+	t.Fatalf("no stack %s in %s", name, rec.Body.String())
+	return "", ""
+}
+
+// A migration that ran once and exited 0 with nobody asking is done: the
+// list says Running, as the stack's page says "1 running · 1 finished",
+// where it said Partially running. One somebody stopped is still stopped.
+func TestTheStackListCountsAFinishedJobAsDone(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "shop")
+	writeStackFile(t, filepath.Join(dir, "compose.yaml"),
+		"services:\n  web:\n    image: nginx:1.27\n  migrate:\n    image: nginx:1.27\n")
+	at := time.Now().Add(-4 * time.Minute)
+	attrs := map[string]string{"name": "shop-migrate-1", "com.docker.compose.project": "shop", "com.docker.compose.service": "migrate"}
+
+	unasked := reviewEngine(t, shopJobContainers(dir),
+		engineEvent(at.Add(-time.Second), "container", "start", reviewMigrateID, attrs),
+		engineEvent(at, "container", "die", reviewMigrateID, map[string]string{"name": "shop-migrate-1",
+			"com.docker.compose.project": "shop", "com.docker.compose.service": "migrate", "exitCode": "0"}))
+	_, r := reviewStackRouter(t, auth.RoleReadOnly, root, unasked, 2)
+	if state, summary := listedStackState(t, r, "shop"); state != "running" || summary != "Running · 1/2 services · 1 finished" {
+		t.Fatalf("a finished job: %s (%s)", state, summary)
+	}
+	// The detail says it the same way.
+	rec := gwDo(r, http.MethodGet, "/docker/stacks/shop", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"state":"running"`) {
+		t.Fatalf("detail = %d %s", rec.Code, rec.Body.String())
+	}
+
+	asked := reviewEngine(t, shopJobContainers(dir),
+		engineEvent(at.Add(-time.Second), "container", "kill", reviewMigrateID, map[string]string{"name": "shop-migrate-1",
+			"com.docker.compose.project": "shop", "signal": "15"}),
+		engineEvent(at, "container", "die", reviewMigrateID, attrs))
+	_, r = reviewStackRouter(t, auth.RoleReadOnly, root, asked, 2)
+	if state, _ := listedStackState(t, r, "shop"); state != "partial" {
+		t.Fatalf("a job somebody stopped reads %s, want partial", state)
+	}
+}

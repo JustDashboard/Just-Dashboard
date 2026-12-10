@@ -171,7 +171,7 @@ func TestActiveStackStates(t *testing.T) {
 			t.Errorf("%q holds running containers", s)
 		}
 	}
-	for _, s := range []StackState{StackStopped, StackNotDeployed} {
+	for _, s := range []StackState{StackStopped, StackNotDeployed, StackFinished} {
 		if s.Active() {
 			t.Errorf("%q holds nothing running", s)
 		}

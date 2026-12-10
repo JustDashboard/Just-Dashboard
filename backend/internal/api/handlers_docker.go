@@ -1027,13 +1027,38 @@ func (s *Server) imageName(ctx context.Context, id string) string {
 func shortID(id string) string { return dockerx.ShortID(id) }
 
 func (s *Server) handleStackList(w http.ResponseWriter, r *http.Request) error {
-	list, err := s.modules.docker.ListStacks(r.Context(), s.Cfg.ComposeRoots)
+	list, err := s.listStacks(r.Context())
 	if err != nil {
 		return s.dockerErr(err)
 	}
 	httpx.JSON(w, http.StatusOK, list)
 	return nil
 }
+
+// listStacks is every stack, with the jobs among their containers that ran
+// and are done settled from the event log (dockerx.SettleFinishedJobs), so
+// the list and a stack's page say the same of a migration that ran once.
+// The log is read only when some service has exited.
+func (s *Server) listStacks(ctx context.Context) ([]dockerx.ComposeStack, error) {
+	stacks, err := s.modules.docker.ListStacks(ctx, s.Cfg.ComposeRoots)
+	if err != nil || s.modules.dockerEvents == nil {
+		return stacks, err
+	}
+	for _, st := range stacks {
+		for _, svc := range st.Services {
+			if svc.State == "exited" {
+				dockerx.SettleFinishedJobs(stacks, s.modules.dockerEvents.Find(stackEventsRead,
+					dockerx.EventFilter{Kinds: []string{"container"}}))
+				return stacks, nil
+			}
+		}
+	}
+	return stacks, nil
+}
+
+// stackEventsRead is how many of the log's newest container events settle
+// the stacks' finished jobs: the whole ring.
+const stackEventsRead = 2000
 
 func (s *Server) handleStackConfig(w http.ResponseWriter, r *http.Request) error {
 	stack, err := s.findStack(r, httpx.URLParam(r, "name"))
@@ -1057,7 +1082,7 @@ func (s *Server) findStack(r *http.Request, name string) (*dockerx.ComposeStack,
 }
 
 func (s *Server) findStackIn(ctx context.Context, name string) (*dockerx.ComposeStack, error) {
-	stacks, err := s.modules.docker.ListStacks(ctx, s.Cfg.ComposeRoots)
+	stacks, err := s.listStacks(ctx)
 	if err != nil {
 		return nil, s.dockerErr(err)
 	}

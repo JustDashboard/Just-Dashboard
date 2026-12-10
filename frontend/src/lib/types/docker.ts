@@ -402,7 +402,14 @@ export type ComposeService = {
  * containers Docker labelled. `running/total` used to count containers on both
  * sides of the slash, so a stack that existed only as a file read "0/0 up".
  */
-export type StackState = "running" | "partial" | "degraded" | "stopped" | "not-deployed" | "unknown"
+export type StackState =
+  | "running"
+  | "partial"
+  | "degraded"
+  | "stopped"
+  | "finished"
+  | "not-deployed"
+  | "unknown"
 
 export type ComposeStack = {
   name: string
