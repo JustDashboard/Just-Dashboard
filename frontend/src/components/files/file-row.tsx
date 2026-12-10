@@ -200,7 +200,14 @@ export const FileRow = memo(function FileRow({
       <TableCell className={cn("font-mono text-muted-foreground", COLUMN.mode)}>
         {entry.modeOctal}
       </TableCell>
-      <TableCell onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      {/* No padding of its own: a file's 32px buttons in the cell's 12px
+          above and below made it 16px taller than a folder's row, which has
+          none. The name cell's mark is what sets every row's height. */}
+      <TableCell
+        className="py-0"
+        onClick={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
+      >
         <RowActions className="justify-end">
           {!entry.isDir && (
             <>
