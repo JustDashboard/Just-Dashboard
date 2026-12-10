@@ -426,6 +426,19 @@ export type ComposeStack = {
   state: StackState
   /** The sentence: "Running · 4/4 services", "Not deployed · 3 services defined". */
   summary: string
+  /**
+   * The dashboard's own stack, as the server decides it and refuses its
+   * compose verbs: it also knows a dashboard by the data directory it mounts,
+   * which no listing here carries. Sent only when true, by the list and
+   * detail reads.
+   */
+  own?: boolean
+  /**
+   * The name the folder's own compose file gives the project, where the stack
+   * runs under another (`-p`): `docker compose up` there without it starts a
+   * second copy.
+   */
+  namedInFile?: string
 }
 
 export type StackDetail = ComposeStack & {

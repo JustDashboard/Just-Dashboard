@@ -34,7 +34,7 @@ import {
   stateDetail,
   waysIn,
   wayRuns,
-  type ServiceBucket,
+  type ServiceChip,
   type ServiceReading,
 } from "@/components/docker/stack-service-readings"
 
@@ -42,12 +42,13 @@ import {
 const NEAR_LIMIT = 85
 
 /** The chips, in the order they are asked about. */
-export const STATES: { value: ServiceBucket; label: string }[] = [
+export const STATES: { value: ServiceChip; label: string }[] = [
   { value: "failing", label: "Failing" },
   { value: "starting", label: "Starting" },
   { value: "missing", label: "Not created" },
   { value: "running", label: "Running" },
   { value: "stopped", label: "Stopped" },
+  { value: "finished", label: "Finished" },
   { value: "paused", label: "Paused" },
 ]
 
@@ -86,9 +87,9 @@ export function ServicesPanel({
 }: Omit<ServiceRowsProps, "rows"> & {
   readings: ServiceReading[]
   all: number
-  counts: Record<ServiceBucket, number>
-  state: ServiceBucket | ""
-  setState: (next: ServiceBucket | "") => void
+  counts: Record<ServiceChip, number>
+  state: ServiceChip | ""
+  setState: (next: ServiceChip | "") => void
 }) {
   const present = STATES.filter(({ value }) => counts[value] > 0)
   const chips = present.length > 1 || state !== ""
@@ -112,7 +113,8 @@ export function ServicesPanel({
             {STATES.map(({ value, label }) => {
               const count = counts[value]
               if (count === 0 && state !== value) return null
-              const tone = bucketTone(value)
+              // Done, not down: the stopped grey, as its rows draw it.
+              const tone = value === "finished" ? "stopped" : bucketTone(value)
               return (
                 <FilterChip
                   key={value}

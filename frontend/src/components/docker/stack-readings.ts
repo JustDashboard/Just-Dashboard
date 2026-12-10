@@ -31,15 +31,16 @@ export function stackLane(stack: string) {
  * Where a stack sits for the page's state chips. Every stack is in exactly
  * one: failing where one of its services is (`serviceSegments`: crashed,
  * killed for memory, restarting, failing its check), else running where
- * anything of it runs, stopped where it was deployed, and never deployed.
- * Failing is the containers' own state, as the Containers page's chip
- * counts it, not a finding: a leftover container or a service stopped on
- * purpose leaves a stack where its running puts it.
+ * anything of it runs, finished where its row says Finished (every service
+ * a job that ran and is done), stopped where it was deployed, and never
+ * deployed. Failing is the containers' own state, as the Containers page's
+ * chip counts it, not a finding: a leftover container or a service stopped
+ * on purpose leaves a stack where its running puts it.
  */
-export type StackBucket = "failing" | "running" | "stopped" | "undeployed"
+export type StackBucket = "failing" | "running" | "stopped" | "finished" | "undeployed"
 
 export function stackBucket(
-  stack: Pick<ComposeStack, "services" | "declared" | "running" | "deployed" | "orphans">,
+  stack: Pick<ComposeStack, "services" | "declared" | "running" | "deployed" | "orphans" | "state">,
   oomKilled?: ReadonlySet<string>,
 ): StackBucket {
   const leftover = new Set(stack.orphans ?? [])
@@ -49,15 +50,19 @@ export function stackBucket(
     return "failing"
   }
   if (stack.running > 0) return "running"
-  if (stack.deployed) return "stopped"
+  // As the row's word says it (`stack.state`), so the chip it is counted
+  // under and the row agree.
+  if (stack.deployed) return stack.state === "finished" ? "finished" : "stopped"
   return "undeployed"
 }
 
+/** Worst first: a stack that is down before one whose jobs are done. */
 const BUCKET_RANK: Record<StackBucket, number> = {
   failing: 0,
   running: 1,
   stopped: 2,
-  undeployed: 3,
+  finished: 3,
+  undeployed: 4,
 }
 
 /** One row under a stack: the compose service, and its container where one exists. */
@@ -199,7 +204,9 @@ export const STACK_KINDS: readonly StackKind[] = ["deployment", "stack", "dashbo
  * `backend` on the dashboard's image, `dashboardProjects`' rule), so a
  * dashboard run under another project name is not taken for a compose
  * project of its own, and so offered to a bulk Stop, before the containers
- * socket's first frame, or while the socket is down.
+ * socket's first frame, or while the socket is down; and the server's word
+ * (`own`) is taken where it knows the dashboard by its data directory, which
+ * no listing here carries, and refuses the verbs.
  */
 export function stackOwner(
   line: Pick<StackLine, "stack" | "lines">,
@@ -211,7 +218,7 @@ export function stackOwner(
 
 /** `stackOwner` for a stack read with its containers beside it, as its own page reads it. */
 export function stackOwnerOf(
-  stack: Pick<ComposeStack, "name" | "services">,
+  stack: Pick<ComposeStack, "name" | "services" | "own">,
   containers: Container[],
   ownerFor: (container: Container) => ContainerOwner,
   own: ReadonlySet<string>,
@@ -221,7 +228,7 @@ export function stackOwnerOf(
     const owner = ownerFor(container)
     if (owner.kind === "deployment" || owner.kind === "dashboard") return owner
   }
-  if (own.has(name) || runsTheDashboard(stack))
+  if (stack.own || own.has(name) || runsTheDashboard(stack))
     return { key: DASHBOARD_STACK, kind: "dashboard", name: "Just Dashboard", stack: name }
   return { key: name, kind: "stack", name, stack: name }
 }
@@ -368,10 +375,7 @@ export function sortStacks<T extends { line: StackLine }>(
  * still running a service its file dropped read "3 of 2 services up".
  */
 export function declaredUp(line: Pick<StackLine, "stack" | "segments">) {
-  return line.segments.filter(
-    (s) =>
-      (s.state === "running" || s.state === "starting") && !line.stack.orphans.includes(s.name),
-  ).length
+  return line.segments.filter((s) => s.up && !line.stack.orphans.includes(s.name)).length
 }
 
 /**
@@ -498,6 +502,20 @@ export type ServiceSegment = {
   name: string
   state: "missing" | "running" | "starting" | "failing" | "stopped" | "finished"
   word: string
+  /** Whether any of its containers is up (running or starting), which the "of … up" counts. */
+  up: boolean
+}
+
+// Which of a scaled service's containers speaks for it, as on the stack's
+// own page (`stackVerdict`): one failing or starting is news, then one
+// running, and one that ran and ended only when no other one is down.
+const SPEAKS_FIRST: Record<ServiceSegment["state"], number> = {
+  failing: 0,
+  starting: 1,
+  running: 2,
+  stopped: 3,
+  finished: 4,
+  missing: 5,
 }
 
 /**
@@ -508,37 +526,62 @@ export type ServiceSegment = {
  * `oomKilled` is the ids the kernel killed for memory (`oomKilledIds`: the
  * event log, and Docker's flag on the listing where the log has lost the
  * exit), which a 137's status alone cannot tell from `docker stop`'s.
+ *
+ * A scaled service is one segment, read as its page reads it: by the replica
+ * that says the most, and up while any replica is, so a finished replica
+ * beside a stopped one is stopped, and a crashed one beside a running one is
+ * failing and still counted up, whichever of them the list sent last.
  */
 export function serviceSegments(
   stack: Pick<ComposeStack, "services" | "declared">,
   oomKilled: ReadonlySet<string> = new Set(),
 ): ServiceSegment[] {
-  const byName = new Map(stack.services.map((s) => [s.name, s]))
+  const byName = new Map<string, ServiceSegment>()
+  for (const service of stack.services) {
+    const segment = segmentOf(service, oomKilled)
+    const held = byName.get(service.name)
+    if (!held) byName.set(service.name, segment)
+    else {
+      const speaks = SPEAKS_FIRST[segment.state] < SPEAKS_FIRST[held.state] ? segment : held
+      byName.set(service.name, { ...speaks, up: held.up || segment.up })
+    }
+  }
   // The backend always sends the list; a stack handed over without one still draws its services.
   const names = [...new Set([...(stack.declared ?? []), ...stack.services.map((s) => s.name)])]
-  return names.map((name) => {
-    const service = byName.get(name)
-    if (!service || service.missing) return { name, state: "missing", word: "not created" }
-    if (service.state === "running") {
-      return service.health === "unhealthy"
-        ? { name, state: "failing", word: "failing its check" }
-        : service.health === "starting"
-          ? { name, state: "starting", word: "starting" }
-          : { name, state: "running", word: "running" }
-    }
-    if (service.state === "restarting" || service.state === "dead") {
-      return { name, state: "failing", word: service.state }
-    }
-    if (service.state === "exited" && oomKilled.has(service.container)) {
-      return { name, state: "failing", word: "killed for memory" }
-    }
-    if (crashed(service)) return { name, state: "failing", word: crashWords(service.status) }
-    // A job that ran and exited 0 unasked, as the server settles it from the
-    // event log: done, as the stack's own page says, not down.
-    return service.finished && service.state === "exited"
-      ? { name, state: "finished", word: "finished" }
-      : { name, state: "stopped", word: service.status || service.state }
+  return names.map(
+    (name) => byName.get(name) ?? { name, state: "missing", word: "not created", up: false },
+  )
+}
+
+/** One container's segment, as `serviceSegments` reads it. */
+function segmentOf(service: ComposeService, oomKilled: ReadonlySet<string>): ServiceSegment {
+  const name = service.name
+  const of = (state: ServiceSegment["state"], word: string): ServiceSegment => ({
+    name,
+    state,
+    word,
+    up: state === "running" || state === "starting",
   })
+  if (service.missing) return of("missing", "not created")
+  if (service.state === "running") {
+    return service.health === "unhealthy"
+      ? of("failing", "failing its check")
+      : service.health === "starting"
+        ? of("starting", "starting")
+        : of("running", "running")
+  }
+  if (service.state === "restarting" || service.state === "dead") {
+    return of("failing", service.state)
+  }
+  if (service.state === "exited" && oomKilled.has(service.container)) {
+    return of("failing", "killed for memory")
+  }
+  if (crashed(service)) return of("failing", crashWords(service.status))
+  // A job that ran and exited 0 unasked, as the server settles it from the
+  // event log: done, as the stack's own page says, not down.
+  return service.finished && service.state === "exited"
+    ? of("finished", "finished")
+    : of("stopped", service.status || service.state)
 }
 
 /** "Exited (1) 3 minutes ago" as the strip and the state line say it: "exited with 1". */

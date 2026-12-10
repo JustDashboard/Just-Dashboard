@@ -1333,6 +1333,108 @@ test("the dashboard run under another name is read-only from its first read", as
   }
 })
 
+test("a stack the server says is the dashboard's own is read-only, though nothing listed says so", async ({
+  page,
+}) => {
+  // Known to the server by the data directory it mounts: no role label, no
+  // dashboard image. Its routes refuse the verbs, so the page offers none.
+  await mockStackDetail(page, { detail: { ...DETAIL, own: true } })
+  await page.setViewportSize({ width: 1680, height: 1000 })
+  await page.goto("/docker/stacks/shop")
+
+  const identity = page.locator("[data-slot=host-identity]")
+  await expect(identity.getByTitle(/dashboard's own stack/)).toHaveText("Read-only")
+  await expect(page.locator("tr[data-workspace-item]")).toHaveCount(6)
+  for (const verb of ["Deploy", "Restart", "Stop", "Create", "Recreate"]) {
+    await expect(page.getByRole("button", { name: verb, exact: true })).toHaveCount(0)
+  }
+})
+
+test("a run the server refuses says why in its output, not that the socket failed", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  const refusal =
+    "shop is the dashboard's own stack: its updater moves it, and Restart the dashboard on its Configuration page restarts it"
+  await page.routeWebSocket(/\/api\/v1\/docker\/stacks\/shop\/run/, (socket) => {
+    socket.send(JSON.stringify({ type: "error", error: refusal }))
+  })
+  await page.setViewportSize({ width: 1680, height: 1000 })
+  await page.goto("/docker/stacks/shop")
+  const api = page.locator("tr[data-workspace-item='api']")
+  await api.hover()
+  await api.getByRole("button", { name: "Restart", exact: true }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Restart", exact: true }).click()
+  await expect(page.getByText(refusal).first()).toBeVisible()
+  await expect(page.getByText(/connection lost/)).toHaveCount(0)
+})
+
+test("a finished job is counted under a Finished chip, as its row says it", async ({ page }) => {
+  // A migration that ran and exited 0 unasked, settled by the server from
+  // the whole event log: its row says Finished, and so does its chip.
+  const migrate = {
+    ...CONTAINERS[0],
+    id: "a6f0e5c9d3e7".padEnd(64, "0"),
+    name: "shop-migrate-1",
+    names: ["shop-migrate-1"],
+    image: "busybox:1.36",
+    state: "exited",
+    status: "Exited (0) 2 hours ago",
+    health: undefined,
+    startedAt: undefined,
+    uptimeSeconds: 0,
+    ports: [],
+    exposure: [],
+    labels: { ...CONTAINERS[0].labels, "com.docker.compose.service": "migrate" },
+    composeService: "migrate",
+    inspected: false,
+  }
+  await mockStackDetail(page, {
+    containers: [...CONTAINERS, migrate],
+    detail: {
+      ...DETAIL,
+      declared: [...DETAIL.declared, "migrate"],
+      total: 7,
+      services: [
+        ...DETAIL.services,
+        {
+          name: "migrate",
+          container: migrate.id,
+          state: "exited",
+          status: "Exited (0) 2 hours ago",
+          image: "busybox:1.36",
+          ports: [],
+          finished: true,
+        },
+      ],
+    },
+  })
+  await page.setViewportSize({ width: 1680, height: 1000 })
+  await page.goto("/docker/stacks/shop")
+
+  const chips = page.getByRole("group", { name: "State" })
+  await expect(chips.getByRole("button", { name: /^Finished/ })).toContainText("1")
+  await expect(chips.getByRole("button", { name: /^Stopped/ })).toHaveCount(0)
+  await chips.getByRole("button", { name: /^Finished/ }).click()
+  await expect(page.locator("tr[data-workspace-item]")).toHaveCount(1)
+  await expect(page.locator("tr[data-workspace-item='migrate']")).toContainText("Finished")
+})
+
+test("a folder whose file names the project otherwise says so on the line", async ({ page }) => {
+  await mockStackDetail(page, { detail: { ...DETAIL, namedInFile: "shop-staging" } })
+  await page.setViewportSize({ width: 1680, height: 1000 })
+  await page.goto("/docker/stacks/shop")
+
+  const identity = page.locator("[data-slot=host-identity]")
+  await expect(identity.getByText("/srv/shop", { exact: true })).toBeVisible()
+  await expect(
+    identity.getByText("named shop-staging in its file", { exact: true }),
+  ).toHaveAttribute(
+    "title",
+    /runs as shop: docker compose up there without -p shop starts a second copy/,
+  )
+})
+
 test("a deployment's stack is named by its project on its line, as the Stacks list names it", async ({
   page,
 }) => {

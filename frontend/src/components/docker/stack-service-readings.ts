@@ -471,6 +471,23 @@ export function stateDetail(
   }
 }
 
+/**
+ * Where a row sits for the table's chips: its bucket, but Finished for a job
+ * that ran and is done, as its row says, rather than Stopped beside it.
+ */
+export type ServiceChip = ServiceBucket | "finished"
+
+export function chipOf(reading: Pick<ServiceReading, "bucket" | "finished">): ServiceChip {
+  return reading.finished ? "finished" : reading.bucket
+}
+
+/** How many rows sit under each chip. */
+export function chipCounts(readings: ServiceReading[]): Record<ServiceChip, number> {
+  const counts: Record<ServiceChip, number> = { ...bucketCounts([]), finished: 0 }
+  for (const r of readings) counts[chipOf(r)]++
+  return counts
+}
+
 /** How many services sit in each bucket. */
 export function bucketCounts(readings: ServiceReading[]): Record<ServiceBucket, number> {
   const counts: Record<ServiceBucket, number> = {

@@ -70,7 +70,7 @@ import { Modal } from "@/components/modal"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 
-const BUCKETS = new Set<string>(["running", "failing", "stopped", "undeployed"])
+const BUCKETS = new Set<string>(["running", "failing", "stopped", "finished", "undeployed"])
 const KINDS = new Set<string>(STACK_KINDS)
 
 /** How much of Docker's event log the page holds, for the kills for memory it reads. */
@@ -249,6 +249,7 @@ export function StacksTab() {
       failing: 0,
       running: 0,
       stopped: 0,
+      finished: 0,
       undeployed: 0,
     }
     for (const line of lines) bucket[line.bucket]++

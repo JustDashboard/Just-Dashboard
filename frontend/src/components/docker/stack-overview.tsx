@@ -20,12 +20,13 @@ import { StackReach } from "@/components/docker/stack-reach"
 import { StackRecent } from "@/components/docker/stack-recent"
 import { ServicesPanel, TABLE_WIDTH } from "@/components/docker/stack-services-table"
 import {
-  bucketCounts,
+  chipCounts,
+  chipOf,
   hostNetworked,
   stackNetworkRows,
   stackPorts,
   stackUsage,
-  type ServiceBucket,
+  type ServiceChip,
   type ServiceChange,
   type ServiceReading,
   type StackNetworkRow,
@@ -50,8 +51,8 @@ export type StackOverviewProps = {
   pending?: { service?: string; label: string }
   busy: boolean
   /** The table's state filter, which the identity line's verdict and a Workspace command set. */
-  state: ServiceBucket | ""
-  setState: (next: ServiceBucket | "") => void
+  state: ServiceChip | ""
+  setState: (next: ServiceChip | "") => void
   /** Deploys the stack, for the not-deployed state; undefined where the reader may not. */
   onDeploy?: () => void
   /** Opens the compose file, for a stack whose file does not parse. */
@@ -120,8 +121,8 @@ function Created({
   // the window: a phone, a tablet and a narrowed window all read as narrow.
   const [column, columnWidth] = useColumnWidth()
   const wide = columnWidth >= TABLE_WIDTH
-  const counts = useMemo(() => bucketCounts(readings), [readings])
-  const visible = state ? readings.filter((r) => r.bucket === state) : readings
+  const counts = useMemo(() => chipCounts(readings), [readings])
+  const visible = state ? readings.filter((r) => chipOf(r) === state) : readings
   const published = readings.some((r) => r.service.ports.some((p) => p.publicPort))
   // The proxy and the firewall's word on each port, read for the whole stack
   // at once, and only for a stack that publishes one.

@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test"
 import {
   bindingOf,
   bucketCounts,
+  chipCounts,
+  chipOf,
   eventFacts,
   exitCodeOf,
   hostNetworked,
@@ -745,6 +747,23 @@ describe("a job that ran and ended", () => {
     const [row] = job([event(6 * MIN, "start"), event(5 * MIN, "die", { exitCode: "0" })])
     expect(row).toMatchObject({ finished: true, word: "Finished", bucket: "stopped" })
     expect(stackVerdict([row], true)).toEqual({ tone: "stopped", label: "Finished" })
+  })
+
+  // Its row says Finished, so the chip it is counted under does too, and
+  // the Stopped chip counts only what is down.
+  test("is counted under a Finished chip, not Stopped", () => {
+    const [done] = job([event(6 * MIN, "start"), event(5 * MIN, "die", { exitCode: "0" })])
+    const [stopped] = job([
+      event(6 * MIN, "start"),
+      event(5 * MIN + 2 * SEC, "kill", { signal: "15" }),
+      event(5 * MIN, "die", { exitCode: "0" }),
+    ])
+    expect(chipOf(done)).toBe("finished")
+    expect(chipOf(stopped)).toBe("stopped")
+    expect(chipCounts([done, stopped])).toMatchObject({ finished: 1, stopped: 1 })
+    expect(chipCounts([stopped]).finished).toBe(0)
+    // The verdict still counts in buckets, where a job that ran is stopped.
+    expect(bucketCounts([done]).stopped).toBe(1)
   })
 
   test("is stopped when a stop asked for its clean exit, and when the log has no word", () => {

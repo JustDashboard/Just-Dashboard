@@ -56,7 +56,7 @@ import {
   servicesRunning,
   stackVerdict,
   type NetRate,
-  type ServiceBucket,
+  type ServiceChip,
   type ServiceReading,
 } from "@/components/docker/stack-service-readings"
 import { useConfirm } from "@/components/confirm-dialog"
@@ -194,7 +194,7 @@ function StackBody({
     },
     [setAsked],
   )
-  const [state, setState] = useSessionState<ServiceBucket | "">(`docker.stack.${name}.state`, "")
+  const [state, setState] = useSessionState<ServiceChip | "">(`docker.stack.${name}.state`, "")
   const runner = useRunConsole()
   // The verb in flight, and the service it is for: that row says so while it runs.
   const [pending, setPending] = useState<{ service?: string; label: string }>()
@@ -384,20 +384,22 @@ function StackBody({
   // The dashboard's own stack is watched here, never run, as the Stacks list
   // holds it: stopped from here it could not be started again from here, and
   // the dashboard's updater moves it, not a deploy. Its services' images say
-  // so from the first read, before the socket's labels do.
+  // so from the first read, before the socket's labels do, and the server's
+  // word, which refuses the verbs, where it knows it by its data directory.
   const own = useMemo(
     () =>
-      Boolean(data) &&
-      isDashboardStack(name, [
-        ...(containers ?? []),
-        ...(data?.services ?? []).map((s) => ({
-          name: s.container,
-          image: s.image,
-          labels: {},
-          composeStack: name,
-          composeService: s.name,
-        })),
-      ]),
+      Boolean(data?.own) ||
+      (Boolean(data) &&
+        isDashboardStack(name, [
+          ...(containers ?? []),
+          ...(data?.services ?? []).map((s) => ({
+            name: s.container,
+            image: s.image,
+            labels: {},
+            composeStack: name,
+            composeService: s.name,
+          })),
+        ])),
     [name, data, containers],
   )
   // Who runs it, as the Stacks list names it: a deployment's stack is the
@@ -664,7 +666,6 @@ function StackBody({
   )
 }
 
-/** The head's shape while the stack is read, so the line lands where it stands. */
 /**
  * An address kept from before a folder found on disk was named as compose
  * names its project (My.Blog, now myblog) reaches the stack by its folder
@@ -680,6 +681,7 @@ function useStackNamedAsComposeNamesIt(named: string | undefined, asked: string)
   }, [named, asked, router])
 }
 
+/** The head's shape while the stack is read, so the line lands where it stands. */
 function StackIdentityWaiting() {
   return (
     <IdentityHeader
@@ -758,8 +760,9 @@ const COMPOSE_NAMES = new Set([
  * what deploying does), the directory, and how much of it runs.
  *
  * Only what is not the expected answer: the compose file is named when it is
- * not one compose finds by itself, and the services are counted against what
- * runs only while something does not. The ports are the Overview's table.
+ * not one compose finds by itself, the name the folder's file gives the
+ * project when it runs under another (`-p`), and the services are counted
+ * against what runs only while something does not. The ports are the Overview's table.
  * A checkout that is dirty or behind leads, so a phone's one line of facts
  * never clips it. The facts are built by a plain function, not drawn as a
  * component, so the identity line receives the `Fact`s themselves and puts
@@ -838,6 +841,14 @@ function stackFacts({
       {config && odd && (
         <Fact key="file" product="docker-compose" mono title={config}>
           {config.startsWith(`${dir}/`) ? config.slice(dir.length + 1) : config}
+        </Fact>
+      )}
+      {data.namedInFile && (
+        <Fact
+          key="named"
+          title={`The folder's compose file names this project ${data.namedInFile}, and it runs as ${data.name}: docker compose up there without -p ${data.name} starts a second copy.`}
+        >
+          named {data.namedInFile} in its file
         </Fact>
       )}
       {!leads && gitFact}
