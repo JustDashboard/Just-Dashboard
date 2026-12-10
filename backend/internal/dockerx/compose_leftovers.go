@@ -9,6 +9,10 @@ import (
 	"github.com/docker/docker/api/types/container"
 )
 
+// composeNetworkLabel is the label compose writes on every network it makes,
+// naming the network's key in the project's file.
+const composeNetworkLabel = "com.docker.compose.network"
+
 // ComposeTakenDown is what TakeDownComposeByLabel removed, by name.
 type ComposeTakenDown struct {
 	Containers []string `json:"containers"`
@@ -87,11 +91,14 @@ func (c *Client) TakeDownComposeByLabel(ctx context.Context, project string, own
 // attached to: no container, running or stopped, names one (a stopped one
 // that did would not start again without it, which is the prune's own rule),
 // and the membership was read, so an unread one is never taken for empty. A
-// network another project's container joined stays.
+// network another project's container joined stays. Compose marks each
+// network it makes with the key the file gives it (composeNetworkLabel); one
+// made by hand with only the project's label is somebody's, as a container
+// without the owner's labels is, and stays.
 func composeLeftovers(project string, networks []Network) []Network {
 	out := []Network{}
 	for _, nw := range networks {
-		if nw.Labels[labelProject] != project || !nw.MembersKnown || len(nw.UsedBy) > 0 {
+		if nw.Labels[labelProject] != project || nw.Labels[composeNetworkLabel] == "" || !nw.MembersKnown || len(nw.UsedBy) > 0 {
 			continue
 		}
 		out = append(out, nw)

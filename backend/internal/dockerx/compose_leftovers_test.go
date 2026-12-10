@@ -96,6 +96,7 @@ func engineNetwork(id, name, project string) map[string]any {
 	labels := map[string]string{}
 	if project != "" {
 		labels[labelProject] = project
+		labels[composeNetworkLabel] = strings.TrimPrefix(name, project+"_")
 	}
 	return map[string]any{"Id": id, "Name": name, "Driver": "bridge", "Scope": "local", "Labels": labels}
 }
@@ -141,8 +142,12 @@ func TestAComposeProjectIsTakenDownByItsLabel(t *testing.T) {
 		t.Fatalf("calls\n got %q\nwant %q", engine.calls, want)
 	}
 
-	// Taken down already: only a network it left, and the second time nothing.
-	engine.networks = append(engine.networks, engineNetwork("n7", "jd-e7_renamed", "jd-e7"))
+	// Taken down already: only a network it left, and the second time
+	// nothing. A network somebody made by hand under the project's label,
+	// which compose did not mark as one of its own, stays.
+	byHand := engineNetwork("n8", "jd-e7_byhand", "jd-e7")
+	delete(byHand["Labels"].(map[string]string), composeNetworkLabel)
+	engine.networks = append(engine.networks, engineNetwork("n7", "jd-e7_renamed", "jd-e7"), byHand)
 	engine.calls = nil
 	if got, err := client.TakeDownComposeByLabel(context.Background(), "jd-e7", nil); err != nil ||
 		len(got.Containers) != 0 || strings.Join(got.Networks, ",") != "jd-e7_renamed" {
@@ -177,6 +182,11 @@ func TestComposeLeftoversNeedTheMembersRead(t *testing.T) {
 		{ID: "3", Name: "shop_busy", Labels: map[string]string{labelProject: "shop"}, MembersKnown: true, UsedBy: []string{"x"}},
 		{ID: "4", Name: "shopping_default", Labels: map[string]string{labelProject: "shopping"}, MembersKnown: true, UsedBy: []string{}},
 	}
+	for i := range networks {
+		networks[i].Labels[composeNetworkLabel] = strings.TrimPrefix(networks[i].Name, "shop_")
+	}
+	// Made by hand under the project's label, not by compose.
+	networks = append(networks, Network{ID: "5", Name: "shop_byhand", Labels: map[string]string{labelProject: "shop"}, MembersKnown: true, UsedBy: []string{}})
 	got := composeLeftovers("shop", networks)
 	if len(got) != 1 || got[0].Name != "shop_default" {
 		t.Fatalf("leftovers = %+v", got)
