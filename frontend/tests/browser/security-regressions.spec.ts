@@ -69,14 +69,17 @@ for (const admin of [false, true]) {
     // A service's compose verbs are in its row's menu, and only for administrators.
     await panel.getByRole("button", { name: "More actions for web", exact: true }).click()
     await expect(page.getByRole("menuitem", { name: "Logs", exact: true })).toBeVisible()
-    await expect(page.getByRole("menuitem", { name: "Recreate service", exact: true })).toHaveCount(
+    await expect(page.getByRole("menuitem", { name: "Recreate", exact: true })).toHaveCount(
       admin ? 1 : 0,
     )
     await page.keyboard.press("Escape")
-    await expect(panel.getByRole("button", { name: "Create it", exact: true })).toHaveCount(
+    await expect(panel.getByRole("button", { name: "Create", exact: true })).toHaveCount(
       admin ? 1 : 0,
     )
-    if (!admin) await expect(panel.getByText("Administrator access required")).toBeVisible()
+    // Why the page holds no compose verb is the line's Read-only fact, on hover.
+    const readOnly = panel.locator("[data-slot=host-identity]").getByTitle(/Only an administrator/)
+    if (admin) await expect(readOnly).toHaveCount(0)
+    else await expect(readOnly).toHaveText("Read-only")
     await panel.getByRole("tab", { name: "Compose", exact: true }).click()
     await expect(panel.getByText(stack.configPath, { exact: true })).toBeVisible()
     await expect(panel.getByRole("button", { name: "Validate", exact: true })).toHaveCount(

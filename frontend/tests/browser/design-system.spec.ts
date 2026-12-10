@@ -1627,8 +1627,9 @@ test("no page fades its words with opacity", async ({ page }) => {
  * heading inside one put a level in the page's outline that no section
  * stands under, and split the list a screen reader reads as one.
  */
-// The detail pages with a rail: a container's page has had none since 0.9.3.
-for (const [path, mock] of IDENTITY_SURFACES.slice(3, 8)) {
+// The detail pages with a rail: a container's page and a stack's have had
+// none since 0.9.3.
+for (const [path, mock] of IDENTITY_SURFACES.slice(4, 8)) {
   test(`${path}'s rail holds no heading`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await mock(page)
