@@ -211,15 +211,7 @@ function StackBody({
     [name],
   )
 
-  // An address kept from before a folder found on disk was named as compose
-  // names its project (My.Blog, now myblog) reaches the stack by its folder
-  // (the detail alone answers so); the page moves to the name every other
-  // request asks by.
-  useEffect(() => {
-    if (data && data.name !== name) {
-      router.replace(`/docker/stacks/${encodeURIComponent(data.name)}${window.location.search}`)
-    }
-  }, [data, name, router])
+  useStackNamedAsComposeNamesIt(data?.name, name)
 
   const reload = useCallback(() => {
     refresh()
@@ -673,6 +665,21 @@ function StackBody({
 }
 
 /** The head's shape while the stack is read, so the line lands where it stands. */
+/**
+ * An address kept from before a folder found on disk was named as compose
+ * names its project (My.Blog, now myblog) reaches the stack by its folder
+ * (the detail alone answers so); the page moves to the name every other
+ * request asks by.
+ */
+function useStackNamedAsComposeNamesIt(named: string | undefined, asked: string) {
+  const router = useRouter()
+  useEffect(() => {
+    if (named && named !== asked) {
+      router.replace(`/docker/stacks/${encodeURIComponent(named)}${window.location.search}`)
+    }
+  }, [named, asked, router])
+}
+
 function StackIdentityWaiting() {
   return (
     <IdentityHeader
