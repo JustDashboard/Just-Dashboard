@@ -234,16 +234,19 @@ func (c *Client) CreateNetwork(ctx context.Context, spec NetworkSpec) (*Network,
 	if err != nil {
 		return &Network{ID: res.ID, Name: name, Driver: driver}, nil
 	}
+	// A new network has nobody on it: said as an empty list, not as null,
+	// which a reader of `usedBy.length` falls over.
 	out := &Network{
 		ID: insp.ID, Name: insp.Name, Driver: insp.Driver, Scope: insp.Scope,
 		Internal: insp.Internal, Attachable: insp.Attachable, IPv6: insp.EnableIPv6,
 		Created: insp.Created.UTC(), Labels: insp.Labels, Subnets: []string{},
+		UsedBy: []string{}, MembersKnown: true,
+		Bridge: bridgeDevice(insp.ID, insp.Name, insp.Driver, insp.Options),
 	}
-	for _, cfg := range insp.IPAM.Config {
-		if cfg.Subnet != "" {
-			out.Subnets = append(out.Subnets, cfg.Subnet)
-		}
+	if out.Labels == nil {
+		out.Labels = map[string]string{}
 	}
+	out.readPools(insp.IPAM.Config)
 	return out, nil
 }
 
@@ -310,19 +313,18 @@ func (c *Client) NetworkDetail(ctx context.Context, id string) (*NetworkDetail, 
 			// panel's `usedBy.length` took the page down. Members below carries
 			// the same answer in more detail, and this stays a list.
 			UsedBy: []string{},
+			// The host device, as the list says it: the page falls back to
+			// this read when the list fails, and lost the device then.
+			Bridge: bridgeDevice(insp.ID, insp.Name, insp.Driver, insp.Options),
 		},
 		Options: insp.Options,
 		Members: []NetworkMember{},
 		System:  IsSystemNetwork(insp.Name),
 	}
-	for _, cfg := range insp.IPAM.Config {
-		if cfg.Subnet != "" {
-			d.Subnets = append(d.Subnets, cfg.Subnet)
-		}
-		if cfg.Gateway != "" && d.Gateway == "" {
-			d.Gateway = cfg.Gateway
-		}
+	if d.Labels == nil {
+		d.Labels = map[string]string{}
 	}
+	d.readPools(insp.IPAM.Config)
 	// Aliases and state are not in the network inspect, only in the
 	// container's — which is why this joins rather than reads one endpoint.
 	state := map[string]Container{}
