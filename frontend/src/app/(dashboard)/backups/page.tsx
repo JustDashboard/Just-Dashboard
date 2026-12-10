@@ -253,7 +253,10 @@ export default function BackupsPage() {
               // What there is to back up, which the picture under it draws.
               <span className={FACTS}>
                 {coverage.data
-                  ? `${plural(resources.length, "thing")} on this server, none backed up`
+                  ? `${plural(
+                      resources.filter((resource) => !resource.elsewhere).length,
+                      "thing",
+                    )} on this server, none backed up`
                   : "\u00a0"}
               </span>
             ) : (

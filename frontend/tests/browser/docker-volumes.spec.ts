@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
-import { CONTAINERS, VOLUMES, mockVolumes } from "./docker-volumes-fixture"
+import { CONTAINERS, VOLUMES, mockVolumes, mountLike, volumeLike } from "./docker-volumes-fixture"
 import { risen } from "./risen"
 
 /**
@@ -49,7 +49,9 @@ test("the page is the list: no band over it, no frame round it", async ({ page }
   await expect(identity.getByText("16 volumes")).toBeVisible()
   await expect(identity.getByText("31.4 GB stored")).toBeVisible()
   await expect(identity.getByText("11 mounted")).toBeVisible()
-  await expect(identity.getByText("4 of 16 backed up")).toBeVisible()
+  // Of the 14 a backup here can take: the CIFS share and rclone's volume are
+  // kept where none reaches, and are not counted as short of one.
+  await expect(identity.getByText("4 of 14 backed up")).toBeVisible()
   await expect(identity.getByText("4 volumes a prune would delete")).toBeVisible()
   await expect(identity.getByRole("button", { name: "Create volume" })).toBeVisible()
 
@@ -236,7 +238,10 @@ test("the verdict, the chips and the holder menu narrow the list, and Escape let
   await chips(page)
     .getByRole("button", { name: /^Not backed up/ })
     .click()
-  await expect(rows(page)).toHaveCount(12)
+  // The share and rclone's volume are not waiting for a job here.
+  await expect(rows(page)).toHaveCount(10)
+  await expect(row(page, "nas-backups")).toHaveCount(0)
+  await expect(row(page, "jellyfin-media")).toHaveCount(0)
   await expect(row(page, "minio-data").getByText("backup paused")).toBeVisible()
   await chips(page).getByRole("button", { name: "Clear every filter" }).click()
   await expect(rows(page)).toHaveCount(VOLUMES.length)
@@ -397,7 +402,7 @@ for (const width of [1440, 390]) {
 
     release()
     await expect(rows(page)).toHaveCount(VOLUMES.length)
-    await expect(identity.getByText("4 of 16 backed up")).toBeAttached()
+    await expect(identity.getByText("4 of 14 backed up")).toBeAttached()
     await risen(page)
     expect(await identity.boundingBox()).toEqual(before.identity)
     expect(await rows(page).first().boundingBox()).toEqual(before.row)
@@ -808,4 +813,70 @@ test("the palette reclaims, and narrows to what a reclaim would take", async ({ 
     .getByRole("option", { name: /Reclaim 2\.9 GB/ })
     .click()
   await expect(page.getByRole("dialog", { name: "Reclaim 2.9 GB" })).toBeVisible()
+})
+
+/**
+ * Backing a volume up takes its files from where they are at every moment. A
+ * bind volume's are the folder it binds (its mountpoint is an empty folder
+ * until a container starts), so the row's Back up… hands that folder to the
+ * Backups form. A share's are on this server only while a container uses it,
+ * so its row offers no Back up… and says it is not backed up here, why on
+ * hover; memory has nothing to back up.
+ */
+test("a row's Back up… takes a bind volume's folder, and a share's says it is not backed up here", async ({
+  page,
+}) => {
+  const bound = volumeLike("photos_library", {
+    size: 2.2 * 1024 ** 3,
+    created: 24 * 12,
+    mountType: "bind",
+    options: { type: "none", o: "bind", device: "/srv/photos" },
+    usedBy: [mountLike("jellyfin", "/photos", true)],
+  })
+  const memory = volumeLike("render_cache", {
+    size: -1,
+    refCount: -1,
+    created: 2,
+    mountType: "tmpfs",
+    options: { type: "tmpfs", device: "tmpfs", o: "size=256m" },
+  })
+  await mockVolumes(page, {
+    volumes: [...VOLUMES, bound, memory],
+    emptyBy: { photos_library: ["Volume photos_library"], "nas-backups": ["All volumes"] },
+  })
+  await open(page)
+
+  const share = row(page, "nas-backups")
+  await expect(share.getByText("not backed up here", { exact: true })).toHaveAttribute(
+    "title",
+    /network share.*The backup All volumes takes its mountpoint, an empty folder/,
+  )
+  await expect(row(page, "render_cache").getByText("nothing to back up")).toHaveAttribute(
+    "title",
+    /memory/,
+  )
+  await share.getByRole("button", { name: "More actions for nas-backups" }).click()
+  await expect(page.getByRole("menuitem", { name: "Open in Files" })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: "Back up…" })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("menu")).toHaveCount(0)
+
+  // A job of its mountpoint, which Back up… made before, is named on hover:
+  // it is why the volume is not backed up.
+  await expect(
+    row(page, "photos_library").getByText("not backed up", { exact: true }),
+  ).toHaveAttribute("title", /^The backup Volume photos_library takes its mountpoint/)
+  // The Backups page takes the source into its form and out of its address,
+  // so what it was sent is read from the navigation itself.
+  const asked: string[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.pathname === "/backups") asked.push(url.searchParams.get("source") ?? "")
+  })
+  await row(page, "photos_library")
+    .getByRole("button", { name: "More actions for photos_library" })
+    .click()
+  await page.getByRole("menuitem", { name: "Back up…" }).click()
+  await expect(page).toHaveURL(/\/backups/)
+  expect(asked).toEqual(["/srv/photos"])
 })

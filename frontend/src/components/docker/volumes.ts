@@ -1,6 +1,11 @@
 import { imageProduct } from "@/components/product-logo"
 import { hueFor, LANES } from "@/lib/hue"
-import type { BackupResource, DeploymentSummary, VolumeDetail } from "@/lib/types"
+import type {
+  BackupResource,
+  DeploymentSummary,
+  VolumeDetail,
+  VolumeKeptElsewhere,
+} from "@/lib/types"
 import type { ContainerOwner, OtherEnvironment } from "@/components/docker/containers"
 import { maskLabelValue } from "@/components/docker/container-env"
 import { MASK } from "@/components/docker/inspect"
@@ -226,25 +231,93 @@ export function holderHue(holder: Pick<Holder, "kind" | "name">): string {
 }
 
 export type Backup = {
-  state: "protected" | "paused" | "none"
+  /** `elsewhere`: no folder here holds its files at every moment, so no backup here can. */
+  state: "protected" | "paused" | "none" | "elsewhere"
   jobs: { id: number; name: string; enabled: boolean }[]
   lastAt?: string
+  /** Where its files are kept, for `elsewhere`. */
+  kept?: VolumeKeptElsewhere
+  /** Jobs that take only its mountpoint, empty while no container uses it: why they do not count. */
+  emptyBy?: string[]
 }
 
 /**
  * What the Backups page says about a volume: covered by a job that runs,
- * covered only by paused ones, or by nothing.
+ * covered only by paused ones, by nothing, or kept where a backup here cannot
+ * reach (a share, memory, another driver).
  */
 export function backupOf(resource: BackupResource | undefined): Backup | undefined {
   if (!resource) return undefined
+  const emptyBy = resource.emptyBy?.length ? resource.emptyBy.map((c) => c.jobName) : undefined
+  if (resource.elsewhere) return { state: "elsewhere", jobs: [], kept: resource.elsewhere, emptyBy }
   const jobs = resource.coveredBy.map((c) => ({
     id: c.jobId,
     name: c.jobName,
     enabled: c.enabled,
   }))
   if (resource.protected) return { state: "protected", jobs, lastAt: resource.lastBackupAt }
-  if (resource.coveredBy.length > 0) return { state: "paused", jobs, lastAt: resource.lastBackupAt }
-  return { state: "none", jobs }
+  if (resource.coveredBy.length > 0)
+    return { state: "paused", jobs, lastAt: resource.lastBackupAt, emptyBy }
+  return { state: "none", jobs, emptyBy }
+}
+
+/** Filesystems a local volume mounts from another machine, as the server reads them. */
+const SHARE_TYPES = new Set([
+  "nfs",
+  "nfs4",
+  "cifs",
+  "smb3",
+  "smbfs",
+  "ceph",
+  "glusterfs",
+  "sshfs",
+  "fuse.sshfs",
+  "9p",
+])
+
+type VolumeWhere = Pick<
+  VolumeDetail,
+  "driver" | "mountpoint" | "mountType" | "dataPath" | "elsewhere"
+>
+
+/**
+ * The folder a backup of a volume takes its files from: where they are at
+ * every moment (`dataPath`, a plain volume's mountpoint or the folder a bind
+ * volume binds), or nothing for a volume whose mountpoint is an empty folder
+ * whenever no container uses it (a share, memory, another driver's). The
+ * Backups coverage suggests the same folder.
+ */
+export function volumeBackupPath(volume: VolumeWhere): string | undefined {
+  if (volume.dataPath) return volume.dataPath
+  if (volume.elsewhere) return undefined
+  // A plain local volume, read from a server that does not send `dataPath`.
+  if (volume.driver === "local" && !volume.mountType && volume.mountpoint) return volume.mountpoint
+  return undefined
+}
+
+/**
+ * The folder Back up… hands the Backups form, or nothing where it is not
+ * offered: a running job already covers the volume, or no folder here holds
+ * its files at every moment (its backup line says where they are instead).
+ */
+export function backUpFolder(volume: VolumeWhere, backup: Backup | undefined): string | undefined {
+  if (backup?.state === "protected" || backup?.state === "elsewhere") return undefined
+  return volumeBackupPath(volume)
+}
+
+/**
+ * Where a volume's files are kept when no folder here holds them at every
+ * moment, as the server says (`elsewhere`), or read from its driver and mount
+ * type where the server does not say.
+ */
+export function volumeKeptElsewhere(volume: VolumeWhere): VolumeKeptElsewhere | undefined {
+  if (volume.elsewhere) return volume.elsewhere
+  if (volumeBackupPath(volume)) return undefined
+  if (volume.driver !== "local") return "driver"
+  if (!volume.mountType) return undefined
+  if (volume.mountType === "tmpfs" || volume.mountType === "ramfs") return "memory"
+  if (SHARE_TYPES.has(volume.mountType)) return "share"
+  return "mount"
 }
 
 /**
@@ -305,7 +378,8 @@ export function inShow(volume: VolumeDetail, show: Show, backup: Backup | undefi
     case "prunable":
       return prunable(volume)
     case "unprotected":
-      return backup !== undefined && backup.state !== "protected"
+      // A volume kept elsewhere is not waiting for a job: none here can take it.
+      return backup !== undefined && backup.state !== "protected" && backup.state !== "elsewhere"
   }
 }
 
