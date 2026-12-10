@@ -313,3 +313,20 @@ func TestADeploymentRecordKeepsTheOtherFiles(t *testing.T) {
 		t.Errorf("the other files are sent with a record: %s", raw)
 	}
 }
+
+// A stack's service is a log source by any name compose accepts, as it is
+// on every other route that names one: `_migrate` and `.hidden` with the
+// rest, never a flag or a second slash.
+func TestAStackServiceLogSourceTakesEveryNameComposeDoes(t *testing.T) {
+	for _, service := range []string{"web", "_migrate", ".hidden", "db_1", "api.v2", "W-9"} {
+		got, err := parseLogTarget("stack:shop/" + service)
+		if err != nil || got.id != "shop" || got.service != service || got.label != "shop/"+service {
+			t.Errorf("stack:shop/%s = %+v %v", service, got, err)
+		}
+	}
+	for _, service := range []string{"", "-x", "a/b", "a b", "web;ls"} {
+		if _, err := parseLogTarget("stack:shop/" + service); err == nil {
+			t.Errorf("stack:shop/%s should be refused", service)
+		}
+	}
+}

@@ -175,10 +175,6 @@ type logTarget struct {
 // also what keeps the id from being anything but a name.
 var stackProject = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 
-// stackService is what compose accepts as a service name. A slash is in
-// neither it nor a project name, so `stack:<project>/<service>` splits one way.
-var stackService = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
-
 // maxJournalIdents bounds a journal-id source. Each is its own -t, and the
 // sources the pages build name five at most.
 const maxJournalIdents = 16
@@ -202,7 +198,10 @@ func parseLogTarget(raw string) (logTarget, error) {
 		if !one {
 			return logTarget{kind: logsx.KindStack, id: project, label: project}, nil
 		}
-		if !stackService.MatchString(service) {
+		// A name compose accepts, `_migrate` and `.hidden` with the rest, as
+		// every other route a service is named on takes it. A slash is in
+		// neither it nor a project name, so the source splits one way.
+		if !dockerx.ValidComposeService(service) {
 			return logTarget{}, httpx.BadRequest("stack source needs a compose service name after the slash")
 		}
 		return logTarget{kind: logsx.KindStack, id: project, service: service, label: project + "/" + service}, nil
