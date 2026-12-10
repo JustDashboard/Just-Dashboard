@@ -63,14 +63,16 @@ export function eventKey(event: DockerEvent) {
  */
 export function dedupeEvents(events: DockerEvent[]): DockerEvent[] {
   const seen = new Set<string>()
-  const out: DockerEvent[] = []
+  const out: { event: DockerEvent; at: number }[] = []
   for (const event of events) {
     const key = eventKey(event)
     if (seen.has(key)) continue
     seen.add(key)
-    out.push(event)
+    out.push({ event, at: at(event) })
   }
-  return out.sort((a, b) => at(b) - at(a))
+  // Each time read once: parsed in every comparison, a host-sized feed's
+  // dates were most of what reading it cost.
+  return out.sort((a, b) => b.at - a.at).map((one) => one.event)
 }
 
 function at(event: DockerEvent) {
