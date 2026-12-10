@@ -131,11 +131,9 @@ const NOT_YET = [
     ids: ["media-literal"],
     files: [
       "src/components/database/data/index.tsx",
-      "src/components/docker/beside-rail.ts",
       "src/components/docker/container-storage-tab.tsx",
       "src/components/docker/network-views.tsx",
       "src/components/docker/stack-preview.tsx",
-      "src/components/docker/stack-usage-band.tsx",
       "src/components/network/routing/bgp.tsx",
       "src/components/network/routing/route-tables.tsx",
       "src/components/network/vpn/tailnet-machines.tsx",

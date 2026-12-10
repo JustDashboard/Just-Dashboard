@@ -2216,6 +2216,13 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     (page) => mockContainerPage(page),
     (page) => page.locator(".xterm-scrollable-element"),
   ],
+  // A stack's workbench views too (0.9.3).
+  [
+    "/docker/stacks/shop?tab=files",
+    (page) => mockStackDetail(page),
+    (page) => page.locator("[data-file-listing]"),
+  ],
+  ["/docker/stacks/shop?tab=compose", (page) => mockStackDetail(page), editor],
   [
     "/databases/1/data?schema=public&table=orders",
     mockLoadedDatabases,

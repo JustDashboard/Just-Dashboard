@@ -4,9 +4,11 @@ import type {
   ContainerPort,
   ContainerStats,
   DockerEvent,
+  DockerNetwork,
+  PortRoute,
 } from "@/lib/types"
 import type { DotTone } from "@/components/status-dot"
-import { foldRestarts, type EventEntry } from "@/lib/docker-events"
+import { askedExits, foldRestarts, settleAskedExits, type EventEntry } from "@/lib/docker-events"
 import { duration } from "@/lib/format"
 import { hueFor, LANES } from "@/lib/hue"
 import {
@@ -85,8 +87,14 @@ export type RestartLoop = { times: number; since: number; until: number; exitCod
 export type NetRate = { rx: number; tx: number }
 
 export type ServiceReading = {
-  /** The compose service's name, which is unique in a stack. */
+  /**
+   * The row's own name: the compose service's, and for the second replica on
+   * of a scaled service its number after it ("web #2"), since a scaled
+   * service is a container a replica. Compose's verbs take `service.name`.
+   */
   key: string
+  /** Which replica of a scaled service this is; none for a service of one. */
+  replica?: number
   service: ComposeService
   /** The socket's copy of its container, which moves the moment Docker does. */
   container?: Container
@@ -106,6 +114,11 @@ export type ServiceReading = {
   word: string
   exitCode?: number
   oomKilled: boolean
+  /**
+   * Exited 0 with no stop or kill asked for before it: a job that did its
+   * work and ended, which is not a service somebody has to bring back.
+   */
+  finished: boolean
   loop?: RestartLoop
   /** The service's lane: the hue its name takes here, in the band and in its logs. */
   lane: string
@@ -126,11 +139,21 @@ const LOOP_FRESH_MS = 15 * 60_000
  * the loop looked for on its own, because a container that is down between
  * two tries has its newest exit as a row of its own after the loop it ends.
  */
+export type EventFact = {
+  oomKilled: boolean
+  started?: boolean
+  /** Whether the newest exit answered a stop or a kill somebody asked for; unset with no exit. */
+  asked?: boolean
+  loop?: RestartLoop
+}
+
 export function eventFacts(
   entries: EventEntry[],
   now: number,
-): Map<string, { oomKilled: boolean; started?: boolean; loop?: RestartLoop }> {
-  const facts = new Map<string, { oomKilled: boolean; started?: boolean; loop?: RestartLoop }>()
+  /** The exits somebody asked for (`askedExits`), from the same events. */
+  asked: Set<DockerEvent> = new Set(),
+): Map<string, EventFact> {
+  const facts = new Map<string, EventFact>()
   const fact = (id: string) => {
     const known = facts.get(id) ?? { oomKilled: false }
     facts.set(id, known)
@@ -158,6 +181,7 @@ export function eventFacts(
     if (entry.kind === "loop") {
       settled.add(id)
       fact(id).oomKilled = entry.oom
+      fact(id).asked = asked.has(entry.exit)
       continue
     }
     // A start after the exit means the exit is no longer the latest word.
@@ -169,6 +193,7 @@ export function eventFacts(
     if (event.action !== "die") continue
     settled.add(id)
     fact(id).oomKilled = Boolean(entry.oom)
+    fact(id).asked = asked.has(event)
   }
   return facts
 }
@@ -205,8 +230,10 @@ function wordOf(
   code: number | undefined,
   oomKilled: boolean,
   missing: boolean,
+  finished: boolean,
 ): string {
   if (missing) return "Not created"
+  if (finished) return "Finished"
   switch (state) {
     case "running":
       if (health === "unhealthy") return "Unhealthy"
@@ -284,11 +311,14 @@ export function serviceReadings({
   const byId = new Map(containers.map((c) => [c.id, c]))
   const byService = new Map<string, Container>()
   for (const c of containers) if (c.composeService) byService.set(c.composeService, c)
-  const facts = eventFacts(foldRestarts(events), now)
+  // A stop somebody asked for is a stop, as the Events view reads it.
+  const settled = settleAskedExits(events)
+  const facts = eventFacts(foldRestarts(settled), now, askedExits(settled))
   const orphaned = new Set(orphans)
+  const replicas = replicaNumbers(services, byId)
 
   return services
-    .map((service): ServiceReading => {
+    .map((service, index): ServiceReading => {
       const missing = Boolean(service.missing)
       const container = missing
         ? undefined
@@ -308,8 +338,12 @@ export function serviceReadings({
         (fact && !fact.started ? fact.oomKilled : container?.oomKilled === true)
       const loop = state === "running" && health !== "unhealthy" ? undefined : fact?.loop
       const up = state === "running"
+      // Only the log can say nobody asked: without it a clean exit is a stop.
+      const finished = state === "exited" && code === 0 && fact?.asked === false
+      const replica = replicas[index]
       return {
-        key: service.name,
+        key: replica && replica > 1 ? `${service.name} #${replica}` : service.name,
+        replica,
         service,
         container,
         containerId,
@@ -320,9 +354,10 @@ export function serviceReadings({
         bucket: bucketOf(state, health, code, oomKilled, missing),
         state,
         health,
-        word: wordOf(state, health, code, oomKilled, missing),
+        word: wordOf(state, health, code, oomKilled, missing, finished),
         exitCode: code,
         oomKilled,
+        finished,
         loop,
         lane: serviceLane(service.name),
       }
@@ -330,8 +365,44 @@ export function serviceReadings({
     .sort(
       (a, b) =>
         BUCKET_RANK[a.bucket] - BUCKET_RANK[b.bucket] ||
-        a.service.name.localeCompare(b.service.name),
+        a.service.name.localeCompare(b.service.name) ||
+        (a.replica ?? 0) - (b.replica ?? 0),
     )
+}
+
+/**
+ * Each row's replica number where its service has several containers: the
+ * number compose ends the container's name with (`shop-web-2`), or its place
+ * among them where the name does not say. Undefined for a service of one.
+ */
+function replicaNumbers(
+  services: ComposeService[],
+  byId: Map<string, Container>,
+): (number | undefined)[] {
+  const counts = new Map<string, number>()
+  for (const s of services) if (!s.missing) counts.set(s.name, (counts.get(s.name) ?? 0) + 1)
+  const taken = new Map<string, Set<number>>()
+  const numbers = services.map((s) => {
+    if (s.missing || (counts.get(s.name) ?? 0) < 2) return undefined
+    const name = byId.get(s.container)?.name
+    const n = Number(name?.match(/[-_](\d+)$/)?.[1])
+    const used = taken.get(s.name) ?? new Set<number>()
+    taken.set(s.name, used)
+    if (Number.isInteger(n) && n > 0 && !used.has(n)) {
+      used.add(n)
+      return n
+    }
+    return 0
+  })
+  // The ones the name did not number take the lowest numbers left.
+  return numbers.map((n, i) => {
+    if (n !== 0) return n
+    const used = taken.get(services[i].name)!
+    let next = 1
+    while (used.has(next)) next++
+    used.add(next)
+    return next
+  })
 }
 
 /**
@@ -433,13 +504,18 @@ export function stackVerdict(readings: ServiceReading[], deployed: boolean): Sta
     return { tone: "warning", label: `${services(counts.missing)} not created`, bucket: "missing" }
   const orphans = readings.filter((r) => r.orphan).length
   if (orphans > 0) return { tone: "warning", label: `${services(orphans)} not in the compose file` }
-  if (counts.running === 0) return { tone: "stopped", label: "Stopped", bucket: "stopped" }
-  if (counts.stopped + counts.paused > 0)
-    return {
-      tone: "warning",
-      label: `${counts.stopped + counts.paused} of ${present} stopped`,
-      bucket: "stopped",
-    }
+  // A job that ran and ended is done, not down.
+  const finished = readings.filter((r) => r.finished).length
+  if (counts.running === 0) {
+    return finished === present
+      ? { tone: "stopped", label: "Finished" }
+      : { tone: "stopped", label: "Stopped", bucket: "stopped" }
+  }
+  const down = counts.stopped + counts.paused - finished
+  if (down > 0)
+    return { tone: "warning", label: `${down} of ${present} stopped`, bucket: "stopped" }
+  if (finished > 0)
+    return { tone: "running", label: `${counts.running} running · ${finished} finished` }
   return { tone: "running", label: present === 1 ? "Running" : `All ${present} running` }
 }
 
@@ -461,7 +537,9 @@ export type ServiceChange = {
  * left to the start or the exit that follows, which says what happened.
  */
 export function serviceChanges(events: DockerEvent[]): ServiceChange[] {
-  const containers = events.filter((e) => e.type === "container")
+  // A stop or a restart somebody pressed ends in an exit the server calls an
+  // error; it is the stop it was, as the Events view reads it.
+  const containers = settleAskedExits(events.filter((e) => e.type === "container"))
   const ordered = [...containers].sort((a, b) => Date.parse(a.time) - Date.parse(b.time))
   const lastHealth = new Map<string, string>()
   const kept: DockerEvent[] = []
@@ -585,4 +663,171 @@ export function stackNetworks(readings: Pick<ServiceReading, "key" | "container"
 /** A project's network without the project's prefix: `shop_backend` is `backend` in `shop`. */
 export function networkShortName(network: string, stack: string) {
   return network.startsWith(`${stack}_`) ? network.slice(stack.length + 1) : network
+}
+
+/** What the stack takes of the server, said as the Overview's two reading lines. */
+export type StackUsage = {
+  /** Whether any service runs, so there is something to measure. */
+  running: boolean
+  /** Whether a frame has come for a running service yet. */
+  measured: boolean
+  /** Processor, in Docker's unit: a hundred is one core busy. */
+  cpu: number
+  memory: number
+  /** The heaviest service on each measure, where one uses any. */
+  busiest?: { key: string; cpu: number }
+  heaviest?: { key: string; memory: number; limit?: number; share?: number }
+  /** The stack's processor over the last hour: its services' lines summed, the newest points aligned. */
+  trend: number[]
+}
+
+/**
+ * The stack's share of the machine and the service that takes the most of
+ * it, which is what the band beside the table said (`StackUsageBand`, gone
+ * with `BarReading`) and what a reader asks first after "is anything down":
+ * is it the stack that is heavy, and which of it.
+ */
+export function stackUsage(
+  readings: Pick<ServiceReading, "key" | "state" | "stat" | "trend" | "container">[],
+): StackUsage {
+  const running = readings.some((r) => r.state === "running")
+  const measured = readings.filter((r) => r.stat)
+  let cpu = 0
+  let memory = 0
+  let busiest: StackUsage["busiest"]
+  let heaviest: StackUsage["heaviest"]
+  for (const r of measured) {
+    const stat = r.stat!
+    if (stat.cpuReady !== false) {
+      cpu += stat.cpuPercent
+      if (stat.cpuPercent > 0 && (!busiest || stat.cpuPercent > busiest.cpu))
+        busiest = { key: r.key, cpu: stat.cpuPercent }
+    }
+    memory += stat.memUsage
+    if (stat.memUsage > 0 && (!heaviest || stat.memUsage > heaviest.memory)) {
+      const limited = stat.memLimited || (r.container?.memoryLimit ?? 0) > 0
+      const limit = limited ? r.container?.memoryLimit || stat.memLimit : undefined
+      heaviest = {
+        key: r.key,
+        memory: stat.memUsage,
+        limit,
+        share: limit ? (stat.memUsage / limit) * 100 : undefined,
+      }
+    }
+  }
+  const lines = readings.map((r) => r.trend ?? []).filter((line) => line.length > 0)
+  const length = Math.max(0, ...lines.map((line) => line.length))
+  const trend = Array.from({ length }, (_, i) =>
+    lines.reduce((total, line) => total + (line[i - (length - line.length)] ?? 0), 0),
+  )
+  return { running, measured: measured.length > 0, cpu, memory, busiest, heaviest, trend }
+}
+
+/** A published port of the stack's, as a row of its Ports table: the way in and the service behind it. */
+export type StackPort = {
+  key: string
+  binding: Binding
+  /** The address and port as the reader types them: `443`, `127.0.0.1:3000`. */
+  published: string
+  hostPort: number
+  protocol: string
+  service: string
+  containerPort: number
+  /** The container behind it, for the trace and for opening it. */
+  containerId?: string
+  /** The proxy and the firewall's word on it, once the stack's routes are read. */
+  route?: PortRoute
+}
+
+/**
+ * Every way in joined to the service it reaches and the route the server
+ * traced for it. One row a service a port: two services behind one port (a
+ * scaled service's replicas) are one row, since they are one way in.
+ */
+export function stackPorts(
+  readings: Pick<ServiceReading, "key" | "service" | "containerId">[],
+  routes: (PortRoute & { service: string })[] | undefined,
+): StackPort[] {
+  const container = new Map<string, string | undefined>()
+  for (const r of readings) {
+    if (!container.has(r.service.name) || !container.get(r.service.name))
+      container.set(r.service.name, r.containerId)
+  }
+  const named = readings.map((r) => ({ key: r.service.name, service: r.service }))
+  const out: StackPort[] = []
+  for (const way of waysIn(named)) {
+    const address =
+      way.binding === "all"
+        ? ""
+        : `${way.ip?.includes(":") ? `[${way.ip}]` : (way.ip ?? "127.0.0.1")}:`
+    for (const target of way.targets) {
+      const route = routes?.find(
+        (r) =>
+          r.service === target.service &&
+          r.hostPort === way.hostPort &&
+          r.protocol === way.protocol &&
+          r.containerPort === target.port &&
+          bindingOf(r.hostIp) === way.binding &&
+          (way.binding !== "address" || r.hostIp === way.ip),
+      )
+      out.push({
+        key: `${way.key}>${target.service}:${target.port}`,
+        binding: way.binding,
+        published: `${address}${way.hostPort}`,
+        hostPort: way.hostPort,
+        protocol: way.protocol,
+        service: target.service,
+        containerPort: target.port,
+        containerId: container.get(target.service),
+        route,
+      })
+    }
+  }
+  return out
+}
+
+/** A network of the stack's, as a row of its Networks table. */
+export type StackNetworkRow = StackNetwork & {
+  /** The name without the project's prefix. */
+  short: string
+  driver?: string
+  internal?: boolean
+}
+
+/**
+ * The networks the stack's services are on, with the driver and whether it
+ * is internal from Docker's network list once that is read. The server's own
+ * network and `none` are not networks the services are reached through: the
+ * first is said as a warning of its own (`hostNetworked`), the second is
+ * nothing.
+ */
+export function stackNetworkRows(
+  readings: Pick<ServiceReading, "key" | "service" | "container">[],
+  stack: string,
+  networks: Pick<DockerNetwork, "name" | "driver" | "internal">[] | undefined,
+): StackNetworkRow[] {
+  const byName = new Map((networks ?? []).map((n) => [n.name, n]))
+  // One row a service, not a replica.
+  const named = new Map<string, Pick<ServiceReading, "key" | "container">>()
+  for (const r of readings) {
+    if (!named.get(r.service.name)?.container)
+      named.set(r.service.name, { key: r.service.name, container: r.container })
+  }
+  return stackNetworks([...named.values()])
+    .filter((n) => n.name !== "host" && n.name !== "none")
+    .map((n) => ({
+      ...n,
+      short: networkShortName(n.name, stack),
+      driver: byName.get(n.name)?.driver,
+      internal: byName.get(n.name)?.internal,
+    }))
+}
+
+/** The services on the server's own network, where every port they open is open on the server. */
+export function hostNetworked(readings: Pick<ServiceReading, "service" | "container">[]) {
+  return [
+    ...new Set(
+      readings.filter((r) => r.container?.networks.includes("host")).map((r) => r.service.name),
+    ),
+  ].sort()
 }

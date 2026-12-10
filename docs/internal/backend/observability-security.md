@@ -586,7 +586,7 @@ admits its own connections past these rules by a connection mark, so it needs no
 `netsec/firewall.go` dispatches to ufw, firewalld, the network module's owned nftables table or
 iptables (`firewall_{ufw,firewalld,nft,iptables}.go`).
 `RecentStatus` (`firewall_cache.go`) is `Status` for a page that polls it — a container's
-`GET /docker/containers/{id}/routes`, every few seconds from every open container page: a reading begun
+`GET /docker/containers/{id}/routes` and a stack's `GET /docker/stacks/{name}/routes`, every few seconds from every open container or stack page: a reading begun
 up to five seconds ago is reused (its age counts from the start of the read, so a slow read is not
 passed on as fresh), concurrent callers share one read, and a read runs detached from the request that
 began it and from its values (30-second bound), so a closed tab neither cancels it for the others nor

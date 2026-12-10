@@ -170,8 +170,7 @@ and Logs, Files and Compose, workbenches that run to the sheet's edges (`stack-d
 `?tab=services`, `?tab=preview` and `?tab=history` land on the Overview and on Compose's Preview and
 History. The rail column itself is one component for an image, a volume and a network (the shared
 `Rail` and `RailRow`, `components/rail.tsx`); each `*-rail.tsx` is its row and where its list comes
-from. Beside the rail the blocks that went side by side at 1280px and 1536px do so at 1600px and
-1856px (`beside-rail.ts`)
+from.
 
 An image is a page of its own, `/docker/images/[id]` (`image-page.tsx`; the old `?image=` address
 redirects there): its identity line with Pull or Tag and the rest in a menu, a picture of its
@@ -1099,18 +1098,28 @@ that does something.
   services' products, the compose file, the directory and its checkout (uncommitted changes, how far
   behind, a link to the Git page), how many services run and how many ports it publishes — with the
   verdict at its end (*1 service failing*, *1 not created*, *All 5 running*), which narrows the table
-  to those services. Its Services view is a framed table of every service (`stack-services-table.tsx`)
-  fed by the containers socket: the service as its image's product,
-  its state read with the event log (out of memory, crashed or stopped by the exit status, a restart
-  loop counted) and how long it has been in it, its processor's last hour beside this second's share,
-  memory against its limit, network rates from 1536 and its published ports, under state chips that
-  count and narrow; each row opens its container and carries the compose verbs for that one service
-  (`docker compose restart|stop|start|up --force-recreate|pull <service>`, each confirmed with its
-  command). Over it, in a container page's order since 0.8.7 (the table came first before), are the
-  Services page's band for the stack (`stack-usage-band.tsx`: its share of
-  the processor and memory, and Recent from `/docker/events?stack=`) and a picture of its published
-  ports, services and networks whose wires pulse with each service's traffic (`stack-map.tsx`); the
-  joins and words are `stack-service-readings.ts`, unit-tested. Every other view names a service the
+  to those services. It opens on its Overview (`stack-overview.tsx`, 0.9.3, a container's Overview's
+  family), read top down: the services, a framed table (`stack-services-table.tsx`) fed by the
+  containers socket — the service as its image's product, the name the button that opens its
+  container, its state read with the event log (out of memory, crashed or stopped by the exit status
+  and whether a stop was asked for, a restart loop counted, a job that exited 0 on its own
+  *Finished*) and how long it has been in it, its processor's last hour beside this second's share,
+  memory against its limit and its published ports, one row a replica of a scaled service (*web #2*),
+  under state chips drawn only while the services are in more than one state; each row carries the
+  compose verbs for its service (`stack-service-verbs.tsx`: Start, Restart and Stop inline, Recreate
+  and Redeploy in its menu with Logs and Shell, each confirmed in one sentence and its command, held
+  with a reason while a command runs). Then *Resources*, two reading lines: the stack's processor
+  against the server's cores and its memory as a share of the server, each naming the heaviest
+  service. Then how it is reached as two framed tables (`stack-reach.tsx`): Ports, each way in to the
+  service behind it traced through the proxy and the firewall by `GET /docker/stacks/{name}/routes`
+  (a port on every interface amber, Trace for an administrator), and Networks with their driver,
+  *internal* and their services; a service on the server's own network is a warning line under them.
+  Last, *Recent* (`stack-recent.tsx`), the last six changes from `/docker/events?stack=` with *All
+  events* into the Logs view, drawn only when there is one, where its arrival moves nothing. A stack
+  with nothing created is one sentence over its services' products and Deploy; one whose file does
+  not parse says so and opens the file. The band (`StackUsageBand`, `BarReading` being retired) and
+  the wiring picture (`StackMap`, no illustrations) are gone. The joins and words are
+  `stack-service-readings.ts`, unit-tested. Every other view names a service the
   same way — its lane, its product, its name (`ServiceLabel`):
   - the Compose tab (`stack-compose-tab.tsx`, 0.9.3), one workbench in place of the three tabs it
     was — Compose file, Deploy preview and History — modelled on a container's Configuration tab: a

@@ -428,15 +428,13 @@ than running out of it), which is what it waits as next time. So a host with two
 quiet day does not wait as five and five and then jump. On a browser's first visit the containers
 and Activity wait as five and the projects as three, and move once.
 
-**A rail beside a page that was laid out without one** (`docker/beside-rail.ts`). A stack's
-page keeps its list beside it from `xl`, as a process's does, and a container's did until 0.9.3
-(*0.9.3: the container alone*, below). Both were laid
-out for the page's whole width, and a rail and its gap take 312px of it: at 1280px the stack's
-services table, which fixes its columns, was left with no width for its first one. So inside
-a stack's page a block that went side by side at 1280px does so at 1600px, and one that waited
-for 1536px waits for 1856px; between, the column is as wide as a tablet's and draws what a
-tablet draws. A page built with its rail (a process, a service, a volume) sizes its blocks for
-the column from the start and needs none of this.
+**A rail beside a page that was laid out without one** (`docker/beside-rail.ts`, gone in 0.9.3).
+A stack's page kept its list beside it from `xl` until 0.9.3, and so did a container's, and both
+were laid out for the page's whole width, so their side-by-side blocks waited for 1600px and
+1856px where a page without a rail went at 1280px and 1536px. Both pages are the item alone now
+(*0.9.3: the container alone*, below, and the stack's whole page under *A stack's own page*), and
+their blocks answer to their own column (`useColumnWidth`) or the window. A page built with its
+rail (a process, a service, a volume) sizes its blocks for the column from the start.
 
 ## Scheduled (§15 pass 2)
 
@@ -1033,22 +1031,42 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
   colours its log lines and its sparklines), and its compose verbs are declared once per service —
   Restart and Stop inline, Recreate service and Pull & redeploy in its menu with Logs and Open a
   shell, each confirmation carrying the command as compose runs it.
-- **The band** (`docker/stack-usage-band.tsx`), bar readings (§10) like the Services page's:
+- **The band** (`docker/stack-usage-band.tsx`, gone in 0.9.3), bar readings (§10) like the Services page's:
   Processor and Memory, the stack's five heaviest services as spans of one bar the size of the
   server beside everything else in use, figures gliding to each frame and the rest counted at the
   strip's end; and Recent, the stack's events as ticks on the last day, a restart loop one tick, an
   OOM kill on the exit it caused and a passing health check only after a failing one, each service
   named in its lane.
-- **A picture of how it is reached** (`docker/stack-map.tsx`), the deployment Runtime map's shape
+- **A picture of how it is reached** (`docker/stack-map.tsx`, gone in 0.9.3), the deployment Runtime map's shape
   under a plain head: the ports it publishes on this server, its services as their products with
   their state in the tile's corner, and the Docker networks they are on. A wire pulses while its
   service moves more than a kilobyte a second, at the Network section's `pulseDuration`; it is
   dashed and red where a port leads to a service that is not running, and amber where a database
   answers on every interface.
-- **The order and the rail (0.8.7).** The Services view reads as a container's Overview does: the
-  band, the picture, then the table, which came first until then and left the picture as the last
-  block. The Stacks list stands beside the page from `xl` (`docker/stack-rail.tsx`), and the page's
-  own side-by-side blocks wait for the width the rail leaves them (`docker/beside-rail.ts`).
+- **The Overview (0.9.3).** With the container page's overhaul (#696) the stack's Services view
+  became its Overview (`docker/stack-overview.tsx`) and the two blocks above went, `StackUsageBand`
+  (removed) and `StackMap` (removed): the band's
+  Processor and Memory are two `ReadingLine`s under *Resources* (the stack's share of the server's
+  cores and memory, each naming its heaviest service, the processor's hour summed from its
+  services'), its Recent is a list at the view's foot (`docker/stack-recent.tsx`, one line a change,
+  a stop somebody asked for never a crash), and the picture's facts are the Ports and Networks tables
+  (`docker/stack-reach.tsx`) the container page reads them in, each port traced through the proxy and
+  the firewall by the stack's own `GET /docker/stacks/{name}/routes`. The services come first, as the
+  reason the page is opened; the table lost its footer and shows its chips only while the services
+  are in more than one state. The verbs moved out of the page (`docker/stack-service-verbs.tsx`) and
+  each is one word.
+- **The order and the rail (0.8.7), and the whole page (0.9.3).** In 0.8.7 the Services view read
+  as a container's Overview did (the band, the picture, then the table), and the Stacks list stood
+  beside the page from `xl` with an Alt+↑/↓ walk. On 10 Dec 2026 the operator asked for what the
+  container page had been given two days before, and the rail, the walk and its arrows went
+  (`stack-rail.tsx` deleted): the page is `Page fill="workspace"`, the way back, the stack's line,
+  the views under a hairline, then the open view the sheet's width. The Overview is read in the
+  page's gutter; Logs, Files and Compose are workbenches held to the window. The two paragraph
+  notices (no compose file reachable; administrator needed) became one *Read-only* fact on the line
+  with the reason on hover, and the line names the compose file only when it is not one compose
+  finds by itself and counts what runs only while something does not; the ports are the
+  Overview's table. `?tab=services`, `?tab=preview` and `?tab=history` land on the Overview and on
+  Compose's Preview and History.
 - **The other views took the same vocabulary**, borrowed from the pages that did each job first:
   every service anywhere on the page is its lane, its product and its name (`ServiceLabel` in
   `docker/stack-diff.tsx`), and every diff of the compose file is one view grouped by the service

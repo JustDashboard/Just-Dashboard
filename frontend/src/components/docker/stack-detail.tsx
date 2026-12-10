@@ -7,11 +7,7 @@ import { Fact } from "@/components/fact-line"
 import { ProductGlyph } from "@/components/product-logo"
 import {
   ArrowCircleUp,
-  Box,
-  Cross,
-  Logs,
   Play,
-  RefreshClockwise,
   RotateClockwise,
   StopCircle,
   Terminal,
@@ -33,25 +29,24 @@ import type {
 import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
-import { useMediaQuery } from "@/hooks/use-mobile"
-import { ROOMY_BESIDE_RAIL, WIDE_BESIDE_RAIL } from "@/components/docker/beside-rail"
-import { useMetrics } from "@/hooks/use-metrics"
 import { usePoll } from "@/hooks/use-poll"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { useNow } from "@/hooks/use-now"
 import { RunConsole, useRunConsole } from "@/components/docker/run-console"
-import { COMPOSE_ACTIONS, type ComposeActionKey } from "@/components/docker/stack-state"
+import {
+  COMPOSE_ACTIONS,
+  COMPOSE_PARTICIPLE as PARTICIPLE,
+  type ComposeActionKey,
+} from "@/components/docker/stack-state"
 import { useComposeDraft } from "@/components/docker/stack-compose"
 import { StackComposeTab, type ComposeView } from "@/components/docker/stack-compose-tab"
 import { StackFilesTab } from "@/components/docker/stack-files"
 import { StackLogs } from "@/components/docker/stack-logs"
-import { StackMap } from "@/components/docker/stack-map"
 import { isDashboardStack } from "@/components/docker/containers"
-import { ServiceRows } from "@/components/docker/stack-services-table"
-import { StackUsageBand } from "@/components/docker/stack-usage-band"
+import { StackOverview } from "@/components/docker/stack-overview"
+import { useServiceVerbs } from "@/components/docker/stack-service-verbs"
 import {
   bucketCounts,
-  bucketTone,
   networkRates,
   serviceChanges,
   serviceReadings,
@@ -66,7 +61,6 @@ import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { VerdictButton } from "@/components/docker/docker-identity"
 import { Page, PageContext } from "@/components/page"
 import { useDetailTab } from "@/components/detail-page"
-import { Panel, PanelBody, PanelFooter, PanelHeader } from "@/components/panel"
 import {
   ProductLogo,
   ProductLogos,
@@ -74,11 +68,10 @@ import {
   imageProduct,
   imageProducts,
 } from "@/components/product-logo"
-import { EmptyState, ErrorState, Notice } from "@/components/state"
+import { ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
-import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import type { Verb } from "@/components/verbs"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
@@ -167,68 +160,6 @@ const NO_CONTROLS: StackControls = {
   toggleFailing: () => {},
 }
 
-/** What each compose verb is doing while it runs, for the row and the line that wait on it. */
-const PARTICIPLE: Record<ComposeActionKey, string> = {
-  up: "Deploying",
-  start: "Starting",
-  pull: "Pulling",
-  build: "Rebuilding",
-  restart: "Restarting",
-  update: "Redeploying",
-  recreate: "Recreating",
-  stop: "Stopping",
-  down: "Removing",
-}
-
-/**
- * The compose verbs a single service takes, said for one service. The server
- * runs each with the service's name after it (`composeSteps`), and the
- * confirmation carries the command as it runs.
- */
-const SERVICE_ACTIONS = {
-  restart: {
-    label: "Restart",
-    verb: "Restart",
-    command: (s: string) => `docker compose restart ${s}`,
-    blastRadius: (s: string) =>
-      `${s} is stopped and started again, interrupted for as long as it takes to come back. Nothing is recreated and no change to the compose file is applied.`,
-  },
-  stop: {
-    label: "Stop",
-    verb: "Stop",
-    command: (s: string) => `docker compose stop ${s}`,
-    blastRadius: (s: string) =>
-      `${s} stops and its container stays where it is. Nothing is deleted; Start or Deploy brings it back.`,
-  },
-  recreate: {
-    label: "Recreate service",
-    verb: "Recreate",
-    command: (s: string) => `docker compose up -d --force-recreate --remove-orphans ${s}`,
-    blastRadius: (s: string) =>
-      `${s}'s container is replaced with a new one from the compose file, whether or not anything changed. Data written inside the container rather than into a volume is lost; named volumes are untouched.`,
-  },
-  update: {
-    label: "Pull & redeploy",
-    verb: "Redeploy",
-    command: (s: string) =>
-      `docker compose pull ${s} && docker compose up -d --remove-orphans ${s}`,
-    blastRadius: (s: string) =>
-      `A newer image for ${s} is downloaded, and its container is replaced if the image changed. Data written inside the container is lost; named volumes are untouched.`,
-  },
-} as const
-
-type ServiceActionKey = keyof typeof SERVICE_ACTIONS
-
-/** The table's chips, in the order they are asked about; the toned ones only while there is one. */
-const STATES: { value: ServiceBucket; label: string; tone?: "warning" | "danger" }[] = [
-  { value: "running", label: "Running" },
-  { value: "failing", label: "Failing", tone: "danger" },
-  { value: "starting", label: "Starting", tone: "warning" },
-  { value: "missing", label: "Not created", tone: "warning" },
-  { value: "stopped", label: "Stopped" },
-  { value: "paused", label: "Paused" },
-]
-
 function StackBody({
   name,
   onFailing,
@@ -243,11 +174,18 @@ function StackBody({
   const { can } = useAuth()
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
-  const { snapshot } = useMetrics()
   // Which view a stack opens on: the one asked for by the address, else the
   // one last left.
   const [asked, setAsked] = useDetailTab(VIEWS, { remember: "docker.stack.tab" })
-  const setTab = setAsked
+  // The Overview's Recent asks Logs for its Events, handed to the pane once.
+  const [logView, setLogView] = useState<string>()
+  const setTab = useCallback(
+    (next: string, view?: string) => {
+      setLogView(view)
+      setAsked(next)
+    },
+    [setAsked],
+  )
   const [state, setState] = useSessionState<ServiceBucket | "">(`docker.stack.${name}.state`, "")
   const runner = useRunConsole()
   // The verb in flight, and the service it is for: that row says so while it runs.
@@ -351,7 +289,6 @@ function StackBody({
   const changes = useMemo(() => serviceChanges(events), [events])
   const counts = useMemo(() => bucketCounts(readings), [readings])
   const verdict = stackVerdict(readings, data?.deployed ?? false)
-  const visible = state ? readings.filter((r) => r.bucket === state) : readings
 
   const productOf = useCallback(
     (service: string) => {
@@ -444,98 +381,18 @@ function StackBody({
       ? () => void run("up").catch((err) => notify.error(String(err)))
       : undefined
 
-  /** One service's verbs: compose's, for that service, and the ways into its container. */
-  const serviceVerbs = (reading: ServiceReading): Verb[] => {
-    const service = reading.key
-    const up = reading.state === "running"
-    const act = (action: ServiceActionKey) => {
-      const meta = SERVICE_ACTIONS[action]
-      confirm({
-        title: `${meta.verb} ${service}`,
-        confirmLabel: meta.verb,
-        description: (
-          <>
-            <p>{meta.blastRadius(service)}</p>
-            <p className="font-mono text-hint text-muted-foreground">{meta.command(service)}</p>
-          </>
-        ),
-        workingLabel: `${PARTICIPLE[action]} ${service}…`,
-        action: (phrase, report) =>
-          run(action, {
-            service,
-            confirmPhrase: phrase,
-            onOutput: (line) => report({ detail: line.slice(-500) }),
-          }),
-      })
-    }
-    const verbs: Verb[] = []
-    if (control && can("service.control") && !up && reading.state !== "restarting") {
-      verbs.push({
-        key: "start",
-        label: "Start",
-        icon: Play,
-        inline: true,
-        disabled: busy,
-        run: () => void run("start", { service }).catch((err) => notify.error(String(err))),
-      })
-    }
-    if (control && can("destructive") && up) {
-      verbs.push({
-        key: "restart",
-        label: "Restart",
-        icon: RotateClockwise,
-        inline: true,
-        disabled: busy,
-        run: () => act("restart"),
-      })
-    }
-    if (control && can("destructive") && (up || reading.state === "restarting")) {
-      verbs.push({
-        key: "stop",
-        label: "Stop",
-        icon: StopCircle,
-        inline: true,
-        disabled: busy,
-        run: () => act("stop"),
-      })
-    }
-    if (control && can("destructive")) {
-      verbs.push(
-        {
-          key: "recreate",
-          label: "Recreate service",
-          icon: RefreshClockwise,
-          disabled: busy,
-          run: () => act("recreate"),
-        },
-        {
-          key: "update",
-          label: "Pull & redeploy",
-          icon: ArrowCircleUp,
-          disabled: busy,
-          run: () => act("update"),
-        },
-      )
-    }
-    if (reading.containerId) {
-      const container = encodeURIComponent(reading.containerId)
-      verbs.push({
-        key: "logs",
-        label: "Logs",
-        icon: Logs,
-        run: () => router.push(`/docker/containers/${container}?tab=logs`),
-      })
-      if (up && can("terminal")) {
-        verbs.push({
-          key: "shell",
-          label: "Open a shell",
-          icon: Terminal,
-          run: () => router.push(`/docker/containers/${container}?tab=shell`),
-        })
-      }
-    }
-    return verbs
-  }
+  // The Overview's per-service verbs (stack-service-verbs.tsx).
+  const service = useServiceVerbs({
+    control,
+    busy,
+    run,
+    confirm,
+    productOf,
+    open: (reading, view) => {
+      if (!reading.containerId) return
+      router.push(`/docker/containers/${encodeURIComponent(reading.containerId)}?tab=${view}`)
+    },
+  })
 
   // Where Compose opens: an old address to Deploy preview or History lands on
   // that view of it.
@@ -689,62 +546,26 @@ function StackBody({
             value="overview"
             className={cn("min-h-0 flex-1 overflow-y-auto", tab === "overview" && "animate-rise")}
           >
-            <div className={cn("mx-auto w-full max-w-[1440px] py-6 md:py-8", GUTTER)}>
-              {data.services.length === 0 ? (
-                <EmptyState
-                  icon={Box}
-                  title="Nothing running"
-                  description="This stack has a compose file but no containers. Bring it up to start them."
-                />
-              ) : (
-                <div className="flex min-w-0 flex-col gap-8">
-                  {data.deployed && (
-                    <StackUsageBand
-                      readings={readings}
-                      changes={changes}
-                      snapshot={snapshot}
-                      eventsRead={feed.data !== undefined || feed.error !== undefined}
-                      productOf={productOf}
-                      onOpen={openService}
-                    />
-                  )}
-                  {data.deployed && (
-                    <Panel plain aria-label="Ports and networks">
-                      <PanelHeader title="Ports and networks" />
-                      <PanelBody className="pt-2">
-                        <StackMap
-                          stack={name}
-                          readings={readings}
-                          networksRead={containers !== undefined}
-                          productOf={productOf}
-                          onOpen={openService}
-                        />
-                      </PanelBody>
-                    </Panel>
-                  )}
-                  <div ref={services} className="min-w-0 scroll-mt-4">
-                    <ServicesPanel
-                      readings={visible}
-                      all={readings.length}
-                      counts={counts}
-                      state={state}
-                      setState={setState}
-                      pending={pending}
-                      verbsFor={serviceVerbs}
-                      onCreate={
-                        control && can("service.control")
-                          ? (reading) =>
-                              void run("up", { service: reading.key }).catch((err) =>
-                                notify.error(String(err)),
-                              )
-                          : undefined
-                      }
-                      onOpen={openService}
-                      busy={busy}
-                    />
-                  </div>
-                </div>
-              )}
+            <div
+              ref={services}
+              className={cn("mx-auto w-full max-w-[1440px] scroll-mt-4 py-6 md:py-8", GUTTER)}
+            >
+              <StackOverview
+                stack={data}
+                readings={readings}
+                changes={changes}
+                productOf={productOf}
+                onOpen={openService}
+                verbsFor={service.verbsFor}
+                onCreate={service.onCreate}
+                pending={pending}
+                busy={busy}
+                state={state}
+                setState={setState}
+                onDeploy={deploy}
+                onCompose={() => setTab("compose")}
+                onEvents={() => setTab("logs", "events")}
+              />
             </div>
           </TabsContent>
 
@@ -910,111 +731,6 @@ function stackFacts({
         </Fact>
       )}
     </>
-  )
-}
-
-/**
- * The stack's services, as the one framed block on the page: a table owns
- * its scrolling, and the edge is what says so (§2). The chips count and
- * narrow; the toned ones are drawn only while something is in them.
- */
-function ServicesPanel({
-  readings,
-  all,
-  counts,
-  state,
-  setState,
-  busy,
-  ...rows
-}: {
-  readings: ServiceReading[]
-  all: number
-  counts: Record<ServiceBucket, number>
-  state: ServiceBucket | ""
-  setState: (next: ServiceBucket | "") => void
-  busy: boolean
-} & Pick<
-  React.ComponentProps<typeof ServiceRows>,
-  "pending" | "verbsFor" | "onCreate" | "onOpen"
->) {
-  const wide = useMediaQuery(WIDE_BESIDE_RAIL)
-  const roomy = useMediaQuery(ROOMY_BESIDE_RAIL)
-  return (
-    <Panel
-      // Framed: a table: the frame is the edge of its scroll (§2).
-      framed
-      aria-label="Services"
-    >
-      <PanelHeader title="Services" count={all}>
-        <ChipStrip aria-label="State" className="mr-auto">
-          {STATES.map(({ value, label, tone }) => {
-            const count = counts[value]
-            if (count === 0 && state !== value && (tone || value === "paused")) return null
-            return (
-              <FilterChip
-                key={value}
-                selected={state === value}
-                onClick={() => setState(state === value ? "" : value)}
-              >
-                <span
-                  aria-hidden
-                  className={cn(
-                    "size-1.5 rounded-full",
-                    bucketTone(value) === "danger"
-                      ? "bg-destructive"
-                      : bucketTone(value) === "warning"
-                        ? "bg-warning"
-                        : value === "running"
-                          ? "bg-success"
-                          : "bg-muted-foreground/50",
-                  )}
-                />
-                {label}
-                <ChipCount
-                  className={cn(
-                    tone === "danger" && "text-destructive opacity-100",
-                    tone === "warning" && "text-warning opacity-100",
-                  )}
-                >
-                  {count}
-                </ChipCount>
-              </FilterChip>
-            )
-          })}
-        </ChipStrip>
-        {state && (
-          <FilterChip
-            selected
-            aria-label="Show services in every state"
-            onClick={() => setState("")}
-          >
-            {STATES.find((s) => s.value === state)?.label}
-            <Cross aria-hidden className="size-3" />
-          </FilterChip>
-        )}
-      </PanelHeader>
-      <PanelBody flush>
-        {readings.length === 0 ? (
-          <EmptyState
-            icon={Box}
-            title="No service is in that state"
-            description="Clear the filter to see every service in the stack."
-            className="my-4"
-          />
-        ) : (
-          <ServiceRows rows={readings} wide={wide} roomy={roomy} {...rows} />
-        )}
-      </PanelBody>
-      <PanelFooter className="text-hint text-muted-foreground">
-        <span>failing first, then by name</span>
-        {busy && (
-          <>
-            <span className="text-faint">·</span>
-            <span>the verbs wait for the command above to finish</span>
-          </>
-        )}
-      </PanelFooter>
-    </Panel>
   )
 }
 

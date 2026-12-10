@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
-import { mockStackDetail } from "./stack-rail-fixture"
+import { mockStackDetail } from "./stack-detail-fixture"
 
 /**
  * A stack's Compose tab (`/docker/stacks/<name>?tab=compose`), over `shop`:
