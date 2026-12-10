@@ -421,7 +421,18 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `.env`) is unchanged; a scale change creates or removes containers rather than recreating them; a
   changed `.env` (its hash against the record's) is named where the hash moved, or said as a caveat
   where no hashes were read. The diff is bounded: equal head and foot lines are trimmed, and a middle
-  over 4M cells falls back to removed-then-added, as `line-diff.ts` does in the editor.
+  over 4M cells falls back to removed-then-added, as `line-diff.ts` does in the editor. A stack
+  started from several files is deployed from all of them, so a record also keeps the files after
+  the first (`other_configs`, JSON, each read as the first is; `''` on a record from before they were
+  kept, never sent with a record), and the preview's `files` lists each that changed since, with its
+  own diff: one new since is all added, one the stack no longer starts with all removed. The static
+  rows read the files together (`mergedServices`: mappings merge key by key, a sequence is extended,
+  anything else replaced, near enough to compose's merge that a change in any file reads as one), so
+  an override's change is a recreate and a service only an override declares is no orphan. A file
+  that cannot be read is named in a caveat; a record from before the other files were kept is
+  compared on its first file alone, the others taken as they are now, and a caveat says so; a
+  recorded file outside `JD_FILE_ROOTS` now is left out (`readableRecordFiles`), as a withheld
+  record's first file is.
 - **A stack's compose file is read as Files reads it (0.9.3).** `GET /config`, the preview's diff,
   the file recorded with each deployment and the static service list all go through
   `files.Service.Read` (`api/stack_compose_file.go`) or `dockerx.ReadComposeFile`: the path a
@@ -445,7 +456,11 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   (`COMPOSE_PROJECT_NAME`) or a top-level `name:` names it; discovery names it the same way
   (`diskProjectName`: `.env`, then `name:`, then the folder normalised as compose normalises it), so a
   folder `/srv/shop-prod` whose file says `name: shop` folds into the running project `shop` instead
-  of listing beside it. An address kept from before names the folder (`/docker/stacks/My.Blog`, which
+  of listing beside it. So does a folder a running project was started from under a name of its
+  own (`docker compose -p shop up` in `shop-prod`, `runningFrom`): its containers' labels name the
+  folder and one of its own files, so it is that project and not a never-deployed second stack whose
+  Deploy would start a second copy; a project the folder ran from other files only (`-f other.yaml`)
+  leaves the folder's own file a stack of its own. An address kept from before names the folder (`/docker/stacks/My.Blog`, which
   now lists as `myblog`): `GET /docker/stacks/{name}` alone also finds a stack by its folder's base
   name when exactly one stack is that folder (`findStackByFolder`), and the page moves to the name it
   answers with. Every action, log, config read and a site's restart still names a stack exactly, so a
@@ -458,12 +473,15 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   file or env file that is missing, not a regular file (a pipe, a device) or over 8 MiB is refused as
   `ErrComposeProject` — `422 compose_refused` on the POST verbs, the error frame on the runner. A
   relative path in a label is joined with the folder, as compose joins it. A service a verb names
-  (`?service=`) must be a name compose accepts (`ValidComposeService`), refused with a 400 before
+  (`?service=`) must be a name compose accepts (`ValidComposeService`: letters, digits, `.`, `_` and
+  `-`, not starting with `-`, so `_migrate` and `.hidden` pass), refused with a 400 before
   anything is recorded, so a value such as `--build-arg` never reaches the argv as a flag. A draft
   is checked as the stack is run (`ValidateStackCompose`): the same argv, with the edited file's
   `-f` replaced by `-f -` and the draft on stdin, the stack's other files and env files kept and the
   environment stripped, so validate and save answer for the file compose will read, not a lone copy
-  of it in the folder. `RunCompose` (the POST verbs) runs `composeSteps` as the runner does, so
+  of it in the folder; a draft of a folder no stack runs yet (`ValidateCompose`) is checked with the
+  same stripped environment. `RunCompose` (the POST verbs) runs `composeSteps` as the runner does,
+  checking the stack again before each later step and allowing the runner's 30 minutes, so
   `build`, `update` and `recreate` exist on both and an update stops at a failed pull. `ServiceHashes`
   adds the port override (`.just-dashboard-ports.yml`) when its fingerprint is current, as the up
   that applied it did, so a remapped stack is not reported as about to be recreated. `GET /config`
@@ -471,6 +489,12 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   The deployment remover's `down` of an archived deployment's stack runs by its own project
   (`jd-e<env>`): the live stack's labels where it still has containers, else `--project-name` with
   the recorded folder, so a folder whose compose name differs from the project is still taken down.
+  Where compose cannot (the folder or its files are gone, a variable it needs has no value) or exits
+  non-zero, the remover then takes the project down by its label (`TakeDownComposeByLabel`,
+  `compose_leftovers.go`): every container labelled with the project is stopped and removed, then
+  every network labelled with it that has nothing attached; volumes stay. What that took down is in
+  the `deploy.resources.remove` audit as `takenDownByLabel`. Before, a failed `down` counted as
+  removed and a missing folder failed the removal every time, its containers and networks left.
   The env hash the preview compares and a deploy's record keeps
   (`stackEnvHash`) is of the env compose reads: the recorded `--env-file` files in order where there
   are some, else the folder's `.env`, one file hashed as it is so earlier records still match.
@@ -538,7 +562,9 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   asked rule of `SettleAskedExits`) as finished, read from the event log's whole ring only when some
   service has exited. A finished service counts as done, so a migration beside a running web is
   "Running · 1/2 services · 1 finished" rather than Partially running, a stack whose every service
-  ran and exited is `finished`, and the list and a stack's page (`listStacks`) say the same. A job
+  ran and exited is `finished`, and the list and a stack's page (`listStacks`) say the same: each
+  service carries `finished`, so the Stacks list and the Docker overview draw a finished job as done,
+  and a finished stack is left out of a bulk Deploy, its row's Deploy in the menu. A job
   somebody stopped, or one that exited non-zero, still counts as down. `GET /docker/stacks/{name}/routes` (stack-detail capability,
   read-only) traces every published binding of the stack's services as a container's
   `/docker/containers/{id}/routes` does one container's, through the shared `portRouteFor`: one read

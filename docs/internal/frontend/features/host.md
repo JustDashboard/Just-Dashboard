@@ -172,7 +172,8 @@ History. An address that names a stack's folder from before stacks found on disk
 names them (`/docker/stacks/My.Blog`, now `myblog`) opens the stack and moves to its name, the query
 kept. A stack whose one-shot job ran and exited 0 on its own counts it done, in the list as on its
 page: *Running · 1/2 services · 1 finished*, and *Finished* (grey, `stack-state.tsx`) when every
-service has. The rail column itself is one component for an image, a volume and a network (the shared
+service has; the list's strip draws the job grey as *finished*, and a finished stack is left out of
+a bulk Deploy, its Deploy in its row's menu. The rail column itself is one component for an image, a volume and a network (the shared
 `Rail` and `RailRow`, `components/rail.tsx`); each `*-rail.tsx` is its row and where its list comes
 from.
 
@@ -1023,7 +1024,8 @@ tester run on the page and draw no working bar.
   The bar of the services in the colour of what happens to each is gone (it drew the table's first
   column again). The file's diff is grouped by the service each hunk changes (`stack-diff.tsx`, the
   same view the compose editor's review and the history use), beside the volumes, each kept or
-  destroyed. Deploy and a fresh read sit in the view's strip, and Deploy only where deploying would
+  destroyed; a stack started from several files shows each file that changed under its name, the
+  count over the panel every file's. Deploy and a fresh read sit in the view's strip, and Deploy only where deploying would
   change something. A cleanup category is one line — name, size, count, in
   fixed columns — with the cost sentence and the example names behind its `?`. It used to be a block
   whose height depended on how far the cost sentence wrapped and whether that category had examples, so
@@ -1081,7 +1083,8 @@ that does something.
   its verbs (`stack-actions.tsx`) — Deploy, Restart and Stop inline, and a menu of Open, Logs,
   Compose file, Files, Open a shell here, Pull & redeploy and Stop & remove stack, the last with the
   stack's name typed (the compose project's, where a deployment's row says its project's). Deploy
-  stands on a row that is not wholly up or has a service failing, as a bulk Deploy reaches it; while
+  stands on a row that is not wholly up or has a service failing, as a bulk Deploy reaches it (a
+  finished stack, wholly done, keeps it in the menu); while
   a command runs on a stack its compose verbs stay drawn but cannot be pressed, and a bulk run that
   reaches it counts it as failed. A leftover container never makes a stack Failing; its row counts
   it apart. The dashboard's own stack has no compose verbs on its row. Below `xl` the rows
@@ -1138,7 +1141,7 @@ that does something.
     cursor is in the stack's terms (*services · api*), Ctrl+S, and a review of an unsaved edit as a diff
     against the file on disk. An edit survives a look at another view (kept in memory, never written
     down: a compose file holds passwords, so a reload asks first). Validation jumps to the line compose
-    names, and its answer is said for a draft too, before *Unsaved changes* (on a phone, where the strip
+    names in the draft (never to a line it names in another of the stack's files), and its answer is said for a draft too, before *Unsaved changes* (on a phone, where the strip
     has no room for the status, as a line over the file); a file changed on disk keeps the draft in one line with *Review current file*; saving says
     *Saved. Not deployed yet.* in one line and puts Deploy in the strip. A stack with no compose file
     here says so;
