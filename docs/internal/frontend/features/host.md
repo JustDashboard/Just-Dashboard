@@ -173,7 +173,12 @@ names them (`/docker/stacks/My.Blog`, now `myblog`) opens the stack and moves to
 kept. A stack whose one-shot job ran and exited 0 on its own counts it done, in the list as on its
 page: *Running · 1/2 services · 1 finished*, and *Finished* (grey, `stack-state.tsx`) when every
 service has; the list's strip draws the job grey as *finished*, and a finished stack is left out of
-a bulk Deploy, its Deploy in its row's menu. The page reads it from the stack's newest 300 events
+a bulk Deploy, its Deploy in its row's menu. The State chips count it as its row says it: a stack
+whose services all finished under *Finished* on the list, a finished job under *Finished* on the
+page's services, never under *Stopped*, and the chip is drawn only while something is in it. A
+scaled service is read the same way on the list as on the page: by the replica that says the most
+(failing, starting, running, stopped, finished), whatever order Docker lists them in, and up while
+any replica is. The page reads it from the stack's newest 300 events
 and, where they hold no exit of the job (a sibling's restart loop pushed it out), takes the server's
 `finished`, read from the whole log as the list's is (`stack-service-readings.ts`). The rail column itself is one component for an image, a volume and a network (the shared
 `Rail` and `RailRow`, `components/rail.tsx`); each `*-rail.tsx` is its row and where its list comes
@@ -1109,11 +1114,14 @@ that does something.
   *Deployment* (or *Preview*) linking to the project and the compose name after it, as the Stacks
   list names it (`stackOwnerOf`, once the fleet answers); *Read-only*, with the reason on hover, where
   nothing here can act on it (no compose file reachable, a reader below administrator, or the
-  dashboard's own stack, which its updater moves and which stopped from here could not be started
+  dashboard's own stack — by the server's `own` where the listing alone cannot tell, as on the list
+  and in the palette — which its updater moves and which stopped from here could not be started
   again from here, so it keeps only *Open a shell here*, as the Stacks list holds it, its Compose view
   reads its file without Save or Restore, and its mark is the dashboard's from the first read); the
   directory and its checkout (uncommitted changes, how far behind, a link to the Git page); the
-  compose file only when compose would not find it by itself; and how many of its services run only
+  compose file only when compose would not find it by itself; *named X in its file* where the
+  folder's file gives the project another name than the one it runs as (the hover says compose run
+  there without `-p` starts a second copy); and how many of its services run only
   while some do not, a scaled service counted once, against its services even where the server, with
   no file to read, counts containers — with the verdict at its end (*1 service failing*, *1 not created*, *All 5 running*), counted in services as the count is, a scaled service said by its replica with the most news (one failing or starting, else one running), which narrows the table
   to those services. It opens on its Overview (`stack-overview.tsx`, 0.9.3, a container's Overview's

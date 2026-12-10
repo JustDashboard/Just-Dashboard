@@ -426,7 +426,7 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   the first (`other_configs`, JSON, each read as the first is; `''` on a record from before they were
   kept, never sent with a record). Those are bounded as a project's files are (`stackOtherFiles`):
   the 15 a project may run with besides the first, and 8 MiB of them together, a file past either
-  bound kept unread and named (the paths past the fifteenth as one "N more files"), so a stack's
+  bound kept unread and named by its path (a preview's caveat names three and counts the rest), so a stack's
   labels cannot make a preview or the record kept with every run read and store an unbounded
   amount. The preview's `files` lists each that changed since, with its
   own diff: one new since is all added, one the stack no longer starts with all removed. The static
@@ -461,10 +461,13 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   (`diskProjectName`: `.env`, then `name:`, then the folder normalised as compose normalises it), so a
   folder `/srv/shop-prod` whose file says `name: shop` folds into the running project `shop` instead
   of listing beside it. So does a folder a running project was started from under a name of its
-  own (`docker compose -p shop up` in `shop-prod`, `runningFrom`): its containers' labels name the
+  own (`docker compose -p shop up` in `shop-prod`, `runningFolders`): its containers' labels name the
   folder and one of its own files, so it is that project and not a never-deployed second stack whose
   Deploy would start a second copy; a project the folder ran from other files only (`-f other.yaml`)
-  leaves the folder's own file a stack of its own. An address kept from before names the folder (`/docker/stacks/My.Blog`, which
+  leaves the folder's own file a stack of its own. Each running project's folder and files are
+  resolved once per list, not once for every folder found on disk. A folded folder whose file gives
+  the project another name (`name:` or `COMPOSE_PROJECT_NAME`) says it on the stack
+  (`namedInFile`), since compose run there without `-p` starts a second copy under that name. An address kept from before names the folder (`/docker/stacks/My.Blog`, which
   now lists as `myblog`): `GET /docker/stacks/{name}` alone also finds a stack by its folder's base
   name when exactly one stack is that folder (`findStackByFolder`), and the page moves to the name it
   answers with. Every action, log, config read and a site's restart still names a stack exactly, so a
@@ -479,7 +482,12 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   deployment's whatever image it runs. The pages withheld them before, but the assistant and any API
   client act through these routes, and a `stop` or `down` of it stops the backend that would start it
   again. The refusal is audited as the verb's own action, unsuccessful, with `refused` saying why (the
-  runner's too, though it is a GET). Reads, the preview and Validate stay open. The updater and
+  runner's too, though it is a GET). The runner refuses after the socket opens, as an error frame with
+  the reason, so the run's output says why rather than that the connection failed; a plain GET of it
+  still answers `409`. Reads, the preview and Validate stay open, and the reads say which stack the
+  routes refuse (`own` on `GET /docker/stacks` and `GET /docker/stacks/{name}`,
+  `markDashboardsOwnStacks`), so the pages withhold its verbs by the server's word where the listing
+  alone cannot tell a dashboard known only by the data directory it mounts. The updater and
   Restart the dashboard run compose themselves (`selfupdate`, `selfconfig`), never through these
   routes, and a linked site's `stack.restart` is refused before it reaches them (`refuseOwnStack`).
   `COMPOSE_FILE`, `COMPOSE_PROJECT_NAME`, `COMPOSE_PROFILES`,
@@ -511,8 +519,9 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   non-zero, the remover then takes the project down by its label (`TakeDownComposeByLabel`,
   `compose_leftovers.go`): every container labelled with the project and with the deployment's own
   `io.just-dashboard.managed` and environment id is stopped and removed, held to those labels exactly
-  again past the daemon's filter, then every network labelled with the project that has nothing
-  attached; volumes stay. What that took down is in the `deploy.resources.remove` audit as
+  again past the daemon's filter, then every network compose made for the project (its
+  `com.docker.compose.network` label as well as the project's) that has nothing attached, so a
+  network somebody made by hand under the name stays as such a container does; volumes stay. What that took down is in the `deploy.resources.remove` audit as
   `takenDownByLabel`. Before, a failed `down` counted as removed and a missing folder failed the
   removal every time, its containers and networks left. A compose project is only its name, so
   before either runs the remover refuses a target that is not a deployment's name (`jd-e<id>`) and

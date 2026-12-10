@@ -587,7 +587,9 @@ projects, This dashboard), drawn only while there are two kinds. **Choosing seve
 Containers, with the stack's verbs: Deploy, Restart and Stop, each stack one call through the
 destructive budget, three at once; Stop & remove is never a bulk verb, because it asks for each
 stack's name typed. The dashboard's own stack cannot be chosen and has no compose verbs on its row,
-for the same reason its containers are left out of a bulk Stop; a read-only stack (one the
+for the same reason its containers are left out of a bulk Stop, and since 10 Dec 2026 the
+list takes the server's word for which it is (`own` on the stack reads), which knows a dashboard by
+the data directory it mounts where its labels and images do not say so; a read-only stack (one the
 dashboard did not find a compose file for) cannot be chosen either. Memory's second line is its
 share of the host, since a stack has no limit of its own to be read against.
 Docker's Images page took the same shape on 2026-10-08, at the operator's request, because it
@@ -1071,7 +1073,8 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
   and History. The dashboard's own stack is *Read-only* here as it is on the Stacks list, keeping
   only *Open a shell here*: its updater moves it, and a Stop pressed here would take down the page
   that could start it again; the server refuses its verbs and a save of its file as well
-  (`409 own_stack`), so the page withholds what would only be refused. Its Compose view reads its
+  (`409 own_stack`), so the page withholds what would only be refused, by the server's word (`own`)
+  where nothing the page lists says so; a run it refuses says why in the run's output. Its Compose view reads its
   file without Save or Restore, by a link
   straight to it too; its mark is the dashboard's from the first read where its images say so. A
   deployment's stack is named on its line as the Stacks list names it: the project's mark and name,
