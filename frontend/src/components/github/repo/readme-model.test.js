@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { absoluteReadme, languageShares } from "./readme-model"
+import { absoluteReadme, languageShares, overviewCheckouts, overviewChecks } from "./readme-model"
 
 describe("absoluteReadme", () => {
   const at = (source, path) => absoluteReadme(source, "northwind/api", "main", path)
@@ -53,4 +53,33 @@ test("languageShares turns bytes into shares, largest first, crumbs dropped", ()
   ])
   expect(languageShares({ languages: [] })).toEqual([])
   expect(languageShares(undefined)).toEqual([])
+})
+
+describe("overviewChecks", () => {
+  const run = (id, workflowId, branch = "main") => ({ id, workflowId, branch })
+  test("each workflow's newest run on the branch, in GitHub's order", () => {
+    const runs = [run(9, 1), run(8, 2, "feature"), run(7, 1), run(6, 2), run(5, 3)]
+    expect(overviewChecks(runs, "main").map((r) => r.id)).toEqual([9, 6, 5])
+  })
+  test("a few workflows at most", () => {
+    const runs = [1, 2, 3, 4, 5, 6].map((n) => run(n, n))
+    expect(overviewChecks(runs, "main")).toHaveLength(4)
+    expect(overviewChecks([], "main")).toEqual([])
+  })
+})
+
+describe("overviewCheckouts", () => {
+  const checkout = (path, worktree) => ({ path, worktree, main: worktree ? "/srv/a" : undefined })
+  test("the checkouts first, then a few worktrees, the rest counted into the main one", () => {
+    const all = [
+      checkout("/srv/a"),
+      ...["w1", "w2", "w3", "w4", "w5"].map((name) => checkout(`/srv/${name}`, true)),
+    ]
+    const { shown, more } = overviewCheckouts(all)
+    expect(shown.map((c) => c.path)).toEqual(["/srv/a", "/srv/w1", "/srv/w2", "/srv/w3"])
+    expect(more).toEqual({ count: 2, main: "/srv/a" })
+  })
+  test("nothing counted when every worktree is named", () => {
+    expect(overviewCheckouts([checkout("/srv/a"), checkout("/srv/w1", true)]).more).toBeUndefined()
+  })
 })

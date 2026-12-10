@@ -1,5 +1,6 @@
 import type { RepoLanguage } from "@/lib/git-languages"
-import type { GitHubLanguages } from "@/lib/github-types"
+import type { GitHubLanguages, GitHubRun } from "@/lib/github-types"
+import type { GitRepo } from "@/lib/types"
 
 /**
  * A README's references made whole, so the page can draw it the way GitHub
@@ -67,4 +68,52 @@ export function languageShares(answer: GitHubLanguages | undefined): RepoLanguag
     .map((language) => ({ name: language.name, share: language.bytes / total }))
     .filter((language) => language.share >= 0.001)
     .sort((a, b) => b.share - a.share)
+}
+
+/** As many workflows as the Overview's Checks names; Actions has the rest. */
+export const OVERVIEW_CHECKS = 4
+
+/**
+ * Each workflow's latest run on the default branch, in the order GitHub
+ * lists runs (newest first), as the Overview's Checks says them: the run
+ * that says how that workflow stands now, a few workflows at most.
+ */
+export function overviewChecks(
+  runs: GitHubRun[],
+  branch: string,
+  max = OVERVIEW_CHECKS,
+): GitHubRun[] {
+  const seen = new Set<number>()
+  const latest: GitHubRun[] = []
+  for (const run of runs) {
+    if (run.branch !== branch || seen.has(run.workflowId)) continue
+    seen.add(run.workflowId)
+    latest.push(run)
+    if (latest.length === max) break
+  }
+  return latest
+}
+
+/** As many worktrees as the Overview names before it counts the rest. */
+export const OVERVIEW_WORKTREES = 3
+
+/**
+ * The checkouts the Overview names: every checkout that is not a worktree,
+ * then a few worktrees, and the rest counted in one line that opens the
+ * main checkout in Local Git (where its worktrees are listed). Rows never
+ * grow, so a repository with forty worktrees is still a short section.
+ */
+export function overviewCheckouts(
+  checkouts: GitRepo[],
+  max = OVERVIEW_WORKTREES,
+): { shown: GitRepo[]; more?: { count: number; main: string } } {
+  const mains = checkouts.filter((checkout) => !checkout.worktree)
+  const worktrees = checkouts.filter((checkout) => checkout.worktree)
+  const shown = [...mains, ...worktrees.slice(0, max)]
+  const rest = worktrees.slice(max)
+  if (rest.length === 0) return { shown }
+  return {
+    shown,
+    more: { count: rest.length, main: rest[0].main ?? mains[0]?.path ?? rest[0].path },
+  }
 }
