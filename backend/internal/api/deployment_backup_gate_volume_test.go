@@ -83,7 +83,8 @@ func TestDeploymentBackupGateRefusesAVolumeKeptElsewhere(t *testing.T) {
 	if !errors.Is(err, errVolumeKeptElsewhere) {
 		t.Fatalf("a volume kept on a share passed the gate: %#v, %v", evidence, err)
 	}
-	if !strings.Contains(evidence.Detail, "not in a folder this server can archive") || evidence.RunID != 0 {
+	if !strings.Contains(evidence.Detail, "persistent volume media_share keeps its files on a network share") ||
+		evidence.RunID != 0 {
 		t.Fatalf("evidence %#v", evidence)
 	}
 }

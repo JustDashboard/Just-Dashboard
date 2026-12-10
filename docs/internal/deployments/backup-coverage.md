@@ -13,9 +13,9 @@ volume's mountpoint, a bind volume's bound folder. A job of a bind volume's moun
 made before it read the folder) no longer satisfies the gate; the job must take the folder or a parent.
 A volume whose files are on a share, on another mount or with another driver blocks the gate rather
 than counting a job of its empty mountpoint, and the evidence's detail names the volume, where its
-files are and what can be done ("persistent volume media keeps its files on a network share, not in a
-folder this server can archive; no backup job here can cover it, so remove the backup policy or keep
-its files in a folder on this server"). A tmpfs or ramfs volume of the application's own is memory and
+files are and what can be done ("persistent volume media keeps its files on a network share, which no
+backup job here can cover; remove the backup policy or keep its files in a folder on this server"),
+whole on the hover of the project's Databases & backups evidence card, whose line cuts it. A tmpfs or ramfs volume of the application's own is memory and
 is passed over, as Compose's own `tmpfs` mounts are. A linked database's data on such a volume (memory,
 a share, another mount or driver) is not: like a database on a tmpfs mount it requires the
 connection's native dump, and the detail says so (`deployment_backup_gate_volume_test.go`). Unknown,

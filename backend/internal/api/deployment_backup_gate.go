@@ -369,7 +369,7 @@ func (g *deploymentBackupGate) coverage(ctx context.Context, job *backups.Job, p
 				continue
 			case elsewhere:
 				return nil, nativeDumps, "persistent volume " + name + " keeps its files " + keptWhere(err) +
-					", not in a folder this server can archive; no backup job here can cover it, so remove the backup policy or keep its files in a folder on this server", err
+					", which no backup job here can cover; remove the backup policy or keep its files in a folder on this server", err
 			case err != nil:
 				return nil, nativeDumps, "persistent volume could not be inspected", err
 			}

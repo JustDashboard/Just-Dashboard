@@ -1092,7 +1092,15 @@ function DatabasesBody({
                       {item.endedAt && <> · completed {relativeTime(item.endedAt)}</>}
                       {" · "}
                       {humanize(item.status)}
-                      {item.detail ? ` · ${item.detail}` : ""}
+                      {/* One line, cut where the card ends: the whole
+                          sentence (which volume, what can be done) is the
+                          hover of what shows. */}
+                      {item.detail && (
+                        <>
+                          {" · "}
+                          <span title={item.detail}>{item.detail}</span>
+                        </>
+                      )}
                       {dumps > 0 && ` · ${plural(dumps, "native dump")}`}
                       {item.restoreVerificationId ? (
                         <>
