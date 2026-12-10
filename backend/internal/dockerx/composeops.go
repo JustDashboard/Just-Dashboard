@@ -669,11 +669,35 @@ func WriteComposeFileChecked(path, content string, expected *string) error {
 		previous = current
 	}
 	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
-		if err := os.WriteFile(path+".bak", previous, info.Mode().Perm()); err != nil {
+		if err := keepPrevious(path+".bak", previous, info.Mode().Perm()); err != nil {
 			return err
 		}
 	}
 	return os.Rename(tmpName, path)
+}
+
+// keepPrevious writes the kept copy through a temporary file renamed over it.
+// A write straight to the name followed a link left there, and wrote the old
+// compose file wherever the link pointed, outside the folder and the roots
+// the compose file itself was held to; a rename replaces the link instead.
+func keepPrevious(path string, content []byte, mode os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".compose-bak-*.tmp")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	defer os.Remove(name)
+	if _, err := tmp.Write(content); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(name, mode); err != nil {
+		return err
+	}
+	return os.Rename(name, path)
 }
 
 // A native writer can replace a config with a FIFO after the editor opens it.
@@ -764,6 +788,40 @@ services:
 # volumes:
 #   ` + name + `-data:
 `
+}
+
+// ServiceHashes is Compose's own hash of each service the project in dir
+// enables, `docker compose config --hash "*"`: what `up` compares with the
+// hash it labelled each container with to decide on a recreate. It resolves
+// includes, extends, profiles and the .env's variables as `up` will, and
+// says only a hash per service, never a value.
+func (c *Client) ServiceHashes(ctx context.Context, dir string) (map[string]string, error) {
+	if !dirExists(dir) {
+		return nil, os.ErrNotExist
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "docker", "compose", "config", "--hash", "*")
+	cmd.Dir = dir
+	stdout, stderr := &boundedComposeBuffer{limit: 1 << 20}, &boundedComposeBuffer{limit: 64 << 10}
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	if err := cmd.Run(); err != nil {
+		return nil, errors.New(cleanComposeError(stderr.String(), err))
+	}
+	return parseServiceHashes(stdout.String()), nil
+}
+
+// parseServiceHashes reads `config --hash` output: a service and its hash on
+// each line. Anything else on a line is not a hash Compose wrote.
+func parseServiceHashes(out string) map[string]string {
+	hashes := map[string]string{}
+	for _, line := range strings.Split(out, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 2 && len(fields[1]) >= 32 && isHex(fields[1]) {
+			hashes[fields[0]] = fields[1]
+		}
+	}
+	return hashes
 }
 
 // DeclaredServices asks the compose file what services it defines.

@@ -1,7 +1,6 @@
 package dockerx
 
 import (
-	"os"
 	"sort"
 	"strings"
 
@@ -136,14 +135,17 @@ func declaredServicesFromFile(paths []string) []string {
 	seen := map[string]bool{}
 	out := []string{}
 	for _, path := range paths {
-		raw, err := os.ReadFile(path)
+		// Bounded and regular only: the path is a container's label, and this
+		// runs on every list poll, where /dev/zero read without end and a pipe
+		// held every list request open.
+		raw, err := ReadComposeFile(path)
 		if err != nil {
 			continue
 		}
 		var doc struct {
 			Services map[string]yaml.Node `yaml:"services"`
 		}
-		if err := yaml.Unmarshal(raw, &doc); err != nil {
+		if err := yaml.Unmarshal([]byte(raw), &doc); err != nil {
 			continue
 		}
 		for name := range doc.Services {

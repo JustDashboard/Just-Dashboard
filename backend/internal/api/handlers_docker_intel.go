@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 )
@@ -79,21 +80,25 @@ func (s *Server) handleStackPreview(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return err
 	}
-	if len(stack.ConfigFiles) == 0 {
-		return httpx.BadRequest("stack %q has no compose file this dashboard can read, so there is nothing to compare", name)
-	}
-	current, err := dockerx.ReadComposeFile(stack.ConfigFiles[0])
+	current, err := s.stackComposeFile(stack)
 	if err != nil {
-		return httpx.Wrap(http.StatusInternalServerError, "read_failed", err)
+		return err
 	}
 	previous, _ := s.modules.dockerDeploys.Latest(r.Context(), stack.Name)
+	if previous != nil && s.withheldRecordFile(previous) {
+		// Its lines would reach the reader as the diff.
+		previous.Config = ""
+	}
 
 	action := r.URL.Query().Get("action")
 	if action == "" {
 		action = "up"
 	}
+	ctx, cancel := timeoutCtx(r, 45*time.Second)
+	defer cancel()
+	facts := s.previewFacts(ctx, stack, httpx.MustPrincipal(r).Can(auth.CapSystemAdmin))
 	httpx.JSON(w, http.StatusOK,
-		s.modules.docker.PreviewDeploy(r.Context(), stack, current, previous, action))
+		s.modules.docker.PreviewDeploy(ctx, stack, current.Content, previous, action, facts))
 	return nil
 }
 
@@ -137,7 +142,13 @@ func (s *Server) handleStackDeployment(w http.ResponseWriter, r *http.Request) e
 		*dockerx.StackDeployment
 		Restorable bool     `json:"restorable"`
 		Missing    []string `json:"missing"`
+		// Withheld says the file was recorded from a folder outside
+		// JD_FILE_ROOTS, so it is not sent: Files would not read it either.
+		Withheld bool `json:"withheld,omitempty"`
 	}{StackDeployment: record, Restorable: true, Missing: []string{}}
+	if s.withheldRecordFile(record) {
+		record.Config, out.Withheld = "", true
+	}
 	for service, digest := range record.ImageDigests {
 		if digest == "" {
 			continue
