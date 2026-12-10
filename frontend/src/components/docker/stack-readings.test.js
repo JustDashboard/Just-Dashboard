@@ -441,6 +441,34 @@ describe("stateDetail and servicesWords", () => {
     expect(stateDetail(stopped, now)).toEqual({ words: "stopped an hour ago" })
   })
 
+  test("a stack with no time to say when it stopped or finished says nothing under its state", () => {
+    // The state word above already says "Stopped" or "Finished"; a line
+    // under it that says the same word again is not a reading.
+    const job = { state: "exited", status: "Exited (0)", finished: true }
+    const [stopped, done] = stackLines(
+      [
+        stack("mail", {
+          running: 0,
+          state: "stopped",
+          services: [service("mail", { state: "exited", status: "Exited (0)" })],
+        }),
+        stack("seed", {
+          services: [service("migrate", job)],
+          declared: ["migrate"],
+          running: 0,
+          state: "finished",
+        }),
+      ],
+      [
+        container("mail-id", { state: "exited", status: "Exited (0)" }),
+        container("migrate-id", { state: "exited", status: "Exited (0)" }),
+      ],
+      {},
+    )
+    expect(stateDetail(stopped, now)).toBeUndefined()
+    expect(stateDetail(done, now)).toBeUndefined()
+  })
+
   test("a job that ran and is done is not what is down, and a stack of them finished", () => {
     const job = { state: "exited", status: "Exited (0) 4 minutes ago", finished: true }
     const [running] = stackLines(

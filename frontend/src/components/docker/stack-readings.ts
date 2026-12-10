@@ -424,7 +424,8 @@ export function stateDetail(
       : undefined
   }
   // Stopped, or every job of it ran and is done: when the last of it did, as
-  // Docker's status says it.
+  // Docker's status says it. With no time to say, nothing: the state word
+  // above already says "Stopped" or "Finished".
   const verb = stack.state === "finished" ? "finished" : "stopped"
   let last: { when: string; ago: number } | undefined
   for (const container of stackContainers(line)) {
@@ -433,7 +434,7 @@ export function stateDetail(
     const ago = agoSeconds(when)
     if (!last || ago < last.ago) last = { when, ago }
   }
-  return { words: last ? `${verb} ${last.when}` : verb }
+  return last ? { words: `${verb} ${last.when}` } : undefined
 }
 
 const AGO_UNITS: Record<string, number> = {

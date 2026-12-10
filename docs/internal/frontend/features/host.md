@@ -1086,8 +1086,9 @@ that does something.
   hairlines with no frame. A row is: a box from `xl` (`stack-bulk.tsx`); the stack's marks and
   name, a deployment's stack named by its project from the fleet with "Deployment · jd-e…" under
   it and the dashboard's own as "This dashboard"; its state with what is wrong named (the failing
-  service and what it did, the services down, how long it has been up, when it stopped, never
-  deployed); its services' strip with how many of the declared are up and the orphans apart; its
+  service and what it did, the services down, how long it has been up, when it stopped or
+  finished, never deployed, and nothing under the state word where Docker gave no time to say);
+  its services' strip with how many of the declared are up and the orphans apart; its
   summed cores and memory with its share of the host; from `2xl` its network rates and ports; then
   its verbs (`stack-actions.tsx`) — Deploy, Restart and Stop inline, and a menu of Open, Logs,
   Compose file, Files, Open a shell here, Pull & redeploy and Stop & remove stack, the last with the
