@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +12,8 @@ import (
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
+	cerrdefs "github.com/containerd/errdefs"
 )
 
 const rawNetID = "d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5"
@@ -155,5 +158,26 @@ func TestANetworksRawInspectIsARead(t *testing.T) {
 	}
 	if inspect := layers["/docker/networks/{id}"]; raw != inspect {
 		t.Errorf("the raw read takes %d middlewares, the inspect %d", raw, inspect)
+	}
+}
+
+// A registry's refusal comes back from the SDK as a not-found kind; it is
+// said as the refusal it is, while a network the Engine calls "not found" is
+// a missing object.
+func TestDockerErrSaysARefusalBeforeAMissingObject(t *testing.T) {
+	s := &Server{}
+	cases := []struct {
+		err  error
+		code int
+	}{
+		{cerrdefs.ErrNotFound.WithMessage("pull access denied for shop/private, repository does not exist or may require 'docker login'"), http.StatusForbidden},
+		{cerrdefs.ErrNotFound.WithMessage("network shop_backend not found"), http.StatusNotFound},
+		{errors.New("Error response from daemon: No such container: web"), http.StatusNotFound},
+	}
+	for _, c := range cases {
+		var he *httpx.APIError
+		if !errors.As(s.dockerErr(c.err), &he) || he.Status != c.code {
+			t.Errorf("%q: got %v, want %d", c.err, s.dockerErr(c.err), c.code)
+		}
 	}
 }

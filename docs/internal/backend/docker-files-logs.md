@@ -34,6 +34,8 @@ dashboard.": the SDK's words for a socket this process may not open say "permiss
 cases read as Docker refusing. An object the Engine does not have answers `404 not_found`, by its text ("No
 such container") or, since 0.9.3, by the error's kind (`cerrdefs.IsNotFound`): the Engine says "network X not
 found" of a network, so every network route answered a missing one with `502 docker_error` until then.
+The kind is asked after the refusals, because a registry's "pull access denied … does not exist" comes back
+as the same kind and is a refusal (`403 denied`), not a missing object.
 
 ### Network creation
 

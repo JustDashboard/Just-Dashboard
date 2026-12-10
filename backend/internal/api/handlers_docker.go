@@ -222,6 +222,14 @@ func (s *Server) mountDockerRoutes(r chi.Router) {
 // something treated it as a name". The raw text is always kept, because an
 // operator debugging this needs exactly what the daemon said; what is added is
 // the reading of it.
+// dockerMissing is Docker not having the object asked about.
+func dockerMissing(raw string) error {
+	return httpx.Err(http.StatusNotFound, "not_found",
+		"Docker does not have that object.").
+		Because("It may have been removed since this page last loaded — by a compose deploy, a cleanup, or somebody in a shell.", raw).
+		Retry()
+}
+
 func (s *Server) dockerErr(err error) error {
 	raw := err.Error()
 	lower := strings.ToLower(raw)
@@ -245,14 +253,8 @@ func (s *Server) dockerErr(err error) error {
 			Because("Another replacement of it, from this page, a database page or another tab, has not finished. Wait for it, then look again.", raw).
 			Retry()
 
-	// The Engine says "No such container" of most objects but "network X not
-	// found" of a network, which read as Docker refusing (a 502) on every
-	// network route until the error's kind was asked as well.
-	case strings.Contains(lower, "no such") || cerrdefs.IsNotFound(err):
-		return httpx.Err(http.StatusNotFound, "not_found",
-			"Docker does not have that object.").
-			Because("It may have been removed since this page last loaded — by a compose deploy, a cleanup, or somebody in a shell.", raw).
-			Retry()
+	case strings.Contains(lower, "no such"):
+		return dockerMissing(raw)
 
 	case strings.Contains(lower, "invalid reference format"):
 		return httpx.Err(http.StatusBadRequest, "invalid_reference",
@@ -283,6 +285,14 @@ func (s *Server) dockerErr(err error) error {
 		return httpx.Err(http.StatusForbidden, "denied",
 			"Docker refused the operation.").
 			Because("Either the daemon's own permissions, or a registry asking for credentials this dashboard does not hold.", raw)
+
+	// The Engine says "No such container" of most objects but "network X not
+	// found" of a network, which read as Docker refusing (a 502) on every
+	// network route until the error's kind was asked as well. Asked after the
+	// refusals: a registry's "pull access denied … does not exist" comes back
+	// as the same kind, and is a refusal to say, not a missing object.
+	case cerrdefs.IsNotFound(err):
+		return dockerMissing(raw)
 
 	case strings.Contains(lower, "context deadline exceeded"), strings.Contains(lower, "timeout"):
 		return httpx.Err(http.StatusGatewayTimeout, "timeout",
