@@ -1044,9 +1044,10 @@ that does something.
   Check now, and Reclaim; under them the use chips (In use; Not in use and Untagged while there is one)
   and a Registry menu of the answers with their counts (drawn while the list or the registries'
   answers are still being read, while an answer is chosen and while any has a count; a registry
-  is asked only about tags in use, so with none it has nothing to narrow). `image-list.tsx` is a grid read as a table
-  whose heading holds to the top of the sheet and sorts by any column (size, largest first, by
-  default; the order is a heading and a direction, and an older stored word is read as its heading),
+  is asked only about tags in use, so with none it has nothing to narrow). `image-list.tsx` is a
+  grid read as a table whose heading holds to the top of the sheet and sorts by any column (size,
+  largest first, by default; the order is a heading and a direction, and an older stored word is
+  read as its heading),
   on hairlines with no frame. A row is a box from `xl` (`image-bulk.tsx`), the image as its product
   with its reference, short id, stamped release and other tags; the containers made from it by name
   over how many run; the registry's answer over where it comes from ("no registry" for one built
@@ -1059,7 +1060,9 @@ that does something.
   read again as it opens. What a choice reaches is `cleanupReach` in `images.ts`, shared with the
   overview's cleanup: the unused images take the untagged with them (one `image prune -a`), drawn
   chosen and held, and stopped containers chosen with them take the images they were made from,
-  since `RunCleanup` removes the containers first (the overview's confirm says so in a sentence).
+  since `RunCleanup` removes the containers first (the overview's confirm says so in a sentence);
+  chosen with the untagged and not the unused, they take any untagged image only they used, which
+  the preview cannot count, so that is said under the row's `?` and in the confirm alone.
   `cleanupAside` gives each row those words beside its name and the sentence for its `?`
   (`CategoryRow`'s `aside`), and on a phone the dialog leaves the item count to a reader
   (`countOnPhone`) unless one of its kinds destroys data. The bar of

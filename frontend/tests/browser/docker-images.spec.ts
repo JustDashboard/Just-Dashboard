@@ -17,6 +17,11 @@ const row = (page: Page, name: string) =>
   page.locator(`[data-slot=image-list] [data-workspace-name="${name}"]`)
 const bar = (page: Page) => page.getByRole("region", { name: "Chosen images" })
 const reclaim = (page: Page) => page.locator("[data-slot=image-reclaim]")
+// Measured layout waits for the motion and for the fonts it is measured in.
+const settled = async (page: Page) => {
+  await risen(page)
+  await page.evaluate(() => document.fonts.ready)
+}
 
 test("the page opens on the engine, and the list is the page", async ({ page }) => {
   await mockImages(page)
@@ -178,7 +183,7 @@ test("the Registry menu stands while the registries' answers are read", async ({
     .getByRole("group", { name: "Filters" })
     .getByRole("button", { name: /^Registry/ })
   await expect(rows(page)).toHaveCount(IMAGES.length)
-  await risen(page)
+  await settled(page)
   await expect(menu).toBeVisible()
   const before = await menu.boundingBox()
   const answered = page.waitForResponse((response) =>
@@ -186,7 +191,7 @@ test("the Registry menu stands while the registries' answers are read", async ({
   )
   release()
   await answered
-  await risen(page)
+  await settled(page)
   await expect(menu).toBeVisible()
   expect(await menu.boundingBox()).toEqual(before)
 })
@@ -282,7 +287,7 @@ for (const width of [1440, 1280, 820, 390]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/docker/images")
     await expect(rows(page)).toHaveCount(IMAGES.length)
-    await risen(page)
+    await settled(page)
     // In use and not, checked and not, built here, untagged, with a second tag.
     const boxes = await rows(page).evaluateAll((all) =>
       all.map((r) => {
@@ -315,7 +320,7 @@ test("the list waits in rows of its own height, and the toolbar holds still as i
   const ghosts = page.locator("[data-slot=image-ghosts] > *")
   await expect(ghosts.first()).toBeVisible()
   await expect(reclaim(page)).toBeDisabled()
-  await risen(page)
+  await settled(page)
   const toolbar = page.locator("[data-slot=list-toolbar]")
   const before = await toolbar.boundingBox()
   const ghost = await ghosts.first().boundingBox()
@@ -323,7 +328,7 @@ test("the list waits in rows of its own height, and the toolbar holds still as i
   release()
   await expect(rows(page)).toHaveCount(IMAGES.length)
   await expect(reclaim(page)).toHaveText(/Reclaim 3\.2 GB/)
-  await risen(page)
+  await settled(page)
   expect(await toolbar.boundingBox()).toEqual(before)
   const first = await rows(page).first().boundingBox()
   expect(Math.abs(first!.height - ghost!.height)).toBeLessThan(0.5)
@@ -421,7 +426,7 @@ test("Reclaim says what a choice takes with it, read from what is there now", as
   const untagged = dialog.getByRole("checkbox", { name: /Untagged images/ })
   await expect(untagged).toBeChecked()
   await expect(untagged).toBeDisabled()
-  await expect(dialog.getByText("with the unused images")).toBeVisible()
+  await expect(dialog.getByText("with the unused", { exact: true })).toBeVisible()
   await unused.click()
   await expect(untagged).toBeEnabled()
   await untagged.click()
@@ -449,7 +454,7 @@ test("Reclaim says what a choice takes with it, read from what is there now", as
     .toContain('POST /docker/cleanup {"categories":["build-cache","containers"]}')
 })
 
-for (const width of [820, 390]) {
+for (const width of [1440, 820, 390]) {
   test(`Reclaim names each kind whole at ${width}px`, async ({ page }) => {
     await mockImages(page)
     await page.setViewportSize({ width, height: 900 })
@@ -459,7 +464,7 @@ for (const width of [820, 390]) {
     const names = dialog.locator("label[for^='cleanup-'] > span:first-child")
     await expect(names).toHaveCount(4)
     // A name is cut only when it cannot fit, never by the words beside it or by a count a
-    // phone needs least: "Untagged images" stays whole beside "with the unused images".
+    // phone needs least: "Untagged images" stays whole beside "with the unused".
     const cut = await names.evaluateAll((all) =>
       all.filter((n) => n.scrollWidth > n.clientWidth).map((n) => n.textContent),
     )
@@ -471,7 +476,13 @@ for (const width of [820, 390]) {
     const drawn = async (text: string) =>
       (await dialog.getByText(text, { exact: true }).boundingBox())!.width > 1
     expect(await drawn("48 items")).toBe(width !== 390)
-    expect(await drawn("with the unused images")).toBe(width !== 390)
+    expect(await drawn("with the unused")).toBe(width !== 390)
+    // Where the words are drawn they are read whole: the dialog is one width at every window,
+    // and "with the unused images" was cut there.
+    if (width !== 390) {
+      const words = dialog.getByText("with the unused", { exact: true })
+      expect(await words.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
     await dialog.getByRole("button", { name: "What removing Untagged images costs" }).click()
     await expect(page.getByText("Removing the unused images removes these too.")).toBeVisible()
   })

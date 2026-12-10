@@ -380,7 +380,9 @@ export function cleanupAside(key: string, chosen: ReadonlySet<string>): CleanupA
   if (cleanupHeld(key, chosen)) {
     return {
       held: true,
-      words: "with the unused images",
+      // Short enough to be read whole beside "Untagged images" in the Reclaim dialog, whose
+      // width is the dialog's own at every window; "with the unused images" was cut.
+      words: "with the unused",
       why: "Removing the unused images removes these too.",
     }
   }

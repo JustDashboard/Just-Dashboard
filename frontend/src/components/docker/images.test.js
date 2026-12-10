@@ -311,7 +311,7 @@ test("a cleanup's choice reaches what its prunes take with it", () => {
   // Each row says it beside its name, and only the one held cannot be cleared.
   expect(cleanupAside("dangling-images", set("unused-images"))).toMatchObject({
     held: true,
-    words: "with the unused images",
+    words: "with the unused",
   })
   expect(cleanupAside("containers", set("containers", "unused-images"))).toMatchObject({
     held: false,

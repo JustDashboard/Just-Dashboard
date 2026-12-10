@@ -647,7 +647,7 @@ what it gives back, opening the overview's cleanup decision scoped to images (ev
 the untagged and the build cache chosen, stopped containers offered), so each kind is still chosen
 or left as the band's per-kind Reclaim allowed. Each row says beside its name what a choice takes
 with it: the unused images' prune takes the untagged too, so those are chosen with them and cannot
-be left out alone ("with the unused images"), and stopped containers chosen with them take the
+be left out alone ("with the unused"), and stopped containers chosen with them take the
 images they were made from ("and their images"). Chosen with the untagged and not the unused, they
 take any untagged image only they used, which the preview cannot count: the row's `?` and the
 overview's confirm say it as a possibility, and nothing is said beside the name. The words sit in

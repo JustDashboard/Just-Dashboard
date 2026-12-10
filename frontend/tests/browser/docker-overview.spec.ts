@@ -1358,7 +1358,7 @@ test("the cleanup names what a choice takes with it", async ({ page }) => {
   await cleanup.getByRole("checkbox", { name: /Images no container is using/ }).click()
   await expect(untagged).toBeChecked()
   await expect(untagged).toBeDisabled()
-  await expect(cleanup.getByText("with the unused images", { exact: true })).toBeVisible()
+  await expect(cleanup.getByText("with the unused", { exact: true })).toBeVisible()
   // The containers go first, so the images they were made from go with the unused: said in the row.
   await expect(cleanup.getByText("and their images", { exact: true })).toBeVisible()
   await expect(cleanup.getByRole("button", { name: /Reclaim 600\.0 MB/ })).toBeVisible()
