@@ -333,6 +333,17 @@ func ComposeFileFor(stack *ComposeStack) (string, error) {
 	return "", os.ErrNotExist
 }
 
+// MaxOtherComposeFiles and MaxOtherComposeBytes bound what is read of a
+// stack's other files, for a deploy's preview and the record a deploy keeps:
+// as many files as a project may run with (ComposeProject.Check), and in all
+// no more than one file the editor opens. Labels name the files, and a
+// label can name any number of any size; past these the rest are named
+// unread rather than read.
+const (
+	MaxOtherComposeFiles = maxComposeProjectFiles - 1
+	MaxOtherComposeBytes = maxComposeRead
+)
+
 // OtherComposeFiles are the files a stack is started with after the one
 // ComposeFileFor names, in compose's order, a relative one joined to the
 // stack's folder.

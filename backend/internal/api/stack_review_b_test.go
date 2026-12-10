@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/files"
 	"github.com/docker/docker/api/types/filters"
 )
 
@@ -405,5 +407,40 @@ func TestRemovingADeploymentsStackNeverTakesAContainerItDidNotMake(t *testing.T)
 		if raw, err := os.ReadFile(capture); err == nil {
 			t.Errorf("%s: compose ran: %s", name, raw)
 		}
+	}
+}
+
+// A label can name any number of files of any size, and any reader's preview
+// reads them and every deploy keeps them: no more than a project may run
+// with are read, nor more than one editor's file in all. The first file past
+// the total and every one after it are named unread without being read, and
+// the files past the count by how many.
+func TestAStacksOtherFilesAreReadWithinBounds(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "shop")
+	s := testServer(t)
+	original := s.modules.files
+	s.modules.files = files.New([]string{root})
+	t.Cleanup(func() { s.modules.files = original })
+
+	many := []string{filepath.Join(dir, "compose.yaml")}
+	for i := range dockerx.MaxOtherComposeFiles + 5 {
+		path := filepath.Join(dir, fmt.Sprintf("part-%02d.yaml", i))
+		writeStackFile(t, path, "services: {}\n")
+		many = append(many, path)
+	}
+	others, unread := s.stackOtherFiles(&dockerx.ComposeStack{Name: "shop", WorkingDir: dir, ConfigFiles: many})
+	if len(others) != dockerx.MaxOtherComposeFiles || strings.Join(unread, ",") != "5 more files" {
+		t.Fatalf("read %d, unread %q", len(others), unread)
+	}
+
+	big := strings.Repeat("#", dockerx.MaxOtherComposeBytes/2+1) + "\n"
+	a, b, c := filepath.Join(dir, "a.yaml"), filepath.Join(dir, "b.yaml"), filepath.Join(dir, "c.yaml")
+	writeStackFile(t, a, big)
+	writeStackFile(t, b, big)
+	writeStackFile(t, c, "services: {}\n")
+	others, unread = s.stackOtherFiles(&dockerx.ComposeStack{Name: "shop", WorkingDir: dir, ConfigFiles: []string{many[0], a, b, c}})
+	if len(others) != 1 || others[0].Path != a || strings.Join(unread, ",") != b+","+c {
+		t.Fatalf("read %d, unread %q", len(others), unread)
 	}
 }

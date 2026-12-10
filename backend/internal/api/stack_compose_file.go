@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -55,15 +56,34 @@ func (s *Server) stackComposeFile(stack *dockerx.ComposeStack) (*files.FileConte
 
 // stackOtherFiles reads the files a stack is started with after its first,
 // each as stackComposeFile reads the first, in compose's order. One that
-// cannot be read is named in unread rather than failing the rest.
+// cannot be read is named in unread rather than failing the rest. No more
+// than dockerx.MaxOtherComposeFiles are read, nor more than
+// dockerx.MaxOtherComposeBytes in all: any reader's preview reads them, and
+// every deploy keeps them. The first that would pass the total, and every
+// file after it, is named unread without being read, and the files past the
+// count are named as how many.
 func (s *Server) stackOtherFiles(stack *dockerx.ComposeStack) (others []dockerx.ComposeFileText, unread []string) {
 	others, unread = []dockerx.ComposeFileText{}, []string{}
-	for _, path := range dockerx.OtherComposeFiles(stack) {
-		file, err := s.modules.files.Read(path)
-		if err != nil || file.Binary {
+	paths := dockerx.OtherComposeFiles(stack)
+	if past := len(paths) - dockerx.MaxOtherComposeFiles; past > 0 {
+		defer func() { unread = append(unread, fmt.Sprintf("%d more files", past)) }()
+		paths = paths[:dockerx.MaxOtherComposeFiles]
+	}
+	total, full := 0, false
+	for _, path := range paths {
+		if full {
 			unread = append(unread, path)
 			continue
 		}
+		file, err := s.modules.files.Read(path)
+		if err == nil && !file.Binary && total+len(file.Content) > dockerx.MaxOtherComposeBytes {
+			full = true
+		}
+		if err != nil || file.Binary || full {
+			unread = append(unread, path)
+			continue
+		}
+		total += len(file.Content)
 		others = append(others, dockerx.ComposeFileText{Path: path, Content: file.Content})
 	}
 	return others, unread
