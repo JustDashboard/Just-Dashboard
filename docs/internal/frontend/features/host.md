@@ -1087,7 +1087,8 @@ that does something.
   finished stack, wholly done, keeps it in the menu); while
   a command runs on a stack its compose verbs stay drawn but cannot be pressed, and a bulk run that
   reaches it counts it as failed. A leftover container never makes a stack Failing; its row counts
-  it apart. The dashboard's own stack has no compose verbs on its row. Below `xl` the rows
+  it apart. The dashboard's own stack has no compose verbs on its row, and the server refuses
+  them on it (`409 own_stack`) for any caller that sends one. Below `xl` the rows
   are drawn down: one mark, the name and whose it is with the verbs beside them, then the state, a
   line of figures (the orphans apart) and the ports, and nothing is chosen. It sorts by name, state,
   CPU and memory (the services' strip is not a sort), and a stack

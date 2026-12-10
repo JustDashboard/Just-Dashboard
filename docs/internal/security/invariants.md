@@ -881,10 +881,15 @@ Typed confirmation is reserved for eight deletion operations:
   project's name. Archiving a project is reversible and uses ordinary confirmation.
 - Dropping an entire database (`DELETE /databases/{id}/database`) requires the database name.
 - Taking down a Docker Compose stack requires the stack name, through both the HTTP and WebSocket
-  actions. The other Compose actions use ordinary confirmation.
+  actions. The other Compose actions use ordinary confirmation. The dashboard's own stack is refused
+  every Compose action and a save of its file before any confirmation is asked for (`409 own_stack`,
+  audited as a failed attempt), whatever the caller; its updater and Restart the dashboard run Compose
+  themselves, not through these routes.
 - Removing a managed Compose stack from an archived deployment's removal plan requires that stack's
   name. The same plan presents volumes, paths, containers, and other managed resources with ordinary
-  confirmation.
+  confirmation. The remover acts only on a deployment's own project name (`jd-e<id>`) and refuses one
+  under which any container lacks that deployment's labels, so a stack started by hand under the same
+  name is never taken down with it.
 - Deleting a Git checkout from the server (`POST /git/repository/delete`) requires the checkout's
   directory name, because the uncommitted files, stashes and unpushed branches it holds exist nowhere
   else. Its preview (`GET /git/removal`) counts them first, and a root, the dashboard's own install,

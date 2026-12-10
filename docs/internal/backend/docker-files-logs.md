@@ -424,7 +424,11 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   over 4M cells falls back to removed-then-added, as `line-diff.ts` does in the editor. A stack
   started from several files is deployed from all of them, so a record also keeps the files after
   the first (`other_configs`, JSON, each read as the first is; `''` on a record from before they were
-  kept, never sent with a record), and the preview's `files` lists each that changed since, with its
+  kept, never sent with a record). Those are bounded as a project's files are (`stackOtherFiles`):
+  the 15 a project may run with besides the first, and 8 MiB of them together, a file past either
+  bound kept unread and named (the paths past the fifteenth as one "N more files"), so a stack's
+  labels cannot make a preview or the record kept with every run read and store an unbounded
+  amount. The preview's `files` lists each that changed since, with its
   own diff: one new since is all added, one the stack no longer starts with all removed. The static
   rows read the files together (`mergedServices`: mappings merge key by key, a sequence is extended,
   anything else replaced, near enough to compose's merge that a change in any file reads as one), so
@@ -449,10 +453,10 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `compose --project-name NAME --project-directory DIR -f FILE… --env-file ENV… ACTION` from what the
   containers' labels record: the project, `com.docker.compose.project.config_files` in order, and
   `com.docker.compose.project.environment_file`. Before, the dashboard ran plain `compose` in the
-  folder, so a stack started with `-f compose.prod.yaml` was deployed from `compose.yaml`, one started
+  folder, so a stack started with `-f compose.prod.yaml` was deployed from the folder's default file, one started
   with `-p shop` in `shop-prod` became a second project `shop-prod`, and an `--env-file` was dropped.
   A stack found only on disk keeps compose's default files (`COMPOSE_FILE` from the folder's `.env`,
-  else `compose.yaml`… and its override) and gets `--project-name` only where its `.env`
+  else compose's own default file and its override) and gets `--project-name` only where its `.env`
   (`COMPOSE_PROJECT_NAME`) or a top-level `name:` names it; discovery names it the same way
   (`diskProjectName`: `.env`, then `name:`, then the folder normalised as compose normalises it), so a
   folder `/srv/shop-prod` whose file says `name: shop` folds into the running project `shop` instead
@@ -465,6 +469,19 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   name when exactly one stack is that folder (`findStackByFolder`), and the page moves to the name it
   answers with. Every action, log, config read and a site's restart still names a stack exactly, so a
   folder's name is never a second name to act on a stack by, nor to reach the dashboard's own.
+  **The dashboard's own stack is read, never run, from every route (0.9.3).** The POST verbs, a
+  service's verbs (`?service=`), the WebSocket runner and `PUT /docker/stacks/{name}/config` (which
+  History's Restore saves through) answer `409 own_stack` for it before anything is checked, confirmed,
+  recorded or run (`refuseDashboardsOwnStack`, `stack_own.go`): the project of the container mounting
+  the data directory (`Server.selfProject`), the shipped name `just-dashboard`, or a project one of
+  whose containers is labelled `io.just-dashboard.role=dashboard` or is a `backend` service on the
+  dashboard's image, the rule the Stacks pages withhold its verbs by; a deployment's project is the
+  deployment's whatever image it runs. The pages withheld them before, but the assistant and any API
+  client act through these routes, and a `stop` or `down` of it stops the backend that would start it
+  again. The refusal is audited as the verb's own action, unsuccessful, with `refused` saying why (the
+  runner's too, though it is a GET). Reads, the preview and Validate stay open. The updater and
+  Restart the dashboard run compose themselves (`selfupdate`, `selfconfig`), never through these
+  routes, and a linked site's `stack.restart` is refused before it reaches them (`refuseOwnStack`).
   `COMPOSE_FILE`, `COMPOSE_PROJECT_NAME`, `COMPOSE_PROFILES`,
   `COMPOSE_ENV_FILES` and `COMPOSE_PATH_SEPARATOR` are stripped from the child's environment: they
   are the dashboard process's own, never a stack's. A label is written by whoever made the
@@ -492,10 +509,15 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   the recorded folder, so a folder whose compose name differs from the project is still taken down.
   Where compose cannot (the folder or its files are gone, a variable it needs has no value) or exits
   non-zero, the remover then takes the project down by its label (`TakeDownComposeByLabel`,
-  `compose_leftovers.go`): every container labelled with the project is stopped and removed, then
-  every network labelled with it that has nothing attached; volumes stay. What that took down is in
-  the `deploy.resources.remove` audit as `takenDownByLabel`. Before, a failed `down` counted as
-  removed and a missing folder failed the removal every time, its containers and networks left.
+  `compose_leftovers.go`): every container labelled with the project and with the deployment's own
+  `io.just-dashboard.managed` and environment id is stopped and removed, held to those labels exactly
+  again past the daemon's filter, then every network labelled with the project that has nothing
+  attached; volumes stay. What that took down is in the `deploy.resources.remove` audit as
+  `takenDownByLabel`. Before, a failed `down` counted as removed and a missing folder failed the
+  removal every time, its containers and networks left. A compose project is only its name, so
+  before either runs the remover refuses a target that is not a deployment's name (`jd-e<id>`) and
+  one under which any container lacks the deployment's labels (a stack started by hand under that
+  name, another environment's), naming it: nothing of it is taken down.
   The env hash the preview compares and a deploy's record keeps
   (`stackEnvHash`) is of the env compose reads: the recorded `--env-file` files in order where there
   are some, else the folder's `.env`, one file hashed as it is so earlier records still match.

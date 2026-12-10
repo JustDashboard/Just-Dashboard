@@ -1070,7 +1070,9 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
   `?tab=services`, `?tab=preview` and `?tab=history` land on the Overview and on Compose's Preview
   and History. The dashboard's own stack is *Read-only* here as it is on the Stacks list, keeping
   only *Open a shell here*: its updater moves it, and a Stop pressed here would take down the page
-  that could start it again. Its Compose view reads its file without Save or Restore, by a link
+  that could start it again; the server refuses its verbs and a save of its file as well
+  (`409 own_stack`), so the page withholds what would only be refused. Its Compose view reads its
+  file without Save or Restore, by a link
   straight to it too; its mark is the dashboard's from the first read where its images say so. A
   deployment's stack is named on its line as the Stacks list names it: the project's mark and name,
   then *Deployment* (or *Preview*) linking to the project and the compose name it runs as.
