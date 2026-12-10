@@ -273,18 +273,20 @@ func diskProjectName(dir string, files []string) (name string, declared bool) {
 	return base, false
 }
 
-// ValidComposeService is a service name compose accepts, which is also what
-// keeps one from reaching compose's argv as a flag: the name arrives in a
-// query string, and `?service=--volumes` after `down` or `-t0` after `stop`
-// would be read as an option rather than a service.
+// ValidComposeService is a service name compose accepts (the spec's
+// [a-zA-Z0-9._-]+), less one that starts with a dash, which is what keeps one
+// from reaching compose's argv as a flag: the name arrives in a query string,
+// and `?service=--volumes` after `down` or `-t0` after `stop` would be read as
+// an option rather than a service. A leading dot or underscore is a name
+// compose runs (`_migrate`), so it is one the verbs run too.
 func ValidComposeService(name string) bool {
-	if name == "" || len(name) > 128 {
+	if name == "" || len(name) > 128 || name[0] == '-' {
 		return false
 	}
-	for i, r := range name {
+	for _, r := range name {
 		switch {
 		case (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9'):
-		case i > 0 && (r == '_' || r == '.' || r == '-'):
+		case r == '_' || r == '.' || r == '-':
 		default:
 			return false
 		}

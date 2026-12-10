@@ -397,14 +397,25 @@ func (c *Client) RunCompose(ctx context.Context, project ComposeProject, action 
 	}
 	dir := filepath.Clean(project.Dir)
 
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	// The streaming runner's bound too: an update's pull and a build's pull
+	// of base images are the same minutes whichever way they were asked for.
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
 
 	start := time.Now()
 	environment := composeEnvironment("COMPOSE_PROGRESS=plain", "DOCKER_CLI_HINTS=false")
 	var buf bytes.Buffer
 	code := 0
-	for _, step := range steps {
+	for i, step := range steps {
+		if i > 0 {
+			// Checked again before a later step, as the runner checks: the
+			// pull before it may have taken minutes, and the files are the
+			// ones on disk now.
+			if base, err = project.composeBase(); err != nil {
+				code = -1
+				break
+			}
+		}
 		code, err = runComposePorts(ctx, dir, base, step.Args, environment, filepath.Join(dir, ".just-dashboard-ports.yml"), func(line LogLine) error { fmt.Fprintln(&buf, line.Text); return nil })
 		if err != nil || code != 0 {
 			// A failed pull stops an update before it recreates anything,

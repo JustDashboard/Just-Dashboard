@@ -105,12 +105,13 @@ func TestADraftOfAStackThatDoesNotCheckOutIsInvalid(t *testing.T) {
 // A service name reaches compose's argv after the verb, where `--volumes`
 // or `-t0` is an option: only a name compose accepts is passed.
 func TestAServiceNameIsNeverAFlag(t *testing.T) {
-	for _, name := range []string{"web", "db_1", "api.v2", "W-9"} {
+	// _x and .y are names Compose 5.6 lists from `config --services`.
+	for _, name := range []string{"web", "db_1", "api.v2", "W-9", "_migrate", ".hidden", "_"} {
 		if !ValidComposeService(name) {
 			t.Errorf("%q is a compose service name", name)
 		}
 	}
-	for _, name := range []string{"-t0", "--volumes", "-", "web app", "web;rm", "../x", "a/b", "", strings.Repeat("a", 129)} {
+	for _, name := range []string{"-t0", "--volumes", "-", "-_x", "web app", "web;rm", "../x", "a/b", "", strings.Repeat("a", 129)} {
 		if ValidComposeService(name) {
 			t.Errorf("%q passed as a service name", name)
 		}
@@ -222,5 +223,50 @@ func TestServiceHashesReadTheCurrentPortOverride(t *testing.T) {
 	}
 	if run := hashRun(); strings.Contains(run, ".just-dashboard-ports.yml") {
 		t.Fatalf("hashed with an operator's file: %s", run)
+	}
+}
+
+// A draft checked in its folder alone, for a stack with no file of its own
+// to stand in for, is checked without the dashboard's own COMPOSE_*
+// variables too, as every run leaves them out.
+func TestAFolderDraftIsValidatedWithoutTheDashboardsComposeVariables(t *testing.T) {
+	dir := t.TempDir()
+	capture := fakeComposeBy(t, "web\n", "")
+	t.Setenv("COMPOSE_FILE", "/elsewhere/compose.yaml")
+	t.Setenv("COMPOSE_PROJECT_NAME", "elsewhere")
+	t.Setenv("COMPOSE_ENV_FILES", "/elsewhere/.env")
+	if _, err := New("").ValidateCompose(context.Background(), dir, "services: {}\n"); err != nil {
+		t.Fatal(err)
+	}
+	runs := capturedRuns(t, capture)
+	if len(runs) != 3 {
+		t.Fatalf("runs = %q", runs)
+	}
+	for _, run := range runs {
+		if !strings.Contains(run, " env=unset|unset|unset ") {
+			t.Fatalf("validated with the dashboard's compose variables: %s", run)
+		}
+	}
+}
+
+// An update's up is checked again after its pull, as the streaming runner
+// checks it: a file that went while the pull ran stops the up rather than
+// running compose without it.
+func TestRunComposeChecksTheStackAgainBeforeALaterStep(t *testing.T) {
+	st, dir := labelledStack(t)
+	bin := t.TempDir()
+	capture := filepath.Join(t.TempDir(), "capture")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"" + capture + "\"\ncase \" $* \" in *\" pull \"*) rm -f \"" +
+		filepath.Join(dir, "compose.prod.yaml") + "\" ;; esac\n"
+	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	res, err := New("").RunCompose(context.Background(), StackProject(st), ComposeUpdate, "")
+	if err != nil || res.ExitCode == 0 || !strings.Contains(res.Output, "is not on disk") {
+		t.Fatalf("RunCompose = %+v, %v", res, err)
+	}
+	if runs := capturedRuns(t, capture); len(runs) != 1 || !strings.HasSuffix(runs[0], " pull") {
+		t.Fatalf("runs after the file went = %q", runs)
 	}
 }

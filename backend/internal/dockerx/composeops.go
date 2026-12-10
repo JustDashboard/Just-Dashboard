@@ -477,9 +477,11 @@ func (b *boundedComposeBuffer) Write(value []byte) (int, error) {
 // The file is fed on stdin, so a syntax error never touches disk and a valid
 // edit is never half-written. `--project-directory` keeps relative paths and
 // the `.env` file resolving against the real stack directory, which they would
-// not do for a file compose thinks came from nowhere.
+// not do for a file compose thinks came from nowhere. The dashboard's own
+// COMPOSE_* variables are left out, as every run leaves them out: its
+// COMPOSE_ENV_FILES or COMPOSE_PROFILES answered for a file no run reads so.
 func (c *Client) ValidateCompose(ctx context.Context, dir, content string) (*ComposeValidation, error) {
-	return validateOnStdin(ctx, dir, []string{"compose", "--project-directory", dir, "-f", "-"}, nil, content)
+	return validateOnStdin(ctx, dir, []string{"compose", "--project-directory", dir, "-f", "-"}, composeEnvironment(), content)
 }
 
 // ValidateStackCompose is ValidateCompose for one of a stack's own files,
@@ -528,16 +530,14 @@ func stdinInPlaceOf(base []string, editing string) []string {
 
 // validateOnStdin runs `config` three times over base with content on stdin:
 // whether it parses, the services it declares, and the file as compose reads
-// it. A nil environment is the dashboard's own.
+// it, in environment.
 func validateOnStdin(ctx context.Context, dir string, base, environment []string, content string) (*ComposeValidation, error) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 
 	run := func(args ...string) (string, string, error) {
 		cmd := hostexec.CommandInDir(ctx, dir, "docker", args...)
-		if environment != nil {
-			cmd.Env = environment
-		}
+		cmd.Env = environment
 		cmd.Stdin = strings.NewReader(content)
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout = &stdout
