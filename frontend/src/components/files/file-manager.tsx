@@ -39,7 +39,7 @@ import { ImageEditorSheet } from "@/components/files/image-editor"
 import { MediaViewer } from "@/components/files/media-viewer"
 import { useFolderNavigation } from "@/components/files/use-folder-navigation"
 import { useScopedNavigation } from "@/components/files/use-scoped-navigation"
-import { scopedName, scopedParent, type ScopeRoot } from "@/components/files/scope"
+import { isPlaceTop, scopedName, scopedParent, type ScopeRoot } from "@/components/files/scope"
 import {
   HeldPlaceContext,
   useScopedListing,
@@ -1266,15 +1266,17 @@ function ManagerSheets({
   )
 }
 
-/** The folder being browsed, as an entry: what the inspector describes while nothing is picked. */
 /**
  * The folder the details pane names. Held inside a place, its top is called
- * what the crumbs call it: a volume, not its mountpoint's `_data`.
+ * what the crumbs call it: a volume, not its mountpoint's `_data`, and a
+ * mount whose source is a link by its name too when Up lands on the folder
+ * the link leads to.
  */
 function paneFolder(here: FileEntry | null, root: ScopeRoot | null): FileEntry | null {
-  return here && root && here.path === cleanPath(root.path) ? { ...here, name: root.label } : here
+  return here && root && isPlaceTop(here.path, root) ? { ...here, name: root.label } : here
 }
 
+/** The folder being browsed, as an entry: what the inspector describes while nothing is picked. */
 function folderEntry(path: string): FileEntry {
   return {
     name: baseOf(path),

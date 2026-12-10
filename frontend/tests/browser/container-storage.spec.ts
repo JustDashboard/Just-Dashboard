@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { N8N, STANDALONE } from "./container-page-fixture"
 import { BIND, BIND_REAL, mockContainerStorage, OUTSIDE, VOLUME } from "./container-storage-fixture"
+import { risen } from "./risen"
 
 /**
  * A container's Storage tab is the Files manager held inside its mounts: the
@@ -107,7 +108,41 @@ test("a bind whose source is a link is the mount under both names", async ({ pag
   await page.getByRole("button", { name: "Parent folder", exact: true }).click()
   await expect(row(page, `${BIND_REAL}/invoices.csv`)).toBeVisible()
   await expect(up).toBeDisabled()
+  // Back at its top under the other name, the details pane calls it what the
+  // crumbs do, not by the last folder of the path the link leads to.
+  const details = page.locator("[data-files-inspector]").getByRole("heading", { level: 2 })
+  await expect(details).toHaveText("/files")
 })
+
+for (const [width, height] of [
+  [1440, 900],
+  [390, 844],
+] as const) {
+  test(`a link's row is every other row's height, where it leads on its line, at ${width}px`, async ({
+    page,
+  }) => {
+    await mockContainerStorage(page)
+    await page.setViewportSize({ width, height })
+    await page.goto(STORAGE)
+    await row(page, `${VOLUME}/database.sqlite`).waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    await risen(page)
+    const link = row(page, `${VOLUME}/backups`)
+    await expect(link.locator("[data-link-target]")).toHaveText("→ /srv/backups")
+    const [name, target] = await Promise.all([
+      link.locator("[data-file-name]").boundingBox(),
+      link.locator("[data-link-target]").boundingBox(),
+    ])
+    // After the name, on the same line, rather than a second line under it.
+    expect(target!.x).toBeGreaterThanOrEqual(name!.x + name!.width)
+    expect(Math.abs(target!.y + target!.height / 2 - (name!.y + name!.height / 2))).toBeLessThan(2)
+    const heights = await page
+      .locator("[data-file-listing] tr[data-entry-path]")
+      .evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().height)))
+    expect(heights.length).toBeGreaterThan(5)
+    expect(new Set(heights).size, `row heights ${heights.join(", ")}`).toBe(1)
+  })
+}
 
 test("a link that leads out of the mount is not followed", async ({ page }) => {
   const { calls } = await openStorage(page)
