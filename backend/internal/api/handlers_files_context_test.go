@@ -289,3 +289,95 @@ func TestFileContextNamesACapabilityForEverySource(t *testing.T) {
 		}
 	}
 }
+
+// A bind volume's files are the folder it binds, which Open in Files opens:
+// that folder is said as the volume's, as its mountpoint is, so the reader
+// sent there from the volume's page is told whose it is. A top-level folder
+// bound whole does not make everything in it the volume's, as a container's
+// bind of one does not.
+func TestContextNamesABindVolumesFolderAsTheVolume(t *testing.T) {
+	in := contextInputs{
+		containers: mapRead[[]dockerx.Container]{Have: true, Value: []dockerx.Container{
+			{ID: "j1", Name: "jellyfin", Image: "jellyfin/jellyfin", State: "running",
+				Mounts: []dockerx.MountPoint{{Type: "volume", Name: "photos", Source: "/var/lib/docker/volumes/photos/_data", Destination: "/photos"}}},
+		}},
+		volumes: mapRead[[]dockerx.Volume]{Have: true, Value: []dockerx.Volume{
+			{Name: "photos", Mountpoint: "/var/lib/docker/volumes/photos/_data", MountType: "bind", DataPath: "/srv/photos"},
+			{Name: "everything", Mountpoint: "/var/lib/docker/volumes/everything/_data", MountType: "bind", DataPath: "/srv"},
+			{Name: "plain", Mountpoint: "/var/lib/docker/volumes/plain/_data", DataPath: "/var/lib/docker/volumes/plain/_data"},
+		}},
+	}
+	things, _ := contextThings(in)
+	folders := map[string]fc.Thing{}
+	for _, th := range things {
+		if th.Fact.Kind != fc.KindVolume {
+			continue
+		}
+		for _, p := range th.Paths {
+			folders[p] = th
+		}
+	}
+	photos, ok := folders["/srv/photos"]
+	if !ok || photos.Fact.Names[0] != "photos" || photos.Fact.Href != "/docker/volumes/photos" ||
+		!photos.Fact.Inherits || !photos.Notable || photos.Fact.State != "used" {
+		t.Fatalf("the bound folder = %+v (found %v)", photos, ok)
+	}
+	if everything, ok := folders["/srv"]; !ok || everything.Fact.Inherits || everything.Notable {
+		t.Fatalf("a top-level folder bound whole made everything in it the volume's: %+v", everything)
+	}
+	if _, ok := folders["/var/lib/docker/volumes/photos/_data"]; !ok {
+		t.Fatal("the mountpoint is no longer said as the volume's")
+	}
+	plain := 0
+	for _, th := range things {
+		if th.Fact.Kind == fc.KindVolume && th.Fact.Names[0] == "plain" {
+			plain++
+		}
+	}
+	if plain != 1 {
+		t.Fatalf("a plain volume is said %d times", plain)
+	}
+}
+
+// A volume's mountpoint is a folder that matters only where its files are. A
+// bind's, a share's or memory's volume has an empty one whenever no container
+// uses it, so Files does not say it is not backed up (the coverage never asks
+// a job to take it), while a plain volume's still is, and a bind volume's
+// bound folder is.
+func TestContextSaysNotBackedUpOnlyWhereAVolumesFilesAre(t *testing.T) {
+	const volumes = "/var/lib/docker/volumes"
+	at := func(name string) string { return volumes + "/" + name + "/_data" }
+	in := contextInputs{
+		volumes: mapRead[[]dockerx.Volume]{Have: true, Value: []dockerx.Volume{
+			{Name: "photos", Mountpoint: at("photos"), MountType: "bind", DataPath: "/srv/photos"},
+			{Name: "nas", Mountpoint: at("nas"), MountType: "cifs", Elsewhere: dockerx.KeptOnShare},
+			{Name: "cache", Mountpoint: at("cache"), MountType: "tmpfs", Elsewhere: dockerx.KeptInMemory},
+			{Name: "shop", Mountpoint: at("shop"), DataPath: at("shop")},
+		}},
+	}
+	things, _ := contextThings(in)
+	read := map[string]bool{fc.SourceDocker: true, fc.SourceBackups: true}
+	children := []fc.Child{}
+	for _, name := range []string{"photos", "nas", "cache", "shop"} {
+		children = append(children, fc.Child{Path: volumes + "/" + name})
+	}
+	answer := fc.Resolve(fc.Input{Folder: volumes, Children: children, Things: things, Read: read})
+	nags := func(facts []fc.Fact) bool {
+		for _, f := range facts {
+			if f.Kind == fc.KindNotBackedUp {
+				return true
+			}
+		}
+		return false
+	}
+	for name, want := range map[string]bool{"photos": false, "nas": false, "cache": false, "shop": true} {
+		if got := nags(answer.Children[volumes+"/"+name]); got != want {
+			t.Errorf("%s: not backed up said %v, want %v (%+v)", name, got, want, answer.Children[volumes+"/"+name])
+		}
+	}
+	for folder, want := range map[string]bool{at("photos"): false, at("nas"): false, at("shop"): true, "/srv/photos": true} {
+		if got := nags(fc.Resolve(fc.Input{Folder: folder, Things: things, Read: read}).Facts); got != want {
+			t.Errorf("%s: not backed up said %v, want %v", folder, got, want)
+		}
+	}
+}

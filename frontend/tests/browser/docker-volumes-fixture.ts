@@ -130,6 +130,19 @@ function volume(
         : options.mountType === "bind" && opts.device?.startsWith("/")
           ? opts.device
           : undefined
+  // Where its files are kept when no folder here holds them, as the server
+  // reads it (`dockerx.VolumeFolder`): a share, memory, another mount, another
+  // driver's.
+  const elsewhere =
+    dataPath || (driver === "local" && !opts.type && !opts.device)
+      ? undefined
+      : driver !== "local"
+        ? "driver"
+        : opts.type === "tmpfs"
+          ? "memory"
+          : ["nfs", "nfs4", "cifs", "smb3"].includes(opts.type ?? "")
+            ? "share"
+            : "mount"
   return {
     name,
     driver,
@@ -145,6 +158,7 @@ function volume(
     mountType: options.mountType,
     options: options.options,
     dataPath,
+    elsewhere,
   }
 }
 
@@ -442,16 +456,36 @@ function covered(
   }
 }
 
-function uncovered(name: string) {
+function uncovered(name: string, folder = `/var/lib/docker/volumes/${name}/_data`) {
   return {
     kind: "volume",
     id: name,
     name,
-    paths: [`/var/lib/docker/volumes/${name}/_data`],
-    suggest: { name: `Volume ${name}`, sources: [`/var/lib/docker/volumes/${name}/_data`] },
+    paths: [folder],
+    suggest: { name: `Volume ${name}`, sources: [folder] },
     coveredBy: [],
     protected: false,
   }
+}
+
+/**
+ * A volume as the coverage report lists it: from the folder its files are in
+ * at every moment, or, with none here, where they are kept and no job (as
+ * `volumeBackupResource` does).
+ */
+export function coverageOf(v: ReturnType<typeof volume>) {
+  if (v.elsewhere)
+    return {
+      kind: "volume",
+      id: v.name,
+      name: v.name,
+      detail: v.usedBy.length ? `Mounted by ${v.usedBy.map((u) => u.name).join(", ")}` : undefined,
+      suggest: { name: v.name, sources: null },
+      coveredBy: [],
+      protected: false,
+      elsewhere: v.elsewhere,
+    }
+  return COVERED.get(v.name) ?? uncovered(v.name, v.dataPath)
 }
 
 const SHOP = { id: 3, name: "Shop data" }
@@ -463,8 +497,28 @@ const COVERED = new Map([
   ["minio-data", covered("minio-data", { id: 6, name: "Object storage", enabled: false }, 24 * 9)],
 ])
 
+/** The coverage with the jobs that take only a volume's mountpoint named on it (`emptyBy`). */
+function withEmptyBy(report: typeof BACKUP_RESOURCES, emptyBy?: Record<string, string[]>) {
+  if (!emptyBy) return report
+  return {
+    ...report,
+    resources: report.resources.map((resource) =>
+      emptyBy[resource.id]
+        ? {
+            ...resource,
+            emptyBy: emptyBy[resource.id].map((jobName, i) => ({
+              jobId: 90 + i,
+              jobName,
+              enabled: true,
+            })),
+          }
+        : resource,
+    ),
+  }
+}
+
 export const BACKUP_RESOURCES = {
-  resources: VOLUMES.map((v) => COVERED.get(v.name) ?? uncovered(v.name)),
+  resources: VOLUMES.map(coverageOf),
   unavailable: {},
 }
 
@@ -567,6 +621,11 @@ export async function mockVolumes(
     deployment?: boolean
     /** The dashboard's own volume, under a compose project not called just-dashboard. */
     dashboard?: boolean
+    /**
+     * Jobs, by volume, that take only its mountpoint (made by Back up… before
+     * it read a bind volume's folder), as the coverage names them.
+     */
+    emptyBy?: Record<string, string[]>
   } = {},
 ): Promise<VolumeMocks> {
   const sockets: { send: (message: string) => void }[] = []
@@ -628,10 +687,11 @@ export async function mockVolumes(
           volumes = [...volumes, made]
           return json(route, made)
         }
-        // The list route carries what options mount, never the options.
+        // The list route carries what options mount, never the options, and
+        // where the files are as the inspect does (`dataPath`, `elsewhere`).
         return json(
           route,
-          volumes.map((v) => ({ ...v, options: undefined, dataPath: undefined })),
+          volumes.map((v) => ({ ...v, options: undefined })),
         )
       case "/docker/volumes/prune": {
         // The daemon's own filter: local, no driver options, nothing mounting it.
@@ -651,15 +711,20 @@ export async function mockVolumes(
         }
         return json(
           route,
-          options.deployment
-            ? {
-                ...BACKUP_RESOURCES,
-                resources: [
-                  ...BACKUP_RESOURCES.resources,
-                  ...DEPLOYMENT_VOLUMES.map((v) => uncovered(v.name)),
-                ],
-              }
-            : BACKUP_RESOURCES,
+          withEmptyBy(
+            options.deployment
+              ? {
+                  ...BACKUP_RESOURCES,
+                  resources: [
+                    ...BACKUP_RESOURCES.resources,
+                    ...DEPLOYMENT_VOLUMES.map((v) => uncovered(v.name)),
+                  ],
+                }
+              : options.volumes
+                ? { ...BACKUP_RESOURCES, resources: volumes.map(coverageOf) }
+                : BACKUP_RESOURCES,
+            options.emptyBy,
+          ),
         )
       case "/files/list":
         return json(route, listing(url.searchParams.get("path") ?? "/"))

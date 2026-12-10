@@ -229,6 +229,11 @@ type Volume struct {
 	// name it, which can carry a share's password, are masked below
 	// system.admin.
 	DataPath string `json:"dataPath,omitempty"`
+	// Elsewhere says where its files are kept when no folder here holds them
+	// at every moment (KeptOnShare, KeptInMemory, KeptOnMount, KeptByDriver),
+	// so a backup is not offered of a mountpoint that is empty whenever no
+	// container uses the volume. Empty when DataPath is set.
+	Elsewhere string `json:"elsewhere,omitempty"`
 }
 
 // optionMount reads a local volume's driver options as the kind of thing they
@@ -279,8 +284,9 @@ func (c *Client) ListVolumes(ctx context.Context) ([]Volume, error) {
 		vol := Volume{
 			Name: v.Name, Driver: v.Driver, Mountpoint: v.Mountpoint,
 			CreatedAt: v.CreatedAt, Scope: v.Scope, Labels: labelsOrEmpty(v.Labels), RefCount: -1,
-			MountType: optionMount(v.Options), DataPath: volumeDataPath(v.Driver, v.Mountpoint, v.Options),
+			MountType: optionMount(v.Options),
 		}
+		vol.DataPath, vol.Elsewhere = VolumeFolder(v.Driver, v.Mountpoint, v.Options)
 		if vol.Labels == nil {
 			vol.Labels = map[string]string{}
 		}

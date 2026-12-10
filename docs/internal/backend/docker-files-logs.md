@@ -452,7 +452,12 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   files are the mountpoint's. With `o=bind` they are the absolute `device` folder, which Docker binds onto the
   mountpoint only while a container uses the volume, so the mountpoint is an empty folder the rest
   of the time. A share, a tmpfs, a relative bind and another driver's volume send no `dataPath`:
-  their files are on this server only while something mounts them. The options carrying the folder
+  their files are on this server only while something mounts them. They send `elsewhere` instead
+  (`share` for nfs, cifs and the other network filesystems, `memory` for tmpfs and ramfs, `mount`
+  for a disk or other filesystem the options mount, `driver` for a driver other than `local`), so
+  no reader takes the empty mountpoint for the volume's files: Back up… and the backups coverage
+  report read the same pair (`dockerx.VolumeFolder`, on the list, the inspect and a created
+  volume). The options carrying the folder
   are masked below `system.admin`, so `dataPath` is sent apart from them to every reader, as a bind
   mount's source is (`volumeDataPath` in `dockerx/resources.go`,
   `TestVolumeInspectSendsWhereItsFilesAreToEveryReader`). The list sends it too, so Open in Files
@@ -1116,9 +1121,12 @@ reads or response bytes.
 
 `GET /files/context?path=&hidden=` (`handlers_files_context.go`, mounted by
 `mountFilesContextRoutes` in the `/files` read group) says what the folder on screen and each entry
-in it is to this server: a Docker volume and the containers using it, a container's bind mount, a
+in it is to this server: a Docker volume and the containers using it (at its mountpoint, and a bind
+volume at the folder it binds too, which Open in Files opens; a top-level one does not make everything
+in it the volume's, `TestContextNamesABindVolumesFolderAsTheVolume`), a container's bind mount, a
 Compose project's folder and file, a site's root, configuration and logs, a certificate and its
-folder, the backup jobs covering it (or "not backed up" on a folder that matters), a backup job's
+folder, the backup jobs covering it (or "not backed up" on a folder that matters, which a bind's, a
+share's or memory's volume's empty mountpoint is not, `TestContextSaysNotBackedUpOnlyWhereAVolumesFilesAre`), a backup job's
 local destination, a Git checkout with its branch and uncommitted count, a deployment's source and
 data folders, a database server's data directory and configuration, a unit file, a PM2 app's folder,
 script and logs, and the dashboard's own data and install folder.
@@ -1160,7 +1168,9 @@ script and logs, and the dashboard's own data and install folder.
 On the page, `useServerContextFeed` (called once in `components/files/file-manager.tsx`) asks after the listing is
 drawn and again whenever the listing is read again; a failure, a refusal or an answer of another
 shape is no facts, and the rows are drawn as they would be without it. `EntryContextPhrase` puts
-the most telling own fact after a row's name with its logo: it has no intrinsic width (`w-0 grow`),
+the most telling own fact after a row's name with its logo (a volume no container uses gives way to a
+container's bind of the same folder, so a live folder is never called unused because a bind volume
+nobody mounts names it too): it has no intrinsic width (`w-0 grow`),
 so it never widens the name column and is the first thing to go when there is no room.
 `TileContextMark` is the logo in a tile's top corner with the phrase as its tooltip.
 `ServerContextSection` ("On this server") is the details pane's account: own facts, then what the

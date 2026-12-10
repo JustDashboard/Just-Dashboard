@@ -744,7 +744,17 @@ the product whose data it holds, its name, where it stands beside it ("mounts no
 container listing failed — the server says so as `usersUnread` — rather than a prune it cannot be
 sure of), and only the facts that are not the expected answer: its size, where it is kept when
 that is not this server's disk, the stack that holds it, and whether a backup covers it. Back up…
-is the one command where no running job covers it and the reader may write one; Remove, Open in
+is the one command where no running job covers it and the reader may write one, and it hands the
+form the folder the files are always in: a bind volume's mountpoint is an empty folder while no
+container runs, so a job of it archived nothing. A share's, a tmpfs's, another mount's or another
+driver's volume has no folder here a job could archive, so it has no Back up… anywhere (line, row
+menu, palette, the coverage card): its backup fact says "not backed up here" (a tmpfs's "nothing to
+back up") with the reason on hover, and the counts that nag (the list's "N of M backed up", the
+coverage meter and Not backed up) leave it out rather than naming it a gap no job here can close.
+A job that takes only the empty mountpoint (`emptyBy`, made by Back up… before it read the folder)
+is named on the backup word's hover, so a volume that reads not backed up beside a job made for it
+says why rather than dropping the job without a word.
+Remove, Open in
 Files and the two copies are behind ⋯. When it was made and its path are Configuration's. Its
 views are the underlined strip with `?tab=` in the address. The **Overview** (`volume-overview.tsx`,
 read in the page's gutter) is one warning line where nothing mounts it — whose it was and whether a

@@ -5,6 +5,7 @@ import { Database } from "@/components/icons"
 import { bytes, relativeTime, timestamp } from "@/lib/format"
 import type { VolumeDetail } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { emptyMountpointWhy, KEPT_ELSEWHERE, whyTitle } from "@/components/backups/shared"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
 import { StatusDot } from "@/components/status-dot"
@@ -163,12 +164,26 @@ function VolumeState({ volume }: { volume: VolumeDetail }) {
 /**
  * Whether a backup covers it, in the words the Backups page would use. A
  * function rather than a component: the line dots each child that is not a
- * `Fact` itself, and a component wrapping one was dotted twice.
+ * `Fact` itself, and a component wrapping one was dotted twice. A volume
+ * whose files no folder here holds says it is not backed up here (nothing to
+ * back up, for memory), the reason on hover, where Back up… would have been.
  */
 function backupFact(backup: Backup) {
+  if (backup.state === "elsewhere") {
+    const kept = KEPT_ELSEWHERE[backup.kept ?? "mount"]
+    return (
+      <Fact title={whyTitle(kept.why, emptyMountpointWhy(backup.emptyBy))} data-backup="elsewhere">
+        {kept.word}
+      </Fact>
+    )
+  }
   return (
     <Fact
-      title={backup.jobs.map((job) => job.name).join(", ") || undefined}
+      title={
+        backup.state === "none"
+          ? emptyMountpointWhy(backup.emptyBy)
+          : backup.jobs.map((job) => job.name).join(", ") || undefined
+      }
       className={cn(
         backup.state === "protected" && "text-success",
         backup.state === "paused" && "text-warning",

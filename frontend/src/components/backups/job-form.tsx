@@ -940,19 +940,21 @@ function ResourcePicker({
 }) {
   const [open, setOpen] = useState(false)
   const [filter, setFilter] = useState("")
+  // A volume kept where no backup here reaches has nothing to put in a job.
+  const pickable = useMemo(() => resources.filter((r) => !r.elsewhere), [resources])
   const visible = useMemo(() => {
     const needle = filter.trim().toLowerCase()
-    return resources.filter(
+    return pickable.filter(
       (r) =>
         !needle ||
         r.name.toLowerCase().includes(needle) ||
         (r.detail ?? "").toLowerCase().includes(needle) ||
         (r.paths ?? []).some((p) => p.toLowerCase().includes(needle)),
     )
-  }, [resources, filter])
-  const count = resources.filter(picked).length
+  }, [pickable, filter])
+  const count = pickable.filter(picked).length
 
-  if (resources.length === 0) return null
+  if (pickable.length === 0) return null
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
