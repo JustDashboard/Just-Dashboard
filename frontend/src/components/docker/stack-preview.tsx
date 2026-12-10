@@ -274,8 +274,10 @@ function Headline({
         )}
         {unsaved && (
           <>
-            <span className="text-faint">·</span>
-            <span className="text-warning">The file on disk, not your unsaved draft</span>
+            <span className="text-faint max-sm:hidden">·</span>
+            <span className="text-warning max-sm:basis-full">
+              The file on disk, not your unsaved draft
+            </span>
           </>
         )}
       </p>
@@ -359,6 +361,11 @@ function Why({ change }: { change: ServiceChange }) {
 }
 
 /** The image the service runs, and where it moves to when the tag changed. */
+/**
+ * The image a service moves to. On a phone the row has under half its width
+ * for it, so the old tag gives way (the row's Why already says the image
+ * changed) and the repository and the new tag stay readable.
+ */
 function ImageCell({ change, reading }: { change: ServiceChange; reading?: ServiceReading }) {
   if (change.imageBefore && change.imageAfter) {
     const before = splitImage(change.imageBefore)
@@ -371,7 +378,7 @@ function ImageCell({ change, reading }: { change: ServiceChange; reading?: Servi
           title={title}
         >
           <span className="min-w-0 shrink-[2] truncate">{after.repo}</span>
-          <span className="min-w-0 truncate text-muted-foreground line-through decoration-1">
+          <span className="min-w-0 truncate text-muted-foreground line-through decoration-1 max-md:hidden">
             {before.tag}
           </span>
           <ArrowRight aria-hidden className="size-3 shrink-0 text-faint" />
@@ -384,7 +391,7 @@ function ImageCell({ change, reading }: { change: ServiceChange; reading?: Servi
         className="flex min-w-0 items-center gap-1.5 overflow-hidden font-mono text-hint"
         title={title}
       >
-        <span className="min-w-0 truncate text-muted-foreground line-through">
+        <span className="min-w-0 truncate text-muted-foreground line-through max-md:hidden">
           {change.imageBefore}
         </span>
         <ArrowRight aria-hidden className="size-3 shrink-0 text-faint" />

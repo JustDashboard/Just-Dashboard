@@ -153,6 +153,22 @@ test("Preview says it reads the file on disk while the File view holds an unsave
   await edit(page, "\n  db:\n", "\n  db:  # pinned\n")
   await view(page, "Preview").click()
   await expect(note).toBeVisible()
+
+  // On a phone the note is a line of its own, not a wrap after a separator,
+  // and a moved image keeps its repository and new tag whole: the old tag
+  // gives way, as the row's Why already says the image changed.
+  await page.setViewportSize({ width: 390, height: 844 })
+  const against = page.getByText("Against the last deploy, 2 days ago")
+  await expect(note).toBeVisible()
+  expect((await note.boundingBox())!.x).toBeCloseTo((await against.boundingBox())!.x, 0)
+  const worker = page.locator("li[data-change]").filter({ hasText: "worker" })
+  await expect(worker.getByText("3.11-slim")).toBeHidden()
+  for (const part of ["python", "3.12-slim"]) {
+    const cut = await worker
+      .getByText(part, { exact: true })
+      .evaluate((el) => el.scrollWidth > el.clientWidth)
+    expect(cut, `${part} is cut`).toBe(false)
+  }
 })
 
 test("File: a save says it is not deployed yet in one line, and Deploy takes the strip", async ({
