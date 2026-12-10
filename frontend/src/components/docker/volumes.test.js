@@ -217,9 +217,11 @@ test("backupOf names a job that takes only the volume's empty mountpoint, for th
   ).toEqual(["Volume photos"])
   expect(backupOf({ ...base, coveredBy: [], protected: false }).emptyBy).toBeUndefined()
   expect(emptyMountpointWhy(["Volume photos"])).toBe(
-    "Volume photos takes its mountpoint, an empty folder while no container uses it.",
+    "The backup Volume photos takes its mountpoint, an empty folder while no container uses it.",
   )
-  expect(emptyMountpointWhy(["A", "B"])).toStartWith("A, B take its mountpoint")
+  expect(emptyMountpointWhy(["A", "B", "C"])).toStartWith(
+    "The backups A, B and C take its mountpoint",
+  )
   expect(emptyMountpointWhy([])).toBeUndefined()
   expect(whyTitle(undefined, undefined)).toBeUndefined()
   expect(whyTitle("Kept on a share.", undefined, "B takes it.")).toBe(

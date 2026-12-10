@@ -849,7 +849,7 @@ test("a row's Back up… takes a bind volume's folder, and a share's says it is 
   const share = row(page, "nas-backups")
   await expect(share.getByText("not backed up here", { exact: true })).toHaveAttribute(
     "title",
-    /network share.*All volumes takes its mountpoint, an empty folder/,
+    /network share.*The backup All volumes takes its mountpoint, an empty folder/,
   )
   await expect(row(page, "render_cache").getByText("nothing to back up")).toHaveAttribute(
     "title",
@@ -865,7 +865,7 @@ test("a row's Back up… takes a bind volume's folder, and a share's says it is 
   // it is why the volume is not backed up.
   await expect(
     row(page, "photos_library").getByText("not backed up", { exact: true }),
-  ).toHaveAttribute("title", /^Volume photos_library takes its mountpoint/)
+  ).toHaveAttribute("title", /^The backup Volume photos_library takes its mountpoint/)
   // The Backups page takes the source into its form and out of its address,
   // so what it was sent is read from the navigation itself.
   const asked: string[] = []

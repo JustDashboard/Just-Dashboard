@@ -279,7 +279,10 @@ test("a bind volume is backed up from its folder, and a share is not counted as 
   // The word is the card's status, and the reason is on it, for a pointer to find.
   const share = card("media_share").locator("[data-kept=share]")
   await expect(share).toHaveText("not backed up here")
-  await expect(share).toHaveAttribute("title", /network share.*All volumes takes its mountpoint/)
+  await expect(share).toHaveAttribute(
+    "title",
+    /network share.*The backup All volumes takes its mountpoint/,
+  )
   const memory = card("render_cache").locator("[data-kept=memory]")
   await expect(memory).toHaveText("nothing to back up")
   await expect(memory).toHaveAttribute("title", /memory/)
@@ -293,7 +296,9 @@ test("a bind volume is backed up from its folder, and a share is not counted as 
   // it is why the volume reads not backed up.
   await expect(card("photos_library")).toContainText("/srv/photos")
   await expect(
-    card("photos_library").locator("[title*='Volume photos_library takes its mountpoint']"),
+    card("photos_library").locator(
+      "[title*='The backup Volume photos_library takes its mountpoint']",
+    ),
   ).toHaveText("not backed up")
   await page.getByRole("button", { name: "Back up photos_library" }).click()
   const dialog = page.getByRole("dialog", { name: "New backup" })

@@ -317,7 +317,7 @@ test("Back up… hands a bind volume's folder to the Backups form, not its mount
   // up, said where the reader hovers, rather than dropped without a word.
   await expect(line.getByText("not backed up", { exact: true })).toHaveAttribute(
     "title",
-    "Volume photos_library takes its mountpoint, an empty folder while no container uses it.",
+    "The backup Volume photos_library takes its mountpoint, an empty folder while no container uses it.",
   )
   const asked: string[] = []
   page.on("request", (request) => {
