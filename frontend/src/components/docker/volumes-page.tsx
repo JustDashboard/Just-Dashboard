@@ -20,14 +20,14 @@ import { useVolumeReclaim, useVolumeVerbs } from "@/components/docker/volume-act
 import { useVolumeChoice } from "@/components/docker/volume-bulk"
 import { VolumeList } from "@/components/docker/volume-list"
 import { VolumeToolbar, type VolumeView } from "@/components/docker/volume-toolbar"
-import { useVolumeOwners } from "@/components/docker/use-volume-owners"
+import { useOwnersWait, useVolumeOwners } from "@/components/docker/use-volume-owners"
 import {
   DEFAULT_VOLUME_SORT,
   FIRST_DIRECTION,
   VOLUME_FILTER_KEYS,
-  VOLUME_OWNERS_WAIT_MS,
   backupOf,
   groupByOwner,
+  holderInForce,
   inShow,
   ownerShares,
   pruneShare,
@@ -135,15 +135,8 @@ export function VolumesPage() {
   const onMessage = useCallback((envelope: Envelope) => {
     if (envelope.type === "containers") setLive(envelope.data as Container[])
   }, [])
-  // Whether the socket will say who owns what: a refused or dropped one never does.
-  const [feedClosed, setFeedClosed] = useState(false)
-  const onClose = useCallback(() => setFeedClosed(true), [])
-  useSocket("/docker/containers/stream", { onMessage, onClose })
-  const [ownersWaited, setOwnersWaited] = useState(false)
-  useEffect(() => {
-    const timer = setTimeout(() => setOwnersWaited(true), VOLUME_OWNERS_WAIT_MS)
-    return () => clearTimeout(timer)
-  }, [])
+  const ownersWait = useOwnersWait(holder, live !== undefined)
+  useSocket("/docker/containers/stream", { onMessage, onClose: ownersWait.onClose })
   const containers = useMemo(() => live ?? [], [live])
 
   const states = useMemo(() => new Map(containers.map((c) => [c.id, c.state])), [containers])
@@ -171,13 +164,17 @@ export function VolumesPage() {
   const show: Show = valid === "unprotected" && !coverage.data ? "all" : valid
   const owners = useMemo(() => ownerShares(volumes, ownerOf), [volumes, ownerOf])
   // A holder that has gone since it was chosen is no filter. Before the
-  // containers socket's first frame nobody is known to own a volume (the
-  // dashboard's read as a compose project of their own), so a remembered
-  // holder is held, and the list waits in its ghosts, until the frame, the
-  // socket's close or `VOLUME_OWNERS_WAIT_MS`: dropped at once, the list
-  // showed every volume and narrowed a moment later.
-  const ownersPending = holder !== "" && live === undefined && !feedClosed && !ownersWaited
-  const holding = ownersPending || owners.some((each) => each.owner.key === holder) ? holder : ""
+  // containers socket's first frame some owners are not known (the
+  // dashboard's volumes read as a compose project of their own), so a
+  // remembered holder is held, and the list waits in its ghosts
+  // (`useOwnersWait`): dropped at once, the list showed every volume and
+  // narrowed a moment later.
+  const ownersPending = ownersWait.pending
+  const holding = holderInForce(
+    holder,
+    owners.map((each) => each.owner.key),
+    ownersPending,
+  )
   // The list is read and its owners are known: what it shows is what it is.
   const ready = loaded && !ownersPending
 

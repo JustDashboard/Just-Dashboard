@@ -3,6 +3,7 @@ import {
   backupOf,
   deletable,
   groupByOwner,
+  holderInForce,
   holderOf,
   holders,
   isAnonymous,
@@ -348,6 +349,13 @@ describe("volumeOwner", () => {
     ).toMatchObject({ key: "container:minio", kind: "container", container: "minio-id" })
     expect(volumeOwner(volume("scratch"), context)).toMatchObject({ key: "none", kind: "none" })
   })
+})
+
+test("a holder that has gone is no filter; one still to be told is kept", () => {
+  expect(holderInForce("", ["stack:shop"], false)).toBe("")
+  expect(holderInForce("stack:shop", ["none", "stack:shop"], false)).toBe("stack:shop")
+  expect(holderInForce("just-dashboard", ["stack:panel"], false)).toBe("")
+  expect(holderInForce("just-dashboard", [], true)).toBe("just-dashboard")
 })
 
 test("holders are listed by the bytes they hold, nobody last, and the list is cut by them", () => {

@@ -396,6 +396,30 @@ test("with no volumes the empty state offers the first, and no toolbar stands ov
   await expect(page.getByText("No volumes on this server", { exact: true })).toBeVisible()
   await expect(page.locator("[data-slot=list-toolbar]")).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Create volume" })).toHaveCount(1)
+  // The empty state says there are none; the line over it does not count them too.
+  const identity = page.locator("[data-slot=host-identity]")
+  await expect(identity).toContainText("Docker 29.8.0")
+  await expect(identity).not.toContainText("0 volumes")
+  await expect(identity).not.toContainText("stored")
+})
+
+test("a list Docker could not read says so, with no chip over it to narrow nothing", async ({
+  page,
+}) => {
+  await mockVolumes(page)
+  await page.route("**/api/v1/docker/volumes/", (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "docker", message: "Cannot reach the daemon" } }),
+    }),
+  )
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/volumes")
+
+  await expect(page.getByText("Could not read the volumes")).toBeVisible({ timeout: 30_000 })
+  await expect(chips(page).getByRole("button")).toHaveCount(0)
+  await expect(reclaim(page)).toHaveCount(0)
 })
 
 test("every column heading orders the list", async ({ page }) => {

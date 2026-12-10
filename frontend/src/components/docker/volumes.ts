@@ -385,6 +385,17 @@ export const VOLUME_FILTER_KEYS = {
  */
 export const VOLUME_OWNERS_WAIT_MS = 6_000
 
+/**
+ * The holder the list is narrowed to. A holder that has gone since it was
+ * chosen is no filter; one that may only not be known yet, while the
+ * containers are still to say whose each volume is (`pending`), is kept.
+ */
+export function holderInForce(holder: string, keys: Iterable<string>, pending: boolean): string {
+  if (!holder || pending) return holder
+  for (const key of keys) if (key === holder) return holder
+  return ""
+}
+
 /** Largest first: what a volume is opened for is most often the space it takes. */
 export const DEFAULT_VOLUME_SORT: VolumeSort = { key: "size", desc: true }
 

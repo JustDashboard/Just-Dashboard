@@ -22,7 +22,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { useVolumeVerbs } from "@/components/docker/volume-actions"
 import { VolumePicture } from "@/components/docker/volume-picture"
 import { VolumeRail } from "@/components/docker/volume-rail"
-import { useVolumeOwners } from "@/components/docker/use-volume-owners"
+import { useOwnersWait, useVolumeOwners } from "@/components/docker/use-volume-owners"
 import {
   VolumeBackups,
   VolumeConfiguration,
@@ -38,6 +38,7 @@ import {
   VOLUME_TABS,
   backupOf,
   holderHue,
+  holderInForce,
   holderOf,
   isAnonymous,
   railCaption,
@@ -251,7 +252,8 @@ function useRail() {
   const onMessage = useCallback((envelope: Envelope) => {
     if (envelope.type === "containers") setLive(envelope.data as Container[])
   }, [])
-  useSocket("/docker/containers/stream", { onMessage })
+  const ownersWait = useOwnersWait(holder, live !== undefined)
+  useSocket("/docker/containers/stream", { onMessage, onClose: ownersWait.onClose })
 
   const states = useMemo(() => new Map((live ?? []).map((c) => [c.id, c.state])), [live])
   const productOf = useMemo(
@@ -272,15 +274,22 @@ function useRail() {
     return map
   }, [report.data])
   const showing = show === "unprotected" && !report.data ? "all" : show
+  const owners = useMemo(() => all.map(ownerOf), [all, ownerOf])
+  // As the list holds it: a holder that has gone is no filter, and one the
+  // containers are still to tell keeps the rail waiting rather than empty.
+  const holding = holderInForce(
+    holder,
+    owners.map((owner) => owner.key),
+    ownersWait.pending,
+  )
   const volumes = useMemo(
-    () => visibleVolumes(all, { query, show: showing, holder, sort, backups, ownerOf }),
-    [all, query, showing, holder, sort, backups, ownerOf],
+    () => visibleVolumes(all, { query, show: showing, holder: holding, sort, backups, ownerOf }),
+    [all, query, showing, holding, sort, backups, ownerOf],
   )
   const narrowed = [
     SHOW_LABEL[showing],
-    holder
-      ? (all.map(ownerOf).find((owner) => owner.key === holder)?.name ??
-        holder.replace(/^\w+:/, ""))
+    holding
+      ? (owners.find((owner) => owner.key === holding)?.name ?? holding.replace(/^\w+:/, ""))
       : "",
   ].filter(Boolean)
   const coverage: "reading" | "unreadable" | "read" = report.data
@@ -301,7 +310,7 @@ function useRail() {
     productOf,
     backups,
     coverage,
-    loading: list.loading && !list.data,
+    loading: (list.loading && !list.data) || ownersWait.pending,
     refresh,
     query,
     setQuery,
@@ -310,11 +319,12 @@ function useRail() {
       setShow("all")
       setHolder("")
     },
-    caption: list.data
-      ? railCaption({ total: all.length, shown: volumes.length, narrowed, sort })
-      : list.error
-        ? "The volumes could not be read"
-        : "Reading the volumes…",
+    caption:
+      list.data && !ownersWait.pending
+        ? railCaption({ total: all.length, shown: volumes.length, narrowed, sort })
+        : list.error
+          ? "The volumes could not be read"
+          : "Reading the volumes…",
   }
 }
 
