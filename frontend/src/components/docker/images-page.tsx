@@ -79,9 +79,8 @@ function searchHasFocus() {
  * update is two presses.
  *
  * An image's own detail was a sheet over this list (`?image=`). It is a page
- * now, `/docker/images/<id>`, with these images as a rail beside it, reading
- * the same filters and order (`useImageRail`); the old address still arrives
- * there (the route's `page.tsx` redirects it).
+ * now, `/docker/images/<id>`; the old address still arrives there (the
+ * route's `page.tsx` redirects it).
  */
 export function ImagesPage() {
   const router = useRouter()
@@ -98,9 +97,8 @@ export function ImagesPage() {
   const [checking, setChecking] = useState(false)
   const [checkFailed, setCheckFailed] = useState(false)
 
-  // The three reads the list and an image's rail both make are named, so
-  // each is one request between them and the rail beside an image is drawn
-  // from what this list last read.
+  // The three reads are keyed polls, so an image's page reads the registry's
+  // answers this list last read rather than asking again.
   const images = usePoll(
     (signal) => get<DockerImage[]>("/docker/images/", undefined, signal),
     30_000,

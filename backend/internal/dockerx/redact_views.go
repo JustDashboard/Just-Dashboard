@@ -150,20 +150,16 @@ func WithheldImage(img Image) Image {
 
 // WithholdImageDetail withholds the credentials an image carries: its
 // environment by IsSecretEnv, its labels, its command and entrypoint, and the
-// instructions of its history, where an `ENV DB_PASSWORD=…` or a build
-// argument shows what the environment withholds.
+// instructions of its history, where an `ENV DB_PASSWORD=…`, a LABEL or a
+// build argument shows what the environment and the labels withhold
+// (withholdHistory).
 func WithholdImageDetail(d *ImageDetail) {
 	d.Env = RedactEnv(d.Env)
 	d.Labels = MaskLabels(d.Labels)
 	parts := MaskCommandParts(d.Entrypoint, d.Command)
 	d.Entrypoint, d.Command = parts[0], parts[1]
 	if d.Layers != nil {
-		layers := make([]ImageLayer, len(d.Layers))
-		for i, layer := range d.Layers {
-			layer.CreatedBy = MaskCommandText(layer.CreatedBy)
-			layers[i] = layer
-		}
-		d.Layers = layers
+		d.Layers = withholdHistory(d.Layers)
 	}
 }
 

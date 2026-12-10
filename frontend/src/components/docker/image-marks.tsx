@@ -16,8 +16,7 @@ import { cn } from "@/lib/utils"
 
 /**
  * The marks an image is drawn with wherever it appears: its row in the list
- * (`image-list`), its row in the rail beside another image's page, and its
- * own page's line.
+ * (`image-list`) and its own page's line.
  */
 
 /** The image as the product it is; a layer with no name keeps the tile with a glyph in it. */
