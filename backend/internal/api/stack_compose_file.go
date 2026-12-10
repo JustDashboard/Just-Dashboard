@@ -83,7 +83,7 @@ func (s *Server) previewFacts(ctx context.Context, stack *dockerx.ComposeStack, 
 	facts := dockerx.PreviewFacts{}
 	facts.EnvHash, facts.Profiles = stackEnvHash(stack)
 	if admin && stack.Managed {
-		if hashes, err := s.modules.docker.ServiceHashes(ctx, stack.WorkingDir); err == nil {
+		if hashes, err := s.modules.docker.ServiceHashes(ctx, dockerx.StackProject(stack)); err == nil {
 			facts.Hashes = hashes
 		}
 	}

@@ -913,7 +913,7 @@ func (s *Server) handleStackDetail(w http.ResponseWriter, r *http.Request) error
 		// boundary as other Compose evaluation. Other users retain the static
 		// file-derived list from discovery without evaluating their YAML in
 		// the backend's environment or exposing Compose's expanded errors.
-		declared, err := s.modules.docker.DeclaredServices(ctx, stack.WorkingDir)
+		declared, err := s.modules.docker.DeclaredServices(ctx, dockerx.StackProject(stack))
 		if err != nil {
 			detail.DeclaredError = err.Error()
 		} else {
@@ -1218,13 +1218,20 @@ func (s *Server) handleStackRun(w http.ResponseWriter, r *http.Request) error {
 	s.recordAudit(r, "docker.stack."+string(action), name, map[string]any{
 		"dir": stack.WorkingDir, "service": service, "streamed": true,
 	})
+	project := dockerx.StackProject(stack)
+	if err := project.Check(); errors.Is(err, dockerx.ErrComposeProject) {
+		// Refused before anything runs or is written down, and said on the
+		// socket, where the run console shows it, rather than as a failed
+		// upgrade the browser cannot read.
+		return s.streamLines(w, r, func(context.Context, chan<- dockerx.LogLine) (int, error) { return -1, err })
+	}
 	// The state being replaced, written down before it is replaced. Docker
 	// keeps no history of its own, so this is the only moment the previous
 	// compose file and the digests that were actually running can be captured;
 	// afterwards they are gone and "roll back" has no target.
 	s.recordStackDeployment(r, stack, string(action))
 	return s.streamLines(w, r, func(ctx context.Context, out chan<- dockerx.LogLine) (int, error) {
-		return s.modules.docker.RunComposeStream(ctx, stack.WorkingDir, action, service, out)
+		return s.modules.docker.RunComposeStream(ctx, project, action, service, out)
 	})
 }
 

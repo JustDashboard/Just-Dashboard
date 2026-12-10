@@ -25,6 +25,18 @@ import (
 // The files module may read only root.
 func stackFileRouter(t *testing.T, role auth.Role, root, dir, configFile string) (*Server, http.Handler) {
 	t.Helper()
+	return stackLabelRouter(t, role, root, map[string]string{
+		"com.docker.compose.project":              "shop",
+		"com.docker.compose.service":              "web",
+		"com.docker.compose.project.working_dir":  dir,
+		"com.docker.compose.project.config_files": configFile,
+		"com.docker.compose.config-hash":          "aaaa",
+	})
+}
+
+// stackLabelRouter is stackFileRouter over one container with these labels.
+func stackLabelRouter(t *testing.T, role auth.Role, root string, containerLabels map[string]string) (*Server, http.Handler) {
+	t.Helper()
 	s := testServer(t)
 	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -32,13 +44,7 @@ func stackFileRouter(t *testing.T, role auth.Role, root, dir, configFile string)
 		case r.URL.Path == "/_ping":
 			w.Header().Set("API-Version", "1.47")
 		case strings.HasSuffix(r.URL.Path, "/containers/json"):
-			labels, _ := json.Marshal(map[string]string{
-				"com.docker.compose.project":              "shop",
-				"com.docker.compose.service":              "web",
-				"com.docker.compose.project.working_dir":  dir,
-				"com.docker.compose.project.config_files": configFile,
-				"com.docker.compose.config-hash":          "aaaa",
-			})
+			labels, _ := json.Marshal(containerLabels)
 			_, _ = w.Write([]byte(`[{"Id":"c1","Names":["/shop-web-1"],"Image":"nginx:1.27","ImageID":"sha256:1","State":"running","Status":"Up","Labels":` + string(labels) + `,"Ports":[]}]`))
 		default:
 			w.WriteHeader(http.StatusNotFound)

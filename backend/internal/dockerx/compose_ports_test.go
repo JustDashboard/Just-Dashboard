@@ -60,12 +60,12 @@ func TestLiveComposeRecoversPortConflictAndInvalidatesEditedPreferences(t *testi
 	writeSource(occupied)
 	c := New("unix:///var/run/docker.sock")
 	defer func() {
-		result, err := c.RunCompose(context.Background(), dir, ComposeDown, "")
+		result, err := c.RunCompose(context.Background(), ComposeProject{Dir: dir}, ComposeDown, "")
 		if err != nil || result.ExitCode != 0 {
 			t.Errorf("cleanup: %+v %v", result, err)
 		}
 	}()
-	result, err := c.RunCompose(ctx, dir, ComposeUp, "")
+	result, err := c.RunCompose(ctx, ComposeProject{Dir: dir}, ComposeUp, "")
 	if err != nil || result.ExitCode != 0 {
 		t.Fatalf("automatic Compose start: %+v, %v", result, err)
 	}
@@ -97,7 +97,7 @@ func TestLiveComposeRecoversPortConflictAndInvalidatesEditedPreferences(t *testi
 	preferred := spare.Addr().(*net.TCPAddr).Port
 	spare.Close()
 	writeSource(preferred)
-	result, err = c.RunCompose(ctx, dir, ComposeUp, "")
+	result, err = c.RunCompose(ctx, ComposeProject{Dir: dir}, ComposeUp, "")
 	if err != nil || result.ExitCode != 0 {
 		t.Fatalf("edited preference: %+v %v", result, err)
 	}
