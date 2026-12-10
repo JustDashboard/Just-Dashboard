@@ -7,7 +7,7 @@ import { Fact } from "@/components/fact-line"
 import { Copy, Layers, Linked, NetworkDevice, Servers, Trash } from "@/components/icons"
 import { ApiError, get, post } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
-import { membersKnown, type NetworkChangePreview } from "@/lib/docker-networks"
+import { membersKnown, ownerConsequence, type NetworkChangePreview } from "@/lib/docker-networks"
 import { notify } from "@/lib/toast"
 import type { DockerNetwork, NetworkDetail } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -459,6 +459,9 @@ function NetworkHead({
   const [first, ...more] = network.subnets
   const bridged = network.driver === "bridge" || network.driver === "overlay"
   const project = owner.kind === "compose" ? owner.project : undefined
+  // What acts on it next, for the reader who points at who made it: the
+  // Configuration list said it as a sentence until 0.9.3.
+  const next = ownerConsequence(network.owner)
 
   const verbs: Verb[] = []
   if (canAttach) {
@@ -543,14 +546,14 @@ function NetworkHead({
             <Fact>
               <Link
                 href={`/docker/stacks/${encodeURIComponent(project)}`}
-                title={`Made by the compose project ${project}`}
+                title={[`Made by the compose project ${project}`, next].filter(Boolean).join(". ")}
                 className="inline-flex min-w-0 items-center rounded-sm focus-ring hover:text-foreground hover:underline"
               >
                 <span className="truncate">{project}</span>
               </Link>
             </Fact>
           ) : (
-            owner.kind !== "docker" && <Fact>{owner.label}</Fact>
+            owner.kind !== "docker" && <Fact title={next}>{owner.label}</Fact>
           )}
           {network.driver !== "bridge" && (
             <Fact>{network.driver === "null" ? "no network" : network.driver}</Fact>
