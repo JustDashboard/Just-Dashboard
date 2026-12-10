@@ -9,6 +9,7 @@ import {
   networkRates,
   networkShortName,
   readingOf,
+  rowChanges,
   serviceChanges,
   serviceReadings,
   servicesRunning,
@@ -19,6 +20,7 @@ import {
   stackVerdict,
   stateDetail,
   wayLabel,
+  wayRuns,
   waysIn,
 } from "./stack-service-readings"
 import { exitWords } from "./words"
@@ -573,9 +575,34 @@ describe("a scaled service is one service", () => {
       ],
     })
     expect(rows.map((r) => r.key).sort()).toEqual(["web #2", "web #3"])
-    expect(readingOf(rows, "web")?.service.name).toBe("web")
+    // The rows are worst first, so the stopped third replica leads them; the
+    // name means the lowest-numbered one.
+    expect(rows[0].key).toBe("web #3")
+    expect(readingOf(rows, "web")?.containerId).toBe("w2")
     expect(readingOf(rows, "web #2")?.containerId).toBe("w2")
+    expect(readingOf(rows, "web #3")?.containerId).toBe("w3")
     expect(readingOf(rows, "db")).toBeUndefined()
+  })
+
+  test("a change is named by the replica it happened to, and opens that one", () => {
+    const rows = read({
+      services: [
+        service({ name: "web", container: "w1" }),
+        service({ name: "web", container: "w2", ...exited }),
+      ],
+      containers: replicas(["shop-web-1", "shop-web-2"], [{}, exited]),
+    })
+    const changes = rowChanges(
+      [
+        { key: "a", at: 2, service: "web", containerId: "w2", verb: "exited", tone: "danger" },
+        { key: "b", at: 1, service: "web", containerId: "w1", verb: "started", tone: "running" },
+        // A container a recreate replaced is not a row: it keeps the service's name.
+        { key: "c", at: 0, service: "web", containerId: "gone", verb: "exited", tone: "stopped" },
+      ],
+      rows,
+    )
+    expect(changes.map((c) => c.service)).toEqual(["web #2", "web", "web"])
+    expect(readingOf(rows, changes[0].service)?.containerId).toBe("w2")
   })
 })
 
@@ -596,6 +623,59 @@ describe("a way in as a row says it", () => {
       },
     ])
     expect(ways.map(wayLabel).sort()).toEqual(["127.0.0.1:5432", "192.0.2.4:8080", "53", "53/udp"])
+  })
+
+  const ways = (ports) => waysIn([{ key: "app", service: service({ name: "app", ports }) }])
+  const port = (ip, publicPort, type = "tcp", privatePort = publicPort) => ({
+    ip,
+    privatePort,
+    publicPort,
+    type,
+  })
+
+  test("puts an IPv6 address in brackets, as the Ports table does", () => {
+    // `2001:db8::4:8080` is another address, not port 8080 on this one.
+    const rows = ways([port("2001:db8::4", 8080), port("::1", 5432)])
+    expect(rows.map(wayLabel)).toEqual(["[::1]:5432", "[2001:db8::4]:8080"])
+    const app = service({ name: "app", ports: [port("2001:db8::4", 8080), port("::1", 5432)] })
+    expect(stackPorts([{ key: "app", service: app }], []).map((p) => p.published)).toEqual([
+      "[::1]:5432",
+      "[2001:db8::4]:8080",
+    ])
+  })
+
+  test("says a port bound to this server only by the address it is bound to", () => {
+    // Both halves of a loopback pair are one way in, said by its IPv4 half
+    // whichever Docker lists first; one bound to ::1 alone is said so.
+    expect(ways([port("::1", 5432), port("127.0.0.1", 5432)]).map(wayLabel)).toEqual([
+      "127.0.0.1:5432",
+    ])
+    expect(ways([port("::1", 6379)]).map(wayLabel)).toEqual(["[::1]:6379"])
+  })
+
+  test("names each host a port is bound to twice", () => {
+    const rows = ways([port("192.0.2.4", 8080, "tcp", 80), port("198.51.100.7", 8080, "tcp", 80)])
+    expect(wayRuns(rows).map((r) => r.label)).toEqual(["192.0.2.4:8080", "198.51.100.7:8080"])
+  })
+
+  test("says a published range once, by its first and last port", () => {
+    const range = Array.from({ length: 101 }, (_, i) => port("0.0.0.0", 8000 + i))
+    const runs = wayRuns(ways([...range, port("0.0.0.0", 53, "udp"), port("0.0.0.0", 54, "udp")]))
+    expect(runs.map((r) => r.label)).toEqual(["53–54/udp", "8000–8100"])
+    expect(runs[1].ways).toHaveLength(101)
+    // A gap starts a new run, and TCP and UDP on one number are two.
+    expect(
+      wayRuns(ways([port("0.0.0.0", 53), port("0.0.0.0", 53, "udp"), port("0.0.0.0", 55)])).map(
+        (r) => r.label,
+      ),
+    ).toEqual(["53", "53/udp", "55"])
+  })
+
+  test("reads a long list of ways in one pass", () => {
+    const many = Array.from({ length: 20_000 }, (_, i) => port("0.0.0.0", 10_000 + 2 * i))
+    const started = performance.now()
+    expect(wayRuns(ways(many))).toHaveLength(20_000)
+    expect(performance.now() - started).toBeLessThan(2_000)
   })
 })
 

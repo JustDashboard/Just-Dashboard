@@ -33,7 +33,7 @@ import {
   bucketTone,
   stateDetail,
   waysIn,
-  wayLabel,
+  wayRuns,
   type ServiceBucket,
   type ServiceReading,
 } from "@/components/docker/stack-service-readings"
@@ -490,19 +490,42 @@ function MemoryCell({ reading, heaviest }: { reading: ServiceReading; heaviest: 
   )
 }
 
-/** A service's published ports, each once: the IPv4 and IPv6 halves of one binding are one. */
+/**
+ * A service's published ports, each once: the IPv4 and IPv6 halves of one
+ * binding are one, and a run of ports is one word (`wayRuns`).
+ */
 function published(reading: ServiceReading) {
-  return waysIn([{ key: reading.service.name, service: reading.service }]).map((way) => ({
-    key: way.key,
-    label: wayLabel(way),
-    title: `${way.hostPort}/${way.protocol} on ${
-      way.binding === "all"
-        ? "every interface"
-        : way.binding === "loopback"
-          ? "this server only"
-          : way.ip
-    }, port ${way.targets.map((t) => t.port).join(", ")} inside`,
-  }))
+  return wayRuns(waysIn([{ key: reading.service.name, service: reading.service }])).map(
+    ({ key, label, ways }) => {
+      const way = ways[0]
+      const host = portList(ways.map((w) => w.hostPort))
+      const inside = [...new Set(ways.flatMap((w) => w.targets.map((t) => t.port)))]
+      return {
+        key,
+        label,
+        title: `${host}/${way.protocol} on ${
+          way.binding === "all"
+            ? "every interface"
+            : way.binding === "loopback"
+              ? "this server only"
+              : way.ip
+        }, ${inside.length === 1 ? "port" : "ports"} ${portList(inside)} inside`,
+      }
+    },
+  )
+}
+
+/** Ports in order, a run of them said once: `80, 8000–8002`. */
+function portList(ports: number[]) {
+  const sorted = [...ports].sort((a, b) => a - b)
+  const out: string[] = []
+  for (let i = 0; i < sorted.length; i++) {
+    let j = i
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j++
+    out.push(j > i ? `${sorted[i]}–${sorted[j]}` : String(sorted[i]))
+    i = j
+  }
+  return out.join(", ")
 }
 
 function Ports({ reading }: { reading: ServiceReading }) {

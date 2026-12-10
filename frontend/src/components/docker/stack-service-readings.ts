@@ -516,12 +516,43 @@ export function logServices(
   return [...out.values()]
 }
 
-/** The reading a service's name points at: its own row, or its first replica's. */
-export function readingOf<T extends Pick<ServiceReading, "key" | "service">>(
+/**
+ * The reading a name points at: the row of that name ("web", "web #2"), else
+ * the service's lowest-numbered replica, which a scaled service left with
+ * only "web #2" and "web #3" after a scale-down has in place of a row called
+ * "web". Not the first of its rows: they are worst first, and that is
+ * whichever replica happens to be down.
+ */
+export function readingOf<T extends Pick<ServiceReading, "key" | "service" | "replica">>(
   readings: T[],
   service: string,
 ): T | undefined {
-  return readings.find((r) => r.key === service) ?? readings.find((r) => r.service.name === service)
+  const own = readings.find((r) => r.key === service)
+  if (own) return own
+  let first: T | undefined
+  for (const r of readings) {
+    if (r.service.name !== service) continue
+    if (!first || (r.replica ?? 0) < (first.replica ?? 0)) first = r
+  }
+  return first
+}
+
+/**
+ * Each change named by the row it happened to: a scaled service's events
+ * carry the service's name, so every replica's crash read "web" and opened
+ * the first replica. A change whose container is no longer one of the rows
+ * keeps the service's name.
+ */
+export function rowChanges(
+  changes: ServiceChange[],
+  readings: Pick<ServiceReading, "key" | "containerId">[],
+): ServiceChange[] {
+  const keys = new Map<string, string>()
+  for (const r of readings) if (r.containerId) keys.set(r.containerId, r.key)
+  return changes.map((change) => {
+    const key = change.containerId ? keys.get(change.containerId) : undefined
+    return key && key !== change.service ? { ...change, service: key } : change
+  })
 }
 
 export type StackVerdict = {
@@ -648,12 +679,26 @@ export function bindingOf(ip: string | undefined): Binding {
 export type WayIn = {
   key: string
   binding: Binding
-  /** The address as written, for a binding to one interface. */
+  /**
+   * The address as written, for a binding to one interface; for this server
+   * only, its IPv4 half where both are bound, since the two are one way in.
+   */
   ip?: string
   hostPort: number
   protocol: string
   /** The services behind it, each with the port inside its container. */
   targets: { service: string; port: number }[]
+}
+
+/**
+ * The address a way in is bound to, as it is typed in front of its port:
+ * nothing for every interface, and an IPv6 address in brackets, since
+ * `2001:db8::4:8080` names another address and no port.
+ */
+export function wayAddress(way: Pick<WayIn, "binding" | "ip">) {
+  if (way.binding === "all") return ""
+  const ip = way.ip ?? "127.0.0.1"
+  return ip.includes(":") ? `[${ip}]:` : `${ip}:`
 }
 
 /**
@@ -663,8 +708,37 @@ export type WayIn = {
  */
 export function wayLabel(way: Pick<WayIn, "binding" | "ip" | "hostPort" | "protocol">) {
   const protocol = way.protocol === "tcp" ? "" : `/${way.protocol}`
-  const address = way.binding === "all" ? "" : `${way.ip ?? "127.0.0.1"}:`
-  return `${address}${way.hostPort}${protocol}`
+  return `${wayAddress(way)}${way.hostPort}${protocol}`
+}
+
+/**
+ * The ways in as a row lists them, a run of ports on one address and
+ * protocol said once: Docker lists a published range port by port, and
+ * `8000-8100` was a hundred and one words in a cell one line high. In the
+ * order the ways come (`waysIn`'s, by port), in one pass.
+ */
+export function wayRuns(ways: WayIn[]): { key: string; label: string; ways: WayIn[] }[] {
+  const runs: { group: string; last: number; ways: WayIn[] }[] = []
+  const open = new Map<string, { group: string; last: number; ways: WayIn[] }>()
+  for (const way of ways) {
+    const group = `${wayAddress(way)}/${way.protocol}`
+    const run = open.get(group)
+    if (run && run.last === way.hostPort - 1) {
+      run.ways.push(way)
+      run.last = way.hostPort
+      continue
+    }
+    const next = { group, last: way.hostPort, ways: [way] }
+    runs.push(next)
+    open.set(group, next)
+  }
+  return runs.map(({ ways: run }) => {
+    const first = run[0]
+    const last = run[run.length - 1]
+    const ports = last === first ? `${first.hostPort}` : `${first.hostPort}–${last.hostPort}`
+    const protocol = first.protocol === "tcp" ? "" : `/${first.protocol}`
+    return { key: first.key, label: `${wayAddress(first)}${ports}${protocol}`, ways: run }
+  })
 }
 
 /**
@@ -682,11 +756,13 @@ export function waysIn(readings: Pick<ServiceReading, "key" | "service">[]): Way
       const way = ways.get(key) ?? {
         key,
         binding,
-        ip: binding === "address" ? port.ip : undefined,
+        ip: binding === "all" ? undefined : port.ip,
         hostPort: port.publicPort,
         protocol: port.type,
         targets: [],
       }
+      if (binding === "loopback" && way.ip?.includes(":") && !port.ip?.includes(":"))
+        way.ip = port.ip
       if (!way.targets.some((t) => t.service === reading.key && t.port === port.privatePort))
         way.targets.push({ service: reading.key, port: port.privatePort })
       ways.set(key, way)
@@ -815,10 +891,7 @@ export function stackPorts(
   const named = readings.map((r) => ({ key: r.service.name, service: r.service }))
   const out: StackPort[] = []
   for (const way of waysIn(named)) {
-    const address =
-      way.binding === "all"
-        ? ""
-        : `${way.ip?.includes(":") ? `[${way.ip}]` : (way.ip ?? "127.0.0.1")}:`
+    const address = wayAddress(way)
     for (const target of way.targets) {
       const route = routes?.find(
         (r) =>
