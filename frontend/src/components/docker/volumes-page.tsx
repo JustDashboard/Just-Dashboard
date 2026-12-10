@@ -92,7 +92,9 @@ export function VolumesPage() {
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const host = useDockerHost()
-  const roomy = useBreakpoint("sm")
+  // Room on the toolbar's search line for Reclaim: below `lg` the column (a
+  // tablet with the sidebar open) wraps it onto a line of its own.
+  const roomy = useBreakpoint("lg")
   // Kept under names a volume's page reads too: its rail is this list, narrowed
   // and ordered the way it was left.
   const [query, setQuery] = useSessionState(VOLUME_FILTER_KEYS.query, "")
@@ -380,7 +382,6 @@ export function VolumesPage() {
             share.volumes.length > 0 ? (
               <VerdictButton
                 pressed={showing === "prunable"}
-                label={`Only the ${plural(share.volumes.length, "unused volume")}`}
                 onPress={() => toggleShow("prunable")}
               >
                 <Status
@@ -393,8 +394,8 @@ export function VolumesPage() {
             ) : undefined
           }
           command={loaded && volumes.length === 0 ? undefined : createButton}
-          // A phone's toolbar has no room on its search line for Reclaim, so
-          // it is behind the line's menu there, where a destructive verb goes.
+          // Below `lg` the toolbar has no room on its search line for Reclaim,
+          // so it is behind the line's menu there, where a destructive verb goes.
           menu={
             !roomy &&
             canReclaim &&

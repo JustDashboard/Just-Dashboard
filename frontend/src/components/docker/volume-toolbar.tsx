@@ -119,7 +119,15 @@ export function VolumeToolbar({
         </div>
       }
       chips={
-        <ChipStrip role="group" aria-label="Filters">
+        // One line at every width, scrolling sideways where the column is too
+        // narrow for them all (as on a phone): how many there are depends on
+        // the volumes, so a strip that wrapped moved the list when they landed.
+        // A focused chip's ring is drawn inside it, or the scroll would clip it.
+        <ChipStrip
+          role="group"
+          aria-label="Filters"
+          className="sm:flex-nowrap sm:overflow-x-auto [&_:focus-visible]:outline-offset-[-2px]"
+        >
           {/* Toggles, as the Containers chips are: a press on the chosen one
               lets go of it, so there is no All to press. */}
           {CHIPS.map(({ value, label, dot, tone }) => {
@@ -197,11 +205,12 @@ function ReclaimButton({
   busy: boolean
   onReclaim: () => void
 }) {
-  // A phone's search fills its line, so a button landing here would push the
-  // list down a line: there the page's own menu holds it (`VolumesPage`).
+  // Below `lg` the search line has no room left for it (a tablet with the
+  // sidebar open), so a button landing here would push the list down a line:
+  // there the page's own menu holds it (`VolumesPage`).
   if (busy) {
     return (
-      <span className="flex h-8 items-center text-hint max-sm:hidden">
+      <span className="flex h-8 items-center text-hint max-lg:hidden">
         <TextShimmer>Reclaiming…</TextShimmer>
       </span>
     )
@@ -212,7 +221,7 @@ function ReclaimButton({
       size="sm"
       variant="outline"
       data-slot="reclaim"
-      className="max-sm:hidden"
+      className="max-lg:hidden"
       onClick={onReclaim}
       title={`Delete the ${plural(volumes, "volume")} nothing mounts, running or stopped`}
     >

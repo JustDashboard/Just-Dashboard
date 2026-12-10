@@ -416,7 +416,10 @@ function Name({ volume }: { volume: VolumeDetail }) {
         href={volumeHref(volume.name)}
         {...ROW_NAME}
         title={volume.name}
-        aria-label={volume.name}
+        // A hash nobody chose is named by its first twelve characters, Docker's
+        // short form and what is drawn (its name has to hold what is drawn);
+        // the whole hash is in the title.
+        aria-label={anonymous ? undefined : volume.name}
         className={cn(
           "max-w-full min-w-0 truncate rounded-sm font-mono text-body font-medium focus-ring hover:underline",
           anonymous && "text-muted-foreground",
@@ -425,7 +428,9 @@ function Name({ volume }: { volume: VolumeDetail }) {
         {anonymous ? (
           <>
             {volume.name.slice(0, 12)}
-            <span className="text-faint">…</span>
+            <span aria-hidden className="text-faint">
+              …
+            </span>
           </>
         ) : (
           <>

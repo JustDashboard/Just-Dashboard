@@ -652,20 +652,22 @@ fewer facts to say. The page is the identity line and the list. The verdict says
 are unused and the bytes they hold, a press of which narrows the list to them, or "Nothing unused"
 in green. Under it `volume-toolbar.tsx` is the search (volume, container or path), "N of M shown"
 while narrowed, and **Reclaim** naming the bytes it gives back (an amber bin on an outline button,
-drawn only while there is something to reclaim; on a phone it is the identity line's one menu verb,
-so the toolbar never wraps a button onto a line of its own). Its chips are toggles, each after its
-standing's dot: In use, Stopped, Unused (its count amber) and Not backed up; In use is always drawn
-so the chip row holds its height while the list is read. The holder menu narrows to one stack or
-lone container, each item its hue's dot, its name, "down" in amber for a stack taken down, and how
-many volumes it holds and their bytes, grouped as stacks, containers on their own and nothing.
-`volume-list.tsx` is a grid read as a table whose heading holds to the top of the sheet, on
-hairlines, no frame. A row (57 px, every state, as Containers') is: the volume's mark, the product's
-logo where one is known and otherwise a tile in the holder's lane hue (`volumeTint`, a 14% wash
-under a glyph in that hue, as the network tools' marks), so a stack's volumes read as one colour
-down the list; the name, a compose project's prefix in muted ink, an anonymous volume's hash cut to
-twelve characters; under it the holder in its hue (a press narrows to it), the driver or what its
-options mount. Then the containers that mount it, each with its state's dot, the path it sees and
-`ro`, two at most with "+N more containers" linking the Mounts tab; then where it stands
+drawn only while there is something to reclaim; below `lg`, a phone or a tablet with the sidebar
+open, it is the identity line's one menu verb, so the toolbar never wraps a button onto a line of
+its own as the list lands). Its chips are toggles, each after its standing's dot: In use, Stopped,
+Unused (its count amber) and Not backed up; In use is always drawn so the chip row holds its height
+while the list is read, and the strip is one line at every width, scrolling sideways where the
+column is too narrow for every chip, since how many there are depends on the volumes. The holder
+menu narrows to one stack or lone container, each item its hue's dot, its name, "down" in amber for
+a stack taken down, and how many volumes it holds and their bytes, grouped as stacks, containers on
+their own and nothing. `volume-list.tsx` is a grid read as a table whose heading holds to the top of
+the sheet, on hairlines, no frame. A row (57 px, every state, as Containers') is: the volume's mark,
+the product's logo where one is known and otherwise a tile in the holder's lane hue (`volumeTint`, a
+14% wash under a glyph in that hue, as the network tools' marks), so a stack's volumes read as one
+colour down the list; the name, a compose project's prefix in muted ink, an anonymous volume's hash
+cut to twelve characters; under it the holder in its hue (a press narrows to it), the driver or what
+its options mount. Then the containers that mount it, each with its state's dot, the path it sees
+and `ro`, two at most with "+N more containers" linking the Mounts tab; then where it stands
 (`volumeState`: In use in green, Stopped in `--tag-cyan`, Unused in amber, Not mounted in
 `--tag-violet`) with why on the line under it when a reclaim would take it ("nextcloud is down",
 "its container was removed") and otherwise whether a backup covers it (a green tick and how long

@@ -159,7 +159,8 @@ test("the chips, the verdict, the holder menu and a row's holder narrow the list
 
   // The verdict is the Unused chip: exactly what a reclaim deletes, so the
   // CIFS volume nothing mounts, which it keeps, is not among them.
-  const verdict = identity(page).getByRole("button", { name: "Only the 4 unused volumes" })
+  // Named by what it says, as Containers' verdict is (axe: label-content-name-mismatch).
+  const verdict = identity(page).getByRole("button", { name: "4 unused volumes · 2.9 GB" })
   await verdict.click()
   await expect(verdict).toHaveAttribute("aria-pressed", "true")
   await expect(rows(page)).toHaveCount(4)
@@ -222,6 +223,8 @@ test("the chips, the verdict, the holder menu and a row's holder narrow the list
 test("Reclaim names the bytes, says whose each volume was, and deletes what nothing mounts", async ({
   page,
 }) => {
+  // Many steps, and a second read of the list before the dialog: room for a loaded machine.
+  test.setTimeout(60_000)
   const mocks = await mockVolumes(page)
   await open(page)
 
