@@ -567,6 +567,7 @@ function StackBody({
                 onDeploy={deploy}
                 onCompose={() => setTab("compose")}
                 onEvents={() => setTab("logs", "events")}
+                live={containers !== undefined}
               />
             </div>
           </TabsContent>

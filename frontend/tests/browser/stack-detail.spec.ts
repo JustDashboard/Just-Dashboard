@@ -211,6 +211,52 @@ test("the Overview holds still as the containers' readings land", async ({ page 
   expect(await measure()).toEqual(before)
 })
 
+// D11 below 2xl, where Recent is under the ways in rather than beside them:
+// the Networks table is read off the containers' socket, and Recent drawn
+// before it was pushed down by the table's height as the socket landed.
+test("Recent waits for the containers' socket, so the Networks table lands under nothing", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  let land!: () => void
+  const held = new Promise<void>((resolve) => (land = resolve))
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, async (socket) => {
+    await held
+    socket.send(JSON.stringify({ type: "containers", data: CONTAINERS }))
+    socket.send(JSON.stringify({ type: "stats", data: statsFrame(-2) }))
+    socket.send(JSON.stringify({ type: "stats", data: statsFrame(0) }))
+  })
+  await page.setViewportSize({ width: 1440, height: 1600 })
+  await page.goto("/docker/stacks/shop")
+
+  const ports = page.getByRole("region", { name: "Ports" })
+  const recent = page.getByRole("region", { name: "Recent" })
+  await expect(ports).toBeVisible()
+  await expect(page.getByRole("region", { name: "Networks" })).toHaveCount(0)
+  await expect(recent).toHaveCount(0)
+  await risen(page)
+  const top = (locator: Locator) => locator.evaluate((el) => el.getBoundingClientRect().top)
+  const before = await top(ports)
+
+  land()
+  const networks = page.getByRole("region", { name: "Networks" })
+  await expect(networks).toBeVisible()
+  await expect(recent).toBeVisible()
+  await risen(page)
+  expect(await top(ports)).toBe(before)
+  const under = await networks.evaluate((el) => el.getBoundingClientRect().bottom)
+  expect(await top(recent)).toBeGreaterThanOrEqual(under)
+})
+
+test("Recent is drawn anyway when the containers' socket never answers", async ({ page }) => {
+  await mockStackDetail(page)
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, () => {})
+  await page.setViewportSize({ width: 1440, height: 1600 })
+  await page.goto("/docker/stacks/shop")
+  await expect(page.getByRole("region", { name: "Ports" })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Recent" })).toBeVisible({ timeout: 15_000 })
+})
+
 test("the Overview reads top down: the services, the readings, the ways in, then Recent", async ({
   page,
 }) => {
@@ -384,6 +430,32 @@ test("a stack nothing has been created for says so, and deploys", async ({ page 
   await expect(page.getByRole("region", { name: "Ports" })).toHaveCount(0)
   await empty.getByRole("button", { name: "Deploy" }).click()
   await expect.poll(() => mocks.runs).toEqual(["up"])
+})
+
+test("a stack with nothing running has no Resources: the services say it", async ({ page }) => {
+  const exited = { state: "exited", status: "Exited (0) 2 hours ago", health: undefined }
+  await mockStackDetail(page, {
+    detail: {
+      ...DETAIL,
+      services: DETAIL.services.map((s) => ("missing" in s ? s : { ...s, ...exited })),
+      running: 0,
+      state: "stopped",
+    },
+    containers: CONTAINERS.map((c) => ({
+      ...c,
+      ...exited,
+      startedAt: undefined,
+      uptimeSeconds: 0,
+      inspected: false,
+    })),
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop")
+
+  await expect(page.locator("tr[data-workspace-item]")).toHaveCount(6)
+  await expect(page.getByRole("region", { name: "Ports" })).toBeVisible()
+  await expect(page.getByTestId("stack-readings")).toHaveCount(0)
+  await expect(page.getByText("Nothing running")).toHaveCount(0)
 })
 
 test("a scaled service is one service on the identity line and one source in Logs", async ({

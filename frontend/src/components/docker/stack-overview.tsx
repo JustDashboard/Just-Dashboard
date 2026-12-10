@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Cpu, Layers, Play, Warning } from "@/components/icons"
 import { get } from "@/lib/api"
 import { bytes, percent } from "@/lib/format"
@@ -56,7 +56,15 @@ export type StackOverviewProps = {
   onCompose?: () => void
   /** Opens the Logs view on its Events. */
   onEvents?: () => void
+  /**
+   * Whether the containers' socket has answered: the Networks table is read
+   * off it, and lands above Recent.
+   */
+  live?: boolean
 }
+
+/** How long Recent waits for the containers' socket before it is drawn anyway. */
+const LIVE_WAIT_MS = 5_000
 
 /**
  * A stack's Overview, the reading view its page opens on, read top down in
@@ -71,7 +79,9 @@ export type StackOverviewProps = {
  * tables, no illustrations being wanted; the framed table lost its footer.
  * Recent stands last, after the tables, since it is read from its own feed
  * and drawn only when there is something: at the foot its arrival moves
- * nothing under it.
+ * nothing under it. It waits for the containers' socket too (`live`), since
+ * the Networks table above it is read off the socket and would push it down
+ * as it landed.
  *
  * The page draws the view inside its reading scroller; this draws sections,
  * not a frame round them.
@@ -95,10 +105,11 @@ function Created({
   state,
   setState,
   onEvents,
+  live = true,
 }: StackOverviewProps) {
   // The services are a table when their column holds its fixed columns and a
   // name beside them; narrower, each is drawn down its row. The column, not
-  // the window: beside the stacks rail a 1440 window leaves it about 800.
+  // the window: a phone, a tablet and a narrowed window all read as narrow.
   const [column, columnWidth] = useColumnWidth()
   const wide = columnWidth >= TABLE_WIDTH
   const counts = useMemo(() => bucketCounts(readings), [readings])
@@ -131,6 +142,7 @@ function Created({
   )
   const host = useMemo(() => hostNetworked(readings), [readings])
   const open = (service: string) => onOpen(service)
+  const settled = useSettled(live)
 
   return (
     <div ref={column} className="flex min-w-0 flex-col gap-10">
@@ -155,9 +167,22 @@ function Created({
         productOf={productOf}
         onOpen={open}
       />
-      <StackRecent changes={changes} productOf={productOf} onOpen={open} onEvents={onEvents} />
+      {settled && (
+        <StackRecent changes={changes} productOf={productOf} onOpen={open} onEvents={onEvents} />
+      )}
     </div>
   )
+}
+
+/** `live`, or true anyway once `LIVE_WAIT_MS` has passed without it. */
+function useSettled(live: boolean) {
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    if (live) return
+    const timer = window.setTimeout(() => setLate(true), LIVE_WAIT_MS)
+    return () => window.clearTimeout(timer)
+  }, [live])
+  return live || late
 }
 
 /**
@@ -165,6 +190,8 @@ function Created({
  * server's cores and its memory against the server's, each with the service
  * that takes the most. The band of bars that said this went with
  * `BarReading`; the figures are the same and nothing is drawn as a tile.
+ * A stack with nothing running takes nothing, and the section is left out
+ * rather than saying "Nothing running" twice: the services above say it.
  */
 function StackReadings({ readings }: { readings: ServiceReading[] }) {
   const usage = useMemo(() => stackUsage(readings), [readings])
@@ -172,11 +199,8 @@ function StackReadings({ readings }: { readings: ServiceReading[] }) {
   const hostCores = Math.max(0, ...frames.map((s) => s.hostCpus ?? 0))
   const share = frames.reduce((total, s) => total + (s.memHostPercent ?? 0), 0)
   const near = (usage.heaviest?.share ?? 0) >= NEAR_LIMIT
-  const quiet = !usage.running ? (
-    <NoReading>Nothing running</NoReading>
-  ) : !usage.measured ? (
-    <NoReading>Waiting for Docker</NoReading>
-  ) : undefined
+  if (!usage.running) return null
+  const quiet = !usage.measured ? <NoReading>Waiting for Docker</NoReading> : undefined
   return (
     <Section title="Resources">
       <ReadingLines data-testid="stack-readings">
@@ -189,13 +213,11 @@ function StackReadings({ readings }: { readings: ServiceReading[] }) {
               : undefined
           }
           trend={
-            usage.running && (
-              <TileTrend
-                values={usage.trend}
-                color={HUE.cpu}
-                label="The stack's processor over the last hour"
-              />
-            )
+            <TileTrend
+              values={usage.trend}
+              color={HUE.cpu}
+              label="The stack's processor over the last hour"
+            />
           }
         >
           {quiet ?? (
