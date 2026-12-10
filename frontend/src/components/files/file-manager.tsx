@@ -1034,13 +1034,7 @@ function ManagerBody({
               />
               <PreviewPanel
                 entry={activeEntry}
-                folder={
-                  // Held inside a place, its top is called what the crumbs
-                  // call it: a volume, not its mountpoint's `_data`.
-                  here && root && here.path === cleanPath(root.path)
-                    ? { ...here, name: root.label }
-                    : here
-                }
+                folder={paneFolder(here, root)}
                 canWrite={canWrite}
                 onColour={(entry, colour) => void setColour(entry, colour)}
                 onOpen={(p) => guard.at(p, () => setEditing(p))}
@@ -1273,6 +1267,14 @@ function ManagerSheets({
 }
 
 /** The folder being browsed, as an entry: what the inspector describes while nothing is picked. */
+/**
+ * The folder the details pane names. Held inside a place, its top is called
+ * what the crumbs call it: a volume, not its mountpoint's `_data`.
+ */
+function paneFolder(here: FileEntry | null, root: ScopeRoot | null): FileEntry | null {
+  return here && root && here.path === cleanPath(root.path) ? { ...here, name: root.label } : here
+}
+
 function folderEntry(path: string): FileEntry {
   return {
     name: baseOf(path),
