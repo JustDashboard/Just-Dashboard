@@ -165,11 +165,16 @@ func (c *Client) InspectImage(ctx context.Context, ref string) (*ImageDetail, er
 	if hist, err := cli.ImageHistory(ctx, ref); err != nil {
 		d.HistoryError = err.Error()
 	} else {
-		for _, h := range hist {
+		lines := make([]string, len(hist))
+		for i, h := range hist {
+			lines[i] = h.CreatedBy
+		}
+		lines = cleanHistoryLines(lines)
+		for i, h := range hist {
 			d.Layers = append(d.Layers, ImageLayer{
 				ID:        h.ID,
 				Created:   time.Unix(h.Created, 0).UTC(),
-				CreatedBy: cleanHistoryLine(h.CreatedBy),
+				CreatedBy: lines[i],
 				Size:      h.Size,
 				Comment:   h.Comment,
 				Tags:      orEmpty(h.Tags),
@@ -210,23 +215,48 @@ func (d *ImageDetail) describeReference(requested ImageRefKind) {
 	d.MovingTag = MovingTag(d.Ref)
 }
 
+// cleanHistoryLines reads a history's lines, newest first as Docker lists
+// them, each as the instruction that wrote it (cleanHistoryLine). The
+// classic builder writes a RUN under the shell in force, which a SHELL step
+// sets (`SHELL ["/bin/bash", "-o", "pipefail", "-c"]`), so the lines are read
+// oldest first with the shell each ran under.
+func cleanHistoryLines(lines []string) []string {
+	out := make([]string, len(lines))
+	shell := defaultHistoryShell
+	for i := len(lines) - 1; i >= 0; i-- {
+		out[i] = cleanHistoryLine(lines[i], shell)
+		if set, ok := historyShell(out[i]); ok {
+			shell = set
+		}
+	}
+	return out
+}
+
 // cleanHistoryLine strips the wrapper the classic builder records around every
 // instruction. `/bin/sh -c #(nop) COPY file:abc… in /app` is the same
 // information as `COPY file: in /app` with forty characters of noise in front
-// of it, and the noise is what makes `docker history` unreadable.
+// of it, and the noise is what makes `docker history` unreadable. The wrapper
+// is the shell in force (`/bin/bash -o pipefail -c #(nop)  ENV …` after a
+// SHELL step, which itself is written under the shell it sets).
 //
-// A RUN the classic builder ran with build arguments in scope is recorded
-// without its `/bin/sh -c` in front: `|2 VERSION=1.2 TARGETARCH=amd64 /bin/sh
-// -c apk add …`, the count and the arguments first. It is a RUN, so it gets
-// its verb, and the arguments stay where they are for the page to read apart
-// from the command (`layerInstruction`). This used to be cut at the `|` as a
-// BuildKit step marker, which it never is, and the line lost its verb and
-// kept `2 VERSION=…` as its text. BuildKit writes `RUN |2 VERSION=… /bin/sh
-// -c …`, already with the verb.
-func cleanHistoryLine(s string) string {
+// A RUN the classic builder ran is recorded as the shell and its command,
+// and one with build arguments in scope without its shell in front:
+// `|2 VERSION=1.2 TARGETARCH=amd64 /bin/sh -c apk add …`, the count and the
+// arguments first. It is a RUN, so it gets its verb, and the arguments stay
+// where they are for the page to read apart from the command
+// (`layerInstruction`). This used to be cut at the `|` as a BuildKit step
+// marker, which it never is, and the line lost its verb and kept `2
+// VERSION=…` as its text. BuildKit writes `RUN |2 VERSION=… /bin/sh -c …`,
+// already with the verb.
+func cleanHistoryLine(s, shell string) string {
 	s = strings.TrimSpace(s)
-	s = strings.TrimPrefix(s, "/bin/sh -c #(nop) ")
-	if rest, found := strings.CutPrefix(s, "/bin/sh -c "); found {
+	if wrapper, rest, found := strings.Cut(s, " #(nop) "); found &&
+		(strings.HasPrefix(wrapper, "/") || wrapper == shell) && !strings.Contains(wrapper, "#") {
+		return strings.TrimSpace(rest)
+	}
+	if rest, found := strings.CutPrefix(s, shell+" "); found {
+		s = "RUN " + rest
+	} else if rest, found := strings.CutPrefix(s, defaultHistoryShell+" "); found {
 		s = "RUN " + rest
 	} else if strings.HasPrefix(s, "|") {
 		s = "RUN " + s
