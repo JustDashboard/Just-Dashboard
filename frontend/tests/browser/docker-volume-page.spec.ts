@@ -1,5 +1,12 @@
 import { expect, test, type Page } from "@playwright/test"
-import { CONFIG_VOLUMES, CONTAINERS, VOLUMES, mockVolumes } from "./docker-volumes-fixture"
+import {
+  CONFIG_VOLUMES,
+  CONTAINERS,
+  VOLUMES,
+  mockVolumes,
+  mountLike,
+  volumeLike,
+} from "./docker-volumes-fixture"
 import { JOBS, mockJobs } from "./docker-volume-page-fixture"
 import {
   FILE_VOLUMES,
@@ -282,6 +289,77 @@ test("Back up… hands the volume's directory to the Backups form", async ({ pag
   expect(asked).toContain("/var/lib/docker/volumes/nextcloud_db/_data")
 })
 
+/**
+ * A bind volume's files are the folder it binds, there at every moment; its
+ * mountpoint is an empty folder until a container starts, and a job of it
+ * archived nothing and reported success. Back up… hands the Backups form the
+ * folder, from the line and from ⋯ alike.
+ */
+test("Back up… hands a bind volume's folder to the Backups form, not its mountpoint", async ({
+  page,
+}) => {
+  const bound = volumeLike("photos_library", {
+    size: 2.2 * 1024 ** 3,
+    created: 24 * 12,
+    mountType: "bind",
+    options: { type: "none", o: "bind", device: "/srv/photos" },
+    usedBy: [mountLike("jellyfin", "/photos", true)],
+  })
+  await mockVolumes(page, { volumes: [...VOLUMES, bound] })
+  await mockJobs(page)
+  await page.goto("/docker/volumes/photos_library")
+
+  const line = identity(page, "photos_library")
+  await expect(line.getByText("not backed up", { exact: true })).toBeVisible()
+  const asked: string[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.pathname === "/backups") asked.push(url.searchParams.get("source") ?? "")
+  })
+  await line.getByRole("button", { name: "Back up…" }).click()
+  await expect(page).toHaveURL(/\/backups/)
+  expect(asked).toEqual(["/srv/photos"])
+})
+
+/**
+ * A share's files are on this server only while a container uses the volume,
+ * and a tmpfs's are memory: a backup here would take an empty folder. Neither
+ * is offered Back up…, from the line or from ⋯, and the line says why, the
+ * reason on hover, where the command would have been.
+ */
+test("a share or memory's volume says it is not backed up here, with no Back up…", async ({
+  page,
+}) => {
+  const memory = volumeLike("render_cache", {
+    size: -1,
+    refCount: -1,
+    created: 2,
+    mountType: "tmpfs",
+    options: { type: "tmpfs", device: "tmpfs", o: "size=256m" },
+    usedBy: [mountLike("n8n", "/cache")],
+  })
+  await mockVolumes(page, { volumes: [...VOLUMES, ...CONFIG_VOLUMES, memory] })
+  await mockJobs(page)
+  for (const [name, word, why] of [
+    ["media-nfs", "not backed up here", /network share.*Back the share up where it is kept/],
+    ["nas-backups", "not backed up here", /network share/],
+    ["render_cache", "nothing to back up", /memory/],
+  ] as const) {
+    await page.goto(`/docker/volumes/${name}`)
+    const line = identity(page, name)
+    await expect(line.getByText(word, { exact: true })).toHaveAttribute("title", why)
+    await expect(line.getByText("not backed up", { exact: true })).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Back up…" })).toHaveCount(0)
+    await line.getByRole("button", { name: `More actions for ${name}` }).click()
+    await expect(page.getByRole("menuitem", { name: "Copy name" })).toBeVisible()
+    await expect(page.getByRole("menuitem", { name: "Back up…" })).toHaveCount(0)
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("menu")).toHaveCount(0)
+    // No job covers it, so the Overview has no Backups table to draw.
+    await expect(backups(page)).toHaveCount(0)
+  }
+})
+
 test("a mounted volume keeps Remove in its menu, refused with the reason", async ({ page }) => {
   await open(page, "/docker/volumes/shop_uploads")
 
@@ -429,8 +507,13 @@ test("a volume whose driver keeps it elsewhere says so on its line", async ({ pa
   const line = identity(page, "jellyfin-media")
   await expect(line.getByText("not measurable")).toBeVisible()
   await expect(line.getByText("rclone")).toBeVisible()
-  // Another driver's volume is not a directory a job can archive.
+  // Another driver's volume is not a directory a job can archive, and its
+  // line says a backup here does not reach it.
   await expect(page.getByRole("button", { name: "Back up…" })).toHaveCount(0)
+  await expect(line.getByText("not backed up here", { exact: true })).toHaveAttribute(
+    "title",
+    /driver keeps its files/,
+  )
   await expect(
     mountedBy(page).getByText("read-only", { exact: true }).filter({ visible: true }),
   ).toBeVisible()

@@ -216,6 +216,88 @@ test("a thing nothing covers opens the form filled in for it", async ({ page }) 
   )
 })
 
+/**
+ * A volume is backed up from where its files are at every moment: a plain
+ * one's mountpoint, a bind volume's bound folder (its mountpoint is an empty
+ * folder until a container starts). A share's or a tmpfs's files are on this
+ * server only while a container uses it, so the coverage lists it under
+ * Everything with why, not pressable, and counts it in neither the protected
+ * nor the not backed up: no job here could cover it.
+ */
+test("a bind volume is backed up from its folder, and a share is not counted as not backed up", async ({
+  page,
+}) => {
+  const volume = (id: string, extra: Record<string, unknown>) => ({
+    kind: "volume",
+    id,
+    name: id,
+    detail: "Mounted by jellyfin",
+    coveredBy: [],
+    protected: false,
+    ...extra,
+  })
+  const folder = (id: string, path: string) =>
+    volume(id, { paths: [path], suggest: { name: `Volume ${id}`, sources: [path] } })
+  await page.route("**/api/v1/backups/resources", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        resources: [
+          folder("jellyfin-config", "/var/lib/docker/volumes/jellyfin-config/_data"),
+          folder("photos_library", "/srv/photos"),
+          volume("media_share", {
+            suggest: { name: "media_share", sources: null },
+            elsewhere: "share",
+          }),
+          volume("render_cache", {
+            suggest: { name: "render_cache", sources: null },
+            elsewhere: "memory",
+          }),
+        ],
+        unavailable: {},
+      }),
+    }),
+  )
+  await page.goto("/backups")
+
+  const coverage = page.locator("#coverage")
+  await expect(coverage.getByText("0 of 2 protected", { exact: true })).toBeVisible()
+  await expect(coverage.getByRole("button", { name: /^Not backed up\s*2$/ })).toBeVisible()
+  await expect(coverage.getByText("media_share", { exact: true })).toHaveCount(0)
+  // The picture's volumes are the two a job here can take.
+  await expect(
+    picture(page, "What this server has").getByText("none of 2 backed up", { exact: true }),
+  ).toBeVisible()
+
+  await coverage.getByRole("button", { name: /^Everything\s*4$/ }).click()
+  const card = (name: string) =>
+    coverage.locator("[data-slot=choice-row]", { has: page.getByText(name, { exact: true }) })
+  // The word is the card's status, and the reason is on it, for a pointer to find.
+  const share = card("media_share").locator("[data-kept=share]")
+  await expect(share).toHaveText("not backed up here")
+  await expect(share).toHaveAttribute("title", /network share/)
+  const memory = card("render_cache").locator("[data-kept=memory]")
+  await expect(memory).toHaveText("nothing to back up")
+  await expect(memory).toHaveAttribute("title", /memory/)
+  for (const name of ["media_share", "render_cache"]) {
+    await expect(card(name).getByRole("button")).toHaveCount(0)
+    await expect(card(name).getByRole("link")).toHaveCount(0)
+  }
+
+  // The bind volume's card names the folder, and its form is filled with it.
+  await expect(card("photos_library")).toContainText("/srv/photos")
+  await page.getByRole("button", { name: "Back up photos_library" }).click()
+  const dialog = page.getByRole("dialog", { name: "New backup" })
+  await expect(dialog.getByRole("textbox", { name: "Sources (one per line)" })).toHaveValue(
+    "/srv/photos",
+  )
+  // What a job here can take is all the form offers to pick.
+  await dialog.getByRole("button", { name: "Pick from what this server has" }).click()
+  await expect(dialog.getByRole("checkbox", { name: "Back up photos_library" })).toBeVisible()
+  await expect(dialog.getByRole("checkbox", { name: "Back up media_share" })).toHaveCount(0)
+  await expect(dialog.getByRole("checkbox", { name: "Back up render_cache" })).toHaveCount(0)
+})
+
 test("the form names each database dump for what it is, and a Redis one is not an RDB file", async ({
   page,
 }) => {
