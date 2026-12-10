@@ -971,7 +971,8 @@ Since 0.9.3 the same readers get command lines and labels the same way, with the
     `X-Api-Key:`) and a JSON or YAML field named for one (`{"password":"x"}`, `password: x`).
 - **Labels.** A label, an annotation or a log option named for a credential (by any dotted part:
   `…basicauth.users`, `splunk-token`) is withheld whole; any other is read as a command line. A
-  volume's and a network's labels and options (a CIFS `password=`), an inline mount's driver options,
+  volume's and a network's labels and options (a CIFS `password=`; in a network's raw inspect its
+  IPAM options too), an inline mount's driver options,
   the events' `owner` labels and the daemon's own labels (`/docker/info`) are read as labels.
 - **Everywhere.** A URL's password is withheld wherever it sits, with or without a scheme
   (`user:pw@host`, a Go DSN's `app:pw@tcp(db)/app`), from the colon after the user to the word's last

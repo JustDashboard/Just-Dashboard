@@ -114,6 +114,28 @@ const internalDetail = {
   ],
 }
 
+/** The lab network's own inspect document, both families, as the Engine writes it. */
+const labRaw = {
+  Name: "lab",
+  Id: "n-lab",
+  Scope: "local",
+  Driver: "bridge",
+  EnableIPv4: true,
+  EnableIPv6: true,
+  IPAM: {
+    Driver: "default",
+    Options: null,
+    Config: [
+      { Subnet: "fd00:4::/64", Gateway: "fd00:4::1" },
+      { Subnet: "10.4.0.0/24", Gateway: "10.4.0.1" },
+    ],
+  },
+  Internal: false,
+  Attachable: false,
+  Options: {},
+  Labels: { "com.docker.compose.project": "shop", "com.docker.compose.network": "lab" },
+}
+
 const candidates = [
   { id: "cache-full-id", name: "cache", state: "running" },
   { id: "batch-full-id", name: "batch", state: "exited" },
@@ -149,6 +171,7 @@ async function setup(page: Page, mutations: Mutation[] = [], list: unknown[] = n
       // The page asks for a network by the name in its address; the Engine
       // resolves a name or an id.
       "/docker/networks/lab": labDetail,
+      "/docker/networks/n-lab/raw": labRaw,
       "/docker/networks/just-dashboard_internal": internalDetail,
       "/docker/containers/": candidates,
     },
@@ -228,12 +251,16 @@ test("a network's page names its owner, both families and the networks its membe
   ).toHaveCount(0)
   await expect(page.getByRole("button", { name: /^The shared public Caddy/ })).toHaveCount(1)
 
+  // Both families, each pool's gateway its own whichever the Engine lists
+  // first; a compose network is changed in its file.
   await page.getByRole("tab", { name: "Configuration" }).click()
-  await expect(
-    page.getByText("Compose recreates it the next time its project comes up."),
-  ).toBeVisible()
-  // Attaching depends on the scope, not on --attachable: a local bridge takes members.
-  await expect(page.getByText("yes, while running", { exact: true })).toBeVisible()
+  const settings = page.locator("[data-slot=settings-column]")
+  await expect(settings.getByText("10.4.0.1", { exact: true })).toBeVisible()
+  await expect(settings.getByText("fd00:4::1", { exact: true })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Edit shop's compose file" })).toHaveAttribute(
+    "href",
+    "/docker/stacks/shop?tab=compose",
+  )
 
   await page.goto("/docker/networks/just-dashboard_internal?tab=members")
   await expect(line.getByText("made by this dashboard", { exact: true })).toBeVisible()

@@ -11,15 +11,13 @@ import {
   Slash,
   Warning,
 } from "@/components/icons"
-import { membersKnown, ownerConsequence } from "@/lib/docker-networks"
-import { calendarDate, rate } from "@/lib/format"
-import type { Container, DockerNetwork, NetworkDetail } from "@/lib/types"
+import { membersKnown } from "@/lib/docker-networks"
+import { rate } from "@/lib/format"
+import type { Container, DockerNetwork } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { DimActions, IconAction } from "@/components/icon-action"
 import { DashboardMark } from "@/components/logo"
-import { Detail, DetailList } from "@/components/detail-list"
-import { Panel, PanelHeader } from "@/components/panel"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
 import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
 import { EmptyState, Notice } from "@/components/state"
@@ -37,10 +35,7 @@ import type { ContainerTraffic } from "@/components/docker/network-members"
 import {
   bareAddress,
   hostCapacity,
-  isDashboardOwn,
   memberNames,
-  networkOwner,
-  refusesAttach,
   type MemberReading,
 } from "@/components/docker/networks"
 
@@ -492,127 +487,4 @@ function guardedMember(member: MemberReading) {
     return "The shared public Caddy — deployment routes reach their containers through it"
   }
   return undefined
-}
-
-/** One label column for every section, so the values stand on one edge down the page. */
-const LIST = "grid-cols-[9.5rem_minmax(0,1fr)] gap-y-2 pt-3 max-sm:grid-cols-[7.5rem_minmax(0,1fr)]"
-
-/**
- * What Docker was told when the network was made, for the reader who came to
- * check one setting: where its addresses come from, what acts on it next,
- * whether it reaches the internet and takes new members, then its driver's
- * options and its labels as they are written.
- */
-export function NetworkConfiguration({
-  network,
-  detail,
-}: {
-  network: DockerNetwork
-  /** The inspect, which alone has the driver's options. */
-  detail?: NetworkDetail
-}) {
-  const options = Object.entries(detail?.options ?? {})
-  const labels = Object.entries(network.labels ?? {})
-  const owner = networkOwner(network)
-  const consequence = ownerConsequence(network.owner)
-  return (
-    <div className="flex min-w-0 flex-col gap-8 pb-4">
-      <Panel plain>
-        <PanelHeader title="Addresses" />
-        <DetailList className={LIST}>
-          <Detail label="Subnets" className="text-body">
-            {network.subnets.length > 0 ? (
-              <span className="flex flex-col">
-                {network.subnets.map((s) => (
-                  <Cidr key={s} cidr={s} />
-                ))}
-              </span>
-            ) : network.driver === "host" ? (
-              "the server's own"
-            ) : (
-              "none"
-            )}
-          </Detail>
-          <Detail label="Gateway" className="font-mono text-body">
-            {network.gateway || "—"}
-          </Detail>
-          <Detail label="IPv6" className="text-body">
-            {network.ipv6 ? "on" : "off"}
-          </Detail>
-        </DetailList>
-      </Panel>
-
-      <Panel plain>
-        <PanelHeader title="How it behaves" />
-        <DetailList className={LIST}>
-          <Detail label="Made by" className="text-body leading-relaxed">
-            {owner.label}
-            {consequence && <span className="block text-muted-foreground">{consequence}</span>}
-          </Detail>
-          <Detail label="Driver" className="text-body">
-            {network.driver === "null" ? "none" : network.driver}
-            {network.bridge && (
-              <span className="ml-2 font-mono text-muted-foreground">{network.bridge}</span>
-            )}
-          </Detail>
-          <Detail label="Reaches the internet" className="text-body">
-            {network.internal ? "no — its members reach only each other" : "yes"}
-          </Detail>
-          {/*
-            `docker network connect` works on any local network, compose's
-            included; Docker's attachable flag only lets standalone containers
-            onto a swarm overlay, so it is said only for one.
-          */}
-          <Detail label="Accepts new members" className="text-body">
-            {isDashboardOwn(network)
-              ? "no — the dashboard's own"
-              : refusesAttach(network)
-                ? "swarm services only"
-                : network.scope === "swarm"
-                  ? "yes, standalone containers too"
-                  : "yes, while running"}
-          </Detail>
-          <Detail label="Scope" className="text-body">
-            {network.scope || "local"}
-          </Detail>
-          <Detail label="Created" className="text-body">
-            {network.created ? calendarDate(network.created) : "—"}
-          </Detail>
-          <Detail label="ID" className="font-mono text-xs break-all">
-            {network.id}
-          </Detail>
-        </DetailList>
-      </Panel>
-
-      {options.length > 0 && (
-        <Panel plain>
-          <PanelHeader title="Driver options" />
-          <DetailList className={LIST}>
-            {options.map(([key, value]) => (
-              <Detail
-                key={key}
-                label={key.replace(/^com\.docker\.network\./, "")}
-                className="font-mono text-xs break-all"
-              >
-                {value}
-              </Detail>
-            ))}
-          </DetailList>
-        </Panel>
-      )}
-
-      {labels.length > 0 && (
-        <Panel plain>
-          <PanelHeader title="Labels" />
-          <ul className="space-y-1 pt-3 font-mono text-hint leading-relaxed text-muted-foreground">
-            {labels.map(([key, value]) => (
-              <li key={key} className="truncate" title={`${key}=${value}`}>
-                {key}={value}
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      )}
-    </div>
-  )
 }

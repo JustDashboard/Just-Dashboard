@@ -50,11 +50,8 @@ import { AttachDialog, RemoveNetworkDialog } from "@/components/docker/network-d
 import { useContainersLive, useMemberCounts } from "@/components/docker/network-live"
 import { NetworkPicture } from "@/components/docker/network-picture"
 import { NetworkRail } from "@/components/docker/network-rail"
-import {
-  NetworkConfiguration,
-  NetworkMembers,
-  NetworkReadings,
-} from "@/components/docker/network-views"
+import { NetworkMembers, NetworkReadings } from "@/components/docker/network-views"
+import { NetworkConfigurationTab } from "@/components/docker/network-configuration"
 import {
   NETWORK_FILTER_KEYS,
   attachRefusal,
@@ -489,10 +486,10 @@ function NetworkMain({
             />
           )}
         </TabsContent>
-        <TabsContent value="configuration" className="min-h-0 flex-1 pt-6 xl:overflow-y-auto">
+        <TabsContent value="configuration" className="flex min-h-0 flex-1 flex-col bg-card">
           {tab === "configuration" && !network && <LoadingRows rows={6} />}
           {tab === "configuration" && network && (
-            <NetworkConfiguration network={network} detail={detail} />
+            <NetworkConfigurationTab network={network} detail={detail} />
           )}
         </TabsContent>
       </Tabs>
