@@ -139,6 +139,30 @@ describe("networkRecent", () => {
     expect(cycle.until).toBe(at(8))
   })
 
+  test("two containers looping side by side are a row each, not a column of both", () => {
+    const events = []
+    for (let i = 0; i < 10; i++) {
+      const action = i % 2 ? "disconnect" : "connect"
+      events.push(ev(i * 2, action, WEB), ev(i * 2 + 1, action, DB))
+    }
+    const entries = networkRecent(events, names)
+    expect(
+      entries.map((e) =>
+        e.kind === "cycle" ? `${e.mover.name} ×${e.times}` : `${e.mover.name} ${e.words}`,
+      ),
+    ).toEqual(["db left", "db ×4", "web left", "web ×4"])
+    // A run ends at the network's own create: what came before it was another network's.
+    const across = [
+      ev(0, "connect", WEB),
+      ev(1, "disconnect", WEB),
+      ev(2, "connect", WEB),
+      { ...ev(3, "create"), container: undefined, message: "created network shop_default" },
+      ev(4, "disconnect", WEB),
+      ev(5, "connect", WEB),
+    ]
+    expect(networkRecent(across, names).every((e) => e.kind === "event")).toBe(true)
+  })
+
   test("one leave and one rejoin, or a gap of an hour, is not folded", () => {
     expect(
       networkRecent([ev(0, "connect", WEB), ev(1, "disconnect", WEB), ev(2, "connect", WEB)], names)

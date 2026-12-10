@@ -172,7 +172,9 @@ function single(event: DockerEvent, names: Map<string, string>): RecentEntry {
  * is a column of joined, left, joined. A run of one container leaving and
  * coming back is one row ("web left and rejoined ×5"), as a restart loop is
  * on a container's page; a leave that ended the run, if it stayed away,
- * stays a row of its own above it.
+ * stays a row of its own above it. A run follows its own container past the
+ * others' joins and leaves, since two services failing together loop side
+ * by side, and ends at the network's own create or remove.
  */
 export function networkRecent(
   events: DockerEvent[],
@@ -180,17 +182,20 @@ export function networkRecent(
   limit = RECENT_SHOWN,
 ): RecentEntry[] {
   const ordered = dedupeEvents(events).filter((event) => event.type === "network")
+  const runOf = runsOf(ordered)
+  const used = new Set<number>()
   const out: RecentEntry[] = []
-  let i = 0
-  while (i < ordered.length && out.length < limit) {
+  for (let i = 0; i < ordered.length && out.length < limit; i++) {
+    if (used.has(i)) continue
     const event = ordered[i]
-    const run = runOf(ordered, i)
+    const run = runOf(i)
     // The newest of the run is a leave: it stayed away, and that is a row.
-    const head = run.length > 0 && run[0].action === "disconnect" ? 1 : 0
-    const cycle = run.slice(head)
+    const head = run.length > 0 && ordered[run[0]].action === "disconnect" ? 1 : 0
+    const cycle = run.slice(head).map((at) => ordered[at])
     const times = cycle.filter((one) => one.action === "disconnect").length
     if (times >= CYCLE_MIN) {
-      if (head) out.push(single(run[0], names))
+      if (head) out.push(single(event, names))
+      for (const at of run) used.add(at)
       if (out.length >= limit) break
       out.push({
         kind: "cycle",
@@ -200,36 +205,53 @@ export function networkRecent(
         since: cycle.at(-1)!.time,
         until: cycle[0].time,
       })
-      i += run.length
       continue
     }
     out.push(single(event, names))
-    i++
   }
   return out
 }
 
 /**
- * The joins and leaves of one container from `start` on, each within the
- * gap of the one before, ending at the first event that is not one of them.
- * Empty where `start` is not a join or a leave.
+ * For each join or leave, the run of its container's joins and leaves from
+ * it on, by position in `ordered`: each the other action from the one before,
+ * within the gap of it, and with no create or remove of the network between
+ * them. Other containers' events between two of its own do not end it. Each
+ * run's length is worked out in one pass over each container's events, and a
+ * run is listed only when it is asked for, so a host-sized feed costs its
+ * length.
  */
-function runOf(ordered: DockerEvent[], start: number): DockerEvent[] {
-  const first = ordered[start]
-  if (!first.container || (first.action !== "connect" && first.action !== "disconnect")) return []
-  const run = [first]
-  for (let j = start + 1; j < ordered.length; j++) {
-    const next = ordered[j]
-    const previous = run.at(-1)!
-    if (
-      next.container !== first.container ||
-      (next.action !== "connect" && next.action !== "disconnect") ||
-      next.action === previous.action ||
-      Date.parse(previous.time) - Date.parse(next.time) > CYCLE_GAP_MS
-    ) {
-      break
+function runsOf(ordered: DockerEvent[]): (at: number) => number[] {
+  // How many of the network's own creates and removes come before each event.
+  const story: number[] = []
+  const own = new Map<string, number[]>()
+  let stories = 0
+  ordered.forEach((event, at) => {
+    story.push(stories)
+    if (event.action === "create" || event.action === "destroy") stories++
+    if (!event.container || (event.action !== "connect" && event.action !== "disconnect")) return
+    const list = own.get(event.container)
+    if (list) list.push(at)
+    else own.set(event.container, [at])
+  })
+  // Where each event stands in its container's list, and how long its run is.
+  const place = new Map<number, { list: number[]; k: number; length: number }>()
+  for (const list of own.values()) {
+    let length = 0
+    for (let k = list.length - 1; k >= 0; k--) {
+      const at = list[k]
+      const next = list[k + 1]
+      const joins =
+        next !== undefined &&
+        ordered[next].action !== ordered[at].action &&
+        story[next] === story[at] &&
+        Date.parse(ordered[at].time) - Date.parse(ordered[next].time) <= CYCLE_GAP_MS
+      length = joins ? length + 1 : 1
+      place.set(at, { list, k, length })
     }
-    run.push(next)
   }
-  return run
+  return (at) => {
+    const found = place.get(at)
+    return found ? found.list.slice(found.k, found.k + found.length) : []
+  }
 }
