@@ -4,6 +4,7 @@ import (
 	"io"
 	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -276,6 +277,13 @@ func TestJoinsAnswerOnlyAQuestionAboutNetworks(t *testing.T) {
 		(EventFilter{Kinds: []string{"container", "network"}}).Match(Event{Type: "network", Action: "connect", Name: "x"}) ||
 		(EventFilter{}).Match(Event{Type: "network", Action: "connect", Name: "x"}) {
 		t.Fatal("Match disagrees with Find on a join")
+	}
+	// An empty name, what "kinds=network," splits into, names nothing, as
+	// it does for wantsKind; on its own it is every kind, not networks.
+	for kinds, want := range map[string]bool{"network,": true, ",network": true, ",": false, "": false} {
+		if got := (EventFilter{Kinds: strings.Split(kinds, ",")}).asksForNetworks(); got != want {
+			t.Errorf("kinds=%q asks for networks = %v, want %v", kinds, got, want)
+		}
 	}
 }
 

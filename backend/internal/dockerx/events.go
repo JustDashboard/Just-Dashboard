@@ -338,15 +338,18 @@ func (f EventFilter) asksForNetworks() bool {
 	if f.Network != "" {
 		return true
 	}
-	if len(f.Kinds) == 0 {
-		return false
-	}
+	// An empty name narrows nothing, as in wantsKind: "network," is networks.
+	named := false
 	for _, kind := range f.Kinds {
-		if kind != "network" {
+		switch kind {
+		case "":
+		case "network":
+			named = true
+		default:
 			return false
 		}
 	}
-	return true
+	return named
 }
 
 // Match reports whether an event answers the filter.
