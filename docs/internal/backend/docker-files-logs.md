@@ -586,7 +586,8 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   service has exited. A finished service counts as done, so a migration beside a running web is
   "Running · 1/2 services · 1 finished" rather than Partially running, a stack whose every service
   ran and exited is `finished`, and the list and a stack's page (`listStacks`) say the same: each
-  service carries `finished`, so the Stacks list and the Docker overview draw a finished job as done,
+  service carries `finished` (the page's own 300 events decide where they hold the job's exit, this
+  where they do not), so the Stacks list and the Docker overview draw a finished job as done,
   and a finished stack is left out of a bulk Deploy, its row's Deploy in the menu. A job
   somebody stopped, or one that exited non-zero, still counts as down. `GET /docker/stacks/{name}/routes` (stack-detail capability,
   read-only) traces every published binding of the stack's services as a container's

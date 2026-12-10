@@ -173,7 +173,9 @@ names them (`/docker/stacks/My.Blog`, now `myblog`) opens the stack and moves to
 kept. A stack whose one-shot job ran and exited 0 on its own counts it done, in the list as on its
 page: *Running · 1/2 services · 1 finished*, and *Finished* (grey, `stack-state.tsx`) when every
 service has; the list's strip draws the job grey as *finished*, and a finished stack is left out of
-a bulk Deploy, its Deploy in its row's menu. The rail column itself is one component for an image, a volume and a network (the shared
+a bulk Deploy, its Deploy in its row's menu. The page reads it from the stack's newest 300 events
+and, where they hold no exit of the job (a sibling's restart loop pushed it out), takes the server's
+`finished`, read from the whole log as the list's is (`stack-service-readings.ts`). The rail column itself is one component for an image, a volume and a network (the shared
 `Rail` and `RailRow`, `components/rail.tsx`); each `*-rail.tsx` is its row and where its list comes
 from.
 

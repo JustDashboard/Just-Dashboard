@@ -758,6 +758,32 @@ describe("a job that ran and ended", () => {
     expect(unknown).toMatchObject({ finished: false, word: "Stopped" })
   })
 
+  test("takes the server's word where the page's events hold no exit of it", () => {
+    const settled = (events, finished) =>
+      read({
+        services: [
+          service({
+            name: "migrate",
+            container: "c-worker",
+            state: "exited",
+            status: "Exited (0) 5 minutes ago",
+            finished,
+          }),
+        ],
+        events,
+      })
+    // The list read the exit from the whole log; the page's window lost it.
+    expect(settled([], true)[0]).toMatchObject({ finished: true, word: "Finished" })
+    // The page's own log, where it has the exit, is newer than the server's read.
+    const asked = [
+      event(6 * MIN, "start"),
+      event(5 * MIN + 2 * SEC, "kill", { signal: "15" }),
+      event(5 * MIN, "die", { exitCode: "0" }),
+    ]
+    expect(settled(asked, true)[0]).toMatchObject({ finished: false, word: "Stopped" })
+    expect(settled([], false)[0]).toMatchObject({ finished: false, word: "Stopped" })
+  })
+
   test("does not make a running stack read as stopped", () => {
     const rows = read({
       services: [

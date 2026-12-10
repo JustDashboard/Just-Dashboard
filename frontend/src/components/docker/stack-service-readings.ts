@@ -338,8 +338,17 @@ export function serviceReadings({
         (fact && !fact.started ? fact.oomKilled : container?.oomKilled === true)
       const loop = state === "running" && health !== "unhealthy" ? undefined : fact?.loop
       const up = state === "running"
-      // Only the log can say nobody asked: without it a clean exit is a stop.
-      const finished = state === "exited" && code === 0 && fact?.asked === false
+      // Only the log can say nobody asked. The page reads this stack's newest
+      // 300 events; where they hold no exit of it, the server's word stands,
+      // read from the whole log as the Stacks list reads it
+      // (`SettleFinishedJobs`), so a sibling's restart loop cannot push a
+      // job's exit out of the page and make it read Stopped beside the list's
+      // Finished. Without either, a clean exit is a stop.
+      const asked = fact?.asked
+      const finished =
+        state === "exited" &&
+        code === 0 &&
+        (asked === undefined ? service.finished === true : asked === false)
       const replica = replicas[index]
       return {
         key: replica && replica > 1 ? `${service.name} #${replica}` : service.name,
