@@ -93,7 +93,7 @@
       "FileEditorPanel": 520
     },
     "src/components/files/file-manager.tsx": {
-      "ManagerBody": 940
+      "ManagerBody": 934
     },
     "src/components/files/image-editor.tsx": {
       "ImageEditor": 736
