@@ -1041,7 +1041,7 @@ that does something.
   layers' size, how many are in use and untagged; the registry's verdict narrowing the list to what
   has an update; Pull as its command and Build behind the menu), then the list, which is the page.
   `image-toolbar.tsx` holds the search, the count shown, when the registries were last asked with
-  Check now, and Reclaim; under them the use chips (In use, Not in use, Untagged while there is one)
+  Check now, and Reclaim; under them the use chips (In use; Not in use and Untagged while there is one)
   and a Registry menu of the answers with their counts. `image-list.tsx` is a grid read as a table
   whose heading holds to the top of the sheet and sorts by any column (size, largest first, by
   default; the order is a heading and a direction, and an older stored word is read as its heading),

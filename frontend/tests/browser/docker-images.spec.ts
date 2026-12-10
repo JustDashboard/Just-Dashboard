@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
-import { IMAGES, UPDATES, mockImages } from "./docker-images-fixture"
+import { CONTAINERS, IMAGES, UPDATES, mockImages } from "./docker-images-fixture"
 import { risen } from "./risen"
 
 /**
@@ -143,6 +143,38 @@ test("the registry menu and the verdict narrow the list to an answer", async ({ 
     "aria-pressed",
     "false",
   )
+})
+
+test("with no image in use there is no registry answer, and no menu of them", async ({ page }) => {
+  // Nothing runs them, and no registry was asked about them from an image's page.
+  const idle = IMAGES.filter(
+    (image) =>
+      image.containers === 0 &&
+      !CONTAINERS.some((c) => c.imageId === image.id) &&
+      !image.repoTags.some((tag) => tag in UPDATES),
+  )
+  await mockImages(page, { images: idle })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto("/docker/images")
+  await expect(rows(page)).toHaveCount(idle.length)
+  const chips = page.getByRole("group", { name: "Filters" })
+  await expect(chips.getByRole("button", { name: /^Not in use/ })).toBeVisible()
+  await expect(chips.getByRole("button", { name: /^Registry/ })).toHaveCount(0)
+})
+
+test("with every image in use, only the In use chip is drawn", async ({ page }) => {
+  const busy = IMAGES.filter(
+    (image) => image.containers > 0 || CONTAINERS.some((c) => c.imageId === image.id),
+  )
+  await mockImages(page, { images: busy })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto("/docker/images")
+  await expect(rows(page)).toHaveCount(busy.length)
+  const chips = page.getByRole("group", { name: "Filters" })
+  await expect(chips.getByRole("button", { name: /^In use/ })).toContainText(String(busy.length))
+  // As the Containers page draws Running always and the rest while there is one.
+  await expect(chips.getByRole("button", { name: /^Not in use/ })).toHaveCount(0)
+  await expect(chips.getByRole("button", { name: /^Untagged/ })).toHaveCount(0)
 })
 
 test("a heading sorts the list, and a second press turns it round", async ({ page }) => {

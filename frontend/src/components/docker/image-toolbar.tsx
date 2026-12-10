@@ -25,7 +25,10 @@ import { cn } from "@/lib/utils"
 
 type Chip = Exclude<Use, "all">
 
-/** The use chips, in the order they are asked about; Untagged only while there is one. */
+/**
+ * The use chips, in the order they are asked about. In use is always drawn, as
+ * the Containers page draws Running; the others only while there is one.
+ */
 const USES: { value: Chip; label: string; dot: string }[] = [
   { value: "running", label: "In use", dot: "bg-success" },
   { value: "unused", label: "Not in use", dot: "bg-faint" },
@@ -136,7 +139,7 @@ export function ImageToolbar({
         <ChipStrip role="group" aria-label="Filters" className="max-sm:-my-2 max-sm:py-2">
           {USES.map(({ value, label, dot }) => {
             const count = counts[value]
-            if (value === "untagged" && count === 0 && use !== value) return null
+            if (value !== "running" && count === 0 && use !== value) return null
             return (
               <FilterChip key={value} selected={use === value} onClick={() => onUse(value)}>
                 <span aria-hidden className={cn("size-1.5 rounded-full", dot)} />
@@ -145,7 +148,13 @@ export function ImageToolbar({
               </FilterChip>
             )
           })}
-          <RegistryMenu answers={answers} state={state} onState={onState} loaded={loaded} />
+          {/* A registry is asked only about the tags in use: with none, there
+              is no answer to narrow by, and no menu. */}
+          {(!loaded ||
+            state !== "" ||
+            REGISTRY_ANSWERS.some((each) => (answers[each] ?? 0) > 0)) && (
+            <RegistryMenu answers={answers} state={state} onState={onState} loaded={loaded} />
+          )}
           {narrowed && (
             // An action, not a filter that is on: the outline every chip has
             // at rest, and no pressed state for a reader to hear.
