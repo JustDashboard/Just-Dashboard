@@ -141,7 +141,8 @@ function VolumePlaces({
         : undefined
   // Where the files are, said where it is not the mountpoint every volume has.
   const elsewhere = root?.path && volume && root.path !== volume.mountpoint ? root.path : undefined
-  const facts = [size, elsewhere].filter(Boolean)
+  // Where nothing else is said, what keeps it: a share's kind, another driver's name.
+  const kind = volume?.mountType ? `${volume.mountType} mount` : volume?.driver
   const users = volume?.usedBy ?? []
   return (
     <nav
@@ -162,8 +163,15 @@ function VolumePlaces({
                 <span className="block truncate font-mono text-body font-medium">
                   {volume ? shortName(volume) : " "}
                 </span>
-                <span className="block truncate text-hint text-faint" title={elsewhere}>
-                  {facts.length > 0 ? facts.join(" · ") : (volume?.driver ?? " ")}
+                <span className="flex min-w-0 gap-1 text-hint text-faint">
+                  {size && <span className="shrink-0">{size}</span>}
+                  {size && elsewhere && <span className="shrink-0">·</span>}
+                  {elsewhere && (
+                    <span className="truncate font-mono" title={elsewhere}>
+                      {elsewhere}
+                    </span>
+                  )}
+                  {!size && !elsewhere && <span className="truncate">{kind ?? "\u00a0"}</span>}
                 </span>
               </span>
             </button>

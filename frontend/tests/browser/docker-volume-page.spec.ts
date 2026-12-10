@@ -698,6 +698,8 @@ for (const [width, height] of [
 ] as const) {
   test(`screenshots of the Files view at ${width}px`, async ({ page }) => {
     test.skip(!shots, "screenshots only when JD_VOLUME_FILES_SHOTS names a folder")
+    // Five pages, each drawn whole before its picture.
+    test.slow()
     await openFiles(page, "shop_pgdata", width, height)
     await row(page, `${PGDATA}/pg_wal`).waitFor()
     const shot = async (name: string) => {
