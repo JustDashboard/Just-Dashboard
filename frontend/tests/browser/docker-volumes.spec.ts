@@ -133,11 +133,76 @@ test("pointing at Reclaim marks the rows it would take, and only those", async (
   await page.mouse.move(5, 5)
   await expect(marked).toHaveCount(0)
 
-  // The keyboard marks them too.
-  await reclaim(page).focus()
+  // The keyboard marks them too: Tab back to it from past the list's first control.
+  await page.getByLabel("Find volumes").focus()
+  for (let step = 0; step < 6; step++) {
+    await page.keyboard.press("Tab")
+    if (await reclaim(page).evaluate((el) => el === document.activeElement)) break
+  }
+  await expect(reclaim(page)).toBeFocused()
   await expect(marked).toHaveCount(4)
-  await reclaim(page).blur()
+  await page.keyboard.press("Shift+Tab")
   await expect(marked).toHaveCount(0)
+})
+
+/**
+ * The marks go with the button. Taken away under the pointer (a read that
+ * left nothing to reclaim) it hears no leave, and the marks stayed on the
+ * next rows a prune would take with nothing pointed at.
+ */
+test("Reclaim's marks go when the button does, under the pointer", async ({ page }) => {
+  await mockVolumes(page)
+  await open(page)
+  const marked = page.locator("[data-slot=volume-list] [data-workspace-item].bg-wash-warning")
+
+  await reclaim(page).hover()
+  await expect(marked).toHaveCount(4)
+  const mountedBy = [{ id: "x", name: "x", state: "running", destination: "/x", readOnly: false }]
+  let answer: unknown = VOLUMES.map((v) => ({
+    ...v,
+    options: undefined,
+    usedBy: v.usedBy.length > 0 ? v.usedBy : mountedBy,
+  }))
+  await page.route("**/api/v1/docker/volumes/", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(answer),
+        })
+      : route.fallback(),
+  )
+  await page.keyboard.press("F5")
+  await expect(reclaim(page)).toHaveCount(0)
+  await page.mouse.move(700, 600)
+  answer = VOLUMES.map((v) => ({ ...v, options: undefined }))
+  await page.keyboard.press("F5")
+  await expect(reclaim(page)).toHaveCount(1)
+  await expect(page.locator("[data-slot=volume-list] [data-reclaimable]")).toHaveCount(4)
+  await expect(marked).toHaveCount(0)
+})
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true })
+
+  /**
+   * A finger has no hover, and the focus a tap and a closed dialog leave on
+   * the button is not the keyboard's: the marks stayed over the list until
+   * something else was touched.
+   */
+  test("a tap on Reclaim and a Cancel leave no marks behind", async ({ page }) => {
+    await mockVolumes(page)
+    await open(page)
+    const marked = page.locator("[data-slot=volume-list] [data-workspace-item].bg-wash-warning")
+
+    await reclaim(page).tap()
+    const dialog = page.getByRole("dialog", { name: /^Reclaim/ })
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole("button", { name: "Cancel" }).tap()
+    await expect(dialog).toHaveCount(0)
+    await expect(reclaim(page)).toBeFocused()
+    await expect(marked).toHaveCount(0)
+  })
 })
 
 test("the verdict, the chips and the holder menu narrow the list, and Escape lets go", async ({

@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect } from "react"
 import { ChevronDown, Cross, Trash } from "@/components/icons"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { SearchInput } from "@/components/search-input"
@@ -229,6 +230,16 @@ function Reclaim({
   loaded: boolean
   failed?: boolean
 }) {
+  const waiting = !loaded && !failed && remembered
+  const drawn = !running && (waiting || (share !== undefined && share.count > 0))
+  // The marks go with the button. One taken away under the pointer or the
+  // keyboard (a poll that left nothing to reclaim, a reclaim under way, the
+  // list emptied) hears no leave and no blur, and its marks would stay for
+  // the next rows a prune would take, with nothing pointed at.
+  useEffect(() => {
+    if (!drawn) onHint(false)
+  }, [drawn, onHint])
+  useEffect(() => () => onHint(false), [onHint])
   if (running) {
     return (
       <span className="flex h-8 items-center text-hint">
@@ -236,14 +247,12 @@ function Reclaim({
       </span>
     )
   }
-  const waiting = !loaded && !failed && remembered
-  if (!waiting && (!share || share.count === 0)) return null
+  if (!drawn) return null
   const face = share
     ? share.size > 0
       ? `Reclaim ${bytes(share.size)}`
       : `Reclaim ${plural(share.count, "volume")}`
     : "Reclaim"
-  const hint = (on: boolean) => () => onHint(on)
   return (
     <Button
       size="sm"
@@ -256,10 +265,15 @@ function Reclaim({
           : undefined
       }
       onClick={onReclaim}
-      onPointerEnter={hint(true)}
-      onPointerLeave={hint(false)}
-      onFocus={hint(true)}
-      onBlur={hint(false)}
+      // A finger has no hover: its press is the reclaim, and the dialog names
+      // what goes. Only a pointer that can rest on the button marks the rows.
+      onPointerEnter={(event) => event.pointerType !== "touch" && onHint(true)}
+      onPointerLeave={() => onHint(false)}
+      // The keyboard's focus marks them; the focus a press or a closing
+      // dialog leaves on the button does not, or a tap's marks would stay
+      // until something else was touched.
+      onFocus={(event) => event.currentTarget.matches(":focus-visible") && onHint(true)}
+      onBlur={() => onHint(false)}
     >
       <Trash />
       {face}
