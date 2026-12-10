@@ -116,9 +116,9 @@ function Unmounted({ volume, stacks }: { volume: VolumeDetail; stacks: Set<strin
     <p
       data-slot="volume-attention"
       className="flex items-start gap-2 text-body text-warning"
-      // The dashboard's Prune asks for every unused volume; Docker's own
+      // The Volumes list's Reclaim asks for every unused volume; Docker's own
       // `docker volume prune` takes only anonymous ones unless given --all.
-      title="Prune on the Volumes page, like docker volume prune --all, deletes every local volume no container mounts, running or stopped."
+      title="Reclaim on the Volumes page, like docker volume prune --all, deletes every local volume no container mounts, running or stopped."
     >
       {/* The mark keeps to the first line, and a wrapped sentence and its
           link run on under the text rather than under the mark. */}

@@ -40,5 +40,5 @@ export function useContainerOwners(containers: Container[]) {
     (c: Container): ContainerOwner => owners.get(c.id) ?? ownerOf(c, environments, { own, others }),
     [owners, environments, own, others],
   )
-  return { own, ownerFor }
+  return { own, ownerFor, others }
 }

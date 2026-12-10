@@ -186,8 +186,14 @@ Back up… as the one command where nothing covers it, then its views in the add
 the Overview (who mounts it, what backs it up, what fills it, and one line where a prune would
 delete it), and Files and Configuration as workbenches held to the window. The old `mounts` and
 `backups` views open the Overview. `/docker/volumes?volume=<name>`, which opened the sheet this
-replaced, redirects to it. Specs: `tests/browser/docker-volumes.spec.ts`,
-`tests/browser/docker-volume-page.spec.ts`.
+replaced, redirects to it. The Volumes page (`volumes-page.tsx`) is drawn as the
+Containers page is: the identity line, then a toolbar (search; List / By holder; Reclaim with the
+bytes it frees, whose rows are washed while a mouse or the keyboard is on it) over chips by
+standing and a holder menu (`volume-toolbar.tsx`), then the list (`volume-list.tsx`), a grid read as a table with no frame
+and a heading that holds to the top of the sheet. A volume is named by whose it is
+(`use-volume-owners.ts`: a deployment's by its project, the dashboard's own as Just Dashboard), and
+from `xl` the volumes nothing mounts can be chosen and deleted together (`volume-bulk.tsx`).
+Specs: `tests/browser/docker-volumes.spec.ts`, `tests/browser/docker-volume-page.spec.ts`.
 
 A volume's **Files** view (`volume-files-tab.tsx`, `VolumeFilesTab`) is the Files manager held
 inside the volume's data, as a container's Storage holds it inside a mount: `FileManager` with a
