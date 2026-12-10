@@ -1092,15 +1092,7 @@ function DatabasesBody({
                       {item.endedAt && <> · completed {relativeTime(item.endedAt)}</>}
                       {" · "}
                       {humanize(item.status)}
-                      {/* One line, cut where the card ends: the whole
-                          sentence (which volume, what can be done) is the
-                          hover of what shows. */}
-                      {item.detail && (
-                        <>
-                          {" · "}
-                          <span title={item.detail}>{item.detail}</span>
-                        </>
-                      )}
+                      <GateDetail detail={item.detail} />
                       {dumps > 0 && ` · ${plural(dumps, "native dump")}`}
                       {item.restoreVerificationId ? (
                         <>
@@ -1244,6 +1236,21 @@ function DatabasePicture({
         />
       }
     />
+  )
+}
+
+/**
+ * A gate's detail on its evidence card, whose one line cuts it where the card
+ * ends: the whole sentence (which volume, what can be done) is the hover of
+ * what shows.
+ */
+function GateDetail({ detail }: { detail?: string }) {
+  if (!detail) return null
+  return (
+    <>
+      {" · "}
+      <span title={detail}>{detail}</span>
+    </>
   )
 }
 
