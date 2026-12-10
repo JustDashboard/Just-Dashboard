@@ -201,6 +201,8 @@ test("a volume a stack left behind says what a prune does, and can be backed up 
   await expect(attention(page)).toHaveText(
     /nextcloud was taken down and left it\. A prune deletes it and its 1\.9 GB\./,
   )
+  // Docker's own prune spares a named volume without --all; the page's Prune does not.
+  await expect(attention(page)).toHaveAttribute("title", /docker volume prune --all/)
   await expect(attention(page).getByRole("link", { name: "Open nextcloud" })).toHaveAttribute(
     "href",
     "/docker/stacks/nextcloud",
@@ -701,6 +703,9 @@ test("Files opens the volume's data in the manager, which stops at the volume", 
   const strip = page.locator("[data-files-workspace] [data-slot=pane-header]").first()
   await expect(strip.getByRole("button", { name: "shop_uploads", exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "Type a path" })).toHaveCount(0)
+  // So does the details pane, not by the mountpoint's last folder, _data.
+  const details = page.locator("[data-files-inspector]")
+  await expect(details.getByRole("heading", { level: 2 })).toHaveText("shop_uploads")
   const up = page.getByRole("button", { name: "Go to parent folder" })
   await expect(up).toBeDisabled()
 
