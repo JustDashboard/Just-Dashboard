@@ -447,9 +447,10 @@ func redactRawImageInspect(doc map[string]any) {
 
 // redactRawConfig withholds a Config block, a container's or an image's: the
 // entrypoint with the command as the one argv they run as, the health check,
-// each ONBUILD trigger as a command line, the labels and the environment by
-// IsSecretEnv. The triggers are an image's (`ONBUILD RUN curl -u …`): no
-// typed route carries them, so the raw document is the one that must not.
+// each ONBUILD trigger as the Dockerfile line it is (dockerx.MaskBuildTrigger),
+// the labels and the environment by IsSecretEnv. The triggers are an image's
+// (`ONBUILD RUN curl -u …`, `ONBUILD ENV SECRET a b`): no typed route carries
+// them, so the raw document is the one that must not.
 func redactRawConfig(cfg map[string]any) {
 	rawArgv(rawField{cfg, "Entrypoint"}, rawField{cfg, "Cmd"})
 	if check, ok := cfg["Healthcheck"].(map[string]any); ok {
@@ -458,7 +459,7 @@ func redactRawConfig(cfg map[string]any) {
 	if triggers, ok := cfg["OnBuild"].([]any); ok {
 		for i, trigger := range triggers {
 			if line, ok := trigger.(string); ok {
-				triggers[i] = dockerx.MaskCommandText(line)
+				triggers[i] = dockerx.MaskBuildTrigger(line)
 			}
 		}
 	}

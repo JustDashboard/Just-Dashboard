@@ -7,6 +7,7 @@ import {
   filterJson,
   inspectSections,
   leaves,
+  maskBuildTrigger,
   maskInspect,
   openingSection,
   sizeOf,
@@ -260,6 +261,44 @@ describe("maskInspect on an image", () => {
     expect(read.masked).toBe(1)
     expect(read.settings).toBe(1)
     expect(image.Config.OnBuild[0]).toContain("s3cret-onbuild")
+  })
+
+  test("masks an ONBUILD trigger's credential whole, as its Dockerfile wrote it", () => {
+    // The triggers `docker image inspect` printed on Docker 29.
+    const image = {
+      Id: "sha256:abc",
+      Config: {
+        OnBuild: [
+          'ENV SECRET_PHRASE="correct horse battery"',
+          "ENV SECRET_PHRASE=first\\ s3cret-escaped OTHER=1",
+          "ENV OLD_PASSWORD old s3cret-legacy",
+          "ENV OLD_NAME old style value",
+          "ARG NPM_TOKEN=npm_onbuild_abc",
+          "ARG NPM_TOKEN",
+          `LABEL "app.webhook.secret"='s3cret label' plain=yes`,
+          "ENV ADMIN_TOKEN=••• hidden",
+        ],
+      },
+    }
+    const read = maskInspect(image)
+    expect(read.doc.Config.OnBuild).toEqual([
+      `ENV SECRET_PHRASE=${MASK}`,
+      `ENV SECRET_PHRASE=${MASK} OTHER=1`,
+      `ENV OLD_PASSWORD ${MASK}`,
+      "ENV OLD_NAME old style value",
+      `ARG NPM_TOKEN=${MASK}`,
+      "ARG NPM_TOKEN",
+      `LABEL "app.webhook.secret"=${MASK} plain=yes`,
+      "ENV ADMIN_TOKEN=••• hidden",
+    ])
+    expect(read.settings).toBe(5)
+    // One pass, however the quotes are laid.
+    for (const body of ['A="'.repeat(100_000), "\\ ".repeat(100_000), "'a b".repeat(50_000)]) {
+      const started = performance.now()
+      maskBuildTrigger(`ENV ${body}`, MASK)
+      maskBuildTrigger(`LABEL ${body}`, MASK)
+      expect(performance.now() - started).toBeLessThan(500)
+    }
   })
 })
 
