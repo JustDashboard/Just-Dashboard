@@ -135,7 +135,6 @@ const NOT_YET = [
       "src/components/docker/container-storage-tab.tsx",
       "src/components/docker/network-views.tsx",
       "src/components/docker/stack-preview.tsx",
-      "src/components/docker/stack-usage-band.tsx",
       "src/components/network/routing/bgp.tsx",
       "src/components/network/routing/route-tables.tsx",
       "src/components/network/vpn/tailnet-machines.tsx",

@@ -325,15 +325,97 @@ const LOOP = [
   }).flat(),
 ]
 
+/**
+ * Somebody pressed Restart on web twelve minutes ago: Docker's kill, the exit
+ * 143 the server calls an error, and the start after it. A stop that was
+ * asked for, not a crash.
+ */
+const PRESSED = [
+  { ...event(12 * MIN, "web", "kill", "info", "web was sent SIGTERM"), signal: "15" },
+  event(12 * MIN - SEC, "web", "die", "error", "web exited with code 143", "143"),
+  event(12 * MIN - 3 * SEC, "web", "start", "info", "web started"),
+]
+
 /** Newest first, as the feed answers. */
 export const EVENTS = [
   ...LOOP,
+  ...PRESSED,
   event(14 * MIN, "db", "health_status: unhealthy", "error", "db is failing its health check"),
   event(13 * MIN, "db", "health_status: healthy", "info", "db passed its health check"),
   event(26 * MIN, "api", "start", "info", "api started"),
   event(26 * MIN + 2 * SEC, "api", "die", "info", "api exited with code 0", "0"),
   event(3 * DAY + 4 * HOUR, "web", "start", "info", "web started"),
 ].sort((a, b) => Date.parse(b.time) - Date.parse(a.time))
+
+/** One published binding of the stack's, as `/docker/stacks/shop/routes` traces it. */
+function traced(
+  service: string,
+  hostIp: string,
+  hostPort: number,
+  containerPort: number,
+  reach: "server-only" | "proxied" | "external",
+  over: object = {},
+) {
+  const all = hostIp === "0.0.0.0"
+  return {
+    service,
+    hostIp,
+    hostPort,
+    containerPort,
+    protocol: "tcp",
+    public: all,
+    scope: all ? "all" : "loopback",
+    label: all ? "Every interface" : "This server only",
+    binding: "",
+    firewall: {
+      known: true,
+      backend: "ufw",
+      enabled: true,
+      verdict: "allowed",
+      dockerBypass: all,
+    },
+    reach,
+    reasoning: "",
+    inferred: false,
+    ...over,
+  }
+}
+
+/**
+ * The stack's ports traced: web on every interface (443 behind the proxy as
+ * well, 80 straight from anywhere), the API on loopback behind its site.
+ */
+export const ROUTES = [
+  traced("web", "0.0.0.0", 80, 80, "external"),
+  traced("web", "0.0.0.0", 443, 443, "external", {
+    vhost: "shop.example.com",
+    sites: [{ name: "shop.example.com", url: "https://shop.example.com", tls: true }],
+  }),
+  traced("api", "127.0.0.1", 3000, 3000, "proxied", {
+    vhost: "api.shop.example.com",
+    url: "https://api.shop.example.com",
+    sites: [{ name: "api.shop.example.com", url: "https://api.shop.example.com", tls: true }],
+  }),
+]
+
+/** Docker's networks, the two the stack is on among them: the backend one internal. */
+export const NETWORKS = [
+  { name: "shop_frontend", driver: "bridge", internal: false },
+  { name: "shop_backend", driver: "bridge", internal: true },
+  { name: "bridge", driver: "bridge", internal: false },
+].map((n, index) => ({
+  id: `n${index}`.padEnd(64, "0"),
+  scope: "local",
+  attachable: false,
+  ipv6: false,
+  created: iso(41 * DAY),
+  labels: {},
+  subnets: [],
+  containers: 0,
+  usedBy: [],
+  membersKnown: true,
+  ...n,
+}))
 
 export const HOST = {
   hostname: "atlas",
@@ -704,6 +786,7 @@ export async function mockStackDetail(
     live?: boolean
     preview?: object
     deployments?: object[]
+    routes?: object[]
   } = {},
 ): Promise<StackDetailMocks> {
   const mocks: StackDetailMocks = { runs: [] }
@@ -755,6 +838,8 @@ export async function mockStackDetail(
     if (path === "/docker/events") {
       return json(route, { listening: true, since: iso(41 * DAY), buffered: 1, events: EVENTS })
     }
+    if (path === `/docker/stacks/${STACK}/routes`) return json(route, options.routes ?? ROUTES)
+    if (path === "/docker/networks/") return json(route, NETWORKS)
     if (path === `/docker/stacks/${STACK}/preview`) return json(route, options.preview ?? PREVIEW)
     if (path === `/docker/stacks/${STACK}/deployments`)
       return json(route, options.deployments ?? DEPLOYMENTS)

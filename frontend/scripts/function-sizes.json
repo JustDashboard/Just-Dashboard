@@ -89,9 +89,6 @@
     "src/components/docker/networks-page.tsx": {
       "Networks": 501
     },
-    "src/components/docker/stack-detail.tsx": {
-      "StackBody": 594
-    },
     "src/components/files/file-editor.tsx": {
       "FileEditorPanel": 520
     },

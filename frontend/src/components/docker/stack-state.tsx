@@ -102,3 +102,16 @@ export const COMPOSE_ACTIONS = {
 } as const
 
 export type ComposeActionKey = keyof typeof COMPOSE_ACTIONS
+
+/** What each compose verb is doing while it runs, for the line and the row that wait on it. */
+export const COMPOSE_PARTICIPLE: Record<ComposeActionKey, string> = {
+  up: "Deploying",
+  start: "Starting",
+  pull: "Pulling",
+  build: "Rebuilding",
+  restart: "Restarting",
+  update: "Redeploying",
+  recreate: "Recreating",
+  stop: "Stopping",
+  down: "Removing",
+}
