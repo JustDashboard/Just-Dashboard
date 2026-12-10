@@ -292,12 +292,21 @@ export const IMAGE_SUMMARY = "Image"
 /** The whole document, for a field nobody chose a section for. */
 export const EVERYTHING = "Everything"
 
-/** Whose inspect document it is: the two the Engine answers with differ in what they nest. */
-export type InspectSubject = "container" | "image"
+/** What a kind of document's rail is made of: its own fields' section, the sections it names, where it opens. */
+export type InspectScheme = {
+  /** The key and label of the section of the document's own scalar fields. */
+  summary: string
+  summaryHint: string
+  /** The sections an operator opens, in the order they are asked about. */
+  known: Record<string, string>
+  opening: string
+}
 
-/** The sections an operator opens, in the order they are asked about. */
-const KNOWN: Record<InspectSubject, Record<string, string>> = {
-  container: {
+/** A container's inspect document. */
+export const CONTAINER_INSPECT: InspectScheme = {
+  summary: SUMMARY,
+  summaryHint: "id, name, image, created",
+  known: {
     Config: "image, command, environment, labels",
     State: "status, health, exit",
     HostConfig: "limits, ports, restart policy",
@@ -305,7 +314,14 @@ const KNOWN: Record<InspectSubject, Record<string, string>> = {
     Mounts: "volumes and folders",
     GraphDriver: "the layers on disk",
   },
-  image: {
+  opening: "Config",
+}
+
+/** An image's: it nests its layers and manifests where a container nests its state. */
+export const IMAGE_INSPECT: InspectScheme = {
+  summary: IMAGE_SUMMARY,
+  summaryHint: "id, tags, digests, size, created",
+  known: {
     Config: "command, environment, labels",
     RootFS: "its layers by digest",
     GraphDriver: "the layers on disk",
@@ -314,23 +330,32 @@ const KNOWN: Record<InspectSubject, Record<string, string>> = {
     Descriptor: "its manifest",
     Manifests: "each platform it holds",
   },
+  opening: "Config",
 }
 
-const SUMMARIES: Record<InspectSubject, { key: string; hint: string }> = {
-  container: { key: SUMMARY, hint: "id, name, image, created" },
-  image: { key: IMAGE_SUMMARY, hint: "id, tags, digests, size, created" },
+/** A volume's: its own fields first, since driver, place and age are most of it. */
+export const VOLUME_INSPECT: InspectScheme = {
+  summary: "Volume",
+  summaryHint: "name, driver, path, created",
+  known: {
+    Options: "what the driver mounts",
+    Labels: "who made it",
+    Status: "what the driver reports",
+    UsageData: "size and references",
+    ClusterVolume: "the swarm's view of it",
+  },
+  opening: "Volume",
 }
 
 /**
- * The document as the rail lists it: the container's or the image's own
- * scalar fields as one section first, the sections the Engine nests in the
- * order a reader wants them, anything else it nests after them by name, and
- * the whole document last. A field the rail does not name is still under
- * Everything.
+ * The document as the rail lists it: the document's own scalar fields as
+ * one section first, the sections the Engine nests in the order a reader
+ * wants them, anything else it nests after them by name, and the whole
+ * document last. A field the rail does not name is still under Everything.
  */
 export function inspectSections(
   doc: Record<string, Json>,
-  subject: InspectSubject = "container",
+  scheme: InspectScheme = CONTAINER_INSPECT,
 ): InspectSection[] {
   const summary: Record<string, Json> = {}
   const nested: string[] = []
@@ -338,15 +363,18 @@ export function inspectSections(
     if (nests(value)) nested.push(key)
     else summary[key] = value
   }
-  const known = KNOWN[subject]
-  const named = Object.keys(known).filter((key) => nested.includes(key))
-  const rest = nested.filter((key) => !(key in known)).sort((a, b) => a.localeCompare(b))
+  const known = Object.keys(scheme.known).filter((key) => nested.includes(key))
+  const rest = nested.filter((key) => !(key in scheme.known)).sort((a, b) => a.localeCompare(b))
   const sections: InspectSection[] = []
-  const own = SUMMARIES[subject]
   if (Object.keys(summary).length > 0)
-    sections.push({ key: own.key, label: own.key, hint: own.hint, value: summary })
-  for (const key of [...named, ...rest])
-    sections.push({ key, label: key, hint: known[key], value: doc[key] })
+    sections.push({
+      key: scheme.summary,
+      label: scheme.summary,
+      hint: scheme.summaryHint,
+      value: summary,
+    })
+  for (const key of [...known, ...rest])
+    sections.push({ key, label: key, hint: scheme.known[key], value: doc[key] })
   sections.push({ key: EVERYTHING, label: EVERYTHING, hint: "the whole document", value: doc })
   return sections
 }
@@ -360,9 +388,12 @@ function nests(value: Json): boolean {
   return value !== null && typeof value === "object"
 }
 
-/** Where the rail opens: the configuration, which is what most visits are for. */
-export function openingSection(sections: InspectSection[]): string {
-  return (sections.find((section) => section.key === "Config") ?? sections[0]).key
+/** Where the rail opens: the section most visits are for (a container's or an image's configuration). */
+export function openingSection(
+  sections: InspectSection[],
+  scheme: InspectScheme = CONTAINER_INSPECT,
+): string {
+  return (sections.find((section) => section.key === scheme.opening) ?? sections[0]).key
 }
 
 /** How many fields a section holds: keys for an object, items for an array, one for a value. */

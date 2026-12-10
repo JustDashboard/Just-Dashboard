@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import {
   inScope,
+  isPlaceTop,
   leaveScoped,
   leavesScope,
   linkLeadsTo,
@@ -98,6 +99,14 @@ test("a place whose source is a link is the place under both names", () => {
     { label: "2026", href: `${REAL}/exports/2026` },
   ])
   expect(scopedName(`${REAL}/exports`, linked)).toBe("/files/exports")
+  // Its top is the place under either name: Up from a folder in it lands on
+  // the folder the link leads to, which the details pane calls the place.
+  expect(isPlaceTop(LINK, linked)).toBe(true)
+  expect(isPlaceTop(`${REAL}/`, linked)).toBe(true)
+  expect(isPlaceTop(`${REAL}/exports`, linked)).toBe(false)
+  expect(isPlaceTop("/mnt/disk2", linked)).toBe(false)
+  expect(isPlaceTop(VOLUME, root)).toBe(true)
+  expect(isPlaceTop(`${VOLUME}/uploads`, root)).toBe(false)
 })
 
 test("the place's top is learnt as the server lists it, once", () => {

@@ -356,13 +356,11 @@ test("a remembered holder waits for the containers to say whose each volume is",
 })
 
 /**
- * A holder that has gone since it was chosen is no filter, on the list and
- * on a volume's rail, which reads the list's filters: the rail kept it, and
- * said "0 of 16" beside a list of all sixteen.
+ * A holder that has gone since it was chosen is no filter: the list shows
+ * every volume, and its holder menu reads every holder, rather than "0 of 16"
+ * over an empty list.
  */
-test("a holder that has gone is let go of, on the list and on a volume's rail", async ({
-  page,
-}) => {
+test("a holder that has gone is let go of", async ({ page }) => {
   await mockVolumes(page)
   await page.addInitScript(() =>
     sessionStorage.setItem(
@@ -373,13 +371,6 @@ test("a holder that has gone is let go of, on the list and on a volume's rail", 
   await open(page)
   await expect(rows(page)).toHaveCount(VOLUMES.length)
   await expect(chips(page).getByRole("button", { name: "Holder: every holder" })).toBeVisible()
-
-  await page.goto("/docker/volumes/shop_pgdata")
-  const rail = page.locator("[data-slot=volume-rail]")
-  await expect(rail.getByText(`${VOLUMES.length} volumes · largest first`)).toBeVisible({
-    timeout: 20_000,
-  })
-  await expect(rail.getByText("No volume matches.")).toHaveCount(0)
 })
 
 for (const width of [1440, 390]) {
@@ -550,12 +541,12 @@ for (const width of [1280, 390]) {
 
     if (width === 1280) {
       // Four containers in two lines: the first by name, the rest counted,
-      // and the count is the way to all of them.
+      // and the count is the way to all of them, on the volume's Overview.
       const four = row(page, "shared_media")
       await expect(four.getByRole("link", { name: "shop-web-1" })).toBeVisible()
       await expect(four.getByRole("link", { name: "+3 more containers" })).toHaveAttribute(
         "href",
-        "/docker/volumes/shared_media?tab=mounts",
+        "/docker/volumes/shared_media",
       )
     }
   })
@@ -755,14 +746,13 @@ test("a volume another filesystem backs is kept by a prune, and its password is 
   await expect(nas.getByText("not measurable")).toBeVisible()
   await expect(nas.getByText("not mounted", { exact: true })).toBeVisible()
 
-  // Its page says why a prune keeps it, and shows what mounts it with the
-  // share's password masked.
+  // Its page's Overview says why a prune keeps it, and its Configuration shows
+  // its options with the share's password masked.
   await nas.getByRole("link", { name: "nas-backups", exact: true }).click()
-  await page.getByRole("tab", { name: "Mounts" }).click()
   await expect(page.getByText(/A prune leaves it alone/)).toBeVisible()
   await page.getByRole("tab", { name: "Configuration" }).click()
   await expect(
-    page.getByText("addr=10.0.0.5,username=backup,password=••••••,vers=3.0"),
+    page.getByText("o=addr=10.0.0.5,username=backup,password=••••••••••••,vers=3.0"),
   ).toBeVisible()
   await expect(page.getByText(/hunter2/)).toHaveCount(0)
 })

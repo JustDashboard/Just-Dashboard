@@ -613,7 +613,7 @@ function MountedBy({ volume, owner }: { volume: VolumeDetail; owner: VolumeOwner
       {more > 0 && (
         <li className="numeric flex h-5 items-center text-hint text-muted-foreground">
           <Link
-            href={volumeHref(volume.name, "mounts")}
+            href={volumeHref(volume.name)}
             className="rounded-sm focus-ring hover:text-foreground hover:underline"
           >
             +{plural(more, "more container")}

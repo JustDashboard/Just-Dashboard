@@ -2,6 +2,8 @@ import { imageProduct } from "@/components/product-logo"
 import { hueFor, LANES } from "@/lib/hue"
 import type { BackupResource, DeploymentSummary, VolumeDetail } from "@/lib/types"
 import type { ContainerOwner, OtherEnvironment } from "@/components/docker/containers"
+import { maskLabelValue } from "@/components/docker/container-env"
+import { MASK } from "@/components/docker/inspect"
 
 /**
  * Where a volume stands with Docker, which is what decides every action on it.
@@ -104,21 +106,14 @@ export function pruneSurprise(listed: string[], deleted: string[]) {
   }
 }
 
-const SECRET_KEY = /pass|secret|token|credential|key/i
-
 /**
- * A driver option as it may be put on a screen: a CIFS share's `o=` carries
- * `password=` among its mount flags, and an option named for a secret is one.
+ * A driver option as it may be put on a screen, by the rules the server
+ * masks it with below an administrator (`maskPairs` in `volume-settings.ts`):
+ * an option named for a credential whole, and in any other value the parts
+ * that carry one, as a CIFS share's `o=` carries `password=`.
  */
 export function redactOption(key: string, value: string): string {
-  if (SECRET_KEY.test(key)) return "••••••"
-  return value
-    .split(",")
-    .map((flag) => {
-      const [name, ...rest] = flag.split("=")
-      return rest.length > 0 && SECRET_KEY.test(name) ? `${name}=••••••` : flag
-    })
-    .join(",")
+  return maskLabelValue(key, value, MASK).text
 }
 
 /**
@@ -360,7 +355,7 @@ export function pruneShare(volumes: VolumeDetail[]) {
 }
 
 /** A volume's views, the first the one its page opens on. */
-export const VOLUME_TABS = ["files", "mounts", "backups", "configuration"] as const
+export const VOLUME_TABS = ["overview", "files", "configuration"] as const
 export type VolumeTab = (typeof VOLUME_TABS)[number]
 
 /** A volume's own page, opened on one of its views. */
@@ -369,7 +364,7 @@ export function volumeHref(name: string, tab?: string): string {
   return tab && tab !== VOLUME_TABS[0] ? `${base}?tab=${encodeURIComponent(tab)}` : base
 }
 
-/** The Volumes list's filters and order, which a volume's rail reads as its own. */
+/** Where the Volumes list keeps its filters and order. */
 export const VOLUME_FILTER_KEYS = {
   query: "docker.volumes.query",
   show: "docker.volumes.show",
@@ -429,37 +424,64 @@ export function mountLines<T>(users: T[], lines = 2): { shown: T[]; more: number
   return { shown: users.slice(0, lines - 1), more: users.length - (lines - 1) }
 }
 
-const ORDER_WORDS: Record<SortKey, [desc: string, asc: string]> = {
-  size: ["largest first", "smallest first"],
-  name: ["by name, reversed", "by name"],
-  mounted: ["most mounted first", "least mounted first"],
-  standing: ["by state, reversed", "by state"],
-  created: ["newest first", "oldest first"],
+/** What a share or other mount a local volume's options name is called in a sentence. */
+const MOUNT_WORDS: Record<string, string> = {
+  nfs: "NFS share",
+  nfs4: "NFS share",
+  cifs: "SMB share",
+  smb3: "SMB share",
+  tmpfs: "memory",
+  bind: "bound folder",
 }
 
-/** The line under the rail's search: how many it lists, and by what or in what order. */
-export function railCaption(options: {
-  total: number
-  shown: number
-  /** What the list is narrowed to, in words; empty when it is not. */
-  narrowed: string[]
-  sort: VolumeSort
-}): string {
-  const { total, shown, narrowed, sort } = options
-  const count =
-    shown === total ? `${total} ${total === 1 ? "volume" : "volumes"}` : `${shown} of ${total}`
-  const after = narrowed.length > 0 ? narrowed.join(", ") : ORDER_WORDS[sort.key][sort.desc ? 0 : 1]
-  return `${count} · ${after}`
-}
+export type VolumeFilesRoot =
+  /** The folder the volume's Files view opens, with why it is that one where it is not the mountpoint. */
+  | { path: string; why?: string }
+  /** Its files are on this server only while a container uses it, and none does now. */
+  | { path: null; sentence: string; why: string }
 
-/** A filter chip's words, for the rail's caption. */
-export const SHOW_LABEL: Record<Show, string> = {
-  all: "",
-  running: "in use",
-  stopped: "stopped",
-  unmounted: "not mounted",
-  prunable: "reclaimable",
-  unprotected: "not backed up",
+/**
+ * Where a volume's files are on this server, for its Files view, or nothing
+ * when they never are (another driver's volume with no mountpoint): the page
+ * offers the view only when this returns one.
+ *
+ * A plain local volume's files are its mountpoint's. A bind volume's are the
+ * folder it binds (`dataPath`), always there, where the mountpoint is an empty
+ * folder until a container starts. A share, memory or another driver's volume
+ * is mounted onto the mountpoint only while a container uses it, so the
+ * mountpoint is opened only then: an empty folder the rest of the time would
+ * say the volume is empty.
+ */
+export function volumeFilesRoot(
+  volume: Pick<VolumeDetail, "driver" | "mountpoint" | "mountType" | "dataPath" | "usedBy">,
+): VolumeFilesRoot | undefined {
+  const { dataPath, mountpoint } = volume
+  if (dataPath) {
+    return dataPath === mountpoint
+      ? { path: dataPath }
+      : {
+          path: dataPath,
+          why: "Docker binds this folder onto the volume while a container uses it. Its files are here at every moment.",
+        }
+  }
+  if (!mountpoint) return undefined
+  const local = volume.driver === "local"
+  // A plain local volume, read from a server that does not send `dataPath`.
+  if (local && !volume.mountType) return { path: mountpoint }
+  const what = local
+    ? `The ${MOUNT_WORDS[volume.mountType ?? ""] ?? `${volume.mountType} mount`}`
+    : volume.driver
+  const mounts = local
+    ? `Docker mounts it onto ${mountpoint} when a container that uses the volume starts, and takes it off when the last one stops.`
+    : `Docker hands the volume to the ${volume.driver} plugin, which mounts it at ${mountpoint} while a container uses it.`
+  if (volume.usedBy.some((user) => UP.has(user.state))) return { path: mountpoint, why: mounts }
+  return {
+    path: null,
+    sentence: local
+      ? `${what} is here only while a container uses it.`
+      : `${what} keeps this volume: its files are here only while a container uses it.`,
+    why: `${mounts} Until then that folder is empty, so nothing is listed rather than an empty folder.`,
+  }
 }
 
 /* ----------------------------------------------------------------- owners -- */

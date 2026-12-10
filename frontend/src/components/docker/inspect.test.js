@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import {
   EVERYTHING,
+  IMAGE_INSPECT,
   IMAGE_SUMMARY,
   MASK,
   SUMMARY,
@@ -335,7 +336,7 @@ describe("inspectSections", () => {
       GraphDriver: { Name: "overlay2", Data: {} },
       ContainerConfig: { Cmd: ["/bin/sh"] },
     }
-    const sections = inspectSections(image, "image")
+    const sections = inspectSections(image, IMAGE_INSPECT)
     expect(sections.map((section) => section.key)).toEqual([
       IMAGE_SUMMARY,
       "Config",
@@ -348,7 +349,7 @@ describe("inspectSections", () => {
     ])
     expect(Object.keys(sections[0].value)).toEqual(["Id", "RepoTags", "Size"])
     expect(sections[0].hint).toMatch(/tags/)
-    expect(openingSection(sections)).toBe("Config")
+    expect(openingSection(sections, IMAGE_INSPECT)).toBe("Config")
   })
 
   test("opens on the configuration, or the first section a small document has", () => {

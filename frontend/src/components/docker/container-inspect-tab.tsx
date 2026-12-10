@@ -7,6 +7,7 @@ import {
   Clock,
   CodeBracket,
   Copy,
+  Database,
   FolderClosed,
   GitTag,
   Hash,
@@ -31,6 +32,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
+  CONTAINER_INSPECT,
   EVERYTHING,
   IMAGE_SUMMARY,
   MASK,
@@ -41,8 +43,9 @@ import {
   openingSection,
   sizeOf,
   stringKind,
+  VOLUME_INSPECT,
+  type InspectScheme,
   type InspectSection,
-  type InspectSubject,
   type Json,
 } from "@/components/docker/inspect"
 
@@ -59,6 +62,9 @@ const GLYPH: Record<string, Icon> = {
   NetworkSettings: NetworkDevice,
   Mounts: FolderClosed,
   GraphDriver: Layers,
+  [VOLUME_INSPECT.summary]: Database,
+  Options: SettingsSliders,
+  Labels: GitTag,
   [EVERYTHING]: CodeBracket,
 }
 
@@ -87,7 +93,7 @@ export function InspectView({
   current: picked,
   onPick,
   masked,
-  subject = "container",
+  scheme = CONTAINER_INSPECT,
 }: {
   doc: Record<string, Json>
   query: string
@@ -96,11 +102,11 @@ export function InspectView({
   onPick: (key: string) => void
   /** Whether `doc` has credentials masked, for what a copy says it took. */
   masked: boolean
-  /** Whose document it is: an image's page reads its own with this view. */
-  subject?: InspectSubject
+  /** What kind of document it is: a container's unless said. */
+  scheme?: InspectScheme
 }) {
-  const sections = useMemo(() => inspectSections(doc, subject), [doc, subject])
-  const opening = openingSection(sections)
+  const sections = useMemo(() => inspectSections(doc, scheme), [doc, scheme])
+  const opening = openingSection(sections, scheme)
   const current =
     sections.find((section) => section.key === picked) ??
     sections.find((section) => section.key === opening)!

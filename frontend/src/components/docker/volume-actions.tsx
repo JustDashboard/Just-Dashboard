@@ -66,9 +66,11 @@ export function useVolumeVerbs({
             )}
           </p>
           <p>
-            {standing(volume) === "down"
-              ? `It is what ${ownerOf(volume).name} left when it was taken down; deploying it again would start it empty.`
-              : "Nothing mounts it. A volume outlives the container that created it, so this is often the data from something that was removed and rebuilt — look at what is in it first if you are not sure."}
+            {volume.usersUnread
+              ? "Which containers mount it could not be read. Docker refuses to delete a volume a container mounts, running or stopped."
+              : standing(volume) === "down"
+                ? `It is what ${ownerOf(volume).name} left when it was taken down; deploying it again would start it empty.`
+                : "Nothing mounts it. A volume outlives the container that created it, so this is often the data from something that was removed and rebuilt — look at what is in it first if you are not sure."}
           </p>
         </>
       ),
@@ -115,7 +117,11 @@ export function useVolumeVerbs({
       key: "files",
       label: "Open in Files",
       icon: FolderOpen,
-      run: () => router.push(`/files?path=${encodeURIComponent(volume.mountpoint)}`),
+      // Where its files always are: a bind volume's mountpoint is an empty
+      // folder until a container starts (`dataPath`, which the list and the
+      // volume's own read both send).
+      run: () =>
+        router.push(`/files?path=${encodeURIComponent(volume.dataPath || volume.mountpoint)}`),
     })
     verbs.push({
       key: "copy-name",

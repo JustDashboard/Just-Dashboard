@@ -87,26 +87,6 @@ export const KNOWN: Record<string, Record<string, Record<string, number>>> = {
       'a "wiki_default"': 1,
     },
   },
-  docker__volumes__name: {
-    "label-content-name-mismatch": {
-      'a "3f9ad2c81e7b4f60a5d29c3e8b7f1a04d6e2c95b8a7f3d1e0c4b6a92f8e5d7c1"': 1,
-      'a "jellyfin-config"': 1,
-      'a "jellyfin-media"': 1,
-      'a "minio-data"': 1,
-      'a "monitoring_grafana"': 1,
-      'a "monitoring_prometheus"': 1,
-      'a "n8n_data"': 1,
-      'a "nas-backups"': 1,
-      'a "nextcloud_db"': 1,
-      'a "nextcloud_html"': 1,
-      'a "scratch"': 1,
-      'a "shop_pgdata"': 1,
-      'a "shop_redis"': 1,
-      'a "shop_uploads"': 1,
-      'a "uptime-kuma"': 1,
-      'a "vaultwarden-data"': 1,
-    },
-  },
   "logs--insights": {
     "label-content-name-mismatch": {
       'button "Show only the errors"': 1,

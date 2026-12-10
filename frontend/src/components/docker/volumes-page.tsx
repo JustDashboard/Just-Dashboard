@@ -94,7 +94,7 @@ export function VolumesPage() {
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const host = useDockerHost()
-  // Kept under names a volume's page reads too: its rail is this list,
+  // Kept for the session, so coming back from a volume's page finds the list
   // narrowed and ordered the way it was left.
   const [query, setQuery] = useSessionState(VOLUME_FILTER_KEYS.query, "")
   const [remembered, setShow] = useViewState<Show>(VOLUME_FILTER_KEYS.show, "all")

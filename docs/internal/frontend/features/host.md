@@ -154,7 +154,7 @@ lately (`overview-activity.tsx`), one row a container, newest first, opening the
 is still there; then the compose projects as one-line cards beside the disk (with the volumes
 nothing mounts) or the cleanup. Each Docker list page opens on `DockerIdentity page="…"` (the page's name
 as the title, "Docker 29.x" as the first fact); the container and stack pages put one command and
-`⋯` on the identity line, and Image and Volume draw their picture inside their first view. The table of every container is `/docker/containers` only: the section's
+`⋯` on the identity line, and Image draws its picture inside its first view. The table of every container is `/docker/containers` only: the section's
 title links to it and the verdict opens it narrowed to what is failing. The page is drawn before
 anything is read, every list as the ghosts of as many rows as it drew last time. Stacks (`stacks-tab.tsx`) lists each stack as a row of a grid read as a
 table (`stack-list.tsx`): marks, name and owner or directory, its state with what is wrong, then a
@@ -168,8 +168,8 @@ page's older order (the band, the ports-and-networks picture, the services table
 list beside it from `xl` (`stack-rail.tsx`, a copy of `procs/process-rail.tsx`): the list's own
 search, chips and order from its session keys, the item on screen filled (and drawn first when the
 filter does not hold it), Alt+↑ and Alt+↓ and the two arrows walking it with `?tab=` carried. A
-container's page and an image's have had no rail since 0.9.3: the operator asked for each alone,
-its views the whole width. The column itself is one component for a stack, a volume and a network
+container's page, an image's and a volume's have had no rail since 0.9.3: the operator asked for
+each alone, its views the whole width. The column itself is one component for a stack and a network
 (the shared `Rail` and `RailRow`, `components/rail.tsx`); each `*-rail.tsx` is its row and where its
 list comes from. Beside the rail the blocks that went side by side at 1280px and 1536px do so at
 1600px and 1856px (`beside-rail.ts`)
@@ -182,11 +182,13 @@ the picked one read beside it; Configuration is its settings and the inspect doc
 read from. `?tab=history` and `?tab=containers` land on Layers and the Overview.
 `tests/browser/docker-images.spec.ts`, `tests/browser/docker-image-page.spec.ts`
 
-A volume is a page of its own (`/docker/volumes/[name]`, `components/docker/volume-page.tsx`): its
-identity line with one command, a picture of the containers that mount it and the backup jobs that
-cover it, and its views in the address as `?tab=` — Files, Mounts, Backups, Configuration — with
-the volumes as a rail beside it from `xl`. `/docker/volumes?volume=<name>`, which opened the
-sheet this replaced, redirects to it. The Volumes page (`volumes-page.tsx`) is drawn as the
+A volume is a page of its own (`/docker/volumes/[name]`, `components/docker/volume-page.tsx`),
+drawn as a container's page since 0.9.3: no rail, no walk and no picture. Its identity line with
+Back up… as the one command where nothing covers it, then its views in the address as `?tab=` —
+the Overview (who mounts it, what backs it up, what fills it, and one line where a prune would
+delete it), and Files and Configuration as workbenches held to the window. The old `mounts` and
+`backups` views open the Overview. `/docker/volumes?volume=<name>`, which opened the sheet this
+replaced, redirects to it. The Volumes page (`volumes-page.tsx`) is drawn as the
 Containers page is: the identity line, then a toolbar (search; List / By holder; Reclaim with the
 bytes it frees, whose rows are washed while a mouse or the keyboard is on it) over chips by
 standing and a holder menu (`volume-toolbar.tsx`), then the list (`volume-list.tsx`), a grid read as a table with no frame
@@ -194,6 +196,23 @@ and a heading that holds to the top of the sheet. A volume is named by whose it 
 (`use-volume-owners.ts`: a deployment's by its project, the dashboard's own as Just Dashboard), and
 from `xl` the volumes nothing mounts can be chosen and deleted together (`volume-bulk.tsx`).
 Specs: `tests/browser/docker-volumes.spec.ts`, `tests/browser/docker-volume-page.spec.ts`.
+
+A volume's **Files** view (`volume-files-tab.tsx`, `VolumeFilesTab`) is the Files manager held
+inside the volume's data, as a container's Storage holds it inside a mount: `FileManager` with a
+`scope` whose layout keys are `docker.volume.files.*`, the crumbs starting at the volume's (short)
+name, the parent row and Alt+↑ stopping there, no typed path, no `/files` address or remembered
+folder written. Where it opens is `volumeFilesRoot` (`volumes.ts`): the inspect's `dataPath` (a
+plain volume's mountpoint, a bind volume's folder, the reason on hover), else a share's, a tmpfs's
+or another driver's mountpoint only while a running, paused or restarting container uses it, and
+otherwise one sentence with the reason on hover rather than an empty folder; a volume with no
+mountpoint has no Files view (`volumeFilesRoot` returns nothing). The side column is the volume
+(its size, the bound folder where that is not the mountpoint) and **Mounted by**, each container a
+one-height link to its Storage (`?tab=mounts`) with its mark and state, the path it sees the volume
+at and `ro`. Over the rows, a running database's volume says so in one line and a volume every
+container mounts read-only says that (`DatabaseLine`, `ReadOnlyLine`, `Unreachable` from
+`container-storage-tab.tsx`). A folder outside `JD_FILE_ROOTS` and a vanished one say so in place.
+On a phone the column and the folder are panes with `PaneBar` at the foot. Fixture:
+`tests/browser/docker-volume-files-fixture.ts`.
 
 **Implementation:** `components/docker/`; checked by `tests/browser/docker-overview.spec.ts`,
 `stacks-ui.spec.ts`, `stack-detail.spec.ts`, `container-page.spec.ts`, `docker-events.spec.ts` and
