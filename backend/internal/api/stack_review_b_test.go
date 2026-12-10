@@ -100,9 +100,12 @@ func removalContainer(id, name, state string, labels map[string]string, networks
 	}
 }
 
+// removalNetwork is a network compose made for project, labelled as compose
+// labels one: the project and the network's key in its file.
 func removalNetwork(id, name, project string) map[string]any {
 	return map[string]any{"Id": id, "Name": name, "Driver": "bridge", "Scope": "local",
-		"Labels": map[string]string{"com.docker.compose.project": project}}
+		"Labels": map[string]string{"com.docker.compose.project": project,
+			"com.docker.compose.network": strings.TrimPrefix(name, project+"_")}}
 }
 
 // failingDockerOnPath is fakeDockerOnPath for a compose that refuses: it
