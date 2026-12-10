@@ -7,8 +7,8 @@ import (
 
 // A URL's password, as the rules below read one: in scheme://user:password@host,
 // and in user:password@host written without a scheme, as a Go MySQL DSN
-// (app:pw@tcp(db:3306)/app) or a proxy setting (--proxy=user:pass@proxy:3128)
-// has it. The frontend's copy (container-env.ts, urlPasswords) reads the same,
+// (app:pw@tcp(db:3306)/app), a proxy setting (--proxy=user:pass@proxy:3128)
+// or a UNC path (//user:pass@server/share) has it. The frontend's copy (container-env.ts, urlPasswords) reads the same,
 // and testdata/credentials.json holds the two to the same answers.
 //
 // A value is read a word at a time, a word running to whitespace
@@ -23,8 +23,10 @@ import (
 //     So a path's "a:b@c" is not a user and a password, but
 //     https://host:8080/@scope is read as one: that hides a port and a path
 //     from a reader below system.admin, the cheap side to err on;
-//   - without a scheme, the user starts the word or follows one of =,;"'( and
-//     holds none of :/@"'=,;() or a space. A "//" after its ":" is a URL's
+//   - without a scheme, the user starts the word or follows one of =,;"'(,
+//     or a "//" that does (a UNC path's //user:password@server/share, a URL
+//     written without its scheme), and holds none of :/@"'=,;() or a
+//     space. A "//" after its ":" is a URL's
 //     authority (read above), and mailto:, sip: and the other schemes written
 //     without "//" (notCredentials) name an address, not a user. Nor is one
 //     letter before ":\" or ":/" a user: it is a Windows drive
@@ -87,12 +89,19 @@ func wordPassword(word, mask string) (int, int, bool) {
 		if u > 0 && strings.IndexByte(`=,;"'(`, word[u-1]) < 0 {
 			continue
 		}
-		colon := u
+		// A UNC path (//user:password@server/share, as a CIFS volume's device
+		// may be written) or a URL without its scheme opens with "//": the
+		// user follows it, as it follows a scheme's "://".
+		user := u
+		if strings.HasPrefix(word[u:at], "//") {
+			user = u + 2
+		}
+		colon := user
 		for colon < at && !isNotUserChar(word[colon]) {
 			colon++
 		}
-		if colon == u || word[colon] != ':' || strings.HasPrefix(word[colon+1:], "//") ||
-			isDrive(word, u, colon) || isAnyFold(word[u:colon], notCredentials) ||
+		if colon == user || word[colon] != ':' || strings.HasPrefix(word[colon+1:], "//") ||
+			isDrive(word, user, colon) || isAnyFold(word[user:colon], notCredentials) ||
 			!isPassword(word[colon+1:at], mask) {
 			continue
 		}

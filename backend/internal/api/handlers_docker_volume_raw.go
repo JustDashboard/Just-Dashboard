@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 )
 
@@ -29,10 +30,15 @@ func (s *Server) handleVolumeRaw(w http.ResponseWriter, r *http.Request) error {
 // `password`) is withheld whole, and any other is read as a line, which
 // finds the `password=`, `pass=`, `credentials=` and `secret=` parts of a
 // CIFS or Ceph share's `o` and a URL's password in a `device`. A cluster
-// volume's contexts are maps a CSI plugin fills in, read the same way.
+// volume's contexts are maps a CSI plugin fills in, read the same way, and
+// so is Status, what a volume driver says of the volume in any shape it
+// likes, which the typed read never sends.
 func redactRawVolume(doc map[string]any) {
 	rawLabels(doc, "Options")
 	rawLabels(doc, "Labels")
+	if status, ok := doc["Status"]; ok {
+		doc["Status"] = rawDriverStatus("", status)
+	}
 	cluster, ok := doc["ClusterVolume"].(map[string]any)
 	if !ok {
 		return
@@ -46,4 +52,27 @@ func redactRawVolume(doc map[string]any) {
 			rawLabels(status, "PublishContext")
 		}
 	}
+}
+
+// rawDriverStatus reads a driver's status as labels at every depth: each
+// string under a key by that key's name, and each string in a list as a
+// line, so a credential nested in an object a plugin chose is withheld as
+// one at the top is.
+func rawDriverStatus(name string, value any) any {
+	switch v := value.(type) {
+	case string:
+		if name == "" {
+			return dockerx.MaskCommandText(v)
+		}
+		return dockerx.MaskLabels(map[string]string{name: v})[name]
+	case map[string]any:
+		for key, item := range v {
+			v[key] = rawDriverStatus(key, item)
+		}
+	case []any:
+		for i, item := range v {
+			v[i] = rawDriverStatus("", item)
+		}
+	}
+	return value
 }

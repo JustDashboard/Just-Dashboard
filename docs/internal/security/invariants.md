@@ -974,8 +974,9 @@ Since 0.9.3 the same readers get command lines and labels the same way, with the
   volume's and a network's labels and options (a CIFS `password=`), an inline mount's driver options,
   the events' `owner` labels and the daemon's own labels (`/docker/info`) are read as labels.
 - **Everywhere.** A URL's password is withheld wherever it sits, with or without a scheme
-  (`user:pw@host`, a Go DSN's `app:pw@tcp(db)/app`), from the colon after the user to the word's last
-  `@`. A crontab's variables are withheld as a container's environment is.
+  (`user:pw@host`, a Go DSN's `app:pw@tcp(db)/app`, a CIFS share's UNC
+  `device=//user:pw@server/share`), from the colon after the user to the word's last `@`. A
+  crontab's variables are withheld as a container's environment is.
 - **Left as they are.** A `$VAR` or `${VAR}` reference is never withheld. Neither is a flag that names
   where a credential is kept (`--password-file`), an image digest (`nginx@sha256:…`), an address
   (`mailto:`, `sip:`), a Windows drive's path (`C:\app\node_modules\@types`) or an empty password.

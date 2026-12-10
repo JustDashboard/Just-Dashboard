@@ -16,9 +16,11 @@ import (
 // The credentials the volumes below hold, each in a shape a driver option
 // or a label really takes: a CIFS share's `o`, a Ceph `secret=`, an rclone
 // plugin's option named for its password, a URL's password in a device, a
-// cluster volume's context, a label named for a token.
+// cluster volume's context, a label named for a token, a UNC device's
+// user:password.
 var volumeSecrets = []string{
 	"s3cret-cifs", "s3cret-ceph", "s3cret-sftp", "s3cret-url", "s3cret-context", "s3cret-label",
+	"s3cret-unc", "s3cret-status", "s3cret-status-url", "s3cret-status-deep",
 }
 
 // volumeRawRouter serves the Docker routes as role against an engine holding
@@ -44,10 +46,15 @@ func volumeRawEngine(t *testing.T) string {
 		"ceph": `{"Name":"ceph","Driver":"local","Mountpoint":"/var/lib/docker/volumes/ceph/_data",
 			"CreatedAt":"2026-12-01T00:00:00Z","Scope":"local","Labels":null,
 			"Options":{"type":"ceph","device":"198.51.100.4:/","o":"name=admin,secret=s3cret-ceph"}}`,
+		"unc": `{"Name":"unc","Driver":"local","Mountpoint":"/var/lib/docker/volumes/unc/_data",
+			"CreatedAt":"2026-12-01T00:00:00Z","Scope":"local","Labels":null,
+			"Options":{"type":"cifs","device":"//backup:s3cret-unc@192.0.2.10/media","o":"vers=3.0"}}`,
 		"remote": `{"Name":"remote","Driver":"rclone","Mountpoint":"","CreatedAt":"2026-12-01T00:00:00Z",
 			"Scope":"global","Labels":{},
 			"Options":{"type":"sftp","sftp-host":"203.0.113.7","sftp-user":"backup","sftp-pass":"s3cret-sftp",
 				"remote":"https://backup:s3cret-url@dav.example.com/files"},
+			"Status":{"password":"s3cret-status","endpoint":"https://backup:s3cret-status-url@dav.example.com",
+				"session":{"auth":{"token":"s3cret-status-deep"},"retries":3},"hosts":["203.0.113.7"]},
 			"ClusterVolume":{"ID":"c1","Info":{"VolumeContext":{"token":"s3cret-context","zone":"a"}}}}`,
 	}
 	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -78,6 +85,7 @@ var volumeReads = []string{
 	"/docker/volumes/media", "/docker/volumes/media/raw",
 	"/docker/volumes/ceph", "/docker/volumes/ceph/raw",
 	"/docker/volumes/remote", "/docker/volumes/remote/raw",
+	"/docker/volumes/unc", "/docker/volumes/unc/raw",
 }
 
 // An administrator reads a volume's inspect document as the Engine wrote it;
@@ -156,6 +164,25 @@ func TestTheVolumeRawReadWithholdsWhatTheTypedReadDoes(t *testing.T) {
 		context := raw["ClusterVolume"].(map[string]any)["Info"].(map[string]any)["VolumeContext"].(map[string]any)
 		if context["token"] != mask || context["zone"] != "a" {
 			t.Errorf("%s cluster context = %v", role, context)
+		}
+
+		// What the driver reports is read as labels at every depth, and the
+		// rest of it, numbers and lists included, is kept.
+		status := raw["Status"].(map[string]any)
+		session := status["session"].(map[string]any)
+		if status["password"] != mask || status["endpoint"] != "https://backup:"+mask+"@dav.example.com" ||
+			session["auth"].(map[string]any)["token"] != mask || session["retries"] != float64(3) ||
+			status["hosts"].([]any)[0] != "203.0.113.7" {
+			t.Errorf("%s driver status = %v", role, status)
+		}
+
+		// A share's address and user stay; only the password is withheld.
+		rec = gwDo(reader, http.MethodGet, "/docker/volumes/unc/raw", "")
+		if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+			t.Fatal(err)
+		}
+		if device := raw["Options"].(map[string]any)["device"]; device != "//backup:"+mask+"@192.0.2.10/media" {
+			t.Errorf("%s UNC device = %v", role, device)
 		}
 	}
 }

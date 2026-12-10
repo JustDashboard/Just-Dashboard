@@ -355,9 +355,10 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
     named for one (`{"password":"x"}`, `password: x`, a registry's `"auth"`). A name with neither
     quotes nor a space after its colon is not read as a field (`secret:latest`). A URL's password
     (`urlPasswords`, word by word: from the colon after the user to the word's last `@`, with or
-    without a scheme, so Azure's `user@server:pw@host`, a Go DSN's `app:pw@tcp(db)/app` and a
-    proxy's `user:pw@proxy:3128` are read; an image digest's `@sha256:`, `mailto:`/`sip:` and other
-    addresses, a Windows drive's path (`C:\app\…\@types`, `d:/art/logo@2x.png`), an empty
+    without a scheme, so Azure's `user@server:pw@host`, a Go DSN's `app:pw@tcp(db)/app`, a
+    proxy's `user:pw@proxy:3128` and a UNC path (a CIFS volume's `device=//user:pw@server/share`)
+    are read; an image digest's `@sha256:`, `mailto:`/`sip:` and other addresses, a Windows drive's
+    path (`C:\app\…\@types`, `d:/art/logo@2x.png`), an empty
     password and a reference are not). A label whose dotted part is a
     credential's name or `basicauth`/`digestauth` (`IsSecretLabel`).
   - **What is left.** A `$VAR` or `${VAR}` reference, the server's own placeholder, and everything
@@ -368,7 +369,7 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
     unescaping anything; a value quoted inside it (`\"…\"`) runs to its closing escaped quote. A
     setting or flag that takes no credential consumes only its name, so its value is read in turn
     and a line is read once: every rule is linear in the line's length (`TestReadingAValueIsLinear`
-    holds 20 shapes of half a megabyte to it; a process's argv is anyone's to write). An argv the
+    holds 23 shapes of half a megabyte to it; a process's argv is anyone's to write). An argv the
     Engine keeps in parts (entrypoint and command, path and args) is read as the one argv it runs as
     (`MaskCommandParts`), so `ENTRYPOINT ["redis-cli"]` with `CMD ["-a", "x"]` is read together.
   - **The views.** The container listing and its stream (`WithheldContainers`, a new slice: the
@@ -381,8 +382,9 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
     log options). The image list's labels. An image's detail (`WithholdImageDetail`: env, labels,
     command, entrypoint, and history lines such as `ENV DB_PASSWORD=…`). A volume's labels and
     options (a CIFS `o=…,password=…`) on the list and the inspect, and on its raw inspect
-    (`redactRawVolume`: `Options`, `Labels` and a cluster volume's `VolumeContext` and
-    `PublishContext`), a network's labels and options.
+    (`redactRawVolume`: `Options`, `Labels`, a cluster volume's `VolumeContext` and
+    `PublishContext`, and the driver's `Status` read as labels at every depth, which the typed read
+    never sends), a network's labels and options.
     The events' `owner` labels on the list, its stream and a deployment's lifecycle feed
     (`WithholdEvents`). The daemon's report on `/docker/info` (`WithholdInfo`: its labels, a
     proxy's and a registry mirror's address).
@@ -1682,8 +1684,9 @@ for an administrator and masked below one as `/docker/volumes/{name}` is (`handl
 compose file's top-level `volumes:`: its own project's file, or for a volume compose did not make
 the file of a stack whose containers mount it, where it is declared `external`. Driver options are
 masked by `dockerx.MaskLabels`, which reads a value whose name is not a credential's as a line, so a
-CIFS or Ceph `o`'s `password=`, `pass=`, `credentials=` and `secret=` parts are withheld and the
-share's address and user kept; a plugin's option named for one (`sftp-pass`) is withheld whole.
+CIFS or Ceph `o`'s `password=`, `pass=`, `credentials=` and `secret=` parts and a UNC path's password
+(`device=//user:pw@server/share`) are withheld and the share's address and user kept; a plugin's
+option named for one (`sftp-pass`) is withheld whole.
 Docker cannot change a volume's driver, options or labels once it is made, so the only edit offered
 is the compose file's, on its stack's page.
 
