@@ -644,6 +644,37 @@ test.describe("native Files interactions", () => {
   })
 })
 
+test("a folder's menu offers a shell there only to an account the terminal lets in", async ({
+  page,
+}) => {
+  // The terminal refuses an account without its capability: the menu offered
+  // a way in that went nowhere, to a read-only account and to one whose role
+  // leaves the shell out.
+  await mockFiles(page)
+  const folder = page.locator(`[data-entry-path='${home}/photos']`)
+  const menu = page.getByRole("menu")
+  const shell = menu.getByRole("menuitem", { name: "Open a shell here" })
+  await openFiles(page)
+  await folder.click({ button: "right" })
+  await expect(menu.getByRole("menuitem", { name: "Open in Git" })).toBeVisible()
+  await expect(shell).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(menu).toHaveCount(0)
+
+  for (const capabilities of [
+    ["read"],
+    user.capabilities.filter((capability) => capability !== "terminal"),
+  ]) {
+    await page.route("**/api/v1/auth/session", (route) => json(route, { ...user, capabilities }))
+    await openFiles(page)
+    await folder.click({ button: "right" })
+    await expect(menu.getByRole("menuitem", { name: "Open in Git" })).toBeVisible()
+    await expect(shell).toHaveCount(0)
+    await page.keyboard.press("Escape")
+    await expect(menu).toHaveCount(0)
+  }
+})
+
 test("Pause animations reaches a page already open: the selection bar arrives still", async ({
   page,
 }) => {

@@ -2,7 +2,16 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import { recordProgress } from "./progress-recording"
 import { risen } from "./risen"
 import { expectRowIsOneStop } from "./row-name-stop"
-import { CONTAINERS, DETAIL, mockStackDetail, statsFrame, user } from "./stack-detail-fixture"
+import {
+  CONTAINERS,
+  DETAIL,
+  idOf,
+  mockStackDetail,
+  SPECS,
+  statsFrame,
+  user,
+} from "./stack-detail-fixture"
+import { showcaseFleet } from "./deploy-fixture"
 
 /**
  * A stack's own page (`/docker/stacks/<name>`), over `shop`: six services,
@@ -203,6 +212,52 @@ test("the Overview holds still as the containers' readings land", async ({ page 
   expect(await measure()).toEqual(before)
 })
 
+// D11 below 2xl, where Recent is under the ways in rather than beside them:
+// the Networks table is read off the containers' socket, and Recent drawn
+// before it was pushed down by the table's height as the socket landed.
+test("Recent waits for the containers' socket, so the Networks table lands under nothing", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  let land!: () => void
+  const held = new Promise<void>((resolve) => (land = resolve))
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, async (socket) => {
+    await held
+    socket.send(JSON.stringify({ type: "containers", data: CONTAINERS }))
+    socket.send(JSON.stringify({ type: "stats", data: statsFrame(-2) }))
+    socket.send(JSON.stringify({ type: "stats", data: statsFrame(0) }))
+  })
+  await page.setViewportSize({ width: 1440, height: 1600 })
+  await page.goto("/docker/stacks/shop")
+
+  const ports = page.getByRole("region", { name: "Ports" })
+  const recent = page.getByRole("region", { name: "Recent" })
+  await expect(ports).toBeVisible()
+  await expect(page.getByRole("region", { name: "Networks" })).toHaveCount(0)
+  await expect(recent).toHaveCount(0)
+  await risen(page)
+  const top = (locator: Locator) => locator.evaluate((el) => el.getBoundingClientRect().top)
+  const before = await top(ports)
+
+  land()
+  const networks = page.getByRole("region", { name: "Networks" })
+  await expect(networks).toBeVisible()
+  await expect(recent).toBeVisible()
+  await risen(page)
+  expect(await top(ports)).toBe(before)
+  const under = await networks.evaluate((el) => el.getBoundingClientRect().bottom)
+  expect(await top(recent)).toBeGreaterThanOrEqual(under)
+})
+
+test("Recent is drawn anyway when the containers' socket never answers", async ({ page }) => {
+  await mockStackDetail(page)
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, () => {})
+  await page.setViewportSize({ width: 1440, height: 1600 })
+  await page.goto("/docker/stacks/shop")
+  await expect(page.getByRole("region", { name: "Ports" })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Recent" })).toBeVisible({ timeout: 15_000 })
+})
+
 test("the Overview reads top down: the services, the readings, the ways in, then Recent", async ({
   page,
 }) => {
@@ -311,6 +366,56 @@ test("on a phone each service is drawn down the row, with nothing dropped", asyn
   }
 })
 
+for (const width of [320, 390]) {
+  test(`on a phone a service's figures run on under its verbs at ${width}px`, async ({ page }) => {
+    // Beside the verbs the line was cut at 240px: the memory mid-unit at 320,
+    // the port at 390, with the column under the verbs left empty.
+    await mockStackDetail(page)
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto("/docker/stacks/shop")
+
+    const api = page.locator("li[data-workspace-item='api']")
+    const line = api.locator("p").filter({ hasText: /% CPU/ })
+    const memory = line.getByText(/^\d+\.\d MB$/)
+    await expect(memory).toBeVisible()
+    await risen(page)
+    const lineBox = (await line.boundingBox())!
+    const memoryBox = (await memory.boundingBox())!
+    const verbsBox = (await api.getByRole("button").last().boundingBox())!
+    expect(lineBox.x + lineBox.width).toBeGreaterThan(verbsBox.x + verbsBox.width / 2)
+    expect(memoryBox.x + memoryBox.width).toBeLessThanOrEqual(lineBox.x + lineBox.width)
+    if (width === 390) {
+      expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    // The services' count stays on the chips' line rather than one of its own.
+    const head = page.getByRole("region", { name: "Services" }).locator("[data-slot=panel-header]")
+    const chips = (await head.getByRole("group", { name: "State" }).boundingBox())!
+    const count = (await head.locator("[data-slot=panel-count]").boundingBox())!
+    expect(count.y).toBeLessThan(chips.y + chips.height)
+  })
+}
+
+test("on a phone every service's row is one height, however many figures it has", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/docker/stacks/shop")
+
+  const rows = page.locator("li[data-workspace-item]")
+  await expect(rows).toHaveCount(6)
+  // The api's figures (processor, memory, its port on one address) are the
+  // longest; they are one line, cut short, not a second line under it.
+  await expect(page.locator("li[data-workspace-item='api']")).toContainText(
+    /% CPU.*127\.0\.0\.1:3000/,
+  )
+  await risen(page)
+  const heights = await rows.evaluateAll((all) =>
+    all.map((row) => Math.round(row.getBoundingClientRect().height)),
+  )
+  expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1)
+})
+
 test("at 1440 the services are a table drawn across, every name whole", async ({ page }) => {
   await mockStackDetail(page)
   // With no rail beside it (0.9.3) a 1440 window leaves the table its column.
@@ -357,6 +462,257 @@ test("a stack nothing has been created for says so, and deploys", async ({ page 
   await expect(page.getByRole("region", { name: "Ports" })).toHaveCount(0)
   await empty.getByRole("button", { name: "Deploy" }).click()
   await expect.poll(() => mocks.runs).toEqual(["up"])
+})
+
+test("a stack with nothing running has no Resources: the services say it", async ({ page }) => {
+  const exited = { state: "exited", status: "Exited (0) 2 hours ago", health: undefined }
+  await mockStackDetail(page, {
+    detail: {
+      ...DETAIL,
+      services: DETAIL.services.map((s) => ("missing" in s ? s : { ...s, ...exited })),
+      running: 0,
+      state: "stopped",
+    },
+    containers: CONTAINERS.map((c) => ({
+      ...c,
+      ...exited,
+      startedAt: undefined,
+      uptimeSeconds: 0,
+      inspected: false,
+    })),
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop")
+
+  await expect(page.locator("tr[data-workspace-item]")).toHaveCount(6)
+  await expect(page.getByRole("region", { name: "Ports" })).toBeVisible()
+  await expect(page.getByTestId("stack-readings")).toHaveCount(0)
+  await expect(page.getByText("Nothing running")).toHaveCount(0)
+})
+
+test("a scaled service is one service on the identity line and one source in Logs", async ({
+  page,
+}) => {
+  // web runs a second replica, which has no port of its own.
+  const second = {
+    ...CONTAINERS[0],
+    id: idOf({ ...SPECS[0], id: "b1f0c3d2e4b5" }),
+    name: "shop-web-2",
+    names: ["shop-web-2"],
+    ports: [],
+  }
+  await mockStackDetail(page, {
+    detail: {
+      ...DETAIL,
+      services: [...DETAIL.services, { ...DETAIL.services[0], container: second.id, ports: [] }],
+    },
+    containers: [...CONTAINERS, second],
+  })
+  const asked = sourcesAsked(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop")
+
+  // Two rows for web, and still four of the six services running, not five.
+  await expect(page.locator("tr[data-workspace-item='web #2']")).toBeVisible()
+  const identity = page.locator("[data-slot='host-identity']")
+  await expect(identity.getByText("4 of 6 running")).toBeVisible()
+
+  await page
+    .getByRole("tablist", { name: "Views of shop" })
+    .getByRole("tab", { name: "Logs" })
+    .click()
+  const source = page.getByRole("combobox", { name: "Source" })
+  await source.click()
+  // All services, web, api, worker, db, cache, the daemon: no "web #2",
+  // which names no service compose can read the logs of.
+  await expect(page.getByRole("option")).toHaveCount(7)
+  await expect(page.getByRole("option", { name: /#2/ })).toHaveCount(0)
+  await page.getByRole("option", { name: /^web/ }).click()
+  await expect(source).toHaveText("web")
+  await expect.poll(() => asked).toContain("stack:shop/web")
+})
+
+test("with no compose file to read, a scaled service is still one service on the line", async ({
+  page,
+}) => {
+  // The server counts containers when it has no file (`total` is 3 here):
+  // web's two replicas up and db down was "1 of 3 running".
+  const up = { state: "running", status: "Up 2 hours", ports: [] }
+  await mockStackDetail(page, {
+    detail: {
+      ...DETAIL,
+      configFiles: [],
+      configPath: "",
+      managed: false,
+      declared: [],
+      declaredSource: "",
+      total: 3,
+      containers: 3,
+      git: undefined,
+      services: [
+        { ...up, name: "web", container: "w1", image: "nginx:1.27-alpine" },
+        { ...up, name: "web", container: "w2", image: "nginx:1.27-alpine" },
+        {
+          name: "db",
+          container: "d1",
+          state: "exited",
+          status: "Exited (0) 1 hour ago",
+          image: "postgres:16-alpine",
+          ports: [],
+        },
+      ],
+    },
+    containers: [],
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop")
+
+  const identity = page.locator("[data-slot='host-identity']")
+  await expect(page.locator("tr[data-workspace-item]")).toHaveCount(3)
+  await expect(identity.getByText("1 of 2 running")).toBeVisible()
+  // The verdict counts services too.
+  await expect(identity.getByText("1 of 2 stopped")).toBeVisible()
+  await expect(identity).not.toContainText("of 3")
+})
+
+test("Resources comes back without a reload once a service starts", async ({ page }) => {
+  const exited = { state: "exited", status: "Exited (0) 2 hours ago", health: undefined }
+  const stopped = CONTAINERS.map((c) => ({
+    ...c,
+    ...exited,
+    startedAt: undefined,
+    uptimeSeconds: 0,
+    inspected: false,
+  }))
+  await mockStackDetail(page, {
+    detail: {
+      ...DETAIL,
+      services: DETAIL.services.map((s) => ("missing" in s ? s : { ...s, ...exited })),
+      running: 0,
+      state: "stopped",
+    },
+  })
+  let start!: () => void
+  const started = new Promise<void>((resolve) => (start = resolve))
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, async (socket) => {
+    socket.send(JSON.stringify({ type: "containers", data: stopped }))
+    await started
+    socket.send(JSON.stringify({ type: "containers", data: CONTAINERS }))
+    socket.send(JSON.stringify({ type: "stats", data: statsFrame(-2) }))
+    socket.send(JSON.stringify({ type: "stats", data: statsFrame(0) }))
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop")
+
+  await expect(page.getByRole("region", { name: "Ports" })).toBeVisible()
+  await expect(page.getByTestId("stack-readings")).toHaveCount(0)
+  start()
+  await expect(page.getByTestId("stack-readings")).toContainText("of 4 cores")
+})
+
+test("a replica's change in Recent is named by its replica and opens it", async ({ page }) => {
+  const second = {
+    ...CONTAINERS[0],
+    id: idOf({ ...SPECS[0], id: "b1f0c3d2e4b5" }),
+    name: "shop-web-2",
+    names: ["shop-web-2"],
+    ports: [],
+  }
+  await mockStackDetail(page, {
+    detail: {
+      ...DETAIL,
+      services: [...DETAIL.services, { ...DETAIL.services[0], container: second.id, ports: [] }],
+    },
+    containers: [...CONTAINERS, second],
+  })
+  // The second replica crashed a minute ago: its event carries the service's name.
+  await page.route(
+    (url) => url.pathname === "/api/v1/docker/events",
+    (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          listening: true,
+          since: new Date(Date.now() - 86_400_000).toISOString(),
+          buffered: 1,
+          events: [
+            {
+              time: new Date(Date.now() - 60_000).toISOString(),
+              type: "container",
+              action: "die",
+              name: "shop-web-2",
+              id: second.id,
+              image: "nginx:1.27-alpine",
+              stack: "shop",
+              service: "web",
+              exitCode: "1",
+              message: "web exited with code 1",
+              level: "error",
+              source: "compose",
+            },
+          ],
+        }),
+      }),
+  )
+  await page.setViewportSize({ width: 1440, height: 1600 })
+  await page.goto("/docker/stacks/shop")
+
+  const recent = page.getByRole("region", { name: "Recent" })
+  const row = recent.getByRole("listitem").first()
+  await expect(row).toContainText("web #2")
+  await row.getByRole("button", { name: "web #2" }).click()
+  await expect(page).toHaveURL(new RegExp(`/docker/containers/${second.id}$`))
+})
+
+// D11 below 2xl: the routes add the Ports table's proxy and firewall lines
+// under it, which pushed the Networks table and Recent down as they landed.
+test("the Networks table and Recent wait for the ports' routes as well as the socket", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  let trace!: () => void
+  const traced = new Promise<void>((resolve) => (trace = resolve))
+  await page.route("**/api/v1/docker/stacks/shop/routes", async (route) => {
+    await traced
+    await route.fallback()
+  })
+  await page.setViewportSize({ width: 1440, height: 1600 })
+  await page.goto("/docker/stacks/shop")
+
+  const ports = page.getByRole("region", { name: "Ports" })
+  const networks = page.getByRole("region", { name: "Networks" })
+  const recent = page.getByRole("region", { name: "Recent" })
+  await expect(ports).toBeVisible()
+  // The socket has answered: the services read their containers' frames.
+  await expect(page.getByTestId("stack-readings")).toContainText("of 4 cores")
+  await expect(networks).toHaveCount(0)
+  await expect(recent).toHaveCount(0)
+  await risen(page)
+  const top = (locator: Locator) => locator.evaluate((el) => el.getBoundingClientRect().top)
+  const before = await top(ports)
+
+  trace()
+  const around = page.getByText("Reachable around the proxy.", { exact: false })
+  await expect(around).toBeVisible()
+  await expect(networks).toBeVisible()
+  await expect(recent).toBeVisible()
+  await risen(page)
+  expect(await top(ports)).toBe(before)
+  const under = await around.evaluate((el) => el.getBoundingClientRect().bottom)
+  expect(await top(networks)).toBeGreaterThanOrEqual(under)
+})
+
+test("a containers' socket that closes before its first frame holds nothing back", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (socket) => socket.close())
+  await page.setViewportSize({ width: 1440, height: 1600 })
+  await page.goto("/docker/stacks/shop")
+  await expect(page.getByRole("region", { name: "Ports" })).toBeVisible()
+  // Well inside the five seconds a socket that opens and says nothing is given.
+  await expect(page.getByRole("region", { name: "Recent" })).toBeVisible({ timeout: 3_500 })
 })
 
 test("a stack whose compose file does not parse says so, and opens the file", async ({ page }) => {
@@ -465,6 +821,72 @@ test("Files is the file manager held inside the stack's directory", async ({ pag
   const box = await reads.boundingBox()
   expect(box!.y + box!.height).toBeGreaterThan(900 - 48)
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(900)
+})
+
+// D11: the reads land at once under the directory and the compose file,
+// rather than the .env coming in between rows already drawn.
+test("what compose reads lands together, under the directory and the compose file", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route("**/api/v1/files/stat**", async (route) => {
+    await held
+    await route.fallback()
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const configRead = page.waitForResponse("**/api/v1/docker/stacks/shop/config")
+  await page.goto("/docker/stacks/shop?tab=files")
+
+  const reads = page.getByRole("navigation", { name: "What compose reads" })
+  const rows = reads.locator("[data-stack-read]")
+  await expect(rows.first()).toBeVisible()
+  // The compose file is read and drawn from; the disk has not answered for
+  // anything yet.
+  await configRead
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  )
+  await risen(page)
+  await expect(rows).toHaveCount(2)
+  const names = () =>
+    rows.evaluateAll((all) => all.map((row) => row.getAttribute("data-stack-read")))
+  expect(await names()).toEqual([".", "compose.yaml"])
+  const tops = () =>
+    rows.evaluateAll((all) => all.slice(0, 2).map((row) => row.getBoundingClientRect().top))
+  const before = await tops()
+
+  answer()
+  await expect(reads.locator('[data-stack-read=".env"]')).toBeVisible()
+  expect((await names()).slice(0, 2)).toEqual([".", "compose.yaml"])
+  expect(await tops()).toEqual(before)
+})
+
+test("a path the disk never answers for holds what compose reads only so long", async ({
+  page,
+}) => {
+  // A stat on a mount that no longer answers is held open as long as the
+  // kernel holds it: the column listed the directory and the file forever.
+  await mockStackDetail(page)
+  await page.route("**/api/v1/files/stat**", async (route) => {
+    if (new URL(route.request().url()).searchParams.get("path") === "/srv/shop/.env") return
+    await route.fallback()
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop?tab=files")
+
+  const reads = page.getByRole("navigation", { name: "What compose reads" })
+  await expect(reads.locator('[data-stack-read="compose.yaml"]')).toBeVisible()
+  await expect(reads.locator('[data-stack-read="app"]')).toBeVisible({ timeout: 15_000 })
+  await expect(reads.locator('[data-stack-read="nginx"]')).toBeVisible()
+  // The file names the one the disk never answered for, so it is listed, and
+  // not said to be missing from a disk that never said so.
+  const env = reads.locator('[data-stack-read=".env"]')
+  await expect(env).toBeVisible()
+  await expect(env).not.toContainText(
+    /Compose (cannot|refuses)|Not on this server|creates it empty/,
+  )
 })
 
 test("the compose file opens in the Compose view, not the plain editor", async ({ page }) => {
@@ -656,6 +1078,46 @@ test("Events names each row by its service, rows keep their height, and an exit 
   await expect.poll(lastHistory).toEqual(["stack:shop/worker", 120_000])
 })
 
+// Rows in a list never grow: a loop's verbs wrapped Output to a line of its
+// own at 390px, and a row with verbs stood taller than one without at 1440.
+for (const width of [390, 1440]) {
+  test(`every Events row is one height at ${width}px`, async ({ page }) => {
+    await mockStackDetail(page)
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto("/docker/stacks/shop?tab=logs")
+    if (width < 640) {
+      await page
+        .getByRole("navigation", { name: "Log view" })
+        .getByRole("button", { name: /^Events/ })
+        .click()
+    } else {
+      await page
+        .getByRole("tablist", { name: "Log view" })
+        .getByRole("tab", { name: "Events" })
+        .click()
+    }
+    const events = page.getByRole("region", { name: "Stack events" })
+    const rows = events.getByRole("listitem")
+    await expect(rows.filter({ hasText: /^Restarted ×/ })).toBeVisible()
+    await expect(rows.filter({ hasText: "web exited with code 143" })).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    await risen(page)
+    const heights = await rows.evaluateAll((all) =>
+      all.map((row) => Math.round(row.getBoundingClientRect().height)),
+    )
+    expect(heights.length).toBeGreaterThan(4)
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1)
+    // Every verb is still there, by its name, with nothing scrolling sideways.
+    const loop = rows.filter({ hasText: /^Restarted ×/ })
+    await expect(loop.getByRole("button", { name: /^Show the \d+ events$/ })).toBeVisible()
+    await expect(loop.getByRole("button", { name: "Last lines" })).toBeVisible()
+    await expect(loop.getByRole("button", { name: "Output around this" })).toBeVisible()
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true)
+  })
+}
+
 test("Logs takes the window under the views", async ({ page }) => {
   await mockStackDetail(page)
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -798,4 +1260,141 @@ test("an address kept from before names the stack's folder, and moves to the sta
     page.locator("[data-slot='host-identity']").getByText("shop", { exact: true }),
   ).toBeVisible()
   await expect(page.locator("[data-slot=stack-compose]")).toBeVisible()
+})
+
+test("the dashboard's own stack is read, never run, as the Stacks list holds it", async ({
+  page,
+}) => {
+  const containers = CONTAINERS.map((c) => ({
+    ...c,
+    labels: { ...c.labels, "io.just-dashboard.role": "dashboard" },
+  }))
+  await mockStackDetail(page, { containers })
+  await page.setViewportSize({ width: 1680, height: 1000 })
+  await page.goto("/docker/stacks/shop")
+
+  const identity = page.locator("[data-slot=host-identity]")
+  await expect(identity.getByTitle(/dashboard's own stack/)).toHaveText("Read-only")
+  await expect(page.locator("tr[data-workspace-item]")).toHaveCount(6)
+  for (const verb of ["Deploy", "Restart", "Stop", "Create", "Recreate"]) {
+    await expect(page.getByRole("button", { name: verb, exact: true })).toHaveCount(0)
+  }
+  // The one way in it keeps is its directory's shell, and there is no menu
+  // of the rest.
+  await expect(identity.getByRole("button", { name: "Open a shell here" })).toBeVisible()
+  await expect(identity.getByRole("button", { name: "More actions for shop" })).toHaveCount(0)
+
+  // Its compose file is read, never saved or restored, by a link straight to it too.
+  await page.goto("/docker/stacks/shop?tab=compose")
+  const compose = page.locator("[data-slot=stack-compose]")
+  await expect(page.locator(".monaco-editor")).toBeVisible({ timeout: 20_000 })
+  await page.locator(".monaco-editor .view-lines").click()
+  await page.keyboard.type("# edited")
+  await expect(compose.getByText("Unsaved changes")).toHaveCount(0)
+  await expect(compose.getByRole("button", { name: "Save", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("tab", { name: /^Compose/ })).not.toContainText("Unsaved")
+  await page.goto("/docker/stacks/shop?tab=history")
+  await page
+    .getByRole("list", { name: "Deployments" })
+    .getByRole("button", { name: /Recreated/ })
+    .click()
+  await expect(page.getByText("api is no longer on this server")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Restore", exact: true })).toHaveCount(0)
+})
+
+test("the dashboard run under another name is read-only from its first read", async ({ page }) => {
+  // No label yet, the socket holding its first frame: the backend service's
+  // image says whose stack it is.
+  await mockStackDetail(page, {
+    detail: {
+      ...DETAIL,
+      services: [
+        ...DETAIL.services,
+        {
+          name: "backend",
+          container: "b1",
+          state: "running",
+          status: "Up 2 hours",
+          image: "ghcr.io/justdashboard/just-dashboard-backend:0.9.3",
+          ports: [],
+        },
+      ],
+    },
+  })
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, () => {})
+  await page.setViewportSize({ width: 1680, height: 1000 })
+  await page.goto("/docker/stacks/shop")
+
+  const identity = page.locator("[data-slot=host-identity]")
+  await expect(identity.getByTitle(/dashboard's own stack/)).toHaveText("Read-only")
+  await expect(page.locator("tr[data-workspace-item]")).toHaveCount(7)
+  for (const verb of ["Deploy", "Restart", "Stop", "Create", "Recreate"]) {
+    await expect(page.getByRole("button", { name: verb, exact: true })).toHaveCount(0)
+  }
+})
+
+test("a deployment's stack is named by its project on its line, as the Stacks list names it", async ({
+  page,
+}) => {
+  const labels = {
+    "io.just-dashboard.managed": "true",
+    "io.just-dashboard.environment-id": "111",
+    "io.just-dashboard.release-number": "12",
+  }
+  const containers = CONTAINERS.map((c) => ({
+    ...c,
+    composeStack: "jd-e111",
+    labels: { ...c.labels, ...labels, "com.docker.compose.project": "jd-e111" },
+  }))
+  await mockStackDetail(page, { containers })
+  const detail = { ...DETAIL, name: "jd-e111", git: undefined }
+  await page.route(
+    (url) => url.pathname === "/api/v1/docker/stacks/jd-e111",
+    (route) => route.fulfill({ json: detail }),
+  )
+  await page.route(
+    (url) => url.pathname === "/api/v1/deploy/" && url.searchParams.get("view") === "fleet",
+    (route) =>
+      route.fulfill({
+        json: {
+          deployments: showcaseFleet,
+          activeWork: [],
+          slots: { heavyUsed: 0, heavyCapacity: 1, lightUsed: 0, lightCapacity: 4 },
+        },
+      }),
+  )
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/jd-e111")
+
+  const identity = page.locator("[data-slot=host-identity]")
+  await expect(identity.getByText("shop-stack", { exact: true })).toBeVisible()
+  const deployment = identity.getByRole("link", { name: "Deployment", exact: true })
+  await expect(deployment).toHaveAttribute("href", "/deploy/11")
+  await expect(identity.getByTitle("The compose project jd-e111")).toHaveText("jd-e111")
+  // Its compose verbs stay, as on the list.
+  await expect(identity.getByRole("button", { name: "More actions for shop-stack" })).toBeVisible()
+})
+
+test("without the fleet, a deployment's stack keeps its compose name on its line", async ({
+  page,
+}) => {
+  const containers = CONTAINERS.map((c) => ({
+    ...c,
+    composeStack: "jd-e111",
+    labels: {
+      ...c.labels,
+      "io.just-dashboard.managed": "true",
+      "io.just-dashboard.environment-id": "111",
+    },
+  }))
+  await mockStackDetail(page, { containers })
+  await page.route(
+    (url) => url.pathname === "/api/v1/docker/stacks/jd-e111",
+    (route) => route.fulfill({ json: { ...DETAIL, name: "jd-e111" } }),
+  )
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/jd-e111")
+  const identity = page.locator("[data-slot=host-identity]")
+  await expect(identity.getByText("jd-e111", { exact: true })).toBeVisible()
+  await expect(identity.getByRole("link", { name: "Deployment", exact: true })).toHaveCount(0)
 })

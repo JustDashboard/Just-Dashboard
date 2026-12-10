@@ -138,12 +138,6 @@ export function readingLook(
 }
 
 /**
- * Whether a source is one service's stream — a container, a process, a
- * stack, an application's file, one unit's journal — whose lifecycle lines
- * mark its runs. A whole host's (the journal, the kernel, syslog) is every
- * service's at once, and a rule for each timer that fired was most of it.
- */
-/**
  * Whether each line names what wrote it: the whole journal's units, a
  * stack's services. One service of a stack is all one name, which the column
  * would say on every line.
@@ -152,6 +146,12 @@ export function namesSource(kind: LogSource["kind"], sourceId: string) {
   return kind === "journal" || (kind === "stack" && stackServiceOf(sourceId) === undefined)
 }
 
+/**
+ * Whether a source is one service's stream — a container, a process, a
+ * stack, an application's file, one unit's journal — whose lifecycle lines
+ * mark its runs. A whole host's (the journal, the kernel, syslog) is every
+ * service's at once, and a rule for each timer that fired was most of it.
+ */
 export function oneService(kind: LogSource["kind"], sourceId: string) {
   return (
     kind === "docker" ||

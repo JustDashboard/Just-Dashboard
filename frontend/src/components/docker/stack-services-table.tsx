@@ -33,6 +33,7 @@ import {
   bucketTone,
   stateDetail,
   waysIn,
+  wayRuns,
   type ServiceBucket,
   type ServiceReading,
 } from "@/components/docker/stack-service-readings"
@@ -99,7 +100,15 @@ export function ServicesPanel({
     >
       <PanelHeader title="Services" count={all}>
         {chips && (
-          <ChipStrip role="group" aria-label="State" className="mr-auto">
+          // On a phone the strip scrolls rather than wraps, on a line of its
+          // own under the title, and its box stops short of the header's width
+          // so the count stays beside it (its bleed margins give back 2.5rem):
+          // at 320px a strip as wide as its chips put the count on a third line.
+          <ChipStrip
+            role="group"
+            aria-label="State"
+            className="mr-auto max-sm:basis-[calc(100%-0.5rem)]"
+          >
             {STATES.map(({ value, label }) => {
               const count = counts[value]
               if (count === 0 && state !== value) return null
@@ -336,7 +345,7 @@ function ServiceNarrowRow({
       data-workspace-item={reading.key}
       data-workspace-name={reading.key}
       className={cn(
-        "group flex min-w-0 items-start gap-3 py-3 transition-colors hover:bg-row-hover",
+        "group grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 py-3 transition-colors hover:bg-row-hover",
         ROW_BLEED,
         arrived && "animate-rise",
       )}
@@ -347,22 +356,31 @@ function ServiceNarrowRow({
       }}
     >
       <ServiceMark reading={reading} />
-      <div className="min-w-0 flex-1">
+      <div className="col-start-2 row-start-1 min-w-0">
         <ServiceName reading={reading} onOpen={onOpen} />
-        <div className="mt-1.5 min-w-0">
-          <ServiceState reading={reading} acting={acting} />
-        </div>
-        {/* One line of figures, the ports after them: it wraps rather than
-            cuts, so nothing is dropped at 390px. */}
-        <p className="numeric mt-0.5 flex min-h-[1lh] flex-wrap gap-x-2.5 text-hint text-muted-foreground">
-          {figures.map((figure) => (
-            <span key={figure} className="font-mono whitespace-nowrap">
-              {figure}
-            </span>
-          ))}
-        </p>
       </div>
-      <RowVerbs reading={reading} verbsFor={verbsFor} onCreate={onCreate} busy={busy} />
+      <div className="col-start-3 row-start-1">
+        <RowVerbs reading={reading} verbsFor={verbsFor} onCreate={onCreate} busy={busy} />
+      </div>
+      {/* The state and the figures run on under the verbs, which stand beside
+          the name only: at 320px the memory was cut mid-unit and a port
+          dropped beside an empty column. */}
+      <div className="col-span-2 col-start-2 mt-1.5 min-w-0">
+        <ServiceState reading={reading} acting={acting} />
+      </div>
+      {/* One line of figures, the ports after them, cut at the row's edge
+          rather than wrapped: a row is one height whatever it holds, and
+          every port is the Ports table's too. The whole line is its title. */}
+      <p
+        className="numeric col-span-2 col-start-2 mt-0.5 min-h-[1lh] truncate font-mono text-hint text-muted-foreground"
+        title={figures.join(" · ") || undefined}
+      >
+        {figures.map((figure, index) => (
+          <span key={figure} className={cn(index > 0 && "ml-2.5")}>
+            {figure}
+          </span>
+        ))}
+      </p>
     </li>
   )
 }
@@ -485,22 +503,42 @@ function MemoryCell({ reading, heaviest }: { reading: ServiceReading; heaviest: 
   )
 }
 
-/** A service's published ports, each once: the IPv4 and IPv6 halves of one binding are one. */
+/**
+ * A service's published ports, each once: the IPv4 and IPv6 halves of one
+ * binding are one, and a run of ports is one word (`wayRuns`).
+ */
 function published(reading: ServiceReading) {
-  return waysIn([{ key: reading.service.name, service: reading.service }]).map((way) => ({
-    key: way.key,
-    label:
-      way.binding === "all"
-        ? String(way.hostPort)
-        : `${way.ip ?? "127.0.0.1"}:${way.hostPort}${way.protocol === "tcp" ? "" : `/${way.protocol}`}`,
-    title: `${way.hostPort}/${way.protocol} on ${
-      way.binding === "all"
-        ? "every interface"
-        : way.binding === "loopback"
-          ? "this server only"
-          : way.ip
-    }, port ${way.targets.map((t) => t.port).join(", ")} inside`,
-  }))
+  return wayRuns(waysIn([{ key: reading.service.name, service: reading.service }])).map(
+    ({ key, label, ways }) => {
+      const way = ways[0]
+      const host = portList(ways.map((w) => w.hostPort))
+      const inside = [...new Set(ways.flatMap((w) => w.targets.map((t) => t.port)))]
+      return {
+        key,
+        label,
+        title: `${host}/${way.protocol} on ${
+          way.binding === "all"
+            ? "every interface"
+            : way.binding === "loopback"
+              ? "this server only"
+              : way.ip
+        }, ${inside.length === 1 ? "port" : "ports"} ${portList(inside)} inside`,
+      }
+    },
+  )
+}
+
+/** Ports in order, a run of them said once: `80, 8000–8002`. */
+function portList(ports: number[]) {
+  const sorted = [...ports].sort((a, b) => a - b)
+  const out: string[] = []
+  for (let i = 0; i < sorted.length; i++) {
+    let j = i
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j++
+    out.push(j > i ? `${sorted[i]}–${sorted[j]}` : String(sorted[i]))
+    i = j
+  }
+  return out.join(", ")
 }
 
 function Ports({ reading }: { reading: ServiceReading }) {

@@ -7,7 +7,7 @@ import { journalSource, stackServiceSource, stackSource } from "@/lib/log/source
 import { usePoll } from "@/hooks/use-poll"
 import type { ServiceLogSource } from "@/components/logs/service-logs"
 import { DockerLogsWorkbench } from "@/components/docker/docker-logs-workbench"
-import type { ServiceReading } from "@/components/docker/stack-service-readings"
+import { logServices, type ServiceReading } from "@/components/docker/stack-service-readings"
 
 /** How far back the picker counts a service's errors, and how often it counts again. */
 const ERRORS_WINDOW_MS = 60 * 60_000
@@ -49,23 +49,24 @@ export function StackLogsTab({
   className?: string
 }) {
   const all = stackSource(stack.name)
-  // Only the services with a container: one compose never created has no
-  // log to read, and its source would answer "not found".
-  const services = readings.filter((r) => r.containerId || r.orphan)
+  // A service each, its replicas one source; only those with a container:
+  // one compose never created has no log to read, and its source would
+  // answer "not found".
+  const services = logServices(readings)
   const errors = useServiceErrors(all)
 
   // Compared as text: the readings are a new array on every frame of the
   // socket, and the pane resets nothing for sources equal by id, but the
   // picker's items are drawn again from these.
   const key = JSON.stringify(
-    services.map((r) => ({
-      service: r.key,
-      state: r.state,
-      product: productOf(r.key),
-      errors: errors?.get(r.key) || undefined,
+    services.map((s) => ({
+      service: s.service,
+      state: s.state,
+      product: productOf(s.service),
+      errors: errors?.get(s.service) || undefined,
     })),
   )
-  const running = services.some((r) => r.state === "running")
+  const running = services.some((s) => s.state === "running")
   const sources = useMemo<ServiceLogSource[]>(() => {
     const each: { service: string; state: string; product?: string; errors?: number }[] =
       JSON.parse(key)

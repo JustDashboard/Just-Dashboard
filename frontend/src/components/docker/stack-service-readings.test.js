@@ -5,16 +5,22 @@ import {
   eventFacts,
   exitCodeOf,
   hostNetworked,
+  logServices,
   networkRates,
   networkShortName,
+  readingOf,
+  rowChanges,
   serviceChanges,
   serviceReadings,
+  servicesRunning,
   stackNetworkRows,
   stackNetworks,
   stackPorts,
   stackUsage,
   stackVerdict,
   stateDetail,
+  wayLabel,
+  wayRuns,
   waysIn,
 } from "./stack-service-readings"
 import { exitWords } from "./words"
@@ -300,7 +306,14 @@ describe("stateDetail", () => {
 })
 
 describe("stackVerdict", () => {
-  const reading = (bucket, over = {}) => ({ bucket, orphan: false, ...over })
+  let named = 0
+  const reading = (bucket, over = {}) => ({
+    bucket,
+    orphan: false,
+    finished: false,
+    service: { name: `s${++named}` },
+    ...over,
+  })
 
   test("says the worst thing, counted", () => {
     expect(
@@ -314,6 +327,47 @@ describe("stackVerdict", () => {
       "1 of 2 stopped",
     )
     expect(stackVerdict([reading("stopped")], true).label).toBe("Stopped")
+  })
+
+  test("counts a scaled service once, by the replica that says the most", () => {
+    const web = { name: "web" }
+    const db = { name: "db" }
+    // Two replicas up and the database down is one of two services, not of three.
+    expect(
+      stackVerdict(
+        [
+          reading("running", { service: web }),
+          reading("running", { service: web }),
+          reading("stopped", { service: db }),
+        ],
+        true,
+      ).label,
+    ).toBe("1 of 2 stopped")
+    // Two failing replicas are one failing service.
+    expect(
+      stackVerdict(
+        [reading("failing", { service: web }), reading("failing", { service: web })],
+        true,
+      ).label,
+    ).toBe("1 service failing")
+    // A service with one replica up is up, as the count beside the verdict says.
+    expect(
+      stackVerdict(
+        [reading("stopped", { service: web }), reading("running", { service: web })],
+        true,
+      ).label,
+    ).toBe("Running")
+    // A replica that finished does not hide one that is down.
+    expect(
+      stackVerdict(
+        [
+          reading("stopped", { service: web, finished: true }),
+          reading("stopped", { service: web }),
+          reading("running", { service: db }),
+        ],
+        true,
+      ).label,
+    ).toBe("1 of 2 stopped")
   })
 
   test("a stack with nothing created is not deployed", () => {
@@ -500,6 +554,176 @@ describe("a scaled service", () => {
       ],
     })
     expect(rows.map((r) => r.key).sort()).toEqual(["web", "web #2"])
+  })
+})
+
+describe("a scaled service is one service", () => {
+  const exited = { state: "exited", status: "Exited (1) 1 minute ago" }
+  const replicas = (names, over = {}) =>
+    names.map((name, i) => container({ id: `w${i + 1}`, name, composeService: "web", ...over[i] }))
+
+  test("counts services running, not replica rows", () => {
+    // Three replicas of web run and db is down: one service of two runs,
+    // where the rows would say three of two.
+    const rows = read({
+      services: [
+        service({ name: "web", container: "w1" }),
+        service({ name: "web", container: "w2" }),
+        service({ name: "web", container: "w3" }),
+        service({ name: "db", container: "d1", ...exited }),
+      ],
+      containers: replicas(["shop-web-1", "shop-web-2", "shop-web-3"]),
+    })
+    expect(bucketCounts(rows).running).toBe(3)
+    expect(servicesRunning(rows)).toEqual({ running: 1, total: 2 })
+  })
+
+  test("a service runs while any replica does, and an orphan is not the stack's", () => {
+    const rows = read({
+      services: [
+        service({ name: "web", container: "w1", ...exited }),
+        service({ name: "web", container: "w2" }),
+        service({ name: "old", container: "o1" }),
+      ],
+      containers: replicas(["shop-web-1", "shop-web-2"], [exited]),
+      orphans: ["old"],
+    })
+    expect(servicesRunning(rows)).toEqual({ running: 1, total: 1 })
+  })
+
+  test("is one log source, named by the service compose knows", () => {
+    const rows = read({
+      services: [
+        service({ name: "web", container: "w1", ...exited }),
+        service({ name: "web", container: "w2" }),
+        service({ name: "queue", container: "", state: "", status: "", missing: true }),
+        service({ name: "old", container: "o1", ...exited }),
+      ],
+      containers: replicas(["shop-web-1", "shop-web-2"], [exited]),
+      orphans: ["old"],
+    })
+    expect(rows.map((r) => r.key)).toContain("web #2")
+    const sources = logServices(rows).sort((a, b) => a.service.localeCompare(b.service))
+    expect(sources).toEqual([
+      { service: "old", state: "exited" },
+      { service: "web", state: "running" },
+    ])
+  })
+
+  test("its name finds its own row, or its first replica's where it has none", () => {
+    // Scaled down from three: only the second and third containers are left.
+    const rows = read({
+      services: [
+        service({ name: "web", container: "w2" }),
+        service({ name: "web", container: "w3", ...exited }),
+      ],
+      containers: [
+        container({ id: "w2", name: "shop-web-2", composeService: "web" }),
+        container({ id: "w3", name: "shop-web-3", composeService: "web", ...exited }),
+      ],
+    })
+    expect(rows.map((r) => r.key).sort()).toEqual(["web #2", "web #3"])
+    // The rows are worst first, so the stopped third replica leads them; the
+    // name means the lowest-numbered one.
+    expect(rows[0].key).toBe("web #3")
+    expect(readingOf(rows, "web")?.containerId).toBe("w2")
+    expect(readingOf(rows, "web #2")?.containerId).toBe("w2")
+    expect(readingOf(rows, "web #3")?.containerId).toBe("w3")
+    expect(readingOf(rows, "db")).toBeUndefined()
+  })
+
+  test("a change is named by the replica it happened to, and opens that one", () => {
+    const rows = read({
+      services: [
+        service({ name: "web", container: "w1" }),
+        service({ name: "web", container: "w2", ...exited }),
+      ],
+      containers: replicas(["shop-web-1", "shop-web-2"], [{}, exited]),
+    })
+    const changes = rowChanges(
+      [
+        { key: "a", at: 2, service: "web", containerId: "w2", verb: "exited", tone: "danger" },
+        { key: "b", at: 1, service: "web", containerId: "w1", verb: "started", tone: "running" },
+        // A container a recreate replaced is not a row: it keeps the service's name.
+        { key: "c", at: 0, service: "web", containerId: "gone", verb: "exited", tone: "stopped" },
+      ],
+      rows,
+    )
+    expect(changes.map((c) => c.service)).toEqual(["web #2", "web", "web"])
+    expect(readingOf(rows, changes[0].service)?.containerId).toBe("w2")
+  })
+})
+
+describe("a way in as a row says it", () => {
+  test("names the protocol and the address where they are not the usual", () => {
+    const ways = waysIn([
+      {
+        key: "dns",
+        service: service({
+          name: "dns",
+          ports: [
+            { ip: "0.0.0.0", privatePort: 53, publicPort: 53, type: "tcp" },
+            { ip: "0.0.0.0", privatePort: 53, publicPort: 53, type: "udp" },
+            { ip: "127.0.0.1", privatePort: 5432, publicPort: 5432, type: "tcp" },
+            { ip: "192.0.2.4", privatePort: 80, publicPort: 8080, type: "tcp" },
+          ],
+        }),
+      },
+    ])
+    expect(ways.map(wayLabel).sort()).toEqual(["127.0.0.1:5432", "192.0.2.4:8080", "53", "53/udp"])
+  })
+
+  const ways = (ports) => waysIn([{ key: "app", service: service({ name: "app", ports }) }])
+  const port = (ip, publicPort, type = "tcp", privatePort = publicPort) => ({
+    ip,
+    privatePort,
+    publicPort,
+    type,
+  })
+
+  test("puts an IPv6 address in brackets, as the Ports table does", () => {
+    // `2001:db8::4:8080` is another address, not port 8080 on this one.
+    const rows = ways([port("2001:db8::4", 8080), port("::1", 5432)])
+    expect(rows.map(wayLabel)).toEqual(["[::1]:5432", "[2001:db8::4]:8080"])
+    const app = service({ name: "app", ports: [port("2001:db8::4", 8080), port("::1", 5432)] })
+    expect(stackPorts([{ key: "app", service: app }], []).map((p) => p.published)).toEqual([
+      "[::1]:5432",
+      "[2001:db8::4]:8080",
+    ])
+  })
+
+  test("says a port bound to this server only by the address it is bound to", () => {
+    // Both halves of a loopback pair are one way in, said by its IPv4 half
+    // whichever Docker lists first; one bound to ::1 alone is said so.
+    expect(ways([port("::1", 5432), port("127.0.0.1", 5432)]).map(wayLabel)).toEqual([
+      "127.0.0.1:5432",
+    ])
+    expect(ways([port("::1", 6379)]).map(wayLabel)).toEqual(["[::1]:6379"])
+  })
+
+  test("names each host a port is bound to twice", () => {
+    const rows = ways([port("192.0.2.4", 8080, "tcp", 80), port("198.51.100.7", 8080, "tcp", 80)])
+    expect(wayRuns(rows).map((r) => r.label)).toEqual(["192.0.2.4:8080", "198.51.100.7:8080"])
+  })
+
+  test("says a published range once, by its first and last port", () => {
+    const range = Array.from({ length: 101 }, (_, i) => port("0.0.0.0", 8000 + i))
+    const runs = wayRuns(ways([...range, port("0.0.0.0", 53, "udp"), port("0.0.0.0", 54, "udp")]))
+    expect(runs.map((r) => r.label)).toEqual(["53–54/udp", "8000–8100"])
+    expect(runs[1].ways).toHaveLength(101)
+    // A gap starts a new run, and TCP and UDP on one number are two.
+    expect(
+      wayRuns(ways([port("0.0.0.0", 53), port("0.0.0.0", 53, "udp"), port("0.0.0.0", 55)])).map(
+        (r) => r.label,
+      ),
+    ).toEqual(["53", "53/udp", "55"])
+  })
+
+  test("reads a long list of ways in one pass", () => {
+    const many = Array.from({ length: 20_000 }, (_, i) => port("0.0.0.0", 10_000 + 2 * i))
+    const started = performance.now()
+    expect(wayRuns(ways(many))).toHaveLength(20_000)
+    expect(performance.now() - started).toBeLessThan(2_000)
   })
 })
 

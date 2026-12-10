@@ -26,7 +26,12 @@ import {
 
 export { isArchive, isImage } from "@/components/files/media"
 
-export type RowCaps = { write: boolean; destruct: boolean; admin: boolean }
+/**
+ * What the reader may do from a row's menu. `terminal` is the shell's own
+ * capability, apart from the file ones: a reader below it was offered "Open
+ * a shell here", which the terminal then refused.
+ */
+export type RowCaps = { write: boolean; destruct: boolean; admin: boolean; terminal: boolean }
 
 export type FileActions = {
   /** What a double-click does: a folder opens, text edits, media views. */
@@ -185,14 +190,19 @@ export function fileVerbs(entry: FileEntry, caps: RowCaps, actions: FileActions)
 
   if (entry.isDir) {
     // The two places an operator goes next from a folder. Both are deep
-    // links the other pages already accept.
+    // links the other pages already accept; the shell only for a reader the
+    // terminal lets in.
     const go: Verb[] = [
-      {
-        id: "shell",
-        label: "Open a shell here",
-        href: `/terminal?cwd=${encodeURIComponent(entry.path)}`,
-        internal: true,
-      },
+      ...(caps.terminal
+        ? [
+            {
+              id: "shell",
+              label: "Open a shell here",
+              href: `/terminal?cwd=${encodeURIComponent(entry.path)}`,
+              internal: true,
+            },
+          ]
+        : []),
       {
         id: "git",
         label: "Open in Git",

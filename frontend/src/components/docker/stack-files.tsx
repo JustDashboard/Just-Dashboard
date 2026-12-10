@@ -6,6 +6,7 @@ import { ApiError, get } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import type { FileEntry, GitStatus, StackDetail } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
+import { useSettled } from "@/hooks/use-settled"
 import { Explain } from "@/components/explain"
 import { ErrorState } from "@/components/state"
 import { FileIcon } from "@/components/file-icon"
@@ -32,6 +33,13 @@ type Found =
   | { state: "unknown" }
 
 const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/"
+
+/**
+ * How long the side column waits for the compose file and the disk before it
+ * lists what it has: a path on a mount that no longer answers holds its stat
+ * open for as long as the kernel does.
+ */
+const READS_WAIT_MS = 5_000
 
 /**
  * The stack's Files view: the file manager itself, held inside the stack's
@@ -90,7 +98,7 @@ export function StackFilesTab({
       ),
     [config.data?.content, root, composePath],
   )
-  const found = useFound(rows)
+  const { found, ready } = useFound(rows)
   const git = usePoll<GitStatus>(
     (signal) => get<GitStatus>("/git/status", { path: stack.git?.path }, signal),
     30_000,
@@ -100,7 +108,16 @@ export function StackFilesTab({
   const marks = useMemo(() => gitMarks(git.data, root), [git.data, root])
 
   // The root `.env` and the override are compose's own when nothing names them: absent, not missing.
-  const shown = rows.filter((row) => !listedWhenThere(row) || found[row.key]?.state === "there")
+  // Until the file is read and the disk has answered for every row, only the
+  // directory and the compose file are listed: the rest land together under
+  // them, rather than the `.env` landing between rows already drawn, and going
+  // and coming back as the file's own rows change what is asked of the disk.
+  // A read that never answers is waited for only so long, and once listed the
+  // rows stay listed.
+  const settled = useSettled(!config.loading && ready, READS_WAIT_MS)
+  const shown = settled
+    ? rows.filter((row) => !listedWhenThere(row) || found[row.key]?.state === "there")
+    : rows.filter((row) => row.place === "directory" || row.place === "compose")
 
   const open = (row: ReadRow, at: ScopeAt) => {
     if (row.place === "compose") return onOpenCompose()
@@ -160,7 +177,11 @@ export function StackFilesTab({
   )
 }
 
-/** Each row's path asked of the disk, again every little while: a file dropped here shows up. */
+/**
+ * Each row's path asked of the disk, again every little while: a file dropped
+ * here shows up. `ready` once the disk has answered for these rows, not for
+ * the rows before the compose file was read.
+ */
 function useFound(rows: ReadRow[]) {
   const paths = rows.flatMap((row) => (row.path ? [row.path] : []))
   const key = paths.join("\n")
@@ -177,7 +198,7 @@ function useFound(rows: ReadRow[]) {
     15_000,
     [key],
   )
-  return poll.data ?? {}
+  return { found: poll.data ?? {}, ready: !poll.loading }
 }
 
 async function foundAt(path: string, signal: AbortSignal): Promise<Found> {

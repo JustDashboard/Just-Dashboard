@@ -389,8 +389,8 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   - **Tests.** `testdata/credentials.json` is the vectors `redact_command_test.go` and the
     frontend's `container-env.test.js` both run, with the lists each side compares against its own.
 - **A container's and a stack's output are log sources**, `docker:<id>`, `stack:<project>` and one
-  service's `stack:<project>/<service>` on the `/logs/*` routes (see [Logs](#logs)). `GET /docker/containers/{id}/logs`, its `/logs/stream` and
-  `GET /docker/stacks/{name}/logs/stream` are gone: a second reader of the same lines with no lens and no
+  service's `stack:<project>/<service>` on the `/logs/*` routes (see [Logs](#logs)). `GET /docker/containers/{id}/logs` (removed), its `/logs/stream` and
+  `GET /docker/stacks/{name}/logs/stream` (removed) are gone: a second reader of the same lines with no lens and no
   filter, and nothing called them once both pages embedded the service logs.
 - **`CheckUpdate` compares the registry's current digest against the pulled one** — a more useful question
   than "is there a newer tag", because it catches a moving tag that moved. Only successful registry
@@ -1108,6 +1108,9 @@ row and a tile alike (images lazily, a video only once it scrolls into view, and
 pointer on a tile). `file-actions.tsx` declares every verb **once, as data**, and renders it into the
 listing's context menu (`ui/context-menu.tsx`, one root over the
 listing that reads the row from `data-entry-path`); the space between rows gets the folder's verbs.
+What a row's menu offers follows the reader's capabilities (`RowCaps`): the file ones, and the
+terminal's for a folder's *Open a shell here*, which an account without it is not offered, on
+`/files`, a container's Storage tab and a stack's Files alike (the terminal refuses it anyway).
 `dnd.ts` makes folder rows, sidebar places, crumbs and starred folders drop targets for paths dragged from
 the listing (Ctrl or Alt copies) and for files from the desktop. The listing itself has no overflow
 dots: right-click, Shift+F10 on an entry's name or touch long-press opens its menu. A plain click

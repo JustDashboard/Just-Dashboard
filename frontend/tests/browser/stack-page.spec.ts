@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { risen } from "./risen"
 import { DETAIL, STACK, mockStackDetail } from "./stack-detail-fixture"
 
 /**
@@ -113,3 +114,32 @@ test("on a phone the stack's page is one pane with no rail", async ({ page }) =>
   )
   expect(scroll).toBeLessThanOrEqual(0)
 })
+
+// D11: the strip's hairline lands where it waited, across the sheet. The
+// stack's services are several products, whose logos are smaller tiles than
+// the one the waiting line holds a place for.
+for (const width of [390, 1440]) {
+  test(`the views' strip holds still while the stack is read at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mockStackDetail(page)
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(`**/api/v1/docker/stacks/${STACK}`, async (route) => {
+      await held
+      await route.fallback()
+    })
+    await page.goto(`/docker/stacks/${STACK}`)
+    const waiting = page.locator("[data-slot=stack-waiting] > div").first()
+    await expect(waiting).toBeVisible()
+    await risen(page)
+    const before = (await waiting.boundingBox())!
+    release()
+    const strip = page.locator("[data-slot=view-tabs]")
+    await expect(strip).toBeVisible()
+    await risen(page)
+    const after = (await strip.boundingBox())!
+    expect(Math.round(after.y + after.height)).toBe(Math.round(before.y + before.height))
+    expect(Math.round(after.x)).toBe(Math.round(before.x))
+    expect(Math.round(after.width)).toBe(Math.round(before.width))
+  })
+}

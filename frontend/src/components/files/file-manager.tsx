@@ -56,7 +56,7 @@ import { useServerContextFeed } from "@/components/files/server-context"
 import { useLinkedFile } from "@/components/files/linked-file"
 import { AudioQueueHost } from "@/components/files/audio-queue"
 import { QuickOpen, type FileSearchMode } from "@/components/files/quick-open"
-import type { FileActions } from "@/components/files/file-actions"
+import type { FileActions, RowCaps } from "@/components/files/file-actions"
 import { usePrompt } from "@/components/files/prompt-dialog"
 import type { HeldClip } from "@/components/files/os-clipboard"
 import { useConflicts } from "@/components/files/conflict-dialog"
@@ -203,6 +203,16 @@ function ScopedManager({ scope }: { scope: FileManagerScope }) {
   return <ManagerBody places={places} navigation={navigation} scope={scope} />
 }
 
+// One object for every row's menu, so a row redraws only when the account changes.
+function useRowCaps(): RowCaps {
+  const { can } = useAuth()
+  const write = can("file.write")
+  const destruct = can("destructive")
+  const admin = can("system.admin")
+  const terminal = can("terminal")
+  return useMemo(() => ({ write, destruct, admin, terminal }), [write, destruct, admin, terminal])
+}
+
 // Reading register: the workbench owns its scroll boundaries; directory and
 // selection counts stay in the listing footer, where they describe the work.
 function ManagerBody({
@@ -218,20 +228,14 @@ function ManagerBody({
   initialPath?: string | null
   initialEntry?: string | null
 }) {
-  const { can } = useAuth()
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const { prompt, dialog: promptDialog } = usePrompt()
   const conflicts = useConflicts()
-  const canWrite = can("file.write")
-  const canDestruct = can("destructive")
-  const canAdmin = can("system.admin")
+  const caps = useRowCaps()
+  const { write: canWrite, destruct: canDestruct } = caps
   const reducedMotion = useReducedMotion()
   const [dragging, setDragging] = useState<Set<string>>(EMPTY)
-  const caps = useMemo(
-    () => ({ write: canWrite, destruct: canDestruct, admin: canAdmin }),
-    [canWrite, canDestruct, canAdmin],
-  )
   const rootPath = scope?.root?.path ?? null
   const rootLabel = scope?.root?.label ?? ""
   // The place with where the server says it really is: the scope's own object
