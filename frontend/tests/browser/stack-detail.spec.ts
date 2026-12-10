@@ -366,6 +366,35 @@ test("on a phone each service is drawn down the row, with nothing dropped", asyn
   }
 })
 
+for (const width of [320, 390]) {
+  test(`on a phone a service's figures run on under its verbs at ${width}px`, async ({ page }) => {
+    // Beside the verbs the line was cut at 240px: the memory mid-unit at 320,
+    // the port at 390, with the column under the verbs left empty.
+    await mockStackDetail(page)
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto("/docker/stacks/shop")
+
+    const api = page.locator("li[data-workspace-item='api']")
+    const line = api.locator("p").filter({ hasText: /% CPU/ })
+    const memory = line.getByText(/^\d+\.\d MB$/)
+    await expect(memory).toBeVisible()
+    await risen(page)
+    const lineBox = (await line.boundingBox())!
+    const memoryBox = (await memory.boundingBox())!
+    const verbsBox = (await api.getByRole("button").last().boundingBox())!
+    expect(lineBox.x + lineBox.width).toBeGreaterThan(verbsBox.x + verbsBox.width / 2)
+    expect(memoryBox.x + memoryBox.width).toBeLessThanOrEqual(lineBox.x + lineBox.width)
+    if (width === 390) {
+      expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    // The services' count stays on the chips' line rather than one of its own.
+    const head = page.getByRole("region", { name: "Services" }).locator("[data-slot=panel-header]")
+    const chips = (await head.getByRole("group", { name: "State" }).boundingBox())!
+    const count = (await head.locator("[data-slot=panel-count]").boundingBox())!
+    expect(count.y).toBeLessThan(chips.y + chips.height)
+  })
+}
+
 test("on a phone every service's row is one height, however many figures it has", async ({
   page,
 }) => {
