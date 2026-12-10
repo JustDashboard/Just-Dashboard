@@ -383,8 +383,11 @@ strip:
   its stream), newest first, up to six — Created, *web* joined, *db* left, Removed — the container
   named from the live listing or the inspect (a link to its page while it exists, its short id once
   gone), a container leaving and rejoining twice or more in a run folded to one row (*web left and
-  rejoined ×5 in 12 min*), and **this dashboard** where the audit log matches the attach, detach,
-  create or removal pressed here; nothing recorded is one note with where the record starts. **Where
+  rejoined ×5 in 12 min*), each container's run found past the others' joins so two looping at once
+  are a row each, and **this dashboard** where the audit log matches the attach, detach, create or
+  removal pressed here; nothing recorded is one note with where the record starts, a failed read is
+  an error with Try again, and a stream the dashboard is not following says so rather than
+  "nothing has happened". **Where
   it leads**: the way out in one line where it is not a bridge's NAT through this server (no way out
   for an internal network, straight onto the macvlan or ipvlan's card with a link to it on
   Interfaces, the server's own addresses for `host`, no interface for `none`), and **Joined to**, a
@@ -411,7 +414,8 @@ strip:
   reason where the verb would be (the server refuses both with 409 too). Below `lg` a row is two
   lines, 64px: name and state, then address and names, nothing sideways. Members unread and the
   members' details unread are one warning line each under the strip, the reason behind the mark
-  beside it. Nothing attached is an empty state with Attach.
+  beside it. Nothing attached is an empty state with Attach, with no box round it (the sheet is the
+  frame) and no strip over it, which would have nothing to filter or count.
 - **Configuration** (`network-configuration.tsx`, `NetworkConfigurationTab`): a workbench drawn as
   a container's Configuration, one read of `GET /docker/networks/{id}/raw` for both its views. A
   strip with **Settings · Inspect**, the filter on Inspect, **Reveal n** / **Hide** where values
