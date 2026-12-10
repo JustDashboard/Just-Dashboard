@@ -230,6 +230,96 @@ export const VOLUMES = [
   }),
 ]
 
+/**
+ * Volumes only the Configuration view's tests add (`mockVolumes({ volumes })`),
+ * so the Volumes table's counts stay those of `VOLUMES`: an NFS share Jellyfin
+ * reads, and a volume made outside compose that the shop stack's file declares
+ * `external` and its worker mounts.
+ */
+export const CONFIG_VOLUMES = [
+  volume("media-nfs", {
+    size: -1,
+    refCount: -1,
+    created: 24 * 60,
+    mountType: "nfs",
+    options: { type: "nfs", o: "addr=192.0.2.10,rw,nfsvers=4", device: ":/exports/media" },
+    usedBy: [mount("jellyfin", "/srv/media", true)],
+  }),
+  volume("shared-backups", {
+    size: 3.3 * GB,
+    created: 24 * 200,
+    labels: { "com.example.team": "ops" },
+    usedBy: [mount("shop-worker-1", "/backups")],
+  }),
+]
+
+/** The compose files `GET /docker/stacks/{name}/config` answers with. */
+export const COMPOSE_FILES: Record<string, string> = {
+  shop: `name: shop
+services:
+  web:
+    image: ghcr.io/acme/shop:2.4.1
+    volumes:
+      - uploads:/app/uploads
+  worker:
+    image: ghcr.io/acme/shop:2.4.1
+    volumes:
+      - uploads:/app/uploads:ro
+      - backups:/backups
+  db:
+    image: postgres:16
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+  cache:
+    image: redis:7.2-alpine
+    volumes:
+      - redis:/data
+
+volumes:
+  pgdata:
+  uploads:
+    labels:
+      com.example.webhook.token: s3cret-hook
+  redis:
+  backups:
+    external: true
+    name: shared-backups
+`,
+}
+
+/**
+ * What the server sends below system.admin: each credential in a driver
+ * option or a label withheld, as `dockerx.MaskLabels` withholds it.
+ */
+function withheld<T extends { options?: Record<string, string>; labels: Record<string, string> }>(
+  v: T,
+): T {
+  const hide = (value: string) =>
+    value.replace(/(password|pass|secret|credentials|token)=[^,]*/gi, "$1=••• hidden")
+  const map = (m: Record<string, string> | undefined) =>
+    m &&
+    Object.fromEntries(
+      Object.entries(m).map(([k, value]) => [
+        k,
+        /pass|secret|token|credential/i.test(k) ? "••• hidden" : hide(value),
+      ]),
+    )
+  return { ...v, options: map(v.options), labels: map(v.labels)! }
+}
+
+/** The Engine's `docker volume inspect` document for one of these volumes. */
+function inspectOf(v: (typeof VOLUMES)[number]) {
+  return {
+    CreatedAt: v.createdAt,
+    Driver: v.driver,
+    Labels: Object.keys(v.labels).length > 0 ? v.labels : null,
+    Mountpoint: v.mountpoint,
+    Name: v.name,
+    Options: v.options ?? null,
+    Scope: v.scope,
+  }
+}
+
 export const STACKS = [
   { name: "shop", deployed: true, running: 4, total: 4, state: "running" },
   { name: "monitoring", deployed: true, running: 2, total: 2, state: "running" },
@@ -391,6 +481,8 @@ export async function mockVolumes(
   }
   let volumes = options.volumes ?? VOLUMES
   const session = options.capabilities ? { ...user, capabilities: options.capabilities } : user
+  const admin = session.capabilities.includes("system.admin")
+  const served = <T extends (typeof VOLUMES)[number]>(v: T): T => (admin ? v : withheld(v))
 
   await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
     sockets.push(ws)
@@ -448,6 +540,20 @@ export async function mockVolumes(
       case "/files/usage":
         return json(route, usage(url.searchParams.get("path") ?? "/", volumes))
     }
+    const config = /^\/docker\/stacks\/([^/]+)\/config$/.exec(path)
+    if (config) {
+      const name = decodeURIComponent(config[1])
+      const content = COMPOSE_FILES[name]
+      if (!content) return json(route, { error: { code: "not_found", message: "Not found" } }, 404)
+      return json(route, { path: `/opt/stacks/${name}/compose.yaml`, content, revision: "r1" })
+    }
+    const raw = /^\/docker\/volumes\/([^/]+)\/raw$/.exec(path)
+    if (raw) {
+      const found = volumes.find((v) => v.name === decodeURIComponent(raw[1]))
+      if (!found)
+        return json(route, { error: { code: "not_found", message: "No such volume" } }, 404)
+      return json(route, inspectOf(served(found)))
+    }
     const one = /^\/docker\/volumes\/([^/]+)$/.exec(path)
     if (one) {
       const name = decodeURIComponent(one[1])
@@ -465,7 +571,7 @@ export async function mockVolumes(
       }
       if (!found)
         return json(route, { error: { code: "not_found", message: "No such volume" } }, 404)
-      return json(route, found)
+      return json(route, served(found))
     }
     return json(route, { error: { code: "not_available", message: "Not mocked" } }, 503)
   })

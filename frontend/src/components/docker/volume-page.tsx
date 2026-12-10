@@ -20,7 +20,8 @@ import { useDetailTab } from "@/components/detail-page"
 import { useVolumeVerbs } from "@/components/docker/volume-actions"
 import { VolumeIdentity, VolumeIdentityWaiting } from "@/components/docker/volume-identity"
 import { VolumeOverview } from "@/components/docker/volume-overview"
-import { VolumeConfiguration, VolumeFiles } from "@/components/docker/volume-views"
+import { VolumeConfiguration } from "@/components/docker/volume-configuration"
+import { VolumeFiles } from "@/components/docker/volume-views"
 import { backupOf, withLiveStates, type Backup } from "@/components/docker/volumes"
 import { IdentityVerbs } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
@@ -282,7 +283,7 @@ function VolumeBody({
           </TabsContent>
 
           <TabsContent value="configuration" className={WORKBENCH_PANE}>
-            {tab === "configuration" && <VolumeConfiguration volume={volume} />}
+            {tab === "configuration" && <VolumeConfiguration volume={volume} stacks={stacks} />}
           </TabsContent>
         </Tabs>
       )}

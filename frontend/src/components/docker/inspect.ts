@@ -200,31 +200,65 @@ const KNOWN: Record<string, string> = {
   GraphDriver: "the layers on disk",
 }
 
+/** What a kind of document's rail is made of: its own fields' section, the sections it names, where it opens. */
+export type InspectScheme = {
+  /** The key and label of the section of the document's own scalar fields. */
+  summary: string
+  summaryHint: string
+  known: Record<string, string>
+  opening: string
+}
+
+/** A container's inspect document. */
+export const CONTAINER_INSPECT: InspectScheme = {
+  summary: SUMMARY,
+  summaryHint: "id, name, image, created",
+  known: KNOWN,
+  opening: "Config",
+}
+
+/** A volume's: its own fields first, since driver, place and age are most of it. */
+export const VOLUME_INSPECT: InspectScheme = {
+  summary: "Volume",
+  summaryHint: "name, driver, path, created",
+  known: {
+    Options: "what the driver mounts",
+    Labels: "who made it",
+    Status: "what the driver reports",
+    UsageData: "size and references",
+    ClusterVolume: "the swarm's view of it",
+  },
+  opening: "Volume",
+}
+
 /**
- * The document as the rail lists it: the container's own scalar fields as
+ * The document as the rail lists it: the document's own scalar fields as
  * one section first, the sections the Engine nests in the order a reader
  * wants them, anything else it nests after them by name, and the whole
  * document last. A field the rail does not name is still under Everything.
  */
-export function inspectSections(doc: Record<string, Json>): InspectSection[] {
+export function inspectSections(
+  doc: Record<string, Json>,
+  scheme: InspectScheme = CONTAINER_INSPECT,
+): InspectSection[] {
   const summary: Record<string, Json> = {}
   const nested: string[] = []
   for (const [key, value] of Object.entries(doc)) {
     if (nests(value)) nested.push(key)
     else summary[key] = value
   }
-  const known = Object.keys(KNOWN).filter((key) => nested.includes(key))
-  const rest = nested.filter((key) => !(key in KNOWN)).sort((a, b) => a.localeCompare(b))
+  const known = Object.keys(scheme.known).filter((key) => nested.includes(key))
+  const rest = nested.filter((key) => !(key in scheme.known)).sort((a, b) => a.localeCompare(b))
   const sections: InspectSection[] = []
   if (Object.keys(summary).length > 0)
     sections.push({
-      key: SUMMARY,
-      label: SUMMARY,
-      hint: "id, name, image, created",
+      key: scheme.summary,
+      label: scheme.summary,
+      hint: scheme.summaryHint,
       value: summary,
     })
   for (const key of [...known, ...rest])
-    sections.push({ key, label: key, hint: KNOWN[key], value: doc[key] })
+    sections.push({ key, label: key, hint: scheme.known[key], value: doc[key] })
   sections.push({ key: EVERYTHING, label: EVERYTHING, hint: "the whole document", value: doc })
   return sections
 }
@@ -238,9 +272,12 @@ function nests(value: Json): boolean {
   return value !== null && typeof value === "object"
 }
 
-/** Where the rail opens: the configuration, which is what most visits are for. */
-export function openingSection(sections: InspectSection[]): string {
-  return (sections.find((section) => section.key === "Config") ?? sections[0]).key
+/** Where the rail opens: a container's configuration, which is what most visits are for. */
+export function openingSection(
+  sections: InspectSection[],
+  scheme: InspectScheme = CONTAINER_INSPECT,
+): string {
+  return (sections.find((section) => section.key === scheme.opening) ?? sections[0]).key
 }
 
 /** How many fields a section holds: keys for an object, items for an array, one for a value. */

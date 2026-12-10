@@ -16,6 +16,9 @@ func TestOptionMountNamesOptionsWithoutCarryingThem(t *testing.T) {
 		{map[string]string{"type": "cifs", "o": "username=u,password=p", "device": "//nas/share"}, "cifs"},
 		{map[string]string{"type": "none", "o": "bind", "device": "/srv/data"}, "bind"},
 		{map[string]string{"o": "rw,bind,noexec", "device": "/srv/data"}, "bind"},
+		{map[string]string{"type": "none", "o": "rbind,ro", "device": "/srv/data"}, "bind"},
+		{map[string]string{"type": "none", "o": "binding", "device": "/srv/data"}, "custom"},
+		{map[string]string{"type": "tmpfs", "o": "size=64m,uid=1000", "device": "tmpfs"}, "tmpfs"},
 		{map[string]string{"size": "10G"}, "custom"},
 	}
 	for _, c := range cases {

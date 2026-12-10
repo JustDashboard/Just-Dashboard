@@ -226,8 +226,11 @@ func optionMount(options map[string]string) string {
 	if len(options) == 0 {
 		return ""
 	}
-	if strings.Contains(","+options["o"]+",", ",bind,") {
-		return "bind"
+	// `rbind` is a bind too, of the directory and what is mounted under it.
+	for _, flag := range strings.Split(options["o"], ",") {
+		if flag == "bind" || flag == "rbind" {
+			return "bind"
+		}
 	}
 	if t := options["type"]; t != "" && t != "none" {
 		return t

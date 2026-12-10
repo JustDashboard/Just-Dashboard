@@ -1,6 +1,8 @@
 import { imageProduct } from "@/components/product-logo"
 import { hueFor, LANES } from "@/lib/hue"
 import type { BackupResource, VolumeDetail } from "@/lib/types"
+import { maskLabelValue } from "@/components/docker/container-env"
+import { MASK } from "@/components/docker/inspect"
 
 /**
  * Where a volume stands with Docker, which is what decides every action on it.
@@ -103,21 +105,14 @@ export function pruneSurprise(listed: string[], deleted: string[]) {
   }
 }
 
-const SECRET_KEY = /pass|secret|token|credential|key/i
-
 /**
- * A driver option as it may be put on a screen: a CIFS share's `o=` carries
- * `password=` among its mount flags, and an option named for a secret is one.
+ * A driver option as it may be put on a screen, by the rules the server
+ * masks it with below an administrator (`maskPairs` in `volume-settings.ts`):
+ * an option named for a credential whole, and in any other value the parts
+ * that carry one, as a CIFS share's `o=` carries `password=`.
  */
 export function redactOption(key: string, value: string): string {
-  if (SECRET_KEY.test(key)) return "••••••"
-  return value
-    .split(",")
-    .map((flag) => {
-      const [name, ...rest] = flag.split("=")
-      return rest.length > 0 && SECRET_KEY.test(name) ? `${name}=••••••` : flag
-    })
-    .join(",")
+  return maskLabelValue(key, value, MASK).text
 }
 
 /**

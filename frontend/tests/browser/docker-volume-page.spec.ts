@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
-import { CONTAINERS, VOLUMES, mockVolumes } from "./docker-volumes-fixture"
+import { CONFIG_VOLUMES, CONTAINERS, VOLUMES, mockVolumes } from "./docker-volumes-fixture"
 import { JOBS, mockJobs } from "./docker-volume-page-fixture"
 import { risen } from "./risen"
 
@@ -130,6 +130,7 @@ test("the views are in the address, and the old Mounts and Backups land on the O
 
   await tab(page, "Configuration").click()
   await expect(page).toHaveURL(/\/docker\/volumes\/shop_uploads\?tab=configuration$/)
+  await expect(page.getByText("/var/lib/docker/volumes/shop_uploads/_data")).toBeVisible()
   await page.reload()
   await expect(tab(page, "Configuration")).toHaveAttribute("aria-selected", "true")
   await tab(page, "Files").click()
@@ -392,15 +393,187 @@ test("on a phone it is one pane: nothing cut, nothing sideways, rows one height"
   expect(await readOnly.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
 
+const workbench = (page: Page) => page.locator("[data-slot=volume-configuration]")
+const strip = (page: Page) => workbench(page).locator("[data-slot=pane-header]").first()
+const settings = (page: Page) => workbench(page).locator("[data-slot=settings-column]")
+const section = (page: Page, title: string) =>
+  settings(page)
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: title }) })
+
+async function configuration(page: Page, name: string, options: { capabilities?: string[] } = {}) {
+  await mockVolumes(page, { volumes: [...VOLUMES, ...CONFIG_VOLUMES], ...options })
+  await mockJobs(page)
+  await page.goto(`/docker/volumes/${name}?tab=configuration`)
+  await expect(workbench(page)).toBeVisible()
+}
+
+test("Configuration is one workbench: a compose volume's entry at the file's lines, and Edit", async ({
+  page,
+}) => {
+  await configuration(page, "shop_uploads")
+
+  // The strip: the view, Reveal for what is masked, and the one verb.
+  await expect(strip(page).getByRole("radio", { name: "Settings" })).toBeChecked()
+  const edit = strip(page).getByRole("link", { name: "Edit shop's compose file" })
+  await expect(edit).toHaveAttribute("href", "/docker/stacks/shop?tab=compose")
+
+  const compose = section(page, "Compose")
+  await expect(compose.getByText("compose.yaml:23–25")).toBeVisible()
+  const entry = compose.getByLabel("The volume's entry in compose.yaml")
+  await expect(entry).toContainText("uploads:")
+  await expect(entry).toContainText("com.example.webhook.token")
+  // A label named for a token is masked until Reveal, and no other line is its.
+  await expect(entry).not.toContainText("s3cret-hook")
+  await expect(entry).not.toContainText("pgdata")
+  await expect(compose.getByText("external")).toHaveCount(0)
+
+  // Storage says only what is not Docker's own answer: no driver, no scope.
+  const storage = section(page, "Storage")
+  await expect(storage.getByText("/var/lib/docker/volumes/shop_uploads/_data")).toBeVisible()
+  await expect(storage.getByText("Driver", { exact: true })).toHaveCount(0)
+  await expect(storage.getByText("Scope", { exact: true })).toHaveCount(0)
+
+  // Compose's bookkeeping is one line under the volume's own labels.
+  const labels = section(page, "Labels")
+  const fold = labels.getByRole("button", { name: /3 from Compose/ })
+  await expect(fold).toHaveAttribute("aria-expanded", "false")
+  await expect(labels.getByRole("list", { name: "From Compose" })).toHaveCount(0)
+  await fold.click()
+  await expect(labels.getByRole("list", { name: "From Compose" })).toContainText(
+    "com.docker.compose.project=shop",
+  )
+
+  await strip(page).getByRole("button", { name: "Reveal 1" }).click()
+  await expect(entry).toContainText("s3cret-hook")
+  await strip(page).getByRole("button", { name: "Hide" }).click()
+  await expect(entry).not.toContainText("s3cret-hook")
+})
+
+test("an NFS or SMB volume's options read as words, its password masked", async ({ page }) => {
+  await configuration(page, "media-nfs")
+  const storage = section(page, "Storage")
+  await expect(storage.getByText("NFS share 192.0.2.10:/exports/media")).toBeVisible()
+  await expect(storage.getByRole("list", { name: "Driver options" })).toContainText(
+    "o=addr=192.0.2.10,rw,nfsvers=4",
+  )
+  // A standalone volume has nothing to edit: Docker cannot change one once it is made.
+  await expect(strip(page).getByRole("link", { name: /^Edit/ })).toHaveCount(0)
+  await expect(section(page, "Compose")).toHaveCount(0)
+  await expect(section(page, "Labels")).toHaveCount(0)
+
+  await page.goto("/docker/volumes/nas-backups?tab=configuration")
+  const smb = section(page, "Storage")
+  await expect(smb.getByText("SMB share //nas.lan/backups")).toBeVisible()
+  const options = smb.getByRole("list", { name: "Driver options" })
+  await expect(options).toContainText("password=••••••••••••")
+  await expect(page.getByText(/hunter2/)).toHaveCount(0)
+  await strip(page).getByRole("button", { name: "Reveal 1" }).click()
+  await expect(options).toContainText("password=hunter2")
+})
+
+test("a reader gets the password withheld, with nothing to reveal and nothing to edit", async ({
+  page,
+}) => {
+  // Three pages read in turn.
+  test.slow()
+  await configuration(page, "nas-backups", { capabilities: ["read"] })
+  const options = section(page, "Storage").getByRole("list", { name: "Driver options" })
+  await expect(options).toContainText("password=••• hidden")
+  await expect(page.getByText(/hunter2/)).toHaveCount(0)
+  await expect(strip(page).getByRole("button", { name: /^Reveal/ })).toHaveCount(0)
+
+  await strip(page).getByRole("radio", { name: "Inspect" }).click()
+  await workbench(page)
+    .getByRole("navigation", { name: "Sections of the inspect document" })
+    .getByRole("button", { name: /^Options/ })
+    .click()
+  await expect(workbench(page).getByText(/password=••• hidden/)).toBeVisible()
+  await expect(page.getByText(/hunter2/)).toHaveCount(0)
+  await expect(strip(page).getByRole("button", { name: /^Reveal/ })).toHaveCount(0)
+
+  await page.goto("/docker/volumes/shop_uploads?tab=configuration")
+  await expect(section(page, "Compose")).toBeVisible()
+  await expect(strip(page).getByRole("link", { name: /^Edit/ })).toHaveCount(0)
+})
+
+test("Inspect is the Engine's document by section, and its filter never finds a masked value", async ({
+  page,
+}) => {
+  await configuration(page, "nas-backups")
+  await strip(page).getByRole("radio", { name: "Inspect" }).click()
+
+  const nav = workbench(page).getByRole("navigation", { name: "Sections of the inspect document" })
+  await expect(nav.getByRole("button")).toHaveText([/^Volume/, /^Options/, /^Everything/])
+  await expect(nav.getByRole("button", { name: /^Volume/ })).toHaveAttribute("aria-pressed", "true")
+  await expect(
+    workbench(page).getByText('"/var/lib/docker/volumes/nas-backups/_data"'),
+  ).toBeVisible()
+
+  await nav.getByRole("button", { name: /^Options/ }).click()
+  await expect(
+    workbench(page).getByText('"addr=10.0.0.5,username=backup,password=••••••••••••,vers=3.0"'),
+  ).toBeVisible()
+
+  const filter = strip(page).getByLabel("Filter the inspect document")
+  await filter.fill("hunter2")
+  await expect(workbench(page).getByText(/Nothing in Options matches/)).toBeVisible()
+  await expect(nav.getByRole("button", { name: /^Everything/ })).toContainText("0")
+
+  // An administrator can reveal it, and then it is found.
+  await strip(page).getByRole("button", { name: "Reveal 1" }).click()
+  await expect(workbench(page).getByText(/hunter2/)).toBeVisible()
+  await expect(workbench(page).getByText("1 found")).toBeVisible()
+})
+
+test("a volume compose did not make, but a stack's file declares, says external in its entry", async ({
+  page,
+}) => {
+  await configuration(page, "shared-backups")
+  const compose = section(page, "Compose")
+  await expect(compose.locator("[data-slot=tag]")).toHaveText("external")
+  await expect(compose.getByText("compose.yaml:27–29")).toBeVisible()
+  await expect(compose.getByLabel("The volume's entry in compose.yaml")).toContainText(
+    "name: shared-backups",
+  )
+  // It is edited where it is declared.
+  await expect(strip(page).getByRole("link", { name: "Edit shop's compose file" })).toBeVisible()
+  // Its own label, with no bookkeeping to fold.
+  const labels = section(page, "Labels")
+  await expect(labels.getByRole("list", { name: "Labels" })).toContainText("com.example.team=ops")
+  await expect(labels.getByRole("button", { name: /from/ })).toHaveCount(0)
+})
+
 test("an anonymous volume is its short name on the line, and whole under Configuration", async ({
   page,
 }) => {
   const hash = VOLUMES[8].name
-  await open(page, `/docker/volumes/${hash}?tab=configuration`)
+  await configuration(page, hash)
 
   const line = identity(page, hash)
   await expect(line.getByText(`${hash.slice(0, 12)}…`)).toBeVisible()
   await expect(line.getByRole("status", { name: "Volume state: prune deletes it" })).toBeVisible()
-  await expect(page.getByRole("tabpanel").getByText(hash, { exact: true })).toBeVisible()
-  await expect(page.getByText("com.docker.volume.anonymous")).toBeVisible()
+  await expect(section(page, "Storage").getByText(hash, { exact: true })).toBeVisible()
+  await expect(section(page, "Labels").getByRole("button", { name: /1 from Docker/ })).toBeVisible()
+})
+
+test("on a phone the Configuration strip wraps and nothing scrolls sideways", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await configuration(page, "nas-backups")
+  const sideways = () =>
+    page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  await expect(section(page, "Storage").getByText("SMB share //nas.lan/backups")).toBeVisible()
+  expect(await sideways()).toBeLessThanOrEqual(1)
+
+  await strip(page).getByRole("radio", { name: "Inspect" }).click()
+  // One pane: the sections are a picker in the section's head, not a rail.
+  await expect(
+    workbench(page).getByRole("navigation", { name: "Sections of the inspect document" }),
+  ).toBeHidden()
+  await expect(workbench(page).getByRole("combobox", { name: "Section" })).toBeVisible()
+  const filter = strip(page).getByLabel("Filter the inspect document")
+  await expect(filter).toBeVisible()
+  const box = await filter.boundingBox()
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390)
+  expect(await sideways()).toBeLessThanOrEqual(1)
 })

@@ -438,7 +438,7 @@ test("a volume another filesystem backs is kept by a prune, and its password is 
   await expect(page.getByText(/A prune leaves it alone/)).toBeVisible()
   await page.getByRole("tab", { name: "Configuration" }).click()
   await expect(
-    page.getByText("addr=10.0.0.5,username=backup,password=••••••,vers=3.0"),
+    page.getByText("o=addr=10.0.0.5,username=backup,password=••••••••••••,vers=3.0"),
   ).toBeVisible()
   await expect(page.getByText(/hunter2/)).toHaveCount(0)
 })
