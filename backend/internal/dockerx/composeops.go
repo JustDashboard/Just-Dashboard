@@ -93,6 +93,14 @@ func composeSteps(action ComposeAction, service string) ([]ComposeStep, error) {
 	}
 }
 
+// KnownComposeAction says whether action is one compose is run for
+// (composeSteps), so a name a request gave is held to them before it names
+// anything, an audit entry among them.
+func KnownComposeAction(action ComposeAction) bool {
+	_, err := composeSteps(action, "")
+	return err == nil
+}
+
 // The actions beyond the six compose.go already had.
 const (
 	ComposeBuild    ComposeAction = "build"

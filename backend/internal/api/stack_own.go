@@ -73,12 +73,14 @@ func (s *Server) markDashboardsOwnStacks(ctx context.Context, stacks []dockerx.C
 	}
 }
 
-// refusedOwnStackAudit writes a refusal down for a route the audit middleware
-// does not record (the runner is a GET until its socket opens).
-func (s *Server) refusedOwnStackAudit(r *http.Request, action, name string) {
+// refusedRunAudit writes a refusal of the runner down, which the audit
+// middleware does not record (the runner is a GET until its socket opens):
+// under action, which the caller names from what the runner knows, never from
+// what the request said.
+func (s *Server) refusedRunAudit(r *http.Request, action, name string, status int, why string) {
 	e := httpx.AuditEntry(r)
-	e.Action, e.Target, e.Status, e.Success = action, name, http.StatusConflict, false
-	e.Detail = audit.Detail(map[string]any{"refused": "the dashboard's own stack"})
+	e.Action, e.Target, e.Status, e.Success = action, name, status, false
+	e.Detail = audit.Detail(map[string]any{"refused": why})
 	s.Audit.Record(r.Context(), e)
 }
 

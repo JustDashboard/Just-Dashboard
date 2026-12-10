@@ -1220,11 +1220,18 @@ func (s *Server) handleStackRun(w http.ResponseWriter, r *http.Request) error {
 	if action == "" {
 		action = dockerx.ComposeUp
 	}
+	// Held to the actions compose is run for before it names anything: the
+	// audit entry is named for the action, and one the request made up would
+	// be written down under the name it chose, as done.
+	if !dockerx.KnownComposeAction(action) {
+		s.refusedRunAudit(r, "docker.stack.run", name, http.StatusBadRequest, "not a compose action")
+		return httpx.BadRequest("that is not a compose action this dashboard runs")
+	}
 	if err := s.refuseDashboardsOwnStack(r.Context(), stack); err != nil {
 		if !ownStackRefusal(err) {
 			return err
 		}
-		s.refusedOwnStackAudit(r, "docker.stack."+string(action), name)
+		s.refusedRunAudit(r, "docker.stack."+string(action), name, http.StatusConflict, "the dashboard's own stack")
 		if !websocket.IsWebSocketUpgrade(r) {
 			return err
 		}

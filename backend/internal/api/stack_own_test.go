@@ -374,3 +374,58 @@ func TestTheStackReadsSayWhichIsTheDashboardsOwn(t *testing.T) {
 		t.Fatalf("stop = %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+// The runner names its audit entry for the action it runs, which the
+// request chooses, so an action it does not run is refused before it names
+// one: under one fixed name, as not done, whatever the request called it,
+// on the dashboard's own stack as on another, and nothing runs. The POST
+// verbs name theirs by their route, which the request cannot choose.
+func TestARunOfAnActionComposeIsNotRunForIsRefusedUnderAFixedName(t *testing.T) {
+	root := t.TempDir()
+	capture := fakeDockerOnPath(t)
+	s, r := ownStackRouter(t, root, func(s *Server) []ownStackContainer {
+		return dashboardAndShop(t, s, root, "just-dashboard")
+	})
+	srv := httptest.NewServer(r)
+	t.Cleanup(srv.Close)
+
+	const madeUp = "made.up%0Aentry"
+	for _, stack := range []string{"shop", "just-dashboard"} {
+		rec := gwDo(r, http.MethodGet, "/docker/stacks/"+stack+"/run?action="+madeUp, "")
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: a plain request = %d %s", stack, rec.Code, rec.Body.String())
+		}
+		// Opened as a socket, as the page opens it: refused before it opens.
+		url := "ws" + strings.TrimPrefix(srv.URL, "http") + "/docker/stacks/" + stack + "/run?action=" + madeUp
+		conn, resp, err := websocket.DefaultDialer.Dial(url, nil)
+		if err == nil {
+			conn.Close()
+			t.Errorf("%s: the socket opened for an action compose is not run for", stack)
+		} else if resp == nil || resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("%s: the socket was refused with %v", stack, resp)
+		}
+	}
+
+	entries, _, err := s.Audit.List(context.Background(), audit.Filter{ActionPrefixes: []string{"docker.stack."}, Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := 0
+	for _, e := range entries {
+		if e.Action != "docker.stack.run" {
+			t.Errorf("an entry named by the request: %q (%s, done %v)", e.Action, e.Target, e.Success)
+			continue
+		}
+		if e.Success || e.Status != http.StatusBadRequest || !strings.Contains(e.Detail, "not a compose action") ||
+			strings.Contains(e.Detail, "made") {
+			t.Errorf("the refusal reads %+v", e)
+		}
+		refused++
+	}
+	if refused != 4 {
+		t.Errorf("%d refusals written down, want one for each of the 4 asks", refused)
+	}
+	if raw, err := os.ReadFile(capture); err == nil {
+		t.Fatalf("compose ran: %s", raw)
+	}
+}
