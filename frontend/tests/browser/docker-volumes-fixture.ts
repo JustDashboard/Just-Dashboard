@@ -330,8 +330,9 @@ function listing(path: string) {
  * and the largest entries at its top. A volume nothing has written to is
  * empty, as `scratch` is.
  */
-function usage(path: string) {
+function usage(path: string, volumes: typeof VOLUMES) {
   const root = path.replace(/\/$/, "")
+  const size = Math.max(volumes.find((v) => v.mountpoint === root)?.size ?? 0, 0)
   const largest = root.endsWith("shop_pgdata/_data")
     ? [
         { name: "base", bytes: 1.9 * GB, isDir: true },
@@ -342,7 +343,7 @@ function usage(path: string) {
     : root.endsWith("scratch/_data")
       ? []
       : [
-          { name: "data", bytes: 5.8 * GB, isDir: true },
+          { name: "data", bytes: Math.max(size - 2 * KB, 0), isDir: true },
           { name: "config.json", bytes: 2 * KB, isDir: false },
         ]
   const bytes = largest.reduce((sum, e) => sum + e.bytes, 0)
@@ -445,7 +446,7 @@ export async function mockVolumes(
       case "/files/list":
         return json(route, listing(url.searchParams.get("path") ?? "/"))
       case "/files/usage":
-        return json(route, usage(url.searchParams.get("path") ?? "/"))
+        return json(route, usage(url.searchParams.get("path") ?? "/", volumes))
     }
     const one = /^\/docker\/volumes\/([^/]+)$/.exec(path)
     if (one) {

@@ -203,13 +203,13 @@ function MountedBy({
                         </span>
                       )}
                     </span>
-                    {/* Narrow, the path is the row's second line. */}
-                    <span
-                      className="truncate font-mono text-hint text-muted-foreground @xl/mounts:hidden"
-                      title={user.destination}
-                    >
-                      {user.destination}
-                      {user.readOnly && " · read-only"}
+                    {/* Narrow, the path is the row's second line, and read-only is
+                        kept whole after it rather than cut with the path. */}
+                    <span className="flex min-w-0 items-baseline gap-1.5 text-hint text-muted-foreground @xl/mounts:hidden">
+                      <span className="truncate font-mono" title={user.destination}>
+                        {user.destination}
+                      </span>
+                      {user.readOnly && <span className="shrink-0">read-only</span>}
                     </span>
                   </span>
                 </span>

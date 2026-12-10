@@ -385,8 +385,11 @@ test("on a phone it is one pane: nothing cut, nothing sideways, rows one height"
     all.map((r) => Math.round(r.getBoundingClientRect().height)),
   )
   expect(new Set(heights).size).toBe(1)
-  // Narrow, the path and read-only are the name's second line.
-  await expect(rows.nth(1)).toContainText("/app/uploads · read-only")
+  // Narrow, the path and read-only are the name's second line, read-only whole.
+  await expect(rows.nth(1)).toContainText("/app/uploads")
+  const readOnly = rows.nth(1).getByText("read-only", { exact: true }).last()
+  await expect(readOnly).toBeVisible()
+  expect(await readOnly.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
 
 test("an anonymous volume is its short name on the line, and whole under Configuration", async ({
