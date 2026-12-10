@@ -116,7 +116,8 @@ export function maskVolumeInspect(doc: Record<string, unknown>): {
     const read = obj(value)
     if (!read) return value
     const strings: Record<string, string> = {}
-    for (const [name, text] of Object.entries(read)) if (typeof text === "string") strings[name] = text
+    for (const [name, text] of Object.entries(read))
+      if (typeof text === "string") strings[name] = text
     const out = maskPairs(strings)
     masked += out.masked
     return { ...read, ...Object.fromEntries(out.pairs) }

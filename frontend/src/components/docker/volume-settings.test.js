@@ -127,13 +127,21 @@ describe("volumeExcerpt", () => {
 describe("mountWords", () => {
   test("each local mount as a reader says it", () => {
     expect(
-      mountWords("local", { type: "nfs", o: "addr=192.0.2.10,rw,nfsvers=4", device: ":/exports/media" }),
+      mountWords("local", {
+        type: "nfs",
+        o: "addr=192.0.2.10,rw,nfsvers=4",
+        device: ":/exports/media",
+      }),
     ).toBe("NFS share 192.0.2.10:/exports/media")
     expect(mountWords("local", { type: "nfs4", o: "ro", device: "192.0.2.10:/exports" })).toBe(
       "NFS share 192.0.2.10:/exports, read-only",
     )
     expect(
-      mountWords("local", { type: "cifs", o: "username=u,password=p", device: "//192.0.2.10/backups" }),
+      mountWords("local", {
+        type: "cifs",
+        o: "username=u,password=p",
+        device: "//192.0.2.10/backups",
+      }),
     ).toBe("SMB share //192.0.2.10/backups")
     expect(mountWords("local", { type: "none", o: "bind", device: "/srv/data" })).toBe(
       "bind of /srv/data",

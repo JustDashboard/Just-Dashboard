@@ -21,13 +21,9 @@ import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { useConfirm } from "@/components/confirm-dialog"
 import { useVolumeVerbs } from "@/components/docker/volume-actions"
 import { VolumePicture } from "@/components/docker/volume-picture"
+import { VolumeConfiguration } from "@/components/docker/volume-configuration"
 import { VolumeRail } from "@/components/docker/volume-rail"
-import {
-  VolumeBackups,
-  VolumeConfiguration,
-  VolumeFiles,
-  VolumeMounts,
-} from "@/components/docker/volume-views"
+import { VolumeBackups, VolumeFiles, VolumeMounts } from "@/components/docker/volume-views"
 import {
   SHOW_LABEL,
   STANDING_COLOR,
@@ -488,7 +484,11 @@ function VolumeMain({
                 onBackUp={backUp}
               />
             ) : (
-              <VolumeConfiguration volume={volume} />
+              // Until the page's workbench shell: a box the sheet's width and a
+              // window's height, as the workbench gives it.
+              <div className="-mx-4 flex h-[calc(100dvh-12rem)] min-h-[32rem] flex-col border-t border-hairline bg-card md:-mx-6">
+                <VolumeConfiguration volume={volume} stacks={known} />
+              </div>
             )}
           </TabsContent>
         ))}
