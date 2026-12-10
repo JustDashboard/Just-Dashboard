@@ -1070,8 +1070,8 @@ that does something.
   (`deleteImage` in `image-actions.tsx`, shared with the row's Remove); it says what each verb
   skips. The pure parts — a reference split as a registry reads it, one registry answer per image,
   the list's filters and order, the bulk plan, Reclaim's kinds and total, a pull's stream folded by
-  layer, a history line read as its instruction (under the shell the SHELL steps before it set), and an image's address — are in `images.ts`
-  (unit-tested).
+  layer, a history line read as its instruction (under the shell the SHELL steps before it set),
+  and an image's address — are in `images.ts` (unit-tested).
   An image's own page is `app/(dashboard)/docker/images/[id]/page.tsx` over `image-page.tsx`
   (the identity line, the tabs, the address, Check), `image-overview.tsx` (Source, Containers,
   Largest layers), `image-layers.tsx` (the steps and the picked one, a workbench) and

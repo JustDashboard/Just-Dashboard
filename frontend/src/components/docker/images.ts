@@ -143,7 +143,7 @@ export const FRESHNESS_COLOR: Record<Freshness, string> = {
  */
 export type Use = "all" | "running" | "unused" | "untagged"
 
-/** The keys the list's filters and order are kept under, which the rail beside an image reads too. */
+/** The keys the list's filters and order are kept under, for the tab and the stored order. */
 export const IMAGE_FILTER_KEYS = {
   query: "docker.images.query",
   use: "docker.images.use",
@@ -164,15 +164,6 @@ export const IMAGE_FIRST_DIR: Record<ImageSortKey, ImageSort["dir"]> = {
   registry: "asc",
   created: "desc",
   size: "desc",
-}
-
-/** The list's order in words, for the rail's caption; the list says it with its heading's chevron. */
-export const IMAGE_SORT_WORDS: Record<ImageSortKey, Record<ImageSort["dir"], string>> = {
-  name: { asc: "by name", desc: "by name, Z to A" },
-  containers: { asc: "least used first", desc: "most used first" },
-  registry: { asc: "updates first", desc: "updates last" },
-  created: { asc: "oldest first", desc: "newest first" },
-  size: { asc: "smallest first", desc: "largest first" },
 }
 
 /**
