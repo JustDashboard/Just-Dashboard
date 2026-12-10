@@ -59,9 +59,10 @@ export function useVolumeOwners(containers: Container[]) {
         return container ? ownerFor(container) : undefined
       },
       environments,
+      others,
       own,
     }),
-    [byId, ownerFor, environments, own],
+    [byId, ownerFor, environments, others, own],
   )
   return useCallback((volume: VolumeDetail): VolumeOwner => volumeOwner(volume, context), [context])
 }

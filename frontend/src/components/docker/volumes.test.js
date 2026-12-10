@@ -351,6 +351,115 @@ describe("volumeOwner", () => {
   })
 })
 
+describe("volumeOwner, the cases the list meets less often", () => {
+  const staging = {
+    key: "deployment:15",
+    kind: "deployment",
+    name: "shop · Staging",
+    stack: "jd-e15",
+    project: { id: 6, name: "shop", environmentId: 14 },
+  }
+  const single = {
+    key: "deployment:110",
+    kind: "deployment",
+    name: "status-page",
+    project: { id: 9, name: "status-page", environmentId: 110 },
+  }
+  const owners = new Map([
+    ["stage-id", staging],
+    ["jd-e110-r7-id", single],
+    [
+      "panel-id",
+      { key: "just-dashboard", kind: "dashboard", name: "Just Dashboard", stack: "panel" },
+    ],
+    ["hand-id", { key: "jd-e5", kind: "stack", name: "jd-e5", stack: "jd-e5" }],
+    ["shop-id", { key: "shop", kind: "stack", name: "shop", stack: "shop" }],
+    ["minio-id", { key: "(standalone)", kind: "standalone", name: "Standalone" }],
+  ])
+  const context = {
+    ownerOfContainer: (id) => owners.get(id),
+    environments: new Map([[14, { id: 6, name: "shop", environmentId: 14 }]]),
+    others: new Map([
+      [15, { project: { id: 6, name: "shop", environmentId: 14 }, name: "Staging" }],
+    ]),
+    own: new Set(["just-dashboard", "panel"]),
+  }
+
+  test("a staging environment's leftover volume is its live ones' owner, by one name", () => {
+    const live = volume("jd-e15_db", {
+      labels: compose("jd-e15", "db"),
+      usedBy: [user("stage", "running", "jd-e15")],
+    })
+    const left = volume("jd-e15_old", { labels: compose("jd-e15", "old") })
+    const a = volumeOwner(live, context)
+    const b = volumeOwner(left, context)
+    expect(b).toMatchObject({ key: a.key, name: a.name, kind: "deployment" })
+    expect(b.project?.id).toBe(6)
+  })
+
+  test("a project named jd-e5 by hand is a compose project once its containers say so", () => {
+    const v = volume("jd-e5_data", {
+      labels: compose("jd-e5", "data"),
+      usedBy: [user("hand", "running", "jd-e5")],
+    })
+    expect(volumeOwner(v, context)).toMatchObject({ key: "stack:jd-e5", kind: "stack" })
+    // With no container to ask, the name is all there is to go on.
+    const left = volume("jd-e5_old", { labels: compose("jd-e5", "old") })
+    expect(volumeOwner(left, context)).toMatchObject({ key: "deployment:5", name: "jd-e5" })
+  })
+
+  test("a single container's deployment holds its volume, by the container's labels", () => {
+    const v = volume("status-data", { usedBy: [user("jd-e110-r7", "running")] })
+    expect(volumeOwner(v, context)).toMatchObject({
+      key: "deployment:110",
+      kind: "deployment",
+      name: "status-page",
+    })
+  })
+
+  test("the dashboard under another name is the dashboard, by the socket's containers", () => {
+    const v = volume("panel_data", {
+      labels: compose("panel", "data"),
+      usedBy: [user("panel", "running", "panel")],
+    })
+    expect(volumeOwner(v, context)).toMatchObject({
+      key: "just-dashboard",
+      kind: "dashboard",
+      stack: "panel",
+    })
+    // Before the socket's first frame nobody says so: the project is its own.
+    const early = {
+      ...context,
+      ownerOfContainer: () => undefined,
+      own: new Set(["just-dashboard"]),
+    }
+    expect(volumeOwner(v, early)).toMatchObject({ key: "stack:panel", kind: "stack" })
+  })
+
+  test("a volume two owners mount is the first stack's that mounts it", () => {
+    const v = volume("shared", {
+      usedBy: [user("minio", "running"), user("shop", "running", "shop")],
+    })
+    expect(volumeOwner(v, context)).toMatchObject({ key: "stack:shop", kind: "stack" })
+  })
+
+  test("a reader the fleet is refused to keeps the compose project's name", () => {
+    const reader = {
+      ...context,
+      environments: new Map(),
+      others: new Map(),
+      ownerOfContainer: () => undefined,
+    }
+    const v = volume("jd-e14_db", { labels: compose("jd-e14", "db") })
+    expect(volumeOwner(v, reader)).toMatchObject({
+      key: "deployment:14",
+      kind: "deployment",
+      name: "jd-e14",
+    })
+    expect(volumeOwner(v, reader).project).toBeUndefined()
+  })
+})
+
 test("a holder that has gone is no filter; one still to be told is kept", () => {
   expect(holderInForce("", ["stack:shop"], false)).toBe("")
   expect(holderInForce("stack:shop", ["none", "stack:shop"], false)).toBe("stack:shop")

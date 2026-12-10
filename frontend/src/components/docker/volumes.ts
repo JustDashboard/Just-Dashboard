@@ -1,7 +1,7 @@
 import { imageProduct } from "@/components/product-logo"
 import { hueFor, LANES } from "@/lib/hue"
 import type { BackupResource, DeploymentSummary, VolumeDetail } from "@/lib/types"
-import type { ContainerOwner } from "@/components/docker/containers"
+import type { ContainerOwner, OtherEnvironment } from "@/components/docker/containers"
 
 /**
  * Where a volume stands with Docker, which is what decides every action on it.
@@ -494,6 +494,8 @@ export type VolumeOwnerContext = {
   ownerOfContainer: (id: string) => ContainerOwner | undefined
   /** The fleet's deployments by the environment their compose projects are named for. */
   environments: ReadonlyMap<number, DeploymentSummary>
+  /** A project's staging or preview environments, as the Containers list names them. */
+  others?: ReadonlyMap<number, OtherEnvironment>
   /** The dashboard's own compose projects (`dashboardProjects`). */
   own: ReadonlySet<string>
 }
@@ -532,16 +534,27 @@ export function volumeOwner(volume: VolumeDetail, context: VolumeOwnerContext): 
   if (holder.kind === "container") {
     return { key: holder.key, kind: "container", name: holder.name, container: by?.id }
   }
-  // A stack nothing of runs any more: a deployment's is still told by its name.
-  const environment = DEPLOYMENT_PROJECT.exec(holder.name)
+  // A stack nothing of runs any more: a deployment's is still told by its
+  // name, as the Containers list names its environment (a staging one as
+  // "shop · Staging"), so its leftover volume and its live ones are one
+  // owner by one name. A container of the project that is there says better:
+  // one the Containers list does not take for a deployment's (its labels do
+  // not say so) makes a hand-named `jd-e5` a compose project like any other.
+  const environment = known ? null : DEPLOYMENT_PROJECT.exec(holder.name)
   if (environment) {
-    const project = context.environments.get(Number(environment[1]))
+    const id = Number(environment[1])
+    const production = context.environments.get(id)
+    const other = production ? undefined : context.others?.get(id)
     return {
-      key: `deployment:${environment[1]}`,
+      key: `deployment:${id}`,
       kind: "deployment",
-      name: project?.name ?? holder.name,
+      name: production
+        ? production.name
+        : other
+          ? `${other.project.name} · ${other.name}`
+          : holder.name,
       stack: holder.name,
-      project,
+      project: production ?? other?.project,
     }
   }
   return { key: holder.key, kind: "stack", name: holder.name, stack: holder.name }
