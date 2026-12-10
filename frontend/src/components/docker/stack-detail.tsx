@@ -43,12 +43,11 @@ import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { useNow } from "@/hooks/use-now"
 import { RunConsole, useRunConsole } from "@/components/docker/run-console"
 import { COMPOSE_ACTIONS, type ComposeActionKey } from "@/components/docker/stack-state"
-import { StackCompose, useComposeDraft } from "@/components/docker/stack-compose"
+import { useComposeDraft } from "@/components/docker/stack-compose"
+import { StackComposeTab, type ComposeView } from "@/components/docker/stack-compose-tab"
 import { StackFiles } from "@/components/docker/stack-files"
-import { StackHistory } from "@/components/docker/stack-history"
 import { StackLogs } from "@/components/docker/stack-logs"
 import { StackMap } from "@/components/docker/stack-map"
-import { StackPreview } from "@/components/docker/stack-preview"
 import { StackRail, useStackRail } from "@/components/docker/stack-rail"
 import { isDashboardStack } from "@/components/docker/containers"
 import { ServiceRows } from "@/components/docker/stack-services-table"
@@ -631,17 +630,22 @@ function StackBody({
   const networks = useMemo(() => stackNetworks(readings).length, [readings])
   const tabs = [
     { value: "services", label: "Services", count: data?.services.length },
-    // What a deploy would change, before it changes it.
-    { value: "preview", label: "Deploy preview" },
-    { value: "compose", label: "Compose file", unsaved: Boolean(draft) },
+    // The file, what deploying it would change and what earlier deploys ran.
+    { value: "compose", label: "Compose", unsaved: Boolean(draft) },
     // The stack's own directory, read where the stack is: the compose file's
     // neighbours — an `.env`, a mounted config, the data a bind mount writes —
     // are what a stack is opened to check.
     ...(data?.workingDir ? [{ value: "files", label: "Files" }] : []),
-    { value: "history", label: "History" },
     { value: "logs", label: "Logs" },
   ]
-  const tab = tabs.some((entry) => entry.value === requestedTab) ? requestedTab : "services"
+  // The old addresses of the views Compose took in.
+  const composeView: ComposeView =
+    requestedTab === "preview" ? "preview" : requestedTab === "history" ? "history" : "file"
+  const shownTab =
+    requestedTab === "preview" || requestedTab === "history" ? "compose" : requestedTab
+  const tab = tabs.some((entry) => entry.value === shownTab) ? shownTab : "services"
+  // What the next stack opens on: the Compose tab's view by its own address.
+  const carried = tab === "compose" && composeView !== "file" ? composeView : tab
 
   const refreshTrends = trends.refresh
   const refreshFeed = feed.refresh
@@ -663,7 +667,10 @@ function StackBody({
       },
     })
   })
-  useEffect(() => onShown({ tab, failing: state === "failing" }), [onShown, tab, state])
+  useEffect(
+    () => onShown({ tab: carried, failing: state === "failing" }),
+    [onShown, carried, state],
+  )
 
   // The table is the last block of the view now, so a press that narrows it
   // brings it to the reader rather than changing something off the screen.
@@ -848,31 +855,22 @@ function StackBody({
                 </div>
               )}
             </TabsContent>
-            <TabsContent value="preview" className="min-h-0 flex-1 overflow-y-auto pt-5">
-              {tab === "preview" && (
-                <StackPreview
-                  stack={data.name}
-                  epoch={epoch}
+            <TabsContent value="compose" className="flex min-h-0 flex-1 flex-col bg-card">
+              {tab === "compose" && (
+                <StackComposeTab
+                  stack={data}
                   readings={readings}
                   productOf={productOf}
-                  onDeploy={deploy}
+                  epoch={epoch}
                   busy={busy}
-                  onEdit={() => setTab("compose")}
-                />
-              )}
-            </TabsContent>
-            <TabsContent value="compose" className="min-h-0 flex-1 pt-5">
-              {tab === "compose" && (
-                <StackCompose
-                  stack={data}
+                  onDeploy={deploy}
                   onSaved={reload}
                   canWrite={can("system.admin") && can("file.write")}
                   canValidate={can("system.admin")}
-                  readings={readings}
-                  productOf={productOf}
-                  onPreview={() => setTab("preview")}
-                  onDeploy={deploy}
-                  busy={busy}
+                  initialView={composeView}
+                  onViewChange={(view) => setTab(view === "file" ? "compose" : view)}
+                  draft={draft}
+                  setDraft={setDraft}
                 />
               )}
             </TabsContent>
@@ -887,23 +885,6 @@ function StackBody({
                 )}
               </TabsContent>
             )}
-            <TabsContent value="history" className="min-h-0 flex-1 overflow-y-auto pt-5">
-              {tab === "history" && (
-                <StackHistory
-                  stack={data.name}
-                  epoch={epoch}
-                  productOf={productOf}
-                  onRestore={
-                    can("system.admin") && can("file.write") && data.configPath
-                      ? (content, from) => {
-                          setDraft({ content, from })
-                          setTab("compose")
-                        }
-                      : undefined
-                  }
-                />
-              )}
-            </TabsContent>
             <TabsContent value="logs" className="min-h-0 flex-1 overflow-y-auto pt-5">
               {tab === "logs" && (
                 <StackLogs stack={data} readings={readings} productOf={productOf} />

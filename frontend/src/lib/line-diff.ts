@@ -11,6 +11,9 @@ import type { DiffLine } from "@/lib/types"
 
 const CONTEXT = 3
 
+/** The most cells the line table may hold: 4M, 16 MiB of ints. */
+const TABLE_CELLS = 4 << 20
+
 /**
  * The section a line sits under, kept while the lines are walked: a compose
  * file's service, for instance. Given the section so far and the next line,
@@ -63,12 +66,26 @@ export function lineDiff(
   const right = split(after)
   const n = left.length
   const m = right.length
+  // The table is quadratic, and the File view diffs the draft on every
+  // keystroke: the lines both versions share at the head and the foot are
+  // matched first, so an edit of a few lines tables a few lines, and a middle
+  // past TABLE_CELLS is said as removed then added rather than tabled.
+  let head = 0
+  while (head < n && head < m && left[head] === right[head]) head++
+  let foot = 0
+  while (foot < n - head && foot < m - head && left[n - 1 - foot] === right[m - 1 - foot]) foot++
+  const a = left.slice(head, n - foot)
+  const b = right.slice(head, m - foot)
   // The longest common subsequence from each pair of positions to the end.
-  const lcs = Array.from({ length: n + 1 }, () => new Int32Array(m + 1))
-  for (let i = n - 1; i >= 0; i--) {
-    for (let j = m - 1; j >= 0; j--) {
-      lcs[i][j] =
-        left[i] === right[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1])
+  const lcs =
+    a.length * b.length <= TABLE_CELLS
+      ? Array.from({ length: a.length + 1 }, () => new Int32Array(b.length + 1))
+      : undefined
+  if (lcs) {
+    for (let i = a.length - 1; i >= 0; i--) {
+      for (let j = b.length - 1; j >= 0; j--) {
+        lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1])
+      }
     }
   }
   const track = sectionOf ?? (() => "")
@@ -81,28 +98,33 @@ export function lineDiff(
   }
   const lines: DiffLine[] = []
   let section = ""
+  const same = (raw: string) => {
+    section = track(section, raw)
+    lines.push(line("same", raw, section))
+  }
+  const added = (raw: string) => {
+    section = track(section, raw)
+    lines.push(line("added", raw, section))
+  }
+  for (let k = 0; k < head; k++) same(left[k])
   let i = 0
   let j = 0
-  while (i < n && j < m) {
-    if (left[i] === right[j]) {
-      section = track(section, left[i])
-      lines.push(line("same", left[i], section))
+  while (lcs && i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      same(a[i])
       i++
       j++
     } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {
-      lines.push(line("removed", left[i], track(section, left[i])))
+      lines.push(line("removed", a[i], track(section, a[i])))
       i++
     } else {
-      section = track(section, right[j])
-      lines.push(line("added", right[j], section))
+      added(b[j])
       j++
     }
   }
-  for (; i < n; i++) lines.push(line("removed", left[i], track(section, left[i])))
-  for (; j < m; j++) {
-    section = track(section, right[j])
-    lines.push(line("added", right[j], section))
-  }
+  for (; i < a.length; i++) lines.push(line("removed", a[i], track(section, a[i])))
+  for (; j < b.length; j++) added(b[j])
+  for (let k = n - foot; k < n; k++) same(left[k])
 
   const keep = lines.map(() => false)
   lines.forEach((entry, k) => {

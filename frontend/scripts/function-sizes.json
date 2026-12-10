@@ -90,7 +90,7 @@
       "Networks": 501
     },
     "src/components/docker/stack-detail.tsx": {
-      "StackBody": 594
+      "StackBody": 576
     },
     "src/components/files/file-editor.tsx": {
       "FileEditorPanel": 520

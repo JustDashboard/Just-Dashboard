@@ -1,5 +1,4 @@
-import type { DiffLine, StackDeployment } from "@/lib/types"
-import { LANES } from "@/lib/hue"
+import type { DiffLine } from "@/lib/types"
 import { lineDiff as sharedLineDiff } from "@/lib/line-diff"
 
 /**
@@ -259,55 +258,6 @@ export const DONE: Record<string, string> = {
 
 export function doneWord(action: string | undefined) {
   return DONE[action ?? "up"] ?? (action ? action[0].toUpperCase() + action.slice(1) : "Deployed")
-}
-
-/**
- * Each configuration's colour, so two deployments of the same file are seen
- * to be the same before their hashes are read: the lanes in the order the
- * files first appear, oldest first, so the versions a history holds never
- * share one — a hash's own hue would put two of three on the same colour.
- * The lanes, not every hue: a red file would read as a failed one.
- */
-export function configHues(records: Pick<StackDeployment, "configHash" | "createdAt">[]) {
-  const out = new Map<string, string>()
-  const ordered = [...records].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
-  for (const record of ordered) {
-    if (!out.has(record.configHash)) out.set(record.configHash, LANES[out.size % LANES.length])
-  }
-  return out
-}
-
-export type HistorySpan = {
-  id: number
-  hash: string
-  /** Where the span starts and how far it runs, as fractions of the strip. */
-  start: number
-  width: number
-  /** The file was not the one the record before this used. */
-  changed: boolean
-}
-
-/**
- * The records as spans of time, oldest on the left: each runs from its
- * moment to the next one's, and the newest runs to now. A span is the file
- * that action used, so the strip reads as which configuration was live when.
- */
-export function historySpans(records: StackDeployment[], now: number): HistorySpan[] {
-  const ordered = [...records].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
-  if (ordered.length === 0) return []
-  const first = Date.parse(ordered[0].createdAt)
-  const total = Math.max(now - first, 1)
-  return ordered.map((record, i) => {
-    const from = Date.parse(record.createdAt)
-    const to = i + 1 < ordered.length ? Date.parse(ordered[i + 1].createdAt) : now
-    return {
-      id: record.id,
-      hash: record.configHash,
-      start: (from - first) / total,
-      width: Math.max(to - from, 0) / total,
-      changed: i > 0 && ordered[i - 1].configHash !== record.configHash,
-    }
-  })
 }
 
 /** Whether a record's file is the one on disk now, ignoring trailing whitespace as the hash does. */
