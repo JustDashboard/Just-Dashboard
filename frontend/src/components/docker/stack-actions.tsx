@@ -247,7 +247,10 @@ export function useStackRowVerbs({
         label: COMPOSE_ACTIONS.up.label,
         progressive: "Deploying",
         icon: Play,
-        inline: true,
+        // A stack whose jobs all ran and finished is done, not down: a bulk
+        // Deploy leaves it, so its row does not offer one either, and Deploy,
+        // which runs the jobs again, waits in the menu.
+        inline: stack.state !== "finished" || failing,
         run: () => quiet(act(target, "up", "Deploying")),
       })
     }

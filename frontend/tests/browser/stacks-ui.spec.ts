@@ -337,6 +337,55 @@ test("a deploy from a row says so in its state and does not change its height", 
   await expect(row(page, "n8n").getByRole("button", { name: "Deploy", exact: true })).toBeVisible()
 })
 
+test("a stack whose jobs ran and finished reads as done, and Deploy waits in its menu", async ({
+  page,
+}) => {
+  const jobs = {
+    name: "jobs",
+    workingDir: "/srv/jobs",
+    configFiles: ["/srv/jobs/compose.yaml"],
+    services: [
+      {
+        name: "migrate",
+        container: "f".repeat(64),
+        state: "exited",
+        status: "Exited (0) 2 hours ago",
+        image: "busybox:1.36",
+        ports: [],
+        finished: true,
+      },
+    ],
+    running: 0,
+    total: 1,
+    managed: true,
+    declared: ["migrate"],
+    declaredSource: "file",
+    containers: 1,
+    deployed: true,
+    orphans: [],
+    state: "finished",
+    summary: "Finished · 1/1 services",
+  }
+  const mocks = await mockStacks(page, { stacks: [...STACKS, jobs] })
+  await open(page)
+
+  const jobsRow = row(page, "jobs")
+  await expect(jobsRow.getByRole("img", { name: "migrate finished" })).toBeVisible()
+  await expect(jobsRow).not.toContainText("down")
+  await expect(jobsRow.getByRole("button", { name: "Deploy", exact: true })).toHaveCount(0)
+  await jobsRow.getByRole("button", { name: "More actions for jobs" }).click()
+  await expect(page.getByRole("menuitem", { name: "Deploy", exact: true })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("menu")).toHaveCount(0)
+
+  // A bulk Deploy reaches what is not wholly up, and a finished stack is done.
+  await page.getByRole("checkbox", { name: "Choose every stack shown" }).click()
+  await bar(page).getByRole("button", { name: "Deploy 4 stacks" }).click()
+  await expect
+    .poll(() => [...mocks.actions].sort())
+    .toEqual(["mailserver", "monitoring", "n8n", "wiki"].map((name) => `${name}/up`))
+})
+
 test("Restart and Stop ask first, and say the command they run", async ({ page }) => {
   const mocks = await mockStacks(page)
   await open(page)
