@@ -332,6 +332,7 @@ func (s *Server) handleContainerList(w http.ResponseWriter, r *http.Request) err
 	if err != nil {
 		return s.dockerErr(err)
 	}
+	list = s.markDashboardsOwnContainers(list)
 	// A command line and a label carry credentials as the environment does
 	// (`--requirepass`, Traefik's basic auth users), and the listing is every
 	// container's at once; below system.admin they are withheld here, as the
@@ -568,11 +569,14 @@ func (s *Server) handleContainerStream(w http.ResponseWriter, r *http.Request) e
 				conn.SendError(update.Err.Error())
 				return nil
 			}
-			var data any = update.Containers
-			if update.Kind == "stats" {
-				data = update.Stats
-			} else if !admin {
-				data = dockerx.WithheldContainers(update.Containers)
+			var data any = update.Stats
+			if update.Kind != "stats" {
+				// Which are the dashboard's, said on a copy (the listing's rule).
+				list := s.markDashboardsOwnContainers(update.Containers)
+				if !admin {
+					list = dockerx.WithheldContainers(list)
+				}
+				data = list
 			}
 			if err := conn.Send(update.Kind, data); err != nil {
 				return nil

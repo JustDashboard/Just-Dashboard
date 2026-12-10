@@ -73,6 +73,25 @@ func (s *Server) markDashboardsOwnStacks(ctx context.Context, stacks []dockerx.C
 	}
 }
 
+// markDashboardsOwnContainers is a containers listing with Own said on each
+// container of a project the server calls the dashboard's own
+// (dashboardsOwnProjects), so the Containers list and every page reading the
+// listing know the dashboard as the stack routes know it, by the data
+// directory it mounts too. A copy: the live feed's update is one value every
+// reader's socket is sent.
+func (s *Server) markDashboardsOwnContainers(list []dockerx.Container) []dockerx.Container {
+	if list == nil {
+		return nil
+	}
+	projects := dashboardsOwnProjects(list, s.selfProject(list))
+	out := make([]dockerx.Container, len(list))
+	copy(out, list)
+	for i := range out {
+		out[i].Own = out[i].ComposeStack != "" && projects.own(&dockerx.ComposeStack{Name: out[i].ComposeStack})
+	}
+	return out
+}
+
 // refusedRunAudit writes a refusal of the runner down, which the audit
 // middleware does not record (the runner is a GET until its socket opens):
 // under action, which the caller names from what the runner knows, never from

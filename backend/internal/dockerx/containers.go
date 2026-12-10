@@ -86,6 +86,13 @@ type Container struct {
 	// says the same until it forgets, and a restart of the dashboard forgets
 	// everything.
 	WasOOMKilled bool `json:"oomKilled,omitempty"`
+
+	// Own says the container is one of the dashboard's own, as the server
+	// decides it (api's dashboardsOwnProjects): a container of a project the
+	// stack routes refuse compose verbs on, which the server also knows by
+	// the data directory its backend mounts, where nothing else listed says
+	// so. Only the containers list and its live feed set it.
+	Own bool `json:"own,omitempty"`
 }
 
 func (c *Client) ListContainers(ctx context.Context, all bool) ([]Container, error) {

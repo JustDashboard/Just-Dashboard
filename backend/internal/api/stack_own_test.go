@@ -75,6 +75,12 @@ func ownStackEngine(t *testing.T, containers []ownStackContainer) *httptest.Serv
 // the real router puts in front of them.
 func ownStackRouter(t *testing.T, root string, containers func(*Server) []ownStackContainer) (*Server, http.Handler) {
 	t.Helper()
+	return ownStackRouterAs(t, root, auth.RoleAdmin, containers)
+}
+
+// ownStackRouterAs is ownStackRouter for an account of role.
+func ownStackRouterAs(t *testing.T, root string, role auth.Role, containers func(*Server) []ownStackContainer) (*Server, http.Handler) {
+	t.Helper()
 	s := testServer(t)
 	s.Cfg.ComposeRoots = []string{root}
 	engine := ownStackEngine(t, containers(s))
@@ -88,7 +94,7 @@ func ownStackRouter(t *testing.T, root string, containers func(*Server) []ownSta
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			p := &httpx.Principal{User: &auth.User{ID: 1, Username: "tester"}, Role: auth.RoleAdmin, Kind: "session", IP: "127.0.0.1"}
+			p := &httpx.Principal{User: &auth.User{ID: 1, Username: "tester"}, Role: role, Kind: "session", IP: "127.0.0.1"}
 			next.ServeHTTP(w, req.WithContext(httpx.WithPrincipal(req.Context(), p)))
 		})
 	})
@@ -427,5 +433,93 @@ func TestARunOfAnActionComposeIsNotRunForIsRefusedUnderAFixedName(t *testing.T) 
 	}
 	if raw, err := os.ReadFile(capture); err == nil {
 		t.Fatalf("compose ran: %s", raw)
+	}
+}
+
+// The containers list and its live feed say which containers are the
+// dashboard's own by the server's word, as the stack reads do, so the
+// Containers list leaves a dashboard known only by the data directory it
+// mounts out of a chosen Stop as the Stacks pages withhold its verbs. Said
+// to a reader below system.admin too, whose labels are withheld, and never
+// of another project's containers.
+func TestTheContainersReadSaysWhichAreTheDashboardsOwn(t *testing.T) {
+	for _, role := range []auth.Role{auth.RoleAdmin, auth.RoleReadOnly} {
+		t.Run(string(role), func(t *testing.T) {
+			root := t.TempDir()
+			_, r := ownStackRouterAs(t, root, role, func(s *Server) []ownStackContainer {
+				containers := dashboardAndShop(t, s, root, "ops-panel")
+				// Only the data directory its backend mounts says it.
+				for i := range containers[:2] {
+					containers[i].Labels = nil
+					containers[i].Image = "registry.example.com/ops/panel:3"
+				}
+				return containers
+			})
+			want := map[string]bool{"ops-panel-backend-1": true, "ops-panel-frontend-1": true, "shop-web-1": false}
+			read := func(where string, raw []byte) {
+				t.Helper()
+				var list []struct {
+					Name string `json:"name"`
+					Own  *bool  `json:"own"`
+				}
+				if err := json.Unmarshal(raw, &list); err != nil || len(list) != len(want) {
+					t.Fatalf("%s: %s (%v)", where, raw, err)
+				}
+				for _, c := range list {
+					if got := c.Own != nil && *c.Own; got != want[c.Name] {
+						t.Errorf("%s: %s own = %v, want %v", where, c.Name, got, want[c.Name])
+					}
+				}
+			}
+			rec := gwDo(r, http.MethodGet, "/docker/containers/", "")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("list = %d %s", rec.Code, rec.Body.String())
+			}
+			read("the list", rec.Body.Bytes())
+
+			srv := httptest.NewServer(r)
+			t.Cleanup(srv.Close)
+			url := "ws" + strings.TrimPrefix(srv.URL, "http") + "/docker/containers/stream"
+			conn, resp, err := websocket.DefaultDialer.Dial(url, nil)
+			if err != nil {
+				status := 0
+				if resp != nil {
+					status = resp.StatusCode
+				}
+				t.Fatalf("could not open the feed (%d): %v", status, err)
+			}
+			defer conn.Close()
+			_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+			for {
+				kind, data := readFrame(t, conn)
+				if kind == "containers" {
+					read("the feed", data)
+					break
+				}
+			}
+		})
+	}
+}
+
+// The live feed's update is one value every reader's socket is sent, so
+// saying which containers are the dashboard's writes a copy, never it.
+func TestMarkingTheDashboardsContainersLeavesTheListingAsItWas(t *testing.T) {
+	s := testServer(t)
+	list := []dockerx.Container{
+		{Name: "jd-backend-1", ComposeStack: "jd", ComposeSvc: "backend", Image: "just-dashboard-backend:1"},
+		{Name: "shop-web-1", ComposeStack: "shop", ComposeSvc: "web", Image: "nginx:1.27"},
+		{Name: "lonely", Image: "busybox"},
+	}
+	marked := s.markDashboardsOwnContainers(list)
+	if !marked[0].Own || marked[1].Own || marked[2].Own {
+		t.Fatalf("marked = %+v", marked)
+	}
+	for _, c := range list {
+		if c.Own {
+			t.Fatalf("the listing it was handed was written: %+v", list)
+		}
+	}
+	if s.markDashboardsOwnContainers(nil) != nil {
+		t.Fatal("no listing became one")
 	}
 }
