@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/files"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
@@ -174,5 +175,51 @@ func TestAStackActionRefusesAServiceThatIsAFlag(t *testing.T) {
 	}
 	if rec := gwDo(r, http.MethodGet, "/docker/stacks/shop/deployments", ""); strings.Contains(rec.Body.String(), `"project":"shop"`) {
 		t.Fatalf("a refused action was written down: %s", rec.Body.String())
+	}
+}
+
+// Removing an archived deployment's stack takes down that deployment's
+// project: by its name, as its containers record compose ran it. Run in the
+// folder with no name, `down` reached the project compose names after the
+// folder, which is not the deployment's.
+func TestRemovingADeploymentsStackTakesDownItsOwnProject(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "checkout")
+	writeStackFile(t, filepath.Join(dir, "compose.yaml"), "services:\n  web:\n    image: nginx:1.27\n")
+	writeStackFile(t, filepath.Join(dir, "release.yaml"), "services:\n  web:\n    image: nginx@sha256:1\n")
+	target := deploy.RemovalTarget{Kind: "compose_stack", ResourceID: "jd-e7", WorkingDirectory: dir}
+
+	live := reviewEngine(t, []engineContainer{{ID: reviewWebID, Name: "jd-e7-web-1", State: "exited", Status: "Exited (0) 1 hour ago",
+		Labels: map[string]string{
+			"com.docker.compose.project":              "jd-e7",
+			"com.docker.compose.service":              "web",
+			"com.docker.compose.project.working_dir":  dir,
+			"com.docker.compose.project.config_files": filepath.Join(dir, "compose.yaml") + "," + filepath.Join(dir, "release.yaml"),
+		}}})
+	capture := fakeDockerOnPath(t)
+	remover := &deploymentResourceRemover{docker: dockerx.New(live.URL)}
+	t.Cleanup(func() { _ = remover.docker.Close() })
+	if err := remover.RemoveManagedResource(context.Background(), target); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(capture)
+	want := "compose --project-name jd-e7 --project-directory " + dir + " -f " + filepath.Join(dir, "compose.yaml") +
+		" -f " + filepath.Join(dir, "release.yaml") + " down --remove-orphans\n"
+	if err != nil || string(raw) != want {
+		t.Fatalf("down\n got %q (%v)\nwant %q", raw, err, want)
+	}
+
+	// Its containers gone already: still the deployment's project, by name.
+	if err := os.Remove(capture); err != nil {
+		t.Fatal(err)
+	}
+	gone := &deploymentResourceRemover{docker: dockerx.New(reviewEngine(t, nil).URL)}
+	t.Cleanup(func() { _ = gone.docker.Close() })
+	if err := gone.RemoveManagedResource(context.Background(), target); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = os.ReadFile(capture)
+	want = "compose --project-name jd-e7 --project-directory " + dir + " -f " + filepath.Join(dir, "compose.yaml") + " down --remove-orphans\n"
+	if err != nil || string(raw) != want {
+		t.Fatalf("down with no containers\n got %q (%v)\nwant %q", raw, err, want)
 	}
 }

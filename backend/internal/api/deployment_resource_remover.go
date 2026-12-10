@@ -40,6 +40,28 @@ func newDeploymentResourceRemover(s *Server, actor string) *deploymentResourceRe
 	}
 }
 
+// composeProject is how a deployment's stack is taken down: as its
+// containers record compose ran it (dockerx.StackProject) while Docker holds
+// some, else by the project's name in its folder. The target's id is the
+// project's name. `down` run in the folder with no name took down whatever
+// compose names after the folder, which is not the deployment's project: it
+// removed nothing and reported success while the containers ran on, or took
+// down a stack somebody had started by hand in that checkout.
+func (r *deploymentResourceRemover) composeProject(ctx context.Context, target deploy.RemovalTarget) dockerx.ComposeProject {
+	if stacks, err := r.docker.ListStacks(ctx, nil); err == nil {
+		for i := range stacks {
+			if stacks[i].Name != target.ResourceID || stacks[i].Containers == 0 {
+				continue
+			}
+			if live := dockerx.StackProject(&stacks[i]); live.Check() == nil {
+				return live
+			}
+			break
+		}
+	}
+	return dockerx.ComposeProject{Name: target.ResourceID, Dir: target.WorkingDirectory}
+}
+
 func (r *deploymentResourceRemover) RemoveManagedResource(ctx context.Context, target deploy.RemovalTarget) error {
 	switch target.Kind {
 	case "deployment_database_network":
@@ -59,7 +81,7 @@ func (r *deploymentResourceRemover) RemoveManagedResource(ctx context.Context, t
 		if target.WorkingDirectory == "" {
 			return deploy.Unavailable(errors.New("Compose working directory is unavailable"))
 		}
-		_, err := r.docker.RunCompose(ctx, dockerx.ComposeProject{Dir: target.WorkingDirectory}, dockerx.ComposeDown, "")
+		_, err := r.docker.RunCompose(ctx, r.composeProject(ctx, target), dockerx.ComposeDown, "")
 		return err
 	case "proxy_site":
 		if r.proxy == nil {
