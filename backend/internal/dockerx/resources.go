@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -88,6 +89,40 @@ type VolumeDetail struct {
 	UsersUnread bool `json:"usersUnread,omitempty"`
 	// Options and the driver, for the volumes that are not plain local ones.
 	Options map[string]string `json:"options,omitempty"`
+	// DataPath is the folder on this server that holds the volume's files at
+	// every moment: a plain local volume's mountpoint, or the folder an
+	// `o=bind` volume binds onto it. It is empty where the files are on this
+	// server only while a container uses the volume (a share or a tmpfs the
+	// local driver mounts onto the mountpoint, another driver's volume): the
+	// mountpoint is an empty folder the rest of the time. It is sent to every
+	// reader, as a bind mount's source is, while Options, which can carry a
+	// share's password, are masked below system.admin.
+	DataPath string `json:"dataPath,omitempty"`
+}
+
+// volumeDataPath reads where a volume's files are at every moment, or ""
+// where they are on this server only while something mounts the volume. The
+// local driver mounts a volume only when its options name a type or a device;
+// without either its files are the mountpoint's own. With `o=bind` they are
+// the device folder, which Docker binds onto the mountpoint while a container
+// uses the volume and which holds them the rest of the time.
+func volumeDataPath(driver, mountpoint string, options map[string]string) string {
+	if driver != "local" {
+		return ""
+	}
+	if options["type"] == "" && options["device"] == "" {
+		return mountpoint
+	}
+	if optionMount(options) != "bind" {
+		return ""
+	}
+	device := options["device"]
+	// A relative device is read against the daemon's own working directory,
+	// which is nothing this server can name for it.
+	if !filepath.IsAbs(device) {
+		return ""
+	}
+	return filepath.Clean(device)
 }
 
 type VolumeUser struct {
@@ -114,8 +149,9 @@ func (c *Client) VolumeDetail(ctx context.Context, name string) (*VolumeDetail, 
 			CreatedAt: v.CreatedAt, Scope: v.Scope, Labels: labelsOrEmpty(v.Labels), RefCount: -1,
 			MountType: optionMount(v.Options),
 		},
-		UsedBy:  []VolumeUser{},
-		Options: v.Options,
+		UsedBy:   []VolumeUser{},
+		Options:  v.Options,
+		DataPath: volumeDataPath(v.Driver, v.Mountpoint, v.Options),
 	}
 	if du := c.diskUsage(ctx); du != nil {
 		for _, entry := range du.Volumes {

@@ -27,3 +27,36 @@ func TestOptionMountNamesOptionsWithoutCarryingThem(t *testing.T) {
 		}
 	}
 }
+
+// Where a volume's files are at every moment: a plain local volume's
+// mountpoint, a bind volume's device folder (which Docker binds onto the
+// mountpoint only while a container uses it), and nothing where the files
+// are on this server only while something mounts the volume.
+func TestVolumeDataPathIsWhereTheFilesAlwaysAre(t *testing.T) {
+	const mountpoint = "/var/lib/docker/volumes/v/_data"
+	cases := []struct {
+		name    string
+		driver  string
+		options map[string]string
+		want    string
+	}{
+		{"plain", "local", nil, mountpoint},
+		{"a quota is no mount", "local", map[string]string{"size": "10G"}, mountpoint},
+		{"mount options alone are no mount", "local", map[string]string{"o": "uid=1000"}, mountpoint},
+		{"bind", "local", map[string]string{"type": "none", "o": "bind", "device": "/srv/data"}, "/srv/data"},
+		{"bind among flags", "local", map[string]string{"o": "rw,bind", "device": "/srv/data/../shop/"}, "/srv/shop"},
+		{"relative bind", "local", map[string]string{"type": "none", "o": "bind", "device": "data"}, ""},
+		{"bind with no device", "local", map[string]string{"type": "none", "o": "bind"}, ""},
+		{"nfs", "local", map[string]string{"type": "nfs", "o": "addr=192.0.2.5", "device": ":/export"}, ""},
+		{"cifs", "local", map[string]string{"type": "cifs", "device": "//nas.example.com/share"}, ""},
+		{"tmpfs", "local", map[string]string{"type": "tmpfs", "device": "tmpfs"}, ""},
+		{"a block device", "local", map[string]string{"device": "/dev/sdb1"}, ""},
+		{"another driver", "rclone", nil, ""},
+		{"another driver's bind", "local-persist", map[string]string{"o": "bind", "device": "/srv/x"}, ""},
+	}
+	for _, c := range cases {
+		if got := volumeDataPath(c.driver, mountpoint, c.options); got != c.want {
+			t.Errorf("%s: volumeDataPath(%q, %v) = %q, want %q", c.name, c.driver, c.options, got, c.want)
+		}
+	}
+}

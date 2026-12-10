@@ -1622,10 +1622,14 @@ test("the inspect view does not undo the masking the environment tab applies", a
  * "Browse files" closed this panel, changed page, and asked the operator to
  * recognise the volume again as a path under /var/lib/docker — for an answer
  * ("did the backup land", "what did it write") that is four lines long. The
- * contents are on the volume's own page now, the view it opens on, and the
- * button survives inside the browser pointed at whichever directory was
- * reached.
+ * contents are on the volume's own page now, its Files view: the Files manager
+ * held inside the volume, a file opening over the page.
  */
+const volumeRow = (page: Page, name: string) =>
+  page.locator(
+    `[data-file-listing] [data-entry-path="/var/lib/docker/volumes/app-data/_data/${name}"]`,
+  )
+
 test("a volume's contents are in the volume, not a page away", async ({ page }) => {
   await mockDocker(page)
   await mockVolumeFiles(page)
@@ -1634,69 +1638,52 @@ test("a volume's contents are in the volume, not a page away", async ({ page }) 
   await page.getByRole("link", { name: "app-data", exact: true }).first().click()
   await expect(page).toHaveURL(/\/docker\/volumes\/app-data$/)
 
-  const panel = page.locator("[data-slot=pane]")
-  await expect(panel.getByRole("button", { name: "postgresql.conf" })).toBeVisible()
-  await expect(panel.getByRole("button", { name: "base" })).toBeVisible()
+  // It opens on what the volume is; its files are the next view, not a page away.
+  await page.getByRole("tab", { name: "Files" }).click()
+  await expect(page).toHaveURL(/\/docker\/volumes\/app-data\?tab=files$/)
+  await expect(volumeRow(page, "postgresql.conf")).toBeVisible()
+  await expect(volumeRow(page, "base")).toBeVisible()
 
-  // The file manager is still one click away, from the volume's line: the
-  // browser under it draws no second way there.
-  await expect(panel.getByRole("link", { name: "Open in Files" })).toHaveCount(0)
-  await expect(panel.getByRole("button", { name: "Open in Files" })).toHaveCount(0)
+  // The Files page itself is still a step away, from the volume's menu.
   await page.getByRole("button", { name: "More actions for app-data" }).click()
   await expect(page.getByRole("menuitem", { name: "Open in Files" })).toBeVisible()
   await page.keyboard.press("Escape")
+  await expect(page.getByRole("menu")).toHaveCount(0)
 
-  // Postgres' own files, under a running container: reading is safe, and the
-  // editor one click below this line is not.
-  await expect(page.getByText(/corrupts it in ways that only show up later/)).toBeVisible()
+  // Postgres' own files, under a running container: one line says so.
+  await expect(page.getByText("A running database's files")).toBeVisible()
 
   // And a file opens in the editor, with its contents, over the page rather
-  // than instead of it; closing it lands back on the volume, still showing
-  // its contents.
-  await page.getByRole("button", { name: "postgresql.conf" }).click()
-  await expect(page.getByRole("heading", { name: "postgresql.conf" })).toBeVisible()
-  await expect(page.getByText("shared_buffers")).toBeVisible()
-
+  // than instead of it; closing it lands back on the volume's files.
+  await volumeRow(page, "postgresql.conf").dblclick()
+  const editor = page.getByRole("dialog")
+  await expect(editor).toContainText("postgresql.conf")
+  await expect(editor.getByText("shared_buffers")).toBeVisible()
   await page.keyboard.press("Escape")
-  await expect(page.getByRole("heading", { name: "postgresql.conf" })).toHaveCount(0)
+  await expect(editor).toHaveCount(0)
   await expect(page.getByRole("region", { name: "About app-data" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "postgresql.conf" })).toBeVisible()
+  await expect(volumeRow(page, "postgresql.conf")).toBeVisible()
 })
 
 /**
- * The storage browser is the file manager's listing, not a different one.
- *
- * It was a monospaced `ls` in a box: a crumb in 11px mono, bare glyphs, no
- * column names and no way to tell a folder of pictures from a folder of
- * config. It is the Files page's own shape now — named columns, the kind's
- * coloured mark, a parent row, a count along the foot, and the grid view.
+ * The volume's files are the file manager's, not a browser of their own: the
+ * crumbs start at the volume, the root has no level above it, and a folder
+ * opened inside it has its parent row.
  */
-test("the storage browser draws a directory the way the file manager does", async ({ page }) => {
+test("a volume's files are the file manager's rows, held inside the volume", async ({ page }) => {
   await mockDocker(page)
   await mockVolumeFiles(page)
   await page.route("**/api/v1/docker/volumes/app-data", (route) => json(route, volumes[0]))
-  await page.goto("/docker/volumes/app-data")
+  await page.goto("/docker/volumes/app-data?tab=files")
 
-  // The volume's page opens on its files.
-  const panel = page.locator("[data-slot=pane]")
-  await expect(panel.getByRole("columnheader", { name: "Name" })).toBeVisible()
-  await expect(panel.getByRole("columnheader", { name: "Size" })).toBeVisible()
-  await expect(panel.getByText("1 folder, 1 file · 28.0 KB")).toBeVisible()
-  // The root has no level above it inside the volume, so no parent row.
-  await expect(panel.getByText("Parent folder")).toHaveCount(0)
+  await expect(volumeRow(page, "postgresql.conf")).toBeVisible()
+  const strip = page.locator("[data-files-workspace] [data-slot=pane-header]").first()
+  await expect(strip.getByRole("button", { name: "app-data", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Type a path" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Parent folder", exact: true })).toHaveCount(0)
 
-  await panel.getByRole("button", { name: "base" }).click()
-  const crumbs = panel.getByRole("navigation", { name: "Location inside this storage" })
-  await expect(crumbs.getByRole("button", { name: "base" })).toBeVisible()
-  await expect(panel.getByText("Parent folder")).toBeVisible()
-
-  await panel.getByRole("button", { name: "Grid view" }).click()
-  await expect(panel.getByRole("button", { name: "Grid view" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  )
-  await expect(panel.getByRole("columnheader")).toHaveCount(0)
-  await expect(panel.getByRole("button", { name: "postgresql.conf" })).toBeVisible()
+  await volumeRow(page, "base").dblclick()
+  await expect(page.getByRole("button", { name: "Parent folder", exact: true })).toBeVisible()
 })
 
 /**
@@ -1706,11 +1693,6 @@ test("the storage browser draws a directory the way the file manager does", asyn
  * and a tmpfs is listed but never opened — it is memory in the container's
  * namespace, and there is nothing on this filesystem to list.
  */
-const volumeRow = (page: Page, name: string) =>
-  page.locator(
-    `[data-file-listing] [data-entry-path="/var/lib/docker/volumes/app-data/_data/${name}"]`,
-  )
-
 test("the storage tab opens onto what is in a mount", async ({ page }) => {
   await mockDocker(page)
   await mockVolumeFiles(page)

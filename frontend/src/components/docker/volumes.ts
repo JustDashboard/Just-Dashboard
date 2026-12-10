@@ -398,3 +398,63 @@ export function mountLines<T>(users: T[], lines = 2): { shown: T[]; more: number
   if (users.length <= lines) return { shown: users, more: 0 }
   return { shown: users.slice(0, lines - 1), more: users.length - (lines - 1) }
 }
+
+/** What a share or other mount a local volume's options name is called in a sentence. */
+const MOUNT_WORDS: Record<string, string> = {
+  nfs: "NFS share",
+  nfs4: "NFS share",
+  cifs: "SMB share",
+  smb3: "SMB share",
+  tmpfs: "memory",
+  bind: "bound folder",
+}
+
+export type VolumeFilesRoot =
+  /** The folder the volume's Files view opens, with why it is that one where it is not the mountpoint. */
+  | { path: string; why?: string }
+  /** Its files are on this server only while a container uses it, and none does now. */
+  | { path: null; sentence: string; why: string }
+
+/**
+ * Where a volume's files are on this server, for its Files view, or nothing
+ * when they never are (another driver's volume with no mountpoint): the page
+ * offers the view only when this returns one.
+ *
+ * A plain local volume's files are its mountpoint's. A bind volume's are the
+ * folder it binds (`dataPath`), always there, where the mountpoint is an empty
+ * folder until a container starts. A share, memory or another driver's volume
+ * is mounted onto the mountpoint only while a container uses it, so the
+ * mountpoint is opened only then: an empty folder the rest of the time would
+ * say the volume is empty.
+ */
+export function volumeFilesRoot(
+  volume: Pick<VolumeDetail, "driver" | "mountpoint" | "mountType" | "dataPath" | "usedBy">,
+): VolumeFilesRoot | undefined {
+  const { dataPath, mountpoint } = volume
+  if (dataPath) {
+    return dataPath === mountpoint
+      ? { path: dataPath }
+      : {
+          path: dataPath,
+          why: "Docker binds this folder onto the volume while a container uses it. Its files are here at every moment.",
+        }
+  }
+  if (!mountpoint) return undefined
+  const local = volume.driver === "local"
+  // A plain local volume, read from a server that does not send `dataPath`.
+  if (local && !volume.mountType) return { path: mountpoint }
+  const what = local
+    ? `The ${MOUNT_WORDS[volume.mountType ?? ""] ?? `${volume.mountType} mount`}`
+    : volume.driver
+  const mounts = local
+    ? `Docker mounts it onto ${mountpoint} when a container that uses the volume starts, and takes it off when the last one stops.`
+    : `Docker hands the volume to the ${volume.driver} plugin, which mounts it at ${mountpoint} while a container uses it.`
+  if (volume.usedBy.some((user) => UP.has(user.state))) return { path: mountpoint, why: mounts }
+  return {
+    path: null,
+    sentence: local
+      ? `${what} is here only while a container uses it.`
+      : `${what} keeps this volume: its files are here only while a container uses it.`,
+    why: `${mounts} Until then that folder is empty, so nothing is listed rather than an empty folder.`,
+  }
+}

@@ -21,8 +21,8 @@ import { useVolumeVerbs } from "@/components/docker/volume-actions"
 import { VolumeIdentity, VolumeIdentityWaiting } from "@/components/docker/volume-identity"
 import { VolumeOverview } from "@/components/docker/volume-overview"
 import { VolumeConfiguration } from "@/components/docker/volume-configuration"
-import { VolumeFiles } from "@/components/docker/volume-views"
-import { backupOf, withLiveStates, type Backup } from "@/components/docker/volumes"
+import { VolumeFilesTab } from "@/components/docker/volume-files-tab"
+import { backupOf, volumeFilesRoot, withLiveStates, type Backup } from "@/components/docker/volumes"
 import { IdentityVerbs } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
 import { containerProduct } from "@/components/product-logo"
@@ -103,7 +103,6 @@ function VolumeBody({
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const [asked, setTab] = useDetailTab(VIEWS, { remember: "docker.volume.tab" })
-  const tab: View = asked === "mounts" || asked === "backups" ? "overview" : asked
 
   const detail = usePoll(
     (signal) => get<VolumeDetail>(`/docker/volumes/${encodeURIComponent(name)}`, undefined, signal),
@@ -173,10 +172,19 @@ function VolumeBody({
   }, [refreshDetail, refreshReport])
   useEffect(() => onRefresh(changed), [onRefresh, changed])
 
+  // A volume whose files are never on this server (another driver's, with no
+  // mountpoint) has no Files view, and an address that asks for one opens
+  // the Overview. Until it is read the view is offered: every local volume
+  // has one, and the strip should not change when the read lands.
+  const hasFiles = !volume || volumeFilesRoot(volume) !== undefined
+  const tab: View =
+    asked === "mounts" || asked === "backups" || (asked === "files" && !hasFiles)
+      ? "overview"
+      : asked
   const views = volume
     ? [
         { key: "overview", label: "Overview" },
-        { key: "files", label: "Files" },
+        ...(hasFiles ? [{ key: "files", label: "Files" }] : []),
         { key: "configuration", label: "Configuration" },
       ]
     : []
@@ -279,7 +287,7 @@ function VolumeBody({
 
           {/* The workbenches: the window's height, the sheet's edges. */}
           <TabsContent value="files" className={WORKBENCH_PANE}>
-            {tab === "files" && <VolumeFiles volume={volume} />}
+            {tab === "files" && <VolumeFilesTab volume={volume} productOf={live.productOf} />}
           </TabsContent>
 
           <TabsContent value="configuration" className={WORKBENCH_PANE}>

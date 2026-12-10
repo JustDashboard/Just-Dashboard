@@ -15,6 +15,7 @@ import {
   standing,
   standingWords,
   visibleVolumes,
+  volumeFilesRoot,
   volumeHref,
   volumeProduct,
   withLiveStates,
@@ -362,4 +363,73 @@ test("an anonymous volume is its first twelve characters in a row", () => {
   const hash = "3f9ad2c81e7b4f60a5d29c3e8b7f1a04d6e2c95b8a7f3d1e0c4b6a92f8e5d7c1"
   expect(shortName(volume(hash))).toBe("3f9ad2c81e7b")
   expect(shortName(volume("shop_pgdata"))).toBe("shop_pgdata")
+})
+
+describe("volumeFilesRoot", () => {
+  const at = (name) => `/var/lib/docker/volumes/${name}/_data`
+
+  test("a plain local volume opens its mountpoint, with nothing to explain", () => {
+    expect(
+      volumeFilesRoot(volume("shop_uploads", { extra: { dataPath: at("shop_uploads") } })),
+    ).toEqual({
+      path: at("shop_uploads"),
+    })
+    // A server that does not send where the files are: a plain one's are its mountpoint's.
+    expect(volumeFilesRoot(volume("shop_uploads"))).toEqual({ path: at("shop_uploads") })
+  })
+
+  test("a bind volume opens the folder it binds, whoever is running, and says why on hover", () => {
+    const bound = volume("media", { extra: { mountType: "bind", dataPath: "/srv/media" } })
+    const root = volumeFilesRoot(bound)
+    expect(root.path).toBe("/srv/media")
+    expect(root.why).toContain("binds this folder")
+  })
+
+  test("a share opens its mountpoint only while a container that uses it is up", () => {
+    const share = (state) =>
+      volume("nas-backups", {
+        usedBy: state ? [user("restic", state)] : [],
+        extra: { mountType: "cifs" },
+      })
+    for (const state of ["running", "paused", "restarting"]) {
+      const root = volumeFilesRoot(share(state))
+      expect(root.path).toBe(at("nas-backups"))
+      expect(root.why).toContain("takes it off when the last one stops")
+    }
+    for (const state of [undefined, "exited", "created"]) {
+      const root = volumeFilesRoot(share(state))
+      expect(root.path).toBeNull()
+      expect(root.sentence).toBe("The SMB share is here only while a container uses it.")
+      expect(root.why).toContain("nothing is listed rather than an empty folder")
+    }
+    const nfs = volumeFilesRoot(volume("exports", { extra: { mountType: "nfs" } }))
+    expect(nfs.sentence).toBe("The NFS share is here only while a container uses it.")
+    const odd = volumeFilesRoot(volume("block", { extra: { mountType: "ext4" } }))
+    expect(odd.sentence).toBe("The ext4 mount is here only while a container uses it.")
+  })
+
+  test("a bind the server could not place is opened as a share is: while a container uses it", () => {
+    const relative = volume("rel", { extra: { mountType: "bind" } })
+    expect(volumeFilesRoot(relative).path).toBeNull()
+    expect(volumeFilesRoot(relative).sentence).toBe(
+      "The bound folder is here only while a container uses it.",
+    )
+  })
+
+  test("another driver's volume opens while used, says who keeps it when not, and is never offered without a mountpoint", () => {
+    const plugin = (state, mountpoint = "/var/lib/docker/plugins/abc/propagated-mount/media") =>
+      volume("media", {
+        usedBy: state ? [user("jellyfin", state)] : [],
+        extra: { driver: "rclone", mountpoint },
+      })
+    expect(volumeFilesRoot(plugin("running")).path).toBe(
+      "/var/lib/docker/plugins/abc/propagated-mount/media",
+    )
+    expect(volumeFilesRoot(plugin("running")).why).toContain("rclone plugin")
+    expect(volumeFilesRoot(plugin("exited")).sentence).toBe(
+      "rclone keeps this volume: its files are here only while a container uses it.",
+    )
+    expect(volumeFilesRoot(plugin("running", ""))).toBeUndefined()
+    expect(volumeFilesRoot(plugin(undefined, ""))).toBeUndefined()
+  })
 })

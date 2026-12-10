@@ -682,9 +682,13 @@ it (the name the way to the container, the path inside, read-only where it is, t
 **Backups**, a table of the jobs that cover it (destination, schedule, last run), and **Contents**,
 the volume's directory walked now (`/files/usage`): its bytes and files and the largest entries
 at its top, a press opening Files. A part with nothing to say is not drawn. **Files** and
-**Configuration** (Settings and Inspect, below) are workbenches held to the window. The old
-`?tab=mounts` and `?tab=backups` open the Overview. On a phone it is one pane, the tables' second
-columns the rows' second lines.
+**Configuration** (Settings and Inspect, below) are workbenches held to the window. Files
+(`volume-files-tab.tsx`) is the Files manager held inside the volume's data, as a container's
+Storage is since 0.9.3: where its files always are (`volumeFilesRoot`), a share only while a
+container uses it, and the containers that mount it in the side column, each the way to its
+Storage; a volume whose files are never on this server has no Files view. The old `?tab=mounts`
+and `?tab=backups` open the Overview. On a phone it is one pane, the tables' second columns the
+rows' second lines.
 
 The pass corrected what the page said about prunes. The cards called a volume whose only
 container was stopped one "prune would delete", and the prune dialog said a stopped stack's data

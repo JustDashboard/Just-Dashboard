@@ -342,11 +342,14 @@ function JobStanding({ enabled, job, last }: { enabled: boolean; job?: BackupJob
 }
 
 /**
- * Where a volume's data can be read on this server: a plain local volume's
- * directory. A local volume with driver options holds its data there only
- * while a container mounts it, and another driver's is elsewhere.
+ * Where a volume's data is always on this server's own disk: a plain local
+ * volume's directory, or the folder a bind volume binds (`dataPath`). A share,
+ * memory or another driver's volume is there only while a container uses it,
+ * and walking a share to measure it would read it across the network.
  */
 export function contentsRoot(volume: VolumeDetail): string | undefined {
+  if (volume.dataPath) return volume.dataPath
+  // A server older than `dataPath`: a plain local volume's are its mountpoint's.
   if (volume.driver !== "local" || volume.mountType || !volume.mountpoint) return undefined
   return volume.mountpoint
 }

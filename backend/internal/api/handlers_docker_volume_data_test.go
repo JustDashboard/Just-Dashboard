@@ -1,0 +1,73 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
+)
+
+// A bind volume's page opens the folder its files are in, for every reader:
+// the options that name it are masked below system.admin, so the folder is
+// sent on its own, and a share's password is not.
+func TestVolumeInspectSendsWhereItsFilesAreToEveryReader(t *testing.T) {
+	volumes := map[string]string{
+		"shop": `{"Name":"shop","Driver":"local","Mountpoint":"/var/lib/docker/volumes/shop/_data","Scope":"local",
+			"Options":{"type":"none","o":"bind","device":"/srv/shop/uploads"}}`,
+		"plain": `{"Name":"plain","Driver":"local","Mountpoint":"/var/lib/docker/volumes/plain/_data","Scope":"local"}`,
+		"nas": `{"Name":"nas","Driver":"local","Mountpoint":"/var/lib/docker/volumes/nas/_data","Scope":"local",
+			"Options":{"type":"cifs","device":"//nas.example.com/share","o":"username=bob,password=s3cret-share"}}`,
+	}
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/_ping" {
+			w.Header().Set("API-Version", "1.47")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		path := strings.TrimPrefix(r.URL.Path, "/v1.47")
+		switch {
+		case path == "/containers/json":
+			_, _ = w.Write([]byte(`[]`))
+		case strings.HasPrefix(path, "/volumes/") && volumes[strings.TrimPrefix(path, "/volumes/")] != "":
+			_, _ = w.Write([]byte(volumes[strings.TrimPrefix(path, "/volumes/")]))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"message":"No such object"}`))
+		}
+	}))
+	t.Cleanup(engine.Close)
+
+	want := map[string]string{
+		"shop":  "/srv/shop/uploads",
+		"plain": "/var/lib/docker/volumes/plain/_data",
+		"nas":   "",
+	}
+	for _, role := range []auth.Role{auth.RoleAdmin, auth.RoleReadOnly} {
+		s, router := gatewayRouter(t, role, false)
+		original := s.modules.docker
+		s.modules.docker = dockerx.New(engine.URL)
+		s.mountDockerRoutes(router)
+		for name, path := range want {
+			rec := gwDo(router, http.MethodGet, "/docker/volumes/"+name, "")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s %s: %d %s", role, name, rec.Code, rec.Body.String())
+			}
+			var detail dockerx.VolumeDetail
+			if err := json.Unmarshal(rec.Body.Bytes(), &detail); err != nil {
+				t.Fatal(err)
+			}
+			if detail.DataPath != path {
+				t.Errorf("%s %s: dataPath = %q, want %q", role, name, detail.DataPath, path)
+			}
+			if role != auth.RoleAdmin && strings.Contains(rec.Body.String(), "s3cret-share") {
+				t.Errorf("%s %s holds the share's password:\n%s", role, name, rec.Body.String())
+			}
+		}
+		_ = s.modules.docker.Close()
+		s.modules.docker = original
+	}
+}

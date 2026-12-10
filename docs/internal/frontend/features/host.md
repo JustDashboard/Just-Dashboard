@@ -154,7 +154,7 @@ lately (`overview-activity.tsx`), one row a container, newest first, opening the
 is still there; then the compose projects as one-line cards beside the disk (with the volumes
 nothing mounts) or the cleanup. Each Docker list page opens on `DockerIdentity page="…"` (the page's name
 as the title, "Docker 29.x" as the first fact); the container and stack pages put one command and
-`⋯` on the identity line, and Image and Volume draw their picture inside their first view. The table of every container is `/docker/containers` only: the section's
+`⋯` on the identity line, and Image draws its picture inside its first view. The table of every container is `/docker/containers` only: the section's
 title links to it and the verdict opens it narrowed to what is failing. The page is drawn before
 anything is read, every list as the ghosts of as many rows as it drew last time. Stacks (`stacks-tab.tsx`) lists each stack as a row of a grid read as a
 table (`stack-list.tsx`): marks, name and owner or directory, its state with what is wrong, then a
@@ -188,6 +188,23 @@ delete it), and Files and Configuration as workbenches held to the window. The o
 `backups` views open the Overview. `/docker/volumes?volume=<name>`, which opened the sheet this
 replaced, redirects to it. Specs: `tests/browser/docker-volumes.spec.ts`,
 `tests/browser/docker-volume-page.spec.ts`.
+
+A volume's **Files** view (`volume-files-tab.tsx`, `VolumeFilesTab`) is the Files manager held
+inside the volume's data, as a container's Storage holds it inside a mount: `FileManager` with a
+`scope` whose layout keys are `docker.volume.files.*`, the crumbs starting at the volume's (short)
+name, the parent row and Alt+↑ stopping there, no typed path, no `/files` address or remembered
+folder written. Where it opens is `volumeFilesRoot` (`volumes.ts`): the inspect's `dataPath` (a
+plain volume's mountpoint, a bind volume's folder, the reason on hover), else a share's, a tmpfs's
+or another driver's mountpoint only while a running, paused or restarting container uses it, and
+otherwise one sentence with the reason on hover rather than an empty folder; a volume with no
+mountpoint has no Files view (`volumeFilesRoot` returns nothing). The side column is the volume
+(its size, the bound folder where that is not the mountpoint) and **Mounted by**, each container a
+one-height link to its Storage (`?tab=mounts`) with its mark and state, the path it sees the volume
+at and `ro`. Over the rows, a running database's volume says so in one line and a volume every
+container mounts read-only says that (`DatabaseLine`, `ReadOnlyLine`, `Unreachable` from
+`container-storage-tab.tsx`). A folder outside `JD_FILE_ROOTS` and a vanished one say so in place.
+On a phone the column and the folder are panes with `PaneBar` at the foot. Fixture:
+`tests/browser/docker-volume-files-fixture.ts`.
 
 **Implementation:** `components/docker/`; checked by `tests/browser/docker-overview.spec.ts`,
 `stacks-ui.spec.ts`, `stack-detail.spec.ts`, `container-page.spec.ts`, `docker-events.spec.ts` and
