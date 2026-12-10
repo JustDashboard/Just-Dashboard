@@ -344,9 +344,11 @@ function Largest({ detail, onStep }: { detail: ImageDetail; onStep: (step?: numb
           label: (
             <>
               {step.verb && (
-                <span className="mr-1.5 font-medium" style={{ color: verbHue(step.verb) }}>
-                  {step.verb}
-                </span>
+                <>
+                  <span className="font-medium" style={{ color: verbHue(step.verb) }}>
+                    {step.verb}
+                  </span>{" "}
+                </>
               )}
               {step.rest}
             </>

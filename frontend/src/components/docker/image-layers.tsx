@@ -237,7 +237,11 @@ function StepTable({
   )
 }
 
-/** A step's instruction on one line: its verb in its hue, then what it was given. */
+/**
+ * A step's instruction on one line: its verb in its hue, then what it was
+ * given. The two are parted by a space, not a margin, so the words a reader
+ * copies and the name a screen reader compares read "RUN apk", not "RUNapk".
+ */
 function Instruction({ step }: { step: ReadStep }) {
   if (!step.verb && !step.rest) {
     return <span className="text-muted-foreground">no instruction recorded</span>
@@ -245,9 +249,11 @@ function Instruction({ step }: { step: ReadStep }) {
   return (
     <>
       {step.verb && (
-        <span className="mr-1.5 font-medium" style={{ color: verbHue(step.verb) }}>
-          {step.verb}
-        </span>
+        <>
+          <span className="font-medium" style={{ color: verbHue(step.verb) }}>
+            {step.verb}
+          </span>{" "}
+        </>
       )}
       {step.rest}
     </>
@@ -295,9 +301,11 @@ function StepDetail({
           className="max-h-none font-mono text-xs leading-relaxed break-all whitespace-pre-wrap"
         >
           {step.verb && (
-            <span className="mr-1.5 font-medium" style={{ color: verbHue(step.verb) }}>
-              {step.verb}
-            </span>
+            <>
+              <span className="font-medium" style={{ color: verbHue(step.verb) }}>
+                {step.verb}
+              </span>{" "}
+            </>
           )}
           {step.verb === "RUN" ? (
             <ShellWords command={step.rest} className="inline" />
