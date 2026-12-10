@@ -19,7 +19,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { Explain } from "@/components/explain"
 import { Section } from "@/components/section"
-import { EmptyNote } from "@/components/state"
+import { EmptyNote, ErrorState } from "@/components/state"
 import { StatGrid, StatTile, TileBand } from "@/components/stat-tile"
 import { Status } from "@/components/status-dot"
 import { TileTrend } from "@/components/sparkline"
@@ -284,8 +284,13 @@ function Recent({
 
   return (
     <Section title="Recent">
-      {!feed.data && entries.length === 0 ? (
+      {feed.error && !feed.data && entries.length === 0 ? (
+        <ErrorState error={feed.error} onRetry={feed.refresh} what="its recent events" />
+      ) : !feed.data && entries.length === 0 ? (
         <RecentWaiting />
+      ) : entries.length === 0 && feed.data && !feed.data.listening ? (
+        // Not following Docker is not the same as nothing having happened.
+        <EmptyNote>The Docker event stream is not connected.</EmptyNote>
       ) : entries.length === 0 ? (
         <EmptyNote>
           Nothing has happened to it since the dashboard began listening

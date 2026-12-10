@@ -183,6 +183,56 @@ test("a container coming and going is one row", async ({ page }) => {
   await expect(rows.nth(1)).toContainText("shop-web-1 left and rejoined ×6")
 })
 
+test("two containers looping side by side are a row each", async ({ page }) => {
+  const web = ctId("shop-web-1")
+  const api = ctId("shop-api-1")
+  const events = []
+  for (let i = 0; i < 10; i++) {
+    const action = i % 2 ? "disconnect" : "connect"
+    events.push(
+      netEvent((20 - i) * MIN, action, "shop_default", web),
+      netEvent((20 - i) * MIN - 10_000, action, "shop_default", api),
+    )
+  }
+  await mockNetworkPage(page, { events })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/networks/shop_default")
+  const rows = section(page, "Recent").getByRole("listitem")
+  await expect(rows).toHaveCount(4)
+  await expect(rows.nth(1)).toContainText("shop-api-1 left and rejoined ×4")
+  await expect(rows.nth(3)).toContainText("shop-web-1 left and rejoined ×4")
+})
+
+test("Recent says a failed read and a stream not followed, never a skeleton or a calm", async ({
+  page,
+}) => {
+  await mockNetworkPage(page, { events: [] })
+  let answer: "fail" | "deaf" = "fail"
+  await page.route(/\/api\/v1\/docker\/events\?.*network=/, (route) =>
+    answer === "fail"
+      ? route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ error: { code: "internal", message: "The feed broke" } }),
+        })
+      : route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ listening: false, buffered: 0, events: [] }),
+        }),
+  )
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/networks/shop_backend")
+  const recent = section(page, "Recent")
+  await expect(recent.getByRole("button", { name: /try again/i })).toBeVisible()
+  await expect(recent.locator("[aria-hidden] [data-slot=skeleton]")).toHaveCount(0)
+
+  answer = "deaf"
+  await recent.getByRole("button", { name: /try again/i }).click()
+  await expect(recent).toContainText("The Docker event stream is not connected")
+  await expect(recent).not.toContainText("Nothing has happened")
+})
+
 for (const width of [1440, 390]) {
   test(`the Overview holds still while the network and its events are read at ${width}px`, async ({
     page,
