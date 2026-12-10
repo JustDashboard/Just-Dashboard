@@ -379,11 +379,14 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
     `VolumeOptions.Labels` and `DriverConfig.Options`, `State.Error` and each health check's
     `Output`). The specification (`WithholdSpec`: env, command, entrypoint, health check, labels,
     log options). The image list's labels. An image's detail (`WithholdImageDetail`: env, labels,
-    command, entrypoint, and history lines such as `ENV DB_PASSWORD=…` or a classic build's
-    `RUN |1 DB_PASSWORD=…` argument). An image's raw inspect, `GET /docker/images/{id}/raw`
-    (`redactRawImageInspect`: its `Config` as a container's is, with each `OnBuild` trigger read as a
-    command line, and the `ContainerConfig` the classic builder leaves beside it, which holds the same
-    environment and labels a second time). A volume's labels and
+    command, entrypoint, and history lines such as `ENV DB_PASSWORD=…`, a `LABEL` or a build's
+    `RUN |1 DB_PASSWORD=…` argument; `withholdHistory` reads ENV, ARG, LABEL and a RUN's arguments
+    as the unquoted assignments a builder records, each value withheld whole, and follows the SHELL
+    steps oldest first, as `cleanHistoryLines` does). An image's raw inspect, `GET /docker/images/{id}/raw`
+    (`redactRawImageInspect`: its `Config` as a container's is, with each `OnBuild` trigger read as the
+    Dockerfile line it is (`MaskBuildTrigger`: quoted, escaped and ENV's old `NAME value` form
+    withheld whole, any other trigger as a command line), and the `ContainerConfig` the classic
+    builder leaves beside it, which holds the same environment and labels a second time). A volume's labels and
     options (a CIFS `o=…,password=…`) on the list and the inspect, a network's labels and options.
     The events' `owner` labels on the list, its stream and a deployment's lifecycle feed
     (`WithholdEvents`). The daemon's report on `/docker/info` (`WithholdInfo`: its labels, a

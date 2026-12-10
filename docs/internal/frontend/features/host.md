@@ -1040,7 +1040,8 @@ that does something.
 - The Images page is `app/(dashboard)/docker/images/page.tsx` over `image-band.tsx`, `image-table.tsx`
   and `image-pull.tsx`, with the pure parts — a reference split as a registry reads
   it, one registry answer per image, the table's filters and order, a pull's stream folded by layer,
-  a history line read as its instruction, and an image's address — in `images.ts` (unit-tested).
+  a history line read as its instruction (under the shell the SHELL steps before it set), and an
+  image's address — in `images.ts` (unit-tested).
   An image's own page is `app/(dashboard)/docker/images/[id]/page.tsx` over `image-page.tsx`
   (the identity line, the tabs, the address, Check), `image-overview.tsx` (Source, Containers,
   Largest layers), `image-layers.tsx` (the steps and the picked one, a workbench) and
@@ -1291,7 +1292,7 @@ that does something.
   credentials still masked and never matched by the filter (`maskInspect`: the environment, by a
   variable's name or by its value read as a command line (`isSecretEnv`), the program with its
   arguments and the entrypoint with its command each read as one argv (`maskParts`), the health
-  check, an image's ONBUILD triggers each as a command line, the labels, the annotations, the log
+  check, an image's ONBUILD triggers each as the Dockerfile line it is (`maskBuildTrigger`), the labels, the annotations, the log
   options, a start's error and an inline mount's options; the Reveal counts what the view on
   screen hides). The lists are the server's, held
   together by `backend/internal/dockerx/testdata/credentials.json`. *Edit* (`container-spec-editor.tsx`) is the

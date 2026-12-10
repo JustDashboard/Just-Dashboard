@@ -631,7 +631,10 @@ open view the full width. The rail went with its Alt+↑/↓ walk and `image-rai
 where it is read. The identity line is
 the image as its product, its name, the registry's answer as its state, and its size, age and
 users as facts (the id is in Configuration and the menu copies it); the one command is Pull, Tag
-where no registry can serve it again, and the rest are in the menu with Remove last.
+where no registry can serve it again, and the rest are in the menu with Remove last. Layers'
+count is read with the image, after the strip is drawn, so its tab holds two figures' room from
+the first paint (`countRoom`): Configuration stood about 20px further right once the count
+landed.
 
 - **Overview** is read in the page's gutter, in the order it is asked about. *Source*: the
   registry as its mark and name with the repository, or why there is none (built on this
@@ -648,9 +651,11 @@ where no registry can serve it again, and the rest are in the menu with Remove l
   whole beside it (its instruction with a RUN's command coloured by `ShellWords`, its build
   arguments, what it adds and its share, when it was built, the name it finishes), opening on
   the largest. On a phone the step is a page of its own with the way back. A step's
-  credentials (a build argument by its name, a password in its command) are masked until the
-  Reveal beside the count, as Configuration's are, and the Overview's Largest layers never shows
-  them. A history Docker could not read says so with Docker's words and a retry
+  credentials (a build argument by its name, an ENV, ARG or LABEL value whole, a password in
+  its command) are masked until the Reveal beside the count, as Configuration's are, and the
+  Overview's Largest layers never shows them. A RUN under a SHELL step is read under that
+  shell; an exec-form RUN's last build argument is one word, since history cannot tell its
+  spaces from the command's. A history Docker could not read says so with Docker's words and a retry
   (`historyError`), where it said the image had none.
 - **Configuration** is the container's (`image-configuration.tsx`): Settings and Inspect over the
   view, and the reveal at the strip's end. Settings is read from the image's inspect document
