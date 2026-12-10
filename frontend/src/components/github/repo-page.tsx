@@ -8,7 +8,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { useDetailTab } from "@/components/detail-page"
 import { ForgeFace } from "@/components/git/marks"
 import { CloneToServerDialog } from "@/components/github/clone-dialog"
-import { RepoActions } from "@/components/github/repo/actions"
+import { RepoActionsWorkbench } from "@/components/github/repo/actions"
 import { RepoBranches } from "@/components/github/repo/branches"
 import { RepoCollaborators } from "@/components/github/repo/collaborators"
 import { RepoCommits } from "@/components/github/repo/commits"
@@ -376,11 +376,7 @@ function RepoLoaded({
           )}
         </TabsContent>
         <TabsContent value="actions" className={pane("actions")}>
-          {tab === "actions" && (
-            <Interim>
-              <RepoActions />
-            </Interim>
-          )}
+          {tab === "actions" && <RepoActionsWorkbench />}
         </TabsContent>
         <TabsContent value="access" className={pane("access")}>
           {tab === "access" && (
