@@ -384,10 +384,28 @@ Views in the address as `?tab=` (Overview carries none), remembered between netw
   containers and the shared ingress get a locked control with the reason. Nothing attached is an
   empty state with Attach a container. The notices for members unread, members' details unread and
   the default bridge's lack of names are here.
-- **Configuration**: subnets, gateway and IPv6; who made it and what acts on it next (Compose
-  recreates it, its deployment reconciles it, nothing recreates one made by hand), driver and
-  device, whether it reaches the internet and accepts new members, scope, created, id; then the
-  driver's options and the labels as written.
+- **Configuration** (`network-configuration.tsx`, `NetworkConfigurationTab`): a workbench drawn as
+  a container's Configuration, one read of `GET /docker/networks/{id}/raw` for both its views. A
+  strip with **Settings · Inspect**, the filter on Inspect, **Reveal n** / **Hide** where values
+  look like credentials (`maskNetworkInspect`: the labels, the driver's options and the address
+  driver's options; a value the server already withheld is not counted), and **Edit** at its end
+  for an administrator on a network a compose project made, which opens the stack's compose file
+  (`/docker/stacks/<project>?tab=compose`, same tab). Docker has no network update, so there is no
+  other Edit. *Settings* (logic in `network-settings.ts`, unit-tested) reads the document as a
+  settings page in one centred column with one label column, saying only what is not Docker's own
+  answer: a compose network's block from the file's top-level `networks:` at the file's line
+  numbers, masked (`networkExcerpt`, found by its compose key or by a `name:` inside a block;
+  compose's implicit `default`, not in the file, has none); **Addresses**, each pool by family
+  (subnet, gateway, range, reserved addresses), the IPAM driver and its options when not Docker's,
+  IPv6 when on without a pool to say so, IPv4 when off; **Behaviour**, the driver when not a bridge,
+  no internet, the scope when not local, attachable and ingress on a swarm, config-only and
+  config-from; **Driver options** in words where known (a device that is not `docker0` or
+  `br-<id>`, an MTU that is not 1500, members that cannot reach each other, NAT off, ports
+  published on one address, a gateway mode, no bridge address, an interface prefix, a macvlan's or
+  ipvlan's parent and mode), unknown ones as written; **Labels**, the operator's own (Compose's and
+  this dashboard's are Inspect's). Created and the id are Inspect's. *Inspect* is the container's
+  `InspectView` given `kind="network"`: the network's own fields first (and opened on), then IPAM,
+  Containers, Options, Labels and Status, an empty nest left in the summary, the whole document last.
 
 From `xl` the networks stand beside it as a rail (`network-rail.tsx`): the table's own search, owner
 chip and order (the same session keys), a caption ("11 networks", "3 of 11 · Compose"), Clear
@@ -403,9 +421,10 @@ picture waiting); a name that is no network is an empty state with the way back 
 listing the rest; a network removed while its page is open goes back to the list.
 
 **Implementation:** `components/docker/network-page.tsx`, `network-picture.tsx`, `network-views.tsx`,
-`network-rail.tsx`, `network-live.ts` (the containers socket's listing and rates, shared with the
-table), `networks.ts` (the page's address, standing, members, joined networks and way out,
-unit-tested); checked by `tests/browser/docker-network-page.spec.ts` and
+`network-configuration.tsx`, `network-settings.ts` (unit-tested), `network-rail.tsx`,
+`network-live.ts` (the containers socket's listing and rates, shared with the table), `networks.ts`
+(the page's address, standing, members, joined networks and way out, unit-tested); checked by
+`tests/browser/docker-network-page.spec.ts`, `docker-network-config.spec.ts` and
 `docker-network-maturity.spec.ts`
 
 ## `/packages`
@@ -1285,7 +1304,8 @@ that does something.
   variable's name or by its value read as a command line (`isSecretEnv`), the program with its
   arguments and the entrypoint with its command each read as one argv (`maskParts`), the health
   check, the labels, the annotations, the log options, a start's error and an inline mount's
-  options; the Reveal counts what the view on screen hides). The lists are the server's, held
+  options; the Reveal counts what the view on screen hides; a network's Configuration draws the same
+  view over its own document, `kind="network"`). The lists are the server's, held
   together by `backend/internal/dockerx/testdata/credentials.json`. *Edit* (`container-spec-editor.tsx`) is the
   specification as JSON in the code editor, its edited fields as tags at its head and one line of
   refusal while it is not a specification the server takes (name kept, image and limits required),

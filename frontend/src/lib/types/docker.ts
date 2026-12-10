@@ -332,8 +332,13 @@ export type DockerNetwork = {
   usedBy: string[]
   /** The host device a bridge network is carried on: `docker0`, `br-1a2b3c4d5e6f`. */
   bridge?: string
-  /** The host's own address on it, which its containers route through. */
+  /**
+   * The host's own address on it, which its containers route through: the
+   * IPv4 pool's on a network with both families, whichever the Engine lists
+   * first. `gateway6` is the IPv6 pool's.
+   */
   gateway?: string
+  gateway6?: string
   /**
    * Each attached container's address, from the same listing as `usedBy`. The
    * listing has no aliases; a network's own inspect (`members`) does.

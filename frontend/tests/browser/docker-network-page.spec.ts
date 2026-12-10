@@ -171,10 +171,8 @@ test("the views are in the address, and Members lists every member on one line",
 
   await tabs.getByRole("tab", { name: "Configuration" }).click()
   await expect(page).toHaveURL(/\?tab=configuration$/)
-  await expect(page.getByText("no — its members reach only each other")).toBeVisible()
-  await expect(page.getByText("yes, while running", { exact: true })).toBeVisible()
-  await expect(page.getByText("com.docker.compose.project=shop")).toBeVisible()
-  await expect(page.getByText(netId("shop_backend"))).toBeVisible()
+  // What is not Docker's default, in words (docker-network-config.spec.ts has the rest).
+  await expect(page.getByText("None (internal)", { exact: true })).toBeVisible()
 
   await tabs.getByRole("tab", { name: "Overview" }).click()
   await expect(page).toHaveURL(/\/docker\/networks\/shop_backend$/)
@@ -505,7 +503,7 @@ test("on a phone it is one pane: no rail, nothing sideways, every word of the pi
   expect(await overflow()).toBeLessThanOrEqual(1)
 
   await page.getByRole("tab", { name: "Configuration" }).click()
-  await expect(page.getByText("How it behaves")).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Addresses", exact: true })).toBeVisible()
   expect(await overflow()).toBeLessThanOrEqual(1)
 })
 

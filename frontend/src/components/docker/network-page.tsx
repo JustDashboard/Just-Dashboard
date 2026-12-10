@@ -35,11 +35,8 @@ import { AttachDialog, RemoveNetworkDialog } from "@/components/docker/network-d
 import { useContainersLive } from "@/components/docker/network-live"
 import { type NetworkRate } from "@/components/docker/network-band"
 import { useLiveTraffic } from "@/components/network/use-live-traffic"
-import {
-  NetworkConfiguration,
-  NetworkMembers,
-  NetworkReadings,
-} from "@/components/docker/network-views"
+import { NetworkMembers, NetworkReadings } from "@/components/docker/network-views"
+import { NetworkConfigurationTab } from "@/components/docker/network-configuration"
 import {
   attachRefusal,
   findNetwork,
@@ -342,9 +339,11 @@ function NetworkBody({
           <TabsContent value="configuration" className={WORKBENCH_PANE}>
             {tab === "configuration" && !network && <PaneWaiting />}
             {tab === "configuration" && network && (
-              <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
-                <NetworkConfiguration network={network} detail={detail} />
-              </div>
+              <NetworkConfigurationTab
+                network={network}
+                detail={detail}
+                initialView={asked === "inspect" ? "inspect" : "settings"}
+              />
             )}
           </TabsContent>
         </Tabs>

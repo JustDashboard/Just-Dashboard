@@ -31,7 +31,9 @@ request.
 (`dockerx.Unreachable`: no client, or the SDK's failed connection, whether the socket is missing, refuses, may not
 be opened or times out) and answers `503 docker_unavailable`, "The Docker daemon is not reachable from this
 dashboard.": the SDK's words for a socket this process may not open say "permission denied", which the text
-cases read as Docker refusing.
+cases read as Docker refusing. An object the Engine does not have answers `404 not_found`, by its text ("No
+such container") or, since 0.9.3, by the error's kind (`cerrdefs.IsNotFound`): the Engine says "network X not
+found" of a network, so every network route answered a missing one with `502 docker_error` until then.
 
 ### Network creation
 
@@ -456,7 +458,7 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   already has them); membership joins for volumes, networks and images, and image-reference discovery
   use the summary without fetching unused inspection fields. The network listing carries each member's
   address from the same summary — `Network.Endpoints` (container id and name, IPv4 and IPv6 with their
-  prefix, MAC) and `Network.Gateway` — kept off the containers socket (`Container.Endpoints` is
+  prefix, MAC) and `Network.Gateway`/`Gateway6` — kept off the containers socket (`Container.Endpoints` is
   `json:"-"`); the summary has no aliases, so the names a member answers to beyond its own are
   `NetworkDetail`'s, which inspects. A network's inspect lists endpoints, and a stopped container holds
   none, so `NetworkDetail` adds every container the summary places on the network that the inspect
@@ -1648,6 +1650,20 @@ failures report the retained original's parking name.
 
 PM2 discovery cannot expand log roots. Its file paths must pass the configured `JD_LOG_ROOTS` check,
 including symlink resolution; custom PM2 log directories require explicit administrator configuration.
+
+## Network configuration
+
+`GET /docker/networks/{id}/raw` (`handleNetworkRaw`, `dockerx.NetworkRaw`) is a network's escape
+hatch, as `/docker/containers/{id}/raw` is a container's: the Engine's inspect document as a map, so a
+field this dashboard has no type for (Engine 28's `EnableIPv4`, Engine 29's `Status`) reaches the page.
+It is not verbose: it is what `docker network inspect` prints, and verbose adds only a swarm network's
+services and their tasks, which nothing here reads. It is a read beside the inspect, behind no other
+capability and not audited; a missing network is `404`. Below `system.admin` it withholds the network's
+labels, driver options and IPAM options as labels (`redactRawNetwork`, `dockerx.MaskLabels`), as the
+typed inspect does. The page's Configuration tab reads it for Settings and Inspect, and
+`/docker/stacks/{name}/config` for a compose network's block. A network's `gateway` is its first IPv4
+pool's and `gateway6` its first IPv6 pool's (`Network.readPools`, shared by the list, the inspect and
+creation); before 0.9.3 it was the first pool's of either family, and the inspect left out `bridge`.
 
 ## Container configuration
 
