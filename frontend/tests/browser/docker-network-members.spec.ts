@@ -290,6 +290,8 @@ test("a network nothing is on says so, with Attach", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker/networks/old-staging?tab=members")
   await expect(pane(page).getByText("Nothing attached")).toBeVisible()
+  // The pane is its frame: no dashed box flush with the sheet's edges.
+  await expect(pane(page).locator("[data-slot=empty-state]")).toHaveCSS("border-top-width", "0px")
   await expect(table(page)).toHaveCount(0)
   // No filter and no count over nothing.
   await expect(pane(page).getByRole("textbox")).toHaveCount(0)

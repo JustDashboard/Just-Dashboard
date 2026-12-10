@@ -143,7 +143,9 @@ export function NetworkMembersTab({
             <EmptyState
               icon={NetworkDevice}
               title="Nothing attached"
-              className="py-12"
+              // The pane is the frame: a dashed box flush with the sheet's
+              // edges would be a frame in a frame.
+              className="border-0 py-12"
               action={
                 canAttach && (
                   <Button size="sm" onClick={onAttach}>
