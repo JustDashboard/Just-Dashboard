@@ -102,12 +102,13 @@ test("progress: docker-volumes-prune waits in the active dialog", async ({ page 
   await mockVolumes(page)
   const held = await heldResponse(page, "/docker/volumes/prune", { spaceReclaimed: 1, items: [] })
   await page.goto("/docker/volumes")
-  await page.getByRole("button", { name: /^Prune / }).click()
-  const dialog = page.getByRole("dialog", { name: "Prune volumes" })
+  // The list's own verb since 0.9.3, at the toolbar's end with the bytes it frees.
+  await page.getByRole("button", { name: /^Reclaim \d/ }).click()
+  const dialog = page.getByRole("dialog", { name: /^Reclaim/ })
   await recordProgress(
     page,
     "docker-volumes",
-    () => dialog.getByRole("button", { name: "Prune", exact: true }).click(),
+    () => dialog.getByRole("button", { name: "Reclaim", exact: true }).click(),
     progress(page),
     async () => {
       held.release()

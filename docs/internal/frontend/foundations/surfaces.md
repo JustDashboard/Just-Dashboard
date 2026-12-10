@@ -112,8 +112,7 @@ taking a frame:
   activity on the Overview, every chart, list and hardware reading on the
   metrics page, every block on the Docker pages (the
   overview's containers and activity, compose projects, cleanup and disk; the containers, stacks,
-  images and events lists with their toolbars; the Networks page's band; the Volumes page's
-  band of who holds the data and where each volume stands, over its framed table; the attention
+  images, volumes and events lists with their toolbars; the Networks page's band; the attention
   and storage blocks on a container's page), the
   Security section's exposure facts, findings, probe forms and the Auth log, Firewall
   log and Activity sections — each a title over the log's `Pane` (its tables, dashboard access

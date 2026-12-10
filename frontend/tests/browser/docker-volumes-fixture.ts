@@ -1,4 +1,5 @@
 import type { Page, Route } from "@playwright/test"
+import { showcaseFleet } from "./deploy-fixture"
 
 /**
  * A self-hosting server's volumes, as /docker/volumes draws them: a shop
@@ -230,6 +231,76 @@ export const VOLUMES = [
   }),
 ]
 
+/**
+ * A deployment's database, under its compose project `jd-e111`, which the
+ * fleet names shop-stack, and what a deployment taken down left: `jd-e110`,
+ * the fleet's status-page. Added by `deployment: true`.
+ */
+export const DEPLOYMENT_CONTAINER = {
+  ...container("c", "jd-e111-db-1", "postgres:16-alpine", "running", "jd-e111"),
+  labels: {
+    "com.docker.compose.project": "jd-e111",
+    "io.just-dashboard.managed": "true",
+    "io.just-dashboard.environment-id": "111",
+    "io.just-dashboard.release-number": "12",
+  },
+}
+
+export const DEPLOYMENT_VOLUMES = [
+  volume("jd-e111_pgdata", {
+    size: 3.1 * GB,
+    created: 24 * 20,
+    labels: compose("jd-e111", "pgdata"),
+    usedBy: [
+      {
+        id: DEPLOYMENT_CONTAINER.id,
+        name: DEPLOYMENT_CONTAINER.name,
+        state: DEPLOYMENT_CONTAINER.state,
+        destination: "/var/lib/postgresql/data",
+        readOnly: false,
+        stack: "jd-e111",
+      },
+    ],
+  }),
+  volume("jd-e110_uploads", {
+    size: 640 * MB,
+    refCount: 0,
+    created: 24 * 40,
+    labels: compose("jd-e110", "uploads"),
+  }),
+]
+
+/**
+ * The dashboard run as a compose project of another name (`panel`), whose
+ * backend says it is the dashboard by its role label: only the containers'
+ * socket says that, so before its first frame the volume reads as the
+ * project's own. Added by `dashboard: true`.
+ */
+export const DASHBOARD_CONTAINER = {
+  ...container("d", "panel-backend-1", "ghcr.io/acme/panel:1.0.0", "running", "panel"),
+  labels: {
+    "com.docker.compose.project": "panel",
+    "com.docker.compose.service": "backend",
+    "io.just-dashboard.role": "dashboard",
+  },
+}
+
+export const DASHBOARD_VOLUME = volume("panel_data", {
+  size: 52 * MB,
+  created: 24 * 30,
+  labels: compose("panel", "data"),
+  usedBy: [
+    {
+      id: DASHBOARD_CONTAINER.id,
+      name: DASHBOARD_CONTAINER.name,
+      state: DASHBOARD_CONTAINER.state,
+      destination: "/var/lib/just-dashboard",
+      readOnly: false,
+      stack: "panel",
+    },
+  ],
+})
+
 export const STACKS = [
   { name: "shop", deployed: true, running: 4, total: 4, state: "running" },
   { name: "monitoring", deployed: true, running: 2, total: 2, state: "running" },
@@ -330,6 +401,10 @@ export type VolumeMocks = {
   calls: string[]
   /** Sends a containers frame down the socket, as the daemon does on a state change. */
   frame: (containers: typeof CONTAINERS) => void
+  /** While set, a socket that opens is sent nothing until `frame` is called. */
+  holdFrames: boolean
+  /** The containers the socket's first frame carries. */
+  containers: typeof CONTAINERS
 }
 
 async function json(route: Route, body: unknown, status = 200) {
@@ -347,21 +422,36 @@ export async function mockVolumes(
     refuse?: string[]
     /** What the daemon's prune reports instead of what this fixture would delete. */
     pruned?: string[]
+    /** A deployment's volume and a downed deployment's, and the fleet that names them. */
+    deployment?: boolean
+    /** The dashboard's own volume, under a compose project not called just-dashboard. */
+    dashboard?: boolean
   } = {},
 ): Promise<VolumeMocks> {
   const sockets: { send: (message: string) => void }[] = []
+  let volumes = [
+    ...(options.volumes ?? VOLUMES),
+    ...(options.deployment ? DEPLOYMENT_VOLUMES : []),
+    ...(options.dashboard ? [DASHBOARD_VOLUME] : []),
+  ]
+  const containers = [
+    ...CONTAINERS,
+    ...(options.deployment ? [DEPLOYMENT_CONTAINER] : []),
+    ...(options.dashboard ? [DASHBOARD_CONTAINER] : []),
+  ]
   const mocks: VolumeMocks = {
     calls: [],
-    frame: (containers) => {
-      for (const ws of sockets) ws.send(JSON.stringify({ type: "containers", data: containers }))
+    frame: (sent) => {
+      for (const ws of sockets) ws.send(JSON.stringify({ type: "containers", data: sent }))
     },
+    holdFrames: false,
+    containers,
   }
-  let volumes = options.volumes ?? VOLUMES
   const session = options.capabilities ? { ...user, capabilities: options.capabilities } : user
 
   await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
     sockets.push(ws)
-    ws.send(JSON.stringify({ type: "containers", data: CONTAINERS }))
+    if (!mocks.holdFrames) ws.send(JSON.stringify({ type: "containers", data: containers }))
   })
 
   await page.route("**/api/v1/**", async (route) => {
@@ -378,7 +468,14 @@ export async function mockVolumes(
       case "/docker/ping":
         return json(route, { available: true, serverVersion: "29.8.0" })
       case "/docker/containers/":
-        return json(route, CONTAINERS)
+        return json(route, containers)
+      case "/deploy/":
+        if (!options.deployment) break
+        return json(route, {
+          deployments: showcaseFleet,
+          activeWork: [],
+          slots: { heavyUsed: 0, heavyCapacity: 1, lightUsed: 0, lightCapacity: 4 },
+        })
       case "/docker/stacks/":
         return json(route, STACKS)
       case "/docker/volumes/":
@@ -409,7 +506,18 @@ export async function mockVolumes(
         if (options.noBackups) {
           return json(route, { error: { code: "forbidden", message: "Not allowed" } }, 403)
         }
-        return json(route, BACKUP_RESOURCES)
+        return json(
+          route,
+          options.deployment
+            ? {
+                ...BACKUP_RESOURCES,
+                resources: [
+                  ...BACKUP_RESOURCES.resources,
+                  ...DEPLOYMENT_VOLUMES.map((v) => uncovered(v.name)),
+                ],
+              }
+            : BACKUP_RESOURCES,
+        )
       case "/files/list":
         return json(route, listing(url.searchParams.get("path") ?? "/"))
     }

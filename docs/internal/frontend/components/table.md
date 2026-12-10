@@ -225,7 +225,9 @@ trail stays a table. The volumes were cards from 2026-09-23 and became a table a
 at the operator's request: a volume's card said "1 container" and not which, so the question every
 volume is opened with took a click, and "which is largest, unmounted or not backed up" is asked of a
 column. A row that opens a page but is read down its columns is a table of readings with a
-destination on its name, as Processes, Packages and Services are, and it keeps its frame (§2).
+destination on its name, as Processes, Packages and Services are, and it kept its frame (§2) until
+0.9.3, when the table became the page as the Containers list is (`docker/volume-list.tsx`: one
+column template, no frame, its heading held to the sheet's top, a phone's rows drawn down).
 The images were cards from 2026-09-23 and became a table again on 2026-10-08
 at the operator's request, on the Processes, Packages and Services tables' precedent: a row that
 opens a sheet but is read down its columns — which image is largest, oldest, unused or behind — is
