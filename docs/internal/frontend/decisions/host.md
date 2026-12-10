@@ -647,9 +647,11 @@ where no registry can serve it again, and the rest are in the menu with Remove l
   of the steps (the layers that hold bytes, or every step, a filter) with the picked one read
   whole beside it (its instruction with a RUN's command coloured by `ShellWords`, its build
   arguments, what it adds and its share, when it was built, the name it finishes), opening on
-  the largest. On a phone the step is a page of its own with the way back. A history Docker
-  could not read says so with Docker's words and a retry (`historyError`), where it said the
-  image had none.
+  the largest. On a phone the step is a page of its own with the way back. A step's
+  credentials (a build argument by its name, a password in its command) are masked until the
+  Reveal beside the count, as Configuration's are, and the Overview's Largest layers never shows
+  them. A history Docker could not read says so with Docker's words and a retry
+  (`historyError`), where it said the image had none.
 - **Configuration** is the container's (`image-configuration.tsx`): Settings and Inspect over the
   view, and the reveal at the strip's end. Settings is read from the image's inspect document
   (`GET /docker/images/<id>/raw`, masked by `maskInspect` and withheld below `system.admin` as

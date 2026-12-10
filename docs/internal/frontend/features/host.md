@@ -1046,8 +1046,9 @@ that does something.
   Largest layers), `image-layers.tsx` (the steps and the picked one, a workbench) and
   `image-configuration.tsx` (Settings and Inspect, a workbench, over
   `GET /docker/images/<id>/raw`), with what they decide apart from how they draw it — the steps'
-  shares and order, the filter, the step it opens on, the source's answer, the labels' split and
-  the settings read from the inspect document — in `image-page-model.ts` (unit-tested). The verbs of an
+  shares and order, the filter, the step it opens on, a step's credentials masked (`maskSteps`),
+  the source's answer, the labels' split and the settings read from the inspect document — in
+  `image-page-model.ts` (unit-tested). The verbs of an
   image and the Pull and Tag dialogs they open are declared once in `image-actions.tsx` for the row
   and the page, and `image-marks.tsx` holds the marks both draw an image with. The address names an
   image by the hex of its id: unique, stable while the image exists, and in need of no escaping; a
@@ -1290,8 +1291,9 @@ that does something.
   credentials still masked and never matched by the filter (`maskInspect`: the environment, by a
   variable's name or by its value read as a command line (`isSecretEnv`), the program with its
   arguments and the entrypoint with its command each read as one argv (`maskParts`), the health
-  check, the labels, the annotations, the log options, a start's error and an inline mount's
-  options; the Reveal counts what the view on screen hides). The lists are the server's, held
+  check, an image's ONBUILD triggers each as a command line, the labels, the annotations, the log
+  options, a start's error and an inline mount's options; the Reveal counts what the view on
+  screen hides). The lists are the server's, held
   together by `backend/internal/dockerx/testdata/credentials.json`. *Edit* (`container-spec-editor.tsx`) is the
   specification as JSON in the code editor, its edited fields as tags at its head and one line of
   refusal while it is not a specification the server takes (name kept, image and limits required),
