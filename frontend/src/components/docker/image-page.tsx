@@ -30,7 +30,7 @@ import { IdentityHeader } from "@/components/identity-header"
 import { LoadingRows } from "@/components/loading"
 import { Page, PageContext } from "@/components/page"
 import { EmptyState, ErrorState } from "@/components/state"
-import { ViewTabList } from "@/components/tabs"
+import { ViewTabList, type TabView } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
@@ -226,9 +226,11 @@ function ImageBody({
   const remove = verbs.find((verb) => verb.key === "remove")
 
   const sized = useMemo(() => (detail ? readSteps(detail.layers).sized : 0), [detail])
-  const views = [
+  // The count's room is held while the image is read: an image's layers are
+  // one or two figures, so Configuration stands where it lands (D11).
+  const views: TabView<View>[] = [
     { key: "overview", label: "Overview" },
-    { key: "layers", label: "Layers", count: detail ? sized : undefined },
+    { key: "layers", label: "Layers", count: detail ? sized : undefined, countRoom: 2 },
     { key: "configuration", label: "Configuration" },
   ]
 

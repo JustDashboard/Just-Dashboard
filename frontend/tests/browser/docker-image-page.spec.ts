@@ -689,16 +689,30 @@ for (const width of [1280, 390]) {
     const strip = tabs(page)
     const boxes = async () => {
       await risen(page)
-      return { line: await line.boundingBox(), strip: await strip.boundingBox() }
+      await page.evaluate(() => document.fonts.ready)
+      return {
+        line: await line.boundingBox(),
+        strip: await strip.boundingBox(),
+        // Each tab where it stands: Layers' count lands inside a room held
+        // for it, so Configuration does not move when it does.
+        tabs: await strip.getByRole("tab").evaluateAll((all) =>
+          all.map((tab) => {
+            const box = tab.getBoundingClientRect()
+            return [box.x, box.width]
+          }),
+        ),
+      }
     }
     await expect(line).toContainText("Reading the image…")
     await expect(strip.getByRole("tab")).toHaveCount(3)
+    await expect(strip.getByRole("tab", { name: "Layers" })).toHaveText("Layers")
     await expect(page.locator("[data-slot=skeleton]").first()).toBeVisible()
     const before = await boxes()
 
     release()
     await expect(line.getByText("nginx:1.27-alpine")).toBeVisible()
     await expect(section(page, "Source")).toContainText("Docker Hub")
+    await expect(strip.getByRole("tab", { name: /^Layers/ })).toHaveText(/^Layers\s*\d+$/)
     expect(await boxes()).toEqual(before)
   })
 }

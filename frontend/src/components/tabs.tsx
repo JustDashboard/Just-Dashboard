@@ -98,9 +98,33 @@ export type TabView<T extends string> = {
   label: React.ReactNode
   /** Beside the label; nothing at zero, so an empty view does not shout "0". */
   count?: number
+  /**
+   * A count the page reads after it draws the strip: the figures its room
+   * holds, from the first paint. The room stands empty while the count is
+   * undefined (still being read) or 0, and the count is drawn in it once
+   * known, so the tabs after it do not move when it lands or changes within
+   * that many figures (D11). Left out, the count takes its room only once it
+   * is drawn, as before.
+   */
+  countRoom?: keyof typeof COUNT_ROOM
   /** A mark that something in the view wants a look: an unsaved edit, a failure. */
   dot?: { tone: DotTone; label: string }
   disabled?: boolean
+}
+
+// A held count's room in figures: `ch` is the width of a figure in the
+// count's own tabular face. Whole class names: Tailwind reads the source.
+const COUNT_ROOM = { 1: "min-w-[1ch]", 2: "min-w-[2ch]", 3: "min-w-[3ch]" } as const
+
+/**
+ * A view's count: drawn in its held room when it has one, otherwise only
+ * above 0. An empty room has no text, so a screen reader hears the label
+ * alone.
+ */
+function ViewCount({ count, room }: { count?: number; room?: keyof typeof COUNT_ROOM }) {
+  const shown = count !== undefined && count > 0
+  if (room === undefined) return shown ? <ChipCount>{count}</ChipCount> : null
+  return <ChipCount className={COUNT_ROOM[room]}>{shown ? count : null}</ChipCount>
 }
 
 type Fade = "none" | "start" | "end" | "both"
@@ -262,7 +286,7 @@ export function ViewTabList<T extends string>({
             className={cn(TRIGGER, HEIGHT[size], mono && "font-mono")}
           >
             {view.label}
-            {view.count !== undefined && view.count > 0 && <ChipCount>{view.count}</ChipCount>}
+            <ViewCount count={view.count} room={view.countRoom} />
             {view.dot && (
               <span title={view.dot.label} className="flex items-center">
                 <StatusDot tone={view.dot.tone} />
