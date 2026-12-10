@@ -922,3 +922,26 @@ test("a read-only account reads the stack and is offered no compose verb", async
     page.locator("[data-slot=host-identity]").getByTitle(/Only an administrator/),
   ).toHaveText("Read-only")
 })
+
+test("the dashboard's own stack is read, never run, as the Stacks list holds it", async ({
+  page,
+}) => {
+  const containers = CONTAINERS.map((c) => ({
+    ...c,
+    labels: { ...c.labels, "io.just-dashboard.role": "dashboard" },
+  }))
+  await mockStackDetail(page, { containers })
+  await page.setViewportSize({ width: 1680, height: 1000 })
+  await page.goto("/docker/stacks/shop")
+
+  const identity = page.locator("[data-slot=host-identity]")
+  await expect(identity.getByTitle(/dashboard's own stack/)).toHaveText("Read-only")
+  await expect(page.locator("tr[data-workspace-item]")).toHaveCount(6)
+  for (const verb of ["Deploy", "Restart", "Stop", "Create", "Recreate"]) {
+    await expect(page.getByRole("button", { name: verb, exact: true })).toHaveCount(0)
+  }
+  // The one way in it keeps is its directory's shell, and there is no menu
+  // of the rest.
+  await expect(identity.getByRole("button", { name: "Open a shell here" })).toBeVisible()
+  await expect(identity.getByRole("button", { name: "More actions for shop" })).toHaveCount(0)
+})

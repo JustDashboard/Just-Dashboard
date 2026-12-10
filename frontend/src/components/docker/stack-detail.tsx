@@ -363,19 +363,40 @@ function StackBody({
         }),
     })
 
-  const control = Boolean(data?.managed) && can("system.admin")
+  // The dashboard's own stack is watched here, never run, as the Stacks list
+  // holds it: stopped from here it could not be started again from here, and
+  // the dashboard's updater moves it, not a deploy. Its services' images say
+  // so from the first read, before the socket's labels do.
+  const own = useMemo(
+    () =>
+      Boolean(data) &&
+      isDashboardStack(name, [
+        ...(containers ?? []),
+        ...(data?.services ?? []).map((s) => ({
+          name: s.container,
+          image: s.image,
+          labels: {},
+          composeStack: name,
+          composeService: s.name,
+        })),
+      ]),
+    [name, data, containers],
+  )
+  const control = Boolean(data?.managed) && can("system.admin") && !own
   // Why the stack takes no command here, said on the line rather than as a
-  // paragraph over the page: a stack compose cannot be pointed at, or a
-  // reader below administrator.
+  // paragraph over the page: the dashboard's own stack, a stack compose
+  // cannot be pointed at, or a reader below administrator.
   const readOnly = !data
     ? undefined
-    : !data.managed
-      ? "No compose file for this stack is reachable from the dashboard: it was started elsewhere, or its directory has moved. It can be watched but not acted on."
-      : !can("system.admin")
-        ? "Only an administrator can edit or run a compose stack."
-        : undefined
+    : own
+      ? "The dashboard's own stack: its updater moves it, and stopped from here it could not be started again from here."
+      : !data.managed
+        ? "No compose file for this stack is reachable from the dashboard: it was started elsewhere, or its directory has moved. It can be watched but not acted on."
+        : !can("system.admin")
+          ? "Only an administrator can edit or run a compose stack."
+          : undefined
   const busy = runner.running
-  const verbs = useStackVerbs({ data, run, confirmRun, busy })
+  const verbs = useStackVerbs({ data, own, run, confirmRun, busy })
   // Deploy where the reader has just read what it will do: the preview, and
   // the editor that saved a file nothing runs yet.
   const deploy =
@@ -752,11 +773,14 @@ function stackFacts({
 
 function useStackVerbs({
   data,
+  own,
   run,
   confirmRun,
   busy,
 }: {
   data?: StackDetail
+  /** The dashboard's own stack, which keeps only the way into its directory. */
+  own: boolean
   run: (action: ComposeActionKey) => Promise<void>
   confirmRun: (action: ComposeActionKey, title: string, description: React.ReactNode) => void
   busy: boolean
@@ -764,6 +788,16 @@ function useStackVerbs({
   const { can } = useAuth()
   const router = useRouter()
   if (!data || !data.managed || !can("system.admin")) return []
+  const shell: Verb | undefined =
+    can("terminal") && data.workingDir
+      ? {
+          key: "shell",
+          label: "Open a shell here",
+          icon: Terminal,
+          run: () => router.push(`/terminal?cwd=${encodeURIComponent(data.workingDir)}`),
+        }
+      : undefined
+  if (own) return shell ? [shell] : []
   const quiet = (fn: () => Promise<void>) => () => {
     fn().catch((err) => notify.error(String(err)))
   }
@@ -832,14 +866,7 @@ function useStackVerbs({
       run: () => act("build"),
     })
   }
-  if (can("terminal") && data.workingDir) {
-    verbs.push({
-      key: "shell",
-      label: "Open a shell here",
-      icon: Terminal,
-      run: () => router.push(`/terminal?cwd=${encodeURIComponent(data.workingDir)}`),
-    })
-  }
+  if (shell) verbs.push(shell)
   if (can("destructive")) {
     verbs.push({
       key: "down",
