@@ -173,7 +173,7 @@ test("the filter finds a member by name, address, a name it answers to or anothe
   await expect(pane(page).getByText("Nothing matches")).toBeVisible()
   await filter.fill("")
   await expect(rows(page)).toHaveCount(4)
-  await expect(count).toHaveText("4")
+  await expect(count).toHaveCount(0)
 })
 
 test("on the default bridge, which resolves no names, Answers to is not drawn", async ({

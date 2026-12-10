@@ -240,6 +240,9 @@ test("attaching and detaching read what they disturb first, and removing goes ba
 
   await identity(page).getByRole("button", { name: "Attach a container", exact: true }).click()
   const attach = page.getByRole("dialog", { name: "Attach a container" })
+  // Opening it opens nothing over it: the alias's explanation waits to be asked.
+  await expect(attach).toBeVisible()
+  await expect(page.getByRole("tooltip")).toHaveCount(0)
   await attach.getByRole("combobox").click()
   // Only containers not already on it are offered.
   await expect(page.getByRole("option", { name: "shop-db-1" })).toHaveCount(0)

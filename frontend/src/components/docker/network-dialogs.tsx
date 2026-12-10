@@ -128,6 +128,10 @@ export function AttachDialog({
       onOpenChange={(o) => !busy && onOpenChange(o)}
       size="sm"
       title="Attach a container"
+      // Not the first control: while the containers are read the picker is
+      // disabled, so the first would be the alias's explanation, whose tip
+      // opens on focus over the dialog.
+      initialFocus="body"
       footer={
         <>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
