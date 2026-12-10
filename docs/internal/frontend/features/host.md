@@ -168,16 +168,18 @@ page's older order (the band, the ports-and-networks picture, the services table
 list beside it from `xl` (`stack-rail.tsx`, a copy of `procs/process-rail.tsx`): the list's own
 search, chips and order from its session keys, the item on screen filled (and drawn first when the
 filter does not hold it), Alt+↑ and Alt+↓ and the two arrows walking it with `?tab=` carried. A
-container's page has had no rail since 0.9.3: the operator asked for the container alone, its views
-the whole width. The column itself is one component for a stack, an image, a volume and a network
+container's page and an image's have had no rail since 0.9.3: the operator asked for each alone,
+its views the whole width. The column itself is one component for a stack, a volume and a network
 (the shared `Rail` and `RailRow`, `components/rail.tsx`); each `*-rail.tsx` is its row and where its
 list comes from. Beside the rail the blocks that went side by side at 1280px and 1536px do so at
 1600px and 1856px (`beside-rail.ts`)
 
 An image is a page of its own, `/docker/images/[id]` (`image-page.tsx`; the old `?image=` address
-redirects there): its identity line with Pull or Tag and the rest in a menu, a picture of its
-registry, the image and the containers made from it, the views Layers, Containers, History and
-Configuration in `?tab=`, and from `xl` the images as a rail with the table's own filters.
+redirects there): its identity line with Pull or Tag and the rest in a menu, and three views in
+`?tab=`. The Overview says where it comes from with the registry's last answer and a Check, the
+containers made from it as a table, and its largest layers; Layers is every step of its build with
+the picked one read beside it; Configuration is its settings and the inspect document they are
+read from. `?tab=history` and `?tab=containers` land on Layers and the Overview.
 `tests/browser/docker-image-page.spec.ts`
 
 A volume is a page of its own (`/docker/volumes/[name]`, `components/docker/volume-page.tsx`): its
@@ -1044,17 +1046,22 @@ that does something.
 - The Images page is `app/(dashboard)/docker/images/page.tsx` over `image-band.tsx`, `image-table.tsx`
   and `image-pull.tsx`, with the pure parts — a reference split as a registry reads
   it, one registry answer per image, the table's filters and order, a pull's stream folded by layer,
-  a history line read as its instruction, and an image's address — in `images.ts` (unit-tested).
+  a history line read as its instruction (under the shell the SHELL steps before it set), and an
+  image's address — in `images.ts` (unit-tested).
   An image's own page is `app/(dashboard)/docker/images/[id]/page.tsx` over `image-page.tsx`
-  (the identity line, the tabs, the address), `image-rail.tsx` (the table's list beside it, and the
-  hook that reads it with the table's own filters), `image-picture.tsx` (registry, image, containers
-  on `wire-flow`) and `image-views.tsx` (Layers, Containers, History, Configuration). The verbs of an
+  (the identity line, the tabs, the address, Check), `image-overview.tsx` (Source, Containers,
+  Largest layers), `image-layers.tsx` (the steps and the picked one, a workbench) and
+  `image-configuration.tsx` (Settings and Inspect, a workbench, over
+  `GET /docker/images/<id>/raw`), with what they decide apart from how they draw it — the steps'
+  shares and order, the filter, the step it opens on, a step's credentials masked (`maskSteps`),
+  the source's answer, the labels' split and the settings read from the inspect document — in
+  `image-page-model.ts` (unit-tested). The verbs of an
   image and the Pull and Tag dialogs they open are declared once in `image-actions.tsx` for the row
   and the page, and `image-marks.tsx` holds the marks both draw an image with. The address names an
   image by the hex of its id: unique, stable while the image exists, and in need of no escaping; a
   reference escaped into one segment is resolved by the API and replaced. The list, the registry
   answers and the containers are keyed polls (`/docker/images/`, `/docker/images/updates`,
-  `/docker/containers/`), so the rail is drawn from what the table last read. Each kind on its disk
+  `/docker/containers/`), so an image's page reads the registry's answers the table last read. Each kind on its disk
   reading reclaims itself, from its line or its mark: unused images through `POST /docker/images/prune?all=true`, the build cache through
   `POST /docker/build-cache/prune` and stopped containers through `POST /docker/containers/prune`;
   only Reclaim in the block's head runs the sweep, and says it reaches stopped containers and networks.
@@ -1064,8 +1071,9 @@ that does something.
   container runs can keep a name across the next pull of its tag. Removing an image with more than
   one name sends `force=true`, because Docker refuses an id two names point at; it is forced only
   after the image is read again and nothing uses it, since a forced removal also takes an image a
-  stopped container was made from. A pull from an image's page follows the tag to the image it
-  points at afterwards.
+  stopped container was made from; the server refuses a forced removal itself (409 `in_use`) while
+  any container, running or not, was made from the image. A pull from an image's page follows the
+  tag to the image it points at afterwards.
 - `stacks-tab.tsx` is the Stacks page, drawn as the Containers page is since 0.9.3 (no band, no
   frame): Docker's identity line (stacks running, declared services up, ports published, the
   failing verdict at its end narrowing the list, Create stack as its command), then the list, which
@@ -1290,8 +1298,9 @@ that does something.
   credentials still masked and never matched by the filter (`maskInspect`: the environment, by a
   variable's name or by its value read as a command line (`isSecretEnv`), the program with its
   arguments and the entrypoint with its command each read as one argv (`maskParts`), the health
-  check, the labels, the annotations, the log options, a start's error and an inline mount's
-  options; the Reveal counts what the view on screen hides). The lists are the server's, held
+  check, an image's ONBUILD triggers each as the Dockerfile line it is (`maskBuildTrigger`), the labels, the annotations, the log
+  options, a start's error and an inline mount's options; the Reveal counts what the view on
+  screen hides). The lists are the server's, held
   together by `backend/internal/dockerx/testdata/credentials.json`. *Edit* (`container-spec-editor.tsx`) is the
   specification as JSON in the code editor, its edited fields as tags at its head and one line of
   refusal while it is not a specification the server takes (name kept, image and limits required),

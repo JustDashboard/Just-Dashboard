@@ -4,9 +4,11 @@ import { useMemo, useState } from "react"
 import {
   Box,
   ChevronRight,
+  Clock,
   CodeBracket,
   Copy,
   FolderClosed,
+  GitTag,
   Hash,
   Heart,
   Layers,
@@ -30,6 +32,7 @@ import {
 } from "@/components/ui/select"
 import {
   EVERYTHING,
+  IMAGE_SUMMARY,
   MASK,
   SUMMARY,
   filterJson,
@@ -39,12 +42,17 @@ import {
   sizeOf,
   stringKind,
   type InspectSection,
+  type InspectSubject,
   type Json,
 } from "@/components/docker/inspect"
 
 /** Each section as the thing it describes, the way the rest of the page draws them. */
 const GLYPH: Record<string, Icon> = {
   [SUMMARY]: Box,
+  // An image's own fields are its names (tags, digests); its layers are GraphDriver's.
+  [IMAGE_SUMMARY]: GitTag,
+  RootFS: Hash,
+  Metadata: Clock,
   Config: SettingsSliders,
   State: Heart,
   HostConfig: Servers,
@@ -79,6 +87,7 @@ export function InspectView({
   current: picked,
   onPick,
   masked,
+  subject = "container",
 }: {
   doc: Record<string, Json>
   query: string
@@ -87,8 +96,10 @@ export function InspectView({
   onPick: (key: string) => void
   /** Whether `doc` has credentials masked, for what a copy says it took. */
   masked: boolean
+  /** Whose document it is: an image's page reads its own with this view. */
+  subject?: InspectSubject
 }) {
-  const sections = useMemo(() => inspectSections(doc), [doc])
+  const sections = useMemo(() => inspectSections(doc, subject), [doc, subject])
   const opening = openingSection(sections)
   const current =
     sections.find((section) => section.key === picked) ??

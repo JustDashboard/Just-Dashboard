@@ -619,20 +619,54 @@ draws a row per layer from Docker's stream, received bytes in `--chart-2` and wr
 `--chart-4` (§10), with the raw transcript folded. Each answer's mark in the Registry strip is its
 dot in the span's colour and its count; a count alone did not say which answer it was.
 An image's detail was a sheet (`?image=`) until 2026-11-14 and is a page, `/docker/images/<id>`
-(`docker/image-page.tsx`), on a container's and a process's shape. Its identity line is the image
-as its product, its name with the registry and tag a step back, the registry's answer as its
-state, and its size, age, users and id as facts; the one command is Pull (Tag where no registry
-can serve it again) and the rest are in the menu. Under it one picture on `wire-flow`: where it
-comes from (its registry and that registry's answer, this server for a local build, a dashed ring
-for a layer with no name), the image, and the containers made from it, the line to a running one
-moving; the block keeps one height whatever the image has. The sheet's four readings went to that
-line and that picture. Its views are the underlined strip with `?tab=`: Layers is one `SplitBar`
-of the image by layer in the hue of the instruction that wrote each, over a `RankList` in build
-order with size and share (the bar per layer is gone); Containers is one-line cards; History is
-every step as a framed table; Configuration is how it runs, its names, labels and environment as
-title-and-hairline sections, each kind of reference a word with its meaning on hover rather than
-a paragraph. An instruction is one line and opens whole in a popover, a RUN's command coloured by
-`ShellWords`. From `xl` the table's list stands beside it as a rail.
+(`docker/image-page.tsx`), on a container's and a process's shape. Until 0.9.3 it had the table's
+list beside it from `xl` as a rail, a picture on `wire-flow` of where it comes from and who runs
+it, and four views (Layers, Containers, History, Configuration).
+
+**0.9.3: the image alone.** On 10 Dec 2026 the operator asked for the image's page to be
+overhauled as the container's was (*0.9.3: the container alone*, below). The page is
+`Page fill="workspace"`: the back line, the identity line, three views under a hairline, and the
+open view the full width. The rail went with its Alt+↑/↓ walk and `image-rail.tsx` (removed in
+0.9.3); the picture went with `image-picture.tsx` (removed in 0.9.3), each fact it drew now said
+where it is read. The identity line is
+the image as its product, its name, the registry's answer as its state, and its size, age and
+users as facts (the id is in Configuration and the menu copies it); the one command is Pull, Tag
+where no registry can serve it again, and the rest are in the menu with Remove last. Layers'
+count is read with the image, after the strip is drawn, so its tab holds two figures' room from
+the first paint (`countRoom`): Configuration stood about 20px further right once the count
+landed.
+
+- **Overview** is read in the page's gutter, in the order it is asked about. *Source*: the
+  registry as its mark and name with the repository, or why there is none (built on this
+  server, or a rebuild took its name); the registry's last answer coloured, with when; a tag
+  that moves; the version its publisher stamped. Its **Check** asks the registry about the
+  image's names again (`/docker/images/updates?refs=…&refresh=true`), which is how an image
+  nothing runs gets an answer at all. *Containers* is a framed table (§12) of the containers
+  made from it, each a way to its page with its project and service and its state; an image
+  nothing uses says so in one line, with what removing it frees and Remove beside it.
+  *Largest layers* is a `RankList` of the three steps that hold most of it, each opening that
+  step in Layers.
+- **Layers** is what were Layers and History, the same steps twice. It is a workbench: a table
+  of the steps (the layers that hold bytes, or every step, a filter) with the picked one read
+  whole beside it (its instruction with a RUN's command coloured by `ShellWords`, its build
+  arguments, what it adds and its share, when it was built, the name it finishes), opening on
+  the largest. On a phone the step is a page of its own with the way back. A step's
+  credentials (a build argument by its name, an ENV, ARG or LABEL value whole, a password in
+  its command) are masked until the Reveal beside the count, as Configuration's are, and the
+  Overview's Largest layers never shows them. A RUN under a SHELL step is read under that
+  shell; an exec-form RUN's last build argument is one word, since history cannot tell its
+  spaces from the command's. A history Docker could not read says so with Docker's words and a retry
+  (`historyError`), where it said the image had none.
+- **Configuration** is the container's (`image-configuration.tsx`): Settings and Inspect over the
+  view, and the reveal at the strip's end. Settings is read from the image's inspect document
+  (`GET /docker/images/<id>/raw`, masked by `maskInspect` and withheld below `system.admin` as
+  a container's is), so it and Inspect cannot disagree: how it runs, its health check, its
+  names with each kind of reference a word with its meaning on hover, the publisher's labels
+  with the rest behind their count, and its environment as every environment is drawn.
+
+`?tab=history` opens Layers with every step listed, and `?tab=containers` the Overview, so an
+old link lands on the view that holds what it named. The rows of Layers and of the containers
+are one line in every state (*List rows never grow*); nothing opens over the list.
 
 ## Docker volumes (§15 pass 2)
 
