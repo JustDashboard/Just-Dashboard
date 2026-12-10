@@ -237,7 +237,11 @@ test("a network's page names its owner, both families and the networks its membe
   await table.getByRole("link", { name: "lab", exact: true }).click()
   await expect(page).toHaveURL(/\/docker\/networks\/lab$/)
   const line = page.locator("[data-slot=network-identity]")
-  await expect(line.getByText("compose · shop", { exact: true })).toBeVisible()
+  // Who made it is a way to its stack.
+  await expect(line.getByRole("link", { name: "shop", exact: true })).toHaveAttribute(
+    "href",
+    "/docker/stacks/shop",
+  )
 
   await page.getByRole("tab", { name: /^Members/ }).click()
   const api = member(page, "10.4.0.3")
