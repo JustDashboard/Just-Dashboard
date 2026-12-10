@@ -81,6 +81,13 @@ const BLEED = "max-sm:-mx-[var(--page-inset,1.25rem)] max-sm:px-[var(--page-inse
  * sources sat flush on the first certificate. The ring is drawn inside the chip
  * on a phone instead.
  *
+ * It scrolls sideways only. A scroller that scrolls one way scrolls the other
+ * too unless told not to, and under a finger a chip's 44px press box
+ * (`hit-area`) reaches 8px past its 28px face: the strip moved up and down
+ * under a thumb that swiped it along. The press box past the strip was
+ * clipped either way; a strip that wants all of it makes room for it, as the
+ * Images toolbar's does.
+ *
  * `bleed={false}` keeps the strip in its box, for a strip inside a form, a
  * dialog or a pane, which has no page gutter to reach into.
  */
@@ -92,7 +99,7 @@ export function ChipStrip({
   return (
     <div
       className={cn(
-        "flex min-w-0 [scrollbar-width:none] items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden",
+        "flex min-w-0 [scrollbar-width:none] items-center gap-1.5 overflow-x-auto overflow-y-hidden [&::-webkit-scrollbar]:hidden",
         "max-sm:[&_:focus-visible]:outline-offset-[-2px]",
         bleed && BLEED,
         "sm:flex-wrap sm:overflow-visible",

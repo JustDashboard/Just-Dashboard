@@ -1312,6 +1312,76 @@ for (const width of [1280, 390]) {
   })
 }
 
+test("the cleanup names what a choice takes with it", async ({ page }) => {
+  await mockDockerEngine(page, { disk: WORTH_A_SWEEP })
+  const category = (key: string, label: string, items: number, recommended: boolean) => ({
+    key,
+    label,
+    items,
+    reclaimable: items * 100 * MB,
+    recommended,
+    destroys: false,
+    cost: "It comes back.",
+    examples: [],
+  })
+  await page.route("**/api/v1/docker/cleanup/preview", (route) =>
+    route.fulfill({
+      json: {
+        categories: [
+          category("unused-images", "Images no container is using", 3, false),
+          category("dangling-images", "Untagged images", 2, true),
+          category("containers", "Stopped containers", 1, true),
+        ],
+      },
+    }),
+  )
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto("/docker")
+  const cleanup = page
+    .locator("[data-slot=panel]")
+    .filter({ has: page.getByRole("heading", { name: "Docker cleanup" }) })
+  const untagged = cleanup.getByRole("checkbox", { name: /Untagged images/ })
+  await expect(untagged).toBeChecked()
+  await expect(untagged).toBeEnabled()
+  // As offered, the containers go before the untagged images' prune, so an untagged image only
+  // they use goes too. Whether there is one the preview cannot say, so the row says nothing
+  // beside its name and the confirm says it as a possibility.
+  await expect(cleanup.getByText("and their images", { exact: true })).toHaveCount(0)
+  await cleanup.getByRole("button", { name: /Reclaim/ }).click()
+  await expect(page.getByRole("dialog")).toContainText(
+    "Any untagged image only the stopped containers use goes with them.",
+  )
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await untagged.click()
+  // The unused images' prune takes the untagged too: chosen with them, and held.
+  await cleanup.getByRole("checkbox", { name: /Images no container is using/ }).click()
+  await expect(untagged).toBeChecked()
+  await expect(untagged).toBeDisabled()
+  await expect(cleanup.getByText("with the unused", { exact: true })).toBeVisible()
+  // The containers go first, so the images they were made from go with the unused: said in the row.
+  await expect(cleanup.getByText("and their images", { exact: true })).toBeVisible()
+  await expect(cleanup.getByRole("button", { name: /Reclaim 600\.0 MB/ })).toBeVisible()
+  await cleanup.getByRole("button", { name: /Reclaim/ }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("Untagged images")
+  await expect(dialog).toContainText(
+    "The images the stopped containers were made from go with them.",
+  )
+  await expect(dialog).not.toContainText("Any untagged image")
+  // The untagged the reader unticked go too, and the request says so rather than leaving it
+  // to the server's `prune -a`.
+  const sent: string[][] = []
+  await page.route("**/api/v1/docker/cleanup", (route) => {
+    if (route.request().method() !== "POST") return route.fallback()
+    sent.push((route.request().postDataJSON() as { categories: string[] }).categories)
+    return route.fulfill({ json: { reports: [], reclaimed: 600 * MB } })
+  })
+  await dialog.getByRole("button", { name: "Remove" }).click()
+  await expect.poll(() => sent.length).toBe(1)
+  expect([...sent[0]].sort()).toEqual(["containers", "dangling-images", "unused-images"])
+})
+
 test("a server with nothing on it teaches rather than reports", async ({ page }) => {
   await mockDockerEngine(page, { containers: [], stacks: [] })
   let land!: () => void

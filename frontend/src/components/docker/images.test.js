@@ -1,18 +1,30 @@
 import { expect, test } from "bun:test"
 import {
   assignments,
+  cleanupAside,
+  cleanupFreesTheirImages,
+  cleanupFreesTheirUntagged,
+  cleanupHeld,
+  cleanupReach,
+  DEFAULT_IMAGE_SORT,
   foldPull,
   freshness,
+  imageBulkPlan,
   imageFreshness,
   imageHref,
   imageKey,
   imageNames,
   imageRequest,
+  imageSortOf,
+  imageSortWord,
   imageSteps,
   imageTab,
   layerInstruction,
   parseSize,
+  pullable,
   pullShare,
+  reclaimCategories,
+  reclaimTotal,
   registryName,
   splitReference,
   visibleImages,
@@ -107,7 +119,7 @@ test("the table narrows by use, by answer and by text, largest first", () => {
       query: "",
       use: "all",
       state: "",
-      sort: "size",
+      sort: DEFAULT_IMAGE_SORT,
       states,
       ...options,
     }).map((i) => i.id)
@@ -117,9 +129,79 @@ test("the table narrows by use, by answer and by text, largest first", () => {
   expect(ids({ use: "untagged" })).toEqual(["c"])
   expect(ids({ state: "outdated" })).toEqual(["a"])
   expect(ids({ query: "7.4" })).toEqual(["d"])
-  // By name, an untagged layer has no name to place and goes last.
-  expect(ids({ sort: "name" })).toEqual(["a", "b", "d", "c"])
+  // By name, an untagged layer has no name to place and goes last, either way.
+  expect(ids({ sort: { key: "name", dir: "asc" } })).toEqual(["a", "b", "d", "c"])
+  expect(ids({ sort: { key: "name", dir: "desc" } })).toEqual(["d", "b", "a", "c"])
+  expect(ids({ sort: { key: "size", dir: "asc" } })).toEqual(["a", "d", "c", "b"])
+  // What wants doing first: the update, then the answers, then what nobody uses.
+  expect(ids({ sort: { key: "registry", dir: "asc" } })).toEqual(["a", "d", "b", "c"])
+  // Most used first; the ties fall to the largest.
+  expect(ids({ sort: { key: "containers", dir: "desc" } })).toEqual(["d", "a", "b", "c"])
   expect(images.map((i) => i.id)).toEqual(["a", "b", "c", "d"])
+})
+
+test("a remembered order is read as a heading and a direction, the old words included", () => {
+  expect(imageSortOf("size")).toEqual({ key: "size", dir: "desc" })
+  expect(imageSortOf("created")).toEqual({ key: "created", dir: "desc" })
+  expect(imageSortOf("name")).toEqual({ key: "name", dir: "asc" })
+  expect(imageSortOf("registry:desc")).toEqual({ key: "registry", dir: "desc" })
+  expect(imageSortOf(imageSortWord({ key: "created", dir: "asc" }))).toEqual({
+    key: "created",
+    dir: "asc",
+  })
+  expect(imageSortOf("cpu:desc")).toEqual(DEFAULT_IMAGE_SORT)
+  expect(imageSortOf("size:sideways")).toEqual(DEFAULT_IMAGE_SORT)
+  expect(imageSortOf({ key: "size", dir: "asc" })).toEqual(DEFAULT_IMAGE_SORT)
+  expect(imageSortOf(null)).toEqual(DEFAULT_IMAGE_SORT)
+  expect(imageSortOf("constructor")).toEqual(DEFAULT_IMAGE_SORT)
+})
+
+test("a bulk pull reaches what a registry gave, and a removal what nothing uses", () => {
+  const images = [
+    image({ id: "hub", containers: 1 }),
+    image({ id: "idle", containers: 0 }),
+    image({ id: "built", repoDigests: [], containers: 0 }),
+    image({ id: "bare", repoTags: [], repoDigests: [], dangling: true, containers: 0 }),
+    // Docker's count missed the stopped container the container list has.
+    image({ id: "stopped", containers: 0 }),
+  ]
+  const inUse = (i) => i.containers > 0 || i.id === "stopped"
+  const ids = (list) => list.map((i) => i.id)
+  expect(pullable(images[0])).toBe(true)
+  expect(pullable(images[2])).toBe(false)
+  expect(pullable(images[3])).toBe(false)
+  const pull = imageBulkPlan(images, "pull", inUse)
+  expect(ids(pull.apply)).toEqual(["hub", "idle", "stopped"])
+  expect(ids(pull.left)).toEqual(["built", "bare"])
+  const remove = imageBulkPlan(images, "remove", inUse)
+  expect(ids(remove.apply)).toEqual(["idle", "built", "bare"])
+  expect(ids(remove.left)).toEqual(["hub", "stopped"])
+})
+
+test("Reclaim offers the page's kinds in its order and adds up only what holds something", () => {
+  const preview = [
+    { key: "volumes", reclaimable: 900, items: 2 },
+    { key: "containers", reclaimable: 6, items: 1 },
+    { key: "build-cache", reclaimable: 200, items: 40 },
+    { key: "networks", reclaimable: 0, items: 3 },
+    { key: "unused-images", reclaimable: 400, items: 3 },
+    { key: "dangling-images", reclaimable: 0, items: 0 },
+  ]
+  const kinds = reclaimCategories(preview)
+  // Volumes are the data and networks free no disk: neither is offered here.
+  expect(kinds.map((c) => c.key)).toEqual([
+    "unused-images",
+    "dangling-images",
+    "build-cache",
+    "containers",
+  ])
+  expect(reclaimCategories(undefined)).toEqual([])
+  expect(reclaimTotal(kinds, new Set(["unused-images", "dangling-images", "build-cache"]))).toBe(
+    600,
+  )
+  expect(reclaimTotal(kinds, new Set(["containers"]))).toBe(6)
+  // A category with nothing in it adds nothing, whatever figure it carries.
+  expect(reclaimTotal([{ key: "a", reclaimable: 50, items: 0 }], new Set(["a"]))).toBe(0)
 })
 
 test("a pull's stream folds into one row per layer with its bytes", () => {
@@ -323,4 +405,43 @@ test("the history is read in build order, each line as its instruction", () => {
   expect(steps[2]).toMatchObject({ verb: "CMD", rest: '["nginx"]', size: 0 })
   expect(imageNames({ repoTags: ["<none>:<none>"] })).toEqual([])
   expect(imageNames({ repoTags: ["a:1", "b:2"] })).toEqual(["a:1", "b:2"])
+})
+
+test("a cleanup's choice reaches what its prunes take with it", () => {
+  const set = (...keys) => new Set(keys)
+  // `image prune -a` takes the untagged with the unused, so choosing one chooses both.
+  expect([...cleanupReach(set("unused-images", "build-cache"))].sort()).toEqual([
+    "build-cache",
+    "dangling-images",
+    "unused-images",
+  ])
+  expect([...cleanupReach(set("dangling-images"))]).toEqual(["dangling-images"])
+  expect(cleanupHeld("dangling-images", set("unused-images"))).toBe(true)
+  expect(cleanupHeld("dangling-images", set("dangling-images"))).toBe(false)
+  expect(cleanupHeld("build-cache", set("unused-images"))).toBe(false)
+  // The containers go first: the unused images' prune then takes what they were made from.
+  expect(cleanupFreesTheirImages(set("containers", "unused-images"))).toBe(true)
+  expect(cleanupFreesTheirImages(set("containers", "dangling-images"))).toBe(false)
+  expect(cleanupFreesTheirImages(set("unused-images"))).toBe(false)
+  // Each row says it beside its name, and only the one held cannot be cleared.
+  expect(cleanupAside("dangling-images", set("unused-images"))).toMatchObject({
+    held: true,
+    words: "with the unused",
+  })
+  expect(cleanupAside("containers", set("containers", "unused-images"))).toMatchObject({
+    held: false,
+    words: "and their images",
+  })
+  // With the untagged and not the unused, an untagged image only they use goes: a possibility
+  // the preview cannot count, said under the row's `?` and not beside its name.
+  expect(cleanupFreesTheirUntagged(set("containers", "dangling-images"))).toBe(true)
+  expect(cleanupFreesTheirUntagged(set("containers", "unused-images"))).toBe(false)
+  expect(cleanupFreesTheirUntagged(set("containers"))).toBe(false)
+  expect(cleanupAside("containers", set("containers", "dangling-images"))).toMatchObject({
+    held: false,
+    words: "",
+  })
+  expect(cleanupAside("containers", set("containers"))).toBeUndefined()
+  expect(cleanupAside("dangling-images", set("dangling-images"))).toBeUndefined()
+  expect(cleanupAside("unused-images", set("unused-images", "containers"))).toBeUndefined()
 })

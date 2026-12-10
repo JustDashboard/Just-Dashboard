@@ -17,8 +17,30 @@ import type { Verb } from "@/components/verbs"
 export type NamedImage = Pick<DockerImage, "id" | "repoTags" | "repoDigests"> & { inUse: boolean }
 
 /**
- * What can be done to an image, declared once for its row in the table and
- * for its own page (§13), with the two dialogs those verbs open.
+ * Deletes one image, for its own verb and for a removal over several.
+ *
+ * Docker refuses an id that more than one name points at unless the removal
+ * is forced, and a forced removal also takes an image a stopped container was
+ * made from. So it is forced only for an image with several names, and only
+ * after reading again that nothing uses it: the answer on screen can be half
+ * a minute old. Resolves to how many containers that read found using it,
+ * and to 0 once the image is deleted.
+ */
+export async function deleteImage(image: NamedImage, phrase?: string): Promise<number> {
+  const path = `/docker/images/${encodeURIComponent(image.id)}`
+  const several = imageNames(image).length > 1
+  if (several) {
+    const now = await get<ImageDetail>(path)
+    if (now.usedBy.length > 0) return now.usedBy.length
+  }
+  await del(path, { confirm: phrase, query: several ? { force: "true" } : undefined })
+  return 0
+}
+
+/**
+ * What can be done to an image, declared once for its row in the list and
+ * for its own page (§13), with the two dialogs those verbs open. A removal
+ * over several chosen images is `useImageChoice`'s, through `deleteImage`.
  *
  * Pull and Remove are the two pressed often enough to be glyphs on a row;
  * naming, copying and tagging are words in its menu. Remove stays drawn while
@@ -76,25 +98,15 @@ export function useImageActions({
         </>
       ),
       action: async (phrase) => {
-        const path = `/docker/images/${encodeURIComponent(image.id)}`
-        // Docker refuses an id that more than one name points at unless the
-        // removal is forced, and a forced removal also takes an image a
-        // stopped container was made from. So it is forced only for an image
-        // with several names, and only after reading again that nothing uses
-        // it: the answer on screen can be half a minute old.
-        const several = names.length > 1
-        if (several) {
-          const now = await get<ImageDetail>(path)
-          if (now.usedBy.length > 0) {
-            notify.error(
-              "Not deleted",
-              `${plural(now.usedBy.length, "container")} ${now.usedBy.length === 1 ? "uses" : "use"} this image now.`,
-            )
-            onChanged()
-            return "reported"
-          }
+        const users = await deleteImage(image, phrase)
+        if (users > 0) {
+          notify.error(
+            "Not deleted",
+            `${plural(users, "container")} ${users === 1 ? "uses" : "use"} this image now.`,
+          )
+          onChanged()
+          return "reported"
         }
-        await del(path, { confirm: phrase, query: several ? { force: "true" } : undefined })
         onRemoved(image.id)
       },
     })

@@ -69,12 +69,6 @@ export const KNOWN: Record<string, Record<string, Record<string, number>>> = {
   },
   docker__images: {
     "label-content-name-mismatch": {
-      'button "Only images that are built here"': 1,
-      'button "Only images that are current"': 1,
-      'button "Only images that are not checked"': 1,
-      'button "Only images that are not in use"': 1,
-      'button "Only images that are pinned by digest"': 1,
-      'button "Only images that are update available"': 1,
       'button "Only the 2 images with an update"': 1,
     },
   },
