@@ -357,7 +357,8 @@ function StackBody({
     }
     reload()
     feed.refresh()
-    if (code !== 0) throw new Error(`compose ${action} exited with status ${code}`)
+    if (code !== 0)
+      throw new Error(runner.failed() ?? `compose ${action} exited with status ${code}`)
   }
 
   /**

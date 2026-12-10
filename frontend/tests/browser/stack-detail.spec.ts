@@ -1367,6 +1367,10 @@ test("a run the server refuses says why in its output, not that the socket faile
   await page.getByRole("dialog").getByRole("button", { name: "Restart", exact: true }).click()
   await expect(page.getByText(refusal).first()).toBeVisible()
   await expect(page.getByText(/connection lost/)).toHaveCount(0)
+  // Its toast says the same, not that compose exited with a status it never had.
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Restart api failed" })
+  await expect(toast).toContainText("the dashboard's own stack")
+  await expect(toast).not.toContainText("status -1")
 })
 
 test("a finished job is counted under a Finished chip, as its row says it", async ({ page }) => {
