@@ -1,12 +1,14 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { recordProgress } from "./progress-recording"
 import { risen } from "./risen"
+import { rowHeights } from "./row-heights"
 import { expectRowIsOneStop } from "./row-name-stop"
 import {
   CONTAINERS,
   DETAIL,
   idOf,
   mockStackDetail,
+  ROUTES,
   SPECS,
   statsFrame,
   user,
@@ -148,6 +150,28 @@ test("how the stack is reached is two tables, not a picture", async ({ page }) =
   // A service opens from the table that names it.
   await port("80").getByRole("button", { name: "web", exact: true }).click()
   await expect(page).toHaveURL(/\/docker\/containers\/a1f0c3d2e4b5/)
+})
+
+// Narrower than the table's own firewall column, a port's reach is a line over
+// its firewall word. An inferred route's tag on that line is half a pixel taller
+// than the words beside it, which made the container page's inferred port the
+// one row taller than the rest; here another cell sets the row's height, and
+// the line is held to one line's height all the same.
+test("an inferred port's row is every other port's height", async ({ page }) => {
+  await mockStackDetail(page, {
+    routes: ROUTES.map((route, index) => (index === 0 ? { ...route, inferred: true } : route)),
+  })
+  await page.setViewportSize({ width: 1024, height: 1400 })
+  await page.goto("/docker/stacks/shop")
+  const ports = page.getByRole("region", { name: "Ports" })
+  const rows = ports.locator("tbody tr")
+  await expect(rows).toHaveCount(3)
+  await expect(rows.first().getByText("inferred", { exact: true })).toBeVisible()
+  // The firewall's word is the reach's second line, not a column of its own.
+  await expect(ports.getByRole("columnheader", { name: "Firewall" })).toHaveCount(0)
+  await risen(page)
+  const heights = await rowHeights(rows)
+  expect(new Set(heights).size, `port rows: ${heights.join(", ")}`).toBe(1)
 })
 
 test("Recent says what happened to each service, and a pressed restart is not a crash", async ({

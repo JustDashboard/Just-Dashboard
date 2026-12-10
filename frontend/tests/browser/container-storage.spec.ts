@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { N8N, STANDALONE } from "./container-page-fixture"
 import { BIND, BIND_REAL, mockContainerStorage, OUTSIDE, VOLUME } from "./container-storage-fixture"
 import { risen } from "./risen"
+import { rowHeights } from "./row-heights"
 
 /**
  * A container's Storage tab is the Files manager held inside its mounts: the
@@ -136,9 +137,7 @@ for (const [width, height] of [
     // After the name, on the same line, rather than a second line under it.
     expect(target!.x).toBeGreaterThanOrEqual(name!.x + name!.width)
     expect(Math.abs(target!.y + target!.height / 2 - (name!.y + name!.height / 2))).toBeLessThan(2)
-    const heights = await page
-      .locator("[data-file-listing] tr[data-entry-path]")
-      .evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().height)))
+    const heights = await rowHeights(page.locator("[data-file-listing] tr[data-entry-path]"))
     expect(heights.length).toBeGreaterThan(5)
     expect(new Set(heights).size, `row heights ${heights.join(", ")}`).toBe(1)
   })
