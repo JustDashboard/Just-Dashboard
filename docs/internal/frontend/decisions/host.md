@@ -435,7 +435,7 @@ out for the page's whole width, and a rail and its gap take 312px of it: at 1280
 services table, which fixes its columns, was left with no width for its first one. So inside
 a stack's page a block that went side by side at 1280px does so at 1600px, and one that waited
 for 1536px waits for 1856px; between, the column is as wide as a tablet's and draws what a
-tablet draws. A page built with its rail (a process, a service, a volume) sizes its blocks for
+tablet draws. A page built with its rail (a process, a service) sizes its blocks for
 the column from the start and needs none of this.
 
 ## Scheduled (§15 pass 2)

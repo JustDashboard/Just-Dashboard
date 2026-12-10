@@ -180,10 +180,9 @@ page's older order (the band, the ports-and-networks picture, the services table
 list beside it from `xl` (`stack-rail.tsx`, a copy of `procs/process-rail.tsx`): the list's own
 search, chips and order from its session keys, the item on screen filled (and drawn first when the
 filter does not hold it), Alt+↑ and Alt+↓ and the two arrows walking it with `?tab=` carried. A
-container's page, an image's and a volume's have had no rail since 0.9.3: the operator asked for
-each alone, its views the whole width. The column itself is one component for a stack and a network
-(the shared `Rail` and `RailRow`, `components/rail.tsx`); each `*-rail.tsx` is its row and where its
-list comes from. Beside the rail the blocks that went side by side at 1280px and 1536px do so at
+container's page, an image's, a volume's and a network's have had no rail since 0.9.3: the operator
+asked for each alone, its views the whole width. The column is the shared `Rail` and `RailRow`
+(`components/rail.tsx`); `stack-rail.tsx` is its row and where its list comes from. Beside the rail the blocks that went side by side at 1280px and 1536px do so at
 1600px and 1856px (`beside-rail.ts`)
 
 An image is a page of its own, `/docker/images/[id]` (`image-page.tsx`; the old `?image=` address
