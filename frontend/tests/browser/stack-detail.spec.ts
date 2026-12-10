@@ -608,6 +608,41 @@ test("Files is the file manager held inside the stack's directory", async ({ pag
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(900)
 })
 
+// D11: the reads land at once under the directory and the compose file,
+// rather than the .env coming in between rows already drawn.
+test("what compose reads lands together, under the directory and the compose file", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route("**/api/v1/files/stat**", async (route) => {
+    await held
+    await route.fallback()
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop?tab=files")
+
+  const reads = page.getByRole("navigation", { name: "What compose reads" })
+  const rows = reads.locator("[data-stack-read]")
+  await expect(rows.first()).toBeVisible()
+  // The compose file is read; the disk has not answered for anything yet.
+  await page.waitForResponse("**/api/v1/docker/stacks/shop/config")
+  await risen(page)
+  await expect(rows).toHaveCount(2)
+  const names = () =>
+    rows.evaluateAll((all) => all.map((row) => row.getAttribute("data-stack-read")))
+  expect(await names()).toEqual([".", "compose.yaml"])
+  const tops = () =>
+    rows.evaluateAll((all) => all.slice(0, 2).map((row) => row.getBoundingClientRect().top))
+  const before = await tops()
+
+  answer()
+  await expect(reads.locator('[data-stack-read=".env"]')).toBeVisible()
+  expect((await names()).slice(0, 2)).toEqual([".", "compose.yaml"])
+  expect(await tops()).toEqual(before)
+})
+
 test("the compose file opens in the Compose view, not the plain editor", async ({ page }) => {
   await mockStackDetail(page)
   await page.setViewportSize({ width: 1440, height: 900 })
