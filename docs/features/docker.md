@@ -16,6 +16,7 @@ Every container, stack, image, volume and network on the server, with what each 
 - Every container in one list: named by the deployment or compose project it belongs to, filtered by state or project, grouped by project, and started, stopped, restarted or removed several at a time
 - Every compose stack in one list: what is wrong with each named on its row, a deployment's stack named by its project, sorted by what it uses, filtered by state or kind, and deployed, restarted or stopped several at a time
 - Browse a volume's files in place, and work on a container's mounts with everything Files does, beside what it keeps only in itself and the plan to move that onto a volume
+- A compose stack's own page: its services read live, what each publishes traced through the proxy and the firewall, its compose file edited with a preview of what Deploy will change and every past version to restore
 - Work on a compose stack's directory with everything Files does, beside every path the compose file reads, which services read it and whether it is missing
 - A port published on `127.0.0.1` shared on your tailnet in one press, so it opens from your other devices and stays off the internet; the share follows the container across restarts and redeploys
 - Where Docker does not answer, the page says which fault it is and fixes it in place: Start Docker for a stopped daemon, Install Docker where there is none

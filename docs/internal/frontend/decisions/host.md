@@ -1015,8 +1015,8 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
 
 - **The identity line.** `HostIdentity` with the stack's services' products overlapping as its
   mark, the compose file, the directory, the checkout (branch, uncommitted changes in
-  `--git-modified`, how far behind), how many services run and how many ports it publishes; at its
-  end the verdict (`stackVerdict` in `docker/stack-service-readings.ts`, unit-tested): the worst
+  `--git-modified`, how far behind), how many services run and how many ports it publishes (0.9.3 trimmed this to what is not the
+  expected answer: see *the whole page* below); at its end the verdict (`stackVerdict` in `docker/stack-service-readings.ts`, unit-tested): the worst
   thing true of it, counted — *1 service failing* before *1 not created* before *All 5 running* —
   which narrows the table to those services when pressed, and the compose verb's participle
   shimmering while one runs. The deploy verbs stay beside the way back. The views are the
