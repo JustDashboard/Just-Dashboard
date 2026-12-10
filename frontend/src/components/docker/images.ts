@@ -280,14 +280,69 @@ export function pullShare(layers: PullLayer[]) {
  * builder records `/bin/sh -c #(nop) ENV …` for a metadata step and
  * `/bin/sh -c …` for a RUN; BuildKit records the instruction and appends
  * `# buildkit`. Read either way, a layer is a verb and its argument.
+ *
+ * A RUN made with build arguments in scope carries them first, after a count:
+ * `RUN |2 VERSION=1.2 TARGETARCH=amd64 /bin/sh -c apk add …` (the classic
+ * builder writes it without the verb, which the server puts back). They are
+ * read apart from the command, so the line is the command and the arguments
+ * are said beside it.
  */
-export function layerInstruction(createdBy: string): { verb: string; rest: string } {
+export function layerInstruction(createdBy: string): {
+  verb: string
+  rest: string
+  args?: string[]
+} {
   let text = createdBy.trim().replace(/\s*# buildkit$/, "")
   if (/^\/bin\/sh -c #\(nop\)\s*/.test(text)) text = text.replace(/^\/bin\/sh -c #\(nop\)\s*/, "")
   else if (/^\/bin\/sh -c /.test(text)) text = `RUN ${text.slice("/bin/sh -c ".length)}`
-  text = text.replace(/^RUN \/bin\/sh -c /, "RUN ")
+  else if (/^\|\d+\s/.test(text)) text = `RUN ${text}`
   const match = /^([A-Z]+)\s+([\s\S]*)$/.exec(text)
-  return match ? { verb: match[1], rest: match[2] } : { verb: "", rest: text }
+  if (!match) return { verb: "", rest: text }
+  const [, verb, body] = match
+  if (verb !== "RUN") return { verb, rest: body }
+  const { args, command } = buildArguments(body)
+  const rest = command.replace(/^\/bin\/sh -c /, "")
+  return args.length > 0 ? { verb, rest, args } : { verb, rest }
+}
+
+/**
+ * `|2 A=1 B=two words /bin/sh -c cmd`: the count, that many arguments, then
+ * the command. The arguments run up to the shell that runs the command, so a
+ * value with a space in it stays whole; a RUN in exec form has no shell, and
+ * its arguments are the count's words.
+ */
+function buildArguments(body: string): { args: string[]; command: string } {
+  const head = /^\|(\d+)\s+/.exec(body)
+  if (!head) return { args: [], command: body }
+  const count = Number(head[1])
+  const rest = body.slice(head[0].length)
+  const shell = rest.indexOf("/bin/sh -c ")
+  if (shell >= 0) {
+    return { args: splitArguments(rest.slice(0, shell)), command: rest.slice(shell) }
+  }
+  const words = rest.split(/\s+/)
+  return { args: words.slice(0, count), command: words.slice(count).join(" ") }
+}
+
+/** `A=1 B=two words` as its assignments: a new one starts where a space meets a name and `=`. */
+function splitArguments(text: string): string[] {
+  const args: string[] = []
+  let start = 0
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== " ") continue
+    // Linear: the name after a space is read only up to its `=` or the next space.
+    let j = i + 1
+    while (j < text.length && /[A-Za-z0-9_]/.test(text[j])) j++
+    if (j > i + 1 && text[j] === "=") {
+      const arg = text.slice(start, i).trim()
+      if (arg) args.push(arg)
+      start = i + 1
+    }
+    i = j - 1
+  }
+  const last = text.slice(start).trim()
+  if (last) args.push(last)
+  return args
 }
 
 /* ------------------------------------------------------------- addresses -- */
@@ -305,12 +360,21 @@ export function imageKey(id: string) {
   return id.trim().replace(/^sha256:/, "")
 }
 
-/** The views of an image's page, in the strip's order; the first needs no saying in an address. */
-export const IMAGE_TABS = ["layers", "containers", "history", "configuration"] as const
+/**
+ * The views of an image's page, in the strip's order; the first needs no
+ * saying in an address. Layers and History were two views of the same steps
+ * until 0.9.3, and Containers a view of what the Overview now says, so their
+ * old addresses land where those went (`?tab=history` on every step, which the
+ * page reads from the address itself).
+ */
+export const IMAGE_TABS = ["overview", "layers", "configuration"] as const
 export type ImageTab = (typeof IMAGE_TABS)[number]
 
+const MOVED: Record<string, ImageTab> = { containers: "overview", history: "layers" }
+
 export function imageTab(value: string | null | undefined): ImageTab {
-  return (IMAGE_TABS as readonly string[]).includes(value ?? "") ? (value as ImageTab) : "layers"
+  const asked = MOVED[value ?? ""] ?? value
+  return (IMAGE_TABS as readonly string[]).includes(asked ?? "") ? (asked as ImageTab) : "overview"
 }
 
 /**
@@ -321,7 +385,7 @@ export function imageTab(value: string | null | undefined): ImageTab {
 export function imageHref(id: string, tab?: string | null) {
   const path = `/docker/images/${encodeURIComponent(imageKey(id))}`
   const view = imageTab(tab)
-  return view === "layers" ? path : `${path}?tab=${view}`
+  return view === "overview" ? path : `${path}?tab=${view}`
 }
 
 /**
@@ -348,6 +412,8 @@ export type ImageStep = {
   step: number
   verb: string
   rest: string
+  /** The build arguments a RUN was made with, `NAME=value` each. */
+  args?: string[]
   size: number
   created: string
   comment?: string

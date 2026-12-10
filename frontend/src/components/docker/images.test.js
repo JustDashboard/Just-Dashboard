@@ -163,17 +163,48 @@ test("a history line reads as the instruction that wrote it", () => {
   expect(layerInstruction("")).toEqual({ verb: "", rest: "" })
 })
 
+test("a RUN's build arguments are read apart from its command", () => {
+  // BuildKit, and the classic builder with the verb the server puts back.
+  expect(
+    layerInstruction("RUN |2 VERSION=1.2 TARGETARCH=amd64 /bin/sh -c apk add nginx # buildkit"),
+  ).toEqual({ verb: "RUN", rest: "apk add nginx", args: ["VERSION=1.2", "TARGETARCH=amd64"] })
+  expect(layerInstruction("|1 VERSION=1.2 /bin/sh -c make")).toEqual({
+    verb: "RUN",
+    rest: "make",
+    args: ["VERSION=1.2"],
+  })
+  // A value with a space in it stays whole, up to the shell.
+  expect(layerInstruction("RUN |2 NOTE=two words B=3 /bin/sh -c true").args).toEqual([
+    "NOTE=two words",
+    "B=3",
+  ])
+  // Exec form: no shell, the count's words are the arguments.
+  expect(layerInstruction('RUN |1 A=1 ["make","all"]')).toEqual({
+    verb: "RUN",
+    rest: '["make","all"]',
+    args: ["A=1"],
+  })
+  // A long line is read in one pass.
+  const long = `RUN |1 A=${"x ".repeat(100_000)}/bin/sh -c true`
+  const started = performance.now()
+  expect(layerInstruction(long).rest).toBe("true")
+  expect(performance.now() - started).toBeLessThan(500)
+})
+
 test("an image's address is its id's hex, and a reference is one escaped segment", () => {
   const id = `sha256:${"a1".repeat(32)}`
   expect(imageKey(id)).toBe("a1".repeat(32))
   expect(imageHref(id)).toBe(`/docker/images/${"a1".repeat(32)}`)
-  // Layers is the page's own view; the others are said.
-  expect(imageHref(id, "layers")).toBe(`/docker/images/${"a1".repeat(32)}`)
-  expect(imageHref(id, "history")).toBe(`/docker/images/${"a1".repeat(32)}?tab=history`)
+  // The Overview is the page's own view; the others are said.
+  expect(imageHref(id, "overview")).toBe(`/docker/images/${"a1".repeat(32)}`)
+  expect(imageHref(id, "layers")).toBe(`/docker/images/${"a1".repeat(32)}?tab=layers`)
   expect(imageHref(id, "nonsense")).toBe(`/docker/images/${"a1".repeat(32)}`)
+  // The views 0.9.3 folded land where they went.
+  expect(imageHref(id, "history")).toBe(`/docker/images/${"a1".repeat(32)}?tab=layers`)
+  expect(imageHref(id, "containers")).toBe(`/docker/images/${"a1".repeat(32)}`)
   expect(imageHref("ghcr.io/acme/api:main")).toBe("/docker/images/ghcr.io%2Facme%2Fapi%3Amain")
-  expect(imageHref("localhost:5000/tools/api:1", "containers")).toBe(
-    "/docker/images/localhost%3A5000%2Ftools%2Fapi%3A1?tab=containers",
+  expect(imageHref("localhost:5000/tools/api:1", "configuration")).toBe(
+    "/docker/images/localhost%3A5000%2Ftools%2Fapi%3A1?tab=configuration",
   )
 })
 
@@ -187,9 +218,11 @@ test("a path segment asks Docker for an id or for the reference as written", () 
   expect(imageRequest("deadbeefcafe")).toBe("deadbeefcafe")
   expect(imageRequest("100%25")).toBe("100%")
   expect(imageRequest("100%")).toBe("100%")
-  expect(imageTab("history")).toBe("history")
-  expect(imageTab("shell")).toBe("layers")
-  expect(imageTab(null)).toBe("layers")
+  expect(imageTab("history")).toBe("layers")
+  expect(imageTab("containers")).toBe("overview")
+  expect(imageTab("configuration")).toBe("configuration")
+  expect(imageTab("shell")).toBe("overview")
+  expect(imageTab(null)).toBe("overview")
 })
 
 test("the history is read in build order, each line as its instruction", () => {

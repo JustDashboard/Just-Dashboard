@@ -148,9 +148,12 @@ export function maskInspect(doc: Record<string, unknown>): {
     out.HostConfig = h
   }
 
-  const config = doc.Config
-  if (config && typeof config === "object" && !Array.isArray(config)) {
-    const c: Record<string, unknown> = { ...(config as Record<string, unknown>) }
+  // A Config block: a container's or an image's. An image built by the
+  // classic builder also carries ContainerConfig, its last build step's,
+  // with the same environment and labels again; Settings draws only Config.
+  const config = (value: unknown, shown: boolean) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return value
+    const c: Record<string, unknown> = { ...(value as Record<string, unknown>) }
     if (Array.isArray(c.Env))
       c.Env = c.Env.map((entry) => {
         if (typeof entry !== "string") return entry
@@ -163,15 +166,17 @@ export function maskInspect(doc: Record<string, unknown>): {
         masked++
         return `${name}=${MASK}`
       })
-    argv(c, ["Entrypoint", "Cmd"], true)
+    argv(c, ["Entrypoint", "Cmd"], shown)
     const check = c.Healthcheck
     if (check && typeof check === "object" && !Array.isArray(check)) {
       const h = check as Record<string, unknown>
-      c.Healthcheck = { ...h, Test: words(h.Test, true) }
+      c.Healthcheck = { ...h, Test: words(h.Test, shown) }
     }
-    c.Labels = labels(c.Labels, true)
-    out.Config = c
+    c.Labels = labels(c.Labels, shown)
+    return c
   }
+  if ("Config" in doc) out.Config = config(doc.Config, true)
+  if ("ContainerConfig" in doc) out.ContainerConfig = config(doc.ContainerConfig, false)
   if (masked === 0) return { doc, masked, settings }
   return { doc: out, masked, settings }
 }
@@ -187,44 +192,66 @@ export type InspectSection = {
 
 /** The container's own fields — its id, name, image and times — gathered as one section. */
 export const SUMMARY = "Container"
+/** An image's own fields — its id, tags, digests, size and times — gathered as one section. */
+export const IMAGE_SUMMARY = "Image"
 /** The whole document, for a field nobody chose a section for. */
 export const EVERYTHING = "Everything"
 
+/** Whose inspect document it is: the two the Engine answers with differ in what they nest. */
+export type InspectSubject = "container" | "image"
+
 /** The sections an operator opens, in the order they are asked about. */
-const KNOWN: Record<string, string> = {
-  Config: "image, command, environment, labels",
-  State: "status, health, exit",
-  HostConfig: "limits, ports, restart policy",
-  NetworkSettings: "addresses and ports",
-  Mounts: "volumes and folders",
-  GraphDriver: "the layers on disk",
+const KNOWN: Record<InspectSubject, Record<string, string>> = {
+  container: {
+    Config: "image, command, environment, labels",
+    State: "status, health, exit",
+    HostConfig: "limits, ports, restart policy",
+    NetworkSettings: "addresses and ports",
+    Mounts: "volumes and folders",
+    GraphDriver: "the layers on disk",
+  },
+  image: {
+    Config: "command, environment, labels",
+    RootFS: "its layers by digest",
+    GraphDriver: "the layers on disk",
+    Metadata: "when it was last tagged",
+    ContainerConfig: "the build's last step",
+    Descriptor: "its manifest",
+    Manifests: "each platform it holds",
+  },
+}
+
+const SUMMARIES: Record<InspectSubject, { key: string; hint: string }> = {
+  container: { key: SUMMARY, hint: "id, name, image, created" },
+  image: { key: IMAGE_SUMMARY, hint: "id, tags, digests, size, created" },
 }
 
 /**
- * The document as the rail lists it: the container's own scalar fields as
- * one section first, the sections the Engine nests in the order a reader
- * wants them, anything else it nests after them by name, and the whole
- * document last. A field the rail does not name is still under Everything.
+ * The document as the rail lists it: the container's or the image's own
+ * scalar fields as one section first, the sections the Engine nests in the
+ * order a reader wants them, anything else it nests after them by name, and
+ * the whole document last. A field the rail does not name is still under
+ * Everything.
  */
-export function inspectSections(doc: Record<string, Json>): InspectSection[] {
+export function inspectSections(
+  doc: Record<string, Json>,
+  subject: InspectSubject = "container",
+): InspectSection[] {
   const summary: Record<string, Json> = {}
   const nested: string[] = []
   for (const [key, value] of Object.entries(doc)) {
     if (nests(value)) nested.push(key)
     else summary[key] = value
   }
-  const known = Object.keys(KNOWN).filter((key) => nested.includes(key))
-  const rest = nested.filter((key) => !(key in KNOWN)).sort((a, b) => a.localeCompare(b))
+  const known = KNOWN[subject]
+  const named = Object.keys(known).filter((key) => nested.includes(key))
+  const rest = nested.filter((key) => !(key in known)).sort((a, b) => a.localeCompare(b))
   const sections: InspectSection[] = []
+  const own = SUMMARIES[subject]
   if (Object.keys(summary).length > 0)
-    sections.push({
-      key: SUMMARY,
-      label: SUMMARY,
-      hint: "id, name, image, created",
-      value: summary,
-    })
-  for (const key of [...known, ...rest])
-    sections.push({ key, label: key, hint: KNOWN[key], value: doc[key] })
+    sections.push({ key: own.key, label: own.key, hint: own.hint, value: summary })
+  for (const key of [...named, ...rest])
+    sections.push({ key, label: key, hint: known[key], value: doc[key] })
   sections.push({ key: EVERYTHING, label: EVERYTHING, hint: "the whole document", value: doc })
   return sections
 }

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import {
   EVERYTHING,
+  IMAGE_SUMMARY,
   MASK,
   SUMMARY,
   filterJson,
@@ -226,6 +227,29 @@ describe("maskInspect reads what runs together as one", () => {
   })
 })
 
+describe("maskInspect on an image", () => {
+  test("masks the build's last step as it masks the configuration, and counts only Config for Settings", () => {
+    const image = {
+      Id: "sha256:abc",
+      Config: { Env: ["PATH=/bin", "DB_PASSWORD=s3cret-image"], Cmd: ["nginx"] },
+      ContainerConfig: {
+        Env: ["PATH=/bin", "DB_PASSWORD=s3cret-image"],
+        Cmd: ["/bin/sh", "-c", "redis-cli -a s3cret-build ping"],
+      },
+    }
+    const read = maskInspect(image)
+    const text = JSON.stringify(read.doc)
+    expect(text).not.toContain("s3cret-image")
+    expect(text).not.toContain("s3cret-build")
+    expect(read.doc.ContainerConfig.Env[1]).toBe(`DB_PASSWORD=${MASK}`)
+    expect(read.masked).toBe(3)
+    // Settings draws Config's command and labels, not its environment or the build step.
+    expect(read.settings).toBe(0)
+    // The document it was given is not written to.
+    expect(image.ContainerConfig.Env[1]).toBe("DB_PASSWORD=s3cret-image")
+  })
+})
+
 describe("inspectSections", () => {
   test("gathers the scalar fields, then the nested ones in the order they are read", () => {
     const sections = inspectSections(doc)
@@ -245,6 +269,34 @@ describe("inspectSections", () => {
   test("lists a nested field it does not name after the ones it does", () => {
     const sections = inspectSections({ Zeta: { a: 1 }, Config: {}, Alpha: [{ b: 2 }] })
     expect(sections.map((section) => section.key)).toEqual(["Config", "Alpha", "Zeta", EVERYTHING])
+  })
+
+  test("reads an image's document by an image's sections", () => {
+    const image = {
+      Id: "sha256:abc",
+      RepoTags: ["nginx:1.27-alpine"],
+      Size: 48000000,
+      Config: { Cmd: ["nginx"] },
+      Zeta: { a: 1 },
+      Metadata: { LastTagTime: "2026-10-02T00:00:00Z" },
+      RootFS: { Type: "layers", Layers: ["sha256:1"] },
+      GraphDriver: { Name: "overlay2", Data: {} },
+      ContainerConfig: { Cmd: ["/bin/sh"] },
+    }
+    const sections = inspectSections(image, "image")
+    expect(sections.map((section) => section.key)).toEqual([
+      IMAGE_SUMMARY,
+      "Config",
+      "RootFS",
+      "GraphDriver",
+      "Metadata",
+      "ContainerConfig",
+      "Zeta",
+      EVERYTHING,
+    ])
+    expect(Object.keys(sections[0].value)).toEqual(["Id", "RepoTags", "Size"])
+    expect(sections[0].hint).toMatch(/tags/)
+    expect(openingSection(sections)).toBe("Config")
   })
 
   test("opens on the configuration, or the first section a small document has", () => {
