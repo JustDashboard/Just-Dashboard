@@ -276,6 +276,47 @@ function dockerfileWords(text: string): [number, number][] {
   return words
 }
 
+/**
+ * A network's inspect document masked as a container's is: its labels, its
+ * driver's options and its address driver's options, each read as labels
+ * (`maskLabelValue`), which is where a network can carry a credential (a
+ * plugin's token, a VPN driver's key). Mirrors `redactRawNetwork` on the
+ * server, which withholds the same below system.admin.
+ *
+ * `settings` counts what the Settings view draws: everything here but the
+ * labels Compose and this dashboard write, which Settings leaves to Inspect.
+ */
+export function maskNetworkInspect(doc: Record<string, unknown>): {
+  doc: Record<string, unknown>
+  masked: number
+  settings: number
+} {
+  let masked = 0
+  let settings = 0
+  const labels = (value: unknown) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return value
+    const kept: Record<string, unknown> = {}
+    for (const [name, text] of Object.entries(value as Record<string, unknown>)) {
+      const read = typeof text === "string" ? maskLabelValue(name, text, MASK) : undefined
+      kept[name] = read ? read.text : text
+      masked += read?.masked ?? 0
+      if (!name.startsWith("com.docker.compose.") && !name.startsWith("io.just-dashboard."))
+        settings += read?.masked ?? 0
+    }
+    return kept
+  }
+  const out: Record<string, unknown> = { ...doc }
+  if ("Labels" in doc) out.Labels = labels(doc.Labels)
+  if ("Options" in doc) out.Options = labels(doc.Options)
+  const ipam = doc.IPAM
+  if (ipam && typeof ipam === "object" && !Array.isArray(ipam)) {
+    const i = ipam as Record<string, unknown>
+    if ("Options" in i) out.IPAM = { ...i, Options: labels(i.Options) }
+  }
+  if (masked === 0) return { doc, masked, settings }
+  return { doc: out, masked, settings }
+}
+
 export type InspectSection = {
   /** The rail's key: a top-level field of the document, or one of the two made here. */
   key: string
@@ -289,6 +330,8 @@ export type InspectSection = {
 export const SUMMARY = "Container"
 /** An image's own fields — its id, tags, digests, size and times — gathered as one section. */
 export const IMAGE_SUMMARY = "Image"
+/** A network's own fields — its id, name, driver, scope and switches — as one section. */
+export const NETWORK_SUMMARY = "Network"
 /** The whole document, for a field nobody chose a section for. */
 export const EVERYTHING = "Everything"
 
@@ -300,6 +343,13 @@ export type InspectScheme = {
   /** The sections an operator opens, in the order they are asked about. */
   known: Record<string, string>
   opening: string
+  /**
+   * Whether a nest with nothing in it (no labels, no options, a `ConfigFrom`
+   * that names nothing) stays in the summary rather than taking a section
+   * that holds nothing: a network's do, a container's keep the sections they
+   * always had.
+   */
+  foldsBlank?: boolean
 }
 
 /** A container's inspect document. */
@@ -333,6 +383,24 @@ export const IMAGE_INSPECT: InspectScheme = {
   opening: "Config",
 }
 
+/** A network's: its own fields, its driver and switches, are what most visits are for. */
+export const NETWORK_INSPECT: InspectScheme = {
+  summary: NETWORK_SUMMARY,
+  summaryHint: "id, name, driver, scope",
+  known: {
+    IPAM: "subnets, gateways, ranges",
+    Containers: "who is on it, at which address",
+    Options: "the driver's options",
+    Labels: "who made it, and the operator's own",
+    Status: "addresses in use",
+    ConfigFrom: "the network its settings come from",
+    Peers: "the swarm's nodes on it",
+    Services: "the swarm's services on it",
+  },
+  opening: NETWORK_SUMMARY,
+  foldsBlank: true,
+}
+
 /** A volume's: its own fields first, since driver, place and age are most of it. */
 export const VOLUME_INSPECT: InspectScheme = {
   summary: "Volume",
@@ -352,6 +420,7 @@ export const VOLUME_INSPECT: InspectScheme = {
  * one section first, the sections the Engine nests in the order a reader
  * wants them, anything else it nests after them by name, and the whole
  * document last. A field the rail does not name is still under Everything.
+ * A scheme that folds blank nests keeps an empty one in the summary.
  */
 export function inspectSections(
   doc: Record<string, Json>,
@@ -360,7 +429,7 @@ export function inspectSections(
   const summary: Record<string, Json> = {}
   const nested: string[] = []
   for (const [key, value] of Object.entries(doc)) {
-    if (nests(value)) nested.push(key)
+    if (nests(value) && !(scheme.foldsBlank && blank(value))) nested.push(key)
     else summary[key] = value
   }
   const known = Object.keys(scheme.known).filter((key) => nested.includes(key))
@@ -386,6 +455,17 @@ export function inspectSections(
 function nests(value: Json): boolean {
   if (Array.isArray(value)) return value.some((item) => item !== null && typeof item === "object")
   return value !== null && typeof value === "object"
+}
+
+/**
+ * Nothing but empty values all the way down: `{}`, `[]`, `{"Network": ""}`.
+ * Recursion is bounded by the document's depth, which the Engine keeps small.
+ */
+function blank(value: Json): boolean {
+  if (value === null || value === "") return true
+  if (Array.isArray(value)) return value.every(blank)
+  if (typeof value === "object") return Object.values(value).every(blank)
+  return false
 }
 
 /** Where the rail opens: the section most visits are for (a container's or an image's configuration). */

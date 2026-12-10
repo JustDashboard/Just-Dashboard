@@ -381,8 +381,11 @@ type Network struct {
 	// since telling the dashboard's own project needs its data directory.
 	Owner *NetworkOwner `json:"owner,omitempty"`
 	// Gateway is the address the containers on it route through: the host's
-	// own end of the bridge.
-	Gateway string `json:"gateway,omitempty"`
+	// own end of the bridge. It is the IPv4 pool's on a network with both
+	// families, whichever order the Engine lists the pools in, and Gateway6
+	// is the IPv6 pool's.
+	Gateway  string `json:"gateway,omitempty"`
+	Gateway6 string `json:"gateway6,omitempty"`
 	// Endpoints is each attached container's place on the network — the
 	// address the others reach it at — so a page can draw who is where for
 	// every network at once. The listing that joins UsedBy carries it for
@@ -473,18 +476,60 @@ func (c *Client) ListNetworks(ctx context.Context) ([]Network, error) {
 		if nw.Labels == nil {
 			nw.Labels = map[string]string{}
 		}
-		for _, cfg := range n.IPAM.Config {
-			if cfg.Subnet != "" {
-				nw.Subnets = append(nw.Subnets, cfg.Subnet)
-			}
-			if cfg.Gateway != "" && nw.Gateway == "" {
-				nw.Gateway = cfg.Gateway
-			}
-		}
+		nw.readPools(n.IPAM.Config)
 		out = append(out, nw)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
+}
+
+// readPools sets the subnets and the two gateways from the network's address
+// pools. The first gateway of each family is the one said: a bridge has one
+// per family, and taking the first pool's whatever its family put an IPv6
+// gateway where every reader expects the IPv4 one when the Engine listed the
+// IPv6 pool first.
+func (n *Network) readPools(pools []network.IPAMConfig) {
+	if n.Subnets == nil {
+		n.Subnets = []string{}
+	}
+	for _, cfg := range pools {
+		if cfg.Subnet != "" {
+			n.Subnets = append(n.Subnets, cfg.Subnet)
+		}
+		if cfg.Gateway == "" {
+			continue
+		}
+		if strings.Contains(cfg.Gateway, ":") {
+			if n.Gateway6 == "" {
+				n.Gateway6 = cfg.Gateway
+			}
+		} else if n.Gateway == "" {
+			n.Gateway = cfg.Gateway
+		}
+	}
+}
+
+// NetworkRaw returns the Engine's own inspect document for a network, decoded
+// only enough to be re-encoded, as InspectRaw does for a container.
+//
+// Not verbose: it is what `docker network inspect` prints, so the page and
+// the command agree. Verbose adds only a swarm-scoped network's services and
+// their tasks, which nothing on a one-server dashboard reads, and costs a
+// walk of the swarm's tasks on a manager.
+func (c *Client) NetworkRaw(ctx context.Context, id string) (map[string]any, error) {
+	cli, err := c.api()
+	if err != nil {
+		return nil, err
+	}
+	_, raw, err := cli.NetworkInspectWithRaw(ctx, id, network.InspectOptions{})
+	if err != nil {
+		return nil, err
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	return doc, nil
 }
 
 func (c *Client) InspectNetwork(ctx context.Context, id string) (network.Inspect, error) {

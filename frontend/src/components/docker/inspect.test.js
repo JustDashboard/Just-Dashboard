@@ -4,12 +4,15 @@ import {
   IMAGE_INSPECT,
   IMAGE_SUMMARY,
   MASK,
+  NETWORK_INSPECT,
+  NETWORK_SUMMARY,
   SUMMARY,
   filterJson,
   inspectSections,
   leaves,
   maskBuildTrigger,
   maskInspect,
+  maskNetworkInspect,
   openingSection,
   sizeOf,
   stringKind,
@@ -411,5 +414,96 @@ describe("stringKind", () => {
     expect(stringKind("running")).toBe("string")
     // A timestamp keeps its literal text and its plain hue.
     expect(stringKind("2026-10-04T10:00:00Z")).toBe("string")
+  })
+})
+
+/** A network's document as Engine 29 writes it. */
+const network = {
+  Name: "shop_backend",
+  Id: "5e6f7a5e6f7a",
+  Created: "2026-11-28T10:00:00Z",
+  Scope: "local",
+  Driver: "bridge",
+  EnableIPv6: false,
+  IPAM: {
+    Driver: "default",
+    Options: { "vault.token": "s3cret-ipam" },
+    Config: [{ Subnet: "172.19.0.0/16", Gateway: "172.19.0.1" }],
+  },
+  Internal: true,
+  ConfigFrom: { Network: "" },
+  Containers: { c1: { Name: "shop-db-1", IPv4Address: "172.19.0.2/16" } },
+  Options: { "com.docker.network.driver.mtu": "1450", "com.example.password": "s3cret-option" },
+  Labels: {
+    "com.docker.compose.project": "shop",
+    "com.docker.compose.token": "s3cret-compose",
+    team: "payments",
+  },
+  Peers: [],
+}
+
+describe("a network's document", () => {
+  test("masks a credential in its labels, its options and its address options", () => {
+    const { doc: masked, masked: count, settings } = maskNetworkInspect(network)
+    expect(count).toBe(3)
+    // Compose's own labels are Inspect's: Settings does not draw them.
+    expect(settings).toBe(2)
+    const text = JSON.stringify(masked)
+    for (const secret of ["s3cret-ipam", "s3cret-option", "s3cret-compose"]) {
+      expect(text).not.toContain(secret)
+    }
+    expect(masked.Options["com.docker.network.driver.mtu"]).toBe("1450")
+    expect(masked.Labels.team).toBe("payments")
+    expect(masked.IPAM.Config).toBe(network.IPAM.Config)
+    // The original is untouched, for the deliberate reveal.
+    expect(network.Options["com.example.password"]).toBe("s3cret-option")
+  })
+
+  test("leaves a network with nothing to hide as it is, and what the server withheld uncounted", () => {
+    const plain = {
+      Name: "bridge",
+      Labels: {},
+      Options: { "com.docker.network.driver.mtu": "1500" },
+    }
+    expect(maskNetworkInspect(plain)).toEqual({ doc: plain, masked: 0, settings: 0 })
+    const withheld = {
+      Labels: { "app.token": "••• hidden" },
+      Options: null,
+      IPAM: { Options: null },
+    }
+    expect(maskNetworkInspect(withheld).masked).toBe(0)
+  })
+
+  test("is split into a network's sections, its own fields first and opened on", () => {
+    const sections = inspectSections(network, NETWORK_INSPECT)
+    expect(sections.map((section) => section.key)).toEqual([
+      NETWORK_SUMMARY,
+      "IPAM",
+      "Containers",
+      "Options",
+      "Labels",
+      EVERYTHING,
+    ])
+    // An empty nest (no peers, a ConfigFrom naming nothing) stays a field of the summary.
+    expect(Object.keys(sections[0].value)).toEqual([
+      "Name",
+      "Id",
+      "Created",
+      "Scope",
+      "Driver",
+      "EnableIPv6",
+      "Internal",
+      "ConfigFrom",
+      "Peers",
+    ])
+    expect(sections[0].hint).toBe("id, name, driver, scope")
+    expect(openingSection(sections, NETWORK_INSPECT)).toBe(NETWORK_SUMMARY)
+  })
+
+  test("a container's document keeps its sections, empty ones included", () => {
+    const sections = inspectSections({ ...doc, Labels: {} })
+    expect(sections[0].key).toBe(SUMMARY)
+    expect(sections.map((section) => section.key)).toContain("Labels")
+    expect(openingSection(sections)).toBe("Config")
   })
 })

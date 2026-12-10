@@ -180,10 +180,9 @@ page's older order (the band, the ports-and-networks picture, the services table
 list beside it from `xl` (`stack-rail.tsx`, a copy of `procs/process-rail.tsx`): the list's own
 search, chips and order from its session keys, the item on screen filled (and drawn first when the
 filter does not hold it), Alt+↑ and Alt+↓ and the two arrows walking it with `?tab=` carried. A
-container's page, an image's and a volume's have had no rail since 0.9.3: the operator asked for
-each alone, its views the whole width. The column itself is one component for a stack and a network
-(the shared `Rail` and `RailRow`, `components/rail.tsx`); each `*-rail.tsx` is its row and where its
-list comes from. Beside the rail the blocks that went side by side at 1280px and 1536px do so at
+container's page, an image's, a volume's and a network's have had no rail since 0.9.3: the operator
+asked for each alone, its views the whole width. The column is the shared `Rail` and `RailRow`
+(`components/rail.tsx`); `stack-rail.tsx` is its row and where its list comes from. Beside the rail the blocks that went side by side at 1280px and 1536px do so at
 1600px and 1856px (`beside-rail.ts`)
 
 An image is a page of its own, `/docker/images/[id]` (`image-page.tsx`; the old `?image=` address
@@ -393,65 +392,115 @@ by `tests/browser/docker-networks.spec.ts`, `docker-network-maturity.spec.ts` an
 
 ## `/docker/networks/[name]`
 
-One network, as a place of its own; it was a sheet over the Networks table until 0.8.7. The address
+One network, as a place of its own; it was a sheet over the Networks table until 0.8.7, then a page
+with the networks beside it as a rail, and since 0.9.3 the whole page (*A network is the whole page*
+in `standard.md`): no rail, no Alt+↑/↓ walk and no step arrows, the list one press back. The address
 names the network, and an id opens it too (the Engine resolves either, and a deployment's removal
-plan names one by id): the address is then put right to the name. A way back and Previous / Next;
-the identity line as a project's header — Docker's mark for a bridge or an overlay, the kind of
-device otherwise, the name behind the network's own colour, where it stands beside it (**in use**,
-**N of M running**, **unused** in amber for a network somebody made that nothing is on, **nothing
-attached** for Docker's own, **members unread**) with **no internet** and **IPv6**, then who made it
-(a compose project's is a link to its stack), its driver and device on this server, its subnet and
-how many are on it. **Attach a container** is its one command, offered where Docker would take one;
-the menu holds Open the stack, Copy name, Copy ID and Remove, which is drawn disabled with the
-reason where Docker would refuse, as is the reason the dashboard's own network or a swarm network
-without `--attachable` takes no container. Removing goes back to the list.
+plan names one by id): the address is then put right to the name. The page is `Page
+fill="workspace"`: the way back with the shortcuts' `?`, then the identity line as a project's
+header — Docker's mark for a bridge or an overlay, the kind of device otherwise, the name, where it
+stands beside it (**in use**, **N of M running**, **unused** in amber for a network somebody made that
+nothing is on, **nothing attached** for Docker's own, **members unread**) with **no internet** and
+**IPv6**, then only the facts that are not the expected answer: who made it (a compose project's
+name is a link to its stack, with no arrow; Docker's own says nothing, its name does), the driver
+where it is not a bridge, and its subnet. How many are on it is the Members view's count; the id is
+Copy ID in the menu. **Attach** is its one command, offered where Docker would take one; the menu
+holds Open stack, Copy name, Copy ID and Remove, which is drawn disabled with the reason where Docker
+would refuse, as is the reason the dashboard's own network or a swarm network without `--attachable`
+takes no container. Removing goes back to the list.
 
-Views in the address as `?tab=` (Overview carries none), remembered between networks:
+Views in the address as `?tab=` (Overview carries none; `?tab=inspect` opens Configuration on
+Inspect), remembered between networks. The Overview is read in the page's gutter; Members and
+Configuration are workbenches that run to the sheet's edges with the window's height under the
+strip:
 
-- **Overview**: the wiring picture (`network-picture.tsx`, on `WireFlow`) — where it leads on the
-  left, the network in the middle (its bridge device and subnet), its members on the right as the
-  products they run with their address and what each is moving. Where it leads is how its members
-  leave it (out through this server at its gateway address; straight onto a network card for a
-  macvlan or ipvlan, a link to that card on Interfaces; no way out for an internal one; nothing for
-  `host` and `none`, said in a sentence) and then the other networks its members are also on, each
-  a link to that network and saying through whom, since a container on two networks is the only
-  thing that joins them. A member's line pulses while it moves more than a kilobyte a second, faster
-  the busier, and is dashed while it is stopped; pointing at a member lights the networks it joins
-  this one to. Five members a side and three leads are drawn and the rest counted, the count opening
-  Members. Under it four reading lines: received and sent on its bridge with their last two minutes,
-  addresses taken of the subnet with its gateway, and whether its members answer by name (not on the
-  default bridge, in amber).
-- **Members**: every member as a one-line card (`ChoiceRow`) that opens the container — its product,
-  name, **This dashboard** / **Shared ingress**, its address (both families from a wide column) and
-  the other networks it is on, the names the others reach it by (two and a count, all in the tooltip;
-  **aliases unread** where its inspect failed; where the list is too narrow for the column they are
-  the row's third line, on every row), its state and rate — one height whatever it has. Detach reads what it disturbs first; the dashboard's own
-  containers and the shared ingress get a locked control with the reason. Nothing attached is an
-  empty state with Attach a container. The notices for members unread, members' details unread and
-  the default bridge's lack of names are here.
-- **Configuration**: subnets, gateway and IPv6; who made it and what acts on it next (Compose
-  recreates it, its deployment reconciles it, nothing recreates one made by hand), driver and
-  device, whether it reaches the internet and accepts new members, scope, created, id; then the
-  driver's options and the labels as written.
+- **Overview** (`network-overview.tsx`, its words in `network-overview-model.ts`, unit-tested): a
+  reading view of sections, read in the order it is asked about, each shown only where it has
+  something to say (0.9.3; the wiring picture and the four glyph-marked reading lines went with the
+  operator's no-illustrations rule). **Traffic**, only for a network with a bridge on this server: in
+  and out on it now, each with its last two minutes, drawn as a container's Resources (`StatTile`s,
+  Live / Connecting… in the head), and an **Addresses** tile beside them only where the count is
+  worth reading — a /24 or smaller, or four-fifths taken; a compose default's /16 leaves it to
+  Configuration. Then the facts that are not the expected answer, one line each: **No names on the
+  default bridge** (amber, the reason behind an `Explain`), and the addresses line for a network with
+  no bridge. **Recent**: the network's own Docker events (`/docker/events?network=<id>`, followed on
+  its stream), newest first, up to six — Created, *web* joined, *db* left, Removed — the container
+  named from the live listing or the inspect (a link to its page while it exists, its short id once
+  gone), a container leaving and rejoining twice or more in a run folded to one row (*web left and
+  rejoined ×5 in 12 min*), each container's run found past the others' joins so two looping at once
+  are a row each, every row where its newest event is so the times read down in order, and **this
+  dashboard** where the audit log matches the attach, detach, create or
+  removal pressed here; nothing recorded is one note with where the record starts, a failed read is
+  an error with Try again, and a stream the dashboard is not following says so rather than
+  "nothing has happened". **Where
+  it leads**: the way out in one line where it is not a bridge's NAT through this server (no way out
+  for an internal network, straight onto the macvlan or ipvlan's card with a link to it on
+  Interfaces, the server's own addresses for `host`, no interface for `none`), and **Joined to**, a
+  table of the other networks its members are also on, each a link to that network with the first
+  three members it goes through and a count of the rest — a container on two networks is the only
+  thing that joins them. No members list: Members is the next view, its count on the strip.
+- **Members**: a workbench (`network-members-tab.tsx`, `NetworkMembersTab`): a strip with a filter
+  (name, address, any name it answers to, its other networks), the count only where it says more than
+  the view's own count on the strip of views ("1 stopped", "1 unread", "2 of 4" while filtered), and
+  "n on other nodes" for a swarm overlay's tasks elsewhere (the list behind the words); Attach is the
+  head's, so the strip does not repeat it. Then the members as a table that
+  is the pane (D7, drawn as the Containers list: no frame, the heading held to the top as it scrolls,
+  one line a row, 48px in every state — stopped, unread, its names still on their way). From `lg` the
+  columns are Container (its product, its name as the link to its page, **This dashboard** / **Shared
+  ingress** only where true), Address (IPv4 in mono, the IPv6 in its title), Answers to (Docker 25's
+  `dnsNames` without the short id, else the aliases; the first beyond its own name as a tag and a
+  `+n` listing them all, nothing where its own name is the only one;
+  **unread** where its inspect failed; not drawn on the default bridge, host or none, which resolve no
+  names — the Overview says why, so Members draws no line for it), Also on (the first other network as
+  a link to its page, a `+n` listing the rest), State, Traffic (↓ ↑ now while running, where the pane
+  itself is 64rem wide: the columns follow the pane, not the window) and Detach, quiet until the row is
+  hovered or focused. A press on a row opens its container in the same tab. Detach reads what it
+  disturbs first; the dashboard's own containers and the shared ingress show a focusable lock with the
+  reason where the verb would be (the server refuses both with 409 too). Below `lg` a row is two
+  lines, 64px: name and state, then address and names, nothing sideways. Members unread and the
+  members' details unread are one warning line each under the strip, the reason behind the mark
+  beside it. Nothing attached is an empty state with Attach, with no box round it (the sheet is the
+  frame) and no strip over it, which would have nothing to filter or count.
+- **Configuration** (`network-configuration.tsx`, `NetworkConfigurationTab`): a workbench drawn as
+  a container's Configuration, one read of `GET /docker/networks/{id}/raw` for both its views. A
+  strip with **Settings · Inspect**, the filter on Inspect, **Reveal n** / **Hide** where values
+  look like credentials (`maskNetworkInspect`: the labels, the driver's options and the address
+  driver's options; a value the server already withheld is not counted), and **Edit** at its end
+  for an administrator on a network a compose project made, which opens the stack's compose file
+  (`/docker/stacks/<project>?tab=compose`, same tab). Docker has no network update, so there is no
+  other Edit. *Settings* (logic in `network-settings.ts`, unit-tested) reads the document as a
+  settings page in one centred column with one label column, saying only what is not Docker's own
+  answer: a compose network's block from the file's top-level `networks:` at the file's line
+  numbers, masked (`networkExcerpt`, found by its compose key or by a `name:` inside a block;
+  compose's implicit `default`, not in the file, has none); **Addresses**, each pool by family
+  (subnet, gateway, range, reserved addresses), the IPAM driver and its options when not Docker's,
+  IPv6 when on without a pool to say so, IPv4 when off; **Behaviour**, the driver when not a bridge,
+  no internet, the scope when not local, attachable and ingress on a swarm, config-only and
+  config-from; **Driver options** in words where known (a device that is not `docker0` or
+  `br-<id>`, an MTU that is not 1500, members that cannot reach each other, NAT off, ports
+  published on one address, a gateway mode, no bridge address, an interface prefix, a macvlan's or
+  ipvlan's parent and mode), unknown ones as written; **Labels**, the operator's own (Compose's and
+  this dashboard's are Inspect's). Created and the id are Inspect's. *Inspect* is the container's
+  `InspectView` given `kind="network"`: the network's own fields first (and opened on), then IPAM,
+  Containers, Options, Labels and Status, an empty nest left in the summary, the whole document last.
 
-From `xl` the networks stand beside it as a rail (`network-rail.tsx`): the table's own search, owner
-chip and order (the same session keys), a caption ("11 networks", "3 of 11 · Compose"), Clear
-filters, the network on screen filled and kept in view and drawn first when the filter does not hold
-it. Alt+↑ / Alt+↓ and the two arrows walk it and the open view goes along. Below `xl` the page is
-one pane that scrolls as a whole, the picture's columns stacked with every word kept.
+On a phone the page is one pane: the head, the strip, and the open view, nothing sideways.
 
-The list is read every ten seconds, for the rail and for who is on the network now; the inspect once,
-and again when the list says its members changed (it inspects every member for its aliases). So the
-page draws from the list before the inspect lands, and when the inspect fails. It has its shape
-while both are on their way (the identity line with the name from the address, the three views, the
-picture waiting); a name that is no network is an empty state with the way back and the rail still
-listing the rest; a network removed while its page is open goes back to the list.
+The list is read every ten seconds, for who is on the network now and where it stands; the inspect
+once, and again when the list says its members changed (it inspects every member for its names,
+eight at a time). So the page draws from the list before the inspect lands, and when the inspect
+fails. It has its shape while both are on their way (the identity line with the name from the
+address, the three views, the Overview's Traffic and Recent waiting, a workbench's strip and rows); a
+name that is no network is an empty state with the way back; a network removed while its page is
+open goes back to the list.
 
-**Implementation:** `components/docker/network-page.tsx`, `network-picture.tsx`, `network-views.tsx`,
-`network-rail.tsx`, `network-live.ts` (the containers socket's listing and rates, shared with the
-table), `networks.ts` (the page's address, standing, members, joined networks and way out,
-unit-tested); checked by `tests/browser/docker-network-page.spec.ts` and
-`docker-network-maturity.spec.ts`
+**Implementation:** `components/docker/network-page.tsx`, `network-overview.tsx`,
+`network-overview-model.ts` (unit-tested), `network-members-tab.tsx`, `network-configuration.tsx`,
+`network-settings.ts` (unit-tested), `network-live.ts` (the containers socket's listing and rates,
+shared with the table), `networks.ts` (the page's address, standing, members, joined networks and way
+out, unit-tested); checked by `tests/browser/docker-network-page.spec.ts`,
+`docker-network-overview.spec.ts`, `docker-network-members.spec.ts`, `docker-network-config.spec.ts`
+and `docker-network-maturity.spec.ts`
 
 ## `/packages`
 
@@ -1368,7 +1417,8 @@ that does something.
   arguments and the entrypoint with its command each read as one argv (`maskParts`), the health
   check, an image's ONBUILD triggers each as the Dockerfile line it is (`maskBuildTrigger`), the labels, the annotations, the log
   options, a start's error and an inline mount's options; the Reveal counts what the view on
-  screen hides). The lists are the server's, held
+  screen hides; a network's Configuration draws the same view over its own document,
+  `scheme={NETWORK_INSPECT}`). The lists are the server's, held
   together by `backend/internal/dockerx/testdata/credentials.json`. *Edit* (`container-spec-editor.tsx`) is the
   specification as JSON in the code editor, its edited fields as tags at its head and one line of
   refusal while it is not a specification the server takes (name kept, image and limits required),

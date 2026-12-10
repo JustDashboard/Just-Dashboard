@@ -4,6 +4,7 @@ import (
 	"io"
 	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -209,7 +210,218 @@ func TestStoppingASubscriptionWhileAnEventIsSentDoesNotPanic(t *testing.T) {
 		_, unsubscribe := log.Subscribe()
 		unsubscribe()
 		unsubscribe() // a second stop is harmless
+		_, stopFor := log.SubscribeFor(EventFilter{Kinds: []string{"container"}})
+		stopFor()
 	}
 	close(stop)
 	<-done
+}
+
+const (
+	shopNetID  = "5555555555555555555555555555555555555555555555555555555555555555"
+	proxyNetID = "6666666666666666666666666666666666666666666666666666666666666666"
+)
+
+func networkEvents() *EventLog {
+	return recorded(
+		Event{Type: "network", Action: "create", Name: "shop_default", ID: shopNetID},
+		Event{Type: "network", Action: "connect", Name: "shop_default", ID: shopNetID, Container: webID},
+		Event{Type: "container", Action: "start", Name: "shop-web-1", ID: webID, Stack: "shop"},
+		Event{Type: "network", Action: "connect", Name: "proxy", ID: proxyNetID, Container: webID},
+		Event{Type: "network", Action: "disconnect", Name: "shop_default", ID: shopNetID, Container: dbID},
+		Event{Type: "network", Action: "destroy", Name: "old_default", ID: "7777"},
+	)
+}
+
+// A network's page asks by id or name and gets that network's events only,
+// its joins and leaves among them, newest first; twelve characters of the
+// id are enough, and a container's events never answer it.
+func TestEventsForOneNetwork(t *testing.T) {
+	log := networkEvents()
+	want := []string{"shop_default disconnect", "shop_default connect", "shop_default create"}
+	for _, ref := range []string{shopNetID, shopNetID[:12], "shop_default"} {
+		if got := actions(log.Find(50, EventFilter{Network: ref})); !slices.Equal(got, want) {
+			t.Fatalf("network=%s: %v, want %v", ref, got, want)
+		}
+	}
+	if got := log.Find(50, EventFilter{Network: "5555"}); len(got) != 0 {
+		t.Fatalf("a short prefix matched %v", actions(got))
+	}
+	// The limit counts the network's events, across both rings.
+	if got := actions(log.Find(2, EventFilter{Network: "shop_default"})); !slices.Equal(got, want[:2]) {
+		t.Fatalf("the newest two: %v", got)
+	}
+}
+
+// Joins and leaves answer only a question about networks alone: the host
+// feed, a deployment's and a container's or a stack's page see what they saw
+// before they were kept.
+func TestJoinsAnswerOnlyAQuestionAboutNetworks(t *testing.T) {
+	log := networkEvents()
+	host := actions(log.Recent(50, nil, ""))
+	if want := []string{"old_default destroy", "shop-web-1 start", "shop_default create"}; !slices.Equal(host, want) {
+		t.Fatalf("the host feed = %v, want %v", host, want)
+	}
+	if got := actions(log.Find(50, EventFilter{Stack: "shop"})); !slices.Equal(got, []string{"shop-web-1 start"}) {
+		t.Fatalf("stack=shop: %v", got)
+	}
+	kind := actions(log.Recent(50, []string{"network"}, ""))
+	want := []string{"old_default destroy", "shop_default disconnect", "proxy connect", "shop_default connect", "shop_default create"}
+	if !slices.Equal(kind, want) {
+		t.Fatalf("kinds=network = %v, want %v", kind, want)
+	}
+	// A question about containers as well, a deployment's, reads no joins.
+	both := actions(log.Recent(50, []string{"container", "network"}, ""))
+	if want := []string{"old_default destroy", "shop-web-1 start", "shop_default create"}; !slices.Equal(both, want) {
+		t.Fatalf("kinds=container,network = %v, want %v", both, want)
+	}
+	if !(EventFilter{Network: "x"}).Match(Event{Type: "network", Action: "connect", Name: "x"}) ||
+		(EventFilter{Kinds: []string{"container", "network"}}).Match(Event{Type: "network", Action: "connect", Name: "x"}) ||
+		(EventFilter{}).Match(Event{Type: "network", Action: "connect", Name: "x"}) {
+		t.Fatal("Match disagrees with Find on a join")
+	}
+	// An empty name, what "kinds=network," splits into, names nothing, as
+	// it does for wantsKind; on its own it is every kind, not networks.
+	for kinds, want := range map[string]bool{"network,": true, ",network": true, ",": false, "": false} {
+		if got := (EventFilter{Kinds: strings.Split(kinds, ",")}).asksForNetworks(); got != want {
+			t.Errorf("kinds=%q asks for networks = %v, want %v", kinds, got, want)
+		}
+	}
+}
+
+// A busy host's joins fill their own ring and leave the host's alone: the
+// one OOM kill an hour ago is still there after a thousand restarts' joins.
+func TestJoinsNeverEvictTheHostsRecord(t *testing.T) {
+	log := New("unix:///nonexistent").NewEventLog(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	log.setRunning(true)
+	start := log.KeptSince()
+	base := start.Add(time.Minute)
+	log.record(Event{Type: "container", Action: "oom", Name: "db", ID: dbID, Time: base})
+	for i := range joinBufferSize + eventBufferSize {
+		log.record(Event{Type: "network", Action: "connect", Name: "shop_default", ID: shopNetID, Container: webID, Time: base.Add(time.Duration(i+1) * time.Second)})
+	}
+	if got := actions(log.Find(50, EventFilter{Container: dbID})); !slices.Equal(got, []string{"db oom"}) {
+		t.Fatalf("the OOM kill was evicted: %v", got)
+	}
+	if got := log.Find(eventBufferSize, EventFilter{Network: "shop_default"}); len(got) != joinBufferSize {
+		t.Fatalf("the join ring held %d", len(got))
+	}
+	// The host's record still starts when it was followed; a network's, at
+	// the oldest join its ring still holds.
+	if got := log.KeptSince(); !got.Equal(start) {
+		t.Fatalf("KeptSince = %v, want %v", got, start)
+	}
+	oldest := base.Add(time.Duration(eventBufferSize+1) * time.Second)
+	if got := log.KeptSinceFor(EventFilter{Network: "shop_default"}); !got.Equal(oldest) {
+		t.Fatalf("a network's record starts %v, want %v", got, oldest)
+	}
+	if got := log.KeptSinceFor(EventFilter{Container: dbID}); !got.Equal(start) {
+		t.Fatalf("a container's record starts %v, want %v", got, start)
+	}
+}
+
+// The joins are handed to a subscriber asking about networks alone, and to
+// no other: not to a plain subscription (the tailnet shares, a deployment's
+// socket, the host feed), whose buffer they would fill with what its
+// container events already say, and never to the keepers, which read
+// containers' own events.
+func TestJoinsReachOnlySubscribersAskingAboutNetworks(t *testing.T) {
+	log := New("unix:///nonexistent").NewEventLog(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	kept := 0
+	log.Keep(func(Event) { kept++ })
+	plain, stopPlain := log.Subscribe()
+	defer stopPlain()
+	mixed, stopMixed := log.SubscribeFor(EventFilter{Kinds: []string{"container", "network"}})
+	defer stopMixed()
+	page, stopPage := log.SubscribeFor(EventFilter{Network: "proxy"})
+	defer stopPage()
+	kind, stopKind := log.SubscribeFor(EventFilter{Kinds: []string{"network"}})
+	defer stopKind()
+
+	now := time.Now()
+	log.record(Event{Type: "network", Action: "connect", Name: "proxy", ID: proxyNetID, Container: webID, Time: now})
+	log.record(Event{Type: "container", Action: "start", Name: "shop-web-1", ID: webID, Time: now.Add(time.Second)})
+	for name, ch := range map[string]<-chan Event{"the network's page": page, "kinds=network": kind} {
+		if ev := <-ch; ev.Action != "connect" {
+			t.Fatalf("%s got %+v first", name, ev)
+		}
+	}
+	for name, ch := range map[string]<-chan Event{"a plain subscription": plain, "kinds=container,network": mixed} {
+		if ev := <-ch; ev.Action != "start" {
+			t.Fatalf("%s was handed %+v before the start", name, ev)
+		}
+		select {
+		case ev := <-ch:
+			t.Fatalf("%s was handed %+v", name, ev)
+		default:
+		}
+	}
+	if kept != 1 {
+		t.Fatalf("the keepers were handed %d events, want the start alone", kept)
+	}
+}
+
+// A restart loop's joins cannot fill a plain subscriber's buffer and push
+// out the container event it follows.
+func TestJoinsNeverCrowdAPlainSubscription(t *testing.T) {
+	log := New("unix:///nonexistent").NewEventLog(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ch, stop := log.Subscribe()
+	defer stop()
+	now := time.Now()
+	for i := range 200 {
+		log.record(Event{Type: "network", Action: "connect", Name: "shop_default", ID: shopNetID, Container: webID, Time: now.Add(time.Duration(i) * time.Millisecond)})
+	}
+	log.record(Event{Type: "container", Action: "die", Name: "shop-web-1", ID: webID, Time: now.Add(time.Second)})
+	if ev := <-ch; ev.Action != "die" {
+		t.Fatalf("the subscriber was handed %+v first", ev)
+	}
+}
+
+// A subscriber is handed only what its question asks: a restart loop on
+// another network, or another container's burst, cannot fill a page's
+// buffer and push out the one event it is open for.
+func TestASubscriberIsHandedOnlyWhatItAsks(t *testing.T) {
+	log := New("unix:///nonexistent").NewEventLog(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	network, stopNetwork := log.SubscribeFor(EventFilter{Network: proxyNetID})
+	defer stopNetwork()
+	container, stopContainer := log.SubscribeFor(EventFilter{Container: webID})
+	defer stopContainer()
+	now := time.Now()
+	for i := range 200 {
+		at := now.Add(time.Duration(i) * time.Millisecond)
+		log.record(Event{Type: "network", Action: "connect", Name: "shop_default", ID: shopNetID, Container: dbID, Time: at})
+		log.record(Event{Type: "container", Action: "start", Name: "shop-db-1", ID: dbID, Time: at})
+	}
+	log.record(Event{Type: "network", Action: "connect", Name: "proxy", ID: proxyNetID, Container: webID, Time: now.Add(time.Second)})
+	log.record(Event{Type: "container", Action: "die", Name: "shop-web-1", ID: webID, Time: now.Add(time.Second)})
+	if ev := <-network; ev.ID != proxyNetID || ev.Action != "connect" {
+		t.Fatalf("the network's page was handed %+v first", ev)
+	}
+	if ev := <-container; ev.ID != webID || ev.Action != "die" {
+		t.Fatalf("the container's page was handed %+v first", ev)
+	}
+	for name, ch := range map[string]<-chan Event{"the network's page": network, "the container's page": container} {
+		select {
+		case ev := <-ch:
+			t.Fatalf("%s was handed %+v as well", name, ev)
+		default:
+		}
+	}
+}
+
+// Merging two newest-first lists keeps the order and the limit, and an even
+// time keeps the host's event first.
+func TestMergeNewest(t *testing.T) {
+	at := func(s int) Event { return Event{Name: string(rune('a' + s)), Time: time.Unix(int64(s), 0)} }
+	got := mergeNewest([]Event{at(5), at(3), at(1)}, []Event{at(4), at(3), at(0)}, 5)
+	names := []string{}
+	for _, ev := range got {
+		names = append(names, ev.Name)
+	}
+	if want := []string{"f", "e", "d", "d", "b"}; !slices.Equal(names, want) {
+		t.Fatalf("merged = %v, want %v", names, want)
+	}
+	if got := mergeNewest(nil, nil, 10); len(got) != 0 {
+		t.Fatalf("two empty lists merged to %v", got)
+	}
 }

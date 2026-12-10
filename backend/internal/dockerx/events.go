@@ -130,9 +130,11 @@ type EventLog struct {
 	buffer []Event
 	// next is the write cursor into a ring, so keeping N events costs no
 	// allocation and no copying per event.
-	next    int
-	filled  bool
-	subs    map[int]chan Event
+	next   int
+	filled bool
+	// joins is a network's joins and leaves, kept apart (events_joins.go).
+	joins   eventRing
+	subs    map[int]subscriber
 	nextSub int
 	// keepers hear every event as it is recorded, in the recording
 	// goroutine and in order, which a subscriber's channel does not promise:
@@ -150,7 +152,8 @@ func (c *Client) NewEventLog(log *slog.Logger) *EventLog {
 		client: c,
 		log:    log,
 		buffer: make([]Event, eventBufferSize),
-		subs:   map[int]chan Event{},
+		joins:  newEventRing(joinBufferSize),
+		subs:   map[int]subscriber{},
 	}
 }
 
@@ -222,10 +225,9 @@ func worthKeeping(msg events.Message) bool {
 		return false
 	case action == "top", action == "resize", action == "archive-path", action == "extract-to-dir":
 		return false
-	case msg.Type == events.NetworkEventType && (action == "connect" || action == "disconnect"):
-		// Emitted for every container a compose project starts, and already
-		// implied by the container's own create/start.
-		return false
+	// A network's connect and disconnect are kept, in a ring of their own
+	// (events_joins.go): emitted for every container a compose project
+	// starts, they would crowd this one out.
 	case msg.Type == events.VolumeEventType && (action == "mount" || action == "unmount"):
 		return false
 	case msg.Type == events.ImageEventType && action == "prune":
@@ -256,17 +258,26 @@ func (e *EventLog) Keep(fn func(Event)) {
 }
 
 func (e *EventLog) record(ev Event) {
+	join := ev.JoinsNetwork()
 	e.mu.Lock()
-	e.buffer[e.next] = ev
-	e.next = (e.next + 1) % len(e.buffer)
-	if e.next == 0 {
-		e.filled = true
+	if join {
+		e.joins.add(ev)
+	} else {
+		e.buffer[e.next] = ev
+		e.next = (e.next + 1) % len(e.buffer)
+		if e.next == 0 {
+			e.filled = true
+		}
 	}
 	keepers := e.keepers
 	e.mu.Unlock()
 
-	for _, keep := range keepers {
-		keep(ev)
+	// The keepers are the deployments' store and the ingress upkeep, which
+	// read a container's own events; a join is no part of either.
+	if !join {
+		for _, keep := range keepers {
+			keep(ev)
+		}
 	}
 	// Sent under the read lock: a subscriber that stops closes its channel
 	// under the write lock, so a send never meets a closed channel (which
@@ -274,11 +285,14 @@ func (e *EventLog) record(ev Event) {
 	// an event was on its way to it).
 	e.mu.RLock()
 	defer e.mu.RUnlock()
-	for _, ch := range e.subs {
+	for _, sub := range e.subs {
+		if !sub.filter.Match(ev) {
+			continue
+		}
 		// Never block on a slow subscriber: a browser tab that has stopped
 		// reading must not stall the recorder for every other reader.
 		select {
-		case ch <- ev:
+		case sub.ch <- ev:
 		default:
 		}
 	}
@@ -297,7 +311,7 @@ func (e *EventLog) Recent(limit int, kinds []string, search string) []Event {
 
 // EventFilter is the question one reader asks of the buffer: the host feed
 // narrows by kind and text, a container's page by the container, a stack's
-// by its compose project.
+// by its compose project, a network's by the network.
 type EventFilter struct {
 	Kinds  []string
 	Search string
@@ -308,11 +322,42 @@ type EventFilter struct {
 	Container string
 	// Stack is a compose project, matched against the label compose writes.
 	Stack string
+	// Network is a network's id — the whole of it, or twelve characters or
+	// more of its start — or its name, and keeps only network events. A name
+	// matches every network that has carried it, as a container's does.
+	Network string
+}
+
+// asksForNetworks is whether the question is about networks alone — one of
+// them, or the network kind and no other — which is the only question a
+// network's joins and leaves answer (events_joins.go). A question that also
+// asks about containers, as a deployment's does, already has each join in
+// that container's start, and a ring of joins merged into its scan would
+// push out older events it reads for.
+func (f EventFilter) asksForNetworks() bool {
+	if f.Network != "" {
+		return true
+	}
+	// An empty name narrows nothing, as in wantsKind: "network," is networks.
+	named := false
+	for _, kind := range f.Kinds {
+		switch kind {
+		case "":
+		case "network":
+			named = true
+		default:
+			return false
+		}
+	}
+	return named
 }
 
 // Match reports whether an event answers the filter.
 func (f EventFilter) Match(ev Event) bool {
 	if !f.wantsKind(ev.Type) {
+		return false
+	}
+	if ev.JoinsNetwork() && !f.asksForNetworks() {
 		return false
 	}
 	if needle := strings.ToLower(strings.TrimSpace(f.Search)); needle != "" &&
@@ -330,6 +375,15 @@ func (f EventFilter) Match(ev Event) bool {
 	}
 	if f.Stack != "" && ev.Stack != f.Stack {
 		return false
+	}
+	if f.Network != "" {
+		if ev.Type != "network" {
+			return false
+		}
+		byID := ev.ID == f.Network || (len(f.Network) >= 12 && strings.HasPrefix(ev.ID, f.Network))
+		if !byID && ev.Name != f.Network {
+			return false
+		}
 	}
 	return true
 }
@@ -375,6 +429,11 @@ func (e *EventLog) Find(limit int, f EventFilter) []Event {
 		}
 		out = append(out, ev)
 	}
+	// A network's joins are a ring of their own, merged in by time where the
+	// question is about networks.
+	if f.asksForNetworks() {
+		out = mergeNewest(out, e.joins.find(limit, f), limit)
+	}
 	return out
 }
 
@@ -406,6 +465,23 @@ func (e *EventLog) KeptSince() time.Time {
 	return e.since
 }
 
+// KeptSinceFor is KeptSince for one question: a network's, which reads the
+// join ring too, starts at the later of the two rings' starts, since an
+// answer missing from either is not evidence it did not happen.
+func (e *EventLog) KeptSinceFor(f EventFilter) time.Time {
+	kept := e.KeptSince()
+	if !f.asksForNetworks() || kept.IsZero() {
+		return kept
+	}
+	e.mu.RLock()
+	oldest := e.joins.oldest()
+	e.mu.RUnlock()
+	if oldest.After(kept) {
+		return oldest
+	}
+	return kept
+}
+
 // Covers reports whether the buffer still holds everything the daemon said
 // from t until now: the stream has been followed since before t and the ring
 // has not overwritten anything that old. Only then is an event missing from
@@ -426,13 +502,44 @@ func (e *EventLog) Covers(t time.Time) bool {
 	return !oldest.After(t)
 }
 
+// subscriber is one reader following the stream as it happens.
+type subscriber struct {
+	ch chan Event
+	// filter is its question, and it is handed only the events that answer
+	// it (subscribe).
+	filter EventFilter
+}
+
 // Subscribe returns a channel of events as they arrive, and a function to stop.
+//
+// A network's joins and leaves are not among them, as they were not before
+// they were kept: every start and stop writes one per network, and in a
+// subscriber's buffer of 64 they would push out the container events it
+// follows — the tailnet shares' container starts, a deployment's own exits.
+// A reader asking about networks subscribes with SubscribeFor.
 func (e *EventLog) Subscribe() (<-chan Event, func()) {
+	return e.subscribe(EventFilter{})
+}
+
+// SubscribeFor is Subscribe for one question: it is handed only the events
+// the filter matches, so a question about networks alone (a network's page,
+// the Networks list's recent changes) is handed the joins and leaves too,
+// and any question is handed nothing it would throw away.
+func (e *EventLog) SubscribeFor(f EventFilter) (<-chan Event, func()) {
+	return e.subscribe(f)
+}
+
+// subscribe hands the subscriber what its filter matches, and nothing else.
+// A send that finds its buffer of 64 full is dropped, never waited for, so
+// an event a reader would only throw away must not take a slot from one it
+// reads: a restart loop on another network, six joins and leaves a cycle,
+// would push a network page's own join out of it.
+func (e *EventLog) subscribe(f EventFilter) (<-chan Event, func()) {
 	ch := make(chan Event, 64)
 	e.mu.Lock()
 	id := e.nextSub
 	e.nextSub++
-	e.subs[id] = ch
+	e.subs[id] = subscriber{ch: ch, filter: f}
 	e.mu.Unlock()
 	var once sync.Once
 	return ch, func() {

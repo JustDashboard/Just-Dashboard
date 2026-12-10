@@ -15,6 +15,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/contentguard"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
+	cerrdefs "github.com/containerd/errdefs"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -143,6 +144,8 @@ func (s *Server) mountDockerRoutes(r chi.Router) {
 			// nothing; the mutations below refuse what they block.
 			r.Method(http.MethodGet, "/prune", s.handle(s.handleNetworkPrunePreview))
 			r.Method(http.MethodGet, "/{id}", s.handle(s.handleNetworkInspect))
+			// The Engine's own inspect document, for the page's Inspect view.
+			r.Method(http.MethodGet, "/{id}/raw", s.handle(s.handleNetworkRaw))
 			r.Method(http.MethodGet, "/{id}/removal", s.handle(s.handleNetworkRemovalPreview))
 			r.Method(http.MethodGet, "/{id}/connect", s.handle(s.handleNetworkConnectPreview))
 			r.Method(http.MethodGet, "/{id}/disconnect", s.handle(s.handleNetworkDisconnectPreview))
@@ -214,6 +217,14 @@ func (s *Server) mountDockerRoutes(r chi.Router) {
 	})
 }
 
+// dockerMissing is Docker not having the object asked about.
+func dockerMissing(raw string) error {
+	return httpx.Err(http.StatusNotFound, "not_found",
+		"Docker does not have that object.").
+		Because("It may have been removed since this page last loaded — by a compose deploy, a cleanup, or somebody in a shell.", raw).
+		Retry()
+}
+
 // dockerErr turns a daemon error into something a person can act on.
 //
 // Docker's own messages are precise and frequently unreadable — "invalid
@@ -246,10 +257,7 @@ func (s *Server) dockerErr(err error) error {
 			Retry()
 
 	case strings.Contains(lower, "no such"):
-		return httpx.Err(http.StatusNotFound, "not_found",
-			"Docker does not have that object.").
-			Because("It may have been removed since this page last loaded — by a compose deploy, a cleanup, or somebody in a shell.", raw).
-			Retry()
+		return dockerMissing(raw)
 
 	case strings.Contains(lower, "invalid reference format"):
 		return httpx.Err(http.StatusBadRequest, "invalid_reference",
@@ -280,6 +288,14 @@ func (s *Server) dockerErr(err error) error {
 		return httpx.Err(http.StatusForbidden, "denied",
 			"Docker refused the operation.").
 			Because("Either the daemon's own permissions, or a registry asking for credentials this dashboard does not hold.", raw)
+
+	// The Engine says "No such container" of most objects but "network X not
+	// found" of a network, which read as Docker refusing (a 502) on every
+	// network route until the error's kind was asked as well. Asked after the
+	// refusals: a registry's "pull access denied … does not exist" comes back
+	// as the same kind, and is a refusal to say, not a missing object.
+	case cerrdefs.IsNotFound(err):
+		return dockerMissing(raw)
 
 	case strings.Contains(lower, "context deadline exceeded"), strings.Contains(lower, "timeout"):
 		return httpx.Err(http.StatusGatewayTimeout, "timeout",
@@ -997,6 +1013,34 @@ func (s *Server) handleNetworkInspect(w http.ResponseWriter, r *http.Request) er
 	}
 	httpx.JSON(w, http.StatusOK, n)
 	return nil
+}
+
+// handleNetworkRaw is a network's escape hatch, as handleContainerRaw is a
+// container's: the Engine's inspect document as it is, which the page reads
+// both as settings and whole, so the two never disagree about a field.
+func (s *Server) handleNetworkRaw(w http.ResponseWriter, r *http.Request) error {
+	doc, err := s.modules.docker.NetworkRaw(r.Context(), httpx.URLParam(r, "id"))
+	if err != nil {
+		return s.dockerErr(err)
+	}
+	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		redactRawNetwork(doc)
+	}
+	httpx.JSON(w, http.StatusOK, doc)
+	return nil
+}
+
+// redactRawNetwork withholds what may carry a credential in a network's
+// inspect document, as the typed inspect withholds it (handleNetworkInspect):
+// its labels, its driver's options and its address driver's options, each
+// read as labels (dockerx.MaskLabels). A swarm network's verbose services and
+// a member's name or addresses carry none, and are left as they are.
+func redactRawNetwork(doc map[string]any) {
+	rawLabels(doc, "Labels")
+	rawLabels(doc, "Options")
+	if ipam, ok := doc["IPAM"].(map[string]any); ok {
+		rawLabels(ipam, "Options")
+	}
 }
 
 func (s *Server) handleNetworkRemove(w http.ResponseWriter, r *http.Request) error {

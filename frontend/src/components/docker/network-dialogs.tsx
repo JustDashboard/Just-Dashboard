@@ -19,6 +19,7 @@ import { FormNote } from "@/components/form"
 import { ConflictList, NetworkChangeDialog } from "@/components/docker/network-conflicts"
 import { ownerLabel } from "@/components/docker/networks"
 import { Modal } from "@/components/modal"
+import { Explain } from "@/components/explain"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -127,12 +128,10 @@ export function AttachDialog({
       onOpenChange={(o) => !busy && onOpenChange(o)}
       size="sm"
       title="Attach a container"
-      description={
-        <>
-          It joins <b>{networkName}</b> immediately, without restarting, and can reach everything
-          else on it by name.
-        </>
-      }
+      // Not the first control: while the containers are read the picker is
+      // disabled, so the first would be the alias's explanation, whose tip
+      // opens on focus over the dialog.
+      initialFocus="body"
       footer={
         <>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
@@ -198,9 +197,16 @@ export function AttachDialog({
           )}
         </div>
         <div className="space-y-1.5">
-          <Label className="text-xs" htmlFor="network-attach-alias">
-            Extra name (optional)
-          </Label>
+          <span className="flex items-center gap-1">
+            <Label className="text-xs" htmlFor="network-attach-alias">
+              Alias
+            </Label>
+            <Explain label="What an alias is">
+              Another name the others on {networkName} reach it by, beside its own, for an
+              application whose settings expect a name that is not the container&apos;s. It joins at
+              once, without a restart.
+            </Explain>
+          </span>
           <Input
             id="network-attach-alias"
             value={alias}
@@ -209,10 +215,6 @@ export function AttachDialog({
             placeholder="db"
             onChange={(e) => setAlias(e.target.value)}
           />
-          <FormNote>
-            An additional hostname the others can use. Useful when an application&apos;s config
-            expects a name that is not the container&apos;s.
-          </FormNote>
         </div>
         {picked && (
           <section aria-label="Before attaching" className="space-y-1.5">

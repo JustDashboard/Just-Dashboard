@@ -518,6 +518,8 @@ export type MemberReading = {
   ipv6?: string
   /** Undefined until the network's own inspect has listed them. */
   aliases?: string[]
+  /** What the network's DNS answers for it, where the Engine says (Docker 25 and later). */
+  dnsNames?: string[]
   state: string
   /** The other networks it is on: what joins this network to them. */
   others: string[]
@@ -532,6 +534,7 @@ type InspectedMember = {
   ipv4?: string
   ipv6?: string
   aliases: string[]
+  dnsNames?: string[]
   state?: string
   unread?: boolean
   networks?: string[]
@@ -558,6 +561,7 @@ export function memberReadings(
       ipv4: m.ipv4,
       ipv6: m.ipv6,
       aliases: m.aliases,
+      dnsNames: m.dnsNames,
       state: containers.get(m.id)?.state ?? m.state ?? "unknown",
       others: others(m.id, m.networks),
       unread: m.unread,
@@ -575,10 +579,72 @@ export function memberReadings(
   }))
 }
 
-/** The names the others on the network reach a member by, without the short id Docker adds. */
-export function memberNames(member: Pick<MemberReading, "id" | "name" | "aliases">) {
-  const names = (member.aliases ?? []).filter((alias) => !member.id.startsWith(alias))
+/**
+ * The names the others on the network reach a member by, without the short id
+ * Docker adds. Docker 25 and later say exactly which names its DNS answers
+ * (`dnsNames`: the name first, then the aliases and the hostname); an older
+ * Engine leaves that out, and the names are its aliases, else its name.
+ */
+export function memberNames(member: Pick<MemberReading, "id" | "name" | "aliases" | "dnsNames">) {
+  const own = (name: string) => name.length > 0 && !member.id.startsWith(name)
+  const resolved = (member.dnsNames ?? []).filter(own)
+  if (resolved.length > 0) return [...new Set(resolved)]
+  const names = (member.aliases ?? []).filter(own)
   return names.length > 0 ? [...new Set(names)] : [member.name]
+}
+
+/**
+ * Whether the containers on a network reach each other by name: Docker's
+ * embedded DNS answers on every network but the default bridge, and host and
+ * none have no endpoint of their own to name.
+ */
+export function resolvesNames(network: Pick<DockerNetwork, "name" | "driver">) {
+  return (
+    network.name !== "bridge" &&
+    network.name !== "host" &&
+    network.name !== "none" &&
+    network.driver !== "host" &&
+    network.driver !== "null"
+  )
+}
+
+/**
+ * The members a search leaves: by name, address, any name it answers to, or
+ * another network it is on. The names count only where the network resolves
+ * them, and only once they are read.
+ */
+export function filterMembers<T extends MemberReading>(
+  members: T[],
+  query: string,
+  named = true,
+): T[] {
+  const needle = query.trim().toLowerCase()
+  if (!needle) return members
+  return members.filter((m) => {
+    const said = [m.name, bareAddress(m.ipv4), bareAddress(m.ipv6), ...m.others]
+    if (named && (m.aliases || m.dnsNames)) said.push(...memberNames(m))
+    return said.some((word) => word?.toLowerCase().includes(needle))
+  })
+}
+
+/**
+ * What the Members strip says of how many are on the network: only what is
+ * not the expected answer — "1 stopped", "1 unread" — and "2 of 4" while a
+ * search narrows the list; nothing when every member runs and was read. A
+ * state not read yet is not stopped.
+ */
+export function memberCount(
+  members: Pick<MemberReading, "state" | "unread">[],
+  shown = members.length,
+): string {
+  const total = members.length
+  if (shown !== total) return `${shown} of ${total}`
+  // How many are on it is the view's own count, on the strip of views.
+  const stopped = members.filter((m) => m.state !== "running" && m.state !== "unknown").length
+  const unread = members.filter((m) => m.unread).length
+  return [stopped > 0 && `${stopped} stopped`, unread > 0 && `${unread} unread`]
+    .filter(Boolean)
+    .join(" · ")
 }
 
 export type JoinedNetwork = {

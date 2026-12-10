@@ -435,7 +435,7 @@ out for the page's whole width, and a rail and its gap take 312px of it: at 1280
 services table, which fixes its columns, was left with no width for its first one. So inside
 a stack's page a block that went side by side at 1280px does so at 1600px, and one that waited
 for 1536px waits for 1856px; between, the column is as wide as a tablet's and draws what a
-tablet draws. A page built with its rail (a process, a service, a volume) sizes its blocks for
+tablet draws. A page built with its rail (a process, a service) sizes its blocks for
 the column from the start and needs none of this.
 
 ## Scheduled (§15 pass 2)
@@ -531,7 +531,7 @@ readout: four readings over the bridge's two minutes, the bridge wired to each m
 wiring vocabulary with a pulse while that member moves bytes, the members as a table, the settings.
 In 0.8.7 the sheet became a page (`components/docker/network-page.tsx`), on the process page's
 shape: the identity line as a project's header, the views in the address, the networks as a rail
-from `xl`. Its four tiles went the way every tile row has: members to the identity line, and
+from `xl` (until 0.9.3, *0.9.3: the network alone*, below). Its four tiles went the way every tile row has: members to the identity line, and
 received, sent and addresses taken to reading lines (`components/reading-line.tsx`) under the
 picture, with a fourth that says whether members answer by name. The picture grew a left side,
 where the network leads: out through this server, onto a card, nowhere, and to each other
@@ -1146,6 +1146,22 @@ reading views (Overview, Usage, Environment) keep the page's gutter; the workben
 Storage, Configuration, Shell) run to the sheet's edges and take the window under the views, as
 Files and a project's logs do. Inspect is not a tab of its own any more: it said what
 Configuration says, so it is a view inside it, and `?tab=inspect` opens it there.
+
+**0.9.3: the network alone.** On 10 Dec 2026 the operator asked for the container page's overhaul
+on a network's page. The rail, its Alt+↑/↓ walk and the wiring picture went
+(`network-rail.tsx` (removed), `network-picture.tsx` (removed), and `network-views.tsx` (removed)
+with its reading lines and one-line cards); the page
+is `Page fill="workspace"` with three views, Overview, Members and Configuration, and `?tab=inspect`
+opens Inspect inside Configuration. The identity line names who made the network (the compose
+project as a link), the driver only when it is not a bridge, and the first subnet; Docker's own
+networks, the gateway and the id are Configuration's. The Overview reads its bridge's traffic as two
+tiles (a third for addresses only on a /24 or smaller, or one nearly full), the default bridge's
+missing names as one line, what just happened to it from Docker's events — joins and leaves among
+them, kept in a ring of their own since this change, a restart loop's folded to one row — and where
+it leads as a line and a *Joined to* table. Members and Configuration are workbenches to the sheet's
+edges: the members as one table with a filter and Attach in its strip and a quiet Detach per row;
+the configuration as settings that leave out Docker's defaults, the compose project's own block of
+the file, and the Engine's whole document from `GET /docker/networks/{id}/raw`.
 
 **A stack's own page took the Services page's shape on 2026-10-08**, at the operator's request,
 because it had no life: a `MetricStrip` of three facts over a filled tab list and a column of grey

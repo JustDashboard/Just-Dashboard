@@ -31,7 +31,11 @@ request.
 (`dockerx.Unreachable`: no client, or the SDK's failed connection, whether the socket is missing, refuses, may not
 be opened or times out) and answers `503 docker_unavailable`, "The Docker daemon is not reachable from this
 dashboard.": the SDK's words for a socket this process may not open say "permission denied", which the text
-cases read as Docker refusing.
+cases read as Docker refusing. An object the Engine does not have answers `404 not_found`, by its text ("No
+such container") or, since 0.9.3, by the error's kind (`cerrdefs.IsNotFound`): the Engine says "network X not
+found" of a network, so every network route answered a missing one with `502 docker_error` until then.
+The kind is asked after the refusals, because a registry's "pull access denied … does not exist" comes back
+as the same kind and is a refusal (`403 denied`), not a missing object.
 
 ### Network creation
 
@@ -85,6 +89,18 @@ listing no longer reads as an unused network: the list sets `membersKnown: false
 failed. Members carry their other networks (the containers joining this network to the rest),
 `ingress` for the shared public Caddy (`dockerx.IsIngressContainer`: the provisioned label or name, or an
 adopted Caddy publishing 80 and 443 on every interface) and `dashboard` for the dashboard's own.
+Where the Engine reports it (Docker 25 and later, API 1.44), a member carries `dnsNames`: exactly the
+names the network's DNS answers for that endpoint (its name, its aliases, its short id, its hostname),
+which the page prefers to deriving them from `aliases`; an older Engine leaves it out, and so does the
+default bridge, which resolves nothing. The members' own inspects run at most eight at once
+(`inspectMembers`, `dockerx/network_members.go`) and answer in the order asked, so a busy default bridge
+is not forty round trips in a row; `NetworkDependencies` reads its members the same way. A key of a
+network inspect's `Containers` that is not a container's id (`isContainerKey`: a swarm overlay's
+`lb-<network>`, the routing mesh's `ingress-sbox`, a sandbox-less `ep-<id>`, all with a hyphen, which
+a container id never has) is Docker's own plumbing: it is neither a member nor inspected, so it is never
+an unread member, a failed inspect or a stale endpoint to force off. A verbose inspect of a swarm overlay
+lists its services' tasks on every node; the ones with no endpoint on this server are `remote` (task,
+service, address, the node's address), said apart from the members, which are this server's containers.
 
 Changes are previewed from one fresh reading (`dockerx.NetworkDependencies`: verbose network inspect,
 every container including stopped ones, every network, and an inspect per member and per candidate; a
@@ -290,14 +306,32 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   proxy case above, and fails on the code before the start check.
 - **`events.go` keeps what Docker throws away**, so "why did this restart at 04:00" has an answer. An
   in-memory ring: an event log worth keeping across restarts belongs in the audit table. `oom` and
-  `health_status: unhealthy` justify the feature alone. `EventFilter{Kinds, Search, Container, Stack}`
+  `health_status: unhealthy` justify the feature alone. `EventFilter{Kinds, Search, Container, Stack, Network}`
   is the one question every reader asks of it, and `Find` applies it **while walking the ring** rather
   than to a slice of its newest entries — one container's events are a sliver of a busy host's, and a
   limit taken first answered a quiet container with two hundred of everyone else's. A container matches
   by its whole id, an id prefix of twelve characters or more, or its name; a stack by the compose
-  project label, which network events do not carry. `GET /docker/events` and `WS /docker/events/stream`
-  take `container=` and `stack=` (a name Docker would accept, and `stackProject`), refused with a 400
-  before the upgrade; asked nothing they are the host's feed as before. The socket subscribes **before**
+  project label, which network events do not carry; a network, the same three ways as a container,
+  and only network events. `GET /docker/events` and `WS /docker/events/stream` take `container=`,
+  `stack=` and `network=` (a name Docker would accept, and `stackProject`), refused with a 400 before
+  the upgrade; asked nothing they are the host's feed as before.
+  **A network's joins and leaves have a ring of their own** (`events_joins.go`, 1000 events, 0.9.3).
+  Docker connects a container to each of its networks every time it starts and disconnects it every
+  time it stops, so in the host's 2000-event ring a restart loop's joins would evict the OOM kill the
+  ring exists to keep; they were dropped at the stream until 0.9.3. Now they are kept apart and
+  answer only a question about networks alone (`network=`, or `kinds` naming `network` and nothing
+  else, which the Networks list's recent changes ask): `Find` merges the two rings by time, `Match`
+  refuses a join to any other question, so the host feed, a container's, a stack's and a
+  deployment's (`kinds=container,network`, whose scan a ring of joins would crowd) are what they
+  were. A subscriber is handed only what its question matches (`SubscribeFor(filter)`, which the
+  stream uses): a send to a full 64-event buffer is dropped, so an event a reader would throw away
+  must not take a slot from one it reads, and another network's restart loop cannot push a network
+  page's own join out. A plain `Subscribe` — the tailnet shares' follower, a deployment's socket —
+  is the empty question, every event but a join (a deployment's socket also skips joins in
+  `ownsEvent`). The keepers — the deployments' event store and the ingress upkeep — are not handed
+  joins either. `kinds` is read trimmed and in lower case, so `kinds=network, ` asks about networks
+  as `kinds=network` does. For a network's question `KeptSinceFor`
+  answers `since` with the later of the two rings' starts. The socket subscribes **before**
   it reads the buffered past, so an event recorded between the two is sent rather than lost — one
   recorded in that instant arrives twice, and every reader drops the copy. The past is sent even when
   it is empty (`[]`): the first frame is how a page knows its stream is live again after a drop.
@@ -329,6 +363,12 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   verdict, and `judgeStop` asks it of the ring for the host alerts.
   `Event.Container` is the container a network's `connect` or `disconnect` moved, by id — Docker puts
   nothing else of it in the event, so the Networks page names it from the container listing.
+  **"This dashboard" on a network's event** (`correlateEvents`, `auditNamesNetworkEvent` in
+  `api/docker_network_events.go`) needs the audit entry to be the same act, not just the same name:
+  `docker.network.create` for a create, `docker.network.remove` (or a `docker.network.prune` whose
+  `deleted` lists it) for a destroy, and for a connect or disconnect the matching entry whose
+  `containerId` is the container the event moved. Matching by name alone let an attach pressed here
+  claim the joins compose made in the same minute, and a create claim every join after it.
 - **A container's inspect names its image's defaults.** `handleContainerInspect` reads the image's
   `Config.Env` (`Client.ImageEnv`, one image inspect cached per image id — the id is the
   configuration's digest, so an entry never goes stale; the cache holds 256) and sends `imageEnv`,
@@ -499,7 +539,7 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   already has them); membership joins for volumes, networks and images, and image-reference discovery
   use the summary without fetching unused inspection fields. The network listing carries each member's
   address from the same summary — `Network.Endpoints` (container id and name, IPv4 and IPv6 with their
-  prefix, MAC) and `Network.Gateway` — kept off the containers socket (`Container.Endpoints` is
+  prefix, MAC) and `Network.Gateway`/`Gateway6` — kept off the containers socket (`Container.Endpoints` is
   `json:"-"`); the summary has no aliases, so the names a member answers to beyond its own are
   `NetworkDetail`'s, which inspects. A network's inspect lists endpoints, and a stopped container holds
   none, so `NetworkDetail` adds every container the summary places on the network that the inspect
@@ -1696,6 +1736,20 @@ failures report the retained original's parking name.
 
 PM2 discovery cannot expand log roots. Its file paths must pass the configured `JD_LOG_ROOTS` check,
 including symlink resolution; custom PM2 log directories require explicit administrator configuration.
+
+## Network configuration
+
+`GET /docker/networks/{id}/raw` (`handleNetworkRaw`, `dockerx.NetworkRaw`) is a network's escape
+hatch, as `/docker/containers/{id}/raw` is a container's: the Engine's inspect document as a map, so a
+field this dashboard has no type for (Engine 28's `EnableIPv4`, Engine 29's `Status`) reaches the page.
+It is not verbose: it is what `docker network inspect` prints, and verbose adds only a swarm network's
+services and their tasks, which nothing here reads. It is a read beside the inspect, behind no other
+capability and not audited; a missing network is `404`. Below `system.admin` it withholds the network's
+labels, driver options and IPAM options as labels (`redactRawNetwork`, `dockerx.MaskLabels`), as the
+typed inspect does. The page's Configuration tab reads it for Settings and Inspect, and
+`/docker/stacks/{name}/config` for a compose network's block. A network's `gateway` is its first IPv4
+pool's and `gateway6` its first IPv6 pool's (`Network.readPools`, shared by the list, the inspect and
+creation); before 0.9.3 it was the first pool's of either family, and the inspect left out `bridge`.
 
 ## Container configuration
 

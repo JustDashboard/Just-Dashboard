@@ -1363,18 +1363,28 @@ func requireComposePhraseWS(w http.ResponseWriter, r *http.Request, action docke
 // ---------------------------------------------------- events & diagnosis ---
 
 // eventFilterFrom reads the feed's question from a request: the kinds and
-// text the host feed narrows by, and the one container or compose project a
-// container's or a stack's page is about.
+// text the host feed narrows by, and the one container, compose project or
+// network a container's, a stack's or a network's page is about.
 func eventFilterFrom(q url.Values) (dockerx.EventFilter, error) {
-	f := dockerx.EventFilter{Search: q.Get("search"), Container: q.Get("container"), Stack: q.Get("stack")}
+	f := dockerx.EventFilter{
+		Search: q.Get("search"), Container: q.Get("container"), Stack: q.Get("stack"), Network: q.Get("network"),
+	}
+	// Read as written: "network, " or "Network" names the network kind, where
+	// compared as sent it named a kind no event has, and hid the joins.
 	if raw := q.Get("kinds"); raw != "" {
-		f.Kinds = strings.Split(raw, ",")
+		for _, kind := range strings.Split(raw, ",") {
+			f.Kinds = append(f.Kinds, strings.ToLower(strings.TrimSpace(kind)))
+		}
 	}
 	if f.Container != "" && !eventContainer.MatchString(f.Container) {
 		return f, httpx.BadRequest("container must be a container's id or name")
 	}
 	if f.Stack != "" && !stackProject.MatchString(f.Stack) {
 		return f, httpx.BadRequest("stack must be a compose project name")
+	}
+	// Docker holds a network's name to what it holds a container's to.
+	if f.Network != "" && !eventContainer.MatchString(f.Network) {
+		return f, httpx.BadRequest("network must be a network's id or name")
 	}
 	return f, nil
 }
@@ -1406,7 +1416,7 @@ func (s *Server) handleDockerEvents(w http.ResponseWriter, r *http.Request) erro
 	// first followed once the ring has dropped its oldest events; absent
 	// before it has been followed at all, rather than the year one.
 	var since *time.Time
-	if kept := s.modules.dockerEvents.KeptSince(); !kept.IsZero() {
+	if kept := s.modules.dockerEvents.KeptSinceFor(filter); !kept.IsZero() {
 		since = &kept
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{
@@ -1501,6 +1511,9 @@ const eventCorrelationWindow = time.Minute
 // where one does not, and a stack action names the project every one of its
 // containers is labelled with — so all three are checked.
 func auditNames(entry *audit.Entry, ev *dockerx.Event) bool {
+	if ev.Type == "network" {
+		return auditNamesNetworkEvent(entry, ev)
+	}
 	target := strings.TrimSpace(entry.Target)
 	if target == "" {
 		return false
@@ -1538,8 +1551,10 @@ func (s *Server) handleDockerEventStream(w http.ResponseWriter, r *http.Request)
 
 	// Subscribed before the past is read, so an event recorded between the
 	// two is sent rather than lost; one recorded in that moment arrives
-	// twice, and every reader drops the second copy.
-	events, unsubscribe := s.modules.dockerEvents.Subscribe()
+	// twice, and every reader drops the second copy. For the question asked:
+	// handed only what answers it, another network's joins or another
+	// container's burst cannot fill its buffer and push its own out.
+	events, unsubscribe := s.modules.dockerEvents.SubscribeFor(filter)
 	defer unsubscribe()
 	// The buffered past first, so a feed opened at 09:00 can still show the
 	// container that died at 03:00. Sent when it is empty too, as `[]`: the

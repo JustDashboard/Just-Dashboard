@@ -9,10 +9,12 @@ import {
   Copy,
   Database,
   FolderClosed,
+  Gauge,
   GitTag,
   Hash,
   Heart,
   Layers,
+  Linked,
   NetworkDevice,
   Servers,
   SettingsSliders,
@@ -36,6 +38,7 @@ import {
   EVERYTHING,
   IMAGE_SUMMARY,
   MASK,
+  NETWORK_SUMMARY,
   SUMMARY,
   filterJson,
   inspectSections,
@@ -43,6 +46,7 @@ import {
   openingSection,
   sizeOf,
   stringKind,
+  NETWORK_INSPECT,
   VOLUME_INSPECT,
   type InspectScheme,
   type InspectSection,
@@ -68,6 +72,18 @@ const GLYPH: Record<string, Icon> = {
   [EVERYTHING]: CodeBracket,
 }
 
+/** A network's sections, drawn as the network page draws each. */
+const NETWORK_GLYPH: Record<string, Icon> = {
+  [NETWORK_SUMMARY]: NetworkDevice,
+  IPAM: Hash,
+  Containers: Box,
+  Options: SettingsSliders,
+  Labels: GitTag,
+  Status: Gauge,
+  ConfigFrom: Linked,
+  [EVERYTHING]: CodeBracket,
+}
+
 /**
  * The Engine's own inspect output, a section at a time: the Configuration
  * tab's second view, over the same document its Settings view reads.
@@ -86,6 +102,10 @@ const GLYPH: Record<string, Icon> = {
  * `doc` arrives masked unless the reader revealed it (`maskInspect`, in the
  * tab), and the filter reads what is drawn, so a hidden value cannot be found
  * by searching for it either.
+ *
+ * A network's Configuration draws it too (`scheme={NETWORK_INSPECT}`): the network's
+ * own fields, its pools, members, options and labels by section, masked by
+ * `maskNetworkInspect`.
  */
 export function InspectView({
   doc,
@@ -106,6 +126,7 @@ export function InspectView({
   scheme?: InspectScheme
 }) {
   const sections = useMemo(() => inspectSections(doc, scheme), [doc, scheme])
+  const glyphs = scheme === NETWORK_INSPECT ? NETWORK_GLYPH : GLYPH
   const opening = openingSection(sections, scheme)
   const current =
     sections.find((section) => section.key === picked) ??
@@ -128,6 +149,7 @@ export function InspectView({
               section={section}
               selected={section.key === current.key}
               found={found(section)}
+              glyph={glyphs[section.key] ?? Hash}
               onSelect={() => onPick(section.key)}
             />
           ))}
@@ -202,15 +224,16 @@ function SectionButton({
   section,
   selected,
   found,
+  glyph: Glyph,
   onSelect,
 }: {
   section: InspectSection
   selected: boolean
   /** Under a filter, how many values in it still match. */
   found?: number
+  glyph: Icon
   onSelect: () => void
 }) {
-  const Glyph = GLYPH[section.key] ?? Hash
   const count = found ?? sizeOf(section.value)
   return (
     <button

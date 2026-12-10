@@ -91,14 +91,18 @@ const RULES = {
       "A status dot typed by hand. Use StatusDot (components/status-dot.tsx): `tone` for the colour, `live` for one that breathes, `corner` with a label for the dot on a mark, so the state is said and not only coloured (components/status-tag.md).",
   },
   "stat-grid": {
-    // The three headline sets §15 pass 2 keeps, as stat-tile.tsx's own doc
-    // lists them: Metrics, a container's page (its readings and its usage
-    // tab, not the rest of components/docker, the overview among it), and a
-    // log lens.
+    // The headline sets §15 pass 2 keeps, as stat-tile.tsx's own doc lists
+    // them: Metrics, a container's page (its readings and its usage tab, not
+    // the rest of components/docker, the overview among it), a network's
+    // traffic, and a log lens.
     homes: [
       src("components[\\\\/]stat-tile\\.tsx$"),
       src("app[\\\\/]\\(dashboard\\)[\\\\/]metrics[\\\\/]page\\.tsx$"),
       src("components[\\\\/]docker[\\\\/]container-(readings|usage-tab)\\.tsx$"),
+      // A network's traffic on its bridge, drawn as the container's readings
+      // are: the operator had the glyph-marked reading lines taken out of the
+      // network page with its picture (10 Dec 2026).
+      src("components[\\\\/]docker[\\\\/]network-overview\\.tsx$"),
       src("components[\\\\/]logs[\\\\/]insights\\.tsx$"),
       // A project's audience is a log lens on its requests, with StatButtons.
       src("components[\\\\/]deploy[\\\\/]audience\\.tsx$"),

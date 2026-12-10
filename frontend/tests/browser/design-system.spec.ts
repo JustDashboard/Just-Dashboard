@@ -2225,6 +2225,28 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     (page) => mockContainerPage(page),
     (page) => page.locator(".xterm-scrollable-element"),
   ],
+  // A network's workbench views run to the sheet's edges under its views, as a container's do.
+  [
+    "/docker/networks/shop_backend?tab=members",
+    (page) => mockNetworkPage(page),
+    (page) => page.locator("[data-slot=member-row]").getByText("shop-db-1"),
+  ],
+  // Over nothing too: the empty state is the pane's, with no box of its own.
+  [
+    "/docker/networks/old-staging?tab=members",
+    (page) => mockNetworkPage(page),
+    (page) => page.locator("[data-slot=network-members]").getByText("Nothing attached"),
+  ],
+  [
+    "/docker/networks/shop_backend?tab=configuration",
+    (page) => mockNetworkPage(page),
+    (page) => page.locator("[data-slot=settings-column]").getByText("Subnet", { exact: true }),
+  ],
+  [
+    "/docker/networks/shop_backend?tab=inspect",
+    (page) => mockNetworkPage(page),
+    (page) => page.getByRole("button", { name: /^IPAM/ }),
+  ],
   // And a volume's, as a container's do.
   [
     "/docker/volumes/shop_uploads?tab=files",
