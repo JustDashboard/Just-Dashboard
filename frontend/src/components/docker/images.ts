@@ -276,11 +276,17 @@ export function pullShare(layers: PullLayer[]) {
 
 /* ---------------------------------------------------------------- layers -- */
 
+/** The shell a Linux image's RUN steps run under until a SHELL step sets another. */
+export const DEFAULT_SHELL = "/bin/sh -c"
+
 /**
  * A history line as the Dockerfile instruction that wrote it. The classic
  * builder records `/bin/sh -c #(nop) ENV …` for a metadata step and
- * `/bin/sh -c …` for a RUN; BuildKit records the instruction and appends
- * `# buildkit`. Read either way, a layer is a verb and its argument.
+ * `/bin/sh -c …` for a RUN, the wrapper being the shell in force (a SHELL
+ * step sets it: `/bin/bash -o pipefail -c #(nop)  ENV …`); BuildKit records
+ * the instruction and appends `# buildkit`. Read either way, a layer is a
+ * verb and its argument; `shell` is the one the step ran under
+ * (`imageSteps` follows the SHELL steps).
  *
  * A RUN made with build arguments in scope carries them first, after a count:
  * `RUN |2 VERSION=1.2 TARGETARCH=amd64 /bin/sh -c apk add …` (the classic
@@ -288,70 +294,122 @@ export function pullShare(layers: PullLayer[]) {
  * read apart from the command, so the line is the command and the arguments
  * are said beside it.
  */
-export function layerInstruction(createdBy: string): {
+export function layerInstruction(
+  createdBy: string,
+  shell: string = DEFAULT_SHELL,
+): {
   verb: string
   rest: string
   args?: string[]
 } {
   let text = createdBy.trim().replace(/\s*# buildkit$/, "")
-  if (/^\/bin\/sh -c #\(nop\)\s*/.test(text)) text = text.replace(/^\/bin\/sh -c #\(nop\)\s*/, "")
-  else if (/^\/bin\/sh -c /.test(text)) text = `RUN ${text.slice("/bin/sh -c ".length)}`
+  const nop = text.indexOf(" #(nop) ")
+  const wrapper = nop >= 0 ? text.slice(0, nop) : ""
+  if (nop >= 0 && (wrapper.startsWith("/") || wrapper === shell) && !wrapper.includes("#"))
+    text = text.slice(nop + " #(nop) ".length).trim()
+  else if (text.startsWith(`${shell} `)) text = `RUN ${text.slice(shell.length + 1)}`
+  else if (text.startsWith(`${DEFAULT_SHELL} `))
+    text = `RUN ${text.slice(DEFAULT_SHELL.length + 1)}`
   else if (/^\|\d+\s/.test(text)) text = `RUN ${text}`
   const match = /^([A-Z]+)\s+([\s\S]*)$/.exec(text)
   if (!match) return { verb: "", rest: text }
   const [, verb, body] = match
   if (verb !== "RUN") return { verb, rest: body }
-  const { args, command } = buildArguments(body)
-  const rest = command.replace(/^\/bin\/sh -c /, "")
+  const { args, command } = buildArguments(body, shell)
+  const rest = withoutShell(command, shell)
   return args.length > 0 ? { verb, rest, args } : { verb, rest }
+}
+
+/** The shell a SHELL step sets, as its line records it: `[/bin/bash -o pipefail -c]`. */
+export function shellOf(step: { verb: string; rest: string }): string | undefined {
+  if (step.verb !== "SHELL") return undefined
+  const inner = /^\[(.*)\]$/.exec(step.rest.trim())?.[1]?.trim()
+  return inner || undefined
+}
+
+/** A RUN's command without the shell that ran it: the SHELL step says that once. */
+function withoutShell(command: string, shell: string) {
+  for (const sh of [shell, DEFAULT_SHELL])
+    if (command.startsWith(`${sh} `)) return command.slice(sh.length + 1)
+  return command
 }
 
 /**
  * `|2 A=1 B=two words /bin/sh -c cmd`: the count, that many arguments, then
  * the command. The arguments run up to the shell that runs the command, so a
- * value with a space in it stays whole; a RUN in exec form has no shell, and
- * its arguments are the count's words.
+ * value with a space in it stays whole. A RUN in exec form has no shell in
+ * front of its command, and Docker leaves no way to tell a space in its last
+ * argument from the command's first: the arguments before it run to where
+ * the next `NAME=` starts, and the last is one word (as the server withholds
+ * it, `dockerx.maskBuildArguments`).
  */
-function buildArguments(body: string): { args: string[]; command: string } {
+function buildArguments(body: string, shell: string): { args: string[]; command: string } {
   const head = /^\|(\d+)\s+/.exec(body)
   if (!head) return { args: [], command: body }
   const count = Number(head[1])
   const rest = body.slice(head[0].length)
-  const shell = rest.indexOf("/bin/sh -c ")
-  if (shell >= 0) {
-    return { args: splitArguments(rest.slice(0, shell)), command: rest.slice(shell) }
+  let end = -1
+  for (const sh of [shell, DEFAULT_SHELL]) {
+    const at = rest.indexOf(` ${sh} `)
+    if (at >= 0 && (end < 0 || at < end)) end = at
   }
+  if (end >= 0) return { args: assignments(rest.slice(0, end)), command: rest.slice(end + 1) }
   // The server's mark for a withheld value is two words; it is one value.
-  const whole = (word: string) => word.replaceAll(HELD, REDACTED_ENV_VALUE)
-  const words = rest.replaceAll(REDACTED_ENV_VALUE, HELD).split(/\s+/)
+  const held = rest.replaceAll(REDACTED_ENV_VALUE, HELD)
+  const whole = (text: string) => text.replaceAll(HELD, REDACTED_ENV_VALUE)
+  const starts = assignmentStarts(held, false, count)
+  if (count < 1 || starts.length < count) {
+    const words = held.split(/\s+/)
+    return {
+      args: words.slice(0, count).map(whole),
+      command: whole(words.slice(count).join(" ")),
+    }
+  }
+  const last = starts[count - 1]
+  const space = held.indexOf(" ", held.indexOf("=", last))
+  const cut = space < 0 ? held.length : space
   return {
-    args: words.slice(0, count).map(whole),
-    command: whole(words.slice(count).join(" ")),
+    args: assignments(held.slice(0, cut)).map(whole),
+    command: whole(held.slice(cut + 1)),
   }
 }
 
 /** The withheld mark with no space in it (`\s` matches a no-break space too), while the words are split. */
 const HELD = REDACTED_ENV_VALUE.replace(/\s/g, "\u0000")
 
-/** `A=1 B=two words` as its assignments: a new one starts where a space meets a name and `=`. */
-function splitArguments(text: string): string[] {
-  const args: string[] = []
-  let start = 0
-  for (let i = 0; i < text.length; i++) {
+/**
+ * Where each assignment in `A=1 B=two words` starts: the first at 0, and each
+ * other where a space meets a name and its `=` (a variable's name, or a
+ * label's, which may hold dots and dashes), up to `limit` of them. Linear:
+ * the name after a space is read once, up to its `=` or the first character
+ * no name holds. The server reads them the same way
+ * (`dockerx.assignmentStarts`).
+ */
+function assignmentStarts(text: string, label: boolean, limit = Infinity): number[] {
+  const starts = [0]
+  const name = label ? /[A-Za-z0-9_.-]/ : /[A-Za-z0-9_]/
+  for (let i = 0; i < text.length && starts.length < limit; i++) {
     if (text[i] !== " ") continue
-    // Linear: the name after a space is read only up to its `=` or the next space.
     let j = i + 1
-    while (j < text.length && /[A-Za-z0-9_]/.test(text[j])) j++
-    if (j > i + 1 && text[j] === "=") {
-      const arg = text.slice(start, i).trim()
-      if (arg) args.push(arg)
-      start = i + 1
+    if (j < text.length && /[A-Za-z_]/.test(text[j])) {
+      while (j < text.length && name.test(text[j])) j++
+      if (text[j] === "=") starts.push(i + 1)
     }
     i = j - 1
   }
-  const last = text.slice(start).trim()
-  if (last) args.push(last)
-  return args
+  return starts
+}
+
+/**
+ * `A=1 B=two words` as its assignments, each whole: what ENV, ARG and LABEL
+ * record and a RUN's build arguments, all with their values unquoted.
+ */
+export function assignments(text: string, label = false): string[] {
+  const starts = assignmentStarts(text, label)
+  return starts
+    .map((start, i) => text.slice(start, i + 1 < starts.length ? starts[i + 1] - 1 : undefined))
+    .map((part) => part.trim())
+    .filter(Boolean)
 }
 
 /* ------------------------------------------------------------- addresses -- */
@@ -435,13 +493,19 @@ export type ImageStep = {
 export function imageSteps(
   layers: { createdBy: string; comment?: string; size: number; created: string }[],
 ): ImageStep[] {
-  return [...layers].reverse().map((layer, index) => ({
-    step: index + 1,
-    ...layerInstruction(layer.createdBy || layer.comment || ""),
-    size: layer.size,
-    created: layer.created,
-    comment: layer.comment || undefined,
-  }))
+  // A RUN is read under the shell the SHELL steps before it set.
+  let shell = DEFAULT_SHELL
+  return [...layers].reverse().map((layer, index) => {
+    const read = layerInstruction(layer.createdBy || layer.comment || "", shell)
+    shell = shellOf(read) ?? shell
+    return {
+      step: index + 1,
+      ...read,
+      size: layer.size,
+      created: layer.created,
+      comment: layer.comment || undefined,
+    }
+  })
 }
 
 /** Every name an image answers to, the dangling placeholder left out. */

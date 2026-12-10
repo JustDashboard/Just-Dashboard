@@ -1,7 +1,12 @@
 import type { ImageDetail, ImageUpdateStatus } from "@/lib/types"
-import { imageSteps, type Freshness, type ImageStep } from "@/components/docker/images"
+import { assignments, imageSteps, type Freshness, type ImageStep } from "@/components/docker/images"
 import { healthOf, shellLine, type HealthReading } from "@/components/docker/container-settings"
-import { REDACTED_ENV_VALUE, isSecretEnv, maskCredentials } from "@/components/docker/container-env"
+import {
+  REDACTED_ENV_VALUE,
+  isSecretEnv,
+  maskCredentials,
+  maskLabelValue,
+} from "@/components/docker/container-env"
 
 /**
  * The decisions an image's page makes about what it read, apart from how it
@@ -88,41 +93,64 @@ export function shownSteps(steps: ReadStep[], view: StepsView, query: string): R
 
 /**
  * The steps with the credentials their instructions carry masked, and how
- * many: an `ENV DB_PASSWORD=…`, a `--password` on a RUN, a URL's password,
- * a build argument under a credential's name. The server withholds them
- * below an administrator; an administrator gets them, and Layers puts them
- * behind the same deliberate reveal Configuration does, or the image's
- * environment hidden one view over would be printed here unprompted. A value
- * the server already withheld is not counted: there is nothing to reveal.
+ * many: an `ENV DB_PASSWORD=…`, a LABEL's, a `--password` on a RUN, a URL's
+ * password, a build argument under a credential's name. The server withholds
+ * them below an administrator; an administrator gets them, and Layers puts
+ * them behind the same deliberate reveal Configuration does, or the image's
+ * environment hidden one view over would be printed here unprompted. ENV,
+ * ARG and LABEL record their values unquoted, so each assignment is masked
+ * whole rather than to its first space. A value the server already withheld
+ * is not counted: there is nothing to reveal.
  */
 export function maskSteps(steps: ReadStep[], mask: string): { steps: ReadStep[]; masked: number } {
   let masked = 0
   const out = steps.map((step) => {
-    const rest = maskCredentials(step.rest, mask)
-    let count = rest.masked
+    let count = 0
+    const assigning = step.verb === "ENV" || step.verb === "ARG" || step.verb === "LABEL"
+    let rest = step.rest
+    if (assigning) {
+      rest = assignments(step.rest, step.verb === "LABEL")
+        .map((part) => {
+          const read = maskAssignment(part, mask, step.verb === "LABEL")
+          count += read.masked
+          return read.text
+        })
+        .join(" ")
+    } else {
+      const read = maskCredentials(step.rest, mask)
+      count += read.masked
+      rest = read.text
+    }
     const args = step.args?.map((arg) => {
-      const eq = arg.indexOf("=")
-      const name = eq > 0 ? arg.slice(0, eq) : ""
-      const value = eq > 0 ? arg.slice(eq + 1) : arg
-      if (
-        name &&
-        value &&
-        value !== mask &&
-        value !== REDACTED_ENV_VALUE &&
-        isSecretEnv(name, value)
-      ) {
-        count++
-        return `${name}=${mask}`
-      }
-      const read = maskCredentials(arg, mask)
+      const read = maskAssignment(arg, mask, false)
       count += read.masked
       return read.text
     })
     if (count === 0) return step
     masked += count
-    return { ...step, rest: rest.text, ...(args ? { args } : {}) }
+    return { ...step, rest, ...(args ? { args } : {}) }
   })
   return { steps: masked > 0 ? out : steps, masked }
+}
+
+/** One `NAME=value`, its value masked whole when it is a credential: a variable's by its name or what it carries, a label's as labels are read. */
+function maskAssignment(
+  part: string,
+  mask: string,
+  label: boolean,
+): { text: string; masked: number } {
+  const eq = part.indexOf("=")
+  const name = eq > 0 ? part.slice(0, eq) : ""
+  const value = eq > 0 ? part.slice(eq + 1) : part
+  if (!name || !value || value === mask || value === REDACTED_ENV_VALUE)
+    return name ? { text: part, masked: 0 } : maskCredentials(part, mask)
+  if (label) {
+    const read = maskLabelValue(name, value, mask)
+    return { text: `${name}=${read.text}`, masked: read.masked }
+  }
+  return isSecretEnv(name, value)
+    ? { text: `${name}=${mask}`, masked: 1 }
+    : { text: part, masked: 0 }
 }
 
 /** The step a view opens on: the largest layer, which is what "why is it this big" asks for. */

@@ -95,6 +95,31 @@ test("an instruction's credentials are masked until revealed, and only what can 
   const copy = (list) => list.find((step) => step.verb === "COPY")
   expect(copy(read.steps)).toBe(copy(steps))
   expect(JSON.stringify(steps)).toContain("s3cret-arg")
+  // ENV, ARG and LABEL record their values unquoted: a credential is masked whole.
+  const spaced = maskSteps(
+    readSteps([
+      {
+        id: "f",
+        createdBy: "ENV SECRET_PHRASE=correct horse battery OTHER=kept words",
+        size: 0,
+        created: "",
+      },
+      {
+        id: "g",
+        createdBy: "LABEL app.webhook.secret=s3cret label value plain=yes",
+        size: 0,
+        created: "",
+      },
+      { id: "h", createdBy: "ARG NPM_TOKEN", size: 0, created: "" },
+    ]).steps,
+    "MASK",
+  )
+  expect(spaced.steps.map((step) => step.rest)).toEqual([
+    "NPM_TOKEN",
+    "app.webhook.secret=MASK plain=yes",
+    "SECRET_PHRASE=MASK OTHER=kept words",
+  ])
+  expect(spaced.masked).toBe(2)
   // Nothing to mask: the same list.
   const clean = readSteps([{ id: "a", createdBy: "COPY . /app", size: 1, created: "" }]).steps
   expect(maskSteps(clean, "MASK")).toEqual({ steps: clean, masked: 0 })

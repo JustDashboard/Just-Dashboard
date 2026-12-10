@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import {
+  assignments,
   foldPull,
   freshness,
   imageFreshness,
@@ -178,26 +179,98 @@ test("a RUN's build arguments are read apart from its command", () => {
     "NOTE=two words",
     "B=3",
   ])
-  // Exec form: no shell, the count's words are the arguments.
-  expect(layerInstruction('RUN |1 A=1 ["make","all"]')).toEqual({
+  // Exec form (`RUN ["make","all"]`, which history writes as its words): no
+  // shell, so the arguments run to the next `NAME=` and the last is one word.
+  expect(layerInstruction("RUN |1 A=1 make all # buildkit")).toEqual({
     verb: "RUN",
-    rest: '["make","all"]',
+    rest: "make all",
     args: ["A=1"],
   })
-  // A value the server withheld is one argument, though its mark is two words.
-  expect(layerInstruction('RUN |2 DB_PASSWORD=••• hidden A=1 ["make","all"]')).toEqual({
+  expect(layerInstruction("RUN |2 NOTE=two words TARGETARCH=amd64 true # buildkit")).toEqual({
     verb: "RUN",
-    rest: '["make","all"]',
+    rest: "true",
+    args: ["NOTE=two words", "TARGETARCH=amd64"],
+  })
+  // A value the server withheld is one argument, though its mark is two words.
+  expect(layerInstruction("RUN |2 DB_PASSWORD=••• hidden A=1 make all")).toEqual({
+    verb: "RUN",
+    rest: "make all",
     args: ["DB_PASSWORD=••• hidden", "A=1"],
+  })
+  expect(layerInstruction("RUN |2 A=1 DB_PASSWORD=••• hidden make all")).toEqual({
+    verb: "RUN",
+    rest: "make all",
+    args: ["A=1", "DB_PASSWORD=••• hidden"],
   })
   expect(layerInstruction("RUN |1 DB_PASSWORD=••• hidden /bin/sh -c ./migrate").args).toEqual([
     "DB_PASSWORD=••• hidden",
   ])
-  // A long line is read in one pass.
-  const long = `RUN |1 A=${"x ".repeat(100_000)}/bin/sh -c true`
-  const started = performance.now()
-  expect(layerInstruction(long).rest).toBe("true")
-  expect(performance.now() - started).toBeLessThan(500)
+  // A long line is read in one pass, with a shell and without.
+  for (const long of [
+    `RUN |1 A=${"x ".repeat(100_000)}/bin/sh -c true`,
+    `RUN |99999 ${"A=1 ".repeat(50_000)}true`,
+    `RUN |3 ${" A".repeat(100_000)} true`,
+    `RUN |2 A=1 ${"B=••• hidden ".repeat(20_000)}true`,
+  ]) {
+    const started = performance.now()
+    layerInstruction(long)
+    expect(performance.now() - started).toBeLessThan(500)
+  }
+  expect(layerInstruction(`RUN |1 A=${"x ".repeat(100_000)}/bin/sh -c true`).rest).toBe("true")
+})
+
+test("a history read step by step follows the shell its SHELL steps set", () => {
+  // BuildKit's lines and the classic builder's, as `docker history --no-trunc`
+  // printed them on Docker 29 for the same Dockerfile, newest first.
+  const read = (lines) =>
+    imageSteps(lines.map((createdBy) => ({ createdBy, size: 0, created: "" }))).map(
+      ({ verb, rest, args }) => (args ? { verb, rest, args } : { verb, rest }),
+    )
+  const args = ["DB_PASSWORD=s3cret-arg", "NOTE=two words"]
+  expect(
+    read([
+      "RUN |2 DB_PASSWORD=s3cret-arg NOTE=two words /bin/sh -o errexit -c echo custom > /c # buildkit",
+      "RUN /bin/sh -o errexit -c echo plain # buildkit",
+      "SHELL [/bin/sh -o errexit -c]",
+      "RUN |2 DB_PASSWORD=s3cret-arg NOTE=two words /bin/sh -c echo shell-form > /a # buildkit",
+      "ENV API_TOKEN=s3cret-env PLAIN=yes",
+    ]),
+  ).toEqual([
+    { verb: "ENV", rest: "API_TOKEN=s3cret-env PLAIN=yes" },
+    { verb: "RUN", rest: "echo shell-form > /a", args },
+    { verb: "SHELL", rest: "[/bin/sh -o errexit -c]" },
+    { verb: "RUN", rest: "echo plain" },
+    { verb: "RUN", rest: "echo custom > /c", args },
+  ])
+  expect(
+    read([
+      "/bin/sh -o errexit -c #(nop)  ONBUILD RUN ./configure",
+      "/bin/sh -o errexit -c echo plain",
+      "|2 DB_PASSWORD=s3cret-arg NOTE=two words /bin/sh -o errexit -c echo custom > /c",
+      "/bin/sh -o errexit -c #(nop)  SHELL [/bin/sh -o errexit -c]",
+      "/bin/sh -c #(nop)  ENV API_TOKEN=s3cret-env PLAIN=yes",
+    ]),
+  ).toEqual([
+    { verb: "ENV", rest: "API_TOKEN=s3cret-env PLAIN=yes" },
+    { verb: "SHELL", rest: "[/bin/sh -o errexit -c]" },
+    { verb: "RUN", rest: "echo custom > /c", args },
+    { verb: "RUN", rest: "echo plain" },
+    { verb: "ONBUILD", rest: "RUN ./configure" },
+  ])
+})
+
+test("assignments are read whole, a label's name with its dots", () => {
+  expect(assignments("SECRET_PHRASE=correct horse battery OTHER=1")).toEqual([
+    "SECRET_PHRASE=correct horse battery",
+    "OTHER=1",
+  ])
+  expect(assignments("app.webhook.secret=two words plain=yes", true)).toEqual([
+    "app.webhook.secret=two words",
+    "plain=yes",
+  ])
+  // Without the label's reading, a dotted name is part of the value before it.
+  expect(assignments("a=1 b.c=2")).toEqual(["a=1 b.c=2"])
+  expect(assignments("NPM_TOKEN")).toEqual(["NPM_TOKEN"])
 })
 
 test("an image's address is its id's hex, and a reference is one escaped segment", () => {
