@@ -4,7 +4,7 @@ import { fieldsEqual, fieldsOf, highlightRanges, lineValue, type LogLevel } from
 import { logLineKey } from "@/lib/log/line-key"
 import { READINGS_MINUTES, type ReadingFigure } from "@/lib/log/insights"
 import { eventMeta, lensFor, type LensReading, type LensView, type LogLens } from "@/lib/log/lenses"
-import { journalSource } from "@/lib/log/sources"
+import { journalSource, stackServiceOf } from "@/lib/log/sources"
 import type { LogFields, LogFilterState } from "@/components/logs/types"
 
 /*
@@ -143,6 +143,15 @@ export function readingLook(
  * mark its runs. A whole host's (the journal, the kernel, syslog) is every
  * service's at once, and a rule for each timer that fired was most of it.
  */
+/**
+ * Whether each line names what wrote it: the whole journal's units, a
+ * stack's services. One service of a stack is all one name, which the column
+ * would say on every line.
+ */
+export function namesSource(kind: LogSource["kind"], sourceId: string) {
+  return kind === "journal" || (kind === "stack" && stackServiceOf(sourceId) === undefined)
+}
+
 export function oneService(kind: LogSource["kind"], sourceId: string) {
   return (
     kind === "docker" ||

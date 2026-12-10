@@ -1,245 +1,139 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useMemo } from "react"
 import { get } from "@/lib/api"
-import { cn } from "@/lib/utils"
 import type { LogSearchResult, StackDetail } from "@/lib/types"
-import { stackSource } from "@/lib/log/sources"
+import { journalSource, stackServiceSource, stackSource } from "@/lib/log/sources"
 import { usePoll } from "@/hooks/use-poll"
-import { containerEventsView } from "@/components/docker/container-events"
-import { Sparkline } from "@/components/sparkline"
-import { ServiceLogs, type LogAsk, type ServiceLogSource } from "@/components/logs/service-logs"
-import { StatusDot } from "@/components/status-dot"
-import { ServiceLabel } from "@/components/docker/stack-diff"
-import { bucketTone, type ServiceReading } from "@/components/docker/stack-service-readings"
+import type { ServiceLogSource } from "@/components/logs/service-logs"
+import { DockerLogsWorkbench } from "@/components/docker/docker-logs-workbench"
+import type { ServiceReading } from "@/components/docker/stack-service-readings"
 
-/** How far back the strip counts, and how often it counts again. */
-const WINDOW_MS = 60 * 60_000
-const REFRESH_MS = 60_000
-
-type Activity = {
-  lines: Map<string, number>
-  errors: Map<string, number>
-  shape: Map<string, number[]>
-}
+/** How far back the picker counts a service's errors, and how often it counts again. */
+const ERRORS_WINDOW_MS = 60 * 60_000
+const ERRORS_REFRESH_MS = 60_000
 
 /**
- * Every container in the stack, as one log.
+ * A stack's logs, as a workbench: the container page's (`DockerLogsWorkbench`)
+ * over the stack's own sources.
  *
- * It was a socket of its own that followed the running services only and
- * wrote `db | ` in front of each line — so a crashed service's last words
- * were never in it, a JSON line stopped being JSON, and the only way to read
- * one service was to type its name into the filter. The stack is a log
- * source now (`stack:<project>`): every container's output merged by time,
- * the exited ones included, each line read through its own container's lens
- * and carrying its service as the lane down the left and as a field to
- * narrow by. Events is what Docker did to them, beside it.
+ * It was a grid of the services over the log — a card each with its state,
+ * a sparkline of the hour, its lines and its errors — which was the row of
+ * metric cards the operator had taken off the container's Logs. What the grid
+ * was for is in the source picker now: **All services** (`stack:<project>`,
+ * every container merged by time, the exited ones included, each line in its
+ * own container's lens and named by its service in its lane colour), then
+ * each service on its own (`stack:<project>/<service>`: all of its replicas,
+ * and the one a redeploy left beside its replacement, read through its own
+ * image's lens, so History keeps working across a recreate), then the Docker
+ * daemon. A service that wrote errors in the last hour says how many beside
+ * its name in the picker, in the danger ink.
  *
- * Over it, the services that write into it, the way the log page's rail
- * lists its sources: each in its lane, with its state, how much it wrote in
- * the last hour and in what shape, and its errors in red — so the service
- * that is shouting is found before a line is read, and a press narrows the
- * log to it.
+ * Events is what Docker did to the stack's containers, each row named by its
+ * service. An exit's "Output around this" opens History on the minute either
+ * side: on All services when that is what the reader has open, else on the
+ * service that exited.
  */
-export function StackLogs({
+export function StackLogsTab({
   stack,
   readings,
   productOf,
+  view,
+  className,
 }: {
   stack: StackDetail
   readings: ServiceReading[]
   productOf: (service: string) => string | undefined
+  /** "events" when the Overview's Recent asks for Events; read once, as the view mounts. */
+  view?: string
+  className?: string
 }) {
-  // As one string: the stack's poll hands a new array every ten seconds.
-  const images = stack.services
-    .map((service) => service.image)
-    .filter(Boolean)
-    .join(",")
-  const running = stack.services.some((service) => service.state === "running")
-  const source = stackSource(stack.name)
-  const sources = useMemo<ServiceLogSource[]>(
-    () => [
+  const all = stackSource(stack.name)
+  // Only the services with a container: one compose never created has no
+  // log to read, and its source would answer "not found".
+  const services = readings.filter((r) => r.containerId || r.orphan)
+  const errors = useServiceErrors(all)
+
+  // Compared as text: the readings are a new array on every frame of the
+  // socket, and the pane resets nothing for sources equal by id, but the
+  // picker's items are drawn again from these.
+  const key = JSON.stringify(
+    services.map((r) => ({
+      service: r.key,
+      state: r.state,
+      product: productOf(r.key),
+      errors: errors?.get(r.key) || undefined,
+    })),
+  )
+  const running = services.some((r) => r.state === "running")
+  const sources = useMemo<ServiceLogSource[]>(() => {
+    const each: { service: string; state: string; product?: string; errors?: number }[] =
+      JSON.parse(key)
+    return [
       {
-        id: source,
-        label: stack.name,
+        id: all,
+        label: "All services",
         kind: "stack",
         status: running ? "running" : "exited",
-        images: images ? images.split(",") : undefined,
         product: "docker-compose",
       },
-    ],
-    [source, stack.name, running, images],
-  )
-  const views = useMemo(() => [containerEventsView({ stack: stack.name })], [stack.name])
+      ...each.map((s) => ({
+        id: stackServiceSource(stack.name, s.service),
+        label: s.service,
+        kind: "stack" as const,
+        status: s.state,
+        product: s.product,
+        errors: s.errors,
+      })),
+      {
+        id: journalSource("docker.service"),
+        label: "Docker daemon",
+        kind: "journal",
+        product: "docker",
+      },
+    ]
+  }, [all, running, key, stack.name])
 
-  const names = readings.filter((r) => r.bucket !== "missing" || r.orphan).map((r) => r.key)
-  const activity = useActivity(source, names.slice(0, 12).join(","))
-  const [narrowed, setNarrowed] = useState<{ service: string; key: number }>()
-  const ask: (LogAsk & { key: string }) | undefined = narrowed && {
-    fields: narrowed.service ? { service: [narrowed.service] } : {},
-    key: `${narrowed.service}:${narrowed.key}`,
-  }
-  const narrow = (service: string) =>
-    setNarrowed((prev) => ({ service, key: (prev?.key ?? 0) + 1 }))
-  const chosen = narrowed?.service ?? ""
-
+  const known = new Set(sources.map((s) => s.id))
   return (
-    <div className="flex h-full min-h-0 min-w-0 animate-rise flex-col gap-4 pb-4">
-      <nav aria-label="Services in this log" className="min-w-0">
-        {/* A row that scrolls on a phone, where a column of six took the first screen. */}
-        <ul className="flex min-w-0 [scrollbar-width:none] gap-1.5 overflow-x-auto sm:grid sm:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] sm:overflow-visible [&::-webkit-scrollbar]:hidden [&>li]:w-40 [&>li]:shrink-0 sm:[&>li]:w-auto">
-          <li>
-            <ServiceButton
-              pressed={chosen === ""}
-              onClick={() => narrow("")}
-              label="Every service"
-              lines={sum(activity?.lines)}
-              errors={sum(activity?.errors)}
-            >
-              <span className="truncate text-body font-medium">Every service</span>
-            </ServiceButton>
-          </li>
-          {readings
-            .filter((r) => names.includes(r.key))
-            .map((reading) => (
-              <li key={reading.key}>
-                <ServiceButton
-                  pressed={chosen === reading.key}
-                  onClick={() => narrow(chosen === reading.key ? "" : reading.key)}
-                  label={`Only ${reading.key}`}
-                  lines={activity?.lines.get(reading.key)}
-                  errors={activity?.errors.get(reading.key)}
-                  shape={activity?.shape.get(reading.key)}
-                  lane={reading.lane}
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <ServiceLabel name={reading.key} product={productOf(reading.key)} />
-                    <StatusDot
-                      tone={bucketTone(reading.bucket)}
-                      live={reading.state === "running"}
-                      className="shrink-0"
-                    />
-                  </span>
-                </ServiceButton>
-              </li>
-            ))}
-        </ul>
-      </nav>
-      <ServiceLogs
-        sources={sources}
-        storageKey={`docker.stack.${stack.name}.logs`}
-        views={views}
-        ask={ask}
-        readings="lines"
-        className="min-h-0 flex-1"
-        paneClassName="min-h-[30rem]"
-      />
-    </div>
+    <DockerLogsWorkbench
+      scope={{ stack: stack.name, productOf }}
+      sources={sources}
+      storageKey={`docker.stack.${stack.name}.logs`}
+      sourceAround={(event, picked) => {
+        if (picked === "" || picked === all) return all
+        const own = event.service ? stackServiceSource(stack.name, event.service) : all
+        return known.has(own) ? own : all
+      }}
+      view={view}
+      className={className}
+    />
   )
-}
-
-function sum(counts: Map<string, number> | undefined) {
-  return counts ? [...counts.values()].reduce((a, b) => a + b, 0) : undefined
 }
 
 /**
- * What each service wrote in the last hour: its lines and their shape over
- * the hour, and its errors — two counts the log's own search answers, one
- * faceted and bucketed by service, one of errors faceted by service.
+ * Each service's errors in the last hour, for the picker: one search of the
+ * stack, faceted by service, that keeps no line.
  */
-function useActivity(source: string, services: string) {
-  const { data } = usePoll<Activity>(
+function useServiceErrors(source: string) {
+  const { data } = usePoll<Map<string, number>>(
     async (signal) => {
-      const since = new Date(Date.now() - WINDOW_MS).toISOString()
-      const [all, errors] = await Promise.all([
-        get<LogSearchResult>(
-          "/logs/search",
-          {
-            source,
-            since,
-            facets: "service",
-            facetLimit: 50,
-            histogramBy: "service",
-            histogramValues: services || undefined,
-            limit: 1,
-          },
-          signal,
-        ),
-        get<LogSearchResult>(
-          "/logs/search",
-          { source, since, levels: "critical,error", facets: "service", facetLimit: 50, limit: 1 },
-          signal,
-        ),
-      ])
-      const counts = (result: LogSearchResult) =>
-        new Map((result.facets?.service?.values ?? []).map((v) => [v.value, v.count]))
-      const shape = new Map(
-        services
-          .split(",")
-          .filter(Boolean)
-          .map((name) => [name, (all.histogram ?? []).map((b) => b.counts?.[name] ?? 0)]),
+      const result = await get<LogSearchResult>(
+        "/logs/search",
+        {
+          source,
+          since: new Date(Date.now() - ERRORS_WINDOW_MS).toISOString(),
+          levels: "critical,error",
+          facets: "service",
+          facetLimit: 50,
+          limit: 1,
+        },
+        signal,
       )
-      return { lines: counts(all), errors: counts(errors), shape }
+      return new Map((result.facets?.service?.values ?? []).map((v) => [v.value, v.count]))
     },
-    REFRESH_MS,
-    [source, services],
+    ERRORS_REFRESH_MS,
+    [source],
   )
   return data
-}
-
-function ServiceButton({
-  pressed,
-  onClick,
-  label,
-  lines,
-  errors,
-  shape,
-  lane,
-  children,
-}: {
-  pressed: boolean
-  onClick: () => void
-  label: string
-  lines?: number
-  errors?: number
-  shape?: number[]
-  lane?: string
-  children: React.ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      aria-label={label}
-      onClick={onClick}
-      className={cn(
-        "flex h-full w-full min-w-0 flex-col gap-1 rounded-lg border px-2.5 py-2 text-left focus-ring transition-colors",
-        pressed
-          ? "border-border-strong bg-accent"
-          : "border-hairline bg-card hover:border-border-strong",
-      )}
-    >
-      {children}
-      <span className="flex min-w-0 items-end justify-between gap-2">
-        <span className="numeric flex min-w-0 items-baseline gap-2 text-hint text-muted-foreground">
-          <span>{lines === undefined ? "—" : `${lines.toLocaleString()} lines`}</span>
-          {errors !== undefined && errors > 0 && (
-            <span className="font-medium text-destructive">
-              {errors.toLocaleString()} {errors === 1 ? "error" : "errors"}
-            </span>
-          )}
-        </span>
-        {shape && shape.some((v) => v > 0) && (
-          <Sparkline
-            values={shape}
-            width={44}
-            height={14}
-            color={lane}
-            label={`${label}: lines over the last hour`}
-            className="shrink-0"
-          />
-        )}
-      </span>
-    </button>
-  )
 }

@@ -46,7 +46,7 @@ import { COMPOSE_ACTIONS, type ComposeActionKey } from "@/components/docker/stac
 import { StackCompose, useComposeDraft } from "@/components/docker/stack-compose"
 import { StackFiles } from "@/components/docker/stack-files"
 import { StackHistory } from "@/components/docker/stack-history"
-import { StackLogs } from "@/components/docker/stack-logs"
+import { StackLogsTab } from "@/components/docker/stack-logs"
 import { StackMap } from "@/components/docker/stack-map"
 import { StackPreview } from "@/components/docker/stack-preview"
 import { StackRail, useStackRail } from "@/components/docker/stack-rail"
@@ -904,9 +904,9 @@ function StackBody({
                 />
               )}
             </TabsContent>
-            <TabsContent value="logs" className="min-h-0 flex-1 overflow-y-auto pt-5">
+            <TabsContent value="logs" className="flex min-h-0 flex-1 flex-col pt-5">
               {tab === "logs" && (
-                <StackLogs stack={data} readings={readings} productOf={productOf} />
+                <StackLogsTab stack={data} readings={readings} productOf={productOf} />
               )}
             </TabsContent>
           </Tabs>

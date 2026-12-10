@@ -1068,6 +1068,10 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
   - *History* (`docker/stack-history.tsx`) is a backup job's shape: a strip of time in the colour of
     each compose file — the lanes in order of first appearance, so the versions a history holds never
     share one — over a rail of the records and the one picked read whole.
-  - *Logs* (`docker/stack-logs.tsx`) keeps the log page's workspace and puts the services that write
-    into it over it, the way that page's rail lists its sources: lines and errors in the last hour,
-    their shape in the service's lane, a press narrowing the log to one.
+  - *Logs* (`docker/stack-logs.tsx`, 0.9.3) is the container's Logs workbench
+    (`docker/docker-logs-workbench.tsx`, which both pages draw): Output and Events on one strip, the
+    source picker naming the stack, each service on its own and the Docker daemon. The grid of service
+    cards it had over the log (lines, errors and a sparkline each) went: it was the metric-card row the
+    operator took off the container's Logs. A service's errors in the last hour are a count beside its
+    name in the picker's list, in the danger ink; lines are told apart by the service's name in its
+    lane colour, never a bar down the line.

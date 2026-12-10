@@ -388,8 +388,8 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
     specification still holding the placeholder in any of those fields (`MaskedField`).
   - **Tests.** `testdata/credentials.json` is the vectors `redact_command_test.go` and the
     frontend's `container-env.test.js` both run, with the lists each side compares against its own.
-- **A container's and a stack's output are log sources**, `docker:<id>` and `stack:<project>` on the
-  `/logs/*` routes (see [Logs](#logs)). `GET /docker/containers/{id}/logs`, its `/logs/stream` and
+- **A container's and a stack's output are log sources**, `docker:<id>`, `stack:<project>` and one
+  service's `stack:<project>/<service>` on the `/logs/*` routes (see [Logs](#logs)). `GET /docker/containers/{id}/logs`, its `/logs/stream` and
   `GET /docker/stacks/{name}/logs/stream` are gone: a second reader of the same lines with no lens and no
   filter, and nothing called them once both pages embedded the service logs.
 - **`CheckUpdate` compares the registry's current digest against the pulled one** — a more useful question
@@ -1379,7 +1379,15 @@ logrotate run, which is the question that sent people back to ssh and zgrep.
   containers are listed again and one that runs and is not followed is — the same container from its own
   newest line, a redeploy's replacement from the newest line its service sent, one stopped when the
   socket opened from then; the socket sends `eof` once nothing in the stack runs. History and export
-  merge into one collector, so a stack's search has one limit, one histogram and one set of facets. `journal-id:<ident>[,<ident>…]` is `journalctl -t` per
+  merge into one collector, so a stack's search has one limit, one histogram and one set of facets.
+  `stack:<project>/<service>` (0.9.3; the service a compose name, `stackService`) is the same narrowed
+  to one service's containers — its replicas, and the one a redeploy left exited beside its
+  replacement — for search, tail, export and `/logs/source` (labelled by the service, detailed as
+  "<project> · n containers", its lens the one those containers share), and 404 when no container
+  runs it. A container's output goes with the container: one compose removed on a recreate is not in
+  any later search. Every line of a stack's container carries its service, so a search or tail whose
+  `service` field chips rule a container out (`Filter.Admits`) does not read that container's log at
+  all. `journal-id:<ident>[,<ident>…]` is `journalctl -t` per
   identifier (1–16, each `procs.ValidateName`'d) and `kernel:` is `journalctl -k`; both are followable and
   searchable like `journal:`. `/logs/sources` lists one stack per compose project with its `images` and
   a status; `Source` and `LogJournalUnit` carry `lens`. `GET /logs/source?source=<id>` describes one
