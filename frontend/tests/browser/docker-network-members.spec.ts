@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright"
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 import {
   crowded,
   ctId,
@@ -297,7 +297,13 @@ test("a network nothing is on says so, with Attach", async ({ page }) => {
   await expect(pane(page).getByRole("textbox")).toHaveCount(0)
   await expect(pane(page).locator("[data-slot=member-count]")).toHaveCount(0)
   await expect(pane(page).locator("[data-slot=pane-header]")).toHaveCount(0)
-  await pane(page).getByRole("button", { name: "Attach", exact: true }).last().click()
+  // The next step is offered, but the head's Attach stays the one brand-faced command.
+  const face = (button: Locator) => button.evaluate((el) => getComputedStyle(el).backgroundColor)
+  const head = page.locator("[data-slot=network-identity]").getByRole("button", { name: "Attach" })
+  const offered = pane(page).getByRole("button", { name: "Attach", exact: true })
+  await expect(offered).toHaveCount(1)
+  expect(await face(offered)).not.toBe(await face(head))
+  await offered.click()
   const attach = page.getByRole("dialog", { name: "Attach a container" })
   await attach.getByRole("combobox").click()
   await page.getByRole("option", { name: "caddy" }).click()

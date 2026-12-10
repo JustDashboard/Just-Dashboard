@@ -150,8 +150,9 @@ export function NetworkMembersTab({
               // edges would be a frame in a frame.
               className="border-0 py-12"
               action={
+                // Outline: the head's Attach is the page's one brand-faced command.
                 canAttach && (
-                  <Button size="sm" onClick={onAttach}>
+                  <Button size="sm" variant="outline" onClick={onAttach}>
                     Attach
                   </Button>
                 )
