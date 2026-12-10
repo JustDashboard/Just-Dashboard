@@ -12,7 +12,7 @@ import { get } from "@/lib/api"
 import { githubRepoApi } from "@/lib/github"
 import type { GitHubAbility, GitHubLabel, GitHubRepositoryDetail } from "@/lib/github-types"
 import { cn } from "@/lib/utils"
-import { labelColour, reasonFor } from "@/components/github/repo/model"
+import { labelColour, reasonFor, type RepoTab } from "@/components/github/repo/model"
 
 /**
  * What every view of one repository shares: the connection it is read
@@ -27,6 +27,16 @@ export type RepoContextValue = {
   path: (suffix?: string) => string
   /** Reads the repository again: after a change, its abilities and settings may differ. */
   refresh: () => void
+  /**
+   * Bumped each time the reader asks the page to read everything again (its
+   * Refresh key), so a view reads its own lists again too.
+   */
+  round: number
+  /**
+   * Opens another view of the page, with that view's own place in the
+   * address (`{ pull: "12" }`): a step Back returns from.
+   */
+  openView: (view: RepoTab, params?: Record<string, string>) => void
   confirm: (request: ConfirmRequest) => void
   /** Why this dashboard account may not change things here (`service.control`), if it may not. */
   controlReason?: string
@@ -43,6 +53,13 @@ export function useRepo(): RepoContextValue {
   if (!value) throw new Error("useRepo outside a GitHub repository page")
   return value
 }
+
+/**
+ * The address's parameters a view keeps its place in beside `tab` (the pull
+ * request or issue open, the branch or workflow picked). They belong to one
+ * view, so the page drops them when the reader moves to another.
+ */
+export const REPO_VIEW_PARAMS = ["pull", "issue", "branch", "workflow"] as const
 
 export function repoPathOf(connection: number, fullName: string) {
   return (suffix = "") => githubRepoApi(connection, fullName, suffix)

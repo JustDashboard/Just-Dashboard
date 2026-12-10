@@ -3,7 +3,7 @@ import { HEAD_SHA, commits, mockGitHubRepo } from "./github-repo-fixture"
 
 /**
  * One GitHub repository's page (`/github/[owner]/[repo]`), against the
- * shared GitHub fixture: the detail-with-rail frame, each view, and every
+ * shared GitHub fixture: the page alone (no rail since 0.9.3), each view, and every
  * control the repository's abilities hold back saying why.
  */
 
@@ -22,81 +22,90 @@ async function oneHeight(rows: Locator) {
 }
 
 test.describe("the frame", () => {
-  test("the repositories stand beside the page, the one on screen current, every row one height", async ({
+  test("the page is the repository alone: no rail, no walk, its line and its views", async ({
     page,
   }) => {
     await mockGitHubRepo(page)
     await page.setViewportSize({ width: 1440, height: 1000 })
     await page.goto(API)
 
-    const rail = page.locator("[data-slot=github-repo-rail]")
-    await expect(rail).toBeVisible()
-    const rows = rail.getByRole("list", { name: "Repositories to open" }).getByRole("link")
-    await expect(rows).toHaveCount(9)
-    const current = rail.getByRole("link", { name: "northwind/api", exact: true })
-    await expect(current).toHaveAttribute("aria-current", "page")
-    await oneHeight(rows)
-    await expect(rail.getByText("9 repositories · recently updated")).toBeVisible()
-
     const identity = page.locator("[data-slot=github-repo-identity]")
     await expect(identity).toContainText("api")
     await expect(identity).toContainText("private")
-    await expect(identity).toContainText("main")
     // A checkout of it is on this server, so the command opens it in Local Git.
     await expect(identity.getByRole("link", { name: "Open in Local Git" })).toHaveAttribute(
       "href",
       "/git?repo=%2Fsrv%2Fnorthwind-api",
     )
-  })
+    // The GitHub page's repositories are one press back, not a rail beside it.
+    await expect(page.getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute(
+      "href",
+      "/github?account=1",
+    )
+    await expect(page.locator("[data-slot=github-repo-rail]")).toHaveCount(0)
+    await expect(page.getByRole("list", { name: "Repositories to open" })).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Next repository" })).toHaveCount(0)
+    await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
 
-  test("Alt+↓ walks the list with the view carried", async ({ page }) => {
-    await mockGitHubRepo(page)
-    await page.setViewportSize({ width: 1440, height: 1000 })
-    await page.goto(`${API}&tab=commits`)
-    await expect(page.locator("[data-slot=github-commits]")).toBeVisible()
-
+    // Alt+↓ walked the list; nothing walks it now.
     await page.keyboard.press("Alt+ArrowDown")
-    await expect(page).toHaveURL(/\/github\/mira-dev\/dotfiles\?account=1&tab=commits$/, {
-      timeout: 15_000,
-    })
-    const rail = page.locator("[data-slot=github-repo-rail]")
-    await expect(
-      rail.getByRole("link", { name: "mira-dev/dotfiles", exact: true }),
-    ).toHaveAttribute("aria-current", "page")
-    await page.getByRole("button", { name: "Previous repository" }).click()
-    await expect(page).toHaveURL(/\/github\/northwind\/api\?account=1&tab=commits$/)
+    await page.waitForTimeout(400)
+    await expect(page).toHaveURL(/\/github\/northwind\/api\?account=1$/)
+
+    const views = page.getByRole("tablist", { name: "Views of northwind/api" })
+    await expect(views.getByRole("tab")).toHaveText([
+      "Overview",
+      "Commits",
+      "Pull requests",
+      /^Issues/,
+      "Actions",
+      "Access",
+      "Settings",
+    ])
+    // The views run the sheet's width: the strip starts where the line does.
+    const strip = (await views.boundingBox())!
+    const line = (await identity.boundingBox())!
+    expect(Math.abs(strip.x - line.x)).toBeLessThan(2)
   })
 
-  test("the filters the list was left on narrow the rail, and Clear filters brings the rest back", async ({
+  test("an old address lands on the view that holds it now", async ({ page }) => {
+    await mockGitHubRepo(page)
+    await page.goto(`${API}&tab=branches`)
+    await expect(page.getByRole("tab", { name: "Commits" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+    await page.goto(`${API}&tab=collaborators`)
+    await expect(page.getByRole("tab", { name: "Access" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+  })
+
+  test("moving to another view leaves the last view's place in the address behind", async ({
     page,
   }) => {
     await mockGitHubRepo(page)
-    await page.addInitScript(() =>
-      sessionStorage.setItem(
-        "jd.session.state.entry.github.list.filters",
-        JSON.stringify({ query: "", state: "archived", owner: "", language: "", sort: "updated" }),
-      ),
-    )
-    await page.setViewportSize({ width: 1440, height: 1000 })
-    await page.goto(API)
-
-    const rail = page.locator("[data-slot=github-repo-rail]")
-    const rows = rail.getByRole("list", { name: "Repositories to open" }).getByRole("link")
-    await expect(rows).toHaveCount(2)
-    await expect(rows.first()).toHaveAttribute("aria-label", "northwind/api")
-    await expect(rows.nth(1)).toHaveAttribute("aria-label", "acme-labs/legacy-portal")
-    await expect(rail.getByText("1 of 9 · archived")).toBeVisible()
-    await rail.getByRole("button", { name: "Clear filters" }).click()
-    await expect(rows).toHaveCount(9)
+    await page.goto(`${API}&tab=pulls&pull=42`)
+    await page.getByRole("tab", { name: /^Issues/ }).click()
+    await expect(page).toHaveURL(/\?account=1&tab=issues$/)
   })
 
-  test("on a phone there is no rail and nothing scrolls sideways", async ({ page }) => {
+  test("the line says only what is not the expected answer", async ({ page }) => {
+    await mockGitHubRepo(page)
+    await page.goto(API)
+    const identity = page.locator("[data-slot=github-repo-identity]")
+    await expect(identity).toContainText(/pushed \d+\w ago|pushed just now/)
+    // Its stars and language are the Overview's.
+    await expect(identity).not.toContainText("stars")
+  })
+
+  test("on a phone nothing scrolls sideways", async ({ page }) => {
     await mockGitHubRepo(page)
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(API)
     await expect(page.locator("[data-slot=github-repo-identity]")).toContainText("api")
-    await expect(page.locator("[data-slot=github-repo-rail]")).toBeHidden()
-    for (const tab of ["overview", "pulls", "settings"]) {
+    for (const tab of ["overview", "commits", "pulls", "issues", "actions", "access", "settings"]) {
       await page.goto(`${API}&tab=${tab}`)
       await expect(page.locator("[data-slot=github-repo-identity]")).toBeVisible()
       const sideways = await page.evaluate(
@@ -126,14 +135,13 @@ test.describe("the frame", () => {
 })
 
 test.describe("the views", () => {
-  test("Overview wires the repository to its checkout and says what you can do", async ({
-    page,
-  }) => {
+  test("Overview says where it is on this server and what you can do", async ({ page }) => {
     await mockGitHubRepo(page)
     await page.goto(API)
-    await expect(
-      page.getByRole("link", { name: "Open /srv/northwind-api in Local Git" }),
-    ).toBeVisible()
+    await expect(page.getByRole("link", { name: "/srv/northwind-api" })).toHaveAttribute(
+      "href",
+      "/git?repo=%2Fsrv%2Fnorthwind-api",
+    )
     const abilities = page.locator("[data-slot=github-abilities]")
     await expect(abilities.getByRole("listitem")).toHaveCount(8)
     await expect(page.getByText("for selected repositories only")).toBeVisible()

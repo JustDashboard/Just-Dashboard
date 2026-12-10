@@ -1,43 +1,56 @@
 # One GitHub repository's page
 
 `/github/<owner>/<name>?account=<connection>&tab=<view>`: one repository on GitHub, read and changed
-through one connected GitHub account, on the detail-with-rail frame
-([`../recipes/detail-with-rail.md`](../recipes/detail-with-rail.md)). The API is
+through one connected GitHub account. Since 0.9.3 it is the repository alone, held to the shape a
+container's page took in #696 (the standard's *A repository is the whole page*): no rail of the other
+repositories, no walk, no picture. The API is
 `frontend/src/lib/github-types.ts`; every path is built by `githubRepoApi` and every address by
 `githubRepoHref` (`lib/github.ts`).
 
 **Files:** `app/(dashboard)/github/[owner]/[repo]/page.tsx` → `components/github/repo-page.tsx` (the
 frame, the account, the read, the failure states) and one file per part under
-`components/github/repo/`: `rail.tsx`, `identity.tsx`, `acts.tsx` (archive, visibility, delete),
+`components/github/repo/`: `identity.tsx`, `acts.tsx` (archive, visibility, delete),
 `overview.tsx`, `branches.tsx`, `commits.tsx`, `pulls.tsx`, `issues.tsx`, `actions.tsx`,
 `collaborators.tsx`, `settings.tsx`, `shared.tsx` (the repository context, gated buttons, paging) and
 `model.ts` (the pure logic, unit-tested in `model.test.js`).
 
 ## The frame
 
-- `DetailPage` named "Repository"; the way back is "GitHub" to `/github?account=<connection>`.
+- `Workspace` named "Repository" (its Refresh key reads the repository and bumps the context's
+  `round`, which each view's lists follow) round `Page fill="workspace"`. The head, in the page's
+  gutter: the way back, "GitHub" to `/github?account=<connection>`, and `?`; the identity line; the
+  view strip. Under it the open view, the whole width: Overview, Access and Settings are read in the
+  gutter (`max-w-[1440px]`); Commits, Pull requests, Issues and Actions are workbenches held to the
+  window, running to the sheet's edges (`REPO_WORKBENCH` in `model.ts`).
+- **The views in the address.** `?tab=` names the view; a bare address opens on the one last left.
+  `?tab=branches` lands on Commits and `?tab=collaborators` on Access, the views that hold them since
+  0.9.3 (`REPO_TAB_MOVED`, `repoTabOf`). A view keeps its own place beside it (`?pull=`, `?issue=`,
+  `?branch=`, `?workflow=`, `REPO_VIEW_PARAMS`), which the page drops when the reader moves to another
+  view; a press on another view's thing (a pull request on the Overview) goes through the context's
+  `openView`, pushed so Back returns.
 - **The account.** `?account=` names the connection. Without it the page reads `/github/connections`
   and the active connections' lists one at a time, and uses the first that lists the repository. None
   does: `MissingThing` "… is not reachable" with **Back to GitHub**.
 - **The read.** The repository (`GitHubRepositoryDetail`) is read once and again after every change,
   never on a timer. Each view reads its own lists when it opens.
-- **The rail** (`data-slot="github-repo-rail"`, from `xl`) is the list page's list for this account:
-  `useRepositoryList` (once a minute, keyed so it is shared) narrowed and ordered by
-  `narrowRepositories` with the filters in `useSessionState(GITHUB_LIST_FILTERS_KEY)`, which the list
-  page writes. Its search writes the same filters; **Clear filters** resets all but the sort. Rows are
-  links on the view on screen; Alt+↑ and Alt+↓ walk them with `?tab=` carried.
+- **No rail.** Until 0.9.3 the list page's repositories stood beside the page from `xl`, with Alt+↑
+  and Alt+↓ walking them. The operator took the rail away on 11 Dec 2026, as on a container's page:
+  the list is one press back.
 - **Failure states** (`RepoUnavailable`): `github_not_found` or `github_connection` →
   `MissingThing` with the way back; `github_reconnect` → a **Reconnect** link to the list page, which
   owns signing in; `github_rate_limited` → when the limit lifts (from `Retry-After`) and **Try
   again**; anything else → `ErrorState`.
 - **Loading.** The identity line in its loaded shape with the owner's face and the name the address
-  gives, its command's place held.
+  gives, its command's place held, and the strip's box and a reading view's padding under it
+  (`data-slot="github-repo-waiting"`), so nothing moves when the repository lands.
 
 ## The identity line
 
 `data-slot="github-repo-identity"`, labelled "About <owner>/<name>". The owner's `ForgeFace`, the name
-(the owner before it from `sm`), and the facts: archived first in the warning ink, visibility, the
-default branch, the role when below admin, then language, stars and last update (desk only).
+(the owner before it from `sm`), and only the facts that are not the expected answer: archived first
+in the warning ink, the visibility (private and internal in the primary ink), the repository it was
+forked from (desk only), the role when below admin, and when it was last pushed to, in one unit
+(desk only). Its language, stars and default branch are the Overview's About.
 
 The command is **Clone** (opens `CloneToServerDialog` from `components/github/clone-dialog.tsx`), or
 **Open** in Local Git when `localCheckoutsOf` finds a checkout of it in `/git/` (matched by remote).

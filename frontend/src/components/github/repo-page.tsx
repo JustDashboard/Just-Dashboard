@@ -1,11 +1,11 @@
 "use client"
 
 import Link from "next/link"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { Clock, GitHubMark } from "@/components/icons"
 import { useConfirm } from "@/components/confirm-dialog"
-import { DetailPage, useDetailTab, useSiblingSteps } from "@/components/detail-page"
+import { useDetailTab } from "@/components/detail-page"
 import { ForgeFace } from "@/components/git/marks"
 import { CloneToServerDialog } from "@/components/github/clone-dialog"
 import { RepoActions } from "@/components/github/repo/actions"
@@ -15,23 +15,27 @@ import { RepoCommits } from "@/components/github/repo/commits"
 import { RepoIdentity } from "@/components/github/repo/identity"
 import { RepoIssues } from "@/components/github/repo/issues"
 import {
-  REPO_TABS,
+  REPO_TAB_ADDRESSES,
   REPO_TAB_LABEL,
+  REPO_TABS,
+  REPO_WORKBENCH,
   repoFailure,
+  repoTabOf,
   type RepoTab,
 } from "@/components/github/repo/model"
 import { RepoOverview } from "@/components/github/repo/overview"
 import { RepoPulls } from "@/components/github/repo/pulls"
-import { RepoRail, repoKey, useRepoRail } from "@/components/github/repo/rail"
 import { RepoSettings } from "@/components/github/repo/settings"
-import { RepoProvider, repoPathOf } from "@/components/github/repo/shared"
+import { REPO_VIEW_PARAMS, RepoProvider, repoPathOf } from "@/components/github/repo/shared"
 import { IdentityHeader } from "@/components/identity-header"
 import { LoadingRows } from "@/components/loading"
 import { MissingThing } from "@/components/missing-thing"
+import { Page, PageContext } from "@/components/page"
 import { ErrorState } from "@/components/state"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
+import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { get } from "@/lib/api"
@@ -44,14 +48,37 @@ import type {
 } from "@/lib/github-types"
 import { decodeSegment } from "@/lib/route-params"
 import type { GitRepo } from "@/lib/types"
+import { cn } from "@/lib/utils"
+
+/** The page's gutter, said once for the head, the strip and the reading views. */
+const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
+
+/** A reading view's column: the gutter, room above and below, and a width it stops at. */
+const READING = cn("mx-auto w-full max-w-[1440px] py-6 md:py-8", GUTTER)
+
+/**
+ * A workbench view's box (Commits, Pull requests, Issues, Actions): a
+ * surface to work in rather than a page to read, so it runs to the sheet's
+ * edges with the window's height under the strip's hairline, draws no frame
+ * of its own and owns its scrolling (`recipes/workbench.md`).
+ */
+const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
 
 /**
  * One GitHub repository, as a place of its own (D9): the way back to the
- * GitHub page, the identity line, and its views in the address — Overview,
- * Branches, Commits, Pull requests, Issues, Actions, Collaborators and
- * Settings. From `xl` the list the reader came from stands beside it, in the
- * list page's own filters and order (`useRepoRail`), and Alt+↑ and Alt+↓
- * walk it with the view carried.
+ * GitHub page, the repository's line, and its views in the address.
+ *
+ * It had the GitHub page's repositories beside it from `xl` as a rail, with
+ * Alt+↑/↓ walking them, and its Overview opened on a picture of the
+ * repository wired to its checkouts on this server. The operator took both
+ * away on 11 Dec 2026, as they had on a container's page (#696): the page is
+ * the repository, its line and its views, the whole width of the sheet, and
+ * the checkouts are said in words on the Overview. The list is one press
+ * back.
+ *
+ * Overview, Access and Settings are read in the page's gutter; Commits,
+ * Pull requests, Issues and Actions are workbenches that run to the sheet's
+ * edges, a list beside the one thing picked in it.
  *
  * Everything is read through one connection, the GitHub account the page
  * acts as (`?account=`). Without one in the address, the first active
@@ -68,25 +95,40 @@ import type { GitRepo } from "@/lib/types"
 export function GitHubRepoPage() {
   const params = useParams<{ owner: string; repo: string }>()
   const fullName = `${decodeSegment(params.owner)}/${decodeSegment(params.repo)}`
-  const key = fullName.toLowerCase()
+  const refresh = useRef<() => void>(() => {})
+  const onRefresh = useCallback((run: () => void) => {
+    refresh.current = run
+  }, [])
+  return (
+    <Workspace
+      name="Repository"
+      stateKey="github.repo.page"
+      refresh={() => refresh.current()}
+      search={false}
+      rows={false}
+    >
+      <Page fill="workspace">
+        <RepoBody key={fullName.toLowerCase()} fullName={fullName} onRefresh={onRefresh} />
+      </Page>
+    </Workspace>
+  )
+}
+
+function RepoBody({
+  fullName,
+  onRefresh,
+}: {
+  fullName: string
+  /** Hands the page what its refresh key reads again. */
+  onRefresh: (run: () => void) => void
+}) {
   const router = useRouter()
   const search = useSearchParams()
-  const [tab, setTab] = useDetailTab(REPO_TABS, { remember: "github.repo.tab" })
+  const [address, setAddress] = useDetailTab(REPO_TAB_ADDRESSES, { remember: "github.repo.tab" })
+  // An old address to Branches or Collaborators lands on the view that holds it now.
+  const tab = repoTabOf(address)
   const account = useAccountFor(fullName, search.get("account"))
   const connection = account.connection
-  const rail = useRepoRail(connection)
-  const byKey = useMemo(
-    () => new Map(rail.rows.map((row) => [repoKey(row), row.fullName])),
-    [rail.rows],
-  )
-  const open = useCallback(
-    (next: string) =>
-      router.push(
-        githubRepoHref(byKey.get(next) ?? next, { account: connection ?? undefined, tab }),
-      ),
-    [router, byKey, connection, tab],
-  )
-  const steps = useSiblingSteps(rail.keys, key, open)
   const path = connection === null ? "" : githubRepoApi(connection, fullName)
   const detail = usePoll(
     (signal) => get<GitHubRepositoryDetail>(path, undefined, signal),
@@ -94,72 +136,106 @@ export function GitHubRepoPage() {
     [path],
     { enabled: connection !== null },
   )
+  // Bumped by the page's Refresh key, so a view's own lists are read again
+  // with the repository rather than only the line above them.
+  const [round, setRound] = useState(0)
+  const refreshDetail = detail.refresh
+  const reread = useCallback(() => {
+    refreshDetail()
+    setRound((n) => n + 1)
+  }, [refreshDetail])
+  useEffect(() => onRefresh(reread), [onRefresh, reread])
+
   const repo = detail.data
-  const listed = rail.rows.find((row) => repoKey(row) === key)
   const back = {
     href: connection === null ? "/github" : `/github?account=${connection}`,
     label: "GitHub",
   }
+  const failure = account.failure ?? (detail.error && !repo ? detail.error : undefined)
+  const unavailable = Boolean(failure || account.none)
 
-  const frame = (identity: React.ReactNode, body: React.ReactNode) => (
-    <DetailPage
-      name="Repository"
-      what="repository"
-      stateKey="github.repo.page"
-      refresh={detail.refresh}
-      steps={steps}
-      back={back}
-      title={repo?.fullName ?? fullName}
-      rail={<RepoRail rail={rail} connection={connection} current={key} pinned={repo} />}
-      identity={identity}
-    >
-      {body}
-    </DetailPage>
+  const head = (identity: React.ReactNode) => (
+    <div className={cn("flex min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6", GUTTER)}>
+      {/* The way back and the shortcuts' `?`, as every detail page opens. */}
+      <PageContext
+        back={back}
+        title={repo?.fullName ?? fullName}
+        actions={
+          <span className="flex items-center max-sm:hidden">
+            <WorkspaceHelp />
+          </span>
+        }
+      />
+      {identity}
+    </div>
   )
 
-  const failure = account.failure ?? (detail.error && !repo ? detail.error : undefined)
-  if (failure || account.none) {
-    return frame(
-      undefined,
-      <RepoUnavailable
-        fullName={fullName}
-        error={failure}
-        none={account.none}
-        back={back.href}
-        onRetry={detail.refresh}
-      />,
+  if (unavailable) {
+    return (
+      <>
+        {head(null)}
+        <div className={cn("py-6", GUTTER)}>
+          <RepoUnavailable
+            fullName={fullName}
+            error={failure}
+            none={account.none}
+            back={back.href}
+            onRetry={detail.refresh}
+          />
+        </div>
+      </>
     )
   }
   if (!repo || connection === null) {
-    return frame(
-      // The line's final shape while the repository is read, its command's
-      // and menu's places held, so nothing under it moves when it lands.
-      <IdentityHeader
-        loading
-        className="border-b-0 pb-0"
-        logo={
-          <ForgeFace
-            login={fullName.split("/")[0]}
-            provider="github"
-            className="size-10 rounded-lg max-sm:size-8"
+    return (
+      <>
+        {head(
+          // The line's final shape while the repository is read, its
+          // command's and menu's places held, so nothing under it moves when
+          // it lands.
+          <IdentityHeader
+            loading
+            className="border-b-0 pb-0"
+            logo={
+              <ForgeFace
+                login={fullName.split("/")[0]}
+                provider="github"
+                className="size-10 rounded-lg max-sm:size-8"
+              />
+            }
+            title={fullName.split("/")[1]}
+            command
+            menu={false}
+          />,
+        )}
+        {/* The strip's own box (its margin, its 40px and its hairline across
+            the sheet) and a reading view's padding, so neither moves when the
+            repository lands. */}
+        <div
+          className="flex min-h-0 flex-1 flex-col overflow-hidden"
+          data-slot="github-repo-waiting"
+        >
+          <div
+            aria-hidden
+            className={cn("mt-3 box-content h-10 shrink-0 border-b border-hairline", GUTTER)}
           />
-        }
-        title={listed?.name ?? fullName.split("/")[1]}
-        command
-        menu={false}
-      />,
-      <LoadingRows />,
+          <div className={cn("flex flex-col gap-3 py-6 md:py-8", GUTTER)}>
+            <LoadingRows rows={6} />
+          </div>
+        </div>
+      </>
     )
   }
   return (
     <RepoLoaded
-      key={`${connection}:${key}`}
+      key={`${connection}:${fullName.toLowerCase()}`}
       connection={connection}
       repo={repo}
+      round={round}
       refresh={detail.refresh}
       tab={tab}
-      setTab={setTab}
-      frame={frame}
+      setTab={setAddress}
+      head={head}
       onRenamed={(name) =>
         router.replace(githubRepoHref(`${repo.owner.login}/${name}`, { account: connection, tab }))
       }
@@ -170,34 +246,68 @@ export function GitHubRepoPage() {
 function RepoLoaded({
   connection,
   repo,
+  round,
   refresh,
   tab,
   setTab,
-  frame,
+  head,
   onRenamed,
 }: {
   connection: number
   repo: GitHubRepositoryDetail
+  round: number
   refresh: () => void
   tab: RepoTab
   setTab: (tab: string) => void
-  frame: (identity: React.ReactNode, body: React.ReactNode) => React.ReactNode
+  head: (identity: React.ReactNode) => React.ReactNode
   onRenamed: (name: string) => void
 }) {
   const { can } = useAuth()
+  const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const [cloning, setCloning] = useState(false)
   // Local Git's own list, matched by remote rather than by folder name.
   const local = usePoll(
     (signal) => get<{ available: boolean; repos: GitRepo[] }>("/git/", undefined, signal),
     0,
-    [],
+    [round],
   )
   const checkouts = localCheckoutsOf(local.data?.repos, repo.fullName)
   // The settings are mounted once opened and then kept, so an edit is
   // still held, and its bar still up, while another view is looked at.
   const [settingsOpened, setSettingsOpened] = useState(tab === "settings")
   if (tab === "settings" && !settingsOpened) setSettingsOpened(true)
+
+  // A view's own place in the address (the pull request open, the branch
+  // picked) belongs to that view, so moving to another leaves it behind.
+  const switchTab = useCallback(
+    (next: string) => {
+      const url = new URL(window.location.href)
+      let dropped = false
+      for (const name of REPO_VIEW_PARAMS) {
+        if (url.searchParams.has(name)) {
+          url.searchParams.delete(name)
+          dropped = true
+        }
+      }
+      if (dropped) window.history.replaceState(null, "", `${url.pathname}${url.search}`)
+      setTab(next)
+    },
+    [setTab],
+  )
+  // A press on another view's thing from this one (a pull request on the
+  // Overview): a step Back returns from, so it is pushed.
+  const openView = useCallback(
+    (view: RepoTab, params: Record<string, string> = {}) => {
+      const href = githubRepoHref(repo.fullName, { account: connection, tab: view })
+      const query = new URLSearchParams(params).toString()
+      router.push(query ? `${href}${href.includes("?") ? "&" : "?"}${query}` : href, {
+        scroll: false,
+      })
+    },
+    [router, repo.fullName, connection],
+  )
+
   const views: TabView<RepoTab>[] = REPO_TABS.map((key) => ({
     key,
     label: REPO_TAB_LABEL[key],
@@ -208,6 +318,8 @@ function RepoLoaded({
     repo,
     path: repoPathOf(connection, repo.fullName),
     refresh,
+    round,
+    openView,
     confirm,
     controlReason: can("service.control")
       ? undefined
@@ -216,55 +328,98 @@ function RepoLoaded({
       ? undefined
       : "Your dashboard account may not take destructive actions.",
   }
+  const reading = (view: RepoTab) =>
+    cn("min-h-0 flex-1 overflow-y-auto", tab === view && "animate-rise")
+  const pane = (view: RepoTab) => (REPO_WORKBENCH[view] ? WORKBENCH_PANE : reading(view))
+
   return (
     <RepoProvider value={value}>
-      {frame(
-        <RepoIdentity checkouts={checkouts} onClone={() => setCloning(true)} />,
-        <>
-          <Tabs value={tab} onValueChange={setTab} className="gap-0">
-            <ViewTabList label={`Views of ${repo.fullName}`} views={views} value={tab} sticky />
-            <TabsContent value="overview" className="pt-6">
-              {tab === "overview" && (
-                <RepoOverview
-                  checkouts={checkouts}
-                  checkoutsLoading={!local.data && local.loading}
-                  onClone={() => setCloning(true)}
-                />
-              )}
-            </TabsContent>
-            <TabsContent value="branches" className="pt-4">
-              {tab === "branches" && <RepoBranches />}
-            </TabsContent>
-            <TabsContent value="commits" className="pt-4">
-              {tab === "commits" && <RepoCommits />}
-            </TabsContent>
-            <TabsContent value="pulls" className="pt-4">
-              {tab === "pulls" && <RepoPulls />}
-            </TabsContent>
-            <TabsContent value="issues" className="pt-4">
-              {tab === "issues" && <RepoIssues />}
-            </TabsContent>
-            <TabsContent value="actions" className="pt-4">
-              {tab === "actions" && <RepoActions />}
-            </TabsContent>
-            <TabsContent value="collaborators" className="pt-4">
-              {tab === "collaborators" && <RepoCollaborators />}
-            </TabsContent>
-            <TabsContent value="settings" forceMount hidden={tab !== "settings"} className="pt-6">
-              {settingsOpened && <RepoSettings onRenamed={onRenamed} />}
-            </TabsContent>
-          </Tabs>
-          <CloneToServerDialog
-            open={cloning}
-            onOpenChange={setCloning}
-            connection={connection}
-            repository={repo}
-            onCloned={() => local.refresh()}
-          />
-          {dialog}
-        </>,
-      )}
+      {head(<RepoIdentity checkouts={checkouts} onClone={() => setCloning(true)} />)}
+      <Tabs value={tab} onValueChange={switchTab} className="flex min-h-0 flex-1 flex-col gap-0">
+        <ViewTabList
+          label={`Views of ${repo.fullName}`}
+          views={views}
+          value={tab}
+          className={cn("mt-3", GUTTER)}
+        />
+        <TabsContent value="overview" className={pane("overview")}>
+          {tab === "overview" && (
+            <div className={READING}>
+              <RepoOverview
+                checkouts={checkouts}
+                checkoutsLoading={!local.data && local.loading}
+                onClone={() => setCloning(true)}
+              />
+            </div>
+          )}
+        </TabsContent>
+        <TabsContent value="commits" className={pane("commits")}>
+          {tab === "commits" && (
+            <Interim>
+              <RepoBranches />
+              <RepoCommits />
+            </Interim>
+          )}
+        </TabsContent>
+        <TabsContent value="pulls" className={pane("pulls")}>
+          {tab === "pulls" && (
+            <Interim>
+              <RepoPulls />
+            </Interim>
+          )}
+        </TabsContent>
+        <TabsContent value="issues" className={pane("issues")}>
+          {tab === "issues" && (
+            <Interim>
+              <RepoIssues />
+            </Interim>
+          )}
+        </TabsContent>
+        <TabsContent value="actions" className={pane("actions")}>
+          {tab === "actions" && (
+            <Interim>
+              <RepoActions />
+            </Interim>
+          )}
+        </TabsContent>
+        <TabsContent value="access" className={pane("access")}>
+          {tab === "access" && (
+            <div className={READING}>
+              <RepoCollaborators />
+            </div>
+          )}
+        </TabsContent>
+        <TabsContent
+          value="settings"
+          forceMount
+          hidden={tab !== "settings"}
+          className={pane("settings")}
+        >
+          {settingsOpened && (
+            <div className={READING}>
+              <RepoSettings onRenamed={onRenamed} />
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
+      <CloneToServerDialog
+        open={cloning}
+        onOpenChange={setCloning}
+        connection={connection}
+        repository={repo}
+        onCloned={() => local.refresh()}
+      />
+      {dialog}
     </RepoProvider>
+  )
+}
+
+/** Until a view is drawn as a workbench, it scrolls in the workbench's box with the gutter. */
+function Interim({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className={cn("flex flex-col gap-8", READING)}>{children}</div>
+    </div>
   )
 }
 
@@ -328,7 +483,7 @@ function useAccountFor(
  * The repository could not be shown: GitHub says it is not there or this
  * account cannot see it, the sign-in has to be made again, the rate limit is
  * spent, or the read failed. Each says what happened in one sentence and
- * offers the one step that helps; the rail stays beside it.
+ * offers the one step that helps.
  */
 function RepoUnavailable({
   fullName,

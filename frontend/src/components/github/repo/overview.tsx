@@ -6,10 +6,8 @@ import {
   CheckCircle,
   Download,
   Eye,
-  FolderOpen,
   Link as LinkGlyph,
   LockClosed,
-  Servers,
   ShieldCheck,
   Slash,
   Star,
@@ -17,11 +15,8 @@ import {
 import { IssueMark, SourceFork } from "@/components/git/glyphs"
 import { LanguageBar, LanguageList } from "@/components/git/languages"
 import { BranchChip, ForgeFace, ShortSha } from "@/components/git/marks"
-import { WireFlow, type WireFlowNode } from "@/components/wire/wire-flow"
-import { WireMark } from "@/components/wire/wire"
 import { Markdown } from "@/components/markdown"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { ProductGlyph } from "@/components/product-logo"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
@@ -44,11 +39,11 @@ import { cn } from "@/lib/utils"
  * The repository as GitHub opens it: the code's front page in the main
  * column and what the repository is in a narrow one beside it.
  *
- * First, across both, the picture (D2) of the repository on GitHub wired to
- * its checkouts on this server, or one sentence and **Clone** when there are
- * none. Then the main column: the README, headed by the last commit on the
- * default branch, drawn as GitHub draws it, and what this page lets you do
- * here and why not the rest. The side column is **About** — the description, the
+ * First, across both, where it is on this server, in words (the picture of
+ * it wired to its checkouts went on 11 Dec 2026: no illustrations), or one
+ * sentence and **Clone** when there is none. Then the main column: the
+ * README, headed by the last commit on the default branch, drawn as GitHub
+ * draws it, and what this page lets you do here and why not the rest. The side column is **About** — the description, the
  * homepage, the topics, the counts by their glyphs — and the languages as
  * GitHub's bar in Linguist's colours, with each language's own logo.
  *
@@ -69,10 +64,8 @@ export function RepoOverview({
       data-slot="github-repo-overview"
       className="grid min-w-0 gap-8 pb-6 lg:grid-cols-[minmax(0,1fr)_15rem] xl:gap-x-10"
     >
-      {/* The picture runs across both columns: its three stations need the
-          width, and beside the rail a half-width one broke every path. */}
       <div className="min-w-0 lg:col-span-2">
-        <CheckoutPicture checkouts={checkouts} loading={checkoutsLoading} onClone={onClone} />
+        <OnThisServer checkouts={checkouts} loading={checkoutsLoading} onClone={onClone} />
       </div>
       <aside
         aria-label="About this repository"
@@ -89,7 +82,11 @@ export function RepoOverview({
   )
 }
 
-function CheckoutPicture({
+/**
+ * Where the repository is on this server, in words: each checkout's folder
+ * and branch, opening it in Local Git, or one sentence and **Clone**.
+ */
+function OnThisServer({
   checkouts,
   loading,
   onClone,
@@ -99,47 +96,20 @@ function CheckoutPicture({
   onClone: () => void
 }) {
   const { repo, controlReason } = useRepo()
-  const nodes: WireFlowNode[] = checkouts.map((checkout) => ({
-    id: checkout.path,
-    mark: (size) => (
-      <WireMark tone="logo" size={size === "lg" ? "md" : size}>
-        <ProductGlyph id="git" />
-      </WireMark>
-    ),
-    eyebrow: checkout.worktree ? "Worktree" : "Checkout",
-    title: <span className="font-mono">{checkout.path}</span>,
-    hint: (
-      <span className="inline-flex items-center gap-1.5">
-        <BranchChip branch={checkout.branch} detached={checkout.detached} />
-        {checkout.dirty && <span>{plural(checkout.changes, "change")}</span>}
-      </span>
-    ),
-    name: checkout.path,
-    href: localGitHref(checkout.path),
-    label: `Open ${checkout.path} in Local Git`,
-    line: { state: checkout.behind > 0 || checkout.ahead > 0 ? "warning" : "up" },
-  }))
   return (
     <Panel plain aria-label="On this server">
       <PanelHeader
         title="On this server"
-        actions={
-          checkouts.length > 0 ? (
-            <span className="numeric text-hint text-muted-foreground">
-              {plural(checkouts.length, "checkout")}
-            </span>
-          ) : undefined
-        }
+        count={checkouts.length > 0 ? plural(checkouts.length, "checkout") : undefined}
       />
       <PanelBody flush>
-        {!loading && checkouts.length === 0 ? (
+        {loading ? (
+          <Skeleton className="h-5 w-1/2" />
+        ) : checkouts.length === 0 ? (
           <div
             data-slot="github-no-checkout"
             className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3 py-2"
           >
-            <WireMark tone="neutral" size="md">
-              <FolderOpen aria-hidden />
-            </WireMark>
             <p className="min-w-0 flex-1 text-body text-muted-foreground">
               {repo.fullName} has no checkout on this server yet.
             </p>
@@ -151,45 +121,19 @@ function CheckoutPicture({
             )}
           </div>
         ) : (
-          <WireFlow
-            size="sm"
-            phone="marks"
-            loading={loading}
-            start={{
-              title: "On GitHub",
-              nodes: [
-                {
-                  id: "github",
-                  mark: (size) => (
-                    <WireMark tone="logo" size={size === "lg" ? "md" : size}>
-                      <ForgeFace
-                        login={repo.owner.login}
-                        provider="github"
-                        className="size-full rounded-[inherit]"
-                      />
-                    </WireMark>
-                  ),
-                  eyebrow: "GitHub",
-                  title: <span className="font-mono">{repo.fullName}</span>,
-                  hint: repo.visibility,
-                  name: repo.fullName,
-                  line: { state: "up" },
-                },
-              ],
-              loadingRows: 1,
-            }}
-            hub={{
-              mark: (
-                <WireMark tone="brand" size="lg">
-                  <Servers aria-hidden />
-                </WireMark>
-              ),
-              eyebrow: "Local Git",
-              title: "This server",
-              loadingLines: { title: "This server", hint: 0 },
-            }}
-            end={{ title: "Checkouts", nodes, loadingRows: 1 }}
-          />
+          <ul className="min-w-0 divide-y divide-hairline" data-slot="github-checkouts">
+            {checkouts.map((checkout) => (
+              <li key={checkout.path} className="flex min-w-0 items-center gap-3 py-2">
+                <a
+                  href={localGitHref(checkout.path)}
+                  className="min-w-0 truncate rounded-sm font-mono text-body focus-ring hover:underline"
+                >
+                  {checkout.path}
+                </a>
+                <BranchChip branch={checkout.branch} detached={checkout.detached} />
+              </li>
+            ))}
+          </ul>
         )}
       </PanelBody>
     </Panel>

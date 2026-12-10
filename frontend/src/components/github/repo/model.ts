@@ -16,27 +16,61 @@ import type {
  * apart. Kept out of the components so `bun test` reaches it.
  */
 
+/**
+ * The views the strip draws, in its order. Branches and Commits were two
+ * views until 0.9.3 and are one workbench now (the branches beside the
+ * history of the one picked), and Collaborators became Access, where who
+ * else reaches the repository sits beside what you may do there.
+ */
 export const REPO_TABS = [
   "overview",
-  "branches",
   "commits",
   "pulls",
   "issues",
   "actions",
-  "collaborators",
+  "access",
   "settings",
 ] as const
 export type RepoTab = (typeof REPO_TABS)[number]
 
+/** The views an address may still name from before 0.9.3, and where each went. */
+export const REPO_TAB_MOVED = { branches: "commits", collaborators: "access" } as const
+type MovedTab = keyof typeof REPO_TAB_MOVED
+
+/** Every `?tab=` the page takes: its views and the old names it maps onto them. */
+export const REPO_TAB_ADDRESSES = [
+  ...REPO_TABS,
+  ...(Object.keys(REPO_TAB_MOVED) as MovedTab[]),
+] as const
+export type RepoTabAddress = (typeof REPO_TAB_ADDRESSES)[number]
+
+/** The view an address lands on. */
+export function repoTabOf(address: RepoTabAddress): RepoTab {
+  return (REPO_TAB_MOVED as Record<string, RepoTab>)[address] ?? (address as RepoTab)
+}
+
 export const REPO_TAB_LABEL: Record<RepoTab, string> = {
   overview: "Overview",
-  branches: "Branches",
   commits: "Commits",
   pulls: "Pull requests",
   issues: "Issues",
   actions: "Actions",
-  collaborators: "Collaborators",
+  access: "Access",
   settings: "Settings",
+}
+
+/**
+ * Which views are read in the page's gutter and which are workbenches held
+ * to the window, running to the sheet's edges (`recipes/workbench.md`).
+ */
+export const REPO_WORKBENCH: Record<RepoTab, boolean> = {
+  overview: false,
+  commits: true,
+  pulls: true,
+  issues: true,
+  actions: true,
+  access: false,
+  settings: false,
 }
 
 /** The reason an ability is false, or undefined when it is not. */

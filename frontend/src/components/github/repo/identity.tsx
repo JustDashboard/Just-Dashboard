@@ -3,29 +3,34 @@
 import Link from "next/link"
 import { Archive, ArrowUpRight, Copy, Download, Eye, FolderOpen, Trash } from "@/components/icons"
 import { Fact } from "@/components/fact-line"
-import { ForgeFace, BranchChip } from "@/components/git/marks"
+import { ForgeFace } from "@/components/git/marks"
 import { IdentityHeader } from "@/components/identity-header"
-import { LanguageMark } from "@/components/language-icon"
 import { Button } from "@/components/ui/button"
 import { VerbMenu, type VerbSpec } from "@/components/verbs"
 import { useRepoActs } from "@/components/github/repo/acts"
+import { useNow } from "@/hooks/use-now"
 import { roleWord } from "@/components/github/repo/model"
 import { useActReason, useRepo } from "@/components/github/repo/shared"
 import { copyText } from "@/lib/clipboard"
-import { compactCount, relativeTime } from "@/lib/format"
+import { ago, timestamp } from "@/lib/format"
 import { localGitHref } from "@/lib/github"
 import type { GitRepo } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 /**
  * The line the repository page opens on: the owner's face, the name, and
- * the facts a repository is told apart by, archived first because it is the
- * one that changes what can be done. The command is getting the code onto
- * this server (**Clone**), or opening it in Local Git once it is there; every
- * other verb is behind `⋯`, Delete last in the destructive ink. A verb the
- * repository's abilities hold back stays in the menu, off, with the reason
- * on hover and focus, so the reader learns what is missing rather than
- * wondering where the verb went.
+ * after it only the facts that are not the expected answer (as a
+ * container's line says, 8 Dec 2026): archived first, because it changes
+ * what can be done, then its visibility, the repository it was forked from,
+ * the reader's role where it is less than admin, and when it was last
+ * pushed to. Its language, stars and default branch are the Overview's
+ * About.
+ *
+ * The command is getting the code onto this server (**Clone**), or opening
+ * it in Local Git once it is there; every other verb is behind `⋯`, Delete
+ * last in the destructive ink. A verb the repository's abilities hold back
+ * stays in the menu, off, with the reason on hover and focus, so the reader
+ * learns what is missing rather than wondering where the verb went.
  */
 export function RepoIdentity({
   checkouts,
@@ -37,12 +42,14 @@ export function RepoIdentity({
 }) {
   const { repo, controlReason } = useRepo()
   const acts = useRepoActs()
-  const updated = repo.pushedAt ?? repo.updatedAt
+  const pushed = repo.pushedAt ?? repo.updatedAt
+  const now = useNow(60_000)
   const local = checkouts[0]
   return (
     <IdentityHeader
       label={`About ${repo.fullName}`}
       slot="github-repo-identity"
+      // The views strip under it draws the rule, so the line draws none of its own.
       className="animate-rise border-b-0 pb-0"
       logo={
         <ForgeFace
@@ -65,19 +72,15 @@ export function RepoIdentity({
           <Fact className={cn(repo.visibility !== "public" && "text-foreground")}>
             {repo.visibility}
           </Fact>
-          <Fact>
-            <BranchChip branch={repo.defaultBranch} title="Default branch" />
-          </Fact>
-          {repo.role !== "admin" && <Fact>{roleWord(repo.role)}</Fact>}
-          {repo.language && (
-            <Fact className="max-sm:hidden">
-              <LanguageMark language={repo.language} />
+          {repo.parent && (
+            <Fact className="max-sm:hidden" title={`Forked from ${repo.parent.fullName}`}>
+              fork of <span className="font-mono">{repo.parent.fullName}</span>
             </Fact>
           )}
-          <Fact className="numeric max-sm:hidden">{compactCount(repo.stars)} stars</Fact>
-          {updated && (
-            <Fact className="numeric max-sm:hidden" title={updated}>
-              updated {relativeTime(updated)}
+          {repo.role !== "admin" && <Fact>{roleWord(repo.role)}</Fact>}
+          {pushed && (
+            <Fact className="numeric max-sm:hidden" title={timestamp(pushed)}>
+              pushed {ago(new Date(pushed).getTime(), now)}
             </Fact>
           )}
         </>
