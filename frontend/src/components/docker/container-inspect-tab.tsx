@@ -4,9 +4,11 @@ import { useMemo, useState } from "react"
 import {
   Box,
   ChevronRight,
+  Clock,
   CodeBracket,
   Copy,
   FolderClosed,
+  GitTag,
   Hash,
   Heart,
   Layers,
@@ -47,8 +49,10 @@ import {
 /** Each section as the thing it describes, the way the rest of the page draws them. */
 const GLYPH: Record<string, Icon> = {
   [SUMMARY]: Box,
-  [IMAGE_SUMMARY]: Layers,
+  // An image's own fields are its names (tags, digests); its layers are GraphDriver's.
+  [IMAGE_SUMMARY]: GitTag,
   RootFS: Hash,
+  Metadata: Clock,
   Config: SettingsSliders,
   State: Heart,
   HostConfig: Servers,

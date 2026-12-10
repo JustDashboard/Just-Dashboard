@@ -232,7 +232,11 @@ function ImageSettingsView({ detail, doc }: { detail: ImageDetail; doc: Record<s
           <Section
             title="Labels"
             count={labels.oci.length + labels.rest.length}
-            actions={labels.rest.length > 0 && <LabelsButton labels={labels.rest} />}
+            actions={
+              labels.rest.length > 0 && (
+                <LabelsButton labels={labels.rest} more={labels.oci.length > 0} />
+              )
+            }
           >
             {labels.oci.length > 0 && (
               <DetailList ruled labelWidth="fixed" size="body">
@@ -397,14 +401,25 @@ function TagRun({ values }: { values: string[] }) {
 /**
  * The labels that are not the publisher's facts, behind their count: an
  * image's build labels are rarely the question, and listing them would make
- * the section the page.
+ * the section the page. "N more" under the facts, "Show" where there are
+ * none (the section's count says how many). The name a screen reader hears
+ * starts with the words drawn (axe: label-content-name-mismatch).
  */
-function LabelsButton({ labels }: { labels: [string, string][] }) {
+function LabelsButton({ labels, more }: { labels: [string, string][]; more: boolean }) {
+  const words = more ? `${labels.length} more` : "Show"
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button size="xs" variant="outline" aria-label={`Show ${plural(labels.length, "label")}`}>
-          {labels.length === 1 ? "1 more" : `${labels.length} more`}
+        <Button
+          size="xs"
+          variant="outline"
+          aria-label={
+            more
+              ? `${labels.length} more ${labels.length === 1 ? "label" : "labels"}`
+              : `Show ${plural(labels.length, "label")}`
+          }
+        >
+          {words}
         </Button>
       </PopoverTrigger>
       <PopoverContent

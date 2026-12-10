@@ -400,6 +400,108 @@ test("a credential in an image's command or labels is masked until revealed", as
   await expect(page.getByText(/url-pass/).first()).toBeVisible()
 })
 
+test("a credential in a build step is masked in Layers and the Overview until revealed", async ({
+  page,
+}) => {
+  await mockImages(page)
+  const created = IMAGES[0].created
+  const MB = 1024 * 1024
+  const detail = {
+    ...imageDetail(IMAGES[0].id),
+    layers: [
+      {
+        id: `sha256:${NGINX}`,
+        created,
+        createdBy: "RUN |1 API_TOKEN=arg-pass /bin/sh -c ./setup --password flag-pass",
+        size: 30 * MB,
+        tags: [],
+      },
+      {
+        id: "<missing>",
+        created,
+        createdBy: "/bin/sh -c #(nop)  ENV DB_PASSWORD=env-pass",
+        size: 0,
+        tags: [],
+      },
+      {
+        id: "<missing>",
+        created,
+        createdBy: "/bin/sh -c #(nop) ADD file:abc in / ",
+        size: 8 * MB,
+        tags: [],
+      },
+    ],
+  }
+  await mockOne(page, detail)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto(`/docker/images/${NGINX}`)
+
+  const largest = section(page, "Largest layers")
+  await expect(largest).toContainText("./setup --password")
+  await expect(largest).not.toContainText("flag-pass")
+  // The section's way on names where it lands: the layers.
+  await largest.getByRole("button", { name: "All layers" }).click()
+  await expect(page).toHaveURL(new RegExp(`/docker/images/${NGINX}\\?tab=layers$`))
+  await expect(listed(page).getByRole("radio", { name: "Layers" })).toBeChecked()
+
+  await listed(page).getByRole("radio", { name: "Every step" }).click()
+  await expect(steps(page)).toHaveCount(3)
+  const workbench = page.locator("[data-slot=image-layers]")
+  for (const secret of ["arg-pass", "flag-pass", "env-pass"])
+    await expect(workbench).not.toContainText(secret)
+  // The filter reads what is drawn, so a masked value is not found by searching for it.
+  await page.getByLabel("Filter the steps").fill("env-pass")
+  await expect(workbench).toContainText("No step matches")
+  await page.getByLabel("Filter the steps").fill("")
+  await page.getByRole("button", { name: "Reveal 3" }).click()
+  await expect(stepPane(page)).toContainText("flag-pass")
+  await expect(stepPane(page).getByRole("region", { name: "Build arguments" })).toContainText(
+    "arg-pass",
+  )
+  await expect(workbench).toContainText("env-pass")
+  await page.getByRole("button", { name: "Hide", exact: true }).click()
+  await expect(workbench).not.toContainText("flag-pass")
+})
+
+test("labels that are not the publisher's facts wait behind a button that says so, and an ONBUILD credential is masked", async ({
+  page,
+}) => {
+  await mockImages(page)
+  const raw = imageRaw(IMAGES[0].id)
+  let labels: Record<string, string> = { maintainer: "Example Team", "com.example.build": "41" }
+  await page.route(`**/api/v1/docker/images/*/raw`, (route) =>
+    json(route, {
+      ...raw,
+      Config: {
+        ...raw.Config,
+        Labels: labels,
+        OnBuild: ["RUN ./configure --password onbuild-pass"],
+      },
+    }),
+  )
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto(`/docker/images/${NGINX}?tab=configuration`)
+
+  const runs = section(page, "Runs")
+  await expect(runs).toContainText("./configure --password")
+  await expect(runs).not.toContainText("onbuild-pass")
+  // No fact is listed, so the button says Show, and its name starts with it.
+  const shown = section(page, "Labels")
+  await shown.getByRole("button", { name: "Show 2 labels" }).click()
+  await expect(page.getByRole("list", { name: "Labels" })).toContainText("com.example.build")
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "Reveal 1" }).click()
+  await expect(runs).toContainText("onbuild-pass")
+
+  // Under a publisher's fact the rest are "N more".
+  labels = { "org.opencontainers.image.source": "https://example.com/src", maintainer: "Example" }
+  await page.reload()
+  await expect(section(page, "Labels")).toContainText("https://example.com/src")
+  await expect(section(page, "Labels").getByRole("button", { name: "1 more label" })).toHaveText(
+    "1 more",
+  )
+})
+
 test("an image nothing runs is asked about on Check, and can be removed from the Overview", async ({
   page,
 }) => {
