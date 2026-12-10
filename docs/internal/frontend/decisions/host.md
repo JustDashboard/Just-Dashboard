@@ -675,7 +675,9 @@ dashed, a paused job's dashed, a failed one's red, and a line moves only while i
 running; a volume nothing mounts or no job covers has a dashed ring there, the second the way
 to the Backups form. The hub's cell holds room for three rows and a column draws at most three,
 so the picture is one height for every volume and while it is read. Its views are the underlined
-strip with `?tab=` in the address: Files (the embedded browser, the view it opens on), Mounts
+strip with `?tab=` in the address: Files (the Files manager held inside the volume's data, as a
+container's Storage is since 0.9.3: where its files always are, a share only while a container
+uses it, the containers that mount it beside the rows), Mounts
 (one-line cards, and what a prune would do when nothing mounts it), Backups (the covering jobs
 as one-line cards with their destination, schedule and last run) and Configuration (what Docker
 was told, driver options masked, and every label). From `xl` the table stands beside it as a
