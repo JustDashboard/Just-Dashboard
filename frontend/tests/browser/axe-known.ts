@@ -101,21 +101,6 @@ export const KNOWN: Record<string, Record<string, Record<string, number>>> = {
       'button "Step 6: COPY 30-tune-worker-processes.sh /docker-entrypoint.d"': 1,
     },
   },
-  docker__networks__name: {
-    "label-content-name-mismatch": {
-      'a "bridge"': 1,
-      'a "host"': 1,
-      'a "jd-e6-db-gqfymsmso5i7"': 1,
-      'a "lan"': 1,
-      'a "monitoring_default"': 1,
-      'a "none"': 1,
-      'a "old-staging"': 1,
-      'a "proxy"': 1,
-      'a "shop_backend"': 1,
-      'a "shop_default"': 1,
-      'a "wiki_default"': 1,
-    },
-  },
   docker__volumes: {
     "label-content-name-mismatch": {
       'button "Only volumes: anonymous, not mounted"': 1,
