@@ -1,0 +1,286 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/audit"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/files"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
+	"github.com/go-chi/chi/v5"
+)
+
+// ownStackContainer is one container of an Engine the own-stack tests list:
+// its project, service and folder as compose labels them, its image, any
+// labels of its own, and the host paths it mounts.
+type ownStackContainer struct {
+	ID, Name, Project, Service, Dir, Image string
+	Labels                                 map[string]string
+	Mounts                                 []string
+}
+
+func ownStackEngine(t *testing.T, containers []ownStackContainer) *httptest.Server {
+	t.Helper()
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path == "/_ping":
+			w.Header().Set("API-Version", "1.47")
+		case strings.HasSuffix(r.URL.Path, "/containers/json"):
+			list := []map[string]any{}
+			for _, c := range containers {
+				labels := map[string]string{
+					"com.docker.compose.project":              c.Project,
+					"com.docker.compose.service":              c.Service,
+					"com.docker.compose.project.working_dir":  c.Dir,
+					"com.docker.compose.project.config_files": filepath.Join(c.Dir, "compose.yaml"),
+				}
+				for k, v := range c.Labels {
+					labels[k] = v
+				}
+				mounts := []map[string]any{}
+				for _, m := range c.Mounts {
+					mounts = append(mounts, map[string]any{"Type": "bind", "Source": m, "Destination": m, "RW": true})
+				}
+				list = append(list, map[string]any{
+					"Id": c.ID, "Names": []string{"/" + c.Name}, "Image": c.Image, "ImageID": "sha256:1",
+					"State": "running", "Status": "Up 2 hours", "Labels": labels, "Ports": []any{}, "Mounts": mounts,
+				})
+			}
+			_ = json.NewEncoder(w).Encode(list)
+		case strings.HasSuffix(r.URL.Path, "/events"):
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"message":"No such object"}`))
+		}
+	}))
+	t.Cleanup(engine.Close)
+	return engine
+}
+
+// ownStackRouter is the docker routes as an administrator over an Engine
+// listing what containers says for this server, with the audit middleware
+// the real router puts in front of them.
+func ownStackRouter(t *testing.T, root string, containers func(*Server) []ownStackContainer) (*Server, http.Handler) {
+	t.Helper()
+	s := testServer(t)
+	s.Cfg.ComposeRoots = []string{root}
+	engine := ownStackEngine(t, containers(s))
+	original, originalFiles := s.modules.docker, s.modules.files
+	s.modules.docker = dockerx.New(engine.URL)
+	s.modules.files = files.New([]string{root})
+	t.Cleanup(func() {
+		_ = s.modules.docker.Close()
+		s.modules.docker, s.modules.files = original, originalFiles
+	})
+	r := chi.NewRouter()
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			p := &httpx.Principal{User: &auth.User{ID: 1, Username: "tester"}, Role: auth.RoleAdmin, Kind: "session", IP: "127.0.0.1"}
+			next.ServeHTTP(w, req.WithContext(httpx.WithPrincipal(req.Context(), p)))
+		})
+	})
+	r.Use(httpx.AuditMutations(s.Audit))
+	s.mountDockerRoutes(r)
+	return s, r
+}
+
+// dashboardAndShop is a host running the dashboard from a checkout, under
+// project, beside a stack of the operator's own: the dashboard's backend
+// mounts the data directory, as the shipped compose file mounts it.
+func dashboardAndShop(t *testing.T, s *Server, root, project string) []ownStackContainer {
+	t.Helper()
+	checkout := filepath.Join(root, "Just-Dashboard")
+	shop := filepath.Join(root, "shop")
+	writeStackFile(t, filepath.Join(checkout, "compose.yaml"),
+		"name: "+project+"\nservices:\n  backend:\n    image: just-dashboard-backend:latest\n  frontend:\n    image: just-dashboard-frontend:latest\n")
+	writeStackFile(t, filepath.Join(shop, "compose.yaml"), "services:\n  web:\n    image: nginx:1.27\n")
+	role := map[string]string{dashboardRoleLabel: "dashboard"}
+	return []ownStackContainer{
+		{ID: strings.Repeat("b", 64), Name: project + "-backend-1", Project: project, Service: "backend", Dir: checkout,
+			Image: "just-dashboard-backend:latest", Labels: role, Mounts: []string{s.Cfg.DataDir}},
+		{ID: strings.Repeat("f", 64), Name: project + "-frontend-1", Project: project, Service: "frontend", Dir: checkout,
+			Image: "just-dashboard-frontend:latest", Labels: role},
+		{ID: strings.Repeat("5", 64), Name: "shop-web-1", Project: "shop", Service: "web", Dir: shop, Image: "nginx:1.27"},
+	}
+}
+
+// Every compose verb, a service's verb, the runner and the editor's save
+// refuse the dashboard's own stack on the server, as the pages withhold
+// them: the assistant and any API client act through these routes. Nothing
+// runs, nothing is written down as replaced, the file is left as it was,
+// and each refusal is in the audit trail. Reading it stays open, and
+// another stack's verbs still run.
+func TestTheDashboardsOwnStackIsReadNeverRun(t *testing.T) {
+	root := t.TempDir()
+	capture := fakeDockerOnPath(t)
+	s, r := ownStackRouter(t, root, func(s *Server) []ownStackContainer {
+		return dashboardAndShop(t, s, root, "just-dashboard")
+	})
+
+	file := filepath.Join(root, "Just-Dashboard", "compose.yaml")
+	before, _ := os.ReadFile(file)
+	for _, req := range []struct{ method, path, action string }{
+		{http.MethodPost, "/docker/stacks/just-dashboard/up", "docker.stack.up"},
+		{http.MethodPost, "/docker/stacks/just-dashboard/start", "docker.stack.start"},
+		{http.MethodPost, "/docker/stacks/just-dashboard/pull", "docker.stack.pull"},
+		{http.MethodPost, "/docker/stacks/just-dashboard/build", "docker.stack.build"},
+		{http.MethodPost, "/docker/stacks/just-dashboard/stop", "docker.stack.stop"},
+		{http.MethodPost, "/docker/stacks/just-dashboard/restart", "docker.stack.restart"},
+		{http.MethodPost, "/docker/stacks/just-dashboard/update", "docker.stack.update"},
+		{http.MethodPost, "/docker/stacks/just-dashboard/recreate", "docker.stack.recreate"},
+		{http.MethodPost, "/docker/stacks/just-dashboard/down", "docker.stack.down"},
+		{http.MethodPost, "/docker/stacks/just-dashboard/restart?service=backend", "docker.stack.restart"},
+		{http.MethodGet, "/docker/stacks/just-dashboard/run?action=up", "docker.stack.up"},
+		{http.MethodGet, "/docker/stacks/just-dashboard/run?action=stop&service=backend", "docker.stack.stop"},
+		{http.MethodPut, "/docker/stacks/just-dashboard/config", "docker.stack.config.write"},
+	} {
+		before := countOwnStackRefusals(t, s, req.action)
+		body := ""
+		if req.method == http.MethodPut {
+			body = `{"content":"services:\n  backend:\n    image: alpine\n"}`
+		}
+		rec := gwDo(r, req.method, req.path, body)
+		if code, message := gwErr(rec); rec.Code != http.StatusConflict || code != "own_stack" ||
+			!strings.Contains(message, "the dashboard's own stack") {
+			t.Errorf("%s %s = %d %s", req.method, req.path, rec.Code, rec.Body.String())
+			continue
+		}
+		if after := countOwnStackRefusals(t, s, req.action); after != before+1 {
+			t.Errorf("%s %s: the refusal is not in the audit trail as %s (%d, then %d)", req.method, req.path, req.action, before, after)
+		}
+	}
+	if raw, err := os.ReadFile(capture); err == nil {
+		t.Fatalf("compose ran for the dashboard's own stack: %s", raw)
+	}
+	var recorded int
+	if err := s.Store.DB.QueryRow(`SELECT COUNT(*) FROM docker_stack_deployments`).Scan(&recorded); err != nil || recorded != 0 {
+		t.Fatalf("the own stack was written down as replaced: %d, %v", recorded, err)
+	}
+	if after, _ := os.ReadFile(file); string(after) != string(before) {
+		t.Fatalf("the own stack's file was written: %s", after)
+	}
+
+	// Reading it stays open, and so does checking a draft of it.
+	for _, path := range []string{"/docker/stacks/just-dashboard", "/docker/stacks/just-dashboard/config", "/docker/stacks/just-dashboard/deployments"} {
+		if rec := gwDo(r, http.MethodGet, path, ""); rec.Code != http.StatusOK {
+			t.Errorf("GET %s = %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+	if rec := gwDo(r, http.MethodPost, "/docker/stacks/just-dashboard/validate", `{"content":"services: {}\n"}`); rec.Code == http.StatusConflict {
+		t.Errorf("validate = %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Another stack's verbs run.
+	_ = os.Remove(capture)
+	if rec := gwDo(r, http.MethodPost, "/docker/stacks/shop/up", ""); rec.Code != http.StatusOK {
+		t.Fatalf("up of another stack = %d %s", rec.Code, rec.Body.String())
+	}
+	if raw, _ := os.ReadFile(capture); !strings.Contains(string(raw), "--project-name shop ") || !strings.Contains(string(raw), " up ") {
+		t.Fatalf("another stack's up ran as %q", raw)
+	}
+}
+
+func countOwnStackRefusals(t *testing.T, s *Server, action string) int {
+	t.Helper()
+	entries, _, err := s.Audit.List(context.Background(), audit.Filter{Action: action, Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, e := range entries {
+		if !e.Success && e.Status == http.StatusConflict && e.Target == "just-dashboard" &&
+			strings.Contains(e.Detail, "the dashboard's own stack") {
+			n++
+		}
+	}
+	return n
+}
+
+// The dashboard is known by what it runs, whatever its project is called:
+// the container mounting its data directory, a container labelled the
+// dashboard's, a backend on its image from any registry, or the shipped
+// project's name. A deployment's project is the deployment's whatever it
+// runs, and an image that only contains the name is not the dashboard's.
+func TestTheDashboardsOwnStackIsKnownUnderAnyName(t *testing.T) {
+	role := map[string]string{dashboardRoleLabel: "dashboard"}
+	deployment := map[string]string{"io.just-dashboard.managed": "true", "io.just-dashboard.environment-id": "7"}
+	for _, tc := range []struct {
+		name       string
+		containers []dockerx.Container
+		self       string
+		stack      string
+		own        bool
+	}{
+		{name: "the shipped name with nothing running", stack: "just-dashboard", own: true},
+		{name: "the data directory's project", self: "panel", stack: "panel", own: true,
+			containers: []dockerx.Container{{ComposeStack: "panel", ComposeSvc: "api", Image: "img:1"}}},
+		{name: "labelled under another name", stack: "jd", own: true,
+			containers: []dockerx.Container{{ComposeStack: "jd", ComposeSvc: "proxy", Image: "caddy:2", Labels: role}}},
+		{name: "its backend's image from a registry, by digest", stack: "ops", own: true,
+			containers: []dockerx.Container{{ComposeStack: "ops", ComposeSvc: "backend", Image: "ghcr.io/example/just-dashboard-backend@sha256:abc"}}},
+		{name: "its backend's image at a tag", stack: "ops", own: true,
+			containers: []dockerx.Container{{ComposeStack: "ops", ComposeSvc: "backend", Image: "registry.example.com/just-dashboard-backend:0.9.3"}}},
+		{name: "a name that only contains the image's", stack: "fork",
+			containers: []dockerx.Container{{ComposeStack: "fork", ComposeSvc: "backend", Image: "my-just-dashboard-backend-fork:1"}}},
+		{name: "the image under another service", stack: "tools",
+			containers: []dockerx.Container{{ComposeStack: "tools", ComposeSvc: "worker", Image: "just-dashboard-backend:latest"}}},
+		{name: "another stack beside the dashboard", self: "just-dashboard", stack: "shop",
+			containers: []dockerx.Container{
+				{ComposeStack: "just-dashboard", ComposeSvc: "backend", Image: "just-dashboard-backend:latest", Labels: role},
+				{ComposeStack: "shop", ComposeSvc: "web", Image: "nginx:1.27"},
+			}},
+		{name: "a deployment that runs the dashboard's image", stack: "jd-e7",
+			containers: []dockerx.Container{{Name: "jd-e7-backend-1", ComposeStack: "jd-e7", ComposeSvc: "backend",
+				Image: "just-dashboard-backend:latest", Labels: mergeLabels(role, deployment)}}},
+		{name: "a label claiming a deployment it is not named for", stack: "jd-e9", own: true,
+			containers: []dockerx.Container{{Name: "jd-e9-backend-1", ComposeStack: "jd-e9", ComposeSvc: "backend",
+				Image: "just-dashboard-backend:latest", Labels: deployment}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := dashboardsOwnStack(&dockerx.ComposeStack{Name: tc.stack}, tc.containers, tc.self); got != tc.own {
+				t.Fatalf("own = %v, want %v", got, tc.own)
+			}
+		})
+	}
+}
+
+func mergeLabels(sets ...map[string]string) map[string]string {
+	out := map[string]string{}
+	for _, set := range sets {
+		for k, v := range set {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// Run under another project name, the dashboard's stack is still refused by
+// its labels, and the refusal names the stack it was asked for.
+func TestTheDashboardRunUnderAnotherNameIsRefusedToo(t *testing.T) {
+	root := t.TempDir()
+	capture := fakeDockerOnPath(t)
+	_, r := ownStackRouter(t, root, func(s *Server) []ownStackContainer {
+		containers := dashboardAndShop(t, s, root, "ops-panel")
+		// No mount: only its labels and its backend's image say it.
+		containers[0].Mounts = nil
+		return containers
+	})
+	rec := gwDo(r, http.MethodPost, "/docker/stacks/ops-panel/restart", "")
+	if code, message := gwErr(rec); rec.Code != http.StatusConflict || code != "own_stack" || !strings.HasPrefix(message, "ops-panel is the dashboard's own stack") {
+		t.Fatalf("restart = %d %s", rec.Code, rec.Body.String())
+	}
+	if raw, err := os.ReadFile(capture); err == nil {
+		t.Fatalf("compose ran: %s", raw)
+	}
+}

@@ -1137,6 +1137,11 @@ func (s *Server) stackAction(action dockerx.ComposeAction) httpx.Handler {
 		stack, res, err := s.runStackAction(r.Context(), httpx.MustPrincipal(r).Username(), name, action,
 			r.URL.Query().Get("service"), func() error { return httpx.RequireTypedConfirmation(w, r, name) })
 		if err != nil {
+			if ownStackRefusal(err) {
+				// The middleware records the refusal; this says what it was.
+				httpx.SetAudit(r, "docker.stack."+string(action), name,
+					map[string]any{"refused": "the dashboard's own stack"})
+			}
 			return err
 		}
 		httpx.SetAudit(r, "docker.stack."+string(action), name,
@@ -1163,6 +1168,9 @@ func (s *Server) stackAction(action dockerx.ComposeAction) httpx.Handler {
 func (s *Server) runStackAction(ctx context.Context, actor, name string, action dockerx.ComposeAction, service string, confirm func() error) (*dockerx.ComposeStack, *dockerx.ComposeResult, error) {
 	stack, err := s.findStackIn(ctx, name)
 	if err != nil {
+		return nil, nil, err
+	}
+	if err := s.refuseDashboardsOwnStack(ctx, stack); err != nil {
 		return nil, nil, err
 	}
 	if !stack.Managed {

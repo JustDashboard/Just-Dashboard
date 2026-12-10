@@ -1050,6 +1050,15 @@ func (s *Server) handleStackConfigWrite(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		return err
 	}
+	// A saved file is what the next `up` runs, and the dashboard's own is
+	// its updater's: History's Restore saves through here too.
+	if err := s.refuseDashboardsOwnStack(r.Context(), stack); err != nil {
+		if ownStackRefusal(err) {
+			httpx.SetAudit(r, "docker.stack.config.write", stack.Name,
+				map[string]any{"refused": "the dashboard's own stack"})
+		}
+		return err
+	}
 	var req struct {
 		Content          string  `json:"content"`
 		ExpectedRevision *string `json:"expectedRevision,omitempty"`
@@ -1202,12 +1211,18 @@ func (s *Server) handleStackRun(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if !stack.Managed {
-		return httpx.BadRequest("stack %q has no compose file on disk that this dashboard can reach", name)
-	}
 	action := dockerx.ComposeAction(r.URL.Query().Get("action"))
 	if action == "" {
 		action = dockerx.ComposeUp
+	}
+	if err := s.refuseDashboardsOwnStack(r.Context(), stack); err != nil {
+		if ownStackRefusal(err) {
+			s.refusedOwnStackAudit(r, "docker.stack."+string(action), name)
+		}
+		return err
+	}
+	if !stack.Managed {
+		return httpx.BadRequest("stack %q has no compose file on disk that this dashboard can reach", name)
 	}
 	if composeIsDestructive(action) {
 		p := httpx.MustPrincipal(r)
