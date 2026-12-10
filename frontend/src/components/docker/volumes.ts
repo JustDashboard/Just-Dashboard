@@ -1,4 +1,5 @@
 import { imageProduct } from "@/components/product-logo"
+import { plural } from "@/lib/format"
 import { hueFor, LANES } from "@/lib/hue"
 import type { BackupResource, VolumeDetail } from "@/lib/types"
 
@@ -223,6 +224,20 @@ export function holders(volumes: VolumeDetail[]): Holder[] {
   return [...map.values()].sort((a, b) => b.size - a.size || a.name.localeCompare(b.name))
 }
 
+/**
+ * A volume's tile where no product is drawn on it: the Database glyph in its
+ * holder's lane hue on a wash of that hue (the network tools' marks), so a
+ * stack's volumes read as one family down the list. A hash nobody named and a
+ * volume nothing holds keep the plain tile.
+ */
+export function volumeTint(
+  volume: Pick<VolumeDetail, "usedBy" | "labels" | "name">,
+): string | undefined {
+  if (isAnonymous(volume)) return undefined
+  const holder = holderOf(volume)
+  return holder.kind === "none" ? undefined : holderHue(holder)
+}
+
 /** A stack keeps the lane hue the Stacks and Containers pages give it; nothing is muted. */
 export function holderHue(holder: Pick<Holder, "kind" | "name">): string {
   if (holder.kind === "none") return "color-mix(in oklab, var(--muted-foreground) 45%, transparent)"
@@ -355,6 +370,68 @@ export function pruneShare(volumes: VolumeDetail[]) {
   return { volumes: taken, size: taken.reduce((sum, v) => sum + Math.max(v.size, 0), 0) }
 }
 
+/**
+ * What a reclaim deletes, by who left it: a stack taken down first (its
+ * volumes are the ones worth a second look), then the volumes nothing ever
+ * named, each group largest first. The dialog reads it as "what would I be
+ * deleting", which is a question about whose data it was.
+ */
+export function pruneGroups(volumes: VolumeDetail[]) {
+  const groups = new Map<string, { holder: ReturnType<typeof holderOf>; volumes: VolumeDetail[] }>()
+  for (const volume of volumes) {
+    const holder = holderOf(volume)
+    const group = groups.get(holder.key) ?? { holder, volumes: [] }
+    group.volumes.push(volume)
+    groups.set(holder.key, group)
+  }
+  const size = (list: VolumeDetail[]) => list.reduce((sum, v) => sum + Math.max(v.size, 0), 0)
+  return [...groups.values()]
+    .map((group) => ({
+      ...group,
+      volumes: [...group.volumes].sort((a, b) => b.size - a.size || a.name.localeCompare(b.name)),
+      size: size(group.volumes),
+    }))
+    .sort(
+      (a, b) =>
+        Number(b.holder.kind === "stack") - Number(a.holder.kind === "stack") ||
+        b.size - a.size ||
+        a.holder.name.localeCompare(b.holder.name),
+    )
+}
+
+/**
+ * What a bulk Delete reaches: a volume nothing mounts, running or stopped.
+ * Docker refuses the rest (it keeps a reference for a stopped container's
+ * mount), so they are left out and said, rather than sent to fail.
+ */
+export function deletable(volume: Pick<VolumeDetail, "usedBy">): boolean {
+  return volume.usedBy.length === 0
+}
+
+/**
+ * What a bulk Back up reaches: a volume on this disk that no running job
+ * covers, the row's own Back up… rule. A volume another filesystem backs is
+ * that filesystem's to back up, and the form would read nothing at its path.
+ */
+export function backable(
+  volume: Pick<VolumeDetail, "driver" | "mountType">,
+  backup: Backup | undefined,
+): boolean {
+  return volume.driver === "local" && !volume.mountType && backup?.state !== "protected"
+}
+
+/** The Backups form, opened with every path in it, one source a line. */
+export function backupsHref(paths: string[]): string {
+  const query = new URLSearchParams()
+  for (const path of paths) query.append("source", path)
+  return `/backups?${query.toString()}`
+}
+
+/** A holder's name in the words the list uses: "Nothing" is no name. */
+export function holderWords(holder: Pick<Holder, "kind" | "name">): string {
+  return holder.kind === "none" ? "Nothing mounts them" : holder.name
+}
+
 /** A volume's views, the first the one its page opens on. */
 export const VOLUME_TABS = ["files", "mounts", "backups", "configuration"] as const
 export type VolumeTab = (typeof VOLUME_TABS)[number]
@@ -392,6 +469,75 @@ export function standingWords(
   if (s === "running" || s === "stopped") return { word: STANDING_WORD[s], warning: false }
   if (prunable(volume)) return { word: long ? "prune deletes it" : "prune deletes", warning: true }
   return { word: "not mounted", warning: false }
+}
+
+/**
+ * Where a volume stands as the list says it: a word in its colour, and the
+ * reason under it. What nothing mounts is split by what a reclaim does to it:
+ * Unused, in amber, is what Docker's prune deletes (and why nothing mounts it);
+ * Not mounted, in violet, is a volume another filesystem or driver backs, which
+ * the prune leaves alone. A stopped container's volume is held, in cyan.
+ */
+export function volumeState(
+  volume: Pick<VolumeDetail, "usedBy" | "labels" | "name" | "driver" | "mountType">,
+): {
+  key: "running" | "stopped" | "unused" | "kept"
+  word: string
+  detail: string
+  title?: string
+  color: string
+  warning: boolean
+} {
+  const s = standing(volume)
+  const users = volume.usedBy
+  if (s === "running") {
+    const up = users.filter((u) => UP.has(u.state)).length
+    return {
+      key: "running",
+      word: "In use",
+      detail:
+        up === users.length
+          ? `by ${users.length === 1 ? users[0].name : plural(users.length, "container")}`
+          : `${up} of ${users.length} containers up`,
+      color: STANDING_COLOR.running,
+      warning: false,
+    }
+  }
+  if (s === "stopped") {
+    return {
+      key: "stopped",
+      word: "Stopped",
+      detail:
+        users.length === 1 ? `${users[0].name} is stopped` : `${users.length} containers stopped`,
+      title: "A stopped container still holds it; a reclaim leaves it alone.",
+      color: STANDING_COLOR.stopped,
+      warning: false,
+    }
+  }
+  if (!prunable(volume)) {
+    return {
+      key: "kept",
+      word: "Not mounted",
+      detail: "a reclaim keeps it",
+      title:
+        "Nothing mounts it, but its data is on another filesystem, so a reclaim leaves it alone.",
+      color: STANDING_COLOR.loose,
+      warning: false,
+    }
+  }
+  return {
+    key: "unused",
+    word: "Unused",
+    detail:
+      s === "down"
+        ? `${holderOf(volume).name} is down`
+        : s === "anonymous"
+          ? "its container was removed"
+          : "nothing mounts it",
+    title: "Nothing mounts it, running or stopped: a reclaim deletes it.",
+    color: "var(--warning)",
+    warning: true,
+  }
 }
 
 /**
@@ -433,6 +579,6 @@ export const SHOW_LABEL: Record<Show, string> = {
   running: "in use",
   stopped: "stopped",
   unmounted: "not mounted",
-  prunable: "a prune would delete",
+  prunable: "unused",
   unprotected: "not backed up",
 }

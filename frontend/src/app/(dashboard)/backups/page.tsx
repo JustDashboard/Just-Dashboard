@@ -99,10 +99,12 @@ export default function BackupsPage() {
   const { confirm, dialog } = useConfirm()
   const search = useSearchParams()
   const router = useRouter()
-  // Another page can send a path here to have it backed up: the form opens
-  // with the path already in it, and the address is cleaned so a reload does
-  // not open it again.
-  const incoming = search.get("source")
+  // Another page can send paths here to have them backed up (`?source=`, once
+  // a path; the Volumes list sends every volume it has chosen): the form opens
+  // with them already in it, and the address is cleaned so a reload does not
+  // open it again. Joined into one string, so the effect below runs once per
+  // address rather than once per render of a new array.
+  const incoming = search.getAll("source").join("\u0000")
   // A deployment's Databases settings sends a linked connection here when no
   // job dumps it: the form opens on the coverage entry for that database,
   // which already carries the native dump as its suggestion.
@@ -129,7 +131,7 @@ export default function BackupsPage() {
   useEffect(() => {
     if (!incoming) return
     forgetMemoryState("backups.job.new")
-    setForm({ prefill: { sources: [incoming] } })
+    setForm({ prefill: { sources: incoming.split("\u0000") } })
     const url = new URL(window.location.href)
     url.searchParams.delete("source")
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`)

@@ -1,11 +1,16 @@
 import { describe, expect, test } from "bun:test"
 import {
+  backable,
   backupOf,
+  backupsHref,
+  deletable,
   holderOf,
+  holderWords,
   holders,
   isAnonymous,
   mountLines,
   prunable,
+  pruneGroups,
   pruneShare,
   pruneSurprise,
   railCaption,
@@ -18,6 +23,8 @@ import {
   visibleVolumes,
   volumeHref,
   volumeProduct,
+  volumeState,
+  volumeTint,
   withLiveStates,
 } from "./volumes"
 
@@ -346,4 +353,110 @@ test("the rail's caption says how many it lists and by what", () => {
   expect(railCaption({ total: 16, shown: 5, narrowed: ["not mounted", "nextcloud"], sort })).toBe(
     "5 of 16 · not mounted, nextcloud",
   )
+})
+
+describe("volumeState", () => {
+  test("in use names the one container, or counts them and how many are up", () => {
+    const one = volumeState(volume("minio-data", { usedBy: [user("minio", "running")] }))
+    expect(one).toMatchObject({
+      key: "running",
+      word: "In use",
+      detail: "by minio",
+      warning: false,
+    })
+    const two = volumeState(
+      volume("shop_uploads", { usedBy: [user("web", "running"), user("worker", "running")] }),
+    )
+    expect(two.detail).toBe("by 2 containers")
+    const part = volumeState(
+      volume("shop_uploads", { usedBy: [user("web", "running"), user("worker", "exited")] }),
+    )
+    expect(part.detail).toBe("1 of 2 containers up")
+  })
+
+  test("a stopped container's volume is held, and a reclaim leaves it alone", () => {
+    const held = volumeState(volume("n8n_data", { usedBy: [user("n8n", "exited")] }))
+    expect(held).toMatchObject({ key: "stopped", word: "Stopped", detail: "n8n is stopped" })
+    expect(held.warning).toBe(false)
+    expect(held.title).toMatch(/leaves it alone/)
+  })
+
+  test("what a prune deletes is Unused, in amber, with why nothing mounts it", () => {
+    const left = volumeState(volume("nextcloud_db", { labels: compose("nextcloud", "db") }))
+    expect(left).toMatchObject({ key: "unused", word: "Unused", detail: "nextcloud is down" })
+    expect(left.warning).toBe(true)
+    const hash = "3f9ad2c81e7b4f60a5d29c3e8b7f1a04d6e2c95b8a7f3d1e0c4b6a92f8e5d7c1"
+    expect(volumeState(volume(hash)).detail).toBe("its container was removed")
+    expect(volumeState(volume("scratch")).detail).toBe("nothing mounts it")
+  })
+
+  test("a volume another filesystem backs is not mounted, and kept", () => {
+    const nas = volumeState(volume("nas", { extra: { mountType: "cifs" } }))
+    expect(nas).toMatchObject({ key: "kept", word: "Not mounted", warning: false })
+    const plugin = volumeState(volume("media", { extra: { driver: "rclone" } }))
+    expect(plugin.key).toBe("kept")
+  })
+})
+
+test("a reclaim's list is grouped by the stack that left it, stacks first, largest first", () => {
+  const hash = "3f9ad2c81e7b4f60a5d29c3e8b7f1a04d6e2c95b8a7f3d1e0c4b6a92f8e5d7c1"
+  const groups = pruneGroups([
+    volume("scratch", { size: 0 }),
+    volume(hash, { size: 210 * MB }),
+    volume("nextcloud_html", { size: 840 * MB, labels: compose("nextcloud", "html") }),
+    volume("nextcloud_db", { size: 1900 * MB, labels: compose("nextcloud", "db") }),
+  ])
+  expect(groups.map((g) => g.holder.name)).toEqual(["nextcloud", "Nothing"])
+  expect(groups[0].volumes.map((v) => v.name)).toEqual(["nextcloud_db", "nextcloud_html"])
+  expect(groups[0].size).toBe(2740 * MB)
+  expect(groups[1].volumes.map((v) => v.name)).toEqual([hash, "scratch"])
+})
+
+test("a bulk Delete reaches only what nothing mounts, running or stopped", () => {
+  expect(deletable(volume("scratch"))).toBe(true)
+  expect(deletable(volume("n8n_data", { usedBy: [user("n8n", "exited")] }))).toBe(false)
+  expect(deletable(volume("db", { usedBy: [user("db", "running")] }))).toBe(false)
+})
+
+test("a bulk Back up leaves out what a running job covers and what another filesystem backs", () => {
+  const protectedOne = { state: "protected", jobs: [] }
+  const paused = { state: "paused", jobs: [] }
+  expect(backable(volume("a"), undefined)).toBe(true)
+  expect(backable(volume("a"), { state: "none", jobs: [] })).toBe(true)
+  expect(backable(volume("a"), paused)).toBe(true)
+  expect(backable(volume("a"), protectedOne)).toBe(false)
+  expect(backable(volume("nas", { extra: { mountType: "cifs" } }), undefined)).toBe(false)
+  expect(backable(volume("media", { extra: { driver: "rclone" } }), undefined)).toBe(false)
+})
+
+test("the Backups form is sent every path, one source each", () => {
+  expect(
+    backupsHref(["/var/lib/docker/volumes/a/_data", "/var/lib/docker/volumes/b c/_data"]),
+  ).toBe(
+    "/backups?source=%2Fvar%2Flib%2Fdocker%2Fvolumes%2Fa%2F_data&source=%2Fvar%2Flib%2Fdocker%2Fvolumes%2Fb+c%2F_data",
+  )
+  const back = new URL(`https://x${backupsHref(["/a", "/b"])}`).searchParams.getAll("source")
+  expect(back).toEqual(["/a", "/b"])
+})
+
+test("a volume's tile takes its holder's hue, and a hash or a volume nothing holds keeps none", () => {
+  const stack = volumeTint(volume("shop_pgdata", { labels: compose("shop", "pgdata") }))
+  expect(stack).toMatch(/^var\(--tag-/)
+  // One stack, one hue, whichever of its volumes it is.
+  expect(volumeTint(volume("shop_redis", { labels: compose("shop", "redis") }))).toBe(stack)
+  expect(volumeTint(volume("minio-data", { usedBy: [user("minio", "running")] }))).toMatch(
+    /^var\(--tag-/,
+  )
+  expect(volumeTint(volume("scratch"))).toBeUndefined()
+  const hash = "3f9ad2c81e7b4f60a5d29c3e8b7f1a04d6e2c95b8a7f3d1e0c4b6a92f8e5d7c1"
+  expect(volumeTint(volume(hash, { usedBy: [user("x", "running")] }))).toBeUndefined()
+  // No red or amber: a hue is a name, not a state.
+  for (const name of ["a", "b", "c", "d", "e", "f", "g", "h"]) {
+    expect(volumeTint(volume(name, { usedBy: [user(name, "running")] }))).not.toMatch(/red|amber/)
+  }
+})
+
+test("a holder nothing names is said as what it is", () => {
+  expect(holderWords({ kind: "none", name: "Nothing" })).toBe("Nothing mounts them")
+  expect(holderWords({ kind: "stack", name: "shop" })).toBe("shop")
 })

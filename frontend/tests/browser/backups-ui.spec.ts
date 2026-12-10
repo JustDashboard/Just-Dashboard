@@ -292,6 +292,22 @@ test("a delayed database handoff opens a saveable native-dump-only job and consu
   await expect(dialog).toHaveCount(0)
 })
 
+/**
+ * The Volumes list sends every volume it has chosen at once, one `source` a
+ * path: the form opens with each on its own line, and the address is cleaned
+ * of all of them so a reload does not open it again.
+ */
+test("several paths sent here open the form with each on its own line", async ({ page }) => {
+  await page.goto(
+    "/backups?source=%2Fvar%2Flib%2Fdocker%2Fvolumes%2Fa%2F_data&source=%2Fvar%2Flib%2Fdocker%2Fvolumes%2Fb%2F_data",
+  )
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByRole("textbox", { name: "Sources (one per line)" })).toHaveValue(
+    "/var/lib/docker/volumes/a/_data\n/var/lib/docker/volumes/b/_data",
+  )
+  await expect.poll(() => new URL(page.url()).searchParams.getAll("source")).toEqual([])
+})
+
 test("resource unpicks preserve manual paths and the settings another pick shares", async ({
   page,
 }) => {

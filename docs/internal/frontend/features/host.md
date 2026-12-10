@@ -183,7 +183,7 @@ Configuration in `?tab=`, and from `xl` the images as a rail with the table's ow
 A volume is a page of its own (`/docker/volumes/[name]`, `components/docker/volume-page.tsx`): its
 identity line with one command, a picture of the containers that mount it and the backup jobs that
 cover it, and its views in the address as `?tab=` — Files, Mounts, Backups, Configuration — with
-the Volumes table as a rail beside it from `xl`. `/docker/volumes?volume=<name>`, which opened the
+the Volumes list as a rail beside it from `xl`. `/docker/volumes?volume=<name>`, which opened the
 sheet this replaced, redirects to it. Specs: `tests/browser/docker-volumes.spec.ts`,
 `tests/browser/docker-volume-page.spec.ts`.
 

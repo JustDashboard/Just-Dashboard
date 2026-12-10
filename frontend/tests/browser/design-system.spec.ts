@@ -1697,7 +1697,7 @@ const HOLDING: Holding[] = [
     hold: DOCKER_READS,
   },
   { path: "/docker/stacks", mock: (page) => mockStacks(page), part: "row", hold: DOCKER_READS },
-  { path: "/docker/volumes", mock: (page) => mockVolumes(page), part: "band", hold: DOCKER_READS },
+  { path: "/docker/volumes", mock: (page) => mockVolumes(page), part: "row", hold: DOCKER_READS },
   { path: "/packages", mock: (page) => mockPackages(page), part: "band" },
   {
     path: "/proxy",
@@ -1736,8 +1736,8 @@ const placeOf = (page: Page, part: Holding["part"]) =>
     const selector =
       part === "band"
         ? "[data-slot=bar-reading]"
-        : // A list of cards, or the Containers or Stacks list's rows and their ghosts.
-          "[data-slot=choice-list-skeleton] > li, [data-slot=choice-row], [data-slot=container-ghosts] > *, [data-slot=container-list] [data-workspace-item], [data-slot=stack-ghosts] > *, [data-slot=stack-list] [data-workspace-item]"
+        : // A list of cards, or the Containers, Stacks or Volumes list's rows and their ghosts.
+          "[data-slot=choice-list-skeleton] > li, [data-slot=choice-row], [data-slot=container-ghosts] > *, [data-slot=container-list] [data-workspace-item], [data-slot=stack-ghosts] > *, [data-slot=stack-list] [data-workspace-item], [data-slot=volume-ghosts] > *, [data-slot=volume-list] [data-workspace-item]"
     const el = [...document.querySelectorAll(selector)].find(
       (node) => node.getClientRects().length > 0,
     )
@@ -1752,7 +1752,12 @@ const placeOf = (page: Page, part: Holding["part"]) =>
  * and image count land after the list, and wrapped the line under the reader
  * until the Docker line became one line that leaves facts off from the end.
  */
-const TABLET_HOLDING = new Set(["/docker", "/docker/containers", "/docker/stacks"])
+const TABLET_HOLDING = new Set([
+  "/docker",
+  "/docker/containers",
+  "/docker/stacks",
+  "/docker/volumes",
+])
 
 for (const [label, viewport] of [
   ["", { width: 1280, height: 800 }],
