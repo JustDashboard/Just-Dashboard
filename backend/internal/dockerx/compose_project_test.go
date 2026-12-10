@@ -2,6 +2,7 @@ package dockerx
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -357,3 +358,82 @@ func TestDiscoveryFoldsAFolderIntoTheProjectItsFileNames(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// stacksOver is ListStacks under root over an Engine that lists these
+// containers, each given as its name and its labels.
+func stacksOver(t *testing.T, root string, containers map[string]map[string]string) map[string]ComposeStack {
+	t.Helper()
+	list := []map[string]any{}
+	for name, labels := range containers {
+		list = append(list, map[string]any{"Id": name, "Names": []string{"/" + name}, "State": "running", "Labels": labels})
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/containers/json") {
+			_ = json.NewEncoder(w).Encode(list)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(server.Close)
+	cli, err := client.NewClientWithOpts(client.WithHost(server.URL), client.WithVersion("1.47"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cli.Close() })
+	stacks, err := (&Client{cli: cli}).ListStacks(context.Background(), []string{root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]ComposeStack{}
+	for _, st := range stacks {
+		byName[st.Name] = st
+	}
+	return byName
+}
+
+// PR item 8: a folder started under a name of its own (`docker compose -p
+// shop up` in shop-prod) listed twice, as the running project and as a
+// disk-only stack named after the folder that deployed into a second copy.
+// Its containers record the folder and its file, so it folds into them; a
+// project the folder ran from other files only leaves the folder's own file
+// a stack of its own.
+func TestDiscoveryFoldsAFolderStartedUnderAnotherName(t *testing.T) {
+	root := t.TempDir()
+	shop, cafe := filepath.Join(root, "shop-prod"), filepath.Join(root, "cafe")
+	writeFiles(t, root, map[string]string{
+		"shop-prod/compose.yaml":  "services:\n  web: {}\n",
+		"cafe/compose.yaml":       "services:\n  web: {}\n",
+		"cafe/compose.tools.yaml": "services:\n  tools: {}\n",
+	})
+	labels := func(project, dir string, files ...string) map[string]string {
+		return map[string]string{
+			"com.docker.compose.project": project, "com.docker.compose.service": "web",
+			"com.docker.compose.project.working_dir":  dir,
+			"com.docker.compose.project.config_files": strings.Join(files, ","),
+		}
+	}
+	byName := stacksOver(t, root, map[string]map[string]string{
+		"shop-web-1":  labels("shop", shop, filepath.Join(shop, "compose.yaml")),
+		"tools-web-1": labels("tools", cafe, filepath.Join(cafe, "compose.tools.yaml")),
+	})
+	if _, twice := byName["shop-prod"]; twice || byName["shop"].WorkingDir != shop {
+		t.Fatalf("shop-prod listed beside shop: %+v", byName)
+	}
+	if st, ok := byName["cafe"]; !ok || st.Containers != 0 || byName["tools"].Containers != 1 || len(byName) != 3 {
+		t.Fatalf("cafe's own file is a stack of its own beside tools: %+v", byName)
+	}
+
+	// A label naming the folder through a symlink, and its file relative to
+	// it, are the folder discovery walked to and its file.
+	link := filepath.Join(t.TempDir(), "srv")
+	if err := os.Symlink(root, link); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	byName = stacksOver(t, root, map[string]map[string]string{
+		"shop-web-1": labels("shop", filepath.Join(link, "shop-prod"), "compose.yaml"),
+	})
+	if _, twice := byName["shop-prod"]; twice || len(byName) != 2 {
+		t.Fatalf("through a symlink: %+v", byName)
+	}
+}

@@ -192,6 +192,9 @@ func (c *Client) ListStacks(ctx context.Context, roots []string) ([]ComposeStack
 			}
 			continue
 		}
+		if runningFrom(stacks, found.dir, files) {
+			continue
+		}
 		st := &ComposeStack{
 			Name:        name,
 			WorkingDir:  found.dir,
@@ -224,6 +227,49 @@ func (c *Client) ListStacks(ctx context.Context, roots []string) ([]ComposeStack
 		return out[i].Name < out[j].Name
 	})
 	return out, nil
+}
+
+// runningFrom says whether a project Docker holds containers for was started
+// from this folder's own files under a name of its own: `docker compose -p
+// shop up` in shop-prod. Its containers record the folder and the files, so
+// the folder is that project and not a second stack beside it, which would
+// list as never deployed and deploy as a new project into a second copy of
+// every container. A project the folder ran from other files only
+// (`-f other.yaml`) leaves the folder's own file a stack of its own.
+func runningFrom(stacks map[string]*ComposeStack, dir string, files []string) bool {
+	own := map[string]bool{}
+	for _, file := range files {
+		own[sameFolderPath(file)] = true
+	}
+	folder := sameFolderPath(dir)
+	for _, st := range stacks {
+		if st.Containers == 0 || st.WorkingDir == "" || sameFolderPath(st.WorkingDir) != folder {
+			continue
+		}
+		if !st.recordedFiles {
+			return true
+		}
+		for _, file := range st.ConfigFiles {
+			if !filepath.IsAbs(file) {
+				file = filepath.Join(st.WorkingDir, file)
+			}
+			if own[sameFolderPath(file)] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// sameFolderPath is a path as runningFrom compares it: cleaned, and through
+// its symlinks where they resolve, as a label records the path compose was
+// given and discovery the one it walked to.
+func sameFolderPath(path string) string {
+	path = filepath.Clean(path)
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	return path
 }
 
 // stackRank orders a stack by how much it is currently doing.
