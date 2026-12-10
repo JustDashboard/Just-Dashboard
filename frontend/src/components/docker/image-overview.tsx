@@ -129,7 +129,8 @@ function Source({
             variant="outline"
             onClick={onCheck}
             disabled={checking || pulling}
-            aria-label={`Ask ${registryName(tag ?? "")} about this image again`}
+            // The visible word starts the name (axe: label-content-name-mismatch).
+            aria-label={`Check ${registryName(tag ?? "")} again`}
           >
             Check
           </Button>

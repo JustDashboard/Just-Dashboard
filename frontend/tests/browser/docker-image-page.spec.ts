@@ -1,12 +1,15 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
-import { IMAGES, imageDetail, mockImages } from "./docker-images-fixture"
+import { IMAGES, imageDetail, imageRaw, mockImages } from "./docker-images-fixture"
 import { risen } from "./risen"
 
 /**
- * /docker/images/<id>: one image as a place of its own. Its identity line
- * with its verbs, a picture of where it comes from and who runs it, its views
- * in the address, and from 1280px the images as a rail beside it. The fixture
- * is the Images page's: fourteen images, two of them behind their registry.
+ * /docker/images/<id>: one image as the whole page. The back line, its
+ * identity line with its verbs, and three views under a hairline: the
+ * Overview read in the gutter (where it comes from, who runs it, where its
+ * size went), Layers (every step of its build with the picked one read
+ * beside it) and Configuration (its settings and the inspect document they
+ * are read from), both workbenches to the sheet's edges. The fixture is the
+ * Images page's: fourteen images, two of them behind their registry.
  */
 
 const hex = (seed: string) => seed.repeat(32)
@@ -16,8 +19,13 @@ const ACME = hex("b7")
 const UNTAGGED = hex("cd")
 
 const identity = (page: Page) => page.locator("[data-slot=image-identity]")
-const rail = (page: Page) => page.locator("[data-slot=image-rail]")
 const tabs = (page: Page) => page.getByRole("tablist")
+const steps = (page: Page) => page.locator("[data-slot=image-steps] [data-slot=table-body] tr")
+const stepPane = (page: Page) => page.locator("[data-slot=image-step]")
+const listed = (page: Page) => page.getByRole("radiogroup", { name: "Steps listed" })
+const configView = (page: Page) => page.getByRole("radiogroup", { name: "Configuration view" })
+const section = (page: Page, name: string) =>
+  page.locator("section").filter({ has: page.getByRole("heading", { name, exact: true }) })
 
 async function json(route: Route, body: unknown, status = 200) {
   await route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) })
@@ -36,7 +44,13 @@ async function mockOne(page: Page, detail: { id: string }, handles: string[] = [
   return asked
 }
 
-test("an image's page opens on what it is, where it comes from and who runs it", async ({
+async function sideways(page: Page) {
+  return page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+}
+
+test("an image's page is the image alone: its line, three views, and the Overview", async ({
   page,
 }) => {
   await mockImages(page)
@@ -50,119 +64,178 @@ test("an image's page opens on what it is, where it comes from and who runs it",
   await expect(line.getByText("Update available")).toBeVisible()
   await expect(line).toContainText("48.0 MB")
   await expect(line).toContainText("built 41d")
-  await expect(line.getByRole("button", { name: "used by 2 containers" })).toBeVisible()
+  await expect(line).toContainText("used by 2 containers")
   await expect(line.getByRole("button", { name: "Pull", exact: true })).toBeVisible()
-  // No row of figures opens the page.
-  await expect(page.locator('[data-slot="stat-grid"]')).toHaveCount(0)
 
-  const picture = page.locator("[data-slot=wire-flow]")
-  const from = picture.getByRole("region", { name: "Comes from" })
-  await expect(from).toContainText("Docker Hub")
-  await expect(from).toContainText("update available")
-  const users = picture.getByRole("region", { name: "Containers" })
+  // No rail, no walk, no picture and no row of figures: the image is the page.
+  await expect(page.locator("[data-slot=image-rail]")).toHaveCount(0)
+  await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
+  await expect(page.locator('[data-slot="stat-grid"]')).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Next image" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Previous image" })).toHaveCount(0)
+
+  await expect(tabs(page).getByRole("tab")).toHaveText([
+    "Overview",
+    /^Layers\s*5$/,
+    "Configuration",
+  ])
+  await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true")
+
+  // Where it comes from, and what the registry last said.
+  const source = section(page, "Source")
+  await expect(source).toContainText("Docker Hub")
+  await expect(source).toContainText("Update available")
+  await expect(source).toContainText("1.27-alpine moves")
+  await expect(source.getByRole("button", { name: "Check Docker Hub again" })).toBeVisible()
+
+  // Who runs it, as a table of ways to each container.
+  const users = page.getByRole("region", { name: "Containers made from it" })
+  await expect(users).toContainText("2 of 2 containers running")
   await expect(users.getByRole("link", { name: "Open web" })).toHaveAttribute(
     "href",
     "/docker/containers/1111111111111111",
   )
   await expect(users.getByRole("link", { name: "Open docs" })).toBeVisible()
+  await expect(users.getByRole("link", { name: "site" }).first()).toHaveAttribute(
+    "href",
+    "/docker/stacks/site",
+  )
 
-  await expect(tabs(page).getByRole("tab")).toHaveText([
-    /^Layers\s*5$/,
-    /^Containers\s*2$/,
-    /^History\s*9$/,
-    "Configuration",
-  ])
-  await expect(page.getByRole("tab", { name: /^Layers/ })).toHaveAttribute("aria-selected", "true")
+  // Where its size went: the three layers that hold most of it.
+  const largest = section(page, "Largest layers")
+  await expect(largest).toContainText("5 layers · 48.0 MB")
+  const rows = largest.locator("[data-slot=rank-row]")
+  await expect(rows).toHaveCount(3)
+  await expect(rows.first()).toContainText("RUN")
+  await expect(rows.first()).toContainText("set -x")
+  await expect(rows.first()).toContainText("28.9 MB")
+  // No bar grows from row to row.
+  await expect(largest.locator(".bg-meter-track")).toHaveCount(0)
+
+  // A layer opens its step in Layers.
+  await rows.nth(1).click()
+  await expect(page).toHaveURL(new RegExp(`/docker/images/${NGINX}\\?tab=layers$`))
+  await expect(stepPane(page)).toContainText("Step 3")
+  await expect(stepPane(page)).toContainText("curl ca-certificates tzdata")
 })
 
-test("where the size went is one strip and one line per layer, in build order", async ({
+test("Layers lists the steps that hold bytes, opens on the largest, and reads the picked one beside", async ({
   page,
 }) => {
   await mockImages(page)
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await page.goto(`/docker/images/${NGINX}`)
+  await page.goto(`/docker/images/${NGINX}?tab=layers`)
 
-  const layers = page.locator("[data-slot=image-layers]")
-  await expect(layers).toContainText("5 layers · 48.0 MB")
-  await expect(layers.getByRole("img", { name: /^5 layers of 48\.0 MB/ })).toBeVisible()
-  const rows = layers.locator("[data-slot=rank-row]")
-  await expect(rows).toHaveCount(5)
-  // The base layer first, and no bar grows from row to row.
-  await expect(rows.first()).toContainText("ADD")
-  await expect(rows.first()).toContainText("7.8 MB")
-  await expect(rows.first().locator("[data-slot=rank-share]")).toHaveText("16%")
-  await expect(layers.locator(".bg-meter-track")).toHaveCount(0)
-  const heights = await rows.evaluateAll((all) => all.map((r) => r.getBoundingClientRect().height))
+  const view = page.locator("[data-slot=image-layers]")
+  await expect(view).toContainText("5 layers · 48.0 MB")
+  await expect(listed(page).getByRole("radio", { name: "Layers" })).toBeChecked()
+  await expect(steps(page)).toHaveCount(5)
+  // Build order: the base first.
+  await expect(steps(page).first()).toContainText("ADD")
+  await expect(steps(page).first()).toContainText("7.8 MB")
+  const heights = await steps(page).evaluateAll((all) =>
+    all.map((r) => Math.round(r.getBoundingClientRect().height)),
+  )
   expect(new Set(heights).size).toBe(1)
 
-  // A long command is cut to its line; the whole of it is a press away.
-  const long = rows.nth(2).getByRole("button", { name: /^Step 4: RUN set -x/ })
-  await long.click()
-  const whole = page.locator("[data-slot=popover-content]")
-  await expect(whole).toContainText("Step 4 of 9")
-  await expect(whole).toContainText("linux-headers")
-  await expect(whole).toContainText("adds 28.9 MB")
+  // It opens on the step that made it big, read whole beside the list.
+  const picked = page.getByRole("button", { name: /^Step 4 of 9: RUN set -x/ })
+  await expect(picked).toHaveAttribute("aria-current", "true")
+  await expect(stepPane(page)).toContainText("Step 4")
+  await expect(stepPane(page)).toContainText("of 9")
+  await expect(stepPane(page)).toContainText("adds 28.9 MB")
+  await expect(stepPane(page).getByLabel("Instruction")).toContainText("linux-headers")
+  // Nothing opens over the list.
+  await expect(page.locator("[data-slot=popover-content]")).toHaveCount(0)
+
+  // Every step, the ones that only set metadata too.
+  await listed(page).getByRole("radio", { name: "Every step" }).click()
+  await expect(steps(page)).toHaveCount(9)
+  await expect(view).toContainText("9 steps")
+  const env = steps(page).filter({ hasText: "NGINX_VERSION" })
+  await expect(env).toContainText("—")
+  await env.getByRole("button").click()
+  await expect(stepPane(page)).toContainText("Step 2")
+  await expect(stepPane(page)).toContainText("adds nothing to the size")
+  await expect(env).toHaveAttribute("data-state", "selected")
+  // The same row height whichever view and whichever row is picked.
+  const after = await steps(page).evaluateAll((all) =>
+    all.map((r) => Math.round(r.getBoundingClientRect().height)),
+  )
+  expect(new Set([...heights, ...after]).size).toBe(1)
+
+  // The filter reads the instructions.
+  await page.getByLabel("Filter the steps").fill("apk add")
+  await expect(steps(page)).toHaveCount(2)
+  await page.getByLabel("Filter the steps").fill("no such step")
+  await expect(view).toContainText("No step matches “no such step”.")
 })
 
-test("the open view is in the address and goes with the reader to the next image", async ({
-  page,
-}) => {
+test("a step's build arguments are read beside it, not in its instruction", async ({ page }) => {
+  await mockImages(page)
+  const detail = {
+    ...imageDetail(IMAGES[0].id),
+    id: `sha256:${hex("91")}`,
+    repoTags: ["acme/worker:3"],
+    repoDigests: [],
+    usedBy: [],
+    localBuild: true,
+    layers: [
+      {
+        id: `sha256:${hex("91")}`,
+        created: IMAGES[0].created,
+        createdBy: "RUN |2 NODE_ENV=production APP_NAME=night shift /bin/sh -c npm ci --omit=dev",
+        size: 24 * 1024 * 1024,
+        tags: ["acme/worker:3"],
+      },
+      {
+        id: "<missing>",
+        created: IMAGES[0].created,
+        createdBy: "/bin/sh -c #(nop) ADD file:bc7e1f1a4f8b3d2c in / ",
+        size: 8 * 1024 * 1024,
+        tags: [],
+      },
+    ],
+  }
+  await mockOne(page, detail)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto(`/docker/images/${hex("91")}?tab=layers`)
+
+  const run = page.getByRole("button", { name: "Step 2 of 2: RUN npm ci --omit=dev" })
+  await expect(run).toBeVisible()
+  await expect(run).not.toContainText("NODE_ENV")
+  const args = stepPane(page).getByRole("region", { name: "Build arguments" })
+  await expect(args).toContainText("NODE_ENV")
+  await expect(args).toContainText("production")
+  // A value with a space in it stays whole.
+  await expect(args).toContainText("night shift")
+  // The last step names the image it finishes.
+  await expect(stepPane(page)).toContainText("Ends")
+  await expect(stepPane(page)).toContainText("acme/worker:3")
+})
+
+test("the old addresses land on the views that hold them now", async ({ page }) => {
   await mockImages(page)
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await page.goto(`/docker/images/${NGINX}`)
 
-  await page.getByRole("tab", { name: /^History/ }).click()
-  await expect(page).toHaveURL(new RegExp(`/docker/images/${NGINX}\\?tab=history$`))
-  const history = page.locator("[data-slot=image-history]")
-  await expect(history.locator("[data-slot=table-body] tr")).toHaveCount(9)
-  await expect(history.locator("[data-slot=table-body] tr").first()).toContainText("ADD")
-  // A step that only set metadata is in the history and adds nothing.
-  await expect(history.getByRole("row", { name: /ENV NGINX_VERSION/ })).toContainText("—")
+  // History was every step: it is Layers with every step listed.
+  await page.goto(`/docker/images/${NGINX}?tab=history`)
+  await expect(page.getByRole("tab", { name: /^Layers/ })).toHaveAttribute("aria-selected", "true")
+  await expect(listed(page).getByRole("radio", { name: "Every step" })).toBeChecked()
+  await expect(steps(page)).toHaveCount(9)
+  await expect(page.getByRole("tab", { name: /^History/ })).toHaveCount(0)
 
-  // The rail is the table's list in the table's order; nginx is second to last.
-  const current = rail(page).locator("[aria-current=page]")
-  await expect(current).toContainText("nginx")
-  await page.keyboard.press("Alt+ArrowDown")
-  await expect(page).toHaveURL(new RegExp(`/docker/images/${hex("d4")}\\?tab=history$`))
-  await expect(identity(page).getByText("redis:7.2-alpine")).toBeVisible()
-  await expect(page.getByRole("tab", { name: /^History/ })).toHaveAttribute("aria-selected", "true")
-  await expect(current).toContainText("redis")
-  await expect(page.getByRole("button", { name: "Next image" })).toBeDisabled()
+  // Containers is the Overview's table.
+  await page.goto(`/docker/images/${NGINX}?tab=containers`)
+  await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true")
+  await expect(page.getByRole("region", { name: "Containers made from it" })).toBeVisible()
+  await expect(page.getByRole("tab", { name: /^Containers/ })).toHaveCount(0)
 
-  // A link that names a view opens on it.
+  // A link that names a view opens on it; the page's own view is not said.
   await page.goto(`/docker/images/${MONGO}?tab=configuration`)
   await expect(page.locator("[data-slot=image-configuration]")).toBeVisible()
-  // The page's own view is not said.
-  await page.getByRole("tab", { name: /^Layers/ }).click()
+  await page.getByRole("tab", { name: "Overview" }).click()
   await expect(page).toHaveURL(new RegExp(`/docker/images/${MONGO}$`))
-})
-
-test("the rail is the table's list, with its search and its filters", async ({ page }) => {
-  await mockImages(page)
-  await page.setViewportSize({ width: 1440, height: 1000 })
-  await page.goto(`/docker/images/${NGINX}`)
-
-  const column = rail(page)
-  const rows = column.getByRole("listitem")
-  await expect(rows).toHaveCount(IMAGES.length)
-  await expect(column).toContainText("14 images · largest first")
-  await expect(rows.first()).toContainText("n8nio/n8n")
-  await expect(rows.first()).toContainText("1.1 GB")
-  const heights = await column
-    .getByRole("link")
-    .evaluateAll((all) => all.map((r) => r.getBoundingClientRect().height))
-  expect(new Set(heights)).toEqual(new Set([48]))
-
-  await column.getByLabel("Search the images").fill("postgres")
-  await expect(column.getByRole("link")).toHaveCount(3)
-  // The image on screen stays first when the search leaves it out.
-  await expect(column.getByRole("link").first()).toHaveAttribute("aria-current", "page")
-  await expect(column).toContainText("2 of 14 images")
-  await column.getByRole("link", { name: "postgres:15" }).click()
-  await expect(page).toHaveURL(new RegExp(`/docker/images/${hex("c3")}$`))
-  // Nothing runs it: that is its state, said once.
-  await expect(identity(page).getByText("Not in use")).toBeVisible()
-  await expect(identity(page).getByText("not in use", { exact: true })).toHaveCount(0)
 })
 
 test("the address that opened the sheet lands on the image's page", async ({ page }) => {
@@ -196,21 +269,27 @@ test("a reference with a registry host and a slash resolves to the image's own a
   // One escaped segment reached the API, not three path segments.
   expect(asked[0]).toBe("/api/v1/docker/images/ghcr.io%2Facme%2Fapi%3Amain")
   await expect(page).toHaveURL(new RegExp(`/docker/images/${hex("9a")}$`))
-  const from = page.locator("[data-slot=wire-flow]").getByRole("region", { name: "Comes from" })
-  await expect(from).toContainText("ghcr.io")
-  // It is not in the table's list, so the rail draws it first, filled.
-  await expect(rail(page).getByRole("link").first()).toHaveAttribute("aria-current", "page")
-  await expect(rail(page).getByRole("link")).toHaveCount(IMAGES.length + 1)
+  const source = section(page, "Source")
+  await expect(source).toContainText("ghcr.io")
+  await expect(source).toContainText("acme/api")
 })
 
-test("the containers are one-line rows of one height, each a way to its page", async ({ page }) => {
+test("the containers are rows of one height, each a way to its page and its project", async ({
+  page,
+}) => {
   await mockImages(page)
   const detail = {
     ...imageDetail(IMAGES[0].id),
     id: `sha256:${hex("9c")}`,
     repoTags: ["nginx:1.27-alpine"],
     usedBy: [
-      { id: "1111111111111111", name: "web", state: "running", stack: "site", service: "web" },
+      {
+        id: "1111111111111111",
+        name: "site-web-1",
+        state: "running",
+        stack: "site",
+        service: "web",
+      },
       { id: "5555555555555555", name: "standalone", state: "exited" },
       { id: "6666666666666666", name: "third", state: "running", stack: "site" },
       { id: "7777777777777777", name: "fourth", state: "running" },
@@ -219,55 +298,144 @@ test("the containers are one-line rows of one height, each a way to its page", a
   await mockOne(page, detail)
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 })
-    await page.goto(`/docker/images/${hex("9c")}?tab=containers`)
-    const rows = page.locator("[data-slot=image-containers] li")
+    await page.goto(`/docker/images/${hex("9c")}`)
+    const table = page.getByRole("region", { name: "Containers made from it" })
+    await expect(table).toContainText("3 of 4 containers running")
+    const rows = table.locator("[data-slot=table-body] tr")
     await expect(rows).toHaveCount(4)
-    await expect(rows.first().getByRole("link", { name: "Open web" })).toHaveAttribute(
+    await expect(rows.first().getByRole("link", { name: "Open site-web-1" })).toHaveAttribute(
       "href",
       "/docker/containers/1111111111111111",
     )
-    await expect(rows.first()).toContainText("site · web")
     await expect(rows.nth(1)).toContainText("exited")
+    if (width > 640) {
+      await expect(rows.first()).toContainText("site· web")
+      await expect(rows.nth(3)).toContainText("—")
+    }
     await risen(page)
-    const boxes = await rows.evaluateAll((all) =>
-      all.map((r) => {
-        const box = r.getBoundingClientRect()
-        return { top: box.top, height: box.height }
-      }),
+    const heights = await rows.evaluateAll((all) =>
+      all.map((r) => Math.round(r.getBoundingClientRect().height)),
     )
-    expect(new Set(boxes.map((b) => b.height)).size, `row heights at ${width}`).toBe(1)
-    // Each row starts where the one before it ended, plus the list's one gap.
-    const gaps = boxes.slice(1).map((b, i) => Math.round(b.top - boxes[i].top))
-    expect(new Set(gaps).size, `row steps at ${width}`).toBe(1)
+    expect(new Set(heights).size, `row heights at ${width}`).toBe(1)
   }
-  // Wide, the picture names two and counts the rest, which opens this view.
-  await page.setViewportSize({ width: 1440, height: 1000 })
-  await page.goto(`/docker/images/${hex("9c")}`)
-  const users = page.locator("[data-slot=wire-flow]").getByRole("region", { name: "Containers" })
-  await users.getByRole("button", { name: "2 more" }).click()
-  await expect(page).toHaveURL(/\?tab=containers$/)
 })
 
-test("configuration says how it runs, how it is named and what it carries", async ({ page }) => {
+test("configuration reads how it runs and how it is named from the inspect document", async ({
+  page,
+}) => {
   await mockImages(page)
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto(`/docker/images/${hex("b2")}?tab=configuration`)
 
-  const view = page.locator("[data-slot=image-configuration]")
-  await expect(view.getByRole("heading", { name: "How it runs" })).toBeVisible()
-  await expect(view).toContainText("/docker-entrypoint.sh nginx -g daemon off;")
-  await expect(view).toContainText("80/tcp")
-  await expect(view).toContainText("/var/lib/postgresql/data")
-  await expect(view).toContainText("linux/amd64")
-  await expect(view.getByRole("heading", { name: "Names" })).toBeVisible()
-  await expect(view).toContainText(`sha256:${hex("b2")}`)
-  await expect(view).toContainText("postgres:16")
-  await expect(view).toContainText(`postgres@sha256:${hex("e2")}`)
-  await expect(view).toContainText("moving tag")
-  await view.getByRole("button", { name: "What a moving tag means" }).hover()
+  await expect(configView(page).getByRole("radio", { name: "Settings" })).toBeChecked()
+  const runs = section(page, "Runs")
+  await expect(runs.getByLabel("Command")).toContainText("/docker-entrypoint.sh nginx -g")
+  await expect(runs).toContainText("root")
+  await expect(runs).toContainText("80/tcp")
+  await expect(runs).toContainText("/var/lib/postgresql/data")
+  await expect(runs).toContainText("SIGQUIT")
+  await expect(runs).toContainText("linux/amd64")
+
+  const names = section(page, "Names")
+  await expect(names).toContainText(`sha256:${hex("b2")}`)
+  await expect(names).toContainText("postgres:16")
+  await expect(names).toContainText(`postgres@sha256:${hex("e2")}`)
+  await expect(names).toContainText("moving tag")
+  await names.getByRole("button", { name: "What a moving tag means" }).hover()
   await expect(page.getByRole("tooltip")).toContainText("may resolve to another image")
-  await expect(view.getByRole("heading", { name: "Environment" })).toBeVisible()
-  await expect(view).toContainText("NGINX_VERSION=1.27.2")
+
+  await expect(page.getByRole("heading", { name: "Environment" })).toBeVisible()
+  await expect(page.getByText("NGINX_VERSION").first()).toBeVisible()
+
+  // The document they are read from, a press away.
+  await configView(page).getByRole("radio", { name: "Inspect" }).click()
+  await page.getByRole("button", { name: /^Everything/ }).click()
+  await expect(page.getByText(/overlay2/).first()).toBeVisible()
+  await page.getByRole("button", { name: /^RootFS/ }).click()
+  await expect(page.getByText(/"layers"/).first()).toBeVisible()
+  await page.getByLabel("Filter the inspect document").fill("no-such-field")
+  await expect(page.getByText(/Nothing in .* matches/)).toBeVisible()
+  await configView(page).getByRole("radio", { name: "Settings" }).click()
+  await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible()
+})
+
+test("a credential in an image's command or labels is masked until revealed", async ({ page }) => {
+  await mockImages(page)
+  const raw = imageRaw(IMAGES[0].id)
+  await page.route(`**/api/v1/docker/images/*/raw`, (route) =>
+    json(route, {
+      ...raw,
+      Config: {
+        ...raw.Config,
+        Env: [...(raw.Config.Env ?? []), "DATABASE_URL=postgres://app:url-pass@db:5432/app"],
+        Cmd: ["nginx", "--password", "flag-pass"],
+        Labels: { "traefik.http.middlewares.auth.basicauth.users": "admin:label-hash" },
+      },
+    }),
+  )
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto(`/docker/images/${NGINX}?tab=configuration`)
+
+  const runs = section(page, "Runs")
+  await expect(runs).toContainText("nginx --password")
+  await expect(runs).not.toContainText("flag-pass")
+  // The command and the label: what Settings draws.
+  await page.getByRole("button", { name: "Reveal 2" }).click()
+  await expect(runs).toContainText("flag-pass")
+  await page.getByRole("button", { name: "Hide", exact: true }).click()
+  await expect(runs).not.toContainText("flag-pass")
+
+  await configView(page).getByRole("radio", { name: "Inspect" }).click()
+  await page.getByRole("button", { name: /^Config/ }).click()
+  await expect(page.getByText(/DATABASE_URL/).first()).toBeVisible()
+  for (const secret of ["flag-pass", "url-pass", "label-hash"])
+    await expect(page.getByText(new RegExp(secret))).toHaveCount(0)
+  // The environment, the command and the label.
+  await expect(page.getByRole("button", { name: "Reveal 3" })).toBeVisible()
+  // The filter reads what is drawn, so a masked value is not found by searching for it.
+  await page.getByLabel("Filter the inspect document").fill("url-pass")
+  await expect(page.getByText(/Nothing in .* matches/)).toBeVisible()
+  await page.getByLabel("Filter the inspect document").fill("")
+  await page.getByRole("button", { name: "Reveal 3" }).click()
+  await expect(page.getByText(/url-pass/).first()).toBeVisible()
+})
+
+test("an image nothing runs is asked about on Check, and can be removed from the Overview", async ({
+  page,
+}) => {
+  const mocks = await mockImages(page)
+  const checks: string[] = []
+  await page.route("**/api/v1/docker/images/updates?*", (route) => {
+    checks.push(new URL(route.request().url()).search)
+    return json(route, {
+      "mongo:7": { ref: "mongo:7", state: "current", checkedAt: new Date().toISOString() },
+    })
+  })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto(`/docker/images/${MONGO}`)
+
+  await expect(identity(page).getByText("Not in use")).toBeVisible()
+  const source = section(page, "Source")
+  await expect(source).toContainText("Not asked: nothing runs it")
+  await source.getByRole("button", { name: "Check Docker Hub again" }).click()
+  await expect(source).toContainText("Current")
+  expect(checks).toEqual(["?refs=mongo%3A7&refresh=true"])
+  await expect(identity(page).getByText("Current")).toBeVisible()
+
+  await expect(page.locator("[data-slot=image-unused]")).toHaveText(
+    "Nothing uses it. Removing it frees up to 712.0 MB.",
+  )
+  await section(page, "Containers").getByRole("button", { name: "Remove" }).click()
+  await page
+    .getByRole("dialog", { name: "Delete image" })
+    .getByRole("button", { name: "Delete" })
+    .click()
+  await expect
+    .poll(() => mocks.calls.join("\n"))
+    .toContain(`DELETE /docker/images/sha256%3A${MONGO}`)
+  // The image is gone, so the page is too.
+  await expect(page).toHaveURL(/\/docker\/images$/)
+  await expect(page.getByRole("row", { name: /mongo:7/ })).toHaveCount(0)
 })
 
 test("every verb the sheet had works from the page", async ({ page }) => {
@@ -304,21 +472,9 @@ test("every verb the sheet had works from the page", async ({ page }) => {
   expect(mocks.calls.filter((call) => call.includes("/tag "))).toEqual([
     `POST /docker/images/sha256%3A${NGINX}/tag {"tag":"nginx:1.27-alpine-previous"}`,
   ])
-
-  // Nothing runs mongo:7: it can be removed, from the menu or from the empty view.
-  await page.goto(`/docker/images/${MONGO}?tab=containers`)
-  await expect(page.getByText("No container uses this image")).toBeVisible()
-  await page.getByRole("button", { name: "Remove" }).click()
-  await page
-    .getByRole("dialog", { name: "Delete image" })
-    .getByRole("button", { name: "Delete" })
-    .click()
-  await expect
-    .poll(() => mocks.calls.join("\n"))
-    .toContain(`DELETE /docker/images/sha256%3A${MONGO}`)
-  // The image is gone, so the page is too.
-  await expect(page).toHaveURL(/\/docker\/images$/)
-  await expect(page.getByRole("row", { name: /mongo:7/ })).toHaveCount(0)
+  // An image in use offers no Remove on its Overview.
+  await expect(page.locator("[data-slot=image-unused]")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Remove" })).toHaveCount(0)
 })
 
 test("an image with two names is removed whole, and only after reading that nothing uses it", async ({
@@ -340,6 +496,7 @@ test("an image with two names is removed whole, and only after reading that noth
   // Built here: no registry to pull from, so the command is a second name.
   await expect(identity(page).getByRole("button", { name: "Tag…" })).toBeVisible()
   await expect(identity(page).getByRole("button", { name: "Pull", exact: true })).toHaveCount(0)
+  await expect(section(page, "Source")).toContainText("None: built on this server")
   await identity(page).getByRole("button", { name: "More actions for tools/backup:2" }).click()
   await page.getByRole("menuitem", { name: "Remove" }).click()
   const dialog = page.getByRole("dialog", { name: "Delete image" })
@@ -376,7 +533,8 @@ test("a forced removal stops when a container has started using the image", asyn
     .click()
   await expect(page.getByText("1 container uses this image now.")).toBeVisible()
   expect(mocks.calls.some((call) => call.startsWith("DELETE"))).toBe(false)
-  await expect(identity(page).getByRole("button", { name: "used by 1 container" })).toBeVisible()
+  await expect(identity(page)).toContainText("used by 1 container")
+  await expect(page.getByRole("link", { name: "Open nightly" })).toBeVisible()
 })
 
 test("pulling a tag that moved follows the name to the new image", async ({ page }) => {
@@ -400,9 +558,10 @@ test("pulling a tag that moved follows the name to the new image", async ({ page
 test("a reader without control sees the image and no verb it cannot use", async ({ page }) => {
   await mockImages(page, { capabilities: ["read"] })
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await page.goto(`/docker/images/${MONGO}?tab=containers`)
+  await page.goto(`/docker/images/${MONGO}`)
 
   await expect(identity(page).getByText("mongo:7")).toBeVisible()
+  await expect(page.locator("[data-slot=image-unused]")).toBeVisible()
   await expect(page.getByRole("button", { name: "Pull", exact: true })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Tag…" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Remove" })).toHaveCount(0)
@@ -415,77 +574,73 @@ for (const width of [1280, 390]) {
     page,
   }) => {
     await mockImages(page)
-    const gate = () => {
-      let release = () => {}
-      const held = new Promise<void>((resolve) => (release = resolve))
-      const hold = async (route: Route) => {
-        await held
-        return route.fallback()
-      }
-      return { hold, release: () => release() }
-    }
-    const list = gate()
-    const image = gate()
-    await page.route("**/api/v1/docker/images/", list.hold)
-    await page.route(`**/api/v1/docker/images/sha256%3A${NGINX}`, image.hold)
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(`**/api/v1/docker/images/sha256%3A${NGINX}`, async (route) => {
+      await held
+      return route.fallback()
+    })
     await page.setViewportSize({ width, height: 900 })
     await page.goto(`/docker/images/${NGINX}`)
 
     const line = identity(page)
     const strip = tabs(page)
-    const picture = page.locator("[data-slot=wire-flow]")
     const boxes = async () => {
       await risen(page)
-      return {
-        line: await line.boundingBox(),
-        picture: await picture.boundingBox(),
-        strip: await strip.boundingBox(),
-      }
+      return { line: await line.boundingBox(), strip: await strip.boundingBox() }
     }
     await expect(line).toContainText("Reading the image…")
-    await expect(picture.locator("[data-slot=skeleton]").first()).toBeVisible()
-    await expect(strip.getByRole("tab")).toHaveCount(4)
+    await expect(strip.getByRole("tab")).toHaveCount(3)
+    await expect(page.locator("[data-slot=skeleton]").first()).toBeVisible()
     const before = await boxes()
 
-    // The table's list knows the image's name, size and users: the line is
-    // drawn from it while the picture and the view still wait.
-    list.release()
+    release()
     await expect(line.getByText("nginx:1.27-alpine")).toBeVisible()
-    await expect(line.getByText("Update available")).toBeVisible()
-    await expect(line.getByRole("button", { name: "used by 2 containers" })).toBeVisible()
-    await expect(picture.locator("[data-slot=skeleton]").first()).toBeVisible()
-    expect(await boxes()).toEqual(before)
-
-    image.release()
-    await expect(picture.locator("[data-slot=skeleton]")).toHaveCount(0)
-    await expect(page.locator("[data-slot=image-layers]")).toBeVisible()
+    await expect(section(page, "Source")).toContainText("Docker Hub")
     expect(await boxes()).toEqual(before)
   })
 }
 
-test("the picture is one height whatever the image has", async ({ page }) => {
-  test.setTimeout(90_000)
+test("built here and untagged say so where the registry would be", async ({ page }) => {
   await mockImages(page)
   await page.setViewportSize({ width: 1440, height: 1000 })
-  const heights: number[] = []
-  // Two containers and a registry; none and a registry; built here; no name at all.
-  for (const id of [NGINX, MONGO, ACME, UNTAGGED]) {
-    await page.goto(`/docker/images/${id}`)
-    const picture = page.locator("[data-slot=wire-flow]")
-    await expect(picture.locator("[data-slot=skeleton]")).toHaveCount(0)
-    await risen(page)
-    heights.push((await picture.boundingBox())!.height)
-  }
-  expect(new Set(heights).size).toBe(1)
-  // Built here and untagged say so where the registry would be.
+
   await page.goto(`/docker/images/${ACME}`)
-  await expect(page.getByRole("region", { name: "Comes from" })).toContainText("This server")
   await expect(identity(page).getByText("Built here")).toBeVisible()
-  // A layer with no name is called by its id, and says what it is as its state.
+  await expect(section(page, "Source")).toContainText("None: built on this server")
+  await expect(
+    section(page, "Source").getByRole("button", { name: /^Check .* again$/ }),
+  ).toHaveCount(0)
+
+  // An image with no name is called by its id, and says what it is as its state.
   await page.goto(`/docker/images/${UNTAGGED}`)
   await expect(identity(page).getByText("cdcdcdcdcdcd", { exact: true })).toBeVisible()
   await expect(identity(page).getByText("Untagged", { exact: true })).toBeVisible()
-  await expect(page.getByText("No container uses it")).toBeVisible()
+  await expect(section(page, "Source")).toContainText("None: a rebuild or a pull took its name")
+  await expect(page.locator("[data-slot=image-unused]")).toContainText("Nothing uses it.")
+})
+
+test("a history Docker could not read says so, with a retry", async ({ page }) => {
+  await mockImages(page)
+  const detail = {
+    ...imageDetail(IMAGES[0].id),
+    id: `sha256:${hex("92")}`,
+    layers: [],
+    historyError: "Error response from daemon: layer does not exist",
+  }
+  const asked = await mockOne(page, detail)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto(`/docker/images/${hex("92")}?tab=layers`)
+
+  await expect(page.getByText("Docker could not read its history")).toBeVisible()
+  await expect(page.getByText("layer does not exist")).toBeVisible()
+  await expect(page.getByText("No build history")).toHaveCount(0)
+  const before = asked.length
+  await page.getByRole("button", { name: "Retry" }).click()
+  await expect.poll(() => asked.length).toBeGreaterThan(before)
+  // The Overview leaves out what it cannot say.
+  await page.getByRole("tab", { name: "Overview" }).click()
+  await expect(page.getByRole("heading", { name: "Largest layers" })).toHaveCount(0)
 })
 
 test("an image that is not there says so, with the way back", async ({ page }) => {
@@ -505,41 +660,66 @@ test("an image that is not there says so, with the way back", async ({ page }) =
   await expect(page).toHaveURL(/\/docker\/images$/)
 })
 
-test("on a phone the image is one pane: no rail, nothing cut off or scrolled sideways", async ({
+test("on a phone each view is one pane, and a step opens as a page with the way back", async ({
   page,
 }) => {
   test.setTimeout(90_000)
   await mockImages(page)
   await page.setViewportSize({ width: 390, height: 844 })
-  for (const tab of ["layers", "containers", "history", "configuration"]) {
-    await page.goto(`/docker/images/${NGINX}?tab=${tab}`)
+  for (const tab of ["", "?tab=layers", "?tab=configuration"]) {
+    await page.goto(`/docker/images/${NGINX}${tab}`)
     await expect(identity(page).getByText("nginx:1.27-alpine")).toBeVisible()
-    await expect(rail(page)).toBeHidden()
     await expect(page.getByRole("tab", { selected: true })).toBeVisible()
     await page.waitForLoadState("networkidle")
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    )
-    expect(overflow, `${tab} overflows`).toBeLessThanOrEqual(1)
+    expect(await sideways(page), `${tab || "overview"} overflows`).toBeLessThanOrEqual(1)
   }
-  // The way back and the walk are on the page.
   await expect(page.getByRole("link", { name: "Images" }).first()).toBeVisible()
-  await expect(page.getByRole("button", { name: "Next image" })).toBeVisible()
-  // The history keeps its step, its instruction and what it added.
-  await page.goto(`/docker/images/${NGINX}?tab=history`)
-  await expect(page.locator("[data-slot=image-history]").getByRole("columnheader")).toHaveCount(3)
+
+  await page.goto(`/docker/images/${NGINX}?tab=layers`)
+  // The list alone, its rows one line.
+  await expect(steps(page)).toHaveCount(5)
+  await expect(stepPane(page)).toBeHidden()
+  await steps(page).first().getByRole("button").click()
+  await expect(stepPane(page)).toBeVisible()
+  await expect(stepPane(page)).toContainText("Step 1")
+  await expect(page.locator("[data-slot=image-steps]")).toBeHidden()
+  expect(await sideways(page)).toBeLessThanOrEqual(1)
+  await page.getByRole("button", { name: "Back to the steps" }).click()
+  await expect(page.locator("[data-slot=image-steps]")).toBeVisible()
+  await expect(stepPane(page)).toBeHidden()
 })
 
 for (const width of [768, 1024, 1280, 1720]) {
   test(`an image's page does not scroll sideways at ${width}px`, async ({ page }) => {
     await mockImages(page)
     await page.setViewportSize({ width, height: 900 })
-    await page.goto(`/docker/images/${hex("bc")}?tab=history`)
-    await expect(identity(page).getByText("n8nio/n8n:1.64.3")).toBeVisible()
-    await page.waitForLoadState("networkidle")
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    )
-    expect(overflow).toBeLessThanOrEqual(1)
+    for (const tab of ["", "?tab=layers"]) {
+      await page.goto(`/docker/images/${hex("bc")}${tab}`)
+      await expect(identity(page).getByText("n8nio/n8n:1.64.3")).toBeVisible()
+      await page.waitForLoadState("networkidle")
+      expect(await sideways(page)).toBeLessThanOrEqual(1)
+    }
   })
 }
+
+test("the workbenches draw no frame inside the sheet and run to its edges", async ({ page }) => {
+  await mockImages(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  for (const [tab, slot] of [
+    ["layers", "image-layers"],
+    ["configuration", "image-configuration"],
+  ]) {
+    await page.goto(`/docker/images/${NGINX}?tab=${tab}`)
+    const view = page.locator(`[data-slot=${slot}]`)
+    await expect(view).toBeVisible()
+    const frame = await view.evaluate((el) => {
+      const style = getComputedStyle(el)
+      return [style.borderTopWidth, style.borderLeftWidth, style.borderRadius]
+    })
+    expect(frame, slot).toEqual(["0px", "0px", "0px"])
+    // As wide as the strip's hairline above it.
+    const strip = (await tabs(page).boundingBox())!
+    const box = (await view.boundingBox())!
+    expect(Math.round(box.width), slot).toBeGreaterThanOrEqual(Math.round(strip.width))
+  }
+})
