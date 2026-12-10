@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { ctId, mockNetworkPage, netId } from "./docker-network-page-fixture"
+import { NETWORKS } from "./docker-networks-fixture"
 import { risen } from "./risen"
 
 /**
@@ -204,6 +205,25 @@ test("two containers looping side by side are a row each", async ({ page }) => {
   await expect(rows.nth(1)).toContainText("shop-web-1 left")
   await expect(rows.nth(2)).toContainText("shop-api-1 left and rejoined ×4")
   await expect(rows.nth(3)).toContainText("shop-web-1 left and rejoined ×4")
+})
+
+test("a network compose recreates under its name starts a Recent of its own", async ({ page }) => {
+  const networks = NETWORKS.map((network) => ({ ...network }))
+  const mocks = await mockNetworkPage(page, {
+    networks,
+    events: [netEvent(26 * MIN, "connect", "shop_backend", ctId("shop-api-1"))],
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/networks/shop_backend")
+  const recent = section(page, "Recent")
+  await expect(recent.getByRole("listitem")).toHaveCount(1)
+  mocks.emit(netEvent(0, "connect", "shop_backend", ctId("shop-db-1")))
+  await expect(recent.getByRole("listitem")).toHaveCount(2)
+  // A compose down and up: the same name, a new id, nothing on its record yet.
+  const at = networks.findIndex((network) => network.name === "shop_backend")
+  networks[at] = { ...networks[at], id: "e".repeat(64) }
+  await expect(recent).toContainText("Nothing has happened", { timeout: 25_000 })
+  await expect(recent.getByRole("listitem")).toHaveCount(0)
 })
 
 test("Recent says a failed read and a stream not followed, never a skeleton or a calm", async ({

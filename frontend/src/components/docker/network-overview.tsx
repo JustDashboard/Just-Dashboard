@@ -101,7 +101,15 @@ export function NetworkOverview({
     <div data-slot="network-overview" className={NETWORK_OVERVIEW_WAITING}>
       {network.bridge && <Traffic device={network.bridge} active={active} addresses={addresses} />}
       <Notes network={network} addresses={network.bridge ? undefined : addresses} />
-      <Recent network={network} members={members} containers={containers} active={active} />
+      {/* By its id: compose recreates a network under its name, and the old
+          one's live events are not the new one's record. */}
+      <Recent
+        key={network.id}
+        network={network}
+        members={members}
+        containers={containers}
+        active={active}
+      />
       <Leads network={network} options={detail?.options} members={members} />
     </div>
   )
