@@ -54,8 +54,9 @@ export function outlineAt(outline: OutlineSection[], line: number) {
 
 /** Compose's complaint names the line it stopped on, when it names one. */
 export function errorLine(message: string | undefined): number | undefined {
-  const match = message && /line (\d+)/i.exec(message)
-  return match ? Number(match[1]) : undefined
+  // Compose 2 said "yaml: line 12"; Compose 5's go-yaml says "at L4.C3-L5.C1".
+  const match = message && /\bline (\d+)|\bL(\d+)\.C\d+/.exec(message)
+  return match ? Number(match[1] ?? match[2]) : undefined
 }
 
 /* ---------------------------------------------------------------- diff -- */

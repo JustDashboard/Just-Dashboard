@@ -94,6 +94,13 @@ describe("composeOutline", () => {
 
 test("errorLine reads the line compose stopped on", () => {
   expect(errorLine("yaml: line 12: did not find expected key")).toBe(12)
+  // Compose 5.6, as `config --quiet` answers a draft on stdin.
+  expect(
+    errorLine(
+      "failed to parse -: go-yaml load error in scanner (while scanning a simple key) at L4.C3-L5.C1: could not find expected ':'",
+    ),
+  ).toBe(4)
+  expect(errorLine("the pipeline 3 is not a line number")).toBeUndefined()
   expect(errorLine("services.web Additional property foo is not allowed")).toBeUndefined()
   expect(errorLine(undefined)).toBeUndefined()
 })
