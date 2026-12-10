@@ -248,6 +248,19 @@ describe("maskInspect on an image", () => {
     // The document it was given is not written to.
     expect(image.ContainerConfig.Env[1]).toBe("DB_PASSWORD=s3cret-image")
   })
+
+  test("masks an ONBUILD trigger as a command line, and counts it for Settings", () => {
+    const image = {
+      Id: "sha256:abc",
+      Config: { OnBuild: ["RUN ./configure --password s3cret-onbuild", "COPY . /app"] },
+    }
+    const read = maskInspect(image)
+    expect(JSON.stringify(read.doc)).not.toContain("s3cret-onbuild")
+    expect(read.doc.Config.OnBuild).toEqual([`RUN ./configure --password ${MASK}`, "COPY . /app"])
+    expect(read.masked).toBe(1)
+    expect(read.settings).toBe(1)
+    expect(image.Config.OnBuild[0]).toContain("s3cret-onbuild")
+  })
 })
 
 describe("inspectSections", () => {

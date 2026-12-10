@@ -25,7 +25,8 @@ export const MASK = "••••••••••••"
  * flag that takes one (`--requirepass`), a `KEY=value` under a credential's
  * name, a named client's password (`redis-cli -a`) and a URL's password, the
  * program with its arguments and the entrypoint with its command each read as
- * the one argv they run as; a start's error, which can quote the command; and
+ * the one argv they run as; an image's ONBUILD triggers and a start's error,
+ * each read as a command line; and
  * a label, an annotation, a log option or a mount's volume driver option that
  * is one (Traefik's basic auth users, `splunk-token`, a CIFS share's `o`).
  *
@@ -172,6 +173,16 @@ export function maskInspect(doc: Record<string, unknown>): {
       const h = check as Record<string, unknown>
       c.Healthcheck = { ...h, Test: words(h.Test, shown) }
     }
+    // An image's ONBUILD triggers, each a command line (`RUN curl -u …`),
+    // which Settings draws under "On build".
+    if (Array.isArray(c.OnBuild))
+      c.OnBuild = c.OnBuild.map((line) => {
+        if (typeof line !== "string") return line
+        const read = maskCredentials(line, MASK)
+        masked += read.masked
+        if (shown) settings += read.masked
+        return read.text
+      })
     c.Labels = labels(c.Labels, shown)
     return c
   }

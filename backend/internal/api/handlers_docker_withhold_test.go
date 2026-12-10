@@ -24,7 +24,7 @@ const withheldID = "b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1
 var withheldSecrets = []string{
 	"s3cret-requirepass", "s3cret-entry", "s3cret-health", "$apr1$label",
 	"s3cret-annotation", "s3cret-splunk", "s3cret-url", "s3cret-env", "s3cret-history",
-	"s3cret-build",
+	"s3cret-build", "s3cret-onbuild",
 }
 
 // withholdRouter serves the Docker routes as role against an engine holding
@@ -63,7 +63,7 @@ func withholdEngine(t *testing.T) string {
 		"NetworkSettings":{"Networks":{"net":{"NetworkID":"n1"}}}}]`
 	image := `{"Id":"sha256:img","RepoTags":["redis:7"],"RepoDigests":[],"Config":{
 		"Env":["PATH=/usr/bin","ADMIN_TOKEN=s3cret-env"],"Cmd":["redis-server","--requirepass","s3cret-requirepass"],
-		"Labels":{"app.webhook.secret":"s3cret-url"}},
+		"Labels":{"app.webhook.secret":"s3cret-url"},"OnBuild":["RUN ./configure --password s3cret-onbuild"]},
 		"ContainerConfig":{"Env":["BUILD_TOKEN=s3cret-build"],"Cmd":["/bin/sh","-c","redis-cli -a s3cret-build ping"]}}`
 	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/_ping" {

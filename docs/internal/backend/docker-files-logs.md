@@ -381,8 +381,9 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
     log options). The image list's labels. An image's detail (`WithholdImageDetail`: env, labels,
     command, entrypoint, and history lines such as `ENV DB_PASSWORD=…` or a classic build's
     `RUN |1 DB_PASSWORD=…` argument). An image's raw inspect, `GET /docker/images/{id}/raw`
-    (`redactRawImageInspect`: its `Config` as a container's is, and the `ContainerConfig` the classic
-    builder leaves beside it, which holds the same environment and labels a second time). A volume's labels and
+    (`redactRawImageInspect`: its `Config` as a container's is, with each `OnBuild` trigger read as a
+    command line, and the `ContainerConfig` the classic builder leaves beside it, which holds the same
+    environment and labels a second time). A volume's labels and
     options (a CIFS `o=…,password=…`) on the list and the inspect, a network's labels and options.
     The events' `owner` labels on the list, its stream and a deployment's lifecycle feed
     (`WithholdEvents`). The daemon's report on `/docker/info` (`WithholdInfo`: its labels, a
