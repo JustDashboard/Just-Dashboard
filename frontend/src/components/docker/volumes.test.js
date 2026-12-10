@@ -1,22 +1,34 @@
 import { describe, expect, test } from "bun:test"
+import { emptyMountpointWhy, whyTitle } from "@/components/backups/shared"
 import {
+  backUpFolder,
   backupOf,
+  deletable,
+  deleteKeepsFiles,
+  groupByOwner,
+  holderInForce,
   holderOf,
   holders,
+  inShow,
   isAnonymous,
   mountLines,
+  ownerShares,
   prunable,
   pruneShare,
   pruneSurprise,
-  railCaption,
   redactOption,
   shortName,
   sizeReading,
   splitName,
   standing,
   standingWords,
+  storedIn,
   visibleVolumes,
+  volumeBackupPath,
+  volumeFilesRoot,
   volumeHref,
+  volumeKeptElsewhere,
+  volumeOwner,
   volumeProduct,
   withLiveStates,
 } from "./volumes"
@@ -180,6 +192,106 @@ test("backupOf tells a paused job from no job", () => {
   expect(backupOf(undefined)).toBeUndefined()
 })
 
+test("backupOf says a volume kept where no backup here reaches, with no jobs", () => {
+  const base = { kind: "volume", id: "v", name: "v", suggest: { name: "v", sources: null } }
+  expect(backupOf({ ...base, coveredBy: [], protected: false, elsewhere: "share" })).toEqual({
+    state: "elsewhere",
+    jobs: [],
+    kept: "share",
+  })
+  expect(backupOf({ ...base, coveredBy: [], protected: false, elsewhere: "memory" }).kept).toBe(
+    "memory",
+  )
+})
+
+test("backupOf names a job that takes only the volume's empty mountpoint, for the hover", () => {
+  const base = { kind: "volume", id: "v", name: "v", suggest: { name: "v", sources: [] } }
+  const emptyBy = [{ jobId: 3, jobName: "Volume photos", enabled: true }]
+  expect(backupOf({ ...base, coveredBy: [], protected: false, emptyBy })).toEqual({
+    state: "none",
+    jobs: [],
+    emptyBy: ["Volume photos"],
+  })
+  expect(
+    backupOf({ ...base, coveredBy: [], protected: false, elsewhere: "share", emptyBy }).emptyBy,
+  ).toEqual(["Volume photos"])
+  expect(backupOf({ ...base, coveredBy: [], protected: false }).emptyBy).toBeUndefined()
+  expect(emptyMountpointWhy(["Volume photos"])).toBe(
+    "The backup Volume photos takes its mountpoint, an empty folder while no container uses it.",
+  )
+  expect(emptyMountpointWhy(["A", "B", "C"])).toStartWith(
+    "The backups A, B and C take its mountpoint",
+  )
+  expect(emptyMountpointWhy([])).toBeUndefined()
+  expect(whyTitle(undefined, undefined)).toBeUndefined()
+  expect(whyTitle("Kept on a share.", undefined, "B takes it.")).toBe(
+    "Kept on a share. B takes it.",
+  )
+})
+
+describe("backing a volume up", () => {
+  const at = (name) => `/var/lib/docker/volumes/${name}/_data`
+  const plain = volume("shop_uploads", { extra: { dataPath: at("shop_uploads") } })
+  const bound = volume("media", { extra: { mountType: "bind", dataPath: "/srv/media" } })
+  const share = volume("media_share", { extra: { mountType: "nfs", elsewhere: "share" } })
+  const memory = volume("cache_tmp", { extra: { mountType: "tmpfs", elsewhere: "memory" } })
+  const plugin = volume("cloud", { extra: { driver: "example/s3fs", elsewhere: "driver" } })
+  const none = { state: "none", jobs: [] }
+
+  test("takes a plain volume from its mountpoint and a bind volume from the folder it binds", () => {
+    expect(volumeBackupPath(plain)).toBe(at("shop_uploads"))
+    expect(volumeBackupPath(bound)).toBe("/srv/media")
+    // A server that does not send dataPath: a plain one's files are its mountpoint's.
+    expect(volumeBackupPath(volume("old"))).toBe(at("old"))
+  })
+
+  test("takes nothing from a share, memory or another driver, whose mountpoint is empty while nothing runs", () => {
+    for (const kept of [share, memory, plugin]) expect(volumeBackupPath(kept)).toBeUndefined()
+    // Read from the mount type where the server does not say.
+    for (const mountType of ["nfs", "cifs", "tmpfs", "ext4", "custom"])
+      expect(volumeBackupPath(volume("x", { extra: { mountType } }))).toBeUndefined()
+    expect(volumeBackupPath(volume("x", { extra: { driver: "rclone" } }))).toBeUndefined()
+  })
+
+  test("says where the files are kept, as the server says or read from the mount", () => {
+    expect(volumeKeptElsewhere(plain)).toBeUndefined()
+    expect(volumeKeptElsewhere(bound)).toBeUndefined()
+    expect(volumeKeptElsewhere(volume("old"))).toBeUndefined()
+    expect(volumeKeptElsewhere(share)).toBe("share")
+    expect(volumeKeptElsewhere(memory)).toBe("memory")
+    expect(volumeKeptElsewhere(plugin)).toBe("driver")
+    const read = (extra) => volumeKeptElsewhere(volume("x", { extra }))
+    expect(read({ mountType: "nfs4" })).toBe("share")
+    expect(read({ mountType: "cifs" })).toBe("share")
+    expect(read({ mountType: "tmpfs" })).toBe("memory")
+    expect(read({ mountType: "ext4" })).toBe("mount")
+    expect(read({ mountType: "bind" })).toBe("mount")
+    expect(read({ driver: "rclone" })).toBe("driver")
+  })
+
+  test("Back up… hands the Backups form the folder, and is not offered where no folder holds the files", () => {
+    expect(backUpFolder(plain, none)).toBe(at("shop_uploads"))
+    expect(backUpFolder(bound, none)).toBe("/srv/media")
+    // Before the coverage has answered, or where it may not be read.
+    expect(backUpFolder(bound, undefined)).toBe("/srv/media")
+    expect(backUpFolder(bound, { state: "paused", jobs: [] })).toBe("/srv/media")
+    expect(backUpFolder(bound, { state: "protected", jobs: [] })).toBeUndefined()
+    for (const kept of [share, memory, plugin]) {
+      expect(backUpFolder(kept, none)).toBeUndefined()
+      expect(backUpFolder(kept, undefined)).toBeUndefined()
+    }
+    expect(backUpFolder(plain, { state: "elsewhere", jobs: [], kept: "share" })).toBeUndefined()
+  })
+
+  test("a volume kept elsewhere is not among the not backed up", () => {
+    expect(inShow(share, "unprotected", { state: "elsewhere", jobs: [], kept: "share" })).toBe(
+      false,
+    )
+    expect(inShow(bound, "unprotected", none)).toBe(true)
+    expect(inShow(bound, "unprotected", { state: "protected", jobs: [] })).toBe(false)
+  })
+})
+
 test("live states replace a user's state without touching unchanged volumes", () => {
   const still = volume("a", { usedBy: [user("a", "running")] })
   const moved = volume("b", { usedBy: [user("b", "running")] })
@@ -211,7 +323,6 @@ describe("visibleVolumes", () => {
   const base = {
     query: "",
     show: "all",
-    standing: "",
     holder: "",
     sort: { key: "size", desc: true },
     backups: new Map([
@@ -257,10 +368,254 @@ describe("visibleVolumes", () => {
     expect(names({ query: "/data" })).toEqual(["big", "mid"])
   })
 
-  test("the band narrows to a holder or a standing", () => {
+  test("the holder menu narrows to a holder, by the holder's key alone without owners", () => {
     expect(names({ holder: "stack:gone" })).toEqual(["gone_db"])
-    expect(names({ standing: "anonymous" })).toEqual(["cccccccc"])
+    expect(names({ holder: "none" })).toEqual(["cccccccc"])
   })
+
+  test("with owners, the holder is the owner's key and the search reads its name", () => {
+    const ownerOf = (v) =>
+      v.name === "gone_db"
+        ? { key: "deployment:4", kind: "deployment", name: "status-page" }
+        : { key: "x", kind: "none", name: "Nothing mounts it" }
+    expect(names({ holder: "deployment:4", ownerOf })).toEqual(["gone_db"])
+    expect(names({ holder: "stack:gone", ownerOf })).toEqual([])
+    expect(names({ query: "status-page", ownerOf })).toEqual(["gone_db"])
+  })
+
+  test("the Reclaimable chip keeps what a prune takes, and no more", () => {
+    const cifs = volume("nas", { size: 0, extra: { mountType: "cifs" } })
+    expect(
+      visibleVolumes([...list, cifs], { ...base, show: "prunable" }).map((v) => v.name.slice(0, 8)),
+    ).toEqual(["gone_db", "cccccccc"])
+  })
+})
+
+describe("volumeOwner", () => {
+  const deployment = {
+    key: "deployment:12",
+    kind: "deployment",
+    name: "status-page",
+    stack: "jd-e12",
+    project: { id: 3, name: "status-page", environmentId: 12 },
+  }
+  const owners = new Map([
+    ["web-id", deployment],
+    ["proxy-id", { key: "just-dashboard", kind: "dashboard", name: "Just Dashboard" }],
+    ["shop-id", { key: "shop", kind: "stack", name: "shop", stack: "shop" }],
+    ["minio-id", { key: "(standalone)", kind: "standalone", name: "Standalone" }],
+  ])
+  const context = {
+    ownerOfContainer: (id) => owners.get(id),
+    environments: new Map([[14, { id: 5, name: "wiki", environmentId: 14 }]]),
+    own: new Set(["just-dashboard"]),
+  }
+
+  test("a deployment's volume is named by its project, not its compose project", () => {
+    const v = volume("jd-e12_data", {
+      labels: compose("jd-e12", "data"),
+      usedBy: [user("web", "running", "jd-e12")],
+    })
+    expect(volumeOwner(v, context)).toMatchObject({
+      key: "deployment:12",
+      kind: "deployment",
+      name: "status-page",
+      stack: "jd-e12",
+    })
+  })
+
+  test("a deployment taken down is still told by its name, from the fleet", () => {
+    const v = volume("jd-e14_db", { labels: compose("jd-e14", "db") })
+    expect(volumeOwner(v, context)).toMatchObject({
+      key: "deployment:14",
+      kind: "deployment",
+      name: "wiki",
+    })
+    // One the fleet does not name keeps its compose project's.
+    const unknown = volume("jd-e99_db", { labels: compose("jd-e99", "db") })
+    expect(volumeOwner(unknown, context)).toMatchObject({ kind: "deployment", name: "jd-e99" })
+  })
+
+  test("the dashboard's, a compose project's, a lone container's and nobody's", () => {
+    expect(
+      volumeOwner(volume("just-dashboard_data", { usedBy: [user("proxy", "running")] }), context),
+    ).toMatchObject({ key: "just-dashboard", kind: "dashboard", name: "Just Dashboard" })
+    // Before the socket says so, the dashboard's own project is still its.
+    expect(
+      volumeOwner(
+        volume("just-dashboard_caddy", { labels: compose("just-dashboard", "caddy") }),
+        context,
+      ),
+    ).toMatchObject({ kind: "dashboard" })
+    expect(
+      volumeOwner(volume("shop_db", { usedBy: [user("shop", "running", "shop")] }), context),
+    ).toMatchObject({ key: "stack:shop", kind: "stack", name: "shop" })
+    expect(
+      volumeOwner(volume("minio-data", { usedBy: [user("minio", "running")] }), context),
+    ).toMatchObject({ key: "container:minio", kind: "container", container: "minio-id" })
+    expect(volumeOwner(volume("scratch"), context)).toMatchObject({ key: "none", kind: "none" })
+  })
+})
+
+describe("volumeOwner, the cases the list meets less often", () => {
+  const staging = {
+    key: "deployment:15",
+    kind: "deployment",
+    name: "shop · Staging",
+    stack: "jd-e15",
+    project: { id: 6, name: "shop", environmentId: 14 },
+  }
+  const single = {
+    key: "deployment:110",
+    kind: "deployment",
+    name: "status-page",
+    project: { id: 9, name: "status-page", environmentId: 110 },
+  }
+  const owners = new Map([
+    ["stage-id", staging],
+    ["jd-e110-r7-id", single],
+    [
+      "panel-id",
+      { key: "just-dashboard", kind: "dashboard", name: "Just Dashboard", stack: "panel" },
+    ],
+    ["hand-id", { key: "jd-e5", kind: "stack", name: "jd-e5", stack: "jd-e5" }],
+    ["shop-id", { key: "shop", kind: "stack", name: "shop", stack: "shop" }],
+    ["minio-id", { key: "(standalone)", kind: "standalone", name: "Standalone" }],
+  ])
+  const context = {
+    ownerOfContainer: (id) => owners.get(id),
+    environments: new Map([[14, { id: 6, name: "shop", environmentId: 14 }]]),
+    others: new Map([
+      [15, { project: { id: 6, name: "shop", environmentId: 14 }, name: "Staging" }],
+    ]),
+    own: new Set(["just-dashboard", "panel"]),
+  }
+
+  test("a staging environment's leftover volume is its live ones' owner, by one name", () => {
+    const live = volume("jd-e15_db", {
+      labels: compose("jd-e15", "db"),
+      usedBy: [user("stage", "running", "jd-e15")],
+    })
+    const left = volume("jd-e15_old", { labels: compose("jd-e15", "old") })
+    const a = volumeOwner(live, context)
+    const b = volumeOwner(left, context)
+    expect(b).toMatchObject({ key: a.key, name: a.name, kind: "deployment" })
+    expect(b.project?.id).toBe(6)
+  })
+
+  test("a project named jd-e5 by hand is a compose project once its containers say so", () => {
+    const v = volume("jd-e5_data", {
+      labels: compose("jd-e5", "data"),
+      usedBy: [user("hand", "running", "jd-e5")],
+    })
+    expect(volumeOwner(v, context)).toMatchObject({ key: "stack:jd-e5", kind: "stack" })
+    // With no container to ask, the name is all there is to go on.
+    const left = volume("jd-e5_old", { labels: compose("jd-e5", "old") })
+    expect(volumeOwner(left, context)).toMatchObject({ key: "deployment:5", name: "jd-e5" })
+  })
+
+  test("a single container's deployment holds its volume, by the container's labels", () => {
+    const v = volume("status-data", { usedBy: [user("jd-e110-r7", "running")] })
+    expect(volumeOwner(v, context)).toMatchObject({
+      key: "deployment:110",
+      kind: "deployment",
+      name: "status-page",
+    })
+  })
+
+  test("the dashboard under another name is the dashboard, by the socket's containers", () => {
+    const v = volume("panel_data", {
+      labels: compose("panel", "data"),
+      usedBy: [user("panel", "running", "panel")],
+    })
+    expect(volumeOwner(v, context)).toMatchObject({
+      key: "just-dashboard",
+      kind: "dashboard",
+      stack: "panel",
+    })
+    // Before the socket's first frame nobody says so: the project is its own.
+    const early = {
+      ...context,
+      ownerOfContainer: () => undefined,
+      own: new Set(["just-dashboard"]),
+    }
+    expect(volumeOwner(v, early)).toMatchObject({ key: "stack:panel", kind: "stack" })
+  })
+
+  test("a volume two owners mount is the first stack's that mounts it", () => {
+    const v = volume("shared", {
+      usedBy: [user("minio", "running"), user("shop", "running", "shop")],
+    })
+    expect(volumeOwner(v, context)).toMatchObject({ key: "stack:shop", kind: "stack" })
+  })
+
+  test("a reader the fleet is refused to keeps the compose project's name", () => {
+    const reader = {
+      ...context,
+      environments: new Map(),
+      others: new Map(),
+      ownerOfContainer: () => undefined,
+    }
+    const v = volume("jd-e14_db", { labels: compose("jd-e14", "db") })
+    expect(volumeOwner(v, reader)).toMatchObject({
+      key: "deployment:14",
+      kind: "deployment",
+      name: "jd-e14",
+    })
+    expect(volumeOwner(v, reader).project).toBeUndefined()
+  })
+})
+
+test("a holder that has gone is no filter; one still to be told is kept", () => {
+  expect(holderInForce("", ["stack:shop"], false)).toBe("")
+  expect(holderInForce("stack:shop", ["none", "stack:shop"], false)).toBe("stack:shop")
+  expect(holderInForce("just-dashboard", ["stack:panel"], false)).toBe("")
+  expect(holderInForce("just-dashboard", [], true)).toBe("just-dashboard")
+})
+
+test("holders are listed by the bytes they hold, nobody last, and the list is cut by them", () => {
+  const vols = [
+    volume("a", {
+      size: 5 * MB,
+      labels: compose("shop", "a"),
+      usedBy: [user("s", "running", "shop")],
+    }),
+    volume("b", { size: 9 * MB }),
+    volume("c", { size: 3 * MB, labels: compose("gone", "c") }),
+    volume("d", {
+      size: 4 * MB,
+      labels: compose("shop", "d"),
+      usedBy: [user("s", "running", "shop")],
+    }),
+  ]
+  const shares = ownerShares(vols, holderOf)
+  expect(shares.map((s) => [s.owner.key, s.count, s.size / MB, s.down])).toEqual([
+    ["stack:shop", 2, 9, false],
+    // A stack nothing of mounts its volumes is down, as the group's head says.
+    ["stack:gone", 1, 3, true],
+    ["none", 1, 9, false],
+  ])
+  const groups = groupByOwner([vols[3], vols[1], vols[0]], shares, holderOf)
+  expect(groups.map((g) => [g.share.owner.key, g.rows.map((v) => v.name)])).toEqual([
+    ["stack:shop", ["d", "a"]],
+    ["none", ["b"]],
+  ])
+})
+
+test("deleting a volume that mounts a folder or a share keeps what it mounts", () => {
+  expect(deleteKeepsFiles({ driver: "local" })).toBe(false)
+  expect(deleteKeepsFiles({ driver: "local", mountType: "bind" })).toBe(true)
+  expect(deleteKeepsFiles({ driver: "local", mountType: "cifs" })).toBe(true)
+  expect(deleteKeepsFiles({ driver: "local", mountType: "custom" })).toBe(true)
+  // Memory is gone with the mount; another driver's delete is not promised.
+  expect(deleteKeepsFiles({ driver: "local", mountType: "tmpfs" })).toBe(false)
+  expect(deleteKeepsFiles({ driver: "rclone" })).toBe(false)
+})
+
+test("only a volume nothing mounts can be chosen to be deleted", () => {
+  expect(deletable(volume("a"))).toBe(true)
+  expect(deletable(volume("b", { usedBy: [user("n8n", "exited")] }))).toBe(false)
+  expect(storedIn([volume("a", { size: 2 * MB }), volume("b", { size: -1 })])).toBe(2 * MB)
 })
 
 test("a volume is drawn as what mounts it, or as what its stack and name say", () => {
@@ -283,19 +638,52 @@ test("a volume is drawn as what mounts it, or as what its stack and name say", (
   expect(volumeProduct(volume("d".repeat(64)), products)).toBeUndefined()
 })
 
-test("a driver option is shown without the password a CIFS mount carries", () => {
-  expect(redactOption("o", "addr=10.0.0.5,username=backup,password=hunter2,vers=3.0")).toBe(
-    "addr=10.0.0.5,username=backup,password=••••••,vers=3.0",
+test("a driver option is shown without the credential each real shape carries", () => {
+  const M = "••••••••••••"
+  // CIFS: the password among the mount flags, the rest kept.
+  expect(redactOption("o", "addr=192.0.2.10,username=backup,password=hunter2,vers=3.0")).toBe(
+    `addr=192.0.2.10,username=backup,password=${M},vers=3.0`,
   )
-  expect(redactOption("o", "addr=10.0.0.2,rw")).toBe("addr=10.0.0.2,rw")
-  expect(redactOption("device", "//nas/share")).toBe("//nas/share")
-  expect(redactOption("secret", "abc")).toBe("••••••")
+  expect(redactOption("o", "addr=192.0.2.10,user=backup,pass=hunter2")).toBe(
+    `addr=192.0.2.10,user=backup,pass=${M}`,
+  )
+  expect(redactOption("o", "PASSWORD=Hunter2")).toBe(`PASSWORD=${M}`)
+  // A credentials file, a Ceph secret, a token: each part named for one.
+  expect(redactOption("o", "credentials=/root/.smbcred,uid=1000")).toBe(`credentials=${M},uid=1000`)
+  expect(redactOption("o", "name=admin,secret=AQBx")).toBe(`name=admin,secret=${M}`)
+  expect(redactOption("o", "token=abc,rw")).toBe(`token=${M},rw`)
+  // SSHFS: a key's path and a flag that reads the password from stdin carry none.
+  expect(redactOption("o", "IdentityFile=/root/.ssh/id_ed25519,password_stdin,allow_other")).toBe(
+    "IdentityFile=/root/.ssh/id_ed25519,password_stdin,allow_other",
+  )
+  // A plugin's option named for a password is withheld whole; a URL's password in place.
+  expect(redactOption("sftp-pass", "abc")).toBe(M)
+  expect(redactOption("secret", "abc")).toBe(M)
+  expect(redactOption("remote", "https://backup:hunter2@dav.example.com/files")).toBe(
+    `https://backup:${M}@dav.example.com/files`,
+  )
+  expect(redactOption("o", "addr=192.0.2.2,rw")).toBe("addr=192.0.2.2,rw")
+  expect(redactOption("device", "//192.0.2.10/share")).toBe("//192.0.2.10/share")
+  // What the server already withheld is left as it sent it.
+  expect(redactOption("o", "password=••• hidden")).toBe("password=••• hidden")
+})
+
+test("a driver option is masked in linear time, however long", () => {
+  const long = "password=x,".repeat(100_000)
+  const started = performance.now()
+  const out = redactOption("o", long)
+  expect(performance.now() - started).toBeLessThan(2000)
+  expect(out).not.toContain("password=x,")
+  const plain = "a".repeat(500_000) + "=" + ",".repeat(500_000)
+  const again = performance.now()
+  redactOption("o", plain)
+  expect(performance.now() - again).toBeLessThan(2000)
 })
 
 test("a volume's page is addressed by its name, and a view other than the first by ?tab=", () => {
   expect(volumeHref("shop_pgdata")).toBe("/docker/volumes/shop_pgdata")
-  expect(volumeHref("shop_pgdata", "files")).toBe("/docker/volumes/shop_pgdata")
-  expect(volumeHref("shop_pgdata", "mounts")).toBe("/docker/volumes/shop_pgdata?tab=mounts")
+  expect(volumeHref("shop_pgdata", "overview")).toBe("/docker/volumes/shop_pgdata")
+  expect(volumeHref("shop_pgdata", "files")).toBe("/docker/volumes/shop_pgdata?tab=files")
   expect(volumeHref("odd name/x")).toBe("/docker/volumes/odd%20name%2Fx")
 })
 
@@ -332,18 +720,71 @@ test("an anonymous volume is its first twelve characters in a row", () => {
   expect(shortName(volume("shop_pgdata"))).toBe("shop_pgdata")
 })
 
-test("the rail's caption says how many it lists and by what", () => {
-  const sort = { key: "size", desc: true }
-  expect(railCaption({ total: 16, shown: 16, narrowed: [], sort })).toBe(
-    "16 volumes · largest first",
-  )
-  expect(railCaption({ total: 1, shown: 1, narrowed: [], sort })).toBe("1 volume · largest first")
-  expect(railCaption({ total: 16, shown: 3, narrowed: ["shop"], sort })).toBe("3 of 16 · shop")
-  // A search alone narrows the count and keeps the order's words.
-  expect(
-    railCaption({ total: 16, shown: 2, narrowed: [], sort: { key: "name", desc: false } }),
-  ).toBe("2 of 16 · by name")
-  expect(railCaption({ total: 16, shown: 5, narrowed: ["not mounted", "nextcloud"], sort })).toBe(
-    "5 of 16 · not mounted, nextcloud",
-  )
+describe("volumeFilesRoot", () => {
+  const at = (name) => `/var/lib/docker/volumes/${name}/_data`
+
+  test("a plain local volume opens its mountpoint, with nothing to explain", () => {
+    expect(
+      volumeFilesRoot(volume("shop_uploads", { extra: { dataPath: at("shop_uploads") } })),
+    ).toEqual({
+      path: at("shop_uploads"),
+    })
+    // A server that does not send where the files are: a plain one's are its mountpoint's.
+    expect(volumeFilesRoot(volume("shop_uploads"))).toEqual({ path: at("shop_uploads") })
+  })
+
+  test("a bind volume opens the folder it binds, whoever is running, and says why on hover", () => {
+    const bound = volume("media", { extra: { mountType: "bind", dataPath: "/srv/media" } })
+    const root = volumeFilesRoot(bound)
+    expect(root.path).toBe("/srv/media")
+    expect(root.why).toContain("binds this folder")
+  })
+
+  test("a share opens its mountpoint only while a container that uses it is up", () => {
+    const share = (state) =>
+      volume("nas-backups", {
+        usedBy: state ? [user("restic", state)] : [],
+        extra: { mountType: "cifs" },
+      })
+    for (const state of ["running", "paused", "restarting"]) {
+      const root = volumeFilesRoot(share(state))
+      expect(root.path).toBe(at("nas-backups"))
+      expect(root.why).toContain("takes it off when the last one stops")
+    }
+    for (const state of [undefined, "exited", "created"]) {
+      const root = volumeFilesRoot(share(state))
+      expect(root.path).toBeNull()
+      expect(root.sentence).toBe("The SMB share is here only while a container uses it.")
+      expect(root.why).toContain("nothing is listed rather than an empty folder")
+    }
+    const nfs = volumeFilesRoot(volume("exports", { extra: { mountType: "nfs" } }))
+    expect(nfs.sentence).toBe("The NFS share is here only while a container uses it.")
+    const odd = volumeFilesRoot(volume("block", { extra: { mountType: "ext4" } }))
+    expect(odd.sentence).toBe("The ext4 mount is here only while a container uses it.")
+  })
+
+  test("a bind the server could not place is opened as a share is: while a container uses it", () => {
+    const relative = volume("rel", { extra: { mountType: "bind" } })
+    expect(volumeFilesRoot(relative).path).toBeNull()
+    expect(volumeFilesRoot(relative).sentence).toBe(
+      "The bound folder is here only while a container uses it.",
+    )
+  })
+
+  test("another driver's volume opens while used, says who keeps it when not, and is never offered without a mountpoint", () => {
+    const plugin = (state, mountpoint = "/var/lib/docker/plugins/abc/propagated-mount/media") =>
+      volume("media", {
+        usedBy: state ? [user("jellyfin", state)] : [],
+        extra: { driver: "rclone", mountpoint },
+      })
+    expect(volumeFilesRoot(plugin("running")).path).toBe(
+      "/var/lib/docker/plugins/abc/propagated-mount/media",
+    )
+    expect(volumeFilesRoot(plugin("running")).why).toContain("rclone plugin")
+    expect(volumeFilesRoot(plugin("exited")).sentence).toBe(
+      "rclone keeps this volume: its files are here only while a container uses it.",
+    )
+    expect(volumeFilesRoot(plugin("running", ""))).toBeUndefined()
+    expect(volumeFilesRoot(plugin(undefined, ""))).toBeUndefined()
+  })
 })

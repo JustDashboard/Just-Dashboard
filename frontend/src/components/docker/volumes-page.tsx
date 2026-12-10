@@ -1,14 +1,14 @@
 "use client"
 
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Database, Plus } from "@/components/icons"
+import { Database, Plus, Warning } from "@/components/icons"
 import { get, post } from "@/lib/api"
 import { bytes, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { BackupResourceReport, Container, VolumeDetail } from "@/lib/types"
 import { useSessionState, useViewState } from "@/lib/view-state"
-import { useArrivals } from "@/hooks/use-arrivals"
+import { useBreakpoint } from "@/lib/breakpoints"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
@@ -16,86 +16,99 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { DockerIdentity, useDockerHost, VerdictButton } from "@/components/docker/docker-identity"
 import { FormNote } from "@/components/form"
 import { Definition } from "@/components/docker/explain"
-import { useVolumeVerbs } from "@/components/docker/volume-actions"
-import { VolumeBand } from "@/components/docker/volume-band"
-import { VolumeTable } from "@/components/docker/volume-table"
+import { useVolumeReclaim, useVolumeVerbs } from "@/components/docker/volume-actions"
+import { useVolumeChoice } from "@/components/docker/volume-bulk"
+import { VolumeList } from "@/components/docker/volume-list"
+import { VolumeToolbar, type VolumeView } from "@/components/docker/volume-toolbar"
+import { useOwnersWait, useVolumeOwners } from "@/components/docker/use-volume-owners"
 import {
+  DEFAULT_VOLUME_SORT,
   FIRST_DIRECTION,
-  STANDING_LABEL,
   VOLUME_FILTER_KEYS,
   backupOf,
-  holderOf,
-  holders,
+  groupByOwner,
+  holderInForce,
   inShow,
+  ownerShares,
   pruneShare,
-  pruneSurprise,
-  standing,
+  storedIn,
   visibleVolumes,
   volumeHref,
   withLiveStates,
   type Backup,
   type Show,
   type SortKey,
-  type Standing,
   type VolumeSort,
 } from "@/components/docker/volumes"
+import { useInspectionOrder } from "@/components/procs/inspection-order"
 import { Fact } from "@/components/fact-line"
 import { Modal } from "@/components/modal"
 import { Page, PageContext } from "@/components/page"
-import { SearchInput } from "@/components/search-input"
-import { Panel, PanelBody, PanelHeader, PanelToolbar } from "@/components/panel"
 import { containerProduct } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
-import { LoadingPanel } from "@/components/loading"
 import { Status } from "@/components/status-dot"
-import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Workspace } from "@/components/workspace/workspace"
-import { useBreakpoint } from "@/lib/breakpoints"
+
+const SHOWS = new Set<string>(["running", "stopped", "unmounted", "prunable", "unprotected"])
+const VIEWS = new Set<string>(["list", "holders"])
+
+/** Whether the keyboard is in the page's search, where Escape clears what was typed. */
+function searchHasFocus() {
+  return document.activeElement?.matches("[data-page-search], [data-workspace-search]") === true
+}
 
 /**
- * Reading register, design-system §15, on the Images page's shape: Docker's
- * identity line with the verdict beside its name, a band of two questions, and
- * one framed table whose rows open each volume's own page (`volume-page`).
+ * Every volume on this server: what it is, whose it is, what mounts it, where
+ * it stands, how much it holds, and what can be done to it. The Containers
+ * page's shape (30 Nov 2026), for storage (10 Dec 2026, at the operator's
+ * request: "the same approach … so the pages look alike but a bit different
+ * since it's the volumes page", keeping the reclaim and integrating it
+ * better).
  *
- * The page was a title, three chips and a column of grey cards, each a name
- * over "1 container", and nothing on it moved or was told apart by anything
- * but its words. Each part went where it is said better. Which volumes a prune
- * would delete is the verdict, and a press narrows the table to them; who
- * holds the data and where every volume stands is the band, each line a
- * filter; and the cards are a table, its widest column the containers that
- * mount each volume, by name, state and path.
+ * Docker first, as the line every Docker page opens on (`DockerIdentity`):
+ * the verdict beside the page's name (how many volumes a prune would delete,
+ * which narrows the list to them, or that it would delete nothing), the host,
+ * how many volumes there are and what they hold, how many are mounted and how
+ * many a backup covers, and Create volume as the one command.
  *
- * It also stopped saying something false. The cards called a volume whose
- * only container was stopped one "prune would delete", and the prune dialog
- * said a stopped stack's data would go. The daemon counts a stopped
- * container's mount as a use and its prune keeps that volume; what it takes
- * is a volume nothing mounts at all, which is what a stack taken down with
- * `docker compose down` leaves. Those are the ones drawn in amber here.
+ * Then the list, which is the page: no band over it and no frame round it.
+ * The Held by and Mounts band went, as the Containers page's did
+ * (`BarReading` is leaving): who holds the most is the holder menu and the
+ * list cut by holder, with each holder's bytes; where each volume stands is
+ * the chips. Each row is the product whose data the volume holds, its name and
+ * whose it is (a deployment by its project's name), the containers that mount
+ * it and where, where it stands and its backup, and its size.
+ *
+ * The reclaim is the list's own verb now, not a band's: Reclaim stands at the
+ * toolbar's far end with what it frees on its face, its rows are marked in the
+ * list while it is pointed at, the verdict and the Reclaimable chip narrow to
+ * them, and from `xl` the volumes nothing mounts can be chosen and deleted
+ * together (`useVolumeChoice`), the reclaim done by hand.
  */
-
 export function VolumesPage() {
   const { can } = useAuth()
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const host = useDockerHost()
-  const wide = useBreakpoint("xl")
-  const widest = useBreakpoint("2xl")
-  // Kept under names a volume's page reads too: its rail is this table, narrowed
-  // and ordered the way it was left.
+  // Kept for the session, so coming back from a volume's page finds the list
+  // narrowed and ordered the way it was left.
   const [query, setQuery] = useSessionState(VOLUME_FILTER_KEYS.query, "")
-  const [show, setShow] = useViewState<Show>(VOLUME_FILTER_KEYS.show, "all")
-  const [only, setOnly] = useSessionState<Standing | "">(VOLUME_FILTER_KEYS.standing, "")
+  const [remembered, setShow] = useViewState<Show>(VOLUME_FILTER_KEYS.show, "all")
   const [holder, setHolder] = useSessionState(VOLUME_FILTER_KEYS.holder, "")
-  const [sort, setSort] = useViewState<VolumeSort>(VOLUME_FILTER_KEYS.sort, {
-    key: "size",
-    desc: true,
-  })
+  const [sort, setSort] = useViewState<VolumeSort>(VOLUME_FILTER_KEYS.sort, DEFAULT_VOLUME_SORT)
+  const [rememberedView, setView] = useSessionState<string>(VOLUME_FILTER_KEYS.view, "list")
+  // Below `md` there is no control for it, so a By holder remembered from a
+  // wider window is not a list cut into groups with no way back.
+  const roomy = useBreakpoint("md")
+  const view = (roomy && VIEWS.has(rememberedView) ? rememberedView : "list") as VolumeView
   const [creating, setCreating] = useState(false)
-  const [pruning, setPruning] = useState(false)
   const [live, setLive] = useState<Container[]>()
+  // Reclaim is pointed at or focused: the rows it would take are marked.
+  const [hint, setHint] = useState(false)
 
   const list = usePoll(
     (signal) => get<VolumeDetail[]>("/docker/volumes/", undefined, signal),
@@ -105,7 +118,7 @@ export function VolumesPage() {
    * Whether a job covers each volume, as the Backups page counts it. Discovery
    * walks every module and can take seconds, and the answer moves when a job
    * is written or runs, so it is asked for rarely; a reader the route refuses
-   * simply gets no backup column.
+   * simply gets no backup line.
    */
   const coverage = usePoll(
     (signal) => get<BackupResourceReport>("/backups/resources", undefined, signal),
@@ -116,19 +129,23 @@ export function VolumesPage() {
     0,
   ).data
 
-  // Container state from the socket the Containers page reads, so a dot here
-  // changes the moment Docker's does rather than at the next poll of the list.
+  // The containers from the socket the Containers page reads: a dot here
+  // changes the moment Docker's does rather than at the next poll of the
+  // list, and they say whose each volume is.
   const onMessage = useCallback((envelope: Envelope) => {
     if (envelope.type === "containers") setLive(envelope.data as Container[])
   }, [])
-  useSocket("/docker/containers/stream", { onMessage })
+  const ownersWait = useOwnersWait(holder, live !== undefined)
+  useSocket("/docker/containers/stream", { onMessage, onClose: ownersWait.onClose })
+  const containers = useMemo(() => live ?? [], [live])
 
-  const states = useMemo(() => new Map((live ?? []).map((c) => [c.id, c.state])), [live])
+  const states = useMemo(() => new Map(containers.map((c) => [c.id, c.state])), [containers])
   const productOf = useMemo(
-    () => new Map((live ?? []).map((c) => [c.id, containerProduct(c)])),
-    [live],
+    () => new Map(containers.map((c) => [c.id, containerProduct(c)])),
+    [containers],
   )
   const volumes = useMemo(() => withLiveStates(list.data ?? [], states), [list.data, states])
+  const ownerOf = useVolumeOwners(containers)
   const backups = useMemo(() => {
     const map = new Map<string, Backup>()
     for (const resource of coverage.data?.resources ?? []) {
@@ -138,365 +155,325 @@ export function VolumesPage() {
     }
     return map
   }, [coverage.data])
+
   // A remembered "Not backed up" waits for the coverage it filters by rather
-  // than drawing an empty table until the Backups page answers.
-  const showing = show === "unprotected" && !coverage.data ? "all" : show
-  const visible = useMemo(
-    () => visibleVolumes(volumes, { query, show: showing, standing: only, holder, sort, backups }),
-    [volumes, query, showing, only, holder, sort, backups],
+  // than drawing an empty list until the Backups page answers.
+  const loaded = list.data !== undefined
+  const failed = !loaded && list.error !== undefined
+  const valid = SHOWS.has(remembered) ? remembered : "all"
+  const show: Show = valid === "unprotected" && !coverage.data ? "all" : valid
+  const owners = useMemo(() => ownerShares(volumes, ownerOf), [volumes, ownerOf])
+  // A holder that has gone since it was chosen is no filter. Before the
+  // containers socket's first frame some owners are not known (the
+  // dashboard's volumes read as a compose project of their own), so a
+  // remembered holder is held, and the list waits in its ghosts
+  // (`useOwnersWait`): dropped at once, the list showed every volume and
+  // narrowed a moment later.
+  const ownersPending = ownersWait.pending
+  const holding = holderInForce(
+    holder,
+    owners.map((each) => each.owner.key),
+    ownersPending,
   )
-  const arrived = useArrivals(volumes.map((v) => v.name))
+  // The list is read and its owners are known: what it shows is what it is.
+  const ready = loaded && !ownersPending
 
-  const refresh = () => {
-    list.refresh()
-    coverage.refresh()
-  }
+  const matching = useMemo(
+    () => visibleVolumes(volumes, { query, show, holder: holding, sort, backups, ownerOf }),
+    [volumes, query, show, holding, sort, backups, ownerOf],
+  )
+  const inspection = useInspectionOrder(
+    matching,
+    (v) => v.name,
+    JSON.stringify([query, show, holding, sort]),
+  )
+  const visible = inspection.rows
+  // With one holder the toolbar offers no List / By holder, so a remembered
+  // By holder would be one group round everything with no way back.
+  const grouped = view === "holders" && owners.length > 1
+  const groups = useMemo(
+    () => (grouped ? groupByOwner(visible, owners, ownerOf) : undefined),
+    [grouped, visible, owners, ownerOf],
+  )
+  // A filter change is a new list rather than arrivals into this one.
+  const listKey = [query, show, holding, grouped].join("\u0000")
 
-  const share = pruneShare(volumes)
-  const stored = volumes.reduce((sum, v) => sum + Math.max(v.size, 0), 0)
-  const mounted = volumes.filter((v) => v.usedBy.length > 0).length
-  const covered = volumes.filter((v) => backups.get(v.name)?.state === "protected").length
-  const count = (s: Show) => volumes.filter((v) => inShow(v, s, backups.get(v.name))).length
-  const holderName = holder
-    ? (holders(volumes).find((h) => h.key === holder)?.name ?? holder.replace(/^\w+:/, ""))
-    : ""
-
-  const narrow = (next: { show?: Show; only?: Standing | ""; holder?: string }) => {
-    setShow(next.show ?? "all")
-    setOnly(next.only ?? "")
-    setHolder(next.holder ?? "")
-  }
+  const refreshList = list.refresh
+  const refreshCoverage = coverage.refresh
+  const refresh = useCallback(() => {
+    refreshList()
+    refreshCoverage()
+  }, [refreshList, refreshCoverage])
 
   const { verbsFor, removing } = useVolumeVerbs({
     confirm,
     backupOf: (name) => backups.get(name),
     onRemoved: refresh,
+    ownerOf,
+  })
+  const { reclaim, reclaiming } = useVolumeReclaim({
+    confirm,
+    onRead: refreshList,
+    onDone: refresh,
+    ownerOf,
+  })
+  // The marks go with the button: pressed, its dialog takes the focus and the
+  // pointer, and a button the prune leaves nothing for is gone without a blur.
+  const startReclaim = () => {
+    setHint(false)
+    void reclaim()
+  }
+  const choice = useVolumeChoice({
+    volumes,
+    confirm,
+    ownerOf,
+    scope: JSON.stringify([query, show, holding]),
+    onDone: refresh,
   })
 
-  /**
-   * The list is read again before the confirmation opens, so what it names is
-   * what nothing mounts now rather than half a minute ago. Docker still
-   * decides when the prune runs, so what it actually deleted is compared with
-   * what was named, and a difference is said rather than left to be found.
-   */
-  const prune = async () => {
-    let fresh: VolumeDetail[]
-    try {
-      fresh = await get<VolumeDetail[]>("/docker/volumes/")
-    } catch (err) {
-      notify.error("Could not read the volumes", err)
-      return
+  const share = pruneShare(volumes)
+  const mayReclaim = can("destructive")
+  // Whether the list had something to reclaim, or more than one holder, when
+  // it last landed: their room on the toolbar's first line is held from the
+  // first paint then, so the line does not change under the reader as the
+  // list lands (as the Containers page holds its List / By project).
+  const [hadReclaim, rememberReclaim] = useViewState("docker.volumes.reclaim.any", true)
+  const [manyOwners, rememberManyOwners] = useViewState("docker.volumes.owners.many", true)
+  useEffect(() => {
+    if (!loaded) return
+    if (hadReclaim !== share.volumes.length > 0) rememberReclaim(share.volumes.length > 0)
+    if (manyOwners !== owners.length > 1) rememberManyOwners(owners.length > 1)
+  }, [
+    loaded,
+    hadReclaim,
+    share.volumes.length,
+    rememberReclaim,
+    manyOwners,
+    owners.length,
+    rememberManyOwners,
+  ])
+  const counts = useMemo(() => {
+    const count = (s: Show) => volumes.filter((v) => inShow(v, s, backups.get(v.name))).length
+    return {
+      running: count("running"),
+      stopped: count("stopped"),
+      unmounted: count("unmounted"),
+      prunable: count("prunable"),
+      ...(coverage.data ? { unprotected: count("unprotected") } : {}),
     }
-    list.refresh()
-    const named = pruneShare(fresh)
-    if (named.volumes.length === 0) {
-      notify.info("A prune would delete nothing: every volume is mounted")
-      return
-    }
-    confirm({
-      title: "Prune volumes",
-      confirmLabel: "Prune",
-      workingLabel: "Removing unused volumes…",
-      description: (
-        <>
-          <p className="text-destructive">
-            Deletes {plural(named.volumes.length, "volume")}
-            {named.size > 0 && <> and the {bytes(named.size)} in them</>}, permanently:
-          </p>
-          <ul className="max-h-48 space-y-0.5 overflow-auto font-mono text-xs">
-            {named.volumes.map((v) => (
-              <li key={v.name} className="flex min-w-0 justify-between gap-3">
-                <span className="truncate">{v.name}</span>
-                <span className="shrink-0 text-muted-foreground">
-                  {standing(v) === "down" ? `${holderOf(v).name} · ` : ""}
-                  {v.size > 0 ? bytes(v.size) : "—"}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p>
-            Each is a local volume no container mounts, running or stopped — Docker&apos;s own
-            meaning of unused. A volume a stopped container holds is kept.
-            {named.volumes.some((v) => standing(v) === "down") &&
-              " The ones naming a stack are what it left when it was taken down: deploying it again would start it empty."}
-          </p>
-          <p className="text-muted-foreground">
-            Docker decides as the prune runs: a volume unmounted after this list was read goes too,
-            and the result names it.
-          </p>
-        </>
-      ),
-      action: async (phrase) => {
-        setPruning(true)
-        try {
-          const rep = await post<{ spaceReclaimed: number; items: string[] }>(
-            "/docker/volumes/prune",
-            undefined,
-            { confirm: phrase },
-          )
-          const { extra, kept } = pruneSurprise(
-            named.volumes.map((v) => v.name),
-            rep.items,
-          )
-          const done = `Deleted ${plural(rep.items.length, "volume")}, reclaimed ${bytes(rep.spaceReclaimed)}`
-          const said = [
-            extra.length > 0 &&
-              `Not on the list, and deleted because nothing mounted ${extra.length === 1 ? "it" : "them"} by then: ${extra.join(", ")}.`,
-            kept.length > 0 &&
-              `Kept because a container mounted ${kept.length === 1 ? "it" : "them"} by then: ${kept.join(", ")}.`,
-          ].filter(Boolean)
-          const description = said.length > 0 ? said.join(" ") : undefined
-          if (extra.length > 0) notify.warning(done, { description })
-          else notify.success(done, { description })
-          refresh()
-        } finally {
-          setPruning(false)
-        }
-        return "reported"
-      },
-    })
-  }
+  }, [volumes, backups, coverage.data])
 
+  const stored = storedIn(volumes)
+  const mounted = volumes.filter((v) => v.usedBy.length > 0).length
+  const covered = volumes.filter((v) => backups.get(v.name)?.state === "protected").length
+  // Of the volumes a backup here can take: one kept on a share, in memory or
+  // by another driver is not one this server is short of.
+  const coverable = volumes.filter((v) => backups.get(v.name)?.state !== "elsewhere").length
+
+  const toggleShow = (next: Show) => setShow(show === next ? "all" : next)
+  const chooseHolder = (key: string) => setHolder(key)
+  const toggleHolder = (key: string) => setHolder(holding === key ? "" : key)
   const onSort = (key: SortKey) =>
     setSort((current) =>
       current.key === key ? { key, desc: !current.desc } : { key, desc: FIRST_DIRECTION[key] },
     )
+  const clearFilters = () => {
+    setQuery("")
+    setShow("all")
+    setHolder("")
+  }
+  const reclaimWords =
+    share.size > 0
+      ? `Reclaim ${bytes(share.size)}`
+      : `Reclaim ${plural(share.volumes.length, "volume")}`
 
-  const filtered = query !== "" || showing !== "all" || only !== "" || holder !== ""
+  const createButton = can("service.control") && (
+    <Button size="sm" onClick={() => setCreating(true)}>
+      <Plus className="size-4" />
+      Create volume
+    </Button>
+  )
 
   return (
     <Workspace
       name="Volumes"
       refresh={refresh}
       escape={() => {
-        if (holder) {
-          setHolder("")
+        // A run under way holds what it was started on.
+        if (choice.busy) return true
+        if (query && searchHasFocus()) {
+          setQuery("")
           return true
         }
-        if (only) {
-          setOnly("")
+        // What is chosen lets go before any filter does.
+        if (choice.chosen && choice.chosen.size > 0) {
+          choice.clear()
+          return true
+        }
+        if (query) {
+          setQuery("")
+          return true
+        }
+        // The holder narrows within a chip, so it lets go first.
+        if (holding) {
+          setHolder("")
           return true
         }
         if (show !== "all") {
           setShow("all")
           return true
         }
-        if (!query) return false
-        setQuery("")
-        return true
+        return false
       }}
+      commands={[
+        ...(share.volumes.length > 0 || show === "prunable"
+          ? [
+              {
+                id: "reclaimable",
+                label:
+                  show === "prunable"
+                    ? "Show every volume"
+                    : "Show the volumes a prune would delete",
+                run: () => toggleShow("prunable"),
+              },
+            ]
+          : []),
+        ...(mayReclaim && share.volumes.length > 0 && !reclaiming
+          ? [{ id: "reclaim", label: reclaimWords, run: startReclaim }]
+          : []),
+        ...choice.commands,
+      ]}
     >
-      <Page>
+      <Page rise {...inspection.bindings}>
         {dialog}
         <PageContext eyebrow="Docker" title="Volumes" />
 
-        {/* The engine the volumes belong to, laid out as a project's header:
-            Docker as the mark, the verdict beside its name (a press narrows
-            the table to what a prune would delete), what it stores as facts,
-            and the one way a volume is made here at the far end. */}
         <DockerIdentity
-          className="animate-rise"
           page="Volumes"
           version={engine?.serverVersion}
           host={host}
           state={
             share.volumes.length > 0 ? (
               <VerdictButton
-                pressed={showing === "prunable"}
+                pressed={show === "prunable"}
                 label={`Only the ${plural(share.volumes.length, "volume")} a prune would delete`}
-                onPress={() => narrow({ show: showing === "prunable" ? "all" : "prunable" })}
+                onPress={() => toggleShow("prunable")}
               >
                 <Status
                   verdict="warning"
                   label={`${plural(share.volumes.length, "volume")} a prune would delete`}
                 />
               </VerdictButton>
-            ) : list.data && volumes.length > 0 ? (
+            ) : loaded && volumes.length > 0 ? (
               <Status verdict="ok" label="A prune would delete nothing" />
             ) : undefined
           }
-          command={
-            can("service.control") && (
-              <Button size="sm" onClick={() => setCreating(true)}>
-                <Plus className="size-4" />
-                Create volume
-              </Button>
-            )
-          }
-          // Nothing before the list: the line is one line whatever it holds
-          // (`oneLine`), and a fact that held it open drew a stray dot of its own.
+          // On a server with none, the empty state offers it.
+          command={loaded && volumes.length === 0 ? undefined : createButton}
+          // One line, left off from the end where it has no room
+          // (`DockerIdentity`): how many first, the backups last.
+          // None on a server with no volumes: the empty state under it says so.
           facts={
-            list.data ? (
+            failed || (loaded && volumes.length === 0) ? undefined : !loaded ? (
+              <TextShimmer>Reading the volumes…</TextShimmer>
+            ) : (
               <>
-                <Fact className="numeric font-medium text-foreground">
-                  {plural(volumes.length, "volume")}
-                </Fact>
+                <Fact className="numeric">{plural(volumes.length, "volume")}</Fact>
                 <Fact className="numeric">{bytes(stored)} stored</Fact>
-                {/* The Mounts band says it again; without it the facts are
-                    one line on a phone, as the line held open for them is. */}
                 <Fact className="numeric max-sm:hidden">{mounted} mounted</Fact>
                 {coverage.data && (
-                  <Fact className="numeric">
-                    {covered} of {volumes.length} backed up
+                  <Fact className="numeric max-sm:hidden">
+                    {covered} of {coverable} backed up
                   </Fact>
                 )}
               </>
-            ) : undefined
+            )
           }
         />
 
-        {/* Here before the list is and with no volumes at all, saying so, so the
-            page does not move when the list lands. */}
-        <VolumeBand
-          volumes={volumes}
-          loading={list.loading && !list.data}
-          failed={list.error !== undefined && !list.data}
-          productOf={productOf}
-          holder={holder}
-          onHolder={(key) => narrow({ holder: key })}
-          selected={only}
-          onSelect={(next) => narrow({ only: next })}
-          pruning={pruning}
-          onPrune={can("destructive") ? prune : undefined}
-        />
-
-        {/* Framed, as every table is (§2): its container scrolls, and an
-            edge says where the columns that did not fit went. */}
-        {list.loading && !list.data ? (
-          <LoadingPanel />
-        ) : list.error && !list.data ? (
-          <ErrorState error={list.error} onRetry={list.refresh} />
+        {loaded && volumes.length === 0 ? (
+          <EmptyState
+            icon={Database}
+            title="No volumes on this server"
+            description={
+              <>
+                A <Definition name="volume">volume</Definition> is storage Docker manages, kept
+                outside a container so it survives being recreated.
+              </>
+            }
+            action={createButton}
+          />
         ) : (
-          <Panel
-            // Framed: a table: the frame is the edge of its scroll (§2).
-            framed
-            className="animate-rise"
-          >
-            {/* The list section's one anatomy (PGH-06): the title, its count
-                and the state chips on the title line; search and what the
-                band narrowed on the toolbar under it. */}
-            <PanelHeader
-              title="Volumes"
-              count={
-                volumes.length > 0 &&
-                (filtered ? `${visible.length} of ${volumes.length}` : undefined)
+          // No frame and no title: the page is the list, and the identity line
+          // above names it. The toolbar and the rows are one block.
+          <section aria-label="Every volume" className="min-w-0 space-y-4">
+            <VolumeToolbar
+              query={query}
+              onQuery={setQuery}
+              counts={counts}
+              show={show}
+              onShow={setShow}
+              owners={owners}
+              holder={holding}
+              onHolder={chooseHolder}
+              view={view}
+              onView={setView}
+              shown={visible.length}
+              total={volumes.length}
+              loaded={ready}
+              failed={failed}
+              manyOwners={manyOwners}
+              reclaim={
+                mayReclaim
+                  ? {
+                      share: loaded ? { count: share.volumes.length, size: share.size } : undefined,
+                      remembered: hadReclaim,
+                      running: reclaiming,
+                      onReclaim: startReclaim,
+                      onHint: setHint,
+                    }
+                  : undefined
               }
-            >
-              {volumes.length > 0 && (
-                <ChipStrip aria-label="State" className="mr-auto">
-                  <FilterChip selected={showing === "all"} onClick={() => setShow("all")}>
-                    All <ChipCount>{volumes.length}</ChipCount>
-                  </FilterChip>
-                  {(
-                    [
-                      ["running", "In use"],
-                      ["stopped", "Stopped"],
-                      ["unmounted", "Not mounted"],
-                      ...(coverage.data ? [["unprotected", "Not backed up"]] : []),
-                    ] as [Show, string][]
-                  ).map(([key, label]) =>
-                    count(key) > 0 ? (
-                      <FilterChip key={key} selected={showing === key} onClick={() => setShow(key)}>
-                        {label} <ChipCount>{count(key)}</ChipCount>
-                      </FilterChip>
-                    ) : null,
-                  )}
-                </ChipStrip>
-              )}
-            </PanelHeader>
-            {volumes.length > 0 && (
-              <PanelToolbar>
-                <SearchInput
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Volume, container or path"
-                  aria-label="Find volumes"
-                />
-                {showing === "prunable" && (
-                  <FilterChip
-                    selected
-                    onClick={() => setShow("all")}
-                    aria-label="Clear prune filter"
-                  >
-                    A prune would delete ×
-                  </FilterChip>
-                )}
-                {holder && (
-                  <FilterChip
-                    selected
-                    onClick={() => setHolder("")}
-                    aria-label="Clear holder filter"
-                  >
-                    {holderName} ×
-                  </FilterChip>
-                )}
-                {only && (
-                  <FilterChip selected onClick={() => setOnly("")} aria-label="Clear mount filter">
-                    {STANDING_LABEL[only]} ×
-                  </FilterChip>
-                )}
-              </PanelToolbar>
+              onClear={clearFilters}
+            />
+            {failed && list.error ? (
+              <ErrorState error={list.error} what="the volumes" onRetry={list.refresh} />
+            ) : ready && visible.length === 0 ? (
+              <EmptyState
+                icon={Warning}
+                title="Nothing matches those filters"
+                description="Clear the search, or look under a different chip."
+                className="my-4"
+                action={
+                  <Button size="sm" variant="outline" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
+                }
+              />
+            ) : (
+              <VolumeList
+                key={listKey}
+                rows={visible}
+                groups={groups}
+                loading={!ready}
+                sort={sort}
+                onSort={onSort}
+                productOf={productOf}
+                backups={backups}
+                ownerOf={ownerOf}
+                onHolder={toggleHolder}
+                verbs={verbsFor}
+                removing={removing}
+                onOpen={(name) => router.push(volumeHref(name))}
+                hint={hint && !reclaiming && share.volumes.length > 0}
+                chosen={choice.chosen}
+                onChoose={choice.choose}
+              />
             )}
-            <PanelBody flush>
-              {volumes.length === 0 ? (
-                <EmptyState
-                  icon={Database}
-                  className="m-4"
-                  title="No volumes on this server"
-                  description={
-                    <>
-                      A <Definition name="volume">volume</Definition> is storage Docker manages,
-                      kept outside a container so it survives being recreated.
-                    </>
-                  }
-                  action={
-                    can("service.control") && (
-                      <Button size="sm" onClick={() => setCreating(true)}>
-                        <Plus className="size-4" />
-                        Create volume
-                      </Button>
-                    )
-                  }
-                />
-              ) : visible.length === 0 ? (
-                <EmptyState
-                  icon={Database}
-                  className="m-4"
-                  title="Nothing matches"
-                  description="Clear the search or the filters to see every volume."
-                  action={
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setQuery("")
-                        narrow({})
-                      }}
-                    >
-                      Clear filters
-                    </Button>
-                  }
-                />
-              ) : (
-                <VolumeTable
-                  volumes={visible}
-                  productOf={productOf}
-                  backups={backups}
-                  wide={wide}
-                  widest={widest}
-                  arrived={arrived}
-                  removing={removing}
-                  sort={sort}
-                  onSort={onSort}
-                  verbs={verbsFor}
-                  onOpen={(name) => router.push(volumeHref(name))}
-                  onHolder={(key) => narrow({ holder: key })}
-                />
-              )}
-            </PanelBody>
-          </Panel>
+          </section>
         )}
 
+        {choice.bar}
         <NewVolumeDialog open={creating} onOpenChange={setCreating} onCreated={refresh} />
       </Page>
     </Workspace>

@@ -136,13 +136,83 @@ func newDeploymentBackupGate(store *backups.Store, runner *backups.Runner, docke
 			if err != nil {
 				return "", err
 			}
-			if volume.Driver != "local" || !filepath.IsAbs(volume.Mountpoint) {
-				return "", errors.New("volume requires a backup adapter for its storage driver")
-			}
-			return volume.Mountpoint, nil
+			return gateVolumeFolder(volume.Driver, volume.Mountpoint, volume.Options)
 		}
 	}
 	return gate
+}
+
+// errVolumeKeptElsewhere is a persistent volume whose files no folder on this
+// server holds at every moment: a share or another filesystem the local
+// driver mounts only while a container uses it, or another driver's volume.
+// Its mountpoint is an empty folder the rest of the time, so an archive of it
+// proves nothing. It is always a *volumeKeptElsewhere, which says where.
+var errVolumeKeptElsewhere = errors.New("volume keeps its files where a backup on this server cannot read them; it requires a backup adapter where they are kept")
+
+// volumeKeptElsewhere is errVolumeKeptElsewhere with where the files are kept
+// (one of dockerx's Kept* words), so the gate's evidence can say it.
+type volumeKeptElsewhere struct{ kept string }
+
+func (e *volumeKeptElsewhere) Error() string {
+	return fmt.Sprintf("%v (%s)", errVolumeKeptElsewhere, e.kept)
+}
+
+func (e *volumeKeptElsewhere) Unwrap() error { return errVolumeKeptElsewhere }
+
+// keptWhere is where a volume kept elsewhere keeps its files, in the words of
+// the gate's evidence.
+func keptWhere(err error) string {
+	var kept *volumeKeptElsewhere
+	if errors.As(err, &kept) {
+		return keptWords(kept.kept)
+	}
+	return "elsewhere"
+}
+
+// keptWords says where a volume keeps its files for one of dockerx's Kept*
+// words, finishing "keeps its files …".
+func keptWords(kept string) string {
+	switch kept {
+	case dockerx.KeptOnShare:
+		return "on a network share"
+	case dockerx.KeptOnMount:
+		return "on a filesystem it mounts"
+	case dockerx.KeptByDriver:
+		return "with its driver"
+	case dockerx.KeptInMemory:
+		return "in memory"
+	}
+	return "elsewhere"
+}
+
+// errVolumeInMemory is a tmpfs or ramfs volume: memory, gone when the last
+// container using it stops, so there is nothing a backup could keep. The gate
+// passes over an application's own, as Compose's own tmpfs mounts are passed
+// over, rather than refusing a deployment no job could ever cover; a linked
+// database's is held to its native dump, as a database on a tmpfs mount is.
+var errVolumeInMemory = errors.New("volume is memory")
+
+// gateVolumeFolder is the folder a backup must cover for a persistent volume
+// to count as covered: where its files are at every moment (a plain volume's
+// mountpoint, the folder a bind volume binds), as the coverage report reads
+// it. A volume kept elsewhere (a share, another mount, another driver) blocks
+// the gate rather than passing on an archive of its empty mountpoint; a
+// volume that is memory has nothing to cover (errVolumeInMemory).
+func gateVolumeFolder(driver, mountpoint string, options map[string]string) (string, error) {
+	if driver != "local" {
+		return "", &volumeKeptElsewhere{kept: dockerx.KeptByDriver}
+	}
+	if !filepath.IsAbs(mountpoint) {
+		return "", errors.New("volume has no mountpoint on this server")
+	}
+	folder, elsewhere := dockerx.VolumeFolder(driver, mountpoint, options)
+	if elsewhere == dockerx.KeptInMemory {
+		return "", errVolumeInMemory
+	}
+	if folder == "" {
+		return "", &volumeKeptElsewhere{kept: elsewhere}
+	}
+	return folder, nil
 }
 
 func (g *deploymentBackupGate) Evaluate(ctx context.Context, request deploy.BackupGateRequest) (deploy.BackupGateEvidence, error) {
@@ -277,24 +347,56 @@ func (g *deploymentBackupGate) coverage(ctx context.Context, job *backups.Job, p
 		sources = append(sources, paths...)
 	}
 	persistent = make([]string, 0, len(sources))
-	for _, source := range sources {
+	for i, source := range sources {
+		// What a linked database's files are, after the application's own.
+		database := i >= len(persistentSources)
+		// The volume this source is, when it is one, for the detail to name.
+		name := ""
 		if !filepath.IsAbs(source) {
 			if g.volumePath == nil || source == "" || strings.ContainsAny(source, "/\\:$\x00") {
 				detail := "persistent volume identity could not be resolved"
 				return nil, nativeDumps, detail, errors.New(detail)
 			}
-			source, err = g.volumeMount(ctx, source)
-			if err != nil {
+			name = source
+			source, err = g.volumeMount(ctx, name)
+			inMemory, elsewhere := errors.Is(err, errVolumeInMemory), errors.Is(err, errVolumeKeptElsewhere)
+			switch {
+			case database && (inMemory || elsewhere):
+				// Its data is ephemeral or on another machine, where only
+				// the engine's own dump reaches it, as a database whose
+				// storage is a tmpfs mount is held to one.
+				return nil, nativeDumps, "linked database keeps its data in volume " + name +
+					", where no backup here can read it; add the connection to the backup job's database dumps", err
+			case inMemory:
+				continue
+			case elsewhere:
+				return nil, nativeDumps, "persistent volume " + name + " keeps its files " + keptWhere(err) +
+					", which no backup job here can cover; remove the backup policy or keep its files in a folder on this server", err
+			case err != nil:
 				return nil, nativeDumps, "persistent volume could not be inspected", err
 			}
 		}
 		source, err = g.resolveSource(source)
 		if err != nil {
-			return nil, nativeDumps, "persistent path could not be resolved within the allowed roots", err
+			detail := "persistent path could not be resolved within the allowed roots"
+			if name != "" {
+				// A bind volume's folder is a host path like any other, and
+				// may lie outside the roots this dashboard reads.
+				detail = "persistent volume " + name + " keeps its files outside the allowed roots"
+			}
+			return nil, nativeDumps, detail, err
 		}
 		persistent = append(persistent, source)
 		if !backupCoversPath(job.Sources, source) || len(job.Excludes) > 0 {
-			return nil, nativeDumps, "backup job does not cover every persistent path",
+			detail := "backup job does not cover every persistent path"
+			if name != "" && len(job.Excludes) == 0 {
+				// A volume's folder, named with the volume: a bind volume's
+				// is the folder it binds, which a job of its mountpoint (what
+				// Back up… made before it read the folder) does not take.
+				detail = "persistent volume " + name + " keeps its files in " + source +
+					", which the backup job does not take; add that folder to the job"
+			}
+			return nil, nativeDumps, detail,
 				fmt.Errorf("backup job %d does not cover persistent path %s", job.ID, source)
 		}
 	}

@@ -175,13 +175,8 @@ export const FileRow = memo(function FileRow({
             >
               <span className="truncate">{entry.name}</span>
             </button>
-            {entry.isSymlink && (
-              <p className="truncate font-mono text-hint text-muted-foreground">
-                → {entry.linkTarget}
-                {entry.linkBroken && <span className="ml-1 text-destructive">broken</span>}
-              </p>
-            )}
           </div>
+          {entry.isSymlink && <LinkTarget entry={entry} />}
           <EntryContextPhrase path={entry.path} />
         </div>
       </TableCell>
@@ -200,7 +195,14 @@ export const FileRow = memo(function FileRow({
       <TableCell className={cn("font-mono text-muted-foreground", COLUMN.mode)}>
         {entry.modeOctal}
       </TableCell>
-      <TableCell onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      {/* No padding of its own: a file's 32px buttons in the cell's 12px
+          above and below made it 16px taller than a folder's row, which has
+          none. The name cell's mark is what sets every row's height. */}
+      <TableCell
+        className="py-0"
+        onClick={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
+      >
         <RowActions className="justify-end">
           {!entry.isDir && (
             <>
@@ -244,3 +246,22 @@ export const FileRow = memo(function FileRow({
     </TableRow>
   )
 })
+
+/**
+ * Where a link leads, after its name and in the same line, as the context
+ * phrase is (`EntryContextPhrase`): no width of its own, cut before the name
+ * is, so a link's row is every other row's height rather than a line taller.
+ * A broken link says so however little room is left.
+ */
+function LinkTarget({ entry }: { entry: FileEntry }) {
+  return (
+    <span
+      data-link-target
+      title={entry.linkTarget}
+      className="flex w-0 min-w-0 grow items-center gap-1.5 overflow-hidden font-mono text-hint leading-none text-muted-foreground"
+    >
+      <span className="truncate">→ {entry.linkTarget}</span>
+      {entry.linkBroken && <span className="shrink-0 font-sans text-destructive">broken</span>}
+    </span>
+  )
+}

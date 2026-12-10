@@ -174,3 +174,49 @@ test("an imported run restores in place through the same dialog, which says what
   await expect(page.getByText("Restored 1204 entries")).toBeVisible()
   expect(state.restoreBodies).toEqual([{ inPlace: true, paths: [] }])
 })
+
+/**
+ * A volume of the recorded name that keeps its files on a share here has no
+ * folder to write into: the plan refuses that source in the server's words,
+ * and the dialog offers no Continue, rather than falling back to the
+ * recorded mountpoint and leaving the refusal to after the confirmation.
+ */
+test("a volume with no folder here is refused against its source, before any confirmation", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1100 })
+  const state = await mockImport(page)
+  const refused =
+    "volume app_data keeps its files on a network share, not in a folder here; restore the archive into a directory instead"
+  await page.route(
+    (url) => url.pathname === "/api/v1/backups/runs/902/restore-plan",
+    (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          targets: [
+            {
+              archivePath: "source-0001",
+              path: "/var/lib/docker/volumes/app_data/_data",
+              target: "/var/lib/docker/volumes/app_data/_data",
+              kind: "volume",
+              volume: "app_data",
+              exists: false,
+              refused,
+            },
+          ],
+        }),
+      }),
+  )
+  await page.goto("/backups/9")
+  const inspector = page.getByRole("region", { name: "Run 902" })
+  await inspector.getByRole("button", { name: "More actions for run 902" }).click()
+  await page.getByRole("menuitem", { name: "Restore files…" }).click()
+  const dialog = page.getByRole("dialog", { name: "Restore files from run 902" })
+  await dialog.getByRole("combobox", { name: "Where" }).click()
+  await page.getByRole("option", { name: "Back where the files came from" }).click()
+  const plan = dialog.getByRole("list", { name: "Where each source goes" })
+  await expect(plan).toContainText(refused)
+  await expect(dialog.getByRole("button", { name: "Continue" })).toBeDisabled()
+  expect(state.restoreBodies).toEqual([])
+})

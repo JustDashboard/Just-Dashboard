@@ -1,12 +1,16 @@
 import { describe, expect, test } from "bun:test"
 import {
   EVERYTHING,
+  IMAGE_INSPECT,
+  IMAGE_SUMMARY,
   MASK,
+  NETWORK_INSPECT,
   NETWORK_SUMMARY,
   SUMMARY,
   filterJson,
   inspectSections,
   leaves,
+  maskBuildTrigger,
   maskInspect,
   maskNetworkInspect,
   openingSection,
@@ -228,6 +232,80 @@ describe("maskInspect reads what runs together as one", () => {
   })
 })
 
+describe("maskInspect on an image", () => {
+  test("masks the build's last step as it masks the configuration, and counts only Config for Settings", () => {
+    const image = {
+      Id: "sha256:abc",
+      Config: { Env: ["PATH=/bin", "DB_PASSWORD=s3cret-image"], Cmd: ["nginx"] },
+      ContainerConfig: {
+        Env: ["PATH=/bin", "DB_PASSWORD=s3cret-image"],
+        Cmd: ["/bin/sh", "-c", "redis-cli -a s3cret-build ping"],
+      },
+    }
+    const read = maskInspect(image)
+    const text = JSON.stringify(read.doc)
+    expect(text).not.toContain("s3cret-image")
+    expect(text).not.toContain("s3cret-build")
+    expect(read.doc.ContainerConfig.Env[1]).toBe(`DB_PASSWORD=${MASK}`)
+    expect(read.masked).toBe(3)
+    // Settings draws Config's command and labels, not its environment or the build step.
+    expect(read.settings).toBe(0)
+    // The document it was given is not written to.
+    expect(image.ContainerConfig.Env[1]).toBe("DB_PASSWORD=s3cret-image")
+  })
+
+  test("masks an ONBUILD trigger as a command line, and counts it for Settings", () => {
+    const image = {
+      Id: "sha256:abc",
+      Config: { OnBuild: ["RUN ./configure --password s3cret-onbuild", "COPY . /app"] },
+    }
+    const read = maskInspect(image)
+    expect(JSON.stringify(read.doc)).not.toContain("s3cret-onbuild")
+    expect(read.doc.Config.OnBuild).toEqual([`RUN ./configure --password ${MASK}`, "COPY . /app"])
+    expect(read.masked).toBe(1)
+    expect(read.settings).toBe(1)
+    expect(image.Config.OnBuild[0]).toContain("s3cret-onbuild")
+  })
+
+  test("masks an ONBUILD trigger's credential whole, as its Dockerfile wrote it", () => {
+    // The triggers `docker image inspect` printed on Docker 29.
+    const image = {
+      Id: "sha256:abc",
+      Config: {
+        OnBuild: [
+          'ENV SECRET_PHRASE="correct horse battery"',
+          "ENV SECRET_PHRASE=first\\ s3cret-escaped OTHER=1",
+          "ENV OLD_PASSWORD old s3cret-legacy",
+          "ENV OLD_NAME old style value",
+          "ARG NPM_TOKEN=npm_onbuild_abc",
+          "ARG NPM_TOKEN",
+          `LABEL "app.webhook.secret"='s3cret label' plain=yes`,
+          "ENV ADMIN_TOKEN=••• hidden",
+        ],
+      },
+    }
+    const read = maskInspect(image)
+    expect(read.doc.Config.OnBuild).toEqual([
+      `ENV SECRET_PHRASE=${MASK}`,
+      `ENV SECRET_PHRASE=${MASK} OTHER=1`,
+      `ENV OLD_PASSWORD ${MASK}`,
+      "ENV OLD_NAME old style value",
+      `ARG NPM_TOKEN=${MASK}`,
+      "ARG NPM_TOKEN",
+      `LABEL "app.webhook.secret"=${MASK} plain=yes`,
+      "ENV ADMIN_TOKEN=••• hidden",
+    ])
+    expect(read.settings).toBe(5)
+    // One pass, however the quotes are laid.
+    for (const body of ['A="'.repeat(100_000), "\\ ".repeat(100_000), "'a b".repeat(50_000)]) {
+      const started = performance.now()
+      maskBuildTrigger(`ENV ${body}`, MASK)
+      maskBuildTrigger(`LABEL ${body}`, MASK)
+      expect(performance.now() - started).toBeLessThan(500)
+    }
+  })
+})
+
 describe("inspectSections", () => {
   test("gathers the scalar fields, then the nested ones in the order they are read", () => {
     const sections = inspectSections(doc)
@@ -247,6 +325,34 @@ describe("inspectSections", () => {
   test("lists a nested field it does not name after the ones it does", () => {
     const sections = inspectSections({ Zeta: { a: 1 }, Config: {}, Alpha: [{ b: 2 }] })
     expect(sections.map((section) => section.key)).toEqual(["Config", "Alpha", "Zeta", EVERYTHING])
+  })
+
+  test("reads an image's document by an image's sections", () => {
+    const image = {
+      Id: "sha256:abc",
+      RepoTags: ["nginx:1.27-alpine"],
+      Size: 48000000,
+      Config: { Cmd: ["nginx"] },
+      Zeta: { a: 1 },
+      Metadata: { LastTagTime: "2026-10-02T00:00:00Z" },
+      RootFS: { Type: "layers", Layers: ["sha256:1"] },
+      GraphDriver: { Name: "overlay2", Data: {} },
+      ContainerConfig: { Cmd: ["/bin/sh"] },
+    }
+    const sections = inspectSections(image, IMAGE_INSPECT)
+    expect(sections.map((section) => section.key)).toEqual([
+      IMAGE_SUMMARY,
+      "Config",
+      "RootFS",
+      "GraphDriver",
+      "Metadata",
+      "ContainerConfig",
+      "Zeta",
+      EVERYTHING,
+    ])
+    expect(Object.keys(sections[0].value)).toEqual(["Id", "RepoTags", "Size"])
+    expect(sections[0].hint).toMatch(/tags/)
+    expect(openingSection(sections, IMAGE_INSPECT)).toBe("Config")
   })
 
   test("opens on the configuration, or the first section a small document has", () => {
@@ -369,7 +475,7 @@ describe("a network's document", () => {
   })
 
   test("is split into a network's sections, its own fields first and opened on", () => {
-    const sections = inspectSections(network, "network")
+    const sections = inspectSections(network, NETWORK_INSPECT)
     expect(sections.map((section) => section.key)).toEqual([
       NETWORK_SUMMARY,
       "IPAM",
@@ -391,7 +497,7 @@ describe("a network's document", () => {
       "Peers",
     ])
     expect(sections[0].hint).toBe("id, name, driver, scope")
-    expect(openingSection(sections)).toBe(NETWORK_SUMMARY)
+    expect(openingSection(sections, NETWORK_INSPECT)).toBe(NETWORK_SUMMARY)
   })
 
   test("a container's document keeps its sections, empty ones included", () => {

@@ -129,6 +129,18 @@ over how much is kept, with the archive sizes as its trend), the other jobs as a
 they show, each run one height with its archive's size as a figure, with each run's log, archive
 and restores. Automatic overdue/attention recommendations were removed in 0.7.5
 
+A volume in the coverage is backed up from where its files always are: a bind volume's card names
+the folder it binds, and its Back up opens New backup with that folder as the source. A share's,
+a tmpfs's, another mount's or another driver's volume (the report's `elsewhere`) is listed, so
+the reader sees the server has it, but is never counted: its card has no action, says "not backed
+up here" (a tmpfs's "nothing to back up") in the notice ink with the reason on hover
+(`KEPT_ELSEWHERE` in `components/backups/shared.ts`), and it stays out of the meter, the "N of M
+protected" count, the Not backed up filter, the picture's groups and the New backup picker
+(`tests/browser/backups-ui.spec.ts`). A job that takes only a volume's mountpoint (the report's
+`emptyBy`, what Back up… made of a bind volume before it read the folder) is named on the hover of
+the card's status, as on the volume's line and its row in Volumes: it is why a job made for the
+volume does not count.
+
 **Implementation:** `components/backups/`; backend in
 [`../backend/git-backups-users.md`](../../backend/git-backups-users.md)
 
@@ -154,7 +166,7 @@ lately (`overview-activity.tsx`), one row a container, newest first, opening the
 is still there; then the compose projects as one-line cards beside the disk (with the volumes
 nothing mounts) or the cleanup. Each Docker list page opens on `DockerIdentity page="…"` (the page's name
 as the title, "Docker 29.x" as the first fact); the container and stack pages put one command and
-`⋯` on the identity line, and Image and Volume draw their picture inside their first view. The table of every container is `/docker/containers` only: the section's
+`⋯` on the identity line, and Image draws its picture inside its first view. The table of every container is `/docker/containers` only: the section's
 title links to it and the verdict opens it narrowed to what is failing. The page is drawn before
 anything is read, every list as the ghosts of as many rows as it drew last time. Stacks (`stacks-tab.tsx`) lists each stack as a row of a grid read as a
 table (`stack-list.tsx`): marks, name and owner or directory, its state with what is wrong, then a
@@ -168,24 +180,57 @@ page's older order (the band, the ports-and-networks picture, the services table
 list beside it from `xl` (`stack-rail.tsx`, a copy of `procs/process-rail.tsx`): the list's own
 search, chips and order from its session keys, the item on screen filled (and drawn first when the
 filter does not hold it), Alt+↑ and Alt+↓ and the two arrows walking it with `?tab=` carried. A
-container's page has had no rail since 0.9.3: the operator asked for the container alone, its views
-the whole width. The column itself is one component for a stack, an image, a volume and a network
+container's page, an image's and a volume's have had no rail since 0.9.3: the operator asked for
+each alone, its views the whole width. The column itself is one component for a stack and a network
 (the shared `Rail` and `RailRow`, `components/rail.tsx`); each `*-rail.tsx` is its row and where its
 list comes from. Beside the rail the blocks that went side by side at 1280px and 1536px do so at
 1600px and 1856px (`beside-rail.ts`)
 
 An image is a page of its own, `/docker/images/[id]` (`image-page.tsx`; the old `?image=` address
-redirects there): its identity line with Pull or Tag and the rest in a menu, a picture of its
-registry, the image and the containers made from it, the views Layers, Containers, History and
-Configuration in `?tab=`, and from `xl` the images as a rail with the table's own filters.
+redirects there): its identity line with Pull or Tag and the rest in a menu, and three views in
+`?tab=`. The Overview says where it comes from with the registry's last answer and a Check, the
+containers made from it as a table, and its largest layers; Layers is every step of its build with
+the picked one read beside it; Configuration is its settings and the inspect document they are
+read from. `?tab=history` and `?tab=containers` land on Layers and the Overview.
 `tests/browser/docker-image-page.spec.ts`
 
-A volume is a page of its own (`/docker/volumes/[name]`, `components/docker/volume-page.tsx`): its
-identity line with one command, a picture of the containers that mount it and the backup jobs that
-cover it, and its views in the address as `?tab=` — Files, Mounts, Backups, Configuration — with
-the Volumes table as a rail beside it from `xl`. `/docker/volumes?volume=<name>`, which opened the
-sheet this replaced, redirects to it. Specs: `tests/browser/docker-volumes.spec.ts`,
-`tests/browser/docker-volume-page.spec.ts`.
+A volume is a page of its own (`/docker/volumes/[name]`, `components/docker/volume-page.tsx`),
+drawn as a container's page since 0.9.3: no rail, no walk and no picture. Its identity line with
+Back up… as the one command where nothing covers it (opening New backup on the folder its files
+are always in, `backUpFolder` in `volumes.ts`: a bind volume's bound folder, never the empty
+mountpoint), then its views in the address as `?tab=` —
+the Overview (who mounts it, what backs it up, what fills it, and one line where a prune would
+delete it), and Files and Configuration as workbenches held to the window. The old `mounts` and
+`backups` views open the Overview. `/docker/volumes?volume=<name>`, which opened the sheet this
+replaced, redirects to it. The Volumes page (`volumes-page.tsx`) is drawn as the
+Containers page is: the identity line, then a toolbar (search; List / By holder; Reclaim with the
+bytes it frees, whose rows are washed while a mouse or the keyboard is on it) over chips by
+standing and a holder menu (`volume-toolbar.tsx`), then the list (`volume-list.tsx`), a grid read as a table with no frame
+and a heading that holds to the top of the sheet. A volume is named by whose it is
+(`use-volume-owners.ts`: a deployment's by its project, the dashboard's own as Just Dashboard), and
+from `xl` the volumes nothing mounts can be chosen and deleted together (`volume-bulk.tsx`). A
+volume whose files are not in a folder here (a share, a tmpfs, another mount or driver:
+`volumeKeptElsewhere`) has no Back up… on its line, its row's menu or the palette; its backup fact
+and the list's Backup cell say "not backed up here" (a tmpfs "nothing to back up") with the reason
+on hover, and the list's "N of M backed up" leaves it out of M.
+Specs: `tests/browser/docker-volumes.spec.ts`, `tests/browser/docker-volume-page.spec.ts`.
+
+A volume's **Files** view (`volume-files-tab.tsx`, `VolumeFilesTab`) is the Files manager held
+inside the volume's data, as a container's Storage holds it inside a mount: `FileManager` with a
+`scope` whose layout keys are `docker.volume.files.*`, the crumbs starting at the volume's (short)
+name, the parent row and Alt+↑ stopping there, no typed path, no `/files` address or remembered
+folder written. Where it opens is `volumeFilesRoot` (`volumes.ts`): the inspect's `dataPath` (a
+plain volume's mountpoint, a bind volume's folder, the reason on hover), else a share's, a tmpfs's
+or another driver's mountpoint only while a running, paused or restarting container uses it, and
+otherwise one sentence with the reason on hover rather than an empty folder; a volume with no
+mountpoint has no Files view (`volumeFilesRoot` returns nothing). The side column is the volume
+(its size, the bound folder where that is not the mountpoint) and **Mounted by**, each container a
+one-height link to its Storage (`?tab=mounts`) with its mark and state, the path it sees the volume
+at and `ro`. Over the rows, a running database's volume says so in one line and a volume every
+container mounts read-only says that (`DatabaseLine`, `ReadOnlyLine`, `Unreachable` from
+`container-storage-tab.tsx`). A folder outside `JD_FILE_ROOTS` and a vanished one say so in place.
+On a phone the column and the folder are panes with `PaneBar` at the foot. Fixture:
+`tests/browser/docker-volume-files-fixture.ts`.
 
 **Implementation:** `components/docker/`; checked by `tests/browser/docker-overview.spec.ts`,
 `stacks-ui.spec.ts`, `stack-detail.spec.ts`, `container-page.spec.ts`, `docker-events.spec.ts` and
@@ -1088,17 +1133,22 @@ that does something.
 - The Images page is `app/(dashboard)/docker/images/page.tsx` over `image-band.tsx`, `image-table.tsx`
   and `image-pull.tsx`, with the pure parts — a reference split as a registry reads
   it, one registry answer per image, the table's filters and order, a pull's stream folded by layer,
-  a history line read as its instruction, and an image's address — in `images.ts` (unit-tested).
+  a history line read as its instruction (under the shell the SHELL steps before it set), and an
+  image's address — in `images.ts` (unit-tested).
   An image's own page is `app/(dashboard)/docker/images/[id]/page.tsx` over `image-page.tsx`
-  (the identity line, the tabs, the address), `image-rail.tsx` (the table's list beside it, and the
-  hook that reads it with the table's own filters), `image-picture.tsx` (registry, image, containers
-  on `wire-flow`) and `image-views.tsx` (Layers, Containers, History, Configuration). The verbs of an
+  (the identity line, the tabs, the address, Check), `image-overview.tsx` (Source, Containers,
+  Largest layers), `image-layers.tsx` (the steps and the picked one, a workbench) and
+  `image-configuration.tsx` (Settings and Inspect, a workbench, over
+  `GET /docker/images/<id>/raw`), with what they decide apart from how they draw it — the steps'
+  shares and order, the filter, the step it opens on, a step's credentials masked (`maskSteps`),
+  the source's answer, the labels' split and the settings read from the inspect document — in
+  `image-page-model.ts` (unit-tested). The verbs of an
   image and the Pull and Tag dialogs they open are declared once in `image-actions.tsx` for the row
   and the page, and `image-marks.tsx` holds the marks both draw an image with. The address names an
   image by the hex of its id: unique, stable while the image exists, and in need of no escaping; a
   reference escaped into one segment is resolved by the API and replaced. The list, the registry
   answers and the containers are keyed polls (`/docker/images/`, `/docker/images/updates`,
-  `/docker/containers/`), so the rail is drawn from what the table last read. Each kind on its disk
+  `/docker/containers/`), so an image's page reads the registry's answers the table last read. Each kind on its disk
   reading reclaims itself, from its line or its mark: unused images through `POST /docker/images/prune?all=true`, the build cache through
   `POST /docker/build-cache/prune` and stopped containers through `POST /docker/containers/prune`;
   only Reclaim in the block's head runs the sweep, and says it reaches stopped containers and networks.
@@ -1108,8 +1158,9 @@ that does something.
   container runs can keep a name across the next pull of its tag. Removing an image with more than
   one name sends `force=true`, because Docker refuses an id two names point at; it is forced only
   after the image is read again and nothing uses it, since a forced removal also takes an image a
-  stopped container was made from. A pull from an image's page follows the tag to the image it
-  points at afterwards.
+  stopped container was made from; the server refuses a forced removal itself (409 `in_use`) while
+  any container, running or not, was made from the image. A pull from an image's page follows the
+  tag to the image it points at afterwards.
 - `stacks-tab.tsx` is the Stacks page, drawn as the Containers page is since 0.9.3 (no band, no
   frame): Docker's identity line (stacks running, declared services up, ports published, the
   failing verdict at its end narrowing the list, Create stack as its command), then the list, which
@@ -1334,9 +1385,10 @@ that does something.
   credentials still masked and never matched by the filter (`maskInspect`: the environment, by a
   variable's name or by its value read as a command line (`isSecretEnv`), the program with its
   arguments and the entrypoint with its command each read as one argv (`maskParts`), the health
-  check, the labels, the annotations, the log options, a start's error and an inline mount's
-  options; the Reveal counts what the view on screen hides; a network's Configuration draws the same
-  view over its own document, `kind="network"`). The lists are the server's, held
+  check, an image's ONBUILD triggers each as the Dockerfile line it is (`maskBuildTrigger`), the labels, the annotations, the log
+  options, a start's error and an inline mount's options; the Reveal counts what the view on
+  screen hides; a network's Configuration draws the same view over its own document,
+  `scheme={NETWORK_INSPECT}`). The lists are the server's, held
   together by `backend/internal/dockerx/testdata/credentials.json`. *Edit* (`container-spec-editor.tsx`) is the
   specification as JSON in the code editor, its edited fields as tags at its head and one line of
   refusal while it is not a specification the server takes (name kept, image and limits required),

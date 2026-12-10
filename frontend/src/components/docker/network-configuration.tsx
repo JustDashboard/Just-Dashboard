@@ -16,7 +16,7 @@ import { Section } from "@/components/section"
 import { Detail, DetailList } from "@/components/detail-list"
 import { CODE } from "@/components/code"
 import { Button } from "@/components/ui/button"
-import { maskNetworkInspect, type Json } from "@/components/docker/inspect"
+import { NETWORK_INSPECT, maskNetworkInspect, type Json } from "@/components/docker/inspect"
 import { maskComposeLines } from "@/components/docker/container-settings"
 import { YamlLines } from "@/components/docker/container-config-settings"
 import { InspectView } from "@/components/docker/container-inspect-tab"
@@ -187,7 +187,7 @@ export function NetworkConfigurationTab({
         </div>
       ) : view === "inspect" ? (
         <InspectView
-          kind="network"
+          scheme={NETWORK_INSPECT}
           doc={doc as Record<string, Json>}
           query={query}
           current={section}

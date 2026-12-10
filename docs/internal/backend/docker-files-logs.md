@@ -395,9 +395,10 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
     named for one (`{"password":"x"}`, `password: x`, a registry's `"auth"`). A name with neither
     quotes nor a space after its colon is not read as a field (`secret:latest`). A URL's password
     (`urlPasswords`, word by word: from the colon after the user to the word's last `@`, with or
-    without a scheme, so Azure's `user@server:pw@host`, a Go DSN's `app:pw@tcp(db)/app` and a
-    proxy's `user:pw@proxy:3128` are read; an image digest's `@sha256:`, `mailto:`/`sip:` and other
-    addresses, a Windows drive's path (`C:\app\…\@types`, `d:/art/logo@2x.png`), an empty
+    without a scheme, so Azure's `user@server:pw@host`, a Go DSN's `app:pw@tcp(db)/app`, a
+    proxy's `user:pw@proxy:3128` and a UNC path (a CIFS volume's `device=//user:pw@server/share`)
+    are read; an image digest's `@sha256:`, `mailto:`/`sip:` and other addresses, a Windows drive's
+    path (`C:\app\…\@types`, `d:/art/logo@2x.png`), an empty
     password and a reference are not). A label whose dotted part is a
     credential's name or `basicauth`/`digestauth` (`IsSecretLabel`).
   - **What is left.** A `$VAR` or `${VAR}` reference, the server's own placeholder, and everything
@@ -408,7 +409,7 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
     unescaping anything; a value quoted inside it (`\"…\"`) runs to its closing escaped quote. A
     setting or flag that takes no credential consumes only its name, so its value is read in turn
     and a line is read once: every rule is linear in the line's length (`TestReadingAValueIsLinear`
-    holds 20 shapes of half a megabyte to it; a process's argv is anyone's to write). An argv the
+    holds 23 shapes of half a megabyte to it; a process's argv is anyone's to write). An argv the
     Engine keeps in parts (entrypoint and command, path and args) is read as the one argv it runs as
     (`MaskCommandParts`), so `ENTRYPOINT ["redis-cli"]` with `CMD ["-a", "x"]` is read together.
   - **The views.** The container listing and its stream (`WithheldContainers`, a new slice: the
@@ -419,8 +420,19 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
     `VolumeOptions.Labels` and `DriverConfig.Options`, `State.Error` and each health check's
     `Output`). The specification (`WithholdSpec`: env, command, entrypoint, health check, labels,
     log options). The image list's labels. An image's detail (`WithholdImageDetail`: env, labels,
-    command, entrypoint, and history lines such as `ENV DB_PASSWORD=…`). A volume's labels and
-    options (a CIFS `o=…,password=…`) on the list and the inspect, a network's labels and options.
+    command, entrypoint, and history lines such as `ENV DB_PASSWORD=…`, a `LABEL` or a build's
+    `RUN |1 DB_PASSWORD=…` argument; `withholdHistory` reads ENV, ARG, LABEL and a RUN's arguments
+    as the unquoted assignments a builder records, each value withheld whole, and follows the SHELL
+    steps oldest first, as `cleanHistoryLines` does). An image's raw inspect, `GET /docker/images/{id}/raw`
+    (`redactRawImageInspect`: its `Config` as a container's is, with each `OnBuild` trigger read as the
+    Dockerfile line it is (`MaskBuildTrigger`: quoted, escaped and ENV's old `NAME value` form
+    withheld whole, any other trigger as a command line), and the `ContainerConfig` the classic
+    builder leaves beside it, which holds the same environment and labels a second time). A volume's
+    labels and options (a CIFS `o=…,password=…`) on the list and the inspect, and on its raw inspect
+    (`redactRawVolume`: `Options`, `Labels`, a cluster volume's `VolumeContext` and
+    `PublishContext`, and the driver's `Status` read as labels at every depth, a key named for a
+    credential withheld whole whether it holds a string, a number, a list or an object, which the
+    typed read never sends), a network's labels and options.
     The events' `owner` labels on the list, its stream and a deployment's lifecycle feed
     (`WithholdEvents`). The daemon's report on `/docker/info` (`WithholdInfo`: its labels, a
     proxy's and a registry mirror's address).
@@ -443,6 +455,16 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `unknown` with the reason; a locally built image is `local`, a digest reference is `pinned`, and neither is a
   failure — reporting "not checked" for something that cannot change reads as a broken check. Errors
   are not cached. These are anonymous registry reads; adding credentials requires a credential-scoped key.
+- **An image is removed whole only while nothing was made from it.** `DELETE /docker/images/{id}?force=true`
+  is what an image with two names needs, because Docker refuses an id two names point at; but a forced
+  removal also takes an image a stopped container was made from, leaving that container unable to start
+  again. So the handler reads the image's users first (`ImageUsers`: every container, running or not,
+  whose image id is this one) and answers 409 `in_use` naming how many while there are any. The page
+  reads the image again before it asks, so the refusal is for a container started in between. An
+  image's detail counts its users the same way: a container whose `ImageID` the Engine left empty is
+  nobody's user, where it used to count as every image's (a prefix of the empty string). The image's
+  history is read with it, and a history the Engine could not read is said (`historyError`) rather
+  than shown as an image with none.
 - **`preview.go` and `deployments.go` make a compose deploy predictable and reversible.** Docker keeps no
   history: `up` replaces what was running and the previous configuration is gone, so "what changed" and
   "roll back" have no answer. `SnapshotStack` records the compose file, the digests each service was
@@ -457,12 +479,33 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   Volumes are always listed and never recommended; selecting them still uses ordinary confirmation.
 - **A volume's standing follows the daemon's own rule.** `ListVolumesWithUsers` joins every
   container's mounts, running or stopped, and each listed volume says what its driver options mount
-  (`mountType`: nfs, cifs, bind, or custom) without carrying the options — a CIFS `o=` holds the
-  share's password, so the options stay on the inspect route. Docker's prune removes only local
+  (`mountType`: nfs, cifs, bind — an `o` with `bind` or `rbind` — or custom) without carrying the
+  options — a CIFS `o=` holds the share's password, so the options stay on the inspect route. When
+  the container listing fails the volume says so (`usersUnread`) rather than that nothing mounts
+  it, and the page claims no prune for it. Docker's prune removes only local
   volumes without options that nothing references: a stopped container's volume is kept, and what a
   prune takes is what `docker compose down` or a container removed without `-v` left behind. The
   Volumes page reads the list again before it names that set, and compares the prune's report with
   it afterwards, because the reference count it would otherwise trust is cached.
+- **A volume's inspect and the list say where its files always are (`dataPath`).** The local
+  driver mounts a volume only when its options name a `type` or a `device`; without either its
+  files are the mountpoint's. With `o=bind` they are the absolute `device` folder, which Docker binds onto the
+  mountpoint only while a container uses the volume, so the mountpoint is an empty folder the rest
+  of the time. A share, a tmpfs, a relative bind and another driver's volume send no `dataPath`:
+  their files are on this server only while something mounts them. They send `elsewhere` instead
+  (`share` for nfs, cifs and the other network filesystems, `memory` for tmpfs and ramfs, `mount`
+  for a disk or other filesystem the options mount, `driver` for a driver other than `local`), so
+  no reader takes the empty mountpoint for the volume's files: Back up… and the backups coverage
+  report read the same pair (`dockerx.VolumeFolder`, on the list, the inspect and a created
+  volume). The options carrying the folder
+  are masked below `system.admin`, so `dataPath` is sent apart from them to every reader, as a bind
+  mount's source is (`volumeDataPath` in `dockerx/resources.go`,
+  `TestVolumeInspectSendsWhereItsFilesAreToEveryReader`). The list sends it too, so Open in Files
+  is the same folder from the list's menu and the page's. The volume page's Files view opens it
+  through the ordinary `/files` routes, so `files.Resolve` and `JD_FILE_ROOTS` decide it as for any
+  path: the shipped compose mounts `/var/lib/docker/volumes` (with `rslave`, so a share mounted onto
+  a mountpoint shows through) and the Files service runs in the host's mount namespace, and a bind
+  folder outside `JD_FILE_ROOTS` answers `outside_root`, which the view says as such.
 - **Authorization uses effective container resources.** Creation and recreation validate the selected
   spec, including a spec reused from an existing container. Limited accounts may use plain local
   volumes; references to existing named volumes are inspected first. Custom drivers or driver options
@@ -1118,9 +1161,12 @@ reads or response bytes.
 
 `GET /files/context?path=&hidden=` (`handlers_files_context.go`, mounted by
 `mountFilesContextRoutes` in the `/files` read group) says what the folder on screen and each entry
-in it is to this server: a Docker volume and the containers using it, a container's bind mount, a
+in it is to this server: a Docker volume and the containers using it (at its mountpoint, and a bind
+volume at the folder it binds too, which Open in Files opens; a top-level one does not make everything
+in it the volume's, `TestContextNamesABindVolumesFolderAsTheVolume`), a container's bind mount, a
 Compose project's folder and file, a site's root, configuration and logs, a certificate and its
-folder, the backup jobs covering it (or "not backed up" on a folder that matters), a backup job's
+folder, the backup jobs covering it (or "not backed up" on a folder that matters, which a bind's, a
+share's or memory's volume's empty mountpoint is not, `TestContextSaysNotBackedUpOnlyWhereAVolumesFilesAre`), a backup job's
 local destination, a Git checkout with its branch and uncommitted count, a deployment's source and
 data folders, a database server's data directory and configuration, a unit file, a PM2 app's folder,
 script and logs, and the dashboard's own data and install folder.
@@ -1162,7 +1208,9 @@ script and logs, and the dashboard's own data and install folder.
 On the page, `useServerContextFeed` (called once in `components/files/file-manager.tsx`) asks after the listing is
 drawn and again whenever the listing is read again; a failure, a refusal or an answer of another
 shape is no facts, and the rows are drawn as they would be without it. `EntryContextPhrase` puts
-the most telling own fact after a row's name with its logo: it has no intrinsic width (`w-0 grow`),
+the most telling own fact after a row's name with its logo (a volume no container uses gives way to a
+container's bind of the same folder, so a live folder is never called unused because a bind volume
+nobody mounts names it too): it has no intrinsic width (`w-0 grow`),
 so it never widens the name column and is the first thing to go when there is no room.
 `TileContextMark` is the logo in a tile's top corner with the phrase as its tooltip.
 `ServerContextSection` ("On this server") is the details pane's account: own facts, then what the
@@ -1711,6 +1759,19 @@ its Edit view reads `/{id}/spec`. Compose containers are edited in their owning 
 Standalone specifications are edited only by an administrator, include the supported credentials and
 host settings, and are previewed (`POST /preview`) before a confirmed replacement (`POST
 /{id}/recreate`).
+
+A volume's Configuration view (`components/docker/volume-configuration.tsx`) reads
+`/docker/volumes/{name}/raw` for Inspect — the Engine's `docker volume inspect` document, unmodified
+for an administrator and masked below one as `/docker/volumes/{name}` is (`handleVolumeRaw`,
+`dockerx.VolumeInspectRaw`) — and `/docker/stacks/{name}/config` for the volume's entry under the
+compose file's top-level `volumes:`: its own project's file, or for a volume compose did not make
+the file of a stack whose containers mount it, where it is declared `external`. Driver options are
+masked by `dockerx.MaskLabels`, which reads a value whose name is not a credential's as a line, so a
+CIFS or Ceph `o`'s `password=`, `pass=`, `credentials=` and `secret=` parts and a UNC path's password
+(`device=//user:pw@server/share`) are withheld and the share's address and user kept; a plugin's
+option named for one (`sftp-pass`) is withheld whole.
+Docker cannot change a volume's driver, options or labels once it is made, so the only edit offered
+is the compose file's, on its stack's page.
 
 `SpecOf` reads a container back as the settings somebody chose. Since 0.9.3 it carries a health check
 set on the container (`--health-cmd`, `--no-healthcheck`, its start interval included) and a swap limit

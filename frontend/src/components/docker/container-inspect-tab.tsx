@@ -4,8 +4,10 @@ import { useMemo, useState } from "react"
 import {
   Box,
   ChevronRight,
+  Clock,
   CodeBracket,
   Copy,
+  Database,
   FolderClosed,
   Gauge,
   GitTag,
@@ -32,7 +34,9 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
+  CONTAINER_INSPECT,
   EVERYTHING,
+  IMAGE_SUMMARY,
   MASK,
   NETWORK_SUMMARY,
   SUMMARY,
@@ -42,7 +46,9 @@ import {
   openingSection,
   sizeOf,
   stringKind,
-  type InspectKind,
+  NETWORK_INSPECT,
+  VOLUME_INSPECT,
+  type InspectScheme,
   type InspectSection,
   type Json,
 } from "@/components/docker/inspect"
@@ -50,12 +56,19 @@ import {
 /** Each section as the thing it describes, the way the rest of the page draws them. */
 const GLYPH: Record<string, Icon> = {
   [SUMMARY]: Box,
+  // An image's own fields are its names (tags, digests); its layers are GraphDriver's.
+  [IMAGE_SUMMARY]: GitTag,
+  RootFS: Hash,
+  Metadata: Clock,
   Config: SettingsSliders,
   State: Heart,
   HostConfig: Servers,
   NetworkSettings: NetworkDevice,
   Mounts: FolderClosed,
   GraphDriver: Layers,
+  [VOLUME_INSPECT.summary]: Database,
+  Options: SettingsSliders,
+  Labels: GitTag,
   [EVERYTHING]: CodeBracket,
 }
 
@@ -90,7 +103,7 @@ const NETWORK_GLYPH: Record<string, Icon> = {
  * tab), and the filter reads what is drawn, so a hidden value cannot be found
  * by searching for it either.
  *
- * A network's Configuration draws it too (`kind="network"`): the network's
+ * A network's Configuration draws it too (`scheme={NETWORK_INSPECT}`): the network's
  * own fields, its pools, members, options and labels by section, masked by
  * `maskNetworkInspect`.
  */
@@ -100,7 +113,7 @@ export function InspectView({
   current: picked,
   onPick,
   masked,
-  kind = "container",
+  scheme = CONTAINER_INSPECT,
 }: {
   doc: Record<string, Json>
   query: string
@@ -109,12 +122,12 @@ export function InspectView({
   onPick: (key: string) => void
   /** Whether `doc` has credentials masked, for what a copy says it took. */
   masked: boolean
-  /** Whose document it is: a network's has its own sections. */
-  kind?: InspectKind
+  /** What kind of document it is: a container's unless said. */
+  scheme?: InspectScheme
 }) {
-  const sections = useMemo(() => inspectSections(doc, kind), [doc, kind])
-  const glyphs = kind === "network" ? NETWORK_GLYPH : GLYPH
-  const opening = openingSection(sections)
+  const sections = useMemo(() => inspectSections(doc, scheme), [doc, scheme])
+  const glyphs = scheme === NETWORK_INSPECT ? NETWORK_GLYPH : GLYPH
+  const opening = openingSection(sections, scheme)
   const current =
     sections.find((section) => section.key === picked) ??
     sections.find((section) => section.key === opening)!

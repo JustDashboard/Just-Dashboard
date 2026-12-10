@@ -957,7 +957,7 @@ Since 0.9.3 the same readers get command lines and labels the same way, with the
 (`dockerx.RedactedEnvValue`), from one file of rules (`dockerx/redact_command.go`):
 
 - **Command lines.** A command line is a container's command, entrypoint, arguments and health check,
-  an image's command, entrypoint and history, a process's command line and argv, a service's `Exec*`
+  an image's command and entrypoint (its history and build triggers are read as below), a process's command line and argv, a service's `Exec*`
   properties and unit-file lines (and a mount's `What`/`Options`), a crontab's jobs and comments, a
   scheduled item on the server map, a process's name, or a port owner's command line. In one, these
   are withheld:
@@ -969,14 +969,26 @@ Since 0.9.3 the same readers get command lines and labels the same way, with the
     half Docker keeps apart (entrypoint and command, path and arguments);
   - a header that carries a credential (`-H "Authorization: Bearer x"` keeps the scheme, `Cookie:`,
     `X-Api-Key:`) and a JSON or YAML field named for one (`{"password":"x"}`, `password: x`).
+- **An image's history and build triggers.** A history line is read as the instruction it
+  records (`withholdHistory`, `dockerx/redact_history.go`), oldest first: an ENV or ARG value is
+  withheld whole by `IsSecretEnv`, a LABEL's as a label is, and a RUN's build arguments
+  (`|2 A=… B=…`) whole up to the shell that runs its command (the one an earlier SHELL step set, or
+  the default); in exec form the last argument is one word, since Docker's record cannot tell its
+  spaces from the command's. Any other line is a command line. An ONBUILD trigger (`Config.OnBuild`
+  and `ContainerConfig.OnBuild` on the raw inspect) is read by the Dockerfile's rules
+  (`dockerx.MaskBuildTrigger`): an ENV, ARG or LABEL value runs to the first space outside quotes
+  and not escaped, and the old `ENV NAME value` form's value is everything after the name; any
+  other trigger is a command line. Read as command lines, both kept a credential's words after the
+  first (`ENV SECRET_PHRASE=correct horse battery`).
 - **Labels.** A label, an annotation or a log option named for a credential (by any dotted part:
   `…basicauth.users`, `splunk-token`) is withheld whole; any other is read as a command line. A
   volume's and a network's labels and options (a CIFS `password=`; in a network's raw inspect its
   IPAM options too), an inline mount's driver options,
   the events' `owner` labels and the daemon's own labels (`/docker/info`) are read as labels.
 - **Everywhere.** A URL's password is withheld wherever it sits, with or without a scheme
-  (`user:pw@host`, a Go DSN's `app:pw@tcp(db)/app`), from the colon after the user to the word's last
-  `@`. A crontab's variables are withheld as a container's environment is.
+  (`user:pw@host`, a Go DSN's `app:pw@tcp(db)/app`, a CIFS share's UNC
+  `device=//user:pw@server/share`), from the colon after the user to the word's last `@`. A
+  crontab's variables are withheld as a container's environment is.
 - **Left as they are.** A `$VAR` or `${VAR}` reference is never withheld. Neither is a flag that names
   where a credential is kept (`--password-file`), an image digest (`nginx@sha256:…`), an address
   (`mailto:`, `sip:`), a Windows drive's path (`C:\app\node_modules\@types`) or an empty password.

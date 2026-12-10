@@ -12,6 +12,7 @@ import { mockNetwork } from "./network-fixture"
 import { mockPM2 } from "./pm2-fixture"
 import { mockVolumes } from "./docker-volumes-fixture"
 import { mockJobs } from "./docker-volume-page-fixture"
+import { FILE_VOLUMES, mockVolumeFiles } from "./docker-volume-files-fixture"
 import { IMAGES, mockImages } from "./docker-images-fixture"
 import { mockNetworkPage } from "./docker-network-page-fixture"
 import { mockHost as mockPackages } from "./packages-fixture"
@@ -728,6 +729,8 @@ test("a centred row sets every item's text on its centre line, with a project", 
     await page.goto(path)
     await page.waitForLoadState("networkidle")
     await expect(page.locator("[data-slot=page]").first()).toBeVisible({ timeout: 15_000 })
+    // As above: a count that has just landed (Build's "2 reach the build") is mid-rise.
+    await risen(page)
     expect(await offCentreText(page), `text off its row's centre line on ${path}`).toEqual([])
   }
 })
@@ -1697,7 +1700,7 @@ const HOLDING: Holding[] = [
     hold: DOCKER_READS,
   },
   { path: "/docker/stacks", mock: (page) => mockStacks(page), part: "row", hold: DOCKER_READS },
-  { path: "/docker/volumes", mock: (page) => mockVolumes(page), part: "band", hold: DOCKER_READS },
+  { path: "/docker/volumes", mock: (page) => mockVolumes(page), part: "row", hold: DOCKER_READS },
   { path: "/packages", mock: (page) => mockPackages(page), part: "band" },
   {
     path: "/proxy",
@@ -1736,8 +1739,8 @@ const placeOf = (page: Page, part: Holding["part"]) =>
     const selector =
       part === "band"
         ? "[data-slot=bar-reading]"
-        : // A list of cards, or the Containers or Stacks list's rows and their ghosts.
-          "[data-slot=choice-list-skeleton] > li, [data-slot=choice-row], [data-slot=container-ghosts] > *, [data-slot=container-list] [data-workspace-item], [data-slot=stack-ghosts] > *, [data-slot=stack-list] [data-workspace-item]"
+        : // A list of cards, or the Containers, Stacks or Volumes list's rows and their ghosts.
+          "[data-slot=choice-list-skeleton] > li, [data-slot=choice-row], [data-slot=container-ghosts] > *, [data-slot=container-list] [data-workspace-item], [data-slot=stack-ghosts] > *, [data-slot=stack-list] [data-workspace-item], [data-slot=volume-ghosts] > *, [data-slot=volume-list] [data-workspace-item]"
     const el = [...document.querySelectorAll(selector)].find(
       (node) => node.getClientRects().length > 0,
     )
@@ -1752,7 +1755,12 @@ const placeOf = (page: Page, part: Holding["part"]) =>
  * and image count land after the list, and wrapped the line under the reader
  * until the Docker line became one line that leaves facts off from the end.
  */
-const TABLET_HOLDING = new Set(["/docker", "/docker/containers", "/docker/stacks"])
+const TABLET_HOLDING = new Set([
+  "/docker",
+  "/docker/containers",
+  "/docker/stacks",
+  "/docker/volumes",
+])
 
 for (const [label, viewport] of [
   ["", { width: 1280, height: 800 }],
@@ -1779,6 +1787,7 @@ for (const [label, viewport] of [
       await expect(page.locator("[data-slot=choice-list-skeleton]")).toHaveCount(0)
       await expect(page.locator("[data-slot=container-ghosts]")).toHaveCount(0)
       await expect(page.locator("[data-slot=stack-ghosts]")).toHaveCount(0)
+      await expect(page.locator("[data-slot=volume-ghosts]")).toHaveCount(0)
       await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined)
       await risen(page)
       expect(await placeOf(page, part), `${path}'s ${part} moved as its reads landed`).toEqual(
@@ -2237,6 +2246,35 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     "/docker/networks/shop_backend?tab=inspect",
     (page) => mockNetworkPage(page),
     (page) => page.getByRole("button", { name: /^IPAM/ }),
+  ],
+  // And a volume's, as a container's do.
+  [
+    "/docker/volumes/shop_uploads?tab=files",
+    async (page) => {
+      await mockVolumes(page, { volumes: FILE_VOLUMES })
+      await mockJobs(page)
+      await mockVolumeFiles(page)
+    },
+    (page) => page.locator("[data-file-listing]"),
+  ],
+  [
+    "/docker/volumes/shop_uploads?tab=configuration",
+    async (page) => {
+      await mockVolumes(page)
+      await mockJobs(page)
+    },
+    (page) => page.getByRole("heading", { name: "Compose", exact: true }),
+  ],
+  // An image's too.
+  [
+    `/docker/images/${IMAGES[0].id.replace(/^sha256:/, "")}?tab=layers`,
+    (page) => mockImages(page),
+    (page) => page.locator("[data-slot=image-step]").getByText("adds 28.9 MB"),
+  ],
+  [
+    `/docker/images/${IMAGES[0].id.replace(/^sha256:/, "")}?tab=configuration`,
+    (page) => mockImages(page),
+    (page) => page.getByRole("heading", { name: "Names", exact: true }),
   ],
   [
     "/databases/1/data?schema=public&table=orders",

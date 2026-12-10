@@ -619,20 +619,54 @@ draws a row per layer from Docker's stream, received bytes in `--chart-2` and wr
 `--chart-4` (§10), with the raw transcript folded. Each answer's mark in the Registry strip is its
 dot in the span's colour and its count; a count alone did not say which answer it was.
 An image's detail was a sheet (`?image=`) until 2026-11-14 and is a page, `/docker/images/<id>`
-(`docker/image-page.tsx`), on a container's and a process's shape. Its identity line is the image
-as its product, its name with the registry and tag a step back, the registry's answer as its
-state, and its size, age, users and id as facts; the one command is Pull (Tag where no registry
-can serve it again) and the rest are in the menu. Under it one picture on `wire-flow`: where it
-comes from (its registry and that registry's answer, this server for a local build, a dashed ring
-for a layer with no name), the image, and the containers made from it, the line to a running one
-moving; the block keeps one height whatever the image has. The sheet's four readings went to that
-line and that picture. Its views are the underlined strip with `?tab=`: Layers is one `SplitBar`
-of the image by layer in the hue of the instruction that wrote each, over a `RankList` in build
-order with size and share (the bar per layer is gone); Containers is one-line cards; History is
-every step as a framed table; Configuration is how it runs, its names, labels and environment as
-title-and-hairline sections, each kind of reference a word with its meaning on hover rather than
-a paragraph. An instruction is one line and opens whole in a popover, a RUN's command coloured by
-`ShellWords`. From `xl` the table's list stands beside it as a rail.
+(`docker/image-page.tsx`), on a container's and a process's shape. Until 0.9.3 it had the table's
+list beside it from `xl` as a rail, a picture on `wire-flow` of where it comes from and who runs
+it, and four views (Layers, Containers, History, Configuration).
+
+**0.9.3: the image alone.** On 10 Dec 2026 the operator asked for the image's page to be
+overhauled as the container's was (*0.9.3: the container alone*, below). The page is
+`Page fill="workspace"`: the back line, the identity line, three views under a hairline, and the
+open view the full width. The rail went with its Alt+↑/↓ walk and `image-rail.tsx` (removed in
+0.9.3); the picture went with `image-picture.tsx` (removed in 0.9.3), each fact it drew now said
+where it is read. The identity line is
+the image as its product, its name, the registry's answer as its state, and its size, age and
+users as facts (the id is in Configuration and the menu copies it); the one command is Pull, Tag
+where no registry can serve it again, and the rest are in the menu with Remove last. Layers'
+count is read with the image, after the strip is drawn, so its tab holds two figures' room from
+the first paint (`countRoom`): Configuration stood about 20px further right once the count
+landed.
+
+- **Overview** is read in the page's gutter, in the order it is asked about. *Source*: the
+  registry as its mark and name with the repository, or why there is none (built on this
+  server, or a rebuild took its name); the registry's last answer coloured, with when; a tag
+  that moves; the version its publisher stamped. Its **Check** asks the registry about the
+  image's names again (`/docker/images/updates?refs=…&refresh=true`), which is how an image
+  nothing runs gets an answer at all. *Containers* is a framed table (§12) of the containers
+  made from it, each a way to its page with its project and service and its state; an image
+  nothing uses says so in one line, with what removing it frees and Remove beside it.
+  *Largest layers* is a `RankList` of the three steps that hold most of it, each opening that
+  step in Layers.
+- **Layers** is what were Layers and History, the same steps twice. It is a workbench: a table
+  of the steps (the layers that hold bytes, or every step, a filter) with the picked one read
+  whole beside it (its instruction with a RUN's command coloured by `ShellWords`, its build
+  arguments, what it adds and its share, when it was built, the name it finishes), opening on
+  the largest. On a phone the step is a page of its own with the way back. A step's
+  credentials (a build argument by its name, an ENV, ARG or LABEL value whole, a password in
+  its command) are masked until the Reveal beside the count, as Configuration's are, and the
+  Overview's Largest layers never shows them. A RUN under a SHELL step is read under that
+  shell; an exec-form RUN's last build argument is one word, since history cannot tell its
+  spaces from the command's. A history Docker could not read says so with Docker's words and a retry
+  (`historyError`), where it said the image had none.
+- **Configuration** is the container's (`image-configuration.tsx`): Settings and Inspect over the
+  view, and the reveal at the strip's end. Settings is read from the image's inspect document
+  (`GET /docker/images/<id>/raw`, masked by `maskInspect` and withheld below `system.admin` as
+  a container's is), so it and Inspect cannot disagree: how it runs, its health check, its
+  names with each kind of reference a word with its meaning on hover, the publisher's labels
+  with the rest behind their count, and its environment as every environment is drawn.
+
+`?tab=history` opens Layers with every step listed, and `?tab=containers` the Overview, so an
+old link lands on the view that holds what it named. The rows of Layers and of the containers
+are one line in every state (*List rows never grow*); nothing opens over the list.
 
 ## Docker volumes (§15 pass 2)
 
@@ -642,45 +676,100 @@ It opens on Docker's identity line (the engine's version; how many volumes, the 
 how many are mounted and how many a backup job covers as facts), laid out since 0.8.7 as a
 project's header: the verdict beside the name — how many volumes a prune would delete, a press of
 which narrows the table to them — and Create volume as the one command at the far end.
-Under it `components/docker/volume-band.tsx` asks two questions the cards left to be
-added up, as two bar readings (§10). Held by is the Processes band asked of storage: the stacks and lone containers holding
-the most, as spans of one bar the size of every volume, each in the lane hue (`hueFor(name,
-LANES)`) the Stacks and Containers pages give that name, a stack taken down saying so in amber.
-Mounts is every volume by where it stands — in use in green, held by stopped containers in
-`--tag-cyan`, left by a stack in amber, not mounted in `--tag-violet`, anonymous muted — with the
-part a prune would take hatched inside each span, as the Images band hatches what a prune gives
-back, and the Prune command in the block's head naming the bytes; a prune in flight sweeps the bar.
-Each count in the strip under the Mounts bar stands after its standing's dot (the strip was bare
-figures until 0.8.7).
-A press in either narrows the table. The table's widest column is the containers that mount each volume, by
-name with their state's dot and the path they see it at, `ro` where they cannot write, each a
-link to its page; then the volume's state in the band's colour over whether a backup covers it,
-and its size as a figure in a column of figures (the bar under it against the largest went in
-0.8.7: the Held by band already draws that). The column heads sort. Container state comes from
-the containers socket, so a dot changes the moment Docker's does. Every row is one height
-(`h-16`, two lines): a volume more than two containers mount names the first and counts the rest
-on its second line, and a row with one line centres it. On a phone the row keeps the name over
-its standing and its backup in two words, the size and the menu, and nothing on it is cut.
+Under it `components/docker/volume-band.tsx` (removed in 0.9.3) asked two questions the cards left
+to be added up, as two bar readings (§10). Held by was the Processes band asked of storage: the
+stacks and lone containers holding the most, as spans of one bar the size of every volume, a stack
+taken down saying so in amber. Mounts was every volume by where it stands — in use in green, held
+by stopped containers in `--tag-cyan`, left by a stack in amber, not mounted in `--tag-violet`,
+anonymous muted — with the part a prune would take hatched inside each span and the Prune command
+in the block's head naming the bytes. A press in either narrowed the framed table under it
+(`volume-table.tsx` (removed)), whose rows were `h-16`.
+
+**The band and the frame went on 10 Dec 2026** (0.9.3), at the operator's request that the page be
+drawn as the Containers page had been in 0.9.2, alike but for volumes, and that the reclaim be kept
+and fit in better. The page is the identity line and the list, which is the page: a toolbar on the
+page's ground, then a grid read as a table (`volume-list.tsx`) whose heading row holds to the top
+of the sheet, on hairlines, with no frame and no scroll region of its own. Its columns are the
+volume (the product whose data it holds, its name with a compose prefix a step back, and whose it
+is under it), the containers that mount it by name with their state's dot and the path they see it
+at (`ro` where they cannot write; past two, the first and a count of the rest), where it stands over
+whether a backup covers it, its age from `2xl`, and its size as a figure; the headings sort and hold
+still under the pointer. Every row is one height (57px wide, 91px on a phone, ghosts too). What the
+band said went where it is read. **Who holds what** is the holder menu beside the chips, each
+holder with its bytes and count, and the list **cut by holder** (List / By holder, from `md` and
+only while there are two), each group's head its name, a link to its page, its count and bytes,
+and "nothing of it runs" in amber for a stack or deployment none of whose volumes is mounted; the
+volumes nothing mounts come last. **Where each stands** is the chips: In use, Stopped, Not mounted,
+Reclaimable and Not backed up, each with its count after its standing's dot, drawn only while there
+is one (In use always, and none over a list that could not be read); until the list lands every
+chip and the holder menu stand with no count, so a tablet's second line of them is there from the
+first paint, as the Containers toolbar's room is. A server with no volumes has no counts on the
+line, only the empty state. **Whose a volume is** follows the containers' ownership
+(`volumeOwner`, `use-volume-owners.ts`): a deployment's volume, whose compose project is
+`jd-e<environment>`, is named by its project from the fleet, as Containers names a deployment's
+containers (a staging environment's as "shop · Staging", its leftover volumes too), though a
+`jd-e5` its own containers do not call a deployment stays a compose project; the dashboard's own
+volumes say Just Dashboard; then the compose project, then the lone container. Only the
+containers socket says that the dashboard run under another compose project's name is the
+dashboard, or that a lone container is a deployment's, so a remembered holder holds the list in its
+ghosts until the socket's first frame, its close or six seconds (`useOwnersWait`,
+`VOLUME_OWNERS_WAIT_MS`), as the Stacks list holds a remembered kind; dropped at once, it showed
+every volume and narrowed a moment later. A holder that has gone since it was chosen is no filter
+(`holderInForce`). **The reclaim is the list's own
+verb** (`useVolumeReclaim`): Reclaim at the toolbar's far end, with what it frees on its face
+("Reclaim 2.9 GB"), where Containers keeps Live; while a mouse rests on it or the keyboard is on
+it, the rows it would take are washed in amber, so what goes is seen before the dialog names it (a
+finger has no hover, and its tap's focus marks nothing, or the wash stayed after the dialog
+closed; a button taken away under the pointer takes its marks too). The verdict and the
+Reclaimable chip narrow to them, and the palette has it. Its confirmation reads the list again
+first, as the band's did. **Choosing several** works as on Containers (`volume-bulk.tsx`): from
+`xl`, for an account that may destroy, each row nothing mounts has a box (a mounted one's is
+disabled and says why, since Docker deletes only a volume nothing mounts), and a bar at the foot
+deletes what is chosen, one call at a time through the destructive budget, naming a deployment's
+volumes and pointing to its page; what fails stays chosen. A volume that mounts a folder or a share
+(`mountType`) can be chosen too, and its delete, like its row's Remove, says that Docker forgets
+it and what it mounts keeps its files (`deleteKeepsFiles`): Docker's delete unmounts it and removes
+only the empty mount point. It is the reclaim done by hand, for the reader who wants to keep some
+of what a prune would take. On a phone each row is the name and owner over its standing, backup and size,
+and nothing on it is cut.
 
 A volume is a page of its own since 0.8.7 (`/docker/volumes/[name]`, `components/docker/
-volume-page.tsx`), on the service page's shape. It was a sheet over the table (`?volume=`, which
-now redirects to the page): four readings, the mounting containers, a file browser and what
-Docker was told, in a drawer. The page opens on the volume's identity line — the product whose
-data it holds, its name, where it stands beside the name (a press opens Mounts), its size, where
-it is kept, the stack that holds it, its age and whether a backup covers it, with one command
-(Back up… where no running job covers it and the reader may write one, else Open in Files) and
-the rest behind the menu. Under it `volume-picture.tsx` draws the volume between the containers
-that mount it and the backup jobs that cover it (`WireFlow`): a stopped container's line is
-dashed, a paused job's dashed, a failed one's red, and a line moves only while its job is
-running; a volume nothing mounts or no job covers has a dashed ring there, the second the way
-to the Backups form. The hub's cell holds room for three rows and a column draws at most three,
-so the picture is one height for every volume and while it is read. Its views are the underlined
-strip with `?tab=` in the address: Files (the embedded browser, the view it opens on), Mounts
-(one-line cards, and what a prune would do when nothing mounts it), Backups (the covering jobs
-as one-line cards with their destination, schedule and last run) and Configuration (what Docker
-was told, driver options masked, and every label). From `xl` the table stands beside it as a
-rail (`volume-rail.tsx`) with the table's own search, filters and order; Alt+↑ and Alt+↓ walk it
-and the open view goes along. On a phone it is one pane, the picture as rows of marks.
+volume-page.tsx`). It was a sheet over the table (`?volume=`, which now redirects to the page),
+then a page with the table as a rail from `xl`, an Alt+↑/↓ walk, a wiring picture of who mounts
+it and where it is backed up (`WireFlow`), and four views. On 10 Dec 2026 it was given the
+container page's shape (PR #696, *A container is the whole page* in the standard): no rail and no
+walk, no picture (*No illustrations*), the volume and its views the whole width of the sheet
+(`Page fill="workspace"`). The page opens on the volume's identity line (`volume-identity.tsx`):
+the product whose data it holds, its name, where it stands beside it ("mounts not read" when the
+container listing failed — the server says so as `usersUnread` — rather than a prune it cannot be
+sure of), and only the facts that are not the expected answer: its size, where it is kept when
+that is not this server's disk, the stack that holds it, and whether a backup covers it. Back up…
+is the one command where no running job covers it and the reader may write one, and it hands the
+form the folder the files are always in: a bind volume's mountpoint is an empty folder while no
+container runs, so a job of it archived nothing. A share's, a tmpfs's, another mount's or another
+driver's volume has no folder here a job could archive, so it has no Back up… anywhere (line, row
+menu, palette, the coverage card): its backup fact says "not backed up here" (a tmpfs's "nothing to
+back up") with the reason on hover, and the counts that nag (the list's "N of M backed up", the
+coverage meter and Not backed up) leave it out rather than naming it a gap no job here can close.
+A job that takes only the empty mountpoint (`emptyBy`, made by Back up… before it read the folder)
+is named on the backup word's hover, so a volume that reads not backed up beside a job made for it
+says why rather than dropping the job without a word.
+Remove, Open in
+Files and the two copies are behind ⋯. When it was made and its path are Configuration's. Its
+views are the underlined strip with `?tab=` in the address. The **Overview** (`volume-overview.tsx`,
+read in the page's gutter) is one warning line where nothing mounts it — whose it was and whether a
+prune deletes it, the reason on hover — then **Mounted by**, a table of the containers that mount
+it (the name the way to the container, the path inside, read-only where it is, the state), then
+**Backups**, a table of the jobs that cover it (destination, schedule, last run), and **Contents**,
+the volume's directory walked now (`/files/usage`): its bytes and files and the largest entries
+at its top, a press opening Files. A part with nothing to say is not drawn. **Files** and
+**Configuration** (Settings and Inspect, below) are workbenches held to the window. Files
+(`volume-files-tab.tsx`) is the Files manager held inside the volume's data, as a container's
+Storage is since 0.9.3: where its files always are (`volumeFilesRoot`), a share only while a
+container uses it, and the containers that mount it in the side column, each the way to its
+Storage; a volume whose files are never on this server has no Files view. The old `?tab=mounts`
+and `?tab=backups` open the Overview. On a phone it is one pane, the tables' second columns the
+rows' second lines.
 
 The pass corrected what the page said about prunes. The cards called a volume whose only
 container was stopped one "prune would delete", and the prune dialog said a stopped stack's data
@@ -695,6 +784,26 @@ shell. The list route says what a volume's driver options mount (`mountType`) wi
 them, since a CIFS `o=` holds the share's password; the volume's page reads them from inspect
 with such values masked. The prune confirmation reads the list again before it opens, and afterwards says
 any volume Docker deleted that it did not name, or kept that it did.
+
+A volume's Configuration is one workbench since 0.9.3 (`volume-configuration.tsx`), as a
+container's is after #696: a strip with Settings and Inspect, Inspect's filter, Reveal where
+something is masked (an administrator's; below one the server already withheld it) and Edit at its
+end, over the view. It was "What Docker was told", a key/value list of the name, driver, scope,
+creation, path and every option, over every label. Settings (`volume-config-settings.tsx`) is one
+centred column: the volume's entry from its compose file at the file's line numbers, masked as a
+service's block is, with `external` beside its place when the file declares it so (a volume compose
+did not make is found in the file of a stack whose containers mount it); Storage, where its data
+lives said as words (`mountWords`: "NFS share 192.0.2.10:/exports/media", "bind of /srv/data",
+"tmpfs, 64 MB") with the raw options under them, the driver only when it is not `local`, the scope
+only when it is `global`, the whole name only for an anonymous volume the identity line shortens;
+and its own labels, with Docker's and Compose's bookkeeping (`com.docker.compose.*`, the anonymous
+marker) folded into one line under them. Inspect is the Engine's document by section in the
+container's `InspectView` (`VOLUME_INSPECT`: the volume's own fields first, then Options and
+Labels), masked until Reveal (`maskVolumeInspect`), so its filter never finds a masked value.
+Edit opens the stack's compose file and is offered only where a file declares the volume: Docker
+cannot change a volume's driver, options or labels once it is made. Options and labels are masked by
+the server's rules on screen too (`maskPairs`, `redactOption`: `maskLabelValue`), so a CIFS `o`
+shows its address and user and hides only the password.
 
 ## System users (§15 pass 2)
 

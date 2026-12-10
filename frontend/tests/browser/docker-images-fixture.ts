@@ -379,6 +379,46 @@ export function imageDetail(id: string) {
   }
 }
 
+/**
+ * The Engine's own inspect document for an image, as `GET
+ * /docker/images/<id>/raw` answers it: what the page's Configuration reads
+ * as settings and shows whole under Inspect.
+ */
+export function imageRaw(id: string) {
+  const detail = imageDetail(id)
+  return {
+    Id: detail.id,
+    RepoTags: detail.repoTags,
+    RepoDigests: detail.repoDigests,
+    Parent: "",
+    Comment: "buildkit.dockerfile.v0",
+    Created: detail.created,
+    Author: "",
+    Architecture: detail.architecture,
+    Os: detail.os,
+    Size: detail.size,
+    Config: {
+      User: detail.user,
+      ExposedPorts: Object.fromEntries(detail.exposedPorts.map((port) => [port, {}])),
+      Env: detail.env,
+      Entrypoint: detail.entrypoint,
+      Cmd: detail.command,
+      Volumes: detail.volumePaths.length
+        ? Object.fromEntries(detail.volumePaths.map((path) => [path, {}]))
+        : null,
+      WorkingDir: detail.workingDir,
+      Labels: detail.labels,
+      StopSignal: "SIGQUIT",
+    },
+    GraphDriver: {
+      Name: "overlay2",
+      Data: { MergedDir: `/var/lib/docker/overlay2/${id.slice(-12)}/merged` },
+    },
+    RootFS: { Type: "layers", Layers: [sha("11"), sha("12"), sha("13")] },
+    Metadata: { LastTagTime: "0001-01-01T00:00:00Z" },
+  }
+}
+
 /** The pull a test drives: three layers, one already here, the rest downloading. */
 export const PULL_FRAMES = [
   { status: "Pulling from valkey/valkey", id: "8" },
@@ -461,6 +501,8 @@ export async function mockImages(
     }
     const tag = /^\/docker\/images\/([^/]+)\/tag$/.exec(path)
     if (tag && method === "POST") return route.fulfill({ status: 204 })
+    const raw = /^\/docker\/images\/([^/]+)\/raw$/.exec(path)
+    if (raw) return json(route, imageRaw(decodeURIComponent(raw[1])))
     const one = /^\/docker\/images\/([^/]+)$/.exec(path)
     if (one && method === "DELETE") {
       const id = decodeURIComponent(one[1])
