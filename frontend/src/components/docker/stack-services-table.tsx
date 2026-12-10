@@ -33,6 +33,7 @@ import {
   bucketTone,
   stateDetail,
   waysIn,
+  wayLabel,
   type ServiceBucket,
   type ServiceReading,
 } from "@/components/docker/stack-service-readings"
@@ -489,10 +490,7 @@ function MemoryCell({ reading, heaviest }: { reading: ServiceReading; heaviest: 
 function published(reading: ServiceReading) {
   return waysIn([{ key: reading.service.name, service: reading.service }]).map((way) => ({
     key: way.key,
-    label:
-      way.binding === "all"
-        ? String(way.hostPort)
-        : `${way.ip ?? "127.0.0.1"}:${way.hostPort}${way.protocol === "tcp" ? "" : `/${way.protocol}`}`,
+    label: wayLabel(way),
     title: `${way.hostPort}/${way.protocol} on ${
       way.binding === "all"
         ? "every interface"

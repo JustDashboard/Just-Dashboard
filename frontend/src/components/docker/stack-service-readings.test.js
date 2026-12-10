@@ -18,6 +18,7 @@ import {
   stackUsage,
   stackVerdict,
   stateDetail,
+  wayLabel,
   waysIn,
 } from "./stack-service-readings"
 import { exitWords } from "./words"
@@ -575,6 +576,26 @@ describe("a scaled service is one service", () => {
     expect(readingOf(rows, "web")?.service.name).toBe("web")
     expect(readingOf(rows, "web #2")?.containerId).toBe("w2")
     expect(readingOf(rows, "db")).toBeUndefined()
+  })
+})
+
+describe("a way in as a row says it", () => {
+  test("names the protocol and the address where they are not the usual", () => {
+    const ways = waysIn([
+      {
+        key: "dns",
+        service: service({
+          name: "dns",
+          ports: [
+            { ip: "0.0.0.0", privatePort: 53, publicPort: 53, type: "tcp" },
+            { ip: "0.0.0.0", privatePort: 53, publicPort: 53, type: "udp" },
+            { ip: "127.0.0.1", privatePort: 5432, publicPort: 5432, type: "tcp" },
+            { ip: "192.0.2.4", privatePort: 80, publicPort: 8080, type: "tcp" },
+          ],
+        }),
+      },
+    ])
+    expect(ways.map(wayLabel).sort()).toEqual(["127.0.0.1:5432", "192.0.2.4:8080", "53", "53/udp"])
   })
 })
 

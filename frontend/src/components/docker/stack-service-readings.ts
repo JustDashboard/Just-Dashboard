@@ -657,6 +657,17 @@ export type WayIn = {
 }
 
 /**
+ * A way in as a service's row says it: the port, with the address where it is
+ * not every interface and the protocol where it is not TCP, so 53/tcp and
+ * 53/udp are two words rather than "53, 53".
+ */
+export function wayLabel(way: Pick<WayIn, "binding" | "ip" | "hostPort" | "protocol">) {
+  const protocol = way.protocol === "tcp" ? "" : `/${way.protocol}`
+  const address = way.binding === "all" ? "" : `${way.ip ?? "127.0.0.1"}:`
+  return `${address}${way.hostPort}${protocol}`
+}
+
+/**
  * The stack's published ports, one per port on the host. Docker lists a
  * port bound to every interface twice, once for IPv4 and once for IPv6, and
  * the two are one way in.
