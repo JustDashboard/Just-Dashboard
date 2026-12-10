@@ -729,6 +729,8 @@ test("a centred row sets every item's text on its centre line, with a project", 
     await page.goto(path)
     await page.waitForLoadState("networkidle")
     await expect(page.locator("[data-slot=page]").first()).toBeVisible({ timeout: 15_000 })
+    // As above: a count that has just landed (Build's "2 reach the build") is mid-rise.
+    await risen(page)
     expect(await offCentreText(page), `text off its row's centre line on ${path}`).toEqual([])
   }
 })
