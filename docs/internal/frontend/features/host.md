@@ -168,7 +168,11 @@ the one-line cards (`stack-row.tsx`), failing first and saying Failing in red as
 Alt+↑/↓ walk went with the list it walked. Its views are the Overview, read in the page's gutter,
 and Logs, Files and Compose, workbenches that run to the sheet's edges (`stack-detail.tsx`); the old
 `?tab=services`, `?tab=preview` and `?tab=history` land on the Overview and on Compose's Preview and
-History. The rail column itself is one component for an image, a volume and a network (the shared
+History. An address that names a stack's folder from before stacks found on disk were named as compose
+names them (`/docker/stacks/My.Blog`, now `myblog`) opens the stack and moves to its name, the query
+kept. A stack whose one-shot job ran and exited 0 on its own counts it done, in the list as on its
+page: *Running · 1/2 services · 1 finished*, and *Finished* (grey, `stack-state.tsx`) when every
+service has. The rail column itself is one component for an image, a volume and a network (the shared
 `Rail` and `RailRow`, `components/rail.tsx`); each `*-rail.tsx` is its row and where its list comes
 from.
 

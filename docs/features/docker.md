@@ -17,7 +17,7 @@ Every container, stack, image, volume and network on the server, with what each 
 - Every compose stack in one list: what is wrong with each named on its row, a deployment's stack named by its project, sorted by what it uses, filtered by state or kind, and deployed, restarted or stopped several at a time
 - A compose stack's own page: its services read live, what each publishes traced through the proxy and the firewall, its compose file edited with a preview of what Deploy will change and every past version to restore
 - A stack's logs read as one, every service merged by time, or one service at a time with its replicas and the container a redeploy replaced, beside what Docker did to them; the services writing errors are counted in the source picker
-- A stack is deployed the way it was started: the same project name, compose files and env files, never a second copy beside it
+- A stack is deployed the way it was started: the same project name, compose files and env files, never a second copy beside it, and an edit to its compose file is checked against those same files before it is saved
 - Work on a compose stack's directory with everything Files does, beside every path the compose file reads, which services read it and whether it is missing
 - Browse a volume's files in place, and work on a container's mounts with everything Files does, beside what it keeps only in itself and the plan to move that onto a volume
 - A port published on `127.0.0.1` shared on your tailnet in one press, so it opens from your other devices and stays off the internet; the share follows the container across restarts and redeploys

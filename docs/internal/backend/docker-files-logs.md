@@ -445,17 +445,33 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   (`COMPOSE_PROJECT_NAME`) or a top-level `name:` names it; discovery names it the same way
   (`diskProjectName`: `.env`, then `name:`, then the folder normalised as compose normalises it), so a
   folder `/srv/shop-prod` whose file says `name: shop` folds into the running project `shop` instead
-  of listing beside it. `COMPOSE_FILE`, `COMPOSE_PROJECT_NAME`, `COMPOSE_PROFILES`,
+  of listing beside it. An address kept from before names the folder (`/docker/stacks/My.Blog`, which
+  now lists as `myblog`): `GET /docker/stacks/{name}` alone also finds a stack by its folder's base
+  name when exactly one stack is that folder (`findStackByFolder`), and the page moves to the name it
+  answers with. Every action, log, config read and a site's restart still names a stack exactly, so a
+  folder's name is never a second name to act on a stack by, nor to reach the dashboard's own.
+  `COMPOSE_FILE`, `COMPOSE_PROJECT_NAME`, `COMPOSE_PROFILES`,
   `COMPOSE_ENV_FILES` and `COMPOSE_PATH_SEPARATOR` are stripped from the child's environment: they
   are the dashboard process's own, never a stack's. A label is written by whoever made the
   container, so before anything runs or a deploy is recorded the project is checked
   (`ComposeProject.Check`): a name compose would refuse, a relative folder, more than 16 files, or a
   file or env file that is missing, not a regular file (a pipe, a device) or over 8 MiB is refused as
   `ErrComposeProject` — `422 compose_refused` on the POST verbs, the error frame on the runner. A
-  relative path in a label is joined with the folder, as compose joins it. `GET /config` also says
-  `files`, every file compose reads in order, of which `path` (the editor's) is the first. The
-  deployment remover's `down` of an archived deployment's stack is a `ComposeProject` with only the
-  folder, as before. The env hash the preview compares and a deploy's record keeps
+  relative path in a label is joined with the folder, as compose joins it. A service a verb names
+  (`?service=`) must be a name compose accepts (`ValidComposeService`), refused with a 400 before
+  anything is recorded, so a value such as `--build-arg` never reaches the argv as a flag. A draft
+  is checked as the stack is run (`ValidateStackCompose`): the same argv, with the edited file's
+  `-f` replaced by `-f -` and the draft on stdin, the stack's other files and env files kept and the
+  environment stripped, so validate and save answer for the file compose will read, not a lone copy
+  of it in the folder. `RunCompose` (the POST verbs) runs `composeSteps` as the runner does, so
+  `build`, `update` and `recreate` exist on both and an update stops at a failed pull. `ServiceHashes`
+  adds the port override (`.just-dashboard-ports.yml`) when its fingerprint is current, as the up
+  that applied it did, so a remapped stack is not reported as about to be recreated. `GET /config`
+  also says `files`, every file compose reads in order, of which `path` (the editor's) is the first.
+  The deployment remover's `down` of an archived deployment's stack runs by its own project
+  (`jd-e<env>`): the live stack's labels where it still has containers, else `--project-name` with
+  the recorded folder, so a folder whose compose name differs from the project is still taken down.
+  The env hash the preview compares and a deploy's record keeps
   (`stackEnvHash`) is of the env compose reads: the recorded `--env-file` files in order where there
   are some, else the folder's `.env`, one file hashed as it is so earlier records still match.
 - **`cleanup.go` replaces one word covering five sweeps.** Each category reports what it holds, what
@@ -482,8 +498,8 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   resolve includes or environment substitutions.
 - **Compose.** `RunComposeStream` forwards output line by line, because a request that hangs for minutes
   is indistinguishable from a broken dashboard. `composeSteps` maps actions to commands; `update` is a
-  pull **then** an up, so a registry that is down leaves the running stack alone. `ValidateCompose` feeds
-  the candidate to the parser on **stdin** so a syntax error never touches disk;
+  pull **then** an up, so a registry that is down leaves the running stack alone. `ValidateCompose` and
+  `ValidateStackCompose` feed the candidate to the parser on **stdin** so a syntax error never touches disk;
   `WriteComposeFileChecked` goes through a temp file in the same directory and keeps `<name>.bak`,
   guarding what validation cannot catch — a correct file that says the wrong thing. `DeclaredServices` costs a subprocess per stack and is read
   on demand for administrators; other users receive the static declared-service list from discovery.
@@ -517,7 +533,13 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   one service that runs while any replica does, and where the file is read only the services it
   declares count against it, so an orphan left running never stands in for a declared service that
   is down (the "Running · 3/2 services" of a scaled stack with its database stopped). With no file
-  the sentence stays about containers. `GET /docker/stacks/{name}/routes` (stack-detail capability,
+  the sentence stays about containers. A job that ran and is done is not down: `SettleFinishedJobs`
+  marks a service whose containers exited 0 and whose latest event is a `die` nobody asked for (the
+  asked rule of `SettleAskedExits`) as finished, read from the event log's whole ring only when some
+  service has exited. A finished service counts as done, so a migration beside a running web is
+  "Running · 1/2 services · 1 finished" rather than Partially running, a stack whose every service
+  ran and exited is `finished`, and the list and a stack's page (`listStacks`) say the same. A job
+  somebody stopped, or one that exited non-zero, still counts as down. `GET /docker/stacks/{name}/routes` (stack-detail capability,
   read-only) traces every published binding of the stack's services as a container's
   `/docker/containers/{id}/routes` does one container's, through the shared `portRouteFor`: one read
   of the proxy's sites and of the firewall (`RecentStatus`) for the whole stack, the bindings taken
