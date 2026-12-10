@@ -190,4 +190,32 @@ describe("networkRecent", () => {
     networkRecent(many, names)
     expect(performance.now() - started).toBeLessThan(1000)
   })
+
+  test("one long loop, and two hundred looping side by side, are each read in one pass", () => {
+    // One container's whole ring is one run: listing it once is its length.
+    const one = Array.from({ length: 20_000 }, (_, i) =>
+      ev(i / 100, i % 2 ? "disconnect" : "connect", WEB),
+    )
+    let started = performance.now()
+    const looped = networkRecent(one, names)
+    expect(performance.now() - started).toBeLessThan(1000)
+    expect(looped.map((e) => (e.kind === "cycle" ? `×${e.times}` : e.words))).toEqual([
+      "left",
+      "×9999",
+    ])
+    // Two hundred containers' runs threaded through each other.
+    const id = (c) => c.toString(16).padStart(64, "0")
+    const side = []
+    for (let k = 0; k < 100; k++) {
+      for (let c = 0; c < 200; c++) {
+        side.push(ev((k * 200 + c) / 1000, k % 2 ? "disconnect" : "connect", id(c)))
+      }
+    }
+    started = performance.now()
+    const rows = networkRecent(side, names)
+    expect(performance.now() - started).toBeLessThan(1000)
+    expect(
+      rows.map((e) => `${e.mover.id.slice(-2)} ${e.kind === "cycle" ? `×${e.times}` : e.words}`),
+    ).toEqual(["c7 left", "c7 ×49", "c6 left", "c6 ×49", "c5 left", "c5 ×49"])
+  })
 })
