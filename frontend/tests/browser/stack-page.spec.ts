@@ -61,9 +61,14 @@ test("a stack with no directory has no Files", async ({ page }) => {
 test("Logs, Files and Compose take the window under the views", async ({ page }) => {
   await mockStackDetail(page)
   await page.setViewportSize({ width: 1440, height: 900 })
-  for (const tab of ["logs", "files", "compose"] as const) {
+  for (const [tab, name] of [
+    ["logs", "Logs"],
+    ["files", "Files"],
+    ["compose", "Compose"],
+  ] as const) {
     await page.goto(`/docker/stacks/${STACK}?tab=${tab}`)
-    const panel = page.locator(`[role=tabpanel][data-state=active]`)
+    // The page's own view, not the workbench's views inside it.
+    const panel = page.getByRole("tabpanel", { name, exact: true })
     await expect(panel).toBeVisible()
     const sheet = (await page.locator("[data-slot=page]").boundingBox())!
     const box = (await panel.boundingBox())!
