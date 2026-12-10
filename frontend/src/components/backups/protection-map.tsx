@@ -235,7 +235,9 @@ function kindGroups(
   running: Set<number>,
 ): KindGroup[] {
   return RESOURCE_KIND_ORDER.flatMap((kind) => {
-    const items = resources.filter((r) => r.kind === kind)
+    // A volume kept where no backup here reaches is no gap in this server's
+    // line: it is counted in neither the covered nor the total.
+    const items = resources.filter((r) => r.kind === kind && !r.elsewhere)
     if (items.length === 0) return []
     return [
       {

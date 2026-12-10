@@ -16,6 +16,7 @@ import { EmptyNote } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { FormNote } from "@/components/form"
 import {
+  KEPT_ELSEWHERE,
   RESOURCE_KIND_GROUP,
   RESOURCE_KIND_LABEL,
   RESOURCE_KIND_ORDER,
@@ -63,10 +64,14 @@ export function CoveragePanel({
   onProtect: (resource: BackupResource) => void
 }) {
   const resources = useMemo(() => report?.resources ?? [], [report])
-  const unprotected = resources.filter((r) => !r.protected)
+  // A volume kept where no backup here reaches (a share, memory, another
+  // driver) is listed under Everything with why, and counted in neither the
+  // protected nor the not backed up: no job here could change it.
+  const coverable = resources.filter((r) => !r.elsewhere)
+  const unprotected = coverable.filter((r) => !r.protected)
   const paused = unprotected.filter((r) => r.coveredBy.some((c) => !c.enabled)).length
   const kinds = RESOURCE_KIND_ORDER.filter((k) => resources.some((r) => r.kind === k))
-  const inFilter = (r: BackupResource) => filter === "all" || !r.protected
+  const inFilter = (r: BackupResource) => filter === "all" || (!r.protected && !r.elsewhere)
   const visible = resources.filter((r) => inFilter(r) && (kind === "all" || r.kind === kind))
   const unavailable = Object.entries(report?.unavailable ?? {})
 
@@ -75,10 +80,10 @@ export function CoveragePanel({
       <PanelHeader
         title="Coverage"
         actions={
-          resources.length > 0 && (
+          coverable.length > 0 && (
             <CoverageMeter
-              total={resources.length}
-              protectedCount={resources.length - unprotected.length}
+              total={coverable.length}
+              protectedCount={coverable.length - unprotected.length}
               paused={paused}
             />
           )
@@ -150,6 +155,8 @@ export function CoveragePanel({
 /**
  * One thing on the server, drawn as its product, with the job that covers it
  * — named, with when it last took it — or the word for nothing covering it.
+ * A volume kept where no backup here reaches says so, quietly, the reason on
+ * hover, and is not pressable: a job here would archive an empty folder.
  */
 function CoverageCard({
   resource,
@@ -168,6 +175,7 @@ function CoverageCard({
   const paused = resource.coveredBy.find((c) => !c.enabled)
   const job = covering ?? paused
   const path = resource.paths?.[0]
+  const kept = resource.elsewhere ? KEPT_ELSEWHERE[resource.elsewhere] : undefined
   return (
     <ChoiceRow
       index={index}
@@ -180,10 +188,16 @@ function CoverageCard({
         />
       }
       title={resource.name}
-      verb={job ? `${resource.name}: open ${job.jobName}` : `Back up ${resource.name}`}
+      verb={
+        kept
+          ? `${resource.name}: ${kept.word}`
+          : job
+            ? `${resource.name}: open ${job.jobName}`
+            : `Back up ${resource.name}`
+      }
       href={job ? `/backups/${job.jobId}` : undefined}
-      onSelect={job ? undefined : onProtect}
-      disabled={!job && !canCreate}
+      onSelect={job || kept ? undefined : onProtect}
+      disabled={Boolean(kept) || (!job && !canCreate)}
       description={
         <>
           {RESOURCE_KIND_LABEL[resource.kind]}
@@ -196,7 +210,9 @@ function CoverageCard({
         </>
       }
       trailing={
-        covering ? (
+        kept ? (
+          <Status tone="notice" label={kept.word} title={kept.why} data-kept={resource.elsewhere} />
+        ) : covering ? (
           <Status
             state="success"
             label={`${covering.jobName} · ${resource.lastBackupAt ? relativeTime(resource.lastBackupAt) : "no run yet"}`}

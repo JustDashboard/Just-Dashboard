@@ -140,13 +140,25 @@ function StorageForm({
     }
   }
 
-  // Volumes that no backup job copies, with where their data sits so Backups
-  // can open its form on that path.
+  // Volumes that no backup job copies, with the folder their files are in at
+  // every moment (the coverage report's suggestion: a bind volume's bound
+  // folder, not its mountpoint) so Backups can open its form on it. One kept
+  // on a share, in memory or by another driver has no such folder here: its
+  // mount's row says so instead.
   const unprotected = facts.coverage
     ? [...new Set((configuration.runtime.mounts ?? []).map((mount) => mount.source))]
         .filter((source) => !source.startsWith("/"))
-        .map((source) => ({ source, ...volumeFacts(source, facts) }))
-        .filter(({ volume, resource }) => volume && !resource?.protected)
+        .map((source) => {
+          const found = volumeFacts(source, facts)
+          const folder = found.resource
+            ? found.resource.suggest.sources?.[0]
+            : (found.volume?.dataPath ?? undefined)
+          return { source, folder, ...found }
+        })
+        .filter(
+          (each): each is typeof each & { folder: string } =>
+            Boolean(each.volume && each.folder) && !each.resource?.protected,
+        )
     : []
 
   // What the mounts are, under the section's title: how many, how much the
@@ -255,6 +267,7 @@ function StorageForm({
                     {backup && (
                       <Status
                         tone={backup.tone}
+                        title={backup.why}
                         label={
                           backup.at ? `${backup.word} ${relativeTime(backup.at)}` : backup.word
                         }
@@ -304,10 +317,10 @@ function StorageForm({
               })}
               {/* The row is a link and its title the verb, so where it goes
                   needs no second clause; why it is here does. */}
-              {unprotected.map(({ source, volume }) => (
+              {unprotected.map(({ source, folder }) => (
                 <ChoiceRow
                   key={`protect-${source}`}
-                  href={`/backups?source=${encodeURIComponent(volume!.mountpoint)}`}
+                  href={`/backups?source=${encodeURIComponent(folder)}`}
                   verb={`Back up ${source}`}
                   leading={<ProductLogo id={product} size="sm" fallback={Archive} />}
                   title={`Back up ${source}`}

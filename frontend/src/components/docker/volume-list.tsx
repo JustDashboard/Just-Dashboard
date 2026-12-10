@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { CheckCircle, Database } from "@/components/icons"
 import { useArrivals } from "@/hooks/use-arrivals"
+import { KEPT_ELSEWHERE } from "@/components/backups/shared"
 import { ProductLogo } from "@/components/product-logo"
 import { ProjectMark } from "@/components/project-mark"
 import { StatusDot } from "@/components/status-dot"
@@ -657,8 +658,20 @@ function StandingWord({ volume, strong }: { volume: VolumeDetail; strong?: boole
   )
 }
 
-/** Whether a backup covers it; `short` is the phone's line, which has room for two words. */
+/**
+ * Whether a backup covers it; `short` is the phone's line, which has room for
+ * two words. A volume kept where no backup here reaches says so, quietly, with
+ * the reason on hover: it is not waiting for a job.
+ */
 function BackupWord({ backup, short }: { backup: Backup; short?: boolean }) {
+  if (backup.state === "elsewhere") {
+    const kept = KEPT_ELSEWHERE[backup.kept ?? "mount"]
+    return (
+      <span className="truncate text-muted-foreground" title={kept.why}>
+        {short ? (backup.kept === "memory" ? "in memory" : "kept elsewhere") : kept.word}
+      </span>
+    )
+  }
   const jobs = backup.jobs.map((j) => j.name).join(", ")
   if (backup.state === "protected") {
     const when = backup.lastAt ? `backed up ${relativeTime(backup.lastAt)}` : "backup never ran"

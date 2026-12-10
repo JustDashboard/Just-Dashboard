@@ -1,4 +1,9 @@
-import type { BackupJob, BackupKeptPeer, BackupResourceKind } from "@/lib/types"
+import type {
+  BackupJob,
+  BackupKeptPeer,
+  BackupResourceKind,
+  VolumeKeptElsewhere,
+} from "@/lib/types"
 import { describeCron } from "@/lib/cron"
 import { plural } from "@/lib/format"
 
@@ -156,4 +161,30 @@ export function lines(value: string): string[] {
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean)
+}
+
+/**
+ * What the backups say of a volume whose files no folder on this server holds
+ * at every moment, and why on hover. Its mountpoint is an empty folder
+ * whenever no container uses it, so a backup here would take nothing and
+ * report success: none is offered, and it is not counted as not backed up.
+ * The Volumes list, a volume's page and the Backups coverage say the same.
+ */
+export const KEPT_ELSEWHERE: Record<VolumeKeptElsewhere, { word: string; why: string }> = {
+  share: {
+    word: "not backed up here",
+    why: "Its files are on a network share and on this server only while a container uses the volume, so a backup here would take an empty folder. Back the share up where it is kept.",
+  },
+  mount: {
+    word: "not backed up here",
+    why: "Its files are on the filesystem the volume mounts and on this server only while a container uses it, so a backup here would take an empty folder. Back that up where it is kept.",
+  },
+  driver: {
+    word: "not backed up here",
+    why: "Its driver keeps its files, not a folder on this server, so a backup here would take nothing. Back them up where the driver keeps them.",
+  },
+  memory: {
+    word: "nothing to back up",
+    why: "A tmpfs volume is memory: its files go when the last container using it stops.",
+  },
 }

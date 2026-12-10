@@ -3,6 +3,8 @@
  * runs, restores and restore checks.
  */
 
+import type { VolumeKeptElsewhere } from "./docker"
+
 export type BackupJob = {
   id: number
   revision: number
@@ -142,6 +144,12 @@ export type BackupResource = {
   coveredBy: { jobId: number; jobName: string; enabled: boolean }[]
   protected: boolean
   lastBackupAt?: string
+  /**
+   * Where a volume's files are kept when no folder on this server holds them
+   * at every moment. Such a volume has no paths and no job to suggest: it is
+   * neither protected nor waiting to be.
+   */
+  elsewhere?: VolumeKeptElsewhere
 }
 
 export type BackupResourceReport = {

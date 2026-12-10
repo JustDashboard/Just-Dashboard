@@ -20,6 +20,13 @@ describe("volumeBackup", () => {
     expect(volumeBackup({ ...covered, protected: false }, [])).toBeUndefined()
   })
 
+  test("a volume kept where no backup here reaches says so, with why on hover", () => {
+    const share = { protected: false, coveredBy: [], elsewhere: "share" }
+    expect(volumeBackup(share, [])).toMatchObject({ tone: "notice", word: "Not backed up here" })
+    expect(volumeBackup(share, []).why).toContain("network share")
+    expect(volumeBackup({ ...share, elsewhere: "memory" }, []).word).toBe("Nothing to back up")
+  })
+
   test("without a declared policy it reads the last run's time", () => {
     expect(volumeBackup(covered, undefined)).toEqual({
       tone: "running",

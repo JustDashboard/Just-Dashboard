@@ -22,7 +22,13 @@ import { VolumeIdentity, VolumeIdentityWaiting } from "@/components/docker/volum
 import { VolumeOverview } from "@/components/docker/volume-overview"
 import { VolumeConfiguration } from "@/components/docker/volume-configuration"
 import { VolumeFilesTab } from "@/components/docker/volume-files-tab"
-import { backupOf, volumeFilesRoot, withLiveStates, type Backup } from "@/components/docker/volumes"
+import {
+  backupOf,
+  volumeFilesRoot,
+  volumeKeptElsewhere,
+  withLiveStates,
+  type Backup,
+} from "@/components/docker/volumes"
 import { IdentityVerbs } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
 import { containerProduct } from "@/components/product-logo"
@@ -116,14 +122,19 @@ function VolumeBody({
     (signal) => get<BackupResourceReport>("/backups/resources", undefined, signal),
     5 * 60_000,
   )
+  // A volume whose files no folder here holds says so from its own read,
+  // whether or not the coverage has answered (or may be read at all).
+  const kept = detail.data ? volumeKeptElsewhere(detail.data) : undefined
   const backup = useMemo<Backup | undefined>(
     () =>
-      backupOf(
-        report.data?.resources.find(
-          (resource) => resource.kind === "volume" && resource.id === name,
-        ),
-      ),
-    [report.data, name],
+      kept
+        ? { state: "elsewhere", jobs: [], kept }
+        : backupOf(
+            report.data?.resources.find(
+              (resource) => resource.kind === "volume" && resource.id === name,
+            ),
+          ),
+    [report.data, name, kept],
   )
   const coverage: "reading" | "unreadable" | "read" = report.data
     ? "read"

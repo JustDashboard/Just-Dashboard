@@ -11,6 +11,7 @@ import type { VolumeDetail } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import type { ConfirmFn } from "@/components/docker/shared"
 import {
+  backUpFolder,
   deleteKeepsFiles,
   holderOf,
   pruneShare,
@@ -24,8 +25,11 @@ import type { Verb } from "@/components/verbs"
  * What can be done to a volume, declared once for its row and its page (§13).
  * Remove is the one glyph on a row; it stays drawn while something mounts the
  * volume, disabled with the reason as its name, because Docker refuses it and
- * a control that vanishes says nothing. Backing it up hands its path to the
- * Backups form.
+ * a control that vanishes says nothing. Backing it up hands the Backups form
+ * the folder its files are in at every moment (`volumeBackupPath`): a bind
+ * volume's bound folder, not the mountpoint that is empty until a container
+ * starts. A share's, memory's or another driver's volume has no such folder
+ * here and is not offered one; its backup line says why.
  */
 export function useVolumeVerbs({
   confirm,
@@ -101,16 +105,13 @@ export function useVolumeVerbs({
         run: () => remove(volume),
       })
     }
-    if (
-      can("system.admin") &&
-      volume.driver === "local" &&
-      backupOf(volume.name)?.state !== "protected"
-    ) {
+    const folder = backUpFolder(volume, backupOf(volume.name))
+    if (can("system.admin") && folder) {
       verbs.push({
         key: "backup",
         label: "Back up…",
         icon: Archive,
-        run: () => router.push(`/backups?source=${encodeURIComponent(volume.mountpoint)}`),
+        run: () => router.push(`/backups?source=${encodeURIComponent(folder)}`),
       })
     }
     verbs.push({
