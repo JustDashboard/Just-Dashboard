@@ -52,6 +52,10 @@ type DeployPreview struct {
 	// against, which is itself worth saying.
 	Diff        []DiffLine `json:"diff"`
 	DiffAgainst string     `json:"diffAgainst,omitempty"`
+	// Files are the stack's other compose files that changed since that
+	// deployment, each with its own diff: a stack started from more than one
+	// file is deployed from all of them.
+	Files []FileDiff `json:"files"`
 	// Summary is the sentence; Caveats are what this cannot know.
 	Summary string   `json:"summary"`
 	Caveats []string `json:"caveats"`
@@ -85,9 +89,20 @@ type DiffLine struct {
 	Section string `json:"section,omitempty"`
 }
 
+// FileDiff is one compose file's changes, by its path.
+type FileDiff struct {
+	Path string     `json:"path"`
+	Diff []DiffLine `json:"diff"`
+}
+
 // PreviewFacts is what the preview knows beyond the two files and the
 // containers, each part left empty where it was not read.
 type PreviewFacts struct {
+	// Others are the stack's compose files after its first as they are now,
+	// in the order compose reads them, and Unread the ones that could not
+	// be read.
+	Others []ComposeFileText
+	Unread []string
 	// Hashes is Compose's own hash of each service the file enables now
 	// (`docker compose config --hash "*"`): the value `up` compares with the
 	// hash it labelled each container with, so where both are known the
@@ -138,19 +153,32 @@ func (c *Client) PreviewDeploy(
 		VolumesRemoved: []string{},
 		VolumesKept:    []string{},
 		Diff:           []DiffLine{},
+		Files:          []FileDiff{},
 		Caveats:        []string{},
 	}
 
-	now := parseComposeServices(current)
+	// Services as all the files declare them together, so an override's
+	// change is a change and a service only an override declares is no
+	// orphan.
+	now := mergedServices(current, facts.Others)
 	var before map[string]map[string]any
 	if previous != nil && previous.Config != "" {
-		before = parseComposeServices(previous.Config)
+		// A record from before the other files were kept is compared as if
+		// they had not changed since, which a caveat says.
+		was := previous.OtherFiles
+		if was == nil {
+			was = facts.Others
+		}
+		before = mergedServices(previous.Config, was)
 		p.Diff = unifiedDiff(previous.Config, current)
 		p.DiffAgainst = "the last deployment recorded by this dashboard, " + humanDuration(time.Since(previous.CreatedAt)) + " ago"
 	} else {
 		p.Caveats = append(p.Caveats,
 			"No previous deployment of this stack is recorded, so there is nothing to compare the compose file against. What follows is based on what is running now.")
 	}
+	var notes []string
+	p.Files, notes = otherFileChanges(previous, facts)
+	p.Caveats = append(p.Caveats, notes...)
 	envChanged := previous != nil && previous.EnvHash != facts.EnvHash &&
 		(previous.EnvHash != "" || facts.EnvHash != "")
 	if envChanged && facts.Hashes == nil {
@@ -227,6 +255,113 @@ func (c *Client) PreviewDeploy(
 	p.Caveats = append(p.Caveats,
 		"Compose makes the final decision and can recreate a service for a reason outside the file — a changed base image, or a container removed by hand. This is what is expected, not a guarantee.")
 	return p
+}
+
+// otherFileChanges is each of the stack's other compose files that changed
+// since the record, with its diff — one the record did not hold is all
+// added, and one the stack no longer starts with all removed — and what
+// could not be compared.
+func otherFileChanges(previous *StackDeployment, facts PreviewFacts) ([]FileDiff, []string) {
+	files, notes := []FileDiff{}, []string{}
+	switch len(facts.Unread) {
+	case 0:
+	case 1:
+		notes = append(notes, "Could not read "+facts.Unread[0]+", so its changes are not shown.")
+	default:
+		notes = append(notes, "Could not read "+join(facts.Unread, ", ")+", so their changes are not shown.")
+	}
+	if previous == nil {
+		return files, notes
+	}
+	if previous.OtherFiles == nil {
+		if previous.Config != "" && len(facts.Others)+len(facts.Unread) > 0 {
+			notes = append(notes,
+				"The last recorded deployment kept only the first compose file, so the other files' changes are not shown.")
+		}
+		return files, notes
+	}
+	was := map[string]string{}
+	for _, file := range previous.OtherFiles {
+		was[file.Path] = file.Content
+	}
+	seen := map[string]bool{}
+	for _, path := range facts.Unread {
+		seen[path] = true
+	}
+	add := func(path, before, after string) {
+		if diff := unifiedDiff(before, after); diffChanges(diff) {
+			files = append(files, FileDiff{Path: path, Diff: diff})
+		}
+	}
+	for _, file := range facts.Others {
+		if seen[file.Path] {
+			continue
+		}
+		seen[file.Path] = true
+		add(file.Path, was[file.Path], file.Content)
+	}
+	for _, file := range previous.OtherFiles {
+		if !seen[file.Path] {
+			seen[file.Path] = true
+			add(file.Path, file.Content, "")
+		}
+	}
+	return files, notes
+}
+
+func diffChanges(diff []DiffLine) bool {
+	for _, line := range diff {
+		if line.Kind == "added" || line.Kind == "removed" {
+			return true
+		}
+	}
+	return false
+}
+
+// mergedServices is the services the first file and the others after it
+// declare together, each later file laid over the ones before it.
+func mergedServices(first string, others []ComposeFileText) map[string]map[string]any {
+	out := parseComposeServices(first)
+	for _, file := range others {
+		for name, svc := range parseComposeServices(file.Content) {
+			merged, _ := mergeCompose(out[name], svc).(map[string]any)
+			out[name] = merged
+		}
+	}
+	return out
+}
+
+// mergeCompose lays a later file's value over an earlier one's, close enough
+// to compose's merge to compare two versions of the same files: mappings
+// merge key by key, a sequence is extended, and anything else is replaced.
+// Compose merges some sequences by key instead; extending them means a
+// change in any file still reads as a change, which is what a comparison
+// needs.
+func mergeCompose(base, over any) any {
+	switch value := over.(type) {
+	case nil:
+		return base
+	case map[string]any:
+		under, ok := base.(map[string]any)
+		if !ok {
+			return value
+		}
+		out := make(map[string]any, len(under)+len(value))
+		for key, v := range under {
+			out[key] = v
+		}
+		for key, v := range value {
+			out[key] = mergeCompose(under[key], v)
+		}
+		return out
+	case []any:
+		if under, ok := base.([]any); ok {
+			return append(append([]any{}, under...), value...)
+		}
+		return value
+	default:
+		return over
+	}
 }
 
 // serviceChange is one service's row: what an `up` does to it, and why.
@@ -726,8 +861,14 @@ const diffCells = 4 << 20
 // a few lines is a table of a few lines — and a middle past diffCells is not
 // tabled at all.
 func unifiedDiff(before, after string) []DiffLine {
-	left := strings.Split(strings.TrimRight(before, "\n"), "\n")
-	right := strings.Split(strings.TrimRight(after, "\n"), "\n")
+	// No text is no lines, so a file new since the record is all added.
+	lines := func(text string) []string {
+		if text = strings.TrimRight(text, "\n"); text == "" {
+			return nil
+		}
+		return strings.Split(text, "\n")
+	}
+	left, right := lines(before), lines(after)
 	n, m := len(left), len(right)
 
 	head := 0

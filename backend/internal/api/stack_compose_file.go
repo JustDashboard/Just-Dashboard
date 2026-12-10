@@ -53,6 +53,38 @@ func (s *Server) stackComposeFile(stack *dockerx.ComposeStack) (*files.FileConte
 	}
 }
 
+// stackOtherFiles reads the files a stack is started with after its first,
+// each as stackComposeFile reads the first, in compose's order. One that
+// cannot be read is named in unread rather than failing the rest.
+func (s *Server) stackOtherFiles(stack *dockerx.ComposeStack) (others []dockerx.ComposeFileText, unread []string) {
+	others, unread = []dockerx.ComposeFileText{}, []string{}
+	for _, path := range dockerx.OtherComposeFiles(stack) {
+		file, err := s.modules.files.Read(path)
+		if err != nil || file.Binary {
+			unread = append(unread, path)
+			continue
+		}
+		others = append(others, dockerx.ComposeFileText{Path: path, Content: file.Content})
+	}
+	return others, unread
+}
+
+// readableRecordFiles is a record's other files less any this dashboard
+// would not read for the same reader now, as withheldRecordFile is for its
+// folder. Nil stays nil: a record from before they were kept.
+func (s *Server) readableRecordFiles(files []dockerx.ComposeFileText) []dockerx.ComposeFileText {
+	if files == nil {
+		return nil
+	}
+	out := []dockerx.ComposeFileText{}
+	for _, file := range files {
+		if _, err := s.modules.files.Resolve(file.Path); err == nil {
+			out = append(out, file)
+		}
+	}
+	return out
+}
+
 // stackEnvHash is the project's env by HashConfig, and the profiles it turns
 // on, for the preview and the record of a deploy. Its values never leave here.
 // It is the env compose reads: the stack's recorded --env-file files in order

@@ -12,7 +12,7 @@ import {
 import { get } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import type { DeployPreview, ServiceChange } from "@/lib/types"
+import type { DeployPreview, DiffLine, ServiceChange } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { Explain } from "@/components/explain"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
@@ -32,7 +32,7 @@ import {
 import { ComposeDiff, ServiceLabel } from "@/components/docker/stack-diff"
 import { DiffCount } from "@/components/diff-count"
 import { bucketTone, type ServiceReading } from "@/components/docker/stack-service-readings"
-import { diffCounts, splitImage } from "@/components/docker/stack-views"
+import { composeFileLabel, diffCounts, splitImage } from "@/components/docker/stack-views"
 
 type Kind = ServiceChange["change"]
 
@@ -119,12 +119,17 @@ export function StackPreviewView({
   productOf,
   onEdit,
   unsaved = false,
+  filePath,
+  workingDir,
 }: {
   preview: StackPreviewState
   readings: ServiceReading[]
   productOf: (service: string) => string | undefined
   /** Opens the File view. */
   onEdit: () => void
+  /** The stack's first file, which the File view edits, and its folder. */
+  filePath?: string
+  workingDir?: string
   /** The File view holds an edit not saved: Deploy runs the file on disk, without it. */
   unsaved?: boolean
 }) {
@@ -201,7 +206,13 @@ export function StackPreviewView({
 
         {data && (
           <div className="grid min-w-0 gap-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
-            <FileChanges preview={data} productOf={productOf} onEdit={onEdit} />
+            <FileChanges
+              preview={data}
+              productOf={productOf}
+              onEdit={onEdit}
+              filePath={filePath}
+              workingDir={workingDir}
+            />
             <Panel plain aria-label="Volumes">
               <PanelHeader
                 title="Volumes"
@@ -285,23 +296,37 @@ function Headline({
   )
 }
 
+/**
+ * What changed in the files since the last deploy. A stack started from
+ * several files runs all of them, so each file that changed is headed by its
+ * name; a stack of one file, or one where only the first changed, reads as
+ * the one diff it always was.
+ */
 function FileChanges({
   preview,
   productOf,
   onEdit,
+  filePath,
+  workingDir,
 }: {
   preview: DeployPreview
   productOf: (service: string) => string | undefined
   onEdit: () => void
+  filePath?: string
+  workingDir?: string
 }) {
-  const counts = diffCounts(preview.diff)
+  const others = preview.files ?? []
+  const counts = [preview.diff, ...others.map((file) => file.diff)]
+    .map(diffCounts)
+    .reduce((sum, c) => ({ added: sum.added + c.added, removed: sum.removed + c.removed }))
+  const changed = preview.diff.length > 0 || others.length > 0
   return (
     <Panel plain aria-label="Compose file changes">
       <PanelHeader
         title="File changes"
         actions={
           <span className="flex items-center gap-2">
-            {preview.diff.length > 0 && <DiffCount added={counts.added} removed={counts.removed} />}
+            {changed && <DiffCount added={counts.added} removed={counts.removed} />}
             <button
               type="button"
               onClick={onEdit}
@@ -314,15 +339,56 @@ function FileChanges({
         }
       />
       <PanelBody className="pt-2">
-        {preview.diff.length > 0 ? (
-          <ComposeDiff lines={preview.diff} productOf={productOf} />
-        ) : (
+        {!changed ? (
           <EmptyNote className="px-0 py-2 text-left">
             {preview.diffAgainst ? "The file the last deploy ran." : "No earlier file recorded."}
           </EmptyNote>
+        ) : others.length === 0 ? (
+          <ComposeDiff lines={preview.diff} productOf={productOf} />
+        ) : (
+          <div className="flex min-w-0 flex-col gap-6">
+            {preview.diff.length > 0 && (
+              <FileDiff
+                label={filePath ? composeFileLabel(filePath, workingDir) : "The first file"}
+                path={filePath}
+                lines={preview.diff}
+                productOf={productOf}
+              />
+            )}
+            {others.map((file) => (
+              <FileDiff
+                key={file.path}
+                label={composeFileLabel(file.path, workingDir)}
+                path={file.path}
+                lines={file.diff}
+                productOf={productOf}
+              />
+            ))}
+          </div>
         )}
       </PanelBody>
     </Panel>
+  )
+}
+
+function FileDiff({
+  label,
+  path,
+  lines,
+  productOf,
+}: {
+  label: string
+  path?: string
+  lines: DiffLine[]
+  productOf: (service: string) => string | undefined
+}) {
+  return (
+    <section aria-label={label} className="min-w-0">
+      <h3 className="mb-2 min-w-0 truncate font-mono text-hint text-muted-foreground" title={path}>
+        {label}
+      </h3>
+      <ComposeDiff lines={lines} productOf={productOf} />
+    </section>
   )
 }
 

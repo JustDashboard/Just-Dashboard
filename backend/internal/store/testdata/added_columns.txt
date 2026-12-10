@@ -95,6 +95,7 @@ deploy_runs terminal_reason
 deploy_stack_steps log_json
 deploy_variable_revisions copied_from_environment
 deploy_variable_revisions value_mode
+docker_stack_deployments other_configs
 hub_link_commands report_tries
 hub_link_commands reported_at
 hub_link_commands result

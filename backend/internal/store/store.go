@@ -2117,6 +2117,9 @@ var addedColumns = []struct{ table, column, spec string }{
 	// past ten it no longer holds back the results after it (7.3.3).
 	{"account_link_commands", "report_tries", "INTEGER NOT NULL DEFAULT 0"},
 	{"hub_link_commands", "report_tries", "INTEGER NOT NULL DEFAULT 0"},
+	// A stack's compose files after its first, as JSON, so a deploy's preview
+	// shows their changes too; '' on a record made before they were kept.
+	{"docker_stack_deployments", "other_configs", "TEXT NOT NULL DEFAULT ''"},
 }
 
 // applyAddedColumns adds any column the running binary expects and the file on

@@ -121,6 +121,15 @@ export function diffHunks(lines: DiffLine[]): DiffHunk[] {
   return hunks
 }
 
+/**
+ * A compose file named for a heading over its changes: by its path in the
+ * stack's folder when it is in it, else by its whole path.
+ */
+export function composeFileLabel(path: string, workingDir?: string) {
+  const folder = workingDir?.replace(/\/+$/, "")
+  return folder && path.startsWith(`${folder}/`) ? path.slice(folder.length + 1) : path
+}
+
 /** @deprecated import `diffCounts` from `@/lib/line-diff`, where it moved in 0.9.0. */
 export { diffCounts } from "@/lib/line-diff"
 

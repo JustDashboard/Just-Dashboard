@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/docker/docker/api/types/filters"
@@ -194,5 +195,121 @@ func TestRemovingAStackComposeCannotReadTakesItDownByItsLabel(t *testing.T) {
 	err := removerOver(t, refused).RemoveManagedResource(context.Background(), target)
 	if err == nil || !strings.Contains(err.Error(), "compose down exited with status 1") || !strings.Contains(err.Error(), "the daemon is busy") {
 		t.Fatalf("a removal nothing took = %v", err)
+	}
+}
+
+// A stack started from two files is deployed from both: its preview shows
+// the second file's changes since the last record as well as the first's,
+// says which file it could not read, and never shows a recorded file this
+// dashboard would not read for the reader now.
+func TestThePreviewShowsEveryComposeFilesChanges(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "shop")
+	first, prod := filepath.Join(dir, "compose.yaml"), filepath.Join(dir, "compose.prod.yaml")
+	writeStackFile(t, first, "services:\n  web:\n    image: nginx:1.27\n")
+	writeStackFile(t, prod, "services:\n  web:\n    environment:\n      MODE: \"1\"\n")
+	outside := filepath.Join(t.TempDir(), "secret.yaml")
+	writeStackFile(t, outside, "x-secret: hunter2\n")
+	s, r := stackLabelRouter(t, auth.RoleReadOnly, root, map[string]string{
+		"com.docker.compose.project":              "shop",
+		"com.docker.compose.service":              "web",
+		"com.docker.compose.project.working_dir":  dir,
+		"com.docker.compose.project.config_files": first + ",compose.prod.yaml," + outside,
+		"com.docker.compose.config-hash":          "aaaa",
+	})
+	ctx := context.Background()
+	stack, err := s.findStack(httptest.NewRequest(http.MethodGet, "/", nil), "shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.recordStackDeploymentAs(ctx, "tester", stack, string(dockerx.ComposeUp))
+	latest, err := s.modules.dockerDeploys.Latest(ctx, "shop")
+	if err != nil || latest == nil || len(latest.OtherFiles) != 1 || latest.OtherFiles[0].Path != prod {
+		t.Fatalf("the record keeps the second file and not the one outside the roots: %+v %v", latest, err)
+	}
+
+	writeStackFile(t, prod, "services:\n  web:\n    environment:\n      MODE: \"2\"\n")
+	preview := func() (dockerx.DeployPreview, string) {
+		t.Helper()
+		rec := gwDo(r, http.MethodGet, "/docker/stacks/shop/preview", "")
+		var body dockerx.DeployPreview
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &body) != nil {
+			t.Fatalf("preview: %d %s", rec.Code, rec.Body.String())
+		}
+		return body, rec.Body.String()
+	}
+	body, raw := preview()
+	if len(body.Files) != 1 || body.Files[0].Path != prod {
+		t.Fatalf("the second file's change is shown: %+v", body.Files)
+	}
+	lines := []string{}
+	for _, line := range body.Files[0].Diff {
+		if line.Kind != "same" {
+			lines = append(lines, line.Kind+" "+strings.TrimSpace(line.Text))
+		}
+	}
+	if got := strings.Join(lines, "|"); got != `removed MODE: "1"|added MODE: "2"` {
+		t.Errorf("the second file's diff = %s", got)
+	}
+	if len(body.Services) != 1 || body.Services[0].Change != "recreate" || !slices.Contains(body.Services[0].Fields, "environment") {
+		t.Errorf("a change in the second file recreates web: %+v", body.Services)
+	}
+	if !strings.Contains(raw, "Could not read "+outside+", so its changes are not shown.") || strings.Contains(raw, "hunter2") {
+		t.Errorf("the file outside the roots is named and not read: %s", raw)
+	}
+
+	// A record that holds a file from outside the roots, as one made before
+	// the roots narrowed would: it is not shown as a file the stack dropped.
+	if _, err := s.modules.dockerDeploys.Record(ctx, dockerx.StackDeployment{
+		Project: "shop", WorkingDir: dir, Config: latest.Config,
+		OtherFiles: []dockerx.ComposeFileText{
+			{Path: prod, Content: "services:\n  web:\n    environment:\n      MODE: \"2\"\n"},
+			{Path: filepath.Join(filepath.Dir(outside), "old.yaml"), Content: "x-old: hunter2\n"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	body, raw = preview()
+	if len(body.Files) != 0 || strings.Contains(raw, "hunter2") {
+		t.Errorf("a recorded file outside the roots is shown: %s", raw)
+	}
+}
+
+// The other files are kept with a record and read back with it, a list of
+// records leaves them out as it leaves the first file out, and a record made
+// before they were kept reads as having none recorded rather than none.
+func TestADeploymentRecordKeepsTheOtherFiles(t *testing.T) {
+	s := testServer(t)
+	ctx := context.Background()
+	other := []dockerx.ComposeFileText{{Path: "/srv/shop/compose.prod.yaml", Content: "services: {}\n"}}
+	id, err := s.modules.dockerDeploys.Record(ctx, dockerx.StackDeployment{Project: "shop", Config: "services: {}\n", OtherFiles: other})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.modules.dockerDeploys.Get(ctx, id)
+	if err != nil || !slices.Equal(got.OtherFiles, other) {
+		t.Fatalf("read back: %+v %v", got, err)
+	}
+	one, _ := s.modules.dockerDeploys.Record(ctx, dockerx.StackDeployment{Project: "shop", Config: "services: {}\n"})
+	if got, _ := s.modules.dockerDeploys.Get(ctx, one); got.OtherFiles == nil || len(got.OtherFiles) != 0 {
+		t.Errorf("a stack of one file records no other files, not an unknown: %#v", got.OtherFiles)
+	}
+	list, _ := s.modules.dockerDeploys.List(ctx, "shop", 10)
+	for _, record := range list {
+		if record.OtherFiles != nil {
+			t.Errorf("a list holds the files: %+v", record)
+		}
+	}
+	if _, err := s.Store.DB.ExecContext(ctx,
+		`INSERT INTO docker_stack_deployments (project, config, created_at) VALUES ('shop', 'services: {}', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	var legacy int64
+	_ = s.Store.DB.QueryRowContext(ctx, `SELECT MAX(id) FROM docker_stack_deployments WHERE created_at = 1`).Scan(&legacy)
+	if got, err := s.modules.dockerDeploys.Get(ctx, legacy); err != nil || got.OtherFiles != nil {
+		t.Errorf("a record from before the other files were kept = %#v %v", got, err)
+	}
+	if raw, _ := json.Marshal(got); strings.Contains(string(raw), "compose.prod.yaml") {
+		t.Errorf("the other files are sent with a record: %s", raw)
 	}
 }

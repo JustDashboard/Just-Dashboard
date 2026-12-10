@@ -768,6 +768,11 @@ export type DeployPreview = {
   volumesKept: string[]
   diff: DiffLine[]
   diffAgainst?: string
+  /**
+   * The stack's other compose files that changed since that deploy, each
+   * with its own diff: a stack started from several files runs all of them.
+   */
+  files?: { path: string; diff: DiffLine[] }[]
   summary: string
   /** What this cannot know. Compose makes the final call. */
   caveats: string[]

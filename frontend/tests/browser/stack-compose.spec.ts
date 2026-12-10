@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
-import { mockStackDetail } from "./stack-detail-fixture"
+import { mockStackDetail, PREVIEW } from "./stack-detail-fixture"
 
 /**
  * A stack's Compose tab (`/docker/stacks/<name>?tab=compose`), over `shop`:
@@ -281,6 +281,42 @@ test("Preview says what Deploy will do to each service in rows of one height, an
 
   await strip(page).getByRole("button", { name: "Deploy", exact: true }).click()
   await expect.poll(() => mocks.runs).toEqual(["up"])
+})
+
+test("Preview heads each file that changed by its name where the stack runs more than one", async ({
+  page,
+}) => {
+  await mockStackDetail(page, {
+    preview: {
+      ...PREVIEW,
+      files: [
+        {
+          path: "/srv/shop/compose.prod.yaml",
+          diff: [
+            { kind: "same", text: "  api:", section: "api" },
+            { kind: "removed", text: "    replicas: 2", section: "api" },
+            { kind: "added", text: "    replicas: 3", section: "api" },
+          ],
+        },
+      ],
+    },
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/stacks/shop?tab=preview")
+
+  const changes = page.getByRole("region", { name: "Compose file changes" })
+  await expect(changes.getByRole("heading", { name: "compose.yaml", exact: true })).toBeVisible({
+    timeout: 15_000,
+  })
+  const prod = changes.getByRole("region", { name: "compose.prod.yaml" })
+  await expect(prod.getByRole("heading", { name: "compose.prod.yaml" })).toBeVisible()
+  await expect(prod).toContainText("replicas: 3")
+  await expect(changes.getByRole("region", { name: "compose.yaml", exact: true })).toContainText(
+    "mem_limit: 1g",
+  )
+  // The count over the panel is every file's: 4 + 1 added, 2 + 1 removed.
+  await expect(changes.locator("[data-slot=panel-header]")).toContainText("+5")
+  await expect(changes.locator("[data-slot=panel-header]")).toContainText("−3")
 })
 
 test("Preview offers no Deploy where deploying would change nothing", async ({ page }) => {

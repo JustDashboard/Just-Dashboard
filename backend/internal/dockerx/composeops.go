@@ -333,6 +333,31 @@ func ComposeFileFor(stack *ComposeStack) (string, error) {
 	return "", os.ErrNotExist
 }
 
+// OtherComposeFiles are the files a stack is started with after the one
+// ComposeFileFor names, in compose's order, a relative one joined to the
+// stack's folder.
+func OtherComposeFiles(stack *ComposeStack) []string {
+	out := []string{}
+	if stack == nil {
+		return out
+	}
+	first := true
+	for _, file := range stack.ConfigFiles {
+		if file == "" {
+			continue
+		}
+		if first {
+			first = false
+			continue
+		}
+		if !filepath.IsAbs(file) && stack.WorkingDir != "" {
+			file = filepath.Join(stack.WorkingDir, file)
+		}
+		out = append(out, file)
+	}
+	return out
+}
+
 // ComposeValidation is the result of asking compose whether a file makes
 // sense, before it is written over one that currently works.
 type ComposeValidation struct {

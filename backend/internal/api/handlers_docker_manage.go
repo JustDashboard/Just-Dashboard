@@ -1274,6 +1274,7 @@ func (s *Server) recordStackDeploymentAs(ctx context.Context, actor string, stac
 		config = file.Content
 	}
 	snap := s.modules.docker.SnapshotStack(ctx, stack, config)
+	snap.OtherFiles, _ = s.stackOtherFiles(stack)
 	snap.Action = action
 	snap.Actor = actor
 	snap.Source = "dashboard"

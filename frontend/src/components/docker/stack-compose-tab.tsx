@@ -168,6 +168,8 @@ export function StackComposeTab({
           productOf={productOf}
           onEdit={() => setView("file")}
           unsaved={file.dirty}
+          filePath={stack.configPath}
+          workingDir={stack.workingDir}
         />
       )}
       {view === "history" && (

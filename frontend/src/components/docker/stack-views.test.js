@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import {
+  composeFileLabel,
   composeOutline,
   diffCounts,
   diffHunks,
@@ -208,4 +209,14 @@ describe("history", () => {
     ).toEqual({ repo: "nginx", hash: "5f0574409b3a…6b7f" })
     expect(shortDigest("sha256:abc")).toEqual({ repo: "", hash: "abc" })
   })
+})
+
+test("a compose file is named by its path in the stack's folder", () => {
+  expect(composeFileLabel("/srv/shop/compose.prod.yaml", "/srv/shop")).toBe("compose.prod.yaml")
+  expect(composeFileLabel("/srv/shop/deploy/prod.yaml", "/srv/shop/")).toBe("deploy/prod.yaml")
+  // A folder that only starts the same is another folder.
+  expect(composeFileLabel("/srv/shop-old/compose.yaml", "/srv/shop")).toBe(
+    "/srv/shop-old/compose.yaml",
+  )
+  expect(composeFileLabel("/etc/compose.yaml")).toBe("/etc/compose.yaml")
 })

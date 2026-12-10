@@ -87,7 +87,9 @@ func (s *Server) handleStackPreview(w http.ResponseWriter, r *http.Request) erro
 	previous, _ := s.modules.dockerDeploys.Latest(r.Context(), stack.Name)
 	if previous != nil && s.withheldRecordFile(previous) {
 		// Its lines would reach the reader as the diff.
-		previous.Config = ""
+		previous.Config, previous.OtherFiles = "", nil
+	} else if previous != nil {
+		previous.OtherFiles = s.readableRecordFiles(previous.OtherFiles)
 	}
 
 	action := r.URL.Query().Get("action")
@@ -97,6 +99,7 @@ func (s *Server) handleStackPreview(w http.ResponseWriter, r *http.Request) erro
 	ctx, cancel := timeoutCtx(r, 45*time.Second)
 	defer cancel()
 	facts := s.previewFacts(ctx, stack, httpx.MustPrincipal(r).Can(auth.CapSystemAdmin))
+	facts.Others, facts.Unread = s.stackOtherFiles(stack)
 	httpx.JSON(w, http.StatusOK,
 		s.modules.docker.PreviewDeploy(ctx, stack, current.Content, previous, action, facts))
 	return nil
