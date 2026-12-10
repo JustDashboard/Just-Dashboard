@@ -1131,9 +1131,6 @@ test("a container the dashboard runs for a feature is drawn as the dashboard", a
   await expect(card(page, "shop-worker").locator("[data-slot=dashboard-mark]")).toHaveCount(0)
 })
 
-// Every compose-installed client has the dashboard's own project: on a phone
-// its mark alone stands in the 36px box, where its mark and a product were
-// 52px and ran into the name.
 // Known to the server by the data directory it mounts, which nothing listed
 // here says: drawn as the dashboard, as the Stacks list and its page draw it.
 test("a project the server says is the dashboard's own is drawn as the dashboard", async ({
@@ -1154,6 +1151,9 @@ test("a project the server says is the dashboard's own is drawn as the dashboard
   await expect(named("shop").locator("[data-slot=dashboard-mark]")).toHaveCount(0)
 })
 
+// Every compose-installed client has the dashboard's own project: on a phone
+// its mark alone stands in the 36px box, where its mark and a product were
+// 52px and ran into the name.
 test("on a phone the dashboard's own project keeps its mark inside its box", async ({ page }) => {
   const own = {
     ...DOCKER_STACKS[2],
