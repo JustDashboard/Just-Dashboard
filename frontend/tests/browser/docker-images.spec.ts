@@ -247,7 +247,7 @@ test("Build is behind the menu beside the one command", async ({ page }) => {
   await expect(page.getByRole("dialog", { name: "Build an image" })).toBeVisible()
 })
 
-for (const width of [1440, 1280, 390]) {
+for (const width of [1440, 1280, 820, 390]) {
   test(`every row is one height at ${width}px, whatever the image has`, async ({ page }) => {
     await mockImages(page)
     await page.setViewportSize({ width, height: 900 })
