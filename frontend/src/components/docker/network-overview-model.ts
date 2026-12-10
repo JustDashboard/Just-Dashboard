@@ -184,8 +184,13 @@ export function networkRecent(
   const ordered = dedupeEvents(events).filter((event) => event.type === "network")
   const runOf = runsOf(ordered)
   const used = new Set<number>()
-  const out: RecentEntry[] = []
-  for (let i = 0; i < ordered.length && out.length < limit; i++) {
+  // Each row stands where its newest event does, so the times read down in
+  // order: a loop found past another container's leave is drawn under it.
+  const rows: { at: number; entry: RecentEntry }[] = []
+  for (let i = 0; i < ordered.length; i++) {
+    // A row found from here on stands at i or below, so once `limit` stand
+    // above i the list is settled.
+    if (rows.filter((row) => row.at < i).length >= limit) break
     if (used.has(i)) continue
     const event = ordered[i]
     const run = runOf(i)
@@ -194,22 +199,27 @@ export function networkRecent(
     const cycle = run.slice(head).map((at) => ordered[at])
     const times = cycle.filter((one) => one.action === "disconnect").length
     if (times >= CYCLE_MIN) {
-      if (head) out.push(single(event, names))
+      if (head) rows.push({ at: i, entry: single(event, names) })
       for (const at of run) used.add(at)
-      if (out.length >= limit) break
-      out.push({
-        kind: "cycle",
-        key: `cycle|${cycle[0].time}|${event.container}`,
-        mover: moverOf(event, names)!,
-        times,
-        since: cycle.at(-1)!.time,
-        until: cycle[0].time,
+      rows.push({
+        at: run[head],
+        entry: {
+          kind: "cycle",
+          key: `cycle|${cycle[0].time}|${event.container}`,
+          mover: moverOf(event, names)!,
+          times,
+          since: cycle.at(-1)!.time,
+          until: cycle[0].time,
+        },
       })
       continue
     }
-    out.push(single(event, names))
+    rows.push({ at: i, entry: single(event, names) })
   }
-  return out
+  return rows
+    .sort((a, b) => a.at - b.at)
+    .slice(0, limit)
+    .map((row) => row.entry)
 }
 
 /**

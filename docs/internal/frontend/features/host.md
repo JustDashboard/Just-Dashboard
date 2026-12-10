@@ -384,7 +384,8 @@ strip:
   named from the live listing or the inspect (a link to its page while it exists, its short id once
   gone), a container leaving and rejoining twice or more in a run folded to one row (*web left and
   rejoined ×5 in 12 min*), each container's run found past the others' joins so two looping at once
-  are a row each, and **this dashboard** where the audit log matches the attach, detach, create or
+  are a row each, every row where its newest event is so the times read down in order, and **this
+  dashboard** where the audit log matches the attach, detach, create or
   removal pressed here; nothing recorded is one note with where the record starts, a failed read is
   an error with Try again, and a stream the dashboard is not following says so rather than
   "nothing has happened". **Where

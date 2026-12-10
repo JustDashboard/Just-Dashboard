@@ -199,7 +199,10 @@ test("two containers looping side by side are a row each", async ({ page }) => {
   await page.goto("/docker/networks/shop_default")
   const rows = section(page, "Recent").getByRole("listitem")
   await expect(rows).toHaveCount(4)
-  await expect(rows.nth(1)).toContainText("shop-api-1 left and rejoined ×4")
+  // Each where its newest event is: both last leaves, then both loops.
+  await expect(rows.nth(0)).toContainText("shop-api-1 left")
+  await expect(rows.nth(1)).toContainText("shop-web-1 left")
+  await expect(rows.nth(2)).toContainText("shop-api-1 left and rejoined ×4")
   await expect(rows.nth(3)).toContainText("shop-web-1 left and rejoined ×4")
 })
 

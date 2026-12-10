@@ -146,11 +146,15 @@ describe("networkRecent", () => {
       events.push(ev(i * 2, action, WEB), ev(i * 2 + 1, action, DB))
     }
     const entries = networkRecent(events, names)
+    // Each row where its newest event is, so the times still read down in order.
     expect(
       entries.map((e) =>
         e.kind === "cycle" ? `${e.mover.name} ×${e.times}` : `${e.mover.name} ${e.words}`,
       ),
-    ).toEqual(["db left", "db ×4", "web left", "web ×4"])
+    ).toEqual(["db left", "web left", "db ×4", "web ×4"])
+    const newest = entries.map((e) => Date.parse(e.kind === "cycle" ? e.until : e.event.time))
+    expect(newest).toEqual([...newest].sort((a, b) => b - a))
+    expect(networkRecent(events, names, 3)).toEqual(entries.slice(0, 3))
     // A run ends at the network's own create: what came before it was another network's.
     const across = [
       ev(0, "connect", WEB),
@@ -216,6 +220,13 @@ describe("networkRecent", () => {
     expect(performance.now() - started).toBeLessThan(1000)
     expect(
       rows.map((e) => `${e.mover.id.slice(-2)} ${e.kind === "cycle" ? `×${e.times}` : e.words}`),
-    ).toEqual(["c7 left", "c7 ×49", "c6 left", "c6 ×49", "c5 left", "c5 ×49"])
+    ).toEqual(["c7 left", "c6 left", "c5 left", "c4 left", "c3 left", "c2 left"])
+    // Every container's last leave is newer than any loop: the loops follow, each once.
+    started = performance.now()
+    const all = networkRecent(side, names, 400)
+    expect(performance.now() - started).toBeLessThan(1000)
+    expect(all.slice(0, 200).every((e) => e.kind === "event" && e.words === "left")).toBe(true)
+    expect(all.slice(200).every((e) => e.kind === "cycle" && e.times === 49)).toBe(true)
+    expect(new Set(all.slice(200).map((e) => e.mover.id)).size).toBe(200)
   })
 })
