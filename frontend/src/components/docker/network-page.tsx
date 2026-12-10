@@ -24,7 +24,6 @@ import { notify } from "@/lib/toast"
 import type { DockerNetwork, NetworkDetail } from "@/lib/types"
 import { useSessionState, useViewState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
-import { useHost } from "@/hooks/use-metrics"
 import { usePoll } from "@/hooks/use-poll"
 import { IconAction } from "@/components/icon-action"
 import { IdentityHeader } from "@/components/identity-header"
@@ -43,18 +42,12 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { Cidr } from "@/components/address"
 import { linkGlyph } from "@/components/network/marks"
-import { useLiveTraffic } from "@/components/network/use-live-traffic"
-import { type NetworkRate } from "@/components/docker/network-band"
 import { NetworkChangeDialog } from "@/components/docker/network-conflicts"
 import { AttachDialog, RemoveNetworkDialog } from "@/components/docker/network-dialogs"
 import { useContainersLive, useMemberCounts } from "@/components/docker/network-live"
-import { NetworkPicture } from "@/components/docker/network-picture"
+import { NetworkOverview } from "@/components/docker/network-overview"
 import { NetworkRail } from "@/components/docker/network-rail"
-import {
-  NetworkConfiguration,
-  NetworkMembers,
-  NetworkReadings,
-} from "@/components/docker/network-views"
+import { NetworkConfiguration, NetworkMembers } from "@/components/docker/network-views"
 import {
   NETWORK_FILTER_KEYS,
   attachRefusal,
@@ -240,7 +233,6 @@ function NetworkMain({
   listed,
   listRead,
   listError,
-  expected,
   refreshList,
   live,
   tab,
@@ -265,7 +257,6 @@ function NetworkMain({
 }) {
   const router = useRouter()
   const { can } = useAuth()
-  const host = useHost()
   const [attaching, setAttaching] = useState(false)
   const [detaching, setDetaching] = useState<MemberReading | null>(null)
   const [removing, setRemoving] = useState<DockerNetwork | null>(null)
@@ -310,13 +301,6 @@ function NetworkMain({
         : [],
     [network, listed?.endpoints, detail?.members, live.byId],
   )
-  const traffic = useLiveTraffic(tab === "overview")
-  const bridge = useMemo<NetworkRate | undefined>(() => {
-    const points = network?.bridge ? traffic.series[network.bridge] : undefined
-    const newest = points?.at(-1)
-    if (!network || !points || !newest) return undefined
-    return { network, rx: newest.rx, tx: newest.tx, points: points.slice(-60) }
-  }, [network, traffic.series])
 
   const changed = useCallback(() => {
     refreshInspect()
@@ -451,23 +435,13 @@ function NetworkMain({
         </TabsPrimitive.List>
 
         <TabsContent value="overview" className="min-h-0 flex-1 pt-4 xl:overflow-y-auto">
-          <div className="flex min-w-0 flex-col gap-6 pb-4">
-            <NetworkPicture
+          <div className="pb-4">
+            <NetworkOverview
               network={network}
+              detail={detail}
               members={members}
-              options={detail?.options}
-              host={host?.hostname}
-              traffic={live.traffic}
               containers={live.byId}
-              tab={tab}
-              loading={!network}
-              expected={expected}
-              onMembers={() => setTab("members")}
-            />
-            <NetworkReadings
-              network={network}
-              members={members}
-              bridge={bridge}
+              active={tab === "overview"}
               loading={!network}
             />
           </div>

@@ -363,19 +363,27 @@ without `--attachable` takes no container. Removing goes back to the list.
 
 Views in the address as `?tab=` (Overview carries none), remembered between networks:
 
-- **Overview**: the wiring picture (`network-picture.tsx`, on `WireFlow`) — where it leads on the
-  left, the network in the middle (its bridge device and subnet), its members on the right as the
-  products they run with their address and what each is moving. Where it leads is how its members
-  leave it (out through this server at its gateway address; straight onto a network card for a
-  macvlan or ipvlan, a link to that card on Interfaces; no way out for an internal one; nothing for
-  `host` and `none`, said in a sentence) and then the other networks its members are also on, each
-  a link to that network and saying through whom, since a container on two networks is the only
-  thing that joins them. A member's line pulses while it moves more than a kilobyte a second, faster
-  the busier, and is dashed while it is stopped; pointing at a member lights the networks it joins
-  this one to. Five members a side and three leads are drawn and the rest counted, the count opening
-  Members. Under it four reading lines: received and sent on its bridge with their last two minutes,
-  addresses taken of the subnet with its gateway, and whether its members answer by name (not on the
-  default bridge, in amber).
+- **Overview** (`network-overview.tsx`, its words in `network-overview-model.ts`, unit-tested): a
+  reading view of sections, read in the order it is asked about, each shown only where it has
+  something to say (0.9.3; the wiring picture and the four glyph-marked reading lines went with the
+  operator's no-illustrations rule). **Traffic**, only for a network with a bridge on this server: in
+  and out on it now, each with its last two minutes, drawn as a container's Resources (`StatTile`s,
+  Live / Connecting… in the head), and an **Addresses** tile beside them only where the count is
+  worth reading — a /24 or smaller, or four-fifths taken; a compose default's /16 leaves it to
+  Configuration. Then the facts that are not the expected answer, one line each: **No names on the
+  default bridge** (amber, the reason behind an `Explain`), and the addresses line for a network with
+  no bridge. **Recent**: the network's own Docker events (`/docker/events?network=<id>`, followed on
+  its stream), newest first, up to six — Created, *web* joined, *db* left, Removed — the container
+  named from the live listing or the inspect (a link to its page while it exists, its short id once
+  gone), a container leaving and rejoining twice or more in a run folded to one row (*web left and
+  rejoined ×5 in 12 min*), and **this dashboard** where the audit log matches the attach, detach,
+  create or removal pressed here; nothing recorded is one note with where the record starts. **Where
+  it leads**: the way out in one line where it is not a bridge's NAT through this server (no way out
+  for an internal network, straight onto the macvlan or ipvlan's card with a link to it on
+  Interfaces, the server's own addresses for `host`, no interface for `none`), and **Joined to**, a
+  table of the other networks its members are also on, each a link to that network with the first
+  three members it goes through and a count of the rest — a container on two networks is the only
+  thing that joins them. No members list: Members is the next view, its count on the strip.
 - **Members**: every member as a one-line card (`ChoiceRow`) that opens the container — its product,
   name, **This dashboard** / **Shared ingress**, its address (both families from a wide column) and
   the other networks it is on, the names the others reach it by (two and a count, all in the tooltip;
@@ -393,19 +401,22 @@ From `xl` the networks stand beside it as a rail (`network-rail.tsx`): the table
 chip and order (the same session keys), a caption ("11 networks", "3 of 11 · Compose"), Clear
 filters, the network on screen filled and kept in view and drawn first when the filter does not hold
 it. Alt+↑ / Alt+↓ and the two arrows walk it and the open view goes along. Below `xl` the page is
-one pane that scrolls as a whole, the picture's columns stacked with every word kept.
+one pane that scrolls as a whole, the Overview's sections one under another.
 
 The list is read every ten seconds, for the rail and for who is on the network now; the inspect once,
 and again when the list says its members changed (it inspects every member for its aliases). So the
 page draws from the list before the inspect lands, and when the inspect fails. It has its shape
-while both are on their way (the identity line with the name from the address, the three views, the
-picture waiting); a name that is no network is an empty state with the way back and the rail still
-listing the rest; a network removed while its page is open goes back to the list.
+while both are on their way (the identity line with the name from the address, the three views,
+the Overview's Traffic and Recent waiting); a name that is no network is an empty state with the
+way back and the rail still listing the rest; a network removed while its page is open goes back to
+the list.
 
-**Implementation:** `components/docker/network-page.tsx`, `network-picture.tsx`, `network-views.tsx`,
+**Implementation:** `components/docker/network-page.tsx`, `network-overview.tsx`,
+`network-overview-model.ts`, `network-views.tsx`,
 `network-rail.tsx`, `network-live.ts` (the containers socket's listing and rates, shared with the
 table), `networks.ts` (the page's address, standing, members, joined networks and way out,
-unit-tested); checked by `tests/browser/docker-network-page.spec.ts` and
+unit-tested); checked by `tests/browser/docker-network-page.spec.ts`,
+`docker-network-overview.spec.ts` and
 `docker-network-maturity.spec.ts`
 
 ## `/packages`

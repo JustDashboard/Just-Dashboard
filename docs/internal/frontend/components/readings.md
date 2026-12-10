@@ -84,7 +84,9 @@ nothing around them.
 **Use when** the page is the sanctioned headline set, Metrics' five readings (processor, memory,
 load, network, disks), and each tile carries a sparkline or a meter and its tone. The Docker
 overview held one too until its tiles became facts on its identity line (2026-10-08); since 0.9.2 it
-draws neither tiles nor a band, only lists.
+draws neither tiles nor a band, only lists. A container's Resources and a Docker network's Traffic
+(in and out on its bridge, `docker/network-overview.tsx`, 0.9.3) are the other two sets, the lint
+rule's homes beside Metrics and a log lens.
 
 A figure whose press narrows what is under it is a `StatButton` (the Logs insights, a project's
 audience). A log lens's counts are `LensReadingLine`s now, and Docker's Events draws a band
