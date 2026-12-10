@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -240,10 +241,28 @@ func (p *backupVolumeProvisioner) VolumeMountpoint(ctx context.Context, name str
 	if err != nil {
 		return "", false, err
 	}
-	if volume.Driver != "local" || !filepath.IsAbs(volume.Mountpoint) {
-		return "", false, errors.New("the volume is not a local one, so its data is not a directory here")
+	folder, err := volumeRestoreFolder(volume.Driver, volume.Mountpoint, volume.Options)
+	return folder, err == nil, err
+}
+
+// volumeRestoreFolder is where a restore puts an existing volume's files
+// back: the folder they are in at every moment, as Back up… and the coverage
+// read it. That is a plain volume's mountpoint and a bind volume's bound
+// folder; an archive of a bind volume's mountpoint (what Back up… took before
+// it read the folder) restored into that mountpoint would land under the bind
+// and be hidden the moment a container starts. A volume whose files are on a
+// share, another mount or in memory has no such folder, and its mountpoint is
+// one only while a container uses it, so the restore is refused with where
+// to put the archive instead.
+func volumeRestoreFolder(driver, mountpoint string, options map[string]string) (string, error) {
+	if driver != "local" || !filepath.IsAbs(mountpoint) {
+		return "", errors.New("the volume is not a local one, so its data is not a directory here")
 	}
-	return volume.Mountpoint, true, nil
+	folder, elsewhere := dockerx.VolumeFolder(driver, mountpoint, options)
+	if folder == "" {
+		return "", fmt.Errorf("the volume keeps its files %s, not in a folder here; restore the archive into a directory instead", keptWords(elsewhere))
+	}
+	return folder, nil
 }
 
 func (p *backupVolumeProvisioner) EnsureVolume(ctx context.Context, name string, labels map[string]string) (string, bool, error) {
