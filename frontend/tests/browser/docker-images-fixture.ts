@@ -315,7 +315,8 @@ export const DISK = {
 
 /**
  * The overview's cleanup preview, as Docker counts it: each kind with what it
- * holds and what removing it gives back (a shared layer once), for Reclaim.
+ * holds and what removing it gives back (a layer another image shares left
+ * out), for Reclaim.
  */
 export const CLEANUP = {
   safeTotal: 0,

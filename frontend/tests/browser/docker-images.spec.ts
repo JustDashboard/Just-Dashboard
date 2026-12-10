@@ -339,6 +339,83 @@ test("Reclaim names what it gives back, and removes only what was chosen", async
   expect(mocks.calls.some((c) => c.startsWith("POST /docker/prune"))).toBe(false)
 })
 
+test("Reclaim says what a choice takes with it, read from what is there now", async ({ page }) => {
+  const mocks = await mockImages(page)
+  let previews = 0
+  page.on("request", (request) => {
+    if (request.url().includes("/api/v1/docker/cleanup/preview")) previews++
+  })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto("/docker/images")
+  await expect(reclaim(page)).toHaveText(/^Reclaim 3\.2 GB$/)
+
+  // The choice is of what is there now, not of what the last poll found.
+  const read = previews
+  await reclaim(page).click()
+  const dialog = page.getByRole("dialog", { name: "Reclaim space" })
+  await expect.poll(() => previews).toBeGreaterThan(read)
+
+  // The unused images' prune takes the untagged with it: chosen, and not left out alone.
+  const unused = dialog.getByRole("checkbox", { name: /Images no container is using/ })
+  const untagged = dialog.getByRole("checkbox", { name: /Untagged images/ })
+  await expect(untagged).toBeChecked()
+  await expect(untagged).toBeDisabled()
+  await expect(dialog.getByText("with the unused images")).toBeVisible()
+  await unused.click()
+  await expect(untagged).toBeEnabled()
+  await untagged.click()
+  await expect(untagged).not.toBeChecked()
+  // Chosen again, the unused images take the untagged again, and the figure counts them.
+  await unused.click()
+  await expect(untagged).toBeChecked()
+  const go = dialog.getByRole("button", { name: /^Reclaim/ })
+  await expect(go).toHaveText("Reclaim 3.2 GB")
+
+  // The containers go first, so the images they were made from go with the unused: said in
+  // the row, so the centred dialog's boxes hold still under the pointer that ticked one.
+  const note = dialog.getByText("and their images", { exact: true })
+  await expect(note).toHaveCount(0)
+  const before = await dialog.boundingBox()
+  await dialog.getByRole("checkbox", { name: /Stopped containers/ }).click()
+  await expect(note).toBeVisible()
+  expect(await dialog.boundingBox()).toEqual(before)
+  await unused.click()
+  await expect(note).toHaveCount(0)
+  expect(await dialog.boundingBox()).toEqual(before)
+  await go.click()
+  await expect
+    .poll(() => mocks.calls.join("\n"))
+    .toContain('POST /docker/cleanup {"categories":["build-cache","containers"]}')
+})
+
+for (const width of [820, 390]) {
+  test(`Reclaim names each kind whole at ${width}px`, async ({ page }) => {
+    await mockImages(page)
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto("/docker/images")
+    await reclaim(page).click()
+    const dialog = page.getByRole("dialog", { name: "Reclaim space" })
+    const names = dialog.locator("label[for^='cleanup-'] > span:first-child")
+    await expect(names).toHaveCount(4)
+    // A name is cut only when it cannot fit, never by the words beside it or by a count a
+    // phone needs least: "Untagged images" stays whole beside "with the unused images".
+    const cut = await names.evaluateAll((all) =>
+      all.filter((n) => n.scrollWidth > n.clientWidth).map((n) => n.textContent),
+    )
+    expect(cut.filter((name) => name !== "Images no container is using")).toEqual([])
+    const unused = dialog.locator("label[for='cleanup-unused-images'] > span:first-child")
+    expect((await unused.boundingBox())!.width).toBeGreaterThanOrEqual(120)
+    // On a phone the count and the words beside a name are a reader's (`sr-only`, a 1px box),
+    // and the reason the untagged cannot be cleared is a tap away under its `?`.
+    const drawn = async (text: string) =>
+      (await dialog.getByText(text, { exact: true }).boundingBox())!.width > 1
+    expect(await drawn("48 items")).toBe(width !== 390)
+    expect(await drawn("with the unused images")).toBe(width !== 390)
+    await dialog.getByRole("button", { name: "What removing Untagged images costs" }).click()
+    await expect(page.getByText("Removing the unused images removes these too.")).toBeVisible()
+  })
+}
+
 test("an image nobody runs can be removed, and any image can be tagged", async ({ page }) => {
   const mocks = await mockImages(page)
   await page.setViewportSize({ width: 1440, height: 1000 })

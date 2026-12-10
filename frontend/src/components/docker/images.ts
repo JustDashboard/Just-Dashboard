@@ -313,7 +313,10 @@ export function reclaimCategories<T extends { key: string }>(categories: T[] | u
   })
 }
 
-/** What the chosen categories give back together, in Docker's own figures (a shared layer once). */
+/**
+ * What the chosen categories give back together, in Docker's own figures,
+ * which leave out a layer another image shares: removing both may free more.
+ */
 export function reclaimTotal(
   categories: { key: string; reclaimable: number; items: number }[],
   chosen: ReadonlySet<string>,
@@ -321,6 +324,58 @@ export function reclaimTotal(
   return categories
     .filter((c) => chosen.has(c.key) && c.items > 0)
     .reduce((sum, c) => sum + Math.max(c.reclaimable, 0), 0)
+}
+
+/**
+ * What a cleanup removes for the categories chosen. The unused images are
+ * pruned with `image prune -a`, which takes the untagged ones too
+ * (`RunCleanup` runs it once for both), so choosing them chooses the untagged
+ * as well, drawn chosen and counted rather than left to go unsaid.
+ */
+export function cleanupReach(chosen: ReadonlySet<string>): Set<string> {
+  const reach = new Set(chosen)
+  if (reach.has("unused-images")) reach.add("dangling-images")
+  return reach
+}
+
+/** The category another chosen one takes with it, which cannot be left out on its own. */
+export function cleanupHeld(key: string, chosen: ReadonlySet<string>) {
+  return key === "dangling-images" && chosen.has("unused-images")
+}
+
+/**
+ * Whether the unused images' prune also takes the images the stopped
+ * containers were made from: the containers go first, and those images are
+ * unused by the time the images are pruned, beyond any figure the preview gave.
+ */
+export function cleanupFreesTheirImages(reach: ReadonlySet<string>) {
+  return reach.has("containers") && reach.has("unused-images")
+}
+
+/**
+ * What a category's row says beside its name as the choice stands: the one
+ * it goes with (`held`, chosen and not left out alone) or what it takes with
+ * it. Said in the row rather than under the list, so a box ticked does not
+ * move the boxes around it; `why` is the whole sentence, for the row's `?`.
+ */
+export type CleanupAside = { words: string; why: string; held: boolean }
+
+export function cleanupAside(key: string, chosen: ReadonlySet<string>): CleanupAside | undefined {
+  if (cleanupHeld(key, chosen)) {
+    return {
+      held: true,
+      words: "with the unused images",
+      why: "Removing the unused images removes these too.",
+    }
+  }
+  if (key === "containers" && cleanupFreesTheirImages(cleanupReach(chosen))) {
+    return {
+      held: false,
+      words: "and their images",
+      why: "The containers go first, so the images they were made from go with the unused images.",
+    }
+  }
+  return undefined
 }
 
 /* ------------------------------------------------------------------ pull -- */

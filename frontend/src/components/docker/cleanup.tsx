@@ -17,6 +17,12 @@ import type { ConfirmFn } from "@/components/docker/shared"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import {
+  cleanupAside,
+  cleanupFreesTheirImages,
+  cleanupReach,
+  type CleanupAside,
+} from "@/components/docker/images"
 
 /**
  * Cleanup as a decision rather than a button.
@@ -60,10 +66,18 @@ export function CleanupPanel({
     )
   }, [picked, data])
 
+  // What the sweep reaches: the unused images' prune takes the untagged too,
+  // where there are any.
+  const reach = useMemo(() => cleanupReach(selected), [selected])
   const chosen = useMemo(
-    () => (data?.categories ?? []).filter((c) => selected.has(c.key)),
-    [data, selected],
+    () =>
+      (data?.categories ?? []).filter(
+        (c) => selected.has(c.key) || (reach.has(c.key) && c.items > 0),
+      ),
+    [data, selected, reach],
   )
+  const moreImages =
+    cleanupFreesTheirImages(reach) && chosen.some((c) => c.key === "containers" && c.items > 0)
   const total = chosen.reduce((sum, c) => sum + c.reclaimable, 0)
   const destroys = chosen.some((c) => c.destroys)
 
@@ -90,6 +104,7 @@ export function CleanupPanel({
               </li>
             ))}
           </ul>
+          {moreImages && <p>The images the stopped containers were made from go with them.</p>}
           {!destroys && (
             <p>
               No volume is touched. Everything here comes back from a registry, a rebuild, or the
@@ -101,7 +116,7 @@ export function CleanupPanel({
       action: async (phrase) => {
         setBusy(true)
         try {
-          await runCleanup([...selected], phrase)
+          await runCleanup([...reach], phrase)
           refresh()
           onDone?.()
           return "reported" as const
@@ -128,8 +143,9 @@ export function CleanupPanel({
               <CategoryRow
                 key={category.key}
                 category={category}
-                selected={selected.has(category.key)}
+                selected={chosen.includes(category)}
                 onToggle={() => toggle(category.key)}
+                aside={category.items > 0 ? cleanupAside(category.key, selected) : undefined}
               />
             ))}
           </ul>
@@ -221,12 +237,21 @@ export function CategoryRow({
   selected,
   onToggle,
   disabled,
+  aside,
+  countOnPhone = true,
 }: {
   category: CleanupCategory
   selected: boolean
   onToggle: () => void
   /** A run is under way: what it was started on holds still. */
   disabled?: boolean
+  /** What the row goes with or takes with it as the choice stands (`cleanupAside`). */
+  aside?: CleanupAside
+  /**
+   * The item count's column on a phone, where it carries "destroys data". A
+   * list with no such kind leaves it to a reader, and its names the room.
+   */
+  countOnPhone?: boolean
 }) {
   const empty = category.items === 0
   return (
@@ -241,7 +266,7 @@ export function CategoryRow({
       <Checkbox
         id={`cleanup-${category.key}`}
         checked={selected}
-        disabled={empty || disabled}
+        disabled={empty || disabled || aside?.held === true}
         onCheckedChange={onToggle}
       />
       {/* The `?` sits beside the name rather than out at the numeric columns:
@@ -253,7 +278,16 @@ export function CategoryRow({
           htmlFor={`cleanup-${category.key}`}
           className="flex min-w-0 items-center gap-2 text-body font-medium"
         >
-          <span className="truncate">{category.label}</span>
+          {/* The name stays whole beside the words, which give way first. */}
+          <span className={cn("truncate", aside && "sm:shrink-0")}>{category.label}</span>
+          {/* Said beside the name, and on a phone only to a reader, with the
+              whole sentence a tap away under the `?`: the box that cannot be
+              cleared says why, and one that takes more says what. */}
+          {aside && (
+            <span className="min-w-0 truncate font-normal text-muted-foreground max-sm:sr-only">
+              {aside.words}
+            </span>
+          )}
           {/* Beside the name from `sm`. On a phone it stood there in full and
               left the label one letter ("V…"), so there the words take the
               item count's column instead, the figure a phone needs least. */}
@@ -268,14 +302,19 @@ export function CategoryRow({
             </>
           )}
         </label>
-        <CategoryExplain category={category} empty={empty} />
+        <CategoryExplain category={category} empty={empty} aside={aside} />
       </div>
       {/* Fixed columns rather than an auto-sized pair, so eight gigabytes and a
           dash sit on the same right edge and the list can be read down. */}
       <span className="numeric w-20 shrink-0 text-right text-body font-medium">
         {category.reclaimable > 0 ? bytes(category.reclaimable) : "—"}
       </span>
-      <span className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground max-sm:w-20">
+      <span
+        className={cn(
+          "numeric w-16 shrink-0 text-right text-hint text-muted-foreground",
+          countOnPhone ? "max-sm:w-20" : "max-sm:sr-only",
+        )}
+      >
         {category.destroys ? (
           <>
             <span aria-hidden className="text-destructive sm:hidden">
@@ -303,7 +342,15 @@ export function CategoryRow({
  * away rather than gone. The examples come with it because "which images?" is
  * the immediate next question and the row has no room to answer it.
  */
-function CategoryExplain({ category, empty }: { category: CleanupCategory; empty: boolean }) {
+function CategoryExplain({
+  category,
+  empty,
+  aside,
+}: {
+  category: CleanupCategory
+  empty: boolean
+  aside?: CleanupAside
+}) {
   return (
     <Explain
       glyph="question"
@@ -313,6 +360,7 @@ function CategoryExplain({ category, empty }: { category: CleanupCategory; empty
         body: (
           <div className="space-y-1.5">
             <p>{empty ? "Nothing on this server is in this category right now." : category.cost}</p>
+            {aside && <p>{aside.why}</p>}
             {category.examples.length > 0 && (
               <p className="font-mono text-hint break-all">
                 {category.examples.join(", ")}

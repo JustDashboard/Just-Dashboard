@@ -1053,7 +1053,14 @@ that does something.
   (`image-reclaim.tsx`) names what it gives back and opens the overview's cleanup decision scoped to
   this page (`CategoryRow` and `runCleanup` from `cleanup.tsx` over `/docker/cleanup/preview` and
   `POST /docker/cleanup`): unused images, untagged images and the build cache chosen, stopped
-  containers offered, volumes and networks left to the overview and the Volumes page. The bar of
+  containers offered, volumes and networks left to the overview and the Volumes page, the preview
+  read again as it opens. What a choice reaches is `cleanupReach` in `images.ts`, shared with the
+  overview's cleanup: the unused images take the untagged with them (one `image prune -a`), drawn
+  chosen and held, and stopped containers chosen with them take the images they were made from,
+  since `RunCleanup` removes the containers first (the overview's confirm says so in a sentence).
+  `cleanupAside` gives each row those words beside its name and the sentence for its `?`
+  (`CategoryRow`'s `aside`), and on a phone the dialog leaves the item count to a reader
+  (`countOnPhone`) unless one of its kinds destroys data. The bar of
   chosen images pulls what a registry gave, one at a time over its own pull socket and with no
   confirmation, and removes what nothing uses, named first and paced through the destructive budget
   (`deleteImage` in `image-actions.tsx`, shared with the row's Remove); it says what each verb

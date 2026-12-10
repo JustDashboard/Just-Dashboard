@@ -1312,6 +1312,54 @@ for (const width of [1280, 390]) {
   })
 }
 
+test("the cleanup names what a choice takes with it", async ({ page }) => {
+  await mockDockerEngine(page, { disk: WORTH_A_SWEEP })
+  const category = (key: string, label: string, items: number, recommended: boolean) => ({
+    key,
+    label,
+    items,
+    reclaimable: items * 100 * MB,
+    recommended,
+    destroys: false,
+    cost: "It comes back.",
+    examples: [],
+  })
+  await page.route("**/api/v1/docker/cleanup/preview", (route) =>
+    route.fulfill({
+      json: {
+        categories: [
+          category("unused-images", "Images no container is using", 3, false),
+          category("dangling-images", "Untagged images", 2, true),
+          category("containers", "Stopped containers", 1, true),
+        ],
+      },
+    }),
+  )
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto("/docker")
+  const cleanup = page
+    .locator("[data-slot=panel]")
+    .filter({ has: page.getByRole("heading", { name: "Docker cleanup" }) })
+  const untagged = cleanup.getByRole("checkbox", { name: /Untagged images/ })
+  await expect(untagged).toBeChecked()
+  await expect(untagged).toBeEnabled()
+  await untagged.click()
+  // The unused images' prune takes the untagged too: chosen with them, and held.
+  await cleanup.getByRole("checkbox", { name: /Images no container is using/ }).click()
+  await expect(untagged).toBeChecked()
+  await expect(untagged).toBeDisabled()
+  await expect(cleanup.getByText("with the unused images", { exact: true })).toBeVisible()
+  // The containers go first, so the images they were made from go with the unused: said in the row.
+  await expect(cleanup.getByText("and their images", { exact: true })).toBeVisible()
+  await expect(cleanup.getByRole("button", { name: /Reclaim 600\.0 MB/ })).toBeVisible()
+  await cleanup.getByRole("button", { name: /Reclaim/ }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("Untagged images")
+  await expect(dialog).toContainText(
+    "The images the stopped containers were made from go with them.",
+  )
+})
+
 test("a server with nothing on it teaches rather than reports", async ({ page }) => {
   await mockDockerEngine(page, { containers: [], stacks: [] })
   let land!: () => void

@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test"
 import {
+  cleanupAside,
+  cleanupFreesTheirImages,
+  cleanupHeld,
+  cleanupReach,
   DEFAULT_IMAGE_SORT,
   foldPull,
   freshness,
@@ -285,4 +289,34 @@ test("the history is read in build order, each line as its instruction", () => {
   expect(steps[2]).toMatchObject({ verb: "CMD", rest: '["nginx"]', size: 0 })
   expect(imageNames({ repoTags: ["<none>:<none>"] })).toEqual([])
   expect(imageNames({ repoTags: ["a:1", "b:2"] })).toEqual(["a:1", "b:2"])
+})
+
+test("a cleanup's choice reaches what its prunes take with it", () => {
+  const set = (...keys) => new Set(keys)
+  // `image prune -a` takes the untagged with the unused, so choosing one chooses both.
+  expect([...cleanupReach(set("unused-images", "build-cache"))].sort()).toEqual([
+    "build-cache",
+    "dangling-images",
+    "unused-images",
+  ])
+  expect([...cleanupReach(set("dangling-images"))]).toEqual(["dangling-images"])
+  expect(cleanupHeld("dangling-images", set("unused-images"))).toBe(true)
+  expect(cleanupHeld("dangling-images", set("dangling-images"))).toBe(false)
+  expect(cleanupHeld("build-cache", set("unused-images"))).toBe(false)
+  // The containers go first: the unused images' prune then takes what they were made from.
+  expect(cleanupFreesTheirImages(set("containers", "unused-images"))).toBe(true)
+  expect(cleanupFreesTheirImages(set("containers", "dangling-images"))).toBe(false)
+  expect(cleanupFreesTheirImages(set("unused-images"))).toBe(false)
+  // Each row says it beside its name, and only the one held cannot be cleared.
+  expect(cleanupAside("dangling-images", set("unused-images"))).toMatchObject({
+    held: true,
+    words: "with the unused images",
+  })
+  expect(cleanupAside("containers", set("containers", "unused-images"))).toMatchObject({
+    held: false,
+    words: "and their images",
+  })
+  expect(cleanupAside("containers", set("containers", "dangling-images"))).toBeUndefined()
+  expect(cleanupAside("dangling-images", set("dangling-images"))).toBeUndefined()
+  expect(cleanupAside("unused-images", set("unused-images", "containers"))).toBeUndefined()
 })

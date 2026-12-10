@@ -10,7 +10,13 @@ import type { CleanupPreview } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { CategoryRow, runCleanup } from "@/components/docker/cleanup"
-import { RECLAIM_CHOSEN, reclaimCategories, reclaimTotal } from "@/components/docker/images"
+import {
+  cleanupAside,
+  cleanupReach,
+  RECLAIM_CHOSEN,
+  reclaimCategories,
+  reclaimTotal,
+} from "@/components/docker/images"
 import { LoadingRows } from "@/components/loading"
 import { Modal } from "@/components/modal"
 import { ErrorState } from "@/components/state"
@@ -28,7 +34,10 @@ import { Button } from "@/components/ui/button"
  * each kind with what it holds, what it gives back and what that costs, to be
  * chosen or not. Every unused image and the build cache are chosen, as the
  * one Reclaim always took; stopped containers are offered and not chosen.
- * Docker's own figures throughout, which count a shared layer once.
+ * What a choice takes with it is drawn chosen and said in its row
+ * (`cleanupReach`, `cleanupAside`), and the preview is read again as the
+ * dialog opens, so it names what is there now. Docker's own figures
+ * throughout, which leave out a layer another image shares.
  */
 export function useImageReclaim({ onDone }: { onDone: () => void }) {
   const { can } = useAuth()
@@ -56,8 +65,10 @@ export function useImageReclaim({ onDone }: { onDone: () => void }) {
     [categories],
   )
   const chosen = picked ?? offered
-  const total = reclaimTotal(categories, chosen)
-  const kinds = categories.filter((c) => chosen.has(c.key) && c.items > 0).length
+  // What the sweep reaches: the unused images' prune takes the untagged too.
+  const reach = cleanupReach(chosen)
+  const total = reclaimTotal(categories, reach)
+  const kinds = categories.filter((c) => reach.has(c.key) && c.items > 0).length
   const empty = preview.data !== undefined && categories.every((c) => c.items === 0)
 
   const close = () => {
@@ -70,7 +81,7 @@ export function useImageReclaim({ onDone }: { onDone: () => void }) {
     if (busy || kinds === 0) return
     setBusy(true)
     try {
-      await runCleanup(categories.filter((c) => chosen.has(c.key) && c.items > 0).map((c) => c.key))
+      await runCleanup(categories.filter((c) => reach.has(c.key) && c.items > 0).map((c) => c.key))
       setOpen(false)
       setPicked(null)
       preview.refresh()
@@ -131,9 +142,11 @@ export function useImageReclaim({ onDone }: { onDone: () => void }) {
               <CategoryRow
                 key={category.key}
                 category={category}
-                selected={chosen.has(category.key) && category.items > 0}
+                selected={reach.has(category.key) && category.items > 0}
                 onToggle={() => toggle(category.key)}
                 disabled={busy}
+                aside={category.items > 0 ? cleanupAside(category.key, chosen) : undefined}
+                countOnPhone={categories.some((c) => c.destroys)}
               />
             ))}
           </ul>
@@ -159,7 +172,11 @@ export function useImageReclaim({ onDone }: { onDone: () => void }) {
       ? {
           total: preview.data ? total : preview.error ? 0 : null,
           empty,
-          onPress: () => setOpen(true),
+          onPress: () => {
+            // Read again, so the choice is of what is there now.
+            preview.refresh()
+            setOpen(true)
+          },
         }
       : undefined,
     dialog,
