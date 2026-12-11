@@ -2,9 +2,7 @@ package api
 
 import (
 	"errors"
-	"net"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
@@ -65,6 +63,8 @@ func (s *Server) mountNetSecRoutes(r chi.Router) {
 		r.Method(http.MethodGet, "/history", s.handle(s.handleBanHistory))
 		r.Method(http.MethodGet, "/offenders", s.handle(s.handleBanOffenders))
 		r.Method(http.MethodGet, "/{jail}/config", s.handle(s.handleJailConfig))
+		// The jail's bans with when each began and ends, for its page.
+		r.Method(http.MethodGet, "/{jail}/bans", s.handle(s.handleJailBans))
 		// What the jail's numbers and actions mean together, and whether its
 		// ban lands on the port the service listens on. Read like the config.
 		r.Method(http.MethodGet, "/{jail}/policy", s.handle(s.handleJailPolicy))
@@ -74,6 +74,10 @@ func (s *Server) mountNetSecRoutes(r chi.Router) {
 			r.Method(http.MethodPost, "/{jail}/ban", s.handle(s.handleFail2banBan))
 			r.Method(http.MethodPost, "/{jail}/config", s.handle(s.handleJailParam))
 			r.Method(http.MethodPost, "/{jail}/ignore", s.handle(s.handleJailIgnore))
+			// A jail whose log file the host does not keep, pointed at the
+			// journal: written to the drop-in, tested, then that jail
+			// reloaded (or fail2ban started, where it could not start).
+			r.Method(http.MethodPost, "/{jail}/journal", s.handle(s.handleJailJournal))
 			// Releasing every ban is undone by the jail itself within
 			// minutes — whoever earned a ban earns the next one — so it is
 			// not in the destructive group despite reading like it should be.
@@ -222,7 +226,7 @@ func (s *Server) handleFail2banBan(w http.ResponseWriter, r *http.Request) error
 	jail := chi.URLParam(r, "jail")
 	// An address that is not one is refused by Ban below; only a real one
 	// has a boundary to judge.
-	if net.ParseIP(strings.TrimSpace(req.IP)) != nil {
+	if netsec.IsBanTarget(req.IP) {
 		if err := s.boundaryGate(r, "fail2ban.ban", netsec.BoundaryProposal{Kind: "ban", Target: req.IP}, req.AcknowledgeBoundary); err != nil {
 			return err
 		}
@@ -240,6 +244,24 @@ func (s *Server) handleFail2banBan(w http.ResponseWriter, r *http.Request) error
 	}
 	httpx.SetAudit(r, "fail2ban.ban", jail, map[string]any{"ip": req.IP})
 	httpx.JSON(w, http.StatusOK, map[string]string{"output": out})
+	return nil
+}
+
+// handleJailJournal switches one jail to the journal. The audit names the
+// jail and whether fail2ban was restarted for it.
+func (s *Server) handleJailJournal(w http.ResponseWriter, r *http.Request) error {
+	jail := chi.URLParam(r, "jail")
+	ctx, cancel := timeoutCtx(r, 90*time.Second)
+	defer cancel()
+	res, err := s.modules.netsec.ReadJournal(ctx, jail)
+	if err != nil {
+		httpx.SetAudit(r, "fail2ban.journal", jail, map[string]any{"result": "failed"})
+		return httpx.Refused(err)
+	}
+	httpx.SetAudit(r, "fail2ban.journal", jail, map[string]any{
+		"file": res.File, "restarted": res.Restarted, "reloaded": res.Reloaded,
+	})
+	httpx.JSON(w, http.StatusOK, res)
 	return nil
 }
 

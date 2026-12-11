@@ -640,6 +640,11 @@ func TestABanInsideTheAllowlistNeedsAcknowledgement(t *testing.T) {
 		!strings.Contains(w.Body.String(), "10.20.0.0/16") {
 		t.Fatalf("unacknowledged ban=%d %s", w.Code, w.Body.String())
 	}
+	// A network is a jail's to ban too, and is judged the same way.
+	w = c.do(http.MethodPost, "/api/v1/fail2ban/sshd/ban", `{"ip":"10.20.0.0/24"}`, nil)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "boundary_acknowledgement_required") {
+		t.Fatalf("unacknowledged network ban=%d %s", w.Code, w.Body.String())
+	}
 	w = c.do(http.MethodPost, "/api/v1/security/crowdsec/decisions", `{"value":"10.20.0.0/24","duration":"4h"}`, nil)
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "boundary_acknowledgement_required") {
 		t.Fatalf("unacknowledged decision=%d %s", w.Code, w.Body.String())

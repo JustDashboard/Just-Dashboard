@@ -1,111 +1,148 @@
 "use client"
 
-import { useState } from "react"
+import { Suspense, useCallback, useMemo, useState } from "react"
 import Link from "next/link"
-import { useParams, useRouter } from "next/navigation"
-import { Crosshair, LockClosed, LockOpen, SettingsSliders, Shield, Slash } from "@/components/icons"
+import { useParams, useSearchParams } from "next/navigation"
+import { LockOpen, SettingsSliders, Shield, Slash } from "@/components/icons"
 import { get, post } from "@/lib/api"
-import { plural } from "@/lib/format"
+import { relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
-import type { BlocksView, Fail2banJail, JailPolicy } from "@/lib/types"
+import { cn } from "@/lib/utils"
+import type { BanSummary, BlocksView, JailBan, JailBans, JailPolicy } from "@/lib/types"
+import { decodeSegment } from "@/lib/route-params"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
-import { WireMark } from "@/components/wire/wire"
-import { DetailPage, siblingSteps } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
+import { FindingList, type Finding } from "@/components/finding-list"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
-import { Rail, RailFigure, RailLine, RailName, RailRow } from "@/components/rail"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { ReadingLine, ReadingLines } from "@/components/reading-line"
-import { BanDialog } from "@/components/security/ban-dialog"
-import type { Fail2banStatus } from "@/components/security/intrusion-model"
-import {
-  JailMark,
-  JailPolicySection,
-  JailTuning,
-  jailHref,
-  useJailRelease,
-} from "@/components/security/jail-panel"
-import { AddressLine, LineCell, LineList, LineRow } from "@/components/security/line-list"
-import { useSecurity } from "@/components/security/security-context"
-import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { Status, StatusDot } from "@/components/status-dot"
+import { ServiceLogs } from "@/components/logs/service-logs"
+import { Page, PageContext } from "@/components/page"
+import { Panel } from "@/components/panel"
+import { Section } from "@/components/section"
+import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
+import { Status } from "@/components/status-dot"
+import { Tag } from "@/components/tag"
+import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
-import { decodeSegment } from "@/lib/route-params"
+import { BanDialog } from "@/components/security/ban-dialog"
+import { covers } from "@/components/security/blocks"
+import { FAIL2BAN_LOG } from "@/components/security/host-logs"
+import {
+  readsNothing,
+  watchWords,
+  type Fail2banStatus,
+} from "@/components/security/intrusion-model"
+import {
+  JailActionsList,
+  JailMark,
+  JailPolicyList,
+  JailTuning,
+  useJailRelease,
+} from "@/components/security/jail-panel"
+import { AddressLine } from "@/components/security/line-list"
+import { useAddressLineVerbs, useHostLog } from "@/components/security/log-section"
+import { useSecurity } from "@/components/security/security-context"
 
 const BACK_HREF = "/security/intrusion?tab=fail2ban"
-
 const BACK = { href: BACK_HREF, label: "Intrusion" }
 
+const OFFENCES = ["found", "ban", "increase", "restore_ban", "already_banned", "unban"]
+
+/** The page's gutter, said once for the head, the strip and the reading view. */
+const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
+const READING = cn(
+  "mx-auto flex w-full max-w-[1440px] flex-col gap-6 py-6 md:gap-8 md:py-8",
+  GUTTER,
+)
+const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
+
+const VIEWS = ["overview", "log"] as const
+type View = (typeof VIEWS)[number]
+
 /**
- * One jail: what it holds, the policy it runs, and the way to ban by hand.
+ * One jail, as a page of the container page's family: the way back to
+ * Intrusion's fail2ban view, the jail's line (its state, what it reads,
+ * who it holds; Ban as its command, Tune and Release all behind `⋯`), then
+ * two views in the address: the Overview, which is what is wrong, who it
+ * holds now, its policy and what it does, and its slice of fail2ban's log as
+ * a workbench.
  *
- * It was a sheet over the Intrusion page: a field to ban an address, the
- * policy and the banned addresses stacked in 380px over the list it came
- * from. A jail's detail is more than a glance (the policy alone is the rule,
- * what it reads, each action and whether it blocks, the ports it covers and
- * the values a restart would change), so it is a page of its own on the
- * detail frame every item page shares (`DetailPage`): the way back with the
- * arrows, the jail's own line with its verbs on it (`IdentityVerbs`), and
- * from `xl` the other jails in a rail (`Rail`), the current one filled,
- * Alt+↑ and Alt+↓ to walk them. On a phone it is one pane that scrolls as a
- * whole.
+ * It had the other jails in a rail beside it from `xl` and Alt+↑/↓ to walk
+ * them, and two reading tiles over a list. A server has two to five jails and
+ * the list is one press back; the rail went as the container page's did
+ * (8 Dec 2026), and the tiles' figures are on the jail's line.
  */
 export function JailPage() {
+  return (
+    <Page fill="workspace" rise>
+      <Suspense>
+        <JailBody />
+      </Suspense>
+    </Page>
+  )
+}
+
+function JailBody() {
   const params = useParams<{ jail: string }>()
   const name = decodeSegment(params.jail)
-  const router = useRouter()
   const { can } = useAuth()
   const admin = can("system.admin")
   const { exposure } = useSecurity()
+  const client = exposure?.client
 
   const status = usePoll<Fail2banStatus>((signal) => get("/fail2ban/", undefined, signal), 20_000)
   const blocks = usePoll<BlocksView>((signal) => get("/security/blocks", undefined, signal), 30_000)
-  const jails = status.data?.jails ?? []
-  const jail = jails.find((candidate) => candidate.name === name)
+  const jail = status.data?.jails.find((candidate) => candidate.name === name)
+  const present = Boolean(jail)
   const policy = usePoll<JailPolicy>(
     (signal) => get(`/fail2ban/${encodeURIComponent(name)}/policy`, undefined, signal),
     0,
     [name],
-    { enabled: Boolean(jail) },
+    { enabled: present },
   )
+  const bans = usePoll<JailBans>(
+    (signal) => get(`/fail2ban/${encodeURIComponent(name)}/bans`, undefined, signal),
+    20_000,
+    [name],
+    { enabled: present },
+  )
+  const offenders = usePoll<BanSummary>(
+    (signal) => get("/fail2ban/offenders", { top: 100 }, signal),
+    120_000,
+    [],
+    { enabled: present },
+  )
+  const log = useHostLog(FAIL2BAN_LOG, Boolean(status.data?.available))
+
+  const view = useView()
+  const [tab, setTab] = view
 
   const changed = () => {
     status.refresh()
     blocks.refresh()
+    bans.refresh()
   }
   const [banning, setBanning] = useState(false)
   const [tuning, setTuning] = useState(false)
-  const [busy, setBusy] = useState<string>()
   const release = useJailRelease(changed)
 
-  const steps = siblingSteps(
-    jails.map((candidate) => candidate.name),
-    jail ? name : undefined,
-    (target) => router.push(jailHref(target)),
-  )
-
-  const act = async (ip: string, path: string, body: unknown, done: string) => {
-    setBusy(ip)
-    try {
-      await post(`/fail2ban/${encodeURIComponent(name)}/${path}`, body)
-      notify.success(done)
-      changed()
-    } catch (err) {
-      notify.error("Could not apply", err)
-    } finally {
-      setBusy(undefined)
-    }
-  }
-
-  const missing = status.data && !jail
   const verbs: Verb[] = [
     {
       key: "ban",
       label: "Ban an address",
+      short: "Ban",
       icon: Slash,
       inline: true,
       run: () => setBanning(true),
@@ -113,27 +150,21 @@ export function JailPage() {
     { key: "tune", label: "Tune", icon: SettingsSliders, run: () => setTuning(true) },
     {
       key: "release",
-      label: "Release every ban",
+      label: "Release all",
       icon: LockOpen,
-      disabled: release.busy || !jail || jail.bannedIps.length === 0,
+      disabled: release.busy || !jail || jail.currentlyBanned === 0,
       run: () => void release.releaseAll(name),
     },
   ]
-
-  const lineVerbs = admin && jail ? IdentityVerbs({ verbs, name }) : {}
+  const line = admin && jail ? IdentityVerbs({ verbs, name }) : {}
+  const gone = Boolean(status.data && !jail)
+  const watch = jail ? watchWords(jail) : undefined
 
   return (
-    <DetailPage
-      name="Jail"
-      what="jail"
-      stateKey="security.jail.page"
-      refresh={status.refresh}
-      steps={steps}
-      rail={<JailRail jails={jails} current={name} loading={status.loading && !status.data} />}
-      back={BACK}
-      title={name}
-      identity={
-        status.error && !status.data ? undefined : missing ? undefined : (
+    <>
+      <div className={cn("flex min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6", GUTTER)}>
+        <PageContext back={BACK} title={name} />
+        {!(status.error && !status.data) && !gone && (
           <IdentityHeader
             label={`About ${name}`}
             slot="jail-identity"
@@ -143,177 +174,125 @@ export function JailPage() {
             title={jail ? name : <TextShimmer>{`Reading ${name}…`}</TextShimmer>}
             state={
               jail ? (
-                <Status
-                  tone={jail.currentlyBanned > 0 ? "warning" : "running"}
-                  label={
-                    jail.currentlyBanned > 0 ? `${jail.currentlyBanned} banned now` : "Watching"
-                  }
-                />
+                readsNothing(jail) ? (
+                  <Status tone="danger" label="reads nothing" />
+                ) : (
+                  <Status
+                    tone={jail.currentlyBanned > 0 ? "warning" : "running"}
+                    label={
+                      jail.currentlyBanned > 0
+                        ? `${jail.currentlyBanned.toLocaleString()} banned now`
+                        : "watching"
+                    }
+                  />
+                )
               ) : (
                 true
               )
             }
             facts={
-              jail ? (
+              jail && watch ? (
                 <>
-                  <Fact>fail2ban jail</Fact>
                   <Fact mono className="truncate">
-                    {jail.fileList.join(", ") || "no log named"}
+                    {watch.journal ? `journal ${watch.text}` : watch.text}
                   </Fact>
+                  {jail.currentlyFailed > 0 && (
+                    <Fact className="numeric">{jail.currentlyFailed} failing now</Fact>
+                  )}
                 </>
               ) : undefined
             }
-            command={jail ? lineVerbs.command : admin ? true : undefined}
-            menu={jail ? lineVerbs.menu : admin ? false : undefined}
+            command={jail ? line.command : admin ? true : undefined}
+            menu={jail ? line.menu : admin ? false : undefined}
           />
-        )
-      }
-    >
+        )}
+      </div>
+
       {status.error && !status.data ? (
-        <ErrorState error={status.error} onRetry={status.refresh} retryable />
-      ) : missing ? (
-        <EmptyState
-          icon={Slash}
-          title={
-            status.data?.running ? `fail2ban has no jail named ${name}` : "fail2ban is not running"
-          }
-          description={
-            status.data?.running
-              ? "It may have been disabled since this link was made."
-              : "A jail is read from the running server, so there is nothing to show until it is."
-          }
-          action={
-            <Button size="sm" variant="outline" asChild>
-              <Link href={BACK_HREF}>Back to Intrusion</Link>
-            </Button>
-          }
-        />
+        <div className={cn("py-6", GUTTER)}>
+          <ErrorState error={status.error} onRetry={status.refresh} retryable />
+        </div>
+      ) : gone ? (
+        <div className={cn("py-6", GUTTER)}>
+          <EmptyState
+            icon={Slash}
+            title={
+              status.data?.running
+                ? `fail2ban has no jail named ${name}`
+                : "fail2ban is not running"
+            }
+            description={
+              status.data?.running
+                ? "It may have been disabled since this link was made."
+                : "A jail is read from the running server."
+            }
+            action={
+              <Button size="sm" variant="outline" asChild>
+                <Link href={BACK_HREF}>Intrusion</Link>
+              </Button>
+            }
+          />
+        </div>
       ) : (
-        <>
-          {/* One to a row beside the rail, where two would cut their sentences. */}
-          <ReadingLines className="xl:grid-cols-1 2xl:grid-cols-2">
-            <ReadingLine
-              mark={
-                <WireMark size="md" hue="var(--tag-amber)">
-                  <Crosshair aria-hidden />
-                </WireMark>
-              }
-              name="Failing now"
-              hint={
-                jail && (
-                  <span className="numeric">
-                    {plural(jail.totalFailed, "failure")} since fail2ban last started
-                  </span>
-                )
-              }
-            >
-              {!jail ? (
-                <span className="text-muted-foreground">No reading yet</span>
-              ) : jail.currentlyFailed === 0 ? (
-                "Nobody is inside the window"
-              ) : (
-                <span className="numeric">
-                  {plural(jail.currentlyFailed, "attempt")} inside the window
-                </span>
-              )}
-            </ReadingLine>
-            <ReadingLine
-              mark={
-                <WireMark size="md" hue="var(--tag-red)">
-                  <LockClosed aria-hidden />
-                </WireMark>
-              }
-              name="Banned"
-              hint={
-                jail && (
-                  <span className="numeric">
-                    {plural(jail.totalBanned, "ban")} since fail2ban last started
-                  </span>
-                )
-              }
-            >
-              {!jail ? (
-                <span className="text-muted-foreground">No reading yet</span>
-              ) : jail.currentlyBanned === 0 ? (
-                "No address is held"
-              ) : (
-                <span className="numeric">
-                  {plural(jail.currentlyBanned, "address", "addresses")} held right now
-                </span>
-              )}
-            </ReadingLine>
-          </ReadingLines>
-
-          <Panel plain>
-            <PanelHeader title="Banned now" count={jail?.bannedIps.length} />
-            <PanelBody flush>
-              {!jail ? (
-                <LoadingRows rows={3} hold />
-              ) : jail.bannedIps.length === 0 ? (
-                <EmptyNote>
-                  Nothing is banned right now. Bans expire: the record is Activity, on the Intrusion
-                  page.
-                </EmptyNote>
-              ) : (
-                <LineList columns="minmax(0,1fr) auto" label="Banned addresses">
-                  {jail.bannedIps.map((ip) => (
-                    <LineRow key={ip} className="h-11">
-                      <LineCell className="min-w-0">
-                        <AddressLine value={ip} />
-                      </LineCell>
-                      <LineCell end>
-                        {/* The row's verbs behind its one ⋯, named and worded, where
-                                two bare icons (an open lock, a shield) said neither. */}
-                        {admin && (
-                          <VerbMenu
-                            label={`Actions for ${ip}`}
-                            verbs={[
-                              {
-                                key: "unban",
-                                label: `Unban ${ip}`,
-                                icon: LockOpen,
-                                disabled: busy === ip,
-                                run: () => void act(ip, "unban", { ip }, `${ip} unbanned`),
-                              },
-                              {
-                                key: "ignore",
-                                label: `Never ban ${ip} again`,
-                                icon: Shield,
-                                disabled: busy === ip,
-                                run: () =>
-                                  void act(
-                                    ip,
-                                    "ignore",
-                                    { ip, add: true },
-                                    `${ip} added to the allowlist`,
-                                  ),
-                              },
-                            ]}
-                          />
-                        )}
-                      </LineCell>
-                    </LineRow>
-                  ))}
-                </LineList>
-              )}
-            </PanelBody>
-          </Panel>
-
-          <JailPolicySection policy={policy} />
-        </>
+        <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-0">
+          <ViewTabList
+            label={`Views of ${name}`}
+            views={[
+              { key: "overview", label: "Overview" },
+              { key: "log", label: "Log" },
+            ]}
+            value={tab}
+            className={cn("mt-3", GUTTER)}
+          />
+          <TabsContent
+            value="overview"
+            className={cn("min-h-0 flex-1 overflow-y-auto", tab === "overview" && "animate-rise")}
+          >
+            <div className={READING}>
+              <JailFindings jail={jail} policy={policy.data} client={client} />
+              <BannedNow
+                name={name}
+                bans={bans}
+                total={jail?.currentlyBanned}
+                offenders={offenders.data}
+                client={client}
+                admin={admin}
+                onChanged={changed}
+              />
+              <Section
+                title="Policy"
+                actions={
+                  admin && jail ? (
+                    <Button size="xs" variant="outline" onClick={() => setTuning(true)}>
+                      Tune
+                    </Button>
+                  ) : undefined
+                }
+              >
+                <JailPolicyList policy={policy} />
+              </Section>
+              <Section title="What it does">
+                <JailActionsList policy={policy} />
+              </Section>
+            </div>
+          </TabsContent>
+          <TabsContent value="log" className={WORKBENCH_PANE}>
+            {tab === "log" && <JailLog name={name} log={log} onChanged={changed} />}
+          </TabsContent>
+        </Tabs>
       )}
 
       <BanDialog
         open={banning}
         onOpenChange={setBanning}
-        targets={[{ engine: "fail2ban", jail: name }]}
+        targets={[{ engine: "fail2ban", jail: name, banTime: jail?.banTime }]}
         blocks={blocks.data}
         onBanned={changed}
       />
       {tuning && (
         <JailTuning
           jail={name}
-          clientIp={exposure?.client}
+          clientIp={client}
           open
           onOpenChange={(open) => !open && setTuning(false)}
           onSaved={() => {
@@ -322,60 +301,280 @@ export function JailPage() {
           }}
         />
       )}
-    </DetailPage>
+    </>
   )
 }
 
+/** The view in the address: Overview bare, `?tab=log` for the log. */
+function useView(): [View, (next: string) => void] {
+  const requested = useSearchParams().get("tab")
+  const asked: View = requested === "log" ? "log" : "overview"
+  const [chosen, setChosen] = useState<View>(asked)
+  const [seen, setSeen] = useState(requested)
+  if (requested !== seen) {
+    setSeen(requested)
+    setChosen(asked)
+  }
+  const set = useCallback((next: string) => {
+    const view: View = (VIEWS as readonly string[]).includes(next) ? (next as View) : "overview"
+    setChosen(view)
+    const url = new URL(window.location.href)
+    if (view === "overview") url.searchParams.delete("tab")
+    else url.searchParams.set("tab", view)
+    window.history.replaceState(null, "", `${url.pathname}${url.search}`)
+  }, [])
+  return [chosen, set]
+}
+
 /**
- * The other jails, beside the one being read (`Rail`): the list this page
- * was opened from, so the next jail is one press and the current one is
- * filled. Each row is the jail's mark with its state in the corner, its name
- * over the log it reads, and how many it holds.
+ * What is wrong with this jail, each with what to do: a log it reads that is
+ * not on this host, a journal match blind to sshd-session, a jail fail2ban
+ * would not report on, the reader's own address held, and the policy's own
+ * findings (a ban that lands on a port sshd no longer listens on, a value a
+ * restart would change). Nothing for the expected state.
  */
-function JailRail({
-  jails,
-  current,
-  loading,
+function JailFindings({
+  jail,
+  policy,
+  client,
 }: {
-  jails: Fail2banJail[]
-  current: string
-  loading: boolean
+  jail?: Fail2banStatus["jails"][number]
+  policy?: JailPolicy
+  client?: string
 }) {
+  if (!jail) return null
+  const found: Finding[] = []
+  if (client && jail.bannedIps.some((ip) => covers(ip, client)))
+    found.push({
+      id: "own",
+      level: "critical",
+      title: "Your address is banned here",
+      detail: `${client} is held by this jail.`,
+    })
+  if (readsNothing(jail))
+    found.push({
+      id: "missing",
+      level: "critical",
+      title: "It reads nothing",
+      detail: `${jail.missing!.join(", ")} is not on this host, so it bans nobody.`,
+    })
+  if (jail.missesSessions)
+    found.push({
+      id: "sessions",
+      level: "warning",
+      title: "It misses sshd-session",
+      detail: "This OpenSSH logs failed logins as sshd-session, which its match leaves out.",
+    })
+  if (jail.error)
+    found.push({
+      id: "error",
+      level: "warning",
+      title: "fail2ban would not report on it",
+      detail: jail.error,
+    })
+  for (const [i, finding] of (policy?.findings ?? []).entries())
+    found.push({
+      id: `policy-${i}`,
+      level: finding.level,
+      title: finding.level === "critical" ? "Its bans do not stop the traffic" : "Check its policy",
+      detail: finding.text,
+    })
+  if (found.length === 0) return null
+  // The worst first: a ban that stops nothing outranks a value a restart changes.
+  const rank = { critical: 0, warning: 1, notice: 2 } as const
+  found.sort((a, b) => rank[a.level] - rank[b.level])
+  return <FindingList findings={found} emptyLabel="" />
+}
+
+/**
+ * Who the jail holds now, with when each ban began and ends
+ * (`banip --with-time`), and how many times the record has seen it banned.
+ * A ban the jail holds past the list's cap is counted, not listed.
+ */
+function BannedNow({
+  name,
+  bans,
+  total,
+  offenders,
+  client,
+  admin,
+  onChanged,
+}: {
+  name: string
+  bans: { data?: JailBans; error?: Error; loading: boolean; refresh: () => void }
+  total?: number
+  offenders?: BanSummary
+  client?: string
+  admin: boolean
+  onChanged: () => void
+}) {
+  const [busy, setBusy] = useState<string>()
+  const times = useMemo(
+    () => new Map((offenders?.offenders ?? []).map((offender) => [offender.ip, offender.bans])),
+    [offenders],
+  )
+  const act = async (ip: string, path: string, body: unknown, done: string) => {
+    setBusy(ip)
+    try {
+      await post(`/fail2ban/${encodeURIComponent(name)}/${path}`, body)
+      notify.success(done)
+      onChanged()
+    } catch (err) {
+      notify.error("Could not apply", err)
+    } finally {
+      setBusy(undefined)
+    }
+  }
+  const list = bans.data?.bans ?? []
   return (
-    <Rail
-      slot="jail-rail"
-      label="Jails"
-      caption={loading ? "Reading the jails…" : plural(jails.length, "jail")}
-      rows={jails}
-      keyOf={(jail) => jail.name}
-      current={(jail) => jail.name === current}
-      row={(jail, here) => (
-        <RailRow
-          item={jail.name}
-          name={jail.name}
-          label={`${jail.name}, ${jail.currentlyBanned} banned`}
-          current={here}
-          href={jailHref(jail.name)}
-          mark={
-            <JailMark
-              name={jail.name}
-              className="size-7 rounded-md [&_img]:size-4 [&_svg]:size-4"
-            />
-          }
-          dot={
-            <StatusDot
-              tone={jail.currentlyBanned > 0 ? "warning" : "running"}
-              className="size-1.5"
-            />
-          }
-          end={<RailFigure>{jail.currentlyBanned}</RailFigure>}
-        >
-          <RailName current={here}>{jail.name}</RailName>
-          <RailLine className="font-mono">{jail.fileList[0] ?? "no log named"}</RailLine>
-        </RailRow>
+    <Section title="Banned now" count={total}>
+      {bans.error && !bans.data ? (
+        <ErrorState error={bans.error} onRetry={bans.refresh} retryable />
+      ) : bans.loading && !bans.data ? (
+        <LoadingRows rows={3} hold />
+      ) : list.length === 0 ? (
+        <EmptyNote>Nobody is banned right now.</EmptyNote>
+      ) : (
+        <div className="@container/banned flex min-w-0 flex-col gap-3">
+          <Panel framed>
+            <Table aria-label="Banned addresses">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="pl-5">Address</TableHead>
+                  <TableHead className="hidden @2xl/banned:table-cell">Since</TableHead>
+                  <TableHead>Until</TableHead>
+                  <TableHead className="hidden text-right @2xl/banned:table-cell">Banned</TableHead>
+                  <TableHead className="pr-5">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {list.map((ban) => (
+                  <BanRow
+                    key={ban.ip}
+                    ban={ban}
+                    times={times.get(ban.ip)}
+                    mine={Boolean(client && covers(ban.ip, client))}
+                    verbs={
+                      admin
+                        ? [
+                            {
+                              key: "unban",
+                              label: "Release",
+                              icon: LockOpen,
+                              disabled: busy === ban.ip,
+                              run: () =>
+                                void act(ban.ip, "unban", { ip: ban.ip }, `${ban.ip} released`),
+                            },
+                            {
+                              key: "ignore",
+                              label: "Never ban",
+                              icon: Shield,
+                              disabled: busy === ban.ip,
+                              run: () =>
+                                void act(
+                                  ban.ip,
+                                  "ignore",
+                                  { ip: ban.ip, add: true },
+                                  `${ban.ip} is never banned by ${name}`,
+                                ),
+                            },
+                          ]
+                        : []
+                    }
+                  />
+                ))}
+              </TableBody>
+            </Table>
+          </Panel>
+          {bans.data?.capped && total !== undefined && (
+            <span className="numeric text-hint text-muted-foreground">
+              {list.length.toLocaleString()} of {total.toLocaleString()}; the list stops at{" "}
+              {list.length.toLocaleString()}
+            </span>
+          )}
+        </div>
       )}
-      loading={loading}
-      loadingRows={3}
+    </Section>
+  )
+}
+
+function BanRow({
+  ban,
+  times,
+  mine,
+  verbs,
+}: {
+  ban: JailBan
+  times?: number
+  mine: boolean
+  verbs: Verb[]
+}) {
+  const until = ban.permanent ? "for good" : ban.until ? relativeTime(ban.until) : "—"
+  return (
+    <TableRow data-slot="ban-row">
+      <TableCell className="w-[55%] max-w-0 py-2.5 pl-5 @2xl/banned:w-[36%]">
+        <span className="flex h-[1lh] min-w-0 items-center gap-2 overflow-hidden">
+          <AddressLine value={ban.ip} />
+          {mine && <Tag tone="danger">you</Tag>}
+        </span>
+      </TableCell>
+      <TableCell className="numeric hidden py-2.5 whitespace-nowrap text-muted-foreground @2xl/banned:table-cell">
+        {ban.since ? relativeTime(ban.since) : "—"}
+      </TableCell>
+      <TableCell className="numeric w-full py-2.5 whitespace-nowrap text-muted-foreground @2xl/banned:w-auto">
+        {until}
+      </TableCell>
+      <TableCell className="numeric hidden py-2.5 text-right text-muted-foreground @2xl/banned:table-cell">
+        {times ? `${times.toLocaleString()}×` : "—"}
+      </TableCell>
+      <TableCell className="py-2 pr-5 text-right">
+        {verbs.length > 0 && <VerbMenu verbs={verbs} label={`Actions for ${ban.ip}`} />}
+      </TableCell>
+    </TableRow>
+  )
+}
+
+/** fail2ban's log narrowed to this jail, as a workbench. */
+function JailLog({
+  name,
+  log,
+  onChanged,
+}: {
+  name: string
+  log: ReturnType<typeof useHostLog>
+  onChanged: () => void
+}) {
+  const lineVerbs = useAddressLineVerbs({
+    comment: `blocked from the ${name} jail's log`,
+    onBlocked: onChanged,
+    blockOn: OFFENCES,
+  })
+  const sources = useMemo(() => (log.data ? [log.data] : []), [log.data])
+  // Narrowed to the jail once, as the pane opens; the reader can widen it.
+  const ask = useMemo(() => ({ key: `jail-${name}`, fields: { jail: [name] } }), [name])
+  if (log.error && !log.data)
+    return (
+      <div className={cn("py-6", GUTTER)}>
+        <ErrorState error={log.error} onRetry={log.refresh} retryable />
+      </div>
+    )
+  if (sources.length === 0)
+    return (
+      <div className={cn("py-6", GUTTER)}>
+        <LoadingRows rows={8} hold />
+      </div>
+    )
+  return (
+    <ServiceLogs
+      sources={sources}
+      storageKey={`security.jail.${name}.log`}
+      lineVerbs={lineVerbs}
+      ask={ask}
+      flush
+      size="fill"
+      className="min-h-0 flex-1"
     />
   )
 }

@@ -3,6 +3,7 @@ package netsec
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMergeBlocksFoldsEnginesByAddressAndNamesCoveringRanges(t *testing.T) {
@@ -93,6 +94,65 @@ func TestBlockPrefixCanonicalisesMappedAndHostForms(t *testing.T) {
 	for _, bad := range []string{"Anywhere", "", "203.0.113.9/40"} {
 		if _, ok := refusedPrefix(bad); ok {
 			t.Errorf("accepted %q", bad)
+		}
+	}
+}
+
+// Raw iptables names its chain where ufw says IN, and its catch-all rules
+// are from 0.0.0.0/0: the INPUT drop of an address is merged, the catch-all
+// is not a range that covers every address.
+func TestMergeBlocksReadsIptablesInputDropsAndSkipsCatchAlls(t *testing.T) {
+	fw := &FirewallStatus{Available: true, Rules: []Rule{
+		{Number: 1, Action: "DROP", Direction: "INPUT", From: "198.51.100.23"},
+		{Number: 2, Action: "DROP", Direction: "INPUT", From: "0.0.0.0/0"},
+		{Number: 3, Action: "REJECT", Direction: "INPUT", From: "::/0"},
+		{Number: 4, Action: "DROP", Direction: "OUTPUT", From: "0.0.0.0/0", To: "192.0.2.9"},
+	}}
+	f2b := &Fail2banStatus{Available: true, Running: true, Jails: []Jail{{Name: "sshd", BannedIPs: []string{"203.0.113.9"}}}}
+	v := MergeBlocks(f2b, nil, false, fw)
+	if v.Distinct != 2 || v.Covered != 0 {
+		t.Fatalf("distinct %d covered %d: %+v", v.Distinct, v.Covered, v.Entries)
+	}
+	for _, e := range v.Entries {
+		if e.Value == "198.51.100.23" && e.Sources[0].Ref != "1" {
+			t.Errorf("drop = %+v", e)
+		}
+		if len(e.CoveredBy) > 0 {
+			t.Errorf("%s covered by %v", e.Value, e.CoveredBy)
+		}
+	}
+}
+
+func TestBanTimesLandOnTheJailThatHoldsTheAddress(t *testing.T) {
+	f2b := &Fail2banStatus{Available: true, Running: true, Jails: []Jail{
+		{Name: "sshd", BannedIPs: []string{"203.0.113.9", "2001:db8::7"}},
+		{Name: "nginx", BannedIPs: []string{"203.0.113.9"}},
+	}}
+	v := MergeBlocks(f2b, nil, false, nil)
+	since := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	v.AddBanTimes(map[string]map[string]JailBan{
+		"sshd": {
+			"203.0.113.9": {IP: "203.0.113.9", Since: since, Until: since.Add(10 * time.Minute)},
+			"2001:db8::7": {IP: "2001:db8::7", Since: since, Permanent: true},
+		},
+	})
+	for _, e := range v.Entries {
+		for _, src := range e.Sources {
+			switch {
+			case e.Value == "203.0.113.9" && src.Ref == "sshd":
+				if src.Since != "2026-12-11T12:00:00Z" || src.Until != "2026-12-11T12:10:00Z" {
+					t.Errorf("sshd times = %+v", src)
+				}
+			case e.Value == "203.0.113.9" && src.Ref == "nginx":
+				// Another jail's hold on the same address keeps its own times.
+				if src.Since != "" || src.Until != "" {
+					t.Errorf("nginx took sshd's times: %+v", src)
+				}
+			case e.Value == "2001:db8::7":
+				if !src.Permanent || src.Until != "" {
+					t.Errorf("permanent = %+v", src)
+				}
+			}
 		}
 	}
 }

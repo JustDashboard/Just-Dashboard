@@ -100,9 +100,12 @@ const firewall = {
   rules: [],
 }
 
-const jails = {
+export const jails = {
   available: true,
   running: true,
+  version: "1.0.2",
+  since: iso(60 * 24 * 2),
+  logTarget: "/var/log/fail2ban.log",
   jails: [
     {
       name: "sshd",
@@ -112,8 +115,52 @@ const jails = {
       totalBanned: 41,
       bannedIps: ["203.0.113.9", "198.51.100.4"],
       fileList: ["/var/log/auth.log"],
+      banTime: 7200,
+      findTime: 600,
+      maxRetry: 5,
     },
   ],
+}
+
+/** The sshd jail's two bans with their times, as `banip --with-time` gives them. */
+export const sshdBans = {
+  jail: "sshd",
+  bans: [
+    { ip: "203.0.113.9", since: iso(40), until: iso(40 - 120) },
+    { ip: "198.51.100.4", since: iso(95), until: iso(95 - 120) },
+  ],
+}
+
+/**
+ * Debian 12 as shipped on a host with no rsyslog: the sshd jail names
+ * /var/log/auth.log, which is not there, and fail2ban will not start.
+ */
+export const fail2banMissingLog = {
+  available: true,
+  running: false,
+  version: "1.0.2",
+  jails: [],
+  error: "Failed to access socket path: /var/run/fail2ban/fail2ban.sock. Is fail2ban running?",
+  fault: {
+    unit: "failed",
+    reason: "missing-log",
+    jail: "sshd",
+    said: "ERROR   Failed during configuration: Have not found any log file for sshd jail",
+    journal: true,
+  },
+}
+
+/** fail2ban on Rocky 9, where it is EPEL's and EPEL is not set up. */
+export const fail2banOnRocky = {
+  available: false,
+  running: false,
+  jails: [],
+  install: {
+    family: "rhel",
+    packages: ["epel-release", "fail2ban"],
+    command: "dnf install -y epel-release && dnf install -y fail2ban",
+    epel: true,
+  },
 }
 
 const offenders = {
@@ -688,7 +735,7 @@ export const blocks = {
       range: false,
       engines: ["crowdsec", "fail2ban"],
       sources: [
-        { engine: "fail2ban", ref: "sshd" },
+        { engine: "fail2ban", ref: "sshd", since: iso(40), until: iso(40 - 120) },
         {
           engine: "crowdsec",
           ref: "11",
@@ -806,6 +853,8 @@ export async function mockIntrusion(
           refusal.status,
         )
       }
+      if (/^\/fail2ban\/[^/]+\/journal$/.test(path))
+        return json(route, { file: "/etc/fail2ban/jail.d/99-just-dashboard.local", restarted: true })
       return json(route, { output: "ok" })
     }
     if (options.forbidden?.includes(path)) {
@@ -834,6 +883,8 @@ export async function mockIntrusion(
         return json(route, offenders)
       case "/fail2ban/sshd/policy":
         return json(route, sshdPolicy)
+      case "/fail2ban/sshd/bans":
+        return json(route, sshdBans)
       case "/security/blocks":
         return json(route, blocks)
       case "/security/boundary/check":

@@ -30,6 +30,63 @@ export type Fail2banJail = {
   totalBanned: number
   bannedIps: string[]
   fileList: string[]
+  /** What a jail on `backend = systemd` reads instead of a file. */
+  journalMatch?: string
+  /** Watched files this host does not have. */
+  missing?: string[]
+  /** A journal jail on sshd that matches neither sshd-session nor its unit. */
+  missesSessions?: boolean
+  /** `bannedIps` stops short of `currentlyBanned`. */
+  bannedCapped?: boolean
+  /** The policy in force, in seconds and a count, where it was read. */
+  banTime?: number
+  findTime?: number
+  maxRetry?: number
+  /** fail2ban listed the jail and would not report on it. */
+  error?: string
+}
+
+/** Why an installed fail2ban is not answering. */
+export type Fail2banFault = {
+  /** systemd's ActiveState for fail2ban.service, where it was asked. */
+  unit?: string
+  reason?: "missing-log" | "config" | "socket" | "permission"
+  jail?: string
+  /** The line that says so, from the unit's journal or the client. */
+  said?: string
+  /** The jail's filter can read the journal: POST /fail2ban/{jail}/journal. */
+  journal?: boolean
+}
+
+/** How fail2ban comes onto this host. */
+export type Fail2banInstall = {
+  family?: "debian" | "rhel" | "fedora" | "suse" | "arch"
+  packages: string[]
+  command: string
+  /** fail2ban is EPEL's here and EPEL is not set up yet. */
+  epel?: boolean
+}
+
+/** What pointing a jail at the journal did. */
+export type JailJournalResult = {
+  file: string
+  restarted?: boolean
+  reloaded?: boolean
+  warning?: string
+}
+
+/** One ban a jail holds now. A permanent ban has no `until`. */
+export type JailBan = {
+  ip: string
+  since?: string
+  until?: string
+  permanent?: boolean
+}
+
+export type JailBans = {
+  jail: string
+  bans: JailBan[]
+  capped?: boolean
 }
 
 /** A jail's working policy: this many failures in this window earns this ban. */
@@ -141,7 +198,11 @@ export type BlockedEntry = {
     ref: string
     detail?: string
     origin?: string
+    /** When a fail2ban ban began. */
+    since?: string
     until?: string
+    /** A fail2ban ban that never ends. */
+    permanent?: boolean
     community?: boolean
   }[]
   engines: BlockEngine[]
@@ -175,6 +236,8 @@ export type BanSummary = {
   byJail: Record<string, number>
   perDay: { day: string; count: number }[]
   since?: string
+  /** Where the record was read: the log's path, "journal", or none kept. */
+  source?: string
 }
 
 export type LoginSession = {

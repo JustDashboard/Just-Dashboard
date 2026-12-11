@@ -1,0 +1,2 @@
+2026-12-11 12:31:53,450 fail2ban                [2207]: ERROR   Failed during configuration: Have not found any log file for sshd jail
+2026-12-11 12:31:53,450 fail2ban                [2207]: ERROR   ERROR: test configuration failed

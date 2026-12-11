@@ -189,13 +189,15 @@ each row's menu; an address the firewall already denies reads "blocked"), and th
 "N new logins · Show"). Checked by `security-logins.spec.ts` and `security-ui.spec.ts`; captures of
 every state with `JD_SECURITY_SHOTS=<folder>` and `security-logins-shots.spec.ts`
 
-Intrusion (0.8.7) is an identity line, a picture of the internet, this server and the three
-engines, and one engine at a time as a view in the address: `?tab=fail2ban`, `crowdsec`, `suricata`
-or `blocked` (every engine's refused addresses folded by address). Without `tab` it opens on the
-first engine that is installed. A jail is a page, `/security/intrusion/jails/[jail]`: what it holds
-with Unban and Never ban again on each address, its policy, and Ban an address, Tune and Release
-every ban as its verbs. One form bans through CrowdSec or a jail. A stopped fail2ban is started
-from the page (`POST /systemd/fail2ban.service/start`, `service.control`) and an absent one is
+Intrusion (0.9.3) is an identity line and a view strip: the Overview (findings, the engines as a
+table, every refused address once), then `?tab=fail2ban`, `crowdsec`, `suricata` for each installed
+engine and `?tab=log` for their logs; `?tab=blocked` lands on the Overview. A jail is a page,
+`/security/intrusion/jails/[jail]`: its findings, who it holds with when each ban began and ends,
+Release and Never ban on each address, its policy, and Ban, Tune and Release all as its verbs. One
+form bans through CrowdSec or a jail, and refuses your own address and a malformed one as it is
+typed. A stopped fail2ban is started from the page (`POST /systemd/fail2ban.service/start`,
+`service.control`), one that failed on a jail's missing log is pointed at the journal
+(`POST /fail2ban/{jail}/journal`), and an absent one is
 installed from it. SSH (0.8.7) stages its directives in one column and applies them through the
 shared save bar and a review dialog; `?setting=<key>` still lands on a directive.
 
@@ -283,20 +285,27 @@ that route returning (see the decisions page).
   a fresh response. A staged change is judged against the access boundary as it is made
   (`useBoundaryCheck`); the review shows what it does to tunnels, holds its button while a change
   would cut the way in, and confirming it acknowledges it.
-- **Intrusion** (0.8.7) opens on an identity line whose state is the worst thing true of any engine
-  and whose command bans an address through either engine (`ban-dialog.tsx`), then a picture of the
-  internet, this server and the three engines (`intrusion-picture.tsx`). One engine is on screen at a
-  time as a view in the address (`?tab=fail2ban`, `crowdsec`, `suricata`; the first installed engine
-  without one), and `?tab=blocked` is every refused address once, with each engine holding it and the
-  broader blocks it already sits inside (`blocks-panel.tsx`). fail2ban's view is its readings as
-  lines, the jails as one-line cards that carry the watched service, current state and counts, repeat
-  offenders as a `RankList`, and Activity: fail2ban's own log, every strike as well as every ban;
-  where fail2ban writes only to its journal, the offenders' fold says Activity reads it instead
-  rather than "nothing has been banned". A jail is a page (`/security/intrusion/jails/[jail]`,
-  `jail-page.tsx`, the other jails as a rail from `xl`): what it holds with Unban and Never ban again
-  on each address, its **Policy** (the rule as a sentence, what it reads, what each action does with
-  a ban, whether the sshd ban covers sshd's actual port, and values a restart would change), and Ban
-  an address, Tune and Release every ban as its verbs. The tuning form is a dialog: it shows the
+- **Intrusion** (0.9.3) opens on an identity line whose state is the worst thing true of any engine
+  and whose command bans an address through either engine (`ban-dialog.tsx`), then a view strip
+  (`intrusion-panels.tsx`). The picture that stood under the line (`intrusion-picture.tsx`) is gone.
+  The **Overview** (`intrusion-overview.tsx`) is findings that each carry their fix, the engines as a
+  framed table (what each reads, its state, what it holds; an absent one is a row with Install, never
+  a tab), and **Blocked now** (`blocks-panel.tsx`): every refused address once, who holds it, why and
+  until when, with Release, Look up and Block for good in each row's menu, a search and a holder
+  filter past eight rows, your own address marked "you" and never offered a block, and the 500-entry
+  cap said. An engine is a view (`?tab=fail2ban`, `crowdsec`, `suricata`) and their logs are one
+  workbench (`?tab=log`, `intrusion-log.tsx`, a source picker per engine). fail2ban's view
+  (`fail2ban-panel.tsx`) is its engine line (version, jails, since, where it logs), the jails as a
+  table (watches, failing, banned, total, the policy in words; `⋯` holds Tune and Release all), the
+  last 24 hours as four readings that each open the log narrowed, and repeat offenders as a
+  `RankList` with its verbs as words. Not installed is the install with the command to type (EPEL
+  first on the RHEL family); stopped, failed or silent says why from the backend's `fault` with Start
+  or the journal fix, and the daemon's words under a fold. A jail is a page
+  (`/security/intrusion/jails/[jail]`, `jail-page.tsx`, no rail): findings, **Banned now** as a table
+  (since, until, times banned; Release and Never ban in each row's menu), its **Policy** (the rule as
+  a sentence, each value and what a restart would load, the allowlist), **What it does** (what it
+  reads, what each action does with a ban, whether the sshd ban covers sshd's actual port), and its
+  log as `?tab=log`. The tuning form is a dialog: it shows the
   subject, groups the three policy numbers, and offers the browser's address for the allowlist; draft
   values use fail2ban's lowercase parameter names while the saved configuration uses camel case.
   CrowdSec and Suricata each open on their install where they are missing (`components/install-handoff.tsx`):

@@ -754,23 +754,23 @@ test("a jail's page bans an address by hand and the tuning offers the caller's o
 }) => {
   const mutations: Mutation[] = []
   await mockSecurity(page, mutations)
-  await page.goto("/security/intrusion")
+  await page.goto("/security/intrusion?tab=fail2ban")
   await loaded(page)
 
-  // No row of figures: fail2ban as its own mark, and each jail a card that
-  // opens its page.
+  // No row of figures: fail2ban as its own mark, and the jails a table
+  // whose names open their pages.
   await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
   await expect(
     page.locator("[data-slot=engine-head]").locator('img[src="/logos/fail2ban.webp"]'),
   ).toHaveCount(1)
-  const jail = page.locator("[data-slot=choice-row]").filter({ hasText: "sshd" })
-  await expect(jail).toHaveCount(1)
-  await expect(jail).toContainText("banned now")
+  const jails = page.getByRole("table", { name: "Jails" }).locator("[data-slot=jail-row]")
+  await expect(jails).toHaveCount(2)
+  const jail = jails.filter({ has: page.getByRole("link", { name: "sshd", exact: true }) })
   await jail.getByRole("link", { name: "sshd", exact: true }).click()
   await expect(page).toHaveURL(/\/security\/intrusion\/jails\/sshd$/)
   await page.getByRole("button", { name: "Ban an address" }).click()
   const ban = page.getByRole("dialog", { name: "Ban an address" })
-  await ban.getByLabel("Address", { exact: true }).fill("192.0.2.200")
+  await ban.getByLabel("Address or range").fill("192.0.2.200")
   await ban.getByRole("button", { name: "Ban", exact: true }).click()
   await expect
     .poll(() => mutations.find((m) => m.path === "/fail2ban/sshd/ban")?.body)
@@ -789,19 +789,21 @@ test("an offender is blocked with a plain deny and looked up on the tools page",
 }) => {
   const mutations: Mutation[] = []
   await mockSecurity(page, mutations)
-  await page.goto("/security/intrusion")
+  await page.goto("/security/intrusion?tab=fail2ban")
   await loaded(page)
 
-  // A ranked list with its figures in columns, no bar under a name.
+  // A ranked list with its figures in columns, no bar under a name, and its
+  // verbs words behind the row's one menu.
   const row = page.locator("[data-slot=rank-row]").filter({ hasText: "203.0.113.9" }).first()
   await expect(row.locator("[data-slot=rank-value]")).toContainText("bans")
   await expect(page.getByRole("tabpanel").getByRole("meter")).toHaveCount(0)
-  await row.getByRole("button", { name: "Block at the firewall" }).click()
+  await row.getByRole("button", { name: "Actions for 203.0.113.9" }).click()
+  await page.getByRole("menuitem", { name: "Block at the firewall" }).click()
   await expect
     .poll(() => mutations.find((m) => m.path === "/firewall/rules")?.body)
     .toEqual({ action: "deny", direction: "in", from: "203.0.113.9", comment: "repeat offender" })
 
-  await row.getByRole("button", { name: "More actions" }).click()
+  await row.getByRole("button", { name: "Actions for 203.0.113.9" }).click()
   await page.getByRole("menuitem", { name: /Who owns this address/ }).click()
   await expect(page).toHaveURL(/\/network\/tools\?tool=asn&target=203\.0\.113\.9/)
   // Arriving narrows the page to the one tool, with the address filled in.
@@ -1146,7 +1148,7 @@ test("intrusion's activity is fail2ban's own log, strikes and repeat offenders i
   page,
 }) => {
   const logs = await mockSecurity(page)
-  await page.goto("/security/intrusion")
+  await page.goto("/security/intrusion?tab=fail2ban")
   await loaded(page)
 
   // The log's last day as four lines, no grid of tiles.
@@ -1155,10 +1157,12 @@ test("intrusion's activity is fail2ban's own log, strikes and repeat offenders i
   await expect(reading(page, "Strikes")).toContainText("8 in the last 24 hours")
   await expect(reading(page, "Bans")).toContainText("3 in the last 24 hours")
 
-  const activity = page
-    .locator("[data-slot=panel]")
-    .filter({ has: page.getByRole("heading", { name: "Activity", exact: true }) })
-  const lines = activity.getByLabel("Log lines")
+  // The log is a view of its own, the window's height: a reading opens it.
+  await page.getByRole("button", { name: "Log", exact: true }).click()
+  await expect(page.getByRole("tab", { name: "Log" })).toHaveAttribute("aria-selected", "true")
+  await expect(page).toHaveURL(/\?tab=log$/)
+  const pane = page.getByRole("tabpanel")
+  const lines = pane.getByLabel("Log lines")
   await expect(lines.getByText("strike", { exact: true }).first()).toBeVisible()
   await expect(lines.getByText("ban increased", { exact: true })).toBeVisible()
   expect(logs.sockets.at(-1)!.get("source")).toBe("file:/var/log/fail2ban.log")
@@ -1167,14 +1171,14 @@ test("intrusion's activity is fail2ban's own log, strikes and repeat offenders i
   // Every strike and ban is an address a deny answers; one in ignoreip is
   // one the operator trusts.
   await lines.getByText(/\[sshd\] Ignore 198\.51\.100\.20/).click()
-  await expect(activity.getByRole("button", { name: "Only this event" })).toBeVisible()
-  await expect(activity.getByRole("button", { name: "Block at the firewall" })).toHaveCount(0)
+  await expect(pane.getByRole("button", { name: "Only this event" })).toBeVisible()
+  await expect(pane.getByRole("button", { name: "Block at the firewall" })).toHaveCount(0)
   await lines.getByText(/\[sshd\] Found 198\.51\.100\.61/).click()
-  await expect(activity.getByRole("button", { name: "Block at the firewall" })).toBeVisible()
+  await expect(pane.getByRole("button", { name: "Block at the firewall" })).toBeVisible()
 
-  await activity.getByRole("button", { name: "Insights", exact: true }).click()
-  await expect(activity.getByRole("heading", { name: "Strikes by jail" })).toBeVisible()
-  await expect(activity.getByRole("heading", { name: "Repeat offenders" })).toBeVisible()
+  await pane.getByRole("button", { name: "Insights", exact: true }).click()
+  await expect(pane.getByRole("heading", { name: "Strikes by jail" })).toBeVisible()
+  await expect(pane.getByRole("heading", { name: "Repeat offenders" })).toBeVisible()
   const offenders = logs.searches.find((s) => s.get("facets") === "client")!
   expect(offenders.getAll("f")).toEqual(["event:ban"])
 })
@@ -1184,17 +1188,25 @@ test("with no fail2ban.log the activity is read from its unit's journal", async 
     sources: HOST_LOG_SOURCES.filter((s) => s.id !== "file:/var/log/fail2ban.log"),
   })
   await page.route("**/api/v1/fail2ban/offenders**", (route) =>
-    json(route, { ...offenders, bans: 0, unbans: 0, offenders: [], perDay: [], since: undefined }),
+    json(route, {
+      ...offenders,
+      bans: 0,
+      unbans: 0,
+      offenders: [],
+      perDay: [],
+      since: undefined,
+      source: "journal",
+    }),
   )
-  await page.goto("/security/intrusion")
+  await page.goto("/security/intrusion?tab=log")
   await expect(
     page.getByLabel("Log lines").getByText("strike", { exact: true }).first(),
   ).toBeVisible()
   expect(logs.sockets.at(-1)!.get("source")).toBe("journal:fail2ban.service")
-  // The fold above reads the file, which this host does not keep: it points
-  // at Activity rather than saying nothing was ever banned.
-  await expect(page.getByText("No bans in fail2ban.log")).toBeVisible()
-  await expect(page.getByText("Nothing has been banned yet")).toHaveCount(0)
+  // The record is read from the same journal, so an empty one is said plainly.
+  await page.getByRole("tab", { name: "fail2ban" }).click()
+  await expect(page.getByText("Nothing has been banned yet.")).toBeVisible()
+  await expect(page.getByText("fail2ban keeps no record on this host.")).toHaveCount(0)
   // The fold draws no frame (§2).
   expect(await framedNonTables(page), "a framed block that is not a table").toEqual([])
 })
@@ -1278,7 +1290,7 @@ test.describe("screenshots", () => {
         await expect(source).toHaveValue("100.64.0.0/10")
         await page.screenshot({ path: `${dir}/rule-source-${width}.png` })
         await page.getByRole("button", { name: "Cancel", exact: true }).click()
-        await page.goto("/security/intrusion")
+        await page.goto("/security/intrusion?tab=fail2ban")
         await page.getByRole("button", { name: "Actions for sshd" }).click()
         await page.getByRole("menuitem", { name: "Tune" }).click()
         await expect(page.getByRole("textbox", { name: "Failures", exact: true })).toHaveValue("5")
@@ -1292,7 +1304,7 @@ test.describe("screenshots", () => {
 test("jail policy inputs keep edits and send all three values together", async ({ page }) => {
   const mutations: Mutation[] = []
   await mockSecurity(page, mutations)
-  await page.goto("/security/intrusion")
+  await page.goto("/security/intrusion?tab=fail2ban")
   await page.getByRole("button", { name: "Actions for sshd" }).click()
   await page.getByRole("menuitem", { name: "Tune" }).click()
   const dialog = page.getByRole("dialog")
@@ -1395,7 +1407,7 @@ for (const [path, endpoint, reply, message] of [
     { available: false, settings: [], ports: [], keyedAccounts: [] },
     "No SSH server on this host",
   ],
-  ["intrusion", "/fail2ban/", { available: false }, "fail2ban is not installed"],
+  ["intrusion?tab=fail2ban", "/fail2ban/", { available: false }, "fail2ban is not installed"],
 ] as const) {
   test(`${path} keeps its unavailable state distinct from a healthy reading`, async ({ page }) => {
     await mockSecurity(page, [], { overrides: { [endpoint]: reply } })
@@ -1708,7 +1720,9 @@ test("empty merged blocks describe only listed evidence when an engine is unread
   )
   await page.goto("/security/intrusion?tab=blocked")
   await expect(page.getByText("No blocked addresses are listed in this reading.")).toBeVisible()
-  await expect(page.getByText(/Not read: CrowdSec/)).toBeVisible()
+  await expect(
+    page.getByText("CrowdSec could not be read, so its blocks are missing here."),
+  ).toBeVisible()
   await expect(page.getByText(/4 community decisions/)).toBeVisible()
   await expect(page.getByText("No engine is refusing an address right now.")).toHaveCount(0)
 })

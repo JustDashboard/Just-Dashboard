@@ -1,165 +1,405 @@
 "use client"
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
+import { useRouter } from "next/navigation"
+import { Globe, Inspect, LockOpen, Slash } from "@/components/icons"
+import { del, post } from "@/lib/api"
 import { plural, relativeTime } from "@/lib/format"
-import type { BlockedEntry, BlocksView } from "@/lib/types"
-import { Panel, PanelBody, PanelHeader, PanelToolbar } from "@/components/panel"
-import { sourceLabel } from "@/components/security/blocks"
-import { AddressLine, LineCell, LineList, LineRow } from "@/components/security/line-list"
+import { notify } from "@/lib/toast"
+import { cn } from "@/lib/utils"
+import type { BlockEngine, BlockedEntry, BlocksView } from "@/lib/types"
+import type { useConfirm } from "@/components/confirm-dialog"
+import { Panel } from "@/components/panel"
+import { Section } from "@/components/section"
+import { SearchInput } from "@/components/search-input"
+import { Segments } from "@/components/segments"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { VerbMenu, type Verb } from "@/components/verbs"
+import { blockAddress, toolHref } from "@/components/security/address-verbs"
+import { covers } from "@/components/security/blocks"
+import { holderWords } from "@/components/security/intrusion-model"
+import { AddressLine } from "@/components/security/line-list"
 
-const SHOWN = 25
+/** Rows drawn before "Show all": a campaign leaves thousands. */
+const SHOWN = 50
 
-const ENGINE_NAME = { fail2ban: "fail2ban", crowdsec: "CrowdSec", firewall: "Firewall" } as const
+const HOLDERS: { value: "all" | BlockEngine; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "fail2ban", label: "fail2ban" },
+  { value: "crowdsec", label: "CrowdSec" },
+  { value: "firewall", label: "Firewall" },
+]
 
-/** Address, who holds it, the broader block it is inside. */
-const COLUMNS = "minmax(0,1.1fr) minmax(0,1.6fr) minmax(0,0.9fr)"
+/** Why and Until as columns of their own only where the table has the width (`@container/blocks`). */
+const OWN_COLUMN = "hidden @3xl/blocks:table-cell"
+const SECOND_LINE = "@3xl/blocks:hidden"
+
+type Confirm = ReturnType<typeof useConfirm>["confirm"]
 
 /**
- * Every refused address once, whichever engine refuses it.
+ * Every address anything refuses, once: fail2ban's bans, CrowdSec's decisions
+ * and the firewall's denies folded by address (`/security/blocks`).
  *
- * fail2ban, CrowdSec and the firewall each keep their own list, and a host
- * running two of them holds the same brute-forcer twice: banned by the sshd
- * jail an hour ago, a CrowdSec decision since, inside a /24 somebody denied
- * last month. Each engine's view shows its own list; this one folds them by
- * address so a duplicate, and a ban a broader block already covers, can be
- * seen before another is added. CrowdSec's community decisions that touch
- * nothing else are counted, not listed.
- *
- * It is the page's fourth view. It used to open the page as a framed table
- * above the three engines, with "held 2 times" as a second line under the
- * addresses it was true of; a row is one line now, and an address held more
- * than once says so by carrying more than one name in its second column.
+ * It is the Overview's main table, which is what this page is opened for:
+ * "who is kept out, by what, and until when". It was the page's fourth view
+ * behind a tab, as a line list whose second column was tags; `?tab=blocked`
+ * lands here now. A table read down its columns (D7): the address, who holds
+ * it, why, until when, and the row's verbs behind one `⋯` — Release from the
+ * engine that holds it, Look up, Block for good at the firewall. The reader's
+ * own address is marked and is never offered a block.
  */
 export function BlocksPanel({
   data,
   error,
   loading,
   onRetry,
+  client,
+  admin,
+  destroy,
+  confirm,
+  onChanged,
 }: {
   data?: BlocksView
   error?: Error
   loading: boolean
   onRetry: () => void
+  /** The address this browser reaches the dashboard from. */
+  client?: string
+  /** May release from fail2ban and block. */
+  admin: boolean
+  /** May delete a CrowdSec decision, which is a destructive route. */
+  destroy: boolean
+  confirm: Confirm
+  onChanged: () => void
 }) {
-  const [which, setWhich] = useState<"all" | "twice" | "covered">("all")
+  const router = useRouter()
+  const [query, setQuery] = useState("")
+  const [holder, setHolder] = useState<"all" | BlockEngine>("all")
   const [all, setAll] = useState(false)
+  const [busy, setBusy] = useState<string>()
 
-  if (error && !data) return <ErrorState error={error} onRetry={onRetry} retryable />
-
-  const entries = data?.entries ?? []
-  const twice = entries.filter((e) => e.sources.length > 1)
-  const covered = entries.filter((e) => (e.coveredBy?.length ?? 0) > 0)
-  const shown = which === "twice" ? twice : which === "covered" ? covered : entries
+  const entries = useMemo(() => data?.entries ?? [], [data])
+  const shown = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    return entries.filter(
+      (entry) =>
+        (holder === "all" || entry.engines.includes(holder)) &&
+        (!needle ||
+          entry.value.toLowerCase().includes(needle) ||
+          entry.sources.some((source) =>
+            `${source.ref} ${source.detail ?? ""}`.toLowerCase().includes(needle),
+          )),
+    )
+  }, [entries, holder, query])
   const rows = all ? shown : shown.slice(0, SHOWN)
-  const unread = data?.engines.filter((e) => !e.read) ?? []
+  const unread = data?.engines.filter((e) => !e.read && e.note === "not read") ?? []
+  // The controls are drawn only for a list long enough to want them, and
+  // stay once drawn while the list is filtered down.
+  const long = entries.length > 8
+
+  const act = async (key: string, run: () => Promise<unknown>, done: string, fail: string) => {
+    setBusy(key)
+    try {
+      await run()
+      notify.success(done)
+      onChanged()
+    } catch (err) {
+      notify.error(fail, err)
+    } finally {
+      setBusy(undefined)
+    }
+  }
+
+  const verbsFor = (entry: BlockedEntry): Verb[] => {
+    const mine = Boolean(client && covers(entry.value, client))
+    const verbs: Verb[] = []
+    if (admin) {
+      for (const source of entry.sources) {
+        if (source.engine === "fail2ban")
+          verbs.push({
+            key: `release-${source.ref}`,
+            label: `Release from ${source.ref}`,
+            icon: LockOpen,
+            disabled: busy === entry.value,
+            run: () =>
+              void act(
+                entry.value,
+                () =>
+                  post(`/fail2ban/${encodeURIComponent(source.ref)}/unban`, { ip: entry.value }),
+                `${entry.value} released from ${source.ref}`,
+                "Could not release",
+              ),
+          })
+        else if (source.engine === "crowdsec" && destroy)
+          verbs.push({
+            key: `release-crowdsec-${source.ref}`,
+            label: "Release from CrowdSec",
+            icon: LockOpen,
+            disabled: busy === entry.value,
+            run: () =>
+              confirm({
+                title: `Release ${entry.value}`,
+                confirmLabel: "Release",
+                description: (
+                  <p>The decision is deleted and the address may connect again at the next pull.</p>
+                ),
+                action: async (c) => {
+                  await del(`/security/crowdsec/decisions/${encodeURIComponent(source.ref)}`, {
+                    confirm: c,
+                  })
+                  notify.success(`${entry.value} released`)
+                  onChanged()
+                },
+              }),
+          })
+        else if (source.engine === "firewall")
+          verbs.push({
+            key: `rule-${source.ref}`,
+            label: `Open firewall rule ${source.ref}`,
+            icon: LockOpen,
+            run: () => router.push("/network/firewall"),
+          })
+      }
+    }
+    if (!entry.range)
+      verbs.push(
+        {
+          key: "owner",
+          label: "Who owns it",
+          icon: Globe,
+          run: () => router.push(toolHref("asn", entry.value)),
+        },
+        {
+          key: "ptr",
+          label: "Reverse lookup",
+          icon: Inspect,
+          run: () => router.push(toolHref("dns", entry.value, "PTR")),
+        },
+      )
+    if (admin && !mine && !entry.engines.includes("firewall"))
+      verbs.push({
+        key: "block",
+        label: "Block for good",
+        icon: Slash,
+        danger: true,
+        disabled: busy === entry.value,
+        run: () =>
+          void act(
+            entry.value,
+            () => blockAddress(entry.value, "blocked from the intrusion list"),
+            `${entry.value} blocked at the firewall`,
+            "Could not add the rule",
+          ),
+      })
+    return verbs
+  }
 
   return (
-    <Panel plain>
-      <PanelHeader
-        title="Blocked across engines"
-        actions={
-          data && (
-            <span className="numeric text-hint text-muted-foreground">
-              {plural(data.distinct, "address", "addresses")} ·{" "}
-              {data.engines
-                .filter((e) => e.read)
-                .map((e) => `${ENGINE_NAME[e.engine]} ${e.count}`)
-                .join(" · ")}
-            </span>
-          )
-        }
-      />
-      <PanelToolbar>
-        <ChipStrip aria-label="Which blocked addresses to show">
-          <FilterChip selected={which === "all"} onClick={() => setWhich("all")}>
-            Listed <ChipCount>{entries.length}</ChipCount>
-          </FilterChip>
-          <FilterChip selected={which === "twice"} onClick={() => setWhich("twice")}>
-            Held more than once <ChipCount>{data?.duplicated ?? 0}</ChipCount>
-          </FilterChip>
-          <FilterChip selected={which === "covered"} onClick={() => setWhich("covered")}>
-            Inside a broader block <ChipCount>{data?.covered ?? 0}</ChipCount>
-          </FilterChip>
-        </ChipStrip>
-      </PanelToolbar>
-      <PanelBody flush>
-        {unread.length > 0 && (
-          <p className="border-b border-hairline py-2.5 text-hint text-warning">
-            Not read:{" "}
-            {unread.map((e) => `${ENGINE_NAME[e.engine]} (${e.note ?? "unavailable"})`).join(", ")}.
-            An engine that was not read is not an engine holding nothing.
-          </p>
-        )}
-        {loading && !data ? (
-          <LoadingRows rows={4} hold />
-        ) : shown.length === 0 ? (
-          <EmptyNote>
-            {entries.length === 0
-              ? "No blocked addresses are listed in this reading."
-              : "Nothing under this filter."}
-          </EmptyNote>
-        ) : (
-          <LineList columns={COLUMNS} label="Blocked addresses">
-            {rows.map((entry) => (
-              <BlockRow key={entry.value} entry={entry} />
-            ))}
-          </LineList>
-        )}
-        {data && (shown.length > rows.length || data.communityOnly > 0 || data.truncated) && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline py-2.5">
-            <span className="numeric text-hint text-muted-foreground">
-              {shown.length > rows.length && `${rows.length} of ${shown.length}`}
-              {data.communityOnly > 0 &&
-                ` ${plural(data.communityOnly, "community decision")} touch nothing else and are not listed.`}
-              {data.truncated && " The list stops at 500 entries."}
-            </span>
-            {shown.length > rows.length && (
-              <Button size="xs" variant="ghost" onClick={() => setAll(true)}>
-                Show all {shown.length}
-              </Button>
-            )}
-          </div>
-        )}
-      </PanelBody>
-    </Panel>
+    <Section
+      title="Blocked now"
+      count={data ? data.distinct.toLocaleString() : undefined}
+      actions={
+        long ? (
+          <span className="flex min-w-0 items-center gap-2">
+            <SearchInput
+              dense
+              clearable
+              stopEscape
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Address or jail"
+              aria-label="Search the blocked addresses"
+              containerClassName="w-44 max-sm:w-32"
+            />
+            <Segments
+              label="Held by"
+              value={holder}
+              options={HOLDERS.filter(
+                (option) =>
+                  option.value === "all" ||
+                  data?.engines.some((e) => e.engine === option.value && e.count > 0),
+              )}
+              onChange={setHolder}
+              className="max-md:hidden"
+            />
+          </span>
+        ) : undefined
+      }
+    >
+      {unread.length > 0 && (
+        <p className="text-hint text-warning">
+          {unread.map((e) => HOLDERS.find((h) => h.value === e.engine)?.label).join(" and ")} could
+          not be read, so its blocks are missing here.
+        </p>
+      )}
+      {error && !data ? (
+        <ErrorState error={error} onRetry={onRetry} retryable />
+      ) : loading && !data ? (
+        <LoadingRows rows={4} hold />
+      ) : entries.length === 0 ? (
+        // An engine that was not read, or community decisions left out, is
+        // not an engine holding nothing: the note says only what was listed.
+        <EmptyNote>
+          {unread.length > 0 || data?.communityOnly
+            ? [
+                "No blocked addresses are listed in this reading.",
+                data?.communityOnly &&
+                  `${plural(data.communityOnly, "community decision")} that touch nothing else are not listed.`,
+              ]
+                .filter(Boolean)
+                .join(" ")
+            : "Nothing is blocked right now."}
+        </EmptyNote>
+      ) : (
+        <div className="@container/blocks flex min-w-0 flex-col gap-3">
+          <Panel framed>
+            <Table aria-label="Blocked addresses">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="pl-5">Address</TableHead>
+                  <TableHead>Held by</TableHead>
+                  <TableHead className={OWN_COLUMN}>Why</TableHead>
+                  <TableHead className={OWN_COLUMN}>Until</TableHead>
+                  <TableHead className="pr-5">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((entry) => (
+                  <BlockRow
+                    key={entry.value}
+                    entry={entry}
+                    mine={Boolean(client && covers(entry.value, client))}
+                    verbs={verbsFor(entry)}
+                  />
+                ))}
+                {rows.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={5} className="py-3 pl-5 text-muted-foreground">
+                      Nothing matches.
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </Panel>
+          {(shown.length > rows.length || data?.communityOnly || data?.truncated) && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="numeric text-hint text-muted-foreground">
+                {[
+                  shown.length > rows.length &&
+                    `${rows.length} of ${shown.length.toLocaleString()}`,
+                  data?.truncated && "the list stops at 500",
+                  data?.communityOnly &&
+                    `${plural(data.communityOnly, "community decision")} that touch nothing else are not listed`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+              {shown.length > rows.length && (
+                <Button size="xs" variant="ghost" onClick={() => setAll(true)}>
+                  Show all
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </Section>
   )
 }
 
-function BlockRow({ entry }: { entry: BlockedEntry }) {
-  const holders = entry.sources.map(sourceLabel).join(", ")
-  const inside = entry.coveredBy?.join(", ")
+/** Why an entry is held, in a few words: a scenario, a deny rule, a jail's ban. */
+function whyWords(entry: BlockedEntry): string {
+  const words = entry.sources.map((source) => {
+    if (source.engine === "crowdsec") return source.detail ?? "decision"
+    if (source.engine === "firewall") return "deny rule"
+    return "repeated failures"
+  })
+  const why = [...new Set(words)].join(", ")
+  const inside = entry.coveredBy?.length ? `inside ${entry.coveredBy.join(", ")}` : ""
+  return [why, inside].filter(Boolean).join(" · ")
+}
+
+/**
+ * When the last hold on an entry ends: the latest of its holders' ends, or
+ * "for good" where any of them never ends (a firewall rule, a permanent ban).
+ * Nothing where no holder said.
+ */
+function untilWords(entry: BlockedEntry): { text: string; title?: string } {
+  let latest = 0
+  let forever = false
+  let since: string | undefined
+  for (const source of entry.sources) {
+    if (source.engine === "firewall" || source.permanent) forever = true
+    if (source.until) latest = Math.max(latest, new Date(source.until).getTime())
+    if (source.since && (!since || source.since < since)) since = source.since
+  }
+  const title = since ? `since ${relativeTime(since)}` : undefined
+  if (forever) return { text: "for good", title }
+  if (latest > 0) return { text: relativeTime(new Date(latest).toISOString()), title }
+  return { text: "—", title }
+}
+
+function BlockRow({ entry, mine, verbs }: { entry: BlockedEntry; mine: boolean; verbs: Verb[] }) {
+  const holders = entry.sources.map(holderWords).join(", ")
+  const why = whyWords(entry)
+  const until = untilWords(entry)
   return (
-    <LineRow>
-      <LineCell main under={inside ? `${holders} · inside ${inside}` : holders}>
-        <AddressLine value={entry.value} />
-        {entry.sources.length > 1 && (
-          <span className="numeric shrink-0 text-hint text-warning">
-            held {entry.sources.length} times
-          </span>
-        )}
-      </LineCell>
-      <LineCell wide className="gap-x-3 overflow-hidden">
-        {entry.sources.map((source) => (
-          <Tag
-            key={`${source.engine}-${source.ref}`}
-            title={[source.detail, source.until && `until ${relativeTime(source.until)}`]
-              .filter(Boolean)
-              .join(" · ")}
-          >
-            {sourceLabel(source)}
-          </Tag>
-        ))}
-      </LineCell>
-      <LineCell wide className="font-mono text-hint text-muted-foreground">
-        <span className="truncate" title={inside}>
-          {inside ?? "—"}
+    <TableRow data-slot="blocked-row" data-value={entry.value}>
+      <TableCell className="w-[52%] max-w-0 py-2.5 pl-5 @3xl/blocks:w-[22%]">
+        <span className="flex h-[1lh] min-w-0 items-center gap-2 overflow-hidden">
+          <AddressLine value={entry.value} />
+          {mine && <Tag tone="danger">you</Tag>}
         </span>
-      </LineCell>
-    </LineRow>
+        <span className={cn("block truncate text-hint text-muted-foreground", SECOND_LINE)}>
+          {until.text === "—" ? why : `${until.text} · ${why}`}
+        </span>
+      </TableCell>
+      <TableCell className="w-full max-w-0 py-2.5 @3xl/blocks:w-[22%]">
+        <span className="block truncate" title={holders}>
+          {holders}
+        </span>
+        <span
+          className={cn(
+            "block truncate text-hint",
+            entry.sources.length > 1 ? "text-warning" : "text-muted-foreground",
+            SECOND_LINE,
+          )}
+        >
+          {entry.sources.length > 1 ? `held ${entry.sources.length} times` : " "}
+        </span>
+      </TableCell>
+      {/* Why is the widest column: a scenario's name is the longest thing a
+          row says, and the address and holders are short. */}
+      <TableCell
+        className={cn("max-w-0 py-2.5 text-muted-foreground @3xl/blocks:w-full", OWN_COLUMN)}
+      >
+        <span className="block truncate font-mono text-hint" title={why}>
+          {why}
+        </span>
+      </TableCell>
+      <TableCell
+        className={cn("numeric py-2.5 whitespace-nowrap text-muted-foreground", OWN_COLUMN)}
+        title={until.title}
+      >
+        {until.text}
+      </TableCell>
+      <TableCell className="py-2 pr-5 text-right">
+        {verbs.length > 0 && <VerbMenu verbs={verbs} label={`Actions for ${entry.value}`} />}
+      </TableCell>
+    </TableRow>
   )
 }

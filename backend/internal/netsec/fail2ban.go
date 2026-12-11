@@ -2,12 +2,16 @@ package netsec
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"net"
+	"net/netip"
+	"os"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 )
@@ -20,6 +24,28 @@ type Jail struct {
 	TotalBanned  int      `json:"totalBanned"`
 	BannedIPs    []string `json:"bannedIps"`
 	FileList     []string `json:"fileList"`
+	// JournalMatch is what a jail on `backend = systemd` reads instead of a
+	// file: its status prints "Journal matches" where a file jail prints
+	// "File list", and the page said "no log named" of every journal jail.
+	JournalMatch string `json:"journalMatch,omitempty"`
+	// Missing are the watched files this host does not have. A jail whose
+	// every file is missing reads nothing and bans nobody while its status
+	// says it is running.
+	Missing []string `json:"missing,omitempty"`
+	// MissesSessions says a journal jail on sshd matches neither
+	// sshd-session nor the unit it runs in, so on an OpenSSH that writes
+	// its authentication lines as sshd-session it counts nothing.
+	MissesSessions bool `json:"missesSessions,omitempty"`
+	// BannedCapped says BannedIPs stops short of CurrentlyBan: a jail under
+	// a campaign holds thousands, and the count is the figure to read.
+	BannedCapped bool `json:"bannedCapped,omitempty"`
+	// The policy in force, in seconds and a count, where it could be read.
+	BanTime  int `json:"banTime,omitempty"`
+	FindTime int `json:"findTime,omitempty"`
+	MaxRetry int `json:"maxRetry,omitempty"`
+	// Error is set on a jail fail2ban listed and would not report on, which
+	// is kept rather than dropped from the list.
+	Error string `json:"error,omitempty"`
 }
 
 type Fail2banStatus struct {
@@ -27,36 +53,157 @@ type Fail2banStatus struct {
 	Running   bool   `json:"running"`
 	Jails     []Jail `json:"jails"`
 	Error     string `json:"error,omitempty"`
+	// Version is the client's, "1.0.2".
+	Version string `json:"version,omitempty"`
+	// Since is when the service last started, from its unit.
+	Since time.Time `json:"since,omitzero"`
+	// LogTarget is where fail2ban writes its own log: a path, or
+	// SYSTEMD-JOURNAL, SYSLOG, STDERR.
+	LogTarget string `json:"logTarget,omitempty"`
+	// Fault says why an installed fail2ban is not answering.
+	Fault *Fail2banFault `json:"fault,omitempty"`
+	// Install says how fail2ban comes onto this host where it is missing.
+	Install *Fail2banInstall `json:"install,omitempty"`
 }
 
+// maxBannedListed bounds the addresses one jail ships. Its count is exact
+// whatever the list holds.
+const maxBannedListed = 2000
+
+// fail2banClient is the one name the host's client is run by.
+const fail2banClient = "fail2ban-client"
+
+// fail2banStatusTTL is how long one read answers every page that asks:
+// the Intrusion page, its merged list and a jail's page each poll it, and
+// every jail costs one start of the Python client.
+const fail2banStatusTTL = 3 * time.Second
+
+// fail2banState is the Service's memory of fail2ban: the last status for a
+// few seconds, the version and each jail's numbers for longer.
+type fail2banState struct {
+	mu       sync.Mutex
+	status   *Fail2banStatus
+	at       time.Time
+	inflight chan struct{}
+	version  string
+	versAt   time.Time
+	numbers  map[string]jailNumbers
+	// times is every jail's bans with their start and end, for the merged
+	// list, which polls it.
+	times   map[string]map[string]JailBan
+	timesAt time.Time
+}
+
+type jailNumbers struct {
+	banTime, findTime, maxRetry int
+	at                          time.Time
+}
+
+// jailNumbersTTL is how long a jail's three numbers are believed. They
+// change through this dashboard (which forgets them when it does) or a
+// restart; five minutes is the longest a hand edit goes unseen.
+const jailNumbersTTL = 5 * time.Minute
+
 func (s *Service) Fail2banAvailable() bool {
-	return hostexec.AvailableOnHost("fail2ban-client")
+	return hasTool(fail2banClient)
+}
+
+// forgetFail2ban drops what is remembered after a change made here, so the
+// next read is the server's and not the moment before the change.
+func (s *Service) forgetFail2ban(jail string) {
+	s.f2b.mu.Lock()
+	defer s.f2b.mu.Unlock()
+	s.f2b.status = nil
+	s.f2b.times = nil
+	if jail != "" && s.f2b.numbers != nil {
+		delete(s.f2b.numbers, jail)
+	}
 }
 
 // Fail2banStatus queries fail2ban-client. Its output is a fixed-shape text
-// report rather than JSON, so it is parsed by the labels it prints.
+// report rather than JSON, so it is parsed by the labels it prints. One read
+// is shared by every caller for a few seconds, and callers arriving while it
+// is out wait for it rather than starting another.
 func (s *Service) Fail2banStatus(ctx context.Context) (*Fail2banStatus, error) {
+	for {
+		s.f2b.mu.Lock()
+		if s.f2b.status != nil && time.Since(s.f2b.at) < fail2banStatusTTL {
+			st := s.f2b.status
+			s.f2b.mu.Unlock()
+			return st, nil
+		}
+		if wait := s.f2b.inflight; wait != nil {
+			s.f2b.mu.Unlock()
+			select {
+			case <-wait:
+				continue
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		done := make(chan struct{})
+		s.f2b.inflight = done
+		s.f2b.mu.Unlock()
+
+		st := s.readFail2ban(ctx)
+		s.f2b.mu.Lock()
+		if ctx.Err() == nil {
+			s.f2b.status, s.f2b.at = st, time.Now()
+		}
+		s.f2b.inflight = nil
+		s.f2b.mu.Unlock()
+		close(done)
+		return st, nil
+	}
+}
+
+func (s *Service) readFail2ban(ctx context.Context) *Fail2banStatus {
 	st := &Fail2banStatus{Jails: []Jail{}}
 	if !s.Fail2banAvailable() {
-		return st, nil
+		st.Install = fail2banInstall(readOSRelease())
+		return st
 	}
 	st.Available = true
-	out, err := run(ctx, "fail2ban-client", "status")
+	st.Version = s.fail2banVersion(ctx)
+	out, err := run(ctx, fail2banClient, "status")
 	if err != nil {
-		st.Error = err.Error()
-		return st, nil
+		st.Error = clientError(out, err)
+		st.Fault = s.fail2banFault(ctx, st.Error)
+		return st
 	}
 	st.Running = true
-	names := parseJailList(out)
-	for _, name := range names {
-		jail, err := s.jailStatus(ctx, name)
-		if err != nil {
-			continue
-		}
-		st.Jails = append(st.Jails, *jail)
+	st.Since = unitSince(ctx, "fail2ban.service")
+	if target, err := run(ctx, fail2banClient, "get", "logtarget"); err == nil {
+		st.LogTarget = parseLogTarget(target)
 	}
+	names := parseJailList(out)
+	st.Jails = make([]Jail, len(names))
+	// Each jail is one start of the Python client, a fifth of a second; five
+	// jails one after another kept the page waiting a second and more.
+	sem := make(chan struct{}, 4)
+	var wg sync.WaitGroup
+	for i, name := range names {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			jail, err := s.jailStatus(ctx, name)
+			if err != nil {
+				st.Jails[i] = Jail{Name: name, BannedIPs: []string{}, FileList: []string{}, Error: headLine(err.Error())}
+				return
+			}
+			s.fillJailNumbers(ctx, jail)
+			jail.Missing = missingFiles(jail.FileList)
+			if strings.Contains(jail.JournalMatch, "sshd") {
+				jail.MissesSessions = missesSessions(jail.JournalMatch)
+			}
+			st.Jails[i] = *jail
+		}()
+	}
+	wg.Wait()
 	sort.Slice(st.Jails, func(i, j int) bool { return st.Jails[i].Name < st.Jails[j].Name })
-	return st, nil
+	return st
 }
 
 func parseJailList(out string) []string {
@@ -67,7 +214,7 @@ func parseJailList(out string) []string {
 		_, after, _ := strings.Cut(line, "Jail list:")
 		names := []string{}
 		for _, n := range strings.Split(after, ",") {
-			if n = strings.TrimSpace(n); n != "" {
+			if n = strings.TrimSpace(n); n != "" && jailNameRe.MatchString(n) {
 				names = append(names, n)
 			}
 		}
@@ -82,12 +229,32 @@ func (s *Service) jailStatus(ctx context.Context, name string) (*Jail, error) {
 	if !jailNameRe.MatchString(name) {
 		return nil, fmt.Errorf("invalid jail name %q", name)
 	}
-	out, err := run(ctx, "fail2ban-client", "status", name)
+	out, err := run(ctx, fail2banClient, "status", name)
 	if err != nil {
-		return nil, err
+		return nil, errors.New(clientError(out, err))
 	}
+	return parseJailStatus(name, out), nil
+}
+
+// parseJailStatus reads `fail2ban-client status <jail>`, the same tree from
+// 0.10 to 1.1 on every distribution:
+//
+//	Status for the jail: sshd
+//	|- Filter
+//	|  |- Currently failed:	3
+//	|  |- Total failed:	812
+//	|  `- File list:	/var/log/auth.log            (or Journal matches:)
+//	`- Actions
+//	   |- Currently banned:	2
+//	   |- Total banned:	41
+//	   `- Banned IP list:	203.0.113.9 2001:db8::7 198.51.100.0/24
+//
+// A value is after the label's first colon, so an IPv6 address in the list
+// keeps its own. The banned list is one line however long it is; it is read
+// once, and only the first maxBannedListed addresses are kept.
+func parseJailStatus(name, out string) *Jail {
 	j := &Jail{Name: name, BannedIPs: []string{}, FileList: []string{}}
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.Lines(out) {
 		label, value, ok := strings.Cut(line, ":")
 		if !ok {
 			continue
@@ -103,12 +270,153 @@ func (s *Service) jailStatus(ctx context.Context, name string) (*Jail, error) {
 		case strings.Contains(label, "Total banned"):
 			j.TotalBanned = atoi(value)
 		case strings.Contains(label, "Banned IP list"):
-			j.BannedIPs = strings.Fields(value)
+			j.BannedIPs = firstFields(value, maxBannedListed)
 		case strings.Contains(label, "File list"):
 			j.FileList = strings.Fields(value)
+		case strings.Contains(label, "Journal matches"):
+			j.JournalMatch = value
 		}
 	}
-	return j, nil
+	j.BannedCapped = j.CurrentlyBan > len(j.BannedIPs)
+	return j
+}
+
+// firstFields is strings.Fields stopped after n, so a line of fifty thousand
+// addresses is not split into fifty thousand strings to keep two thousand.
+func firstFields(s string, n int) []string {
+	out := []string{}
+	for len(out) < n {
+		s = strings.TrimLeft(s, " \t")
+		if s == "" {
+			break
+		}
+		end := strings.IndexAny(s, " \t")
+		if end < 0 {
+			out = append(out, s)
+			break
+		}
+		out = append(out, s[:end])
+		s = s[end:]
+	}
+	return out
+}
+
+// missingFiles are the watched files the host does not have, looked for on
+// the host's own filesystem.
+func missingFiles(files []string) []string {
+	var missing []string
+	for _, f := range files {
+		if !strings.HasPrefix(f, "/") {
+			continue
+		}
+		if _, err := statOnHost(f); errors.Is(err, os.ErrNotExist) {
+			missing = append(missing, f)
+		}
+	}
+	return missing
+}
+
+// statOnHost is a variable so a test can say which files a host has.
+var statOnHost = func(path string) (os.FileInfo, error) { return os.Stat(hostexec.HostPath(path)) }
+
+// fillJailNumbers adds the three numbers of a jail's policy, remembered for
+// a few minutes: three more starts of the client per jail on every read was
+// the cost of a column.
+func (s *Service) fillJailNumbers(ctx context.Context, j *Jail) {
+	s.f2b.mu.Lock()
+	n, ok := s.f2b.numbers[j.Name]
+	s.f2b.mu.Unlock()
+	if !ok || time.Since(n.at) > jailNumbersTTL {
+		get := func(param string) int {
+			out, err := run(ctx, fail2banClient, "get", j.Name, param)
+			if err != nil {
+				return 0
+			}
+			return atoi(lastLine(out))
+		}
+		n = jailNumbers{banTime: get("bantime"), findTime: get("findtime"), maxRetry: get("maxretry"), at: time.Now()}
+		if n.maxRetry > 0 {
+			s.f2b.mu.Lock()
+			if s.f2b.numbers == nil {
+				s.f2b.numbers = map[string]jailNumbers{}
+			}
+			s.f2b.numbers[j.Name] = n
+			s.f2b.mu.Unlock()
+		}
+	}
+	j.BanTime, j.FindTime, j.MaxRetry = n.banTime, n.findTime, n.maxRetry
+}
+
+// fail2banVersion is the client's own version, "1.0.2", asked of the client
+// alone (`--version` needs no server) and remembered for ten minutes.
+func (s *Service) fail2banVersion(ctx context.Context) string {
+	s.f2b.mu.Lock()
+	if s.f2b.version != "" && time.Since(s.f2b.versAt) < 10*time.Minute {
+		v := s.f2b.version
+		s.f2b.mu.Unlock()
+		return v
+	}
+	s.f2b.mu.Unlock()
+	out, err := run(ctx, fail2banClient, "--version")
+	if err != nil {
+		return ""
+	}
+	v := parseFail2banVersion(out)
+	s.f2b.mu.Lock()
+	s.f2b.version, s.f2b.versAt = v, time.Now()
+	s.f2b.mu.Unlock()
+	return v
+}
+
+var fail2banVersionRe = regexp.MustCompile(`(?i)fail2ban\s+v?(\d+\.\d+(?:\.\d+)?\S*)`)
+
+// parseFail2banVersion reads "Fail2Ban v1.1.0" (and the copyright lines some
+// builds print after it) as "1.1.0".
+func parseFail2banVersion(out string) string {
+	if m := fail2banVersionRe.FindStringSubmatch(out); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// parseLogTarget reads `get logtarget`: a heading, then the target as a
+// branch (1.x) or a bare line (0.10).
+func parseLogTarget(out string) string {
+	if b := treeBranches(out); len(b) > 0 {
+		return b[0]
+	}
+	return lastLine(out)
+}
+
+func lastLine(out string) string {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	return strings.TrimSpace(lines[len(lines)-1])
+}
+
+// clientLogPrefix is the timestamped logger prefix fail2ban-client puts on
+// its own errors: "2026-12-11 12:29:35,468 fail2ban [78]: ERROR   ".
+var clientLogPrefix = regexp.MustCompile(`^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}[,.]\d+\s+\S+\s+\[\d+\]:\s+[A-Z]+\s+`)
+
+// clientError is what the client said when it failed, without its logger
+// prefix and without "NOK: (...)" repeating the sentence under it.
+func clientError(out string, err error) string {
+	text := strings.TrimSpace(out)
+	if text == "" && err != nil {
+		text = err.Error()
+	}
+	text = strings.TrimPrefix(text, fail2banClient+": ")
+	var lines []string
+	for line := range strings.Lines(text) {
+		line = strings.TrimSpace(clientLogPrefix.ReplaceAllString(strings.TrimSpace(line), ""))
+		if line == "" || strings.HasPrefix(line, "NOK:") {
+			continue
+		}
+		lines = append(lines, line)
+	}
+	if len(lines) == 0 {
+		return strings.TrimSpace(text)
+	}
+	return strings.Join(lines, "\n")
 }
 
 func atoi(s string) int {
@@ -119,41 +427,79 @@ func atoi(s string) int {
 	return n
 }
 
-// Unban releases one address from a jail. Both arguments are validated: the
-// jail name against a name pattern and the address by actually parsing it as
-// an IP, so neither can carry anything but what it claims to be.
+// banTarget reads what a jail is asked to ban or release: one address, or
+// a network, which fail2ban has taken since 0.10. fail2ban takes anything
+// it is handed (`banip not-an-address` bans the words), so nothing reaches
+// it that does not parse as one of the two.
+func banTarget(value string) (netip.Prefix, error) {
+	p, ok := refusedPrefix(value)
+	if !ok {
+		return netip.Prefix{}, fmt.Errorf("%q is not an IP address or a network", strings.TrimSpace(value))
+	}
+	return p, nil
+}
+
+// IsBanTarget says a value is an address or a network a jail can take.
+func IsBanTarget(value string) bool {
+	_, err := banTarget(value)
+	return err == nil
+}
+
+// Unban releases one address or network from a jail. The jail name is held
+// to a name pattern and the address is parsed, so neither can carry anything
+// but what it claims to be.
 func (s *Service) Unban(ctx context.Context, jail, ip string) (string, error) {
 	if !jailNameRe.MatchString(jail) {
 		return "", fmt.Errorf("invalid jail name %q", jail)
 	}
-	if net.ParseIP(ip) == nil {
-		return "", fmt.Errorf("%q is not a valid IP address", ip)
+	if _, err := banTarget(ip); err != nil {
+		return "", err
 	}
-	return run(ctx, "fail2ban-client", "set", jail, "unbanip", ip)
+	// Sent as fail2ban listed it: it matches the string it holds, and
+	// "127.0.0.1/8" written back as the network it means is not that string.
+	ip = strings.TrimSpace(ip)
+	defer s.forgetFail2ban("")
+	out, err := run(ctx, fail2banClient, "set", jail, "unbanip", ip)
+	if err != nil {
+		return out, errors.New(clientError(out, err))
+	}
+	// The client answers how many it released. 0 is an address the jail did
+	// not hold, which is not a release to report as done.
+	if strings.TrimSpace(out) == "0" {
+		return out, fmt.Errorf("%s does not hold %s", jail, ip)
+	}
+	return out, nil
 }
 
-// Ban adds an address to a jail, which is to say it installs a firewall drop
-// for it.
+// Ban adds an address or a network to a jail, which is to say it installs a
+// firewall drop for it.
 //
 // callerIP is why this takes an argument the unban does not: a ban is a deny
 // rule wearing a different name, and banning the address you are connected
-// from severs the session exactly the way an inbound deny would. The firewall
-// page has refused that since it shipped; this route reached the same outcome
-// from a different button with nothing in the way. Narrow like every other
-// guard here — only the certain case, the caller's own address.
+// from severs the session exactly the way an inbound deny would. A network
+// that contains the caller is refused for the same reason.
 func (s *Service) Ban(ctx context.Context, jail, ip, callerIP string) (string, error) {
 	if !jailNameRe.MatchString(jail) {
 		return "", fmt.Errorf("invalid jail name %q", jail)
 	}
-	parsed := net.ParseIP(ip)
-	if parsed == nil {
-		return "", fmt.Errorf("%q is not a valid IP address", ip)
+	p, err := banTarget(ip)
+	if err != nil {
+		return "", err
 	}
-	if caller := net.ParseIP(callerIP); caller != nil && caller.Equal(parsed) {
-		return "", fmt.Errorf("%w: %s is the address you are connected from, and a ban installs a firewall drop for it",
-			ErrLockout, ip)
+	if caller, err := netip.ParseAddr(strings.TrimSpace(callerIP)); err == nil && p.Contains(caller.Unmap()) {
+		what := "the address you are connected from"
+		if p.Bits() < p.Addr().BitLen() {
+			what = "a network that holds the address you are connected from, " + caller.Unmap().String()
+		}
+		return "", fmt.Errorf("%w: %s is %s, and a ban installs a firewall drop for it",
+			ErrLockout, blockValue(p), what)
 	}
-	return run(ctx, "fail2ban-client", "set", jail, "banip", ip)
+	defer s.forgetFail2ban("")
+	out, err := run(ctx, fail2banClient, "set", jail, "banip", blockValue(p))
+	if err != nil {
+		return out, errors.New(clientError(out, err))
+	}
+	return out, nil
 }
 
 // Everything below is jail control rather than jail reporting.
@@ -185,9 +531,13 @@ func (s *Service) JailConfig(ctx context.Context, jail string) (*JailConfig, err
 		return nil, fmt.Errorf("invalid jail name %q", jail)
 	}
 	cfg := &JailConfig{Name: jail, IgnoreIP: []string{}, Actions: []string{}}
+	var failed string
 	get := func(param string) string {
-		out, err := run(ctx, "fail2ban-client", "get", jail, param)
+		out, err := run(ctx, fail2banClient, "get", jail, param)
 		if err != nil {
+			if failed == "" {
+				failed = clientError(out, err)
+			}
 			return ""
 		}
 		return strings.TrimSpace(out)
@@ -199,6 +549,10 @@ func (s *Service) JailConfig(ctx context.Context, jail string) (*JailConfig, err
 	// One comma-separated line under a heading, which the address-list
 	// parser read as prose whenever a jail had more than one action.
 	cfg.Actions = parseActionList(get("actions"))
+	if cfg.MaxRetry == 0 && failed != "" {
+		// Zeros in a form read as a policy; say the jail did not answer.
+		cfg.Error = failed
+	}
 	return cfg, nil
 }
 
@@ -318,51 +672,91 @@ func (s *Service) IgnoreIP(ctx context.Context, jail, ip string, add bool) (stri
 	}
 	// A CIDR is as valid here as a single address, and is what somebody
 	// allowlisting their office wants.
-	if net.ParseIP(ip) == nil {
-		if _, _, err := net.ParseCIDR(ip); err != nil {
-			return "", fmt.Errorf("%q is not a valid IP address or CIDR", ip)
-		}
+	if _, err := banTarget(ip); err != nil {
+		return "", err
 	}
 	verb := "addignoreip"
 	if !add {
 		verb = "delignoreip"
 	}
-	out, err := run(ctx, "fail2ban-client", "set", jail, verb, ip)
+	defer s.forgetFail2ban(jail)
+	// As typed or as listed: a removal has to name the entry exactly.
+	out, err := run(ctx, fail2banClient, "set", jail, verb, strings.TrimSpace(ip))
 	if err != nil {
-		return out, err
+		return out, errors.New(clientError(out, err))
 	}
 	// Written to disk as well, for the reason SetJailParams is: addignoreip
 	// changes the running server and nothing else, so the allowlist somebody
 	// adds after banning themselves is gone at the next restart — silently,
 	// with the page still showing it. The list is read back rather than
 	// computed here, because fail2ban is the one that knows what it now holds.
-	if cfg, cerr := s.JailConfig(ctx, jail); cerr == nil {
-		if _, perr := s.PersistJailValue(jail, "ignoreip", strings.Join(cfg.IgnoreIP, " ")); perr != nil {
-			return out, fmt.Errorf("applied to the running fail2ban, but not written to disk, so it will be lost on restart: %w", perr)
-		}
+	cfg, cerr := s.JailConfig(ctx, jail)
+	if cerr == nil && cfg.Error != "" {
+		cerr = errors.New(cfg.Error)
+	}
+	if cerr != nil {
+		return out, fmt.Errorf("applied to the running fail2ban, but its list could not be read back to write to disk, so it will be lost on restart: %w", cerr)
+	}
+	if _, perr := s.PersistJailValue(ctx, jail, "ignoreip", strings.Join(cfg.IgnoreIP, " ")); perr != nil {
+		return out, fmt.Errorf("applied to the running fail2ban, but not written to disk, so it will be lost on restart: %w", perr)
 	}
 	return out, nil
 }
 
+// unbanBatch is how many addresses one start of the client releases.
+const unbanBatch = 200
+
 // UnbanAll releases every address a jail currently holds.
 //
-// One call per address rather than `unbanip --all`, which only exists from
-// fail2ban 0.10 and fails with a syntax error on the older builds still
-// shipping in long-term releases. The list comes from our own parse of the
-// jail's status, so nothing free-form reaches the client.
+// `set <jail> unbanip --all` reads as the obvious call and is not one: the
+// jail-level form takes `--all` as an address and releases nothing (Fail2Ban
+// 1.1.1 answers 0), and the global `unban --all` empties every jail. The
+// addresses are released by name instead, many to a call — `unbanip` has
+// taken several since 0.10 — so a jail holding two thousand is ten starts of
+// the client rather than two thousand. The list comes from our own parse of
+// the jail's status, so nothing free-form reaches the client.
 func (s *Service) UnbanAll(ctx context.Context, jail string) (int, error) {
 	if !jailNameRe.MatchString(jail) {
 		return 0, fmt.Errorf("invalid jail name %q", jail)
 	}
-	status, err := s.jailStatus(ctx, jail)
-	if err != nil {
-		return 0, err
-	}
+	defer s.forgetFail2ban("")
 	unbanned := 0
-	for _, ip := range status.BannedIPs {
-		if _, err := s.Unban(ctx, jail, ip); err == nil {
-			unbanned++
+	for round := 0; round < 50; round++ {
+		status, err := s.jailStatus(ctx, jail)
+		if err != nil {
+			return unbanned, err
+		}
+		var batch []string
+		for _, ip := range status.BannedIPs {
+			if p, ok := refusedPrefix(ip); ok {
+				batch = append(batch, blockValue(p))
+			}
+		}
+		if len(batch) == 0 {
+			return unbanned, nil
+		}
+		released := 0
+		for start := 0; start < len(batch); start += unbanBatch {
+			end := min(start+unbanBatch, len(batch))
+			out, err := run(ctx, fail2banClient, append([]string{"set", jail, "unbanip"}, batch[start:end]...)...)
+			if err != nil {
+				return unbanned, errors.New(clientError(out, err))
+			}
+			released += atoi(lastLine(out))
+		}
+		unbanned += released
+		if released == 0 || !status.BannedCapped {
+			return unbanned, nil
 		}
 	}
 	return unbanned, nil
+}
+
+// headLine is the first line of what a tool said.
+func headLine(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		return strings.TrimSpace(s[:i])
+	}
+	return s
 }
