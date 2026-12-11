@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
-import { HEAD_SHA, commits, mockGitHubRepo } from "./github-repo-fixture"
+import { HEAD_SHA, commits, issues, mockGitHubRepo, pullDetail, pulls } from "./github-repo-fixture"
+import { apiError, json } from "./github-fixture-data"
 import { risen } from "./risen"
 
 /**
@@ -1022,6 +1023,69 @@ test.describe("Pull requests and Issues", () => {
     })
   })
 
+  test("a request's labels are among its facts, and its body's links open in the same tab", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.route(/\/repos\/northwind\/api\/pulls\/42(\?|$)/, (route) =>
+      json(route, {
+        ...pullDetail(42),
+        body: "See [the docs](https://example.com/docs), #41 and @mira-dev.\n\n![plan](https://example.com/plan.png)",
+      }),
+    )
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=pulls&pull=42`)
+    const pane = page.locator("[data-slot=github-detail-pane]")
+    // At its default width the list draws no labels, so the request says them.
+    await expect(pane.locator("[data-slot=github-pull-facts]")).toContainText("billing")
+    const body = pane.locator("[data-slot=github-pull]")
+    await expect(body.getByRole("link", { name: "the docs" })).toHaveAttribute(
+      "href",
+      "https://example.com/docs",
+    )
+    await expect(body.getByRole("link", { name: "#41" })).toHaveAttribute(
+      "href",
+      "https://github.com/northwind/api/issues/41",
+    )
+    await expect(body.getByRole("link", { name: "@mira-dev" })).toBeVisible()
+    await expect(body.getByRole("link", { name: "plan" })).toBeVisible()
+    await expect(pane.locator("a[target]")).toHaveCount(0)
+  })
+
+  test("a number GitHub does not have fails in the reading pane alone, with no bar for its title", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=pulls&pull=999`)
+    const pane = page.locator("[data-slot=github-detail-pane]")
+    await expect(pane.locator("[data-slot=error-state]")).toBeVisible()
+    await expect(pane.getByRole("heading", { name: "#999", exact: true })).toBeVisible()
+    await expect(pane.locator("[data-slot=pane-header] [data-slot=skeleton]")).toHaveCount(0)
+    const list = page.getByRole("region", { name: "Pull requests", exact: true })
+    await expect(list.locator("[data-slot=github-list-row]")).toHaveCount(2)
+    await expect(list.locator("[aria-current=true]")).toHaveCount(0)
+  })
+
+  test("a request GitHub has not yet worked out is asked again until it says whether it merges", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    let reads = 0
+    await page.route(/\/repos\/northwind\/api\/pulls\/42(\?|$)/, (route) => {
+      reads++
+      return json(route, { ...pullDetail(42), mergeable: reads < 2 ? null : true })
+    })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=pulls&pull=42`)
+    const facts = page.locator("[data-slot=github-pull-facts]")
+    await expect(facts).toContainText("still being worked out")
+    await expect(facts).toContainText("merges cleanly", { timeout: 10_000 })
+    // Once GitHub has said, it is not asked again.
+    await page.waitForTimeout(3_500)
+    expect(reads).toBe(2)
+  })
+
   test("an address to a merged or closed request opens it while the list shows the open ones", async ({
     page,
   }) => {
@@ -1096,9 +1160,72 @@ test.describe("Pull requests and Issues", () => {
       .toEqual({ state: "closed", stateReason: "not_planned" })
   })
 
+  test("an act on the first one read keeps it in the pane when the list read again no longer has it", async ({
+    page,
+  }) => {
+    const mock = await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=issues`)
+    const list = page.getByRole("region", { name: "Issues", exact: true })
+    const pane = page.locator("[data-slot=github-detail-pane]")
+    await expect(
+      pane.getByRole("heading", { name: "#51 Refunds show the wrong currency" }),
+    ).toBeVisible()
+    await expect(page).toHaveURL(/tab=issues$/)
+    // Closed, #51 is no longer among the open ones, and #49 is the first.
+    await page.route(/\/repos\/northwind\/api\/issues\?/, (route) =>
+      json(route, { issues: [issues[1]], hasMore: false }),
+    )
+    await pane.getByRole("button", { name: "Close", exact: true }).click()
+    await page.getByRole("menuitem", { name: "As completed" }).click()
+    await expect
+      .poll(() => mock.calls.find((c) => c.method === "PATCH")?.body)
+      .toEqual({ state: "closed", stateReason: "completed" })
+    await expect(list.locator("[data-slot=github-list-row]")).toHaveCount(1)
+    await expect(page).toHaveURL(/tab=issues&issue=51$/)
+    await expect(pane.getByRole("heading", { name: /^#51 / })).toBeVisible()
+    await expect(pane.getByRole("heading", { name: /^#49 / })).toHaveCount(0)
+
+    // A request closed from the first row is written into the address the same way.
+    await page.goto(`${API}&tab=pulls`)
+    await expect(pane.getByRole("heading", { name: "#42 Send invoices as PDF" })).toBeVisible()
+    await pane.getByRole("button", { name: "Close", exact: true }).click()
+    await page
+      .getByRole("dialog", { name: "Close #42" })
+      .getByRole("button", { name: "Close", exact: true })
+      .first()
+      .click()
+    await expect(page).toHaveURL(/tab=pulls&pull=42$/)
+  })
+
+  test("the page's refresh reads the issues' labels again with the rest", async ({ page }) => {
+    await mockGitHubRepo(page)
+    let reads = 0
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname.endsWith("/repos/northwind/api/labels")) reads++
+    })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=issues`)
+    await expect(
+      page.locator("[data-slot=github-issue]").getByText("for a GBP refund"),
+    ).toBeVisible()
+    await expect.poll(() => reads).toBe(1)
+    await page.keyboard.press("F5")
+    await expect.poll(() => reads).toBe(2)
+  })
+
   test("a new issue sends its title, body and labels, and opens it", async ({ page }) => {
     const mock = await mockGitHubRepo(page)
+    let repoReads = 0
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname
+      if (request.method() === "GET" && path.endsWith("/repos/northwind/api")) repoReads++
+    })
     await page.goto(`${API}&tab=issues`)
+    await expect(
+      page.locator("[data-slot=github-issue]").getByText("for a GBP refund"),
+    ).toBeVisible()
+    const before = repoReads
     await page.getByRole("button", { name: "New issue" }).click()
     const dialog = page.getByRole("dialog", { name: "New issue" })
     await dialog.getByLabel("Title").fill("Totals round down")
@@ -1112,6 +1239,8 @@ test.describe("Pull requests and Issues", () => {
       labels: ["billing"],
     })
     await expect(page).toHaveURL(/issue=60$/)
+    // The repository is read again: its count of open issues, on the view strip, moved.
+    await expect.poll(() => repoReads).toBeGreaterThan(before)
   })
 
   test("the list's width follows its handle and is kept", async ({ page }) => {
@@ -1131,6 +1260,108 @@ test.describe("Pull requests and Issues", () => {
     await expect
       .poll(async () => Math.round((await list.boundingBox())!.width))
       .toBe(Math.round(wider))
+  })
+
+  test("a list kept wide gives way on a narrow desk, so the request read keeps its room", async ({
+    page,
+  }) => {
+    await page.addInitScript(() =>
+      localStorage.setItem("jd.panel.sizes", JSON.stringify({ "github.repo.pulls.list": 560 })),
+    )
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await page.goto(`${API}&tab=pulls`)
+    const list = page.getByRole("region", { name: "Pull requests", exact: true })
+    const pane = page.locator("[data-slot=github-detail-pane]")
+    await expect(pane.getByRole("heading", { name: "#42 Send invoices as PDF" })).toBeVisible()
+    await risen(page)
+    expect((await pane.boundingBox())!.width).toBeGreaterThanOrEqual(359)
+    await expect(pane.getByRole("button", { name: "More for #42" })).toBeInViewport({ ratio: 1 })
+    // On a wide screen again, the width asked for comes back.
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect.poll(async () => Math.round((await list.boundingBox())!.width)).toBe(560)
+  })
+
+  test("a list widened to show labels sets every row's words at the same place", async ({
+    page,
+  }) => {
+    await page.addInitScript(() =>
+      localStorage.setItem("jd.panel.sizes", JSON.stringify({ "github.repo.pulls.list": 560 })),
+    )
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=pulls`)
+    const rows = page.locator("[data-slot=github-pulls] [data-slot=github-list-row] > button")
+    await expect(rows).toHaveCount(2)
+    // #42 carries a label and #41 a draft tag: neither moves the row's words.
+    await expect(rows.first().locator("[data-slot=github-label]")).toBeVisible()
+    await risen(page)
+    const offsets = await rows.evaluateAll((all) =>
+      all.map((row) => {
+        const title = row.querySelector(".truncate")!.getBoundingClientRect().top
+        return Math.round((title - row.getBoundingClientRect().top) * 100) / 100
+      }),
+    )
+    expect(new Set(offsets).size, `title offsets ${offsets.join(", ")}`).toBe(1)
+  })
+
+  test("a page more that fails says so under the rows, and Try again reads that page", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    let fail = true
+    await page.route(/\/repos\/northwind\/api\/pulls\?/, (route) => {
+      const more = new URL(route.request().url()).searchParams.get("page") === "2"
+      if (!more) return json(route, { pulls: pulls.slice(0, 2), hasMore: true })
+      if (fail) return apiError(route, 502, "github_unavailable", "GitHub did not answer.")
+      return json(route, {
+        pulls: [{ ...pulls[1], number: 7, title: "Older one" }],
+        hasMore: false,
+      })
+    })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=pulls`)
+    const list = page.getByRole("region", { name: "Pull requests", exact: true })
+    const rows = list.locator("[data-slot=github-list-row]")
+    await expect(rows).toHaveCount(2)
+    await list.getByRole("button", { name: "Show more" }).click()
+    const failed = list.locator("[data-slot=github-list-more-failed]")
+    await expect(failed).toContainText("GitHub did not answer")
+    await expect(rows).toHaveCount(2)
+    fail = false
+    await failed.getByRole("button", { name: "Try again" }).click()
+    await expect(rows).toHaveCount(3)
+    await expect(failed).toHaveCount(0)
+    await expect(list.getByRole("button", { name: "Show more" })).toHaveCount(0)
+  })
+
+  test("on a desk the reading pane holds its head and rows while the list is read", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(/\/repos\/northwind\/api\/pulls\?/, async (route) => {
+      await held
+      await route.fallback()
+    })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=pulls`)
+    const pane = page.locator("[data-slot=github-detail-pane]")
+    const head = pane.locator("[data-slot=pane-header]")
+    await expect(head).toBeVisible()
+    await expect(pane.locator("[data-slot=loading-rows]")).toBeVisible()
+    await risen(page)
+    await page.evaluate(() => document.fonts.ready)
+    const before = await head.boundingBox()
+    const listHead = await page
+      .getByRole("region", { name: "Pull requests", exact: true })
+      .locator("[data-slot=pane-header]")
+      .boundingBox()
+    expect(before!.height).toBe(listHead!.height)
+    release()
+    await expect(pane.getByRole("heading", { name: "#42 Send invoices as PDF" })).toBeVisible()
+    expect(await head.boundingBox()).toEqual(before)
   })
 
   test("on a phone one pane at a time: a row opens the request, its back arrow returns", async ({
@@ -1176,6 +1407,61 @@ test.describe("Pull requests and Issues", () => {
     await expect(issues).toBeVisible()
   })
 
+  test("the back arrow lands on the list after rows were pressed one after another on a desk", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=pulls`)
+    const list = page.getByRole("region", { name: "Pull requests", exact: true })
+    await list.getByRole("button", { name: /^Pull request [a-z ]+ #41 / }).click()
+    await expect(page).toHaveURL(/pull=41$/)
+    await list.getByRole("button", { name: /^Pull request [a-z ]+ #42 / }).click()
+    await expect(page).toHaveURL(/pull=42$/)
+    // The window narrows to one pane (a tablet turned upright): the arrow
+    // goes to the list, not back to #41.
+    await page.setViewportSize({ width: 820, height: 1180 })
+    const pane = page.locator("[data-slot=github-detail-pane]")
+    await pane.getByRole("button", { name: "Back to the pull requests" }).click()
+    await expect(page).toHaveURL(/tab=pulls$/)
+    await expect(list).toBeVisible()
+    await expect(pane).toBeHidden()
+  })
+
+  test("the keyboard walks the rows, and on a phone follows the pane that is shown", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=pulls`)
+    const list = page.getByRole("region", { name: "Pull requests", exact: true })
+    const row = (n: number) =>
+      list.getByRole("button", { name: new RegExp(`^Pull request [a-z ]+ #${n} `) })
+    await row(42).focus()
+    await page.keyboard.press("ArrowDown")
+    await expect(row(41)).toBeFocused()
+    await page.keyboard.press("ArrowDown")
+    await expect(row(41)).toBeFocused()
+    await page.keyboard.press("Home")
+    await expect(row(42)).toBeFocused()
+    await page.keyboard.press("End")
+    await expect(row(41)).toBeFocused()
+    await page.keyboard.press("ArrowUp")
+    await expect(row(42)).toBeFocused()
+
+    // On a phone the row pressed goes with its list: the keyboard goes to
+    // the back arrow of what opened, and back to the row from there.
+    await page.setViewportSize({ width: 390, height: 844 })
+    await row(42).focus()
+    await page.keyboard.press("Enter")
+    const pane = page.locator("[data-slot=github-detail-pane]")
+    const back = pane.getByRole("button", { name: "Back to the pull requests" })
+    await expect(back).toBeFocused()
+    await page.keyboard.press("Enter")
+    await expect(page).toHaveURL(/tab=pulls$/)
+    await expect(row(42)).toBeFocused()
+  })
+
   test("issues switched off say so, with the way to Settings", async ({ page }) => {
     await mockGitHubRepo(page, { issuesOff: true })
     await page.goto(`${API}&tab=issues`)
@@ -1183,6 +1469,17 @@ test.describe("Pull requests and Issues", () => {
     await expect(page.getByRole("region", { name: "Issues", exact: true })).toHaveCount(0)
     await page.getByRole("button", { name: "Settings", exact: true }).click()
     await expect(page).toHaveURL(/tab=settings$/)
+  })
+
+  test("issues switched off send only someone who may change the settings to them", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page, { issuesOff: true })
+    await page.goto("/github/acme-labs/design-system?account=1&tab=issues")
+    await expect(page.getByText("Issues are switched off")).toBeVisible()
+    await expect(page.getByText("acme-labs/design-system takes no issues.")).toBeVisible()
+    await expect(page.getByText(/Switch them on/)).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Settings", exact: true })).toHaveCount(0)
   })
 })
 

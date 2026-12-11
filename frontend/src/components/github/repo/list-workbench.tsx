@@ -1,11 +1,14 @@
 "use client"
 
-import { useCallback, useRef } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { usePathname, useRouter } from "next/navigation"
+import { LoadingRows } from "@/components/loading"
 import { Pane, PaneHeader } from "@/components/panel"
 import { PaneBack, paneShown } from "@/components/phone-panes"
 import { ResizeHandle } from "@/components/resize-handle"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Skeleton } from "@/components/ui/skeleton"
+import { listSideMost, listSideWidth } from "@/components/github/repo/model"
 import { LabelTag, ShowMore, useOpenParam } from "@/components/github/repo/shared"
 import { useBreakpoint } from "@/lib/breakpoints"
 import { usePanelSize } from "@/lib/panel-size"
@@ -29,6 +32,9 @@ import { cn } from "@/lib/utils"
 
 const SIDE = { base: 384, min: 320, max: 560 }
 
+/** What the one read is never squeezed below by a list dragged wide (`listSideMost`). */
+const DETAIL_MIN = 360
+
 /** One head strip's height, so the list's and the detail's meet as one rule. */
 export const LIST_HEAD = "min-h-11 gap-2 px-3 lg:h-11"
 
@@ -40,17 +46,27 @@ export const LIST_HEAD = "min-h-11 gap-2 px-3 lg:h-11"
  */
 export function useListPick(param: "pull" | "issue") {
   const [value, setValue] = useOpenParam(param)
-  const number = value && /^\d+$/.test(value) ? Number(value) : null
+  const router = useRouter()
+  const pathname = usePathname()
+  const asked = value && /^\d+$/.test(value) ? Number(value) : null
+  // The one an act was taken on while it was read as the first row, until
+  // the address `keep` wrote says so (see `keep`).
+  const [held, setHeld] = useState<number | null>(null)
+  if (asked !== null && held !== null) setHeld(null)
+  const number = asked ?? held
   const desk = useBreakpoint("lg")
-  // A row pressed here pushed the address, so the phone's back arrow is the
-  // browser's Back; an address someone landed on has nothing to go back to.
+  // Whether the step under this one in the history is the list itself: then
+  // the back arrow is the browser's Back. A row pressed beside another one
+  // read (on a desk, before the window narrowed to one pane) has that other
+  // one under it, and an address someone landed on has nothing; the arrow
+  // then goes to the list by the address, rather than to another request.
   const pushed = useRef(false)
   const open = useCallback(
     (n: number) => {
-      pushed.current = true
+      pushed.current = !new URLSearchParams(window.location.search).has(param)
       setValue(String(n))
     },
-    [setValue],
+    [param, setValue],
   )
   const back = useCallback(() => {
     if (pushed.current) {
@@ -58,7 +74,22 @@ export function useListPick(param: "pull" | "issue") {
       window.history.back()
     } else setValue(null)
   }, [setValue])
-  return { number, desk, open, back }
+  // An act on the first row, read without its number in the address, writes
+  // the number there (replaced, not pushed): the list read again after the
+  // act may no longer start with it (a merged request leaves Open), and the
+  // pane must not move to the next one under the reader's hand, where the
+  // same press would act on another.
+  const keep = useCallback(
+    (n: number) => {
+      const params = new URLSearchParams(window.location.search)
+      if (params.has(param)) return
+      setHeld(n)
+      params.set(param, String(n))
+      router.replace(`${pathname}?${params.toString()}`, { scroll: false })
+    },
+    [param, pathname, router],
+  )
+  return { number, desk, open, back, keep }
 }
 
 /**
@@ -81,7 +112,7 @@ export function RepoRowLabels({ labels }: { labels: GitHubLabel[] }) {
 export function RepoListWorkbench({
   name,
   sideKey,
-  shown,
+  opened,
   head,
   list,
   detail,
@@ -91,8 +122,8 @@ export function RepoListWorkbench({
   name: string
   /** Where the list's width is kept. */
   sideKey: string
-  /** Which pane a phone shows: the list, or the one opened from it. */
-  shown: "list" | "detail"
+  /** The one opened from the list, which a phone shows in place of it; null for the list. */
+  opened: number | null
   /** The list's head strip: its filters and its one command. */
   head: React.ReactNode
   list: React.ReactNode
@@ -100,17 +131,32 @@ export function RepoListWorkbench({
   slot: string
 }) {
   const [width, setWidth, resetWidth] = usePanelSize(sideKey, SIDE.base)
-  const side = Math.min(Math.max(width, SIDE.min), SIDE.max)
+  // What the two panes share, measured, because the sidebar opens and closes
+  // beside them: a list width kept from a wide screen must give way here.
+  const [row, setRow] = useState(0)
+  const rowRef = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return
+    setRow(el.clientWidth)
+    const observer = new ResizeObserver(() => setRow(el.clientWidth))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  const most = listSideMost(row, SIDE, DETAIL_MIN)
+  const side = listSideWidth(width, row, SIDE, DETAIL_MIN)
+  const listPane = useRef<HTMLDivElement>(null)
+  const detailPane = useRef<HTMLDivElement>(null)
+  usePaneFocus(opened, listPane, detailPane)
   return (
-    <div className="flex min-h-0 min-w-0 flex-1" data-slot={slot}>
+    <div ref={rowRef} className="flex min-h-0 min-w-0 flex-1" data-slot={slot}>
       <Pane
+        ref={listPane}
         flush
         aria-label={name}
         role="region"
         data-slot="github-list-pane"
         className={cn(
           "relative shrink-0 max-lg:w-full max-lg:flex-1 lg:w-(--list-side) lg:border-r lg:border-hairline",
-          paneShown(shown === "list"),
+          paneShown(opened === null),
         )}
         style={{ "--list-side": `${side}px` } as React.CSSProperties}
       >
@@ -121,16 +167,17 @@ export function RepoListWorkbench({
           label={`${name} width`}
           value={side}
           min={SIDE.min}
-          max={SIDE.max}
-          onChange={(px, commit) => setWidth(Math.min(Math.max(px, SIDE.min), SIDE.max), commit)}
+          max={most}
+          onChange={(px, commit) => setWidth(Math.min(Math.max(px, SIDE.min), most), commit)}
           onReset={resetWidth}
           className="absolute inset-y-0 -right-1 z-sticky max-lg:hidden"
         />
       </Pane>
       <Pane
+        ref={detailPane}
         flush
         data-slot="github-detail-pane"
-        className={cn("min-w-0 flex-1", paneShown(shown === "detail"))}
+        className={cn("min-w-0 flex-1", paneShown(opened !== null))}
       >
         {detail}
       </Pane>
@@ -139,9 +186,77 @@ export function RepoListWorkbench({
 }
 
 /**
+ * Where the keyboard goes when one pane takes the other's place (below `lg`):
+ * a row pressed is hidden with its list, so the keyboard would be left on
+ * nothing. Opening one puts it on the back arrow at the head of what opened;
+ * the back arrow puts it on the row of the one just read.
+ */
+function usePaneFocus(
+  opened: number | null,
+  listPane: React.RefObject<HTMLDivElement | null>,
+  detailPane: React.RefObject<HTMLDivElement | null>,
+) {
+  const before = useRef(opened)
+  useEffect(() => {
+    const was = before.current
+    before.current = opened
+    const gone = opened === null ? detailPane.current : listPane.current
+    if (was === opened || !gone || getComputedStyle(gone).display !== "none") return
+    const active = document.activeElement
+    if (active && active !== document.body && !gone.contains(active)) return
+    const target =
+      opened === null
+        ? (listPane.current?.querySelector<HTMLElement>(`[data-number="${was}"] button`) ??
+          listPane.current?.querySelector<HTMLElement>("[data-slot=github-list-row] button"))
+        : detailPane.current?.querySelector<HTMLElement>("[data-slot=pane-header] button")
+    target?.focus({ preventScroll: opened !== null })
+  }, [opened, listPane, detailPane])
+}
+
+/** Moving along the rows: the arrows, Home and End, from a row's button. */
+const ROW_KEYS: Record<string, (at: number, last: number) => number> = {
+  ArrowDown: (at, last) => Math.min(at + 1, last),
+  ArrowUp: (at) => Math.max(at - 1, 0),
+  Home: () => 0,
+  End: (_, last) => last,
+}
+
+function moveAlongRows(event: React.KeyboardEvent<HTMLElement>) {
+  const step = ROW_KEYS[event.key]
+  if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  const rows = Array.from(
+    event.currentTarget.querySelectorAll<HTMLElement>("[data-slot=github-list-row] > button"),
+  )
+  const at = rows.indexOf(document.activeElement as HTMLElement)
+  if (at < 0) return
+  event.preventDefault()
+  rows[step(at, rows.length - 1)].focus()
+}
+
+/**
+ * The reading pane while nothing is read in it, on a desk: its head strip at
+ * its height, so the hairline under the list's head runs on, and while the
+ * list is read the rows the one read will stand on, so the pane holds still
+ * as the first row lands in it (D11).
+ */
+export function RepoDetailEmpty({ reading }: { reading: boolean }) {
+  return (
+    <>
+      <PaneHeader className={LIST_HEAD} />
+      {reading && (
+        <div className="px-4 py-4 md:px-5 md:py-5">
+          <LoadingRows rows={4} />
+        </div>
+      )}
+    </>
+  )
+}
+
+/**
  * The list's rows in their four states: rows of the loaded pitch while the
  * first page is read, the failure with Try again, one line when there is
- * nothing, and the rows with Show more at the foot.
+ * nothing, and the rows with Show more at the foot (or, where the next page
+ * failed, that failure in its place, its Try again reading that page).
  */
 export function RepoListBody({
   pages,
@@ -172,11 +287,17 @@ export function RepoListBody({
   if (pages.loading && pages.items.length === 0) return <RepoListSkeleton />
   if (pages.items.length === 0) return <EmptyNote>{empty}</EmptyNote>
   return (
-    <div className="pb-3">
+    <div className="pb-3" onKeyDown={moveAlongRows}>
       <ul aria-label={label} className="flex flex-col gap-0.5 p-1.5">
         {children}
       </ul>
-      <ShowMore pages={pages} />
+      {pages.error ? (
+        <div className="px-1.5 pt-1.5" data-slot="github-list-more-failed">
+          <ErrorState error={pages.error} onRetry={pages.more} retryable />
+        </div>
+      ) : (
+        <ShowMore pages={pages} />
+      )}
     </div>
   )
 }
@@ -229,7 +350,7 @@ export function RepoListRow({
   kind: string
 }) {
   return (
-    <li className="min-w-0" data-slot="github-list-row">
+    <li className="min-w-0" data-slot="github-list-row" data-number={number}>
       <button
         type="button"
         aria-current={current || undefined}
@@ -248,7 +369,10 @@ export function RepoListRow({
             </span>
             <span className="numeric shrink-0 text-hint text-muted-foreground">{time}</span>
           </span>
-          <span className="mt-0.5 flex min-w-0 items-center gap-2 text-hint text-muted-foreground">
+          {/* The line is a label's height whether or not one is drawn on it,
+              so a row with labels or a draft tag sets its words where the
+              rows without them do. */}
+          <span className="mt-0.5 flex h-5 min-w-0 items-center gap-2 text-hint text-muted-foreground">
             <span className="min-w-0 flex-1 truncate">{meta}</span>
             {trailing}
           </span>
@@ -269,6 +393,7 @@ export function RepoDetailHead({
   state,
   number,
   title,
+  failed,
   children,
 }: {
   back: () => void
@@ -277,6 +402,8 @@ export function RepoDetailHead({
   number: number
   /** Undefined while it is read: a bar stands where it will. */
   title?: string
+  /** The read failed (its body says why): no bar stands for a title that is not coming. */
+  failed?: boolean
   children?: React.ReactNode
 }) {
   return (
@@ -288,9 +415,10 @@ export function RepoDetailHead({
         title={title ? `#${number} ${title}` : undefined}
       >
         <span className="numeric text-muted-foreground">#{number}</span>{" "}
-        {title ?? (
-          <Skeleton className="inline-block h-3.5 w-48 max-w-full rounded-sm align-middle" />
-        )}
+        {title ??
+          (!failed && (
+            <Skeleton className="inline-block h-3.5 w-48 max-w-full rounded-sm align-middle" />
+          ))}
       </h2>
       <span className="flex shrink-0 items-center gap-1.5">{children}</span>
     </PaneHeader>

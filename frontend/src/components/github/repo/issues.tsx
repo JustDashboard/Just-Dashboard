@@ -32,6 +32,7 @@ import {
 import { VerbMenu, type VerbSpec } from "@/components/verbs"
 import {
   RepoDetailBody,
+  RepoDetailEmpty,
   RepoDetailHead,
   RepoListBody,
   RepoListRow,
@@ -71,11 +72,12 @@ const FILTERS: { value: IssueFilter; label: string }[] = [
 ]
 const ANY_LABEL = "\u0000any"
 
-/** The repository's labels, read once for the filter and the forms. */
+/** The repository's labels, read once for the filter and the forms, and again with the page. */
 function useLabels() {
-  const { repo, path } = useRepo()
+  const { repo, path, round } = useRepo()
   return usePoll((signal) => get<GitHubLabel[]>(path("/labels"), undefined, signal), 0, [
     repo.fullName,
+    round,
   ])
 }
 
@@ -87,6 +89,9 @@ function useLabels() {
  */
 export function RepoIssuesWorkbench() {
   const { repo, openView } = useRepo()
+  // Only someone who may change the settings is sent to them to switch
+  // issues on; anyone else would find the switch held there.
+  const settable = !useActReason("administer")
   if (!repo.settings.hasIssues) {
     return (
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-8 md:px-8">
@@ -94,9 +99,9 @@ export function RepoIssuesWorkbench() {
           thing="github"
           icon={GitHubMark}
           title="Issues are switched off"
-          step={<Button onClick={() => openView("settings")}>Settings</Button>}
+          step={settable && <Button onClick={() => openView("settings")}>Settings</Button>}
         >
-          {repo.fullName} takes no issues. Switch them on in its settings.
+          {repo.fullName} takes no issues.{settable && " Switch them on in its settings."}
         </MissingThing>
       </div>
     )
@@ -105,7 +110,7 @@ export function RepoIssuesWorkbench() {
 }
 
 function IssuesWorkbench() {
-  const { path, round } = useRepo()
+  const { path, round, refresh } = useRepo()
   const now = useNow(60_000)
   const [filter, setFilter] = useState<IssueFilter>("open")
   const [label, setLabel] = useState(ANY_LABEL)
@@ -127,7 +132,7 @@ function IssuesWorkbench() {
         name="Issues"
         sideKey="github.repo.issues.list"
         slot="github-issues"
-        shown={pick.number === null ? "list" : "detail"}
+        opened={pick.number}
         head={
           <>
             <Segments label="Which issues" value={filter} options={FILTERS} onChange={setFilter} />
@@ -197,9 +202,14 @@ function IssuesWorkbench() {
               round={round}
               labels={labels.data ?? []}
               onBack={pick.back}
-              onChanged={pages.reload}
+              onChanged={() => {
+                pick.keep(showing)
+                pages.reload()
+              }}
             />
-          ) : null
+          ) : (
+            <RepoDetailEmpty reading={pages.loading && pages.items.length === 0 && !pages.error} />
+          )
         }
       />
       {creating && (
@@ -209,6 +219,8 @@ function IssuesWorkbench() {
           onSaved={(issue) => {
             setCreating(false)
             pages.reload()
+            // The repository's count of open issues, on the view strip, moved.
+            refresh()
             pick.open(issue.number)
           }}
         />
@@ -298,6 +310,7 @@ function IssueDetail({
       state={issue ? <IssueStateWord issue={issue} /> : undefined}
       number={number}
       title={issue?.title}
+      failed={!issue && Boolean(read.error)}
     >
       {verbs}
     </RepoDetailHead>
@@ -350,7 +363,7 @@ function IssueDetail({
           </FactLine>
           <div className="min-w-0">
             {issue.body?.trim() ? (
-              <Markdown source={issue.body} repoUrl={repo.htmlUrl} />
+              <Markdown source={issue.body} repoUrl={repo.htmlUrl} sameTab />
             ) : (
               <p className="text-body text-muted-foreground">No description.</p>
             )}
