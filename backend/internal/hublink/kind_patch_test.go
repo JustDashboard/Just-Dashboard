@@ -197,7 +197,7 @@ func newPatchEnv(t *testing.T, f *fakePatch, scope accountlink.Scope, off ...str
 		o.Fleet = &FleetSources{OSUpdates: src.read}
 	})
 	src.running = func() bool {
-		_, running := e.svc.RunningJob(context.Background(), KindPackagesUpgrade)
+		_, running, _ := e.svc.RunningJob(context.Background(), KindPackagesUpgrade)
 		return running
 	}
 	e.link(scope)
@@ -345,7 +345,7 @@ func TestAnUpgradeRunsThePackagesPagesJobAndEndsWithWhatChanged(t *testing.T) {
 	f.mu.Unlock()
 	started := e.clock().Unix()
 	beatWith(t, e, "jobs", fmt.Sprintf(`[{"commandId":"%s","kind":"packages.upgrade","state":"running","startedAt":%d,"phase":"upgrading"}]`, ulid(1), started))
-	job, _ := e.svc.RunningJob(t.Context(), KindPackagesUpgrade)
+	job, _, _ := e.svc.RunningJob(t.Context(), KindPackagesUpgrade)
 	var kept upgradeResume
 	if ok, err := job.ResumeState(&kept); !ok || err != nil || kept.Job != "run-1" || !kept.SecurityOnly || len(kept.Before) != 3 {
 		t.Fatalf("kept %+v %v %v", kept, ok, err)
@@ -584,7 +584,7 @@ func TestARebootWaitsForItsResultAndAHeartbeatThatListsIt(t *testing.T) {
 	if got := f.spentBy(); len(got) != 1 || got[0] != "hub:hub" {
 		t.Fatalf("budget spent by %v", got)
 	}
-	job, _ := e.svc.RunningJob(t.Context(), KindHostReboot)
+	job, _, _ := e.svc.RunningJob(t.Context(), KindHostReboot)
 	var kept rebootResume
 	if ok, _ := job.ResumeState(&kept); !ok || kept.AskedAt == 0 {
 		t.Fatalf("asked at was not kept: %+v", kept)
@@ -948,6 +948,26 @@ func TestUpgradedCountsWhatChanged(t *testing.T) {
 	} {
 		if got := upgradedCount(before, tc.after); got != tc.want {
 			t.Errorf("after %v = %d, want %d", tc.after, got, tc.want)
+		}
+	}
+}
+
+// A busy check that could not look for the running job fails, rather than
+// read that as none running and start an upgrade or a reboot beside one.
+func TestABusyCheckThatCouldNotLookFails(t *testing.T) {
+	f := newFakePatch()
+	e, _ := newPatchEnv(t, f, accountlink.ScopeMaintain)
+	p := &patch{svc: e.svc, host: f}
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	checks := map[string]func(context.Context) error{
+		"busy":      func(ctx context.Context) error { return p.busy(ctx, KindPackagesUpgrade) },
+		"upgrading": p.upgrading,
+		"rebooting": p.rebooting,
+	}
+	for name, check := range checks {
+		if err := check(gone); !errors.Is(err, context.Canceled) {
+			t.Errorf("%s that could not look = %v", name, err)
 		}
 	}
 }

@@ -120,12 +120,16 @@ var packageJobKinds = []string{"updates.apply", "packages.install", "packages.re
 // reboot is asked for or in the minutes the host takes to go down after, is
 // cut off halfway by the shutdown. The Packages page's upgrade, install and
 // removal and the Certificates page's certbot install call it before they
-// start. Nil when no reboot is under way.
+// start. Nil when no reboot is under way; an error when the jobs could not
+// be read, rather than a package change the reboot may cut off.
 func (s *Server) refuseWhileHubReboots(ctx context.Context) error {
 	if s.modules.hubLink == nil {
 		return nil
 	}
-	j, ok := s.modules.hubLink.RunningJob(ctx, hublink.KindHostReboot)
+	j, ok, err := s.modules.hubLink.RunningJob(ctx, hublink.KindHostReboot)
+	if err != nil {
+		return fmt.Errorf("whether Just Hub has asked for a reboot could not be read: %w", err)
+	}
 	if !ok {
 		return nil
 	}

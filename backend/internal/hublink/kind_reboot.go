@@ -64,7 +64,9 @@ type rebootResume struct {
 // upgrading is the refusal for a reboot while packages are being changed:
 // the hub's own upgrade, or a person's upgrade, install or removal.
 func (p *patch) upgrading(ctx context.Context) error {
-	if j, ok := p.svc.RunningJob(ctx, KindPackagesUpgrade); ok {
+	if j, ok, err := p.svc.RunningJob(ctx, KindPackagesUpgrade); err != nil {
+		return err
+	} else if ok {
 		return accountlink.RefuseWith(accountlink.ReasonBusy,
 			"packages are being upgraded here, since %s; a reboot now would leave them half installed",
 			j.StartedAt.UTC().Format(time.RFC3339))

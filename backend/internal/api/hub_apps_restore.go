@@ -199,7 +199,7 @@ type restoreVolumes interface {
 // restoreJobs is the part of the hub link a restore runs its job on.
 type restoreJobs interface {
 	StartJob(ctx context.Context, c accountlink.CommandContext, phase string, resume any) (*hublink.Job, error)
-	JobRunning(ctx context.Context, kind string) (*hublink.Job, bool, error)
+	RunningJob(ctx context.Context, kind string) (*hublink.Job, bool, error)
 }
 
 // hubRestoreDeps is what the kinds run on beside the deployment code; nil
@@ -220,9 +220,11 @@ type hubRestoreDeps struct {
 	waitRun func(ctx context.Context, runID int64) (deploy.RunState, error)
 	// done, when set, hears each job end. Tests only.
 	done func()
-	// opened, when set, hears openApp answer for a restore, with a committed
-	// project or a draft, before its record names what it opened; waiting
-	// hears anyone find the name held. Tests only.
+	// looked, when set, hears restoreDefine look for a project of the name,
+	// before openApp; opened hears openApp answer for a restore, with a
+	// committed project or a draft, before its record names what it opened;
+	// waiting hears anyone find the name held. Tests only.
+	looked  func()
 	opened  func()
 	waiting func()
 }
@@ -757,12 +759,18 @@ func (h *hubApps) startRestore(ctx context.Context, c accountlink.CommandContext
 	// is read first, so that one ending after it sends the ask back to read
 	// again (settled, below). None can begin meanwhile: a restore begins
 	// only from a command, and the link runs one at a time.
-	_, restoring, err := d.jobs().JobRunning(ctx, c.Kind)
+	running, restoring, err := d.jobs().RunningJob(ctx, c.Kind)
 	if err != nil {
 		return err
 	}
 	record, recorded, projectID, err := h.restoreName(ctx, a.Name)
 	if err != nil {
+		if restoring && ctx.Err() != nil {
+			// The restore that runs held the name past the command's time:
+			// busy is the answer the hub asks again on, where the context's
+			// own error would read as a failure with no reason.
+			return restoreBusy(running)
+		}
 		return err
 	}
 	holds := recorded && record.Sender == a.Sender && record.holdsLive(projectID)
@@ -789,7 +797,7 @@ func (h *hubApps) startRestore(ctx context.Context, c accountlink.CommandContext
 	// settled is busy while a restore runs, and errRestoreEnded once the one
 	// that ran as this was read has ended: what was read is not what it left.
 	settled := func() error {
-		if j, ok, err := jobs.JobRunning(ctx, c.Kind); err != nil {
+		if j, ok, err := jobs.RunningJob(ctx, c.Kind); err != nil {
 			return err
 		} else if ok {
 			return restoreBusy(j)
@@ -899,7 +907,7 @@ var restoreStarting sync.Mutex
 func startRestoreJob(ctx context.Context, jobs restoreJobs, c accountlink.CommandContext, spend func() error, phase string, state any) (*hublink.Job, error) {
 	restoreStarting.Lock()
 	defer restoreStarting.Unlock()
-	if j, ok, err := jobs.JobRunning(ctx, c.Kind); err != nil {
+	if j, ok, err := jobs.RunningJob(ctx, c.Kind); err != nil {
 		return nil, err
 	} else if ok {
 		return nil, restoreBusy(j)
@@ -912,30 +920,41 @@ func startRestoreJob(ctx context.Context, jobs restoreJobs, c accountlink.Comman
 	return jobs.StartJob(ctx, c, phase, state)
 }
 
-// nameHold is hubApps.naming: held by a restore from the commit of the
-// project it opens until its record names it (after a restart, from before
-// the link takes a command until restoreDefine has looked), and by an ask
-// while it reads the name. In between, the project reads as nobody's
-// restore, and an ask told then that the name is taken would be advised to
-// delete the very project the restore is opening. A waiter gives up with
-// its context.
+// nameHold is hubApps.naming, one per server whatever the name: held by a
+// restore from the commit of the project it opens, or from openApp finding
+// one of the name it takes as its own, until its record names it; after a
+// restart, from before the link takes a command until restoreDefine has
+// looked, and on until the record names the project when one of the name is
+// open; and by an ask while it reads the name. In between, the project reads
+// as nobody's restore, and an ask told then that the name is taken would be
+// advised to delete the very project the restore is opening. A waiter gives
+// up with its context.
 type nameHold struct {
 	once sync.Once
 	slot chan struct{}
 }
 
-// holdRestoreNaming takes h.naming, or gives up with ctx.
-func (h *hubApps) holdRestoreNaming(ctx context.Context) (func(), error) {
-	h.naming.once.Do(func() { h.naming.slot = make(chan struct{}, 1) })
-	slot := h.naming.slot
+// tryHold takes the hold if nobody has it, and says whether it did.
+func (n *nameHold) tryHold() (func(), bool) {
+	n.once.Do(func() { n.slot = make(chan struct{}, 1) })
+	slot := n.slot
 	select {
 	case slot <- struct{}{}:
-		return func() { <-slot }, nil
+		return func() { <-slot }, true
 	default:
+		return nil, false
+	}
+}
+
+// holdRestoreNaming takes h.naming, or gives up with ctx.
+func (h *hubApps) holdRestoreNaming(ctx context.Context) (func(), error) {
+	if release, ok := h.naming.tryHold(); ok {
+		return release, nil
 	}
 	if h.restore.waiting != nil {
 		h.restore.waiting()
 	}
+	slot := h.naming.slot
 	select {
 	case slot <- struct{}{}:
 		return func() { <-slot }, nil
@@ -1340,10 +1359,11 @@ func holdingIn(archive backups.CatalogueArchive, v blueprint.Volume, definition 
 // volumes it will mount are named. A project of the name the record did not
 // already name, and that this job's hub did not make since the job began, is
 // a person's (or another's) and is refused, never adopted. It holds
-// h.naming from the commit of the project it opens until the record
-// names it, so an ask never reads that project as nobody's restore; held,
-// when a restart may have cut it short in between, is the release of
-// h.naming, already taken by ResumeRestore.
+// h.naming from the commit of the project it opens, or from openApp finding
+// the one it takes, until the record names it, so an ask never reads that
+// project as nobody's restore; held, when a restart may have cut it short in
+// between, is the release of h.naming, already taken by ResumeRestore, kept
+// past the look only when a project of the name is open.
 func (h *hubApps) restoreDefine(ctx context.Context, c accountlink.CommandContext, st *hubRestoreResume, definition *blueprint.Blueprint, since time.Time, held func()) error {
 	naming := held
 	unlock := func() {
@@ -1377,8 +1397,11 @@ func (h *hubApps) restoreDefine(ctx context.Context, c accountlink.CommandContex
 	}
 	if live == 0 {
 		// Nothing of this name is open to be read as nobody's: the name is
-		// held again at the commit.
+		// held again at the commit, or when openApp finds one.
 		unlock()
+	}
+	if h.restore.looked != nil {
+		h.restore.looked()
 	}
 	if ok, err := ours(live); err != nil {
 		return err

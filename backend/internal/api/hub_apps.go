@@ -40,9 +40,11 @@ type hubApps struct {
 	restore hubRestoreDeps
 	// apps keeps what the apps key read of each live release (hub_apps_key.go).
 	apps hubAppsCache
-	// naming is the name a restore holds from the commit of its project
-	// until its record names it, or from a restart until it has looked, and
-	// an ask for project.restore reads under (hub_apps_restore.go, nameHold).
+	// naming is held by a restore from committing or finding its project
+	// until its record names it, and after a restart from before the link
+	// takes a command until it has looked, longer when a project of the name
+	// is open; an ask for project.restore reads under it. One for every name
+	// (hub_apps_restore.go, nameHold).
 	naming nameHold
 }
 
@@ -420,9 +422,10 @@ type appRequest struct {
 	// the new project's volumes before anything starts on them.
 	NoDeploy bool
 	Opened   *openedApp
-	// Naming, when set, is taken just before the commit, and the caller lets
-	// it go: project.restore holds the name from the commit until its record
-	// names the new project.
+	// Naming, when set, is taken just before the commit, or before a project
+	// of the name found already opened is answered, and the caller lets it
+	// go: project.restore holds the name from then until its record names
+	// the project.
 	Naming func(ctx context.Context) error
 }
 
@@ -636,6 +639,13 @@ func (h *hubApps) alreadyOpened(ctx context.Context, c accountlink.CommandContex
 		runs := h.s.modules.deployRuns
 		if env, revision, err := runs.ProductionEnvironment(ctx, projectID); err == nil {
 			if source, err := runs.SourceConfiguration(ctx, env, revision); err == nil && sameAsk(source, req) {
+				if req.Naming != nil {
+					// Found is as good as made for a restore: until its record
+					// names the project, an ask would read it as nobody's.
+					if err := req.Naming(ctx); err != nil {
+						return hublink.AppOutcome{}, true, err
+					}
+				}
 				if req.Opened != nil {
 					*req.Opened = openedApp{ProjectID: projectID, EnvironmentID: env}
 				}
