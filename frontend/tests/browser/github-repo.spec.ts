@@ -35,11 +35,13 @@ async function holdClock(page: Page) {
 /**
  * Waits for the page to have read the runs `count` times and for the last
  * answer to have landed, so the re-read it arms is armed before the test
- * moves the held clock past it.
+ * moves the held clock past it. Nothing on the page says a timer is armed,
+ * so it waits a real second (the page's clock is held), room for a loaded
+ * machine.
  */
 async function readTimes(reads: () => number, count: number, page: Page) {
   await expect.poll(reads).toBe(count)
-  await page.waitForTimeout(400)
+  await page.waitForTimeout(1_000)
 }
 
 async function oneHeight(rows: Locator) {
@@ -1017,7 +1019,7 @@ test.describe("the views", () => {
     await page.getByRole("button", { name: /^Deploy/ }).click()
     await expect(list.getByRole("listitem")).toHaveCount(2)
     release()
-    await page.waitForTimeout(300)
+    await page.waitForTimeout(1_000)
     // Deploy's two runs, not "loading" for good with All's page 2 added to them.
     await expect(list.getByRole("listitem")).toHaveCount(2)
     await expect(list.locator("[data-run='8001']")).toHaveCount(0)
@@ -1065,7 +1067,7 @@ test.describe("the views", () => {
     expect(reads).toBe(4)
     slow = undefined
     answer()
-    await page.waitForTimeout(400)
+    await page.waitForTimeout(1_000)
 
     // A hidden tab is not read for; its return reads at once.
     const seen = (state: string) =>
