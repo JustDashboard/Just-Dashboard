@@ -134,6 +134,12 @@ export type CheckoutMove = {
   path: string
   /** Its `origin` at the new name. */
   url: string
+  /**
+   * Its `origin` as Local Git listed it, which the change is made from only
+   * while the repository is still set to it (a rewrite by the account's
+   * `insteadOf` is listed rewritten, and is not written back).
+   */
+  from: string
   /** It and its linked worktrees, which share its remotes. */
   checkouts: GitRepo[]
 }
@@ -162,7 +168,7 @@ export function checkoutMoves(
   for (const [main, checkouts] of repositories) {
     const at = checkouts.find((checkout) => checkout.path === main) ?? checkouts[0]
     const url = at.remote?.includes("***@") ? undefined : renamedRemote(at.remote, from, to)
-    if (url) moves.push({ path: at.path, url, checkouts })
+    if (url && at.remote) moves.push({ path: at.path, url, from: at.remote, checkouts })
     else stuck.push(...checkouts)
   }
   return { moves, stuck }

@@ -60,6 +60,13 @@ No CI workflows, release changes, commits or pushes are part of this request.
   `jd-rebase-plan.json` in the checkout's Git metadata. No `exec` or arbitrary todo syntax is accepted.
   Conflicts use the normal resolver and continue/abort; the plan survives server restarts and is removed
   on completion/abort. Existing terminal-created rebases can also continue with their default messages.
+- `/remote/update` sets a remote's address (`{name, url}`), refusing one with a scrubbed `***@`. A
+  caller that worked `url` out from the address it read passes that as `from`, and the remote is
+  changed only while its configured address is exactly `from` (or already `url`), one value of it:
+  the list reads `git remote get-url`, which applies the account's `url.<base>.insteadOf`, and
+  writing that form back would make the account's rewrite the repository's own; an address changed
+  since it was read is not the caller's to overwrite. The GitHub page's rename sends it
+  (`TestRemoteUpdateFromTheAddressRead`, `TestGitRemoteUpdateHoldsToTheAddressRead`).
 - `/reflog` pages 100 HEAD entries. Rescue creates a new branch at the chosen commit without switching
   branches or rewriting files. `/blame` returns 200 lines and navigation to each responsible commit.
   `/signature` distinguishes unsigned, verified, bad, expired, revoked and unchecked signatures;

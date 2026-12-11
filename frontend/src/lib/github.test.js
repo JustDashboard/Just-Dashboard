@@ -143,6 +143,11 @@ describe("a checkout's remote after a rename", () => {
         ["/home/mira/.worktrees/api-b"],
       ],
     ])
+    // Each is changed from the address listed, which the backend holds the change to.
+    expect(moves.map((m) => m.from)).toEqual([
+      "git@github.com:acme/api.git",
+      "https://github.com/acme/api",
+    ])
     expect(stuck.map((c) => c.path)).toEqual(["/srv/api-token"])
     // A rename of only the letters' case finds the checkouts where they are.
     expect(checkoutMoves(repos, "acme/api", "Acme/API")).toEqual({ moves: [], stuck: [] })

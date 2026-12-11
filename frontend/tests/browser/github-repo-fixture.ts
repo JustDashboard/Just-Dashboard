@@ -282,7 +282,7 @@ export type RepoMock = {
   calls: RepoCall[]
   repos: GitHubRepository[]
   /** Local Git's remote changes (`POST /git/remote/update`): the checkout and the body. */
-  remotes: { path: string; body: { name: string; url: string } }[]
+  remotes: { path: string; body: { name: string; url: string; from?: string } }[]
 }
 
 /**
@@ -309,6 +309,8 @@ export async function mockGitHubRepo(
     checkouts?: GitRepo[]
     /** Checkouts whose remote change Local Git refuses. */
     remoteRefused?: string[]
+    /** Local Git answers a remote change only once this settles. */
+    remoteHeld?: Promise<unknown>
   } = {},
 ): Promise<RepoMock> {
   const repos = repositories.map((repo) => {
@@ -334,8 +336,15 @@ export async function mockGitHubRepo(
       const at = url.searchParams.get("path") ?? ""
       const body = JSON.parse(route.request().postData() ?? "{}")
       remotes.push({ path: at, body })
+      await options.remoteHeld
       if (options.remoteRefused?.includes(at)) {
         await apiError(route, 400, "bad_request", "error: could not lock config file")
+        return true
+      }
+      // As the backend: a remote set to another address than the one read is left.
+      const listed = checkouts.find((c) => c.path === at)?.remote
+      if (body.from && listed !== body.from && listed !== body.url) {
+        await apiError(route, 400, "bad_request", `origin is not set to ${body.from} here`)
         return true
       }
       const main = checkouts.find((c) => c.path === at)?.main ?? at

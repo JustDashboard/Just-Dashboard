@@ -3,6 +3,8 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -81,5 +83,35 @@ func TestGitWorkspaceRoutesAcceptAmendAndValidateCloneOptions(t *testing.T) {
 		if w.Code != http.StatusBadRequest {
 			t.Fatalf("clone accepted %s: %d %s", body, w.Code, w.Body.String())
 		}
+	}
+}
+
+// The remote change takes the address the caller read as `from`, and leaves a
+// remote whose configured address is another alone (gitx.SetRemoteURL).
+func TestGitRemoteUpdateHoldsToTheAddressRead(t *testing.T) {
+	c, _, _, repo := gitFixture(t)
+	configured := func() string {
+		cmd := exec.Command("git", "config", "--get-all", "remote.origin.url")
+		cmd.Dir = repo
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git config: %v: %s", err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	w := c.do(http.MethodPost, gitPath("/api/v1/git/remote", repo), `{"name":"origin","url":"https://github.com/acme/api.git"}`, nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("add: %d %s", w.Code, w.Body.String())
+	}
+	w = c.do(http.MethodPost, gitPath("/api/v1/git/remote/update", repo),
+		`{"name":"origin","url":"https://github.com/acme/api-v2.git","from":"git@github.com:acme/api.git"}`, nil)
+	if w.Code < 400 || w.Code >= 500 || configured() != "https://github.com/acme/api.git" {
+		t.Fatalf("changed a remote set to another address: %d %s, now %s", w.Code, w.Body.String(), configured())
+	}
+	w = c.do(http.MethodPost, gitPath("/api/v1/git/remote/update", repo),
+		`{"name":"origin","url":"https://github.com/acme/api-v2.git","from":"https://github.com/acme/api.git"}`, nil)
+	if w.Code != http.StatusOK || configured() != "https://github.com/acme/api-v2.git" {
+		t.Fatalf("update: %d %s, now %s", w.Code, w.Body.String(), configured())
 	}
 }

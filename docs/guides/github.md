@@ -78,7 +78,8 @@ as for any other checkout.
 
 Renaming a repository in its **Settings** points this server's checkouts of it at the new name, so
 the page still finds them. A checkout whose remote address carries a user name, password or token
-(`ssh://git@…` too) keeps the old name, which GitHub sends on; the save names it, and Local Git's
+(`ssh://git@…` too), one the account's git rewrites (`url.<base>.insteadOf`), or one changed since
+the page read it keeps the old name, which GitHub sends on; the save names it, and Local Git's
 **Remotes** can change it by hand.
 
 ## What each dashboard role can do here

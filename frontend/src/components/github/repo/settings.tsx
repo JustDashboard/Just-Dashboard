@@ -129,10 +129,13 @@ export function RepoSettings({
  * Points this server's checkouts of a renamed repository at its new name,
  * through Local Git's own remote change (`POST /git/remote/update`, audited,
  * `service.control` as the save itself), so the page, which knows them by
- * their remote, lists them again at the new address. GitHub sends the old
- * name on, so one left behind still fetches; the words say which, by folder.
- * Without the right, or for a remote this cannot rewrite, they stay as they
- * are. Undefined when the repository has no checkout here.
+ * their remote, lists them again at the new address. Each is changed from the
+ * address Local Git listed, which the backend holds to: a remote set to
+ * another meanwhile, or listed through the account's `insteadOf`, is left.
+ * GitHub sends the old name on, so one left behind still fetches; the words
+ * say which, by folder. Without the right, or for a remote this cannot
+ * rewrite, they stay as they are. Undefined when the repository has no
+ * checkout here.
  */
 async function moveCheckouts(
   known: GitRepo[] | undefined,
@@ -152,7 +155,7 @@ async function moveCheckouts(
       try {
         await post(
           "/git/remote/update",
-          { name: "origin", url: move.url },
+          { name: "origin", url: move.url, from: move.from },
           { query: { path: move.path } },
         )
         moved.push(...move.checkouts)

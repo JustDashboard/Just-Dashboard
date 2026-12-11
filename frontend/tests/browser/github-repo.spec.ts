@@ -3210,11 +3210,16 @@ test.describe("settings and the danger zone", () => {
     await expect(page).toHaveURL(/\/github\/northwind\/api-v2\?account=1&tab=settings$/)
     expect(mock.calls.find((c) => c.method === "PATCH")?.body).toEqual({ name: "api-v2" })
     await expect(page.locator("[data-slot=github-repo-identity]")).toContainText("api-v2")
-    // Its remote keeps its form, only the name changing, so the page still finds it here.
+    // Its remote keeps its form, only the name changing, so the page still finds it here;
+    // the address it was read at goes too, so a remote set otherwise meanwhile is left alone.
     expect(mock.remotes).toEqual([
       {
         path: "/srv/northwind-api",
-        body: { name: "origin", url: "git@github.com:northwind/api-v2.git" },
+        body: {
+          name: "origin",
+          url: "git@github.com:northwind/api-v2.git",
+          from: "git@github.com:northwind/api.git",
+        },
       },
     ])
     await expect(page.getByText("1 checkout now fetches from northwind/api-v2.")).toBeVisible()
@@ -3254,9 +3259,13 @@ test.describe("settings and the danger zone", () => {
     await page.getByRole("form", { name: "Repository settings" }).getByLabel("Name").fill("api-v2")
     await page.getByRole("button", { name: "Save", exact: true }).click()
     await expect(page).toHaveURL(/\/github\/northwind\/api-v2\?account=1&tab=settings$/)
-    expect(mock.remotes.map((r) => [r.path, r.body.url]).sort()).toEqual([
-      ["/srv/api-locked", "git@github.com:northwind/api-v2"],
-      ["/srv/northwind-api", "https://github.com/Northwind/api-v2.git"],
+    expect(mock.remotes.map((r) => [r.path, r.body.url, r.body.from]).sort()).toEqual([
+      ["/srv/api-locked", "git@github.com:northwind/api-v2", "git@github.com:northwind/api"],
+      [
+        "/srv/northwind-api",
+        "https://github.com/Northwind/api-v2.git",
+        "https://github.com/Northwind/api.git",
+      ],
     ])
     await expect(
       page.getByText(
