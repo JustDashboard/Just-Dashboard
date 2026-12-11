@@ -106,8 +106,17 @@ func TestGitRemoteUpdateHoldsToTheAddressRead(t *testing.T) {
 	}
 	w = c.do(http.MethodPost, gitPath("/api/v1/git/remote/update", repo),
 		`{"name":"origin","url":"https://github.com/acme/api-v2.git","from":"git@github.com:acme/api.git"}`, nil)
-	if w.Code < 400 || w.Code >= 500 || configured() != "https://github.com/acme/api.git" {
+	if w.Code != http.StatusConflict || configured() != "https://github.com/acme/api.git" {
 		t.Fatalf("changed a remote set to another address: %d %s, now %s", w.Code, w.Body.String(), configured())
+	}
+	// Said as a remote set otherwise, not as a name with characters not allowed.
+	var refused struct {
+		Error struct{ Code, Message string }
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &refused); err != nil || refused.Error.Code != "remote_mismatch" ||
+		!strings.Contains(refused.Error.Message, "origin is not git@github.com:acme/api.git here") ||
+		strings.Contains(refused.Error.Message, "characters") {
+		t.Fatalf("refusal = %s", w.Body.String())
 	}
 	w = c.do(http.MethodPost, gitPath("/api/v1/git/remote/update", repo),
 		`{"name":"origin","url":"https://github.com/acme/api-v2.git","from":"https://github.com/acme/api.git"}`, nil)

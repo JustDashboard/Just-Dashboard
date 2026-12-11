@@ -137,7 +137,7 @@ func (s *Service) SetRemoteURL(ctx context.Context, path, name, url, was string)
 		out, err := s.run(ctx, path, "config", "--get-all", "remote."+name+".url")
 		set := nonEmptyLines(out)
 		if err != nil || len(set) != 1 || (strings.TrimSpace(set[0]) != was && strings.TrimSpace(set[0]) != url) {
-			return nil, fmt.Errorf("%w: %s is not set to %s here", ErrInvalidRef, name, was)
+			return nil, fmt.Errorf("%w: %s is not %s here", ErrRemoteMismatch, name, was)
 		}
 	}
 	return s.op(ctx, path, time.Minute, "remote", "set-url", "--", name, url)

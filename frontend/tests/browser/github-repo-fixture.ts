@@ -344,7 +344,12 @@ export async function mockGitHubRepo(
       // As the backend: a remote set to another address than the one read is left.
       const listed = checkouts.find((c) => c.path === at)?.remote
       if (body.from && listed !== body.from && listed !== body.url) {
-        await apiError(route, 400, "bad_request", `origin is not set to ${body.from} here`)
+        await apiError(
+          route,
+          409,
+          "remote_mismatch",
+          `the remote is not set to the address read: origin is not ${body.from} here`,
+        )
         return true
       }
       const main = checkouts.find((c) => c.path === at)?.main ?? at
