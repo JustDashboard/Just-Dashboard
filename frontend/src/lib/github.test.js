@@ -107,6 +107,8 @@ describe("a checkout's remote after a rename", () => {
       "https://github.com//acme/api.git",
       "https://github.com/acme/api.git?ref=main",
       "https://github.com/acme/%61pi.git",
+      // An escape that decodes to nothing is no repository, not a failure.
+      "https://github.com/acme/%zz.git",
     ]) {
       expect(renamedRemote(remote, "acme/api", "acme/api-v2")).toBeUndefined()
     }
