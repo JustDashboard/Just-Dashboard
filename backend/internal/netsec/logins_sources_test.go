@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -427,27 +428,33 @@ func TestFolderForgetsAStalePID(t *testing.T) {
 	}
 }
 
-// The fold is one pass and a sort: a busy host's week goes through it in
-// well under a second, and a quadratic step would not.
+// The fold is one pass and a sort. Measured against a tenth of the lines
+// rather than a clock, so a loaded machine slows both alike: a linear fold
+// takes about ten times as long, a quadratic one a hundred.
 func TestFoldingIsLinear(t *testing.T) {
-	var b strings.Builder
-	start := time.Now().Add(-6 * 24 * time.Hour).Unix()
-	const n = 300000
-	for i := 0; i < n; i++ {
-		fmt.Fprintf(&b, "%d.000001 web-1 sshd[%d]: Failed password for invalid user u%d from 203.0.%d.%d port %d ssh2\n",
-			start+int64(i), 1000+i%30000, i%5000, (i/250)%250, i%250, 40000+i%20000)
+	fold := func(n int) time.Duration {
+		var b strings.Builder
+		start := time.Now().Add(-6 * 24 * time.Hour).Unix()
+		for i := 0; i < n; i++ {
+			fmt.Fprintf(&b, "%d.000001 web-1 sshd[%d]: Failed password for invalid user u%d from 203.0.%d.%d port %d ssh2\n",
+				start+int64(i), 1000+i%30000, i%5000, (i/250)%250, i%250, 40000+i%20000)
+		}
+		began := time.Now()
+		var attempts []Attempt
+		readJournalSSHD(strings.NewReader(b.String()), func(ev AuthEvent) {
+			attempts = append(attempts, Attempt{At: ev.At, User: ev.User, Address: ev.Address, Invalid: ev.Invalid})
+		})
+		sum := summariseAttempts(attempts, 7*24*time.Hour, time.Now(), 25)
+		took := time.Since(began)
+		if sum.Attempts != n {
+			t.Fatalf("attempts %d, want %d", sum.Attempts, n)
+		}
+		return took
 	}
-	began := time.Now()
-	var attempts []Attempt
-	readJournalSSHD(strings.NewReader(b.String()), func(ev AuthEvent) {
-		attempts = append(attempts, Attempt{At: ev.At, User: ev.User, Address: ev.Address, Invalid: ev.Invalid})
-	})
-	sum := summariseAttempts(attempts, 7*24*time.Hour, time.Now(), 25)
-	if took := time.Since(began); took > 5*time.Second {
-		t.Fatalf("folding %d lines took %v", n, took)
-	}
-	if sum.Attempts != n {
-		t.Fatalf("attempts %d, want %d", sum.Attempts, n)
+	const n = 200000
+	small := min(fold(n/10), fold(n/10))
+	if large := fold(n); large > 35*small+time.Second {
+		t.Fatalf("folding %d lines took %v, %d took %v", n, large, n/10, small)
 	}
 }
 
@@ -554,7 +561,15 @@ func stubHost(t *testing.T, journal func(args []string) ([]byte, error), tools f
 	oldJournal, oldHost, oldPath := runJournal, hostCommand, hostPathOf
 	dir := t.TempDir()
 	hostPathOf = func(p string) string { return filepath.Join(dir, p) }
-	runJournal = func(_ context.Context, args ...string) ([]byte, error) { return journal(args) }
+	// Fixtures are written oldest first, as sshd wrote them; a read asking
+	// for newest first gets them the way journalctl would answer.
+	runJournal = func(_ context.Context, args ...string) ([]byte, error) {
+		out, err := journal(args)
+		if hasArg(args, "-r") {
+			out = newestFirst(out)
+		}
+		return out, err
+	}
 	hostCommand = func(_ context.Context, name string, args ...string) ([]byte, error) {
 		if tools == nil {
 			return nil, errors.New("no host tool in this test")
@@ -578,6 +593,16 @@ func hasArg(args []string, want string) bool {
 		}
 	}
 	return false
+}
+
+func newestFirst(out []byte) []byte {
+	text := strings.TrimRight(string(out), "\n")
+	if text == "" {
+		return out
+	}
+	lines := strings.Split(text, "\n")
+	slices.Reverse(lines)
+	return []byte(strings.Join(lines, "\n") + "\n")
 }
 
 func journalLines(events ...string) []byte { return []byte(strings.Join(events, "\n") + "\n") }
@@ -656,6 +681,29 @@ func TestFailedAttemptsChoosesTheSourceThatCoversTheWindow(t *testing.T) {
 		var unavailable *RecordUnavailable
 		if !errors.As(err, &unavailable) || len(unavailable.Tried) < 3 {
 			t.Fatalf("err %v", err)
+		}
+	})
+	t.Run("a read the timeout stopped keeps the newest lines", func(t *testing.T) {
+		stubHost(t, func(args []string) ([]byte, error) { return nil, nil }, nil)
+		// What journalctl had written, newest first, when the timeout came:
+		// the newest attempt whole, the one before it cut partway through.
+		runJournal = func(_ context.Context, args ...string) ([]byte, error) {
+			if !hasArg(args, "-r") {
+				return nil, nil
+			}
+			newest := line(time.Hour, "Failed password for invalid user admin from 203.0.113.9 port 2 ssh2")
+			older := line(2*time.Hour, "Failed password for root from 203.0.113.9 port 1 ssh2")
+			return []byte(newest + "\n" + older[:30]), errJournalSlow
+		}
+		r, err := failedAttempts(context.Background(), 7*24*time.Hour)
+		if err != nil || r.source != SourceJournal || !r.capped {
+			t.Fatalf("%+v %v", r, err)
+		}
+		if len(r.attempts) != 1 || r.attempts[0].User != "admin" {
+			t.Fatalf("attempts %+v, want the newest whole line only", r.attempts)
+		}
+		if r.begins.IsZero() || r.begins.Before(now.Add(-90*time.Minute)) {
+			t.Errorf("begins %v, want the oldest line read", r.begins)
 		}
 	})
 	t.Run("a capped read is a floor", func(t *testing.T) {

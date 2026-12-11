@@ -468,8 +468,11 @@ failures made inside them) and tested table-driven over every capture. Every too
 - **Who is trying** (`GET /logins/attackers?hours=&top=` and `/logins/failed`, both `system.admin`:
   a name typed at a login prompt is sometimes a password, so neither is logged nor audited): sshd's
   lines from the journal (`SYSLOG_IDENTIFIER=sshd`, `sshd-session`, `sshd-auth`, `--since` the window,
-  `-n 600000`, 25 s) when the journal reaches back over the window (probed with one line `--until`
-  its start); otherwise btmp read directly (384-byte records, backwards from the end to the window's
+  newest first with `-r -n 200000`, turned back into order before folding) when the journal reaches
+  back over the window (probed with one line `--until` its start). A public host's month can be
+  hundreds of thousands of lines and journalctl reads a few thousand a second when the host is busy,
+  so the read is bounded at 25 s and what it had by then is kept: newest first, that is the end of
+  the window, with `capped` and `begins` at the oldest line read. Otherwise btmp read directly (384-byte records, backwards from the end to the window's
   start, never the whole file), when it reaches further; otherwise the journal or `/var/log/auth.log` /
   `/var/log/secure` with rotations (`.1`, `.2.gz`, `-YYYYMMDD`, yearless stamps dated against the
   file's mtime in the host's zone and never in the future) with `begins` set where the source starts
@@ -479,7 +482,8 @@ failures made inside them) and tested table-driven over every capture. Every too
   page says when it is the source. A bound that stopped the read sets `capped`, and every figure is a
   floor. The summary folds by address (with `accounts`, how many names) and by account tried
   (`invalid` from sshd, `exists` from the host's accounts) and lists the `breaches`; the scan is
-  cached 30 s, the history 15 s, so three panels opening at once read once. A console attempt has no
+  cached 30 s, the history 15 s, so three panels opening at once read once (an account's History
+  reads the failures before the record for the same reason: the method join narrows that month). A console attempt has no
   address; it is counted and not listed.
 - **Who is on now** (`GET /ssh-sessions`, `netsec.Sessions`): logind's sessions (`loginctl
   list-sessions` and `show-session`, class `user*`, not closing) merged with `who -u` by leader pid,

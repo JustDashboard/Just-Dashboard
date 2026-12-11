@@ -218,32 +218,42 @@ func firstSyslogTime(path string, ref time.Time) time.Time {
 	return time.Time{}
 }
 
-// journalMaxLines bounds one read of sshd's lines from the journal. -n keeps
-// the newest lines of the window, so a read that hits it is a record that
-// starts later than the window does, and says so.
-var journalMaxLines = 600000
+// journalMaxLines bounds one read of sshd's lines from the journal. The read
+// runs newest first, so a read that hits it holds the newest lines of the
+// window: a record that starts later than the window does, and says so.
+var journalMaxLines = 200000
 
-// journalTimeout bounds the journal read. Reading a busy host's week is a few
-// seconds; a journal that takes longer than this is not answering.
+// journalTimeout bounds the journal read. A public host's month can be
+// hundreds of thousands of sshd lines, which journalctl reads at a few
+// thousand a second on a loaded host; what it has read by then is kept.
 const journalTimeout = 25 * time.Second
+
+// errJournalSlow is a read the timeout stopped. Its output is what journalctl
+// had written by then: newest first, it is the newest part of the window.
+var errJournalSlow = errors.New("journalctl did not finish in time")
 
 // runJournal is the subprocess, a variable so tests can hand in captured
 // output instead.
 var runJournal = func(ctx context.Context, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, journalTimeout)
+	bounded, cancel := context.WithTimeout(ctx, journalTimeout)
 	defer cancel()
-	cmd := hostexec.CommandOnHost(ctx, "journalctl", args...)
+	cmd := hostexec.CommandOnHost(bounded, "journalctl", args...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C", "SYSTEMD_PAGER=", "SYSTEMD_COLORS=0")
-	return cmd.Output()
+	out, err := cmd.Output()
+	if err != nil && ctx.Err() == nil && bounded.Err() != nil {
+		return out, errJournalSlow
+	}
+	return out, err
 }
 
-// sshdJournalArgs asks for sshd's lines since a moment, matched on the
+// sshdJournalArgs asks for sshd's lines since a moment, newest first so that
+// a bound keeps the end of the window rather than its start, matched on the
 // identifier: the unit is ssh.service on Debian and Ubuntu and sshd.service
 // elsewhere, and a session's own lines can come from its scope rather than
 // either, but the identifier is sshd's own wherever it runs.
 func sshdJournalArgs(since time.Time) []string {
 	return []string{
-		"-q", "--no-pager", "-o", "short-unix",
+		"-q", "--no-pager", "-o", "short-unix", "-r",
 		"--since", fmt.Sprintf("@%d", since.Unix()),
 		"-n", fmt.Sprint(journalMaxLines),
 		"SYSLOG_IDENTIFIER=sshd", "SYSLOG_IDENTIFIER=sshd-session", "SYSLOG_IDENTIFIER=sshd-auth",
@@ -278,17 +288,18 @@ type sshdScan struct {
 // scanJournal reads sshd's events from the journal.
 func scanJournal(ctx context.Context, since time.Time) (*sshdScan, error) {
 	out, err := runJournal(ctx, sshdJournalArgs(since)...)
-	if err != nil {
+	slow := errors.Is(err, errJournalSlow)
+	if err != nil && !(slow && len(out) > 0) {
 		return nil, err
 	}
 	scan := &sshdScan{Source: SourceJournal, Since: since, Events: []AuthEvent{}}
-	lines, first, _ := readJournalSSHD(strings.NewReader(string(out)), func(ev AuthEvent) {
+	lines, first, _ := readJournalSSHD(strings.NewReader(chronological(out, slow)), func(ev AuthEvent) {
 		scan.Events = append(scan.Events, ev)
 	})
 	if lines == 0 && strings.TrimSpace(string(out)) != "" && !journalLineRe.Match(out) {
 		return nil, errors.New("journalctl answered in a form this reader does not know")
 	}
-	scan.Capped = lines >= journalMaxLines
+	scan.Capped = slow || lines >= journalMaxLines
 	switch {
 	case scan.Capped:
 		scan.Oldest = first
@@ -298,6 +309,25 @@ func scanJournal(ctx context.Context, since time.Time) (*sshdScan, error) {
 		scan.Oldest = first
 	}
 	return scan, nil
+}
+
+// chronological turns journalctl's newest-first answer back into the order
+// sshd wrote it, which the folder needs to pair a session's lines. A read the
+// timeout stopped can end partway through a line; that line is dropped.
+func chronological(out []byte, cut bool) string {
+	text := string(out)
+	if cut {
+		if i := strings.LastIndexByte(text, '\n'); i >= 0 {
+			text = text[:i]
+		} else {
+			text = ""
+		}
+	}
+	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
+	for i, j := 0, len(lines)-1; i < j; i, j = i+1, j-1 {
+		lines[i], lines[j] = lines[j], lines[i]
+	}
+	return strings.Join(lines, "\n") + "\n"
 }
 
 // scanAuthLogs reads sshd's events from the first auth log the host keeps.
