@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -116,19 +117,25 @@ func TestSetMetaIsVisibleImmediatelyAndPersisted(t *testing.T) {
 // name, and tmux, which is what the next restart reads, kept the old one.
 func TestAWaitingRetryWritesTheLatestValue(t *testing.T) {
 	m := newTmuxManager(t)
+	// Long enough for the change below to land between the first try and the
+	// next however slow the machine.
+	m.retryPause = 2 * time.Second
 	sess := newSession(t, m, CreateOptions{Title: "before"})
 	waitForTmuxSession(t, m, sess.TmuxName)
 	waitForOptionWrites(t, m, sess.TmuxName)
 
-	// Under another name the session refuses the first write, which then waits
-	// a quarter of a second to try again, as Create's does while tmux starts.
-	// The name must not begin with the old one: tmux takes a -t it cannot match
-	// exactly as a prefix, and would find the session anyway.
+	// Under another name the session refuses the first try, which then waits
+	// to try again, as Create's does while tmux starts. The name must not begin
+	// with the old one: tmux takes a -t it cannot match exactly as a prefix,
+	// and would find the session anyway.
 	hidden := "hidden-" + sess.TmuxName
 	runTmux(t, "rename-session", "-t", sess.TmuxName, hidden)
 	t.Cleanup(func() { _ = exec.Command("tmux", "kill-session", "-t", hidden).Run() })
+	gate := gateTmux(t, "stale", true)
 	m.rememberOptions(sess.TmuxName, option{titleOption, "stale"})
-	time.Sleep(50 * time.Millisecond)
+	if status := gate.waitLogged(t); status == "0" {
+		t.Fatal("the first try found the session it was meant to miss")
+	}
 	runTmux(t, "rename-session", "-t", hidden, sess.TmuxName)
 
 	if err := m.SetMeta(context.Background(), sess.TmuxName, SessionMeta{Title: "after"}); err != nil {
@@ -141,7 +148,7 @@ func TestAWaitingRetryWritesTheLatestValue(t *testing.T) {
 }
 
 // A write slow to reach tmux cannot land after a newer one, because each waits
-// for the one before it to finish. Create's first write, slow to start on a
+// its turn behind the one before it. Create's first write, slow to start on a
 // busy host, could otherwise put the old title back over a rename.
 func TestASlowWriteCannotLandAfterANewerOne(t *testing.T) {
 	m := newTmuxManager(t)
@@ -149,10 +156,16 @@ func TestASlowWriteCannotLandAfterANewerOne(t *testing.T) {
 	waitForTmuxSession(t, m, sess.TmuxName)
 	waitForOptionWrites(t, m, sess.TmuxName)
 
-	slowTmuxFor(t, "slow")
+	gate := gateTmux(t, "slow", false)
 	m.rememberOptions(sess.TmuxName, option{titleOption, "slow"})
-	time.Sleep(100 * time.Millisecond)
-	if err := m.SetMeta(context.Background(), sess.TmuxName, SessionMeta{Title: "after"}); err != nil {
+	gate.waitReached(t)
+	done := make(chan error, 1)
+	go func() {
+		done <- m.SetMeta(context.Background(), sess.TmuxName, SessionMeta{Title: "after"})
+	}()
+	waitForRecorded(t, m, sess.TmuxName, titleOption, "after")
+	gate.open(t)
+	if err := <-done; err != nil {
 		t.Fatalf("SetMeta: %v", err)
 	}
 	waitForOptionWrites(t, m, sess.TmuxName)
@@ -161,11 +174,84 @@ func TestASlowWriteCannotLandAfterANewerOne(t *testing.T) {
 	}
 }
 
-// waitForOptionWrites waits until no write of the session's options is held or
-// waiting, which is when tmux has every value it was asked for.
+// A change is recorded at once, however long a write in flight takes, and its
+// own writes give up with its request rather than waiting out a stuck tmux;
+// the retry that takes them over still lands it.
+func TestAChangeIsNotHeldUpByAStuckWrite(t *testing.T) {
+	m := newTmuxManager(t)
+	sess := newSession(t, m, CreateOptions{Title: "before"})
+	waitForTmuxSession(t, m, sess.TmuxName)
+	waitForOptionWrites(t, m, sess.TmuxName)
+
+	gate := gateTmux(t, "stuck", false)
+	m.rememberOptions(sess.TmuxName, option{titleOption, "stuck"})
+	gate.waitReached(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- m.SetMeta(ctx, sess.TmuxName, SessionMeta{Title: "after"}) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("SetMeta: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("SetMeta waited on a write stuck in tmux long past its own deadline")
+	}
+	if got := sess.Meta().Title; got != "after" {
+		t.Errorf("listing title = %q while tmux was stuck, want %q", got, "after")
+	}
+	gate.open(t)
+	waitForOptionWrites(t, m, sess.TmuxName)
+	if got := tmuxTitle(t, m, sess.TmuxName); got != "after" {
+		t.Fatalf("tmux title = %q once the stuck write ended, want %q", got, "after")
+	}
+}
+
+// A change whose writes fail hands them to a retry as recorded, without
+// recording them again: recorded again once they had failed, they would land
+// over a newer change made while they were failing.
+func TestAFailedChangeIsNotRecordedAgainOverANewerOne(t *testing.T) {
+	m := newTmuxManager(t)
+	sess := newSession(t, m, CreateOptions{Title: "before"})
+	waitForTmuxSession(t, m, sess.TmuxName)
+	waitForOptionWrites(t, m, sess.TmuxName)
+
+	// The older change's title write is held, then refused once; the newer
+	// change, recorded while it is held, goes through.
+	gate := gateTmux(t, "first", false)
+	gate.refuseOnce(t)
+	ctx := context.Background()
+	first := make(chan error, 1)
+	go func() { first <- m.SetMeta(ctx, sess.TmuxName, SessionMeta{Title: "first"}) }()
+	gate.waitReached(t)
+	second := make(chan error, 1)
+	go func() { second <- m.SetMeta(ctx, sess.TmuxName, SessionMeta{Title: "second"}) }()
+	waitForRecorded(t, m, sess.TmuxName, titleOption, "second")
+	gate.open(t)
+	for _, done := range []chan error{first, second} {
+		if err := <-done; err != nil {
+			t.Fatalf("SetMeta: %v", err)
+		}
+	}
+	if status := gate.waitLogged(t); status == "0" {
+		t.Fatal("the older change's title write was meant to be refused")
+	}
+
+	waitForOptionWrites(t, m, sess.TmuxName)
+	if got := tmuxTitle(t, m, sess.TmuxName); got != "second" {
+		t.Fatalf("tmux title = %q once the retries ran, want the newer change's %q", got, "second")
+	}
+	if got := sess.Meta().Title; got != "second" {
+		t.Fatalf("listing title = %q, want %q", got, "second")
+	}
+}
+
+// waitForOptionWrites waits until no write of the session's options holds its
+// record, which is when every write asked for has landed or given up.
 func waitForOptionWrites(t *testing.T, m *Manager, name string) {
 	t.Helper()
-	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); {
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); {
 		m.optionsMu.Lock()
 		_, busy := m.options[name]
 		m.optionsMu.Unlock()
@@ -175,6 +261,26 @@ func waitForOptionWrites(t *testing.T, m *Manager, name string) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatalf("the writes of %s's options never finished", name)
+}
+
+// waitForRecorded waits until value is the one last asked for on the option.
+func waitForRecorded(t *testing.T, m *Manager, name, option, value string) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
+		m.optionsMu.Lock()
+		w := m.options[name]
+		m.optionsMu.Unlock()
+		if w != nil {
+			w.mu.Lock()
+			got := w.values[option]
+			w.mu.Unlock()
+			if got == value {
+				return
+			}
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("%s's %s was never recorded as %q", name, option, value)
 }
 
 func tmuxTitle(t *testing.T, m *Manager, name string) string {
@@ -195,20 +301,92 @@ func runTmux(t *testing.T, args ...string) {
 	}
 }
 
-// slowTmuxFor puts a tmux in front of the real one that takes half a second
-// over any command naming value, for the rest of the test.
-func slowTmuxFor(t *testing.T, value string) {
+// tmuxGate stands in front of the real tmux for the rest of a test. A command
+// naming its value marks the gate reached, waits until the gate is open, runs,
+// and then logs tmux's exit status, so a test can hold a write in flight and
+// see how each one ended. A gate told to refuse once fails the first such
+// command instead of running it.
+type tmuxGate struct{ dir string }
+
+func gateTmux(t *testing.T, value string, open bool) tmuxGate {
 	t.Helper()
 	real, err := exec.LookPath("tmux")
 	if err != nil {
 		t.Fatalf("tmux: %v", err)
 	}
-	dir := t.TempDir()
-	script := "#!/bin/sh\nfor a in \"$@\"; do [ \"$a\" = \"" + value + "\" ] && sleep 0.5; done\nexec " + real + " \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(dir, "tmux"), []byte(script), 0o755); err != nil {
+	g := tmuxGate{dir: t.TempDir()}
+	for _, s := range []string{real, g.dir, value} {
+		if strings.Contains(s, "'") {
+			t.Fatalf("%q cannot be quoted for the gate's script", s)
+		}
+	}
+	script := "#!/bin/sh\n" +
+		"gated=\n" +
+		"for a in \"$@\"; do [ \"$a\" = '" + value + "' ] && gated=1; done\n" +
+		"if [ -n \"$gated\" ]; then\n" +
+		"  : > '" + g.path("reached") + "'\n" +
+		"  while [ ! -e '" + g.path("open") + "' ]; do sleep 0.01; done\n" +
+		"  if [ -e '" + g.path("refuse") + "' ] && [ ! -e '" + g.path("refused") + "' ]; then\n" +
+		"    : > '" + g.path("refused") + "'\n" +
+		"    echo 1 >> '" + g.path("log") + "'\n" +
+		"    exit 1\n" +
+		"  fi\n" +
+		"fi\n" +
+		"'" + real + "' \"$@\"\n" +
+		"code=$?\n" +
+		"if [ -n \"$gated\" ]; then echo \"$code\" >> '" + g.path("log") + "'; fi\n" +
+		"exit $code\n"
+	if err := os.WriteFile(g.path("tmux"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if open {
+		g.open(t)
+	}
+	// A test that fails with the gate shut would leave its writes, and the
+	// cleanup's kill-session, waiting on it.
+	t.Cleanup(func() { _ = os.WriteFile(g.path("open"), nil, 0o644) })
+	t.Setenv("PATH", g.dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return g
+}
+
+func (g tmuxGate) path(name string) string { return filepath.Join(g.dir, name) }
+
+func (g tmuxGate) open(t *testing.T) {
+	t.Helper()
+	if err := os.WriteFile(g.path("open"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (g tmuxGate) refuseOnce(t *testing.T) {
+	t.Helper()
+	if err := os.WriteFile(g.path("refuse"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (g tmuxGate) waitReached(t *testing.T) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
+		if _, err := os.Stat(g.path("reached")); err == nil {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("no tmux command reached the gate")
+}
+
+// waitLogged waits for the first gated command to end, and returns its status.
+func (g tmuxGate) waitLogged(t *testing.T) string {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
+		if raw, err := os.ReadFile(g.path("log")); err == nil && len(raw) > 0 {
+			return strings.Fields(string(raw))[0]
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("no gated tmux command ended")
+	return ""
 }
 
 // An unrecognised colour is dropped rather than stored: it is written into a

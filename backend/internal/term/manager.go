@@ -46,6 +46,9 @@ type Manager struct {
 	// options orders each tmux session's option writes; see optionWrites.
 	optionsMu sync.Mutex
 	options   map[string]*optionWrites
+	// retryPause is the wait between retries of an option write, 250 ms when
+	// zero. A test lengthens it to be sure its change lands between two tries.
+	retryPause time.Duration
 }
 
 // reserve takes one of the session slots, or reports that none are free. The
@@ -268,6 +271,67 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*Session, err
 		}
 	}
 
+	if sess.holder == nil {
+		// Written onto the tmux session so it outlives this process. A session
+		// that comes back after a restart with its own name on it is the whole
+		// difference between "my work is still here" and a row of hex strings.
+		//
+		// One goroutine for all of them rather than one each: they share the wait
+		// for the session to exist, and four independent retry loops firing
+		// `tmux set-option` at a server that is still starting is four times the
+		// subprocesses for the same answer. `default-command` is the odd one out
+		// — not the operator's choice but the command every *later* window in the
+		// session must run. Without it the first window is the operator's account,
+		// because it was handed the login explicitly, and every window after it is
+		// root: tmux falls back to the shell of whoever started the tmux server,
+		// which is this dashboard.
+		//
+		// Only the settings that have a value: a session created outside a folder
+		// has nothing to record there, and writing an empty option would be a
+		// subprocess to say nothing. SetMeta is the path that writes an empty
+		// value, because there it means "clear this".
+		//
+		// Recorded before the session is in the map: once it is, a change
+		// could be recorded first and then be overwritten by these.
+		create := []option{
+			{titleOption, sanitiseField(sess.Title)},
+			{"default-command", m.defaultCommand()},
+			{folderOption, sess.folder},
+			{colourOption, sess.colour},
+			// tmux's own status line, off. It is the same information the page
+			// already draws above the pane — the window list, which window is
+			// active, how it is named — rendered in green-on-green inside a
+			// terminal that is short to begin with, and duplicated chrome is worse
+			// than none. Set on this session only, so the operator's own tmux
+			// sessions and anything they attach to from a real SSH client keep
+			// theirs.
+			{"status", "off"},
+			// Mouse reporting on, which is what makes the scroll wheel scroll.
+			//
+			// Without it the wheel does something actively wrong rather than
+			// nothing: tmux holds the alternate screen for the whole session, and
+			// xterm translates a wheel tick in the alternate screen into a cursor
+			// key — so scrolling up in a shell walked backwards through command
+			// history instead of showing what had scrolled past. The scrollback
+			// that matters is tmux's anyway; xterm's own is empty, because tmux
+			// repaints the viewport rather than emitting lines.
+			//
+			// It costs nothing on the pointer, because the page takes that back:
+			// the pane tells xterm to treat a plain drag as a browser selection
+			// rather than forwarding it, so selecting and copying behave as they
+			// do anywhere else and only the wheel is tmux's. Holding Alt is what
+			// hands the mouse to whatever is running in the pane.
+			{"mouse", "on"},
+		}
+		set := make([]option, 0, len(create))
+		for _, o := range create {
+			if o.value != "" {
+				set = append(set, o)
+			}
+		}
+		m.rememberOptions(sess.TmuxName, set...)
+	}
+
 	m.mu.Lock()
 	for _, existing := range m.sessions {
 		if existing.WorkspaceID == sess.WorkspaceID && existing.WindowOrder >= sess.WindowOrder {
@@ -282,62 +346,6 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*Session, err
 		go sess.readHolder(func() { m.remove(id) })
 		return sess, nil
 	}
-
-	// Written onto the tmux session so it outlives this process. A session
-	// that comes back after a restart with its own name on it is the whole
-	// difference between "my work is still here" and a row of hex strings.
-	//
-	// One goroutine for all of them rather than one each: they share the wait
-	// for the session to exist, and four independent retry loops firing
-	// `tmux set-option` at a server that is still starting is four times the
-	// subprocesses for the same answer. `default-command` is the odd one out
-	// — not the operator's choice but the command every *later* window in the
-	// session must run. Without it the first window is the operator's account,
-	// because it was handed the login explicitly, and every window after it is
-	// root: tmux falls back to the shell of whoever started the tmux server,
-	// which is this dashboard.
-	//
-	// Only the settings that have a value: a session created outside a folder
-	// has nothing to record there, and writing an empty option would be a
-	// subprocess to say nothing. SetMeta is the path that writes an empty
-	// value, because there it means "clear this".
-	create := []option{
-		{titleOption, sanitiseField(sess.Title)},
-		{"default-command", m.defaultCommand()},
-		{folderOption, sess.folder},
-		{colourOption, sess.colour},
-		// tmux's own status line, off. It is the same information the page
-		// already draws above the pane — the window list, which window is
-		// active, how it is named — rendered in green-on-green inside a
-		// terminal that is short to begin with, and duplicated chrome is worse
-		// than none. Set on this session only, so the operator's own tmux
-		// sessions and anything they attach to from a real SSH client keep
-		// theirs.
-		{"status", "off"},
-		// Mouse reporting on, which is what makes the scroll wheel scroll.
-		//
-		// Without it the wheel does something actively wrong rather than
-		// nothing: tmux holds the alternate screen for the whole session, and
-		// xterm translates a wheel tick in the alternate screen into a cursor
-		// key — so scrolling up in a shell walked backwards through command
-		// history instead of showing what had scrolled past. The scrollback
-		// that matters is tmux's anyway; xterm's own is empty, because tmux
-		// repaints the viewport rather than emitting lines.
-		//
-		// It costs nothing on the pointer, because the page takes that back:
-		// the pane tells xterm to treat a plain drag as a browser selection
-		// rather than forwarding it, so selecting and copying behave as they
-		// do anywhere else and only the wheel is tmux's. Holding Alt is what
-		// hands the mouse to whatever is running in the pane.
-		{"mouse", "on"},
-	}
-	set := make([]option, 0, len(create))
-	for _, o := range create {
-		if o.value != "" {
-			set = append(set, o)
-		}
-	}
-	m.rememberOptions(sess.TmuxName, set...)
 
 	go sess.readLoop(func() { m.remove(id) })
 	return sess, nil
@@ -788,41 +796,51 @@ type option struct{ name, value string }
 
 // optionWrites orders one tmux session's option writes.
 //
-// Each write, and each retry of one, sets the value last asked for, read and
-// written under mu. A retry used to carry the value it was handed, so one still
-// waiting from Create could land after a rename made a moment later and put the
-// old title back: the listing showed the new name, and tmux, which is what the
-// next restart reads, kept the old one. A first write slow to reach tmux did
-// the same, which is why mu is held across the command and not only the read.
+// Each write, and each retry of one, sets the value last asked for, and waits
+// its turn: one write at a time, held across the `tmux set-option`. A retry
+// used to carry the value it was handed, so one still waiting from Create could
+// land after a rename made a moment later and put the old title back: the
+// listing showed the new name, and tmux, which is what the next restart reads,
+// kept the old one. A first write slow to reach tmux did the same, which is why
+// the turn spans the command and not only the read of the value.
+//
+// Recording a value takes only mu, which no command ever runs under, so a
+// change is recorded at once however long a write in flight takes. Its own
+// write then waits for its turn behind that one, and lands after it.
 type optionWrites struct {
 	mu     sync.Mutex
 	values map[string]string
+	turn   chan struct{}
 	// users counts the writers holding this record, under the manager's
-	// optionsMu. The record goes when none is left, as tmux then has the lot.
+	// optionsMu. The record goes when none is left, as no write then needs it.
 	users int
 }
 
 // holdOptions records opts as the values last asked for on the session, so a
 // write of any of them still waiting writes these instead, and returns the
 // session's record held for the caller, who lets go with releaseOptions.
-func (m *Manager) holdOptions(tmuxName string, opts []option) *optionWrites {
+// alongside, when given, runs in the same step as the recording.
+func (m *Manager) holdOptions(tmuxName string, opts []option, alongside func()) *optionWrites {
 	m.optionsMu.Lock()
 	if m.options == nil {
 		m.options = map[string]*optionWrites{}
 	}
 	w := m.options[tmuxName]
 	if w == nil {
-		w = &optionWrites{values: map[string]string{}}
+		w = &optionWrites{values: map[string]string{}, turn: make(chan struct{}, 1)}
 		m.options[tmuxName] = w
 	}
 	w.users++
 	m.optionsMu.Unlock()
 
 	w.mu.Lock()
+	defer w.mu.Unlock()
 	for _, o := range opts {
 		w.values[o.name] = o.value
 	}
-	w.mu.Unlock()
+	if alongside != nil {
+		alongside()
+	}
 	return w
 }
 
@@ -835,11 +853,19 @@ func (m *Manager) releaseOptions(tmuxName string, w *optionWrites) {
 	}
 }
 
-// write sets one option to the value last asked for.
+// write sets one option to the value last asked for, once it is this write's
+// turn. A caller whose context ends while it waits gives up without writing.
 func (w *optionWrites) write(ctx context.Context, tmuxName, name string) error {
+	select {
+	case w.turn <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-w.turn }()
 	w.mu.Lock()
-	defer w.mu.Unlock()
-	return hostexec.CommandOnHost(ctx, "tmux", "set-option", "-t", tmuxName, name, w.values[name]).Run()
+	value := w.values[name]
+	w.mu.Unlock()
+	return hostexec.CommandOnHost(ctx, "tmux", "set-option", "-t", tmuxName, name, value).Run()
 }
 
 // rememberOptions writes the session's settings onto tmux, retrying briefly.
@@ -861,7 +887,7 @@ func (m *Manager) rememberOptions(tmuxName string, opts ...option) {
 	for _, o := range opts {
 		names = append(names, o.name)
 	}
-	m.retryOptions(tmuxName, m.holdOptions(tmuxName, opts), names)
+	m.retryOptions(tmuxName, m.holdOptions(tmuxName, opts, nil), names)
 }
 
 // retryOptions writes the named options in the background until tmux takes
@@ -870,9 +896,13 @@ func (m *Manager) retryOptions(tmuxName string, w *optionWrites, names []string)
 	pending := append([]string(nil), names...)
 	go func() {
 		defer m.releaseOptions(tmuxName, w)
+		pause := m.retryPause
+		if pause <= 0 {
+			pause = 250 * time.Millisecond
+		}
 		for attempt := 0; attempt < 8 && len(pending) > 0; attempt++ {
 			if attempt > 0 {
-				time.Sleep(250 * time.Millisecond)
+				time.Sleep(pause)
 			}
 			// A session that has been closed is not a session that is still
 			// starting, and the difference matters: without this the retries

@@ -106,22 +106,17 @@ func (m *Manager) SetMeta(ctx context.Context, tmuxName string, meta SessionMeta
 		return ErrNoPersistence
 	}
 
-	// The live session first, so the change shows on the very next listing
-	// rather than on whichever poll happens after tmux has answered. It is the
-	// same copy Create seeds and Reattach reads back, which is what lets the
-	// listing trust it over tmux for a session the dashboard is holding.
-	live := false
+	var live []*Session
 	for _, sess := range m.List() {
 		if sess.TmuxName == tmuxName {
-			sess.setMeta(clean)
-			live = true
+			live = append(live, sess)
 		}
 	}
 	// A session this process is holding is by construction one it created, so
 	// its name needs no further checking. Anything else does: the host's tmux
 	// server holds the operator's own sessions too, and renaming one of those
 	// is not this dashboard's business.
-	if !live && !m.owns(ctx, tmuxName) {
+	if len(live) == 0 && !m.owns(ctx, tmuxName) {
 		return ErrNotFound
 	}
 
@@ -135,9 +130,27 @@ func (m *Manager) SetMeta(ctx context.Context, tmuxName string, meta SessionMeta
 		{favouriteOption, favourite},
 		{colourOption, clean.Colour},
 	}
-	// Held, so that a write of these still waiting from Create, or from an
+	// The live session is changed in the step that records the values for
+	// tmux. Before any write, so the change shows on the very next listing
+	// rather than on whichever poll happens after tmux has answered; and in
+	// one step, so two changes made at once cannot leave the listing showing
+	// one while tmux, which the next restart reads, keeps the other. It is the
+	// same copy Create seeds and Reattach reads back, which is what lets the
+	// listing trust it over tmux for a session the dashboard is holding.
+	//
+	// Recorded, so that a write of these still waiting from Create, or from an
 	// earlier change, writes this change rather than landing after it.
-	w := m.holdOptions(tmuxName, opts)
+	w := m.holdOptions(tmuxName, opts, func() {
+		for _, sess := range live {
+			sess.setMeta(clean)
+		}
+	})
+	handed := false
+	defer func() {
+		if !handed {
+			m.releaseOptions(tmuxName, w)
+		}
+	}()
 	var failed []string
 	for _, o := range opts {
 		if err := w.write(ctx, tmuxName, o.name); err != nil {
@@ -145,7 +158,6 @@ func (m *Manager) SetMeta(ctx context.Context, tmuxName string, meta SessionMeta
 		}
 	}
 	if len(failed) == 0 {
-		m.releaseOptions(tmuxName, w)
 		return nil
 	}
 	// A session created moments ago may not exist in tmux yet — `new-session`
@@ -155,14 +167,14 @@ func (m *Manager) SetMeta(ctx context.Context, tmuxName string, meta SessionMeta
 	// correct, so the write is retried in the background exactly as Create's
 	// is, and the only thing at stake is whether the setting survives the next
 	// restart.
-	if live {
+	if len(live) > 0 {
 		// The retry takes over the hold, and with it the values recorded
 		// above: recording them again here could put this change back over a
 		// newer one made while these writes were failing.
+		handed = true
 		m.retryOptions(tmuxName, w, failed)
 		return nil
 	}
-	m.releaseOptions(tmuxName, w)
 	return errors.New("could not store that on the tmux session")
 }
 
