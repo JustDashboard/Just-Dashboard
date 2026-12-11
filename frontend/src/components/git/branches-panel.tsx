@@ -18,7 +18,7 @@ import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
 import { SourceBranch, SourceMerge } from "@/components/git/glyphs"
-import type { GitBranch, GitMatchPlan, GitResult, GitTag as GitTagType } from "@/lib/types"
+import type { GitBranch, GitMatchPlan, GitRepo, GitResult, GitTag as GitTagType } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { AheadBehind } from "@/components/git/ahead-behind"
@@ -42,6 +42,7 @@ import {
 } from "@/components/ui/select"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { VerbActions, type Verb } from "@/components/verbs"
+import { overlayOpen } from "@/components/workspace/keys"
 
 /**
  * Branches and tags: the names in this repository, and what to do with them.
@@ -71,10 +72,12 @@ import { VerbActions, type Verb } from "@/components/verbs"
  * the panel remounts on every switch, which would otherwise empty the box
  * the moment the branch it found was checked out, and one repository's
  * `feat/` would hide every branch of the next.
+ *
+ * After a verb, the keyboard lands on the row it was about (`landAfter`).
  */
 export function BranchesPanel({
   repoPath,
-  current,
+  head,
   busy,
   canControl,
   canDestruct,
@@ -84,7 +87,7 @@ export function BranchesPanel({
   onChanged,
 }: {
   repoPath: string
-  current: string
+  head: Pick<GitRepo, "branch" | "detached" | "empty">
   busy?: string
   canControl: boolean
   canDestruct: boolean
@@ -97,6 +100,7 @@ export function BranchesPanel({
   const [renaming, setRenaming] = useState<GitBranch | null>(null)
   const [tracking, setTracking] = useState<GitBranch | null>(null)
   const [matching, setMatching] = useState(false)
+  const current = (!head.detached && head.branch) || "HEAD"
   const [search, setSearch] = useSessionState(`git.${repoPath}.branches.search`, "")
   const searchBox = useRef<HTMLInputElement>(null)
   // A name made here that the search would hide lets go of the search, so
@@ -110,6 +114,9 @@ export function BranchesPanel({
   const tags = usePoll((signal) => get<GitTagType[]>("/git/tags", { path: repoPath }, signal), 0, [
     repoPath,
   ])
+  const root = useRef<HTMLDivElement>(null)
+  useLanding(repoPath, { branches: branches.lastSuccess, tags: tags.lastSuccess }, root)
+  const land = (read: LandingRead, name?: string) => landAfter(repoPath, read, name)
   const q = { path: repoPath }
   const refresh = () => {
     branches.refresh()
@@ -117,10 +124,22 @@ export function BranchesPanel({
     onChanged()
   }
 
-  const act = (label: string, path: string, body: unknown) =>
+  // Cancel closes the create row the keyboard was in: back to its opener.
+  const cancel = (kind: "branch" | "tag") => {
+    setCreating(null)
+    requestAnimationFrame(() => {
+      const active = document.activeElement
+      if (!active || active === document.body)
+        root.current?.querySelector<HTMLElement>(`[data-create="${kind}"]`)?.focus()
+    })
+  }
+
+  const act = (label: string, path: string, body: unknown, landOn?: string) => {
+    if (landOn !== undefined) land("branches", landOn)
     void run(label, () => post<GitResult>(path, body, { query: q }))
       .then(refresh)
       .catch(() => undefined)
+  }
 
   // Fetches first: the plan is only as true as the refs it is read from, and a
   // branch deleted on the remote a minute ago is the reason this was clicked.
@@ -151,6 +170,7 @@ export function BranchesPanel({
       confirmLabel: `Match ${plan.remote}`,
       description: <MatchOriginBody plan={plan} onDiscardChange={(chosen) => (discard = chosen)} />,
       action: async () => {
+        land("branches")
         const res = await post<GitResult>(
           "/git/match-remote",
           { discard: discard ? plan.unique.map(({ name, head }) => ({ name, head })) : [] },
@@ -179,6 +199,7 @@ export function BranchesPanel({
         </p>
       ),
       action: async () => {
+        land("branches")
         await post("/git/branch/delete", { ref: b.name, hard: force }, { query: q })
         refresh()
       },
@@ -196,6 +217,7 @@ export function BranchesPanel({
         </p>
       ),
       action: async () => {
+        land("branches")
         await post("/git/branch/delete-remote", { remote, ref: name }, { query: q })
         refresh()
       },
@@ -212,6 +234,7 @@ export function BranchesPanel({
         </p>
       ),
       action: async () => {
+        land("tags")
         await post("/git/tag/delete", { name: t.name }, { query: q })
         refresh()
       },
@@ -246,6 +269,7 @@ export function BranchesPanel({
                 </p>
               ),
               action: async () => {
+                land("branches", b.name)
                 await run(`Merged ${b.name}`, () =>
                   post<GitResult>(
                     "/git/operation/start",
@@ -367,6 +391,8 @@ export function BranchesPanel({
   if (branches.error) return <ErrorState error={branches.error} className="m-3" />
   // While the list is read, the box and the verbs already stand where they
   // will, and the rows land under them rather than pushing them down (D11).
+  // A checkout with no commits has no branch or tag to search, and says so
+  // before the list does, so its box is not drawn only to go.
   const loading = branches.loading && !branches.data
 
   const local = branches.data?.filter((b) => !b.remote) ?? []
@@ -389,10 +415,11 @@ export function BranchesPanel({
     searching &&
     !(tags.loading && !tags.data) &&
     shownLocal.length + shownRemote.length + shownTags.length === 0
-  const searchable = loading || searching || local.length + remote.length + tagList.length > 0
+  const searchable =
+    (loading && !head.empty) || searching || local.length + remote.length + tagList.length > 0
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div ref={root} className="flex min-h-0 flex-1 flex-col">
       {searchable && (
         <div className="flex shrink-0 items-center border-b border-hairline px-2 py-1.5">
           {/* Applied after a short pause, not on every key: each value
@@ -413,62 +440,16 @@ export function BranchesPanel({
         </div>
       )}
       {canControl && (
-        <div className="flex shrink-0 items-center gap-1.5 border-b border-hairline px-2 py-1.5">
-          <Button
-            size="xs"
-            variant="outline"
-            disabled={!!busy || creating !== null}
-            onClick={() => setCreating("branch")}
-          >
-            <Plus className="size-3" />
-            New branch
-          </Button>
-          <Button
-            size="xs"
-            variant="outline"
-            disabled={!!busy || creating !== null}
-            onClick={() => setCreating("tag")}
-          >
-            <GitTag className="size-3" />
-            New tag
-          </Button>
-          <span className="flex-1" />
-          {canDestruct && matchTarget && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  disabled={!!busy || matching}
-                  pending={matching}
-                  onClick={() => void matchRemote()}
-                >
-                  <CloudDownload className="size-3" />
-                  {`Match ${matchTarget}`}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                {`Update every branch to ${matchTarget} and delete the ones it no longer has. Shows you what first.`}
-              </TooltipContent>
-            </Tooltip>
-          )}
-          {tagList.length > 0 && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  disabled={!!busy}
-                  onClick={() => act("Pushed tags", "/git/push/tags", {})}
-                >
-                  <CloudUpload className="size-3" />
-                  Push tags
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Publish every local tag to the remote</TooltipContent>
-            </Tooltip>
-          )}
-        </div>
+        <BranchVerbsBar
+          busy={!!busy}
+          creating={creating !== null}
+          match={canDestruct ? matchTarget : undefined}
+          matching={matching}
+          pushTags={tagList.length > 0}
+          onCreate={setCreating}
+          onMatch={() => void matchRemote()}
+          onPushTags={() => act("Pushed tags", "/git/push/tags", {})}
+        />
       )}
 
       <div className="min-h-0 flex-1 overflow-auto">
@@ -476,8 +457,9 @@ export function BranchesPanel({
           <CreateBranchRow
             busy={!!busy}
             branches={branches.data ?? []}
-            onCancel={() => setCreating(null)}
+            onCancel={() => cancel("branch")}
             onCreate={(name, from) => {
+              land("branches", name)
               void run(`Created ${name}`, () =>
                 post<GitResult>("/git/branch", { ref: name, from }, { query: q }),
               )
@@ -493,8 +475,9 @@ export function BranchesPanel({
         {creating === "tag" && (
           <CreateTagRow
             busy={!!busy}
-            onCancel={() => setCreating(null)}
+            onCancel={() => cancel("tag")}
             onCreate={(name, message) => {
+              land("tags", name)
               void run(`Tagged ${name}`, () =>
                 post<GitResult>("/git/tag", { name, message }, { query: q }),
               )
@@ -536,10 +519,12 @@ export function BranchesPanel({
                   canControl={canControl}
                   verbs={localVerbs(b)}
                   onSwitch={() =>
-                    act(`Switched to ${b.name}`, "/git/checkout", {
-                      ref: b.name,
-                      update: updates(b),
-                    })
+                    act(
+                      `Switched to ${b.name}`,
+                      "/git/checkout",
+                      { ref: b.name, update: updates(b) },
+                      b.name,
+                    )
                   }
                 />
               ))}
@@ -571,6 +556,7 @@ export function BranchesPanel({
                             mine
                               ? { ref: mine.name, from: b.name, update: true }
                               : { ref: b.name, local: b.local },
+                            b.local,
                           )
                         }
                       />
@@ -628,6 +614,7 @@ export function BranchesPanel({
         confirmLabel="Rename"
         onSubmit={async (name) => {
           if (!renaming) return
+          land("branches", name)
           await run(`Renamed to ${name}`, () =>
             post<GitResult>("/git/branch/rename", { ref: renaming.name, name }, { query: q }),
           )
@@ -635,6 +622,167 @@ export function BranchesPanel({
           refresh()
         }}
       />
+    </div>
+  )
+}
+
+/** Which list a landing waits for, the branches' or the tags'. */
+type LandingRead = "branches" | "tags"
+type Landing = { read: LandingRead; name?: string; since: number; until: number }
+
+/**
+ * Where the keyboard goes after a verb here: the row it was about, once a
+ * read made after it has drawn the list, else the search box.
+ *
+ * The control the verb was pressed on rarely outlives it. The panel is keyed
+ * on the head (`repo-workspace.tsx`), so a switch, a check out or a merge
+ * draws it again from nothing; a branch made, renamed or deleted is a row
+ * gained or lost, and the create row or the dialog's opener goes with it.
+ * The keyboard was left on nothing, and the next Tab started at the top of
+ * the window. So the verb says where to land, by checkout, and the landing
+ * outlives the panel that set it, for the one drawn in its place.
+ *
+ * It only ever takes the keyboard from nothing, never from where it is, and
+ * not while a dialog or menu is still up (its own hand-back goes first). The
+ * reader's next key or press ends the wait, and so does half a minute.
+ */
+const landings = new Map<string, Landing>()
+
+function landAfter(repoPath: string, read: LandingRead, name?: string) {
+  const landing = { read, name, since: Date.now(), until: performance.now() + 30_000 }
+  landings.set(repoPath, landing)
+  // Set from inside the press that ran the verb, so it is the next one that ends it.
+  const end = () => {
+    if (landings.get(repoPath) === landing) landings.delete(repoPath)
+    window.removeEventListener("keydown", end, true)
+    window.removeEventListener("pointerdown", end, true)
+  }
+  window.addEventListener("keydown", end, true)
+  window.addEventListener("pointerdown", end, true)
+}
+
+/**
+ * A panel's part in a landing: once its list has been read since the verb,
+ * it watches for a few seconds for the keyboard to fall to nothing (the old
+ * row unmounting, a dialog's opener gone) and then takes it. A panel drawn
+ * again in its place does the same with its own first read.
+ */
+function useLanding(
+  repoPath: string,
+  read: Record<LandingRead, number | undefined>,
+  root: React.RefObject<HTMLDivElement | null>,
+) {
+  const { branches, tags } = read
+  useEffect(() => {
+    const landing = landings.get(repoPath)
+    const at = landing?.read === "tags" ? tags : branches
+    if (!landing || at === undefined || at < landing.since) return
+    const stop = performance.now() + 5000
+    let frame = 0
+    const watch = () => {
+      const now = performance.now()
+      if (landings.get(repoPath) !== landing || now > landing.until || now > stop) return
+      const active = document.activeElement
+      if (!overlayOpen() && (!active || active === document.body)) {
+        const by = landing.read === "tags" ? "data-tag" : "data-branch"
+        const row =
+          landing.name === undefined
+            ? null
+            : root.current?.querySelector<HTMLElement>(`[${by}="${CSS.escape(landing.name)}"]`)
+        const target = row ?? root.current?.querySelector<HTMLElement>("[data-workspace-search]")
+        if (target) {
+          if (row) row.tabIndex = -1
+          target.focus({ preventScroll: true })
+          target.scrollIntoView({ block: "nearest" })
+          return
+        }
+      }
+      frame = requestAnimationFrame(watch)
+    }
+    watch()
+    return () => cancelAnimationFrame(frame)
+  }, [repoPath, branches, tags, root])
+}
+
+/**
+ * The verbs over the lists: New branch and New tag, then the whole
+ * repository's, Match its remote and Push tags. Drawn while the list is read,
+ * so the rows land under it rather than pushing it down.
+ */
+function BranchVerbsBar({
+  busy,
+  creating,
+  match,
+  matching,
+  pushTags,
+  onCreate,
+  onMatch,
+  onPushTags,
+}: {
+  busy: boolean
+  /** A create row is open: New branch and New tag wait for it. */
+  creating: boolean
+  /** The remote Match is offered for, when the account may delete. */
+  match?: string
+  matching: boolean
+  pushTags: boolean
+  onCreate: (kind: "branch" | "tag") => void
+  onMatch: () => void
+  onPushTags: () => void
+}) {
+  return (
+    <div className="flex shrink-0 items-center gap-1.5 border-b border-hairline px-2 py-1.5">
+      <Button
+        size="xs"
+        variant="outline"
+        disabled={busy || creating}
+        data-create="branch"
+        onClick={() => onCreate("branch")}
+      >
+        <Plus className="size-3" />
+        New branch
+      </Button>
+      <Button
+        size="xs"
+        variant="outline"
+        disabled={busy || creating}
+        data-create="tag"
+        onClick={() => onCreate("tag")}
+      >
+        <GitTag className="size-3" />
+        New tag
+      </Button>
+      <span className="flex-1" />
+      {match && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              size="xs"
+              variant="ghost"
+              disabled={busy || matching}
+              pending={matching}
+              onClick={onMatch}
+            >
+              <CloudDownload className="size-3" />
+              {`Match ${match}`}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>
+            {`Update every branch to ${match} and delete the ones it no longer has. Shows you what first.`}
+          </TooltipContent>
+        </Tooltip>
+      )}
+      {pushTags && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button size="xs" variant="ghost" disabled={busy} onClick={onPushTags}>
+              <CloudUpload className="size-3" />
+              Push tags
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Publish every local tag to the remote</TooltipContent>
+        </Tooltip>
+      )}
     </div>
   )
 }
@@ -660,7 +808,10 @@ function LocalBranchRow({
   verbs: Verb[]
 }) {
   return (
-    <li className="group flex min-w-0 items-center gap-2 py-1.5 pr-1.5 pl-3 transition-colors hover:bg-row-hover">
+    <li
+      data-branch={b.name}
+      className="group flex min-w-0 scroll-mt-8 items-center gap-2 py-1.5 pr-1.5 pl-3 focus-ring-inset transition-colors hover:bg-row-hover"
+    >
       {/* The branch's mark says what it is before its name is read:
           the one checked out in the success hue, one whose work is
           merged as the merge in the merged hue, one whose upstream is
@@ -824,7 +975,10 @@ function TagRow({
   onSelect: (p: GitPreview) => void
 }) {
   return (
-    <li className="group flex min-w-0 items-center gap-2 py-1.5 pr-1.5 pl-3 transition-colors hover:bg-row-hover">
+    <li
+      data-tag={t.name}
+      className="group flex min-w-0 scroll-mt-8 items-center gap-2 py-1.5 pr-1.5 pl-3 focus-ring-inset transition-colors hover:bg-row-hover"
+    >
       <div className="min-w-0 flex-1">
         <p className="flex min-w-0 items-center gap-1.5">
           <button

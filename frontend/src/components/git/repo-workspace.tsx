@@ -1025,7 +1025,7 @@ export function RepoWorkspace({
                   <BranchesPanel
                     key={`${head.head ?? ""}:${head.branch}`}
                     repoPath={repo.path}
-                    current={branch || "HEAD"}
+                    head={head}
                     busy={busy}
                     canControl={canControl}
                     canDestruct={canDestruct}

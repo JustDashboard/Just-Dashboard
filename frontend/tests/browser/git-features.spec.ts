@@ -1193,6 +1193,227 @@ test("the branches tab holds its search and verbs in place while the list is rea
   expect(await place()).toEqual(loading)
 })
 
+test("a checkout with no commits draws no search box while its list is read", async ({ page }) => {
+  await fixture(page)
+  const empty = { ...repo, head: undefined, subject: undefined, commitAt: undefined, empty: true }
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(
+    (url) => ["/api/v1/git/", "/api/v1/git/status", "/api/v1/git/branches"].includes(url.pathname),
+    async (route) => {
+      const path = new URL(route.request().url()).pathname
+      if (path === "/api/v1/git/branches") {
+        await held
+        return route.fulfill({ json: [] })
+      }
+      if (path === "/api/v1/git/")
+        return route.fulfill({ json: { available: true, repos: [empty] } })
+      await route.fulfill({
+        json: {
+          repo: empty,
+          operation: "",
+          files: [],
+          clean: true,
+          stashes: 0,
+          identity: { name: "Ada", email: "ada@example.com" },
+        },
+      })
+    },
+  )
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  await page.getByRole("tab", { name: "Branches", exact: true }).click()
+  const panel = page.getByRole("tabpanel", { name: "Branches" })
+  const create = panel.getByRole("button", { name: "New branch", exact: true })
+  await expect(panel.locator("[data-slot=loading-rows]")).toBeVisible()
+  await expect(create).toBeVisible()
+  // Nothing to search: a box drawn while the list is read went once it landed.
+  await expect(
+    panel.getByRole("textbox", { name: "Search branches and tags by name" }),
+  ).toHaveCount(0)
+  await risen(page)
+  await page.evaluate(() => document.fonts.ready)
+  const loading = await create.boundingBox()
+  release()
+  await expect(panel.getByText("No branches", { exact: true })).toBeVisible()
+  await risen(page)
+  expect(await create.boundingBox()).toEqual(loading)
+})
+
+/**
+ * A checkout whose head moves: a switch or a check out changes the branch the
+ * status reports, which draws the Branches panel again from nothing, and a
+ * branch made, renamed or deleted is in the next list.
+ */
+async function movingHead(page: Page, opts: { holdCheckout?: Promise<void> } = {}) {
+  let head = "main"
+  let local = ["main", "feature"]
+  await page.route(
+    (url) =>
+      /^\/api\/v1\/git\/(status|branches|checkout|branch|branch\/rename|branch\/delete)$/.test(
+        url.pathname,
+      ),
+    async (route) => {
+      const req = route.request()
+      const path = new URL(req.url()).pathname.replace(/^\/api\/v1/, "")
+      const body = req.postDataJSON() ?? {}
+      if (req.method() === "POST") {
+        if (path === "/git/checkout") {
+          await opts.holdCheckout
+          if (body.local) local = [...local, body.local]
+          head = body.local ?? body.ref
+        }
+        if (path === "/git/branch") local = [...local, body.ref]
+        if (path === "/git/branch/rename") {
+          local = local.map((name) => (name === body.ref ? body.name : name))
+          if (head === body.ref) head = body.name
+        }
+        if (path === "/git/branch/delete") local = local.filter((name) => name !== body.ref)
+        return route.fallback()
+      }
+      if (path === "/git/status")
+        return route.fulfill({
+          json: {
+            repo: { ...repo, branch: head },
+            operation: "",
+            files: [],
+            clean: true,
+            stashes: 0,
+            identity: { name: "Ada", email: "ada@example.com" },
+          },
+        })
+      await route.fulfill({
+        json: [
+          ...local.map((name) => ({ ...branch, name, current: name === head, upstream: "" })),
+          {
+            ...branch,
+            name: "origin/release",
+            current: false,
+            remote: true,
+            upstream: "",
+            remoteName: "origin",
+            local: "release",
+          },
+        ],
+      })
+    },
+  )
+}
+
+test("after a switch or a check out the keyboard lands on the branch, or on the search", async ({
+  page,
+}) => {
+  await fixture(page)
+  await movingHead(page)
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  await page.getByRole("tab", { name: "Branches", exact: true }).click()
+  const panel = page.getByRole("tabpanel", { name: "Branches" })
+  const row = (name: string) => panel.locator(`li[data-branch="${name}"]`)
+  const search = panel.getByRole("textbox", { name: "Search branches and tags by name" })
+  // Marks the panel as drawn, so a panel drawn again from nothing is told apart.
+  const mark = () =>
+    panel
+      .locator("ul")
+      .first()
+      .evaluate((list) => list.setAttribute("data-before", ""))
+  await expect(row("feature")).toBeVisible()
+  await mark()
+  await row("feature").getByRole("button", { name: "Switch", exact: true }).focus()
+  await page.keyboard.press("Enter")
+  await expect(row("feature").getByText("current", { exact: true })).toBeVisible()
+  // The panel is keyed on the head: the Switch pressed went with it, and the
+  // keyboard fell to the page until it was given the branch switched to.
+  await expect(panel.locator("[data-before]")).toHaveCount(0)
+  await expect(row("feature")).toBeFocused()
+  // Drawn inside the row: focused, it is no taller.
+  const focused = (await row("feature").boundingBox())!.height
+  await row("feature").evaluate((node) => (node as HTMLElement).blur())
+  expect((await row("feature").boundingBox())!.height).toBe(focused)
+
+  // A branch checked out where the search hides it leaves the keyboard in the box.
+  await search.fill("origin release")
+  await expect(row("main")).toHaveCount(0)
+  await mark()
+  await panel.getByRole("button", { name: "Check out", exact: true }).focus()
+  await page.keyboard.press("Enter")
+  await expect(panel.locator("[data-before]")).toHaveCount(0)
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue("origin release")
+  await search.fill("")
+  await expect(row("release").getByText("current", { exact: true })).toBeVisible()
+})
+
+test("a press while a switch runs is the reader's, and the landing gives way to it", async ({
+  page,
+}) => {
+  await fixture(page)
+  let release!: () => void
+  await movingHead(page, { holdCheckout: new Promise<void>((resolve) => (release = resolve)) })
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  await page.getByRole("tab", { name: "Branches", exact: true }).click()
+  const panel = page.getByRole("tabpanel", { name: "Branches" })
+  const row = (name: string) => panel.locator(`li[data-branch="${name}"]`)
+  await row("feature").getByRole("button", { name: "Switch", exact: true }).focus()
+  await page.keyboard.press("Enter")
+  // The reader moves on while it runs. The box they pressed goes with the
+  // panel too, but where the keyboard goes was theirs to say, not the verb's.
+  await panel.getByRole("textbox", { name: "Search branches and tags by name" }).click()
+  await panel
+    .locator("ul")
+    .first()
+    .evaluate((list) => list.setAttribute("data-before", ""))
+  release()
+  await expect(panel.locator("[data-before]")).toHaveCount(0)
+  await expect(row("feature").getByText("current", { exact: true })).toBeVisible()
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  )
+  await expect(row("feature")).not.toBeFocused()
+})
+
+test("a branch made, renamed or deleted, or a create let go of, leaves the keyboard in place", async ({
+  page,
+}) => {
+  await fixture(page)
+  await movingHead(page)
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  await page.getByRole("tab", { name: "Branches", exact: true }).click()
+  const panel = page.getByRole("tabpanel", { name: "Branches" })
+  const row = (name: string) => panel.locator(`li[data-branch="${name}"]`)
+  await expect(row("feature")).toBeVisible()
+
+  // A create row let go of goes back to what opened it.
+  const newBranch = panel.getByRole("button", { name: "New branch", exact: true })
+  const newTag = panel.getByRole("button", { name: "New tag", exact: true })
+  await newBranch.click()
+  await panel.getByRole("textbox", { name: "New branch name" }).press("Escape")
+  await expect(newBranch).toBeFocused()
+  await newTag.click()
+  await panel.getByRole("button", { name: "Cancel", exact: true }).click()
+  await expect(newTag).toBeFocused()
+
+  // The create row closes with the branch made.
+  await panel.getByRole("button", { name: "New branch", exact: true }).click()
+  await panel.getByRole("textbox", { name: "New branch name" }).fill("hotfix-login")
+  await page.keyboard.press("Enter")
+  await expect(row("hotfix-login")).toBeFocused()
+
+  // The row the menu was opened from goes with its old name.
+  await row("feature").getByRole("button", { name: "More actions", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Rename", exact: true }).click()
+  await page.getByRole("dialog").getByRole("textbox").fill("feature-two")
+  await page.keyboard.press("Enter")
+  await expect(row("feature-two")).toBeFocused()
+
+  // A deleted row is nowhere to land: the search box is.
+  await row("hotfix-login").getByRole("button", { name: "More actions", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Delete branch", exact: true }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click()
+  await expect(row("hotfix-login")).toHaveCount(0)
+  await expect(
+    panel.getByRole("textbox", { name: "Search branches and tags by name" }),
+  ).toBeFocused()
+})
+
 test("branches can change and unset their upstream", async ({ page }) => {
   const seen = await fixture(page)
   await page.goto("/git?repo=%2Fsrv%2Fapp")
