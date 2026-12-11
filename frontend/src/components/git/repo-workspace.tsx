@@ -510,7 +510,6 @@ export function RepoWorkspace({
   return (
     <Workspace
       name="Git"
-      // The tabs with a search box are the ones Ctrl/⌘+F is offered on.
       search={shown === "history" || shown === "branches"}
       stateKey={`git.${repo.path}.${shown}`}
       refresh={onChanged}
