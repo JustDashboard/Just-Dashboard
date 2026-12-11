@@ -11,9 +11,6 @@
     "src/app/(dashboard)/packages/page.tsx": {
       "PackagesPage": 651
     },
-    "src/app/(dashboard)/proxy/page.tsx": {
-      "ProxyOverviewPage": 620
-    },
     "src/app/(dashboard)/terminal/page.tsx": {
       "TerminalPage": 1153
     },

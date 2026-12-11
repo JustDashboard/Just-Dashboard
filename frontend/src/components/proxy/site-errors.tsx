@@ -6,6 +6,7 @@ import { REQUEST_RANGES } from "@/lib/requests"
 import type { ErrorGroup, ErrorReport } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
+import { readFrom, readNotes } from "@/components/proxy/error-report"
 import { upstreamEndpoint } from "@/components/proxy/site-apps"
 import { portsHref } from "@/components/proxy/ports-list"
 import { FindingList, type Finding } from "@/components/finding-list"
@@ -80,42 +81,6 @@ export function errorFinding(
     extra: <Well className="break-all whitespace-pre-wrap">{group.sample}</Well>,
     action,
   }
-}
-
-/**
- * Where the report was read from, on the line under its findings: the one
- * file, or for a read of every log how many were opened, each of them and
- * what it held on a pointer.
- */
-function readFrom(
-  report: ErrorReport,
-  site: string | undefined,
-): { text: string; title: string; mono?: boolean } {
-  if (report.scope !== "all") {
-    const text = report.scope === "shared" ? `${report.path}, ${site}'s lines` : report.path
-    return { text, title: report.path, mono: true }
-  }
-  const sources = report.sources ?? []
-  const written = sources.filter((source) => source.exists)
-  return {
-    text: `Read from ${plural(written.length, "error log")}`,
-    title: sources
-      .map((source) => `${source.path}: ${source.note ?? plural(source.lines, "line")}`)
-      .join("\n"),
-  }
-}
-
-/** What the counts leave out, when anything: a cut read or an ungrouped tail. */
-function readNotes(report: ErrorReport): string[] {
-  return [
-    !report.complete &&
-      (report.scope === "all"
-        ? "A log was longer than the 8 MB read from its end, or was not read, so each count is a floor."
-        : "Only the log's last 8 MB was read, so each count is a floor."),
-    (report.ungrouped ?? 0) > 0 &&
-      `${plural(report.ungrouped ?? 0, "line")} of rarer failures are not grouped.`,
-    report.note,
-  ].filter((note): note is string => Boolean(note))
 }
 
 /**

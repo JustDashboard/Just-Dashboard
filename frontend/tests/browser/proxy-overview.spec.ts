@@ -226,13 +226,13 @@ test("the certificates that want the reader first stand beside what was changed"
   const certificates = section(page, "Certificates")
   const rows = certificates.locator("[data-slot=row]")
   await expect(rows).toHaveCount(5)
-  await expect(certificates.locator("[data-slot=panel-count]")).toHaveText("1 due for renewal")
+  await expect(certificates.locator("[data-slot=panel-count]")).toHaveText("1 expiring")
   // The engine's line says the same of them: it read "1 not valid" over a
   // section that said the certificate was due for renewal.
   await expect(
     page
       .locator("[data-slot='host-identity']")
-      .getByRole("link", { name: "7 certificates, 1 due for renewal" }),
+      .getByRole("link", { name: "7 certificates, 1 expiring" }),
   ).toBeVisible()
   await expect(rows.nth(0)).toContainText("api.example.com")
   await expect(rows.nth(0)).toContainText("12 days left")

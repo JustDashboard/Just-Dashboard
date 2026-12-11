@@ -25,7 +25,7 @@ test("one that browsers refuse leads, and the head counts it", () => {
     cert("due.example.com", { daysLeft: 9, expiring: true }),
     cert("gone.example.com", { daysLeft: -2, expired: true }),
   ])
-  expect(digest.head).toEqual({ text: "1 not valid, 1 due for renewal", tone: "danger" })
+  expect(digest.head).toEqual({ text: "1 not valid, 1 expiring", tone: "danger" })
   expect(
     certificateDigest([cert("gone.example.com", { daysLeft: -2, expired: true })]).head,
   ).toEqual({ text: "1 not valid", tone: "danger" })
@@ -38,7 +38,7 @@ test("a renewal that is due is a warning in the head", () => {
     cert("fine.example.com"),
     cert("due.example.com", { daysLeft: 9, expiring: true }),
   ])
-  expect(digest.head).toEqual({ text: "1 due for renewal", tone: "warning" })
+  expect(digest.head).toEqual({ text: "1 expiring", tone: "warning" })
 })
 
 test("a certificate Caddy holds for a name nothing routes is neither counted nor first", () => {

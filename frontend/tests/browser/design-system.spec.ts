@@ -6,7 +6,7 @@ import { mockStackProject, mockStackSources, stackState } from "./deploy-stack-f
 import { risen } from "./risen"
 import { SHIFT_BUDGET, watchShifts } from "./layout-shift"
 import { mockWorkbench } from "./workbench-fixture"
-import { mockProxy, mockShowcase } from "./proxy-fixtures"
+import { mockOverview as mockProxyOverview, mockProxy, mockShowcase } from "./proxy-fixtures"
 import { mockIntrusion } from "./security-intrusion-fixture"
 import { mockNetwork } from "./network-fixture"
 import { mockPM2 } from "./pm2-fixture"
@@ -1704,10 +1704,13 @@ const HOLDING: Holding[] = [
   { path: "/docker/volumes", mock: (page) => mockVolumes(page), part: "row", hold: DOCKER_READS },
   { path: "/packages", mock: (page) => mockPackages(page), part: "band" },
   {
+    // Its first block is the sites' cards since 0.9.3 (the band is gone): the
+    // ghosts stand where the cards land, and stay there while the upstream
+    // check and the hour reach the cards after the sites do.
     path: "/proxy",
-    mock: (page) => mockShowcase(page),
-    part: "band",
-    hold: /^\/(proxy\/(vhosts|streams|alerts)|certificates\/|ports)/,
+    mock: (page) => mockProxyOverview(page),
+    part: "row",
+    hold: /^\/(proxy\/(vhosts|streams|alerts|upstreams|traffic)|certificates\/|ports)/,
   },
   { path: "/deploy/drains", mock: (page) => mockSections(page), part: "row" },
   { path: "/deploy/secret-stores", mock: (page) => mockSections(page), part: "row" },

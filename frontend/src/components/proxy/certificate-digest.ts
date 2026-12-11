@@ -29,10 +29,10 @@ export function certificateDigest(certificates: Certificate[]): {
   const due = watched.filter((cert) => certState(cert) === "expiring").length
   if (refused > 0) {
     // One that browsers refuse leads; one that only runs out soon is still said.
-    const text = due > 0 ? `${refused} not valid, ${due} due for renewal` : `${refused} not valid`
+    const text = due > 0 ? `${refused} not valid, ${due} expiring` : `${refused} not valid`
     return { shown, head: { text, tone: "danger" } }
   }
-  if (due > 0) return { shown, head: { text: `${due} due for renewal`, tone: "warning" } }
+  if (due > 0) return { shown, head: { text: `${due} expiring`, tone: "warning" } }
   const next = [...watched].sort((a, b) => a.daysLeft - b.daysLeft)[0]
   if (!next) return { shown }
   return { shown, head: { text: `next expiry in ${plural(Math.max(0, next.daysLeft), "day")}` } }

@@ -560,8 +560,9 @@ host). What the page says now, in order:
 - **Certificates** beside **Recent changes** (`overview-certificates.tsx` over
   `certificate-digest.ts`; `activity.tsx`). Both are `RowList`s of one-line rows. Certificates are
   the five that need a look or run out first, each its issuer's mark, where it came from and what it
-  has left in its tone, opening the certificate's page; the head says the one thing to know (*1 due
-  for renewal*, *2 not valid*, or *next expiry in 61 days*). Recent changes is an administrator's
+  has left in its tone, opening the certificate's page; the head says the one thing to know (*1
+  expiring*, *2 not valid*, or *next expiry in 61 days*), and the engine's line says the same of
+  them, where it read "1 not valid" for a certificate that was only running out. Recent changes is an administrator's
   (the audit read), so a reader's Certificates take the row's width.
 - **Logs** (`overview-logs.tsx`, views from `overview-logs-model.ts`). One pane as tall as the
   window less the header (40rem at the least), with three views in a `ViewTabs` strip, remembered
