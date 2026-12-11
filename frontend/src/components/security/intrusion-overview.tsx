@@ -111,7 +111,10 @@ function EnginesTable({
             <TableRow>
               <TableHead className="pl-5">Engine</TableHead>
               <TableHead className="max-sm:hidden">Reads</TableHead>
-              <TableHead>State</TableHead>
+              {/* On a phone the table is two columns sized by their words: a
+                  state landing ("reading" to "not installed" with Install)
+                  moved the column. It keeps the widest state's width there. */}
+              <TableHead className="max-sm:w-48">State</TableHead>
               <TableHead className="pr-5 max-md:hidden">Holds</TableHead>
             </TableRow>
           </TableHeader>
