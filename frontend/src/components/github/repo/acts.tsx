@@ -38,15 +38,11 @@ export function useRepoActs() {
       confirmLabel: repo.archived ? "Unarchive" : "Archive",
       subject,
       description: repo.archived ? (
-        <p>
-          It takes pushes, issues, pull requests and changes to its settings again, for everyone who
-          could before.
-        </p>
+        <p>It takes pushes, issues, pull requests and settings changes again.</p>
       ) : (
         <p>
-          It becomes read-only for everyone: no pushes, issues, pull requests, comments or changes
-          to its settings until it is unarchived. Nothing in it is deleted, and it can be unarchived
-          here.
+          It becomes read-only for everyone until it is unarchived: no pushes, issues, pull
+          requests, comments or settings changes. Nothing in it is deleted.
         </p>
       ),
       action: async () => {
@@ -62,15 +58,11 @@ export function useRepoActs() {
       confirmLabel: goingPublic ? "Make public" : "Make private",
       subject,
       description: goingPublic ? (
-        <p>
-          Everyone on the internet will be able to see its code and its whole history, including
-          every past commit, and anyone will be able to fork it.
-        </p>
+        <p>Everyone will see its code and its whole history, and anyone can fork it.</p>
       ) : (
         <p>
-          Only people with access will see it. The stars and watchers of everyone without access are
-          removed and do not come back if it is made public again, and its public forks may be
-          detached into repositories of their own.
+          Only people with access will see it. The stars and watches of everyone else are removed
+          for good, and its public forks may be detached.
         </p>
       ),
       action: async () => {
@@ -89,8 +81,8 @@ export function useRepoActs() {
       phrase: repo.fullName,
       description: (
         <p>
-          Deletes the repository on GitHub with its code, issues, pull requests, wiki and settings.
-          This cannot be undone from here. Checkouts on this server are left as they are.
+          It is deleted on GitHub with its code, issues, pull requests and wiki. This cannot be
+          undone from here. Checkouts on this server stay.
         </p>
       ),
       action: async (typed) => {

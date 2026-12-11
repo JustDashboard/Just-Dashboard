@@ -41,7 +41,7 @@ const FEATURES: Toggle[] = [
   {
     key: "hasIssues",
     title: "Issues",
-    info: "Turned off, the Issues tab disappears for everyone.",
+    info: "Off, the Issues view is gone for everyone.",
   },
   { key: "hasWiki", title: "Wiki", info: "Pages anyone with access can read." },
   { key: "hasProjects", title: "Projects", info: "Boards for planning work in this repository." },
@@ -110,7 +110,7 @@ function SettingsForm({ onRenamed }: { onRenamed: (name: string) => void }) {
   const held =
     administer ??
     (repo.archived
-      ? `${repo.fullName} is archived, so its settings are read-only until it is unarchived.`
+      ? `${repo.fullName} is archived; unarchive it to change its settings.`
       : undefined)
   const canEdit = !held
   const [draft, setDraft] = useState<SettingsDraft>(() => draftOf(repo))
@@ -188,7 +188,6 @@ function SettingsForm({ onRenamed }: { onRenamed: (name: string) => void }) {
     >
       <SettingSection
         title="General"
-        state={<span className="font-mono">{repo.fullName}</span>}
         status={sectionStatus([
           "name",
           "description",
@@ -350,7 +349,7 @@ function DangerZone() {
             administer ??
             (repo.archived
               ? "Takes pushes, issues and pull requests again."
-              : "Makes it read-only for everyone until it is unarchived. Nothing is deleted.")
+              : "Read-only for everyone until unarchived. Nothing is deleted.")
           }
           action={
             !administer && (
@@ -366,7 +365,7 @@ function DangerZone() {
             visibility ??
             (acts.goingPublic
               ? "Everyone will see its code and history."
-              : "Others lose their stars and watches, and public forks may be detached.")
+              : "Others lose their stars and watches; public forks may be detached.")
           }
           facts={<>Now {repo.visibility}</>}
           action={
@@ -380,8 +379,7 @@ function DangerZone() {
         <DangerRow
           title="Delete"
           sentence={
-            remove ??
-            "Deletes it on GitHub with its issues, pull requests and wiki. This cannot be undone from here."
+            remove ?? "With its issues, pull requests and wiki. Cannot be undone from here."
           }
           action={
             !remove && (
