@@ -628,11 +628,11 @@ with no match is left out, and nothing matching says so with **Clear the search*
 keyboard in the box. A branch or tag created or renamed to a name the search would hide clears the
 search. The box is remembered per checkout, so switching to the branch it found keeps it. The panel
 is keyed on the head and drawn again by a switch, a check out or a merge, so a verb says where the
-keyboard lands once the list is read again: the row it was about (the branch switched to or checked
-out, the branch or tag made, renamed or merged), else the search box (one deleted, or hidden by the
-search). It lands only on a keyboard left on nothing, after any dialog has handed it back, and the
-reader's next key or press ends the wait. Cancel on a create row goes back to **New branch** or
-**New tag**.
+keyboard lands once the list is read again: the row it was about (the branch switched to, checked
+out, made, renamed or merged; the tag made, once the tags are read), else the search box (after a
+delete or a Match, or where the search hides the row). It lands only on a keyboard left on nothing,
+never while a dialog or menu is still up (its own hand-back goes first), and the reader's next key
+or press ends the wait. Cancel on a create row goes back to **New branch** or **New tag**.
 
 **Implementation:** `app/(dashboard)/git/page.tsx`, `components/git/`, `lib/git-repos.ts`; checked
 by `tests/browser/git-ui.spec.ts`, `git-panel.spec.ts` and `git-features.spec.ts`; backend contract
