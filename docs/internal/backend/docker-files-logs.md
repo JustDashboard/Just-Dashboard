@@ -6,14 +6,19 @@
 compose, the streaming compose runner, and `Build` — because the Engine API has no equivalent; all three
 build argv explicitly.
 
-Every request reaches the SDK's client through `Client.api`. On a client `New` made, it pings the
-Engine once, before the first request, and settles the client's API version from the answer
-(`settleAPIVersion`, at most five seconds). The SDK would otherwise settle the version on a request's first versioned call, under
-a lock. But `Events`, a filtered container, image, volume or network list and a few others read the
-version before that call and outside the lock, so the first requests on a fresh client raced each
-other's settling. The race gate caught it in 0.9.3, and
-`TestTheFirstRequestsOnAFreshClientDoNotRaceItsVersion` holds it under `-race`. An Engine that does
-not answer that ping is left to the SDK's own lazy settling.
+Every request reaches the SDK's client through `Client.api(ctx)`, and on a client `New` made, none
+has it before its API version is settled (`settleVersion`). The SDK would settle the version on a
+request's first versioned call, under a lock, but `Events`, a filtered container, image, volume or
+network list and a few others read the version before that call and outside the lock, so the first
+requests on a fresh client raced each other's settling (the race gate caught it in 0.9.3). Instead,
+the first request to need the version pings the Engine, the requests that arrive meanwhile wait on
+that one ping, and the version is written once from its answer and never again. Each request waits
+only as long as its own `ctx`, and a ping the Engine leaves unanswered for five seconds is sent
+again. A ping that fails otherwise (no connection, or a socket proxy that refuses `/_ping`) sends the
+requests waiting on it at the SDK's own version, as the SDK sends a request whose ping failed, but
+through a second client fixed at that version, so nothing writes a version a request is reading; the
+next request asks again. The three tests in `client_version_test.go` hold this under `-race`: the
+first requests together, the first ping refused, and the first ping unanswered.
 
 Container-table WebSockets share one two-second inventory/stats sampler while viewers are connected.
 Each cycle still reads Docker, including changes made outside the dashboard, and sends inventory before

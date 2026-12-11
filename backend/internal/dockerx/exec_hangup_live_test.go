@@ -36,7 +36,7 @@ func TestLiveClosingAShellHangsUpOnlyWhatItStarted(t *testing.T) {
 		host = "unix:///var/run/docker.sock"
 	}
 	c := New(host)
-	cli, err := c.api()
+	cli, err := c.api(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestLiveAProxiedEngineHangsUpNothingElse(t *testing.T) {
 	}()
 
 	c := New("unix://" + proxy)
-	cli, err := c.api()
+	cli, err := c.api(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,7 +14,7 @@ func (c *Client) StopOwnedForIsolation(ctx context.Context, id string, labels ma
 	if id == "" || len(labels) == 0 {
 		return errors.New("container isolation requires an exact owner")
 	}
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return err
 	}

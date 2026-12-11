@@ -79,7 +79,7 @@ func TestLiveNetworkDependencyPreviewsAgainstTheEngine(t *testing.T) {
 	defer cancel()
 	c := New("unix:///var/run/docker.sock")
 	t.Cleanup(func() { c.Close() })
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -259,7 +259,7 @@ func TestLiveCreateSurvivesOccupiedPort(t *testing.T) {
 	c := New("unix:///var/run/docker.sock")
 	result, err := c.Create(ctx, ContainerSpec{Name: fmt.Sprintf("jd-port-test-%d", time.Now().UnixNano()), Image: "nginx:alpine", Start: true, Ports: []PortMapping{{HostIP: "127.0.0.1", HostPort: port, ContainerPort: 80, Protocol: "tcp"}}}, nil)
 	if result != nil && result.ID != "" {
-		api, _ := c.api()
+		api, _ := c.api(ctx)
 		defer api.ContainerRemove(context.Background(), result.ID, container.RemoveOptions{Force: true, RemoveVolumes: true})
 	}
 	if err != nil {
@@ -279,7 +279,7 @@ func TestLiveCreateSurvivesOccupiedPort(t *testing.T) {
 		if err == nil {
 			response.Body.Close()
 			if response.StatusCode == 200 {
-				api, _ := c.api()
+				api, _ := c.api(ctx)
 				if err := api.ContainerStop(ctx, result.ID, container.StopOptions{}); err != nil {
 					t.Fatal(err)
 				}

@@ -33,7 +33,7 @@ var ErrNoShell = errors.New("no usable shell found in container (tried bash, sh)
 // Exec starts a shell. When no command is given it probes for bash and falls
 // back to sh, which is the behaviour operators expect from a "connect" button.
 func (c *Client) Exec(ctx context.Context, id string, cmd []string, user string, rows, cols uint) (*ExecSession, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +70,7 @@ func (c *Client) Exec(ctx context.Context, id string, cmd []string, user string,
 }
 
 func (c *Client) detectShell(ctx context.Context, id string) (string, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -117,7 +117,7 @@ func (c *Client) ExecPipe(ctx context.Context, id, user string, cmd, env []strin
 	if len(cmd) == 0 {
 		return -1, errors.New("exec command is empty")
 	}
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return -1, err
 	}
@@ -179,7 +179,7 @@ func (c *Client) ExecPipe(ctx context.Context, id, user string, cmd, env []strin
 }
 
 func (s *ExecSession) Resize(ctx context.Context, rows, cols uint) error {
-	cli, err := s.client.api()
+	cli, err := s.client.api(ctx)
 	if err != nil {
 		return err
 	}

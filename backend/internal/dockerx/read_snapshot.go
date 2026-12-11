@@ -65,7 +65,7 @@ func (c *Client) snapshot(ctx context.Context) *readSnapshot {
 
 func (c *Client) inspectContainer(ctx context.Context, id string) (container.InspectResponse, error) {
 	read := func(ctx context.Context) (container.InspectResponse, error) {
-		cli, err := c.api()
+		cli, err := c.api(ctx)
 		if err != nil {
 			return container.InspectResponse{}, err
 		}

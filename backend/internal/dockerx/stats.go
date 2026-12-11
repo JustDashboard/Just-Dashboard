@@ -97,7 +97,7 @@ type NetworkCounters struct {
 
 // StatsStream follows one container's stats until the context ends.
 func (c *Client) StatsStream(ctx context.Context, id string, out chan<- ContainerStats) error {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return err
 	}
@@ -157,7 +157,7 @@ type containerLimits struct {
 }
 
 func (c *Client) resourceLimitsOf(ctx context.Context, id string) containerLimits {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return containerLimits{}
 	}
@@ -267,7 +267,7 @@ func (c *Client) applyHostCapacity(ctx context.Context, out []ContainerStats) {
 // nothing to difference against yet; the caller either primes the sampler or
 // accepts one blank frame.
 func (s *StatsSampler) Sample(ctx context.Context, ids []string) ([]ContainerStats, error) {
-	cli, err := s.client.api()
+	cli, err := s.client.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -306,7 +306,7 @@ func (s *StatsSampler) Sample(ctx context.Context, ids []string) ([]ContainerSta
 // batch also folds in the disk-usage walk, which on a cold cache takes
 // seconds that a question about one container's memory should not wait for.
 func (c *Client) MemoryInUse(ctx context.Context, id string) (int64, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return 0, err
 	}

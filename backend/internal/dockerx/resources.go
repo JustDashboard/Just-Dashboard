@@ -35,7 +35,7 @@ type VolumeSpec struct {
 }
 
 func (c *Client) CreateVolume(ctx context.Context, spec VolumeSpec) (*Volume, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +182,7 @@ type VolumeUser struct {
 }
 
 func (c *Client) VolumeDetail(ctx context.Context, name string) (*VolumeDetail, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -297,7 +297,7 @@ func (c *Client) CreateNetwork(ctx context.Context, spec NetworkSpec) (*Network,
 	if err != nil {
 		return nil, err
 	}
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -393,7 +393,7 @@ type NetworkMember struct {
 }
 
 func (c *Client) NetworkDetail(ctx context.Context, id string) (*NetworkDetail, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -514,7 +514,7 @@ func IsSystemNetwork(name string) bool {
 // hostnames the other containers on the network use, and getting one wrong is
 // the difference between `postgres:5432` resolving and not.
 func (c *Client) ConnectNetwork(ctx context.Context, networkID, containerID string, aliases []string) error {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return err
 	}
@@ -526,7 +526,7 @@ func (c *Client) ConnectNetwork(ctx context.Context, networkID, containerID stri
 }
 
 func (c *Client) DisconnectNetwork(ctx context.Context, networkID, containerID string, force bool) error {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return err
 	}

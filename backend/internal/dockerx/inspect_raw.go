@@ -21,7 +21,7 @@ import (
 // A container that went away between the listing and its inspect is left
 // out. The CLI failed the whole command for it, and the lookup with it.
 func (c *Client) InspectRunning(ctx context.Context) ([]byte, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +52,7 @@ func (c *Client) InspectRunning(ctx context.Context) ([]byte, error) {
 // container of that name or id, running or not, and an error when there is
 // none.
 func (c *Client) InspectOne(ctx context.Context, name string) ([]byte, error) {
-	cli, err := c.api()
+	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
 	}

@@ -486,7 +486,7 @@ func (c *Client) serviceChange(
 func (c *Client) imageMoved(ctx context.Context, ref string, made []string, cache map[string]string) bool {
 	id, ok := cache[ref]
 	if !ok {
-		if cli, err := c.api(); err == nil {
+		if cli, err := c.api(ctx); err == nil {
 			if insp, err := cli.ImageInspect(ctx, ref); err == nil {
 				id = insp.ID
 			}
