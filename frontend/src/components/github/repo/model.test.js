@@ -6,6 +6,9 @@ import {
   accessSummary,
   branchProblem,
   changeCount,
+  countSoFar,
+  dispatchInputProblem,
+  dispatchValues,
   draftOf,
   grantWords,
   nameProblem,
@@ -16,6 +19,7 @@ import {
   runVerbs,
   settingsChanges,
   topicProblem,
+  workflowNoRun,
 } from "./model"
 
 const detail = (over = {}) => ({
@@ -111,6 +115,30 @@ describe("validation", () => {
     expect(branchProblem("x.lock")).toBeDefined()
     expect(branchProblem("")).toBeDefined()
   })
+
+  test("a branch name is held to the backend's rule, not a looser one", () => {
+    // Each of these was offered by Create and refused by the server.
+    for (const name of [
+      ".hidden",
+      "feature/.hidden",
+      "x.lock/y",
+      "HEAD",
+      "refs/heads/x",
+      "a".repeat(256),
+      "é".repeat(128),
+    ]) {
+      expect(branchProblem(name), name).toBeDefined()
+    }
+    expect(branchProblem("refs/heads/x")).toBe("Leave out refs/.")
+    expect(branchProblem("with space")).toBe("No spaces.")
+    expect(branchProblem("a~b")).toBe("No '~'.")
+    expect(branchProblem("tab\there")).toBe("No control characters.")
+    // What git and the backend take, the frontend takes too: a letter
+    // outside ASCII, a no-break space, `@` inside a name, 255 bytes.
+    for (const name of ["fix/ümlaut", "a\u00a0b", "user@host", "a".repeat(255), "v1.2/x.y"]) {
+      expect(branchProblem(name), name).toBeUndefined()
+    }
+  })
 })
 
 describe("runs", () => {
@@ -131,6 +159,41 @@ describe("runs", () => {
     expect(actionsWorkflowState("disabled_manually")?.word).toBe("disabled")
     expect(actionsWorkflowState("disabled_inactivity")?.reason).toContain("60 days")
     expect(actionsWorkflowState("deleted")).toEqual({ word: "deleted" })
+  })
+
+  test("a workflow without Run says why: switched off, or its own triggers", () => {
+    expect(
+      workflowNoRun({
+        state: "disabled_manually",
+        dispatch: { available: false, inputs: [], message: "Switched off on GitHub." },
+      }),
+    ).toEqual({ word: "Disabled", reason: "Switched off on GitHub." })
+    expect(
+      workflowNoRun({ state: "disabled_inactivity", dispatch: { available: false, inputs: [] } }),
+    ).toEqual({ word: "Disabled", reason: "Turned off by GitHub after 60 days without activity" })
+    expect(
+      workflowNoRun({
+        state: "active",
+        dispatch: { available: false, inputs: [], message: "No workflow_dispatch trigger." },
+      }),
+    ).toEqual({ word: "Runs on its triggers", reason: "No workflow_dispatch trigger." })
+  })
+
+  test("a dispatch sends only the inputs given a value, and a number must be one", () => {
+    expect(
+      dispatchValues({ environment: "staging", note: "", replicas: "  ", dry_run: "false" }),
+    ).toEqual({ environment: "staging", dry_run: "false" })
+    expect(dispatchInputProblem({ required: true, type: "string" }, "")).toBe("Required.")
+    expect(dispatchInputProblem({ required: true, type: "string" }, " x ")).toBeUndefined()
+    expect(dispatchInputProblem({ required: false, type: "number" }, "")).toBeUndefined()
+    expect(dispatchInputProblem({ required: false, type: "number" }, "3.5")).toBeUndefined()
+    expect(dispatchInputProblem({ required: false, type: "number" }, "three")).toBe("A number.")
+    expect(dispatchInputProblem({ required: false, type: "string" }, "three")).toBeUndefined()
+  })
+
+  test("a count read so far says when GitHub has more", () => {
+    expect(countSoFar(3, false)).toBe("3")
+    expect(countSoFar(100, true)).toBe("100+")
   })
 
   test("re-run once finished, cancel while waiting or running", () => {
