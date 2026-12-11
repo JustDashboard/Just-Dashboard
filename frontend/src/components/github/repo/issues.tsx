@@ -47,6 +47,7 @@ import {
   LabelTag,
   useActReason,
   usePages,
+  useReadAgain,
   useRepo,
 } from "@/components/github/repo/shared"
 import { usePoll } from "@/hooks/use-poll"
@@ -73,13 +74,19 @@ const FILTERS: { value: IssueFilter; label: string }[] = [
 ]
 const ANY_LABEL = "\u0000any"
 
-/** The repository's labels, read once for the filter and the forms, and again with the page. */
+/**
+ * The repository's labels, read once for the filter and the forms, and again
+ * with the page's Refresh, the ones read kept until the new answer lands: the
+ * Label select is drawn only while there are labels, so dropping them moved
+ * New and the filter under the reader's hand.
+ */
 function useLabels() {
   const { repo, path, round } = useRepo()
-  return usePoll((signal) => get<GitHubLabel[]>(path("/labels"), undefined, signal), 0, [
+  const read = usePoll((signal) => get<GitHubLabel[]>(path("/labels"), undefined, signal), 0, [
     repo.fullName,
-    round,
   ])
+  useReadAgain(round, read.refresh)
+  return read
 }
 
 /**
@@ -304,8 +311,10 @@ function IssueDetail({
   const read = usePoll(
     (signal) => get<GitHubIssue>(path(`/issues/${number}`), undefined, signal),
     0,
-    [repo.fullName, number, round],
+    [repo.fullName, number],
   )
+  // The page's Refresh reads it again with the issue kept in the pane.
+  useReadAgain(round, read.refresh)
   const [editing, setEditing] = useState(false)
   const issue = read.data
   const head = (verbs?: React.ReactNode) => (

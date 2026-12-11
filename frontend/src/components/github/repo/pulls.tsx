@@ -32,6 +32,7 @@ import {
   LabelTag,
   useActReason,
   usePages,
+  useReadAgain,
   useRepo,
 } from "@/components/github/repo/shared"
 import { usePoll } from "@/hooks/use-poll"
@@ -180,8 +181,10 @@ function PullDetail({
   const read = usePoll(
     (signal) => get<GitHubPullDetail>(path(`/pulls/${number}`), undefined, signal),
     settle.again ? SETTLE_MS : 0,
-    [repo.fullName, number, round],
+    [repo.fullName, number],
   )
+  // The page's Refresh reads it again with the request kept in the pane.
+  useReadAgain(round, read.refresh)
   const [merging, setMerging] = useState(false)
   const pull = read.data
   if (pull && read.lastSuccess !== undefined && read.lastSuccess !== settle.at) {

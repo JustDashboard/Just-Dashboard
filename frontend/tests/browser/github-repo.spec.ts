@@ -2279,6 +2279,54 @@ test.describe("Pull requests and Issues", () => {
     await expect.poll(() => reads).toBe(2)
   })
 
+  test("the page's refresh keeps the labels and the issue read while it reads them again", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await mockGitHubRepo(page)
+    await page.goto(`${API}&tab=issues&issue=51`)
+    const select = page.getByRole("combobox", { name: "Label" })
+    const create = page.getByRole("button", { name: "New issue" })
+    const title = page.locator("[data-slot=github-detail-pane] h2")
+    await expect(select).toBeVisible()
+    await expect(title).toContainText("Refunds show the wrong currency")
+    const where = (await create.boundingBox())!.x
+    // Both reads held from here: a Refresh that dropped what it had would take the select
+    // away (moving New) and draw the issue's head as a bar again.
+    let asked = 0
+    const never = new Promise<void>(() => {})
+    for (const each of ["labels", "issues/51"]) {
+      await page.route(`**/api/v1/github/connections/1/repos/northwind/api/${each}`, async () => {
+        asked++
+        await never
+      })
+    }
+    await page.keyboard.press("F5")
+    await expect.poll(() => asked).toBe(2)
+    await expect(select).toBeVisible()
+    expect((await create.boundingBox())!.x).toBe(where)
+    await expect(title).toContainText("Refunds show the wrong currency")
+    await expect(title.locator("[data-slot=skeleton]")).toHaveCount(0)
+  })
+
+  test("the page's refresh keeps the request read while it reads it again", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await mockGitHubRepo(page)
+    await page.goto(`${API}&tab=pulls&pull=42`)
+    const title = page.locator("[data-slot=github-detail-pane] h2")
+    await expect(title).toContainText("Send invoices as PDF")
+    let asked = 0
+    await page.route("**/api/v1/github/connections/1/repos/northwind/api/pulls/42", async () => {
+      asked++
+      await new Promise<void>(() => {})
+    })
+    await page.keyboard.press("F5")
+    await expect.poll(() => asked).toBe(1)
+    await expect(title).toContainText("Send invoices as PDF")
+    await expect(title.locator("[data-slot=skeleton]")).toHaveCount(0)
+    await expect(page.locator("[data-slot=github-pull-facts]")).toBeVisible()
+  })
+
   test("a new issue sends its title, body and labels, and opens it", async ({ page }) => {
     const mock = await mockGitHubRepo(page)
     let repoReads = 0
