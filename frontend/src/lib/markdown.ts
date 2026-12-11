@@ -87,20 +87,26 @@ const attribute = (tag: string, name: string) => attributeOf(tag, name) || undef
 
 /**
  * What may stand between a tag's name and its `>`: attributes, a quoted
- * value held whole on its line (a `>` in it too), and line ends, but never a
- * blank line (a tag in Markdown does not cross one), never a `<`, and no `>`
- * outside a quote. Each part starts with a different character and none
- * passes a `<`, so a tag that never closes is read once, not from each start.
+ * value held whole (a `>` in it too, and a line end, as a long `alt` wraps),
+ * and line ends, but never a blank line (a tag in Markdown does not cross
+ * one), never a `<`, and no `>` outside a quote. Each part starts with a
+ * different character and none passes a `<`, so a tag that never closes is
+ * read once, not from each start.
  */
-const TAG_BODY = String.raw`(?:[^<>"'\n]|"[^"<\n]*"|'[^'<\n]*'|\n(?![ \t]*\n))*`
+const LINE_END = String.raw`\n(?![ \t]*\n)`
+const TAG_BODY = String.raw`(?:[^<>"'\n]|"(?:[^"<\n]|${LINE_END})*"|'(?:[^'<\n]|${LINE_END})*'|${LINE_END})*`
+/** The same on one line: a break is never written across one. */
+const LINE_TAG_BODY = String.raw`(?:[^<>"'\n]|"[^"<\n]*"|'[^'<\n]*')*`
 
 /** A tag `head` names, to its `>`, then `tail`. */
-const tagPattern = (head: string, tail = "") => new RegExp(`${head}${TAG_BODY}>${tail}`, "gi")
+const tagPattern = (head: string, tail = "", body = TAG_BODY) =>
+  new RegExp(`${head}${body}>${tail}`, "gi")
 
 // A tag's name ends at a space, `/` or `>`, so `<img-card>` and `<a-b>` are
 // other elements; layout goes, and so does an element named after it
 // (`<p-x>`), as GitHub drops one.
-const BR_TAG = tagPattern(String.raw`<br(?=[\s/>])`)
+// Words such as `use <br or two spaces` keep the line under them.
+const BR_TAG = tagPattern(String.raw`<br(?=[\s/>])`, "", LINE_TAG_BODY)
 const MEDIA_TAG = tagPattern(String.raw`<(?:img|video)(?=[\s/>])`, String.raw`(?:\s*<\/video>)?`)
 const CODE_TAG = tagPattern(String.raw`<code(?=[\s/>])`, String.raw`([^<\n]*)<\/code>`)
 const LINK_TAG = tagPattern(String.raw`<a(?=[\s/>])`, String.raw`([^<\n]*)<\/a>`)

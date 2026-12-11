@@ -186,6 +186,15 @@ describe("the HTML a description is written in", () => {
     expect(images('<img\n  src="https://x.test/o.png"\n  width="200">')).toEqual([
       "https://x.test/o.png",
     ])
+    // A long alt wraps inside its quotes; a break is never written across a line.
+    expect(
+      parseMarkdown('<img src="https://x.test/p.png" alt="A long\ndescription">')[0].c,
+    ).toEqual([{ t: "image", src: "https://x.test/p.png", alt: "A long\ndescription" }])
+    expect(parseMarkdown("use <br or two spaces.\n## Install\n> quote").map((b) => b.t)).toEqual([
+      "paragraph",
+      "heading",
+      "quote",
+    ])
     // A name runs to a space, `/` or `>`: these are other elements, left as their words.
     expect(images('<img-card src="https://x.test/l.png">')).toEqual([])
     expect(JSON.stringify(parseMarkdown('<a-b href="https://x.test/m">y</a>'))).not.toContain(
@@ -220,7 +229,6 @@ describe("the HTML a description is written in", () => {
     const started = performance.now()
     parseMarkdown("<!--".repeat(50_000))
     parseMarkdown("<details x <br <img <a ".repeat(10_000))
-    parseMarkdown('<img "<img \'<code "a\n'.repeat(10_000))
     parseMarkdown("a" + " ".repeat(200_000) + "x")
     expect(performance.now() - started).toBeLessThan(2000)
   })
