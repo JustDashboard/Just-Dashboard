@@ -669,7 +669,7 @@ test.describe("the views", () => {
     await expect(main).toBeFocused()
   })
 
-  test("New branch says what the server would refuse before Create, and its refusal goes with the name", async ({
+  test("New branch says what the server would refuse before Create, its refusal goes with the name, and the keyboard lands on the new one", async ({
     page,
   }) => {
     await mockGitHubRepo(page)
@@ -702,6 +702,12 @@ test.describe("the views", () => {
     await create.click()
     await expect(dialog).toBeHidden()
     await expect(page).toHaveURL(/[?&]branch=fix%2Frounding/)
+    // Picked, and the keyboard on its row once the list holds it, not back on New branch.
+    const made = page
+      .locator("[data-slot=github-branches] [data-branch='fix/rounding'] > button")
+      .first()
+    await expect(made).toHaveAttribute("aria-current", "true")
+    await expect(made).toBeFocused()
   })
 
   test("the branches' count says GitHub has more, and an empty repository holds New branch with why", async ({
@@ -755,6 +761,11 @@ test.describe("the views", () => {
     await expect(items.nth(3)).toContainText("disabled")
     await expect(items.nth(1)).not.toContainText("active")
     await oneHeight(items.getByRole("button"))
+    // The count stands beside its title, as the Branches head has it, not at the far edge.
+    const head = page.locator("[data-slot=pane][aria-label=Workflows] [data-slot=pane-header]")
+    const title = (await head.getByRole("heading", { name: "Workflows" }).boundingBox())!
+    const count = (await head.getByText("3", { exact: true }).boundingBox())!
+    expect(count.x - (title.x + title.width)).toBeLessThan(16)
 
     // Side by side, the runs the rest of the width.
     const side = await page.locator("[data-slot=pane][aria-label=Workflows]").boundingBox()

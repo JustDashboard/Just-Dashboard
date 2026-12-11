@@ -93,14 +93,16 @@ export function RepoBranchesPane({
       ? "The repository has no commits yet."
       : undefined
 
-  // Where the keyboard lands once a deleted branch's row has gone with the
-  // list's next read: the branch picked after it. The row it was on went,
-  // and with it the keyboard, to the page's top.
+  // Where the keyboard lands once the list has been read again after a
+  // change: on the branch picked after it. A deleted branch's row went, and
+  // with it the keyboard, to the page's top; a new branch's row was not there
+  // to be on. Not held in the list read (a later page), it lands nowhere.
   const list = useRef<HTMLUListElement>(null)
-  const landing = useRef<{ on: string; gone: string } | null>(null)
+  const landing = useRef<{ on: string; gone?: string; before: GitHubBranch[] } | null>(null)
   useEffect(() => {
     const land = landing.current
-    if (!land || pages.loading || pages.items.some((b) => b.name === land.gone)) return
+    if (!land || pages.loading || pages.items === land.before) return
+    if (land.gone && pages.items.some((b) => b.name === land.gone)) return
     landing.current = null
     list.current
       ?.querySelector<HTMLButtonElement>(`[data-branch="${CSS.escape(land.on)}"] > button`)
@@ -115,7 +117,7 @@ export function RepoBranchesPane({
       action: async () => {
         await del(path("/branches"), { query: { name: branch.name } })
         const next = branch.name === picked ? repo.defaultBranch : picked
-        landing.current = { on: next, gone: branch.name }
+        landing.current = { on: next, gone: branch.name, before: pages.items }
         if (branch.name === picked) onPick(repo.defaultBranch)
         pages.reload()
       },
@@ -210,6 +212,7 @@ export function RepoBranchesPane({
           onClose={() => setCreating(false)}
           onCreated={(name) => {
             setCreating(false)
+            landing.current = { on: name, before: pages.items }
             pages.reload()
             onPick(name)
           }}
