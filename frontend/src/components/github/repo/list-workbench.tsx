@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { usePathname, useRouter } from "next/navigation"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { LoadingRows } from "@/components/loading"
 import { Pane, PaneHeader } from "@/components/panel"
 import { PaneBack, paneShown } from "@/components/phone-panes"
@@ -30,7 +30,9 @@ import { cn } from "@/lib/utils"
  * opens the thing as a page of its own with a back arrow in its head.
  */
 
-const SIDE = { base: 384, min: 320, max: 560 }
+// The least is where the Issues head (three states, the label select, New)
+// still fits without cutting a word.
+const SIDE = { base: 384, min: 336, max: 560 }
 
 /** What the one read is never squeezed below by a list dragged wide (`listSideMost`). */
 const DETAIL_MIN = 360
@@ -90,6 +92,36 @@ export function useListPick(param: "pull" | "issue") {
     [param, pathname, router],
   )
   return { number, desk, open, back, keep }
+}
+
+/**
+ * A list's filter, kept in the address beside the view (`?state=closed`,
+ * `?label=bug`), so a reload, a link and Back to the request read keep it.
+ * Choosing one is not a step Back returns from, as the view is not: the
+ * entry is replaced, and the default leaves the address. The page drops it
+ * with the view's other places when the reader moves to another view.
+ */
+export function useAddressFilter<T extends string>(
+  name: "state" | "label",
+  fallback: T,
+  allowed?: readonly T[],
+): [T, (next: T) => void] {
+  const search = useSearchParams()
+  const raw = search.get(name)
+  const value =
+    raw && (!allowed || (allowed as readonly string[]).includes(raw)) ? (raw as T) : fallback
+  const set = useCallback(
+    (next: T) => {
+      const url = new URL(window.location.href)
+      if (next === fallback) url.searchParams.delete(name)
+      else url.searchParams.set(name, next)
+      if (url.href !== window.location.href) {
+        window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`)
+      }
+    },
+    [name, fallback],
+  )
+  return [value, set]
 }
 
 /**

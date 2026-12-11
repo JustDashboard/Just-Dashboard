@@ -38,6 +38,7 @@ import {
   RepoListRow,
   RepoListWorkbench,
   RepoRowLabels,
+  useAddressFilter,
   useListPick,
 } from "@/components/github/repo/list-workbench"
 import {
@@ -112,8 +113,12 @@ export function RepoIssuesWorkbench() {
 function IssuesWorkbench() {
   const { path, round, refresh } = useRepo()
   const now = useNow(60_000)
-  const [filter, setFilter] = useState<IssueFilter>("open")
-  const [label, setLabel] = useState(ANY_LABEL)
+  const [filter, setFilter] = useAddressFilter<IssueFilter>(
+    "state",
+    "open",
+    FILTERS.map((f) => f.value),
+  )
+  const [label, setLabel] = useAddressFilter("label", ANY_LABEL)
   const [creating, setCreating] = useState(false)
   const labels = useLabels()
   const pick = useListPick("issue")
@@ -138,7 +143,7 @@ function IssuesWorkbench() {
             <Segments label="Which issues" value={filter} options={FILTERS} onChange={setFilter} />
             {(labels.data?.length ?? 0) > 0 && (
               <Select value={label} onValueChange={setLabel}>
-                <SelectTrigger aria-label="Label" size="sm" className="max-w-36 min-w-0 shrink">
+                <SelectTrigger aria-label="Label" size="sm" className="max-w-36 min-w-16 shrink">
                   {label === ANY_LABEL ? (
                     <span className="text-muted-foreground">Label</span>
                   ) : (

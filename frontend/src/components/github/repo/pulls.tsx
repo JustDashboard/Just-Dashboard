@@ -24,6 +24,7 @@ import {
   RepoListRow,
   RepoListWorkbench,
   RepoRowLabels,
+  useAddressFilter,
   useListPick,
 } from "@/components/github/repo/list-workbench"
 import {
@@ -76,7 +77,11 @@ const asPull = (pull: GitHubPull) => ({
 export function RepoPullsWorkbench() {
   const { path, round } = useRepo()
   const now = useNow(60_000)
-  const [filter, setFilter] = useState<PullFilter>("open")
+  const [filter, setFilter] = useAddressFilter<PullFilter>(
+    "state",
+    "open",
+    FILTERS.map((f) => f.value),
+  )
   const pick = useListPick("pull")
   const pages = usePages<GitHubPull, GitHubPullPage>(
     path("/pulls"),
@@ -337,7 +342,9 @@ function PullFacts({ pull }: { pull: GitHubPullDetail }) {
   const now = useNow(60_000)
   return (
     <FactLine className="text-hint text-muted-foreground" data-slot="github-pull-facts">
-      <Fact>
+      {/* A branch name has no spaces to break at (a bot's runs past a phone's
+          width), so it breaks anywhere rather than pushing the pane sideways. */}
+      <Fact className="wrap-anywhere">
         <span className="text-foreground">{pull.author}</span> wants{" "}
         <span className="font-mono text-foreground">{pull.head.ref}</span> into{" "}
         <span className="font-mono text-foreground">{pull.base.ref}</span>
@@ -544,7 +551,7 @@ function MergeDialog({
       }
     >
       <div className="space-y-4">
-        <p className="text-body">
+        <p className="text-body wrap-anywhere">
           <span className="font-mono">{pull.head.ref}</span> at{" "}
           <span className="font-mono">{pull.head.sha.slice(0, 7)}</span> into{" "}
           <span className="font-mono">{pull.base.ref}</span>.

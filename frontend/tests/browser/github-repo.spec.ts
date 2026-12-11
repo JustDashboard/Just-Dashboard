@@ -1052,6 +1052,33 @@ test.describe("Pull requests and Issues", () => {
     await expect(pane.locator("a[target]")).toHaveCount(0)
   })
 
+  test("a long branch name breaks rather than pushing a phone's request sideways", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    const head = {
+      ...pullDetail(42)!.head,
+      ref: "dependabot/npm_and_yarn/frontend/a_scoped_package",
+    }
+    await page.route(/\/repos\/northwind\/api\/pulls\/42(\?|$)/, (route) =>
+      json(route, { ...pullDetail(42), head }),
+    )
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`${API}&tab=pulls&pull=42`)
+    const body = page.getByRole("region", { name: "Pull request #42" })
+    await expect(body.locator("[data-slot=github-pull-facts]")).toContainText(head.ref)
+    await risen(page)
+    const sideways = await body.evaluate((el) => el.scrollWidth > el.clientWidth + 1)
+    expect(sideways).toBe(false)
+    await page
+      .locator("[data-slot=github-detail-pane]")
+      .getByRole("button", { name: "Merge", exact: true })
+      .click()
+    const dialog = page.getByRole("dialog", { name: "Merge #42" })
+    await expect(dialog).toContainText(head.ref)
+    expect(await dialog.evaluate((el) => el.scrollWidth > el.clientWidth + 1)).toBe(false)
+  })
+
   test("a number GitHub does not have fails in the reading pane alone, with no bar for its title", async ({
     page,
   }) => {
@@ -1160,6 +1187,34 @@ test.describe("Pull requests and Issues", () => {
       .toEqual({ state: "closed", stateReason: "not_planned" })
   })
 
+  test("a list's state and label are in the address: a reload keeps them, another view drops them", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=pulls`)
+    const pullList = page.getByRole("region", { name: "Pull requests", exact: true })
+    await expect(pullList.locator("[data-slot=github-list-row]")).toHaveCount(2)
+    await page.getByRole("radio", { name: "Merged" }).click()
+    await expect(page).toHaveURL(/tab=pulls&state=merged$/)
+    await expect(pullList.locator("[data-slot=github-list-row]")).toHaveCount(1)
+    await page.reload()
+    await expect(page.getByRole("radio", { name: "Merged" })).toBeChecked()
+    await expect(pullList).toContainText("Move to Go 1.26")
+    // The default leaves the address.
+    await page.getByRole("radio", { name: "Open" }).click()
+    await expect(page).toHaveURL(/tab=pulls$/)
+
+    await page.goto(`${API}&tab=issues&state=all&label=billing`)
+    const issueList = page.getByRole("region", { name: "Issues", exact: true })
+    await expect(issueList.locator("[data-slot=github-list-row]")).toHaveCount(1)
+    await expect(issueList).toContainText("Export invoices as CSV")
+    await expect(page.getByRole("combobox", { name: "Label" })).toContainText("billing")
+    await expect(page.getByRole("radio", { name: "All" })).toBeChecked()
+    await page.getByRole("tab", { name: /^Pull requests/ }).click()
+    await expect(page).toHaveURL(/\?account=1&tab=pulls$/)
+  })
+
   test("an act on the first one read keeps it in the pane when the list read again no longer has it", async ({
     page,
   }) => {
@@ -1260,6 +1315,31 @@ test.describe("Pull requests and Issues", () => {
     await expect
       .poll(async () => Math.round((await list.boundingBox())!.width))
       .toBe(Math.round(wider))
+  })
+
+  test("at its least width the Issues head fits its controls without cutting a word", async ({
+    page,
+  }) => {
+    await page.addInitScript(() =>
+      localStorage.setItem("jd.panel.sizes", JSON.stringify({ "github.repo.issues.list": 200 })),
+    )
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${API}&tab=issues`)
+    const select = page.getByRole("combobox", { name: "Label" })
+    await expect(select).toBeVisible()
+    await risen(page)
+    const fit = await select.evaluate((el) => {
+      const head = el.closest("[data-slot=pane-header]")!
+      return {
+        select: el.scrollWidth <= el.clientWidth,
+        head: head.scrollWidth <= head.clientWidth,
+        newInside:
+          head.querySelector("[aria-label='New issue']")!.getBoundingClientRect().right <=
+          head.getBoundingClientRect().right,
+      }
+    })
+    expect(fit).toEqual({ select: true, head: true, newInside: true })
   })
 
   test("a list kept wide gives way on a narrow desk, so the request read keeps its room", async ({
