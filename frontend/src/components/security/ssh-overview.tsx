@@ -1,14 +1,13 @@
 "use client"
 
-import { Crosshair, Key, SignIn, UserMinus } from "@/components/icons"
 import type { LensReading } from "@/lib/log/lenses"
 import type { LoginSession, SSHDConfig } from "@/lib/types"
-import { FindingList, type Finding } from "@/components/finding-list"
+import type { Finding } from "@/components/finding-list"
 import { InfoTip } from "@/components/form"
 import type { LensReadingsState } from "@/components/logs/lens-readings"
-import { LensReadingLine, type ReadingLook } from "@/components/logs/lens-reading-line"
-import { ReadingLines } from "@/components/reading-line"
 import { Section } from "@/components/section"
+import { NeedsAttention } from "@/components/security/attention"
+import { DayCounts } from "@/components/security/day-counts"
 import { sshFindings, sshWays } from "@/components/security/ssh-model"
 import {
   HostKeysTable,
@@ -17,12 +16,12 @@ import {
   WaysTable,
 } from "@/components/security/ssh-tables"
 
-/** A hue per measure: a login is not a failure, and neither is drawn grey. */
-const LOOKS: Record<string, ReadingLook> = {
-  accepted: { icon: SignIn, hue: "var(--tag-green)" },
-  failed: { icon: Key, hue: "var(--tag-amber)" },
-  invalid: { icon: UserMinus, hue: "var(--tag-red)" },
-  attackers: { icon: Crosshair, hue: "var(--tag-violet)" },
+/** Each count's own hue (§10): the figure and its trend are drawn in it. */
+const HUES: Record<string, string> = {
+  accepted: "var(--tag-green)",
+  failed: "var(--tag-amber)",
+  invalid: "var(--tag-red)",
+  attackers: "var(--tag-violet)",
 }
 
 /**
@@ -72,46 +71,30 @@ export function SSHOverview({
 
   return (
     <div className="flex min-w-0 flex-col gap-10" data-slot="ssh-overview">
-      {findings.length > 0 && (
-        <Section title="Findings" count={findings.length}>
-          <FindingList findings={findings} emptyLabel="" emphasize />
-        </Section>
-      )}
+      <NeedsAttention findings={findings} />
 
       <WaysTable ways={sshWays(config)} staged={staged} onChange={onSetting} />
 
-      <Section
-        title="Last 24 hours"
-        actions={
-          logUnread ? undefined : (
-            <InfoTip label="Where these are counted">
-              From the auth log, read through its lens. Each line opens the Log view on the lines it
-              counts.
-            </InfoTip>
-          )
-        }
-      >
-        {logUnread ? (
+      {logUnread ? (
+        <Section title="Last 24 hours">
           <p className="text-body text-muted-foreground" data-slot="ssh-log-unread">
             {logUnread}
           </p>
-        ) : (
-          // Two across, not four: each line keeps its trend's fixed width, and
-          // four of those leave the figure a few pixels at any width.
-          <ReadingLines>
-            {readings.tiles.map((tile) => (
-              <LensReadingLine
-                key={tile.reading.id}
-                tile={tile}
-                window={readings.window}
-                look={LOOKS[tile.reading.id] ?? LOOKS.attackers}
-                pressed={pressed === tile.reading.id}
-                onPick={() => onPress(tile.reading)}
-              />
-            ))}
-          </ReadingLines>
-        )}
-      </Section>
+        </Section>
+      ) : (
+        <DayCounts
+          readings={readings}
+          hues={HUES}
+          pressed={pressed}
+          onPick={onPress}
+          actions={
+            <InfoTip label="Where these are counted">
+              From the auth log, read through its lens. Each opens the Log view on the lines it
+              counts.
+            </InfoTip>
+          }
+        />
+      )}
 
       {(config.keyedAccounts.length > 0 || keys?.partial) && (
         <div className="flex min-w-0 flex-col gap-2">

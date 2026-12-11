@@ -366,7 +366,7 @@ describe("protection layers", () => {
       tone: "running",
       word: "watching",
       through: [{ text: "fail2ban", product: "fail2ban" }],
-      now: [{ text: "1 jail" }, { text: "2 banned now" }],
+      now: [{ text: "2 banned now · 1 jail" }],
     })
     const none = layer(
       healthy({ fail2ban: done({ available: false, running: false, jails: [] }) }),

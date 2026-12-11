@@ -65,6 +65,8 @@ export type FindingLevel = "critical" | "warning" | "notice"
 export type OverviewFinding = {
   id: string
   level: FindingLevel
+  /** What is wrong, in a few words: the row's name. */
+  title: string
   /** One sentence: what is true, and why it matters. */
   text: string
   /** The one control that fixes it: a word and where it is. */
@@ -143,6 +145,7 @@ export function overviewFindings(reads: OverviewReads): OverviewFinding[] {
     add({
       id: "exposure.open",
       level: "critical",
+      title: "The dashboard is open to the internet",
       text: "The dashboard admits every address on the internet before sign-in.",
       action: { label: "Restrict", href: FIX.allowlist },
     })
@@ -150,6 +153,7 @@ export function overviewFindings(reads: OverviewReads): OverviewFinding[] {
     add({
       id: "exposure.public",
       level: "warning",
+      title: "The dashboard admits public addresses",
       text: "The dashboard admits public addresses; sign-in is all that stands in front of it.",
       action: { label: "Restrict", href: FIX.allowlist },
     })
@@ -163,6 +167,7 @@ export function overviewFindings(reads: OverviewReads): OverviewFinding[] {
       add({
         id: "ssh.root-password",
         level: "critical",
+        title: "Root can sign in with a password",
         text: "root can sign in over SSH with a password, so one guessed password is the whole server.",
         action: { label: "Change", href: FIX.sshSetting("permitrootlogin") },
       })
@@ -170,6 +175,7 @@ export function overviewFindings(reads: OverviewReads): OverviewFinding[] {
       add({
         id: "ssh.empty-passwords",
         level: "critical",
+        title: "An account with no password can sign in",
         text: "sshd lets an account with an empty password sign in.",
         action: { label: "Change", href: FIX.sshSetting("permitemptypasswords") },
       })
@@ -181,6 +187,7 @@ export function overviewFindings(reads: OverviewReads): OverviewFinding[] {
     add({
       id: "firewall.absent",
       level: "warning",
+      title: "No firewall",
       text: "No firewall filters inbound traffic: every listening port is reachable.",
       action: { label: "Install", href: FIX.firewall },
     })
@@ -188,6 +195,7 @@ export function overviewFindings(reads: OverviewReads): OverviewFinding[] {
     add({
       id: "firewall.off",
       level: "critical",
+      title: `${firewall.backend} is not enforcing`,
       text: `${firewall.backend} is installed and not enforcing: every listening port is reachable.`,
       action: { label: "Enable", href: FIX.firewall },
     })
@@ -197,6 +205,7 @@ export function overviewFindings(reads: OverviewReads): OverviewFinding[] {
       add({
         id: "firewall.inbound-allow",
         level: "warning",
+        title: `${firewall.backend} allows inbound by default`,
         text: `${firewall.backend} admits inbound traffic that no rule names.`,
         action: { label: "Change", href: FIX.firewall },
       })
@@ -204,6 +213,7 @@ export function overviewFindings(reads: OverviewReads): OverviewFinding[] {
       add({
         id: `firewall.open.${opening.key}`,
         level: "warning",
+        title: `${opening.service ?? "Port"} ${opening.port ?? opening.key} is open to anyone`,
         text: `${firewall.backend} admits anyone to ${opening.service ?? "port"} ${opening.port ?? opening.key}. ${opening.danger}`,
         action: { label: "Review", href: FIX.firewall },
       })
@@ -217,6 +227,7 @@ export function overviewFindings(reads: OverviewReads): OverviewFinding[] {
     add({
       id: "ssh.passwords-unguarded",
       level: "warning",
+      title: "Passwords are accepted and nothing bans guessing",
       text: "sshd accepts passwords and nothing bans an address that keeps guessing.",
       // Keys only is never offered to a server where nobody holds a key: it
       // would lock everybody out. Banning the guessers is the fix there.
@@ -229,6 +240,7 @@ export function overviewFindings(reads: OverviewReads): OverviewFinding[] {
       add({
         id: `intrusion.stopped.${engine.id}`,
         level: "warning",
+        title: `${engine.name} is not running`,
         text: `${engine.name} is installed and not running, so it bans nothing.`,
         action: { label: "Start", href: FIX.intrusion(engine.id) },
       })
@@ -236,6 +248,7 @@ export function overviewFindings(reads: OverviewReads): OverviewFinding[] {
       add({
         id: `intrusion.failing.${engine.id}`,
         level: "warning",
+        title: `${engine.name} enforces nothing`,
         text: `${engine.name} runs and nothing turns its decisions into dropped traffic.`,
         action: { label: "Review", href: FIX.intrusion(engine.id) },
       })
@@ -246,6 +259,7 @@ export function overviewFindings(reads: OverviewReads): OverviewFinding[] {
     add({
       id: "intrusion.none",
       level: "notice",
+      title: "No intrusion engine",
       text: "No intrusion engine watches for an address that keeps failing.",
       action: { label: "Install", href: FIX.intrusion() },
     })
@@ -261,6 +275,7 @@ export function overviewFindings(reads: OverviewReads): OverviewFinding[] {
     add({
       id: "logins.failed-day",
       level: "warning",
+      title: `${attempts.attempts.toLocaleString()}${attempts.capped ? "+" : ""} failed sign-ins in the last day`,
       text: `${attempts.attempts.toLocaleString()}${attempts.capped ? "+" : ""} failed sign-ins in the last day from ${plural(attempts.addresses, "address", "addresses")}, while sshd accepts passwords.`,
       action: { label: "Review", href: FIX.failed },
     })
@@ -272,6 +287,7 @@ export function overviewFindings(reads: OverviewReads): OverviewFinding[] {
     add({
       id: "sessions.root-public",
       level: "warning",
+      title: "root is signed in from a public address",
       text: `root holds a shell over SSH from ${rootFrom.from}, a public address.`,
       action: { label: "Review", href: FIX.logins },
     })
@@ -280,6 +296,15 @@ export function overviewFindings(reads: OverviewReads): OverviewFinding[] {
     .map((finding, index) => ({ finding, index }))
     .sort((a, b) => ORDER[a.finding.level] - ORDER[b.finding.level] || a.index - b.index)
     .map(({ finding }) => finding)
+}
+
+/** Each part of the boundary, said as what is wrong once it is broken. */
+const BROKEN: Record<BoundaryCheck["id"], string> = {
+  ingress: "The dashboard listens past Caddy",
+  allowlist: "The allowlist does not admit this session",
+  tailnet: "The tailnet path is down",
+  ssh: "SSH does not answer for a tunnel",
+  previews: "A preview is reachable past the tailnet",
 }
 
 /** A broken part of the boundary, in the backend's own sentence, with where it is mended. */
@@ -295,6 +320,7 @@ function boundaryFinding(check: BoundaryCheck): OverviewFinding {
     id: `boundary.${check.id}`,
     // A dashboard socket on a routable address skips the allowlist's proxy.
     level: check.id === "ingress" || check.id === "allowlist" ? "critical" : "warning",
+    title: BROKEN[check.id] ?? check.title,
     text: check.detail,
     action: where[check.id] ?? { label: "Review", href: FIX.dashboard },
   }
@@ -412,9 +438,8 @@ export function intrusionLayer(reads: OverviewReads): LayerState {
     present.find((engine) => engine.kind === "failing") ??
     present.find((engine) => engine.kind === "stopped") ??
     unread[0]
-  const jails = reads.fail2ban.data?.running ? reads.fail2ban.data.jails.length : undefined
+  // fail2ban's own count already names its jails beside what it holds.
   const now: LayerFact[] = []
-  if (jails !== undefined) now.push({ text: plural(jails, "jail") })
   for (const engine of present)
     if (engine.count)
       now.push({ text: engine.id === "fail2ban" ? engine.count : `${engine.name} ${engine.count}` })

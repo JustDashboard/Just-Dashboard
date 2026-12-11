@@ -13,7 +13,8 @@ import { decodeSegment } from "@/lib/route-params"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { Fact } from "@/components/fact-line"
-import { FindingList, type Finding } from "@/components/finding-list"
+import type { Finding } from "@/components/finding-list"
+import { NeedsAttention } from "@/components/security/attention"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { LoadingRows } from "@/components/loading"
 import { ServiceLogs } from "@/components/logs/service-logs"
@@ -383,7 +384,7 @@ function JailFindings({
   // The worst first: a ban that stops nothing outranks a value a restart changes.
   const rank = { critical: 0, warning: 1, notice: 2 } as const
   found.sort((a, b) => rank[a.level] - rank[b.level])
-  return <FindingList findings={found} emptyLabel="" />
+  return <NeedsAttention findings={found} emphasize={false} />
 }
 
 /**

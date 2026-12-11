@@ -4,7 +4,8 @@ import { Bug } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import type { BlocksView } from "@/lib/types"
 import type { useConfirm } from "@/components/confirm-dialog"
-import { FindingList, type Finding, type FindingAction } from "@/components/finding-list"
+import type { Finding, FindingAction } from "@/components/finding-list"
+import { NeedsAttention } from "@/components/security/attention"
 import { Panel } from "@/components/panel"
 import { ProductLogo } from "@/components/product-logo"
 import { Section } from "@/components/section"
@@ -72,7 +73,7 @@ export function IntrusionOverview({
   }))
   return (
     <>
-      {listed.length > 0 && <FindingList findings={listed} emptyLabel="" emphasize />}
+      <NeedsAttention findings={listed} />
       <EnginesTable engines={engines} onOpen={onOpen} />
       <BlocksPanel
         data={blocks.data}

@@ -8,7 +8,8 @@ import type { AttackSummary, Exposure, LoginHistory, LoginSession } from "@/lib/
 import { cn } from "@/lib/utils"
 import { useNow } from "@/hooks/use-now"
 import type { PollState } from "@/hooks/use-poll"
-import { FindingList, type Finding } from "@/components/finding-list"
+import type { Finding } from "@/components/finding-list"
+import { NeedsAttention } from "@/components/security/attention"
 import { Section } from "@/components/section"
 import { useBlockAddress, useEndSession } from "@/components/security/logins-actions"
 import {
@@ -85,11 +86,7 @@ export function SessionsView({
 
   return (
     <div className={READING}>
-      {findings.length > 0 && (
-        <section aria-label="Findings" data-slot="login-findings">
-          <FindingList findings={findings} emphasize />
-        </section>
-      )}
+      <NeedsAttention findings={findings} slot="login-findings" />
       <Section title="Signed in now" count={sessions.data?.length}>
         <SessionsTable poll={sessions} end={ending} />
       </Section>

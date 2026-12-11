@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { Crosshair, LockClosed, LockOpen, Slash, Warning } from "@/components/icons"
+import { Slash } from "@/components/icons"
 import { post } from "@/lib/api"
 import { plural, relativeTime } from "@/lib/format"
 import { lensFor, type LensReading } from "@/lib/log/lenses"
@@ -14,14 +14,12 @@ import { CopyButton } from "@/components/copy"
 import { Fact } from "@/components/fact-line"
 import { InstallHandoff } from "@/components/install-handoff"
 import { useLensReadings } from "@/components/logs/lens-readings"
-import { LensReadingLine, type ReadingLook } from "@/components/logs/lens-reading-line"
 import type { ServiceLogSource } from "@/components/logs/service-logs"
 import { MissingThing } from "@/components/missing-thing"
-import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
-import { Section } from "@/components/section"
 import { ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
+import { DayCounts, DayCountsWaiting } from "@/components/security/day-counts"
 import { EngineHead, EngineWaiting } from "@/components/security/engine-head"
 import { fail2banFault, type Fail2banStatus } from "@/components/security/intrusion-model"
 import { JailsTable } from "@/components/security/jail-panel"
@@ -31,12 +29,12 @@ import { useSecurity } from "@/components/security/security-context"
 const FAIL2BAN_UNIT = "fail2ban.service"
 const FAIL2BAN_LENS = lensFor("fail2ban")
 
-/** Each of the log's readings as its own glyph on its own hue. */
-const LOOKS: Record<string, ReadingLook> = {
-  bans: { icon: LockClosed, hue: "var(--tag-amber)" },
-  strikes: { icon: Crosshair, hue: "var(--tag-blue)" },
-  unbans: { icon: LockOpen, hue: "var(--tag-green)" },
-  errors: { icon: Warning, hue: "var(--tag-red)" },
+/** Each count's own hue (§10): the figure and its trend are drawn in it. */
+const HUES: Record<string, string> = {
+  bans: "var(--tag-amber)",
+  strikes: "var(--tag-blue)",
+  unbans: "var(--tag-green)",
+  errors: "var(--tag-red)",
 }
 
 /**
@@ -155,28 +153,16 @@ export function Fail2banPanel({
         onChanged={onChanged}
       />
 
-      <Section
-        title="Last 24 hours"
+      <DayCounts
+        readings={readings}
+        hues={HUES}
+        onPick={onPress}
         actions={
           <Button size="xs" variant="ghost" onClick={() => onPress()}>
             Log
           </Button>
         }
-      >
-        {/* Two across: four left a line's figure about sixty pixels beside its
-            trend at every width the view reaches (it stops at 1440). */}
-        <ReadingLines className="md:grid-cols-2">
-          {readings.tiles.map((tile) => (
-            <LensReadingLine
-              key={tile.reading.id}
-              tile={tile}
-              window={readings.window}
-              look={LOOKS[tile.reading.id] ?? LOOKS.strikes}
-              onPick={() => onPress(tile.reading)}
-            />
-          ))}
-        </ReadingLines>
-      </Section>
+      />
 
       <OffendersPanel onBlocked={onChanged} />
     </>
@@ -191,15 +177,7 @@ function Fail2banWaiting() {
   return (
     <>
       <EngineWaiting id="fail2ban" name="fail2ban" lines={0} />
-      <Section title="Last 24 hours">
-        <ReadingLines aria-hidden className="md:grid-cols-2">
-          {Array.from({ length: 4 }, (_, index) => (
-            <ReadingLine key={index} mark={<ReadingMark />} name=" ">
-              <NoReading>No reading yet</NoReading>
-            </ReadingLine>
-          ))}
-        </ReadingLines>
-      </Section>
+      <DayCountsWaiting />
     </>
   )
 }
