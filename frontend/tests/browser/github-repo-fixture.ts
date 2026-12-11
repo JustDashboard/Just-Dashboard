@@ -248,6 +248,8 @@ export async function mockGitHubRepo(
   options: Omit<GitHubMockOptions, "handle" | "repositories"> & {
     /** Collaborators of a repository whose role cannot list them. */
     unreadableCollaborators?: boolean
+    /** The repository has its issues switched off. */
+    issuesOff?: boolean
   } = {},
 ): Promise<RepoMock> {
   const repos = repositories.map((repo) => ({ ...repo }))
@@ -279,6 +281,11 @@ export async function mockGitHubRepo(
     const page1 = (url.searchParams.get("page") ?? "1") === "1"
 
     if (rest === "") {
+      if (method === "GET" && options.issuesOff) {
+        const detail = repositoryDetail(repo)
+        await json(route, { ...detail, settings: { ...detail.settings, hasIssues: false } })
+        return true
+      }
       if (method === "GET") return false // the shared mock answers the detail
       if (method === "PATCH") {
         const next = { ...repo, ...body }
