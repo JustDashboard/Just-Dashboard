@@ -63,9 +63,10 @@ const SUMMARY = /^\s*<summary>(.*?)(?:<\/summary>)?\s*$/
  * One attribute and its value, read where the last one ended: a `/` parts
  * them as a space does, a quoted value needs nothing after it before the next
  * name (`alt="x"src="a.png"`), and an unquoted one runs to a space, `=` and
- * all (`href=https://x.test/?a=b`), as HTML reads them.
+ * all (`href=https://x.test/?a=b`), as HTML reads a well-formed tag. A quote
+ * after `=` always opens a quoted value, so one left open is no value.
  */
-const ATTRIBUTE = /[\s/]*([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/y
+const ATTRIBUTE = /[\s/]*([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>][^\s>]*)))?/y
 
 /**
  * A tag's attribute, read one attribute at a time from its name on, as HTML
@@ -73,34 +74,38 @@ const ATTRIBUTE = /[\s/]*([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+
  * is the alt's. An empty value is none.
  */
 function attribute(tag: string, name: string): string | undefined {
-  ATTRIBUTE.lastIndex = /^<[a-z0-9]*/i.exec(tag)?.[0].length ?? 0
+  ATTRIBUTE.lastIndex = /^<[^\s/>]*/.exec(tag)?.[0].length ?? 0
   for (let read = ATTRIBUTE.exec(tag); read; read = ATTRIBUTE.exec(tag)) {
     if (read[1].toLowerCase() === name) return read[2] || read[3] || read[4] || undefined
   }
   return undefined
 }
 
-/** The HTML people write in a description, as the Markdown it means, or gone if it is layout. */
+/**
+ * The HTML people write in a description, as the Markdown it means, or gone
+ * if it is layout. A tag's name ends at a space, `/` or `>`, so `<img-card>`
+ * and `<a-b>` are other elements, left as words.
+ */
 function readHtml(text: string): string {
   return text
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<(img|video)\b[^>]*>(?:\s*<\/video>)?/gi, (tag) => {
+    .replace(/<(img|video)(?=[\s/>])[^>]*>(?:\s*<\/video>)?/gi, (tag) => {
       const src = attribute(tag, "src")
       return src ? `![${(attribute(tag, "alt") ?? "").replace(/[[\]]/g, "")}](${src})` : ""
     })
     .replace(/<code>([^<\n]*)<\/code>/gi, "`$1`")
     .replace(/<(b|strong)>([^<\n]*)<\/\1>/gi, "**$2**")
     .replace(/<(i|em)>([^<\n]*)<\/\1>/gi, "*$2*")
-    .replace(/<a\b[^>]*>([^<\n]*)<\/a>/gi, (tag, label: string) => {
+    .replace(/<a(?=[\s/>])[^>]*>([^<\n]*)<\/a>/gi, (tag, label: string) => {
       const href = attribute(tag, "href")
       return href ? `[${label}](${href})` : label
     })
-    .replace(/<\/?(p|div|sub|sup|kbd|picture|source|center)\b[^>]*>/gi, "")
-    .replace(/<details\b([^>]*)>/gi, (_, attrs: string) =>
+    .replace(/<\/?(p|div|sub|sup|kbd|picture|source|center)(?=[\s/>])[^>]*>/gi, "")
+    .replace(/<details(?=[\s/>])([^>]*)>/gi, (_, attrs: string) =>
       /\bopen\b/i.test(attrs) ? "\n<details open>\n" : "\n<details>\n",
     )
     .replace(/<\/details\s*>/gi, "\n</details>\n")
-    .replace(/<summary\b[^>]*>\s*/gi, "\n<summary>")
+    .replace(/<summary(?=[\s/>])[^>]*>\s*/gi, "\n<summary>")
     .replace(/\s*<\/summary\s*>/gi, "</summary>\n")
 }
 

@@ -169,6 +169,17 @@ describe("the HTML a description is written in", () => {
     expect(parseMarkdown("<a href=https://x.test/a?b=c>x</a>")[0].c).toEqual([
       { t: "link", href: "https://x.test/a?b=c", c: [{ t: "text", v: "x" }] },
     ])
+    // A quote after `=` opens a quoted value, so one left open is none, as it was.
+    expect(images('<img src="https://x.test/j.png>')).toEqual([])
+    expect(parseMarkdown('<img src="https://x.test/k.png" alt="a>')[0].c).toEqual([
+      { t: "image", src: "https://x.test/k.png", alt: "" },
+    ])
+    // A name runs to a space, `/` or `>`: these are other elements, left as their words.
+    expect(images('<img-card src="https://x.test/l.png">')).toEqual([])
+    expect(JSON.stringify(parseMarkdown('<a-b href="https://x.test/m">y</a>'))).not.toContain(
+      '"t":"link"',
+    )
+    expect(parseMarkdown("<details-x>\nin\n</details>")[0].t).toBe("paragraph")
     expect(parseMarkdown('<a aria-href="https://x.test/no" HREF="https://x.test/f">f</a>')).toEqual(
       [
         {
@@ -242,12 +253,12 @@ describe("a reference made whole as it is read", () => {
     expect(parseMarkdown("[a](a.md)")[0].c).toEqual([{ t: "text", v: "a" }])
   })
   test("an unquoted picture too, Windows line ends, and over Files' own keeping", () => {
-    const [paragraph] = parseMarkdown("<img src=logo.png>\r\n[a](a.md)", {
+    const [paragraph] = parseMarkdown("<img src=logo.png?v=2>\r\n[a](a.md)", {
       resolve,
       relative: true,
     })
     expect(paragraph.c.filter((run) => run.t !== "text" && run.t !== "br")).toEqual([
-      { t: "image", src: "https://x.test/image/logo.png", alt: "" },
+      { t: "image", src: "https://x.test/image/logo.png?v=2", alt: "" },
       { t: "link", href: "https://x.test/link/a.md", c: [{ t: "text", v: "a" }] },
     ])
   })
