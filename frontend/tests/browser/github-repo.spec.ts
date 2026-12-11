@@ -1463,14 +1463,33 @@ test.describe("settings and the danger zone", () => {
     await form.getByLabel("Name").fill("storefront")
     await page.getByRole("button", { name: "Save", exact: true }).click()
     // Told where the reader is, not only at the form's foot.
-    await expect(page.locator("[data-sonner-toast]")).toContainText(
-      "name already exists on this account",
-    )
+    const toast = page.locator("[data-sonner-toast]")
+    await expect(toast).toContainText("GitHub did not save the settings")
+    await expect(toast).toContainText(/name already exists on this account/i)
     await expect(form.getByLabel("Name")).toHaveValue("storefront")
     await expect(page.getByText("1 unsaved change")).toBeVisible()
     const heads = form.locator("[data-slot=panel-header]")
     await expect(heads.filter({ hasText: "General" })).toContainText("Not saved")
     await expect(heads.filter({ hasText: "Features" })).not.toContainText("Not saved")
+  })
+
+  test("an edit left for another view is kept, and the Settings view says it waits", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.goto(`${API}&tab=settings`)
+    const form = page.getByRole("form", { name: "Repository settings" })
+    const settings = page.getByRole("tab", { name: /^Settings/ })
+    await expect(settings).not.toContainText("Unsaved")
+    await form.getByLabel("Description").fill("Orders, billing and refunds")
+    await page.getByRole("tab", { name: "Access" }).click()
+    await expect(page.getByRole("region", { name: "You" })).toBeVisible()
+    await expect(settings).toContainText("Unsaved")
+    await expect(page.getByText("1 unsaved change")).toBeVisible()
+    await settings.click()
+    await expect(form.getByLabel("Description")).toHaveValue("Orders, billing and refunds")
+    await page.getByRole("button", { name: "Discard", exact: true }).click()
+    await expect(settings).not.toContainText("Unsaved")
   })
 
   test("on a phone the column fits and the save bar stands over the foot", async ({ page }) => {

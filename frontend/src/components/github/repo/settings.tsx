@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Field, FieldRow } from "@/components/form"
 import { DangerRow, DangerRows } from "@/components/settings/danger-row"
 import { SaveBarProvider } from "@/components/settings/save-bar"
@@ -98,10 +98,13 @@ const MERGING: Toggle[] = [
 export function RepoSettings({
   onRenamed,
   checkouts = 0,
+  onDirty,
 }: {
   onRenamed: (name: string) => void
   /** How many checkouts on this server fetch from the repository. */
   checkouts?: number
+  /** Told whether an edit waits unsaved, so the page can mark the view that holds it. */
+  onDirty?: (dirty: boolean) => void
 }) {
   const { repo } = useRepo()
   return (
@@ -112,6 +115,7 @@ export function RepoSettings({
           key={JSON.stringify(draftOf(repo))}
           onRenamed={onRenamed}
           checkouts={checkouts}
+          onDirty={onDirty}
         />
         <DangerZone />
       </SettingsColumn>
@@ -122,9 +126,11 @@ export function RepoSettings({
 function SettingsForm({
   onRenamed,
   checkouts,
+  onDirty,
 }: {
   onRenamed: (name: string) => void
   checkouts: number
+  onDirty?: (dirty: boolean) => void
 }) {
   const { repo, path, refresh } = useRepo()
   const administer = useActReason("administer")
@@ -148,6 +154,11 @@ function SettingsForm({
   const changes = settingsChanges(repo, draft)
   const count = changeCount(changes)
   const dirty = count > 0
+  // Once another view is open the bar still says an edit waits, but not
+  // where; the page marks the Settings view for as long as it does.
+  useEffect(() => {
+    onDirty?.(dirty)
+  }, [dirty, onDirty])
   const errors = {
     name: draft.name !== repo.name ? nameProblem(draft.name) : undefined,
     topics: draft.topics.map(topicProblem).find(Boolean),
