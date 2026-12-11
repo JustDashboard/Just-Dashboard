@@ -250,8 +250,13 @@ function codeSpanEnd(prose: string, start: number, heading = false): number {
   return prose.indexOf("`".repeat(ticks), run) + ticks
 }
 
-/** A table's rule under its head, as the renderer reads one (`lib/markdown.ts`). */
-const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
+/**
+ * A table's rule under its head, the lines the renderer reads as one
+ * (`lib/markdown.ts`), written so no two runs of spaces stand side by side:
+ * the renderer's `\s*\|?\s*` tries every split of a long run of spaces, and a
+ * README line of them took seconds here.
+ */
+const TABLE_RULE = /^\s*(?:\|\s*)?:?-+:?\s*(?:\|\s*:?-+:?\s*)*(?:\|\s*)?$/
 
 /**
  * `rewrite` applied to the prose only: a fenced block passes through as it

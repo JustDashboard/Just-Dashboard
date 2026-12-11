@@ -212,8 +212,9 @@ visibility, a Just Hub session's delete, the people of an archived repository) a
   records each `/git/remote/update` with its `from`, and the page lists the checkout again), each
   repository once with its worktree and the scrubbed and refused ones named, a reader who left while
   the checkouts moved not brought back, the view shown by then kept, a refused save's toast standing
-  above Save at 1440 and 390 with Save pressed again, visibility's confirmation and its hold
-  on an archived repository and a fork, the archived form's note, Delete held in a Just Hub session
+  above Save at 1440 and 390 with Save pressed again and sliding down with the bar when it goes,
+  and on a phone above its home indicator,
+  visibility's confirmation and its hold on an archived repository and a fork, the archived form's note, Delete held in a Just Hub session
   and said so in Access, from Access's first drawing, the typed delete sending
   `X-Confirm` and returning to the list; every list row one height in whole pixels.
 - `frontend/tests/browser/design-system.spec.ts` lists `/github/northwind/api?account=1` with its

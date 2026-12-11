@@ -46,13 +46,21 @@ import { Toaster as Sonner, type ToasterProps } from "sonner"
  * they sit in, so a failure, which stays until dismissed, covered the save
  * bar's Save after a refused save, and on a phone the whole bar. Its bottom
  * edge is the stack's top (`--bottom-stack`) and a gap, never lower than
- * sonner's own offset, so with nothing in the stack it is where it was.
+ * sonner's own offset, so with nothing in the stack it is where it was. When
+ * the stack's top moves under a toast that is up (the save bar going once
+ * *Saved* has had its moment, or coming with an edit), the toast moves with
+ * it as the docks do, rather than jumping a bar's height under the reader.
+ * Sonner's offset is counted from the top of a phone's home indicator (the
+ * page runs to the screen's edge, `viewportFit: "cover"`), where it was
+ * counted from the screen's edge and a toast stood on the indicator.
  */
 const ABOVE_THE_STACK = {
-  bottom: "max(24px, calc(var(--bottom-stack, 0px) + 12px))",
+  bottom:
+    "max(calc(24px + env(safe-area-inset-bottom, 0px)), calc(var(--bottom-stack, 0px) + 12px))",
 }
 const ABOVE_THE_STACK_ON_A_PHONE = {
-  bottom: "max(16px, calc(var(--bottom-stack, 0px) + 12px))",
+  bottom:
+    "max(calc(16px + env(safe-area-inset-bottom, 0px)), calc(var(--bottom-stack, 0px) + 12px))",
 }
 const Toaster = ({ ...props }: ToasterProps) => {
   // Sonner paints its own surface, so it has to be told which way the active
@@ -88,6 +96,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
           "--border-radius": "var(--radius)",
+          // Sonner's own transform transition, and the docks' for the bottom.
+          transition: "transform 400ms ease, bottom var(--duration-base) var(--ease-arrive)",
         } as React.CSSProperties
       }
       {...props}

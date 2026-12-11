@@ -2,6 +2,7 @@ package gitx
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -189,16 +190,21 @@ func TestRemoteUpdateFromTheAddressRead(t *testing.T) {
 	}
 	configured := func() string { return strings.TrimSpace(git("config", "--get-all", "remote.origin.url")) }
 
-	// The rewritten address is not what is configured: refused, left as it was.
-	if _, err := s.SetRemoteURL(ctx, dir, "origin", "git@github.com:acme/api-v2.git", read); err == nil {
+	// The rewritten address is not what is configured: refused, left as it was,
+	// and said as a remote set otherwise, not as a malformed name.
+	_, err := s.SetRemoteURL(ctx, dir, "origin", "git@github.com:acme/api-v2.git", read)
+	if err == nil {
 		t.Fatal("wrote the rewritten address back")
+	}
+	if !errors.Is(err, ErrRemoteMismatch) || errors.Is(err, ErrInvalidRef) {
+		t.Fatalf("refused as %v, want ErrRemoteMismatch", err)
 	}
 	if got := configured(); got != "https://github.com/acme/api.git" {
 		t.Fatalf("remote = %q after a refusal", got)
 	}
 	// An address changed since it was read is refused too.
-	if _, err := s.SetRemoteURL(ctx, dir, "origin", "https://github.com/acme/api-v2.git", "https://github.com/acme/other.git"); err == nil {
-		t.Fatal("overwrote an address changed since it was read")
+	if _, err := s.SetRemoteURL(ctx, dir, "origin", "https://github.com/acme/api-v2.git", "https://github.com/acme/other.git"); !errors.Is(err, ErrRemoteMismatch) {
+		t.Fatalf("overwrote an address changed since it was read: %v", err)
 	}
 	// The address configured is changed, and asking again once it is changed is no refusal.
 	for range 2 {
@@ -211,11 +217,11 @@ func TestRemoteUpdateFromTheAddressRead(t *testing.T) {
 	}
 	// Two addresses configured: which one was read cannot be told, so nothing is changed.
 	git("config", "--add", "remote.origin.url", "https://github.com/acme/mirror.git")
-	if _, err := s.SetRemoteURL(ctx, dir, "origin", "https://github.com/acme/api-v3.git", "https://github.com/acme/api-v2.git"); err == nil {
-		t.Fatal("changed a remote with two addresses")
+	if _, err := s.SetRemoteURL(ctx, dir, "origin", "https://github.com/acme/api-v3.git", "https://github.com/acme/api-v2.git"); !errors.Is(err, ErrRemoteMismatch) {
+		t.Fatalf("changed a remote with two addresses: %v", err)
 	}
 	// No such remote: refused rather than created.
-	if _, err := s.SetRemoteURL(ctx, dir, "upstream", "https://github.com/acme/api.git", "https://github.com/acme/api.git"); err == nil {
-		t.Fatal("changed a remote that is not there")
+	if _, err := s.SetRemoteURL(ctx, dir, "upstream", "https://github.com/acme/api.git", "https://github.com/acme/api.git"); !errors.Is(err, ErrRemoteMismatch) {
+		t.Fatalf("changed a remote that is not there: %v", err)
 	}
 }

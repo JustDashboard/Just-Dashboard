@@ -3213,6 +3213,111 @@ test.describe("settings and the danger zone", () => {
     })
   }
 
+  test("a toast standing on the save bar moves down with it when the bar goes, not at a jump", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await mockGitHubRepo(page)
+    await page.route("**/repos/northwind/api", (route) =>
+      route.request().method() === "PATCH"
+        ? route.fulfill({
+            status: 422,
+            json: {
+              error: { code: "github_validation", message: "name already exists on this account" },
+            },
+          })
+        : route.fallback(),
+    )
+    await page.goto(`${API}&tab=settings`)
+    await page
+      .getByRole("form", { name: "Repository settings" })
+      .getByLabel("Name")
+      .fill("storefront")
+    await page.getByRole("button", { name: "Save", exact: true }).click()
+    // A failure stays up, so it is still there when the bar goes.
+    const toast = page.locator("[data-sonner-toast]")
+    await expect(toast).toContainText("GitHub did not save the settings")
+    await expect(toast).toHaveAttribute("data-mounted", "true")
+    await risen(page)
+    const rested = () =>
+      toast.evaluate((el) =>
+        Promise.allSettled(
+          el
+            .closest("[data-sonner-toaster]")!
+            .getAnimations({ subtree: true })
+            .map((a) => a.finished),
+        ),
+      )
+    await rested()
+    const before = (await toast.boundingBox())!
+    // Read the toast in the moment the stack's top drops: the first frame
+    // drawn after it is still where it stood, sliding rather than jumped.
+    const moment = page.evaluate(
+      () =>
+        new Promise<{ bottom: number; sliding: boolean }>((resolve) => {
+          const root = document.documentElement
+          const watch = new MutationObserver(() => {
+            if (getComputedStyle(root).getPropertyValue("--bottom-stack").trim() !== "0px") return
+            watch.disconnect()
+            const toaster = document.querySelector("[data-sonner-toaster]")!
+            // Asking for the animations settles the style the drop started.
+            const sliding = toaster
+              .getAnimations()
+              .some((a) => a instanceof CSSTransition && a.transitionProperty === "bottom")
+            const box = document.querySelector("[data-sonner-toast]")!.getBoundingClientRect()
+            resolve({ bottom: box.bottom, sliding })
+          })
+          watch.observe(root, { attributes: true, attributeFilter: ["style"] })
+        }),
+    )
+    await page.getByRole("button", { name: "Discard", exact: true }).click()
+    const { bottom, sliding } = await moment
+    expect(sliding).toBe(true)
+    expect(Math.abs(bottom - (before.y + before.height))).toBeLessThan(1)
+    // And it comes to rest at sonner's own corner, the bar gone.
+    await rested()
+    const after = (await toast.boundingBox())!
+    expect(after.y + after.height).toBeCloseTo(900 - 24, 0)
+  })
+
+  test("on a phone with a home indicator a toast stands above the indicator", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "the inset is emulated through Chromium's protocol")
+    await page.setViewportSize({ width: 390, height: 844 })
+    // An iPhone's: the page runs under it (viewport-fit=cover), and the inset says how far.
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: 34 } })
+    await mockGitHubRepo(page)
+    await page.route("**/repos/northwind/api", (route) =>
+      route.request().method() === "PATCH"
+        ? apiError(route, 422, "github_validation", "name already exists on this account")
+        : route.fallback(),
+    )
+    await page.goto(`${API}&tab=settings`)
+    await page
+      .getByRole("form", { name: "Repository settings" })
+      .getByLabel("Name")
+      .fill("storefront")
+    await page.getByRole("button", { name: "Save", exact: true }).click()
+    const toast = page.locator("[data-sonner-toast]")
+    await expect(toast).toContainText("GitHub did not save the settings")
+    // With nothing in the stack, sonner's 16px is counted from the indicator's top.
+    await page.getByRole("button", { name: "Discard", exact: true }).click()
+    await expect(page.getByText("1 unsaved change")).toHaveCount(0)
+    await toast.evaluate((el) =>
+      Promise.allSettled(
+        el
+          .closest("[data-sonner-toaster]")!
+          .getAnimations({ subtree: true })
+          .map((a) => a.finished),
+      ),
+    )
+    const box = (await toast.boundingBox())!
+    expect(844 - (box.y + box.height)).toBeCloseTo(34 + 16, 0)
+  })
+
   test("an edit left for another view is kept, and the Settings view says it waits", async ({
     page,
   }) => {
