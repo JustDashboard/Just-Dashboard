@@ -88,6 +88,42 @@ test.describe("the frame", () => {
     await expect(page).toHaveURL(/\?account=1&tab=issues$/)
   })
 
+  test("Back from a view the Overview opened returns to the Overview, and Forward goes again", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.goto(API)
+    const views = page.getByRole("tablist", { name: "Views of northwind/api" })
+    await page.getByRole("link", { name: "Open pull request #42" }).click()
+    await expect(page).toHaveURL(/[?&]tab=pulls&pull=42$/)
+    // Another view pressed: the request's place is left behind, and the view is remembered.
+    await views.getByRole("tab", { name: /^Issues/ }).click()
+    await expect(page).toHaveURL(/\?account=1&tab=issues$/)
+    await page.goBack()
+    await expect(page).toHaveURL(/\/github\/northwind\/api\?account=1$/)
+    await expect(views.getByRole("tab", { name: "Overview" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+    await expect(page.locator("[data-slot=github-recent-commits]")).toBeVisible()
+    await page.goForward()
+    await expect(page).toHaveURL(/\?account=1&tab=issues$/)
+    await expect(views.getByRole("tab", { name: /^Issues/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+  })
+
+  test("an address naming no view opens the Overview", async ({ page }) => {
+    await mockGitHubRepo(page)
+    await page.goto(`${API}&tab=wiki`)
+    await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+    await expect(page.locator("[data-slot=github-recent-commits]")).toBeVisible()
+  })
+
   test("the line says only what is not the expected answer", async ({ page }) => {
     await mockGitHubRepo(page)
     await page.goto(API)

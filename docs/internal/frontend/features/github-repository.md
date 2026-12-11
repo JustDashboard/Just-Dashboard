@@ -25,12 +25,14 @@ shares and the Overview's picks, in `readme-model.test.js`).
   view strip. Under it the open view, the whole width: Overview, Access and Settings are read in the
   gutter (`max-w-[1440px]`); Commits, Pull requests, Issues and Actions are workbenches held to the
   window, running to the sheet's edges (`REPO_WORKBENCH` in `model.ts`).
-- **The views in the address.** `?tab=` names the view; a bare address opens on the one last left.
-  `?tab=branches` lands on Commits and `?tab=collaborators` on Access, the views that hold them since
-  0.9.3 (`REPO_TAB_MOVED`, `repoTabOf`). A view keeps its own place beside it (`?pull=`, `?issue=`,
-  `?branch=`, `?workflow=`, `REPO_VIEW_PARAMS`), which the page drops when the reader moves to another
-  view; a press on another view's thing (a pull request on the Overview) goes through the context's
-  `openView`, pushed so Back returns.
+- **The views in the address.** `?tab=` names the view; a bare address opens on the one last left
+  when the reader arrives, and is the Overview's own once they have moved about the page, so Back to
+  it from a view the Overview opened shows the Overview (`repoTabShown`). A `?tab=` naming no view
+  opens the Overview. `?tab=branches` lands on Commits and `?tab=collaborators` on Access, the views
+  that hold them since 0.9.3 (`REPO_TAB_MOVED`, `repoTabOf`). A view keeps its own place beside it
+  (`?pull=`, `?issue=`, `?branch=`, `?workflow=`, `REPO_VIEW_PARAMS`), which the page drops when the
+  reader moves to another view; a press on another view's thing (a pull request on the Overview) goes
+  through the context's `openView`, pushed so Back returns.
 - **The account.** `?account=` names the connection. Without it the page reads `/github/connections`
   and the active connections' lists one at a time, and uses the first that lists the repository. None
   does: `MissingThing` "… is not reachable" with **Back to GitHub**.

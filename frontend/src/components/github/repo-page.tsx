@@ -19,7 +19,7 @@ import {
   REPO_TABS,
   REPO_WORKBENCH,
   repoFailure,
-  repoTabOf,
+  repoTabShown,
   type RepoTab,
 } from "@/components/github/repo/model"
 import { RepoOverview } from "@/components/github/repo/overview"
@@ -124,8 +124,13 @@ function RepoBody({
   const router = useRouter()
   const search = useSearchParams()
   const [address, setAddress] = useDetailTab(REPO_TAB_ADDRESSES, { remember: "github.repo.tab" })
-  // An old address to Branches or Collaborators lands on the view that holds it now.
-  const tab = repoTabOf(address)
+  // An old address to Branches or Collaborators lands on the view that holds
+  // it now, and a bare one met again after moving about is the Overview's.
+  const asked = search.get("tab")
+  const [arrived] = useState(asked)
+  const [moved, setMoved] = useState(false)
+  if (!moved && asked !== arrived) setMoved(true)
+  const tab = repoTabShown(asked, address, moved)
   const account = useAccountFor(fullName, search.get("account"))
   const connection = account.connection
   const path = connection === null ? "" : githubRepoApi(connection, fullName)

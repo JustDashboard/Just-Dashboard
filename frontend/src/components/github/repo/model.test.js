@@ -11,12 +11,29 @@ import {
   nameProblem,
   parseTopics,
   reasonFor,
+  repoTabOf,
+  repoTabShown,
   repoFailure,
   runState,
   runVerbs,
   settingsChanges,
   topicProblem,
 } from "./model"
+
+describe("the views in the address", () => {
+  test("an old view's name lands on the view that holds it now", () => {
+    expect(repoTabOf("branches")).toBe("commits")
+    expect(repoTabOf("collaborators")).toBe("access")
+    expect(repoTabOf("pulls")).toBe("pulls")
+  })
+
+  test("a bare address is the view last left on arrival, the Overview once the reader moved", () => {
+    expect(repoTabShown(null, "settings", false)).toBe("settings")
+    expect(repoTabShown(null, "issues", true)).toBe("overview")
+    expect(repoTabShown("branches", "branches", true)).toBe("commits")
+    expect(repoTabShown("issues", "issues", false)).toBe("issues")
+  })
+})
 
 const detail = (over = {}) => ({
   id: 1,

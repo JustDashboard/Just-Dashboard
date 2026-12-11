@@ -49,6 +49,23 @@ export function repoTabOf(address: RepoTabAddress): RepoTab {
   return (REPO_TAB_MOVED as Record<string, RepoTab>)[address] ?? (address as RepoTab)
 }
 
+/**
+ * The view the page shows for its address: `asked` is the address's `?tab=`,
+ * `address` the view `useDetailTab` chose, and `moved` whether the address
+ * has changed since the page was arrived at. A bare address opens on the view
+ * last left when the reader arrives; once they have moved about the page it
+ * is the Overview's own address, so Back from a pull request the Overview
+ * opened, after a look at Issues, returns to the Overview rather than to the
+ * view last pressed.
+ */
+export function repoTabShown(
+  asked: string | null,
+  address: RepoTabAddress,
+  moved: boolean,
+): RepoTab {
+  return asked === null && moved ? "overview" : repoTabOf(address)
+}
+
 export const REPO_TAB_LABEL: Record<RepoTab, string> = {
   overview: "Overview",
   commits: "Commits",
