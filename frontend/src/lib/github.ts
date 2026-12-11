@@ -89,6 +89,85 @@ export function localCheckoutsOf(repos: GitRepo[] | undefined, fullName: string)
     )
 }
 
+/**
+ * A remote of `from` written for `to`: the same address in the same form
+ * (https or ssh, a URL or scp's `host:path`, its host, port, user and
+ * `.git`), with only the owner and the name changed, an owner that stays
+ * keeping its own spelling. Undefined for a remote that is not `from` on
+ * GitHub, or one written in a way this would have to guess at (a query, a
+ * doubled slash, an escaped name).
+ */
+export function renamedRemote(
+  remote: string | undefined,
+  from: string,
+  to: string,
+): string | undefined {
+  if (!remote || githubRemoteKey(remote) !== from.toLowerCase()) return undefined
+  if (/[?#\s]/.test(remote)) return undefined
+  // The path starts after a URL's host (and port), or after scp's colon.
+  const scheme = remote.indexOf("://")
+  const start = scheme > 0 ? remote.indexOf("/", scheme + 3) : remote.indexOf(":") + 1
+  if (start <= 0) return undefined
+  let path = remote.slice(start)
+  const lead = path.startsWith("/") ? "/" : ""
+  const trail = path.length > 1 && path.endsWith("/") ? "/" : ""
+  path = path.slice(lead.length, path.length - trail.length)
+  const git = /\.git$/i.exec(path)?.[0] ?? ""
+  const parts = path.slice(0, path.length - git.length).split("/")
+  const [fromOwner, fromName] = splitFullName(from)
+  const [toOwner, toName] = splitFullName(to)
+  if (
+    parts.length !== 2 ||
+    parts[0].toLowerCase() !== fromOwner.toLowerCase() ||
+    parts[1].toLowerCase() !== fromName.toLowerCase()
+  ) {
+    return undefined
+  }
+  const owner = toOwner.toLowerCase() === fromOwner.toLowerCase() ? parts[0] : toOwner
+  const next = `${remote.slice(0, start)}${lead}${owner}/${toName}${git}${trail}`
+  return githubRemoteKey(next) === to.toLowerCase() ? next : undefined
+}
+
+/** One repository on this server to point at a renamed one: where to ask, and what it carries. */
+export type CheckoutMove = {
+  /** The checkout the request names: the main one where it is listed. */
+  path: string
+  /** Its `origin` at the new name. */
+  url: string
+  /** It and its linked worktrees, which share its remotes. */
+  checkouts: GitRepo[]
+}
+
+/**
+ * What a rename from `from` to `to` asks of this server's checkouts of it:
+ * one remote change per repository (a linked worktree shares its main
+ * checkout's configuration, so the two are one change), and the checkouts
+ * whose remote cannot be rewritten here. A remote Local Git lists with its
+ * credentials scrubbed (`https://***@…`) is one: writing it back without
+ * them would lose them, so it stays as it is.
+ */
+export function checkoutMoves(
+  repos: GitRepo[] | undefined,
+  from: string,
+  to: string,
+): { moves: CheckoutMove[]; stuck: GitRepo[] } {
+  const moves: CheckoutMove[] = []
+  const stuck: GitRepo[] = []
+  if (from.toLowerCase() === to.toLowerCase()) return { moves, stuck }
+  const repositories = new Map<string, GitRepo[]>()
+  for (const checkout of localCheckoutsOf(repos, from)) {
+    const key = (checkout.worktree && checkout.main) || checkout.path
+    repositories.set(key, [...(repositories.get(key) ?? []), checkout])
+  }
+  for (const [main, checkouts] of repositories) {
+    const at = checkouts.find((checkout) => checkout.path === main) ?? checkouts[0]
+    const url = at.remote?.includes("***@") ? undefined : renamedRemote(at.remote, from, to)
+    if (url) moves.push({ path: at.path, url, checkouts })
+    else stuck.push(...checkouts)
+  }
+  return { moves, stuck }
+}
+
 /** The Local Git page opened on one checkout. */
 export function localGitHref(path: string): string {
   return `/git?repo=${encodeURIComponent(path)}`

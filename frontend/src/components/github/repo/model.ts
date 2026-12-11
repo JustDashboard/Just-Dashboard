@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api"
-import { ago } from "@/lib/format"
+import { ago, plural } from "@/lib/format"
 import type {
   GitHubAbilities,
   GitHubAbility,
@@ -270,7 +270,12 @@ export type HeldAct = { key: string; words: string; reason: string }
  * An archived repository (`archivedReason`) holds its settings, visibility
  * and people, which the abilities leave allowed so that it can be
  * unarchived; unarchiving is then what you can do. Held acts that all give
- * one reason (archived, a suspended App) are one row too.
+ * one reason (archived, a suspended App) are one row too, "Everything else"
+ * or "Every change", and it comes last, after the rows it leaves out.
+ *
+ * A session Just Hub opened may not delete the repository (`hubReason`,
+ * `HUB_DELETE_REASON`), which the danger zone holds too, so the sentence
+ * does not offer it.
  */
 export function accessSummary(
   can: GitHubAbilities,
@@ -278,7 +283,8 @@ export function accessSummary(
     controlReason,
     destructiveReason,
     archivedReason: archived,
-  }: DashboardReasons & { archivedReason?: string } = {},
+    hubReason,
+  }: DashboardReasons & { archivedReason?: string; hubReason?: string } = {},
 ): { sentence: string; held: HeldAct[] } {
   if (controlReason) {
     return {
@@ -299,7 +305,11 @@ export function accessSummary(
     // Deleting is said in the row of what `destructive` holds.
     .filter((item) => !(item.key === "delete" && item.allowed && careful.length > 0))
     .map((item) =>
-      item.key === "administer" && unarchive ? { ...item, allowed: false, reason: archived } : item,
+      item.key === "administer" && unarchive
+        ? { ...item, allowed: false, reason: archived }
+        : item.key === "delete" && item.allowed && hubReason
+          ? { ...item, allowed: false, reason: hubReason }
+          : item,
     )
   const allowed = [
     ...(unarchive ? ["unarchive it"] : []),
@@ -317,13 +327,12 @@ export function accessSummary(
     })
   }
   // The acts an archive holds are one row of its sentence, after the rows
-  // held for reasons of their own (a grant the App lacks).
+  // held for reasons of their own (a grant the App lacks, the dashboard's).
   const archivedRows = archived ? held.filter((h) => h.reason === archived) : []
   if (archivedRows.length > 1) {
     held = [
-      ...held.filter((h) => h.reason !== archived && h.key !== "destructive"),
+      ...held.filter((h) => h.reason !== archived),
       { key: "rest", words: "Everything else", reason: archived! },
-      ...held.filter((h) => h.key === "destructive"),
     ]
   }
   // One reason behind every act GitHub holds (a suspended App) is one row of
@@ -331,12 +340,12 @@ export function accessSummary(
   const own = held.filter((h) => h.key !== "destructive")
   if (own.length > 1 && own.every((h) => h.reason === own[0].reason)) {
     held = [
+      ...held.filter((h) => h.key === "destructive"),
       {
         key: "rest",
         words: allowed.length === 0 && careful.length === 0 ? "Every change" : "Everything else",
         reason: own[0].reason,
       },
-      ...held.filter((h) => h.key === "destructive"),
     ]
   }
   const sentence =
@@ -547,6 +556,33 @@ export function parseTopics(text: string): string[] {
     if (topic) seen.add(topic)
   }
   return [...seen]
+}
+
+/**
+ * What a rename did to this server's checkouts, for the save's toast: how
+ * many now fetch from the new name, and each that still fetches from the old
+ * one, by its folder. Undefined when the repository has no checkout here.
+ */
+export function checkoutsMovedWords({
+  moved,
+  stuck,
+  from,
+  to,
+}: {
+  /** How many checkouts now fetch from `to`. */
+  moved: number
+  /** The folders of those still fetching from `from`. */
+  stuck: string[]
+  from: string
+  to: string
+}): string | undefined {
+  const fetch = (n: number) => (n === 1 ? "fetches" : "fetch")
+  const said = [
+    moved > 0 && `${plural(moved, "checkout")} now ${fetch(moved)} from ${to}`,
+    stuck.length > 0 &&
+      `${joinWords(stuck)} still ${fetch(stuck.length)} from ${from}, which GitHub sends on`,
+  ].filter(Boolean)
+  return said.length > 0 ? `${said.join("; ")}.` : undefined
 }
 
 export type RunTone = "success" | "danger" | "warning" | "notice" | "neutral"

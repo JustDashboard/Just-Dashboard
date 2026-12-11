@@ -76,6 +76,11 @@ revoked when the clone ends; it is never written into the checkout. Later pulls 
 Local Git use this server's own git sign-in (Local Git's **GitHub** sign-in, or SSH keys), exactly
 as for any other checkout.
 
+Renaming a repository in its **Settings** points this server's checkouts of it at the new name, so
+the page still finds them. A checkout whose remote address carries a user name, password or token
+(`ssh://git@…` too) keeps the old name, which GitHub sends on; the save names it, and Local Git's
+**Remotes** can change it by hand.
+
 ## What each dashboard role can do here
 
 | Role | On the GitHub page |

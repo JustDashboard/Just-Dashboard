@@ -17,7 +17,9 @@ import {
 } from "@/components/ui/select"
 import { useRepoActs } from "@/components/github/repo/acts"
 import {
+  archivedReason,
   changeCount,
+  checkoutsMovedWords,
   draftOf,
   nameProblem,
   parseTopics,
@@ -26,10 +28,12 @@ import {
   type SettingsDraft,
 } from "@/components/github/repo/model"
 import { useActReason, useRepo } from "@/components/github/repo/shared"
+import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
-import { ApiError, get, patch } from "@/lib/api"
-import { plural } from "@/lib/format"
+import { ApiError, get, patch, post } from "@/lib/api"
+import { checkoutMoves } from "@/lib/github"
 import { notify } from "@/lib/toast"
+import type { GitRepo } from "@/lib/types"
 import type {
   GitHubBranchPage,
   GitHubRepositoryDetail,
@@ -89,20 +93,18 @@ const MERGING: Toggle[] = [
  * may change them. Without the right to change them, every value is still
  * read, in its control's place, with the reason at the form's foot.
  *
- * A rename moves the page to the repository's new address. The checkouts
- * on this server keep the old one in their remote (GitHub sends it on), so
- * the page, which knows them by their remote, no longer lists them; the
- * save says so rather than leave them to seem gone. The danger zone is
+ * A rename moves the page to the repository's new address, and this
+ * server's checkouts of it with it (`moveCheckouts`). The danger zone is
  * last: archiving, visibility and deletion, each asking first.
  */
 export function RepoSettings({
   onRenamed,
-  checkouts = 0,
+  checkouts,
   onDirty,
 }: {
   onRenamed: (name: string) => void
-  /** How many checkouts on this server fetch from the repository. */
-  checkouts?: number
+  /** This repository's checkouts on this server, or undefined while Local Git has not said. */
+  checkouts?: GitRepo[]
   /** Told whether an edit waits unsaved, so the page can mark the view that holds it. */
   onDirty?: (dirty: boolean) => void
 }) {
@@ -123,27 +125,72 @@ export function RepoSettings({
   )
 }
 
+/**
+ * Points this server's checkouts of a renamed repository at its new name,
+ * through Local Git's own remote change (`POST /git/remote/update`, audited,
+ * `service.control` as the save itself), so the page, which knows them by
+ * their remote, lists them again at the new address. GitHub sends the old
+ * name on, so one left behind still fetches; the words say which, by folder.
+ * Without the right, or for a remote this cannot rewrite, they stay as they
+ * are. Undefined when the repository has no checkout here.
+ */
+async function moveCheckouts(
+  known: GitRepo[] | undefined,
+  from: string,
+  to: string,
+  allowed: boolean,
+): Promise<string | undefined> {
+  // The rename itself has landed: nothing here may turn it into a refusal.
+  try {
+    const plan = checkoutMoves(known ?? (await get<{ repos?: GitRepo[] }>("/git/")).repos, from, to)
+    const moves = allowed ? plan.moves : []
+    const stuck = allowed ? plan.stuck : [...plan.moves.flatMap((m) => m.checkouts), ...plan.stuck]
+    // One at a time: two spellings of one repository's path would race for its config.
+    const moved: GitRepo[] = []
+    const failed: GitRepo[] = []
+    for (const move of moves) {
+      try {
+        await post(
+          "/git/remote/update",
+          { name: "origin", url: move.url },
+          { query: { path: move.path } },
+        )
+        moved.push(...move.checkouts)
+      } catch {
+        failed.push(...move.checkouts)
+      }
+    }
+    return checkoutsMovedWords({
+      moved: moved.length,
+      stuck: [...failed, ...stuck].map((checkout) => checkout.path),
+      from,
+      to,
+    })
+  } catch {
+    return undefined
+  }
+}
+
 function SettingsForm({
   onRenamed,
   checkouts,
   onDirty,
 }: {
   onRenamed: (name: string) => void
-  checkouts: number
+  checkouts?: GitRepo[]
   onDirty?: (dirty: boolean) => void
 }) {
   const { repo, path, refresh } = useRepo()
+  const { can } = useAuth()
   const administer = useActReason("administer")
-  const held =
-    administer ??
-    (repo.archived
-      ? `${repo.fullName} is archived; unarchive it to change its settings.`
-      : undefined)
+  // The archive's own sentence, as Access and the backend say it.
+  const held = administer ?? (repo.archived ? archivedReason(repo.fullName) : undefined)
   const canEdit = !held
   const [draft, setDraft] = useState<SettingsDraft>(() => draftOf(repo))
   const [topicsText, setTopicsText] = useState((repo.topics ?? []).join(", "))
   const [saving, setSaving] = useState(false)
-  const [refused, setRefused] = useState<{ message: string; field?: string }>()
+  // What a refused save sent, so an edit made after it is not marked refused.
+  const [refused, setRefused] = useState<{ message: string; field?: string; sent: string[] }>()
   const branches = usePoll(
     (signal) => get<GitHubBranchPage>(path("/branches"), { page: 1 }, signal),
     0,
@@ -185,14 +232,11 @@ function SettingsForm({
     try {
       const saved = await patch<GitHubRepositoryDetail>(path(), changes)
       const renamed = Boolean(changes.name) && saved.name !== repo.name
-      notify.success(
-        "Saved",
-        renamed && checkouts > 0
-          ? {
-              description: `${plural(checkouts, "checkout")} on this server still ${checkouts === 1 ? "fetches" : "fetch"} from ${repo.fullName}, which GitHub sends on.`,
-            }
-          : undefined,
-      )
+      // Before the page moves, so the new address reads the checkouts there.
+      const description = renamed
+        ? await moveCheckouts(checkouts, repo.fullName, saved.fullName, can("service.control"))
+        : undefined
+      notify.success("Saved", description ? { description } : undefined)
       if (renamed) onRenamed(saved.name)
       else refresh()
       return true
@@ -200,6 +244,7 @@ function SettingsForm({
       setRefused({
         message: err instanceof Error ? err.message : String(err),
         field: err instanceof ApiError ? err.field : undefined,
+        sent: Object.keys(changes),
       })
       // The form says it at its foot, screens below the field being saved, and
       // GitHub's refusals name no field: the reader is told where they are.
@@ -209,13 +254,17 @@ function SettingsForm({
       setSaving(false)
     }
   }
-  // A refused save marks only the sections holding a change: GitHub names no
-  // field, and a section nothing was changed in was not refused anything.
+  // A refused save marks only the sections holding a change it sent: GitHub
+  // names no field, and a section nothing was sent from was refused nothing.
   const sectionStatus = (keys: string[]) => {
-    const dirty = keys.some((key) => key in changes)
+    const edited = keys.filter((key) => key in changes)
     return settingStatus({
-      dirty,
-      refused: Boolean(refused && dirty && (!refused.field || keys.includes(refused.field))),
+      dirty: edited.length > 0,
+      refused: Boolean(
+        refused &&
+        edited.some((key) => refused.sent.includes(key)) &&
+        (!refused.field || keys.includes(refused.field)),
+      ),
     })
   }
 

@@ -426,7 +426,7 @@ function RepoLoaded({
             <div className={READING}>
               <RepoSettings
                 onRenamed={onRenamed}
-                checkouts={checkouts.length}
+                checkouts={local.data ? checkouts : undefined}
                 onDirty={setSettingsDirty}
               />
             </div>
