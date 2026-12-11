@@ -160,9 +160,9 @@ func TestASlowWriteCannotLandAfterANewerOne(t *testing.T) {
 	m.rememberOptions(sess.TmuxName, option{titleOption, "slow"})
 	gate.waitReached(t)
 	done := make(chan error, 1)
-	go func() {
-		done <- m.SetMeta(context.Background(), sess.TmuxName, SessionMeta{Title: "after"})
-	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	go func() { done <- m.SetMeta(ctx, sess.TmuxName, SessionMeta{Title: "after"}) }()
 	waitForRecorded(t, m, sess.TmuxName, titleOption, "after")
 	gate.open(t)
 	if err := <-done; err != nil {
@@ -221,7 +221,8 @@ func TestAFailedChangeIsNotRecordedAgainOverANewerOne(t *testing.T) {
 	// change, recorded while it is held, goes through.
 	gate := gateTmux(t, "first", false)
 	gate.refuseOnce(t)
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
 	first := make(chan error, 1)
 	go func() { first <- m.SetMeta(ctx, sess.TmuxName, SessionMeta{Title: "first"}) }()
 	gate.waitReached(t)
@@ -245,6 +246,46 @@ func TestAFailedChangeIsNotRecordedAgainOverANewerOne(t *testing.T) {
 	if got := sess.Meta().Title; got != "second" {
 		t.Fatalf("listing title = %q, want %q", got, "second")
 	}
+}
+
+// On a session this process does not hold, a change whose writes give up is
+// still landed, by the write ahead of it, which also writes any value recorded
+// while its command ran. Nothing else would land it: no retry covers such a
+// session, and tmux would keep the older change's title with the newer one's
+// folder, a pair nobody asked for.
+func TestAChangeThatGaveUpIsLandedByTheWriteAheadOfIt(t *testing.T) {
+	m := newTmuxManager(t)
+	name := sessionPrefix + randomID()
+	runTmux(t, "new-session", "-d", "-s", name)
+	t.Cleanup(func() { _ = exec.Command("tmux", "kill-session", "-t", name).Run() })
+
+	gate := gateTmux(t, "one", false)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	first := make(chan error, 1)
+	go func() { first <- m.SetMeta(ctx, name, SessionMeta{Title: "one", Folder: "f1"}) }()
+	gate.waitReached(t)
+	short, cancelShort := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancelShort()
+	if err := m.SetMeta(short, name, SessionMeta{Title: "two", Folder: "f2"}); err == nil {
+		t.Fatal("a change whose writes all gave up said it was stored")
+	}
+	gate.open(t)
+	if err := <-first; err != nil {
+		t.Fatalf("SetMeta: %v", err)
+	}
+
+	waitForOptionWrites(t, m, name)
+	for _, s := range m.TmuxSessions(context.Background()) {
+		if s.Name != name {
+			continue
+		}
+		if s.Title != "two" || s.Folder != "f2" {
+			t.Fatalf("tmux holds title %q and folder %q, want the newer change whole: %q and %q", s.Title, s.Folder, "two", "f2")
+		}
+		return
+	}
+	t.Fatalf("%s is not in the tmux listing", name)
 }
 
 // waitForOptionWrites waits until no write of the session's options holds its
@@ -325,7 +366,8 @@ func gateTmux(t *testing.T, value string, open bool) tmuxGate {
 		"for a in \"$@\"; do [ \"$a\" = '" + value + "' ] && gated=1; done\n" +
 		"if [ -n \"$gated\" ]; then\n" +
 		"  : > '" + g.path("reached") + "'\n" +
-		"  while [ ! -e '" + g.path("open") + "' ]; do sleep 0.01; done\n" +
+		"  while [ ! -e '" + g.path("open") + "' ] && [ -d '" + g.dir + "' ]; do sleep 0.01; done\n" +
+		"  [ -d '" + g.dir + "' ] || exit 1\n" +
 		"  if [ -e '" + g.path("refuse") + "' ] && [ ! -e '" + g.path("refused") + "' ]; then\n" +
 		"    : > '" + g.path("refused") + "'\n" +
 		"    echo 1 >> '" + g.path("log") + "'\n" +
@@ -342,8 +384,11 @@ func gateTmux(t *testing.T, value string, open bool) tmuxGate {
 	if open {
 		g.open(t)
 	}
-	// A test that fails with the gate shut would leave its writes, and the
-	// cleanup's kill-session, waiting on it.
+	// A test that fails with the gate shut leaves its held writes waiting on
+	// it: opening it lets them end. The script also gives up once the gate's
+	// folder is gone, which t.TempDir removes straight after, since a check
+	// every hundredth of a second can miss the gate opening in between, and a
+	// script left waiting would outlive the test binary.
 	t.Cleanup(func() { _ = os.WriteFile(g.path("open"), nil, 0o644) })
 	t.Setenv("PATH", g.dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return g

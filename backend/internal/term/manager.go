@@ -271,6 +271,8 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*Session, err
 		}
 	}
 
+	var held *optionWrites
+	var heldNames []string
 	if sess.holder == nil {
 		// Written onto the tmux session so it outlives this process. A session
 		// that comes back after a restart with its own name on it is the whole
@@ -292,7 +294,9 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*Session, err
 		// value, because there it means "clear this".
 		//
 		// Recorded before the session is in the map: once it is, a change
-		// could be recorded first and then be overwritten by these.
+		// could be recorded first and then be overwritten by these. Written
+		// only after, because the retries read a session missing from the
+		// map as one that has closed.
 		create := []option{
 			{titleOption, sanitiseField(sess.Title)},
 			{"default-command", m.defaultCommand()},
@@ -329,7 +333,12 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*Session, err
 				set = append(set, o)
 			}
 		}
-		m.rememberOptions(sess.TmuxName, set...)
+		if sess.TmuxName != "" {
+			held = m.holdOptions(sess.TmuxName, set, nil)
+			for _, o := range set {
+				heldNames = append(heldNames, o.name)
+			}
+		}
 	}
 
 	m.mu.Lock()
@@ -345,6 +354,9 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*Session, err
 		m.remember(sess)
 		go sess.readHolder(func() { m.remove(id) })
 		return sess, nil
+	}
+	if held != nil {
+		m.retryOptions(sess.TmuxName, held, heldNames)
 	}
 
 	go sess.readLoop(func() { m.remove(id) })
@@ -812,7 +824,8 @@ type optionWrites struct {
 	values map[string]string
 	turn   chan struct{}
 	// users counts the writers holding this record, under the manager's
-	// optionsMu. The record goes when none is left, as no write then needs it.
+	// optionsMu. The record goes when none is left, so the map does not keep
+	// one for every session ever written to; no write then needs it.
 	users int
 }
 
@@ -855,6 +868,12 @@ func (m *Manager) releaseOptions(tmuxName string, w *optionWrites) {
 
 // write sets one option to the value last asked for, once it is this write's
 // turn. A caller whose context ends while it waits gives up without writing.
+//
+// A value recorded while the command ran is written too, before the turn is
+// let go: the change that recorded it may give up waiting for the turn, and on
+// a session this process does not hold nothing retries it, so tmux would keep
+// this value for the option and that change's for the rest. Bounded, because
+// a change that does not give up writes its own value after this anyway.
 func (w *optionWrites) write(ctx context.Context, tmuxName, name string) error {
 	select {
 	case w.turn <- struct{}{}:
@@ -862,10 +881,20 @@ func (w *optionWrites) write(ctx context.Context, tmuxName, name string) error {
 		return ctx.Err()
 	}
 	defer func() { <-w.turn }()
-	w.mu.Lock()
-	value := w.values[name]
-	w.mu.Unlock()
-	return hostexec.CommandOnHost(ctx, "tmux", "set-option", "-t", tmuxName, name, value).Run()
+	written, wrote := "", false
+	for range 3 {
+		w.mu.Lock()
+		value := w.values[name]
+		w.mu.Unlock()
+		if wrote && value == written {
+			return nil
+		}
+		if err := hostexec.CommandOnHost(ctx, "tmux", "set-option", "-t", tmuxName, name, value).Run(); err != nil {
+			return err
+		}
+		written, wrote = value, true
+	}
+	return nil
 }
 
 // rememberOptions writes the session's settings onto tmux, retrying briefly.
